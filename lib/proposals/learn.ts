@@ -20,8 +20,9 @@ import { budgetOf, chargeIn } from "./aiUsage";
 import { agreedAt } from "./draft";
 import { blockDef, BLOCKS } from "./library";
 import { MineProblem, MY_TEMPLATES_MAX, templatesOf, CLOSE_BUILD } from "./mine";
-import { blockFor, parseTemplateFile, TemplateProblem } from "./templateParse";
+import { blockFor, IMAGES_ONLY, parseTemplateFile, TemplateProblem } from "./templateParse";
 import type { MyTemplate } from "./types";
+import { findNames, allNames, scrubTemplate } from "./scrub";
 
 /** The largest file Merlin reads to learn a template (a designed deck is bigger than a text proposal). */
 export const LEARN_MAX_BYTES = 20 * 1024 * 1024;
@@ -48,6 +49,8 @@ export interface LearnedTemplate {
   /** Why the AI didn't read it, when it didn't. */
   note: string | null;
   files: string[];
+  /** The client the proposal was for (its company and people), taken out of the template and kept with it for the fill-time guard. */
+  source: string[];
 }
 
 const str = { type: "string" } as const;
@@ -107,12 +110,17 @@ export async function learnTemplate(token: string | null, files: { name: string;
       }
     }),
   );
+  const imagesOnly = /\.pdf$/i.test(files[0].name) && !parsed[0];
+  // The old client, found by Merlin's rules in the text it could read: taken out of whatever is learned, by the AI or not (scrub.ts).
+  const source = allNames(findNames(parsed.flatMap((x) => (x ? [x.title, ...x.sections.map((y) => `${y.title}\n${y.body}`)] : [])).join("\n\n")));
+  const out = (t: string, xs: LearnedSection[]) => scrubTemplate(t, xs, source);
   const rulesOf = (i: number): LearnedSection[] => (parsed[i]?.sections ?? []).map((x) => ({ title: x.title, blockId: x.blockId, purpose: blockDef(x.blockId)?.purpose ?? "", body: x.body }));
-  const base: LearnedTemplate = { title: parsed[0]?.title ?? files[0].name.replace(/\.[a-z0-9]+$/i, ""), by: "rules", sections: rulesOf(0), agreement: files[1] ? rulesOf(1) : [], voice: { tone: "", headings: "", length: "", phrases: [] }, note: null, files: files.map((f) => clip(f.name, 160)) };
+  const t0 = out(parsed[0]?.title ?? files[0].name.replace(/\.[a-z0-9]+$/i, ""), rulesOf(0));
+  const base: LearnedTemplate = { title: t0.title, by: "rules", sections: t0.sections, agreement: files[1] ? out("", rulesOf(1)).sections : [], voice: { tone: "", headings: "", length: "", phrases: [] }, note: null, files: files.map((f) => clip(f.name, 160)), source };
   if (o.agree === true && aiConfigured() && !agreedAt(s, me.id)) await T.mutate((d) => void ((d.aiDrafts ??= {})[me.id] ??= new Date(nowMs).toISOString()));
   const why = gate(await loadState(), me.id, nowMs);
   if (why) {
-    if (!base.sections.length) throw new MineProblem(`${why.replace(/, so it read the headings only\.|\. It read the headings only\.|, so Merlin read the headings only\./, ".")} And Merlin's reader found no text in that file.`);
+    if (!base.sections.length) throw new MineProblem(`${why.replace(/, so it read the headings only\.|\. It read the headings only\.|, so Merlin read the headings only\./, ".")} ${imagesOnly ? IMAGES_ONLY : "And Merlin's reader found no text in that file."}`);
     return { ...base, note: why };
   }
   // One request: the text Merlin's reader found, and a PDF whose text is thin (a designed deck) as the document itself.
@@ -131,7 +139,8 @@ export async function learnTemplate(token: string | null, files: { name: string;
     msg = await client.messages.create({ model: aiModel(), max_tokens: 12000, system: LEARN_SYSTEM, messages: [{ role: "user", content }], output_config: { format: { type: "json_schema", schema: LEARN_SCHEMA as unknown as Record<string, unknown> } } } as Anthropic.MessageCreateParamsNonStreaming);
   } catch (e) {
     console.error("learn template: the request failed", e instanceof Anthropic.APIError ? e.status : (e as Error)?.name);
-    if (!base.sections.length) throw new MineProblem("Merlin's AI didn't answer, and its reader found no text in that file. Try again in a minute.", 502);
+    // Said in words (a 5xx would reach the member as a bare "something went wrong").
+    if (!base.sections.length) throw new MineProblem(`Merlin's AI didn't answer. ${imagesOnly ? IMAGES_ONLY.replace(/\.$/, " without it.") : "Merlin's reader found no text in that file."} Try again in a minute.`, 400);
     return { ...base, note: "Merlin's AI didn't answer, so it read the headings only. Try again in a minute." };
   }
   const text = msg.content
@@ -151,7 +160,8 @@ export async function learnTemplate(token: string | null, files: { name: string;
   await T.mutate((d) => void chargeIn(d, me.id, Date.now(), { inTok: msg.usage?.input_tokens ?? 0, outTok: msg.usage?.output_tokens ?? 0 }));
   const map = (xs: z.infer<typeof Sec>[]): LearnedSection[] =>
     xs.filter((x) => x.title.trim()).map((x) => ({ title: clip(x.title.replace(/\s+/g, " ").trim(), 120), blockId: blockDef(x.block_kind) ? x.block_kind : blockFor(x.title), purpose: clip(x.purpose.trim(), 300), body: clip(x.body.trim(), 4000) }));
-  return { title: clip(r.title.trim(), 120) || base.title, by: "ai", sections: map(r.sections), agreement: files[1] ? map(r.agreement) : [], voice: { tone: clip(r.voice.tone, 300), headings: clip(r.voice.headings, 300), length: clip(r.voice.length, 200), phrases: r.voice.phrases.slice(0, 10).map((x) => clip(x, 120)) }, note: null, files: base.files };
+  const ai = out(clip(r.title.trim(), 120) || base.title, map(r.sections));
+  return { title: ai.title, by: "ai", sections: ai.sections, agreement: files[1] ? out("", map(r.agreement)).sections : [], source, voice: { tone: clip(r.voice.tone, 300), headings: clip(r.voice.headings, 300), length: clip(r.voice.length, 200), phrases: r.voice.phrases.slice(0, 10).map((x) => clip(x, 120)) }, note: null, files: base.files };
 }
 
 const cleanSec = (raw: unknown): LearnedSection | null => {
@@ -166,10 +176,17 @@ const cleanSec = (raw: unknown): LearnedSection | null => {
  * Save what Merlin learned, as the member edited it: the proposal as one of their templates, and the
  * agreement (when there is one) as another. Theirs alone, like any template of theirs.
  */
-export async function saveLearned(token: string | null, raw: { title?: unknown; sections?: unknown; agreement?: unknown; voice?: unknown; files?: unknown }, nowMs = Date.now()): Promise<MyTemplate[]> {
+export async function saveLearned(token: string | null, raw: { title?: unknown; sections?: unknown; agreement?: unknown; voice?: unknown; files?: unknown; source?: unknown }, nowMs = Date.now()): Promise<MyTemplate[]> {
   const seed = await loadSeed();
-  const sections = (Array.isArray(raw.sections) ? raw.sections : []).slice(0, 30).map(cleanSec).filter((x): x is LearnedSection => !!x);
-  const agreement = (Array.isArray(raw.agreement) ? raw.agreement : []).slice(0, 30).map(cleanSec).filter((x): x is LearnedSection => !!x);
+  // The old client out once more, as the member edited it (their edits never put the old client back in unseen).
+  const given = (Array.isArray(raw.source) ? raw.source : []).slice(0, 24).map((x) => String(x ?? "").replace(/\s+/g, " ").trim().slice(0, 120)).filter((x) => x.length >= 3);
+  const sections0 = (Array.isArray(raw.sections) ? raw.sections : []).slice(0, 30).map(cleanSec).filter((x): x is LearnedSection => !!x);
+  const agreement0 = (Array.isArray(raw.agreement) ? raw.agreement : []).slice(0, 30).map(cleanSec).filter((x): x is LearnedSection => !!x);
+  const sx = scrubTemplate("", sections0, given);
+  const ax = scrubTemplate("", agreement0, given);
+  const sections = sx.sections;
+  const agreement = ax.sections;
+  const names = [...new Set([...given, ...sx.names, ...ax.names])].slice(0, 24);
   if (!sections.length) throw new MineProblem("Keep at least one section.");
   const title = String(raw.title ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || "My proposal";
   const file = Array.isArray(raw.files) && typeof raw.files[0] === "string" ? String(raw.files[0]).slice(0, 160) : "learned";
@@ -184,6 +201,7 @@ export async function saveLearned(token: string | null, raw: { title?: unknown; 
     blocks: xs.map((x) => ({ blockId: x.blockId, title: x.title, body: x.body })),
     createdAt: now,
     learned: { voice, purposes: xs.map((x) => x.purpose) },
+    source: { names },
   });
   return T.mutate((s) => {
     const me = memberByToken(seed, token, s);

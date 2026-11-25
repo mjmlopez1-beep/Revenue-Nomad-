@@ -27,6 +27,10 @@ export interface ParsedTemplate {
 export const TEMPLATE_TYPES = [".docx", ".pdf", ".md", ".txt"] as const;
 /** The largest file read, and the most text kept from it. */
 export const TEMPLATE_MAX_BYTES = 5 * 1024 * 1024;
+/** A file over TEMPLATE_MAX_BYTES, in words. */
+export const TOO_BIG = "That file is over 5 MB, the most Merlin reads. Upload a smaller copy, or save it as a Word document.";
+/** A PDF with no text in it (a scan, or a deck saved as pictures), in words. */
+export const IMAGES_ONLY = "This PDF is images only, so Merlin can't read its text. Upload a Word document, or a PDF with the text in it.";
 export const TEMPLATE_MAX_CHARS = 60_000;
 const MAX_SECTIONS = 40;
 const SECTION_CHARS = 8000;
@@ -270,7 +274,7 @@ export async function parsePdf(buf: Buffer, name = "My template"): Promise<Parse
   }
   await task.destroy();
   const sized = rows.filter((r) => r.text);
-  if (!sized.length) throw new TemplateProblem("We couldn't find any text in that PDF. If it's a scan, upload a Word document instead.");
+  if (!sized.length) throw new TemplateProblem(IMAGES_ONLY);
   // The body size: the size most of the text is set in.
   const weight = new Map<number, number>();
   for (const r of sized) weight.set(Math.round(r.size * 2) / 2, (weight.get(Math.round(r.size * 2) / 2) ?? 0) + r.text.length);
@@ -287,7 +291,7 @@ export async function parsePdf(buf: Buffer, name = "My template"): Promise<Parse
 export async function parseTemplateFile(fileName: string, buf: Buffer): Promise<ParsedTemplate> {
   const lower = fileName.toLowerCase();
   const base = fileName.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 100) || "My template";
-  if (buf.length > TEMPLATE_MAX_BYTES) throw new TemplateProblem("That file is over 5 MB. Upload a smaller copy, or just the text.");
+  if (buf.length > TEMPLATE_MAX_BYTES) throw new TemplateProblem(TOO_BIG);
   if (lower.endsWith(".docx")) {
     if (buf.readUInt32LE(0) !== 0x04034b50) throw new TemplateProblem("That isn't a .docx file. Save it again from Word or Google Docs.");
     return parseDocx(buf, base);

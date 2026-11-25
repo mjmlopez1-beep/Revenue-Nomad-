@@ -29,6 +29,7 @@ import { adviceFromView } from "../proposals/rates";
 import { KEY_FIELDS, proposalKit } from "../proposals/kit";
 import { templatesOf } from "../proposals/mine";
 import { loadState } from "../table";
+import { problemsInWords, sendProblems } from "../proposals/sendCheck";
 import { CLOSE_BUILD, ProposalProblem, STALE, createProposal, docFields, getProposal, linkDaysOf, listProposals, sendProposal, updateProposal } from "../proposals/store";
 import { PricingProblem, cleanPricing, priced } from "../proposals/pricing";
 import { upgradeUrl } from "../plan";
@@ -334,6 +335,8 @@ export async function sendForSignature(
     const f = docFields({ ...p, signer });
     const blanks = blanksOf(p.blocks, f);
     const checks = checklist({ ...p, signer, fields: f });
+    // The send gate's own list (lib/proposals/sendCheck.ts; the send itself checks again, with the template's text too).
+    const stops = blanks.length ? [] : sendProblems({ ...p, signer });
     return {
       confirmed: false,
       would_send: {
@@ -346,11 +349,14 @@ export async function sendForSignature(
       },
       can_send: v.canSend,
       ...(blanks.length ? { blanks, blanks_in_words: blanksInWords(blanks, 8) } : {}),
+      ...(stops.length ? { to_fix_first: stops.map((x) => x.message) } : {}),
       missing_from_checklist: checks.filter((c) => !c.ok).map((c) => c.missing),
       risk_flags: riskFlags(p).map((r) => r.message),
       message: v.canSend
         ? blanks.length
           ? "It can't go out yet: fill the blanks first. Nothing was sent."
+          : stops.length
+            ? `${problemsInWords(stops, 8)} Nothing was sent.`
           : `Nothing was sent. The client gets an email with a signed link (${LINK_WORDS(days)}), confirms their email with a code, and signs on Merlin. No account needed.` + ` ${SENDER_DUTY}`
         : "Nothing was sent. Sending for signature is on Close.",
       next: "Show the member who it goes to and what's missing. Only if they say send, call again with the same arguments and confirm: true.",

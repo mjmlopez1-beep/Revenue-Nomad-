@@ -618,14 +618,15 @@ async function main() {
   check("its answer: blanks, checklist and risk flags (the signer wasn't on the call)", (made.blanks as string[]).length > 0 && (made.checklist as unknown[]).length > 5 && (made.risk_flags as string[]).some((r) => /wasn't on the call/.test(r)));
   check("and the rates for this company's size", /middle half/.test(JSON.stringify(made.rates)));
   check("its fields are marked as Claude's", (await S.getProposal(PAT, pid, BASE)).sources["goals.target"] === "claude");
-  const upd = await C.createOrUpdateProposal(ctx, { proposal_id: pid, blocks: [{ block_id: "cover" }, { block_id: "what_we_heard", body: "What we heard:\n{{pains}}" }, { block_id: "signature" }] });
-  check("update: blocks in Claude's order, its body kept, the library's starter where it sent none", (upd.blocks as { block_id: string; body: string }[]).map((b) => b.block_id).join() === "cover,what_we_heard,signature" && (upd.blocks as { body: string }[])[1].body === "What we heard:\n{{pains}}" && (upd.blocks as { body: string }[])[0].body === L.STARTER.cover);
+  const upd = await C.createOrUpdateProposal(ctx, { proposal_id: pid, blocks: [{ block_id: "cover" }, { block_id: "what_we_heard", body: "What we heard:\n{{pains}}" }, { block_id: "investment", body: "{{pricing.monthlyFee}} a month." }, { block_id: "signature" }] });
+  check("update: blocks in Claude's order, its body kept, the library's starter where it sent none", (upd.blocks as { block_id: string; body: string }[]).map((b) => b.block_id).join() === "cover,what_we_heard,investment,signature" && (upd.blocks as { body: string }[])[1].body === "What we heard:\n{{pains}}" && (upd.blocks as { body: string }[])[0].body === L.STARTER.cover);
   const got = await C.getProposalTool(ctx, { proposal_id: pid });
   check("get_proposal: the text as it reads", (got.blocks as { reads: string }[])[1].reads.includes("- Forecast nobody owns"));
   check("get_proposal without an id: the member's own list", ((await C.getProposalTool(ctx, {})).proposals as { proposal_id: string }[]).some((x) => x.proposal_id === pid));
   const othCtx = { member: (await T.memberForToken(OTH))!, origin: BASE };
   check("another member's Claude can't read it", (await refused(C.getProposalTool(othCtx, { proposal_id: pid })))?.includes("isn't there") && ((await C.getProposalTool(othCtx, {})).proposals as unknown[]).length === 0);
-  const fillAll = Object.fromEntries(L.blanksOf((await S.getProposal(PAT, pid, BASE)).blocks, L.docFields(await S.getProposal(PAT, pid, BASE))).map((k) => [k, `Filled ${k}`]));
+  // Every blank filled, the fee with a real price (the send gate refuses a proposal with no price, sendCheck.ts).
+  const fillAll = Object.fromEntries(L.blanksOf((await S.getProposal(PAT, pid, BASE)).blocks, L.docFields(await S.getProposal(PAT, pid, BASE))).map((k) => [k, k === "pricing.monthlyFee" ? "$12,000" : `Filled ${k}`]));
   await C.createOrUpdateProposal(ctx, { proposal_id: pid, fields: fillAll });
   const m3 = mails.length;
   const ask = await C.sendForSignature(ctx, { proposal_id: pid });
@@ -954,15 +955,15 @@ Pat Rowan: Let's meet Thursday to go through it.`.repeat(3);
   const mv = await S.listProposals(PAT, BASE);
   check("her templates come first in the list, then Merlin's", mv.templates[0].id === mt.id && mv.templates[0].mine && mv.templates.filter((x) => !x.mine).length === 7);
   const fromMine = await S.createProposal(PAT, { templateId: mt.id, companyName: "Larkspur Foods" }, BASE);
-  check("a proposal from her own template: its sections and her text", fromMine.blocks.map((b) => b.title).join("|") === "Background|Scope of work|Fees|Out of scope" && fromMine.blocks[2].body === "$11,000 a month, billed in advance." && fromMine.title === "Northwind SOW for Larkspur Foods", fromMine.title);
+  check("a proposal from her own template: its sections and her text, the old client (Northwind) and its fee taken out (propfix)", fromMine.blocks.map((b) => b.title).join("|") === "Background|Scope of work|Fees|Out of scope" && fromMine.blocks[2].body === "{{pricing.monthlyFee}} a month, billed in advance." && fromMine.title === "SOW for Larkspur Foods" && !JSON.stringify(fromMine.blocks).includes("Northwind"), [fromMine.title, fromMine.blocks]);
   const mkit = await K.proposalKit(PAT, { templateId: mt.id, companyName: "Larkspur Foods" });
-  check("the kit for her template carries her own words, section by section", mkit.template.mine && mkit.template.sections[2].their_text === "$11,000 a month, billed in advance.");
+  check("the kit for her template carries her own words, section by section", mkit.template.mine && mkit.template.sections[2].their_text === "{{pricing.monthlyFee}} a month, billed in advance.");
   // Upgrading brings it all back: Fred on Close opens his saved template and builds from it.
   const fredBack = structuredClone((await T.loadState()).billing!.members.mem_fre);
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_fre = { ...fredBack, proUntil: new Date(Date.now() + 30 * DAY).toISOString(), paidSince: new Date().toISOString(), tier: "close" } as typeof fredBack));
   const fv2 = await S.listProposals(FRE, BASE);
   const fredT = fv2.templates.find((t) => t.mine)!;
-  check("on Close his saved template is back and open, and he builds from it", fv2.canBuild && fredT.open && (await S.createProposal(FRE, { templateId: fredT.id, companyName: "Wrenfield Dairy" }, BASE)).blocks.some((b) => /\$5,000 a month/.test(b.body)));
+  check("on Close his saved template is back and open, and he builds from it", fv2.canBuild && fredT.open && (await S.createProposal(FRE, { templateId: fredT.id, companyName: "Wrenfield Dairy" }, BASE)).blocks.some((b) => /\{\{pricing\.monthlyFee\}\} a month for advice/.test(b.body)));
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_fre = fredBack));
   check("another member can't use or see it", (await refused(S.createProposal(OTH, { templateId: mt.id, companyName: "X" }, BASE)))?.includes("isn't there") && !(await S.listProposals(OTH, BASE)).templates.some((x) => x.mine));
   check("nor delete it", (await refused(MN.deleteTemplate(OTH, mt.id)))?.includes("isn't there"));

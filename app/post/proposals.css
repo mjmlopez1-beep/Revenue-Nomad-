@@ -1009,6 +1009,12 @@ textarea.pp-field-in {
   display: grid;
   min-width: 0;
 }
+.pp-mine li > span.pp-mine-act {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
 
 /* ---------- the document, edited where it reads ---------- */
 .pp-fixline {

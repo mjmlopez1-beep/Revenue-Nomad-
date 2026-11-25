@@ -28,8 +28,9 @@ import { autoProof } from "../evidenceWire";
 import { blockDef, fieldDefaults, guidanceFor, moneyOf, newBlockId, placeholders, templateBlocks, templateDef } from "./library";
 import { blocksOfMine, isMineId, templatesOf } from "./mine";
 import { templateChoices } from "./kit";
-import { bestTemplate, properCase } from "./startCall";
-import { ProposalProblem, buildGate, companyFor, createProposal, recOf, touch } from "./store";
+import { bestTemplate, properCase, statedTerms } from "./startCall";
+import { ProposalProblem, buildGate, companyFor, createProposal, recOf, refuseOldClient, touch } from "./store";
+import { sourceNamesOf, titleOfMine } from "./mine";
 import { aiConfigured, aiModel, aiTestBase } from "./aiConfig";
 import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "./aiUsage";
 import { AI_OFF, AI_PLAN, agreeToAi, agreedAt } from "./draft";
@@ -56,9 +57,9 @@ export const ASK_KEYS = new Set(["client.signerName", "client.companyName", "pri
 // Never the days a week: those come from this call or the member, never silently from the last proposal (a carried-over
 // "40 hours a week" priced a 2.5-day plan as full time).
 const STANDING = ["term.initialMonths", "term.noticeDays", "term.optOutDay", "billing.dueDays", "terms.governingLaw", "provider.about"];
-/** "What I heard" while Merlin reads the call, and when it couldn't: plain words, never an empty box. */
-export const HEARD_WAIT = "Merlin is reading the call and writes this section in a few seconds.";
-export const HEARD_MISS = "Write what you heard on the call here, or ask Merlin to read the call again.";
+/** "What I heard" while Merlin reads the call, and when it couldn't: plain words, never an empty box, never sent (sendCheck.ts). */
+import { HEARD_MISS, HEARD_WAIT } from "./sendCheck";
+export { HEARD_MISS, HEARD_WAIT };
 /** The sections of the Senior operator family the call brief writes (the rest are Merlin's data). */
 export const BRIEF_BLOCKS = ["cover", "what_we_heard", "thesis", "pitfalls", "why_fractional", "engagement_glance", "phases_workstreams", "day30", "the_math", "org_chart", "questions", "next_steps"] as const;
 /** Pasted calls, kept in this server's memory only until the brief is read (or this long), then dropped. Never the state, a file or a log. */
@@ -250,13 +251,22 @@ export async function quickProposal(token: string | null, a: QuickArgs, origin?:
   if (/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(sEmail)) set("client.signerEmail", sEmail);
   set("discovery.callDate", callDate);
   set("goals.target", prep?.goal);
-  // The price: what the call agreed first, then the app's one calculation (proposalRate).
+  // The price: what the call agreed first.
   for (const [k, v] of Object.entries(prep?.terms ?? {})) set(k, v);
+  const feeFrom: "call" | null = fields["pricing.monthlyFee"] ? "call" : null;
+  let feeSrc: "call" | "pipeline" | "rate" | null = feeFrom;
+  // A fee or a term the call talked about that Merlin's rules couldn't read for sure ("fourteen thousand a month"):
+  // left to confirm (a blank the send gate holds), never filled by Merlin's own rate, the pipeline or the template's default.
+  const said = prep?.said ?? (pasted ? statedTerms(cleanCall(pasted).text) : null);
+  const feeToConfirm = talk && !fields["pricing.monthlyFee"] && !!said?.fee;
+  const termToConfirm = talk && !fields["term.initialMonths"] && !!said?.term;
   // Then the value the member gave the deal in their pipeline: their own number for this client.
   const dv = deal?.value?.amount ?? 0;
-  if (dv > 0 && dv < 1_000_000) set("pricing.monthlyFee", money(dv));
+  if (dv > 0 && dv < 1_000_000 && !feeToConfirm && !fields["pricing.monthlyFee"]) set("pricing.monthlyFee", money(dv)), (feeSrc = feeFrom ?? "pipeline");
+  // Merlin's computed rate (What should I charge) only starts a proposal with no call. From a call it is a
+  // suggestion in the rail, for the member alone: it never stands in for a fee the call or the member gave.
   const rf = a.rate && typeof a.rate === "object" ? moneyOf(String(a.rate.fee ?? "")) : null;
-  if (rf && rf > 0 && rf < 1_000_000) set("pricing.monthlyFee", money(rf));
+  if (rf && rf > 0 && rf < 1_000_000 && !talk && !fields["pricing.monthlyFee"]) set("pricing.monthlyFee", money(rf)), (feeSrc = "rate");
   if (a.rate && typeof a.rate === "object" && typeof a.rate.allocation === "string" && hoursWeekOf(a.rate.allocation)) set("pricing.allocation", clip(a.rate.allocation, 80));
   // Days a week said outright in a pasted call ("2.5 days a week"). Never assumed.
   if (pasted) {
@@ -264,6 +274,9 @@ export async function quickProposal(token: string | null, a: QuickArgs, origin?:
     if (d) set("pricing.allocation", daysWords(d));
   }
   for (const k of STANDING) set(k, last[k]);
+  // To confirm: kept empty, so neither a default nor the last proposal fills it (createProposal clears an empty field).
+  if (termToConfirm) fields["term.initialMonths"] = "";
+  if (feeToConfirm) fields["pricing.monthlyFee"] = "";
   const fee = moneyOf(fields["pricing.monthlyFee"]);
   const m = rateMath(fee, fields["pricing.allocation"]);
   if (fee) set("pricing.stepDownFee", money(Math.round((fee * 2) / 3 / 250) * 250));
@@ -281,6 +294,9 @@ export async function quickProposal(token: string | null, a: QuickArgs, origin?:
   const at = new Date(nowMs).toISOString();
   // From the call, until Merlin's brief replaces them: only the terms the call settled (never lines guessed from the talk).
   const notes: DiscoveryNote[] = prep?.items.length ? [{ key: "call.summary", text: clip(prep.summary, 400), at }, ...prep.items.slice(0, 6).map((t) => ({ key: "call.agreed", text: clip(t, 400), at }))] : [];
+  // What is left to confirm, said to the member alone.
+  if (feeToConfirm) notes.push({ key: "confirm.fee", text: "The call talked about the fee, in words Merlin can't read for sure. Type the fee you agreed.", at });
+  if (termToConfirm) notes.push({ key: "confirm.term", text: "The call talked about the first term, in words Merlin can't read for sure. Type the term you agreed.", at });
   const proposal = await createProposal(
     token,
     {
@@ -299,6 +315,13 @@ export async function quickProposal(token: string | null, a: QuickArgs, origin?:
     origin,
     nowMs,
   );
+  // Where the fee came from, so nothing later replaces a fee the call or the member gave with Merlin's rate.
+  if (feeSrc && proposal.fields["pricing.monthlyFee"])
+    await T.mutate((d) => {
+      const x = (d.proposals ?? []).find((y) => y.id === proposal.id && y.memberId === me.id);
+      if (x) x.sources["pricing.monthlyFee"] = feeSrc!;
+    });
+  if (feeSrc && proposal.fields["pricing.monthlyFee"]) proposal.sources = { ...proposal.sources, "pricing.monthlyFee": feeSrc };
   if (pasted && prep) pastePrep.set(me.id, proposal.id, prep);
   // The pasted call, kept in memory until Merlin's brief reads it (then dropped). Never the state.
   if (pasted.length >= 40) pasteKept.set(me.id, proposal.id, pasted, nowMs);
@@ -393,6 +416,9 @@ export async function writeSections(token: string | null, id: string, a: { agree
   if (writing.has(me.id)) throw new ProposalProblem("Merlin is reading a call already. Wait for it, then try again.", 409);
   writing.add(me.id);
   try {
+    // Read once: a proposal whose call Merlin's AI read already writes from that brief again, with no new
+    // request and nothing charged (an open that starts it twice, a Retry after a slow answer).
+    if (p.brief?.by === "ai") return await finish(p, me, s, p.brief, null, t0, progress);
     progress?.step("read", "Reading the call", "active");
     // The call: the recorder's transcript read again now, or what was pasted (kept in memory until this pass).
     let text: string | null = null;
@@ -530,10 +556,20 @@ export async function retemplate(token: string | null, id: string, a: { template
     if (tid && !mineT && !templateDef(tid)) throw new ProposalProblem("That template isn't there anymore. Pick another.");
     const src = mineT ? blocksOfMine(mineT) : templateBlocks(tid);
     const defaults = fieldDefaults(src);
-    for (const [k, v] of Object.entries(defaults)) if (!p.fields[k]) (p.fields[k] = v), (p.sources[k] = "manual");
     const body = (id: string) => p.blocks.find((b) => b.blockId === id)?.body ?? "";
-    const known = (k: string) => !!p.fields[k] || ["provider.name", "provider.signerName", "provider.title", "proposal.date"].includes(k) || (k === "caseStudies" && !!p.fields.caseStudies);
-    p.blocks = quickBlocks(src, known, { mine: !!mineT, heard: body("what_we_heard") || "{{pains}}", recommend: body("recommendation") || "{{seats}}" });
+    const known = (k: string) => !!p.fields[k] || k in defaults || ["provider.name", "provider.signerName", "provider.title", "proposal.date"].includes(k) || (k === "caseStudies" && !!p.fields.caseStudies);
+    const blocks = quickBlocks(src, known, { mine: !!mineT, heard: body("what_we_heard") || "{{pains}}", recommend: body("recommendation") || "{{seats}}" });
+    // One of their templates never carries the client it came from (scrub.ts): refused before anything changes.
+    if (mineT) refuseOldClient({ ...p, blocks }, sourceNamesOf(mineT));
+    for (const [k, v] of Object.entries(defaults)) if (!p.fields[k]) (p.fields[k] = v), (p.sources[k] = "manual");
+    // The title the old template gave it (never one the member wrote) follows the new template.
+    const titleFor = (id: string | null) => {
+      const mt = isMineId(id) ? templatesOf(s, me.id).find((t) => t.id === id) : undefined;
+      const def = templateDef(id);
+      return `${def ? def.title.split(":")[0] : mt ? titleOfMine(mt) : "Proposal"}${p.companyName ? ` for ${p.companyName}` : ""}`.slice(0, 160);
+    };
+    if (p.title === titleFor(p.templateId)) p.title = titleFor(tid);
+    p.blocks = blocks;
     p.templateId = tid;
     touch(p, new Date(nowMs).toISOString());
     return recOf(p, nowMs, origin);

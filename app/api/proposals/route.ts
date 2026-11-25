@@ -143,7 +143,7 @@ export const POST = guarded(async (req: NextRequest) => {
       // Save what Merlin learned from a proposal the member sent, as they edited it: theirs alone (lib/proposals/learn.ts).
       if (!proposals2On()) return err("That didn't go through. Refresh the page and try again.");
       try {
-        return NextResponse.json({ templates: await saveLearned(token, { title: b.title, sections: b.sections, agreement: b.agreement, voice: b.voice, files: b.files }) }, { headers: NO_STORE });
+        return NextResponse.json({ templates: await saveLearned(token, { title: b.title, sections: b.sections, agreement: b.agreement, voice: b.voice, files: b.files, source: b.source }) }, { headers: NO_STORE });
       } catch (e) {
         if (e instanceof MineProblem) return err(e.message, e.status, e.upgrade);
         throw e;

@@ -52,11 +52,19 @@ async function post<T>(body: Record<string, unknown>): Promise<T & { error?: str
   }
 }
 
+/** The most a template upload can be (lib/proposals/templateParse.ts TEMPLATE_MAX_BYTES). */
+export const TEMPLATE_LIMIT_BYTES = 5 * 1024 * 1024;
+/** "That file is 8.7 MB. The most Merlin reads is 5 MB..." */
+export const tooBigWords = (bytes: number) => `That file is ${(bytes / (1024 * 1024)).toFixed(1)} MB. The most Merlin reads is 5 MB. Upload a smaller copy, or save it as a Word document.`;
+
 /** Upload a file of theirs as a template. */
 export async function uploadTemplate(f: File): Promise<{ id?: string; title?: string; blocks?: unknown[]; error?: string }> {
+  // Too big: said here, with the limit, before anything is sent (a proxy's own 413 has no words of ours).
+  if (f.size > TEMPLATE_LIMIT_BYTES) return { error: tooBigWords(f.size) };
   try {
     const r = await fetch(`/api/proposals/template?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
     const j = await r.json().catch(() => ({}));
+    if (r.status === 413) return { error: typeof j.error === "string" && j.error ? j.error : tooBigWords(f.size) };
     return r.ok ? j : { error: errorText(r.status, j.error, "That file didn't read. Try again.") };
   } catch {
     return { error: NETWORK };

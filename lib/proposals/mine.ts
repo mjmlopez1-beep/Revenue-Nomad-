@@ -9,6 +9,7 @@ import { randomBytes } from "crypto";
 import { loadSeed, loadState, memberByToken, tableInternals as T } from "../table";
 import { blockDef, newBlockId } from "./library";
 import { parseTemplateFile, TemplateProblem } from "./templateParse";
+import { findNames, scrubTemplate, scrubText, sectionKind, sourceNamesOf, titleWithout } from "./scrub";
 import { PRICES } from "../billing/rules";
 import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
@@ -47,8 +48,23 @@ export const isMineId = (id: unknown): id is string => typeof id === "string" &&
 /** A member's own templates, newest first. */
 export const templatesOf = (s: { myTemplates?: Record<string, MyTemplate[]> }, memberId: string): MyTemplate[] => [...(s.myTemplates?.[memberId] ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-/** A template of theirs as a proposal's blocks, in its order. */
-export const blocksOfMine = (t: MyTemplate): ProposalBlock[] => t.blocks.map((b) => ({ id: newBlockId(), blockId: blockDef(b.blockId) ? b.blockId : "custom", title: b.title, body: b.body }));
+/**
+ * A template of theirs as a proposal's blocks, in its order. One saved before the old client was taken
+ * out at upload (no `source`) is taken out now, the same way (lib/proposals/scrub.ts).
+ */
+export const blocksOfMine = (t: MyTemplate): ProposalBlock[] => {
+  const legacy = !t.source ? findNames([t.title, ...t.blocks.map((b) => `${b.title}\n${b.body}`)].join("\n\n")) : null;
+  const seen = { amounts: new Map<string, string>(), dates: new Map<string, string>() };
+  return t.blocks.map((b, i) => ({
+    id: newBlockId(),
+    blockId: blockDef(b.blockId) ? b.blockId : "custom",
+    title: legacy ? scrubText(b.title, legacy) : b.title,
+    body: legacy ? scrubText(b.body, legacy, Object.assign(seen, { cover: i === 0, ...sectionKind(b.title) })) : b.body,
+  }));
+};
+/** A template's title as a new proposal's title starts from (the old client out). */
+export const titleOfMine = (t: MyTemplate): string => (t.source ? t.title : titleWithout(t.title, findNames([t.title, ...t.blocks.map((b) => `${b.title}\n${b.body}`)].join("\n\n"))));
+export { sourceNamesOf };
 
 const kindOf = (name: string): MyTemplate["kind"] | null => {
   const n = name.toLowerCase();
@@ -73,13 +89,16 @@ export async function uploadTemplate(token: string | null, fileName: string, byt
     console.error("template could not be read", kind, (e as Error)?.message);
     throw new MineProblem(kind === "pdf" ? "That PDF didn't read. Upload it as a Word document (.docx) instead." : "That file didn't read. Save it again and try once more.");
   }
+  // The old client out: their company, people, emails, phones, prices and dates become labelled blanks (scrub.ts).
+  const clean = scrubTemplate(parsed.title, parsed.sections.map((x) => ({ blockId: x.blockId, title: x.title, body: x.body })));
   const t: MyTemplate = {
     id: `mt_${randomBytes(9).toString("base64url")}`,
-    title: parsed.title.slice(0, 120),
+    title: clean.title.slice(0, 120),
     fileName: name,
     kind,
-    blocks: parsed.sections.map((x) => ({ blockId: x.blockId, title: x.title, body: x.body })),
+    blocks: clean.sections,
     createdAt: new Date(nowMs).toISOString(),
+    source: { names: clean.names },
   };
   return T.mutate((s) => {
     const me = memberByToken(seed, token, s);

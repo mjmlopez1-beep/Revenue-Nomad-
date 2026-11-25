@@ -3,7 +3,7 @@ import { guarded } from "@/lib/apiGuard";
 import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { MineProblem, uploadTemplate } from "@/lib/proposals/mine";
-import { TEMPLATE_MAX_BYTES } from "@/lib/proposals/templateParse";
+import { TEMPLATE_MAX_BYTES, TOO_BIG } from "@/lib/proposals/templateParse";
 import { LEARN_MAX_BYTES, learnTemplate } from "@/lib/proposals/learn";
 import { proposals2On } from "@/lib/proposals/flag";
 
@@ -44,9 +44,9 @@ export const POST = guarded(async (req: NextRequest) => {
       throw e;
     }
   }
-  if (Number(req.headers.get("content-length") ?? 0) > TEMPLATE_MAX_BYTES) return err("That file is over 5 MB. Upload a smaller copy, or just the text.", 413);
+  if (Number(req.headers.get("content-length") ?? 0) > TEMPLATE_MAX_BYTES) return err(TOO_BIG, 413);
   const buf = Buffer.from(await req.arrayBuffer());
-  if (buf.length > TEMPLATE_MAX_BYTES) return err("That file is over 5 MB. Upload a smaller copy, or just the text.", 413);
+  if (buf.length > TEMPLATE_MAX_BYTES) return err(TOO_BIG, 413);
   if (!buf.length) return err("That file is empty.");
   try {
     return NextResponse.json(await uploadTemplate(token, req.nextUrl.searchParams.get("name") ?? "", buf), { headers: NO_STORE });

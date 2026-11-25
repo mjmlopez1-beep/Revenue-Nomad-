@@ -15,7 +15,7 @@ import { styleOf, voiceSummary } from "../voice";
 import { memberView } from "../mcp/view";
 import { DISCOVERY_FIELDS, DISCOVERY_LABELS, STARTER, TEMPLATES, WINNING_PATTERNS, blockDef, guidanceFor, templateDef } from "./library";
 import { adviceFromView } from "./rates";
-import { isMineId, templatesOf } from "./mine";
+import { blocksOfMine, isMineId, templatesOf, titleOfMine } from "./mine";
 import { ProposalProblem, buildGate, companyFor } from "./store";
 
 export interface KitSection {
@@ -74,9 +74,10 @@ export async function proposalKit(token: string | null, a: { templateId?: string
     if (!t) throw new ProposalProblem("That template of yours isn't there anymore.", 404);
     template = {
       id: t.id,
-      title: t.title,
+      title: titleOfMine(t),
       mine: true,
-      sections: t.blocks.map((b) => {
+      // The old client out, as every use of the template has it (mine.ts blocksOfMine).
+      sections: blocksOfMine(t).map((b) => {
         const def = blockDef(b.blockId);
         return { block_id: def ? b.blockId : "custom", title: b.title, required: true, ...(def ? { purpose: def.purpose, guidance: def.guidance } : {}), their_text: b.body };
       }),

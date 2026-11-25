@@ -249,7 +249,9 @@ console.log("\nThe brief pass writes the proposal");
   // Days to hours, ONE calculation with What should I charge.
   const w = CM.chargeWorking({ minN: 5, rangeN: 10, total: 10, rows: [] } as never, { fn: "Sales", band: "All", kind: "monthly", hours: Rates.hoursWeekOf(p.fields["pricing.allocation"]), company: null, industry: false }, {});
   check("2.5 days a week is the same 20 hours What should I charge works from", Rates.hoursWeekOf(p.fields["pricing.allocation"]) === 20 && Rates.rateMath(18000, p.fields["pricing.allocation"]).hoursMonth === CM.hoursMonth(20) && !!w);
-  check("the editor prices the call's days through proposalRate (no 40 default)", /r\.fields\?\.\["pricing\.allocation"\][\s\S]{0,200}proposalRate\(view/.test(src("app/post/Proposals.tsx")) && /DAY_CHOICES/.test(src("app/post/proposalsPage/Rail2.tsx")));
+  // The call's days give the hours of the fee the call or the member gave; Merlin's own rate never fills a call's fee (propfix).
+  const runSrc = src("app/post/Proposals.tsx").match(/const runSections = [\s\S]*?\n {2}\};/)?.[0] ?? "";
+  check("the editor gives the call's days their hours, never Merlin's rate as the fee (no 40 default)", /r\.fields\?\.\["pricing\.allocation"\][\s\S]{0,300}rateMath\(moneyOf0\(f\["pricing\.monthlyFee"\]\)/.test(runSrc) && !/proposalRate\(/.test(runSrc) && /DAY_CHOICES/.test(src("app/post/proposalsPage/Rail2.tsx")));
   check("Free can't run the pass (the Close gate)", /403/.test((await refused(Q.writeSections(FRE, pid, {}))) ?? ""));
 }
 
@@ -297,6 +299,8 @@ console.log("\nThe deck view");
 /* ---------- 8. the agreement ---------- */
 console.log("\nThe agreement from the same brief");
 {
+  // The member types the fee they agreed (a call's fee is never Merlin's rate): the agreement carries it.
+  await S.updateProposal(JOR, pid, { setFields: { "pricing.monthlyFee": "$18,000" } });
   const a = await Q.draftAgreement(JOR, pid);
   const text = docText(a);
   check("a new draft from the agreement template", a.templateId === OL.OPERATOR_AGREEMENT && a.id !== pid && a.status === "draft");

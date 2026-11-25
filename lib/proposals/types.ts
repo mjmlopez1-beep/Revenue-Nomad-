@@ -401,6 +401,12 @@ export interface MyTemplate {
   createdAt: string;
   /** Learned by Merlin's AI from a proposal the member sent (lib/proposals/learn.ts): their voice and what each section does. Theirs alone. */
   learned?: { voice: { tone: string; headings: string; length: string; phrases: string[] }; purposes: string[] };
+  /**
+   * The client the proposal it came from was for (its company, short name and people), found and taken
+   * out when it was saved (lib/proposals/scrub.ts): a draft that still names one is refused. Absent on a
+   * template saved before: read from its text when it is used.
+   */
+  source?: { names: string[] };
 }
 
 /** A template as the app lists it: ours (the library) or theirs. */

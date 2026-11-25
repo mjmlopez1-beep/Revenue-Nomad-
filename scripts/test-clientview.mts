@@ -136,6 +136,8 @@ const BLOCKS = [
   },
   { blockId: "signature", title: "Signature", body: "Signed for Cedar and Pine Software by Dana Whitfield, CEO." },
 ].map((b, i) => ({ id: `b${i}`, ...b }));
+/** A price on every proposal sent here: the send gate refuses one with none (lib/proposals/sendCheck.ts). */
+const PRICED = { "pricing.monthlyFee": "$15,000" };
 const OPTIONS = {
   options: [
     { id: "o_assess", name: "Revenue Assessment", price: 24000, billing: "once", note: "45 days, then decide", about: "The Phase 1 diagnostic only.", included: ["Scored diagnostic and ranked findings", "12-month roadmap"] },
@@ -252,7 +254,7 @@ async function main() {
 
   /* ---------- the flow ---------- */
 
-  const p0 = await S.createProposal(JOR, { companyName: "Cedar and Pine Software", title: "Cedar and Pine Software · Revenue Program" }, BASE);
+  const p0 = await S.createProposal(JOR, { fields: PRICED, companyName: "Cedar and Pine Software", title: "Cedar and Pine Software · Revenue Program" }, BASE);
   await S.updateProposal(JOR, p0.id, { blocks: BLOCKS, signer: { name: "Dana Whitfield", email: "dana@cedarandpine.example", title: "CEO" } }, BASE);
   const pp = await S.updateProposal(JOR, p0.id, { pricing: OPTIONS }, BASE);
   check("the member saves 3 options and 2 add-ons", pp.pricing?.options.length === 3 && pp.pricing.addOns.length === 2);
@@ -301,7 +303,7 @@ async function main() {
 
   /* ---------- a drawn signature on a proposal (Draw it) ---------- */
 
-  const pd0 = await S.createProposal(JOR, { companyName: "Cedar and Pine Software", title: "Cedar and Pine Software · Drawn" }, BASE);
+  const pd0 = await S.createProposal(JOR, { fields: PRICED, companyName: "Cedar and Pine Software", title: "Cedar and Pine Software · Drawn" }, BASE);
   await S.updateProposal(JOR, pd0.id, { blocks: BLOCKS, signer: { name: "Dana Whitfield", email: "dana.draw@cedarandpine.example", title: "CEO" } }, BASE);
   const md0 = mails.length;
   await S.sendProposal(JOR, pd0.id, {}, BASE);
@@ -323,9 +325,9 @@ async function main() {
 
   /* ---------- the sender's name on what goes out ---------- */
 
-  const pe0 = await S.createProposal(JOR, { companyName: "Cedar and Pine Software", title: "Cedar and Pine Software · No sender field" }, BASE);
+  const pe0 = await S.createProposal(JOR, { fields: PRICED, companyName: "Cedar and Pine Software", title: "Cedar and Pine Software · No sender field" }, BASE);
   // Its fields replaced without the sender's: what goes out still says who sent it, as the editor does.
-  await S.updateProposal(JOR, pe0.id, { blocks: BLOCKS, fields: { "client.signerName": "Dana Whitfield" }, signer: { name: "Dana Whitfield", email: "dana.from@cedarandpine.example", title: "CEO" } }, BASE);
+  await S.updateProposal(JOR, pe0.id, { blocks: BLOCKS, fields: { "client.signerName": "Dana Whitfield", ...PRICED }, signer: { name: "Dana Whitfield", email: "dana.from@cedarandpine.example", title: "CEO" } }, BASE);
   const me0 = mails.length;
   await S.sendProposal(JOR, pe0.id, {}, BASE);
   const elink = mails.slice(me0).find((m) => m.to === "dana.from@cedarandpine.example")?.text.match(/https:\/\/post\.example\.com\/sign\/(\S+)/)?.[1] ?? "";
@@ -390,7 +392,7 @@ async function main() {
 
   /* ---------- Unicode names in the PDF ---------- */
 
-  const u = await S.createProposal(JOR, { companyName: "Cedar and Pine Software" }, BASE);
+  const u = await S.createProposal(JOR, { fields: PRICED, companyName: "Cedar and Pine Software" }, BASE);
   await S.updateProposal(JOR, u.id, { blocks: BLOCKS.slice(9), pricing: { options: [{ name: "Ежемесячно", price: 9000, billing: "month", included: ["Ļoti labi"] }], addOns: [] }, signer: { name: "Łucja Øster-Ångström", email: "lucja@cedarandpine.example", title: "Directora" } }, BASE);
   const m3 = mails.length;
   await S.sendProposal(JOR, u.id, {}, BASE);
@@ -443,7 +445,7 @@ async function main() {
   const fp = (await T.loadState()).proposals!.find((q) => q.id === p0.id)!;
   check("Free and Pro (after the trial) can't add options: the Close prompt", /Close/.test(String(await refused(S.updateProposal(FRE, p0.id, { pricing: OPTIONS }, BASE)))) && !!fp);
   // A send made without Close (the flag a Close send carries, taken off): one price, no picking, no sealed PDF.
-  const g = await S.createProposal(JOR, { companyName: "Cedar and Pine Software" }, BASE);
+  const g = await S.createProposal(JOR, { fields: PRICED, companyName: "Cedar and Pine Software" }, BASE);
   await S.updateProposal(JOR, g.id, { blocks: BLOCKS.slice(9), signer: { name: "Dana Whitfield", email: "dana@cedarandpine.example" } }, BASE);
   const m5 = mails.length;
   await S.sendProposal(JOR, g.id, {}, BASE);
@@ -485,7 +487,7 @@ async function main() {
 
   // Sign it now: applied at send, bound to the document's hash.
   const sendTo = async (pricing: unknown, memberSign: string | undefined, blocks = BLOCKS.slice(9)) => {
-    const q = await S.createProposal(JOR, { companyId: CEDAR, title: "Cedar and Pine Software · Revenue Program" }, BASE);
+    const q = await S.createProposal(JOR, { fields: PRICED, companyId: CEDAR, title: "Cedar and Pine Software · Revenue Program" }, BASE);
     await S.updateProposal(JOR, q.id, { blocks, signer: { name: "Dana Whitfield", email: "dana@cedarandpine.example", title: "CEO" }, ...(pricing ? { pricing } : {}) }, BASE);
     const mk = mails.length;
     await S.sendProposal(JOR, q.id, { ...(memberSign ? { memberSign } : {}), who: { ip: "198.51.100.9", ua: "Mozilla/5.0 (member)" } }, BASE);
@@ -593,7 +595,7 @@ async function main() {
   /* ---------- how long the link works ---------- */
 
   await MS.deleteMySignature(JOR);
-  const lnk = await S.createProposal(JOR, { companyId: CEDAR, title: "Cedar and Pine Software · Short engagement" }, BASE);
+  const lnk = await S.createProposal(JOR, { fields: PRICED, companyId: CEDAR, title: "Cedar and Pine Software · Short engagement" }, BASE);
   await S.updateProposal(JOR, lnk.id, { blocks: BLOCKS.slice(9), signer: { name: "Dana Whitfield", email: "dana@cedarandpine.example", title: "CEO" } }, BASE);
   check("a link length that isn't offered is refused", /14, 30, 60 or 90/.test(String(await refused(S.sendProposal(JOR, lnk.id, { linkDays: 7 }, BASE)))));
   const ml = mails.length;

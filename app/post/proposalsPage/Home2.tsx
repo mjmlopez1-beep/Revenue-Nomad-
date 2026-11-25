@@ -342,7 +342,7 @@ export function Home2({
           </button>
         )}
       </section>
-      {learn && <LearnTemplate onClose={() => setLearn(false)} onSaved={(t) => (setLearn(false), onLearned?.(t))} />}
+      {learn && <LearnTemplate aiAgreed={data.aiAgreed} onClose={() => setLearn(false)} onSaved={(t) => (setLearn(false), onLearned?.(t))} />}
       {paste && <PasteSheet infos={infos} busy={busy === "paste"} onClose={() => setPaste(false)} onStart={(body) => void start("paste", { ...body, rate: rateFor(typeof body.companyId === "string" ? body.companyId : null) })} />}
     </div>
   );

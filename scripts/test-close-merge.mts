@@ -587,7 +587,7 @@ async function main() {
   const sendDir = (id: string) => path.join(dir, "proposals", id);
   const sigFile = path.join(dir, "members", "mem_jor", "signature.png");
   // A send that went out with the drawn signature and was never signed: its copy of the signature is a file too.
-  let un = await PS.createProposal(JOR, { companyName: "Quillstone Partners", title: "Never signed", blocks, fields: {} }, BASE);
+  let un = await PS.createProposal(JOR, { companyName: "Quillstone Partners", title: "Never signed", blocks, fields: { "pricing.monthlyFee": "$8,000" } }, BASE);
   un = (await PS.sendProposal(JOR, un.id, { signer: { name: "Dana Whitfield", email: "dana@quillstone.example" }, memberSign: "now" }, BASE)).proposal;
   const unId = un.send!.id;
   check("before: every new store holds something of theirs", !!s2.close?.items && Object.values(s2.close.items).some((a) => a.memberId === "mem_jor") && (s2.close.inbox.mem_jor?.length ?? 0) > 0 && !!s2.memberSignatures?.mem_jor && !!(s2 as unknown as { granola: Record<string, unknown> }).granola.mem_jor && (s2.proposals ?? []).some((p) => (p.versions?.length ?? 0) > 0) && sealedIds.length >= 3 && sealedIds.every((id) => existsSync(path.join(sendDir(id), "final.pdf"))) && existsSync(sigFile) && existsSync(path.join(sendDir(unId), "member-sig.png")) && existsSync(path.join(dir, "documents", up.id)), { sealedIds, sigCopyIds, unId });

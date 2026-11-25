@@ -170,6 +170,9 @@ export function fieldLabel(key: string): string {
   const f = BLOCKS.flatMap((x) => x.fields).find((x) => x.key === key);
   if (f?.label) return f.label;
   if (EXTRA_LABELS[key]) return EXTRA_LABELS[key];
+  // The blanks a template made from a past proposal has where its old prices and dates were (scrub.ts).
+  const old = key.match(/^template\.(amount|date)(\d+)$/);
+  if (old) return `${old[1] === "amount" ? "Amount" : "Date"} ${old[2]} from your template`;
   // The namespace a key starts with ("pricing.", "client.") says nothing to a person; the rest does ("start.date" is "Start date").
   const parts = key.split(".").filter(Boolean);
   const said = parts.length > 1 && NAMESPACES.has(parts[0].toLowerCase()) ? parts.slice(1) : parts;

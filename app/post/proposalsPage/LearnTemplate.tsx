@@ -44,7 +44,12 @@ function Sections({ label, xs, onChange }: { label: string; xs: LearnedSection[]
   );
 }
 
-export function LearnTemplate({ onClose, onSaved }: { onClose: () => void; onSaved: (t: MyTemplate[]) => void }) {
+/** The read request's body: the AI's OK only when the member gave it here (never assumed). Pure. */
+export const learnBody = (files: { name: string; data: string }[], agreeNow: boolean) => ({ files, ...(agreeNow ? { agree: true } : {}) });
+
+export function LearnTemplate({ onClose, onSaved, aiAgreed = false }: { onClose: () => void; onSaved: (t: MyTemplate[]) => void; /** The member said yes to Merlin's AI before (ProposalsView.aiAgreed). */ aiAgreed?: boolean }) {
+  // Merlin's AI reads the files only with the member's OK, asked here like every other AI step.
+  const [agree, setAgree] = useState(false);
   const [proposal, setProposal] = useState<File | null>(null);
   const [agreement, setAgreement] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,7 +61,7 @@ export function LearnTemplate({ onClose, onSaved }: { onClose: () => void; onSav
     setErr(null);
     try {
       const files = await Promise.all([proposal, agreement].filter((f): f is File => !!f).map(async (f) => ({ name: f.name, data: await toB64(f) })));
-      const r = await fetch("/api/proposals/template?learn=1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ files, agree: true }) });
+      const r = await fetch("/api/proposals/template?learn=1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(learnBody(files, !aiAgreed && agree)) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) setErr(errorText(r.status, j.error, "Merlin couldn't read that file. Try again."));
       else setGot(j as LearnedTemplate);
@@ -68,7 +73,7 @@ export function LearnTemplate({ onClose, onSaved }: { onClose: () => void; onSav
   const save = async () => {
     if (!got) return;
     setBusy(true);
-    const r = await api<{ templates: MyTemplate[] }>({ op: "template_learned_save", title: got.title, sections: got.sections, agreement: got.agreement, voice: got.voice, files: got.files });
+    const r = await api<{ templates: MyTemplate[] }>({ op: "template_learned_save", title: got.title, sections: got.sections, agreement: got.agreement, voice: got.voice, files: got.files, source: got.source });
     setBusy(false);
     if (r.error) return setErr(r.error);
     onSaved(r.templates);
@@ -103,6 +108,12 @@ export function LearnTemplate({ onClose, onSaved }: { onClose: () => void; onSav
             <input type="file" accept=".pdf,.docx,.md,.txt" onChange={(e) => setAgreement(e.target.files?.[0] ?? null)} />
           </label>
           <p className="p2-muted">The files are read once and not kept. The template is yours alone: never shown to another member or used for anyone else.</p>
+          {!aiAgreed && (
+            <label className="p2-note p2-agree">
+              <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+              <span>Let Merlin&#39;s AI read the files to learn how they&#39;re built. It keeps the template, not the files. Without it, Merlin reads the headings only.</span>
+            </label>
+          )}
         </>
       ) : (
         <>

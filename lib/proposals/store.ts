@@ -29,7 +29,9 @@ import { publicBase } from "../links";
 import { TEMPLATES, blanksInWords, blanksOf, blockDef, docFields, fieldDefaults, rendered, templateBlocks, templateDef } from "./library";
 export { docFields };
 import { codeEmail, countersignEmail, declinedEmail, handoffEmail, proposalEmail, questionEmail, signedEmail } from "./emails";
-import { CLOSE_BUILD, blocksOfMine, isMineId, templatesOf } from "./mine";
+import { CLOSE_BUILD, blocksOfMine, isMineId, sourceNamesOf, templatesOf, titleOfMine } from "./mine";
+import { oldClientIn } from "./scrub";
+import { problemsInWords, sendProblems } from "./sendCheck";
 import { aiConfigured } from "./aiConfig";
 import { AI_PACK_LINK, PACK_PRICE_USD, budgetOf, usedUpWords } from "./aiUsage";
 import { pipelineEvent } from "./pipelineHook";
@@ -567,6 +569,13 @@ export async function linkProposal(token: string | null, id: string, a: { compan
 }
 
 /** A new proposal from a template (or blank), for a company on Merlin or one typed in. */
+/** A draft from one of the member's templates that still names the client that template came from: refused, said which. */
+export function refuseOldClient(p: Pick<StoredProposal, "title" | "blocks" | "companyName" | "fields">, names: string[]): void {
+  const now = `${p.companyName} ${p.fields["client.companyName"] ?? ""} ${p.fields["client.signerName"] ?? ""}`;
+  const hit = oldClientIn([p.title, ...p.blocks.map((b) => `${b.title}\n${b.body}`)], names, now);
+  if (hit) throw new ProposalProblem(`This template still names ${hit}, the client it was written for. Open My templates, take ${hit} out of it, then start again.`);
+}
+
 export async function createProposal(
   token: string | null,
   a: { templateId?: unknown; companyId?: unknown; companyName?: unknown; companySite?: string | null; title?: unknown; signer?: unknown; fields?: unknown; blocks?: unknown; notes?: unknown; signerOnCall?: unknown; source?: string; proofCases?: unknown; fromCall?: { recorder: string; id: string } },
@@ -625,7 +634,7 @@ export async function createProposal(
       companyPub: co ? pub! : null,
       companyName: name,
       templateId,
-      title: cleanLine(a.title, LIMITS.title) || `${t ? t.title.split(":")[0] : mineT ? mineT.title : "Proposal"}${name ? ` for ${name}` : ""}`.slice(0, LIMITS.title),
+      title: cleanLine(a.title, LIMITS.title) || `${t ? t.title.split(":")[0] : mineT ? titleOfMine(mineT) : "Proposal"}${name ? ` for ${name}` : ""}`.slice(0, LIMITS.title),
       blocks,
       fields,
       sources,
@@ -641,6 +650,8 @@ export async function createProposal(
     if (proof && proofOpen(p)) fillProof(p, proof);
     // What the member's own Claude brought (create_or_update_proposal): applied as a change, so it is checked the same way.
     applyPatch(p, { blocks: a.blocks, signer: a.signer, notes: a.notes, signerOnCall: a.signerOnCall, setFields: a.fields, source: a.source }, now, nowMs);
+    // A template of theirs never carries the client it came from into this one (scrub.ts).
+    if (mineT) refuseOldClient(p, sourceNamesOf(mineT));
     // Proof the call or the agent wrote, or blocks with no Proof: not Evidence Bank's.
     if (p.proofCases && (p.fields.caseStudies !== proof?.text || !hasProofBlock(p))) {
       delete p.proofCases;
@@ -760,6 +771,12 @@ function memberSigned(who: { name: string; title: string }, how: MemberSigned["h
 }
 
 /** Send the current version to the client who signs: a signed link by email, good for SIGN_DAYS. */
+/** What the send gate needs from the template a proposal came from: a learned template's starter text, its old client. */
+export function gateContext(s: State, memberId: string, p: Pick<StoredProposal, "templateId" | "companyName">): { starters: string[]; oldNames: string[]; clientName: string } {
+  const t = isMineId(p.templateId) ? templatesOf(s, memberId).find((x) => x.id === p.templateId) : undefined;
+  return { starters: t?.learned ? t.blocks.map((b) => b.body) : [], oldNames: t ? sourceNamesOf(t) : [], clientName: p.companyName };
+}
+
 export async function sendProposal(
   token: string | null,
   id: string,
@@ -801,6 +818,10 @@ export async function sendProposal(
     if (cur) p.version++;
     const blanks = blanksOf(p.blocks, docFields(p));
     if (blanks.length) throw new ProposalProblem(`Fill the ${blanks.length === 1 ? "last blank" : `${blanks.length} blanks`} first: ${blanksInWords(blanks, 5)}.`);
+    // Nothing broken goes to a client: Merlin's placeholders, empty sections, "?" values, items to confirm, the
+    // template's starter text or its old client, no price or $0, no signer email (sendCheck.ts). Said exactly what.
+    const problems = sendProblems(p, gateContext(s, me.id, p));
+    if (problems.length) throw new ProposalProblem(problemsInWords(problems));
     const close = !onFree(s, me.id, nowMs);
     if (close && p.pricing) {
       // An option or add-on left without its own name or price would reach the client as "Add-on 1 · $0": said which, first.

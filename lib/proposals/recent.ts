@@ -15,6 +15,7 @@
  * described, never named (companyOfCall). Titles of calls stay here for Merlin's rules (internal or
  * not) and never reach the app. Google data never feeds it.
  */
+import { statedTerms } from "./startCall";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { connectedRecorders, readTranscript, recorderOf } from "../calls/providers";
 import { kindByRules, readByRules, summaryByRules, RECORDER_NAMES, type RecorderKey } from "../calls/types";
@@ -91,6 +92,8 @@ export interface CallPrep {
   signer: { name?: string; title?: string; email?: string };
   signerOnCall: boolean | null;
   words: number;
+  /** A fee and a term talked about on the call, read or not (startCall.ts statedTerms): the draft never fills one the call said with a guess. */
+  said?: { fee: boolean; term: boolean };
 }
 
 interface KeptCall {
@@ -150,7 +153,7 @@ export function prepFrom(raw: string, me: { name: string; email?: string }, o: {
   const said = signerInCall(text, me);
   const p0 = (o.people ?? []).find((x) => x.name) ?? null;
   const signer = said.name ? said : p0 ? { name: p0.name, email: p0.email, ...(said.title ? { title: said.title } : {}) } : said;
-  return { at: nowMs, summary: sum.summary, items: sum.items, lines, goal, terms: rules.terms, signer, signerOnCall: ex.signerOnCall, words: text.split(/\s+/).filter(Boolean).length };
+  return { at: nowMs, summary: sum.summary, items: sum.items, lines, goal, terms: rules.terms, signer, signerOnCall: ex.signerOnCall, words: text.split(/\s+/).filter(Boolean).length, said: statedTerms(text) };
 }
 
 const sweep = (nowMs: number) => {

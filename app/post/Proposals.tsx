@@ -72,6 +72,9 @@ import { OPERATOR_AGREEMENT, SENIOR_OPERATOR } from "@/lib/proposals/operatorLib
 import type { BriefMiss, CallBrief } from "@/lib/proposals/brief";
 import { DeckView } from "./proposalsPage/Deck";
 import { openSend as openContractSend } from "./contracts/SendSheet";
+import { historyStep } from "./proposalsPage/historyStep";
+import { HEARD_WAIT, problemsInWords, sendProblems } from "@/lib/proposals/sendCheck";
+import { AI_TIMEOUT_MS, aiStartNow, rateMayFill } from "./proposalsPage/progress";
 import "./proposals.css";
 
 const NETWORK = "We couldn't reach Merlin. Check your connection and try again.";
@@ -221,9 +224,12 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
     try {
       const st = window.history.state ?? {};
       if (subKey !== here) {
-        if (deeper && !st.prSub) window.history.pushState({ ...st, prSub: true }, "", subKey);
-        else if (!deeper && st.prSub) window.history.back();
-        else window.history.replaceState(st, "", subKey);
+        // A sheet closing with this change (the start sheet, on the old look) has its own entry on top and takes it off
+        // while the state still names it: this screen takes that entry's place instead, so the sheet's Back can't undo the open.
+        const step = historyStep(st, deeper);
+        if (step.op === "push") window.history.pushState(step.state, "", subKey);
+        else if (step.op === "back") window.history.back();
+        else window.history.replaceState(step.state, "", subKey);
       } else if (deeper && !st.prSub) {
         // Opened straight from a link or a reload: the list goes under it, so Back returns to the list.
         window.setTimeout(() => {
@@ -371,6 +377,20 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
       </div>
     );
   const HomeNow = home2 ?? Home2;
+  /** A template from My templates (or Merlin's), opened as a new proposal; the sheet says why if it can't. */
+  const startFromTemplate = async (templateId: string): Promise<string | null> => {
+    const r = await api<ProposalRec & { proposal?: ProposalRec }>(v2 ? { op: "quick", templateId } : { op: "create", templateId });
+    if (r.error) return r.error;
+    const pr = v2 ? r.proposal : r;
+    if (!pr?.id) return "That template didn't open. Try again.";
+    put(pr);
+    setTemplates(false);
+    setLaunch(null);
+    setOpenTab(null);
+    setFixFirst([]);
+    setOpenId(pr.id);
+    return null;
+  };
   if (v2 && data)
     return (
       <>
@@ -382,11 +402,11 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
           onPut={put}
           onContracts={() => toContracts()}
           onTemplates={() => setTemplates(true)}
-          onLearned={(ts) => setData((d) => (d ? { ...d, templates: [...ts.map((t) => ({ id: t.id, title: t.title, about: t.fileName, mine: true, open: true, sections: t.blocks.length })), ...d.templates] } : d))}
+          onLearned={(ts) => (setData((d) => (d ? { ...d, templates: [...ts.map((t) => ({ id: t.id, title: t.title, about: t.fileName, mine: true, open: true, sections: t.blocks.length })), ...d.templates] } : d)), toast(ts.length ? `Saved ${ts[0].title} to your templates.${ts.length > 1 ? " Its agreement is saved as a template too." : ""} Open it from Templates.` : "Saved to your templates."))}
           closePrompt={<CloseBuildPrompt />}
           {...(home2 ? { onOpenTab: (id: string, tab: SideTab) => (setLaunch(null), setOpenTab(tab), setFixFirst([]), setOpenId(id)), onGone: (id: string) => setData((d) => (d ? { ...d, proposals: d.proposals.filter((x) => x.id !== id) } : d)) } : {})}
         />
-        {templates && <TemplatesSheet data={data} onClose={() => setTemplates(false)} onChange={(t) => setData((d) => (d ? { ...d, templates: t } : d))} />}
+        {templates && <TemplatesSheet data={data} onClose={() => setTemplates(false)} onChange={(t) => setData((d) => (d ? { ...d, templates: t } : d))} onUse={startFromTemplate} />}
       </>
     );
   if (ui2 && data)
@@ -486,18 +506,33 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
           )}
         </ul>
       )}
-      {templates && data && <TemplatesSheet data={data} onClose={() => setTemplates(false)} onChange={(t) => setData((d) => (d ? { ...d, templates: t } : d))} />}
+      {templates && data && <TemplatesSheet data={data} onClose={() => setTemplates(false)} onChange={(t) => setData((d) => (d ? { ...d, templates: t } : d))} onUse={startFromTemplate} />}
     </div>
   );
 }
 
 /* ================= My templates ================= */
 
-function TemplatesSheet({ data, onClose, onChange }: { data: ProposalsView; onClose: () => void; onChange: (t: TemplateChoice[]) => void }) {
+function TemplatesSheet({ data, onClose, onChange, onUse }: { data: ProposalsView; onClose: () => void; onChange: (t: TemplateChoice[]) => void; /** Open a new proposal from this template; the error words, or null when it opened. */ onUse?: (templateId: string) => Promise<string | null> }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [using, setUsing] = useState<string | null>(null);
   const ref = useRef<HTMLInputElement>(null);
   const mine = data.templates.filter((t) => t.mine);
+  const ours = data.templates.filter((t) => !t.mine && t.open);
+  const use = async (t: TemplateChoice) => {
+    if (!onUse || using) return;
+    setUsing(t.id);
+    const e = await onUse(t.id);
+    setUsing(null);
+    if (e) toast(e, true);
+  };
+  const useBtn = (t: TemplateChoice) =>
+    onUse && data.canBuild ? (
+      <button type="button" className="btn btn-sm" data-use={t.id} aria-label={`Start a proposal from ${t.title}`} aria-busy={using === t.id} disabled={!!using} onClick={() => void use(t)}>
+        {using === t.id ? "Opening" : "Use"}
+      </button>
+    ) : null;
   const add = async (f: File | undefined) => {
     if (!f) return;
     setBusy(true);
@@ -547,12 +582,31 @@ function TemplatesSheet({ data, onClose, onChange }: { data: ProposalsView; onCl
                     {t.about} · {t.sections} sections
                   </span>
                 </span>
-                <button type="button" className="tp-iconbtn tp-iconbtn-sm" aria-label={`Delete ${t.title}`} onClick={() => void remove(t)}>
-                  <IconX size={14} />
-                </button>
+                <span className="pp-mine-act">
+                  {useBtn(t)}
+                  <button type="button" className="tp-iconbtn tp-iconbtn-sm" aria-label={`Delete ${t.title}`} onClick={() => void remove(t)}>
+                    <IconX size={14} />
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
+        )}
+        {onUse && ours.length > 0 && (
+          <>
+            <p className="pp-help">Merlin&#39;s templates</p>
+            <ul className="pp-mine">
+              {ours.map((t) => (
+                <li key={t.id}>
+                  <span>
+                    <b>{t.title}</b>
+                    <span className="pp-muted">{t.about}</span>
+                  </span>
+                  {useBtn(t)}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </div>
     </Sheet>
@@ -619,7 +673,7 @@ function unsavedText(body: Record<string, unknown>, now: ProposalRec, base: Prop
 
 /** Why Merlin's AI won't read the call for this member, in their words (the editor's progress line). */
 const AI_STATE_WORDS = {
-  off: "Merlin's AI isn't switched on for your account yet.",
+  off: "Drafting with Merlin's AI is switched off right now, so write the sections yourself. Everything else works as usual.",
   plan: "Reading a call with Merlin's AI is on Close.",
   usedup: "You've used this month's AI allowance.",
 } as const;
@@ -873,6 +927,12 @@ function Editor({
   /** Send for signature: one sheet, called with the shared sheet's arguments (client first, the member's row last: they countersign). */
   const sendIt = async () => {
     void flush();
+    // What would stop it at the server, said first and shown (the server checks again, and also the template's text).
+    const stop = sendProblems(p).filter((x) => x.kind !== "signer");
+    if (stop.length) {
+      if (stop[0].block) goBlank(stop[0].block);
+      return toast(problemsInWords(stop), true);
+    }
     const signers = signersOf(p, fields, { name: data.me.name, email: data.me.email });
     // The agreement goes through the Contracts flow (Review and send), signers in order: the client first, the member last.
     if (p.templateId === OPERATOR_AGREEMENT) {
@@ -920,28 +980,51 @@ function Editor({
     aiStarted.current = true;
     setAiNow("ready");
     setMiss(null);
+    // Too slow: said plainly with Retry (the job is stopped, so nothing is charged for it; the call is read once either way).
+    let late = false;
+    const slow = window.setTimeout(() => {
+      late = true;
+      void live.cancel();
+      live.reset();
+      setMiss({ code: "busy", message: "Merlin is taking too long to read the call.", retry: true });
+    }, AI_TIMEOUT_MS);
     const end = await live.start({ op: "sections", id: initial.id, ...(agree ? { agree: true } : {}) });
+    window.clearTimeout(slow);
+    if (late) return;
     if (end.ok) {
       const r = end.result as { sections: WrittenSection[]; before: Record<string, string>; fields: Record<string, string>; notes: DiscoveryNote[]; brief: CallBrief; ai: { ran: boolean; miss: BriefMiss | null; retry: boolean } };
       const cur = latest.current;
       const m = mergeWritten(cur.blocks, r.sections, r.before);
       const f: Record<string, string> = { ...cur.fields };
       for (const [k, v] of Object.entries(r.fields ?? {})) if (!f[k]) f[k] = v;
-      // The days a week now known: the fee from the same calculation as What should I charge, unless the member or the call set it.
-      const feeSrc = cur.sources["pricing.monthlyFee"];
-      if (r.fields?.["pricing.allocation"] && feeSrc !== "manual" && feeSrc !== "call") {
-        const rate = proposalRate(view, { company: cur.company, fields: f });
-        if (rate.fee) f["pricing.monthlyFee"] = money0(rate.fee);
-        const hm = rateMath(rate.fee ?? null, f["pricing.allocation"]);
+      // The days a week now known: their hours, for the fee the call or the member gave. Merlin's own rate never
+      // fills the fee of a proposal from a call (it stays a suggestion in the rail).
+      if (r.fields?.["pricing.allocation"]) {
+        const hm = rateMath(moneyOf0(f["pricing.monthlyFee"]), f["pricing.allocation"]);
         if (hm.hoursMonth) f["pricing.hoursMonth"] = String(hm.hoursMonth);
       }
       const patch: Partial<ProposalRec> = { blocks: m.blocks, fields: f, notes: r.notes, brief: r.brief };
       changeRef.current(patch, { blocks: m.blocks, fields: f, notes: r.notes });
       void flushRef.current();
       if (!r.ai.ran && r.ai.miss) setMiss({ ...r.ai.miss, retry: r.ai.retry });
-    } else if (end.status !== 499) setMiss({ code: "failed", message: end.message, retry: true });
+    } else if (end.status === 428) {
+      // Not agreed yet after all: ask, as on a first use.
+      aiStarted.current = false;
+      setAiNow("consent");
+    } else if (end.status !== 499) setMiss({ code: end.status === 403 ? "plan" : "failed", message: end.message, retry: end.status !== 403 });
     if (launch) setReadyMs(performance.now() - launch.at);
   };
+  // Merlin reads the call as the document opens, for a member who already said yes (and for a document still
+  // showing "Merlin is reading the call" from an earlier open). Once: the server reads a call once and charges once.
+  useEffect(() => {
+    if (!aiStartNow({ v2, readOnly, started: aiStarted.current, launchState: launch?.ai.state ?? null, blocks: initial.blocks })) {
+      if (launch && launch.ai.state !== "ready") setReadyMs(performance.now() - launch.at);
+      return;
+    }
+    void runSections();
+    // Once, as the document opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const money0 = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
   /** A fee from the rail: the fee, and what follows from it when Merlin set it (from month 4, past the hours). */
   const setFee = (n: number) => {
@@ -956,8 +1039,8 @@ function Editor({
   /** Days a week from the rail: the allocation, its hours, and the fee from the one calculation (unless the member or the call set the fee). */
   const setDays = (allocation: string) => {
     const f: Record<string, string> = { ...p.fields, "pricing.allocation": allocation };
-    const feeSrc = p.sources["pricing.monthlyFee"];
-    if (feeSrc !== "manual" && feeSrc !== "call") {
+    // Merlin's rate follows the days only on a proposal it priced itself (no call, no fee the member or a deal gave).
+    if (rateMayFill(p)) {
       const r = proposalRate(view, { company: p.company, fields: f });
       if (r.fee) f["pricing.monthlyFee"] = money0(r.fee);
     }
@@ -977,6 +1060,8 @@ function Editor({
   const writingNow = v2 && live.state.status === "running";
   const writtenText = new Map(live.state.items.filter((i) => i.kind === "section").map((i) => [i.key, i.text ?? ""]));
   const chips = v2 ? blanksWithPlaceOf({ ...p, blocks: shown?.blocks ?? p.blocks }) : [];
+  // What else stops it going out (the server's send gate, sendCheck.ts): each a chip to the section. Who signs is asked in the Send sheet.
+  const stops = v2 && !readOnly ? sendProblems({ ...p, blocks: shown?.blocks ?? p.blocks }).filter((x) => x.kind !== "signer") : [];
   const goBlank = (block: string) => {
     if (!block) return;
     if (!readOnly) setEditing(block);
@@ -1007,10 +1092,15 @@ function Editor({
       ) : readOnly ? null : (
         <p>
           {readyMs !== null && <strong>{readyWords(readyMs)} </strong>}
-          {fillWords(chips.length)}
+          {chips.length || !stops.length ? fillWords(chips.length) : `${stops.length} ${stops.length === 1 ? "thing" : "things"} to fix before it can go:`}
           {chips.map((c) => (
             <button key={c.key} type="button" className="p2-chip" data-blank={c.key} onClick={() => goBlank(c.block)}>
               {labelOf(c.key)}
+            </button>
+          ))}
+          {stops.map((x, i) => (
+            <button key={`${x.kind}-${x.block ?? ""}-${i}`} type="button" className="p2-chip" data-fix={x.kind} title={x.message} onClick={() => goBlank(x.block ?? "")}>
+              {x.label}
             </button>
           ))}
         </p>

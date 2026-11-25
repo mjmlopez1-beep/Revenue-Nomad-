@@ -33,6 +33,21 @@ const usd = (raw: string, unit?: string) => {
 };
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
+/** Money said in words or digits: "$14,000", "14k", "fourteen thousand", "eighteen five". */
+const MONEY_SAID = /\$\s?\d|\b\d+(?:\.\d+)?\s?k\b|\b(?:thousand|grand)\b/i;
+const PRICE_WORDS = /\b(?:a|per|each)\s+month\b|\bmonthly\b|\bretainer\b|\bfee\b|\bprice\b|\brate\b|\bcharge\b|\bcosts?\b/i;
+const TERM_SAID = /\binitial term\b|\bminimum term\b|\b(?:\w+|\d+)[- ]months? (?:initial |first |minimum )?(?:term|commitment|contract|minimum)\b|\bterm (?:of|is|for)\b|\bcommit(?:ment)? (?:of|to|for) \w+ months?\b/i;
+
+/**
+ * Did the call talk about a fee, or a term? Said in any words, read or not (readTerms reads only the
+ * plain forms): when one was said and not read, the draft leaves it to confirm, never filling it from
+ * Merlin's own rate or the template's default. Pure.
+ */
+export function statedTerms(text: string): { fee: boolean; term: boolean } {
+  const ss = String(text ?? "").replace(/\r\n?/g, "\n").split(/(?<=[.!?])\s+|\n+/);
+  return { fee: ss.some((x) => MONEY_SAID.test(x) && PRICE_WORDS.test(x)), term: ss.some((x) => TERM_SAID.test(x)) };
+}
+
 /** What the text says was agreed, as fields, and the loose words to check. */
 export function readTerms(text: string): AgreedTerms {
   const fields: Record<string, string> = {};
@@ -63,7 +78,7 @@ export function readTerms(text: string): AgreedTerms {
     }
     const fixed = s.match(new RegExp(`${AMOUNT}\\s*(?:fixed|flat|one[- ]time|up front|upfront)|(?:fixed|flat|one[- ]time) (?:fee|price) (?:of|is|at)\\s*${AMOUNT}`, "i"));
     if (fixed) set("pricing.fixedFee", usd(fixed[1] ?? fixed[3], fixed[1] ? fixed[2] : fixed[4]), s, fixed);
-    const term = s.match(new RegExp(`\\b${NUM}[- ]month (?:term|contract|engagement|commitment|retainer)|(?:term|contract|engagement|commitment) (?:of|for|is)\\s*${NUM} months?|\\bfor (?:the first )?${NUM} months\\b`, "i"));
+    const term = s.match(new RegExp(`\\b${NUM}[- ]month (?:initial |first |minimum )?(?:term|contract|engagement|commitment|retainer)|(?:term|contract|engagement|commitment) (?:of|for|is)\\s*${NUM} months?|\\bfor (?:the first )?${NUM} months\\b`, "i"));
     if (term) set("term.initialMonths", String(n(term[1] ?? term[2] ?? term[3])), s, term);
     const notice = s.match(new RegExp(`\\b${NUM}\\s*days?(?:'|’)?\\s*(?:written\\s*)?notice|notice (?:of|period of)\\s*${NUM}\\s*days`, "i"));
     if (notice) set("term.noticeDays", String(n(notice[1] ?? notice[2])), s, notice);

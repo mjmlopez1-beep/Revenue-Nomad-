@@ -524,6 +524,16 @@
 .p2-note input {
   font-weight: 400;
 }
+.p2-note.p2-agree {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 400;
+}
+.p2-note.p2-agree input {
+  margin-top: 3px;
+  flex: none;
+}
 .p2-mode {
   border: 0;
   padding: 0;
