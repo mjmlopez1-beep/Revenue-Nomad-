@@ -77,6 +77,9 @@ import {
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
 import "../workbench/workbench.css";
 import "./fractionals2.css";
+import { ClayInline } from "../clay/Clay";
+import { clayValueOf, useClay } from "../clayClient";
+import { REFERRAL_BONUS } from "@/lib/tableFields";
 
 type Bottom = "dir" | "teams" | "circle" | "muted";
 type Panel = { kind: "card"; id: string } | { kind: "you" } | null;
@@ -788,6 +791,47 @@ function whyLine(r: FractionalRec, p: PeerRec | undefined): string {
   return out ? `${out}.` : r.fn ? `A ${r.fn} fractional on Merlin.` : "A fractional on Merlin.";
 }
 
+/**
+ * Enrich with Clay (RN_CLAY) on a fractional who isn't on Merlin: their email and phone, each with
+ * the Clay mark. Merlin holds no contact for them, so each is "Not on file" until the member's own
+ * Clay finds it (private to the member). Once an email is there: Invite to Merlin, the same invite
+ * (the seat's claim link with the member's code, sent by the member), now addressed to them.
+ */
+export function FractionalContact({ r, reload }: { r: FractionalRec; reload: () => Promise<void> }) {
+  const { status, mine } = useClay();
+  const [inviting, setInviting] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  if (!status?.on || r.onMerlin || r.locked || !r.name || r.you || !r.invite) return null;
+  const who = firstOfRec(r);
+  const email = clayValueOf(mine, "f", r.id, "email");
+  const none = <span className="fy-sub">Not on file. No member has added it yet.</span>;
+  return (
+    <div className="fy-clay" aria-label={`How to reach ${who}`}>
+      <div className="fy-clay-row">
+        <span className="fy-clay-l">Email</span>
+        <ClayInline kind="f" id={r.id} field="email" label="Email" who={who}>
+          {none}
+        </ClayInline>
+      </div>
+      <div className="fy-clay-row">
+        <span className="fy-clay-l">Phone</span>
+        <ClayInline kind="f" id={r.id} field="phone" label="Phone" who={who}>
+          {none}
+        </ClayInline>
+      </div>
+      {email && (
+        <div className="fy-clay-inv">
+          <button ref={btn} type="button" className="btn fy-pine" onClick={() => setInviting(true)}>
+            Invite to Merlin
+          </button>
+          <span className="fy-pill fy-pill-gold">+{REFERRAL_BONUS} credits</span>
+          {inviting && <InviteSheet r={r} onClose={() => setInviting(false)} restore={() => btn.current} reload={reload} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The one action in a row: Invite (not on Merlin, the member can see a seat's company), See who (a locked name, free), or the Message icon. */
 export function RowAction({ r, reload, wide }: { r: FractionalRec; reload: () => Promise<void>; wide?: boolean }) {
   const ui = useUi();
@@ -1124,6 +1168,7 @@ export function CardPanel({
           </>
         ) : (
           <div className="fy-card-acts fy-col">
+            <FractionalContact r={r} reload={reload} />
             <RowAction r={r} reload={reload} wide />
             {r.invite && <span className="fy-note">Merlin does not have their email. You send the note yourself. When they join through your link you are connected, and you both earn credits.</span>}
             {!r.invite && !r.locked && <span className="fy-note">Open one of their companies to invite them to connect.</span>}

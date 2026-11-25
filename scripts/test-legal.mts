@@ -57,7 +57,7 @@ async function main() {
   const pt = textOf(p.html);
   check("/privacy answers 200", p.status === 200, p.status);
   check("its title and heading", /<title>Privacy Policy · Merlin<\/title>/.test(p.html) && pt.includes("Privacy Policy"));
-  check("the effective date and version", pb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && pt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && pt.includes(`Version ${PRIVACY_VERSION}`) && LEGAL_EFFECTIVE === "2026-11-22");
+  check("the effective date and version", pb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && pt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && pt.includes(`Version ${PRIVACY_VERSION}`) && LEGAL_EFFECTIVE === "2026-11-25");
   check(
     "Google's Limited Use sentence, word for word",
     LIMITED_USE === "Merlin's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements." && pt.includes(LIMITED_USE),
@@ -77,7 +77,23 @@ async function main() {
     pt.includes("Anthropic (the AI service that writes Merlin's drafts)") && pt.includes("If Merlin drafts it for you, the transcript and the draft's inputs are sent to Anthropic's API") && pt.includes("don't let it train its models") && pt.includes("are not kept by Merlin") && pt.includes("A transcript Merlin drafts from: not kept"),
   );
   check("documents to sign: stored privately, for the member and the people they send it to", pt.includes("Documents you upload to be signed") && pt.includes("stored privately on Merlin's server") && pt.includes("a proposal or a document for signature") && pt.includes("drawn signature"));
-  check("the version was bumped for it", PRIVACY_VERSION === "1.3");
+  check("the version was bumped for it", PRIVACY_VERSION === "1.4");
+  // Enrich with Clay (Privacy 1.4, effective November 25, 2026): a member-connected service, what is sent, results private, off until switched on.
+  check(
+    "Clay: named as a service the member connects, only name, title, company name and website, never California, outside the US or opted out, results private to the member, off until switched on",
+    [
+      "Only if you connect your own Clay account on Integrations",
+      "that person's name, title, company name and company website, one person at a time",
+      "Never a person in California, outside the United States, or who asked to be removed",
+      "What your Clay finds, if you connect Clay",
+      "Only you see it",
+      "It never goes into the exchange, any count, an export",
+      "Clay on Merlin stays off until Revenue Nomad switches it on",
+      "Your Clay access: until you disconnect Clay on Integrations",
+    ].every((x) => pt.includes(x)) &&
+      ["who: \"Clay\"", "name, title, company name and company website, one person per request", "never in the exchange, any count, an export", "<li>Clay: off unless turned on.</li>"].every((x) => src("app/data/DataFlows.tsx").includes(x)) &&
+      src("docs/data-flows.md").includes("Clay"),
+  );
   // Close as merged (Privacy 1.3): readers and the notice, reminders, link length, sealed PDFs and Check a copy, the member's saved signature, Granola.
   check(
     "the policy carries Close as merged: readers told on the page and a download after signing, reminders, link length, the sealed PDF and Check a copy, the saved signature, Granola's key encrypted and nothing else kept, off until switched on",
@@ -103,7 +119,7 @@ async function main() {
   const ownLine = "Merlin also reads the email addresses that fractionals publish on their own business websites";
   check(
     "own sites: the policy says Merlin reads the emails fractionals publish on their own business websites, US only, to invite them and show members, removable at /remove",
-    PRIVACY_VERSION === "1.3" &&
+    Number(PRIVACY_VERSION) >= 1.3 &&
       pt.includes(`${ownLine}, for people in the United States only, to invite them to join Merlin or claim their seats and to show members. Anyone can remove their name and email at Remove my name.`) &&
       // The email finder is private to the member who runs it (owner, 2026-11-24, "Pro opens everything"): the data page and the doc say so.
       src("app/data/DataFlows.tsx").includes(`${ownLine}, US only and never for a person in California, to invite them to join Merlin or claim their seats, and through the email finder to show only the member who looks one up (never shared with other members and never sold). Anyone can remove their name and email at /remove.`) &&
@@ -132,7 +148,8 @@ async function main() {
   check("its title and heading", /<title>Terms of Service · Merlin<\/title>/.test(t.html) && tt.includes("Terms of Service"));
   check("the effective date and version", tb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && tt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && tt.includes(`Version ${TERMS_VERSION}`));
   // The Terms changed again for Close (reading activity and reminders, options, sealed PDFs, the member's own signature, contracts, Merlin's drafting by Anthropic, Granola): version 1.2, effective the same day.
-  check("the Terms' version was bumped for it: 1.2, effective November 22, 2026", TERMS_VERSION === "1.2" && LEGAL_EFFECTIVE === "2026-11-22" && LEGAL_EFFECTIVE_WORDS === "November 22, 2026" && tt.includes("Version 1.2") && !tt.includes("Version 1.1"));
+  // Both documents share one effective date: Privacy 1.4 (Clay) moved it to November 25, 2026; the Terms stay 1.2.
+  check("the Terms' version was bumped for it: 1.2, effective with Privacy 1.4 on November 25, 2026", TERMS_VERSION === "1.2" && LEGAL_EFFECTIVE === "2026-11-25" && LEGAL_EFFECTIVE_WORDS === "November 25, 2026" && tt.includes("Version 1.2") && !tt.includes("Version 1.1"));
   check(
     "the Terms carry Close as merged: reading activity told to the client, reminders and their switches, link length, options, the sealed PDF and /check, the member's signature, contracts, Anthropic, Granola off until switched on",
     [

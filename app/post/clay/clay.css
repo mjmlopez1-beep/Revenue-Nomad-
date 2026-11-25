@@ -117,3 +117,13 @@
 /* Dark (the new design's tokens). */
 :root[data-theme="dark"] .cy-card, :root[data-theme="dark"] .cy-acct { background: var(--m-panel, #18211d); border-color: var(--m-line, #2a3530); }
 :root[data-theme="dark"] .cy-tip { background: #f4f6f3; color: #12201a; }
+
+/* Fractionals not on Merlin: their email and phone, then Invite to Merlin (fractionals/FractionalsPage.tsx FractionalContact). */
+.fy-clay { display: flex; flex-direction: column; width: 100%; margin: 4px 0 6px; border-top: 1px solid var(--line, #e2e6e3); }
+.fy-clay-row { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--line, #e2e6e3); }
+.fy-clay-l { font-size: 12.5px; font-weight: 600; letter-spacing: .02em; color: var(--muted, #5b6661); }
+.fy-clay-inv { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 12px; }
+.fy-pill-gold { background: #fbf1d9; color: #7a5200; }
+.fr-inv-to { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; margin: 0 0 10px; font-size: 14px; }
+.fr-inv-to-l { color: var(--muted, #5b6661); }
+.fr-inv-to-v { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }

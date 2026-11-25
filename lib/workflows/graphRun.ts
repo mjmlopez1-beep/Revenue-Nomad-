@@ -197,6 +197,43 @@ async function refreshCompany(cx: Cx) {
   }
 }
 
+/**
+ * Find their email, with My Clay (lib/clay): who decides at the company, as the member's own view has
+ * them (their name open), looked up with the member's own Clay. Their Clay credits, never Merlin's, and
+ * never counted in the workflow's limit. What it finds is the member's own: it goes in this run's note
+ * (the To of Approve, then send) and the member's private Clay results, never into the exchange.
+ * A test run never sends anyone to Clay.
+ */
+async function clayEmailStep(cx: Cx, n: G.GNode): Promise<void> {
+  const { run, m } = cx;
+  if (!run.event.company) return void put(cx, n, "skipped", "Nothing to find: this isn't about a company.");
+  const { memberView, forgetView } = await import("../mcp/view");
+  forgetView(m.id);
+  const i = (await memberView(m)).byId.get(run.event.company);
+  if (!i) return void put(cx, n, "skipped", "That company isn't on Merlin anymore.");
+  const rank: Record<string, number> = { "Hiring for the seat": 0, "Decision maker": 1, "Reported to": 2 };
+  const v = (c: unknown) => ((c as { s?: string; v?: unknown } | undefined)?.s === "value" ? String((c as { v: unknown }).v) : null);
+  const buyers = i.people.filter(({ p }) => (v(p.cells.relationship) ?? "") in rank).sort((a, b) => rank[v(a.p.cells.relationship)!] - rank[v(b.p.cells.relationship)!]);
+  const b = buyers[0]?.p;
+  if (!b) return void put(cx, n, "skipped", "Nobody who decides is on file there yet.");
+  const name = v(b.cells.name);
+  if (!name) return void put(cx, n, cx.test ? "done" : "skipped", cx.test ? "Test: My Clay would look up who decides once their name is open. Nothing was sent to Clay." : "Who decides there is still locked: Find the decision maker opens their name first.");
+  run.item["To name"] = oneLineWf(name, 120);
+  const open = v(b.cells.email);
+  if (open) {
+    run.item.Email = open;
+    return void put(cx, n, "done", "Their email is open to you already, so Clay wasn't asked.", 0, { output: { Email: open } });
+  }
+  const { clayEmailForWorkflow } = await import("../clay");
+  const r = await clayEmailForWorkflow(m, b.id, { test: cx.test });
+  if ("value" in r) {
+    run.item.Email = r.value;
+    run.item["Email from"] = "Found with your Clay · Private to you";
+    return void put(cx, n, "done", "Found their email with your Clay. Private to you: it fills this note only. No Merlin credit was spent.", 0, { output: { Email: r.value, "Email from": "Your Clay" } });
+  }
+  put(cx, n, cx.test ? "done" : "skipped", r.why);
+}
+
 /** Start a run of this workflow for the event. Resolves with the run, or null when it doesn't run (a held trigger, a call it doesn't build for). */
 export async function startRun(ev: V2Event, g: G.GraphWorkflow, ver: G.GraphVersion, o: { stored: boolean; origin?: string; nowMs: number; test?: boolean }): Promise<G.GraphRun | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -339,7 +376,8 @@ async function segment(cx: Cx, S: G.GNode[]): Promise<"ok" | "discard" | "failed
   const pub = run.event.company;
 
   /* ---- the paid steps ---- */
-  const paid = live.filter((n) => G.info(n.type).paid && !run.bought.includes(n.id));
+  // Find their email with My Clay is no purchase: it runs with the free steps (clayEmailStep), on the member's own Clay.
+  const paid = live.filter((n) => G.info(n.type).paid && !G.clayEmail(n) && !run.bought.includes(n.id));
   if (paid.length) {
     const keys = paid.map((n) => stepOf(n)!);
     const pp = await paidPlan(m, pub, keys);
@@ -536,6 +574,10 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
       if (k === "tell") {
         put(cx, n, "done", cx.test ? "Test: would tell you in the bell, and where your alerts go. Nothing was sent." : "Told you in the bell, and where your alerts go.");
         tells.push(n);
+        continue;
+      }
+      if (k === "email" && G.clayEmail(n)) {
+        await clayEmailStep(cx, n);
         continue;
       }
       if (k) continue; // A call step: done above.
@@ -984,7 +1026,9 @@ async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
   const subject = oneLineWf(G.fill(String(s0.subject ?? ""), run.item) || String(run.item["Draft subject"] ?? ""), 160);
   const body = (G.fill(String(s0.body ?? ""), run.item) || String(run.item["Draft body"] ?? "")).trim();
   const days = Number(s0.days ?? G.V2_LIMITS.tapDefaultDays);
-  const preview: G.Fields = { To: to || null, Subject: subject || null, "Draft body": body || null };
+  // Who it is to, and where their address came from (My Clay: private to the member), so the approval shows the recipient found.
+  const toName = oneLineWf(s0.toName, 120) || oneLineWf(run.item["To name"], 120);
+  const preview: G.Fields = { To: to || null, ...(toName ? { "To name": toName } : {}), ...(to && run.item["Email from"] && to === run.item.Email ? { "Email from": String(run.item["Email from"]) } : {}), Subject: subject || null, "Draft body": body || null };
   if (!subject || !body) {
     // The draft before it was skipped on this run (a company still locked, the day's opens used): nothing to approve, so nothing goes. Not a failure.
     if (run.nodes.some((x) => (x.type === "ai.draft" || x.type === "ai.write" || x.type === "ai.agent") && x.status === "skipped")) {
@@ -1030,7 +1074,7 @@ async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
   // No address (who decides there has no email open to the member, journey E1): the run still waits for the member's tap, as a
   // test does, and the draft waits in the outbox with an empty To. The member adds who it is to, then Approve and send. Never sent to nobody.
   const expires = iso(cx.nowMs + days * DAY);
-  const outbox = await queueFromWorkflow(m.id, { key: `wf:${visitKey}`, to, toName: oneLineWf(s0.toName, 120) || null, subject, body, companyPub: run.event.company, expiresAt: expires }, cx.nowMs);
+  const outbox = await queueFromWorkflow(m.id, { key: `wf:${visitKey}`, to, toName: toName || null, subject, body, companyPub: run.event.company, expiresAt: expires }, cx.nowMs);
   put(cx, n, "waiting", to ? "Waits for your tap: Approve and send, in your outbox. Nothing goes without it." : NO_TO_YET, 0, { output: preview });
   pause(cx, { kind: "send", node: n.id, outbox, expires });
   // The approval request is written first (the run waiting on its note), then the member is told, once: a stop between
