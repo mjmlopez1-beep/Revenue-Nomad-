@@ -138,7 +138,7 @@ serve legal npx tsx scripts/test-legal.mts
 # Onboarding: suggestions and their heading, Find your seats cards, a new member's title, the weekly email offered at the end.
 serve onboard npx tsx scripts/test-onboard.mts
 run scan npx tsx scripts/test-scan.mts
-# Funding from SEC Form D filings (lib/funding): the EDGAR listings and Form D parsed from fixtures, fair access (User-Agent, spacing, backoff, stop on 403), the conservative match, the daily run on a made-up seed (never a person, never twice, never a new company, counts by reason), the radar's funding source and card. No network.
+# Funding from SEC Form D filings (lib/funding): the EDGAR listings and Form D parsed from fixtures, fair access (User-Agent, spacing, backoff, stop on 403), each matching rule with what it refuses, SEC's quarterly data sets (a zip read without its people tables, one raise per offering with its amendments), the daily run and the resumable 3-year backfill on a made-up seed (never a person, never twice, never a new company, counts by reason and rule), the record's Funding facts (band and month at a locked company), get_company, Raised in the last 12 months / 3 years and the Latest raise sort, Crystal Ball dated by the raise with the 90-day and history caps, and the card. No network.
 run funding npx tsx scripts/test-funding.mts
 run seniority npx tsx scripts/test-seniority.mts
 run digest npx tsx scripts/test-digest.ts

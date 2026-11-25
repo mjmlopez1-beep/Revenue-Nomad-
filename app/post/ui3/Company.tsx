@@ -28,6 +28,7 @@ import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, Traits, Wait } from "./parts";
 import { agoWords, coLine, coName, initialsOf, numWord, plural, relOfWarmth } from "./model";
 import { Graph, GraphLegend } from "./Graph";
+import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
 
 const Record = dynamic(() => import("../company/CompanyPage").then((m) => m.CompanyPage), { ssr: false, loading: () => <Wait /> });
@@ -148,14 +149,19 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
         kinds.push({ at: start.length === 7 ? `${start}-01` : start.slice(0, 10), k: "hire" });
       }
     }
+    // Raises from SEC filings, by the day each happened (Crystal Ball's funding signal is the same raise: drawn once).
+    const raised = i.c.funding?.raises ?? [];
+    for (const x of raised) add(x.on, `Raised ${x.amount}`, `${x.round ? `${x.round[0].toUpperCase()}${x.round.slice(1)} · ` : ""}from an ${x.source}`);
     for (const g of radar?.sigs ?? []) {
       const k = g.kind === "role" ? "role" : g.kind === "adjacent" || g.kind === "rehire" ? "hire" : null;
+      if (g.kind === "funding" && raised.length) continue;
       if (k && g.at && kinds.some((x) => x.k === k && near(x.at, g.at!, k === "role" ? 10 : 31))) continue;
       add(g.at, kindLabel(g.kind, fn), `${g.line.split(" · ")[0]} · from Crystal Ball`);
     }
     return ev.sort((a, b) => a.at.localeCompare(b.at)).slice(-6);
   }, [radar, i, fn, now]);
 
+  const fund = fundingOf(i.c);
   const need = role?.mine ? "Hiring now" : role ? "Hiring" : radar ? "An early signal" : i.c.friendly.fractional ? "Hired fractionals before" : "Quiet for now";
   const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal on file";
   const via = best?.nodes.find((n) => n.role === "person");
@@ -372,6 +378,20 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                 </>
               ) : (
                 <p className="m-sub">No dated signals on file in the last six months.</p>
+              )}
+              {fund && (
+                <div className="cv-fund">
+                  <p className="m-eyebrow">
+                    Funding <span className="m-small">· {fund.last}</span>
+                  </p>
+                  <ul>
+                    {fund.lines.map((l, k) => (
+                      <li key={k} className="m-small">
+                        {l}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </div>
           </section>

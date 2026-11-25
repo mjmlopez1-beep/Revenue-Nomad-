@@ -99,6 +99,8 @@ export interface RawSignal {
   round?: string | null;
   amount?: string | null;
   fundNote?: string | null;
+  /** Funding only: found by the history backfill (lib/funding), capped per member and run (FUNDING_HISTORY_MAX). */
+  history?: true;
   co: CompanyFacts;
   /** Functions the company has a fractional hire in (any time), for "no fractional in your function yet". A fractional or interim leader on its website (lib/leaders) counts. */
   hiredFns: string[];
@@ -505,7 +507,9 @@ export function detectSignals(seed: Seed, s: State, sinceMs: number, nowMs: numb
   for (const f of funding) {
     const at = Date.parse(f.at);
     if (!inWindow(at) || !g.companies.has(f.companyId)) continue;
-    push({ key: `fund:${T.pubId(f.companyId)}:${f.at.slice(0, 10)}`, kind: "funding", at: new Date(at).toISOString(), atMs: at, happened: f.at.slice(0, 10), companyId: f.companyId, engagementId: null, fn: null, title: null, round: f.round, amount: f.amount, ...(f.note ? { fundNote: f.note } : {}) });
+    // Dated by the day the raise happened (its first sale, else its filing) where the source says, else the day it was reported.
+    const on = f.on && /^\d{4}-\d{2}-\d{2}$/.test(f.on) && Date.parse(`${f.on}T12:00:00Z`) <= nowMs + 86_400_000 ? f.on : f.at.slice(0, 10);
+    push({ key: `fund:${T.pubId(f.companyId)}:${on}`, kind: "funding", at: new Date(at).toISOString(), atMs: at, happened: on, companyId: f.companyId, engagementId: null, fn: null, title: null, round: f.round, amount: f.amount, ...(f.note ? { fundNote: f.note } : {}), ...(f.history ? { history: true as const } : {}) });
   }
 
   // 5. First sales hires posted, or a jump in them (the career feeds' counts).

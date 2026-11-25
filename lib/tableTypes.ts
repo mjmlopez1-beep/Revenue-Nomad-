@@ -5,7 +5,7 @@
 import type { Entity } from "./tableFields";
 import type { RadarStats } from "./radar/types";
 import type { CompanyLeads, LeadersRunSummary } from "./leaders/types";
-import type { FundingAdminStats } from "./funding/types";
+import type { CompanyFunding, FundingAdminStats } from "./funding/types";
 import type { HealthStats } from "./health";
 import type { MovesWire } from "./moves";
 import type { Channel, ManualStage, MoveStage, PipelineView } from "./pipeline";
@@ -268,6 +268,13 @@ export interface CompanyRec {
    * a name. Free, as the company's basics are. Left out when nothing is on file.
    */
   leads?: CompanyLeads;
+  /**
+   * Raises from SEC Form D filings (lib/funding), newest first: the amount, the day it happened and
+   * the kind of security when the filing says, source "SEC filing". A public-source company fact,
+   * free like industry and size. At a locked company the band and the month show instead of the
+   * exact amount and day (they would find the filing on EDGAR, and with it the name). Left out when none.
+   */
+  funding?: CompanyFunding;
 }
 
 export interface Me {

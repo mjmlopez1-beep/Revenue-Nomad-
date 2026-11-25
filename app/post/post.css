@@ -2823,6 +2823,27 @@ th.num .tp-th-link {
 .tp-dsec-note.tp-mt8 {
   margin: 8px 0 0;
 }
+/* Funding: each raise from SEC filings on its own line, newest first (company/sections/Funding.tsx). */
+.tp-dfund-last {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.tp-dfund {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.tp-dfund li {
+  padding: 8px 0;
+  border-top: 1px solid var(--surface-2);
+}
+.tp-dfund li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
 .tp-about {
   font-size: 14px;
   line-height: 20px;

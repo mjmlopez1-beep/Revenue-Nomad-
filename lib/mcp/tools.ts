@@ -33,6 +33,7 @@ import {
   type CoInfo, type FactRef, type Filters, type SortKey,
 } from "@/app/post/model";
 import { LEADERS_SOURCE, LEADERS_SOURCE_SAY, checkedWords, leadItems, ledFullTimeWords, monthYear } from "../leaders/types";
+import { fundingLine, lastRaiseWords } from "../funding/types";
 import { likelyWords } from "../leaders/likely";
 import { OWNSITE_SAY } from "../ownsites/types";
 import { cleanWindow } from "../hired";
@@ -220,6 +221,13 @@ function companySummary(i: CoInfo, mv?: MemberView): ToolOut {
     // Who leads each function, from the company's own website: roles only, never a person.
     ...(c.leads?.fns.length
       ? { who_leads: leadItems(c.leads), who_leads_source: c.leads.fns.some((l) => l.how !== "members") ? `${LEADERS_SOURCE}, checked ${checkedWords(c.leads.checkedAt)}` : "Members say" }
+      : {}),
+    // Raises from SEC Form D filings, newest first: a public-source company fact, free. The band and month at a locked company.
+    ...(c.funding?.raises.length
+      ? {
+          funding: c.funding.raises.map((x) => ({ line: fundingLine(x), date: x.on, amount: x.amount, ...(x.usd != null ? { amount_usd: x.usd } : {}), ...(x.round ? { security: x.round } : {}), source: x.source })),
+          last_raise: lastRaiseWords(c.funding, Date.now()),
+        }
       : {}),
     seats: i.engs.length,
     ...(c.friendly.open ? { open_roles: c.friendly.open } : {}),
