@@ -50,6 +50,7 @@ import { onSettingsAt, takeSettingsAt, takeSlackNotice, atOf, type ConnKey } fro
 import { RADAR_FREQ, SECTIONS, SEC_LEAD, chipCall, connRows, listsLine, notifRows, sampleNote, secName, setupMeter, type SecKey, type NotifCall } from "./model";
 import { Connections, googleNoticeWords, type ConnData } from "./Connections";
 import { ClayCard } from "../clay/Clay";
+import { useClay } from "../clayClient";
 import { closePref, send } from "./calls";
 import "../hunt.css";
 import "./settings.css";
@@ -180,7 +181,11 @@ export function SettingsPage() {
     apps,
     nowMs,
   });
-  const onConn = rows.filter((r) => r.on).length;
+  // Clay (RN_CLAY) is counted with the rest: its card sits above the table, so the numbers agree with what shows.
+  const clay = useClay().status;
+  const clayN = clay?.on ? 1 : 0;
+  const onConn = rows.filter((r) => r.on).length + (clay?.on && clay.connected ? 1 : 0);
+  const allConn = rows.length + clayN;
 
   const go = (k: SecKey | null, row?: ConnKey | null) => {
     setSec(k);
@@ -210,7 +215,7 @@ export function SettingsPage() {
       case "voice":
         return me.voice ? (me.voice.by === "claude" ? "Saved · by your own agent" : "Saved · set by you") : "Not set · neutral voice";
       case "conn":
-        return `${onConn} of ${rows.length} on`;
+        return `${onConn} of ${allConn} on`;
       case "notif":
         return integ?.slack ? "Email, Slack and the bell" : "Email and the bell";
       case "sig":
@@ -228,7 +233,7 @@ export function SettingsPage() {
   const pill: Partial<Record<SecKey, string>> = {
     ideal: first && !icpEmpty(me.icp) ? "From your sign-up answers" : "",
     voice: me.voice ? (me.voice.by === "claude" ? "Saved by your own agent" : "Saved by you") : "Not set yet · Merlin writes plain and neutral",
-    conn: `${onConn} of ${rows.length} on · none of these spend a credit`,
+    conn: `${onConn} of ${allConn} on · none of these spend a Merlin credit`,
     notif: "Saves at once",
     sig: canClose ? (me.plan?.name === "trial" ? "Part of Close · yours on the trial" : "Part of Close") : "Part of Close",
     priv: "Saves at once",

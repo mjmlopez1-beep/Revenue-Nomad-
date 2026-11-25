@@ -72,7 +72,7 @@ export function ClaySource() {
   );
 }
 
-type Line = { kind: "finding" | "connect" | "reconnect" | "msg" | "credits" | "never"; text: string } | null;
+type Line = { kind: "finding" | "still" | "connect" | "reconnect" | "msg" | "credits" | "never"; text: string } | null;
 
 export interface ClayFind {
   /** Clay is on for Merlin (RN_CLAY). Off: render nothing of Clay. */
@@ -115,6 +115,8 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
     if (a.state === "found") {
       setLine(null);
       toast(`Found ${who ? `${who}'s` : "their"} ${what} with your Clay. Only you see it.`);
+    } else if (a.state === "finding") {
+      setLine({ kind: "still", text: a.message });
     } else if (a.state === "not_connected") {
       rememberTap(kind, id, field);
       setLine({ kind: "connect", text: W.connect });
@@ -159,7 +161,8 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
       <span className="cy-sr">{tip}</span>
     </span>
   );
-  const lineNode = line ? <ClayLine line={line} /> : null;
+  // A value Clay found later (a background answer) replaces "still finding".
+  const lineNode = line && !(value && (line.kind === "still" || line.kind === "finding")) ? <ClayLine line={line} /> : null;
   return { on, value, mark, line: lineNode, finding };
 }
 

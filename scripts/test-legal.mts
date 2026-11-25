@@ -80,10 +80,11 @@ async function main() {
   check("the version was bumped for it", PRIVACY_VERSION === "1.4");
   // Enrich with Clay (Privacy 1.4, effective November 25, 2026): a member-connected service, what is sent, results private, off until switched on.
   check(
-    "Clay: named as a service the member connects, only name, title, company name and website, never California, outside the US or opted out, results private to the member, off until switched on",
+    "Clay: named as a service the member connects, only their full name and company website (no title), never California, outside the US or opted out, results private to the member, off until switched on",
     [
       "Only if you connect your own Clay account on Integrations",
-      "that person's name, title, company name and company website, one person at a time",
+      "that person's full name and their company's website (or its LinkedIn page), one person at a time",
+      "Never their title, email, phone or anything else",
       "Never a person in California, outside the United States, or who asked to be removed",
       "What your Clay finds, if you connect Clay",
       "Only you see it",
@@ -91,7 +92,7 @@ async function main() {
       "Clay on Merlin stays off until Revenue Nomad switches it on",
       "Your Clay access: until you disconnect Clay on Integrations",
     ].every((x) => pt.includes(x)) &&
-      ["who: \"Clay\"", "name, title, company name and company website, one person per request", "never in the exchange, any count, an export", "<li>Clay: off unless turned on.</li>"].every((x) => src("app/data/DataFlows.tsx").includes(x)) &&
+      ["who: \"Clay\"", "full name and their company's website domain (or its LinkedIn page), one person per request", "never in the exchange, any count, an export", "<li>Clay: off unless turned on.</li>"].every((x) => src("app/data/DataFlows.tsx").includes(x)) &&
       src("docs/data-flows.md").includes("Clay"),
   );
   // Close as merged (Privacy 1.3): readers and the notice, reminders, link length, sealed PDFs and Check a copy, the member's saved signature, Granola.

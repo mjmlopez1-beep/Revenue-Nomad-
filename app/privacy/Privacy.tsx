@@ -42,7 +42,7 @@ const PROCESSORS: { who: string; gets: string }[] = [
   },
   {
     who: "Clay",
-    gets: "Only if you connect your own Clay account on Integrations, and only when you tap the Clay mark on one person's email or phone, or in a workflow you made live: that person's name, title, company name and company website, one person at a time, sent with your own Clay access and paid with your Clay credits. Never a person in California, outside the United States, or who asked to be removed. Nothing about other members goes to Clay.",
+    gets: "Only if you connect your own Clay account on Integrations, and only when you tap the Clay mark on one person's email or phone, or in a workflow you made live: that person's full name and their company's website (or its LinkedIn page), one person at a time, sent with your own Clay access and paid with your Clay credits. Never their title, email, phone or anything else. Never a person in California, outside the United States, or who asked to be removed. Nothing about other members goes to Clay.",
   },
   {
     who: "Your own AI assistant",

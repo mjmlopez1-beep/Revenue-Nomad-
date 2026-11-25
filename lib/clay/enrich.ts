@@ -10,8 +10,8 @@
  *            the data point is completed (or errored), up to the deadline
  *
  * A missing tool is no_tool, in plain words. What goes to Clay: the person's name and the company's
- * website (its domain), or the company's name when Merlin has no website. Their title only picks
- * between people Clay finds with the same name; it is not sent. Nothing here logs a name or a value.
+ * website (its domain), or its company LinkedIn page when Merlin has no website. Nothing else: no
+ * title, email or phone. Clay finding more than one person by that name is said so, never guessed. Nothing here logs a name or a value.
  */
 import { ClayError } from "./oauth";
 import { codeOfToolError, type ClayMcp, type ToolAnswer, type ToolInfo } from "./mcp";
@@ -19,11 +19,12 @@ import type { ClayField } from "./types";
 
 export interface Target {
   name: string;
-  title: string | null;
   company: string;
   website: string | null;
+  /** The company's own LinkedIn page, when Merlin has no website for it. */
+  linkedin?: string | null;
 }
-export type Outcome = { kind: "found"; value: string } | { kind: "none" } | { kind: "pending"; job: Job };
+export type Outcome = { kind: "found"; value: string } | { kind: "none" } | { kind: "several" } | { kind: "pending"; job: Job };
 /** A lookup still running at Clay: what to read again. */
 export interface Job {
   read: string;
@@ -51,16 +52,22 @@ export function pickTools(tools: ToolInfo[]): { ok: ToolMap } | { missing: "find
   return { ok: { find, enrich, read } };
 }
 
-/** A company's identifier for Clay: its domain from the website, else its name. */
-export function companyIdentifier(t: Pick<Target, "company" | "website">): string {
+/**
+ * A company's identifier for Clay, as its search takes it: the website's domain ("stripe.com"), else
+ * the company's LinkedIn page (linkedin.com/company/...). Null when Merlin has neither: never the
+ * company's name (Clay would have to guess).
+ */
+export function companyIdentifier(t: Pick<Target, "website" | "linkedin">): string | null {
   const w = String(t.website ?? "").trim();
   if (w) {
     try {
       const host = new URL(/^https?:\/\//i.test(w) ? w : `https://${w}`).hostname.replace(/^www\./i, "").toLowerCase();
-      if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) return host;
+      if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) && !/(^|\.)linkedin\.com$/.test(host)) return host;
     } catch {}
   }
-  return t.company.trim().slice(0, 120);
+  const li = String(t.linkedin ?? "").trim();
+  const m = /^(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/company\/([A-Za-z0-9_.%-]{1,120})\/?(?:[?#].*)?$/i.exec(li);
+  return m ? `https://www.linkedin.com/company/${m[1]}` : null;
 }
 
 /* ---------- reading Clay's answers, whatever their exact shape ---------- */
@@ -116,21 +123,20 @@ export function entitiesOf(a: ToolAnswer): Found[] {
 }
 
 const words = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").split(/[^a-z0-9]+/).filter(Boolean);
-/** The person Clay found who is the one Merlin asked for: the same first and last name; the title breaks a tie. */
-export function bestMatch(found: Found[], t: Pick<Target, "name" | "title">): Found | null {
+/**
+ * The person Clay found by that name: exactly one with the same first and last name. None, or more
+ * than one ("Clay found more than one person by that name"): never guessed.
+ */
+export function matchOne(found: Found[], t: Pick<Target, "name">): Found | "none" | "several" {
   const want = words(t.name);
-  if (!want.length) return null;
+  if (!want.length) return "none";
   const first = want[0];
   const last = want[want.length - 1];
   const same = found.filter((f) => {
     const w = words(f.name);
     return !f.name || (w[0] === first && w[w.length - 1] === last);
   });
-  if (!same.length) return null;
-  if (same.length === 1 || !t.title) return same[0];
-  const tw = new Set(words(t.title));
-  const score = (f: Found) => words(f.title).filter((x) => tw.has(x)).length;
-  return [...same].sort((a, b) => score(b) - score(a))[0];
+  return same.length === 1 ? same[0] : same.length ? "several" : "none";
 }
 
 const EMAIL = /^[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
@@ -197,11 +203,13 @@ export const _enrichPace = { pollMs: 2_000 };
 /** Start the lookup: find the person, ask for the data point. Answers at once when the value is already there. */
 export async function startLookup(c: ClayMcp, tools: ToolMap, t: Target, field: ClayField): Promise<Outcome> {
   const company = companyIdentifier(t);
+  if (!company) return { kind: "none" };
   const found = await call(c, tools.find, { contactIdentifiers: [{ contactName: t.name, companyIdentifier: company }] });
   const taskId = taskIdOf(found);
-  const who = bestMatch(entitiesOf(found), t);
-  if (!taskId || !who) return { kind: "none" };
-  const dataPoints = field === "email" ? [{ type: "Email" }] : [{ type: "Custom", dataPointName: "Phone number", dataPointDescription: "The person's direct work or mobile phone number" }];
+  const who = matchOne(entitiesOf(found), t);
+  if (who === "several") return { kind: "several" };
+  if (!taskId || who === "none") return { kind: "none" };
+  const dataPoints = field === "email" ? [{ type: "Email" }] : [{ type: "Custom", dataPointName: "Mobile phone", dataPointDescription: "direct mobile or work phone number for this person" }];
   const added = await call(c, tools.enrich, { taskId, entityIds: [who.id], dataPoints });
   const job: Job = { read: tools.read, taskId, entityId: who.id };
   const now = readValue(added, field, who.id);

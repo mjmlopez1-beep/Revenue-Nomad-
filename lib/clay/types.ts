@@ -11,7 +11,7 @@
  * (RFC 9728, RFC 8414) and Merlin's client (CLAY_CLIENT_ID / CLAY_CLIENT_SECRET, else Dynamic Client
  * Registration when Clay advertises it).
  *
- * Only a person's name, title, company name and company website ever leave Merlin, and never for a
+ * Only a person's full name and their company's website domain (or its LinkedIn page) ever leave Merlin, and never for a
  * person in California, outside the United States, or who opted out (lib/clay/rules.ts).
  *
  * Off unless RN_CLAY=1: no card, no Clay mark, no route answers but status ({ on: false }), no call to Clay.
@@ -111,6 +111,7 @@ export type ClayOutcome =
   | "found"
   | "finding"
   | "none"
+  | "several"
   | "no_credits"
   | "not_connected"
   | "reconnect"
@@ -146,6 +147,9 @@ export const CLAY_WORDS = {
   foundToast: "Found with your Clay. Only you see it: it is never shared or added to the exchange.",
   connect: "Connect Clay to find this.",
   goIntegrations: "Go to Integrations",
+  several: "Clay found more than one person by that name there, so it didn't guess. Nothing more was looked up.",
+  stillFinding: "Still finding in your Clay. We'll fill it in when Clay answers.",
+  noSite: "Merlin doesn't have this company's website or LinkedIn page, so Clay can't look them up.",
   none: { email: "Clay found no email for this person.", phone: "Clay found no phone number for this person." } as Record<ClayField, string>,
   noCredits: "Your Clay account is out of credits, so Clay couldn't look this up. Add credits in Clay, then try again. Merlin charged nothing.",
   reconnect: "Clay stopped letting Merlin look things up. Reconnect Clay on Integrations.",
@@ -163,7 +167,7 @@ export const CLAY_WORDS = {
   noPerson: "We couldn't find that person. Refresh the page and try again.",
   noCompany: "Merlin doesn't know where this person works yet, so Clay can't look them up.",
   uses: "Uses your Clay credits",
-  sends: "Only their name, title, company name and company website go to Clay. Never people in California, outside the US, or who opted out.",
+  sends: "Only their full name and their company's website go to Clay. Never people in California, outside the US, or who opted out.",
   keeps: "What your Clay finds is private to you: your drafts, workflows and invites. It never goes into the exchange.",
   tapOnly: "Runs only when you tap the Clay mark on a person, or in a workflow you made live. One person at a time.",
   connected: "Clay connected. Look for the Clay mark on any email or phone.",

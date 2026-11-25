@@ -72,7 +72,8 @@ const seed = {
     co("c_london", "Thamesbridge Ltd", "thamesbridge.example", "London, United Kingdom"),
     co("c_nowhere", "Nowhere Works", "nowhereworks.example", null),
     co("c_hidden", "Hidden Mill", "hiddenmill.example", "Denver, CO"),
-    co("c_pine", "Pinecrest Health", null, "Columbus, OH"),
+    { id: "c_pine", fields: { name: "Pinecrest Health", industry: "SaaS", employees: "51–200", hq: "Columbus, OH", linkedin: "https://www.linkedin.com/company/pinecrest-health" } },
+    co("c_bare", "Barebones Supply", null, "Columbus, OH"),
   ],
   engagements: [
     { id: "e_ruth_pine", companyId: "c_pine", verified: false, fields: { source: "Seat scan", operator: "Ruth Ellingsworth", role: "Fractional COO", function: "Operations", type: "Fractional", start: "2025-03", status: "Active", end: "Ongoing" }, holderFrom: "public profile" },
@@ -93,11 +94,13 @@ const seed = {
     person("p_nowhere_nia", "c_nowhere", "Nia Nowhere", "CEO"),
     person("p_hidden_hal", "c_hidden", "Hal Hidden", "CEO"),
     person("p_pine_pat", "c_pine", "Pat Pinecrest", "CEO"),
+    person("p_bare_ben", "c_bare", "Ben Barebones", "CEO"),
+    person("p_kestrel_twin", "c_kestrel", "Tara Twin", "VP Sales"),
     ...Array.from({ length: 8 }, (_, i) => person(`p_kestrel_many${i}`, "c_kestrel", `Manny Many${"abcdefgh"[i]}`, "Director")),
   ],
 };
 const open = (ref: string) => ({ [ref]: ["mem_jordan"] });
-const names = ["owen", "bea", "imani", "rafael", "cali", "slow", "err", "broke", "opt", ...Array.from({ length: 8 }, (_, i) => `many${i}`)];
+const names = ["owen", "bea", "imani", "rafael", "cali", "slow", "err", "broke", "opt", "twin", ...Array.from({ length: 8 }, (_, i) => `many${i}`)];
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
 writeFileSync(
   path.join(dir, "intel.json"),
@@ -107,9 +110,9 @@ writeFileSync(
     // Jordan opened Kestrel Labs, Bayline, Thamesbridge, Nowhere and Pinecrest, and the names at them (Lola's name stays locked; Hidden Mill stays locked).
     unlocks: Object.assign(
       {},
-      ...["c_kestrel", "c_bay", "c_london", "c_nowhere", "c_pine"].map((c) => open(`${c}.identity`)),
+      ...["c_kestrel", "c_bay", "c_london", "c_nowhere", "c_pine", "c_bare"].map((c) => open(`${c}.identity`)),
       ...names.flatMap((n) => [open(`p_kestrel_${n}.name`), open(`p_kestrel_${n}.title`)]),
-      ...["p_bay_bo", "p_london_lee", "p_nowhere_nia", "p_pine_pat"].flatMap((p) => [open(`${p}.name`), open(`${p}.title`)]),
+      ...["p_bay_bo", "p_london_lee", "p_nowhere_nia", "p_pine_pat", "p_bare_ben"].flatMap((p) => [open(`${p}.name`), open(`${p}.title`)]),
       // Bo opened Kestrel Labs and Owen's name, title and email (the peer's email): the exchange as it is.
       { "c_kestrel.identity": ["mem_jordan", "mem_bo"], "p_kestrel_owen.name": ["mem_jordan", "mem_bo"], "p_kestrel_owen.title": ["mem_jordan", "mem_bo"], "p_kestrel_owen.email": ["mem_bo"] },
     ),
@@ -152,9 +155,10 @@ const send = (res: ServerResponse, status: number, j: unknown, h: Record<string,
 };
 const textResult = (o: unknown, isError = false) => ({ content: [{ type: "text", text: typeof o === "string" ? o : JSON.stringify(o) }], ...(isError ? { isError: true } : {}) });
 const entities: Record<string, { id: string; name: string; title: string }[]> = {
-  "Owen Pryce": [
-    { id: "ent_owen_other", name: "Owen Pryce", title: "Account Executive" },
-    { id: "ent_owen", name: "Owen Pryce", title: "Chief Revenue Officer" },
+  "Owen Pryce": [{ id: "ent_owen", name: "Owen Pryce", title: "Chief Revenue Officer" }],
+  "Tara Twin": [
+    { id: "ent_tara_1", name: "Tara Twin", title: "VP Sales" },
+    { id: "ent_tara_2", name: "Tara Twin", title: "Account Executive" },
   ],
   "Sol Slowpoke": [{ id: "ent_sol", name: "Sol Slowpoke", title: "VP Customer Success" }],
   "Bea Lindgren": [{ id: "ent_bea", name: "Bea Lindgren", title: "Head of Sales Operations" }],
@@ -169,7 +173,8 @@ const server = createServer(async (req, res) => {
   const B = BASE;
   if (req.method === "GET" && u.pathname.startsWith("/.well-known/")) {
     fake.wellKnown.push(u.pathname);
-    if (u.pathname === "/.well-known/oauth-protected-resource/v3/mcp") return send(res, 200, { resource: `${B}/v3/mcp`, authorization_servers: [B], scopes_supported: ["mcp"], bearer_methods_supported: ["header"] });
+    // As Clay serves it (fetched live): the RFC 9728 path form only; the root form is a 404.
+    if (u.pathname === "/.well-known/oauth-protected-resource/v3/mcp") return send(res, 200, { resource: `${B}/v3/mcp`, issuer: B, authorization_servers: [B], scopes_supported: ["mcp"] });
     if (u.pathname === "/.well-known/oauth-authorization-server")
       return send(res, 200, {
         issuer: B,
@@ -178,9 +183,10 @@ const server = createServer(async (req, res) => {
         ...(fake.dcr ? { registration_endpoint: `${B}/oauth/register` } : {}),
         revocation_endpoint: `${B}/oauth/revoke`,
         code_challenge_methods_supported: ["S256"],
-        scopes_supported: ["mcp"],
-        token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post", "none"],
-        grant_types_supported: ["authorization_code", "refresh_token"],
+        scopes_supported: ["mcp", "public-endpoints:mcp"],
+        token_endpoint_auth_methods_supported: ["client_secret_post", "client_secret_basic", "none"],
+        grant_types_supported: ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code"],
+        response_types_supported: ["code"],
       });
     return send(res, 404, {});
   }
@@ -446,13 +452,13 @@ async function main() {
   console.log("\nLookups");
   const f0 = reqs().length;
   const fe = await C.findWithClay(jordan, { kind: "p", id: OWEN, field: "email" });
-  check("Owen's email: found with Jordan's Clay (the CRO picked by title among two Owens)", fe.state === "found" && fe.value === OWEN_EMAIL && fe.message === W.foundToast, fe);
+  check("Owen's email: found with Jordan's Clay", fe.state === "found" && fe.value === OWEN_EMAIL && fe.message === W.foundToast, fe);
   const sent = reqs().slice(f0);
   const search = sent.find((x) => x.tool === "search-contacts-by-name");
   check("only the name and the company's domain went to Clay (no title, no email, no other field)", JSON.stringify(search?.args) === JSON.stringify({ contactIdentifiers: [{ contactName: "Owen Pryce", companyIdentifier: "kestrellabs.example" }] }), search?.args);
   check("then the Email data point for that one person, then the task read", sent.map((x) => x.tool).join() === "search-contacts-by-name,add-contact-data-points,get-task-context" && JSON.stringify(sent[1].args) === JSON.stringify({ taskId: (sent[1].args as { taskId: string }).taskId, entityIds: ["ent_owen"], dataPoints: [{ type: "Email" }] }), sent.map((x) => x.args));
   const fp = await C.findWithClay(jordan, { kind: "p", id: OWEN, field: "phone" });
-  check("Owen's phone: found (a Custom phone data point)", fp.state === "found" && fp.value === OWEN_PHONE && reqs().some((x) => x.tool === "add-contact-data-points" && JSON.stringify(x.args).includes("Phone number")), fp);
+  check("Owen's phone: found (the Custom \"Mobile phone\" data point, no deprecated customDataPoint)", fp.state === "found" && fp.value === OWEN_PHONE && reqs().some((x) => x.tool === "add-contact-data-points" && JSON.stringify((x.args as { dataPoints: unknown }).dataPoints) === JSON.stringify([{ type: "Custom", dataPointName: "Mobile phone", dataPointDescription: "direct mobile or work phone number for this person" }])), fp);
   await flush();
   const found = (JSON.parse(stateFile()) as { clayFound?: Record<string, Record<string, Record<string, string>>> }).clayFound?.mem_jordan?.[`p:${OWEN}`];
   check("kept sealed as Jordan's private contact data, never in plain text", !!found && found.email.startsWith("g1.") && found.phone.startsWith("g1.") && leaks(stateFile()).length === 0, found);
@@ -484,6 +490,14 @@ async function main() {
   check("a Clay without the tool to add a data point: a clear message, nothing looked up", ft.state === "no_tool" && ft.message === W.noTool && !reqs().some((x) => x.tool === "search-contacts-by-name" && JSON.stringify(x.args).includes("Rafael")), ft);
   fake.toolsMissing = false;
   C._clay.mem.sessions.clear();
+  await resetMinute();
+  const t0n = reqs().length;
+  const tw = await C.findWithClay(jordan, { kind: "p", id: pub("p_kestrel_twin"), field: "email" });
+  check("Clay finds two people by that name: said so, never guessed, no data point asked for", tw.state === "several" && tw.message === W.several && !reqs().slice(t0n).some((x) => x.tool === "add-contact-data-points"), tw);
+  const nsite = await problem(C.findWithClay(jordan, { kind: "p", id: pub("p_bare_ben"), field: "email" }));
+  check("no website and no LinkedIn page: refused before anything is sent (never the company's name)", nsite?.code === "no_site" && nsite.message === W.noSite && !reqs().slice(t0n).some((x) => JSON.stringify(x.args ?? {}).includes("Barebones")), nsite);
+  check("the company identifier: a domain, else a company LinkedIn URL, else nothing", EN.companyIdentifier({ website: "https://www.Stripe.com/about" }) === "stripe.com" && EN.companyIdentifier({ website: null, linkedin: "linkedin.com/company/stripe/" }) === "https://www.linkedin.com/company/stripe" && EN.companyIdentifier({ website: null, linkedin: "https://www.linkedin.com/in/someone" }) === null);
+  check("matchOne: exactly one person by that name, else none or several", EN.matchOne([{ id: "a", name: "Ana Bell", title: "" }], { name: "Ana Bell" }) !== "none" && EN.matchOne([{ id: "a", name: "Ana Bell", title: "" }, { id: "b", name: "Ana Bell", title: "" }], { name: "Ana Bell" }) === "several" && EN.matchOne([{ id: "a", name: "Cy Dee", title: "" }], { name: "Ana Bell" }) === "none");
   check("pickTools maps by Clay's names, then by what names say, and names what's missing", JSON.stringify(EN.pickTools([{ name: "find_contacts_by_name", description: "", props: [] }, { name: "enrich_contact_data", description: "", props: [] }, { name: "get_task", description: "", props: [] }])) === JSON.stringify({ ok: { find: "find_contacts_by_name", enrich: "enrich_contact_data", read: "get_task" } }) && JSON.stringify(EN.pickTools([{ name: "search-companies", description: "", props: [] }])) === JSON.stringify({ missing: "find" }));
   check("a value that isn't an email or a phone is never kept", EN.cleanFound("email", "not an email") === null && EN.cleanFound("phone", "call me") === null && EN.cleanFound("email", "A.B@Example.COM") === "a.b@example.com" && EN.cleanFound("phone", "+44 20 7946 0958") === "+44 20 7946 0958");
 
@@ -597,7 +611,7 @@ async function main() {
   const fr = ruth ? await C.findWithClay(jordan, { kind: "f", id: ruth.id, field: "email" }) : null;
   check("her email found with Jordan's Clay", fr?.state === "found" && fr.value === RUTH_EMAIL, fr);
   const rs = reqs().slice(s9).find((x) => x.tool === "search-contacts-by-name");
-  check("looked up by her name and her seat's company (its name: Merlin has no website for it)", JSON.stringify(rs?.args) === JSON.stringify({ contactIdentifiers: [{ contactName: "Ruth Ellingsworth", companyIdentifier: "Pinecrest Health" }] }), rs?.args);
+  check("looked up by her name and her seat's company LinkedIn page (Merlin has no website for it; never the company's name)", JSON.stringify(rs?.args) === JSON.stringify({ contactIdentifiers: [{ contactName: "Ruth Ellingsworth", companyIdentifier: "https://www.linkedin.com/company/pinecrest-health" }] }), rs?.args);
   check("kept under her fractional record, for Jordan's invite", (await C.clayValue("mem_jordan", "f", ruth!.id, "email")) === RUTH_EMAIL);
 
   /* ---------- 10. workflows ---------- */

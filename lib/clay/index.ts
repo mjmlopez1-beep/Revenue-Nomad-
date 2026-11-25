@@ -20,7 +20,7 @@ import { seal, unseal } from "../google/crypto";
 import { limited } from "../rateLimit";
 import * as O from "./oauth";
 import { ClayMcp } from "./mcp";
-import { pickTools, poll, startLookup, type Job, type Target, type ToolMap } from "./enrich";
+import { companyIdentifier, pickTools, poll, startLookup, type Job, type Target, type ToolMap } from "./enrich";
 import { neverWhy } from "./rules";
 import {
   CLAY_FIELDS, CLAY_KEY, CLAY_PER_DAY, CLAY_PER_MINUTE, CLAY_WORDS as W, clayKey, clayOn, maskAccount,
@@ -31,8 +31,8 @@ export { clayOn } from "./types";
 export type { ClayFindAnswer, ClayMine, ClayStatus } from "./types";
 
 const DAY = 86_400_000;
-/** How long one lookup may keep reading Clay in the background. */
-const JOB_MS = 3 * 60_000;
+/** How long one lookup may keep reading Clay in the background (the page says "still finding" after a minute). */
+const JOB_MS = 10 * 60_000;
 /** How long the tap's request waits before answering "finding" (the page then asks again). */
 export const _clayWait = { tapMs: 20_000, jobMs: JOB_MS };
 
@@ -368,7 +368,9 @@ export async function resolveTarget(m: Member, kind: ClayKind, id: string): Prom
     const place = await clayPersonPlace(id, name);
     const never = neverWhy({ location: place?.location, california: place?.california, companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, optedOut: place?.optedOut });
     if (never) return { never };
-    return { ok: { name, title: cellV(p.cells.title), company: info.c.name, website: cellV(info.c.cells.website) } };
+    const site = { website: cellV(info.c.cells.website), linkedin: cellV(info.c.cells.linkedin) };
+    if (!companyIdentifier(site)) return { problem: W.noSite, code: "no_site" };
+    return { ok: { name, company: info.c.name, ...site } };
   }
   const { fractionalsView } = await import("../fractionals");
   const fv = await fractionalsView(m.token);
@@ -382,7 +384,9 @@ export async function resolveTarget(m: Member, kind: ClayKind, id: string): Prom
   if (!info) return { problem: W.noCompany, code: "no_company" };
   const never = neverWhy({ companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, optedOut: await clayOptedOutAt(seat!.co, r.name) });
   if (never) return { never };
-  return { ok: { name: r.name, title: r.title ?? null, company: info.c.name, website: cellV(info.c.cells.website) } };
+  const site = { website: cellV(info.c.cells.website), linkedin: cellV(info.c.cells.linkedin) };
+  if (!companyIdentifier(site)) return { problem: W.noSite, code: "no_site" };
+  return { ok: { name: r.name, company: info.c.name, ...site } };
 }
 
 /* ---------- one lookup ---------- */
@@ -392,6 +396,7 @@ function answerOf(state: ClayOutcome, field: ClayField, key: string, value?: str
     state === "found" ? W.foundToast
     : state === "finding" ? W.finding
     : state === "none" ? W.none[field]
+    : state === "several" ? W.several
     : state === "no_credits" ? W.noCredits
     : state === "not_connected" ? W.connect
     : state === "reconnect" ? W.reconnect
@@ -439,6 +444,10 @@ async function runJob(m: Member, l: ClayLink, key: string, field: ClayField, t: 
     if (out.kind === "pending") {
       await count("failed");
       return answerOf("error", field, key);
+    }
+    if (out.kind === "several") {
+      await count("none");
+      return answerOf("several", field, key);
     }
     await save(m.id, key, field, out.kind === "found" ? out.value : null, Date.now());
     await count(out.kind === "found" ? "found" : "none");

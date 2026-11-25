@@ -79,19 +79,34 @@ function keep(a: ClayFindAnswer) {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /**
- * One lookup with the member's Clay: the tap, then, while Clay is still looking, the result every 3
- * seconds for up to 3 minutes. Errors come back as { state: "error", message }.
+ * One lookup with the member's Clay: the tap, then, while Clay is still looking, the result every 2
+ * seconds for up to a minute. Past that it answers "finding" ("Still finding in your Clay. We'll fill
+ * it in when Clay answers.") and keeps asking quietly every 10 seconds for up to 10 minutes: the value
+ * shows on every mark for it as soon as Clay answers. Errors come back as { state: "error", message }.
  */
 export async function findWithClay(kind: ClayKind, id: string, field: ClayField): Promise<ClayFindAnswer> {
   const key = clayKey(kind, id);
   let a = await ask<ClayFindAnswer>("find", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, id, field }) });
-  const until = Date.now() + 3 * 60_000;
+  const until = Date.now() + 60_000;
   while (!isErr(a) && a.state === "finding" && Date.now() < until) {
-    await sleep(3_000);
+    await sleep(2_000);
     a = await ask<ClayFindAnswer>(`result?${new URLSearchParams({ key, field })}`);
   }
   if (isErr(a)) return { state: "error", field, key, message: a.error };
-  if (a.state === "finding") return { state: "error", field, key, message: CLAY_WORDS.error };
+  if (a.state === "finding") {
+    void (async () => {
+      const end = Date.now() + 10 * 60_000;
+      while (Date.now() < end) {
+        await sleep(10_000);
+        const b = await ask<ClayFindAnswer>(`result?${new URLSearchParams({ key, field })}`);
+        if (isErr(b) || b.state !== "finding") {
+          if (!isErr(b)) keep(b);
+          return;
+        }
+      }
+    })();
+    return { state: "finding", field, key, message: CLAY_WORDS.stillFinding };
+  }
   keep(a);
   if (a.state === "reconnect") void loadClay(true);
   return a;
