@@ -258,7 +258,7 @@ export function quickGroups(groups: FilterGroup[], f: Filters, me: Me, first: bo
   const out = [
     { name: "Company", items: [sized, { ...us, label: "United States" }, revenue, software] },
     { name: "Fractional history", items: [hiredMine, val("Fractional history", "Repeat hirer"), ended ? { ...ended, label: endedLabel(3) } : null, val("Fractional history", "No fractional in your function yet")] },
-    { name: "Signals", items: [val("Signals", "Open roles", "hiringNow"), val("Signals", "New executive")] },
+    { name: "Signals", items: [val("Signals", "Open roles", "hiringNow"), val("Signals", "New executive"), val("Signals", "Raised money", "raised:12")] },
     { name: "You", items: first ? [] : [val("You", "You have a way in"), val("You", "In your pipeline")] },
   ];
   return out.map((g) => ({ name: g.name, items: g.items.filter((x): x is FilterValue => !!x) })).filter((g) => g.items.length);

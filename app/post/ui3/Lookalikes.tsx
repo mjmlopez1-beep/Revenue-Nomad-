@@ -13,7 +13,7 @@ import { useMemo, useState } from "react";
 import type { RadarRow } from "@/lib/radar/types";
 import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
-import { LIKE_TRAITS, applyFilters, likeParts, raisedLabel, raisedTest, regionOf, repeatHirer, rowsFor, shown, type CoInfo, type LikeTrait } from "../model";
+import { LIKE_TRAITS, applyFilters, likeParts, raisedTest, regionOf, repeatHirer, rowsFor, shown, type CoInfo, type LikeTrait } from "../model";
 import { defaultSeeds, likeFilters, profileOf, rankLike, withoutTrait, type LikeRow } from "../find/lookalikes";
 import { kindLabel } from "../crystal/crystalModel";
 import { tuneGroupOf } from "@/lib/radar/tune";
@@ -78,8 +78,8 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
     { k: "warm" as const, l: "Warm ways in", ic: "route" as IconName, f: (r: LikeRow) => isWarm(byT.get(r.row.i.c.id)?.warm) },
     { k: "most" as const, l: `${Math.max(1, of - 1)}+ traits`, ic: "diamond" as IconName, f: (r: LikeRow) => r.shared.length >= Math.max(1, of - 1) },
     // Raises from SEC filings (CompanyRec.funding): a public-source fact, free.
-    { k: "raised12" as const, l: raisedLabel(12), ic: "coin" as IconName, f: (r: LikeRow) => raisedTest(12)(r.row) },
-    { k: "raised36" as const, l: raisedLabel(36), ic: "coin" as IconName, f: (r: LikeRow) => raisedTest(36)(r.row) },
+    { k: "raised12" as const, l: "Raised in 12 months", ic: "coin" as IconName, f: (r: LikeRow) => raisedTest(12)(r.row) },
+    { k: "raised36" as const, l: "Raised in 3 years", ic: "coin" as IconName, f: (r: LikeRow) => raisedTest(36)(r.row) },
   ];
   const lqf = LQ.find((x) => x.k === lq);
   const shownOthers = lqf ? others.filter(lqf.f) : others;

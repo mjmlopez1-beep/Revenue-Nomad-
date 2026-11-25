@@ -27,7 +27,6 @@ import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Wait, ownClick } from "./parts";
 import { FIT_TIP, coLine, coName, numWord, plural, predicted } from "./model";
 import { oppTitle } from "./Home";
-import { raisedLabel } from "../model";
 import { raisedWithin } from "@/lib/funding/types";
 
 const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait /> });
@@ -42,8 +41,8 @@ const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
   { k: "warm", l: "Warm ways in", ic: "route", f: (r) => isWarm(r.warm) },
   { k: "new", l: "New this week", ic: "calnew", f: (r) => r.hire && !!r.role?.fresh },
   // Raises from SEC filings (CompanyRec.funding): a public-source fact, free.
-  { k: "raised12", l: raisedLabel(12), ic: "coin", f: (r) => raisedWithin(r.i.c.funding, 12, Date.now()) },
-  { k: "raised36", l: raisedLabel(36), ic: "coin", f: (r) => raisedWithin(r.i.c.funding, 36, Date.now()) },
+  { k: "raised12", l: "Raised in 12 months", ic: "coin", f: (r) => raisedWithin(r.i.c.funding, 12, Date.now()) },
+  { k: "raised36", l: "Raised in 3 years", ic: "coin", f: (r) => raisedWithin(r.i.c.funding, 36, Date.now()) },
 ];
 const PAGE = 40;
 let mode: "list" | "table" | "lookalikes" = "list";

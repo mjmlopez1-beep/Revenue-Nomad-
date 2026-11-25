@@ -314,7 +314,7 @@ function FundingFilings({ a, refresh }: { a: AdminStats; refresh: () => Promise<
           ["Done", b?.doneAt ? stamp(b.doneAt, "Not yet") : b?.running ? "Reading now" : "Not yet"],
         ]}
       />
-      {history.length > 0 && <Rows items={history.map(([k, n]) => [`Unmatched: ${word(k).toLowerCase()}`, n0(n)] as [string, string])} />}
+      {history.length > 0 && <Rows items={history.map(([k, n]) => [`Unmatched: ${FUNDING_SKIP_WORDS[k] ?? k}`, n0(n)] as [string, string])} />}
       <h3 className="tp-pm-h3">Daily run</h3>
       <Rows
         items={[

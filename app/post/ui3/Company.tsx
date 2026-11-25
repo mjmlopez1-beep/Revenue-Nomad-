@@ -381,9 +381,8 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               )}
               {fund && (
                 <div className="cv-fund">
-                  <p className="m-eyebrow">
-                    Funding <span className="m-small">· {fund.last}</span>
-                  </p>
+                  <p className="m-eyebrow">Funding</p>
+                  <p className="cv-fund-last">{fund.last}</p>
                   <ul>
                     {fund.lines.map((l, k) => (
                       <li key={k} className="m-small">
