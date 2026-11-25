@@ -1,0 +1,343 @@
+"use client";
+
+/**
+ * Enrich with Clay on the page (find-design/v5/clay.html): the Clay mark at the end of every email
+ * and phone row on a person (icon only; "Find with your Clay"), the line under the value while Clay
+ * looks and after, a value found with the member's Clay ("Found with your Clay · Private to you"),
+ * and the Clay card on Integrations. Nothing renders with RN_CLAY off (status.on false).
+ *
+ * The mark: connected, one tap looks the person up with the member's own Clay. Not connected, it
+ * says "Connect Clay to find this" with a link to Integrations, and remembers the tap: back from
+ * connecting, that same mark runs once by itself. Nothing found, out of Clay credits, never sent
+ * (California, outside the US, opted out), Clay's error: each in plain words under the value. No
+ * Share button: what Clay finds stays the member's own.
+ */
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import type { ClayField, ClayKind } from "@/lib/clay/types";
+import { CLAY_WORDS as W } from "@/lib/clay/types";
+import { useToast } from "../../ui/shared";
+import { copyText } from "../hooks";
+import { CLAY_NOTICE_WORDS, CLAY_SETTINGS, clayValueOf, disconnectClay, findWithClay, loadClay, rememberTap, startClay, takeClayNotice, takeWaitingTap, useClay } from "../clayClient";
+import "./clay.css";
+
+/** Clay's own mark (its colours, never changed), as the brand files give it. */
+export function ClayIcon({ size = 20 }: { size?: number }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img className="cy-icon" src={`/integrations/clay/clay-icon-${size > 32 ? 128 : 64}.png`} width={size} height={size} alt="" draggable={false} />;
+}
+/** Clay's wordmark, black on light and white on dark. */
+export function ClayWord({ height = 22 }: { height?: number }) {
+  const w = Math.round((209 / 66) * height);
+  return (
+    <span className="cy-word" role="img" aria-label="Clay">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="cy-lt" src="/integrations/clay/clay-logo-black.svg" width={w} height={height} alt="" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="cy-dk" src="/integrations/clay/clay-logo-white.svg" width={w} height={height} alt="" />
+    </span>
+  );
+}
+
+const LockGlyph = () => (
+  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden focusable="false">
+    <rect x="5" y="11" width="14" height="9" rx="2" />
+    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+  </svg>
+);
+const LinkGlyph = () => (
+  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden focusable="false">
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+  </svg>
+);
+const CopyGlyph = () => (
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden focusable="false">
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+  </svg>
+);
+
+/** "Found with your Clay · Private to you". */
+export function ClaySource() {
+  return (
+    <span className="cy-src">
+      <ClayIcon size={14} />
+      <span>{W.found}</span>
+      <span className="cy-dot" aria-hidden>
+        ·
+      </span>
+      <span className="cy-nw">
+        <LockGlyph /> {W.private}
+      </span>
+    </span>
+  );
+}
+
+type Line = { kind: "finding" | "connect" | "reconnect" | "msg" | "credits" | "never"; text: string } | null;
+
+export interface ClayFind {
+  /** Clay is on for Merlin (RN_CLAY). Off: render nothing of Clay. */
+  on: boolean;
+  /** The member's own value from their Clay, when it found one. */
+  value: string | null;
+  /** The mark, for the end of the row. */
+  mark: ReactNode;
+  /** The line under the value (finding, connect first, nothing found...), or null. */
+  line: ReactNode;
+  finding: boolean;
+}
+
+/**
+ * One row's Clay: its mark and its line. `who`: the person's first name, for the toast after an
+ * automatic run ("Clay connected. Finding Owen's email.").
+ */
+export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: string): ClayFind {
+  const { status, mine } = useClay();
+  const toast = useToast();
+  const [line, setLine] = useState<Line>(null);
+  const [finding, setFinding] = useState(false);
+  const tipId = useId();
+  const on = !!status?.on;
+  const value = on ? clayValueOf(mine, kind, id, field) : null;
+  const what = field === "email" ? "email" : "phone number";
+  const run = async (auto = false) => {
+    if (!status?.connected) {
+      rememberTap(kind, id, field);
+      return setLine({ kind: "connect", text: W.connect });
+    }
+    if (status.broken) return setLine({ kind: "reconnect", text: W.reconnect });
+    if (finding) return;
+    setFinding(true);
+    setLine({ kind: "finding", text: W.finding });
+    if (auto) toast(`Clay connected. Finding ${who ? `${who}'s` : "their"} ${what}.`);
+    const a = await findWithClay(kind, id, field);
+    setFinding(false);
+    if (a.state === "found") {
+      setLine(null);
+      toast(W.foundToast);
+    } else if (a.state === "not_connected") {
+      rememberTap(kind, id, field);
+      setLine({ kind: "connect", text: W.connect });
+    } else setLine({ kind: a.state === "reconnect" ? "reconnect" : a.state === "no_credits" ? "credits" : a.state === "never" ? "never" : "msg", text: a.message });
+  };
+  // Back from connecting Clay: the mark that was tapped runs once, by itself.
+  const auto = useRef(false);
+  useEffect(() => {
+    if (auto.current || !status?.connected || value) return;
+    if (takeWaitingTap(kind, id, field)) {
+      auto.current = true;
+      takeClayNotice();
+      void run(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status?.connected]);
+  if (!on) return { on: false, value: null, mark: null, line: null, finding: false };
+  const tip = status?.connected ? (finding ? `${W.finding} ${W.uses}` : W.tipLong) : `${W.tip}. ${W.tipConnect}`;
+  const mark = (
+    <span className="cy-markwrap">
+      <button
+        type="button"
+        className={`cy-mark${finding ? " busy" : ""}${status?.connected ? "" : " off"}`}
+        aria-label={W.tip}
+        aria-describedby={tipId}
+        aria-busy={finding}
+        onClick={() => void run()}
+      >
+        {finding ? <span className="cy-spin" aria-hidden /> : <ClayIcon size={20} />}
+      </button>
+      <span className="cy-tip" role="tooltip" id={tipId}>
+        <b>{finding ? W.finding : W.tip}</b>
+        <small>{finding ? W.uses : status?.connected ? "Uses your Clay credits" : W.tipConnect}</small>
+      </span>
+      <span className="cy-sr">{tip}</span>
+    </span>
+  );
+  const lineNode = line ? <ClayLine line={line} /> : null;
+  return { on, value, mark, line: lineNode, finding };
+}
+
+function ClayLine({ line }: { line: NonNullable<Line> }) {
+  if (line.kind === "finding")
+    return (
+      <span className="cy-line cy-finding" role="status">
+        <span className="cy-spin" aria-hidden /> <b>{W.finding}</b> <span className="cy-muted">{W.findingSub}</span>
+      </span>
+    );
+  if (line.kind === "connect" || line.kind === "reconnect")
+    return (
+      <span className="cy-line" role="status">
+        <LinkGlyph /> {line.text}{" "}
+        <a className="cy-link" href={CLAY_SETTINGS}>
+          {W.goIntegrations} →
+        </a>
+      </span>
+    );
+  return (
+    <span className={`cy-line${line.kind === "credits" ? " cy-credits" : ""}`} role="status">
+      {line.text}
+    </span>
+  );
+}
+
+/** A value the member's Clay found: the value, Copy, and where it came from. */
+export function ClayValue({ value, label }: { value: string; label: string }) {
+  const toast = useToast();
+  return (
+    <span className="cy-valwrap">
+      <span className="cy-valrow">
+        <span className="cy-value">{value}</span>
+        <button type="button" className="cy-copy" aria-label={`Copy ${label.toLowerCase()}`} title="Copy" onClick={() => void copyText(value).then((ok) => toast(ok ? "Copied." : "That didn't copy. Select it and copy it yourself.", !ok))}>
+          <CopyGlyph />
+        </button>
+      </span>
+      <ClaySource />
+    </span>
+  );
+}
+
+/**
+ * A value cell with its Clay: the member's Clay value when there is one, else the cell as it is
+ * (Unlock · 1 credit, or Not on file), with the mark at the end and the line under it. For the
+ * person bubble and the fractional's card, where a value sits in a line of its own.
+ */
+export function ClayInline({ kind, id, field, label, who, children }: { kind: ClayKind; id: string; field: ClayField; label: string; who?: string; children: ReactNode }) {
+  const k = useClayFind(kind, id, field, who);
+  if (!k.on) return <>{children}</>;
+  return (
+    <span className="cy-inline">
+      <span className="cy-inline-v">
+        {k.value ? <ClayValue value={k.value} label={label} /> : children}
+        {k.line}
+      </span>
+      {k.mark}
+    </span>
+  );
+}
+
+/* ---------- Integrations: the Clay card ---------- */
+
+const Bullet = ({ d }: { d: string }) => (
+  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
+    <path d={d} />
+  </svg>
+);
+
+/** The Clay card, at the top of Integrations: Connect, Connecting, Connected (masked account, Disconnect, "Uses your Clay credits"). */
+export function ClayCard() {
+  const { status } = useClay();
+  const toast = useToast();
+  const [going, setGoing] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const n = takeClayNotice();
+    if (n) {
+      toast(CLAY_NOTICE_WORDS[n], n !== "connected");
+      void loadClay(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!status?.on) return null;
+  const connected = status.connected;
+  const disconnect = async () => {
+    setBusy(true);
+    const r = await disconnectClay();
+    setBusy(false);
+    setAsking(false);
+    toast("error" in r ? r.error : r.message, "error" in r);
+  };
+  return (
+    <section className="cy-section" id="clay" aria-labelledby="cy-card-h">
+      <p className="cy-kicker">Find contact details</p>
+      <div className={`cy-card${connected && !status.broken ? " on" : ""}`}>
+        <div className="cy-card-h">
+          <span className="cy-pair" aria-hidden>
+            <span className="cy-tile cy-tile-m">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/merlin-icon-120.png" width={30} height={30} alt="" />
+            </span>
+            <span className="cy-join" />
+            <span className="cy-tile">
+              <ClayIcon size={34} />
+            </span>
+          </span>
+          <div className="cy-card-t">
+            <h2 className="cy-card-name" id="cy-card-h">
+              <ClayWord height={24} />
+              <span className={`cy-pill${connected && !status.broken ? " on" : status.broken ? " warn" : ""}`}>{going ? "Connecting" : connected ? (status.broken ? "Reconnect" : "Connected") : "Not connected"}</span>
+            </h2>
+            <p>Find a missing email or phone for one person with your own Clay account, without leaving Merlin.</p>
+          </div>
+          <div className="cy-card-a">
+            {connected ? (
+              status.broken ? (
+                <button type="button" className="btn btn-pine" aria-busy={going} disabled={going} onClick={() => (setGoing(true), startClay())}>
+                  {going ? "Opening Clay" : "Reconnect Clay"}
+                </button>
+              ) : (
+                <button type="button" className="btn btn-ghost" onClick={() => setAsking(true)}>
+                  Disconnect
+                </button>
+              )
+            ) : (
+              <button type="button" className="btn btn-pine" aria-busy={going} disabled={going || status.ready === false} onClick={() => (setGoing(true), startClay())}>
+                {going ? "Opening Clay" : "Connect Clay"}
+              </button>
+            )}
+          </div>
+        </div>
+        {going && !connected && (
+          <p className="cy-wait" role="status">
+            <span className="cy-spin" aria-hidden /> <span>Opening Clay to sign in. Say yes there and you come straight back here.</span>
+          </p>
+        )}
+        {!connected && status.ready === false && <p className="cy-problem">{W.unavailable}</p>}
+        {status.broken && <p className="cy-problem">{W.reconnect}</p>}
+        {asking && (
+          <div className="cy-ask" role="group" aria-label="Disconnect Clay">
+            <span>Disconnect Clay? Merlin ends its access at Clay and deletes it here. What your Clay found stays yours, private.</span>
+            <button type="button" className="btn btn-sm st-btn-red" aria-busy={busy} disabled={busy} onClick={() => void disconnect()}>
+              {busy ? "Disconnecting" : "Disconnect"}
+            </button>
+            <button type="button" className="btn btn-sm btn-pine" autoFocus onClick={() => setAsking(false)} disabled={busy}>
+              Keep it
+            </button>
+          </div>
+        )}
+        {connected && (
+          <dl className="cy-acct">
+            <div>
+              <dt>Account</dt>
+              <dd>{status.account ?? "Your Clay workspace"}</dd>
+            </div>
+            <div>
+              <dt>Credits</dt>
+              <dd>
+                <span className="cy-uses">
+                  <ClayIcon size={14} /> {W.uses}
+                </span>
+              </dd>
+            </div>
+            <div>
+              <dt>Merlin credits</dt>
+              <dd>Never spent by a Clay search</dd>
+            </div>
+          </dl>
+        )}
+        <ul className="cy-facts">
+          <li>
+            <Bullet d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-1.5a1.5 1.5 0 0 1 3 0V12m0-.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-6 6h-.5a6 6 0 0 1-5.2-3L4 14.5a1.5 1.5 0 0 1 2.6-1.5L8 15" />
+            <span>{W.tapOnly}</span>
+          </li>
+          <li>
+            <Bullet d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />
+            <span>{W.sends}</span>
+          </li>
+          <li>
+            <Bullet d="M6 11V8a6 6 0 0 1 12 0v3M5 11h14v10H5z" />
+            <span>{W.keeps}</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+  );
+}

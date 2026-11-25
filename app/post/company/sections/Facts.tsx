@@ -17,6 +17,9 @@ import { likelyWords } from "@/lib/leaders/likely";
 import { plural } from "../../hooks";
 import { marksConfirmed } from "../../display";
 import { earnsNow, listOf, useEnv, useEscape } from "./env";
+import type { ClayField, ClayKind } from "@/lib/clay/types";
+import { ClayValue, useClayFind } from "../../clay/Clay";
+import { useClay } from "../../clayClient";
 
 /** An add pill for a missing fact. The "+1" shows only when adding it earns a credit today. */
 export function AddFact({ t, label }: { t: FactRef; label?: string }) {
@@ -365,6 +368,7 @@ export function FieldRow({
   note,
   waits,
   noun,
+  tail,
 }: {
   t: FactRef;
   cell: Cell;
@@ -375,6 +379,8 @@ export function FieldRow({
   fixed?: boolean;
   render?: (v: string) => ReactNode;
   note?: ReactNode;
+  /** At the very end of the row: the Clay mark on a person's email or phone (clay/Clay.tsx). */
+  tail?: ReactNode;
   /** A locked fact that opens only after another purchase (AFTER_NAME, AFTER_COMPANY): a quiet lock, nothing to spend. */
   waits?: string | null;
   /** What the lock opens, where its label says more than "Unlock" ("who held it"). */
@@ -405,7 +411,7 @@ export function FieldRow({
     // The confirmations tick, never beside a name nobody verified (Verify says how many confirmed it).
     const ticked = cell.s === "value" && cell.ver > 0 && marksConfirmed(cell);
     return (
-      <div className={`tp-frow${tap ? " tp-frow-tap" : ""}`} ref={rowRef}>
+      <div className={`tp-frow${tap ? " tp-frow-tap" : ""}${tail ? " tp-frow-clay" : ""}`} ref={rowRef}>
         <span className="tp-frow-l">{label}</span>
         <span className="tp-frow-v">
           {value}
@@ -422,6 +428,7 @@ export function FieldRow({
             {tap && <IconChevron dir="right" size={14} />}
           </span>
         )}
+        {tail}
         {tap && (
           <button
             type="button"
@@ -446,13 +453,14 @@ export function FieldRow({
     );
   }
   return (
-    <div className={`tp-frow${step ? " tp-frow-asking" : ""}`} ref={rowRef}>
+    <div className={`tp-frow${step ? " tp-frow-asking" : ""}${tail ? " tp-frow-clay" : ""}`} ref={rowRef}>
       <span className="tp-frow-l">{label}</span>
       <span className="tp-frow-v">
         {value}
         {note}
       </span>
       <Meta t={t} cell={cell} f={f} step={step} setStep={open} label={label} />
+      {tail}
       {step && <RowAsk t={t} f={f} step={step} onDone={done} />}
     </div>
   );
@@ -524,6 +532,43 @@ export function PairLock({ entity = "engagement", id, hidden, fields, waits }: {
   );
 }
 
+/** A person's email and phone carry the Clay mark (clay/Clay.tsx) while Clay is on for Merlin. */
+const CLAY_FIELDS: ClayField[] = ["email", "phone"];
+
+/**
+ * A person's email or phone row with Clay: the member's own Clay value when their Clay found one
+ * ("Found with your Clay · Private to you"); else the row as it is (a peer's value to unlock, or a
+ * value already theirs), or "Not on file" when nothing is; always with the Clay mark at the end.
+ */
+function ClayRow({ t, cell, label, clay, note, waits }: { t: FactRef; cell: Cell | undefined; label: string; clay: { kind: ClayKind; id: string; who?: string }; note?: ReactNode; waits?: string | null }) {
+  const k = useClayFind(clay.kind, clay.id, t.field as ClayField, clay.who);
+  if (k.value)
+    return (
+      <div className="tp-frow tp-frow-clay tp-frow-clayval">
+        <span className="tp-frow-l">{label}</span>
+        <span className="tp-frow-v">
+          <ClayValue value={k.value} label={label} />
+          {k.line}
+        </span>
+        <span />
+        {k.mark}
+      </div>
+    );
+  if (!cell || cell.s === "empty")
+    return (
+      <div className="tp-frow tp-frow-clay">
+        <span className="tp-frow-l">{label}</span>
+        <span className="tp-frow-v">
+          <span className="cy-none">Not on file</span>
+          {k.line}
+        </span>
+        <span />
+        {k.mark}
+      </div>
+    );
+  return <FieldRow t={t} cell={cell} label={label} note={<>{note}{k.line}</>} waits={waits} tail={k.mark} />;
+}
+
 /** Empty fields people add most often come first. */
 export const EMPTY_FIRST = ["role", "reason", "rate", "status"];
 export const emptyRank = (f: string) => (EMPTY_FIRST.includes(f) ? EMPTY_FIRST.indexOf(f) : EMPTY_FIRST.length);
@@ -552,6 +597,7 @@ export function FieldList({
   fixed = [],
   waits,
   nouns,
+  clay,
 }: {
   entity: Entity;
   id: string;
@@ -573,11 +619,15 @@ export function FieldList({
   waits?: (field: string) => string | null;
   /** What a field's lock opens, where its label says more than "Unlock" (a seat holder's: "who held it"). */
   nouns?: Record<string, string>;
+  /** A person whose name the member sees: their email and phone rows carry the Clay mark (RN_CLAY), "Not on file" ones included. */
+  clay?: { kind: ClayKind; id: string; who?: string };
 }) {
   const ui = useUi();
+  const clayOn = !!useClay().status?.on && !!clay && entity === "contact";
+  const isClay = (f: string) => clayOn && (CLAY_FIELDS as string[]).includes(f);
   const group = (pair ?? []).filter((f) => cells[f]?.s === "locked");
   const paired = group.length >= 2;
-  const present = fields.filter((f) => cells[f] && cells[f].s !== "empty" && !(paired && group.includes(f) && f !== group[0]));
+  const present = fields.filter((f) => (isClay(f) || (cells[f] && cells[f].s !== "empty")) && !(paired && group.includes(f) && f !== group[0]));
   // A seat's facts are added by its holder alone.
   const othersSeat = entity === "engagement" && !ui.holdsSeat(id);
   const empty = fields
@@ -594,6 +644,8 @@ export function FieldList({
             <Fragment key={f}>
               {paired && f === group[0] ? (
                 <PairLock entity={entity} id={id} hidden={ui.isHidden(id)} fields={group} waits={waits?.(f)} />
+              ) : isClay(f) ? (
+                <ClayRow t={{ entity, id, field: f }} cell={cells[f]} label={labels[f] ?? shortLabel(fieldDef(entity, f)!)} clay={clay!} note={notes[f]} waits={waits?.(f)} />
               ) : (
                 <FieldRow
                   t={{ entity, id, field: f }}

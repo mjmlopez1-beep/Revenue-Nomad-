@@ -46,6 +46,8 @@ export function PersonCard({ p, inSeat, anchor = true }: { p: PersonRec; inSeat?
         waits={waits}
         noAdd={p.source === OWNSITE_SOURCE ? personFields(p) : unseen ? PERSON_NO_ADD : []}
         labels={likelyCell(p.cells.email) ? { email: "Likely email" } : undefined}
+        // Enrich with Clay (RN_CLAY): only for a person whose name the member sees, at a company they can see.
+        clay={p.cells.name?.s === "value" && !env.hidden ? { kind: "p", id: p.id, who: p.cells.name.v.split(/\s+/)[0] } : undefined}
       />
       <FindEmail p={p} unseen={unseen} />
       {p.source === LEADERS_SOURCE && <SiteSource p={p} />}
