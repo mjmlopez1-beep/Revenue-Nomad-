@@ -442,6 +442,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
   const [one, setOne] = useState<OneView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [cfg, setCfg] = useState<SimpleCfg | null>(null);
+  const clayLink = useClay().status;
   const [mode, setMode] = useState<"simple" | "advanced">("simple");
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<null | "live" | "spend" | "settings" | "test">(null);
@@ -585,7 +586,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
           </button>
         </>
       ) : (
-        <p className="w-help">Nothing this workflow does costs credits {planWords}, so there is no limit to watch. {list.plan.paid ? "Find their email costs 1 credit; turn it on and your monthly limit keeps it in check." : ""}</p>
+        <p className="w-help">Nothing this workflow does costs credits {planWords}, so there is no limit to watch. {list.plan.paid && !(cfg?.email && cfg.emailFrom === "clay") ? "Find their email costs 1 credit; turn it on and your monthly limit keeps it in check." : ""}</p>
       )}
     </section>
   );
@@ -611,6 +612,15 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
               <span>{t}</span>
             </li>
           ))
+        )}
+        {/* Find their email from My Clay: whether the member's Clay is connected, said before it goes live. */}
+        {cfg?.email && cfg.emailFrom === "clay" && (
+          <li>
+            <span className={`m-check${clayLink?.connected && !clayLink.broken ? "" : " no"}`} aria-hidden="true">
+              <WIc n={clayLink?.connected && !clayLink.broken ? "check" : "x"} />
+            </span>
+            <span>{clayLink?.connected && !clayLink.broken ? "Clay is connected" : "Connect Clay on Integrations, or Find their email finds nothing"}</span>
+          </li>
         )}
       </ul>
     </section>

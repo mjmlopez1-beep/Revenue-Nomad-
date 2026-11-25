@@ -1067,6 +1067,8 @@ export function CardPanel({
   reload: () => Promise<void>;
   phone: boolean;
 }) {
+  // Enrich with Clay: an email the member's own Clay found for a fractional not on Merlin (private to the member).
+  const clayEmail = clayValueOf(useClay().mine, "f", r.id, "email");
   const c = useApp();
   const toast = useToast();
   const [tab, setTab] = useState<Tab>("seats");
@@ -1169,8 +1171,9 @@ export function CardPanel({
         ) : (
           <div className="fy-card-acts fy-col">
             <FractionalContact r={r} reload={reload} />
-            <RowAction r={r} reload={reload} wide />
-            {r.invite && <span className="fy-note">Merlin does not have their email. You send the note yourself. When they join through your link you are connected, and you both earn credits.</span>}
+            {/* Their email from the member's own Clay: Invite to Merlin above is the invite, addressed to them. */}
+            {!clayEmail && <RowAction r={r} reload={reload} wide />}
+            {r.invite && !clayEmail && <span className="fy-note">Merlin does not have their email. You send the note yourself. When they join through your link you are connected, and you both earn credits.</span>}
             {!r.invite && !r.locked && <span className="fy-note">Open one of their companies to invite them to connect.</span>}
           </div>
         )}

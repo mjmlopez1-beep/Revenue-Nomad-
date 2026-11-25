@@ -29,6 +29,7 @@ import { Av, Chip, CoLogo, FitRing, RelChip, Traits, Wait } from "./parts";
 import { agoWords, coLine, coName, initialsOf, numWord, plural, relOfWarmth } from "./model";
 import { Graph, GraphLegend } from "./Graph";
 import { oppTitle } from "./Home";
+import { clayTapWaiting } from "../clayClient";
 
 const Record = dynamic(() => import("../company/CompanyPage").then((m) => m.CompanyPage), { ssr: false, loading: () => <Wait /> });
 const SRC_WORDS: Record<string, string> = { google: "your mail and calendar", messages: "your messages on Merlin", linkedin: "your LinkedIn file", csv: "your contacts file" };
@@ -38,7 +39,8 @@ export function Ui3Company() {
   const c = useApp();
   const rec = c.record!;
   const i = rec.info;
-  const [tab, setTab] = useState<"intel" | "record">("intel");
+  // Back from connecting Clay with a Clay mark waiting: the full record, where that mark is.
+  const [tab, setTab] = useState<"intel" | "record">(() => (clayTapWaiting() ? "record" : "intel"));
   // Opened from a list of companies: it sits under Target Companies. From another page (Crystal Ball, Warm Paths, Pipeline...): under that page.
   const from = rec.crumbs.filter((x) => x.label !== "Home");
   const pageCrumb = from.length === 1 && !/compan|ideal client|lookalike/i.test(from[0].label);

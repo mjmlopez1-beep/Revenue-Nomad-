@@ -95,6 +95,7 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
   const toast = useToast();
   const [line, setLine] = useState<Line>(null);
   const [finding, setFinding] = useState(false);
+  const [tipAt, setTipAt] = useState<{ top: number; left: number } | null>(null);
   const tipId = useId();
   const on = !!status?.on;
   const value = on ? clayValueOf(mine, kind, id, field) : null;
@@ -113,7 +114,7 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
     setFinding(false);
     if (a.state === "found") {
       setLine(null);
-      toast(W.foundToast);
+      toast(`Found ${who ? `${who}'s` : "their"} ${what} with your Clay. Only you see it.`);
     } else if (a.state === "not_connected") {
       rememberTap(kind, id, field);
       setLine({ kind: "connect", text: W.connect });
@@ -132,19 +133,26 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
   }, [status?.connected]);
   if (!on) return { on: false, value: null, mark: null, line: null, finding: false };
   const tip = status?.connected ? (finding ? `${W.finding} ${W.uses}` : W.tipLong) : `${W.tip}. ${W.tipConnect}`;
+  // The tooltip is fixed to the window (a table or a popover around the mark would clip it), placed over the mark's right edge.
+  const show = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setTipAt({ top: r.top - 8, left: Math.max(r.right, 230) });
+  };
   const mark = (
-    <span className="cy-markwrap">
+    <span className="cy-markwrap" onPointerEnter={(e) => e.pointerType === "mouse" && show(e.currentTarget)} onPointerLeave={() => setTipAt(null)}>
       <button
         type="button"
         className={`cy-mark${finding ? " busy" : ""}${status?.connected ? "" : " off"}`}
         aria-label={W.tip}
         aria-describedby={tipId}
         aria-busy={finding}
-        onClick={() => void run()}
+        onFocus={(e) => e.currentTarget.matches(":focus-visible") && show(e.currentTarget)}
+        onBlur={() => setTipAt(null)}
+        onClick={() => (setTipAt(null), void run())}
       >
         {finding ? <span className="cy-spin" aria-hidden /> : <ClayIcon size={20} />}
       </button>
-      <span className="cy-tip" role="tooltip" id={tipId}>
+      <span className={`cy-tip${tipAt ? " on" : ""}`} role="tooltip" id={tipId} style={tipAt ? { top: tipAt.top, left: tipAt.left } : undefined}>
         <b>{finding ? W.finding : W.tip}</b>
         <small>{finding ? W.uses : status?.connected ? "Uses your Clay credits" : W.tipConnect}</small>
       </span>

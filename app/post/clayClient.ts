@@ -132,14 +132,34 @@ export function startClay(): void {
 
 /** ?clay=connected|denied|failed|unavailable from Clay's way back, read when this file loads (once). */
 export type ClayNotice = "connected" | "denied" | "failed" | "unavailable";
+const NOTICE = /^(connected|denied|failed|unavailable)$/;
+/**
+ * The callback also sets a short cookie (rn_clay_back, 2 minutes) with the same outcome: the app may
+ * rewrite its address before this file loads (a record opens with its own address), and the cookie
+ * outlives that. Read once, then cleared.
+ */
+function backCookie(): ClayNotice | null {
+  try {
+    const m = /(?:^|;\s*)rn_clay_back=([a-z]+)/.exec(document.cookie);
+    return m && NOTICE.test(m[1]) ? (m[1] as ClayNotice) : null;
+  } catch {
+    return null;
+  }
+}
+function clearBackCookie() {
+  try {
+    document.cookie = "rn_clay_back=; path=/; max-age=0; samesite=lax";
+  } catch {}
+}
 let notice: ClayNotice | null = (() => {
   if (typeof window === "undefined") return null;
-  const v = new URLSearchParams(window.location.search).get("clay");
-  return v === "connected" || v === "denied" || v === "failed" || v === "unavailable" ? v : null;
+  const v = new URLSearchParams(window.location.search).get("clay") ?? "";
+  return NOTICE.test(v) ? (v as ClayNotice) : backCookie();
 })();
 export function takeClayNotice(): ClayNotice | null {
-  const n = notice;
+  const n = notice ?? backCookie();
   notice = null;
+  clearBackCookie();
   if (n)
     try {
       const u = new URL(window.location.href);
@@ -150,21 +170,25 @@ export function takeClayNotice(): ClayNotice | null {
     } catch {}
   return n;
 }
-let connectedNow = notice === "connected";
+let connectedNow: boolean | null = notice === "connected" ? true : null;
+const backConnected = () => (connectedNow ??= typeof window !== "undefined" && backCookie() === "connected");
 /**
  * Back from connecting Clay: the mark that was tapped before runs once, by itself. True for exactly
  * one mark (the one the tap was for), and only on the way back from a connect that worked.
  */
 export function takeWaitingTap(kind: ClayKind, id: string, field: ClayField): boolean {
-  if (!connectedNow) return false;
+  if (!backConnected()) return false;
   const p = pending();
   if (!p || p.kind !== kind || p.id !== id || p.field !== field) return false;
   connectedNow = false;
+  clearBackCookie();
   try {
     sessionStorage.removeItem(PENDING);
   } catch {}
   return true;
 }
+/** Back from connecting Clay with a tap waiting: the record opens where its people are, so that mark can run. */
+export const clayTapWaiting = (): boolean => backConnected() && !!pending();
 export const CLAY_NOTICE_WORDS: Record<ClayNotice, string> = {
   connected: CLAY_WORDS.connected,
   denied: CLAY_WORDS.denied,

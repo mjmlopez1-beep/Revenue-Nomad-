@@ -652,7 +652,7 @@ async function main() {
   const r2 = await call("start", `?back=${encodeURIComponent("/?p=table")}`);
   check("GET start: to Clay's consent page, with the sealed state cookie", r2.status === 302 && String(r2.location).startsWith(`${BASE}/oauth/authorize`) && /rn_clay_oauth=g1\./.test(String(r2.cookie)) && /HttpOnly/i.test(String(r2.cookie)), r2);
   const r3 = await call("callback", "?state=wrong&code=x");
-  check("GET callback with a wrong state: back with clay=failed", r3.status === 303 && String(r3.location).endsWith("clay=failed"), r3.location);
+  check("GET callback with a wrong state: back with clay=failed, and the outcome alone in a short cookie for the page (no secret)", r3.status === 303 && String(r3.location).endsWith("clay=failed") && /rn_clay_back=failed/.test(String(r3.cookie)) && /Max-Age=120/i.test(String(r3.cookie)), { loc: r3.location, cookie: r3.cookie });
   await resetMinute();
   const r4 = await call("find", "", { method: "POST", body: JSON.stringify({ kind: "p", id: OWEN, field: "email" }) });
   check("POST find: a lookup for one person", r4.status === 200 && (r4.j.state === "found" || r4.j.state === "finding"), r4.j);

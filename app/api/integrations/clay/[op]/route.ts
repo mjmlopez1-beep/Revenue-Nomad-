@@ -67,6 +67,8 @@ export const GET = guarded(async (req: NextRequest, ctx: Ctx) => {
     const { outcome, back } = await finishSignIn(token, { state: q.get("state"), code: q.get("code"), error: q.get("error") }, req.cookies.get(OAUTH_COOKIE)?.value ?? null);
     const res = go(backWith(back, outcome));
     res.cookies.set(OAUTH_COOKIE, "", { httpOnly: true, sameSite: "lax", secure, path: OAUTH_COOKIE_PATH, maxAge: 0 });
+    // The outcome alone (no secret), for the page: the app may rewrite its address before it reads ?clay= (clayClient.ts).
+    res.cookies.set("rn_clay_back", outcome, { httpOnly: false, sameSite: "lax", secure, path: "/", maxAge: 120 });
     return res;
   }
   if (!token) return fail(SIGNED_OUT, 401, "signed_out");
