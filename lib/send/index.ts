@@ -322,6 +322,8 @@ export async function finishGrant(
   });
   access.set(`${m.id}:send`, { access: t.access, exp: t.expiresAt, sealed: link.token });
   for (const a of armed) arm(a.member, a.id, a.at);
+  // A workflow's note that waited on this permission is on its way now: its run carries on (not at the next tick).
+  if (armed.length) void import("../workflows/graphRun").then((g) => g.afterOutboxTap(m.id)).catch(() => {});
   return { outcome: "send", ...base };
 }
 

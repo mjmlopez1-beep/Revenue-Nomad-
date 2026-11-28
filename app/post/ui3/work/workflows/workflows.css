@@ -150,3 +150,5 @@
 .ui3 .w3 .wf3-undo { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-radius: 12px; background: var(--m-gold-wash); color: var(--m-ink); font-size: 14.5px; font-variant-numeric: tabular-nums; }
 .ui3 .w3 .m-sheet:has(.wf3-tl) { max-height: calc(100vh - 32px); overflow-y: auto; }
 @media (max-width: 760px) { .ui3 .w3 .m-sheet:has(.wf3-tl) { max-height: 88vh; } .ui3 .w3 .wf3-tl-top time { margin-left: 0; flex-basis: 100%; } .ui3 .w3 .wf3-ap-acts .w-sp { display: none; } }
+.ui3 .w3 .wf3-notsent { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--w-hot-wash); color: var(--w-hot); font-size: 13.5px; line-height: 1.45; }
+.ui3 .w3 .wf3-notsent b { font-weight: 700; }

@@ -442,7 +442,17 @@ async function main() {
   await GR.graphTick(Date.now());
   sr = (await runOfId("mem_c", sr.id))!;
   const it2 = (await st() as unknown as { outbox?: Record<string, { items: { id: string; status: string }[] }> }).outbox?.mem_c?.items.find((x) => x.id === sr.wait?.outbox || x.id === item?.id);
-  check("the tap approves it through lib/send (Google's permission first), and the run carries on by Sent", tap.status === 200 && it2?.status !== "draft" && sr.status === "done" && sr.nodes.find((x) => x.node === "ok")?.status === "done", { tap: tap.j, it2, nodes: sr.nodes.map((x) => [x.node, x.status, x.out]) });
+  // Google's permission to send isn't given yet: approved, but not sent, so the run stays at the approval and nothing follows.
+  check("the tap approves it through lib/send (Google's permission first): not sent yet, so the run waits and nothing follows", tap.status === 200 && it2?.status === "grant" && sr.status === "waiting" && sr.wait?.kind === "send" && sr.nodes.find((x) => x.node === "s")?.note === GR.NOT_SENT_YET && !sr.nodes.some((x) => x.node === "ok"), { tap: tap.j, it2, nodes: sr.nodes.map((x) => [x.node, x.status, x.out]) });
+  // The permission given (as lib/send finishGrant does): the note is on its way, and only now the run carries on by Sent.
+  await T.mutate((d) => {
+    const x = (d as unknown as { outbox: Record<string, { items: { id: string; status: string; sendAt: string | null }[] }> }).outbox.mem_c.items.find((y) => y.id === it2!.id)!;
+    x.status = "queued";
+    x.sendAt = new Date(Date.now() + 30_000).toISOString();
+  });
+  await GR.graphTick(Date.now());
+  sr = (await runOfId("mem_c", sr.id))!;
+  check("…once the note is really on its way, the run carries on by Sent", sr.status === "done" && sr.nodes.find((x) => x.node === "ok")?.status === "done", sr.nodes.map((x) => [x.node, x.status, x.out]));
   await route("POST", { op: "run", id: sendId });
   const sr2 = (await lastRun("mem_c", sendId))!;
   await route("POST", { op: "answer", run: sr2.id, yes: false });

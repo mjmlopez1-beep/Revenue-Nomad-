@@ -231,8 +231,21 @@ async function main() {
   check("E1: with the address the member typed, Approve and send queues that one note, to that address", ["queued", "grant"].includes(withTo.item.status) && withTo.item.to === "cfo@client.example" && (await items()).filter((x) => x.key === itNo!.key).length === 1, withTo.item);
   await settle();
   await new Promise((r) => setTimeout(r, 300));
+  // Without Google's permission to send the note is approved but not sent: the run waits there, saying so, and nothing follows.
+  if (withTo.item.status === "grant") {
+    await GR.graphTick(Date.now());
+    const held = (await runOf(rNo.id))!;
+    check("E1: approved but stuck at Google's consent is not sent: the run waits, and nothing follows", held.status === "waiting" && held.wait?.kind === "send" && held.nodes.find((x) => x.node === "s")?.note === GR.NOT_SENT_YET && !held.nodes.some((x) => ["ok", "sk", "ex"].includes(x.node)), held.nodes.map((x) => [x.node, x.status, x.note]));
+    // The permission given and the note gone (recorded as sent here, so no later check counts it).
+    await T.mutate((d) => {
+      const x = (d as unknown as { outbox: Record<string, { items: { id: string; status: string; sendAt: string | null }[] }> }).outbox.mem_c.items.find((y) => y.id === itNo!.id)!;
+      x.status = "sent";
+      x.sendAt = null;
+    });
+    await GR.afterOutboxTap("mem_c");
+  }
   const rNo2 = (await runOf(rNo.id))!;
-  check("E1: approved in the outbox, the run carries on at once (not at the next tick)", rNo2.status !== "waiting" && rNo2.nodes.find((x) => x.node === "s")?.status === "done", { status: rNo2.status, s: rNo2.nodes.find((x) => x.node === "s") });
+  check("E1: approved in the outbox and on its way, the run carries on at once (not at the next tick)", rNo2.status !== "waiting" && rNo2.nodes.find((x) => x.node === "s")?.status === "done", { status: rNo2.status, s: rNo2.nodes.find((x) => x.node === "s") });
 
   /* ---------- 3. an expired approval is refused where the member taps ---------- */
   console.log("\n3. Expiry at the approve endpoint itself");

@@ -1034,6 +1034,8 @@ async function decide(cx: Cx, n: G.GNode): Promise<string[]> {
 
 /** The approval step's words when the note has no address yet: who it is to is the member's to add, at the tap. */
 export const ADD_TO_FIRST = "Add who it is to first: open the note in your outbox, type their email, then Approve and send. Nothing was sent.";
+/** Approved by the member, but Google hasn't given the permission to send: nothing went, and the run stays at the approval. */
+export const NOT_SENT_YET = "Not sent yet: finish connecting Gmail. You approved it, but Google hasn't given Merlin the permission to send, so nothing went out.";
 export const NO_TO_YET = "Waits for your tap. Their email isn't open to you, so add who it is to in your outbox, then Approve and send. Nothing goes without it.";
 
 /** Approve, then send: the note goes to the member's outbox as a draft and the run waits for their tap. Nothing goes without it. */
@@ -1331,8 +1333,10 @@ export interface TapAnswer {
   outbox?: string;
   sendAt?: string | null;
 }
+/** The member's edits, and "I sent it myself" (from Gmail's own window): Merlin sends nothing, and the run carries on as sent. */
+export type TapWith = TapEdit & { myself?: boolean };
 /** answerRun, with the member's edits to the note and what the page needs for Undo. */
-export function answerRunFull(memberId: string, runId: string, yes: boolean, origin?: string, nowMs = Date.now(), edit: TapEdit = {}): Promise<TapAnswer> {
+export function answerRunFull(memberId: string, runId: string, yes: boolean, origin?: string, nowMs = Date.now(), edit: TapWith = {}): Promise<TapAnswer> {
   const said = (message: string, more: Omit<TapAnswer, "message"> = {}): TapAnswer => ({ message, ...more });
   return serial(async (): Promise<TapAnswer> => {
     const cx = await contextOf(memberId, runId, origin, nowMs);
@@ -1346,7 +1350,7 @@ export function answerRunFull(memberId: string, runId: string, yes: boolean, ori
     // Past its time limit: refused here, whether or not the scheduler has got to it. The run takes what the scheduler would.
     const approvedAlready = async () => {
       const st = !cx.test && w.kind === "send" ? (await import("../send")).workflowNoteStatus(await loadState(), memberId, w.outbox ?? "") : null;
-      return !!st && st.status !== "draft" && st.status !== "cancelled";
+      return !!st && st.status !== "draft" && st.status !== "cancelled" && st.status !== "grant";
     };
     if ((w.kind === "ask" || w.kind === "send") && w.expires <= iso(nowMs) && !(await approvedAlready())) {
       await expireTap(cx);
@@ -1369,6 +1373,13 @@ export function answerRunFull(memberId: string, runId: string, yes: boolean, ori
         await resumeBy(cx, "skipped", "You skipped it. Nothing was sent.");
         return said("Skipped. Nothing was sent.");
       }
+      // "I sent it myself": the member sent it from their own Gmail window. Merlin's copy goes, unsent, and the run carries on as sent.
+      if (edit.myself) {
+        if (st && st.status !== "draft" && st.status !== "grant") throw new RunAnswer("That note is already on its way from Merlin.");
+        if (st) await send.dropWorkflowNote(memberId, w.outbox!);
+        await resumeBy(cx, "sent", "You sent it yourself, from your own Gmail. Merlin sent nothing.");
+        return said("Noted: you sent it yourself. Merlin sent nothing, and carries on from here.");
+      }
       // A note still waiting on Google's permission (the member came back without giving it) can be tapped again.
       if (!st || (st.status !== "draft" && st.status !== "grant")) throw new RunAnswer("That note isn't waiting in your outbox anymore.");
       // The note as the member read it at the tap: their own address for it when Merlin had none, and their edits to the words.
@@ -1380,7 +1391,12 @@ export function answerRunFull(memberId: string, runId: string, yes: boolean, ori
       // The tap: lib/send's own approve (the address, the daily cap, one send per note, the 30 seconds to undo).
       // The note's own key (one send per note, and a retried run finds it by that key).
       const a = await send.approve(cx.m.token, { key: st.key, id: w.outbox!, to, subject, body, kind: "workflow", company: cx.run.event.company });
-      if (a.grant) return said("Google asks you once for the permission to send. Open your outbox to finish.", { grant: a.grant, outbox: a.item.id });
+      if (a.grant) {
+        // Not sent, and nothing follows: the run stays here, saying so, until Google's permission is given and the note goes.
+        put(cx, cx.byId.get(w.node)!, "waiting", NOT_SENT_YET);
+        await persist(cx);
+        return said("Google asks you once for the permission to send. Open your outbox to finish.", { grant: a.grant, outbox: a.item.id });
+      }
       await resumeBy(cx, "sent", "You approved it: it goes from your Gmail.");
       return said("Approved. It goes from your Gmail in 30 seconds: Undo is in your outbox.", { outbox: a.item.id, sendAt: a.item.sendAt });
     }
@@ -1544,7 +1560,15 @@ function tickOne(memberId: string, runId: string, origin: string | undefined, no
       const send = await import("../send");
       const st = send.workflowNoteStatus(await loadState(), memberId, w.outbox ?? "");
       // Approved in the outbox itself: the run carries on by Sent.
-      if (st && ["queued", "scheduled", "sending", "sent", "replied", "grant"].includes(st.status)) return resumeBy(cx, "sent", "You approved it in your outbox: it goes from your Gmail.").then(() => true);
+      if (st && ["queued", "scheduled", "sending", "sent", "replied"].includes(st.status)) return resumeBy(cx, "sent", "You approved it in your outbox: it goes from your Gmail.").then(() => true);
+      // Approved, but still waiting on Google's permission to send: nothing went, so nothing follows (no pipeline, no reply watch,
+      // no follow-up). The run stays at the approval and says so, until the note is really on its way, skipped, or past its time.
+      if (st?.status === "grant" && w.expires > nowIso) {
+        const r = cx.open.get(w.node);
+        if (!r || r.note === NOT_SENT_YET) return false;
+        r.note = NOT_SENT_YET;
+        return persist(cx).then(() => true);
+      }
       if (!st || st.status === "cancelled") return resumeBy(cx, "skipped", "You skipped it in your outbox. Nothing was sent.").then(() => true);
       if (w.expires <= nowIso) return expireTap(cx).then(() => true);
       return false;

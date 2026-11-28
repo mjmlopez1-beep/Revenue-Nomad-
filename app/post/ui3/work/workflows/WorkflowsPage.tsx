@@ -115,7 +115,7 @@ interface OneView {
   liveCheck: GraphCheck | null;
   draftCheck: GraphCheck | null;
 }
-type RunRow = { id: string; at: string; test: boolean; status: GraphRun["status"]; line: string; quote: number; estimate: number; spent: number; waiting: string | null; failedAt: string | null };
+type RunRow = { id: string; at: string; test: boolean; status: GraphRun["status"]; line: string; quote: number; estimate: number; spent: number; waiting: string | null; failedAt: string | null; notSent?: boolean };
 /** Undo and the outbox's own taps (lib/send, app/api/send): the app's header marks a tap from Merlin's own page. */
 async function sendApi<T>(body: unknown): Promise<T & { error?: string }> {
   try {
@@ -1154,7 +1154,7 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
               </div>
             </div>
             <span role="cell">
-              <St tone={TONE[r.status] ?? ""}>{r.status === "waiting" ? (r.waiting === "send" ? "Waiting for your tap" : r.waiting === "cap" ? "At your monthly limit" : r.waiting === "limit" ? "At your daily limit" : r.waiting === "ask" ? "Asks you" : "Waiting") : r.status === "failed" ? "Failed" : r.status === "done" ? "Done" : r.status === "stopped" ? "Stopped" : "Running"}</St>
+              <St tone={TONE[r.status] ?? ""}>{r.status === "waiting" ? (r.waiting === "send" ? (r.notSent ? "Your move now: not sent yet" : "Waiting for your tap") : r.waiting === "cap" ? "At your monthly limit" : r.waiting === "limit" ? "At your daily limit" : r.waiting === "ask" ? "Asks you" : "Waiting") : r.status === "failed" ? "Failed" : r.status === "done" ? "Done" : r.status === "stopped" ? "Stopped" : "Running"}</St>
             </span>
             <div className="m-rowact w-racts m-ph-z" onClick={(e) => e.stopPropagation()}>
               {r.status === "waiting" && (r.waiting === "cap" || r.waiting === "limit" || r.waiting === "ask") && (
@@ -1169,7 +1169,7 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
               )}
               {r.status === "waiting" && r.waiting === "send" && (
                 <button type="button" className="m-btn m-btn-sm m-btn-primary" aria-haspopup="dialog" onClick={() => void show(r.id)}>
-                  Review and approve
+                  {r.notSent ? "Finish connecting Gmail" : "Review and approve"}
                 </button>
               )}
               {r.status === "failed" && (
@@ -1337,17 +1337,18 @@ function ApproveNote({ runId, note, gmail, onDone }: { runId: string; note: RunN
   const [busy, setBusy] = useState(false);
   const toOk = EMAIL_OK.test((note.to || to).trim());
   const ready = toOk && subject.trim().length > 0 && body.trim().length > 0;
-  const tap = async (yes: boolean) => {
+  const stuck = note.status === "grant";
+  const tap = async (yes: boolean, myself = false) => {
     if (busy) return;
     setBusy(true);
-    const r = await wf<{ message: string; grant?: string | null }>("POST", "", { op: "answer", run: runId, yes, ...(yes ? { to: to.trim(), subject, body } : {}) });
+    const r = await wf<{ message: string; grant?: string | null }>("POST", "", { op: "answer", run: runId, yes, ...(myself ? { myself: true } : yes ? { to: to.trim(), subject, body } : {}) });
     if (r.error) {
       setBusy(false);
       return toast(r.error, true);
     }
     // Google's permission to send, asked once: there and back to this page, and the note goes.
     if (yes && r.grant) return void (window.location.href = `${r.grant}&back=${encodeURIComponent("/?p=alerts")}`);
-    toast(yes ? "Approved. It goes from your Gmail in 30 seconds." : r.message);
+    toast(yes && !myself ? "Approved. It goes from your Gmail in 30 seconds." : r.message);
     await onDone();
     setBusy(false);
   };
@@ -1373,14 +1374,19 @@ function ApproveNote({ runId, note, gmail, onDone }: { runId: string; note: RunN
         <span>Note</span>
         <textarea className="w-ta wf3-ap-body" value={body} onChange={(e) => setBody(e.target.value)} />
       </label>
-      {!gmail.granted && (
+      {stuck && (
+        <p className="wf3-notsent" role="status">
+          <b>Not sent yet: finish connecting Gmail.</b> You approved this note, but Google hasn&apos;t given Merlin the permission to send, so nothing went out and nothing follows it.
+        </p>
+      )}
+      {!gmail.granted && !stuck && (
         <p className="wf3-gmail-off" role="status">
           Gmail isn&apos;t connected for sending yet. Google asks you once to let Merlin send from your Gmail, then you come back here and it sends. Or open the note in Gmail and send it yourself.
         </p>
       )}
       <div className="w-row wf3-ap-acts">
         <button type="button" className="m-btn m-btn-sm m-btn-primary" disabled={busy || !ready} aria-busy={busy || undefined} onClick={() => void tap(true)}>
-          <WIc n="send" /> {gmail.granted ? "Approve and send" : "Connect Gmail and send"}
+          <WIc n="send" /> {gmail.granted ? "Approve and send" : stuck ? "Finish connecting Gmail" : "Connect Gmail and send"}
         </button>
         <button type="button" className="m-btn m-btn-sm m-btn-ghost" disabled={busy} onClick={() => void tap(false)}>
           Skip
@@ -1389,6 +1395,9 @@ function ApproveNote({ runId, note, gmail, onDone }: { runId: string; note: RunN
         <a className="m-btn m-btn-sm m-btn-secondary" href={gmailComposeUrl(note.to || to, subject, body)} target="_blank" rel="noreferrer">
           Open in Gmail <WIc n="ext" />
         </a>
+        <button type="button" className="m-btn m-btn-sm m-btn-ghost" disabled={busy} title="You sent it from your own Gmail: Merlin sends nothing and carries on" onClick={() => void tap(true, true)}>
+          I sent it myself
+        </button>
       </div>
       <p className="m-small">
         {toOk ? "Merlin sends only what you approve, from your own Gmail. You have 30 seconds to undo it." : "Add their email address to send it."}

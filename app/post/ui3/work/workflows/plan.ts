@@ -156,6 +156,7 @@ export interface RunSummary {
   /** "Quoted up to 3 credits, spent 1 credit." */
   credits: string;
 }
+export const NOT_SENT = /^Not sent yet: finish connecting Gmail/;
 /** A run in one state and one sentence: what happened, what waits on the member, why it stopped. Pure. */
 export function runSummary(run: RunLike, names: Record<string, string> = {}): RunSummary {
   const nameOf = (id: string | undefined) => (id && names[id]) || "a step";
@@ -164,6 +165,9 @@ export function runSummary(run: RunLike, names: Record<string, string> = {}): Ru
   if (run.status === "waiting" && run.wait) {
     const w = run.wait;
     const by = whenWords(w.expires);
+    // Approved, but Google's permission to send isn't given: nothing went. The member's move.
+    const at = run.nodes.find((x) => x.node === w.node && x.status === "waiting");
+    if (w.kind === "send" && at && NOT_SENT.test(at.note)) return { state: "Your move now", tone: "hot", why: `Not sent yet: finish connecting Gmail. You approved the note, but nothing has gone out, so nothing follows it: no pipeline update, no reply watch, no follow-up${by ? `. It is skipped if it hasn't gone by ${by}` : ""}.`, ask: "send", credits };
     if (w.kind === "send") return { state: "Waiting on you", tone: "hot", why: `${nameOf(w.node)}: a note waits for your tap. Nothing goes out without it${by ? `, and it is skipped if you don't answer by ${by}` : ""}.`, ask: "send", credits };
     if (w.kind === "cap") return { state: "Waiting on you", tone: "hot", why: `Paused at this workflow's monthly credit limit. A yes spends ${creditWords(w.credits ?? 0)}; a no spends nothing.`, ask: "credits", credits };
     if (w.kind === "limit") return { state: "Waiting on you", tone: "hot", why: `Paused at your daily spending limit. A yes spends ${creditWords(w.credits ?? 0)}; a no spends nothing.`, ask: "credits", credits };

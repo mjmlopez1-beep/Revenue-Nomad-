@@ -238,8 +238,24 @@ async function main() {
   const y3 = await route("POST", { op: "answer", run: e3.id, yes: true });
   await S.sendDue(Date.now() + 5 * 60_000);
   check("…the tap answers with where Google asks for it, and nothing is sent", y3.status === 200 && /^\/api\/send\/connect\?d=/.test(y3.j.grant ?? "") && gmailSends().length === sends0 + 1, y3.j);
+  // Stuck at Google's consent: approved, never sent. It must not follow through as sent.
+  await GR.graphTick(Date.now() + HOUR);
+  await settle();
+  const e3s = (await runsOf(wfEmail)).find((r) => r.id === e3.id)!;
+  check("stuck at Google's consent: the run waits at the approval, Not sent yet, however often the scheduler looks", e3s.status === "waiting" && e3s.wait?.kind === "send" && e3s.nodes.find((q) => q.node === "s_send")?.note === GR.NOT_SENT_YET, [e3s.status, e3s.wait, e3s.nodes.find((q) => q.node === "s_send")]);
+  check("…nothing follows a note that never went: no pipeline update, no reply watch, no follow-up", !e3s.nodes.some((q) => ["s_pipe", "s_reply", "s_move", "s_fdraft", "s_fsend"].includes(q.node)) && !(await st()).pipeline?.mem_c?.entries.some((x: { stage: string; dates?: Record<string, string> }) => x.stage === "sent" && (x.dates?.sent ?? "") >= e3.at), e3s.nodes.map((q) => q.node));
+  const sStuck = P.runSummary(e3s as never, { s_send: "I approve" });
+  check("…the run reads Your move now: Not sent yet, finish connecting Gmail", sStuck.state === "Your move now" && sStuck.tone === "hot" && sStuck.ask === "send" && /^Not sent yet: finish connecting Gmail\./.test(sStuck.why), sStuck);
+  const rowsStuck = await route("GET", undefined, `?id=${wfEmail}&runs=1`);
+  check("…and the runs list marks it not sent, with Finish connecting Gmail", (rowsStuck.j.runs as { id: string; notSent: boolean }[]).find((r) => r.id === e3.id)?.notSent === true && /r\.notSent \? "Finish connecting Gmail" : "Review and approve"/.test(pageSrc) && /Your move now: not sent yet/.test(pageSrc) && /className="wf3-notsent"/.test(pageSrc));
+  const mine3 = await route("POST", { op: "answer", run: e3.id, yes: true, myself: true });
+  await settle();
+  await S.sendDue(Date.now() + 5 * 60_000);
+  const e3m = (await runsOf(wfEmail)).find((r) => r.id === e3.id)!;
+  check("I sent it myself: Merlin sends nothing, drops its copy, and only then follows through", mine3.status === 200 && gmailSends().length === sends0 + 1 && (await items()).find((i) => i.id === y3.j.outbox)?.status === "cancelled" && e3m.nodes.find((q) => q.node === "s_send")?.out === "sent" && /sent it yourself/.test(e3m.nodes.find((q) => q.node === "s_send")?.note ?? "") && e3m.nodes.some((q) => q.node === "s_reply"), [mine3.j, e3m.nodes.map((q) => [q.node, q.status, q.out])]);
+  check("the engine never takes Google's pending consent for a send", !/"replied", "grant"\]\.includes\(st\.status\)/.test(src("lib/workflows/graphRun.ts")) && /I sent it myself/.test(pageSrc));
   check("Open in Gmail is always there: Gmail's own compose window with the note filled in", P.gmailComposeUrl("dana@northwind.example", "Hello there", "Line one\nLine two") === "https://mail.google.com/mail/?view=cm&fs=1&to=dana%40northwind.example&su=Hello%20there&body=Line%20one%0ALine%20two" && !/&to=/.test(P.gmailComposeUrl("", "S", "B")));
-  check("the approval on the page: From, To, Subject and Note, Approve and send, Skip, Open in Gmail, and the 30 seconds to undo", /<dt>From<\/dt>/.test(pageSrc) && /<dt>To<\/dt>/.test(pageSrc) && /"Approve and send" : "Connect Gmail and send"/.test(pageSrc) && /Open in Gmail <WIc n="ext" \/>/.test(pageSrc) && /You have 30 seconds to undo it\./.test(pageSrc) && /<WIc n="undo" \/> Undo/.test(pageSrc) && /Gmail isn&apos;t connected for sending yet\./.test(pageSrc));
+  check("the approval on the page: From, To, Subject and Note, Approve and send, Skip, Open in Gmail, and the 30 seconds to undo", /<dt>From<\/dt>/.test(pageSrc) && /<dt>To<\/dt>/.test(pageSrc) && /"Approve and send" : stuck \? "Finish connecting Gmail" : "Connect Gmail and send"/.test(pageSrc) && /Open in Gmail <WIc n="ext" \/>/.test(pageSrc) && /You have 30 seconds to undo it\./.test(pageSrc) && /<WIc n="undo" \/> Undo/.test(pageSrc) && /Gmail isn&apos;t connected for sending yet\./.test(pageSrc));
   check("Undo goes through the outbox's own route, marked as a tap from Merlin's page", /fetch\("\/api\/send", \{ method: "POST", headers: \{[^}]*"x-rn-tap": "1"/.test(pageSrc) && /sendApi<\{ message: string \}>\(\{ op: "cancel", id: note\.id \}\)/.test(pageSrc));
   check("no auto-send: the engine still refuses any path to a send without the member's tap", G.unapprovedSend({ ...SM.compileSimple(SIMPLE), v: 1, savedAt: iso(t0) }) === null && !/auto.?send/i.test(src("lib/workflows/simple.ts")));
   // RN_SEND off (the default): the note is a draft, nothing waits to be sent, and the fallback is in the run.

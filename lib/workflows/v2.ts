@@ -277,10 +277,13 @@ export async function runs(token: string | null, id: unknown) {
   const m = await who(token);
   const s = await loadState();
   const { g } = ownGraph(s.workflows?.[m.id], id);
+  const send = await import("../send");
   return {
     runs: (s.workflows?.[m.id]?.graphRuns ?? [])
       .filter((r) => r.wf === g.id)
-      .map((r) => ({ id: r.id, at: r.at, test: r.test, status: r.status, line: r.line, quote: r.quote, estimate: r.estimate, spent: r.spent, waiting: r.wait?.kind ?? null, failedAt: r.failedAt ?? null, v: r.v, endedAt: r.endedAt ?? null, due: r.wait?.due ?? null, expires: r.wait && r.wait.expires < "9999" ? r.wait.expires : null, ask: r.wait?.credits ?? null })),
+      .map((r) => ({
+        // Approved, but Google's permission to send isn't given: not sent yet.
+        notSent: r.wait?.kind === "send" && !r.test && send.workflowNoteStatus(s, m.id, r.wait.outbox ?? "")?.status === "grant", id: r.id, at: r.at, test: r.test, status: r.status, line: r.line, quote: r.quote, estimate: r.estimate, spent: r.spent, waiting: r.wait?.kind ?? null, failedAt: r.failedAt ?? null, v: r.v, endedAt: r.endedAt ?? null, due: r.wait?.due ?? null, expires: r.wait && r.wait.expires < "9999" ? r.wait.expires : null, ask: r.wait?.credits ?? null })),
   };
 }
 export async function runOf(token: string | null, id: unknown, runId: unknown) {
@@ -312,11 +315,11 @@ export async function retry(token: string | null, id: unknown, runId: unknown, o
   ownGraph(s.workflows?.[m.id], id);
   return { message: await wrap(() => retryRun(m.id, String(runId ?? ""), origin)) };
 }
-export async function answer(token: string | null, runId: unknown, yes: boolean, origin?: string, edit: { to?: unknown; subject?: unknown; body?: unknown } = {}) {
+export async function answer(token: string | null, runId: unknown, yes: boolean, origin?: string, edit: { to?: unknown; subject?: unknown; body?: unknown; myself?: unknown } = {}) {
   const m = await who(token);
   const str = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : undefined);
   // The member's own edits at the tap: who it is to (only used when Merlin had no address), the subject, the text. lib/send checks them all.
-  return wrap(() => answerRunFull(m.id, String(runId ?? ""), yes, origin, Date.now(), { to: str(edit.to, 320), subject: str(edit.subject, 400), body: str(edit.body, 20_000) }));
+  return wrap(() => answerRunFull(m.id, String(runId ?? ""), yes, origin, Date.now(), { to: str(edit.to, 320), subject: str(edit.subject, 400), body: str(edit.body, 20_000), myself: edit.myself === true }));
 }
 export async function runNow(token: string | null, id: unknown, origin?: string) {
   const m = await who(token);
