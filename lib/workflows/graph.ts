@@ -86,6 +86,7 @@ export const NODES = {
   "find.match": { group: "find", name: "Match to a company on Merlin", sub: "By its website. Free: opening it is a separate step" },
   "find.evidence": { group: "find", name: "Match my evidence", sub: "Your closest Evidence Bank cases, client names hidden", plan: "close" },
   "find.roles": { group: "find", name: "Open roles there", sub: "Titles and the functions it is hiring for", company: true },
+  "find.proposal": { group: "find", name: "Check the proposal", sub: "Whether your client has answered it: signed, declined or still unanswered", plan: "close" },
   "find.gcontacts": { group: "find", name: "Check my Google contacts", sub: "How many people you know there. Never their names in a message", company: true },
 
   // Merlin AI.
@@ -97,6 +98,7 @@ export const NODES = {
   "ai.proposal": { group: "ai", name: "Draft the proposal from the call", sub: "Your template, closest case studies, profile and voice. A draft", step: "proposal", plan: "close" },
   "ai.sow": { group: "ai", name: "Draft an SOW from the call", sub: "A statement of work draft", step: "sow", plan: "close" },
   "ai.followup": { group: "ai", name: "Draft the follow-up email", sub: "What was agreed and the next steps, in your voice. A draft", step: "followup", plan: "pro" },
+  "ai.nudge": { group: "ai", name: "Draft a follow-up on the proposal", sub: "A short follow-up in your voice, to who signs. A draft: never sent by itself", plan: "close" },
   "ai.deck": { group: "ai", name: "Outline a deck from the call", sub: "Slide by slide, text to build from", step: "deck", plan: "close" },
   "ai.claude": { group: "ai", name: "Prepare it for Claude", sub: "A call pack and a prompt that opens in Claude", step: "claude", plan: "close" },
 

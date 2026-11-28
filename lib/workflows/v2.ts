@@ -15,9 +15,9 @@
  * Everything is the member's own: a workflow or a run is found in their own state or refused.
  */
 import { timingSafeEqual, randomBytes } from "node:crypto";
-import { loadSeed, loadState, memberByToken, tableInternals as T, type Member } from "../table";
+import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type Member } from "../table";
 import * as G from "./graph";
-import { RunAnswer, answerRun, fireOne, graphsOf, monthSpentV2, retryRun, testRun, v2On } from "./graphRun";
+import { RunAnswer, answerRunFull, fireOne, graphsOf, monthSpentV2, retryRun, testRun, v2On } from "./graphRun";
 import { planFor, wfIn, workflowsOn } from "./run";
 import { newWfId } from "./steps";
 import { describe } from "./describe";
@@ -79,6 +79,10 @@ export async function list(token: string | null, nowMs = Date.now()) {
     // How companies open for this member: Pro and Close open every one; the trial, up to its daily count, then the usual price (which counts toward a workflow's limit).
     opens: { access: T.accessFor(s, m.id, nowMs), trialDaily: TRIAL_OPENS_DAILY, left: T.trialOpensLeft(s, m.id, nowMs) },
     catalog: catalogFor(gates),
+    // Merlin's own switches a template may need (funding filings, call triggers, sending from Gmail): a template says so before Use template.
+    switches: await switches(),
+    // Sending from the member's own Gmail (RN_SEND): on for Merlin, and whether this member has connected it.
+    gmail: (await import("../send")).sendStateFor(s, m.id),
     workflows: graphsOf(w).map(({ g, stored }) => {
       // Live runs only: a test spends and sends nothing, and is counted apart (tests30), so the list never reads a test as a lost run.
       const mine = runs.filter((r) => r.wf === g.id && !r.test);
@@ -276,7 +280,7 @@ export async function runs(token: string | null, id: unknown) {
   return {
     runs: (s.workflows?.[m.id]?.graphRuns ?? [])
       .filter((r) => r.wf === g.id)
-      .map((r) => ({ id: r.id, at: r.at, test: r.test, status: r.status, line: r.line, quote: r.quote, estimate: r.estimate, spent: r.spent, waiting: r.wait?.kind ?? null, failedAt: r.failedAt ?? null, v: r.v })),
+      .map((r) => ({ id: r.id, at: r.at, test: r.test, status: r.status, line: r.line, quote: r.quote, estimate: r.estimate, spent: r.spent, waiting: r.wait?.kind ?? null, failedAt: r.failedAt ?? null, v: r.v, endedAt: r.endedAt ?? null, due: r.wait?.due ?? null, expires: r.wait && r.wait.expires < "9999" ? r.wait.expires : null, ask: r.wait?.credits ?? null })),
   };
 }
 export async function runOf(token: string | null, id: unknown, runId: unknown) {
@@ -287,13 +291,18 @@ export async function runOf(token: string | null, id: unknown, runId: unknown) {
   if (!run) throw new V2Problem("That run is gone.", 404);
   // What the member reads: never the steps still to run as ids alone, never a webhook's secret.
   const { frontier: _f, visits: _v, ...view } = run; // eslint-disable-line @typescript-eslint/no-unused-vars
-  return { run: view };
+  // The run's own notes (Approve, then send): the exact recipient, subject and text while one waits, and where each stands.
+  const send = await import("../send");
+  const ver = [g.live, g.draft, ...g.versions].find((x) => x?.v === run.v) ?? g.live ?? g.draft;
+  return { run: view, names: Object.fromEntries((ver?.nodes ?? []).map((n) => [n.id, n.name])), notes: run.test ? [] : send.workflowNotes(s, m.id, run.id), gmail: send.sendStateFor(s, m.id) };
 }
 const wrap = async <R>(work: () => Promise<R>): Promise<R> => {
   try {
     return await work();
   } catch (e) {
     if (e instanceof RunAnswer) throw new V2Problem(e.message);
+    // lib/send's own refusals at the tap (the address, the daily cap, an expired note), in its plain words.
+    if (e instanceof ActionError && e.message) throw new V2Problem(e.message);
     throw e;
   }
 };
@@ -303,9 +312,11 @@ export async function retry(token: string | null, id: unknown, runId: unknown, o
   ownGraph(s.workflows?.[m.id], id);
   return { message: await wrap(() => retryRun(m.id, String(runId ?? ""), origin)) };
 }
-export async function answer(token: string | null, runId: unknown, yes: boolean, origin?: string) {
+export async function answer(token: string | null, runId: unknown, yes: boolean, origin?: string, edit: { to?: unknown; subject?: unknown; body?: unknown } = {}) {
   const m = await who(token);
-  return { message: await wrap(() => answerRun(m.id, String(runId ?? ""), yes, origin)) };
+  const str = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : undefined);
+  // The member's own edits at the tap: who it is to (only used when Merlin had no address), the subject, the text. lib/send checks them all.
+  return wrap(() => answerRunFull(m.id, String(runId ?? ""), yes, origin, Date.now(), { to: str(edit.to, 320), subject: str(edit.subject, 400), body: str(edit.body, 20_000) }));
 }
 export async function runNow(token: string | null, id: unknown, origin?: string) {
   const m = await who(token);

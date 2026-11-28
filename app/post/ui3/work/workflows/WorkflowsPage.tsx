@@ -26,14 +26,14 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useToast } from "../../../../ui/shared";
 import { pageDef, useApp } from "../../../shell/pages";
-import { compileSimple, parseSimple, SCOPE_SAY, SIMPLE_DEFAULT, TRIGGER_SAY, type SimpleCfg, type SimpleTrigger } from "@/lib/workflows/simple";
+import { compileSimple, kindOf, parseSimple, SIMPLE_CALL, SIMPLE_DEFAULT, SIMPLE_OPENED, STAGE_OF, TRIGGER_SAY, triggerLine, type SimpleCfg, type SimpleTrigger } from "@/lib/workflows/simple";
 import type { GraphVersion, GraphWorkflow, GraphCheck, GraphRun, GNode, NodeType } from "@/lib/workflows/graph";
 import type { StepPrices } from "@/lib/workflows/types";
 import { Chips, Gate, MatchCount, NoMatch, Sheet, Skel, St, Switch, Tabs, WorkMain, type Tone } from "../parts";
 import { openPlans } from "../../../Billing";
 import { WIc, type WIconName } from "../icons";
 import { Canvas } from "./Canvas";
-import { DEFAULT_CAP, RUNS_LIST_LINE, RUNS_RULE, capWords, creditWords, planSpendLine, planStages, runsCell, simpleCeiling, stepPrice } from "./plan";
+import { DEFAULT_CAP, RUNS_LIST_LINE, RUNS_RULE, capWords, creditWords, gmailComposeUrl, planSpendLine, planStages, runSummary, runTimeline, runsCell, simpleCeiling, stepPrice, templateGate, type TemplateGate } from "./plan";
 import "./workflows.css";
 
 /* ---------------- the API ---------------- */
@@ -80,7 +80,35 @@ interface ListView {
   prices?: StepPrices;
   opens?: { access: "open" | "trial" | "credits"; trialDaily: number; left: number };
   catalog: CatItem[];
+  /** Merlin's own switches a template may need, and sending from the member's Gmail (RN_SEND). */
+  switches?: { funding: boolean; calls: boolean; send: boolean };
+  gmail?: GmailState;
   workflows: ListItem[];
+}
+interface GmailState {
+  on: boolean;
+  granted: boolean;
+  from: string | null;
+}
+/** A run's own note (Approve, then send): the exact text while it waits, where it stands, when it goes. */
+interface RunNote {
+  id: string;
+  node: string;
+  status: string;
+  to: string;
+  toName: string | null;
+  subject: string | null;
+  body: string | null;
+  sendAt: string | null;
+  sentAt: string | null;
+  expiresAt: string | null;
+  note: string | null;
+}
+interface RunView {
+  run: GraphRun;
+  names: Record<string, string>;
+  notes: RunNote[];
+  gmail: GmailState;
 }
 interface OneView {
   workflow: Omit<GraphWorkflow, "hook">;
@@ -88,6 +116,16 @@ interface OneView {
   draftCheck: GraphCheck | null;
 }
 type RunRow = { id: string; at: string; test: boolean; status: GraphRun["status"]; line: string; quote: number; estimate: number; spent: number; waiting: string | null; failedAt: string | null };
+/** Undo and the outbox's own taps (lib/send, app/api/send): the app's header marks a tap from Merlin's own page. */
+async function sendApi<T>(body: unknown): Promise<T & { error?: string }> {
+  try {
+    const r = await fetch("/api/send", { method: "POST", headers: { accept: "application/json", "content-type": "application/json", "x-rn-tap": "1" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    return r.ok ? j : { ...j, error: j.error || "That didn't go through. Try again." };
+  } catch {
+    return { error: "We couldn't reach Merlin. Check your connection and try again." } as T & { error: string };
+  }
+}
 
 async function wf<T>(method: "GET" | "POST", q = "", body?: unknown): Promise<T & { error?: string; status?: number }> {
   try {
@@ -109,8 +147,12 @@ const TEMPLATES: { k: string; t: string; say: string; goal: string; cfg: SimpleC
   { k: "fresh", t: "Act on Crystal Ball", say: "When a company in my Crystal Ball hires its first fractionals, reach out while the door is open.", goal: "Crystal Ball", cfg: { ...SIMPLE_DEFAULT, trigger: "hire", scope: { kind: "radar" } } },
   { k: "leader", t: "A new leader is building", say: "When a new leader shows at a company I follow, introduce myself with the right case study.", goal: "Relationships", cfg: { ...SIMPLE_DEFAULT, trigger: "leader", scope: { kind: "follows" }, dm: false } },
   { k: "reconnect", t: "Reconnect at the right time", say: "When someone I know starts at a new company, draft a warm note to reconnect.", goal: "Relationships", cfg: { ...SIMPLE_DEFAULT, trigger: "known", scope: { kind: "contacts" }, research: false, dm: false } },
+  { k: "follow-role", t: "A company I follow is hiring", say: "When a company I follow posts a fractional role in my function, research it, find who decides and draft my note.", goal: "New clients", cfg: { ...SIMPLE_DEFAULT, trigger: "role", scope: { kind: "follows" } } },
+  { k: "follow-hire", t: "A company I follow brings in a fractional", say: "When a company I follow hires a fractional, find my warmest way in and draft a note while the team is taking shape.", goal: "Relationships", cfg: { ...SIMPLE_DEFAULT, trigger: "hire", scope: { kind: "follows" } } },
+  { k: "quiet-proposal", t: "Follow up on a quiet proposal", say: "When a client opens my proposal and doesn't answer in 3 days, draft a follow-up for my approval.", goal: "Proposals and calls", cfg: SIMPLE_OPENED },
+  { k: "call-recap", t: "Recap every pipeline call", say: "When a call with a company in my pipeline ends, draft the recap and the next step for my approval.", goal: "Proposals and calls", cfg: SIMPLE_CALL },
 ];
-const GOALS = ["All", "New clients", "Crystal Ball", "Relationships"] as const;
+const GOALS = ["All", "New clients", "Crystal Ball", "Relationships", "Proposals and calls"] as const;
 
 /* ---------------- words ---------------- */
 
@@ -205,11 +247,14 @@ export function Ui3Workflows() {
 
 function stageRows(cfg: SimpleCfg): { n: string; cls: string; kicker: string; head?: string; lines: string[] }[] {
   const say = TRIGGER_SAY[cfg.trigger];
+  const kind = kindOf(cfg.trigger);
+  const does = kind === "opened" ? ["Check the proposal is still unanswered", "Draft a follow-up in my voice"] : kind === "call" ? ["Read what was agreed on the call", "Draft the recap and next step in my voice"] : ([cfg.research && "Research the company", cfg.dm && "Find the decision maker", cfg.email && "Find their email", cfg.way && "Find my warmest way in", "Draft an introduction in my voice"].filter(Boolean) as string[]);
+  const after = kind === "company" ? ([cfg.follow.pipe && "Update my pipeline", cfg.follow.reply && "Watch for a reply", cfg.follow.followup && "Prepare a follow-up for approval"].filter(Boolean) as string[]) : cfg.next?.remind ? [kind === "call" ? "Remind me of the next step" : "Remind me if there is still no answer"] : [];
   return [
-    { n: "01", cls: "g1", kicker: "When this happens", head: say.head, lines: [`${say.line}${cfg.trigger === "known" ? "" : ` ${SCOPE_SAY[cfg.scope.kind] ?? ""}`}`] },
-    { n: "02", cls: "g2", kicker: "Merlin does this", lines: [cfg.research && "Research the company", cfg.dm && "Find the decision maker", cfg.email && "Find their email", cfg.way && "Find my warmest way in", "Draft an introduction in my voice"].filter(Boolean) as string[] },
+    { n: "01", cls: "g1", kicker: "When this happens", head: say.head, lines: [triggerLine(cfg)] },
+    { n: "02", cls: "g2", kicker: "Merlin does this", lines: does },
     { n: "03", cls: "g3", kicker: "I approve", head: "Nothing goes out without me.", lines: [`Skipped if I don't answer in ${cfg.ask.days} days`] },
-    { n: "04", cls: "g4", kicker: "Merlin follows through", lines: [cfg.follow.pipe && "Update my pipeline", cfg.follow.reply && "Watch for a reply", cfg.follow.followup && "Prepare a follow-up for approval"].filter(Boolean) as string[] },
+    { n: "04", cls: "g4", kicker: "Merlin follows through", lines: after },
   ];
 }
 /** One short phrase a stage, for a template card. The whole stage is in the template's preview. */
@@ -221,9 +266,12 @@ const TRIGGER_SHORT: Record<SimpleTrigger, string> = {
   leader: "A new leader shows up",
   known: "A contact starts somewhere new",
   fact: "A fact changes",
+  opened: "A proposal is opened, then no answer",
+  call: "A pipeline call ends",
 };
 function shortOf(n: string, cfg: SimpleCfg): string {
   if (n === "01") return TRIGGER_SHORT[cfg.trigger];
+  if (kindOf(cfg.trigger) !== "company") return n === "02" ? (cfg.trigger === "call" ? "Drafts the recap and next step" : "Checks it, drafts my follow-up") : n === "03" ? "Nothing goes out without me" : cfg.next?.remind ? "Reminds me of the next step" : "Nothing more";
   if (n === "02") return cfg.research ? "Researches, then drafts my note" : cfg.dm ? "Finds who decides, drafts my note" : cfg.way ? "Finds a way in, drafts my note" : "Drafts my note";
   if (n === "03") return "Nothing goes out without me";
   return cfg.follow.reply ? "Watches for a reply" : cfg.follow.pipe ? "Updates my pipeline" : cfg.follow.followup ? "Prepares a follow-up" : "Nothing more";
@@ -248,7 +296,31 @@ function MiniStages({ cfg }: { cfg: SimpleCfg }) {
  * what each step can cost, where the member approves and how they are asked, and the most a run can
  * spend with the monthly limit. A dialog: Tab moves through it, Esc closes it, focus goes back to Preview.
  */
-function TemplatePreview({ t, paid, prices, busy, onUse, onClose }: { t: (typeof TEMPLATES)[number]; paid: boolean; prices?: StepPrices; busy: boolean; onUse: () => void; onClose: () => void }) {
+/** Use template, or why not yet: the plan it needs, or one of Merlin's own switches (said on the card, never an error after the tap). */
+function TemplateUse({ gate, busy, sm, onUse }: { gate: TemplateGate; busy: boolean; sm?: boolean; onUse: () => void }) {
+  const size = sm ? " m-btn-sm" : "";
+  if (gate.kind === "ok")
+    return (
+      <button type="button" className={`m-btn${size} m-btn-primary`} disabled={busy} aria-busy={busy || undefined} onClick={onUse}>
+        Use template
+      </button>
+    );
+  if (gate.kind === "off")
+    return (
+      <button type="button" className={`m-btn${size} m-btn-secondary`} disabled title={gate.why}>
+        {gate.label}
+      </button>
+    );
+  return (
+    <button type="button" className={`m-btn${size} m-btn-secondary`} onClick={() => openPlans("billing")}>
+      <WIc n="lock" /> {gate.label}
+    </button>
+  );
+}
+/** The line under a template's stages: what a run can cost, or why it can't be used yet. */
+const gateLine = (gate: TemplateGate, cfg: SimpleCfg, prices: StepPrices | undefined) => (gate.kind === "ok" ? capWords(simpleCeiling(prices, cfg, true)) : gate.why);
+
+function TemplatePreview({ t, paid, gate, prices, busy, onUse, onClose }: { t: (typeof TEMPLATES)[number]; paid: boolean; gate: TemplateGate; prices?: StepPrices; busy: boolean; onUse: () => void; onClose: () => void }) {
   return (
     <Sheet
       title={t.t}
@@ -256,16 +328,8 @@ function TemplatePreview({ t, paid, prices, busy, onUse, onClose }: { t: (typeof
       onClose={onClose}
       foot={
         <>
-          <span className="m-small wf3-prev-cap">{paid ? `${capWords(simpleCeiling(prices, t.cfg, paid))}.` : "Research and drafting are on Pro."}</span>
-          {paid ? (
-            <button type="button" className="m-btn m-btn-primary" disabled={busy} aria-busy={busy || undefined} onClick={onUse}>
-              Use template
-            </button>
-          ) : (
-            <button type="button" className="m-btn m-btn-secondary" onClick={() => openPlans("billing")}>
-              <WIc n="lock" /> On Pro
-            </button>
-          )}
+          <span className="m-small wf3-prev-cap">{gateLine(gate, t.cfg, prices).replace(/\.$/, "")}.</span>
+          <TemplateUse gate={gate} busy={busy} onUse={onUse} />
         </>
       }
     >
@@ -315,6 +379,7 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
     onMade(r.id);
   };
   const shown = TEMPLATES.filter((t) => goal === "All" || t.goal === goal);
+  const gateOf = (t: (typeof TEMPLATES)[number]) => templateGate(t.cfg, list.plan, list.switches);
   return (
     <>
       <p className="w-help wf3-lead">Ready-made business development strategies. Each sets up in under a minute, and nothing runs until you make it live.</p>
@@ -332,27 +397,20 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
             <p>{t.say}</p>
             <MiniStages cfg={t.cfg} />
             <div className="wf3-tfoot">
-              <span className="m-small">{list.plan.paid ? capWords(simpleCeiling(list.prices, t.cfg, true)) : "Research and drafting are on Pro"}</span>
+              <span className="m-small">{gateLine(gateOf(t), t.cfg, list.prices)}</span>
               <div className="w-row">
                 <button type="button" className="m-btn m-btn-sm m-btn-ghost wf3-prevbtn" aria-haspopup="dialog" aria-label={`Preview every step of ${t.t}, with its cost and where you approve`} onClick={() => setPrev(t)}>
                   Preview all steps
                 </button>
                 <span className="w-sp" />
-                {list.plan.paid ? (
-                  <button type="button" className="m-btn m-btn-sm m-btn-primary" disabled={!!busy} aria-busy={busy === t.k || undefined} onClick={() => void use(t)}>
-                    Use template
-                  </button>
-                ) : (
-                  <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => openPlans("billing")}>
-                    <WIc n="lock" /> On Pro
-                  </button>
-                )}
+                {/* Use template, or why it can't be used yet (the plan, or a switch of Merlin's own). */}
+                <TemplateUse gate={gateOf(t)} busy={!!busy} sm onUse={() => void use(t)} />
               </div>
             </div>
           </article>
         ))}
       </div>
-      {prev && <TemplatePreview t={prev} paid={list.plan.paid} prices={list.prices} busy={!!busy} onUse={() => void use(prev)} onClose={() => setPrev(null)} />}
+      {prev && <TemplatePreview t={prev} paid={list.plan.paid} gate={gateOf(prev)} prices={list.prices} busy={!!busy} onUse={() => void use(prev)} onClose={() => setPrev(null)} />}
     </>
   );
 }
@@ -501,7 +559,9 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
     setBusy(true);
     // A sample opportunity: a company in your Crystal Ball, else one you can see.
     const sample = c.shell.radar.rows?.[0]?.i.c.id ?? c.infos.find((i) => !i.c.hidden)?.c.id ?? null;
-    const r = await wf<{ run: GraphRun; message: string }>("POST", "", { op: "test", id, ...(sample ? { sample: { company: sample } } : {}) });
+    // A call workflow's sample is a call with a company in the pipeline (the stage it checks), never a real call.
+    const fields = cfg?.trigger === "call" ? { "Pipeline stage": "meeting" } : undefined;
+    const r = await wf<{ run: GraphRun; message: string }>("POST", "", { op: "test", id, ...(sample || fields ? { sample: { ...(sample ? { company: sample } : {}), ...(fields ? { fields } : {}) } } : {}) });
     setBusy(false);
     if (r.error) return toast(r.error, true);
     setTestRun(r.run);
@@ -575,7 +635,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
           </button>
         </>
       ) : (
-        <p className="w-help">Nothing this workflow does costs credits {planWords}, so there is no limit to watch. {list.plan.paid ? "Find their email costs 1 credit; turn it on and your monthly limit keeps it in check." : ""}</p>
+        <p className="w-help">Nothing this workflow does costs credits {planWords}, so there is no limit to watch. {list.plan.paid && (!cfg || kindOf(cfg.trigger) === "company") ? "Find their email costs 1 credit; turn it on and your monthly limit keeps it in check." : ""}</p>
       )}
     </section>
   );
@@ -666,7 +726,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
 /* ---------------- Simple mode ---------------- */
 
 const TRIG_ORDER: SimpleTrigger[] = ["seat", "role", "hire", "funding", "leader", "known", "fact"];
-const TRIG_LABEL: Record<SimpleTrigger, string> = { seat: "A fractional seat ends", role: "A fractional role is posted", hire: "A company hires a fractional", funding: "A funding round is filed", leader: "A new leader shows", known: "Someone I know changes jobs", fact: "A fact changes" };
+const TRIG_LABEL: Record<SimpleTrigger, string> = { opened: "A proposal is opened and not answered", call: "A pipeline call ends",  seat: "A fractional seat ends", role: "A fractional role is posted", hire: "A company hires a fractional", funding: "A funding round is filed", leader: "A new leader shows", known: "Someone I know changes jobs", fact: "A fact changes" };
 
 function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, toAdvanced }: { cfg: SimpleCfg; prices?: StepPrices; paid: boolean; busy: boolean; save: (c: SimpleCfg) => void; open: string | null; setOpen: (k: string | null) => void; lists: { id: string; name: string }[]; holds: Record<string, string>; toAdvanced: () => void }) {
   const say = TRIGGER_SAY[cfg.trigger];
@@ -719,6 +779,108 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
         ))}
       </select>
     );
+  const kind = kindOf(cfg.trigger);
+  const approve = stage(
+    "03",
+    "wfs-approve",
+    "I approve",
+    <>
+      <h3 className="wfs-head">Nothing goes out without me.</h3>
+      <p className="wfs-say2">
+        I review, edit or skip each draft before it is sent. Ask me in{" "}
+        <select className="wfs-sel" aria-label="Where to ask" disabled={busy} value={cfg.ask.email ? "both" : "app"} onChange={(e) => save({ ...cfg, ask: { ...cfg.ask, email: e.target.value === "both" } })}>
+          <option value="both">In-app notifications and email</option>
+          <option value="app">In-app notifications only</option>
+        </select>
+        ; if I don&apos;t answer in{" "}
+        <select className="wfs-sel" aria-label="Skipped after" disabled={busy} value={cfg.ask.days} onChange={(e) => save({ ...cfg, ask: { ...cfg.ask, days: Number(e.target.value) } })}>
+          {[3, 7, 14].map((d) => (
+            <option key={d} value={d}>
+              {d} days
+            </option>
+          ))}
+        </select>
+        , it&apos;s skipped.
+      </p>
+    </>,
+  );
+  if (kind !== "company") {
+    const next = cfg.next ?? { remind: true, days: 3 };
+    const call = kind === "call";
+    return (
+      <div className="wfs-main">
+        {stage(
+          "01",
+          "",
+          "When this happens",
+          <>
+            <h3 className="wfs-head">{say.head}</h3>
+            {call ? (
+              <>
+                <p className="wfs-say">When a call ends with a company in my pipeline</p>
+                <p className="w-help">In Granola or Fathom, once it is connected in Settings. A call with a company that isn&apos;t in my pipeline, or with nobody from outside, is left alone.</p>
+              </>
+            ) : (
+              <p className="wfs-say">
+                When a client opens my proposal and doesn&apos;t answer in{" "}
+                <select className="wfs-sel" aria-label="Days without an answer" disabled={busy} value={cfg.quiet?.days ?? 3} onChange={(e) => save({ ...cfg, quiet: { days: Number(e.target.value) } })}>
+                  {[2, 3, 5, 7].map((d) => (
+                    <option key={d} value={d}>
+                      {d} days
+                    </option>
+                  ))}
+                </select>
+              </p>
+            )}
+          </>,
+        )}
+        {stage(
+          "02",
+          "",
+          "Merlin does this",
+          <ul className="wfs-rows">
+            {call
+              ? [
+                  row("read", true, "Read what was agreed on the call", null, { cost: 0, detail: <p className="w-help">The transcript is read for this run and never kept. Only the draft is.</p> }),
+                  row("recap", true, "Draft the recap and next step in my voice", null, { sub: "Using my voice", hold: holds.s_recap, detail: <p className="w-help">What was agreed and the next step, as a draft. It goes nowhere until you approve it below.</p> }),
+                ]
+              : [
+                  row("check", true, "Check the proposal is still unanswered", null, { cost: 0, hold: holds.s_check, detail: <p className="w-help">A proposal that was signed, declined or withdrawn in the meantime is left alone: nothing is drafted.</p> }),
+                  row("nudge", true, "Draft a follow-up in my voice", null, { sub: "To who signs", hold: holds.s_nudge, detail: <p className="w-help">A short follow-up on the proposal you sent. It goes nowhere until you approve it below.</p> }),
+                ]}
+          </ul>,
+        )}
+        {approve}
+        {stage(
+          "04",
+          "",
+          "Merlin follows through",
+          <ul className="wfs-rows">
+            {row("remind", next.remind, call ? `Remind me of the next step in ${next.days} days` : `Remind me in ${next.days} days if there is still no answer`, (v) => save({ ...cfg, next: { ...next, remind: v } }), {
+              detail: (
+                <label className="w-field">
+                  <span>Days until the reminder</span>
+                  <select className="w-sel" value={next.days} onChange={(e) => save({ ...cfg, next: { ...next, days: Number(e.target.value) } })}>
+                    {[2, 3, 5, 7].map((d) => (
+                      <option key={d} value={d}>
+                        {d} days
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ),
+            })}
+          </ul>,
+        )}
+        <p className="m-small wfs-adv">
+          Need branches, conditions or another tool?{" "}
+          <button type="button" className="w-link" onClick={toAdvanced}>
+            Open the Advanced canvas <WIc n="arrow" />
+          </button>
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="wfs-main">
       {stage(
@@ -753,30 +915,7 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
           {row("draft", true, "Draft an introduction in my voice", null, { sub: "Using my voice", hold: holds.s_draft, detail: <p className="w-help">A draft from your voice. It goes nowhere until you approve it below.</p> })}
         </ul>,
       )}
-      {stage(
-        "03",
-        "wfs-approve",
-        "I approve",
-        <>
-          <h3 className="wfs-head">Nothing goes out without me.</h3>
-          <p className="wfs-say2">
-            I review, edit or skip each draft before it is sent. Ask me in{" "}
-            <select className="wfs-sel" aria-label="Where to ask" disabled={busy} value={cfg.ask.email ? "both" : "app"} onChange={(e) => save({ ...cfg, ask: { ...cfg.ask, email: e.target.value === "both" } })}>
-              <option value="both">In-app notifications and email</option>
-              <option value="app">In-app notifications only</option>
-            </select>
-            ; if I don&apos;t answer in{" "}
-            <select className="wfs-sel" aria-label="Skipped after" disabled={busy} value={cfg.ask.days} onChange={(e) => save({ ...cfg, ask: { ...cfg.ask, days: Number(e.target.value) } })}>
-              {[3, 7, 14].map((d) => (
-                <option key={d} value={d}>
-                  {d} days
-                </option>
-              ))}
-            </select>
-            , it&apos;s skipped.
-          </p>
-        </>,
-      )}
+      {approve}
       {stage(
         "04",
         "",
@@ -888,7 +1027,8 @@ function SettingsSheet({ w, id, onClose, onGone, onChanged }: { w: OneView["work
 /** A sample opportunity through all four stages: what it would cost, and the draft to approve. Nothing spent or sent. */
 function TestSheet({ run, ver, cfg, onClose }: { run: GraphRun; ver: GraphVersion | null; cfg: SimpleCfg | null; onClose: () => void }) {
   const byNode = new Map(run.nodes.map((n) => [n.node, n]));
-  const stageOf = (id: string): number => (id === "s_trigger" ? 1 : ["s_open", "s_dm", "s_way", "s_draft"].includes(id) ? 2 : id === "s_send" ? 3 : 4);
+  // Each step under its own stage (Find their email is stage 02 with the rest of the research).
+  const stageOf = (id: string): number => STAGE_OF[id] ?? 2;
   const nodes = (ver?.nodes ?? []).filter((n) => byNode.has(n.id));
   const wouldSpend = run.nodes.reduce((s, n) => s + (typeof n.output?.["Would spend"] === "number" ? (n.output["Would spend"] as number) : 0), 0);
   const draft = run.nodes.find((n) => n.output && typeof n.output["Draft body"] === "string");
@@ -959,7 +1099,7 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
   const c = useApp();
   const [rows, setRows] = useState<RunRow[] | null>(null);
   const [filter, setFilter] = useState<"all" | "waiting" | "failed" | "done">("all");
-  const [open, setOpen] = useState<GraphRun | null>(null);
+  const [open, setOpen] = useState<RunView | null>(null);
   const load = useCallback(async () => {
     const r = await wf<{ runs: RunRow[] }>("GET", `?id=${encodeURIComponent(id)}&runs=1`);
     if (r.error) return toast(r.error, true);
@@ -974,11 +1114,14 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
     await load();
     void reload();
   };
-  const show = async (r: RunRow) => {
-    const x = await wf<{ run: GraphRun }>("GET", `?id=${encodeURIComponent(id)}&run=${encodeURIComponent(r.id)}`);
-    if (x.error) return toast(x.error, true);
-    setOpen(x.run);
-  };
+  const show = useCallback(
+    async (runId: string) => {
+      const x = await wf<RunView>("GET", `?id=${encodeURIComponent(id)}&run=${encodeURIComponent(runId)}`);
+      if (x.error) return toast(x.error, true);
+      setOpen({ run: x.run, names: x.names ?? {}, notes: x.notes ?? [], gmail: x.gmail ?? { on: false, granted: false, from: null } });
+    },
+    [id, toast],
+  );
   const list = useMemo(() => (rows ?? []).filter((r) => filter === "all" || (filter === "waiting" ? r.status === "waiting" : filter === "failed" ? r.status === "failed" : r.status === "done")), [rows, filter]);
   if (!rows) return <Skel rows={3} />;
   if (!rows.length) return <div className="pr3-empty"><b className="w-h4">No runs yet</b><p className="w-help">Runs show here once it is live and Merlin sees the moment, or when you test it.</p></div>;
@@ -991,7 +1134,7 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
       {!list.length && <NoMatch noun={RUN_NOUN} filter={RUN_FILTER[filter]} total={rows.length} onShowAll={() => setFilter("all")} />}
       <div className="m-table wf-runs-t" role="table" aria-label="Runs" hidden={!list.length}>
         {list.map((r) => (
-          <div key={r.id} className="m-tr" role="row" onClick={() => void show(r)}>
+          <div key={r.id} className="m-tr" role="row" onClick={() => void show(r.id)}>
             <div className="m-co" role="cell">
               <div style={{ minWidth: 0 }}>
                 <div className="m-name">
@@ -1018,8 +1161,8 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
                 </>
               )}
               {r.status === "waiting" && r.waiting === "send" && (
-                <button type="button" className="m-btn m-btn-sm m-btn-primary" onClick={() => c.openPage("messages")}>
-                  Review the draft
+                <button type="button" className="m-btn m-btn-sm m-btn-primary" aria-haspopup="dialog" onClick={() => void show(r.id)}>
+                  Review and approve
                 </button>
               )}
               {r.status === "failed" && (
@@ -1032,23 +1175,253 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
         ))}
       </div>
       {open && (
-        <Sheet title="One run" onClose={() => setOpen(null)} lg>
-          <p className="w-help">
-            {open.line} · quoted {creditWords(open.quote)}, spent {creditWords(open.spent)}
-          </p>
-          <ul className="wf3-test-list">
-            {open.nodes.map((n, i) => (
-              <li key={i} className={`wf3-ts ${n.status}`}>
-                <WIc n={n.status === "done" ? "check" : n.status === "waiting" ? "clock" : n.status === "failed" ? "x" : "stop"} />
-                <span>
-                  <b>{catalog.find((x) => x.type === n.type)?.name ?? "A step"}</b> {n.note}
-                  {n.credits ? ` · ${creditWords(n.credits)}` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Sheet>
+        <RunSheet
+          key={open.run.id}
+          wfId={id}
+          view={open}
+          catalog={catalog}
+          onClose={() => setOpen(null)}
+          refresh={async () => {
+            await show(open.run.id);
+            await load();
+            void reload();
+          }}
+          openMessages={() => c.openPage("messages")}
+        />
       )}
     </>
+  );
+}
+
+/* ---------------- one run: what happened, what waits on me, why it stopped ---------------- */
+
+const STAGE_HEAD = ["", "When this happened", "Merlin did this", "I approve", "Merlin follows through"] as const;
+const timeWords = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const NOTE_SAY = (n: RunNote): string | null =>
+  n.status === "sent" || n.status === "replied"
+    ? `Sent from your Gmail to ${n.to}${n.sentAt ? `, ${timeWords(n.sentAt)}` : ""}.`
+    : n.status === "queued" || n.status === "sending"
+      ? `Approved. It goes to ${n.to} from your Gmail in a moment.`
+      : n.status === "grant"
+        ? "Approved. It goes once Google has your permission to send."
+        : n.status === "held" || n.status === "failed"
+          ? n.note || "It didn't go out."
+          : null;
+
+/**
+ * One run as a timeline: its one state and why, the credits it was quoted and spent, what waits on
+ * the member (a note to approve, a yes to credits, a question, a retry), then every step in the
+ * order it happened. A note that waits is shown exactly as it would go (who it is to, the subject,
+ * the text), sent with one tap from the member's own Gmail, with 30 seconds to undo.
+ */
+function RunSheet({ wfId, view, catalog, onClose, refresh, openMessages }: { wfId: string; view: RunView; catalog: CatItem[]; onClose: () => void; refresh: () => Promise<void>; openMessages: () => void }) {
+  const toast = useToast();
+  const { run, notes, gmail } = view;
+  const names = useMemo(() => ({ ...Object.fromEntries(run.nodes.map((n) => [n.node, catalog.find((x) => x.type === n.type)?.name ?? "A step"])), ...view.names }), [run, catalog, view.names]);
+  const sum = runSummary(run, names);
+  const tl = runTimeline(run, names);
+  const staged = tl.length > 0 && tl.every((e) => e.stage !== null);
+  const waitingNote = run.wait?.kind === "send" ? notes.find((n) => (n.status === "draft" || n.status === "grant") && n.node === run.wait?.node) ?? null : null;
+  const going = notes.find((n) => n.status === "queued") ?? null;
+  const [busy, setBusy] = useState(false);
+  const act = async (body: Record<string, unknown>) => {
+    setBusy(true);
+    const r = await wf<{ message: string }>("POST", "", body);
+    setBusy(false);
+    toast(r.error ?? r.message, !!r.error);
+    await refresh();
+  };
+  return (
+    <Sheet title="Run" label="One run: what happened, and what waits on you" onClose={onClose} lg>
+      <div className="wf3-run-head">
+        <St tone={sum.tone}>{sum.state}</St>
+        <span className="m-small">
+          {run.line} · {timeWords(run.at)}
+          {run.test ? " · Test" : ""}
+        </span>
+      </div>
+      <p className="wf3-run-why">{sum.why}</p>
+      <p className="m-small wf3-run-cr">{sum.credits}</p>
+      {going && <UndoBar note={going} onDone={refresh} />}
+      {waitingNote && <ApproveNote runId={run.id} note={waitingNote} gmail={gmail} onDone={refresh} />}
+      {sum.ask === "send" && !waitingNote && !run.test && (
+        <div className="w-row">
+          <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={openMessages}>
+            Open the note in Messages
+          </button>
+        </div>
+      )}
+      {(sum.ask === "credits" || sum.ask === "question") && (
+        <div className="w-row wf3-run-acts">
+          <button type="button" className="m-btn m-btn-sm m-btn-primary" disabled={busy} onClick={() => void act({ op: "answer", run: run.id, yes: true })}>
+            {sum.ask === "question" ? "Yes" : `Say yes · ${creditWords(run.wait?.credits ?? 0)}`}
+          </button>
+          <button type="button" className="m-btn m-btn-sm m-btn-ghost" disabled={busy} onClick={() => void act({ op: "answer", run: run.id, yes: false })}>
+            {sum.ask === "question" ? "No" : "Skip, spend nothing"}
+          </button>
+        </div>
+      )}
+      {sum.ask === "retry" && (
+        <div className="w-row wf3-run-acts">
+          <button type="button" className="m-btn m-btn-sm m-btn-primary" disabled={busy} onClick={() => void act({ op: "retry", id: wfId, run: run.id })}>
+            Retry from the step that failed
+          </button>
+        </div>
+      )}
+      <h3 className="w-kicker wf3-tl-h">What happened</h3>
+      <ol className="wf3-tl" aria-label="The run, step by step">
+        {tl.map((e, i) => {
+          const n = run.nodes[i];
+          const note = n.type === "act.send" ? notes.find((x) => x.node === e.node) ?? null : null;
+          const noteSay = note ? NOTE_SAY(note) : null;
+          // Sending isn't on, or the note was skipped: the text is still here, to send by hand.
+          const preview = n.type === "act.send" && e.status === "skipped" && typeof n.output?.["Draft body"] === "string" ? { to: typeof n.output.To === "string" ? n.output.To : "", subject: String(n.output.Subject ?? ""), body: String(n.output["Draft body"]) } : null;
+          return (
+            <li key={i} className={`wf3-tl-i ${e.status}`}>
+              {staged && (i === 0 || tl[i - 1].stage !== e.stage) && (
+                <div className={`wf3-tl-stage g${e.stage}`}>
+                  <span className="wf3-mn" aria-hidden>
+                    0{e.stage}
+                  </span>
+                  <b>{STAGE_HEAD[e.stage ?? 0]}</b>
+                </div>
+              )}
+              <div className="wf3-tl-row">
+                <span className="wf3-tl-dot" aria-hidden>
+                  <WIc n={e.status === "done" ? "check" : e.status === "waiting" ? "clock" : e.status === "failed" ? "x" : "stop"} />
+                </span>
+                <div className="wf3-tl-b">
+                  <div className="wf3-tl-top">
+                    <b>{e.name}</b>
+                    <span className={`wf3-tl-st ${e.status}`}>{e.out && e.status === "done" ? e.out : e.words}</span>
+                    {e.credits > 0 && <span className="wf-pill cr">{creditWords(e.credits)}</span>}
+                    <time dateTime={e.at}>{timeWords(e.at)}</time>
+                  </div>
+                  {e.note && <p>{e.note}</p>}
+                  {noteSay && <p className="wf3-tl-note">{noteSay}</p>}
+                  {preview && (
+                    <a className="w-link" href={gmailComposeUrl(preview.to, preview.subject, preview.body)} target="_blank" rel="noreferrer">
+                      Open in Gmail to send it yourself <WIc n="ext" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </Sheet>
+  );
+}
+
+const EMAIL_OK = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/**
+ * The note a run asks about, exactly as it would go: who it is from and to, the subject, the text.
+ * One tap approves it and it goes from the member's own Gmail (lib/send: the address, the daily
+ * limit and one send per note are checked there, and there are 30 seconds to undo). Without Gmail
+ * connected for sending, the tap asks Google once and comes back; Open in Gmail always works.
+ */
+function ApproveNote({ runId, note, gmail, onDone }: { runId: string; note: RunNote; gmail: GmailState; onDone: () => Promise<void> }) {
+  const toast = useToast();
+  const [to, setTo] = useState(note.to);
+  const [subject, setSubject] = useState(note.subject ?? "");
+  const [body, setBody] = useState(note.body ?? "");
+  const [busy, setBusy] = useState(false);
+  const toOk = EMAIL_OK.test((note.to || to).trim());
+  const ready = toOk && subject.trim().length > 0 && body.trim().length > 0;
+  const tap = async (yes: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    const r = await wf<{ message: string; grant?: string | null }>("POST", "", { op: "answer", run: runId, yes, ...(yes ? { to: to.trim(), subject, body } : {}) });
+    if (r.error) {
+      setBusy(false);
+      return toast(r.error, true);
+    }
+    // Google's permission to send, asked once: there and back to this page, and the note goes.
+    if (yes && r.grant) return void (window.location.href = `${r.grant}&back=${encodeURIComponent("/?p=alerts")}`);
+    toast(yes ? "Approved. It goes from your Gmail in 30 seconds." : r.message);
+    await onDone();
+    setBusy(false);
+  };
+  return (
+    <section className="wf3-approve" aria-label="The note you are approving">
+      <div className="w-kicker">The note you are approving</div>
+      <dl className="wf3-ap-meta">
+        <div>
+          <dt>From</dt>
+          <dd>{gmail.granted ? gmail.from ?? "Your Gmail" : "Your Gmail, once it is connected"}</dd>
+        </div>
+        <div>
+          <dt>To</dt>
+          <dd>{note.to ? (note.toName ? `${note.toName} <${note.to}>` : note.to) : <input className="w-in" type="email" inputMode="email" autoComplete="off" aria-label="Who it is to: their email address" placeholder="Their email address" value={to} onChange={(e) => setTo(e.target.value)} />}</dd>
+        </div>
+      </dl>
+      {!note.to && <p className="w-help">Merlin has no address open for who decides here. Type it, and it is used for this note only.</p>}
+      <label className="w-field">
+        <span>Subject</span>
+        <input className="w-in" value={subject} maxLength={160} onChange={(e) => setSubject(e.target.value)} />
+      </label>
+      <label className="w-field">
+        <span>Note</span>
+        <textarea className="w-ta wf3-ap-body" value={body} onChange={(e) => setBody(e.target.value)} />
+      </label>
+      {!gmail.granted && (
+        <p className="wf3-gmail-off" role="status">
+          Gmail isn&apos;t connected for sending yet. Google asks you once to let Merlin send from your Gmail, then you come back here and it sends. Or open the note in Gmail and send it yourself.
+        </p>
+      )}
+      <div className="w-row wf3-ap-acts">
+        <button type="button" className="m-btn m-btn-sm m-btn-primary" disabled={busy || !ready} aria-busy={busy || undefined} onClick={() => void tap(true)}>
+          <WIc n="send" /> {gmail.granted ? "Approve and send" : "Connect Gmail and send"}
+        </button>
+        <button type="button" className="m-btn m-btn-sm m-btn-ghost" disabled={busy} onClick={() => void tap(false)}>
+          Skip
+        </button>
+        <span className="w-sp" />
+        <a className="m-btn m-btn-sm m-btn-secondary" href={gmailComposeUrl(note.to || to, subject, body)} target="_blank" rel="noreferrer">
+          Open in Gmail <WIc n="ext" />
+        </a>
+      </div>
+      <p className="m-small">
+        {toOk ? "Merlin sends only what you approve, from your own Gmail. You have 30 seconds to undo it." : "Add their email address to send it."}
+        {note.expiresAt ? ` Skipped if you don't answer by ${timeWords(note.expiresAt)}.` : ""}
+      </p>
+    </section>
+  );
+}
+
+/** The 30 seconds after Approve and send: when it goes, and Undo. After Undo nothing was sent and the run stops there. */
+function UndoBar({ note, onDone }: { note: RunNote; onDone: () => Promise<void> }) {
+  const toast = useToast();
+  const due = note.sendAt ? Date.parse(note.sendAt) : 0;
+  const [now, setNow] = useState(() => Date.now());
+  const [busy, setBusy] = useState(false);
+  const left = Math.max(0, Math.ceil((due - now) / 1000));
+  useEffect(() => {
+    if (left <= 0) {
+      // It is with Gmail now: read the run again, so it says Sent.
+      const t = setTimeout(() => void onDone(), 1800);
+      return () => clearTimeout(t);
+    }
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [left <= 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const undo = async () => {
+    setBusy(true);
+    const r = await sendApi<{ message: string }>({ op: "cancel", id: note.id });
+    toast(r.error ?? r.message, !!r.error);
+    await onDone();
+    setBusy(false);
+  };
+  return (
+    <div className="wf3-undo" role="status">
+      <span>{left > 0 ? `Sending to ${note.to} from your Gmail in ${left} ${left === 1 ? "second" : "seconds"}.` : `Sending to ${note.to} from your Gmail now.`}</span>
+      {left > 0 && (
+        <button type="button" className="m-btn m-btn-sm m-btn-secondary" disabled={busy} onClick={() => void undo()}>
+          <WIc n="undo" /> Undo
+        </button>
+      )}
+    </div>
   );
 }

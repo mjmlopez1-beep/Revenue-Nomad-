@@ -10,9 +10,13 @@
  * random key made here and kept on globalThis, so only this process's timer gets in. A check
  * costs little: each job's due check reads the state in memory and returns when nothing is due.
  * The page-load checks stay as a backup.
+ *
+ * A second, fast timer (FAST_TICK_MS, one minute) asks only for the call watch (?fast=1, lib/jobs.ts
+ * fastTick): "A call ends" workflows start a few minutes after the call. It is started only with
+ * RN_CALL_TRIGGERS on, so with the flag off nothing more runs than before.
  */
 import { randomBytes } from "node:crypto";
-import { TICK_MS, jobsRuntime } from "./schedule";
+import { FAST_TICK_MS, TICK_MS, jobsRuntime } from "./schedule";
 
 const g = globalThis as { __merlinSchedulerTimers?: ReturnType<typeof setTimeout>[] };
 
@@ -25,9 +29,9 @@ function selfUrl(): string {
 }
 
 /** One look: ask the server to run whatever is due. Never throws. */
-export async function selfTick(): Promise<boolean> {
+export async function selfTick(fast = false): Promise<boolean> {
   try {
-    const res = await fetch(selfUrl(), { method: "POST", headers: { "x-merlin-tick": jobsRuntime.key ?? "" }, signal: AbortSignal.timeout(30_000) });
+    const res = await fetch(`${selfUrl()}${fast ? "?fast=1" : ""}`, { method: "POST", headers: { "x-merlin-tick": jobsRuntime.key ?? "" }, signal: AbortSignal.timeout(30_000) });
     if (!res.ok) console.error(`scheduler: the due check answered ${res.status}`);
     return res.ok;
   } catch (e) {
@@ -40,7 +44,7 @@ export async function selfTick(): Promise<boolean> {
  * Start the timer, once per process: false when it was already started. The first look comes
  * `firstMs` after the start, so the server is listening by then. `tick` is for tests.
  */
-export function startScheduler(o: { everyMs?: number; firstMs?: number; tick?: () => Promise<unknown> } = {}): boolean {
+export function startScheduler(o: { everyMs?: number; firstMs?: number; tick?: () => Promise<unknown>; fastMs?: number; fastTick?: () => Promise<unknown>; fast?: boolean } = {}): boolean {
   if (jobsRuntime.started) return false;
   jobsRuntime.started = true;
   jobsRuntime.key ??= randomBytes(24).toString("base64url");
@@ -60,9 +64,28 @@ export function startScheduler(o: { everyMs?: number; firstMs?: number; tick?: (
   first.unref?.();
   every.unref?.();
   g.__merlinSchedulerTimers = [first, every];
+  // The fast look, only with the call triggers on (or when a test asks for it).
+  if (o.fast ?? fastWanted()) {
+    const ft = o.fastTick ?? (() => selfTick(true));
+    let fastBusy = false;
+    const fast = setInterval(() => {
+      // Never on top of itself or of the five-minute look (which does the call watch too).
+      if (fastBusy || busy) return;
+      fastBusy = true;
+      void ft()
+        .catch(() => undefined)
+        .finally(() => (fastBusy = false));
+    }, o.fastMs ?? FAST_TICK_MS);
+    fast.unref?.();
+    g.__merlinSchedulerTimers.push(fast);
+    console.log("scheduler: the call watch looks every minute");
+  }
   console.log(`scheduler: on, looking for due jobs every ${Math.round((o.everyMs ?? TICK_MS) / 60_000)} minutes`);
   return true;
 }
+
+/** The fast timer is wanted only while "A call ends" is switched on for Merlin (RN_CALL_TRIGGERS). */
+export const fastWanted = () => /^(1|on|true|yes)$/i.test(process.env.RN_CALL_TRIGGERS ?? "");
 
 /** Stop the timer (tests). */
 export function stopScheduler(): void {

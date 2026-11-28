@@ -24,7 +24,7 @@ import { guarded } from "@/lib/apiGuard";
 import { isAdmin, memberForToken } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
-import { jobsPanel, schedulerTick, setCadence } from "@/lib/jobs";
+import { fastTick, jobsPanel, schedulerTick, setCadence } from "@/lib/jobs";
 import { jobsRuntime, parseSetting } from "@/lib/schedule";
 import { fundingEnabled } from "@/lib/funding/types";
 import { websitesEnabled, websitesProgress } from "@/lib/websites/types";
@@ -69,6 +69,8 @@ export const GET = guarded(async (req: NextRequest) => {
 export const POST = guarded(async (req: NextRequest) => {
   if (req.headers.has("x-merlin-tick")) {
     if (!fromTimer(req)) return NextResponse.json({ error: "Not found." }, { status: 404, headers: noStore });
+    // The fast timer's look (every minute): only the call watch, cheap when nobody has a live call workflow.
+    if (req.nextUrl.searchParams.get("fast") === "1") return NextResponse.json({ fast: await fastTick() }, { headers: noStore });
     return NextResponse.json({ started: await schedulerTick() }, { headers: noStore });
   }
   const origin = req.headers.get("origin");

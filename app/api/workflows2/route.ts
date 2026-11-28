@@ -100,7 +100,7 @@ export const POST = guarded(async (req: NextRequest) => {
     case "retry":
       return answerWith(() => retry(token, b.id, b.run, at));
     case "answer":
-      return answerWith(() => answer(token, b.run, b.yes === true, at));
+      return answerWith(() => answer(token, b.run, b.yes === true, at, { to: b.to, subject: b.subject, body: b.body }));
     case "run":
       return answerWith(() => runNow(token, b.id, at));
     case "remove":

@@ -297,6 +297,8 @@ run workflows2 npx tsx scripts/test-workflows2.mts
 run wfsafe npx tsx scripts/test-wfsafe.mts
 # The new design's Work and Community pages (RN_UI3, app/post/ui3/work): the flag off changes nothing, each page registered, plan gates, Simple workflows on the real engine (the approval, the enforced monthly limit, a test spends and sends nothing), the pipeline money, the copy.
 run ui3work npx tsx scripts/test-ui3-work.mts
+# Workflows, the wf3 pass (scripts/test-wf3.mts): the Simple-mode audit's defects (a template's gate, Find their email in the note's To, Undo stops the follow-through, a refusal at the tap in plain words), Approve and send from the run (the exact note, one tap, 30 seconds to undo, once, Gmail not connected, sending off), the four new templates on the real engine, the one-minute call look and its pace, the canvas's pan and zoom, a run's timeline. In process, a fake Gmail.
+run wf3 npx tsx scripts/test-wf3.mts
 # The invite loop: the inviter told once when a friend joins (app, email, Slack), never the friend's email, and the invitee's onboarding line, on a made-up seed with fetch replaced.
 run invites npx tsx scripts/test-invites.mts
 run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts

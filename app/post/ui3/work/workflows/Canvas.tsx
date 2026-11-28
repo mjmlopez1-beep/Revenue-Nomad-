@@ -3,16 +3,19 @@
 /**
  * Workflows, Advanced: the canvas on the v2 graph (lib/workflows/graph.ts). Readable nodes with
  * their group color, lines with their branch names, a step's settings only when it is selected (the
- * panel on the right). Select a step to rename it, switch it off, change its settings, choose what
+ * panel on the right). Drag a step to move it (or Alt and the arrow keys on a focused step), drag the
+ * background to pan (or the arrow keys on the canvas), scroll or pinch to zoom (or + and -), and Fit
+ * to screen (or 0). Positions are part of the graph: they save with Save changes. Select a step to rename it, switch it off, change its settings, choose what
  * happens when it fails, remove it, or add a step after it from the catalog. Edits stay on the page
  * until Save changes, which saves a draft (Unpublished changes); the engine checks it in plain words.
  * Phones get the step list, branches indented, a tap opens the step.
  */
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import type { GEdge, GNode, GraphVersion, NodeType } from "@/lib/workflows/graph";
 import { Sheet, Switch } from "../parts";
 import { WIc, type WIconName } from "../icons";
 import type { CatItem } from "./WorkflowsPage";
+import { ZOOM, clampK, fitView, toWorld, zoomAt, type View } from "./canvasMath";
 
 const W = 300;
 const H = 72;
@@ -32,12 +35,113 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
   const catBy = useMemo(() => new Map(catalog.map((x) => [x.type, x])), [catalog]);
   const cur = sel ? by.get(sel) ?? null : null;
 
-  // Layout: the graph's own positions, shifted so the left-most is at 40.
-  const minX = Math.min(...nodes.map((n) => n.pos.x), 0);
-  const minY = Math.min(...nodes.map((n) => n.pos.y), 0);
-  const P = (n: GNode) => ({ x: n.pos.x - minX + 40, y: n.pos.y - minY + 40 });
-  const width = Math.max(...nodes.map((n) => P(n).x + W), 600) + 80;
-  const height = Math.max(...nodes.map((n) => P(n).y + H), 400) + 120;
+  // Layout: the graph's own positions, in the world. The view (pan and zoom) places the world in the canvas.
+  const P = (n: GNode) => n.pos;
+  const box = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<View>({ x: 40, y: 40, k: 1 });
+  const [panning, setPanning] = useState(false);
+  const [said, setSaid] = useState("");
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
+  const fit = useCallback(() => {
+    const el = box.current;
+    if (el) setView(fitView(nodesRef.current.map((n) => ({ x: n.pos.x, y: n.pos.y, w: W, h: H + 16 })), el.clientWidth, el.clientHeight));
+  }, []);
+  // The whole workflow in view when the canvas opens.
+  useLayoutEffect(() => fit(), [fit, phone]);
+  const zoomBy = (f: number) => {
+    const el = box.current;
+    if (el) setView((v) => zoomAt(v, v.k * f, el.clientWidth / 2, el.clientHeight / 2));
+  };
+  // Scroll or pinch (a trackpad pinch arrives as a wheel with Ctrl) zooms about the pointer; a sideways scroll or Shift pans.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return setView((v) => ({ ...v, x: v.x - (e.deltaX || e.deltaY), y: v.y }));
+      setView((v) => zoomAt(v, v.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016)), e.clientX - r.left, e.clientY - r.top));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [phone]);
+  // One pointer drags a step or pans the background; two pinch to zoom.
+  const drag = useRef<null | { kind: "pan"; sx: number; sy: number; vx: number; vy: number } | { kind: "node"; id: string; sx: number; sy: number; px: number; py: number; moved: boolean }>(null);
+  const pts = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<null | { d: number; k: number }>(null);
+  const onDown = (e: RPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const t = e.target as HTMLElement;
+    if (t.closest(".wf-ctl")) return;
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    if (pts.current.size === 2) {
+      const [a, b] = [...pts.current.values()];
+      pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, k: view.k };
+      drag.current = null;
+      return;
+    }
+    const id = t.closest<HTMLElement>("[data-node]")?.dataset.node;
+    const n = id ? by.get(id) : null;
+    if (n) drag.current = { kind: "node", id: n.id, sx: e.clientX, sy: e.clientY, px: n.pos.x, py: n.pos.y, moved: false };
+    else {
+      drag.current = { kind: "pan", sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
+      setPanning(true);
+    }
+  };
+  const onMove = (e: RPointerEvent<HTMLDivElement>) => {
+    if (!pts.current.has(e.pointerId)) return;
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current && pts.current.size === 2) {
+      const [a, b] = [...pts.current.values()];
+      const r = e.currentTarget.getBoundingClientRect();
+      const k = pinch.current.k * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.current.d);
+      return setView((v) => zoomAt(v, k, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top));
+    }
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.clientX - d.sx;
+    const dy = e.clientY - d.sy;
+    if (d.kind === "pan") return setView((v) => ({ ...v, x: d.vx + dx, y: d.vy + dy }));
+    if (!d.moved && Math.hypot(dx, dy) < 5) return;
+    d.moved = true;
+    update(d.id, (n) => ({ ...n, pos: { x: d.px + toWorld(dx, view.k), y: d.py + toWorld(dy, view.k) } }));
+  };
+  const onUp = (e: RPointerEvent<HTMLDivElement>) => {
+    pts.current.delete(e.pointerId);
+    if (pts.current.size < 2) pinch.current = null;
+    const d = drag.current;
+    drag.current = null;
+    setPanning(false);
+    if (d?.kind === "node") {
+      // A press without a move selects the step; a move leaves it where it was dropped.
+      if (!d.moved) setSel(d.id);
+      else setSaid(`${by.get(d.id)?.name ?? "The step"} moved. Save changes to keep it there.`);
+    }
+  };
+  const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  const onKey = (e: RKeyboardEvent<HTMLDivElement>) => {
+    const t = e.target as HTMLElement;
+    if (t.closest(".wf-ctl")) return;
+    const a = ARROWS[e.key];
+    const id = t.closest<HTMLElement>("[data-node]")?.dataset.node;
+    if (a && id && e.altKey) {
+      // Alt and an arrow moves the focused step (Shift: further).
+      e.preventDefault();
+      const by1 = e.shiftKey ? 100 : 20;
+      update(id, (n) => ({ ...n, pos: { x: n.pos.x + a[0] * by1, y: n.pos.y + a[1] * by1 } }));
+      return setSaid(`${by.get(id)?.name ?? "The step"} moved ${e.key.replace("Arrow", "").toLowerCase()}. Save changes to keep it there.`);
+    }
+    if (t !== e.currentTarget) return;
+    if (a) {
+      e.preventDefault();
+      return setView((v) => ({ ...v, x: v.x - a[0] * 60, y: v.y - a[1] * 60 }));
+    }
+    if (e.key === "+" || e.key === "=") return e.preventDefault(), zoomBy(ZOOM.step);
+    if (e.key === "-" || e.key === "_") return e.preventDefault(), zoomBy(1 / ZOOM.step);
+    if (e.key === "0") return e.preventDefault(), fit();
+  };
 
   const update = (id: string, f: (n: GNode) => GNode) => setNodes((ns) => ns.map((n) => (n.id === id ? f(n) : n)));
   const remove = (id: string) => {
@@ -161,7 +265,7 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
         <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => setCat(true)}>
           <WIc n="plus" /> Add a step
         </button>
-        <span className="m-small">{dirty ? "Changes on this page, not saved yet." : "Select a step for its settings."}</span>
+        <span className="m-small">{dirty ? "Changes on this page, not saved yet." : phone ? "Select a step for its settings." : "Select a step for its settings. Drag a step to move it, drag the background to pan, scroll to zoom."}</span>
         <span className="w-sp" />
         {dirty && (
           <>
@@ -178,9 +282,20 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
         {phone ? (
           list
         ) : (
-          <div className="wf-canvas wf3-canvas">
-            <div className="wf3-world" style={{ width, height }}>
-              <svg className="wf-edges" width={width} height={height} aria-hidden="true">
+          <div
+            ref={box}
+            className={`wf-canvas wf3-canvas${panning ? " panning" : ""}`}
+            tabIndex={0}
+            role="group"
+            aria-label="Workflow canvas. Arrow keys pan, plus and minus zoom, 0 fits it to the screen. On a step, Enter opens its settings and Alt with an arrow key moves it."
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={onUp}
+            onKeyDown={onKey}
+          >
+            <div className="wf3-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+              <svg className="wf-edges" width={1} height={1} aria-hidden="true">
                 {edges.map((e) => {
                   const k = curve(e);
                   return k ? <path key={e.id} d={k.d} className={k.off ? "off" : "live"} /> : null;
@@ -198,7 +313,7 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
                 const p = P(n);
                 const ci = catBy.get(n.type);
                 return (
-                  <button key={n.id} type="button" className={`wf-node wf3-node${sel === n.id ? " sel" : ""}${n.on ? "" : " off"}${groupOf(n.type) === "trigger" ? " trig" : ""}`} style={{ left: p.x, top: p.y, width: W }} onClick={() => setSel(n.id)}>
+                  <button key={n.id} type="button" data-node={n.id} aria-pressed={sel === n.id} className={`wf-node wf3-node${sel === n.id ? " sel" : ""}${n.on ? "" : " off"}${groupOf(n.type) === "trigger" ? " trig" : ""}`} style={{ left: p.x, top: p.y, width: W }} onClick={(e) => e.detail === 0 && setSel(n.id)}>
                     <span className="wf-badges">
                       {ci?.paid && <span className="wf-pill cr">Credits</span>}
                       {holds[n.id] && <span className="wf-pill plan">{holds[n.id]}</span>}
@@ -219,6 +334,23 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
                 );
               })}
             </div>
+            <div className="wf-ctl wf3-zoom" role="group" aria-label="Zoom">
+              <button type="button" aria-label="Zoom out" title="Zoom out" disabled={view.k <= ZOOM.min + 0.001} onClick={() => zoomBy(1 / ZOOM.step)}>
+                <WIc n="zout" />
+              </button>
+              <button type="button" className="wf3-zpct" aria-label={`Zoom ${clampK(view.k).toFixed(1)} times. Set to actual size`} title="Actual size" onClick={() => box.current && setView((v) => zoomAt(v, 1, box.current!.clientWidth / 2, box.current!.clientHeight / 2))}>
+                {clampK(view.k).toFixed(1)}x
+              </button>
+              <button type="button" aria-label="Zoom in" title="Zoom in" disabled={view.k >= ZOOM.max - 0.001} onClick={() => zoomBy(ZOOM.step)}>
+                <WIc n="zin" />
+              </button>
+              <button type="button" aria-label="Fit to screen" title="Fit to screen" onClick={fit}>
+                <WIc n="fit" />
+              </button>
+            </div>
+            <span className="w-sr" role="status" aria-live="polite">
+              {said}
+            </span>
           </div>
         )}
         {!phone && <aside className="wf3-advside">{panel ?? side}</aside>}

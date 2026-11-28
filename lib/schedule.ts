@@ -215,3 +215,5 @@ export const jobsRuntime: JobsRuntime = ((globalThis as { __merlinJobs?: JobsRun
 
 /** How often the timer looks for due jobs. */
 export const TICK_MS = 5 * 60_000;
+/** The fast timer (lib/scheduler.ts): one look a minute for "A call ends" only (lib/jobs.ts fastTick), behind RN_CALL_TRIGGERS. */
+export const FAST_TICK_MS = 60_000;

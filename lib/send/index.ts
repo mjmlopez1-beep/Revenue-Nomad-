@@ -436,10 +436,16 @@ export async function cancel(token: string | null, id: unknown, nowMs = Date.now
     const was = it.status;
     close(it, "cancelled", null);
     it.sendAt = null;
-    void nowMs;
     return was === "draft" ? "Removed." : was === "scheduled" ? "Cancelled. That follow-up won't go." : WORDS.undone;
   });
   disarm(String(id ?? ""));
+  // A workflow's note: Undo after the tap stops what follows the send in its run; a draft removed here skips it (not at the next tick).
+  const wfKey = boxOf(await loadState(), m.id)?.items.find((x) => x.id === String(id ?? "") && x.kind === "workflow")?.key;
+  if (wfKey) {
+    const g = await import("../workflows/graphRun");
+    if (message === WORDS.undone) await g.afterOutboxUndo(m.id, wfKey, nowMs);
+    else void g.afterOutboxTap(m.id).catch(() => {});
+  }
   return { message, view: await sendViewFor(m.id) };
 }
 
@@ -532,12 +538,24 @@ export function workflowNoteStatus(s: State, memberId: string, id: string): { st
   const x = boxOf(s, memberId)?.items.find((i) => i.id === id);
   return x ? { status: x.status, key: x.key, to: x.to, subject: x.subject, body: x.body } : null;
 }
+/** A run's notes as the workflow's own page shows them: the exact text while it waits, where it stands, when it goes. The member's own. */
+export function workflowNotes(s: State, memberId: string, runId: string): { id: string; node: string; status: SendStatus; to: string; toName: string | null; subject: string | null; body: string | null; sendAt: string | null; sentAt: string | null; expiresAt: string | null; note: string | null }[] {
+  const pre = `wf:${runId}:`;
+  return (boxOf(s, memberId)?.items ?? []).filter((x) => x.kind === "workflow" && x.key.startsWith(pre)).map((x) => ({ id: x.id, node: x.key.slice(pre.length).split(":")[0], status: x.status, to: x.to, toName: x.toName, subject: x.subject, body: x.body, sendAt: x.sendAt, sentAt: x.sentAt, expiresAt: x.expiresAt ?? null, note: x.note ?? null }));
+}
+/** Whether this member can send from their Gmail now: sending on for Merlin, Google's permission given, and the address it goes from. */
+export function sendStateFor(s: State, memberId: string): { on: boolean; granted: boolean; from: string | null } {
+  const b = boxOf(s, memberId);
+  return { on: sendOn(), granted: sendOn() && grantOk(b), from: sendOn() && grantOk(b) ? b!.grant!.email || null : null };
+}
+
 /** A workflow's note the member skipped, or that waited too long: it goes, unsent. Never once it was approved. */
 export async function dropWorkflowNote(memberId: string, id: string): Promise<void> {
   await T.mutate((d) => {
     const b = boxOf(d, memberId);
     const x = b?.items.find((i) => i.id === id);
-    if (x && x.status === "draft") close(x, "cancelled", "Skipped in a workflow");
+    // Also one approved but still waiting on Google's permission to send: it never went.
+    if (x && (x.status === "draft" || x.status === "grant")) close(x, "cancelled", "Skipped in a workflow");
   });
 }
 

@@ -37,7 +37,7 @@ import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type 
 import { emailEnabled, sendEmail } from "../email";
 import { pushInbox, settleAsk } from "../inbox";
 import { CALL_STEPS, WF_LIMITS, creditWords, doneWords, monthOf, oneLineWf, type MemberWorkflows, type RunStep, type WfRun, type WfStepKey, type WfTrigger, type Workflow } from "./types";
-import { companyOpen, deciderName, newWfId, paidPlan, quotePaid, spendPaid, stepDraft, stepEvidence, stepPipe, stepWay } from "./steps";
+import { companyOpen, deciderContact, deciderName, newWfId, paidPlan, quotePaid, spendPaid, stepDraft, stepEvidence, stepPipe, stepWay } from "./steps";
 import { capWorkflows, matches, monthSpent, planFor, wfIn, type WfEvent } from "./run";
 import * as G from "./graph";
 import { emailsFrom, v2Any, v2Mode, v2Of } from "./v2mode";
@@ -153,7 +153,7 @@ function put(cx: Cx, n: G.GNode, status: G.NodeStatus, note: string, credits = 0
   r.note = oneLineWf(note, WF_LIMITS.note);
   r.credits = credits;
   if (more.out !== undefined) r.out = more.out;
-  if (more.output) r.output = trimFields(more.output, n.type === "ai.draft" || n.type === "ai.write" || n.type === "act.send");
+  if (more.output) r.output = trimFields(more.output, n.type === "ai.draft" || n.type === "ai.write" || n.type === "ai.nudge" || n.type === "ai.followup" || n.type === "act.send");
   if (more.ms !== undefined) r.ms = more.ms;
   return r;
 }
@@ -389,8 +389,19 @@ async function segment(cx: Cx, S: G.GNode[]): Promise<"ok" | "discard" | "failed
   /* ---- the call steps (A call ends): read once, for this run ---- */
   const calls = live.filter((n) => CALL_STEPS.includes(stepOf(n)!) && !statusOf(cx, n));
   if (calls.length) {
-    if (!cx.ev.call) for (const n of calls) put(cx, n, "skipped", "The call is read once and never kept, so a step after a pause can't read it.");
-    else if (cx.test) for (const n of calls) put(cx, n, "done", `Test: would ${G.info(n.type).name.toLowerCase()}. Nothing was made.`);
+    if (cx.test) {
+      for (const n of calls) {
+        if (stepOf(n) === "followup") {
+          // A sample recap, so the test shows the note the member would approve: Merlin's rules on an empty call, in their voice.
+          const { followupByRules, readByRules } = await import("../calls/types");
+          const { styleOf } = await import("../voice");
+          const v = styleOf((await loadState()).voice?.[m.id]);
+          const d = followupByRules(readByRules(""), { me: m.name, to: null, company: "Example company", voice: { greeting: v.greeting, signoff: v.signoff, name: v.name, contractions: v.contractions, formality: v.formality } });
+          Object.assign(run.item, { "Draft subject": d.subject, "Draft body": d.body });
+          put(cx, n, "done", "Test: a sample recap. A live run writes it from what was agreed on the call. Nothing was made.", 0, { output: { "Draft subject": d.subject, "Draft body": d.body } });
+        } else put(cx, n, "done", `Test: would ${G.info(n.type).name.toLowerCase()}. Nothing was made.`);
+      }
+    } else if (!cx.ev.call) for (const n of calls) put(cx, n, "skipped", "The call is read once and never kept, so a step after a pause can't read it.");
     else {
       const { runCallFlow } = await import("../calls");
       const status = new Map<WfStepKey, RunStep>();
@@ -410,6 +421,9 @@ async function segment(cx: Cx, S: G.GNode[]): Promise<"ok" | "discard" | "failed
       });
       if (r.skip) return "discard";
       run.line = cx.wr.line;
+      // The recap the call built is the note an Approve, then send after it asks about (the member's own draft, never the transcript).
+      const fu = typeof cx.wr.built?.followup === "string" ? (await loadState()).workflows?.[m.id]?.drafts.find((d) => d.id === cx.wr.built!.followup) : null;
+      if (fu) Object.assign(run.item, { "Draft subject": oneLineWf(fu.subject, 160), "Draft body": String(fu.body).slice(0, WF_LIMITS.body) });
       if (cx.wr.built) run.built = Object.fromEntries(Object.entries(cx.wr.built).filter(([, v]) => typeof v === "string")) as Record<string, string>;
     }
   }
@@ -471,6 +485,10 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
         const d = await stepDraft(now.s, m, ev.trigger as WfTrigger, now.name, ev.fn ?? null, await deciderName(m, run.event.company));
         run.item["Draft subject"] = oneLineWf(d.subject, 160);
         run.item["Draft body"] = String(d.body).slice(0, WF_LIMITS.body);
+        // Who it is to: who decides there, only when their email is open to the member (Find their email, or opened before).
+        // The approval shows it before the tap, and lib/send checks the address again at the tap.
+        const who = run.item.Email ? null : await deciderContact(m, run.event.company);
+        if (who) Object.assign(run.item, { Email: who.email, "To name": who.name });
         if (cx.test) {
           put(cx, n, "done", "Test: would draft a note in Messages, in your voice. Nothing was saved.", 0, { output: { "Draft subject": d.subject, "Draft body": d.body } });
           continue;
@@ -794,6 +812,48 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
       Object.assign(run.item, out);
       return void put(cx, n, "done", titles.length ? `${titles.length === 1 ? "1 open role" : `${titles.length} open roles`} there.` : "No open role there now.", 0, { output: out });
     }
+    case "find.proposal": {
+      // The proposal this run is about (a client opened it, or signed it): where it stands now, read from the member's own proposals.
+      if (cx.test) {
+        const out: G.Fields = { "Proposal status": "Unanswered", "Proposal title": "A sample proposal" };
+        Object.assign(run.item, out);
+        return void put(cx, n, "done", "Test: a sample proposal, opened and still unanswered. A live run reads your own proposal.", 0, { output: out });
+      }
+      const item = /^(?:opened|signed):(.+)$/.exec(run.event.key)?.[1] ?? "";
+      const p = ((await loadState()).proposals ?? []).find((x) => x.memberId === m.id && (x.id === item || x.sends.some((y) => y.id === item)));
+      const x = p ? (p.sends.find((y) => y.id === item) ?? p.sends[p.sends.length - 1]) : null;
+      if (!p || !x) {
+        const out: G.Fields = { "Proposal status": "Unknown" };
+        Object.assign(run.item, out);
+        return void put(cx, n, "skipped", "This run isn't about one of your proposals anymore, so there is nothing to check.", 0, { output: out });
+      }
+      // Anything sent after it (a new version, a hand-off) counts too: the latest send says where it stands.
+      const last = p.sends[p.sends.length - 1] ?? x;
+      const status = p.sends.some((y) => y.signed) ? "Signed" : last.declined ? "Declined" : last.voided ? "Withdrawn" : "Unanswered";
+      const out: G.Fields = { "Proposal status": status, "Proposal title": oneLineWf(last.doc?.title || p.title, 120), Company: p.companyName || null, Email: status === "Unanswered" ? last.signer.email : null, "To name": status === "Unanswered" ? last.signer.name : null };
+      Object.assign(run.item, out);
+      return void put(cx, n, "done", status === "Unanswered" ? "Still unanswered: not signed, not declined." : `${status}, so there is nothing to follow up.`, 0, { output: { "Proposal status": status, "Proposal title": out["Proposal title"] } });
+    }
+    case "ai.nudge": {
+      // Merlin's rules, in the member's voice: a short follow-up on their own proposal. No fact is added that the proposal doesn't hold.
+      const title = oneLineWf(run.item["Proposal title"], 120);
+      if (!title) return void put(cx, n, "skipped", "Nothing to follow up: put Check the proposal before it.");
+      const { styleOf } = await import("../voice");
+      const { firstOf } = await import("../send/types");
+      const v = styleOf((await loadState()).voice?.[m.id]);
+      const first = cx.test ? "" : firstOf(String(run.item["To name"] ?? ""), null);
+      const c = (t: string) => (v.contractions ? t : t.replace(/\bI'd\b/g, "I would").replace(/\bI'm\b/g, "I am"));
+      const lines: string[] = [];
+      if (v.greeting !== "none") lines.push(first ? v.greeting.replace("{first}", first) : v.greeting.replace(/\s*\{first\}/, " there"));
+      lines.push(`I wanted to follow up on the proposal I sent: ${title}.`);
+      lines.push(c("I'm glad to walk through any part of it, or to adjust it if something has changed on your side."));
+      lines.push("Is there a good time this week for a short call?");
+      const sign = [v.signoff === "none" ? "" : v.signoff, v.name === "none" ? "" : v.name === "full" ? m.name : T.firstName(m.name)].filter(Boolean).join("\n");
+      if (sign) lines.push(sign);
+      const out: G.Fields = { "Draft subject": oneLineWf(`Following up: ${title}`, 160), "Draft body": lines.join("\n\n") };
+      Object.assign(run.item, out);
+      return void put(cx, n, "done", cx.test ? "Test: a sample follow-up in your voice. Nothing was saved." : "A follow-up is drafted in your voice. It goes nowhere without your tap.", 0, { output: out });
+    }
     case "find.gcontacts": {
       if (!ev.companyId) return void put(cx, n, "skipped", "Nothing to check: this isn't about a company.");
       // A count only: names from the member's Google account stay on their own screens (Google's Limited Use rules).
@@ -987,7 +1047,7 @@ async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
   const preview: G.Fields = { To: to || null, Subject: subject || null, "Draft body": body || null };
   if (!subject || !body) {
     // The draft before it was skipped on this run (a company still locked, the day's opens used): nothing to approve, so nothing goes. Not a failure.
-    if (run.nodes.some((x) => (x.type === "ai.draft" || x.type === "ai.write" || x.type === "ai.agent") && x.status === "skipped")) {
+    if (run.nodes.some((x) => (x.type === "ai.draft" || x.type === "ai.write" || x.type === "ai.agent" || x.type === "ai.nudge" || x.type === "ai.followup") && x.status === "skipped")) {
       put(cx, n, "skipped", "Nothing to approve: the draft before it was skipped on this run. Nothing was sent.", 0, { out: "skipped" });
       return ["skipped"];
     }
@@ -1004,11 +1064,17 @@ async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
   if (!sendOn()) {
     // Sending isn't on for Merlin: the note is a draft in Messages (for a company the member can see), and this path takes Skipped.
     let drafted = false;
-    if (run.event.company && run.item.Company) {
+    // A call's recap is in Messages already (the step that wrote it put it there): no second copy, and the member was told when it was ready.
+    if (typeof run.built?.followup === "string") {
+      put(cx, n, "skipped", "Sending from your Gmail isn't switched on yet. The recap is a draft in Messages: nothing was sent.", 0, { out: "skipped", output: preview });
+      return ["skipped"];
+    }
+    // About a company the member can see, or their own proposal (its client is theirs: they sent it).
+    if (run.item.Company && (run.event.company || run.item["Proposal title"])) {
       const key = `wf:${visitKey}`;
       drafted = await T.mutate((d) => {
         const w = wfIn(d, m.id);
-        if (!w.drafts.some((x) => x.key === key)) w.drafts.unshift({ id: newWfId("drf"), wf: cx.g.id, at: iso(cx.nowMs), company: run.event.company!, companyName: String(run.item.Company), subject, body: body.slice(0, WF_LIMITS.body), key });
+        if (!w.drafts.some((x) => x.key === key)) w.drafts.unshift({ id: newWfId("drf"), wf: cx.g.id, at: iso(cx.nowMs), company: run.event.company ?? "", companyName: String(run.item.Company), subject, body: body.slice(0, WF_LIMITS.body), key });
         capWorkflows(w, cx.nowMs);
         return w.drafts.some((x) => x.key === key);
       });
@@ -1030,8 +1096,20 @@ async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
   // No address (who decides there has no email open to the member, journey E1): the run still waits for the member's tap, as a
   // test does, and the draft waits in the outbox with an empty To. The member adds who it is to, then Approve and send. Never sent to nobody.
   const expires = iso(cx.nowMs + days * DAY);
-  const outbox = await queueFromWorkflow(m.id, { key: `wf:${visitKey}`, to, toName: oneLineWf(s0.toName, 120) || null, subject, body, companyPub: run.event.company, expiresAt: expires }, cx.nowMs);
-  put(cx, n, "waiting", to ? "Waits for your tap: Approve and send, in your outbox. Nothing goes without it." : NO_TO_YET, 0, { output: preview });
+  // An address lib/send won't take (one the member hasn't opened on Merlin, a mistyped one): the note still waits, with no address,
+  // and the member adds who it is to at the tap. The run never fails on it, and nothing is ever sent to an address Merlin refused.
+  const queue = (addr: string) => queueFromWorkflow(m.id, { key: `wf:${visitKey}`, to: addr, toName: oneLineWf(s0.toName, 120) || (addr && to === String(run.item.Email ?? "") ? oneLineWf(run.item["To name"], 120) : "") || null, subject, body, companyPub: run.event.company, expiresAt: expires }, cx.nowMs);
+  let outbox: string;
+  let toKept = to;
+  try {
+    outbox = await queue(to);
+  } catch (e) {
+    if (!to) throw e;
+    toKept = "";
+    preview.To = null;
+    outbox = await queue("");
+  }
+  put(cx, n, "waiting", toKept ? "Waits for your tap: Approve and send, in your outbox. Nothing goes without it." : NO_TO_YET, 0, { output: preview });
   pause(cx, { kind: "send", node: n.id, outbox, expires });
   // The approval request is written first (the run waiting on its note), then the member is told, once: a stop between
   // the two carries on from this wait, and a second pass never sends a second email or bell line.
@@ -1039,7 +1117,7 @@ async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
   await notifyOnce(
     cx,
     `send:${visitKey}`,
-    { id: `wf2-send:${visitKey}`, at: iso(cx.nowMs), kind: "workflow", line: to ? "A note waits for your tap: Approve and send" : "A note waits for you: add who it is to, then Approve and send", sub: `${oneLineWf(run.lineOut ?? run.line, 100)} · ${cx.g.name}`, href: "/?p=messages", alert: `wf:${cx.g.id}` },
+    { id: `wf2-send:${visitKey}`, at: iso(cx.nowMs), kind: "workflow", line: toKept ? "A note waits for your tap: Approve and send" : "A note waits for you: add who it is to, then Approve and send", sub: `${oneLineWf(run.lineOut ?? run.line, 100)} · ${cx.g.name}`, href: "/?p=messages", alert: `wf:${cx.g.id}` },
     s0.email === true ? { line: `A note waits for your tap: Approve and send. It is skipped if you don't answer in ${days === 1 ? "1 day" : `${days} days`}.`, href: "/?p=messages" } : null,
   );
   return "pause";
@@ -1238,12 +1316,29 @@ async function resumeBy(cx: Cx, out: string, note: string, status: G.NodeStatus 
  * sends from their Gmail, through lib/send's own checks; no skips the note), or paid steps waiting
  * at the cap or the daily limit (yes quotes again and spends, as today; no spends nothing).
  */
-export function answerRun(memberId: string, runId: string, yes: boolean, origin?: string, nowMs = Date.now()): Promise<string> {
-  return serial(async () => {
+export const answerRun = (memberId: string, runId: string, yes: boolean, origin?: string, nowMs = Date.now()): Promise<string> => answerRunFull(memberId, runId, yes, origin, nowMs).then((a) => a.message);
+
+/** What the member changed in the note at the tap: who it is to (when Merlin had no address), the subject, the text. */
+export interface TapEdit {
+  to?: string;
+  subject?: string;
+  body?: string;
+}
+/** A tap's answer: the words, and for an approved note where Google asks for the permission to send (once), the note, and when it goes (Undo until then). */
+export interface TapAnswer {
+  message: string;
+  grant?: string | null;
+  outbox?: string;
+  sendAt?: string | null;
+}
+/** answerRun, with the member's edits to the note and what the page needs for Undo. */
+export function answerRunFull(memberId: string, runId: string, yes: boolean, origin?: string, nowMs = Date.now(), edit: TapEdit = {}): Promise<TapAnswer> {
+  const said = (message: string, more: Omit<TapAnswer, "message"> = {}): TapAnswer => ({ message, ...more });
+  return serial(async (): Promise<TapAnswer> => {
     const cx = await contextOf(memberId, runId, origin, nowMs);
     if (!cx || cx.run.status !== "waiting" || !cx.run.wait) {
       const r = cx?.run;
-      if (r?.ask?.answer) return r.ask.answer === "yes" ? "Done already." : "You said no to this one.";
+      if (r?.ask?.answer) return said(r.ask.answer === "yes" ? "Done already." : "You said no to this one.");
       throw new RunAnswer("That run isn't waiting anymore.");
     }
     const w = cx.run.wait;
@@ -1260,32 +1355,69 @@ export function answerRun(memberId: string, runId: string, yes: boolean, origin?
     if (w.kind === "ask") {
       await resumeBy(cx, yes ? "yes" : "no", yes ? "You said yes." : "You said no.");
       await T.mutate((d) => settleAsk(d, memberId, runId, yes ? "yes" : "no"));
-      return yes ? `${cx.g.name} carried on.` : "Took No.";
+      return said(yes ? `${cx.g.name} carried on.` : "Took No.");
     }
     if (w.kind === "send") {
       if (cx.test) {
         await resumeBy(cx, yes ? "sent" : "skipped", yes ? "Test: you approved it. Nothing was sent." : "Test: you skipped it.");
-        return yes ? "Test approved. Nothing was sent." : "Skipped.";
+        return said(yes ? "Test approved. Nothing was sent." : "Skipped.");
       }
       const send = await import("../send");
       const st = send.workflowNoteStatus(await loadState(), memberId, w.outbox ?? "");
       if (!yes) {
-        if (st?.status === "draft") await send.dropWorkflowNote(memberId, w.outbox!);
+        if (st?.status === "draft" || st?.status === "grant") await send.dropWorkflowNote(memberId, w.outbox!);
         await resumeBy(cx, "skipped", "You skipped it. Nothing was sent.");
-        return "Skipped. Nothing was sent.";
+        return said("Skipped. Nothing was sent.");
       }
-      if (!st || st.status !== "draft") throw new RunAnswer("That note isn't waiting in your outbox anymore.");
-      // No address yet: the member adds who it is to in the outbox first. A yes here never sends to nobody.
-      if (!st.to) throw new RunAnswer(ADD_TO_FIRST);
+      // A note still waiting on Google's permission (the member came back without giving it) can be tapped again.
+      if (!st || (st.status !== "draft" && st.status !== "grant")) throw new RunAnswer("That note isn't waiting in your outbox anymore.");
+      // The note as the member read it at the tap: their own address for it when Merlin had none, and their edits to the words.
+      const to = st.to || String(edit.to ?? "").trim();
+      const subject = typeof edit.subject === "string" && edit.subject.trim() ? edit.subject : (st.subject ?? "");
+      const body = typeof edit.body === "string" && edit.body.trim() ? edit.body : (st.body ?? "");
+      // No address yet: the member adds who it is to first. A yes here never sends to nobody.
+      if (!to) throw new RunAnswer(ADD_TO_FIRST);
       // The tap: lib/send's own approve (the address, the daily cap, one send per note, the 30 seconds to undo).
       // The note's own key (one send per note, and a retried run finds it by that key).
-      const a = await send.approve(cx.m.token, { key: st.key, id: w.outbox!, to: st.to, subject: st.subject ?? "", body: st.body ?? "", kind: "workflow", company: cx.run.event.company });
-      if (a.grant) return "Google asks you once for the permission to send. Open your outbox to finish.";
+      const a = await send.approve(cx.m.token, { key: st.key, id: w.outbox!, to, subject, body, kind: "workflow", company: cx.run.event.company });
+      if (a.grant) return said("Google asks you once for the permission to send. Open your outbox to finish.", { grant: a.grant, outbox: a.item.id });
       await resumeBy(cx, "sent", "You approved it: it goes from your Gmail.");
-      return "Approved. It goes from your Gmail in 30 seconds: Undo is in your outbox.";
+      return said("Approved. It goes from your Gmail in 30 seconds: Undo is in your outbox.", { outbox: a.item.id, sendAt: a.item.sendAt });
     }
-    return capAnswer(cx, yes);
+    return said(await capAnswer(cx, yes));
   });
+}
+
+/**
+ * Undo, inside the 30 seconds after an Approve and send from a run: the note never went, so what follows the send
+ * (the pipeline, the reply watch, a follow-up) stops here. The run reads Stopped, with why. Never throws.
+ */
+export async function afterOutboxUndo(memberId: string, key: string, nowMs = Date.now()): Promise<void> {
+  if (!v2On()) return;
+  const k = /^wf:([^:]+):([^:]+):\d+$/.exec(key);
+  if (!k) return;
+  try {
+    await serial(async () => {
+      const cx = await contextOf(memberId, k[1], undefined, nowMs);
+      const n = cx?.byId.get(k[2]);
+      if (!cx || !n || cx.run.test) return;
+      const r = [...cx.run.nodes].reverse().find((x) => x.node === n.id);
+      if (!r || r.out !== "sent") return;
+      r.out = "skipped";
+      r.status = "skipped";
+      r.note = "You undid it in time. Nothing was sent, so what follows the send stopped here.";
+      // What already waited after the send (a reply that can't come, a follow-up) ends; a step already done stays as it is.
+      for (const x of cx.run.nodes) if (x.status === "waiting") Object.assign(x, { status: "stopped", note: "Stopped: the note before it was undone, so nothing was sent." });
+      delete cx.run.wait;
+      cx.run.frontier = [];
+      cx.run.deferred = [];
+      cx.run.status = "stopped";
+      cx.run.endedAt = iso(nowMs);
+      await persist(cx);
+    });
+  } catch (e) {
+    console.error("workflows v2: stopping a run after Undo failed", e instanceof Error ? e.message : "error");
+  }
 }
 
 /** Paid steps waiting for a yes: as today's approveRun, then the run carries on. */

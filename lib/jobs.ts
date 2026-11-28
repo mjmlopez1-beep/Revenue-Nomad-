@@ -47,7 +47,7 @@ export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<R
   await import("./notify/events").then((m) => m.afterWatch(nowMs, origin)).catch((e) => console.error("alerts watch failed", e instanceof Error ? e.message : "error"));
   // Nor this: workflows' reminders that are due go to the bell (lib/workflows, RN_WORKFLOWS). Cheap when none are; nothing while off.
   await import("./workflows").then((m) => m.workflowTick(nowMs)).catch((e) => console.error("workflow reminders failed", e instanceof Error ? e.message : "error"));
-  // Nor this: "A call ends" (lib/calls, RN_CALL_TRIGGERS): calls that ended in members' call recorders since the last look run their call workflows. Every tick (5 minutes), so a draft is ready about 10 minutes after the call. Nothing while off; cheap when nobody has a call workflow on.
+  // Nor this: "A call ends" (lib/calls, RN_CALL_TRIGGERS): calls that ended in members' call recorders since the last look run their call workflows. Every tick (5 minutes) as the backup; the one-minute look (fastTick below) is what makes a draft ready a few minutes after the call. Nothing while off; cheap when nobody has a call workflow on.
   await import("./calls").then((m) => m.callTick(nowMs, origin)).catch((e) => console.error("call triggers failed", e instanceof Error ? e.message : "error"));
   // Nor this: notes members approved that are due go from their own Gmail (lib/send, RN_SEND): a scheduled follow-up, or one whose own timer was lost to a restart. Cheap when none are; nothing while off.
   if (process.env.RN_SEND === "1") await import("./send").then((m) => m.sendTick(nowMs)).catch((e) => console.error("send check failed", e instanceof Error ? e.message : "error"));
@@ -82,6 +82,23 @@ export async function schedulerTick(nowMs = Date.now()): Promise<Record<JobId, b
   jobsRuntime.checkedAt = nowMs;
   const s = await loadState();
   return runDueJobs(s.integrations?.origin ?? undefined, nowMs);
+}
+
+/**
+ * The scheduler's one-minute look (POST /api/table/jobs?fast=1 from its own fast timer, lib/scheduler.ts): only
+ * "A call ends" (lib/calls, RN_CALL_TRIGGERS), so a recap is ready a few minutes after the call, not ten. With the
+ * switch off it does nothing at all; with it on and nobody with a live call workflow, it reads the state in memory
+ * and returns. Each recorder keeps its own pace and backs off when it fails or stays quiet (CALL_PACE). Never throws.
+ */
+export async function fastTick(nowMs = Date.now()): Promise<{ calls: number }> {
+  if (!/^(1|on|true|yes)$/i.test(process.env.RN_CALL_TRIGGERS ?? "")) return { calls: 0 };
+  try {
+    const s = await loadState();
+    return { calls: await (await import("./calls")).callTick(nowMs, s.integrations?.origin ?? undefined, { fast: true }) };
+  } catch (e) {
+    console.error("call triggers (fast look) failed", e instanceof Error ? e.message : "error");
+    return { calls: 0 };
+  }
 }
 
 /** When each job last started, as its due check reads it (ms, NaN for never). */
