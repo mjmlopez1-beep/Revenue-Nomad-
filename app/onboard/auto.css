@@ -515,3 +515,18 @@
   font-size: 14px;
   color: var(--m-ink-2);
 }
+.as-name {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+  max-width: 440px;
+}
+.as-name .m-btn {
+  height: 44px;
+}
+.as-name .m-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

@@ -41,7 +41,7 @@ import { invitedParts } from "@/lib/notify/format";
 import { BEFORE_MAX, beforeOrder, toggleBefore } from "./firstView";
 import { localCountry, type OnboardingProps } from "./Classic";
 import {
-  QUICK_CLIENTS, auditPreview, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, whenWords,
+  NAME_RULE, QUICK_CLIENTS, signsWords, auditPreview, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, whenWords,
   type AuditPicks, type ClientPick, type RoleRow,
 } from "./audit";
 import { FILE_ACCEPT, readPicked } from "./readFile";
@@ -244,6 +244,21 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     setAddQ("");
   };
 
+  /** A locked client named by the member typing its exact name or website: the lookup Find your seats uses. Only that company's own name opens it. */
+  const [nameQ, setNameQ] = useState<Record<string, string>>({});
+  const [nameErr, setNameErr] = useState<Record<string, string>>({});
+  const reveal = async (c: ClientPick) => {
+    const q = (nameQ[c.key] ?? "").trim();
+    if (q.length < 2 || !c.companyId) return;
+    setBusy("Checking that name");
+    const f = await findCompany(q);
+    setBusy(null);
+    const rec = f?.recs.find((r) => r.found && !r.hidden && r.id === c.companyId) ?? null;
+    if (rec) {
+      setNamed((x) => [...x, rec]);
+      setNameErr((e) => ({ ...e, [c.key]: "" }));
+    } else setNameErr((e) => ({ ...e, [c.key]: f?.error ?? "That is not this client's name or website, so it stays locked. You can still confirm the seat." }));
+  };
   const toggleClient = (c: ClientPick) => setPicks((p) => ({ ...p, sel: { ...p.sel, [c.key]: !clientOn(c, p) } }));
   const dropChip = (k: string) => setPicks((p) => ({ ...p, chipsOff: [...(p.chipsOff ?? []), k] }));
   const kept = pr.clients.filter((c) => clientOn(c, picks));
@@ -472,15 +487,37 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                     return (
                       <li key={c.key} className={`as-client${on ? "" : " off"}`}>
                         <span className="as-tile" aria-hidden>
-                          {c.company.replace(/^(A|An) /, "").slice(0, 2)}
+                          {c.locked ? <Ic n="lock" /> : c.company.replace(/^(A|An) /, "").slice(0, 2)}
                         </span>
                         <span className="as-client-t">
-                          <strong>{c.company}</strong>
+                          <strong>{c.locked ? "A locked company" : c.company}</strong>
                           <span>{[c.role || (c.fn ? `Fractional ${c.fn}` : ""), when].filter(Boolean).join(" · ") || c.facts}</span>
                           <span className="m-small">
                             {on ? c.note : c.kind === "found" || c.kind === "yours" ? "Not yours: your name comes off it." : "Left out."}
                             {on && c.mayWait ? <span className="m-chip gold sm as-wait">Waits for a check</span> : null}
                           </span>
+                          {c.locked ? (
+                            <>
+                              {c.facts ? <span className="m-small">{c.facts}</span> : null}
+                              <form
+                                className="as-name"
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  void reveal(c);
+                                }}
+                              >
+                                <input type="text" className="as-input" value={nameQ[c.key] ?? ""} maxLength={80} placeholder="Type its name or website to show it" aria-label={`Type the name or website of ${c.company} to show it`} onChange={(e) => setNameQ((x) => ({ ...x, [c.key]: e.target.value }))} />
+                                <button type="submit" className="m-btn m-btn-secondary m-btn-sm" disabled={(nameQ[c.key] ?? "").trim().length < 2 || !!busy}>
+                                  Show
+                                </button>
+                              </form>
+                              {nameErr[c.key] ? (
+                                <span className="as-warn" role="alert">
+                                  {nameErr[c.key]}
+                                </span>
+                              ) : null}
+                            </>
+                          ) : null}
                         </span>
                         <button type="button" className="as-x" aria-pressed={!on} aria-label={on ? `Take off ${c.company}` : `Put back ${c.company}`} onClick={() => toggleClient(c)}>
                           {on ? <Ic n="x" /> : "Put back"}
@@ -489,6 +526,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                     );
                   })}
                 </ul>
+                {pr.clients.some((c) => c.locked) ? <p className="m-small">{NAME_RULE}</p> : null}
                 <form
                   className="as-add"
                   onSubmit={(e) => {
@@ -591,7 +629,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                     ) : null}
                     {pv.view && pv.view.n ? (
                       <li>
-                        <strong className="m-num">{pv.view.n.toLocaleString("en-US")}</strong> in your first saved view, {pv.view.name}
+                        <strong className="m-num">{pv.view.n.toLocaleString("en-US")}</strong> in your first saved view: {signsWords(pr.fn)}
                       </li>
                     ) : null}
                     {pv.like ? (
@@ -618,7 +656,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                     Your {TRIAL_LABEL} starts when you confirm, no card. {OPENS_RULE}
                   </p>
                 ) : null}
-                <p className="m-small">Opens Home with your first move. Who you know waits in Getting started. Voice, signature and alerts are in Settings, where everything here stays editable.</p>
+                <p className="m-small">Opens Home with your first move. Who you know waits in Getting started on Home. Voice, signature and alerts wait in Your setup, in Settings, where everything here stays editable.</p>
                 <button type="button" className="as-manual" onClick={onManual} disabled={!!busy}>
                   Answer step by step instead
                 </button>

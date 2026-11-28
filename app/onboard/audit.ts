@@ -232,6 +232,12 @@ export interface ClientPick {
   mayWait: boolean;
   /** Ticked to start. */
   pre: boolean;
+  /**
+   * The company is locked for the member, so it is described and not named, as "Are these yours?"
+   * and Find your seats do: a name match alone never opens a client list. It is named once the
+   * member types its exact name or website (the lookup Find your seats uses), or once the seat is theirs.
+   */
+  locked?: boolean;
 }
 
 export interface IcpChip {
@@ -305,10 +311,14 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
     });
     atCo.add(s.i.c.id);
   }
+  const namedById = new Map((a.named ?? []).filter((c) => c && !c.hidden && c.name).map((c) => [c.id, c]));
   for (const f of me.foundSeats ?? []) {
     const at = infoOfSeat(infos, f.id);
+    // Named when the member can already see the company, or typed its exact name or website on this page.
+    const shownName = f.company ?? (at ? namedById.get(at.i.c.id)?.name ?? null : null);
     out.push({
-      key: `f:${f.id}`, kind: "found", company: f.company ?? (at ? companyLabel(at.i) : "A company on Merlin"), companyId: at?.i.c.id ?? null, seatId: f.id,
+      ...(shownName ? {} : { locked: true }),
+      key: `f:${f.id}`, kind: "found", company: shownName ?? (at ? companyLabel(at.i) : "A company on Merlin"), companyId: at?.i.c.id ?? null, seatId: f.id,
       role: f.role ?? (f.fn ? `Fractional ${f.fn}` : "A fractional seat"), fn: f.fn, start: f.start, end: f.end, current: f.now, facts: f.facts || (at ? factsLine(at.i) : ""),
       note: linkOk === false ? "On file under your name. The link you pasted names someone else, so check it." : "On file under your name.", mayWait: false, pre: linkOk !== false,
     });
@@ -439,6 +449,11 @@ export function icpOfChips(chips: IcpChip[]): Icp | null {
 /** A chip as it reads: "Industry: SaaS". */
 export const chipLabel = (c: IcpChip) => `${ICP_WORDS[c.k].label}: ${c.v}`;
 export { chipKey };
+
+/** The first saved view as this screen says it: "Showing signs they may need Sales". Its saved name is the app's own. */
+export const signsWords = (fn: string | null) => (namedFn(fn) ? `Showing signs they may need ${namedFn(fn)}` : "Recently hired a fractional");
+/** The words that say when a locked client is named, shown wherever one is listed. */
+export const NAME_RULE = "Merlin shows a client's name once you type its name or website, the same check Find your seats uses, so nobody who shares your name can read your client list. You can confirm a seat without naming it.";
 
 export interface AuditPreview {
   /** Companies on Merlin that fit the ideal client proposed. */

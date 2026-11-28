@@ -182,6 +182,23 @@ async function main() {
   check("a link that names someone else leaves the found seats unticked, with a line saying why", A.auditProposal(infos, pv.me!, { link: "https://profiles.example/in/quin-otherqa" }).clients.every((c) => !c.pre && /names someone else/.test(c.note)));
   check("a link that names them keeps them ticked", A.auditProposal(infos, pv.me!, { link: "https://profiles.example/in/pat-auditqa-7" }).clients.every((c) => c.pre));
 
+  // A locked client is named only by the check Find your seats uses: the member types its exact name or website.
+  check("a seat found by name alone is at a locked company: described, flagged, and the rule is said", pr.clients.every((c) => c.locked === true && !/Larkmere|Brindle/.test(c.company)) && /type its name or website/.test(A.NAME_RULE) && /Find your seats/.test(A.NAME_RULE), pr.clients.map((c) => c.company));
+  {
+    const since = new Date().toISOString();
+    const out = await t.perform(PAT, { type: "find", text: "Larkmere Analytics" } as Act, BASE);
+    const lark = (await t.viewPatch(PAT, out.ids ?? [], { since, found: true })).companies ?? [];
+    const partial = await t.perform(PAT, { type: "find", text: "Larkmere" } as Act, BASE).catch((e) => ({ found: "none", message: String(e) }));
+    check("a part of the name opens nothing", (partial as { found?: string }).found === "none", partial);
+    const shownPr = A.auditProposal(infos, pv.me!, { country: "United States", named: lark });
+    const larkPick = shownPr.clients.find((c) => c.company === "Larkmere Analytics");
+    check("typing its exact name names that client, and only that one", !!larkPick && !larkPick.locked && shownPr.clients.filter((c) => c.locked).length === 1, shownPr.clients.map((c) => [c.company, c.locked]));
+    check("its values then read From <company name>", shownPr.chips.find((c) => c.k === "motion" && c.v === "Enterprise sales")?.why === "From Larkmere Analytics", shownPr.chips.filter((c) => c.k === "motion"));
+    const other = A.auditProposal(infos, pv.me!, { named: [{ ...lark[0], id: "c_someone_else" }] });
+    check("another company's name never names it", other.clients.every((c) => c.locked));
+  }
+  check("on this screen the first view reads Showing signs they may need Sales; its saved name is unchanged", A.signsWords("Sales") === "Showing signs they may need Sales" && prev.view?.name === "Likely to need Sales next");
+
   /* ---------- 3. a file's roles ---------- */
   console.log("\nRoles from their file, placed by exact name");
   const named: (typeof pv.companies)[number][] = [];
