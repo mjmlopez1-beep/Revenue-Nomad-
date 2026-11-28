@@ -358,6 +358,8 @@ async function inBrowser() {
         const ctx = await ctxFor({ viewport: { width: 1440, height: 900 } }, members[1].token);
         const page = await ctx.newPage();
         await page.goto(`${BASE}/`);
+        // First run opens on "Set it up for me": the chips are on the manual path behind it.
+        await page.getByRole("button", { name: "Answer step by step instead" }).click({ timeout: 20_000 }).catch(() => {});
         await page.waitForSelector(".ob-chips[role='radiogroup']", { timeout: 20_000 }).catch(() => {});
         const tabs = await page.evaluate(() => [...document.querySelectorAll(".ob-chips[aria-label='Your function'] [role='radio']")].map((b) => (b as HTMLElement).tabIndex));
         check("one Tab stop in the group (the first while none is chosen)", tabs.length > 3 && tabs.filter((x) => x === 0).length === 1 && tabs[0] === 0, tabs);
