@@ -229,6 +229,27 @@ function AboutFill({ a }: { a: AdminStats }) {
           ["Never tried yet", n0(x.waiting)],
         ]}
       />
+      {x.sells && (
+        <>
+          <h3 className="tp-pm-h3">How companies sell, from their websites</h3>
+          <Rows
+            items={[
+              ["Websites read for it", `${n0(x.sells.read)} of ${n0(x.sells.withWebsite)}`],
+              ["Due a read now", n0(x.sells.due)],
+              ["Companies with a fact from their website", n0(x.sells.any)],
+              ["Sells to", n0(x.sells.sellsTo)],
+              ["Business model", n0(x.sells.businessModel)],
+              ["Sales motion", n0(x.sells.motion)],
+              ["Customer size", n0(x.sells.customerSize)],
+            ]}
+          />
+          <p className="tp-small muted tp-pm-foot">
+            {x.sells.enabled
+              ? `Read with the About text, ${n0(x.sells.perDay)} companies a day: one full pass takes about ${n0(x.sells.daysForAll)} ${x.sells.daysForAll === 1 ? "day" : "days"}, and Run now in Automatic jobs reads everything due at once. A member's own answer always replaces a website's, and nobody earns credits for these.`
+              : "Off. It is read with the About text once RN_ABOUT=1 is set (RN_ABOUT_SELLS=0 turns only this part off)."}
+          </p>
+        </>
+      )}
       {x.reasons.length > 0 && (
         <>
           <h3 className="tp-pm-h3">Why some were skipped</h3>

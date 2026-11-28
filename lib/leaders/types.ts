@@ -260,6 +260,12 @@ export function checkedWords(iso: string, now = new Date()): string {
   return d.getUTCFullYear() === now.getUTCFullYear() ? day : `${day}, ${d.getUTCFullYear()}`;
 }
 
+/** Where a fact read from the company's own website came from, with the day it was read: "From the company's website, checked Nov 24". */
+export function websiteSourceWords(checked?: string | null, now = new Date()): string {
+  const day = checked ? checkedWords(checked, now) : "";
+  return day ? `${LEADERS_SOURCE_SAY}, checked ${day}` : LEADERS_SOURCE_SAY;
+}
+
 /** "Sales: full-time CRO since 2024", "Sales: full-time CRO (members say)": one line per function, in the order given. */
 export const leadItems = (leads: CompanyLeads) => leads.fns.map((l) => `${l.fn}: ${l.how === "members" ? membersSay(l) : leadPhrase(l)}`);
 

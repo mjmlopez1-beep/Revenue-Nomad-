@@ -105,7 +105,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           </ul>
           <h3 className="df-h3">From public sources, about companies</h3>
           <ul className="df-bullets">
-            <li>Company websites: about texts, careers pages, a company&apos;s icon, and who leads each function. Merlin reads robots.txt first for these pages.</li>
+            <li>Company websites: about texts, how the company sells, careers pages, a company&apos;s icon, and who leads each function. Merlin reads robots.txt first for these pages.</li>
             <li>
               The names and titles of company leaders, as a company prints them on its own website. Merlin keeps these names only for companies with their headquarters in
               the United States, only for a function&apos;s leader and the company&apos;s top leader, and never for someone who asked us to remove them.
