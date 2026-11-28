@@ -145,7 +145,7 @@ async function main() {
   const tools = await import("../lib/mcp/tools");
   const model = await import("../app/post/model");
   const u3 = await import("../app/post/ui3/model");
-  const sug = await import("../lib/about/suggest");
+  const sells = await import("../lib/about/sells");
   const setup = await import("../app/onboard/setupModel");
   const radar = await import("../lib/radar/match");
   const pub = t.tableInternals.pubId;
@@ -393,17 +393,17 @@ async function main() {
     check("nothing in the connector's answers is a percentage or odds", !/\d\s?%|percent|\bodds\b/i.test(blob), blob.match(/.{40}(\d\s?%|percent|\bodds\b).{40}/i)?.[0]);
   }
 
-  /* ---------- 10. website suggestions ---------- */
-  console.log("\nSuggestions from the company's website");
+  /* ---------- 10. how it sells, from the company's website ---------- */
+  // One mechanism: the daily website read writes these as facts (lib/about/sells.ts, scripts/test-sells.mts has every rule). No suggestions beside an empty fact any more.
+  console.log("\nHow it sells, from the company's website");
   {
-    const a = sug.suggestFromAbout("Tribeck is a B2B platform that helps pharma companies and biotechs run clinical trials. Start free today.");
-    check("who it sells to, the model and a product-led motion are suggested from plain words", eq(a.sellsTo, ["Pharma & Biotech"]) && a.businessModel === "B2B" && a.motion === "PLG", a);
-    const b = sug.suggestFromAbout("We make software for hospitals and health systems. Book a demo with our team to see pricing from $50K and a 6 month rollout.");
-    check("deal size and sales cycle are never guessed, and Book a demo alone suggests no motion", eq(Object.keys(b).sort(), ["businessModel", "motion", "sellsTo"]) && b.motion === null && eq(b.sellsTo, ["Healthcare Providers & Health Systems"]), b);
-    check("at most three industries, each on the list", sug.suggestFromAbout("For banks, credit unions, insurers, hospitals, law firms and restaurants everywhere in the country.").sellsTo.length === 3);
-    check("a text that says nothing plainly suggests nothing", eq(sug.suggestFromAbout("We build great things for great people all around the world."), { sellsTo: [], businessModel: null, motion: null }) && eq(sug.suggestFromAbout(null), { sellsTo: [], businessModel: null, motion: null }));
-    check("a suggestion is the value a confirm would save", sug.suggestionFor(a, "sellsTo") === "Pharma & Biotech" && sug.suggestionFor(a, "motion") === "PLG" && sug.suggestionFor(a, "dealSize") === null && sug.suggestionFor(a, "salesCycle") === null);
-    check("it is labelled as a suggestion from the website", sug.SUGGESTED_FROM === "Suggested from the company's website");
+    const page = (html: string) => [{ kind: "home" as const, url: "https://tribeck.test/", html }];
+    const a = sells.readSells(page("<title>Tribeck | Clinical trial software for pharma companies and biotechs</title><h1>Run trials faster</h1><a href='/signup'>Start free</a>"));
+    check("who it sells to and a product-led motion are read from plain words", eq(a.sellsTo, ["Pharma & Biotech"]) && a.motion === "PLG", a);
+    const b = sells.readSells(page("<h1>Software for hospitals and health systems</h1><p>Pricing from $50K and a 6 month rollout.</p><a href='/demo'>Book a demo</a>"));
+    check("deal size and sales cycle are never read", eq(Object.keys(b).sort(), ["businessModel", "customerSize", "motion", "sellsTo"]) && eq(b.sellsTo, ["Healthcare Providers & Health Systems"]) && b.motion === "Inside sales", b);
+    check("a page that says nothing plainly gives nothing", eq(sells.readSells(page("<h1>We build great things for great people</h1><p>All around the world.</p>")), { sellsTo: [], customerSize: null, businessModel: null, motion: null }));
+    check("a value is the one stored on the company", sells.sellValue(a, "sellsTo") === "Pharma & Biotech" && sells.sellValue(a, "motion") === "PLG");
   }
 
   console.log(`\n${passes} passed, ${failures} failed`);
