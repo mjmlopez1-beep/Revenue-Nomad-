@@ -530,7 +530,12 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
   const saveCfg = async (next: SimpleCfg, more: Record<string, unknown> = {}) => {
     setCfg(next);
     setBusy(true);
-    const r = await wf<{ message: string }>("POST", "", { op: "save", id, mode: "simple", cap: w.cap ?? DEFAULT_CAP, version: compileSimple(next), ...more });
+    // Where the member put each step on the canvas stays, as long as the steps are the same ones.
+    const fresh = compileSimple(next);
+    const was = new Map((ver?.nodes ?? []).map((n) => [n.id, n.pos]));
+    const sameSteps = fresh.nodes.length === was.size && fresh.nodes.every((n) => was.has(n.id));
+    const version = sameSteps ? { ...fresh, nodes: fresh.nodes.map((n) => ({ ...n, pos: was.get(n.id) ?? n.pos })) } : fresh;
+    const r = await wf<{ message: string }>("POST", "", { op: "save", id, mode: "simple", cap: w.cap ?? DEFAULT_CAP, version, ...more });
     setBusy(false);
     if (r.error) return toast(r.error, true), void get();
     await get();
@@ -538,7 +543,9 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
   };
   const saveGraph = async (v: Pick<GraphVersion, "nodes" | "edges">, more: Record<string, unknown> = {}) => {
     setBusy(true);
-    const r = await wf<{ message: string }>("POST", "", { op: "save", id, mode: "advanced", version: v, ...more });
+    // Steps only moved (or renamed) on the canvas: it is still the same four stages, so it stays a Simple workflow with its limit.
+    const still = w.mode === "simple" && !!parseSimple(v);
+    const r = await wf<{ message: string }>("POST", "", { op: "save", id, mode: still ? "simple" : "advanced", ...(still ? { cap: w.cap ?? DEFAULT_CAP } : {}), version: v, ...more });
     setBusy(false);
     if (r.error) return toast(r.error, true);
     await get();

@@ -396,6 +396,11 @@ async function main() {
   const inside = boxes.every((b) => b.x * fv.k + fv.x >= 0 && b.y * fv.k + fv.y >= 0 && (b.x + b.w) * fv.k + fv.x <= 900 && (b.y + b.h) * fv.k + fv.y <= 600);
   check("Fit to screen shows every step inside the canvas, never larger than life", inside && fv.k <= 1 && fv.k >= CM.ZOOM.min, fv);
   check("a small workflow fits at actual size, centered", CM.fitView([{ x: 0, y: 0, w: 300, h: 88 }], 900, 600).k === 1 && CM.fitView([{ x: 0, y: 0, w: 300, h: 88 }], 900, 600).x === 300);
+  const sv0 = CM.startView(boxes, 900, 600);
+  check("a tall workflow opens at a readable size on its first step, not shrunk to a speck", sv0.k >= CM.READABLE && boxes[0].y * sv0.k + sv0.y >= 0 && boxes[0].y * sv0.k + sv0.y < 200 && CM.startView([{ x: 0, y: 0, w: 300, h: 88 }], 900, 600).k === 1, sv0);
+  const withEmail = SM.compileSimple({ ...SIMPLE, email: true }).nodes.filter((q) => q.pos.x === 0).sort((x, y) => x.pos.y - y.pos.y);
+  check("D6: with Find their email on, no step overlaps another on the canvas (each has its own row)", withEmail.every((q, i) => i === 0 || q.pos.y - withEmail[i - 1].pos.y >= 120), withEmail.map((q) => [q.id, q.pos.y]));
+  check("D7: steps only moved on the canvas keep it a Simple workflow with its limit; a Simple edit keeps where they were put", /const still = w\.mode === "simple" && !!parseSimple\(v\);/.test(pageSrc) && /mode: still \? "simple" : "advanced"/.test(pageSrc) && /const sameSteps = fresh\.nodes\.length === was\.size/.test(pageSrc));
   check("a drag on a zoomed canvas moves the step by the world distance, in whole pixels", CM.toWorld(30, 0.5) === 60 && CM.toWorld(31, 2) === 16);
   check("steps drag, the background pans, two pointers pinch", /data-node=\{n\.id\}/.test(canvasSrc) && /onPointerDown=\{onDown\}/.test(canvasSrc) && /kind: "pan"/.test(canvasSrc) && /pts\.current\.size === 2/.test(canvasSrc) && /addEventListener\("wheel", onWheel, \{ passive: false \}\)/.test(canvasSrc));
   check("zoom has buttons: Zoom out, Zoom in, actual size, Fit to screen", ["Zoom out", "Zoom in", "Fit to screen", "Actual size"].every((w) => canvasSrc.includes(`"${w}"`)));

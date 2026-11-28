@@ -147,34 +147,37 @@ export function compileSimple(c: SimpleCfg): Pick<GraphVersion, "nodes" | "edges
   const trigType = `trig.${c.trigger}` as NodeType;
   const scope = c.trigger === "known" ? { kind: "contacts" } : c.scope.kind === "list" ? { kind: "list", list: c.scope.list ?? "" } : { kind: c.scope.kind };
   const days = Math.max(1, Math.min(14, Math.round(c.ask.days) || 7));
+  // One step under the other, the same distance apart (Find their email takes its own row, so nothing overlaps on the canvas).
+  const ROW = 140;
+  const E = c.email ? ROW : 0;
   const nodes: GNode[] = [
     node("s_trigger", trigType, TRIGGER_SAY[c.trigger].line, { scope }, 0, 0),
-    node("s_open", "find.open", "Research the company", {}, 0, 140, c.research),
-    node("s_dm", "find.dm", "Find the decision maker", {}, 0, 280, c.dm),
+    node("s_open", "find.open", "Research the company", {}, 0, ROW, c.research),
+    node("s_dm", "find.dm", "Find the decision maker", {}, 0, 2 * ROW, c.dm),
     // Find their email is in the graph only when it is on, so a workflow saved before it reads back the same.
-    ...(c.email ? [node("s_email", "find.email", "Find their email", {}, 0, 350)] : []),
-    node("s_way", "find.way", "Find my warmest way in", {}, 0, 420, c.way),
-    node("s_draft", "ai.draft", "Draft an introduction in my voice", {}, 0, 560),
-    node("s_send", "act.send", "I approve", { days, email: c.ask.email }, 0, 700),
+    ...(c.email ? [node("s_email", "find.email", "Find their email", {}, 0, 3 * ROW)] : []),
+    node("s_way", "find.way", "Find my warmest way in", {}, 0, 3 * ROW + E, c.way),
+    node("s_draft", "ai.draft", "Draft an introduction in my voice", {}, 0, 4 * ROW + E),
+    node("s_send", "act.send", "I approve", { days, email: c.ask.email }, 0, 5 * ROW + E),
   ];
   const edges: GEdge[] = [edge("s_trigger", "main", "s_open"), edge("s_open", "main", "s_dm"), ...(c.email ? [edge("s_dm", "main", "s_email"), edge("s_email", "main", "s_way")] : [edge("s_dm", "main", "s_way")]), edge("s_way", "main", "s_draft"), edge("s_draft", "main", "s_send")];
   let after = "s_send";
   let out = "sent";
   if (c.follow.pipe) {
-    nodes.push(node("s_pipe", "act.pipe", "Update my pipeline", {}, 0, 840));
+    nodes.push(node("s_pipe", "act.pipe", "Update my pipeline", {}, 0, 840 + E));
     edges.push(edge(after, out, "s_pipe"));
     after = "s_pipe";
     out = "main";
   }
   if (c.follow.reply) {
     const rd = Math.max(1, Math.min(30, Math.round(c.follow.replyDays) || 4));
-    nodes.push(node("s_reply", "logic.waitreply", "Watch for a reply", { days: rd, loops: 0 }, 0, 980));
+    nodes.push(node("s_reply", "logic.waitreply", "Watch for a reply", { days: rd, loops: 0 }, 0, 980 + E));
     edges.push(edge(after, out, "s_reply"));
-    nodes.push(node("s_move", "act.move", "Move the deal to Replied", { stage: "replied" }, -X / 2, 1120));
+    nodes.push(node("s_move", "act.move", "Move the deal to Replied", { stage: "replied" }, -X / 2, 1120 + E));
     edges.push(edge("s_reply", "replied", "s_move"));
     if (c.follow.followup) {
-      nodes.push(node("s_fdraft", "ai.draft", "Prepare a follow-up", {}, X / 2, 1120));
-      nodes.push(node("s_fsend", "act.send", "I approve the follow-up", { days, email: c.ask.email }, X / 2, 1260));
+      nodes.push(node("s_fdraft", "ai.draft", "Prepare a follow-up", {}, X / 2, 1120 + E));
+      nodes.push(node("s_fsend", "act.send", "I approve the follow-up", { days, email: c.ask.email }, X / 2, 1260 + E));
       edges.push(edge("s_reply", "none", "s_fdraft"), edge("s_fdraft", "main", "s_fsend"));
     }
   }

@@ -31,3 +31,18 @@ export function fitView(boxes: { x: number; y: number; w: number; h: number }[],
 
 /** A screen distance as a world distance at this scale, snapped to whole pixels (positions are saved as integers). */
 export const toWorld = (d: number, k: number) => Math.round(d / k);
+
+/**
+ * The view a canvas opens with: the whole workflow when it fits at a readable size, else its start
+ * (the trigger at the top, centered) at a readable size. Fit to screen is one tap away.
+ */
+export const READABLE = 0.7;
+export function startView(boxes: { x: number; y: number; w: number; h: number }[], w: number, h: number, pad = 48): View {
+  const all = fitView(boxes, w, h, pad);
+  if (all.k >= READABLE || !boxes.length) return all;
+  const x0 = Math.min(...boxes.map((b) => b.x));
+  const x1 = Math.max(...boxes.map((b) => b.x + b.w));
+  const top = boxes.reduce((a, b) => (b.y < a.y ? b : a));
+  const k = clampK(Math.max(READABLE, Math.min(1, (w - pad * 2) / Math.max(1, x1 - x0))));
+  return { k, x: w / 2 - (top.x + top.w / 2) * k, y: pad - top.y * k };
+}

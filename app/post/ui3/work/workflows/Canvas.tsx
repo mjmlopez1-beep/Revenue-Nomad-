@@ -15,7 +15,7 @@ import type { GEdge, GNode, GraphVersion, NodeType } from "@/lib/workflows/graph
 import { Sheet, Switch } from "../parts";
 import { WIc, type WIconName } from "../icons";
 import type { CatItem } from "./WorkflowsPage";
-import { ZOOM, clampK, fitView, toWorld, zoomAt, type View } from "./canvasMath";
+import { ZOOM, clampK, fitView, startView, toWorld, zoomAt, type View } from "./canvasMath";
 
 const W = 300;
 const H = 72;
@@ -47,8 +47,11 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
     const el = box.current;
     if (el) setView(fitView(nodesRef.current.map((n) => ({ x: n.pos.x, y: n.pos.y, w: W, h: H + 16 })), el.clientWidth, el.clientHeight));
   }, []);
-  // The whole workflow in view when the canvas opens.
-  useLayoutEffect(() => fit(), [fit, phone]);
+  // When the canvas opens: the whole workflow if it fits at a readable size, else its start. Fit to screen shows it all.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el) setView(startView(nodesRef.current.map((n) => ({ x: n.pos.x, y: n.pos.y, w: W, h: H + 16 })), el.clientWidth, el.clientHeight));
+  }, [phone]);
   const zoomBy = (f: number) => {
     const el = box.current;
     if (el) setView((v) => zoomAt(v, v.k * f, el.clientWidth / 2, el.clientHeight / 2));
@@ -338,8 +341,8 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
               <button type="button" aria-label="Zoom out" title="Zoom out" disabled={view.k <= ZOOM.min + 0.001} onClick={() => zoomBy(1 / ZOOM.step)}>
                 <WIc n="zout" />
               </button>
-              <button type="button" className="wf3-zpct" aria-label={`Zoom ${clampK(view.k).toFixed(1)} times. Set to actual size`} title="Actual size" onClick={() => box.current && setView((v) => zoomAt(v, 1, box.current!.clientWidth / 2, box.current!.clientHeight / 2))}>
-                {clampK(view.k).toFixed(1)}x
+              <button type="button" className="wf3-zpct" aria-label={`Actual size. The zoom is ${Math.round(clampK(view.k) * 100)}%`} title="Actual size" onClick={() => box.current && setView((v) => zoomAt(v, 1, box.current!.clientWidth / 2, box.current!.clientHeight / 2))}>
+                {Math.round(clampK(view.k) * 100)}%
               </button>
               <button type="button" aria-label="Zoom in" title="Zoom in" disabled={view.k >= ZOOM.max - 0.001} onClick={() => zoomBy(ZOOM.step)}>
                 <WIc n="zin" />
