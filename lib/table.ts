@@ -714,6 +714,8 @@ export interface State extends MessagingState {
   evidence?: EvidenceState;
   /** When each member agreed that their case answers may go to Merlin's AI to write a case (lib/evidence/store.ts writeCase), by member id. */
   evidenceAi?: Record<string, string>;
+  /** When each member agreed that the text of a resume or profile PDF they picked may go to Merlin's AI to read their employers, titles and dates (lib/onboardAudit.ts), by member id. */
+  auditAi?: Record<string, string>;
   /**
    * Peers (lib/peersCore.ts, lib/peers.ts): leads passed between members, teams pursuing a company
    * together, circles and their monthly threads, mutes. The text in them (a pass's note, a team's
@@ -8443,7 +8445,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // A member's notes on companies (lib/companyNotes.ts) are theirs alone as well, and so is their Evidence Bank (lib/evidence) and its AI agreement.
   // The bell's inbox (lines that name what the member opened) and the watch pass's keys and queues are theirs alone too; the alert log (counts) and the alerts' switches stay.
   // A member's outbox (lib/send: who they wrote to, the sealed permission to send) is theirs alone as well.
-  const { signins: _signins, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { signins: _signins, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -8545,6 +8547,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   // Their Evidence Bank (lib/evidence): every case, and their agreement for Merlin's AI to write them.
   forgetMemberEvidence(s.evidence, id);
   del(s.evidenceAi);
+  // Their agreement for Merlin's AI to read a resume during set-up (lib/onboardAudit.ts).
+  del(s.auditAi);
   // Their agreement for Merlin's AI to draft a reply in Messages (lib/messagesAi.ts).
   del(s.messageAi);
   del(s.aiUsage);

@@ -1,13 +1,12 @@
 "use client";
 
 /**
- * First run in the new look (Onboarding.dc.html): a header (Getting set up, time left, saved as you
- * go, the balance, Finish later), the stepper of five steps with the progress bar, the screen in a
- * white card, and beside it What you have so far, A first look (on the ideal client), the credits
- * and Why we ask. On a phone the side column moves under the card.
+ * First run in the new look, answered step by step (Onboarding.dc.html). It starts on "Set it up
+ * for me" (AutoSetup.tsx); this is the manual path behind "Answer step by step": a header (Getting
+ * set up, time left, saved as you go, the balance, Finish later), the stepper of three steps with
+ * the progress bar, the screen in a white card, and beside it What you have so far, A first look
+ * (on the ideal client), the credits and Why we ask. On a phone the side column moves under the card.
  *
- *   1 Welcome              who invited them and the bonus (REFERRAL_BONUS), what the next minutes get
- *                          them, the trial in three numbers.
  *   2 Your ideal client    the function they sell (and their title), industries with their counts,
  *                          company size, where, who is usually hired before them; the live count
  *                          (companies that fit, hiring now, likely to need them next) and a first look.
@@ -18,15 +17,14 @@
  *   4 Like your past clients   lookalikes from their seats (setupModel.ts likeStep): the profile as
  *                          chips, the ranked companies with why each matched, a locked company
  *                          described and never named, saved as their first list with its alert on.
- *                          No seats: an honest line, and the step is skipped.
- *   5 Who you know         Google, the LinkedIn connections file, a contacts CSV: each on its own or
- *                          together, all optional, what is read and never read. Google stays private.
- *   6 Open your first company   the profile goes in as it shows (onboarding ends on the server and
- *                          the trial starts, so Crystal Ball names its companies): three from Crystal
- *                          Ball, opened as Crystal Ball opens them; who held the seat, who decides
- *                          (1 credit, asked first) and the way in.
- *   7 Done                 the six steps as they stand, the morning moves email, the sign-in link,
- *                          and two things worth doing later (the writing voice, an invite).
+ *                          No seats: an honest line, and the step is skipped. Its button finishes:
+ *                          the profile goes in (that ends onboarding and starts the trial) and Home opens.
+ *
+ * What is no longer in front of Home (screens 5 to 7, kept for the one case below): Who you know
+ * (Getting started's "Bring in who you know"), Open your first company (Crystal Ball on Home), the
+ * morning email (on by default, Settings), the writing voice (Settings). A member who joined while
+ * email sign-in is off still sees the done screen once, because it holds their sign-in link, and
+ * from it the two optional screens.
  *
  * Each screen is a history entry (back steps back), the answers are kept for the tab and on the
  * server after each screen (OnboardDraft, so another device picks up), and Finish later ends
@@ -41,7 +39,6 @@ import { deriveAll, icpEmpty, mySeats, namedFn, type LikeTrait } from "@/app/pos
 import { EMPTY_ICP, SELL_Q, SellFields, countriesByCount, industriesByCount } from "@/app/post/Hunt";
 import { ICP_NEW_KEYS } from "@/lib/idealClient";
 import { countryKey, statedIcp } from "@/app/post/model";
-import { TRIAL_DAYS, TRIAL_NAME } from "@/lib/billing/rules";
 import { invitedParts } from "@/lib/notify/format";
 import { ICP_SKIPPED, sixSteps } from "@/app/post/getStarted";
 import { Logo } from "../ui/Logo";
@@ -51,7 +48,7 @@ import { localCountry, type OnboardingProps } from "./Classic";
 import { realTitle, titlesFor } from "./suggest";
 import { BEFORE_MAX, beforeOrder, firstView, goalFor, newerAnswers, toggleBefore, andList } from "./firstView";
 import {
-  PROFILE_SCREEN, SETUP_STEPS, companyLabel, factsLine, idealCounts, idealLine, ledgerLines, likeStep, resumeScreen, screenN, screenOf, stepOfScreen, sellFromSeats, suggestIcp, timeLeftWords,
+  FIRST_MANUAL, LAST_MANUAL, MANUAL_SCREENS, PROFILE_SCREEN, SETUP_STEPS, companyLabel, factsLine, idealCounts, idealLine, ledgerLines, likeStep, resumeScreen, screenN, screenOf, stepOfScreen, sellFromSeats, suggestIcp, timeLeftWords,
   type ScreenKey,
 } from "./setupModel";
 import { SeatsScreen, LikeScreen } from "./SetupSeats";
@@ -109,10 +106,10 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en
 
 const LABELS: Record<ScreenKey, string> = { welcome: "Welcome", ideal: "Your ideal client", seats: "The seats you have held", like: "Like your past clients", know: "Who you know", first: "Your first company", done: "Done" };
 const NEXT: Record<ScreenKey, string> = {
-  welcome: "Start: your ideal client",
+  welcome: "Next: the seats you have held",
   ideal: "Next: the seats you have held",
   seats: "Next: like your past clients",
-  like: "Next: who you know",
+  like: "Finish: open Home",
   know: "Next: your first company",
   first: "Finish",
   done: "Open Home",
@@ -131,7 +128,6 @@ const WHY: Record<ScreenKey, [string, string]> = {
 
 export default function Setup({ view, act, onDone, onSkip, viewReady = true, onHold }: OnboardingProps) {
   const me = view.me!;
-  const first = (me.name || "").trim().split(/\s+/)[0] || "there";
   const { support } = contactOf(view);
   const linkStep = me.id.startsWith("j_") && !view.email;
 
@@ -232,7 +228,7 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
     if (had !== init.screen || entryBase() !== base.current) window.history.replaceState({ ob: init.screen, obBase: base.current }, "");
     const onPop = () => {
       if (rewinding.current) return;
-      setScreen(Math.min(Math.max(1, entryStep() || base.current), 7));
+      setScreen(Math.min(Math.max(FIRST_MANUAL, entryStep() || base.current), 7));
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -290,7 +286,7 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
   }, [screen]);
 
   const go = (n: number) => {
-    const to = Math.min(Math.max(1, n), 7);
+    const to = Math.min(Math.max(FIRST_MANUAL, n), 7);
     if (to === screen) return;
     if (to > screen) {
       setScreen(to);
@@ -410,19 +406,20 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
     first: openedName ?? (opened ? "Opened" : "Open one free"),
     done: "",
   };
-  const steps = (["ideal", "seats", "like", "know", "first"] as ScreenKey[]).map((k) => {
+  const steps = ([...MANUAL_SCREENS] as ScreenKey[]).map((k) => {
     const n = screenN(k);
     const now = screen === n;
     const seen = maxSeen > n || screen > n;
     return { k, n, step: stepOfScreen(n)!, now, done: seen && has[k] && !now, skipped: seen && !has[k] && !now };
   });
 
-  const toNext = () => go(screen + 1);
+  /** The last manual step finishes: Home opens. Only a member who must keep their sign-in link sees the done screen first. */
+  const toNext = () => (screen === LAST_MANUAL ? (linkStep ? go(7) : void finish()) : go(screen + 1));
   const canNext = key !== "ideal" || !!fn;
   const nav = (
     <div className="su-foot">
-      {screen > 1 ? (
-        <button type="button" className="su-back" onClick={() => go(screen - 1)} disabled={finishing}>
+      {screen > FIRST_MANUAL ? (
+        <button type="button" className="su-back" onClick={() => go(screen > LAST_MANUAL ? 7 : screen - 1)} disabled={finishing}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M15 6l-6 6 6 6" />
           </svg>
@@ -432,14 +429,14 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
       <span className="su-foot-hint" aria-live="polite">
         {footHint(key, { fn, seats: seats.length, like: !!likeId, likeEmpty: !!like.empty, known: known.any, opened: openedName ?? (opened ? "That company" : null) })}
       </span>
-      {(key === "ideal" || key === "seats" || key === "like" || key === "know") && !has[key] ? (
+      {(key === "ideal" || key === "seats" || key === "like") && !has[key] ? (
         <button type="button" className="su-skip" onClick={toNext} disabled={!canNext || finishing}>
           Skip this step
         </button>
       ) : null}
       {key === "done" ? null : (
-        <button type="button" className="su-next" onClick={() => (key === "first" ? go(7) : toNext())} disabled={!canNext || finishing}>
-          {NEXT[key]}
+        <button type="button" className="su-next" onClick={() => (key === "first" || key === "know" ? go(7) : toNext())} disabled={!canNext || finishing} aria-busy={finishing}>
+          {finishing ? "Opening Home" : key === "like" && linkStep ? "Next: your sign-in link" : key === "know" ? "Back to your steps" : NEXT[key]}
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M9 6l6 6-6 6" />
           </svg>
@@ -486,14 +483,12 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
         ))}
       </nav>
       <div className="su-bar" role="progressbar" aria-label="Set-up progress" aria-valuemin={0} aria-valuemax={SETUP_STEPS} aria-valuenow={Math.min(SETUP_STEPS, Math.max(0, screen - 1))}>
-        <span style={{ width: `${Math.min(100, Math.max(0, (screen - 1) / (SETUP_STEPS + 1)) * 100)}%` }} />
+        <span style={{ width: `${Math.min(100, Math.max(0, (screen - 1) / SETUP_STEPS) * 100)}%` }} />
       </div>
 
       <div className="su-body">
         <main className="su-main" ref={cardRef}>
-          {key === "welcome" ? (
-            <Welcome first={first} invited={invited} credits={me.credits} trial={trialAhead} seats={seats.length} />
-          ) : key === "ideal" ? (
+          {key === "welcome" || key === "ideal" ? (
             <Ideal
               fn={fn}
               setFn={(f) => {
@@ -573,7 +568,7 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
               onKept={() => setLinkKept(true)}
               support={support}
               finishing={finishing}
-              onBack={() => go(screen - 1)}
+              onBack={() => go(LAST_MANUAL)}
             />
           )}
           {key === "done" ? null : nav}
@@ -587,8 +582,6 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
                 ["ideal", "Companies that fit", counts ? plural(counts.match, "company", "companies") : "Counting", idealLine(fn, icp)],
                 ["seats", "Seats", `${plural(seats.length, "seat", "seats")} on file as yours`, earnedNow ? `+${plural(earnedNow, "credit", "credits")} earned` : "Each answer you add earns 1 credit"],
                 ["like", "Like your past clients", like.empty ? "Needs a seat" : plural(like.ranked.length, "company", "companies"), likeId ? "Saved as your first list, alert on" : like.empty ? "Add a seat and Merlin finds companies like it" : "Not saved yet"],
-                ["know", "Who you know", known.any ? known.line : "Nothing brought in yet", known.any ? "Only you see them" : "From your seats alone for now"],
-                ["first", "First company", openedName ?? (opened ? "Opened" : "Not opened yet"), opened ? "Yours to keep" : "Opens free from Crystal Ball"],
               ] as [ScreenKey, string, string, string][]
             ).map(([k, label, value, sub]) => {
               const n = screenN(k);
@@ -634,7 +627,7 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
               <strong>You have</strong>
               <strong className="num">{plural(me.credits, "credit", "credits")}</strong>
             </span>
-            <span className="su-small">A company costs 2 credits to open, a fact 1. Adding a fact Merlin does not have earns 1.{trialAhead ? " On the trial, companies open free." : ""}</span>
+            <span className="su-small">A company costs 2 credits to open, a fact 1. Adding a fact Merlin does not have earns 1.{trialAhead ? ` Your trial starts when you finish here, no card. ${OPENS_RULE}` : ""}</span>
           </section>
           <section className="su-why" aria-label="Why we ask">
             <strong>{WHY[key][0]}</strong>
@@ -648,14 +641,12 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
 
 function footHint(k: ScreenKey, x: { fn: string | null; seats: number; like: boolean; likeEmpty: boolean; known: boolean; opened: string | null }): string {
   switch (k) {
-    case "welcome":
-      return "Five steps, about a minute each.";
     case "ideal":
       return x.fn ? "Nothing picked in a row means all of it." : "Pick the function you sell to go on.";
     case "seats":
       return x.seats ? `${plural(x.seats, "seat", "seats")} on file as yours. You can add more later on Seats.` : "No seat yet. You can add one later on Seats.";
     case "like":
-      return x.like ? "Saved. Its alert is on." : x.likeEmpty ? "Nothing to match yet. Skipping is fine." : "Save it, or skip and find it later in Find.";
+      return x.like ? "Saved. Its alert is on. Home is next." : x.likeEmpty ? "Nothing to match yet. Home is next." : "Save it, or finish and find it later in Find.";
     case "know":
       return x.known ? "You can add another source later in Settings." : "Nothing brought in. Skipping is fine: seat holders still show as ways in.";
     case "first":
@@ -663,82 +654,6 @@ function footHint(k: ScreenKey, x: { fn: string | null; seats: number; like: boo
     default:
       return "";
   }
-}
-
-/* ---------- 1. welcome ---------- */
-
-function Welcome({ first, invited, credits, trial, seats }: { first: string; invited: [string, string] | null; credits: number; trial: boolean; seats: number }) {
-  const PLAN: [string, string, string][] = [
-    ["Your ideal client", "Function, industries, company size", "A list of companies tuned to you, with a live count as you pick."],
-    ["The seats you have held", seats ? `${plural(seats, "seat", "seats")} on file under your name` : "Confirm or add them in a tap", "Credits for what you add, and a way in at each client."],
-    ["Like your past clients", "Nothing to type", "Companies like the ones you served, saved as your first list with an alert."],
-    ["Who you know", "Google, a connections file, a CSV, or skip", "Warm paths: who can open a door at the companies that fit."],
-    ["Your first company", "Pick one of three", "Its name, who held the seat, who decides and your way in."],
-  ];
-  return (
-    <>
-      <Head eyebrow={`Welcome, ${first}`} title="Five short steps to your first open company">
-        Merlin is a data exchange for fractional operators. It shows which companies hire fractionals, who held each seat, who decides, and your way in. Share what you know to earn credits.
-      </Head>
-      {invited ? (
-        <div className="su-invite">
-          <span className="su-volt num">+{REFERRAL_BONUS} credits</span>
-          <span>
-            <strong>{invited[0]}</strong> {invited[1]} The seats step does it.
-          </span>
-        </div>
-      ) : null}
-      <section className="su-plan" aria-label="What the next minutes get you">
-        <h2 className="su-h2">What the next five minutes get you</h2>
-        {PLAN.map(([t, ask, get], k) => (
-          <div key={t} className="su-plan-row">
-            <span className="su-plan-n">{k + 1}</span>
-            <span className="su-plan-t">
-              <strong>{t}</strong>
-              <span>{ask}</span>
-            </span>
-            <span className="su-plan-get">{get}</span>
-            <span className="su-pill">{k === 3 ? "Optional" : "1 minute"}</span>
-          </div>
-        ))}
-      </section>
-      <section className="su-tiles" aria-label={trial ? "Your trial" : "Your credits"}>
-        {trial ? (
-          <>
-            <div className="su-tile">
-              <strong>{TRIAL_DAYS} days</strong>
-              <span>{TRIAL_NAME}. It starts when you finish here, no card.</span>
-            </div>
-            <div className="su-tile">
-              <strong className="num">{plural(credits, "credit", "credits")}</strong>
-              <span>To start. You earn more by adding what you know.</span>
-            </div>
-            <div className="su-tile">
-              <strong className="num">{TRIAL_OPENS_DAILY} a day</strong>
-              <span>Companies you can open free, each with everything on it.</span>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="su-tile">
-              <strong className="num">{plural(credits, "credit", "credits")}</strong>
-              <span>To start. You earn more by adding what you know.</span>
-            </div>
-            <div className="su-tile">
-              <strong className="num">2 credits</strong>
-              <span>To open a company. A fact is 1.</span>
-            </div>
-            <div className="su-tile">
-              <strong className="num">1 a day</strong>
-              <span>On the Free plan, one Crystal Ball company opens free each day.</span>
-            </div>
-          </>
-        )}
-      </section>
-      {trial ? <p className="su-small">{OPENS_RULE}</p> : null}
-      <p className="su-small">You can skip any step and come back to it. Your answers save after each step, so a new tab or another device picks up where you stopped.</p>
-    </>
-  );
 }
 
 /* ---------- 2. the ideal client ---------- */
@@ -968,7 +883,7 @@ function FirstLook({ counts }: { counts: ReturnType<typeof idealCounts> | null }
         );
       })}
       {counts && !rows.length ? <p className="su-look-p">No company for this mix yet. Take off an industry or a size.</p> : null}
-      <p className="su-look-foot">Names are locked for now. You open your first one in step 5.</p>
+      <p className="su-look-foot">Names are locked for now. You open your first one from Crystal Ball on Home.</p>
     </section>
   );
 }
