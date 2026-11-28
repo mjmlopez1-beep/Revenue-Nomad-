@@ -11,7 +11,7 @@
  * (RFC 9728, RFC 8414) and Merlin's client (CLAY_CLIENT_ID / CLAY_CLIENT_SECRET, else Dynamic Client
  * Registration when Clay advertises it).
  *
- * Only a person's full name and their company's website domain (or its LinkedIn page) ever leave Merlin, and never for a
+ * Only a person's full name and their company's website domain ever leave Merlin, and never for a
  * person in California, outside the United States, or who opted out (lib/clay/rules.ts).
  *
  * Off unless RN_CLAY=1: no card, no Clay mark, no route answers but status ({ on: false }), no call to Clay.
@@ -149,7 +149,7 @@ export const CLAY_WORDS = {
   goIntegrations: "Go to Integrations",
   several: "Clay found more than one person by that name there, so it didn't guess. Nothing more was looked up.",
   stillFinding: "Still finding in your Clay. We'll fill it in when Clay answers.",
-  noSite: "Merlin doesn't have this company's website or LinkedIn page, so Clay can't look them up.",
+  noSite: "Merlin doesn't have this company's website, so Clay can't look them up.",
   none: { email: "Clay found no email for this person.", phone: "Clay found no phone number for this person." } as Record<ClayField, string>,
   noCredits: "Your Clay account is out of credits, so Clay couldn't look this up. Add credits in Clay, then try again. Merlin charged nothing.",
   reconnect: "Clay stopped letting Merlin look things up. Reconnect Clay on Integrations.",

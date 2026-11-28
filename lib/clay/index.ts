@@ -368,7 +368,7 @@ export async function resolveTarget(m: Member, kind: ClayKind, id: string): Prom
     const place = await clayPersonPlace(id, name);
     const never = neverWhy({ location: place?.location, california: place?.california, companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, optedOut: place?.optedOut });
     if (never) return { never };
-    const site = { website: cellV(info.c.cells.website), linkedin: cellV(info.c.cells.linkedin) };
+    const site = { website: cellV(info.c.cells.website) };
     if (!companyIdentifier(site)) return { problem: W.noSite, code: "no_site" };
     return { ok: { name, company: info.c.name, ...site } };
   }
@@ -384,7 +384,7 @@ export async function resolveTarget(m: Member, kind: ClayKind, id: string): Prom
   if (!info) return { problem: W.noCompany, code: "no_company" };
   const never = neverWhy({ companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, optedOut: await clayOptedOutAt(seat!.co, r.name) });
   if (never) return { never };
-  const site = { website: cellV(info.c.cells.website), linkedin: cellV(info.c.cells.linkedin) };
+  const site = { website: cellV(info.c.cells.website) };
   if (!companyIdentifier(site)) return { problem: W.noSite, code: "no_site" };
   return { ok: { name: r.name, company: info.c.name, ...site } };
 }

@@ -83,7 +83,7 @@ async function main() {
     "Clay: named as a service the member connects, only their full name and company website (no title), never California, outside the US or opted out, results private to the member, off until switched on",
     [
       "Only if you connect your own Clay account on Integrations",
-      "that person's full name and their company's website (or its LinkedIn page), one person at a time",
+      "that person's full name and their company's website, one person at a time",
       "Never their title, email, phone or anything else",
       "Never a person in California, outside the United States, or who asked to be removed",
       "What your Clay finds, if you connect Clay",
@@ -92,7 +92,7 @@ async function main() {
       "Clay on Merlin stays off until Revenue Nomad switches it on",
       "Your Clay access: until you disconnect Clay on Integrations",
     ].every((x) => pt.includes(x)) &&
-      ["who: \"Clay\"", "full name and their company's website domain (or its LinkedIn page), one person per request", "never in the exchange, any count, an export", "<li>Clay: off unless turned on.</li>"].every((x) => src("app/data/DataFlows.tsx").includes(x)) &&
+      ["who: \"Clay\"", "full name and their company's website domain, one person per request", "never in the exchange, any count, an export", "<li>Clay: off unless turned on.</li>"].every((x) => src("app/data/DataFlows.tsx").includes(x)) &&
       src("docs/data-flows.md").includes("Clay"),
   );
   // Close as merged (Privacy 1.3): readers and the notice, reminders, link length, sealed PDFs and Check a copy, the member's saved signature, Granola.

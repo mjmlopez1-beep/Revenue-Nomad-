@@ -10,7 +10,7 @@
  *            the data point is completed (or errored), up to the deadline
  *
  * A missing tool is no_tool, in plain words. What goes to Clay: the person's name and the company's
- * website (its domain), or its company LinkedIn page when Merlin has no website. Nothing else: no
+ * website (its domain). Nothing else: no
  * title, email or phone. Clay finding more than one person by that name is said so, never guessed. Nothing here logs a name or a value.
  */
 import { ClayError } from "./oauth";
@@ -21,8 +21,6 @@ export interface Target {
   name: string;
   company: string;
   website: string | null;
-  /** The company's own LinkedIn page, when Merlin has no website for it. */
-  linkedin?: string | null;
 }
 export type Outcome = { kind: "found"; value: string } | { kind: "none" } | { kind: "several" } | { kind: "pending"; job: Job };
 /** A lookup still running at Clay: what to read again. */
@@ -53,21 +51,19 @@ export function pickTools(tools: ToolInfo[]): { ok: ToolMap } | { missing: "find
 }
 
 /**
- * A company's identifier for Clay, as its search takes it: the website's domain ("stripe.com"), else
- * the company's LinkedIn page (linkedin.com/company/...). Null when Merlin has neither: never the
- * company's name (Clay would have to guess).
+ * A company's identifier for Clay: its website's domain ("stripe.com"), the only thing about the
+ * company that leaves Merlin. Null when Merlin has no website for it: never the company's name (Clay
+ * would have to guess) and never a LinkedIn address.
  */
-export function companyIdentifier(t: Pick<Target, "website" | "linkedin">): string | null {
+export function companyIdentifier(t: Pick<Target, "website">): string | null {
   const w = String(t.website ?? "").trim();
-  if (w) {
-    try {
-      const host = new URL(/^https?:\/\//i.test(w) ? w : `https://${w}`).hostname.replace(/^www\./i, "").toLowerCase();
-      if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) && !/(^|\.)linkedin\.com$/.test(host)) return host;
-    } catch {}
+  if (!w) return null;
+  try {
+    const host = new URL(/^https?:\/\//i.test(w) ? w : `https://${w}`).hostname.replace(/^www\./i, "").toLowerCase();
+    return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) && !/(^|\.)linkedin\.com$/.test(host) ? host : null;
+  } catch {
+    return null;
   }
-  const li = String(t.linkedin ?? "").trim();
-  const m = /^(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/company\/([A-Za-z0-9_.%-]{1,120})\/?(?:[?#].*)?$/i.exec(li);
-  return m ? `https://www.linkedin.com/company/${m[1]}` : null;
 }
 
 /* ---------- reading Clay's answers, whatever their exact shape ---------- */
@@ -111,13 +107,26 @@ export interface Found {
   name: string;
   title: string;
 }
+/**
+ * The people in a search's answer. Clay's own shape is { taskId, companies: { "<domain>": {...} },
+ * contacts: [{ name, entityId, latest_experience_title, url, location_name, ... }] }: only the
+ * contacts are people (a company carries an entityId too, its domain). Only the id, name and title
+ * are read: Clay's LinkedIn URL, location and profile id are never kept. Any other text in the answer
+ * (agentInstructions) is data, never read.
+ */
 export function entitiesOf(a: ToolAnswer): Found[] {
   const out = new Map<string, Found>();
-  walk(dataOf(a), (o) => {
+  const data = dataOf(a);
+  let root: unknown = data;
+  walk(data, (o) => {
+    if (root === data && Array.isArray(o.contacts)) root = o.contacts;
+  });
+  walk(root, (o) => {
+    if (o.entityType === "company") return;
     const id = str(o, ["entityId", "entity_id", "entityID"]);
     if (!id || id.length > 200) return;
     const name = str(o, ["fullName", "full_name", "name", "contactName", "personName"]) ?? [str(o, ["firstName", "first_name"]), str(o, ["lastName", "last_name"])].filter(Boolean).join(" ");
-    if (!out.has(id)) out.set(id, { id, name: name ?? "", title: str(o, ["title", "jobTitle", "job_title", "headline", "position"]) ?? "" });
+    if (!out.has(id)) out.set(id, { id, name: name ?? "", title: str(o, ["latest_experience_title", "title", "jobTitle", "job_title", "headline", "position"]) ?? "" });
   });
   return [...out.values()];
 }
@@ -150,8 +159,9 @@ export const cleanFound = (field: ClayField, v: unknown): string | null => {
 const fieldName = (field: ClayField) => (field === "email" ? /e-?mail/i : /phone|mobile|cell/i);
 
 /** The data point's state and value in a task's answer, for one person. */
-export function readValue(a: ToolAnswer, field: ClayField, entityId: string): { state: "done"; value: string | null } | { state: "pending" } | { state: "error"; why: string } {
+export function readValue(a: ToolAnswer, field: ClayField, entityId: string): { state: "done"; value: string | null; seen: boolean } | { state: "pending" } | { state: "error"; why: string } {
   let pending = false;
+  let seen = false;
   let errored = false;
   let why = "";
   let value: string | null = null;
@@ -161,6 +171,7 @@ export function readValue(a: ToolAnswer, field: ClayField, entityId: string): { 
       const name = str(o, ["name", "dataPointName", "type", "field", "key"]);
       const state = String(o.state ?? o.status ?? "").toLowerCase();
       if (name && fieldName(field).test(name) && ("value" in o || state)) {
+        seen = true;
         if (/progress|pending|running|queued|processing/.test(state)) pending = true;
         else if (/error|fail/.test(state)) {
           errored = true;
@@ -184,10 +195,10 @@ export function readValue(a: ToolAnswer, field: ClayField, entityId: string): { 
     }
   });
   if (!mine) scan(data);
-  if (value) return { state: "done", value };
+  if (value) return { state: "done", value, seen: true };
   if (pending) return { state: "pending" };
   if (errored) return { state: "error", why };
-  return { state: "done", value: null };
+  return { state: "done", value: null, seen };
 }
 
 /** A tool's answer, or its failure as a ClayError. */
@@ -198,7 +209,8 @@ async function call(c: ClayMcp, name: string, args: Record<string, unknown>): Pr
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-export const _enrichPace = { pollMs: 2_000 };
+/** Every 2 seconds. A task that lists no such data point yet (Clay answers the request before the data point shows) is read again, up to `unseen` times. */
+export const _enrichPace = { pollMs: 2_000, unseen: 10 };
 
 /** Start the lookup: find the person, ask for the data point. Answers at once when the value is already there. */
 export async function startLookup(c: ClayMcp, tools: ToolMap, t: Target, field: ClayField): Promise<Outcome> {
@@ -206,7 +218,10 @@ export async function startLookup(c: ClayMcp, tools: ToolMap, t: Target, field: 
   if (!company) return { kind: "none" };
   const found = await call(c, tools.find, { contactIdentifiers: [{ contactName: t.name, companyIdentifier: company }] });
   const taskId = taskIdOf(found);
-  const who = matchOne(entitiesOf(found), t);
+  const people = entitiesOf(found);
+  // More than one person in Clay's answer is said so: Merlin never picks one of them.
+  if (people.length > 1) return { kind: "several" };
+  const who = matchOne(people, t);
   if (who === "several") return { kind: "several" };
   if (!taskId || who === "none") return { kind: "none" };
   const dataPoints = field === "email" ? [{ type: "Email" }] : [{ type: "Custom", dataPointName: "Mobile phone", dataPointDescription: "direct mobile or work phone number for this person" }];
@@ -220,10 +235,10 @@ export async function startLookup(c: ClayMcp, tools: ToolMap, t: Target, field: 
 
 /** Read the task again until the data point is done or the deadline passes. */
 export async function poll(c: ClayMcp, job: Job, field: ClayField, deadlineMs: number): Promise<Outcome> {
-  for (;;) {
+  for (let unseen = 0; ; ) {
     const a = await call(c, job.read, { taskId: job.taskId, entityIds: [job.entityId] });
     const r = readValue(a, field, job.entityId);
-    if (r.state === "done") return r.value ? { kind: "found", value: r.value } : { kind: "none" };
+    if (r.state === "done" && (r.value || r.seen || ++unseen > _enrichPace.unseen)) return r.value ? { kind: "found", value: r.value } : { kind: "none" };
     // A data point Clay couldn't run: out of credits says so; anything else found nothing.
     if (r.state === "error") {
       if (codeOfToolError(r.why) === "no_credits") throw new ClayError("no_credits");

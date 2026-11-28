@@ -60,13 +60,15 @@ const CopyGlyph = () => (
 export function ClaySource() {
   return (
     <span className="cy-src">
-      <ClayIcon size={14} />
-      <span>{W.found}</span>
-      <span className="cy-dot" aria-hidden>
-        ·
-      </span>
-      <span className="cy-nw">
-        <LockGlyph /> {W.private}
+      {/* The dot between the two is drawn before each part and clipped at the start of a line: one line reads
+          "Found with your Clay · Private to you", two lines read without a dot left on its own. */}
+      <span className="cy-src-in">
+        <span className="cy-nw cy-src-i">
+          <ClayIcon size={14} /> {W.found}
+        </span>
+        <span className="cy-nw cy-src-i">
+          <LockGlyph /> {W.private}
+        </span>
       </span>
     </span>
   );
@@ -195,7 +197,9 @@ export function ClayValue({ value, label }: { value: string; label: string }) {
   return (
     <span className="cy-valwrap">
       <span className="cy-valrow">
-        <span className="cy-value">{value}</span>
+        <span className="cy-value" title={value}>
+          {value}
+        </span>
         <button type="button" className="cy-copy" aria-label={`Copy ${label.toLowerCase()}`} title="Copy" onClick={() => void copyText(value).then((ok) => toast(ok ? "Copied." : "That didn't copy. Select it and copy it yourself.", !ok))}>
           <CopyGlyph />
         </button>

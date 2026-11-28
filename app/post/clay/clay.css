@@ -38,9 +38,11 @@
 .cy-link { color: #1f4fbf; font-weight: 600; text-decoration: none; }
 .cy-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cy-none { color: var(--muted, #5b6661); }
-.cy-src { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--body-ink, #28322d); }
+.cy-src { display: block; overflow: hidden; max-width: 100%; font-size: 12.5px; font-weight: 600; color: var(--body-ink, #28322d); }
+.cy-src-in { display: flex; flex-wrap: wrap; gap: 2px 0; margin-left: -14px; }
+.cy-src-i { position: relative; padding-left: 14px; }
+.cy-src-i::before { content: "·"; position: absolute; left: 4px; top: 0; color: var(--faint, #68716c); font-weight: 400; }
 .cy-src svg { color: var(--muted, #5b6661); }
-.cy-dot { color: var(--faint, #68716c); font-weight: 400; }
 .cy-nw { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .cy-valwrap { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .cy-valrow { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -132,11 +134,17 @@
 .st-main .cy-section, .st-sec .cy-section { margin: 0 24px 22px; max-width: none; }
 @media (max-width: 760px) { .st-main .cy-section, .st-sec .cy-section { margin: 0 12px 18px; } }
 
-/* In a table's narrow cells (Who decides here): the mark drops under the value when there isn't room beside it. */
-.co-table .cy-inline { align-items: center; gap: 4px; }
-.co-table .cy-inline-v { flex: 1 1 auto; min-width: 0; }
+/* In a table's cells (Who decides here): the mark has a slot of its own at the end of the first line
+   (never over the value, Add or the credit), a found value stays on one line (the whole of it on
+   hover, and in the person's card below with Copy), and where it came from runs under both. */
+.co-table .cy-inline { display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: center; column-gap: 6px; row-gap: 3px; }
+.co-table .cy-inline-v, .co-table .cy-valwrap { display: contents; }
+.co-table .cy-inline-v > *, .co-table .cy-valwrap > * { grid-column: 1; min-width: 0; }
+.co-table .cy-inline-v > :first-child, .co-table .cy-valrow { grid-row: 1; overflow: hidden; }
+.co-table .cy-inline > .cy-markwrap { grid-column: 2; grid-row: 1; justify-self: end; }
+.co-table .cy-inline .cy-src, .co-table .cy-inline .cy-line { grid-column: 1 / -1; }
 .co-table .cy-mark { width: 28px; height: 28px; border-radius: 8px; }
-.co-table .cy-value { font-size: 13.5px; }
+.co-table .cy-value { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
 .co-table .cy-src { font-size: 12px; }
 .co-table .cy-copy { display: none; }
-.co-people.co-people-clay { grid-template-columns: minmax(140px, 1.2fr) minmax(110px, 0.9fr) minmax(210px, 1.7fr) minmax(160px, 1.2fr) minmax(90px, 0.7fr) minmax(110px, 0.9fr); min-width: 880px; }
+.co-people.co-people-clay { grid-template-columns: minmax(130px, 1.1fr) minmax(100px, 0.8fr) minmax(280px, 2fr) minmax(190px, 1.3fr) minmax(80px, 0.6fr) minmax(100px, 0.8fr); min-width: 880px; }
