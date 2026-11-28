@@ -5,7 +5,7 @@
  * new ones and the ideal client; Demand over six months (each company's dated signals on one lane,
  * gold when this week; hover a dot for what it was and when, click a lane to show only that
  * company); tabs by the kind of signal; and one row a company with the opening its strongest signal
- * points at, its fit (seven traits), Explore (Crystal Ball's own open: free on Trial and Pro, one a
+ * points at, how it fits the member's practice (and the buying signals, apart), Explore (Crystal Ball's own open: free on Trial and Pro, one a
  * day on Free, else the record with its price), Watch (follow) and Why it matters (every signal,
  * dated, why now, where Merlin found it, and how it fits).
  *
@@ -25,7 +25,7 @@ import { useUi3Head } from "./head";
 import { goTargets, useCoActs } from "./data";
 import { Ic } from "./icons";
 import { Band, Chip, CoLogo, FitRing, Traits, Wait } from "./parts";
-import { coFacts, coLine, coTitle, fit7, plural, predicted } from "./model";
+import { coFacts, coLine, coTitle, fit7, fitCount, plural, predicted } from "./model";
 import { oppTitle } from "./Home";
 
 const Legacy = dynamic(() => import("../crystal/CrystalBall").then((m) => m.CrystalBallPage), { ssr: false, loading: () => <Wait /> });
@@ -303,7 +303,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
                     <span>
                       <b>{g.line.split(" · ")[0]}</b>
                       {g.line.includes(" · ") && <small className="sig-more">{g.line.split(" · ").slice(1).join(" · ")}</small>}
-                      <small>{[kindLabel(g.kind, fn), at ? dateWords(at, today) : null].filter(Boolean).join(" · ")}</small>
+                      <small>{[kindLabel(g.kind, fn), at ? dateWords(at, today) : g.ongoing ? "Ongoing" : null].filter(Boolean).join(" · ")}</small>
                     </span>
                   </li>
                 );
@@ -323,12 +323,22 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           </div>
           <figure className="spark fitfig">
             <figcaption>
-              <span className="m-small">How it fits</span>
-              <b>{fit.n} of 7 traits</b>
+              <span className="m-small">{fit.client ? "Your client" : "Fits your practice"}</span>
+              <b>{fit.client ? fit.client.words : fitCount(fit)}</b>
             </figcaption>
-            <Traits n={fit.n} />
+            {!fit.client && fit.of > 0 && <Traits n={fit.n} of={fit.of} />}
             <ul className="fitlist">
               {fit.traits.map((t) => (
+                <li key={t.key} className={t.on ? "on" : t.unknown ? "none" : ""}>
+                  <Ic n={t.on ? "check" : t.unknown ? "plus" : "x"} />
+                  {t.label}
+                  {t.unknown ? " · Not on file" : ""}
+                </li>
+              ))}
+            </ul>
+            <span className="m-small fitlist-h">Buying signals</span>
+            <ul className="fitlist">
+              {fit.signals.map((t) => (
                 <li key={t.key} className={t.on ? "on" : ""}>
                   <Ic n={t.on ? "check" : "x"} />
                   {t.label}
@@ -420,7 +430,10 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
           </text>
           {lanes.map((r, li) => {
             const y = top + li * LH + LH / 2;
-            const sigs = (r.row.sigs ?? []).filter((g) => g.at && now - dayMs(g.at) <= span);
+            // Every dated signal: one from before the six months sits at the left edge (its tip says when). A state with no
+            // date (a leadership gap) is no dot: the lane reads "Ongoing", never a dot at Now.
+            const sigs = (r.row.sigs ?? []).filter((g) => g.at && dayMs(g.at) <= now);
+            const ongoing = !sigs.length && (r.row.sigs ?? []).some((g) => g.ongoing);
             const name = r.row.name ?? coTitle(r.i);
             const facts = r.i.c.hidden && !r.row.name ? coFacts(r.i) : "";
             const hot = sigs.some((g) => now - dayMs(g.at!) < 7 * DAY);
@@ -436,9 +449,14 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
               >
                 <rect x="0" y={y - LH / 2 + 2} width={W} height={LH - 4} rx="12" className="rv-hit" />
                 <line x1={lx} x2={rx} y1={y} y2={y} className="rv-base" />
+                {ongoing && (
+                  <text className="rv-on" x={lx + 8} y={y - 8}>
+                    Ongoing
+                  </text>
+                )}
                 {sigs.map((g, k) => {
                   const fresh = now - dayMs(g.at!) < 7 * DAY;
-                  const cx = Math.min(rx - 8, x(g.at!));
+                  const cx = Math.max(lx + 8, Math.min(rx - 8, x(g.at!)));
                   const words = `${dateWords(g.at, today)} · ${kindLabel(g.kind, null)}`;
                   return (
                     <g key={k}>
@@ -467,7 +485,7 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
                     </text>
                     <text className="rv-s" x="42" y={y + 15}>
                       {facts ? `${facts.length > 30 ? `${facts.slice(0, 29)}…` : facts}` : GROUP_WORD[r.group]}
-                      {hot ? " · new" : ""}
+                      {hot ? " · new" : ongoing ? " · ongoing" : ""}
                     </text>
                   </>
                 )}
