@@ -179,6 +179,8 @@ run schedule npx tsx scripts/test-schedule.mts
 run websites npx tsx scripts/test-websites.mts
 # Crystal Ball's likelihood and timing (lib/radar/predict.ts): the rules by stage and ownership, the unknown-type blend, the Beta update, the timing curve, the ranking, Low off the email, the new seat and company facts (who introduced you stays the seat holder's), first sales hires and departed leaders. In process, fetch replaced.
 run predict npx tsx scripts/test-predict.mts
+# The back-test's pure helpers (lib/radar/backtest.ts): what was knowable at a past cutoff, what counts as a hit after it, rates, lifts and intervals. Pure: no seed. The back-test itself (scripts/analysis/cb-backtest.mts) needs the private seed and is run by hand.
+run backtest npx tsx scripts/test-backtest.mts
 # Recently hired (lib/hired.ts): the filter, its counts and sort, the address and saved views, the weekly email's line, the post in Slack and the connector's params, on a made-up seed with fetch replaced.
 run hired npx tsx scripts/test-hired.mts
 # Hiring now (app/post/hiring): its place in the registry and old addresses, views, columns, fit and way in, status, sorts, and the "role posted" list alert down to the weekly email's matcher. Pure.
