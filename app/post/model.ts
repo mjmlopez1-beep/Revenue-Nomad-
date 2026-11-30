@@ -67,6 +67,20 @@ export const RECORD_TYPES: { key: RecordType; label: string }[] = [
 
 export const known = (c: Cell | undefined) => !!c && (c.s === "locked" || c.s === "value");
 export const shown = (c: Cell | undefined): string | null => (c && c.s === "value" ? c.v : null);
+/**
+ * A locked company in words, from its free facts only (industry, size, revenue, HQ region): "A SaaS
+ * company with 51-200 employees and $10M-$50M in revenue, based in TX." Its About stays locked with
+ * its name, so this is all that describes it. Never a guess at more.
+ */
+export function lockedAboutLine(cells: Record<string, Cell | undefined>): string {
+  const ind = shown(cells.industry);
+  const emp = shown(cells.employees);
+  const rev = shown(cells.revenue);
+  const hq = shown(cells.hq);
+  const what = ind ? `${/^[aeiou]/i.test(ind) ? "An" : "A"} ${ind} company` : "A company";
+  const size = [emp ? `${emp} employees` : null, rev ? `${rev} in revenue` : null].filter(Boolean).join(" and ");
+  return `${what}${size ? ` with ${size}` : ""}${hq ? `, based in ${hq}` : ""}.`;
+}
 export const cellKey = (id: string, field: string) => `${id}.${field}`;
 export interface FactRef {
   entity: Entity;

@@ -24,8 +24,8 @@
  * there, or paid for anything there); see identityHidden() and knownCompanies(). The free facts
  * (industry, size, revenue, HQ region, which functions it hired and when, open roles' titles and
  * hours) show on every row. Its logo shows through GET /api/logo/<id> (logoDomain, lib/logo.ts),
- * never with its domain in the page, and its About without its name, web address, links and
- * emails (hideIdentity, aboutWithout). The same purchase opens the posting and the posted rate of
+ * never with its domain in the page, and its About stays locked with it (hideIdentity): a locked
+ * company is described by its free facts only. The same purchase opens the posting and the posted rate of
  * each open role there, whichever of them was asked for. Where the company is not locked, the
  * posting and the rate of an open role are still one purchase (BUNDLE_FIELDS). The people and seat
  * holders of a locked company open only after the company does (COMPANY_FIRST).
@@ -71,7 +71,7 @@ import { renderDigest } from "./digest";
 import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./scan/collect";
 import { removeScreenedOut } from "./scan/remove";
 import { isBelowLead, keepsNonGtm } from "./seniority";
-import { aboutWithout, bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
+import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import {
@@ -3517,26 +3517,27 @@ function holdsOpenRole(s: State, me: Member, e: Node): boolean {
  */
 const ABOUT_LATER = (): Cell => ({ s: "value", v: "", ver: 0, system: true, lazy: true });
 /**
- * Company facts that would give a hidden company away. HQ is cut to its region instead, and the
- * About shows without the company's name, web address, links and emails (aboutWithout).
+ * Company facts that would give a hidden company away: website, LinkedIn and the About, locked with
+ * the company (an About names its products, its people, its places: one search finds the company,
+ * however its name is cut out of it). HQ is cut to its region instead. A locked company is
+ * described by its free facts only.
  */
 const IDENTITY_FIELDS = new Set(["website", "linkedin", "about"]);
 /** The last part of an HQ ("Austin, TX" -> "TX"), so a hidden company keeps a region. */
 const hqRegion = (hq: string) => hq.split(",").map((x) => x.trim()).filter(Boolean).pop() ?? "";
-/** An About that was only a link (nothing left once it goes) is no About. */
-const aboutOrEmpty = (c: Cell & { s: "value" }, v: string): Cell => (/[\p{L}\p{N}]/u.test(v) ? { ...c, v } : { s: "empty" });
 /**
  * One company cell as a member sees it while the company is hidden: website and LinkedIn locked,
  * HQ cut to its region, the About's text without the giveaways in it. `co`: the company's name, its
  * website and its logo's domain, which the About is read without, and the names of its people and
  * seat holders (paid facts: a sentence with one goes).
  */
-const hideIdentity = (key: string, c: Cell, co: { name: string; sites: (string | null | undefined)[]; people?: (string | null | undefined)[] }): Cell =>
+const hideIdentity = (key: string, c: Cell, _co?: { name: string; sites: (string | null | undefined)[]; people?: (string | null | undefined)[] }): Cell =>
   c.s !== "value"
     ? c
     : key === "about"
-      ? c.v
-        ? aboutOrEmpty(c, aboutWithout(c.v, co.name, co.sites, co.people))
+      ? // [qafix3 A40] The About stays behind the company lock, whole: no text of it goes out (page, API, connector, emails).
+        c.v || c.lazy
+        ? { s: "locked", ver: 0 }
         : c
       : IDENTITY_FIELDS.has(key)
         ? { s: "locked", ver: 0 }
@@ -4667,8 +4668,8 @@ async function fullView(
         const fn = er.cells.function?.s === "value" ? er.cells.function.v : null;
         er.cells.role = { ...rc, v: titleWithout(rc.v, c.name, site, fn ? `Fractional ${fn} role` : "Fractional role") };
       }
-      // The About is read without the giveaways only where its text goes out (withAbout); the table carries a marker for it (ABOUT_LATER).
-      for (const k of [...IDENTITY_FIELDS, "hq"]) if (cells[k] && (k !== "about" || withAbout)) cells[k] = hideIdentity(k, cells[k], { name: c.name, sites: [live(c, s, "website"), icons[c.id]], people: k === "about" ? [...people.map((p) => live(p, s, "name")), ...engs.map((e) => live(e, s, "operator"))] : [] });
+      // Website, LinkedIn and the About lock with the company; HQ keeps its region.
+      for (const k of [...IDENTITY_FIELDS, "hq"]) if (cells[k]) cells[k] = hideIdentity(k, cells[k]);
     } else {
       for (const x of closedPostings) {
         x.cells.posting = cell(x.e, "engagement", "posting", true);

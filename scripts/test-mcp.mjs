@@ -621,9 +621,8 @@ async function main() {
     const inC = wordFinder(seedWords.flatMap((w) => [w, escW(w)]))(cJson);
     for (const w of seedWords) if (!inC.has(w) && !inC.has(escW(w))) banned.add(w);
     const texts = [];
-    // A locked company's About shows too, without its own name, web address, links, emails or people (lib/scan/clean.ts
-    // aboutWithout). Its own words may name other companies or a title ("built on Microsoft", "Founder-led"): those
-    // are checked apart, for everything but other companies' names and seat titles.
+    // A visible company's About may name other companies or a title ("built on Microsoft", "Founder-led"): those are
+    // checked apart, for everything but other companies' names and seat titles. A locked company's About is locked ([qafix3 A40]).
     const abouts = [];
     const read = async (name, args) => {
       const r = await tool(cc.access_token, name, args);
