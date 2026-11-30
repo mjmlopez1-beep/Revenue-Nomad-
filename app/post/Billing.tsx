@@ -400,7 +400,7 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
         <p className="bl-charge" role="note">
           <IconCheck size={14} />
           {plan.firstChargeAt
-            ? `Your trial is Close. You won't be charged until it ends on ${day(plan.firstChargeAt)}, and you keep every day of it.`
+            ? `${closeHidden() ? "" : "Your trial is Close. "}You won't be charged until it ends on ${day(plan.firstChargeAt)}, and you keep every day of it.`
             : "Your trial ends within two days, so the first charge is today. Your plan carries on without a break."}
         </p>
       )}
@@ -736,6 +736,12 @@ export function TrialSummaryCard({ plan }: { plan?: PlanView }) {
           </p>
         )}
         <p className="bl-sum-p">{plan.summary.locks}</p>
+        {/* A beta member who hasn't paid: the beta price, before they choose (lib/billing/rules.ts betaSay). */}
+        {plan.beta && (
+          <p className="bl-sum-p" data-beta-offer>
+            <strong>{betaSay()}</strong>
+          </p>
+        )}
       </div>
       <button type="button" className="btn btn-sm btn-pine" onClick={() => openPlans("trial")} data-keep={keepOf(plan)}>
         {keepCta(plan)}

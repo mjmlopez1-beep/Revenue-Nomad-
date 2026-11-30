@@ -55,7 +55,7 @@ export const SOON_PAGE: Record<SoonKey, { name: string; does: string; kept: (n: 
   },
 };
 /** The page's line under what it will do. */
-export const SOON_ON_WAY = "It is on its way. We will tell you when it opens. Nothing for you to do until then.";
+export const SOON_ON_WAY = "It is on its way. Nothing for you to do until then.";
 /** Contracts stays live: the Proposals page says where it is. */
 export const SOON_CONTRACTS = "Contracts is open now: drop in your own agreement and send it for e-signature.";
 

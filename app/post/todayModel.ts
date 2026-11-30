@@ -7,7 +7,7 @@ import type { Me, PlanView } from "@/lib/tableTypes";
 import type { RadarRow, RadarView } from "@/lib/radar/types";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { COMPANY_PRICE, OPEN_LINE, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
-import { TRIAL_DAYS, TRIAL_NAME } from "@/lib/billing/rules";
+import { TRIAL_DAYS, TRIAL_NAME, closeHidden } from "@/lib/billing/rules";
 import type { MovesWire } from "@/lib/moves";
 import { isFirm, isOpenRole, namedFn, shown, type CoInfo } from "./model";
 
@@ -145,7 +145,8 @@ export function trialCardLine(daysLeft: number | null, opens: { left: number; of
   const left = opens ? (opens.left > 0 ? ` ${opens.left} of ${opens.of} companies left to open today.` : ` Today's ${opens.of} companies are open. More open tomorrow.`) : "";
   const ball = crystal > 0 ? ` ${crystal === 1 ? "1 company is" : `${crystal} companies are`} in your ${FEATURE_NAME} today.` : "";
   // The trial is Close: it says what the trial opens, never "Pro opens everything" to a Close trial (acceptance F27). OPENS_RULE is the plans' sentence elsewhere.
-  return `Your ${TRIAL_NAME} runs ${days === 1 ? "until tomorrow" : `${days} more days`}, with everything on Close: up to ${TRIAL_OPENS_DAILY} companies a day open in full. ${TRIAL_CREDITS}${left}${ball}`;
+  // Close hidden (lib/soon.ts): the trial is named after Pro, and opens everything on Pro.
+  return `Your ${TRIAL_NAME} runs ${days === 1 ? "until tomorrow" : `${days} more days`}, with everything on ${closeHidden() ? "Pro" : "Close"}: up to ${TRIAL_OPENS_DAILY} companies a day open in full. ${TRIAL_CREDITS}${left}${ball}`;
 }
 /** The trial on Home, for a phone (the top bar's pill is in its More sheet there): "Close trial · 18 days left". Null off the trial. */
 export function trialPillWords(plan: Pick<PlanView, "name" | "trialDaysLeft"> | null | undefined): string | null {

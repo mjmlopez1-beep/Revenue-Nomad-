@@ -190,6 +190,8 @@ async function main() {
   process.env.RN_SOON = " proposals , evidence,unknown";
   check("RN_SOON reads as a list, unknown names left out", JSON.stringify(So.soonList()) === JSON.stringify(["proposals", "evidence"]));
   check("soon for a member, never for an admin", So.soonFor("proposals", "pia.prosper@example.com") && !So.soonFor("proposals", "ada.admin@example.com") && So.soonOf("ADA.admin@example.com").length === 0);
+  check("the Coming soon page says what is kept: \"Your 3 proposals are kept\", one case, nothing when none", So.SOON_PAGE.proposals.kept(3)!.startsWith("Your 3 proposals are kept.") && So.SOON_PAGE.evidence.kept(1)!.startsWith("Your case is kept.") && So.SOON_PAGE.proposals.kept(0) === null);
+  check("its words make no promise and use no em dash", !/tell you|\u2014/.test(Object.values(So.SOON_PAGE).map((x) => x.does).join(" ") + So.SOON_ON_WAY + So.SOON_CONTRACTS));
   process.env.RN_SOON = "";
   check("RN_SOON unset: nothing is soon", So.soonList().length === 0 && !So.soonFor("evidence", "pia.prosper@example.com"));
   R.showPlans({ closeHidden: false, soon: [] });
