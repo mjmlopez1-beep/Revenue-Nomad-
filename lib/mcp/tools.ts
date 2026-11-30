@@ -1469,7 +1469,7 @@ export async function myPipeline(ctx: Ctx): Promise<ToolOut> {
       follow_ups_sent: e.follow,
       ...(e.notes.length ? { notes: e.notes.map((n) => ({ at: n.at.slice(0, 10), text: n.text })) } : {}),
       log: e.log.slice(-10).map((l) => `${l.at.slice(0, 10)}: ${l.text}`),
-      ...(e.won ? { won: { rate: e.won.pricing === "hourly" ? `$${e.won.rate}/hr` : `$${e.won.rate}/mo`, ...(e.won.hours ? { hours_a_week: e.won.hours } : {}), month_value: monthWords(e.won.monthly), through_merlin: e.won.merlin } } : {}),
+      ...(e.won ? { won: { rate: e.won.pricing === "hourly" ? `$${e.won.rate}/hr` : `$${e.won.rate}/mo`, ...(e.won.hours ? { hours_a_week: e.won.hours } : {}), month_value: monthWords(e.won.monthly), ...(typeof e.won.total === "number" ? { total_for_term: `$${e.won.total.toLocaleString("en-US")}`, schedule: (e.won.schedule ?? []).map((p) => ({ months: p.from === p.to ? `${p.from}` : `${p.from} to ${p.to}`, a_month: `$${p.amount.toLocaleString("en-US")}` })), ...(e.won.once ? { one_time_fees: `$${e.won.once.toLocaleString("en-US")}` } : {}) } : {}), through_merlin: e.won.merlin } } : {}),
       ...(e.intro ? { intro: { by: e.intro.by, status: e.intro.status } } : {}),
       ...(e.lead ? { passed_by_peer: e.lead.by.split(" ")[0] } : {}),
     })),

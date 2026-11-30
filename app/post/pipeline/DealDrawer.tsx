@@ -9,7 +9,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { LINE, STAGE_WORDS, isOpen, type FollowUpRec, type MoveStage, type PipelineRec, type PipelineView } from "@/lib/pipeline";
+import { LINE, STAGE_WORDS, isOpen, termTotalWords, type FollowUpRec, type MoveStage, type PipelineRec, type PipelineView } from "@/lib/pipeline";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { CompanyLogo, IconX, LockedName, useToast } from "../../ui/shared";
 import { useUi } from "../ui";
@@ -280,7 +280,7 @@ function ValueBox({ r, i }: { r: PipelineRec; i: CoInfo | undefined }) {
       {!edit ? (
         <>
           <span className="pl2-small">
-            {won ? `Won at ${money(r.won!.monthly)} a month, from the terms. ` : r.stage === "won" ? "Won, with no terms yet. Add the terms and the totals count it. " : r.value ? `${money(r.value)} a month, as you typed it. ` : "No value yet. Type what it is worth a month and the totals count it. "}
+            {won ? `Won at ${money(r.won!.monthly)} a month, from the terms. ${termTotalWords(r.won) ? `${termTotalWords(r.won)}. ` : ""}` : r.stage === "won" ? "Won, with no terms yet. Add the terms and the totals count it. " : r.value ? `${money(r.value)} a month, as you typed it. ` : "No value yet. Type what it is worth a month and the totals count it. "}
             {r.pitch ? `You pitch ${r.pitch}.` : "No seat set yet."}
           </span>
           <button ref={linkRef} type="button" className="pl2-link" onClick={() => setEdit(true)}>

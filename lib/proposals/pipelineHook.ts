@@ -94,7 +94,7 @@ export function proposalToPipeline(state: State, memberId: string, companyId: st
   if (kind === "signed" && p && !e.won) {
     // Proposals, rebuilt: the value from the accepted money rows (the first month's fee, the term), never one figure read out of the text.
     const w3 = p.p3 ? wonOf3(p.p3) : null;
-    const terms = w3 ? { pricing: "monthly" as const, rate: w3.rate, hours: null, start: null, months: w3.months } : p.p3 ? null : wonTermsOf(p);
+    const terms = w3 ? { pricing: "monthly" as const, rate: w3.rate, hours: null, start: null, months: w3.months, ...(w3.total !== null ? { schedule: w3.schedule, once: w3.once, total: w3.total } : {}) } : p.p3 ? null : wonTermsOf(p);
     if (terms) P.setWonTerms(e, { ...terms, merlin: P.merlinByDefault(e) }, nowMs);
   }
   return e;

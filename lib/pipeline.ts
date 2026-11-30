@@ -157,6 +157,21 @@ export interface WonTerms {
   /** "Did this come through Merlin?" */
   merlin: boolean;
   at: string;
+  /**
+   * From an accepted proposal with scheduled fees (lib/proposals/p3): each stretch of the term with
+   * its monthly fee (a step-down is a second stretch), the one-time fees, and the total scheduled
+   * fees for the term. `rate` stays the first month's fee. Absent on terms typed by hand and on
+   * earlier entries, which keep the one monthly figure.
+   */
+  schedule?: { from: number; to: number; amount: number }[];
+  once?: number;
+  total?: number;
+}
+/** "Total for the term: $102,000 (months 1 to 3 $18,500, months 4 to 6 $14,000, $4,500 once)", or null when the terms carry no schedule. */
+export function termTotalWords(w: Pick<WonTerms, "schedule" | "once" | "total"> | undefined | null): string | null {
+  if (!w || typeof w.total !== "number") return null;
+  const parts = [...(w.schedule ?? []).map((p) => `${p.from === p.to ? `month ${p.from}` : `months ${p.from} to ${p.to}`} $${p.amount.toLocaleString("en-US")}`), ...(w.once ? [`$${w.once.toLocaleString("en-US")} once`] : [])];
+  return `Total for the term: $${Math.round(w.total).toLocaleString("en-US")}${parts.length > 1 ? ` (${parts.join(", ")})` : ""}`;
 }
 
 /**

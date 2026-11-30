@@ -128,10 +128,11 @@ export function acceptIn(p: StoredProposal, o: { at: string; sendId: string | nu
   return true;
 }
 /** The Won terms the pipeline keeps for an accepted proposal: the first month's fee and the term. */
-export function wonOf3(x: P3): { rate: number; months: number | null; words: string; total: number | null; once: number } | null {
+export function wonOf3(x: P3): { rate: number; months: number | null; words: string; total: number | null; once: number; schedule: { from: number; to: number; amount: number }[] } | null {
   const a = x.accepted;
   const v = a ? pipelineValue(a.money, a.pick) : pipelineValue(x.money);
-  return v.monthly > 0 ? { rate: v.monthly, months: v.months, words: v.words, total: v.total, once: v.once } : null;
+  const t = a ? totals(a.money, a.pick) : totals(x.money);
+  return v.monthly > 0 ? { rate: v.monthly, months: v.months, words: v.words, total: v.total, once: v.once, schedule: t.periods.map((p) => ({ ...p })) } : null;
 }
 
 export interface Step3 {
