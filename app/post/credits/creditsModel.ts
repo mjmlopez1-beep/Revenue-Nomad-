@@ -109,6 +109,7 @@ export function kindOf(l: Line): Kind {
   if (l.wf || /^\s*workflow\b/i.test(l.reason)) return "workflows";
   if (FREE_OPEN.test(l.reason)) return "opens";
   if (l.field === PRIVATE_RATE || l.reason === "Removed") return "rates";
+  if (/^Confirmed a fact that was wrong/.test(l.reason)) return "takenBack";
   switch (l.reason) {
     case "unlock":
       return l.field === HIDDEN_COMPANY ? "opens" : "facts";

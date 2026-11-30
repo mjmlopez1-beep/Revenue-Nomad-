@@ -161,6 +161,7 @@ import { proposals2On } from "./proposals/flag";
 import { ui2Me, ui2Setting } from "./ui2";
 import { ui3Me, ui3Setting } from "./ui3";
 import { nameMayShow } from "./california";
+import { CONFIRM_CLAWBACK_DAYS } from "./confirmWords";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
 
@@ -328,7 +329,14 @@ export interface LedgerEntry {
    * opens): opened in full in the trial (delta 0, State.planOpens holds the open), not counted
    * toward the day's unlock limit; only TRIAL_OPENS_DAILY bounds those.
    */
-  why?: "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan";
+  why?: "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong";
+  /**
+   * A confirmation's credit taken back because the fact was proven wrong (why "wrong", on the
+   * reversal), and on the verify row it took back: `back` marks it so it is never taken twice.
+   * `short`: what could not be taken (the balance never goes below 0).
+   */
+  back?: true;
+  short?: number;
   /** A fill the member took back (retract). It no longer counts as earned today, or as a fact they added. */
   undone?: true;
   /** A workflow spent it (lib/workflows): the workflow's name, for the credit history. */
@@ -2189,6 +2197,7 @@ const EARNING = new Set(["fill", "referral", "confirm", "verify", "peer"]);
 export const CONFIRM_PAID_FIRST = 3;
 export const CONFIRM_PAID_AGAIN = 1;
 export const RECONFIRM_MONTHS = 12;
+export const CONFIRM_WRONG_LINE = "Confirmed a fact that was wrong";
 /** When a verified fact opens for verification again: 12 calendar months after it was verified. */
 const reopensAt = (at: string): number => {
   const d = new Date(at);
@@ -4907,6 +4916,10 @@ async function fullView(
         continue;
       }
       // A fact the member took back (retract): "Took back the HQ", then "at Acme".
+      if (l.reason === "reversal" && l.why === "wrong") {
+        put(l, { at: l.at, delta: l.delta, reason: `${CONFIRM_WRONG_LINE}: ${l.delta || "-1"}${l.short ? ", nothing left to take" : ""}`, company: companyNameOf(id), field: "" });
+        continue;
+      }
       if (l.reason === "reversal" && l.why === "retract") {
         put(l, { at: l.at, delta: l.delta, reason: `Took back ${say(entityOf(id), field)}`, company: companyNameOf(id), field: "" });
         continue;
@@ -6029,6 +6042,10 @@ export async function perform(
         s.held = s.held.filter((h) => !(h.reason === "confirm" && h.ref === k));
       }
       refundUnlockers(k);
+      // Proven wrong (a review or an admin removed it; never the adder taking it back): every member paid in the last
+      // CONFIRM_CLAWBACK_DAYS for confirming this value gives that credit back, down to 0 and never below, once.
+      if (why !== "retract") clawConfirms(k);
+      if (s.confirms) delete s.confirms[k];
       const dot = k.lastIndexOf(".");
       if (k.slice(dot + 1) === "operator") {
         personIdxs.delete(g);
@@ -6036,6 +6053,29 @@ export async function perform(
         tracksNow = null; // it may have reopened, or closed for good when its posting was long gone
       }
       return taken;
+    };
+    const clawConfirms = (k: string) => {
+      // Waiting or held confirmation credits for it are simply never paid.
+      for (const l of s.ledger) if (l.reason === "verify" && l.ref === k && l.why === "pending" && !l.back) (l.back = true), delete l.why;
+      s.held = s.held.filter((h) => !(h.reason === "verify" && h.ref === k));
+      const cut = nowMs - CONFIRM_CLAWBACK_DAYS * DAY;
+      for (const l of [...s.ledger]) {
+        if (l.reason !== "verify" || l.ref !== k || l.delta <= 0 || l.back || l.undone) continue;
+        l.back = true; // once, whatever happens next
+        if (Date.parse(l.at) < cut) continue; // paid more than 90 days ago: theirs to keep
+        const take = Math.min(l.delta, Math.max(0, balance(s, l.memberId)));
+        s.ledger.push({ memberId: l.memberId, delta: -take, reason: "reversal", ref: k, at: now, why: "wrong", ...(take < l.delta ? { short: l.delta - take } : {}) });
+        pushInbox(s, l.memberId, [
+          {
+            id: `wrong:${k}:${l.at}`,
+            at: now,
+            kind: "credits",
+            line: take ? "A fact you confirmed was proven wrong and removed, so the credit for confirming it was taken back." : "A fact you confirmed was proven wrong and removed. Its credit would have been taken back, but your balance was already at 0, so nothing was taken.",
+            sub: `${CONFIRM_WRONG_LINE}: ${take ? "-1" : "0"}`,
+            href: "/?p=credits",
+          },
+        ]);
+      }
     };
     /** A rate this member shared for the benchmarks only on this seat moves to the record when they add it there. It was paid once. */
     let movedRate = false;

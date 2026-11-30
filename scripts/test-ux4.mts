@@ -26,6 +26,9 @@
  *      nobody; your own fact is refused; one confirmation per member each time it is open; 12 months
  *      after it was verified it opens again for ONE paid confirmation, then closes again; the daily
  *      cap and the pending rule hold; and "Confirm · +1" chips show only where confirming pays.
+ *   5. Proven wrong (an admin's review or removal): each member paid for confirming it in the last 90
+ *      days gives the 1 credit back (89 days taken, 91 kept), never below 0 (the rest recorded as
+ *      not taken), with a ledger line and a bell note; removed twice never takes twice.
  */
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -386,6 +389,50 @@ async function main() {
   check("the card: Confirm · +1 on an email that pays, Verified on a verified phone", (pc.email as { confirm?: string }).confirm === "credit" && (pc.phone as { vat?: string }).vat === "2026-03" && (pc.phone as { confirm?: string }).confirm === "free", pc);
   const pg2 = PM.personGives(me, coOpen, rec({ name: v("Dee Decider"), email: v1("dee@x.example", { pay: true }), phone: E }));
   check("personGives: confirm their email, add their phone", pg2.map((g) => `${g.kind}:${g.t.field}`).join() === "confirm:email,add:phone", pg2);
+  /* ---------- 5. a fact proven wrong takes its confirmation credits back (within 90 days) ---------- */
+  console.log("\nProven wrong");
+  const LI = "c_open.linkedin";
+  await T.tableInternals.mutate((x) => {
+    (x as { values: Record<string, unknown> }).values[LI] = { value: "https://www.linkedin.com/company/juniper-wrong", by: "mem_own", at: ago(DAY), status: "live" };
+  });
+  for (const tok of ["tok-c1-ux4", "tok-c2-ux4", "tok-c3-ux4"]) await verify(tok, "company", OPEN, "linkedin");
+  check("three members were paid for confirming it", ["mem_c1", "mem_c2", "mem_c3"].every((m) => st().ledger.some((l) => l.memberId === m && l.reason === "verify" && l.ref === LI && l.delta === 1)));
+  // Cora A was paid 89 days ago, Cora B 91 days ago; Cora C has nothing left (balance 0).
+  await T.tableInternals.mutate((x) => {
+    const led = (x as { ledger: { memberId: string; reason: string; ref: string; at: string; delta: number }[] }).ledger;
+    led.find((l) => l.memberId === "mem_c1" && l.reason === "verify" && l.ref === LI)!.at = ago(89 * DAY);
+    led.find((l) => l.memberId === "mem_c2" && l.reason === "verify" && l.ref === LI)!.at = ago(91 * DAY);
+  });
+  const balOf = async (tok: string) => (await T.buildView(tok, { asMember: true, fresh: true })).me.credits;
+  const c3Bal = await balOf("tok-c3-ux4");
+  await T.tableInternals.mutate((x) => {
+    (x as { ledger: unknown[] }).ledger.push({ memberId: "mem_c3", delta: -c3Bal, reason: "adjust", ref: "test.zero", at: new Date().toISOString() });
+  });
+  const b1 = await balOf("tok-c1-ux4");
+  const b2 = await balOf("tok-c2-ux4");
+  check("Cora C's balance is 0 before", (await balOf("tok-c3-ux4")) === 0);
+  const rm = await T.perform("tok-own-ux4", { type: "adminRemove", entity: "company", id: OPEN, field: "linkedin" } as never);
+  await flush();
+  const backs = (m: string) => st().ledger.filter((l) => l.memberId === m && l.reason === "reversal" && l.ref === LI && l.why === "wrong");
+  check("proven wrong: a member paid 89 days ago loses that 1 credit, with its ledger line", /removed/i.test(rm.message) && backs("mem_c1").length === 1 && backs("mem_c1")[0].delta === -1 && (await balOf("tok-c1-ux4")) === b1 - 1, { m: rm.message, rows: backs("mem_c1") });
+  check("a member paid 91 days ago keeps it", backs("mem_c2").length === 0 && (await balOf("tok-c2-ux4")) === b2);
+  check("at 0 the balance never goes below 0: nothing taken, the rest recorded as not taken", backs("mem_c3").length === 1 && backs("mem_c3")[0].delta === 0 && (backs("mem_c3")[0] as { short?: number }).short === 1 && (await balOf("tok-c3-ux4")) === 0, backs("mem_c3"));
+  const hist = (await T.buildView("tok-c1-ux4", { asMember: true, fresh: true })).ledger.find((l) => /Confirmed a fact that was wrong/.test(l.reason));
+  check("the credit history says Confirmed a fact that was wrong: -1", !!hist && /Confirmed a fact that was wrong: -1/.test(hist.reason) && hist.delta === -1, hist);
+  const inbox = (tok: string) => (JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8")) as { inbox?: Record<string, { id: string; line: string; kind: string }[]> }).inbox?.[tok] ?? [];
+  check("a bell note in plain words, to each member it took from (and to the one at 0, saying nothing was taken)", inbox("mem_c1").some((e) => e.kind === "credits" && /proven wrong/.test(e.line) && /taken back/.test(e.line)) && inbox("mem_c3").some((e) => /nothing was taken/.test(e.line)) && !inbox("mem_c2").some((e) => /proven wrong/.test(e.line)));
+  check("the adder is never charged as a confirmer (her own rules run as before)", !st().ledger.some((l) => l.memberId === "mem_own" && l.why === "wrong"));
+  // Removed again (it came back and an admin removed it a second time): never taken twice.
+  await T.tableInternals.mutate((x) => {
+    const vals = (x as { values: Record<string, { status: string }> }).values;
+    vals[LI].status = "live";
+  });
+  await T.perform("tok-own-ux4", { type: "adminRemove", entity: "company", id: OPEN, field: "linkedin" } as never);
+  await flush();
+  check("idempotent: a fact removed twice never takes back twice", backs("mem_c1").length === 1 && backs("mem_c3").length === 1 && backs("mem_c2").length === 0 && inbox("mem_c1").filter((e) => /proven wrong/.test(e.line)).length === 1);
+  const { CONFIRM_WRONG_RULE, CONFIRM_CLAWBACK_DAYS } = await import("../lib/confirmWords.ts");
+  check("the words: within 90 days, on the FAQ, credits page, Terms and connector", CONFIRM_CLAWBACK_DAYS === 90 && CONFIRM_WRONG_RULE === "If a fact you confirmed is proven wrong within 90 days, that credit is taken back." && ["app/post/Credits.tsx", "app/post/credits/CreditsUsage.tsx"].every((f) => read(f).includes(CONFIRM_WRONG_RULE)) && /CONFIRM_RULE/.test(read("app/landing/faq.ts")) && /CONFIRM_WRONG_RULE/.test(read("app/terms/Terms.tsx")) && /proven wrong within 90 days/.test(read("lib/mcp/server.ts")));
+
   // The words, the same everywhere.
   const words = ["app/landing/faq.ts", "app/terms/Terms.tsx", "app/post/credits/creditsModel.ts", "app/post/Credits.tsx", "app/post/credits/CreditsUsage.tsx", "lib/mcp/server.ts", "lib/mcp/tools.ts", "app/onboard/Classic.tsx"];
   for (const f of words) check(`${f} says confirming earns`, /CONFIRM_RULE|CONFIRM_FIRST|confirm a fact another member added|Confirming a fact another member added|confirm what other members added/i.test(read(f)));
