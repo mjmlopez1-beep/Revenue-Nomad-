@@ -23,11 +23,11 @@ import { ClayMcp } from "./mcp";
 import { companyIdentifier, pickTools, poll, startLookup, type Job, type Target, type ToolMap } from "./enrich";
 import { neverWhy } from "./rules";
 import {
-  CLAY_FIELDS, CLAY_KEY, CLAY_PER_DAY, CLAY_PER_MINUTE, CLAY_WORDS as W, clayKey, clayOn, maskAccount,
+  CLAY_FIELDS, CLAY_KEY, CLAY_PER_DAY, CLAY_PER_MINUTE, CLAY_WORDS as W, clayKey, clayMode, clayOn, maskAccount,
   type ClayField, type ClayFindAnswer, type ClayFoundRec, type ClayKind, type ClayLink, type ClayMine, type ClayOutcome, type ClayStatus,
 } from "./types";
 
-export { clayOn } from "./types";
+export { clayMode, clayOn } from "./types";
 export type { ClayFindAnswer, ClayMine, ClayStatus } from "./types";
 
 const DAY = 86_400_000;
@@ -57,14 +57,16 @@ async function who(token: string | null | undefined): Promise<{ seed: Seed; s: S
   return m ? { seed, s, m } : null;
 }
 async function signedIn(token: string | null | undefined) {
-  if (!clayOn()) throw new ClayProblem(W.off, 404, "off");
+  if (clayMode() === "off") throw new ClayProblem(W.off, 404, "off");
   const w = await who(token);
   if (!w) throw new ClayProblem("You're signed out. Sign in again.", 401, "signed_out");
+  // Under RN_CLAY=optin a member who is not an admin gets exactly what off answers.
+  if (!clayOn(w.m.email)) throw new ClayProblem(W.off, 404, "off");
   return w;
 }
 
 function statusOf(s: State, m: Member): ClayStatus {
-  if (!clayOn()) return { on: false, connected: false };
+  if (!clayOn(m.email)) return { on: false, connected: false };
   const l = linkOf(s, m.id);
   if (!l) return { on: true, connected: false };
   return { on: true, connected: true, connectedAt: l.connectedAt, ...(l.account ? { account: l.account } : {}), ...(l.badAt ? { broken: true } : {}) };
@@ -90,13 +92,16 @@ function mineOf(s: State, memberId: string): ClayMine {
 export async function clayStatus(token: string | null | undefined): Promise<{ status: ClayStatus; mine: ClayMine } | null> {
   const w = await who(token);
   if (!w) return null;
-  return { status: await statusNow(w.s, w.m), mine: clayOn() ? mineOf(w.s, w.m.id) : {} };
+  return { status: await statusNow(w.s, w.m), mine: clayOn(w.m.email) ? mineOf(w.s, w.m.id) : {} };
 }
 
 /** A member's Clay value for one record (their own data: their drafts, workflows and invites). */
-export async function clayValue(memberId: string, kind: ClayKind, id: string, field: ClayField): Promise<string | null> {
-  if (!clayOn()) return null;
-  const r = (await loadState() as CState).clayFound?.[memberId]?.[clayKey(kind, id)];
+export async function clayValue(who: string | Pick<Member, "id" | "email">, kind: ClayKind, id: string, field: ClayField): Promise<string | null> {
+  if (clayMode() === "off") return null;
+  // By id (the member's own drafts and invites): their email, for RN_CLAY=optin.
+  const m = typeof who === "string" ? { id: who, email: await (async () => { const [seed, s] = await Promise.all([loadSeed(), loadState()]); return T.memberIndex(seed, s).byId.get(who)?.email ?? null; })() } : who;
+  if (!clayOn(m.email)) return null;
+  const r = (await loadState() as CState).clayFound?.[m.id]?.[clayKey(kind, id)];
   return unseal(r?.[field]) ?? null;
 }
 
@@ -227,9 +232,10 @@ export type StartAnswer = { ok: true; url: string; cookie: string } | { ok: fals
 
 export async function startSignIn(token: string | null | undefined, back: unknown, nowMs = Date.now()): Promise<StartAnswer> {
   const to = backPath(back);
-  if (!clayOn()) return { ok: false, why: "off", back: to };
+  if (clayMode() === "off") return { ok: false, why: "off", back: to };
   const w = await who(token);
   if (!w || !token) return { ok: false, why: "signed_out", back: to };
+  if (!clayOn(w.m.email)) return { ok: false, why: "off", back: to };
   let p: O.Prepared;
   try {
     p = await O.prepared();
@@ -249,9 +255,9 @@ export async function finishSignIn(
   nowMs = Date.now(),
 ): Promise<{ outcome: SignInOutcome; back: string }> {
   const fallback = backPath(O.backOf(cookie));
-  if (!clayOn()) return { outcome: "failed", back: fallback };
+  if (clayMode() === "off") return { outcome: "failed", back: fallback };
   const w = await who(token);
-  if (!w || !token) return { outcome: "failed", back: fallback };
+  if (!w || !token || !clayOn(w.m.email)) return { outcome: "failed", back: fallback };
   const st = O.openState(cookie, q.state, token, w.m.id, nowMs);
   if (!st) return { outcome: "failed", back: fallback };
   const back = backPath(st.back);
@@ -473,7 +479,7 @@ export interface FindInput {
  * request), then answers "finding" while the lookup goes on; the page asks again (clayResult).
  */
 export async function findWithClay(m: Member, raw: FindInput, o: { waitMs?: number; nowMs?: number } = {}): Promise<ClayFindAnswer> {
-  if (!clayOn()) throw new ClayProblem(W.off, 404, "off");
+  if (!clayOn(m.email)) throw new ClayProblem(W.off, 404, "off");
   const kind = raw.kind === "f" ? "f" : raw.kind === "p" ? "p" : null;
   const field = CLAY_FIELDS.includes(raw.field as ClayField) ? (raw.field as ClayField) : null;
   const id = typeof raw.id === "string" ? raw.id : "";
@@ -517,7 +523,7 @@ async function race(job: Promise<ClayFindAnswer>, waitMs: number, field: ClayFie
 
 /** GET result: a lookup still running, how the last one ended (10 minutes), else what is on file. */
 export async function clayResult(m: Member, raw: { key: unknown; field: unknown }): Promise<ClayFindAnswer> {
-  if (!clayOn()) throw new ClayProblem(W.off, 404, "off");
+  if (!clayOn(m.email)) throw new ClayProblem(W.off, 404, "off");
   const key = String(raw.key ?? "");
   const field = CLAY_FIELDS.includes(raw.field as ClayField) ? (raw.field as ClayField) : null;
   if (!CLAY_KEY.test(key) || !field) throw new ClayProblem("That didn't go through. Refresh the page and try again.", 400, "bad_request");
@@ -548,8 +554,8 @@ export async function resultForToken(token: string | null | undefined, raw: { ke
  * Never counted in Merlin's credits or a workflow's monthly limit.
  */
 export async function clayEmailForWorkflow(m: Member, personPub: string, o: { test: boolean; waitMs?: number }): Promise<{ value: string } | { why: string }> {
-  if (!clayOn()) return { why: "Clay isn't switched on for Merlin, so My Clay found nothing." };
-  const have = await clayValue(m.id, "p", personPub, "email");
+  if (!clayOn(m.email)) return { why: "Clay isn't switched on for Merlin, so My Clay found nothing." };
+  const have = await clayValue(m, "p", personPub, "email");
   if (have) return { value: have };
   const l = linkOf(await loadState(), m.id);
   if (!l) return { why: "Connect Clay on Integrations, and My Clay finds their email on the next run." };

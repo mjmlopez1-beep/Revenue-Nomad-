@@ -14,10 +14,26 @@
  * Only a person's full name and their company's website domain ever leave Merlin, and never for a
  * person in California, outside the United States, or who opted out (lib/clay/rules.ts).
  *
- * Off unless RN_CLAY=1: no card, no Clay mark, no route answers but status ({ on: false }), no call to Clay.
+ * Off unless RN_CLAY says so: no card, no Clay mark, no route answers but status ({ on: false }), no call to Clay.
+ *
+ *   RN_CLAY=1       on for every member
+ *   RN_CLAY=optin   on for admins only (RN_ADMIN_EMAILS), while it is tried out (as RN_PROPOSALS3 does)
+ *
+ * Every other value (unset, 0, on, true) is off. Under optin, a member who is not an admin sees
+ * exactly what off shows: the status says { on: false } and every route answers off.
  * Pure: no Node imports, so the page reads the words and types too.
  */
-export const clayOn = (): boolean => process.env.RN_CLAY === "1";
+export type ClayMode = "off" | "optin" | "on";
+export function clayMode(): ClayMode {
+  const v = (typeof process !== "undefined" ? process.env.RN_CLAY ?? "" : "").trim().toLowerCase();
+  return v === "1" ? "on" : v === "optin" ? "optin" : "off";
+}
+const clayAdmin = (email: string | null | undefined): boolean => {
+  const admins = (typeof process !== "undefined" ? process.env.RN_ADMIN_EMAILS ?? "" : "").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
+  return !!email && admins.includes(email.trim().toLowerCase());
+};
+/** Is Clay on for this member (by their email: everyone under RN_CLAY=1, an admin under optin). No email: on only for everyone. */
+export const clayOn = (email?: string | null, mode: ClayMode = clayMode()): boolean => mode === "on" || (mode === "optin" && clayAdmin(email));
 
 const TEST = () => process.env.RN_SCAN_TEST === "1";
 

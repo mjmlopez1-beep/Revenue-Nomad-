@@ -1,6 +1,7 @@
 /**
  * Enrich with Clay (lib/clay), for the signed-in member only (the app's cookie). Off (404) unless
- * RN_CLAY=1, except status, which says { on: false }.
+ * RN_CLAY=1 (everyone) or RN_CLAY=optin and the member is an admin (RN_ADMIN_EMAILS), except status,
+ * which says { on: false }.
  *
  * GET  status                       { status: ClayStatus, mine: ClayMine }: connected or not, whether Connect Clay
  *                                   can be offered, the masked workspace, and the member's own results (only theirs)
