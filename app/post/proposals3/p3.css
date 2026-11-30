@@ -85,6 +85,7 @@
 .p3-blk { display: flex; align-items: center; border-radius: 10px; } .p3-blk.on { background: var(--m-panel); box-shadow: var(--m-sh-1); }
 .p3-blk > button:first-child { flex: 1; display: flex; align-items: center; gap: 10px; padding: 10px 10px; min-height: 40px; border: 0; background: none; font: 600 14.5px/1.2 var(--m-f-text); color: var(--m-ink); text-align: left; cursor: pointer; }
 .p3-blk span { font: 500 11px/1 var(--m-f-mono); color: var(--m-faint); } .p3-blk .dot { width: 7px; height: 7px; border-radius: 99px; background: var(--m-gold); margin-left: auto; }
+.p3-blk[draggable="true"] { cursor: grab; } .p3-blk.drag { opacity: .45; } .p3-grip { letter-spacing: -3px; color: var(--m-faint); font-size: 13px !important; }
 .p3-mv { width: 28px; height: 32px; border: 0; background: none; color: var(--m-faint); cursor: pointer; } .p3-mv:disabled { opacity: .3; }
 .p3-add { margin-top: 6px; padding: 10px; border: 1.5px dashed var(--m-line-2); border-radius: 10px; background: none; font: 600 14px/1 var(--m-f-text); color: var(--m-ink); cursor: pointer; min-height: 42px; }
 .p3-brand { margin-top: 12px; padding: 14px; gap: 8px; } .p3-swatches { display: flex; gap: 6px; } .p3-swatches i { width: 24px; height: 24px; border-radius: 7px; border: 1px solid var(--m-line-2); }

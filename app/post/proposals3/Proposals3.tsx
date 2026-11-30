@@ -285,6 +285,9 @@ function One({ first, callText, onBack, onSub }: { first: View3; callText: strin
   const [share, setShare] = useState(false);
   const [bank, setBank] = useState(false);
   const [askText, setAskText] = useState("");
+  // The call's text lives in this tab only (it is never stored). After a reload it is gone: the member can paste it again.
+  const [call, setCall] = useState(callText);
+  const [drag, setDrag] = useState<string | null>(null);
   const [sure, setSure] = useState<{ title: string; body: string; yes: string; run: () => void } | null>(null);
   const [pick, setPick] = useState<MoneyPick>(() => defaultPick(first.p3.money));
   const x = v.p3;
@@ -307,7 +310,7 @@ function One({ first, callText, onBack, onSub }: { first: View3; callText: strin
   };
   const build = async () => {
     setBusy("Building the page");
-    take(await live({ op: "build3", id, rev: v.proposal.rev, text: callText }, setBusy));
+    take(await live({ op: "build3", id, rev: v.proposal.rev, text: call }, setBusy));
   };
   const mark = async (state: string, ok?: string) => take(await api({ op: "mark", id, state }), ok);
   const block = x.blocks.find((b) => b.id === sel) ?? null;
@@ -494,6 +497,13 @@ function One({ first, callText, onBack, onSub }: { first: View3; callText: strin
               <div className="m-chips">{x.src.used.map((u) => <i key={u} className="m-chip">{u}</i>)}</div>
               <p className="p3-note">The transcript stays private to you. Merlin keeps the outline and a few lines worth quoting, not the transcript.</p>
             </section>
+            {x.by === "merlin" && !callText ? (
+              <section className="p3-card p3-again">
+                <p className="m-eyebrow gold">Paste the call again to rebuild from it</p>
+                <p className="p3-note">Merlin doesn't keep transcripts, so after a reload it has the outline and the quoted lines only. Paste the call here and the page is written from all of it. Without it, the page is written from the outline.</p>
+                <textarea className="p3-input" rows={3} value={call} onChange={(e) => setCall(e.target.value)} aria-label="The call, pasted again" placeholder="Paste the transcript or your notes" />
+              </section>
+            ) : null}
             {err ? <p className="p3-err" role="alert">{err}</p> : null}
             <button type="button" className="m-btn m-btn-primary p3-build" disabled={!!busy} onClick={() => void build()}>{busy ?? "Build the page"}</button>
           </aside>
@@ -548,8 +558,24 @@ function One({ first, callText, onBack, onSub }: { first: View3; callText: strin
           <nav className="p3-blocks" aria-label="Blocks">
             <p className="m-eyebrow muted">Blocks</p>
             {x.blocks.map((b, i) => (
-              <div key={b.id} className={`p3-blk${sel === b.id ? " on" : ""}`}>
+              <div
+                key={b.id}
+                className={`p3-blk${sel === b.id ? " on" : ""}${drag === b.id ? " drag" : ""}`}
+                draggable={!locked}
+                onDragStart={(e) => (setDrag(b.id), e.dataTransfer.setData("text/plain", b.id), (e.dataTransfer.effectAllowed = "move"))}
+                onDragEnd={() => setDrag(null)}
+                onDragOver={(e) => drag && drag !== b.id && e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (!drag || drag === b.id) return;
+                  const ids = x.blocks.map((q) => q.id).filter((q) => q !== drag);
+                  ids.splice(ids.indexOf(b.id) + (x.blocks.findIndex((q) => q.id === drag) < i ? 1 : 0), 0, drag);
+                  setDrag(null);
+                  void patch({ order: ids });
+                }}
+              >
                 <button type="button" onClick={() => (setSel(b.id), document.getElementById(`b-${b.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }))}>
+                  {locked ? null : <span className="p3-grip" aria-hidden>⋮⋮</span>}
                   <span>{String(i + 1).padStart(2, "0")}</span>
                   {b.title}
                   {v.ready.some((r) => r.at === b.id || (b.kind === "investment" && (r.at === "money" || r.at === "term"))) ? <i className="dot" aria-label="to confirm" /> : null}
