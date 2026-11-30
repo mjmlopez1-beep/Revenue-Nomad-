@@ -11,7 +11,8 @@
   color: var(--body-ink, #28322d);
   font-size: 14px;
   line-height: 20px;
-  z-index: 60;
+  /* Above its own scrim (.tp-pop-scrim, 79), which takes the outside tap that closes it: under it, the card's own buttons only closed it. */
+  z-index: 80;
 }
 .pb button {
   font-family: inherit;
@@ -272,4 +273,54 @@
     grid-template-columns: 1fr;
     gap: 2px;
   }
+}
+
+/*
+ * Proposals, rebuilt (proposals3/p3-builder.css) uses some of the same class names (.pb-sec, .pb-x,
+ * .pb-link, .pb-card, .pb-chips) without a parent, and its CSS is on every page: inside the bubble
+ * these are the bubble's own, whatever else loads. Without this the sections were an 18px grid
+ * column (one letter per line, labels on top of each other) and the profile link took no colour.
+ */
+.tp-pop.pb .pb-sec {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  grid-template-columns: none;
+  gap: 0;
+}
+.tp-pop.pb .pb-x {
+  position: static;
+  top: auto;
+  right: auto;
+  z-index: auto;
+  display: inline-flex;
+  color: #28322d;
+}
+.tp-pop.pb .pb-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--pine, #073f2f);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tp-pop.pb .pb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid #b9d9ca;
+  border-radius: 10px;
+  background: #f7fbf9;
+  box-shadow: none;
+}
+.tp-pop.pb .pb-chips {
+  justify-content: flex-start;
+  margin: 0;
+  gap: 6px;
 }

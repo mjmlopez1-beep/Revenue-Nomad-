@@ -329,8 +329,9 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
               Confirm, report or add to this
             </button>
           )}
-          {app && !coLocked && !here && (
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => (onClose(), app.openCompany(i.c.id))}>
+          {/* A locked person too: their company's page is where it opens (and them with it). */}
+          {app && !here && (
+            <button type="button" className={`btn btn-sm${coLocked ? " btn-pine" : " btn-ghost"}`} onClick={() => (onClose(), app.openCompany(i.c.id))}>
               Open the company
             </button>
           )}
