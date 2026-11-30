@@ -126,6 +126,11 @@ export interface EngagementRec {
   /** The viewer said this seat is theirs ("This is me") and the name on it isn't theirs: an admin is checking. */
   claimWaiting?: boolean;
   /**
+   * The viewer's own seat at a company they added, not confirmed yet (State.pendingSeats): what they
+   * add at that company is held and earns 0 until a member (or an admin) confirms it. Left out otherwise.
+   */
+  pending?: true;
+  /**
    * The seat's title reads below Lead: a Manager or Staff title ("Fractional Finance Manager",
    * "Fractional Content Engineer", isBelowLead in lib/seniority.ts). The server reads the stored
    * title, whether or not the viewer can see it, and sends only this flag, never the title.

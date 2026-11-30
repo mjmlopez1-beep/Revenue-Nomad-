@@ -17,7 +17,7 @@ import { createPortal } from "react-dom";
 import type { Action, Cell, Me } from "@/lib/tableTypes";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, INVITE_EARN, cleanValue, fieldDef, picksJoin, picksOf, type FieldDef } from "@/lib/tableFields";
 import { IconCheck, IconLock, IconSearch, IconX, fmtValue, hrefFor, monoTint, initials, type Act } from "../ui/shared";
-import { cellKey, type FactRef } from "./model";
+import { HELD_WORDS, cellKey, type FactRef } from "./model";
 import { benchRead } from "@/lib/rates";
 import { atTime, fieldText, plural, type Layout } from "./hooks";
 import { owedLine } from "./ledger";
@@ -81,8 +81,13 @@ export interface Ui {
   addable: (id: string) => FactRef[];
   /** Which of these company facts are still empty at a company the member can see (the quick picks about a client ask only those). */
   emptyAt?: (companyId: string, fields: readonly string[]) => string[];
-  /** The member's own seats: how many, and the facts still missing on them. */
-  seats: { n: number; missing: number };
+  /**
+   * The member's own seats: how many, the facts still missing on them that earn a credit now, and
+   * (held) those at a company they added, which earn once a member confirms it (EngagementRec.pending).
+   */
+  seats: { n: number; missing: number; held?: number };
+  /** Show the member a missing fact at a company already open to them, which earns now. Left out when there is none. */
+  earnKnown?: () => void;
   /** Open the Your seats page, at one seat when given. */
   openSeats: (engagementId?: string) => void;
   /** Open a page in place of the table (Rate benchmarks from a rate, say). Closes the record. */
@@ -341,18 +346,25 @@ export function ZeroCredits({ anchor, id, onClose, need = 1 }: { anchor: HTMLEle
    * invite, whose bonus waits until tomorrow if it has to.
    */
   const ways: { label: string; go: () => void }[] = [];
+  // A fact that earns now: on their seats (never one held for a company they added), else at a company already open to them.
+  const known = ui.seats.missing > 0 ? null : ui.earnKnown;
   if (!earn.capped)
     ways.push(
       ui.seats.missing > 0
         ? { label: `Fill in your ${one ? "seat" : "seats"}`, go: toSeats(false) }
-        : { label: ui.seats.n > 0 ? "Find another seat you held" : "Find a seat you held", go: toSeats(true) },
+        : known
+          ? { label: "Add a fact at a company you opened", go: () => (onClose(), known()) }
+          : { label: ui.seats.n > 0 ? "Find another seat you held" : "Find a seat you held", go: toSeats(true) },
     );
+  const held = (ui.seats.held ?? 0) > 0 ? ` ${HELD_WORDS}` : "";
   ways.push({ label: `Invite a fractional. ${INVITE_EARN}`, go: () => setInviting(true) });
   const lead = earn.capped
     ? `To see ${what}, you need ${aCredit}. You've earned today's ${ui.me.earnCap}, and you can earn again ${atTime(ui.me.earnResetsAt)}.`
     : ui.seats.missing > 0
-      ? `To see ${what}, earn ${aCredit} first. ${plural(ui.seats.missing, "thing is", "things are")} still missing on your ${one ? "seat" : "seats"}, and each one you add earns a credit.`
-      : `To see ${what}, earn ${aCredit} first. Find ${ui.seats.n > 0 ? "another seat" : "a seat"} you held and claim it. Each answer you add there earns a credit, ${SEAT_YIELD}.`;
+      ? `To see ${what}, earn ${aCredit} first. ${plural(ui.seats.missing, "thing is", "things are")} still missing on your ${one ? "seat" : "seats"}, and each one you add earns a credit.${held}`
+      : known
+        ? `To see ${what}, earn ${aCredit} first. Add a missing fact at a company you've opened: each one earns a credit now.${held}`
+        : `To see ${what}, earn ${aCredit} first. Find ${ui.seats.n > 0 ? "another seat" : "a seat"} you held and claim it. Each answer you add there earns a credit, ${SEAT_YIELD}.${held}`;
   const pills = facts.length > 0 && !inviting && (
     <>
       <p className="tp-small muted">If you know this company, add one of these.</p>

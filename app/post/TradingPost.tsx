@@ -41,7 +41,7 @@ import { useExactFind } from "../ui/find";
 import type { CompanyRec } from "@/lib/tableTypes";
 import {
   COMPANY_FILL, EMPTY_FILTERS, RECORD_TYPES, SORTS, TABS, tabOf, sortFor, sortsFor, activeChips, activeCount, applyFilters, cardSeat, cellKey, deriveAll, hasRoleDates, isOpenSeat, mySeats, newRolesFor,
-  notMineLabel, rowsFor, seatsMissing, shown, sortRows, clearedFilters, icpEmpty, namedFn, splitByFn, hireCounts, isFirm, viewName, criteriaOf, withIcpSpelled, bestFit, icpTest,
+  notMineLabel, rowsFor, seatsHeld, seatsMissing, shown, sortRows, clearedFilters, icpEmpty, namedFn, splitByFn, hireCounts, isFirm, viewName, criteriaOf, withIcpSpelled, bestFit, icpTest,
   icpApplies, icpMatch, newThisWeek, buysCompany, ICP_FREE_TABS, TYPE_PARAM, absolutePlace, decodeFilters, encodeFilters, hiredOn, placeFilters, suggestHiredFn,
   type CheckStep, type CoInfo, type FactRef, type Filters, type HireCtx, type RecordType, type Row, type SortKey, type Tab, type ToggleKey,
   statedIcp,
@@ -627,7 +627,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const seats = useMemo(() => mySeats(infos, me), [infos, me]);
   const seatN = seats.length;
   const seatMissing = useMemo(() => seatsMissing(seats), [seats]);
-  const seatStats = useMemo(() => pf?.steps.seats ?? { n: seatN, missing: seatMissing }, [seatN, seatMissing, pf]);
+  const seatHeld = useMemo(() => seatsHeld(seats), [seats]);
+  const seatStats = useMemo(() => pf?.steps.seats ?? { n: seatN, missing: seatMissing, held: seatHeld }, [seatN, seatMissing, seatHeld, pf]);
   // [google network] null with RN_GOOGLE off: no menu entry, no page.
   const network = useNetwork().view;
   /** What Get started step 1 can point at in the member's whole table, and whether the table already shows one they paid for (getStarted.ts). */
@@ -1391,11 +1392,24 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    * free fact missing, else the search for a seat they held. Never a stranger's company picked by
    * the sort.
    */
-  const knownCo = (i: CoInfo) => !i.c.hidden && (i.c.following || i.unlockedByMe);
+  // Never a company where the member's own unconfirmed seat is: what is added there is held at 0 (EngagementRec.pending).
+  const knownCo = (i: CoInfo) => !i.c.hidden && (i.c.following || i.unlockedByMe) && !i.engs.some((e) => e.pending);
   const knownGap = (i: CoInfo) => knownCo(i) && ["industry", "employees", "hq", "revenue"].some((f) => i.c.cells[f]?.s === "empty");
   // A member with no seat yet is sent to find one, the biggest earn there is (the zero-credits wall leads the same way).
   const addTarget: "seats" | "known" | "seat" = seatStats.missing > 0 ? "seats" : seatStats.n > 0 && infos.some(knownGap) ? "known" : "seat";
   const addLabel = addTarget === "seats" ? "Fill in your seats" : addTarget === "known" ? "Show me one to add" : seatStats.n > 0 ? "Find another seat you held" : "Find a seat you held";
+  /** A missing free fact at a company already open to the member (it earns now): pointed at in the table, else its record. */
+  const showKnownGap = useStable(() => {
+    setPage("table");
+    const hit = emptyFact((r) => knownGap(r.i));
+    if (hit) {
+      setDrawer(null);
+      return pointAt("empty", hit);
+    }
+    const i = infos.find(knownGap);
+    if (i) openCompany(i.c.id);
+  });
+  const hasKnownGap = useMemo(() => infos.some(knownGap), [infos]);
   const showAdd = useStable(() => {
     if (addTarget === "seats") return openSeats();
     if (addTarget === "seat") return openSeatSearch();
@@ -1815,14 +1829,16 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       holdsSeat,
       seats: seatStats,
       openSeats,
+      // Earning a credit now, for the zero-credits wall: a missing fact at a company already open to them (never a held one).
+      earnKnown: hasKnownGap ? showKnownGap : undefined,
       openPage,
       contact,
       invite,
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const ui: Ui = useMemo(() => mkUi(me), [me, act, layout, unlock, unlockMany, edit, fill, openCompany, openAdd, addable, isHidden, holdsSeat, seatStats, openSeats, openPage, contact]);
+  const ui: Ui = useMemo(() => mkUi(me), [me, act, layout, unlock, unlockMany, edit, fill, openCompany, openAdd, addable, isHidden, holdsSeat, seatStats, openSeats, openPage, contact, hasKnownGap]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const cellUi: Ui = useMemo(() => mkUi(cellMe), [cellMe, act, layout, unlock, unlockMany, edit, fill, openCompany, openAdd, addable, isHidden, holdsSeat, seatStats, openSeats, openPage, contact]);
+  const cellUi: Ui = useMemo(() => mkUi(cellMe), [cellMe, act, layout, unlock, unlockMany, edit, fill, openCompany, openAdd, addable, isHidden, holdsSeat, seatStats, openSeats, openPage, contact, hasKnownGap]);
 
   const drawerInfo = drawer ? foundById.get(drawer.id) ?? byId.get(drawer.id) ?? null : null;
   const drawerPos = drawer ? navRows.findIndex((r) => r.key === drawer.rowKey) : -1;

@@ -1988,8 +1988,17 @@ export function mySeats(infos: CoInfo[], me: Me): SeatInfo[] {
   return out;
 }
 
-/** Facts a member can still add across their seats. */
-export const seatsMissing = (seats: SeatInfo[]) => seats.reduce((n, s) => n + s.missing.filter((f) => !PRIVATE_ASK.includes(f)).length + s.coMissing.length, 0);
+const missingOn = (s: SeatInfo) => s.missing.filter((f) => !PRIVATE_ASK.includes(f)).length + s.coMissing.length;
+/**
+ * Facts a member can still add across their seats that earn a credit now. A seat at a company the
+ * member added, not confirmed yet (EngagementRec.pending), holds what is added there at 0 until a
+ * member confirms it: its facts are counted by seatsHeld, never as credits to earn.
+ */
+export const seatsMissing = (seats: SeatInfo[]) => seats.reduce((n, s) => n + (s.e.pending ? 0 : missingOn(s)), 0);
+/** Facts still missing on the member's seats whose credits are held until the company is confirmed. */
+export const seatsHeld = (seats: SeatInfo[]) => seats.reduce((n, s) => n + (s.e.pending ? missingOn(s) : 0), 0);
+/** Said wherever a fact is held as pending: plainly, why it earns nothing yet. */
+export const HELD_WORDS = "Credits for a company you added arrive once a member confirms it.";
 
 /**
  * Open roles in a function new this week (newThisWeek), and how many of their companies are still

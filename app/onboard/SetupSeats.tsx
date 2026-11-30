@@ -19,7 +19,7 @@ import { useState } from "react";
 import { IconCheck, IconX, fmtMonth, type Act, type View } from "../ui/shared";
 import type { Me } from "@/lib/tableTypes";
 import { NAME_HIDDEN, NAME_HIDDEN_SAY, seatNameWho } from "@/lib/tableFields";
-import { shown, type CoInfo, type LikeTrait, type SeatInfo } from "@/app/post/model";
+import { HELD_WORDS, shown, type CoInfo, type LikeTrait, type SeatInfo } from "@/app/post/model";
 import { FoundSeats } from "@/app/post/FoundSeats";
 import { SEAT_YIELD } from "@/app/post/earnBack";
 import { FindSeats } from "./FindSeats";
@@ -184,6 +184,8 @@ export function SeatsScreen(p: {
   const byCo = new Map<string, number>();
   for (const l of earned) if (l.company) byCo.set(l.company, (byCo.get(l.company) ?? 0) + l.delta);
   const total = earned.reduce((k, l) => k + l.delta, 0);
+  // Facts at a company the member added wait at 0 until a member confirms it (EngagementRec.pending, a ledger row's pending): say so, never "watch it tick".
+  const held = p.seats.some((s) => s.e.pending) || p.view.ledger.some((l) => l.pending);
   return (
     <>
       <Head eyebrow={`Step 2 of ${SETUP_STEPS}`} title="The seats you have held">
@@ -196,7 +198,7 @@ export function SeatsScreen(p: {
       </Head>
       <div className="su-earn" aria-live="polite">
         <strong className="num">+{total}</strong>
-        <span>{total ? "credits earned so far" : "credits so far. Add a fact and watch it tick."}</span>
+        <span>{total ? "credits earned so far" : held ? `credits so far. ${HELD_WORDS}` : "credits so far. Each fact you add at a company already on Merlin earns one."}</span>
         {[...byCo].slice(0, 4).map(([c, k]) => (
           <span key={c} className="su-earn-chip num">
             {c} <strong>+{k}</strong>

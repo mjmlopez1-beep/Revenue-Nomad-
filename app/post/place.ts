@@ -12,7 +12,7 @@ import { radarRangeOf, sigDayOf } from "@/lib/radar/types";
 import { firstViewPlace } from "../onboard/place";
 import {
   EMPTY_FILTERS, RECORD_TYPES, SORTS, TYPE_PARAM, activeCount, applyFilters, decodeFilters, encodeFilters, hasRoleDates, hireCounts, hiredOn, icpApplies, icpEmpty, icpMatch, mySeats, namedFn,
-  newThisWeek, placeFilters, rowsFor, seatsMissing, shown, sortFor, sortRows, splitByFn, tabOf,
+  newThisWeek, placeFilters, rowsFor, seatsHeld, seatsMissing, shown, sortFor, sortRows, splitByFn, tabOf,
   type CoInfo, type Facets, type Filters, type HireCtx, type RecordType, type Row, type SortKey, type Tab, type ToggleKey,
 } from "./model";
 import { holderSeen, personSeen, stepOneKind, type StepOne } from "./getStarted";
@@ -231,7 +231,7 @@ export interface FirstList {
   hiringLift: number;
   icpSplit: { match: number; maybe: number } | null;
   outside: number;
-  steps: { kind: StepOne; seen: boolean; seats: { n: number; missing: number } };
+  steps: { kind: StepOne; seen: boolean; seats: { n: number; missing: number; held?: number } };
   has: { industry: boolean; roles: boolean };
   /**
    * Hiring now's line while it leads with the member's function: its roles in other functions,
@@ -329,7 +329,7 @@ export function listAt(infos: CoInfo[], me: Me, place: Place, off: Set<string>):
       hiringLift,
       icpSplit,
       outside,
-      steps: { kind, seen: holderSeen(infos) || (kind === "person" && personSeen(infos)), seats: { n: seats.length, missing: seatsMissing(seats) } },
+      steps: { kind, seen: holderSeen(infos) || (kind === "person" && personSeen(infos)), seats: { n: seats.length, missing: seatsMissing(seats), held: seatsHeld(seats) } },
       has: { industry: infos.some((i) => i.c.cells.industry?.s === "value"), roles: infos.some(hasRoleDates) },
       hire:
         hireFn && fnSplit

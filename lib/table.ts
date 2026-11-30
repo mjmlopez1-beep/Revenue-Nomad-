@@ -4617,6 +4617,8 @@ async function fullView(
         ...(unclaimedSeat(e, s) ? { claimable: true } : {}),
         // The viewer's own "This is me" on it waits for an admin.
         ...(me && pendingClaimers(s, e.id).includes(me.id) ? { claimWaiting: true } : {}),
+        // The viewer's own seat at a company they added, still to be confirmed: what they add here earns once it is (ledger why "pending").
+        ...(yours && me && (s.pendingSeats ?? []).some((x) => x.memberId === me.id && x.companyId === c.id) ? { pending: true as const } : {}),
         // Recently hired counts leadership seats only. The stored title decides, whether or not this
         // viewer can see it (SEAT_BUNDLE locks the role of a seat whose holder is on file), and only
         // the flag goes out, never the title.
@@ -10836,7 +10838,8 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
   const missing = new Map<string, number>();
   for (const e of g.engagements.values()) {
     const holder = seatHolder(s, idx, e.id, valueOf(e, s, "operator"));
-    if (holder) missing.set(holder.id, (missing.get(holder.id) ?? 0) + missingOnSeat(e, s));
+    // Only what earns now: a seat at a company the member added, not confirmed yet, holds its credits (State.pendingSeats).
+    if (holder && !(s.pendingSeats ?? []).some((x) => x.memberId === holder.id && x.companyId === e.companyId)) missing.set(holder.id, (missing.get(holder.id) ?? 0) + missingOnSeat(e, s));
     const t = tracks.get(e.id);
     if (!t) continue;
     if (t.closedAt) {
