@@ -3952,6 +3952,8 @@ const NOBODY_BLIND = new Set([
   "billing", "found", "findMisses", "seatInvites", "seatPrivate", "benchRates", "n", "at", "firstAt", "hist",
   // A member's Granola key (lib/granola) is theirs alone, and Merlin's own client at Granola's sign-in names nobody.
   "granola", "granolaApp",
+  // A member's Clay connection and what their Clay found (lib/clay) are theirs alone; Merlin's own client at Clay names nobody.
+  "clay", "clayApp", "clayFound", "clayCounts",
   // A member's Fathom key (lib/calls/fathom.ts) is theirs alone too.
   "fathom",
   // A member's moves and writing voice are theirs alone: Nobody has neither, and no record reads them.
@@ -8463,7 +8465,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // A member's notes on companies (lib/companyNotes.ts) are theirs alone as well, and so is their Evidence Bank (lib/evidence) and its AI agreement.
   // The bell's inbox (lines that name what the member opened) and the watch pass's keys and queues are theirs alone too; the alert log (counts) and the alerts' switches stay.
   // A member's outbox (lib/send: who they wrote to, the sealed permission to send) is theirs alone as well.
-  const { signins: _signins, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { signins: _signins, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -8548,6 +8550,9 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   del(s.network);
   // Their Granola key (lib/granola; account closure deletes it at once already).
   del((s as State & { granola?: Record<string, unknown> }).granola);
+  // Their Clay connection and what their Clay found (lib/clay; account closure deletes both at once already).
+  del((s as State & { clay?: Record<string, unknown> }).clay);
+  del((s as State & { clayFound?: Record<string, unknown> }).clayFound);
   // Their Fathom key (lib/calls/fathom.ts; account closure deletes it at once already).
   del((s as State & { fathom?: Record<string, unknown> }).fathom);
   del((s as State & { paths?: Record<string, unknown> }).paths);
@@ -9122,6 +9127,32 @@ export async function nameOffByName(nameRaw: unknown, companyRaw: unknown): Prom
     n += suggestedOff(s, at, name, now);
     return n;
   });
+}
+
+/**
+ * Enrich with Clay (lib/clay/rules.ts): where a person on the table is, as far as Merlin knows, and
+ * whether they asked to be removed (Remove my name at their company), by their public id. The name
+ * the member sees is passed in, so nothing here returns a name. Null for an id that names nobody.
+ */
+export async function clayPersonPlace(personPub: string, name: string): Promise<{ location: string | null; california: boolean | null; optedOut: boolean } | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const g = viewGraph(seed, s);
+  for (const p of g.contacts.values()) {
+    if (pubId(p.id) !== personPub) continue;
+    const f = p.seedFields;
+    const location = live(p, s, "location") ?? f.location ?? f.person_location ?? null;
+    const ca = f.california;
+    const key = name ? leaderKey(p.companyId, name) : "";
+    return { location, california: ca === "true" ? true : ca === "false" ? false : null, optedOut: !!key && !!s.leadersRemoved?.[p.companyId]?.includes(key) };
+  }
+  return null;
+}
+/** Whether a name was taken off with Remove my name at a company, by the company's public id (a fractional's seat company, lib/clay). */
+export async function clayOptedOutAt(companyPub: string, name: string): Promise<boolean> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const cid = companyIndex(viewGraph(seed, s)).get(companyPub);
+  const key = cid && name ? leaderKey(cid, name) : "";
+  return !!key && !!s.leadersRemoved?.[cid!]?.includes(key);
 }
 
 /**

@@ -22,6 +22,7 @@ import { ClaudeNetworkPrompt, GoogleG, GoogleSection } from "./network/Network";
 import { useNetwork } from "./network/useNetwork";
 import { ConnectedApps } from "./ConnectedApps";
 import { GranolaMark, GranolaSection } from "./GranolaSection";
+import { ClayCard } from "./clay/Clay";
 import { useGranola } from "./granolaClient";
 import { claudePick, googlePick, granolaPick, slackPick, type AppGrant, type PickStatus } from "./integrationsModel";
 import { VoicePrompt } from "./Voice";
@@ -436,6 +437,9 @@ export function Integrations({
         {googleSt && <PickCard mark={<ServiceIcon service="google" size={22} />} name="Google" desc="Who you already know at companies on Merlin, from your calendar and contacts." st={googleSt} onClick={() => jumpTo("google")} />}
         {granolaSt && <PickCard mark={<GranolaMark />} name="Granola" desc="Start a proposal from a call Granola recorded." st={granolaSt} onClick={() => jumpTo("granola")} />}
       </div>
+
+      {/* Enrich with Clay (RN_CLAY): the member's own Clay, connected here only. */}
+      <ClayCard />
 
       <section className="in-section" id="slack" ref={slackRef} aria-labelledby="in-slack-h">
         <h2 className="in-h" id="in-slack-h">

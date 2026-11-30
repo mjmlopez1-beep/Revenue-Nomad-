@@ -40,6 +40,12 @@ const SERVICES: Service[] = [
     when: "Only while the Granola feature is on, and only for members who connect it.",
   },
   {
+    who: "Clay",
+    gets: "Only for a member who connects their own Clay account on Integrations (Clay's sign-in, OAuth with PKCE, to Clay's MCP server at api.clay.com), and only when that member taps the Clay mark on one person's email or phone, or a workflow they made live finds their email with My Clay: that person's full name and their company's website domain, one person per request, with the member's own access. Clay looks the person up and answers with the email or phone it found, paid with the member's Clay credits; when Clay finds more than one person by that name, Merlin says so and looks no further. Never sent: a person in California, outside the United States, or who asked to be removed. Merlin keeps the member's tokens encrypted, and what their Clay found as that member's private contact data: shown only to them, used only in their own drafts, workflows and invites, and never in the exchange, any count, an export or another member's view or connector.",
+    why: "Finding a missing email or phone for one person with the member's own Clay, without leaving Merlin.",
+    when: "Only while the Clay feature is on, only for members who connect it, and only at the member's tap or in their live workflow.",
+  },
+  {
     who: "Fathom",
     gets: "Only for a member who pastes their own Fathom API key, sent with each request. For a member with a call workflow on, Merlin asks Fathom every few minutes for the calls that ended since it last looked, when they ended and who was invited, and reads one call's transcript for that run. Merlin keeps the key, encrypted, and nothing else from Fathom: no call, title, invitee or transcript.",
     why: "Building what the member agreed on a call, as drafts for them.",
@@ -398,6 +404,7 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
               <li>Google: Your network, Disconnect and delete everything. Merlin revokes its access at Google and deletes what it kept about your network, and what came from Google on Your pipeline. If you remove Merlin in your Google Account instead, Merlin deletes the same 30 days later unless you reconnect.</li>
               <li>Assistants: Your credits, Connected apps, or Integrations. Disconnect any assistant you added. On Agent access: Revoke an assistant, switch off its tools, or set a daily spend limit for all of them.</li>
               <li>Fathom: Settings, Connections, Remove. Merlin deletes your key at once, and closing your account does the same. You can revoke the key in Fathom too.</li>
+              <li>Clay: Integrations, Disconnect. Merlin asks Clay to end its access and deletes it at once. What your Clay found stays private to you until you close your account, which deletes it with the access.</li>
               <li>Granola: Integrations, Disconnect (or Settings, Connections). Merlin asks Granola to end its access and deletes it at once, and closing your account does the same. If you connected a key, revoke it in Granola as well, under Settings, Connectors, API keys.</li>
               <li>Your way in: drop a plan from its page. Your deal stays in your pipeline.</li>
               <li>Your notes on a company: remove any note from the company&apos;s Notes and activity tab.</li>
@@ -416,6 +423,7 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
             <ul className="df-bullets">
               <li>Google network: off unless turned on.</li>
               <li>Granola: off unless turned on.</li>
+              <li>Clay: off unless turned on.</li>
               <li>Fathom: off unless turned on.</li>
               <li>Call workflows (a call ends): off unless turned on.</li>
               <li>Leadership pages from company websites: off unless turned on.</li>

@@ -41,6 +41,10 @@ const PROCESSORS: { who: string; gets: string }[] = [
     gets: "Only if you connect Granola with your own Granola API key, and only once Granola is switched on for Merlin: Merlin's requests to Granola's API, sent with your key. Merlin asks Granola for your recent calls with a company or a person, and reads a call's transcript only when you pick that call to draft a proposal from. Nothing about other members goes to Granola.",
   },
   {
+    who: "Clay",
+    gets: "Only if you connect your own Clay account on Integrations, and only when you tap the Clay mark on one person's email or phone, or in a workflow you made live: that person's full name and their company's website, one person at a time, sent with your own Clay access and paid with your Clay credits. Never their title, email, phone or anything else. Never a person in California, outside the United States, or who asked to be removed. Nothing about other members goes to Clay.",
+  },
+  {
     who: "Your own AI assistant",
     gets: "Only if you add Merlin's connector to it: the answers Merlin's tools give you. See \"Your own AI assistant\" below.",
   },
@@ -95,6 +99,12 @@ export function PrivacyView({ support, send = false }: { support: string | null;
               keeps nothing else from Granola: no note, title, summary or transcript. The list of your recent calls is built when you open the picker and dropped. A
               transcript is read from Granola only when you pick a call, used to draft that one proposal, and not kept. Granola on Merlin stays off until Revenue
               Nomad switches it on.
+            </li>
+            <li>
+              What your Clay finds, if you connect Clay: the email or phone your own Clay account found for a person, kept encrypted as your private contact data,
+              with when. Only you see it. Merlin uses it only for your own drafts, workflows and invites. It never goes into the exchange, any count, an export or
+              another member&apos;s view or assistant, and Merlin never charges or pays a credit for it. Your Clay access tokens are kept encrypted too, with the
+              masked name of your Clay workspace. Clay on Merlin stays off until Revenue Nomad switches it on.
             </li>
             <li>
               Documents you upload to be signed: the PDF, the fields you place and the people who sign. The file is stored privately on Merlin&apos;s server, for you and
@@ -387,12 +397,13 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           <li>What a proposal&apos;s readers did (opens, time on each section and option, picks, a download of the signed PDF): kept with the proposal or document, capped, and deleted with it.</li>
           <li>Your saved signature: until you replace or delete it. Signed records keep the copy that was applied to them.</li>
           <li>Your Granola key: until you disconnect Granola in Integrations, which deletes it.</li>
+          <li>Your Clay access: until you disconnect Clay on Integrations, which ends it at Clay and deletes it. What your Clay found stays your private contact data until you close your account.</li>
           <li>A document you uploaded: a draft until you delete it, with its file. A signed one is kept with its final PDF and audit trail for everyone who signed it.</li>
           <li>A transcript Merlin drafts from: not kept. Only the draft is.</li>
           <li>
             Closing your account: Close my account, on Your credits, closes it at once. You are signed out, you leave Peers and the Fractionals directory, and Merlin
             stops emailing you. For 30 days you, with the link we email you, or we can bring it back. After 30 days Merlin deletes your personal data: your profile,
-            your Google and LinkedIn imports and your network, your Granola key, the messages you wrote, your proposals and documents with their earlier versions, signed
+            your Google and LinkedIn imports and your network, your Granola key, your Clay access and what your Clay found, the messages you wrote, your proposals and documents with their earlier versions, signed
             PDFs and what their readers did, your saved signature, your proposal notifications, your AI usage log and your saved views. Facts
             you added to companies stay, with your name taken off. Payment records Stripe and we must keep for the law stay. You can also ask us:{" "}
             <ContactLine support={support} subject="Close my Merlin account" />

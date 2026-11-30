@@ -47,6 +47,8 @@ export interface SimpleCfg {
   dm: boolean;
   /** Find their email: who decides' email, 1 credit on every plan. Off unless the member turns it on. */
   email: boolean;
+  /** Where Find their email looks: Merlin credits (a member's added email, counted in the monthly limit) or My Clay (the member's own Clay, never counted). */
+  emailFrom?: "merlin" | "clay";
   way: boolean;
   /** 03: how the member is asked (the bell always; email too when on), and the days before an unanswered draft is skipped. */
   ask: { email: boolean; days: number };
@@ -155,7 +157,7 @@ export function compileSimple(c: SimpleCfg): Pick<GraphVersion, "nodes" | "edges
     node("s_open", "find.open", "Research the company", {}, 0, ROW, c.research),
     node("s_dm", "find.dm", "Find the decision maker", {}, 0, 2 * ROW, c.dm),
     // Find their email is in the graph only when it is on, so a workflow saved before it reads back the same.
-    ...(c.email ? [node("s_email", "find.email", "Find their email", {}, 0, 3 * ROW)] : []),
+    ...(c.email ? [node("s_email", "find.email", "Find their email", c.emailFrom === "clay" ? { source: "clay" } : {}, 0, 3 * ROW)] : []),
     node("s_way", "find.way", "Find my warmest way in", {}, 0, 3 * ROW + E, c.way),
     node("s_draft", "ai.draft", "Draft an introduction in my voice", {}, 0, 4 * ROW + E),
     node("s_send", "act.send", "I approve", { days, email: c.ask.email }, 0, 5 * ROW + E),
@@ -220,6 +222,7 @@ export function parseSimple(v: Pick<GraphVersion, "nodes" | "edges"> | null | un
     research: by.get("s_open")?.on ?? false,
     dm: by.get("s_dm")?.on ?? false,
     email: by.get("s_email")?.on === true,
+    ...(by.get("s_email")?.settings?.source === "clay" ? { emailFrom: "clay" as const } : {}),
     way: by.get("s_way")?.on ?? false,
     ask: { email: send.settings.email === true, days: Number(send.settings.days ?? 7) },
     follow: { pipe: by.has("s_pipe"), reply: !!reply, replyDays: Number(reply?.settings.days ?? 4), followup: by.has("s_fsend") },

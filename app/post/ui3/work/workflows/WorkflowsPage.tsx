@@ -34,6 +34,8 @@ import { openPlans } from "../../../Billing";
 import { WIc, type WIconName } from "../icons";
 import { Canvas } from "./Canvas";
 import { DEFAULT_CAP, RUNS_LIST_LINE, RUNS_RULE, capWords, creditWords, gmailComposeUrl, planSpendLine, planStages, runSummary, runTimeline, runsCell, simpleCeiling, stepPrice, templateGate, type TemplateGate } from "./plan";
+import { ClayIcon, ClaySource } from "../../../clay/Clay";
+import { useClay } from "../../../clayClient";
 import "./workflows.css";
 
 /* ---------------- the API ---------------- */
@@ -498,6 +500,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
   const [one, setOne] = useState<OneView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [cfg, setCfg] = useState<SimpleCfg | null>(null);
+  const clayLink = useClay().status;
   const [mode, setMode] = useState<"simple" | "advanced">("simple");
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<null | "live" | "spend" | "settings" | "test">(null);
@@ -620,6 +623,14 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
           </>
         )}
       </div>
+      {cfg?.email && cfg.emailFrom === "clay" && (
+        <p className="cy-claynote">
+          <ClayIcon size={22} />
+          <span>
+            <b>Find their email uses your Clay credits.</b> Not counted in this limit.
+          </span>
+        </p>
+      )}
       {!ceiling && list.opens?.access === "trial" && <p className="w-help">Within your trial&apos;s {list.opens.trialDaily} company opens a day. Past them, Merlin skips the company steps until tomorrow and spends nothing.</p>}
       {ceiling ? (
         <>
@@ -642,7 +653,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
           </button>
         </>
       ) : (
-        <p className="w-help">Nothing this workflow does costs credits {planWords}, so there is no limit to watch. {list.plan.paid && (!cfg || kindOf(cfg.trigger) === "company") ? "Find their email costs 1 credit; turn it on and your monthly limit keeps it in check." : ""}</p>
+        <p className="w-help">Nothing this workflow does costs credits {planWords}, so there is no limit to watch. {list.plan.paid && (!cfg || kindOf(cfg.trigger) === "company") && !(cfg?.email && cfg.emailFrom === "clay") ? "Find their email costs 1 credit; turn it on and your monthly limit keeps it in check." : ""}</p>
       )}
     </section>
   );
@@ -668,6 +679,15 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
               <span>{t}</span>
             </li>
           ))
+        )}
+        {/* Find their email from My Clay: whether the member's Clay is connected, said before it goes live. */}
+        {cfg?.email && cfg.emailFrom === "clay" && (
+          <li>
+            <span className={`m-check${clayLink?.connected && !clayLink.broken ? "" : " no"}`} aria-hidden="true">
+              <WIc n={clayLink?.connected && !clayLink.broken ? "check" : "x"} />
+            </span>
+            <span>{clayLink?.connected && !clayLink.broken ? "Clay is connected" : "Connect Clay on Integrations, or Find their email finds nothing"}</span>
+          </li>
         )}
       </ul>
     </section>
@@ -738,7 +758,10 @@ const TRIG_LABEL: Record<SimpleTrigger, string> = { opened: "A proposal is opene
 function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, toAdvanced }: { cfg: SimpleCfg; prices?: StepPrices; paid: boolean; busy: boolean; save: (c: SimpleCfg) => void; open: string | null; setOpen: (k: string | null) => void; lists: { id: string; name: string }[]; holds: Record<string, string>; toAdvanced: () => void }) {
   const say = TRIGGER_SAY[cfg.trigger];
   const price = (k: "research" | "dm" | "email") => stepPrice(prices, cfg, k);
-  const row = (k: string, on: boolean, label: string, set: ((v: boolean) => void) | null, more: { cost?: number; sub?: string; hold?: string; detail?: ReactNode }) => (
+  const { status: clay } = useClay();
+  const clayOn = !!clay?.on;
+  const clayConnected = !!clay?.connected;
+  const row = (k: string, on: boolean, label: string, set: ((v: boolean) => void) | null, more: { cost?: number; sub?: string; hold?: string; pill?: ReactNode; detail?: ReactNode }) => (
     <li key={k} className={on ? "" : "off"}>
       <div className="wfs-row">
         {set ? <Switch sm on={on} label={label} disabled={busy} set={set} /> : <span className="wf3-lockon" title="Always on: your approval needs a note">On</span>}
@@ -746,7 +769,7 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
           <span>{label}</span>
           {more.sub && <small>{more.sub}</small>}
         </button>
-        {more.hold ? <span className="wf-pill plan">{more.hold}</span> : more.cost !== undefined ? <span className="wf-pill cr">{more.cost ? creditWords(more.cost) : "Free"}</span> : null}
+        {more.hold ? <span className="wf-pill plan">{more.hold}</span> : more.pill ? more.pill : more.cost !== undefined ? <span className="wf-pill cr">{more.cost ? creditWords(more.cost) : "Free"}</span> : null}
         <WIc n="down" className="wfs-chev" />
       </div>
       {open === k && more.detail && <div className="wfs-detail">{more.detail}</div>}
@@ -917,7 +940,37 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
         <ul className="wfs-rows">
           {row("research", cfg.research, "Research the company", (v) => save({ ...cfg, research: v }), { cost: price("research"), hold: holds.s_open, detail: <p className="w-help">Opens the company at the app&apos;s price: its name, website and open roles. A company already open costs nothing.</p> })}
           {row("dm", cfg.dm, "Find the decision maker", (v) => save({ ...cfg, dm: v }), { cost: price("dm"), hold: holds.s_dm, detail: <p className="w-help">Opens who decides there: their name and title. Their email or phone stays a separate choice.</p> })}
-          {row("email", cfg.email, "Find their email", (v) => save({ ...cfg, email: v }), { cost: price("email"), hold: paid ? undefined : "On Pro", detail: <p className="w-help">Opens the email of who decides, where a fellow fractional added it: 1 credit on every plan. Off until you turn it on. Your monthly limit stops it, and asks you first.</p> })}
+          {row("email", cfg.email, "Find their email", (v) => save({ ...cfg, email: v }), {
+            cost: price("email"),
+            hold: paid ? undefined : "On Pro",
+            ...(clayOn ? { sub: cfg.emailFrom === "clay" ? "With my Clay" : "With Merlin credits", pill: cfg.emailFrom === "clay" ? <span className="cy-chip"><ClayIcon size={14} /> Your Clay credits</span> : undefined } : {}),
+            detail: clayOn ? (
+              <>
+                <span className="w-label">Where to look</span>
+                <div className="cy-srcs" role="radiogroup" aria-label="Where to look">
+                  <button type="button" role="radio" aria-checked={cfg.emailFrom !== "clay"} className="cy-srcopt" disabled={busy} onClick={() => save({ ...cfg, emailFrom: "merlin" })}>
+                    <span className="cy-radio" aria-hidden />
+                    <span className="cy-so-t">
+                      <b>Merlin credits</b>
+                      <small>1 credit when a member has added their email. Counts toward your monthly limit.</small>
+                      <span className="wf-pill cr">1 credit</span>
+                    </span>
+                  </button>
+                  <button type="button" role="radio" aria-checked={cfg.emailFrom === "clay"} className="cy-srcopt" disabled={busy} onClick={() => save({ ...cfg, emailFrom: "clay" })}>
+                    <span className="cy-radio" aria-hidden />
+                    <span className="cy-so-t">
+                      <b>My Clay</b>
+                      <small>Uses your Clay credits. Not counted in Merlin&apos;s monthly limit.{clayConnected ? "" : " Connect Clay on Integrations first."}</small>
+                      <span className="cy-chip"><ClayIcon size={14} /> Clay</span>
+                    </span>
+                  </button>
+                </div>
+                <p className="w-help">What your Clay finds stays private to you. It fills this draft and never goes into the exchange.</p>
+              </>
+            ) : (
+              <p className="w-help">Opens the email of who decides, where a fellow fractional added it: 1 credit on every plan. Off until you turn it on. Your monthly limit stops it, and asks you first.</p>
+            ),
+          })}
           {row("way", cfg.way, "Find my warmest way in", (v) => save({ ...cfg, way: v }), { cost: 0, detail: <p className="w-help">Your ways in there, strongest first, from people you know. Free.</p> })}
           {row("draft", true, "Draft an introduction in my voice", null, { sub: "Using my voice", hold: holds.s_draft, detail: <p className="w-help">A draft from your voice. It goes nowhere until you approve it below.</p> })}
         </ul>,
@@ -1036,6 +1089,8 @@ function TestSheet({ run, ver, cfg, onClose }: { run: GraphRun; ver: GraphVersio
   const byNode = new Map(run.nodes.map((n) => [n.node, n]));
   // Each step under its own stage (Find their email is stage 02 with the rest of the research).
   const stageOf = (id: string): number => STAGE_OF[id] ?? 2;
+  // Who the note is to, as the approval has it (with My Clay: the address the member's Clay found, private to them).
+  const sendOut = run.nodes.find((n) => n.node === "s_send")?.output;
   const nodes = (ver?.nodes ?? []).filter((n) => byNode.has(n.id));
   const wouldSpend = run.nodes.reduce((s, n) => s + (typeof n.output?.["Would spend"] === "number" ? (n.output["Would spend"] as number) : 0), 0);
   const draft = run.nodes.find((n) => n.output && typeof n.output["Draft body"] === "string");
@@ -1084,6 +1139,12 @@ function TestSheet({ run, ver, cfg, onClose }: { run: GraphRun; ver: GraphVersio
               {s.n === "03" && draft && (
                 <div className="wf3-draft">
                   <span className="w-kicker">The draft you would approve</span>
+                  {sendOut && (sendOut.To || sendOut["To name"]) ? (
+                    <p className="wf3-to">
+                      <span className="w-kicker">To</span> <b>{[sendOut["To name"], sendOut.To].filter(Boolean).map(String).join(", ")}</b>
+                      {sendOut["Email from"] ? <ClaySource /> : null}
+                    </p>
+                  ) : null}
                   <b>{String(draft.output!["Draft subject"] ?? "")}</b>
                   <p>{String(draft.output!["Draft body"] ?? "")}</p>
                 </div>

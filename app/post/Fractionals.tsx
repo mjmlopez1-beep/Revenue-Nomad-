@@ -28,6 +28,8 @@ import { countryOf, countryShort, regionOf, shown, type CoInfo } from "./model";
 import { ConnectButton, openConversation } from "./Messages";
 import { Sheet, useFocusTrap, useUi } from "./ui";
 import { copyText, plural, useMedia } from "./hooks";
+import { ClaySource } from "./clay/Clay";
+import { clayValueOf, useClay } from "./clayClient";
 import { fmtStamp } from "./RoleDate";
 import { freeCompanyNow } from "./display";
 import { FR_TABS, ballChip, startPlace, takeWantSeat, choiceCounts, frDefaults, frRows, headline, leadTitle, levelLine, tabCounts, type FrFilters, type FrTab } from "./fractionalsModel";
@@ -652,6 +654,9 @@ export function InviteSheet({ r, onClose, restore, reload }: { r: FractionalRec;
       ).body,
   );
   const [busy, setBusy] = useState(false);
+  // Enrich with Clay: the email the member's own Clay found for them (private to the member), when there is one.
+  const { mine } = useClay();
+  const to = clayValueOf(mine, "f", r.id, "email");
   const box = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const t = box.current;
@@ -694,6 +699,15 @@ export function InviteSheet({ r, onClose, restore, reload }: { r: FractionalRec;
             </p>
           )}
         </div>
+        {to && (
+          <p className="fr-inv-to">
+            <span className="fr-inv-to-l">To</span>
+            <span className="fr-inv-to-v">
+              <span className="mono">{to}</span>
+              <ClaySource />
+            </span>
+          </p>
+        )}
         <label className="fr-inv-l" htmlFor={`${id}-note`}>
           Your note, drafted for you to edit{me.voice ? " in your voice" : ""}
         </label>
@@ -706,7 +720,16 @@ export function InviteSheet({ r, onClose, restore, reload }: { r: FractionalRec;
           </p>
         )}
         <div className="fr-inv-acts">
-          <button type="button" className="btn btn-pine" onClick={() => void copy()}>
+          {to && kept && (
+            <a
+              className="btn btn-pine"
+              href={`mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(`${me.name.split(/\s+/)[0] ?? me.name} invited you to Merlin`)}&body=${encodeURIComponent(text)}`}
+              onClick={() => void ui.act({ type: "invite", engagementId: r.invite!.seat, note: text }, { quiet: true }).then(() => reload())}
+            >
+              Email it from my mail
+            </a>
+          )}
+          <button type="button" className={`btn${to ? "" : " btn-pine"}`} onClick={() => void copy()}>
             Copy
           </button>
           <button type="button" className="btn" disabled={busy} aria-busy={busy} onClick={() => void sent()}>
@@ -717,7 +740,7 @@ export function InviteSheet({ r, onClose, restore, reload }: { r: FractionalRec;
           </button>
         </div>
         <p className="fr-inv-note">
-          Merlin doesn&apos;t have their email. You send this yourself, and when they join you&apos;re connected. If they are new to Merlin, you both earn {REFERRAL_BONUS} credits once they contribute (their first fact or their seat), not when they join.
+          {to ? "Your Clay found their email: only you see it. Your own mail app opens with the note, and you tap send." : "Merlin doesn't have their email."} You send this yourself, and when they join you&apos;re connected. If they are new to Merlin, you both earn {REFERRAL_BONUS} credits once they contribute (their first fact or their seat), not when they join.
         </p>
       </div>
     </Sheet>

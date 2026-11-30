@@ -24,6 +24,8 @@ import { pipelineAct, setPipeline } from "../pipelineStore";
 import { fillOf, isListedRole, isOpenRole, onFile, timelineOf, type NextMoveCard, type TabKey } from "./companyModel";
 import { useCompanyNotes, type NoteRec } from "./notesStore";
 import { earnable } from "./sections/env";
+import { ClayInline } from "../clay/Clay";
+import { useClay } from "../clayClient";
 
 /* ---------- small pieces ---------- */
 
@@ -191,12 +193,14 @@ export function PeopleTable({
   knownOf?: (p: PersonRec) => KnownPersonView | null;
 }) {
   const net = useNetCompany(i.c.hidden ? null : i.c.id);
+  // Enrich with Clay (RN_CLAY): the email and phone columns make room for the Clay mark and a value found with it.
+  const clayOn = !!useClay().status?.on;
   const people = i.people;
   if (!people.length) return null;
   const known = new Map((net?.people ?? []).filter((p) => p.name && !p.hidden).map((p) => [nameKey(p.name!), p]));
   return (
     <div className="co-table-wrap">
-      <div className="co-table co-people" role="table" aria-label="Who decides here">
+      <div className={`co-table co-people${clayOn ? " co-people-clay" : ""}`} role="table" aria-label="Who decides here">
         <div className="co-tr co-thead" role="row">
           {PEOPLE_COLS.map((c) => (
             <Head key={c.id} name={c.name} fill={c.field ? fillOf(people.map(({ p }) => p.cells[c.field!])) : undefined} />
@@ -228,8 +232,9 @@ export function PeopleTable({
                   <span className="co-sub">{tie}</span>
                 </span>
               </Cell>
-              <Cell opened={opened(p.cells.email)}>{personCell("email", r)}</Cell>
-              <Cell opened={opened(p.cells.phone)}>{personCell("phone", r)}</Cell>
+              {/* Enrich with Clay (RN_CLAY): the mark at the end of the email and phone, for a person whose name the member sees. */}
+              <Cell opened={opened(p.cells.email)}>{name && !i.c.hidden ? <ClayInline kind="p" id={p.id} field="email" label="Email" who={name.split(/\s+/)[0]}>{personCell("email", r)}</ClayInline> : personCell("email", r)}</Cell>
+              <Cell opened={opened(p.cells.phone)}>{name && !i.c.hidden ? <ClayInline kind="p" id={p.id} field="phone" label="Phone" who={name.split(/\s+/)[0]}>{personCell("phone", r)}</ClayInline> : personCell("phone", r)}</Cell>
               <Cell opened={opened(p.cells.linkedin)}>{personCell("linkedin", r)}</Cell>
               <Cell>
                 {mine && !mine.away ? (

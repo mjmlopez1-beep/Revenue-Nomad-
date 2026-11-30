@@ -446,6 +446,9 @@ export function cleanSettings(type: NodeType, raw: unknown): Record<string, unkn
       return { template: oneLineWf(r.template, 120) };
     case "find.match":
       return { from: fieldName(r.from) || "Website" };
+    case "find.email":
+      // Where Find their email looks: Merlin credits (a member's added email, 1 credit), or the member's own Clay (lib/clay).
+      return r.source === "clay" ? { source: "clay" } : {};
     case "find.rates":
       return { fn: oneLineWf(r.fn, 40) };
     case "notify.me":
@@ -587,6 +590,9 @@ export function unapprovedSend(g: GraphVersion): GNode | null {
   return g.nodes.find((n) => bare.has(n.id) && info(n.type).sends && !info(n.type).approves) ?? null;
 }
 
+/** Find their email, looking in the member's own Clay (settings.source "clay"): spends no Merlin credit and never counts in a workflow's limit. */
+export const clayEmail = (n: Pick<GNode, "type" | "settings">): boolean => n.type === "find.email" && n.settings?.source === "clay";
+
 /** Credits one path spends at most: the company once (Open the company, who decides, a note), who decides' person once. */
 function pathCredits(types: Set<NodeType>, scope: WfScope | null, p: StepPrices): number {
   const company = scope?.kind === "radar" && p.ballFree ? 0 : p.companyFull;
@@ -601,7 +607,8 @@ export function graphCeiling(g: GraphVersion, p: StepPrices, plan?: PlanGates): 
   if (!trig) return 0;
   const scope = (trig.settings.scope ?? null) as WfScope | null;
   const byId = new Map(g.nodes.map((n) => [n.id, n]));
-  const counts = (n: GNode) => n.on && !!info(n.type).paid && !(plan && holdOf(n.type, plan));
+  // Find their email with My Clay spends the member's Clay credits, never Merlin's: it doesn't count here.
+  const counts = (n: GNode) => n.on && !!info(n.type).paid && !clayEmail(n) && !(plan && holdOf(n.type, plan));
   let best = 0;
   let walked = 0;
   const walk = (id: string, seen: Set<string>, paid: Set<NodeType>) => {

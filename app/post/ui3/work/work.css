@@ -852,3 +852,6 @@
 .ui3 .w3 .ex-band { min-height: 0 !important; padding-bottom: 14px; }
 .ui3 .w3 .ex-band .m-band-art { top: 0; bottom: auto; height: 140px; width: min(440px, 36%); }
 @media (max-width: 760px) { .ui3 .w3 .pl-band .m-band-art, .ui3 .w3 .ex-band .m-band-art { width: calc(100% + 32px); height: 96px; } }
+
+/* A sheet opened from inside a drawer (Invite to connect, Invite to Merlin on a fractional's card) sits above the drawer. */
+body:has(.w-drawer) .tp-sheet-wrap { z-index: 95; }

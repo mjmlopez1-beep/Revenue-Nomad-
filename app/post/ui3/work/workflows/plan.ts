@@ -15,6 +15,8 @@ export const DEFAULT_CAP = 60;
 
 /** What each paid Simple step costs this member now, from the engine's prices. */
 export function stepPrice(p: StepPrices | undefined, cfg: SimpleCfg, step: "research" | "dm" | "email"): number {
+  // Find their email with My Clay spends the member's Clay credits, never Merlin's.
+  if (step === "email" && cfg.emailFrom === "clay") return 0;
   if (!p) return step === "email" ? 1 : 0;
   const company = cfg.scope.kind === "radar" && p.ballFree ? 0 : p.companyFull;
   if (step === "research") return company;
@@ -70,7 +72,7 @@ export function planStages(cfg: SimpleCfg, prices: StepPrices | undefined, paid:
   }
   if (cfg.research) does.push({ say: "Research the company", cost: price("research") });
   if (cfg.dm) does.push({ say: "Find the decision maker", cost: price("dm") });
-  if (cfg.email) does.push({ say: "Find their email", cost: price("email") });
+  if (cfg.email) does.push({ say: "Find their email", cost: cfg.emailFrom === "clay" ? "Your Clay credits" : price("email") });
   if (cfg.way) does.push({ say: "Find my warmest way in", cost: free });
   does.push({ say: "Draft an introduction in my voice", cost: paid ? free : "On Pro" });
   const follows: PlanStep[] = [];
