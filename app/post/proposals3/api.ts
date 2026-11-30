@@ -60,3 +60,16 @@ export function toEvidence(from: string, start: Record<string, string> = {}): vo
   } catch {}
   window.location.href = `/?p=evidence&add=1&back=proposals&from=${encodeURIComponent(from)}`;
 }
+
+/** The case study just saved in the Evidence Bank's add form opened from this proposal, read once on the way back. */
+export function newCaseFor(id: string): { id: string; title: string } | null {
+  try {
+    const kept = window.sessionStorage.getItem("rn_p3_newcase");
+    if (!kept) return null;
+    window.sessionStorage.removeItem("rn_p3_newcase");
+    const j = JSON.parse(kept) as { pr?: string; id?: string; title?: string };
+    return j.pr === id && typeof j.id === "string" && j.id ? { id: j.id, title: String(j.title ?? "").slice(0, 160) || "Your new case study" } : null;
+  } catch {
+    return null;
+  }
+}

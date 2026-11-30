@@ -179,3 +179,9 @@ input.p3-name:hover:not(:disabled) { border-color: var(--m-line-2); } input.p3-n
   .p3-by, .p3-views { display: none; } .p3-name { flex-basis: 120px; font-size: 14.5px; } .p3-bar { gap: 6px; padding: 0 8px; } .p3-ghost { padding: 0 8px; font-size: 13px; }
   .p3-stage.with-panel, .p3-stage.with-panel.p3-empty { margin-right: 0; } .p3-panel, .p3-panel-wide { width: 100vw; } .p3-stage.p3-empty.with-panel { display: none; }
 }
+
+/* Back from the Evidence Bank's add form: the new case, offered in Proof. */
+.p3-offer { position: fixed; z-index: 120; left: 50%; bottom: 20px; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 16px; border-radius: 10px; background: var(--m-panel, #fff); border: 1px solid var(--m-line); box-shadow: 0 18px 50px -18px rgba(0, 0, 0, .45); font: 400 13.5px/1.4 var(--m-f-text); color: var(--m-ink); }
+.p3-offer div { flex: 1; min-width: 0; display: grid; gap: 2px; } .p3-offer b { font-weight: 600; } .p3-offer span { color: var(--m-ink-2, inherit); opacity: .8; }
+.p3-offer .m-btn { flex: none; }
+@media (max-width: 560px) { .p3-offer { flex-wrap: wrap; } .p3-offer div { flex-basis: 100%; } }

@@ -319,7 +319,12 @@ function Bank() {
             onCancel={() => (handoff?.back ? void (window.location.href = handoff.back) : setEditing(null))}
             onSaved={(x) => {
               done(x, "Case study saved.");
-              if (handoff?.back) window.location.href = handoff.back;
+              if (!handoff?.back) return;
+              // Back to the proposal it was opened from, which offers this case in Proof (the id and title ride in this tab's session storage).
+              try {
+                window.sessionStorage.setItem("rn_p3_newcase", JSON.stringify({ pr: new URLSearchParams(handoff.back.split("?")[1]).get("pr"), id: x.id, title: x.title }));
+              } catch {}
+              window.location.href = handoff.back;
             }}
             onRemoved={() => setEditing(null)}
             onUse={null}

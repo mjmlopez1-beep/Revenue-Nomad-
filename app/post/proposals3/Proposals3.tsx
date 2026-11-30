@@ -19,7 +19,7 @@ import "@fontsource-variable/geist/wght.css";
 import "../ui3/ui3.css";
 import type { ProposalsView } from "@/lib/proposals/types";
 import type { View3 } from "@/lib/proposals/p3/server";
-import { open3 } from "./api";
+import { api, newCaseFor, open3 } from "./api";
 import { Accepted } from "./Accepted";
 import { BuilderOutline, BuilderStart } from "./builder/Builder";
 import { Editor } from "./editor/Editor";
@@ -36,8 +36,11 @@ export function Proposals3({ list, initial, onLegacy, onSub, reload }: { list: P
   const [loading, setLoading] = useState(!!initial);
   useEffect(() => {
     if (!initial) return;
-    void open3(initial).then((v) => (v.error ? null : setCur({ v, text: "", said: "" }))).finally(() => setLoading(false));
+    void open3(initial).then((v) => (v.error ? null : (setCur({ v, text: "", said: "" }), setFresh(newCaseFor(initial))))).finally(() => setLoading(false));
   }, [initial]);
+  // Back from the Evidence Bank's add form: the case just saved is offered in Proof. Nothing is added without the member's tap.
+  const [fresh, setFresh] = useState<{ id: string; title: string } | null>(null);
+  const [adding, setAdding] = useState(false);
   const name = cur ? cur.v.proposal.company.name || cur.v.proposal.title : null;
   useEffect(() => (onSub?.(name), () => onSub?.(null)), [onSub, name]);
   const setV = (v: View3) => setCur((c) => (c ? { ...c, v } : { v, text: "", said: "" }));
@@ -50,5 +53,28 @@ export function Proposals3({ list, initial, onLegacy, onSub, reload }: { list: P
     body = v.p3.accepted && v.p3.contract ? <Accepted key={v.proposal.id} v={v} setV={setV} onBack={back} onGone={gone} /> : v.p3.stage === "outline" ? <BuilderOutline key={v.proposal.id} v={v} setV={setV} callText={cur.text} firstSaid={cur.said} onClose={back} /> : <Editor key={v.proposal.id} v={v} setV={setV} onBack={back} onGone={gone} />;
   } else if (asking) body = <BuilderStart list={list} onOpen={(v, text, said) => (setAsking(false), setCur({ v, text, said }))} onClose={back} />;
   else body = <List list={list} onOpen={(v) => setCur({ v, text: "", said: "" })} onAsk={() => setAsking(true)} onLegacy={onLegacy} />;
-  return <div className="ui3 p3">{body}</div>;
+  let offer: React.ReactNode = null;
+  if (fresh && cur) {
+    const { v } = cur;
+    const inBank = v.bank.some((b) => b.id === fresh.id);
+    const used = v.p3.proof.some((q) => q.id === fresh.id);
+    const fixed = !!v.p3.accepted || v.state === "live";
+    const add = async () => {
+      setAdding(true);
+      const r = await api({ op: "patch", id: v.proposal.id, rev: v.proposal.rev, proof: [...v.p3.proof.map((q) => q.id).slice(0, 2), fresh.id] });
+      setAdding(false);
+      if (!r.error) setV(r), setFresh(null);
+    };
+    offer = used ? null : (
+      <aside className="p3-offer" role="status" aria-label="Your new case study">
+        <div>
+          <b>Saved to your Evidence Bank: {fresh.title}</b>
+          <span>{!inBank ? "It is a draft. Mark it ready in your Evidence Bank and it will be offered in Proof." : fixed ? "This page is fixed, so it is not added here. It is offered in Proof on your next proposal." : "Add it to Proof on this proposal? The client sees it as the case holds it."}</span>
+        </div>
+        {inBank && !fixed ? <button type="button" className="m-btn m-btn-sm m-btn-primary" disabled={adding} onClick={() => void add()}>{adding ? "Adding" : "Add to Proof"}</button> : null}
+        <button type="button" className="m-btn m-btn-sm m-btn-ghost" onClick={() => setFresh(null)}>{inBank && !fixed ? "Not now" : "OK"}</button>
+      </aside>
+    );
+  }
+  return <div className="ui3 p3">{body}{offer}</div>;
 }
