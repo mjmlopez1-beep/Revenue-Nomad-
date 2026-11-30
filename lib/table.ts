@@ -699,6 +699,8 @@ export interface State extends MessagingState {
   myTemplates?: Record<string, MyTemplate[]>;
   /** When each member agreed that a transcript may go to Anthropic's API to write a draft (lib/proposals/draft.ts), by member id. */
   aiDrafts?: Record<string, string>;
+  /** Proposals, rebuilt (RN_PROPOSALS3): each member's saved blocks and saved templates (lib/proposals/p3/server.ts). Private to the member. */
+  p3lib?: Record<string, import("./proposals/p3/types").P3Library>;
   /** Each member's Claude usage on Merlin's server, metered in micro-dollars, with their packs and notices (lib/proposals/aiUsage.ts), by member id. Numbers only. Theirs alone: never in another member's view or the export. */
   aiUsage?: Record<string, AiUsageRec>;
   /**

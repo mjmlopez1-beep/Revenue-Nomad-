@@ -4,7 +4,7 @@ import { clientIp, limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { ProposalProblem } from "@/lib/proposals/store";
 import { p3For } from "@/lib/proposals/p3/flag";
-import { P3_OFF, amend3, deals3, ask3, edit3, get3, mark3, patch3, peek3, publish3, readFile3 } from "@/lib/proposals/p3/server";
+import { P3_OFF, amend3, archive3, ask3, blank3, deals3, delete3, dropSaved3, duplicate3, edit3, get3, insertSaved3, library3, list3, mark3, patch3, peek3, publish3, readFile3, saveBlock3, saveTemplate3 } from "@/lib/proposals/p3/server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -41,6 +41,15 @@ async function answer(work: () => Promise<unknown>) {
  * POST { op: "publish", id, linkDays?, rev? }     The ready check, then the live link. Nothing is emailed.
  * POST { op: "mark", id, state, note? }           accepted | declined | deposit_paid | deposit_unpaid | started | not_started | draft | case_later
  * POST { op: "amend", id }                        A new draft that amends an accepted proposal.
+ * POST { op: "list" }                              The member's rebuilt proposals as rows (value by code, views, last viewed), and their library.
+ * POST { op: "blank", companyId? | companyName, site?, template? }   A page started without a call: blank, or from a saved template's structure.
+ * POST { op: "duplicate" | "delete", id }          A copy to work on (no acceptance, link or audit trail carried); deleted for good (never a signed or live one).
+ * POST { op: "archive", id, on? }                  Set aside from the list, or put back.
+ * POST { op: "library" }                           Saved blocks and saved templates.
+ * POST { op: "saveBlock", id, block, name? }       One block's words and look into the library.
+ * POST { op: "saveTemplate", id, name }            The page's structure as a template (no client words, fees or dates).
+ * POST { op: "insertSaved", id, saved, after?, rev? }   A saved block put into the page.
+ * POST { op: "dropSaved", saved }                  Remove a saved block or template.
  * POST (a file, any type but JSON) ?name=FILE     A dropped .txt, .vtt, .srt, .docx or .pdf as text: { text, label }. Not kept.
  */
 export const GET = guarded(async (req: NextRequest) => {
@@ -95,6 +104,26 @@ export const POST = guarded(async (req: NextRequest) => {
       return answer(() => mark3(token, id, { state: b.state, note: b.note }, o));
     case "amend":
       return answer(() => amend3(token, id, o));
+    case "list":
+      return answer(() => list3(token));
+    case "blank":
+      return answer(() => blank3(token, { companyId: b.companyId, companyName: b.companyName, site: b.site, template: b.template }, o));
+    case "duplicate":
+      return answer(() => duplicate3(token, id, o));
+    case "archive":
+      return answer(() => archive3(token, id, b.on, o));
+    case "delete":
+      return answer(() => delete3(token, id));
+    case "library":
+      return answer(() => library3(token));
+    case "saveBlock":
+      return answer(() => saveBlock3(token, id, { block: b.block, name: b.name }));
+    case "saveTemplate":
+      return answer(() => saveTemplate3(token, id, { name: b.name }));
+    case "insertSaved":
+      return answer(() => insertSaved3(token, id, { saved: b.saved, after: b.after, rev: b.rev }, o));
+    case "dropSaved":
+      return answer(() => dropSaved3(token, { saved: b.saved }));
     default:
       return err("That didn't go through. Refresh the page and try again.");
   }

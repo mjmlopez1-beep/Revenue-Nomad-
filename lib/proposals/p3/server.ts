@@ -22,10 +22,10 @@ import { rankedLines, type CaseLine } from "../../evidenceWire";
 import { forgetProposalIn, markUsedIn } from "../../evidence/store";
 import { MAX_TRANSCRIPT } from "../extract";
 import { pipelineEvent } from "../pipelineHook";
-import { ACCEPTED_FIXED, ProposalProblem, createProposal, proposalInternals as PI, recOf, sendProposal, signLink, voidProposal } from "../store";
+import { ACCEPTED_FIXED, ProposalProblem, createProposal, deleteProposal, duplicateProposal, linkDaysOf, proposalInternals as PI, recOf, sendProposal, signLink, voidProposal } from "../store";
 import { signerInCall, siteFromCall, SHARED_MAIL } from "../startCall";
 import type { LiveProblem, Progress } from "../live";
-import type { ProposalRec, SignerInfo, StoredProposal } from "../types";
+import type { LinkDays, ProposalRec, SignerInfo, StoredProposal } from "../types";
 import { ASK_SCHEMA, ASK_SYSTEM, BUILD_SCHEMA, BUILD_SYSTEM, EDIT_SCHEMA, EDIT_SYSTEM, OUTLINE_SCHEMA, OUTLINE_SYSTEM, aiGate, aiStateOf, ask, type AiState, type BuildOut, type EditOut, type OutlineOut } from "./ai";
 import { domainOf, readBrand } from "./brand";
 import { blocking, checkBlocks, norm, readyCheck, type ReadyItem } from "./check";
@@ -33,7 +33,7 @@ import { acceptIn, client3, legacyBlocks, legacyPricing, state3, type Step3 } fr
 import { p3For } from "./flag";
 import { cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, numbersIn, scheduleLines, totals, type Money, type MoneyRow } from "./money";
 import { editByRules } from "./rules";
-import { BLOCK_KINDS, CODE_KINDS, KIND_TITLE, STATE_SAY, type BlockKind, type Client3, type OutlineSection, type P3, type P3Block, type P3Proof, type P3State } from "./types";
+import { BLOCK_KINDS, BLOCK_LAYOUTS, CODE_KINDS, KIND_TITLE, STATE_SAY, type BlockKind, type BlockLayout, type BlockStyle, type Client3, type OutlineSection, type P3, type P3Block, type P3Library, type P3Proof, type P3State, type SavedBlock, type SavedTemplate } from "./types";
 
 export const P3_OFF = "That isn't switched on.";
 export const LIVE_FIXED = "It's live. Take it back to draft to change it, then share the new link.";
@@ -139,6 +139,23 @@ export interface View3 {
   gmail: boolean;
   email: boolean;
   me: { name: string; title: string };
+  /** The page's value, worked out by code from the fee rows (the accepted money once accepted): never by the app, never by AI. */
+  value: Value3;
+  /** How long the link works once shared (days; 0 for no end date). */
+  linkDays: number;
+  archived: boolean;
+}
+export interface Value3 {
+  /** Every scheduled fee over the initial term; without a term, the first month and any one-time fee. Null while no fee is set. */
+  amount: number | null;
+  /** "over 6 months", "first month, no term set", "to confirm". */
+  words: string;
+}
+function valueOf(x: P3): Value3 {
+  const t = x.accepted ? totals(x.accepted.money, x.accepted.pick) : totals(x.money);
+  if (t.termTotal) return { amount: t.termTotal, words: `over ${t.termMonths} ${t.termMonths === 1 ? "month" : "months"}` };
+  const first = t.firstMonth + t.onceTotal;
+  return first > 0 ? { amount: first, words: "first month, no term set" } : { amount: null, words: "to confirm" };
 }
 function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: ReturnType<typeof PI.memberOf>, p: P, origin: string | undefined, nowMs: number): View3 {
   const { state, steps } = state3(p, nowMs);
@@ -163,6 +180,9 @@ function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: Return
     gmail: process.env.RN_SEND === "1",
     email: emailEnabled(),
     me: from,
+    value: valueOf(p.p3),
+    linkDays: p.linkDays ?? 30,
+    archived: !!p.p3.archivedAt,
   };
 }
 export async function get3(token: string | null, id: string, origin?: string, nowMs = Date.now()): Promise<View3> {
@@ -543,7 +563,27 @@ export interface Patch3 {
   useQuote?: unknown;
   /** The client's website, to read their look from. */
   site?: unknown;
+  /** How long the link works once shared: 14, 30, 60 or 90 days, or 0 for no end date. */
+  linkDays?: unknown;
 }
+const IMAGE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+/** A block's look, from the fixed choices only. An uploaded picture is a small data URL of a real image type. */
+function cleanStyle(raw: unknown): BlockStyle | undefined {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const out: BlockStyle = {};
+  if (["accent", "dark", "image"].includes(String(r.bg))) out.bg = r.bg as BlockStyle["bg"];
+  if (out.bg === "image") {
+    const img = String(r.image ?? "");
+    if (img.length > 600_000) throw new ProposalProblem("That picture is too big. Use one under about 400 KB.");
+    if (!IMAGE.test(img)) throw new ProposalProblem("Use a PNG, JPEG or WebP picture.");
+    out.image = img;
+  }
+  if (["narrow", "wide"].includes(String(r.width))) out.width = r.width as BlockStyle["width"];
+  if (["s", "l"].includes(String(r.space))) out.space = r.space as BlockStyle["space"];
+  return Object.keys(out).length ? out : undefined;
+}
+const cleanLayout = (raw: unknown): BlockLayout | undefined => ((BLOCK_LAYOUTS as readonly string[]).includes(String(raw)) ? (raw as BlockLayout) : undefined);
+
 /** The member's own edits. What they type is theirs: its figures and sentences become allowed sources. */
 export async function patch3(token: string | null, id: string, a: Patch3, origin?: string, nowMs = Date.now()): Promise<View3> {
   const { seed, s, me } = await who(token);
@@ -562,6 +602,7 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
     };
     if (a.title !== undefined) p.title = line(a.title, 160) || p.title;
     if (a.role !== undefined) x.role = line(a.role, 60) || x.role;
+    if (a.linkDays !== undefined) p.linkDays = linkDaysOf(a.linkDays) as LinkDays;
     if (a.signer !== undefined) {
       const r = (a.signer && typeof a.signer === "object" ? a.signer : {}) as Record<string, unknown>;
       const email = line(r.email, 200).toLowerCase();
@@ -618,6 +659,16 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       if (r.heading !== undefined) (b.heading = text(r.heading, 200)), typed(b.heading);
       if (r.body !== undefined) (b.body = text(r.body, 6000)), typed(b.body);
       if (r.notes !== undefined) b.notes = text(r.notes, 2000) || undefined;
+      if (r.style !== undefined) {
+        const st = cleanStyle(r.style);
+        if (st) b.style = st;
+        else delete b.style;
+      }
+      if (r.layout !== undefined && !CODE_KINDS.includes(b.kind) && b.kind !== "cover") {
+        const l = cleanLayout(r.layout);
+        if (l) b.layout = l;
+        else delete b.layout;
+      }
       if (Array.isArray(r.quotes)) b.quotes = b.quotes?.filter((_q, i) => (r.quotes as unknown[]).includes(i));
       x.flags = x.flags.filter((f) => f.block !== b.id || `${b.heading}\n${b.body}`.includes("[to confirm]"));
     }
@@ -640,7 +691,7 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       while (x.blocks.some((q) => q.kind === "custom" && norm(q.title) === norm(title))) title = `${title.slice(0, 52)} (copy)`;
       const after = x.blocks.findIndex((q) => q.id === r.after);
       const at = after >= 0 ? after + 1 : Math.max(0, x.blocks.findIndex((q) => q.kind === "investment"));
-      const nb: P3Block = { id: rid("b"), kind: "custom", title, heading: text(r.heading, 200), body: text(r.body, 6000) };
+      const nb: P3Block = { id: rid("b"), kind: "custom", title, heading: text(r.heading, 200), body: text(r.body, 6000), ...(cleanLayout(r.layout) ? { layout: cleanLayout(r.layout) } : {}), ...(cleanStyle(r.style) ? { style: cleanStyle(r.style) } : {}) };
       typed(`${nb.heading} ${nb.body}`);
       x.blocks.splice(at, 0, nb);
       x.outline = x.blocks.map((q) => x.outline.find((o) => o.kind === q.kind && (o.kind !== "custom" || norm(o.title) === norm(q.title))) ?? sec(q.kind, q.title, ""));
@@ -703,7 +754,7 @@ export async function publish3(token: string | null, id: string, a: { linkDays?:
     const x = p.p3;
     // The existing send reads these: the page as plain sections, the same money as options and add-ons, the fee and term.
     const c = client3(p, { name: me.name, title: PI.titleOf(d, me) });
-    p.blocks = legacyBlocks(c).map((b, i) => ({ id: x.blocks[i]?.id ?? `b${i}`, blockId: b.kind === "terms" || b.kind === "investment" || b.kind === "cover" ? b.kind! : "custom", title: b.title, body: b.text }));
+    p.blocks = legacyBlocks(c).map((b, i) => ({ id: x.blocks[i]?.id ?? `b${i}`, blockId: b.kind === "terms" || b.kind === "investment" || b.kind === "cover" ? b.kind! : "custom", title: b.title, body: plainOf(b.text) }));
     p.pricing = legacyPricing(x.money, x.role);
     const t = totals(x.money);
     if (t.firstMonth) p.fields["pricing.monthlyFee"] = `$${t.firstMonth.toLocaleString("en-US")}`;
@@ -720,6 +771,9 @@ export async function publish3(token: string | null, id: string, a: { linkDays?:
   });
   return get3(token, id, origin, nowMs);
 }
+
+/** A block's words without the editor's marks (**bold**, *italic*, [link](url), "## " subheads): for the sealed copy's plain sections. */
+export const plainOf = (t: string) => t.replace(/\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g, "$1 ($2)").replace(/\*\*([^*\n]+)\*\*/g, "$1").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1$2").replace(/^#{2,3} +/gm, "");
 
 const MARKS = ["accepted", "declined", "deposit_paid", "deposit_unpaid", "started", "not_started", "draft", "case_later"] as const;
 /** A state moved by hand: closed off Merlin (accepted or declined), deposit paid, started, or a live link taken back to draft. Each is safe to repeat. */
@@ -864,4 +918,168 @@ export async function deals3(token: string | null, raw: unknown): Promise<{ deal
   const bySite = pub ? deals.find((d) => d.companyId === pub) : null;
   return bySite ? { deals, best: bySite.companyId, why: `${site} is their website` } : { deals, best: null, why: null };
 }
+/* ---------- the list, and what is done to a whole page ---------- */
+
+export interface Row3 {
+  id: string;
+  title: string;
+  client: string;
+  state: P3State;
+  say: string;
+  stage: "outline" | "page";
+  value: Value3;
+  views: number;
+  lastViewed: string | null;
+  updatedAt: string;
+  archived: boolean;
+  /** A signed proposal is the record of what was agreed: it can be archived, not deleted. */
+  canDelete: boolean;
+}
+/** The member's rebuilt proposals for the list: each with its value (by code), views and when the client last opened it. */
+export async function list3(token: string | null, nowMs = Date.now()): Promise<{ rows: Row3[]; library: P3Library }> {
+  const { s, me } = await who(token);
+  const rows = (s.proposals ?? []).filter((p): p is P => p.memberId === me.id && !!p.p3).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((p) => {
+    const st = state3(p, nowMs).state;
+    const send = [...p.sends].reverse().find((q) => q.version === p.version) ?? p.sends[p.sends.length - 1];
+    return { id: p.id, title: p.title, client: p.companyName, state: st, say: STATE_SAY[st], stage: p.p3.stage, value: valueOf(p.p3), views: send?.views ?? 0, lastViewed: send?.viewedAt ?? null, updatedAt: p.updatedAt, archived: !!p.p3.archivedAt, canDelete: !PI.isSigned(p) && !p.p3.accepted && st !== "live" };
+  });
+  return { rows, library: libOf(s, me.id) };
+}
+/** A copy to work on: the page, fees and look carry over; the acceptance, contract, link, marks and audit trail do not. */
+export async function duplicate3(token: string | null, id: string, origin?: string, nowMs = Date.now()): Promise<View3> {
+  const { s, me } = await who(token);
+  mine3(s, me, id);
+  const rec = await duplicateProposal(token, id, origin, nowMs);
+  const now = new Date(nowMs).toISOString();
+  await T.mutate((d) => {
+    const p = (d.proposals ?? []).find((q) => q.id === rec.id && q.memberId === me.id);
+    if (!p?.p3) return;
+    const { accepted, contract, amends, amendedBy, served, archivedAt, caseDraft, ...rest } = p.p3;
+    void accepted, void contract, void amends, void amendedBy, void served, void archivedAt, void caseDraft;
+    p.p3 = { ...rest, marks: {}, log: [{ at: now, text: "Duplicated from an earlier proposal" }], audit: [{ at: now, kind: "created", note: `Duplicated from ${id}` }] };
+    syncBank(d, p as P);
+  });
+  return get3(token, rec.id, origin, nowMs);
+}
+/** Set aside from the list, or put back. Nothing else about it changes (a live link stays live). */
+export async function archive3(token: string | null, id: string, on: unknown, origin?: string, nowMs = Date.now()): Promise<View3> {
+  const { seed } = await who(token);
+  const now = new Date(nowMs).toISOString();
+  // Not a change to the proposal itself: its revision and "last edited" stay as they were.
+  await T.mutate((s) => {
+    const p = mine3(s, PI.memberOf(seed, s, token), id);
+    if (on === false) delete p.p3.archivedAt;
+    else p.p3.archivedAt ??= now;
+  });
+  return get3(token, id, origin, nowMs);
+}
+/** Deleted for good. A signed, accepted or live proposal is refused: the first two are the record of what was agreed. */
+export async function delete3(token: string | null, id: string, nowMs = Date.now()): Promise<{ deleted: true }> {
+  const { s, me } = await who(token);
+  const p = mine3(s, me, id);
+  if (p.p3.accepted) throw new ProposalProblem("An accepted proposal is kept as the record of what was agreed. Archive it instead.", 409);
+  if (state3(p, nowMs).state === "live") throw new ProposalProblem("It's live. Take it back to draft first, so the client's link stops working.", 409);
+  await deleteProposal(token, id);
+  return { deleted: true };
+}
+
+/* ---------- the member's library: saved blocks and saved templates ---------- */
+
+const LIB_MAX = { blocks: 40, templates: 20 };
+const libOf = (s: State, memberId: string): P3Library => structuredClone(s.p3lib?.[memberId] ?? { blocks: [], templates: [] });
+async function lib(token: string | null, nowMs: number, fn: (l: P3Library, s: State, memberId: string, now: string) => void): Promise<P3Library> {
+  const { seed } = await who(token);
+  const now = new Date(nowMs).toISOString();
+  return T.mutate((s) => {
+    const me = PI.memberOf(seed, s, token);
+    const l = ((s.p3lib ??= {})[me.id] ??= { blocks: [], templates: [] });
+    fn(l, s, me.id, now);
+    return structuredClone(l);
+  });
+}
+export async function library3(token: string | null): Promise<P3Library> {
+  const { s, me } = await who(token);
+  return libOf(s, me.id);
+}
+/** Save one block to the library, words and look. The fees, the cases and Accept are built by code, so they are not saved. */
+export async function saveBlock3(token: string | null, id: string, a: { block?: unknown; name?: unknown }, nowMs = Date.now()): Promise<P3Library> {
+  return lib(token, nowMs, (l, s, memberId, now) => {
+    const p = (s.proposals ?? []).find((q) => q.id === id && q.memberId === memberId);
+    const b = p?.p3?.blocks.find((q) => q.id === a.block);
+    if (!b) throw new ProposalProblem("That block isn't there anymore. Reload the page.", 409);
+    if (CODE_KINDS.includes(b.kind)) throw new ProposalProblem(`${b.title} is built from your fee rows and cases, so there is nothing to save.`);
+    if (l.blocks.length >= LIB_MAX.blocks) throw new ProposalProblem(`Your library holds ${LIB_MAX.blocks} saved blocks. Remove one first.`);
+    const saved: SavedBlock = { id: rid("lb"), name: line(a.name, 60) || b.heading.slice(0, 60) || b.title, kind: b.kind, title: b.title, heading: b.heading, body: b.body, ...(b.layout ? { layout: b.layout } : {}), ...(b.style ? { style: structuredClone(b.style) } : {}), at: now };
+    l.blocks.unshift(saved);
+  });
+}
+/** Save the page's structure as a template: each block's kind, label, layout and look. No client name, words, fees or dates are kept. */
+export async function saveTemplate3(token: string | null, id: string, a: { name?: unknown }, nowMs = Date.now()): Promise<P3Library> {
+  return lib(token, nowMs, (l, s, memberId, now) => {
+    const p = (s.proposals ?? []).find((q) => q.id === id && q.memberId === memberId);
+    if (!p?.p3 || p.p3.stage !== "page") throw new ProposalProblem("Build the page first, then save it as a template.");
+    if (l.templates.length >= LIB_MAX.templates) throw new ProposalProblem(`Your library holds ${LIB_MAX.templates} templates. Remove one first.`);
+    const name = line(a.name, 60);
+    if (!name) throw new ProposalProblem("Give the template a name.");
+    if (p.companyName && norm(name).includes(norm(p.companyName))) throw new ProposalProblem("Leave the client's name out of the template's name.");
+    const look = (st?: BlockStyle) => cleanStyle(st && st.bg === "image" ? { width: st.width, space: st.space } : st);
+    const t: SavedTemplate = { id: rid("lt"), name, blocks: p.p3.blocks.map((b) => ({ kind: b.kind, title: b.kind === "custom" ? "Section" : KIND_TITLE[b.kind], ...(b.layout ? { layout: b.layout } : {}), ...(look(b.style) ? { style: look(b.style) } : {}) })), at: now };
+    l.templates.unshift(t);
+  });
+}
+export async function dropSaved3(token: string | null, a: { saved?: unknown }, nowMs = Date.now()): Promise<P3Library> {
+  return lib(token, nowMs, (l) => {
+    l.blocks = l.blocks.filter((b) => b.id !== a.saved);
+    l.templates = l.templates.filter((t) => t.id !== a.saved);
+  });
+}
+const layoutOfKind = (k: BlockKind): BlockLayout | undefined => (k === "plan" ? "timeline" : k === "operator" ? "bio" : k === "how" ? "features" : undefined);
+/** A saved block put into the page after the block named: the member's own words, so its figures count as typed by them. */
+export async function insertSaved3(token: string | null, id: string, a: { saved?: unknown; after?: unknown; rev?: unknown }, origin?: string, nowMs = Date.now()): Promise<View3> {
+  const { s, me } = await who(token);
+  const b = libOf(s, me.id).blocks.find((q) => q.id === a.saved);
+  if (!b) throw new ProposalProblem("That saved block isn't in your library anymore.", 409);
+  return patch3(token, id, { rev: a.rev, addBlock: { title: b.title, heading: b.heading, body: b.body, layout: b.layout ?? layoutOfKind(b.kind), style: b.style, after: a.after } }, origin, nowMs);
+}
+
+/** A page started without a call: blank, or from a saved template's structure. Manual, so it can't be shared with blanks. Nothing is invented. */
+export async function blank3(token: string | null, a: { companyId?: unknown; companyName?: unknown; site?: unknown; template?: unknown }, origin?: string, nowMs = Date.now()): Promise<View3> {
+  const { s, me } = await who(token);
+  PI.buildGate(s, me.id, nowMs, origin);
+  const picked = typeof a.companyId === "string" && a.companyId ? a.companyId : null;
+  const companyName = line(a.companyName, 120);
+  if (!picked && !companyName) throw new ProposalProblem("Which company is this for? Pick the deal, or type the company's name.");
+  const tpl = a.template ? libOf(s, me.id).templates.find((t) => t.id === a.template) : null;
+  if (a.template && !tpl) throw new ProposalProblem("That template isn't in your library anymore.", 409);
+  const site = domainOf(a.site);
+  const now = new Date(nowMs).toISOString();
+  const rec = await createProposal(token, { templateId: null, ...(picked ? { companyId: picked } : { companyName }), companySite: picked ? null : site, title: `Proposal for ${companyName || "your client"}`, blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }], source: "manual" }, origin, nowMs);
+  const brand = await readBrand(site, nowMs);
+  const shape: SavedTemplate["blocks"] = tpl?.blocks.length ? tpl.blocks : [{ kind: "cover", title: "Cover" }, { kind: "summary", title: "Summary" }];
+  const x: P3 = { v: 3, stage: "page", by: "manual", manualWhy: tpl ? `Started from your template "${tpl.name}".` : "Started as a blank page.", role: PI.titleOf(s, me) || "Engagement", outline: [], log: [], money: cleanMoney({ rows: [], termMonths: null, noticeDays: null }), start: null, daysAWeek: null, blocks: [], proof: [], quotes: [], src: { figures: [], lines: [], used: ["Your typing", "Your profile"], from: tpl ? "A saved template" : "A blank page" }, flags: [], removed: [], brand, site, marks: {}, audit: [] };
+  const seen = new Set<string>();
+  let n = 0;
+  for (const b of shape) {
+    if (!(BLOCK_KINDS as readonly string[]).includes(b.kind) || (b.kind !== "custom" && seen.has(b.kind)) || b.kind === "proof") continue;
+    seen.add(b.kind);
+    const o = sec(b.kind, b.kind === "custom" ? `Section ${++n}` : b.title, "");
+    const st = cleanStyle(b.style);
+    x.outline.push(o);
+    x.blocks.push(CODE_KINDS.includes(b.kind) ? { ...codeBlock(x, o)!, ...(st ? { style: st } : {}) } : { id: rid("b"), kind: b.kind, title: o.title, heading: "", body: "", ...(cleanLayout(b.layout) ? { layout: cleanLayout(b.layout) } : {}), ...(st ? { style: st } : {}) });
+  }
+  for (const k of ["investment", "accept"] as const)
+    if (!seen.has(k)) {
+      const o = sec(k);
+      x.outline.push(o), x.blocks.push(codeBlock(x, o)!);
+    }
+  if (!x.blocks.some((b) => b.kind === "cover")) (x.outline.unshift(sec("cover")), x.blocks.unshift({ id: rid("b"), kind: "cover", title: "Cover", heading: "", body: "" }));
+  log(x, now, tpl ? `Started from your template: ${tpl.name}` : "Started as a blank page");
+  audit(x, now, "created", tpl ? "Started from a saved template (structure only)" : "Started as a blank page");
+  await T.mutate((d) => {
+    const p = (d.proposals ?? []).find((y) => y.id === rec.id && y.memberId === me.id);
+    if (p) (p.p3 = x), PI.touch(p, now);
+  });
+  return get3(token, rec.id, origin, nowMs);
+}
+
 export type { LiveProblem };

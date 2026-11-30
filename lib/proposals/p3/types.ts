@@ -40,6 +40,43 @@ export interface P3Block {
   quotes?: { text: string; who: string }[];
   /** Presenter notes: the member's own, never sent to a client. */
   notes?: string;
+  /** How the words are laid out: plain text, an accordion of steps, the operator's bio, or a three-column grid. Absent: by kind (layoutOf). */
+  layout?: BlockLayout;
+  /** The block's look, set from its style button. Absent: paper, normal width, normal spacing. */
+  style?: BlockStyle;
+}
+export const BLOCK_LAYOUTS = ["text", "title", "timeline", "bio", "features"] as const;
+export type BlockLayout = (typeof BLOCK_LAYOUTS)[number];
+export interface BlockStyle {
+  /** "accent": the client's colour. "image": the member's uploaded picture (a data URL, kept small). */
+  bg?: "paper" | "accent" | "dark" | "image";
+  image?: string;
+  width?: "narrow" | "normal" | "wide";
+  space?: "s" | "m" | "l";
+}
+export const layoutOf = (b: { kind: BlockKind; layout?: BlockLayout }): BlockLayout => b.layout ?? (b.kind === "plan" ? "timeline" : b.kind === "operator" ? "bio" : b.kind === "how" ? "features" : "text");
+/** A block the member saved to their library, or one block of a saved template: structure and the member's own words. */
+export interface SavedBlock {
+  id: string;
+  name: string;
+  kind: BlockKind;
+  title: string;
+  heading: string;
+  body: string;
+  layout?: BlockLayout;
+  style?: BlockStyle;
+  at: string;
+}
+/** A saved template: the page's structure (titles, layouts, looks), never a client's name, fees, dates or words. */
+export interface SavedTemplate {
+  id: string;
+  name: string;
+  blocks: { kind: BlockKind; title: string; layout?: BlockLayout; style?: BlockStyle }[];
+  at: string;
+}
+export interface P3Library {
+  blocks: SavedBlock[];
+  templates: SavedTemplate[];
 }
 /** A success story chosen from the member's Evidence Bank, as the page will show it. */
 export interface P3Proof {
@@ -152,6 +189,8 @@ export interface P3 {
    * to the client when it went live. The member's alone.
    */
   served?: { given: { id: string; title: string; version: string }[]; shown: { id: string; title: string; version: string }[] };
+  /** Set aside from the list by the member. Nothing else changes. */
+  archivedAt?: string;
   /** Offered on Won, on the member's tap: a case study's start from the accepted proposal, results left blank. Nothing is added to the bank from here. */
   caseDraft?: { client: string; problem: string; scope: string; term: string; results: "" };
 }

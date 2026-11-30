@@ -24,8 +24,10 @@
  * 12. States: awaiting countersignature, executed, deposit paid, started; by hand; declined; expired; amendment.
  * 13. The client's brand from their own site, contrast-checked; Merlin's neutral when nothing is usable.
  * 14. AI off or failing: a labelled manual outline that can never be shared with blanks.
+ * 15. The member's side of the editor: a block's look and layout, the saved-block library, templates
+ *     (structure only), a blank page, the list with its value by code, duplicate, archive, delete, link days.
  */
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Module, { register } from "node:module";
@@ -448,7 +450,7 @@ let LINK = "";
   check("the member's own visit to the live link shows the page", own.status === 200);
   check("  and is not counted as a view", (await stored(ID)).sends[0].views === undefined && !(await stored(ID)).sends[0].viewedAt);
   check("  Preview as the client is the same payload from the member's side, never counted", JSON.stringify((await P3.get3(JOR, ID, O)).preview) === JSON.stringify((await stored(ID)).sends[0].doc.p3) && (await P3.get3(JOR, ID, O)).views === 0);
-  const ui = src("app/post/proposals3/Proposals3.tsx");
+  const ui = [src("app/post/proposals3/Proposals3.tsx"), ...readdirSync(path.join(root, "app/post/proposals3"), { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f) && !/^(quote|accept)[\\/]/.test(f) && f !== "Proposals3.tsx").sort().map((f) => src(`app/post/proposals3/${f}`))].join("\n");
   check("  the editor labels it Preview as the client, and says it is not counted", /Preview as the client/.test(ui) && /not counted/i.test(ui));
   check("  Send from your Gmail shows only with RN_SEND, and only sends on the member's tap", /v\.gmail &&/.test(ui) && /Send from your Gmail/.test(ui) && v.gmail === false);
 }
@@ -702,9 +704,74 @@ console.log("14. AI off or failing: a labelled manual outline");
   check("  an empty bank: no Proof block is faked on the page, and a soft chip (never blocking) offers to add one", !s3.p3.outline.some((o) => o.kind === "proof") && !s3.preview.blocks.some((b) => b.kind === "proof") && s3.ready.some((r) => r.soft && r.label === "No success story yet. Add one") && !CK.blocking(s3.ready).some((r) => r.at === "proof"), s3.ready);
   check("a member who never said yes to Merlin's AI is asked first (428), and nothing is sent to it", /^428/.test((await refused(P3.start3(SAM, { text: CALL, companyName: "Northwind Analytics" }, O))) ?? ""));
   check("too little to work from is said plainly", /Paste the call or your notes first/.test((await refused(P3.start3(JOR, { text: "hi", companyName: "X" }, O))) ?? "") && /Which company is this for/.test((await refused(P3.start3(JOR, { text: CALL.replace(/Northwind Analytics|northwind-analytics\.example/g, "it"), manual: true }, O))) ?? ""));
-  const words = [src("app/post/proposals3/Proposals3.tsx"), src("app/sign/Client3.tsx"), src("lib/proposals/p3/server.ts").replace(/\/\*[\s\S]*?\*\//g, ""), src("lib/proposals/p3/check.ts").replace(/\/\*[\s\S]*?\*\//g, "")];
+  const words = [[src("app/post/proposals3/Proposals3.tsx"), ...readdirSync(path.join(root, "app/post/proposals3"), { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f) && !/^(quote|accept)[\\/]/.test(f) && f !== "Proposals3.tsx").sort().map((f) => src(`app/post/proposals3/${f}`))].join("\n"), src("app/sign/Client3.tsx"), src("lib/proposals/p3/server.ts").replace(/\/\*[\s\S]*?\*\//g, ""), src("lib/proposals/p3/check.ts").replace(/\/\*[\s\S]*?\*\//g, "")];
   check("what a member or client reads says Merlin, never Claude; no em dashes", words.every((t) => !/["'`>][^"'`<\n]*\bClaude\b/.test(t) && !/["'`>][^"'`<\n]*—/.test(t)));
   check("the product words are there: Drafted by Merlin, Ask Merlin, What Merlin used", /Drafted by Merlin/.test(words[0]) && /Ask Merlin/.test(words[0]) && /What Merlin used/.test(words[0]));
+}
+
+/* ---------- 15. the editor's own server side ---------- */
+console.log("15. Block looks, the library, templates, the list, duplicate, archive, delete");
+{
+  let w = await P3.start3(JOR, { text: CALL, kind: "call", companyName: "Quillfeather Labs" }, O);
+  w = await P3.build3(JOR, w.proposal.id, { text: CALL }, O);
+  const id = w.proposal.id;
+  const plan = w.p3.blocks.find((b) => !["cover", "investment", "accept", "proof"].includes(b.kind))!;
+  check("the page's value comes from the server's money maths: $102,000 over 6 months", w.value.amount === 102000 && w.value.words === "over 6 months" && w.value.amount === M.totals(w.p3.money).termTotal, w.value);
+  w = await P3.patch3(JOR, id, { block: { id: plan.id, style: { bg: "accent", width: "wide", space: "l", junk: 1 }, layout: "features" } }, O);
+  let b = w.p3.blocks.find((q) => q.id === plan.id)!;
+  check("a block's look is saved from the fixed choices only", JSON.stringify(b.style) === JSON.stringify({ bg: "accent", width: "wide", space: "l" }) && b.layout === "features", b);
+  w = await P3.patch3(JOR, id, { block: { id: plan.id, style: { bg: "purple", width: "huge" }, layout: "nope" } }, O);
+  b = w.p3.blocks.find((q) => q.id === plan.id)!;
+  check("  an unknown look or layout is dropped, not stored", b.style === undefined && b.layout === undefined);
+  check("  an uploaded picture must be a real image type, and small", /PNG, JPEG or WebP/.test((await refused(P3.patch3(JOR, id, { block: { id: plan.id, style: { bg: "image", image: "data:text/html;base64,PHNjcmlwdD4=" } } }, O))) ?? "") && /too big/.test((await refused(P3.patch3(JOR, id, { block: { id: plan.id, style: { bg: "image", image: `data:image/png;base64,${"A".repeat(600_100)}` } } }, O))) ?? ""));
+  w = await P3.patch3(JOR, id, { block: { id: plan.id, style: { bg: "image", image: "data:image/png;base64,iVBORw0KGgo=" } } }, O);
+  check("  a small PNG is kept as the block's background", w.p3.blocks.find((q) => q.id === plan.id)!.style?.bg === "image");
+  const inv = w.p3.blocks.find((q) => q.kind === "investment")!;
+  check("the fees block can't be saved to the library (it is built by code)", /nothing to save/.test((await refused(P3.saveBlock3(JOR, id, { block: inv.id }))) ?? ""));
+  w = await P3.patch3(JOR, id, { block: { id: plan.id, heading: "How the first ninety days run", body: "- **Weeks 1 to 4**: listen and map\n- Weeks 5 to 12: rebuild the forecast", style: { bg: "dark" }, layout: "timeline" } }, O);
+  let lib = await P3.saveBlock3(JOR, id, { block: plan.id, name: "My ninety days" });
+  check("a block is saved to the member's library with its words, layout and look", lib.blocks.length === 1 && lib.blocks[0].name === "My ninety days" && lib.blocks[0].layout === "timeline" && lib.blocks[0].style?.bg === "dark" && /rebuild the forecast/.test(lib.blocks[0].body));
+  check("  another member's library is their own", (await P3.library3(SAM)).blocks.length === 0);
+  const n0 = w.p3.blocks.length;
+  w = await P3.insertSaved3(JOR, id, { saved: lib.blocks[0].id, after: plan.id }, O);
+  const put = w.p3.blocks[w.p3.blocks.findIndex((q) => q.id === plan.id) + 1];
+  check("  a saved block goes into the page right after the block named, as a new block", w.p3.blocks.length === n0 + 1 && put.heading === "How the first ninety days run" && put.layout === "timeline" && put.style?.bg === "dark" && put.id !== plan.id);
+  check("  a saved block that is gone is refused plainly", /isn't in your library/.test((await refused(P3.insertSaved3(JOR, id, { saved: "lb_nope" }, O))) ?? ""));
+  check("a template can't carry the client's name", /Leave the client's name out/.test((await refused(P3.saveTemplate3(JOR, id, { name: "Quillfeather Labs layout" }))) ?? "") && /Give the template a name/.test((await refused(P3.saveTemplate3(JOR, id, { name: " " }))) ?? ""));
+  lib = await P3.saveTemplate3(JOR, id, { name: "CRO retainer" });
+  const tpl = lib.templates[0];
+  check("a template keeps structure only: kinds, labels, layouts and looks", tpl.blocks.length === w.p3.blocks.length && tpl.blocks.every((t) => Object.keys(t).every((k) => ["kind", "title", "layout", "style"].includes(k))));
+  check("  no client name, words, figure or picture is in it", !/Quillfeather|Dana|ninety|18,?500|102|base64/i.test(JSON.stringify(tpl)), JSON.stringify(tpl).slice(0, 300));
+  const calls0 = aiCalls;
+  let t = await P3.blank3(JOR, { companyName: "Ashgrove Outdoor", template: tpl.id }, O);
+  check("a page from a template: the same shape, empty, manual, no AI call, nothing invented", aiCalls === calls0 && t.p3.stage === "page" && t.p3.by === "manual" && t.p3.blocks.filter((q) => !["investment", "accept"].includes(q.kind)).every((q) => q.body === "" && q.heading === "") && t.p3.money.rows.length === 0 && t.value.amount === null && t.proposal.company.name === "Ashgrove Outdoor", t.p3.blocks.map((q) => q.kind));
+  check("  one fees block and one Accept, and it can't be shared with blanks", t.p3.blocks.filter((q) => q.kind === "investment").length === 1 && t.p3.blocks.filter((q) => q.kind === "accept").length === 1 && !t.canShare);
+  const bl = await P3.blank3(JOR, { companyName: "Ashgrove Outdoor" }, O);
+  check("a blank page: cover, a summary to write, the fees and Accept", bl.p3.blocks.map((q) => q.kind).join() === "cover,summary,investment,accept" && /Which company/.test((await refused(P3.blank3(JOR, {}, O))) ?? ""));
+  w = await P3.patch3(JOR, id, { linkDays: 60 }, O);
+  check("the link's life is the member's choice from the fixed list", w.linkDays === 60 && /14, 30, 60 or 90 days/.test((await refused(P3.patch3(JOR, id, { linkDays: 7 }, O))) ?? ""));
+  const d = await P3.duplicate3(JOR, id, O);
+  check("duplicate: the page and fees carry over as a draft with its own id", d.proposal.id !== id && d.state === "draft" && d.p3.blocks.length === w.p3.blocks.length && d.value.amount === 102000 && d.p3.audit.length === 1 && d.link === null);
+  let rows = (await P3.list3(JOR)).rows;
+  const row = rows.find((r) => r.id === id)!;
+  check("the list: each page with its client, state, value by code, views and last viewed", !!row && row.client === "Quillfeather Labs" && row.say === "Draft" && row.value.amount === 102000 && row.views === 0 && row.lastViewed === null && rows.every((r) => typeof r.updatedAt === "string"), row);
+  check("  only the member's own pages are listed", !(await P3.list3(SAM)).rows.some((r) => r.id === id));
+  const before = (await stored(id)).updatedAt;
+  let a = await P3.archive3(JOR, id, true, O);
+  check("archive sets it aside without touching anything else, and it comes back", a.archived && (await stored(id)).updatedAt === before && (await P3.list3(JOR)).rows.find((r) => r.id === id)!.archived && !(await P3.archive3(JOR, id, false, O)).archived);
+  check("delete: a draft goes for good", (await P3.delete3(JOR, d.proposal.id)).deleted && !(await P3.list3(JOR)).rows.some((r) => r.id === d.proposal.id));
+  const acc = (await P3.list3(JOR)).rows.find((r) => ["accepted", "awaiting_countersignature", "executed", "deposit_paid", "started"].includes(r.state));
+  check("  an accepted proposal is never deleted: it is the record", !!acc && !acc.canDelete && /^409 An accepted proposal is kept/.test((await refused(P3.delete3(JOR, acc.id))) ?? ""), acc?.state);
+  check("  another member can't archive, duplicate or delete it", !!(await refused(P3.archive3(SAM, id, true, O))) && !!(await refused(P3.duplicate3(SAM, id, O))) && !!(await refused(P3.delete3(SAM, id))));
+  lib = await P3.dropSaved3(JOR, { saved: tpl.id });
+  check("a saved template or block is removed from the library", lib.templates.length === 0 && lib.blocks.length === 1);
+  check("the sealed copy's plain sections drop the editor's marks", P3.plainOf("- **Weeks 1 to 4**: *listen* and [map](https://example.com/x)\n## Then") === "- Weeks 1 to 4: listen and map (https://example.com/x)\nThen");
+  const post = (body: unknown, tok = JOR) => ROUTE3.POST(new NextRequest("https://post.example.com/api/proposals3", { method: "POST", headers: { "content-type": "application/json", cookie: `rn_table=${tok}` }, body: JSON.stringify(body) }));
+  const lr = await post({ op: "list" });
+  check("the route answers list for the signed-in member", lr.status === 200 && Array.isArray((await lr.json()).rows));
+  process.env.RN_PROPOSALS3 = "";
+  check("with the switch off, the new operations refuse like the rest", (await post({ op: "list" })).status === 404 && /^404/.test((await refused(P3.list3(JOR))) ?? "") && /^404/.test((await refused(P3.blank3(JOR, { companyName: "X" }, O))) ?? "") && /^404/.test((await refused(P3.library3(JOR))) ?? ""));
+  process.env.RN_PROPOSALS3 = "1";
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);
