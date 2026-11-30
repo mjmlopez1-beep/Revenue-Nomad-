@@ -3463,7 +3463,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     window.history.pushState(window.history.state, "", proposalsHref(true));
     setPageBump((n) => n + 1);
   };
-  const ui3Key: Ui3PageKey | null = soonKey ? null : !ui3
+  const ui3Key: Ui3PageKey | null = !ui3
     ? null
     : RecordPage
       ? "company"
@@ -3478,7 +3478,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
               : onScreen === "table" && recordType === "companies" && tab !== "hiring" && !!Companies2
                 ? "targets"
                 : ui3WorkKey(onScreen); // wave 2: the Work and Community pages (ui3/work/pages.ts)
-  const ui3Page = ui3Key && (UI3_BUILT as readonly string[]).includes(ui3Key) ? ui3Key : null;
+  // A Coming soon page (soonKey) takes the place of the new design's own page.
+  const ui3Page = ui3Key && !soonKey && (UI3_BUILT as readonly string[]).includes(ui3Key) ? ui3Key : null;
   const ui3Nav = ui3 ? ui3Current(onScreen, recordType, tab, !!RecordPage, navOn2?.key ?? null, RecordPage && drawer ? (drawer.over ?? drawer.returnTo ?? null) : null) : null;
   const ui3Menu = ui3 ? (navSide ? menuRef : moreRef) : null;
 

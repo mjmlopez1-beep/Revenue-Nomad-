@@ -29,7 +29,7 @@ import { FEATURE_NAME } from "@/lib/radar/types";
 import { PLAN_ROWS, TRIAL_SAY, landingMoreRows, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
 import { OPEN_LINE } from "@/lib/tableFields";
-import { AI_PACK_LINE, BETA_MONTHLY_ONLY, CLOSE_AI_LINE, CLOSE_STOPS, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_NAME, betaLine, betaSay, closeHidden, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
+import { AI_PACK_LINE, BETA_MONTHLY_ONLY, CLOSE_AI_LINE, CLOSE_STOPS, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
 
 /**
  * The plan the trial nudges toward (PlanView.keep, lib/billing/rules.ts keepTier): Pro by default,
@@ -226,7 +226,9 @@ const TITLE: Record<PlansFrom, string> = {
   proposals: "Send it and get it signed",
   billing: "Plans",
 };
-/** Pro sold as winning clients, as shown now (rules.ts proStory: Close hidden, Proposals coming soon). */
+/** Pro sold as winning clients (rules.ts PRO_STORY), with nothing hidden or coming soon. */
+export const VALUE_LINE = PRO_STORY;
+/** The same as shown now (rules.ts proStory: Close hidden, Proposals coming soon). Every screen draws this one. */
 export const valueLine = () => proStory();
 
 function leadFor(plan: PlanView, a: Ask): string {
