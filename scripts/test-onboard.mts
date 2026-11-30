@@ -25,7 +25,7 @@ import { applyFilters, deriveAll, hireOfRow, placeFilters, rowsFor, sortRows, ty
 import { FUNCTIONS, GROUPS, HIDDEN_COMPANY } from "../lib/tableFields";
 import { invitedLine } from "../lib/notify/format";
 import {
-  LIKE_ALERT, LIKE_LIST_NAME, PROFILE_SCREEN, SCREENS, SETUP_STEPS, companyLabel, factsLine, idealCounts, ledgerLines, likeListAction, likeRowView, likeStep, resumeScreen, screenN, seatSource,
+  FIRST_MANUAL, LAST_MANUAL, LIKE_ALERT, LIKE_LIST_NAME, MANUAL_SCREENS, PROFILE_SCREEN, SCREENS, SETUP_STEPS, companyLabel, factsLine, idealCounts, ledgerLines, likeListAction, likeRowView, likeStep, resumeScreen, screenN, seatSource, startsManual,
 } from "../app/onboard/setupModel";
 import { defaultSeeds } from "../app/post/find/lookalikes";
 import { alertPlanProblem } from "../lib/hunt";
@@ -280,9 +280,11 @@ check("the first view's numbers stay as set", ENOUGH === 5 && FIRST_WINDOW === 1
 /* ---------- the new look's set-up (app/onboard/Setup.tsx, setupModel.ts) ---------- */
 
 console.log("\nThe new look's set-up");
-check("the screens follow the mockup, with lookalikes right after the seats", SCREENS.join() === "welcome,ideal,seats,like,know,first,done" && screenN("like") === screenN("seats") + 1 && SETUP_STEPS === 5);
-check("the profile goes in on Open your first company, so a draft never resumes past Who you know", PROFILE_SCREEN === screenN("first") && resumeScreen(6, { fn: "Sales" }) === screenN("know") && resumeScreen(7, { fn: "Sales" }) === screenN("know"));
-check("it resumes on the screen it left, never past the function", resumeScreen(screenN("like"), { fn: "Sales" }) === screenN("like") && resumeScreen(screenN("like"), { fn: null }) === screenN("ideal") && resumeScreen(0, { fn: null }) === 1 && resumeScreen(2, { fn: null }) === 2);
+check("the screens keep their numbers (a draft's step), with lookalikes right after the seats", SCREENS.join() === "welcome,ideal,seats,like,know,first,done" && screenN("like") === screenN("seats") + 1);
+check("the manual path is three steps (the ideal client, the seats, the lookalikes), then Home", SETUP_STEPS === 3 && MANUAL_SCREENS.join() === "ideal,seats,like" && FIRST_MANUAL === screenN("ideal") && LAST_MANUAL === screenN("like"));
+check("a draft never resumes past the lookalikes: who you know and the first company wait in the product", PROFILE_SCREEN === screenN("first") && resumeScreen(6, { fn: "Sales" }) === screenN("like") && resumeScreen(7, { fn: "Sales" }) === screenN("like") && resumeScreen(5, { fn: "Sales" }) === screenN("like"));
+check("it resumes on the screen it left, never past the function", resumeScreen(screenN("like"), { fn: "Sales" }) === screenN("like") && resumeScreen(screenN("like"), { fn: null }) === screenN("ideal") && resumeScreen(0, { fn: null }) === screenN("ideal") && resumeScreen(1, { fn: "Sales" }) === screenN("ideal") && resumeScreen(2, { fn: null }) === 2);
+check("first run starts on Set it up for me unless the member is already in the manual path", !startsManual({ onboarded: false, draftStep: null, entry: 0 }) && startsManual({ onboarded: false, draftStep: 2, entry: 0 }) && startsManual({ onboarded: true, draftStep: null, entry: 6 }));
 const ME2 = { ...ME, id: "m_setup", benchRates: [], credits: 31, plan: { name: "free", hadTrial: false } } as unknown as Me;
 const mySeat = (fn: string, extra: Record<string, Cell> = {}) => seat({ function: v(fn), type: v("Fractional"), status: v("Ended"), role: v(`Fractional VP ${fn}`), operator: v("Olive Onboard"), ...extra }, { yours: true });
 const pastA = co("Cedar and Pine", [mySeat("Sales")], { industry: "Software", employees: "51–200" });

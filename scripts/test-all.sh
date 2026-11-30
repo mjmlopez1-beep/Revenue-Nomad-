@@ -137,6 +137,8 @@ run health npx tsx scripts/test-health.mts
 serve legal npx tsx scripts/test-legal.mts
 # Onboarding: suggestions and their heading, Find your seats cards, a new member's title, the weekly email offered at the end.
 serve onboard npx tsx scripts/test-onboard.mts
+# "Set it up for me" (scripts/test-onboard-audit.mts, app/onboard/audit.ts, lib/onboardAudit.ts): the audit's proposal from the seats on file, a file's roles placed by exact name, removal, nothing saved before Looks right, the plan sent through the claim rules as they are (pending where another name is on the seat), the three questions when nothing is on file, Merlin's AI reading a file (off, agree first, metered, never an invented company, on a fake service), and the manual path in both looks. In process, on a made-up seed.
+run onboard-audit npx tsx scripts/test-onboard-audit.mts
 run scan npx tsx scripts/test-scan.mts
 # Funding from SEC Form D filings (lib/funding): the EDGAR listings and Form D parsed from fixtures, fair access (User-Agent, spacing, backoff, stop on 403), the conservative match, the daily run on a made-up seed (never a person, never twice, never a new company, counts by reason), the radar's funding source and card. No network.
 run funding npx tsx scripts/test-funding.mts
