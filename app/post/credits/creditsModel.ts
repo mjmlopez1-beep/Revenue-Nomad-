@@ -9,6 +9,7 @@
  * a guess. Workflows (lib/workflows, Beta) write unlock lines that carry the workflow's name
  * (`wf`), or a reason that starts "Workflow": both read as the Workflows kind.
  */
+import { CONFIRM_RULE } from "@/lib/confirmWords";
 import type { LedgerRow, Me } from "@/lib/tableTypes";
 import {
   COMPANY_PRICE,
@@ -113,6 +114,7 @@ export function kindOf(l: Line): Kind {
       return l.field === HIDDEN_COMPANY ? "opens" : "facts";
     case "fill":
     case "confirm":
+    case "verify":
       return "added";
     case "referral":
       return "invites";
@@ -348,6 +350,7 @@ export interface Way {
     | "rate"
     | "invite"
     | "confirm"
+    | "verify"
     | "lead"
     | "plan"
     | "topup";
@@ -437,6 +440,15 @@ export function waysToEarn(
         ? `${me.invited} joined from your link${me.invitesPaid ? `, ${me.invitesPaid} added a first fact` : ""}`
         : "Nobody invited yet",
       go: "Copy invite link",
+    },
+    {
+      id: "verify",
+      title: "Confirm what other members added",
+      reward: "+1",
+      earns: true,
+      what: CONFIRM_RULE,
+      status: "On a company's record, and the Confirm chips on Target Companies and My Network",
+      go: "Find a fact to confirm",
     },
     {
       id: "confirm",

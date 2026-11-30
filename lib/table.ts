@@ -304,7 +304,8 @@ export interface LedgerEntry {
    * month (ref "plan.<invoice>.<month>"). topup: a top-up bought (ref "topup.<checkout session>").
    */
   /** peer: a peer took a lead the member passed them (lib/peers.ts), PASS_CREDIT credits within the daily earning cap. */
-  reason: "fill" | "unlock" | "refund" | "reversal" | "referral" | "confirm" | "adjust" | "plan" | "topup" | "peer";
+  /** verify: the member confirmed a fact another member added (confirmPaid: 3 a new fact, then 1 every 12 months). */
+  reason: "fill" | "unlock" | "refund" | "reversal" | "referral" | "confirm" | "verify" | "adjust" | "plan" | "topup" | "peer";
   ref: string;
   at: string;
   /**
@@ -491,6 +492,13 @@ export interface State extends MessagingState {
   unlocks: Record<string, string[]>; // `${entityId}.${field}` -> member ids
   /** Members who confirmed a value is correct, keyed like values. */
   verifications: Record<string, string[]>;
+  /**
+   * Paid confirmations, keyed like values (lib/table.ts confirmWindow): `for` is the value's own
+   * `at` (an edited value starts again), `win` who was paid in the window now open or last closed,
+   * `at` when the fact counted as verified (the window closed), `re` a re-verification window (one
+   * paid confirmation, after 12 months) rather than a new fact's first (three).
+   */
+  confirms?: Record<string, { for: string; win: string[]; at?: string; re?: boolean }>;
   /** People who joined from the landing page (seed members sign in with their link). */
   /** proven: joined while sign-in links went by email, so the link proved the address (see trustOf). */
   /** `promo`: the discount code they arrived with (?code=), applied at checkout (lib/billing). */
@@ -509,7 +517,7 @@ export interface State extends MessagingState {
   /** Every report, for the daily report limit and the admin review list. */
   reportLog: { memberId: string; ref: string; at: string }[];
   /** Bonus credits earned while at the daily cap, paid as the rolling window frees room. */
-  held: { memberId: string; delta: number; reason: "referral" | "confirm" | "fill" | "peer"; ref: string; at: string }[];
+  held: { memberId: string; delta: number; reason: "referral" | "confirm" | "fill" | "verify" | "peer"; ref: string; at: string }[];
   /** Rates shared for the benchmarks only. Never sent to anyone but the member who shared them. */
   benchRates: StoredBenchRate[];
   /** Product signals for the pilot (walls hit, Pro offer seen, Pro interest). Newest 20,000. */
@@ -2175,7 +2183,37 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const gone = (entity: Entity) =>
   `We couldn't find that ${entity === "company" ? "company" : entity === "engagement" ? "seat" : "person"}. It may have been removed. Refresh the page and try again.`;
 /** Ledger reasons that count toward the daily earning cap: everything a member earns. */
-const EARNING = new Set(["fill", "referral", "confirm", "peer"]);
+const EARNING = new Set(["fill", "referral", "confirm", "verify", "peer"]);
+
+/** Paid confirmations of a fact another member added: the first three members, then, 12 months after it counts as verified, one more each time. */
+export const CONFIRM_PAID_FIRST = 3;
+export const CONFIRM_PAID_AGAIN = 1;
+export const RECONFIRM_MONTHS = 12;
+/** When a verified fact opens for verification again: 12 calendar months after it was verified. */
+const reopensAt = (at: string): number => {
+  const d = new Date(at);
+  d.setUTCMonth(d.getUTCMonth() + RECONFIRM_MONTHS);
+  return d.getTime();
+};
+/**
+ * The paid-confirmation window of one fact now: who was paid in it, how many it pays, whether it
+ * is open, and when the fact last counted as verified. A value with no window yet, or edited
+ * since, is a new fact (three paid); a verified one is closed until 12 months later, then one more.
+ */
+function confirmWindow(s: State, k: string, v: { at: string }, nowMs: number): { win: string[]; max: number; open: boolean; verifiedAt: string | null; fresh: boolean } {
+  const r = s.confirms?.[k];
+  if (!r || r.for !== v.at) return { win: [], max: CONFIRM_PAID_FIRST, open: true, verifiedAt: null, fresh: true };
+  const max = r.re ? CONFIRM_PAID_AGAIN : CONFIRM_PAID_FIRST;
+  if (!r.at) return { win: r.win, max, open: r.win.length < max, verifiedAt: null, fresh: false };
+  if (nowMs >= reopensAt(r.at)) return { win: [], max: CONFIRM_PAID_AGAIN, open: true, verifiedAt: r.at, fresh: true };
+  return { win: r.win, max, open: false, verifiedAt: r.at, fresh: false };
+}
+/** This member would be paid for confirming this fact now (before the daily cap and the pending rule). */
+function confirmPays(s: State, me: Member | null, k: string, v: { at: string; by: string; status: string }, nowMs: number): boolean {
+  if (!me || isSystem(v.by) || v.by === me.id || v.status !== "live") return false;
+  const w = confirmWindow(s, k, v, nowMs);
+  return w.open && !w.win.includes(me.id);
+}
 /** Max facts a member can unlock per rolling 24 hours (stops scraping). */
 const UNLOCK_DAILY_MAX = 100;
 /**
@@ -2235,7 +2273,7 @@ function releaseHeld(s: State, memberId: string, now: string): void {
     const room = Math.max(0, EARN_CAP - earning(s, memberId, Date.parse(now)).earned);
     const pay = Math.min(h.delta, room);
     // A fact's own credit (a confirmed seat's, held at the cap) goes on its own 0 row, so the fact counts once.
-    if (pay > 0 && h.reason === "fill") payFillRow(s, memberId, h.ref, pay, now);
+    if (pay > 0 && (h.reason === "fill" || h.reason === "verify")) payFillRow(s, memberId, h.ref, pay, now, h.reason);
     else if (pay > 0) s.ledger.push({ memberId, delta: pay, reason: h.reason, ref: h.ref, at: now });
     if (h.delta > pay) keep.push({ ...h, delta: h.delta - pay });
   }
@@ -2243,10 +2281,10 @@ function releaseHeld(s: State, memberId: string, now: string): void {
 }
 
 /** Pay a fact's credit onto the 0 row it earned at first (dated now, so it counts in today's 25). */
-function payFillRow(s: State, memberId: string, ref: string, delta: number, now: string): void {
-  const i = s.ledger.findIndex((l) => l.memberId === memberId && l.reason === "fill" && l.ref === ref && l.delta === 0 && !l.undone);
+function payFillRow(s: State, memberId: string, ref: string, delta: number, now: string, reason: "fill" | "verify" = "fill"): void {
+  const i = s.ledger.findIndex((l) => l.memberId === memberId && l.reason === reason && l.ref === ref && l.delta === 0 && !l.undone);
   if (i < 0) {
-    s.ledger.push({ memberId, delta, reason: "fill", ref, at: now });
+    s.ledger.push({ memberId, delta, reason, ref, at: now });
     return;
   }
   const [row] = s.ledger.splice(i, 1);
@@ -2276,7 +2314,8 @@ function waitCosFor(s: State, memberId: string): string[] {
 
 function pendingFor(s: State, memberId: string): number {
   let n = 0;
-  for (const l of s.ledger) if (l.memberId === memberId && l.reason === "fill" && l.why === "pending" && !l.undone && s.values[l.ref]?.status === "live" && s.values[l.ref].by === memberId) n++;
+  for (const l of s.ledger)
+    if (l.memberId === memberId && l.why === "pending" && !l.undone && s.values[l.ref]?.status === "live" && (l.reason === "fill" ? s.values[l.ref].by === memberId : l.reason === "verify" && (s.verifications[l.ref] ?? []).includes(memberId))) n++;
   return n;
 }
 
@@ -2292,18 +2331,20 @@ function confirmSeat(s: State, g: Graph, engId: string, now: string): number {
   s.pendingSeats = (s.pendingSeats ?? []).filter((x) => !(x.memberId === p.memberId && x.companyId === p.companyId));
   let n = 0;
   for (const l of [...s.ledger]) {
-    if (l.memberId !== p.memberId || l.reason !== "fill" || l.why !== "pending" || l.undone) continue;
+    if (l.memberId !== p.memberId || (l.reason !== "fill" && l.reason !== "verify") || l.why !== "pending" || l.undone) continue;
     if (refCompany(s, g, l.ref) !== p.companyId) continue;
     const v = s.values[l.ref];
-    if (!v || v.status !== "live" || v.by !== p.memberId) {
+    // A confirmation waits the same way: paid once the seat is confirmed, while the member's confirmation still stands.
+    const stands = l.reason === "verify" ? (s.verifications[l.ref] ?? []).includes(p.memberId) : v?.by === p.memberId;
+    if (!v || v.status !== "live" || !stands) {
       delete l.why; // taken back or removed while it waited: nothing to pay
       continue;
     }
     const room = Math.max(0, EARN_CAP - earning(s, p.memberId, Date.parse(now)).earned);
-    if (room > 0) payFillRow(s, p.memberId, l.ref, 1, now);
+    if (room > 0) payFillRow(s, p.memberId, l.ref, 1, now, l.reason === "verify" ? "verify" : "fill");
     else {
       delete l.why;
-      s.held.push({ memberId: p.memberId, delta: 1, reason: "fill", ref: l.ref, at: now });
+      s.held.push({ memberId: p.memberId, delta: 1, reason: l.reason === "verify" ? "verify" : "fill", ref: l.ref, at: now });
     }
     n++;
   }
@@ -3177,6 +3218,13 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
       (entity === "engagement" && (key === "operator" || (key === "role" && seatBundled(node, s))) && personHeld(s, me, node)));
   if (!f.gated || mine || free || paid) {
     const out: Cell = { s: "value", v: v.value, mine, ver, iv: !!me && vers.includes(me.id), ...from, ...(paid ? { paid: true } : {}) };
+    // A member's fact: when it last counted as verified ("Verified Nov 2026"), and whether confirming it pays this member now.
+    if (!isSystem(v.by)) {
+      const ck = fkey(node!.id, f.key);
+      const cw = confirmWindow(s, ck, v, Date.now());
+      if (cw.verifiedAt) out.vat = cw.verifiedAt.slice(0, 7);
+      if (confirmPays(s, me, ck, v, Date.now())) out.pay = true;
+    }
     // Only to a viewer who sees the name: it is from public profiles and nobody has verified it yet (the Verify button).
     if (key === "operator" && entity === "engagement" && v.pub && !nameVerified(s, node!.id)) out.unverified = true;
     if (key === "operator" && entity === "engagement") {
@@ -7337,9 +7385,34 @@ export async function perform(
           if (pubName && pendingClaimers(s, node.id).includes(me.id)) throw new ActionError("You said this seat is yours, so the name on it needs other members to confirm it.");
           const wasVerified = pubName && nameVerified(s, node.id);
           const list = s.verifications[k] ?? [];
-          if (list.includes(me.id)) return { message: "You already confirmed this." };
-          s.verifications[k] = [...list, me.id];
+          // Paid confirmations (confirmWindow): a fact another member added pays its first 3 confirmers 1 credit each, then
+          // counts as verified; 12 months later it opens again and pays the first member who re-verifies it, and so on.
+          const pays = confirmPays(s, me, k, cur, nowMs);
+          // One confirmation per member per window: a member who confirmed before confirms again only once it has opened again.
+          if (list.includes(me.id) && !pays) return { message: "You already confirmed this." };
+          if (!list.includes(me.id)) s.verifications[k] = [...list, me.id];
           trustNow = null; // a confirmation can make the fact's author count (trustOf)
+          let paidNow = 0;
+          let verifiedNow = false;
+          if (pays) {
+            const w = confirmWindow(s, k, cur, nowMs);
+            const all = (s.confirms ??= {});
+            const rec = w.fresh ? { for: cur.at, win: [] as string[], ...(w.verifiedAt ? { re: true } : {}) } : all[k];
+            rec.win = [...rec.win, me.id];
+            delete rec.at;
+            if (rec.win.length >= w.max) (rec.at = now), (verifiedNow = true);
+            all[k] = rec;
+            // Paid like a fact added: within the day's cap (no credit past it), and at a company where the member's own new seat
+            // waits to be confirmed, paid once it is (confirmSeat).
+            if (waitsAt(k)) {
+              s.ledger.push({ memberId: me.id, delta: 0, reason: "verify", ref: k, at: now, why: "pending" });
+              pendingNow++;
+            } else {
+              paidNow = EARN_CAP - earning(s, me.id, nowMs).earned > 0 ? 1 : 0;
+              if (!paidNow) capped = true;
+              s.ledger.push({ memberId: me.id, delta: paidNow, reason: "verify", ref: k, at: now });
+            }
+          }
           // Another member confirming a fact on a seat that waits to be confirmed confirms the seat: its holder's credits are paid.
           if (a.entity === "engagement" && (s.pendingSeats ?? []).some((p) => p.engagementId === node.id && p.memberId !== me.id)) confirmSeat(s, g, node.id, now);
           // Two members confirming a name from public profiles verify it. Confirming earns nothing (it came from our research, not a member).
@@ -7354,7 +7427,8 @@ export async function perform(
           // it counts toward the daily cap and is held if the author is at it).
           if (!isSystem(cur.by) && list.length + 1 >= 2 && !s.ledger.some((l) => l.reason === "confirm" && l.ref === k) && !s.held.some((h) => h.reason === "confirm" && h.ref === k))
             grant(s, cur.by, 1, "confirm", k, now);
-          return { message: `Confirmed ${say(a.entity, f.key)}. That makes ${n} confirmation${n > 1 ? "s" : ""}.`, cells: [changed(a.entity, node, f.key)] };
+          const tail = pays ? `${credits(paidNow)}${verifiedNow ? " It counts as verified now." : ""}${capNote()}` : isSystem(cur.by) ? "" : " It's already verified, so confirming earns nothing until it opens again.";
+          return { message: `Confirmed ${say(a.entity, f.key)}. That makes ${n} confirmation${n > 1 ? "s" : ""}.${tail}`, cells: [changed(a.entity, node, f.key)] };
         }
         case "review": {
           if (!isAdmin(me)) throw new ActionError("Only admins can review reports.");
@@ -8621,6 +8695,7 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   s.held = s.held.filter((h) => h.memberId !== id);
   for (const k of Object.keys(s.unlocks)) if (s.unlocks[k].includes(id)) s.unlocks[k] = s.unlocks[k].filter((x) => x !== id);
   for (const k of Object.keys(s.verifications)) if (s.verifications[k].includes(id)) s.verifications[k] = s.verifications[k].filter((x) => x !== id);
+  for (const r of Object.values(s.confirms ?? {})) if (r.win.includes(id)) r.win = r.win.filter((x) => x !== id);
   s.reportLog = s.reportLog.filter((r) => r.memberId !== id);
   s.signals = s.signals.filter((x) => x.memberId !== id);
   s.referralPaid = s.referralPaid.filter((x) => x !== id);

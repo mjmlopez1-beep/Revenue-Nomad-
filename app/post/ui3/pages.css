@@ -827,3 +827,4 @@
 .ui3 .pc-inline { gap: 6px; margin: 0; }
 .ui3 .pc-inline > div { grid-template-columns: 52px minmax(0, 1fr); }
 @media (max-width: 760px) { .u3p .cv-of > li { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; } }
+.ui3 .pc-vat { flex-basis: auto !important; color: var(--m-forest-ink) !important; }

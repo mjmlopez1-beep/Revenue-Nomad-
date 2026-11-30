@@ -12,6 +12,7 @@
  * up (a menu closes on Tab instead), closes on Escape when it is the top one, and gives focus
  * back to the control that opened it. The landing page's sign-in dialog is the pattern.
  */
+import { confirmHelp, verifiedWords } from "@/lib/confirmWords";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Action, Cell, Me } from "@/lib/tableTypes";
@@ -1376,7 +1377,7 @@ export function FactSheet({ t, cell, label, company, onClose }: { t: FactRef; ce
   const [busy, setBusy] = useState(false);
   if (cell.s !== "value") return null;
   const canCheck = !cell.mine && !cell.member?.you && !cell.system;
-  const source = cell.ver > 0 ? `Confirmed by ${plural(cell.ver, "member")}` : cell.from && FROM_SAY[cell.from] ? FROM_SAY[cell.from] : cell.mine ? (cell.claimed ? "You claimed this" : "You added this") : null;
+  const source = [cell.ver > 0 ? `Confirmed by ${plural(cell.ver, "member")}` : cell.from && FROM_SAY[cell.from] ? FROM_SAY[cell.from] : cell.mine ? (cell.claimed ? "You claimed this" : "You added this") : null, verifiedWords(cell.vat)].filter(Boolean).join(". ") || null;
   const run = async (a: Action) => {
     setBusy(true);
     const r = await ui.act(a);
@@ -1407,14 +1408,14 @@ export function FactSheet({ t, cell, label, company, onClose }: { t: FactRef; ce
         )}
         {canCheck && !asking && (
           <>
-            {cell.iv ? (
+            {cell.iv && !cell.pay ? (
               <p className="tp-fsheet-row tp-fsheet-done">
                 <IconCheck size={14} /> You confirmed this
               </p>
             ) : (
               <button type="button" className="tp-fsheet-row" disabled={busy} onClick={() => run({ type: "verify", ...t })}>
-                <span>This is right</span>
-                <span className="tp-fsheet-hint">Two confirmations earn the member who added it a credit</span>
+                <span>This is right{cell.pay ? " · +1 credit" : ""}</span>
+                <span className="tp-fsheet-hint">{confirmHelp(cell)}</span>
               </button>
             )}
             <button type="button" className="tp-fsheet-row" disabled={busy} onClick={() => setAsking(true)}>

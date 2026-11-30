@@ -698,7 +698,7 @@ function StepYou({
         Welcome, {first}. What do you do?
       </h1>
       <p className="ob-sub">
-        Merlin shows you which companies hire fractionals, who held each seat and which roles are open now. Share what you know to earn credits.
+        Merlin shows you which companies hire fractionals, who held each seat and which roles are open now. Share what you know, or confirm what other members added, to earn credits.
         {seats ? ` ${seatsLine(seats, published, scanned)} ${seatNameWho()}` : null}
       </p>
       {seats ? <HideNameToggle on={nameHidden} onChange={onNameHidden} /> : null}

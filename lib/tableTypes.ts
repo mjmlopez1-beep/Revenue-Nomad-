@@ -46,6 +46,10 @@ export type Cell =
       mine?: boolean;
       ver: number;
       iv?: boolean;
+      /** A member's fact that counts as verified: the month it was (YYYY-MM), "Verified Nov 2026". */
+      vat?: string;
+      /** Confirming it pays this viewer 1 credit now (the first 3 for a new fact, then 1 each 12 months), before the daily cap and the pending rule. */
+      pay?: true;
       system?: boolean;
       /**
        * Where a fact came from when no member added it: our records, the job posting, Revenue Nomad research (a company the weekly scan

@@ -249,7 +249,7 @@ export function healthStats(o: HealthInput): HealthStats {
     if (i < 0 || !l.delta) continue;
     const c = credits[i];
     const id = refId(l.ref);
-    if (l.reason === "fill" || l.reason === "confirm") {
+    if (l.reason === "fill" || l.reason === "confirm" || l.reason === "verify") {
       if (l.ref.startsWith("bench.") || o.entityOf(id) === "engagement") c.earned.seats += l.delta;
       else c.earned.facts += l.delta;
     } else if (l.reason === "referral") c.earned.invites += l.delta;

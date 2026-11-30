@@ -24,6 +24,7 @@ import { fromGoogle } from "@/lib/moves";
 import { gmailLink } from "@/lib/moveNote";
 import { normalizeHq } from "@/lib/geo";
 import { CLAY_WORDS } from "@/lib/clay/types";
+import { verifiedWords } from "@/lib/confirmWords";
 import { useToast } from "../../ui/shared";
 import { useApp } from "../shell/pages";
 import { useLayer, useUi } from "../ui";
@@ -411,19 +412,27 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
           <span className="pc-v">{v.v}</span>
         )}
         {v.k === "yours" && <small>From your own contacts</small>}
+        {v.k === "value" && verifiedWords(v.vat) && <small className="pc-vat">{verifiedWords(v.vat)}</small>}
         {v.k === "value" && v.confirm && fact && (
           <button
             type="button"
-            className="m-link pc-confirm"
+            className={v.confirm === "free" ? "m-link pc-confirm" : `m-give${v.confirm === "later" ? " later" : ""}`}
             disabled={busy}
-            title="Says it's right, for everyone. The member who shared it earns a credit once two members confirm it. Confirming earns you nothing."
+            title={v.confirm === "free" ? "Says it's right, for everyone. It earns nothing this time." : v.confirm === "later" ? "Confirming earns a credit once your own seat here is checked." : "Confirming it earns you 1 credit."}
             onClick={async () => {
               setBusy(true);
               await ui.act({ type: "verify", ...fact });
               setBusy(false);
             }}
           >
-            Confirm it&apos;s right
+            {v.confirm === "free" ? (
+              "Confirm it's right"
+            ) : (
+              <>
+                <Ic n="check" />
+                Confirm · {v.confirm === "later" ? EARN_WORDS.later : "+1"}
+              </>
+            )}
           </button>
         )}
       </>
@@ -506,34 +515,40 @@ function ClayFind({ id, field, who, fallback, note = true }: { id: string; field
   );
 }
 
-/** Give-to-get chips on a list row: "Add Owen's email · +1 credit", at most two, opening the fact editor in place. */
+/** Give-to-get chips on a list row: "Add Owen's email · +1 credit" opens the fact editor in place; "Confirm revenue · +1 credit" confirms the value shown. At most two. */
 export function GiveChips({ gives, className = "" }: { gives: Give[]; className?: string }) {
   const ui = useUi();
   if (!gives.length) return null;
   return (
     <span className={`m-gives ${className}`}>
       {gives.map((g) => (
-        <GiveChip key={`${g.t.id}.${g.t.field}`} g={g} onAdd={(el) => ui.edit(el, g.t)} />
+        <GiveChip key={`${g.kind}.${g.t.id}.${g.t.field}`} g={g} onAdd={(el) => ui.edit(el, g.t)} onConfirm={() => void ui.act({ type: "verify", ...g.t })} />
       ))}
     </span>
   );
 }
-function GiveChip({ g, onAdd }: { g: Give; onAdd: (el: HTMLElement) => void }) {
+function GiveChip({ g, onAdd, onConfirm }: { g: Give; onAdd: (el: HTMLElement) => void; onConfirm: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
+  const [done, setDone] = useState(false);
+  const what = g.kind === "confirm" ? "Confirming" : "Adding";
   return (
     <button
       ref={ref}
       type="button"
       className={`m-give sm${g.earn === "later" ? " later" : ""}`}
-      title={g.earn === "later" ? "Adding this earns a credit once your seat here is checked." : "Adding this earns 1 credit."}
-      aria-label={`${g.label}, ${EARN_WORDS[g.earn]}`}
+      disabled={done}
+      title={`${g.kind === "confirm" && g.v ? `Is it right? ${g.v}. ` : ""}${g.earn === "later" ? `${what} this earns a credit once your seat here is checked.` : `${what} this earns 1 credit.`}`}
+      aria-label={`${g.label}${g.kind === "confirm" && g.v ? `: ${g.v}` : ""}, ${EARN_WORDS[g.earn]}`}
       onClick={(e) => {
         e.stopPropagation();
         e.preventDefault();
-        if (ref.current) onAdd(ref.current);
+        if (g.kind === "confirm") {
+          setDone(true);
+          onConfirm();
+        } else if (ref.current) onAdd(ref.current);
       }}
     >
-      <Ic n="plus" />
+      <Ic n={g.kind === "confirm" ? "check" : "plus"} />
       {g.label} · {EARN_WORDS[g.earn]}
     </button>
   );

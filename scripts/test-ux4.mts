@@ -20,8 +20,12 @@
  *   3. Give to get (earnOf, rowGives, personGives) against what the server really pays: +1 where a
  *      fill earns, "credit after it's checked" where it waits for the member's seat to be confirmed
  *      (Me.waitCos, and the fill's ledger line says pending), nothing past the day's cap or the
- *      pick-list limit, at most two a row, the most valuable first, none at a locked company, and no
- *      "Confirm · +1" anywhere (confirming earns the confirmer nothing).
+ *      pick-list limit, at most two a row, the most valuable first, none at a locked company.
+ *   4. Paid confirmations (lib/table.ts verify, confirmWindow): a fact another member added pays its
+ *      first 3 confirmers 1 credit each, then counts as verified ("Verified <month year>") and pays
+ *      nobody; your own fact is refused; one confirmation per member each time it is open; 12 months
+ *      after it was verified it opens again for ONE paid confirmation, then closes again; the daily
+ *      cap and the pending rule hold; and "Confirm · +1" chips show only where confirming pays.
  */
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,6 +47,7 @@ const seed = {
   members: [
     { id: "mem_own", name: "Olive Owner", email: ADMIN, title: "Fractional CRO", token: "tok-own-ux4" },
     { id: "mem_free", name: "Fran Freeman", email: "fran.ux4@example.org", title: "Fractional VP Sales", token: "tok-free-ux4" },
+    ...[1, 2, 3, 4, 5].map((n) => ({ id: `mem_c${n}`, name: `Cora Checker${"ABCDE"[n - 1]}`, email: `cora${n}.ux4@example.org`, title: "Fractional COO", token: `tok-c${n}-ux4` })),
   ],
   companies: [
     { id: "c_open", fields: { name: "Juniper Freight", website: "juniperfreight.example", industry: "Logistics", employees: "51–200", hq: "Austin, TX" } },
@@ -59,10 +64,16 @@ writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
 writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
-    ledger: [],
-    values: {},
+    // Cora E has earned today's 25 already (for the cap check).
+    ledger: Array.from({ length: 25 }, (_, n) => ({ memberId: "mem_c5", delta: 1, reason: "fill", ref: `c_lock.x${n}`, at: ago(3_600_000) })),
+    // Facts members added: Olive's revenue at Juniper Freight and industry at Brand New Widgets, and Fran's hours on her own waiting seat.
+    values: {
+      "c_open.revenue": { value: "$5M–$20M", by: "mem_own", at: ago(2 * DAY), status: "live" },
+      "c_wait.industry": { value: "Manufacturing", by: "mem_own", at: ago(2 * DAY), status: "live" },
+      "e_wait_own.hours": { value: "20", by: "mem_free", at: ago(DAY), status: "live" },
+    },
     // Fran opened Juniper Freight and Dee's name; Quiet Harbor stays locked for her.
-    unlocks: { "c_open.identity": ["mem_free", "mem_own"], "p_open_dee.name": ["mem_free", "mem_own"], "p_open_dee.title": ["mem_free", "mem_own"], "c_wait.identity": ["mem_free"] },
+    unlocks: { "c_open.identity": ["mem_free", "mem_own", "mem_c1", "mem_c2", "mem_c3", "mem_c4", "mem_c5"], "p_open_dee.name": ["mem_free", "mem_own"], "p_open_dee.title": ["mem_free", "mem_own"], "c_wait.identity": ["mem_free", "mem_c1", "mem_c2"] },
     seen: Object.fromEntries(seed.members.map((m) => [m.id, ago(3_600_000)])),
     profiles: { mem_own: { function: "Sales", onboarded: true }, mem_free: { function: "Sales", onboarded: true } },
     // Fran's own seat at a company new to Merlin waits to be confirmed: what she adds there pays once it is.
@@ -100,6 +111,14 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 };
 const root = process.cwd();
 const read = (p: string) => readFileSync(path.join(root, p), "utf8");
+async function problemMsg(p: Promise<unknown>): Promise<string | null> {
+  try {
+    await p;
+    return null;
+  } catch (e) {
+    return String((e as { message?: string }).message ?? "thrown");
+  }
+}
 async function problem(p: Promise<unknown>): Promise<string | null> {
   try {
     await p;
@@ -202,7 +221,7 @@ async function main() {
   check("Pro: no Clay where the email and phone are on file (they open for a credit)", !pro.clay.email && !pro.clay.phone);
   check("a value from Merlin's own records is not offered to confirm", pro.linkedin.k === "value" && !(pro.linkedin as { confirm?: boolean }).confirm);
   const shared = PM.cardOf({ me, co: coOpen, p: rec({ name: v("Dee Decider"), title: v("CEO"), email: { s: "value", v: "dee@juniper.example", ver: 1, paid: true }, phone: { s: "value", v: "555-0100", ver: 1, mine: true } }) });
-  check("a member-shared value can be confirmed; the member's own can't", (shared.email as { confirm?: boolean }).confirm === true && !(shared.phone as { confirm?: boolean }).confirm);
+  check("a member-shared value can be confirmed; the member's own can't", (shared.email as { confirm?: string }).confirm === "free" && !(shared.phone as { confirm?: string }).confirm);
 
   const people = { name: v("Dee Decider"), title: v("CEO"), email: E, phone: E };
   const at = (country: string | null, region: string | null) => PM.cardOf({ me, co: { ...coOpen, country, region }, p: rec(people), clay: clayOn });
@@ -281,7 +300,95 @@ async function main() {
   // The pages: chips come from these rules only, and nothing offers a credit for confirming.
   const ui3Files = readdirSync(path.join(root, "app/post/ui3")).filter((f) => /\.(tsx|ts)$/.test(f));
   const all = ui3Files.map((f) => read(`app/post/ui3/${f}`)).join("\n");
-  check("no Confirm · +1 anywhere in the new design (confirming earns the confirmer nothing)", !/Confirm\s*·\s*\+1/.test(all));
+  check("Confirm chips come from the server's pay flag only (confirmEarnOf reads Cell.pay)", /confirmEarnOf\(me, companyId, cell\)/.test(read("app/post/ui3/personModel.ts")) && /cell\.pay/.test(read("app/post/ui3/personModel.ts")) && /Confirm · /.test(all));
+
+  /* ---------- 4. paid confirmations ---------- */
+  console.log("\nPaid confirmations");
+  const REV = `c_open.revenue`;
+  const st = () => JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8")) as { ledger: { memberId: string; delta: number; reason: string; why?: string; ref: string }[]; confirms?: Record<string, { at?: string; win: string[]; re?: boolean }> };
+  const flush = () => T.tableInternals.mutate(() => {});
+  const paidTo = async (m: string, ref = REV) => (await flush(), st().ledger.filter((l) => l.memberId === m && l.reason === "verify" && l.ref === ref));
+  const revCell = async (tok: string) => {
+    const vw = await T.buildView(tok, { asMember: true, fresh: true });
+    return vw.companies.find((c) => c.id === OPEN)?.cells.revenue;
+  };
+  const verify = (tok: string, entity = "company", id = OPEN, field = "revenue") => T.perform(tok, { type: "verify", entity, id, field } as never);
+  const c1 = await revCell("tok-c1-ux4");
+  check("a fact another member added: confirming pays this member (Cell.pay), not yet verified", c1?.s === "value" && c1.pay === true && !c1.vat, c1);
+  const ownCell = await revCell("tok-own-ux4");
+  check("the member who added it is never offered a paid confirmation", ownCell?.s === "value" && !ownCell.pay, ownCell);
+  check("your own fact is refused", /You added this one/.test((await problemMsg(verify("tok-own-ux4"))) ?? ""));
+  const m1 = await verify("tok-c1-ux4");
+  check("1st confirmation: +1 credit, said so", (await paidTo("mem_c1")).map((l) => l.delta).join() === "1" && /You earned 1 credit/.test(m1.message), m1.message);
+  const again = await verify("tok-c1-ux4");
+  check("one confirmation per member: a second tap earns nothing", /already confirmed/.test(again.message) && (await paidTo("mem_c1")).length === 1, again.message);
+  await verify("tok-c2-ux4");
+  const m3 = await verify("tok-c3-ux4");
+  check("2nd and 3rd confirmations: +1 each, and the 3rd makes it verified", (await paidTo("mem_c2")).map((l) => l.delta).join() === "1" && (await paidTo("mem_c3")).map((l) => l.delta).join() === "1" && /counts as verified/.test(m3.message), m3.message);
+  const c4 = await revCell("tok-c4-ux4");
+  const ym = new Date().toISOString().slice(0, 7);
+  check("verified: it shows Verified with the month, and confirming no longer pays", c4?.s === "value" && c4.vat === ym && !c4.pay, c4);
+  const { verifiedWords } = await import("../lib/confirmWords.ts");
+  check("Verified <month year> words", verifiedWords("2026-11") === "Verified Nov 2026" && verifiedWords(undefined) === null);
+  const m4 = await verify("tok-c4-ux4");
+  check("a 4th member's confirmation counts but earns nothing", (await paidTo("mem_c4")).length === 0 && /already verified/.test(m4.message), m4.message);
+  // Olive (the adder) earned her author bonus once two others confirmed, as before.
+  await flush();
+  check("the adder's own rule stands: +1 once two other members confirm (once)", st().ledger.filter((l) => l.memberId === "mem_own" && l.reason === "confirm" && l.ref === REV).length === 1);
+  // 12 months on: it opens for one more paid confirmation.
+  const back = (months: number) => T.tableInternals.mutate((s) => {
+    const r = (s as { confirms?: Record<string, { at?: string }> }).confirms![REV];
+    const d = new Date();
+    d.setUTCMonth(d.getUTCMonth() - months);
+    r.at = d.toISOString();
+  });
+  await back(11);
+  check("11 months after: still closed", !(await revCell("tok-c5-ux4"))?.pay && !(await revCell("tok-c1-ux4"))?.pay);
+  await back(12);
+  const re1 = await revCell("tok-c4-ux4");
+  check("12 months after: it opens again, for a member who confirmed before too", re1?.s === "value" && re1.pay === true && !!re1.vat, re1);
+  const r4 = await verify("tok-c4-ux4");
+  check("re-verification: the first member is paid 1 credit and it counts as verified again", (await paidTo("mem_c4")).map((l) => l.delta).join() === "1" && /counts as verified/.test(r4.message), r4.message);
+  await flush();
+  check("re-verification closes after ONE paid confirmation (a re window)", st().confirms?.[REV]?.win.length === 1 && st().confirms?.[REV]?.re === true && !(await revCell("tok-c2-ux4"))?.pay);
+  const r2 = await verify("tok-c2-ux4");
+  check("a second re-verifier earns nothing", (await paidTo("mem_c2")).length === 1 && /already/.test(r2.message), r2.message);
+  await back(13);
+  const r1 = await verify("tok-c1-ux4");
+  check("another 12 months: one member again (a member who confirmed in an earlier window may)", (await paidTo("mem_c1")).map((l) => l.delta).join() === "1,1" && /You earned 1 credit/.test(r1.message), r1.message);
+  // The cap: Cora E has earned 25 today.
+  await back(13);
+  const capCell = await revCell("tok-c5-ux4");
+  const capView = await T.buildView("tok-c5-ux4", { asMember: true, fresh: true });
+  check("at the cap: the server still marks it paying, the page's chip says nothing (confirmEarnOf is null)", capCell?.s === "value" && capCell.pay === true && PM.confirmEarnOf(capView.me, OPEN, capCell) === null, { me: capView.me.earned24h });
+  const cp = await verify("tok-c5-ux4");
+  check("at the cap: the confirmation counts, earns 0 and says why", (await paidTo("mem_c5")).map((l) => l.delta).join() === "0" && /earned today's 25/.test(cp.message), cp.message);
+  // Pending: Fran confirms a fact at Brand New Widgets, where her own new seat waits to be confirmed.
+  const fv = await T.buildView("tok-free-ux4", { asMember: true, fresh: true });
+  const ind = fv.companies.find((c) => c.id === WAIT)?.cells.industry;
+  check("pending: the chip says credit after it's checked there", PM.confirmEarnOf(fv.me, WAIT, ind) === "later", ind);
+  const pv = await verify("tok-free-ux4", "company", WAIT, "industry");
+  const pend = await paidTo("mem_free", "c_wait.industry");
+  check("pending: her confirmation waits (0, pending) and says +1 when confirmed", pend.length === 1 && pend[0].delta === 0 && pend[0].why === "pending" && /when confirmed/.test(pv.message), { pend, m: pv.message });
+  // Another member confirms a fact on her waiting seat: the seat is confirmed, and her confirmation is paid.
+  await verify("tok-c1-ux4", "engagement", T.tableInternals.pubId("e_wait_own"), "hours");
+  const paidLater = await paidTo("mem_free", "c_wait.industry");
+  check("pending: paid once her seat is confirmed", paidLater.length === 1 && paidLater[0].delta === 1 && !paidLater[0].why, paidLater);
+
+  // The chips.
+  const v1 = (x: string, more: Record<string, unknown> = {}): Cell => ({ s: "value", v: x, ver: 1, ...more }) as Cell;
+  check("confirmEarnOf: +1 credit where it pays, nothing where it doesn't", PM.confirmEarnOf(me, "c1", v1("$5M–$20M", { pay: true })) === "credit" && PM.confirmEarnOf(me, "c1", v1("$5M–$20M")) === null && PM.confirmEarnOf(me, "c1", E) === null);
+  const cg = PM.rowGives(me, giveCo({ people: [], fitMissing: [], cells: { website: v1("a.example", { pay: true }), hq: v1("Austin, TX"), revenue: v1("$5M–$20M", { pay: true }), industry: v1("SaaS", { pay: true }) } }));
+  check("rowGives: Confirm chips where it pays, at most two, with the value on the chip", cg.length === 2 && cg.every((g) => g.kind === "confirm") && cg[0].label === "Confirm website: a.example" && cg[1].t.field === "industry", cg);
+  check("rowGives: no Confirm chip past the cap", PM.rowGives({ ...me, earned24h: 25 }, giveCo({ people: [], fitMissing: [], cells: { revenue: v1("$5M–$20M", { pay: true }) } })).length === 0);
+  check("rowGives: no Confirm chip where it doesn't pay (verified, own, or from our records)", PM.rowGives(me, giveCo({ people: [], fitMissing: [], cells: { revenue: v1("$5M–$20M", { vat: "2026-11" }), hq: v1("Austin", { mine: true }), industry: v1("SaaS", { from: "records" }) } })).length === 0);
+  const pc = PM.cardOf({ me, co: coOpen, p: rec({ name: v("Dee Decider"), email: v1("dee@x.example", { pay: true, paid: true }), phone: v1("555-0100", { vat: "2026-03" }) }) });
+  check("the card: Confirm · +1 on an email that pays, Verified on a verified phone", (pc.email as { confirm?: string }).confirm === "credit" && (pc.phone as { vat?: string }).vat === "2026-03" && (pc.phone as { confirm?: string }).confirm === "free", pc);
+  const pg2 = PM.personGives(me, coOpen, rec({ name: v("Dee Decider"), email: v1("dee@x.example", { pay: true }), phone: E }));
+  check("personGives: confirm their email, add their phone", pg2.map((g) => `${g.kind}:${g.t.field}`).join() === "confirm:email,add:phone", pg2);
+  // The words, the same everywhere.
+  const words = ["app/landing/faq.ts", "app/terms/Terms.tsx", "app/post/credits/creditsModel.ts", "app/post/Credits.tsx", "app/post/credits/CreditsUsage.tsx", "lib/mcp/server.ts", "lib/mcp/tools.ts", "app/onboard/Classic.tsx"];
+  for (const f of words) check(`${f} says confirming earns`, /CONFIRM_RULE|CONFIRM_FIRST|confirm a fact another member added|Confirming a fact another member added|confirm what other members added/i.test(read(f)));
   check("Target Companies' rows take their chips from rowGives", /rowGives\(c\.me/.test(read("app/post/ui3/Targets.tsx")) && /<GiveChips gives=\{gives\}/.test(read("app/post/ui3/Targets.tsx")));
   check("My Network's rows take their chips from personGives", /personGives\(me/.test(read("app/post/ui3/Network.tsx")));
   check("every person avatar on My Network, Target Companies, Warm Paths, Crystal Ball and the company page opens the card", ["Network", "Targets", "Warm", "Crystal", "Company"].every((f) => /<PersonBtn /.test(read(`app/post/ui3/${f}.tsx`))));
