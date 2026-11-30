@@ -6,6 +6,8 @@ import { draftWithClaude } from "@/lib/proposals/draft";
 import { proposeChange } from "@/lib/proposals/change";
 import { proposals2On } from "@/lib/proposals/flag";
 import { writeSections } from "@/lib/proposals/quick";
+import { p3For } from "@/lib/proposals/p3/flag";
+import { build3, start3 } from "@/lib/proposals/p3/server";
 import { cancelJob, eventsAfter, follow, jobOf, startJob, type LiveEvent } from "@/lib/proposals/live";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +31,8 @@ const err = (message: string, status = 400) => NextResponse.json({ error: messag
  *      reading (lib/proposals/quick.ts writeSections), streamed into the open document.
  *      Each event is one JSON line (`data: {...}`): first { t: "job", id }, then the job's events
  *      in order (step, section, text), and last done or error. The job runs on if the connection drops.
+ * POST { op: "start3", text, kind?, label?, companyId?, companyName?, site?, agree?, manual? }  RN_PROPOSALS3: intake to the outline (View3).
+ * POST { op: "build3", id, text?, rev?, agree? }  RN_PROPOSALS3: the outline to the block page, streamed, then checked (View3).
  * GET ?job=ID&after=N     { status, events }: the events after N (the app picks up from here, or polls).
  * POST { op: "cancel", job }   Stops it; nothing is saved.
  */
@@ -66,6 +70,10 @@ export const POST = guarded(async (req: NextRequest) => {
   } else if (b?.op === "sections" && proposals2On()) {
     if (limited(`prop-draft:${me.id}`, 12, 60 * 60_000)) return err("That's a lot of drafts at once. Give it a few minutes, then try again.", 429);
     job = startJob(me.id, "sections", (p) => writeSections(token, String(b.id ?? ""), { agree: b.agree }, o, Date.now(), p));
+  } else if ((b?.op === "start3" || b?.op === "build3") && p3For(me.email)) {
+    // Proposals, rebuilt (RN_PROPOSALS3): intake to the outline, and the outline to the page, each step as it happens.
+    if (limited(`prop-draft:${me.id}`, 24, 60 * 60_000)) return err("That's a lot of drafts at once. Give it a few minutes, then try again.", 429);
+    job = b.op === "start3" ? startJob(me.id, "start3", (p) => start3(token, b, o, Date.now(), p)) : startJob(me.id, "build3", (p) => build3(token, String(b.id ?? ""), { text: b.text, rev: b.rev, agree: b.agree }, o, Date.now(), p));
   } else return err("That didn't go through. Refresh the page and try again.");
 
   const enc = new TextEncoder();

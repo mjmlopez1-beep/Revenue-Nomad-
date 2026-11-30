@@ -748,6 +748,8 @@ console.log("\nThe API's routes");
     "api/proposals/live",
     // My templates (lib/proposals/mine.ts): a past proposal the member uploads, read into sections, their cookie only.
     "api/proposals/template",
+    // Proposals, rebuilt (RN_PROPOSALS3, lib/proposals/p3): the member's cookie and only their own; 404 while the switch is off.
+    "api/proposals3",
     // The radar: Send now (an admin's cookie), and the email's open pixel and tracked links (the radar's signature; a click only ever goes to a path in the app).
     "api/radar", "api/radar/go", "api/radar/open",
     // Approve, then send (lib/send, RN_SEND): the member's cookie and a tap in the app only (never a bearer token or an agent);

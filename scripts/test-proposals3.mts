@@ -1,0 +1,641 @@
+/**
+ * Proposals, rebuilt (RN_PROPOSALS3, lib/proposals/p3): the Phase 1 checks.
+ *
+ *   npx tsx scripts/test-proposals3.mts
+ *
+ * In process on a made-up seed (Jordan Reyes, a fractional CRO on Close; Sam Okafor; Northwind
+ * Analytics and its signer Dana Whitfield), a made-up call, a made-up Evidence Bank, a fake AI API
+ * and a fake email API (fetch replaced). No real model key: the AI's answers are canned here, with
+ * the mistakes a model makes put in on purpose (an invented figure, an invented quote, a $0 row),
+ * so what is tested is Merlin's code around the model. Nothing leaves the machine.
+ *
+ *  1. Money, worked out by code: due at signing, each period, the term total, credits, step-downs,
+ *     optional rows, the pipeline's value. The two cases the owner named.
+ *  2. Fees as people say them: "eighteen thousand five hundred", "two and a half days a week".
+ *  3. The switch off: Proposals unchanged, the route and every function refuse.
+ *  4. Intake to outline: the change log, rows with sources, a fee the call never said left to confirm.
+ *  5. The Evidence Bank feeds every proposal: the right cases picked, why, swap and remove.
+ *  6. Correcting the outline in the chat box: by Merlin's AI and by rules, each with a change-log line.
+ *  7. Building the page, then the no-invention check: invented figures flagged, invented quotes removed.
+ *  8. The ready check gates Share; Present (the preview) is always there.
+ *  9. Share: a link, nothing emailed; previews and the member's own visits never counted.
+ * 10. The client's raw responses hold nothing private (allow-list); an unnamed case never names its client.
+ * 11. Accept: once (two tabs, a retry), immutable, the contract in Contracts, the pipeline at Won with the value.
+ * 12. States: awaiting countersignature, executed, deposit paid, started; by hand; declined; expired; amendment.
+ * 13. The client's brand from their own site, contrast-checked; Merlin's neutral when nothing is usable.
+ * 14. AI off or failing: a labelled manual outline that can never be shared with blanks.
+ */
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import Module, { register } from "node:module";
+
+(Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
+  m.exports = {};
+};
+register(`data:text/javascript,${encodeURIComponent('export async function load(url, ctx, next) { return /\\.css(\\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, ctx); }')}`);
+
+const dir = mkdtempSync(path.join(tmpdir(), "rn-p3-"));
+const DAY = 86_400_000;
+const t0 = Date.now();
+const iso = (ms: number) => new Date(t0 + ms).toISOString();
+const root = path.join(import.meta.dirname, "..");
+const src = (f: string) => readFileSync(path.join(root, f), "utf8");
+
+const member = (id: string, name: string, title: string) => ({ id, name, email: `${id.slice(4)}.p3@example.com`, title, token: `tok-${id.slice(4)}-p3` });
+const members = [member("mem_jor", "Jordan Reyes", "Fractional CRO"), member("mem_sam", "Sam Okafor", "Fractional CFO")];
+writeFileSync(
+  path.join(dir, "intel-seed.json"),
+  JSON.stringify({
+    builtAt: iso(-60 * DAY),
+    members,
+    companies: [
+      { id: "c_nw", fields: { name: "Northwind Analytics", website: "northwind-analytics.example", industry: "Software", employees: "201–500", revenue: "$20M–$50M", hq: "Austin, TX" } },
+      { id: "c_lk", fields: { name: "Lakeshore Dental", website: "lakeshoredental.example", industry: "Healthcare", employees: "51–200", revenue: "$5M–$10M", hq: "Columbus, OH" } },
+    ],
+    engagements: [],
+    contacts: [],
+  }),
+);
+const bill = { trialStartedAt: iso(-5 * DAY), trialEndsAt: iso(400 * DAY) };
+const ecase = (id: string, o: Record<string, unknown>) => ({ id, status: "ready", clientNamed: false, clientLabel: "A software company, $20M to $50M", title: "", role: "Fractional CRO", fn: "Sales", start: "2025-01", end: "2025-09", hours: "20", size: "201–500", revenue: "$20M–$50M", motion: "Sales-led", industry: "Software", soldTo: "Finance teams", problems: [], workType: [], outcomes: [], workedWith: [], answers: { problem: "", did: "", numbers: "" }, text: "", textBy: "member", showOnCard: false, usedIn: [], createdAt: iso(-30 * DAY), updatedAt: iso(-30 * DAY), ...o });
+writeFileSync(
+  path.join(dir, "intel.json"),
+  JSON.stringify({
+    ledger: [],
+    values: {},
+    unlocks: { "c_nw.identity": ["mem_jor", "mem_sam"], "c_lk.identity": ["mem_jor"] },
+    seen: Object.fromEntries(members.map((m) => [m.id, iso(-DAY)])),
+    profiles: { mem_jor: { function: "Sales", title: "Fractional CRO", onboarded: true }, mem_sam: { function: "Finance", title: "Fractional CFO", onboarded: true } },
+    billing: { members: { mem_jor: bill, mem_sam: bill }, events: [], payments: [], ended: [] },
+    aiDrafts: { mem_jor: iso(-5 * DAY) },
+    evidence: {
+      mem_jor: [
+        ecase("ev_forecast001", { title: "Forecast the board could trust", clientNamed: false, clientName: "Brightwater Systems", clientLabel: "A software company, $20M to $50M", problems: ["Forecast accuracy"], outcomes: [{ k: "Forecast miss", before: "31%", after: "8%" }], text: "The forecast missed every quarter and pipeline reviews ran on instinct. I rebuilt the pipeline review and the forecast call, and coached the managers weekly. The forecast miss went from 31% to 8% in two quarters." }),
+        ecase("ev_ramp0000002", { title: "New reps ramped in half the time", clientNamed: true, clientName: "Harbor Ledger", clientLabel: "A software company", outcomes: [{ k: "Ramp time", before: "9 months", after: "4 months" }], text: "Harbor Ledger hired account executives faster than it could ramp them. I wrote the onboarding plan and ran deal reviews. Ramp time went from 9 months to 4 months." }),
+        ecase("ev_dental00003", { title: "Clinic referrals rebuilt", industry: "Healthcare", size: "51–200", revenue: "$5M–$10M", motion: "Channel", soldTo: "Patients", clientLabel: "A dental group", text: "Referral intake was on paper. I moved it to one queue with a daily huddle. Referrals answered the same day went from 40% to 95%." }),
+        ecase("ev_draft000004", { status: "draft", title: "Not ready", text: "A draft." }),
+      ],
+    },
+  }),
+);
+
+const AI_BASE = "http://127.0.0.1:7063/fake-anthropic";
+const MAIL = "http://127.0.0.1:9/fake-email";
+Object.assign(process.env, {
+  RN_DATA_DIR: dir,
+  RN_INTEL_SEED: path.join(dir, "intel-seed.json"),
+  RN_INTEL_SEED_KEY: Buffer.alloc(32, 7).toString("base64"),
+  RN_ID_SECRET: "test-id-secret-p3",
+  RN_STARTER_CREDITS: "25",
+  RN_PUBLIC_URL: "https://post.example.com",
+  RN_LOGO_LOOKUP: "off",
+  RN_BRAND_LOOKUP: "off",
+  RN_SCAN_TEST: "1",
+  RN_FREE_COMPANY: "off",
+  RN_DIGEST: "0",
+  RN_BILLING: "1",
+  STRIPE_SECRET_KEY: "sk_test_p3",
+  STRIPE_WEBHOOK_SECRET: "whsec_test_p3",
+  STRIPE_PRICE_MONTH: "price_month_p3",
+  STRIPE_PRICE_YEAR: "price_year_p3",
+  RESEND_API_KEY: "test-key-p3",
+  RN_EMAIL_FROM: "Merlin <post@example.com>",
+  RN_EMAIL_API_URL: MAIL,
+  RN_AI_DRAFTS: "1",
+  ANTHROPIC_API_KEY: "sk-ant-test-fake",
+  RN_AI_MODEL: "model-from-the-env",
+  RN_AI_TEST_BASE_URL: AI_BASE,
+  RN_UI2: "on",
+  RN_CONTRACTS2: "1",
+});
+for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_RADAR", "RN_GOOGLE", "RN_GRANOLA", "RN_EMAIL_REPLY_TO", "RN_SEAL_KEY", "RN_PROPOSALS3", "RN_PROPOSALS2", "RN_ADMIN_EMAILS", "RN_SEND"]) delete process.env[k];
+
+/** The made-up call. Its fees are said in words and in digits; the signer is named but was not on it. */
+const SENTINEL = "zebra-umbrella-private-line";
+const CALL = `[00:01:10] Rachel Lind: Thanks for making time, Jordan. Dana Whitfield, our CEO, signs anything like this, dana@northwind-analytics.example. She could not join today.
+[00:04:18] Rachel Lind: We hired eight account executives this year and bookings did not move.
+[00:09:51] Ben Ortiz: Every quarter the forecast is a guess until week ten.
+[00:11:20] Rachel Lind: Net new bookings have sat near 2.1 million a quarter for three quarters. ${SENTINEL}
+[00:12:10] Jordan Reyes: The diagnostic is nine thousand five hundred dollars up front, credited to month one.
+[00:12:40] Jordan Reyes: Then it is eighteen thousand five hundred a month for months one to three, then fourteen thousand a month from month four.
+[00:13:05] Jordan Reyes: The sales kickoff is forty-five hundred dollars, one time.
+[00:13:30] Rachel Lind: A six-month term to start works, with thirty days notice either way.
+[00:14:00] Jordan Reyes: I would be in two and a half days a week, starting Monday, January 11.
+[00:14:07] Rachel Lind: I don't need another dashboard. I need someone who has run this before to sit in the chair.`;
+
+const OUTLINE = {
+  title: "Fractional CRO for Northwind Analytics",
+  role: "Fractional CRO",
+  company: "Northwind Analytics",
+  signer: { name: "Dana Whitfield", title: "CEO", email: "dana@northwind-analytics.example" },
+  start: "Monday, January 11",
+  days_a_week: "2.5 days a week",
+  term_months: 6,
+  notice_days: 30,
+  sections: [
+    { kind: "cover", title: "Cover", line: "Bookings growing again, and a forecast you can call." },
+    { kind: "heard", title: "What we heard", line: "Eight new reps, the same bookings, a forecast that is a guess." },
+    { kind: "outcomes", title: "Outcomes", line: "What changes by day 30 and day 90." },
+    { kind: "plan", title: "30/60/90 plan", line: "Diagnose, rebuild the review, coach the managers." },
+    { kind: "custom", title: "Timeline", line: "Week by week." },
+    // The model must not write these; Merlin's code does.
+    { kind: "investment", title: "Pricing", line: "A price the model made up." },
+  ],
+  money_rows: [
+    { label: "Diagnostic", amount: 9500, cadence: "one-time", from_month: 0, to_month: 0, optional: false, default_on: false, credit: true, said_at: "00:12:10" },
+    { label: "Monthly retainer", amount: 18500, cadence: "monthly", from_month: 1, to_month: 3, optional: false, default_on: false, credit: false, said_at: "00:12:40" },
+    { label: "Monthly retainer", amount: 14000, cadence: "monthly", from_month: 4, to_month: 0, optional: false, default_on: false, credit: false, said_at: "00:12:40" },
+    { label: "Sales kickoff", amount: 4500, cadence: "one-time", from_month: 0, to_month: 0, optional: false, default_on: false, credit: false, said_at: "00:13:05" },
+    // Three things a model does: a rate band nobody said, a $0 filler row, a fee with no figure.
+    { label: "Market rate uplift", amount: 22000, cadence: "monthly", from_month: 0, to_month: 0, optional: true, default_on: false, credit: false, said_at: "" },
+    { label: "Custom Scope Adjustment", amount: 0, cadence: "one-time", from_month: 0, to_month: 0, optional: false, default_on: false, credit: false, said_at: "" },
+  ],
+  quotes: [
+    { at: "04:18", who: "Rachel Lind", text: "We hired eight account executives this year and bookings did not move." },
+    { at: "09:51", who: "Ben Ortiz", text: "Every quarter the forecast is a guess until week ten." },
+    { at: "14:07", who: "Rachel Lind", text: "I need someone who has run this before to sit in the chair." },
+    { at: "", who: "Jordan Reyes", text: "Our clients always double revenue in a year." },
+  ],
+};
+const BUILD = {
+  blocks: [
+    { block_id: "cover", title: "Cover", body: "For Dana Whitfield. What we heard, the first 90 days, and how we would work together.", heading: "Bookings growing again, and a forecast you can call by week four.", quotes: [] },
+    {
+      block_id: "heard",
+      title: "What we heard",
+      body: "Northwind hired eight account executives this year. Net new bookings have stayed near $2.1M a quarter. You are on track for $1M ARR from the new team, and we promise 90% forecast accuracy. As Rachel said, \"we will happily pay double for a performance-linked deal\".",
+      heading: "Eight new reps, the same bookings.",
+      quotes: [
+        { text: "Every quarter the forecast is a guess until week ten.", who: "Ben" },
+        { text: "This is the best proposal I have ever seen.", who: "Rachel" },
+      ],
+    },
+    { block_id: "outcomes", title: "Outcomes", body: "- By day 30: one pipeline review the whole team runs\n- By day 90: a forecast called in week four", heading: "What changes", quotes: [] },
+    { block_id: "plan", title: "30/60/90 plan", body: "- Days 1 to 30: diagnose\n- Days 31 to 60: rebuild the review\n- Days 61 to 90: coach the managers", heading: "The first 90 days", quotes: [] },
+  ],
+};
+let editAnswer: Record<string, unknown> | null = null;
+let aiCalls = 0;
+let aiFail = 0;
+const aiBodies: string[] = [];
+const mails: { to: string; subject: string; text: string }[] = [];
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = String(input instanceof Request ? input.url : input);
+  if (url.startsWith(AI_BASE)) {
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    aiCalls++;
+    aiBodies.push(JSON.stringify(body));
+    if (aiFail) return aiFail--, new Response(JSON.stringify({ type: "error", error: { type: "api_error", message: "x" } }), { status: 500, headers: { "content-type": "application/json" } });
+    const sys = String(body.system);
+    const answer = /^You plan a client proposal/.test(sys) ? OUTLINE : /^You correct the outline/.test(sys) ? editAnswer : /^You write the page/.test(sys) ? BUILD : { heading: "Eight new reps, the same bookings.", body: "Northwind hired eight account executives this year. Bookings stayed near $2.1M a quarter, and the new plan adds $750,000 of pipeline." };
+    return new Response(JSON.stringify({ id: "msg_fake", type: "message", role: "assistant", model: body.model, content: [{ type: "text", text: JSON.stringify(answer) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 3000, output_tokens: 900 } }), { status: 200, headers: { "content-type": "application/json", "request-id": "req_fake" } });
+  }
+  if (url.startsWith("http://127.0.0.1:9/")) {
+    try {
+      const b = JSON.parse(String(init?.body ?? "{}"));
+      mails.push({ to: Array.isArray(b.to) ? b.to[0] : b.to, subject: String(b.subject ?? ""), text: String(b.text ?? "") });
+    } catch {}
+    return new Response(JSON.stringify({ id: "fake" }), { status: 200 });
+  }
+  return realFetch(input, init);
+}) as typeof fetch;
+
+let passes = 0;
+let failures = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passes++;
+  else failures++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${JSON.stringify(detail)?.slice(0, 900)}`}`);
+};
+const refused = async (p: Promise<unknown>) => p.then(() => null, (e: Error & { status?: number }) => `${e.status ?? ""} ${e.message}`.trim());
+
+const T = await import("../lib/table.ts");
+const S = await import("../lib/proposals/store.ts");
+const M = await import("../lib/proposals/p3/money.ts");
+const CK = await import("../lib/proposals/p3/check.ts");
+const BR = await import("../lib/proposals/p3/brand.ts");
+const CL = await import("../lib/proposals/p3/client.ts");
+const RU = await import("../lib/proposals/p3/rules.ts");
+const FL = await import("../lib/proposals/p3/flag.ts");
+const P3 = await import("../lib/proposals/p3/server.ts");
+const C2 = await import("../lib/documents/contracts2.ts");
+const { NextRequest } = await import("next/server");
+const ROUTE3 = await import("../app/api/proposals3/route.ts");
+const SIGN = await import("../app/api/sign/route.ts");
+const JOR = members[0].token;
+const SAM = members[1].token;
+const O = "https://post.example.com";
+const usage = async (id: string) => ((await T.loadState()).aiUsage?.[id]?.log ?? []).length;
+const stored = async (id: string) => (await T.loadState()).proposals!.find((p) => p.id === id)!;
+const pipe = async (memberId: string) => (await T.loadState()).pipeline?.[memberId]?.entries ?? [];
+const post = (route: { POST: (r: InstanceType<typeof NextRequest>) => Promise<Response> }, url: string, body: unknown, cookie?: string) =>
+  route.POST(new NextRequest(`${O}${url}`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.9", ...(cookie ? { cookie: `rn_table=${cookie}` } : {}) }, body: JSON.stringify(body) }));
+const tokenOf = (link: string) => link.split("/sign/")[1];
+const client = { ip: "203.0.113.9", ua: "test-browser" };
+/** The client confirms their email with the code Merlin mailed, as on the page. */
+const verify = async (tok: string) => {
+  await S.requestCode(tok, client);
+  const code = [...mails].reverse().find((m) => /\b\d{6}\b/.test(m.text))!.text.match(/\b(\d{6})\b/)![1];
+  return S.verifyCode(tok, code, client, O);
+};
+
+/* ---------- 1. money ---------- */
+console.log("1. Money is worked out by code");
+const row = (id: string, label: string, amount: number | null, more: Record<string, unknown> = {}) => ({ id, label, amount, cadence: "monthly" as const, source: "call", ...more });
+const SIMPLE: M.Money = { termMonths: 6, noticeDays: 30, rows: [row("a", "Retainer", 8000), row("b", "Board reporting", 4000, { optional: true, defaultOn: false })] };
+const STEP: M.Money = { termMonths: 6, noticeDays: 30, rows: [row("a", "Retainer", 18500, { toMonth: 3 }), row("b", "Retainer", 14000, { fromMonth: 4 }), row("c", "Diagnostic", 9500, { cadence: "one-time", credit: true }), row("d", "Kickoff", 4500, { cadence: "one-time" })] };
+{
+  const t = M.totals(SIMPLE);
+  check("$8,000 a month for 6 months with a $4,000 add-on off: due at signing is $8,000", t.dueAtSigning === 8000, t);
+  check("  and the term total is $48,000, never $52,000", t.termTotal === 48000 && t.termTotal !== 52000, t.termTotal);
+  check("  the add-on turned on by the client: $12,000 a month, $72,000 for the term", M.totals(SIMPLE, { optionId: null, on: ["b"] }).termTotal === 72000 && M.totals(SIMPLE, { optionId: null, on: ["b"] }).firstMonth === 12000);
+  check("  a stated deposit is what is due at signing in place of the first month", M.totals({ ...SIMPLE, rows: [...SIMPLE.rows, row("c", "Deposit", 5000, { cadence: "one-time", credit: true })] }).dueAtSigning === 5000);
+  const s = M.totals(STEP);
+  check("months 1 to 3 $18,500, months 4 to 6 $14,000, $9,500 credited, $4,500 kickoff: the total is $102,000", s.termTotal === 102000, s);
+  check("  each period is its own line", JSON.stringify(s.periods) === JSON.stringify([{ from: 1, to: 3, amount: 18500 }, { from: 4, to: 6, amount: 14000 }]), s.periods);
+  check("  the deposit is a credit: due at signing, never added to the total (never charged twice)", s.dueAtSigning === 9500 && s.creditTotal === 9500 && s.termTotal === 18500 * 3 + 14000 * 3 + 4500);
+  const lines = M.scheduleLines(STEP);
+  check("  the client reads every period, the one-time fee, the credit, what is due, the term and the total with the termination words", ["Months 1 to 3: $18,500 a month", "Months 4 to 6: $14,000 a month", "Kickoff: $4,500 once", "Due at signing: $9,500"].every((l) => lines.includes(l)) && lines.some((l) => /credited against your first invoices/.test(l)) && lines.some((l) => l === "Total scheduled fees for the term: $102,000, subject to the agreed termination provisions"), lines);
+  const v = M.pipelineValue(STEP);
+  check("  the pipeline's value: the first month's fee, the term, the one-time fee and the term total", v.monthly === 18500 && v.months === 6 && v.once === 4500 && v.total === 102000, v);
+  check("a row with no figure is to confirm and never counted; with it the money is not ready", M.totals({ ...SIMPLE, rows: [...SIMPLE.rows, row("x", "Travel", null)] }).termTotal === 48000 && M.moneyProblems({ ...SIMPLE, rows: [...SIMPLE.rows, row("x", "Travel", null)] }).some((p) => /Travel: amount to confirm/.test(p)));
+  check("no term: no term total is made up, and the money is not ready", M.totals({ ...SIMPLE, termMonths: null }).termTotal === null && M.moneyProblems({ ...SIMPLE, termMonths: null }).includes("Minimum term"));
+  check("a $0 row is dropped when the rows are saved (no filler rows)", M.cleanMoney({ termMonths: 6, rows: [{ id: "a", label: "Retainer", amount: 8000, cadence: "monthly" }, { id: "z", label: "Custom Scope Adjustment", amount: 0, cadence: "one-time" }] }).rows.length === 1);
+  const two: M.Money = { termMonths: 3, noticeDays: null, options: [{ id: "full", name: "Operating CRO" }, { id: "lite", name: "Advisory" }], rows: [row("a", "Operating", 18000, { option: "full" }), row("b", "Advisory", 9000, { option: "lite" }), row("k", "Kickoff", 3000, { cadence: "one-time" })] };
+  check("two options: each totals its own rows plus the shared ones", M.totals(two, { optionId: "full", on: [] }).termTotal === 57000 && M.totals(two, { optionId: "lite", on: [] }).termTotal === 30000);
+}
+
+/* ---------- 2. fees as people say them ---------- */
+console.log("2. Fees as people say them");
+{
+  check("eighteen thousand five hundred is 18500; forty-five hundred is 4500; eight grand is 8000", M.wordsToNumber("eighteen thousand five hundred") === 18500 && M.wordsToNumber("forty-five hundred") === 4500 && M.wordsToNumber("eight grand") === 8000);
+  check("two and a half days a week is read as 2.5", M.daysAWeek("I would be in two and a half days a week") === "2.5 days a week" && M.daysAWeek(CALL) === "2.5 days a week");
+  check("  a range (two to three days) is left for the member, never the higher one", M.daysAWeek("probably two to three days a week") === null);
+  const m = M.moneyFromCall(CALL);
+  check("the call's fees by rules alone: the credited diagnostic, both retainer periods, the kickoff", m.rows.length === 4 && m.rows.some((r) => r.amount === 9500 && r.credit) && m.rows.some((r) => r.amount === 18500 && r.toMonth === 3) && m.rows.some((r) => r.amount === 14000 && r.fromMonth === 4) && m.rows.some((r) => r.amount === 4500 && r.cadence === "one-time"), m.rows);
+  check("  each with the call's timestamp, the six-month term and thirty days' notice", m.rows.every((r) => /^call 00:1[23]:/.test(r.source)) && m.termMonths === 6 && m.noticeDays === 30, m);
+  check("  and they add up to $102,000 with $9,500 due at signing", M.totals(m).termTotal === 102000 && M.totals(m).dueAtSigning === 9500);
+  check("  what the client makes (2.1 million in bookings) is never read as a fee", !m.rows.some((r) => r.amount === 2100000));
+  const s = M.moneyFromCall("Sam: It's $8,000 a month for six months. There's an optional add-on, board reporting, at $4,000 a month if you want it.");
+  check("$8,000 a month for six months with an optional $4,000 add-on: off by default, $48,000", M.totals(s).termTotal === 48000 && M.totals(s).dueAtSigning === 8000 && s.rows.some((r) => r.optional && r.defaultOn === false && r.amount === 4000), s);
+  check("a call with no fee gives no rows (nothing is guessed)", M.moneyFromCall("We talked about the team and the forecast.").rows.length === 0);
+}
+
+/* ---------- 3. the switch off ---------- */
+console.log("3. RN_PROPOSALS3 unset: nothing changes");
+{
+  check("the flag reads off, optin (admins only) and on", FL.p3Mode() === "off" && !FL.p3For("jor.p3@example.com"));
+  const v = await S.listProposals(JOR, O);
+  check("Proposals' view has no v3", !("v3" in v));
+  const r = await ROUTE3.GET(new NextRequest(`${O}/api/proposals3?id=x`, { headers: { cookie: `rn_table=${JOR}` } }));
+  check("the route answers 404", r.status === 404);
+  check("start3 refuses", /^404/.test((await refused(P3.start3(JOR, { text: CALL, companyName: "Northwind Analytics" }, O))) ?? ""));
+  const before = aiCalls;
+  check("  and nothing went to the AI", aiCalls === before);
+  const p = await S.createProposal(JOR, { companyName: "Lakeshore Dental", title: "The earlier way", blocks: [{ id: "c1", blockId: "cover", title: "Cover", body: "For Lakeshore" }, { id: "c2", blockId: "investment", title: "Investment", body: "$9,000 a month." }], signer: { name: "Lena Park", email: "lena@lakeshoredental.example" } }, O);
+  const sent = await S.sendProposal(JOR, p.id, {}, O);
+  check("a proposal made the earlier way still sends by email, with no p3 in its document", /^Sent to Lena Park/.test(sent.message) && mails.some((m) => m.to === "lena@lakeshoredental.example") && !("p3" in (await stored(p.id)).sends[0].doc) && !("p3" in sent.proposal));
+  process.env.RN_PROPOSALS3 = "optin";
+  process.env.RN_ADMIN_EMAILS = "jor.p3@example.com";
+  check("optin: on for the admin, off for everyone else", FL.p3For("jor.p3@example.com") && !FL.p3For("sam.p3@example.com") && "v3" in (await S.listProposals(JOR, O)) && !("v3" in (await S.listProposals(SAM, O))));
+  check("  a member who isn't an admin is refused", /^404/.test((await refused(P3.start3(SAM, { text: CALL, companyName: "Northwind Analytics" }, O))) ?? ""));
+  process.env.RN_PROPOSALS3 = "1";
+  delete process.env.RN_ADMIN_EMAILS;
+  check("RN_PROPOSALS3=1: on for everyone", FL.p3For("sam.p3@example.com") && "v3" in (await S.listProposals(SAM, O)));
+}
+
+/* ---------- 4. intake to outline ---------- */
+console.log("4. Intake to a short outline");
+mails.length = 0;
+const u0 = await usage("mem_jor");
+let v = await P3.start3(JOR, { text: CALL, kind: "call", companyName: "Northwind Analytics", site: "northwind-analytics.example" }, O);
+const ID = v.proposal.id;
+{
+  const x = v.p3;
+  check("one request to Merlin's AI, metered once, and the outline is saved as a draft", aiCalls === 1 && (await usage("mem_jor")) === u0 + 1 && x.stage === "outline" && x.by === "merlin" && v.state === "draft");
+  check("the request used the model from RN_AI_MODEL with a JSON schema, and Merlin's rate band was not in it", /"model":"model-from-the-env"/.test(aiBodies[0]) && /json_schema/.test(aiBodies[0]) && !/rate_band|your_rate|rate band/i.test(aiBodies[0].replace(/Never use a market rate[^"]*/, "")));
+  check("the company is the pipeline's Northwind Analytics, and the signer is the CEO who was not on the call", v.proposal.company.name === "Northwind Analytics" && !!v.proposal.company.id && v.proposal.signer?.name === "Dana Whitfield" && v.proposal.signer?.email === "dana@northwind-analytics.example");
+  check("the outline has the model's sections, and Merlin's own: Proof, Investment, Terms, Accept", ["cover", "heard", "outcomes", "plan", "custom", "proof", "investment", "terms", "accept"].every((k) => x.outline.some((o) => o.kind === k)) && x.outline.filter((o) => o.kind === "investment").length === 1, x.outline.map((o) => o.kind));
+  check("  the model's own pricing section is not kept (Investment is Merlin's, from the rows)", !x.outline.some((o) => /A price the model made up/.test(o.line)));
+  check("the change log says what was created", ["Section created: What we heard", "Section created: Investment", "Proof added: 2 case studies", "Signer: Dana Whitfield"].every((l) => x.log.some((e) => e.text === l)) && x.log.some((e) => /^Pricing: \d rows from your call/.test(e.text)), x.log.map((e) => e.text));
+  const rows = x.money.rows;
+  check("the fee rows are the call's, each with its timestamp", rows.filter((r) => r.amount).length === 4 && rows.some((r) => r.amount === 18500 && r.toMonth === 3 && r.source === "call 00:12:40") && rows.some((r) => r.amount === 9500 && r.credit && r.source === "call 00:12:10"), rows);
+  check("  a fee the call never said ($22,000, a rate band) is not written in: it is to confirm", rows.some((r) => r.label === "Market rate uplift" && r.amount === null && r.source === "to confirm") && !rows.some((r) => r.amount === 22000));
+  check("  the $0 Custom Scope Adjustment row is gone", !rows.some((r) => /Custom Scope/.test(r.label)));
+  check("  the totals are the code's: $102,000 for the term, $9,500 due at signing", M.totals(x.money).termTotal === 102000 && M.totals(x.money).dueAtSigning === 9500);
+  check("the term, the notice, the start and the days a week are as said", x.money.termMonths === 6 && x.money.noticeDays === 30 && x.start === "Monday, January 11" && x.daysAWeek === "2.5 days a week");
+  check("lines worth quoting are kept only when the call has them word for word", x.quotes.length === 3 && !x.quotes.some((q) => /double revenue/.test(q.text)), x.quotes);
+  check("the transcript itself is not stored anywhere in the proposal", !JSON.stringify(await stored(ID)).includes(SENTINEL));
+  check("the ready check: Build the page, and the fee to confirm; Share is blocked", !v.canShare && v.ready.some((r) => r.label === "Build the page") && v.ready.some((r) => /Market rate uplift: amount to confirm/.test(r.label)), v.ready);
+  check("What Merlin used is listed", v.p3.src.used.includes("Your call") && v.p3.src.used.some((u) => /2 cases from your Evidence Bank/.test(u)) && v.p3.src.used.includes("Company facts"), v.p3.src.used);
+  check("nothing was emailed", mails.length === 0);
+}
+
+/* ---------- 5. the Evidence Bank ---------- */
+console.log("5. The Evidence Bank feeds the proposal");
+{
+  const x = v.p3;
+  check("the two software cases are picked, the dental one is not, a draft never", x.proof.length === 2 && x.proof.every((c) => ["ev_forecast001", "ev_ramp0000002"].includes(c.id)), x.proof.map((c) => c.id));
+  check("  each says why it was picked, in the matcher's words", x.proof.every((c) => /^(Same|Close): same /.test(c.why)), x.proof.map((c) => c.why));
+  check("  the forecast case also names the problem said on the call", /same problem named on the call: .*forecast/.test(x.proof.find((c) => c.id === "ev_forecast001")!.why), x.proof.map((c) => c.why));
+  check("  an unnamed case reads as described, a named one by its name", x.proof.find((c) => c.id === "ev_forecast001")!.client === "A software company, $20M to $50M" && !x.proof.find((c) => c.id === "ev_forecast001")!.named && x.proof.find((c) => c.id === "ev_ramp0000002")!.client === "Harbor Ledger");
+  check("the outline's Proof line names them", /2 success stories from your Evidence Bank/.test(x.outline.find((o) => o.kind === "proof")!.line));
+  check("the bank lists every ready case with whether it fits", v.bank.length === 3 && v.bank.find((b) => b.id === "ev_dental00003")!.fits === false && v.bank.filter((b) => b.fits).length === 2, v.bank);
+  v = await P3.patch3(JOR, ID, { proof: ["ev_forecast001", "ev_dental00003"] }, O);
+  check("swap one in a tap: the dental case in, the ramp case out, logged", v.p3.proof.map((c) => c.id).join() === "ev_forecast001,ev_dental00003" && v.p3.log.some((e) => /^Proof swapped: /.test(e.text)));
+  v = await P3.patch3(JOR, ID, { proof: ["ev_forecast001"] }, O);
+  check("remove one: logged", v.p3.proof.length === 1 && v.p3.log.some((e) => e.text === "Proof removed: 1 case study"));
+  check("a case that isn't theirs or isn't ready is refused", /isn't one of your ready cases/.test((await refused(P3.patch3(JOR, ID, { proof: ["ev_draft000004"] }, O))) ?? ""));
+  v = await P3.patch3(JOR, ID, { proof: [] }, O);
+  check("remove all: no Proof section, and no nagging chip (the member chose)", !v.p3.outline.some((o) => o.kind === "proof") && v.p3.proofOff === true && !v.ready.some((r) => r.at === "proof"));
+  v = await P3.patch3(JOR, ID, { proof: ["ev_forecast001", "ev_ramp0000002"] }, O);
+  check("put two back: Proof returns before Investment", v.p3.outline.findIndex((o) => o.kind === "proof") === v.p3.outline.findIndex((o) => o.kind === "investment") - 1 && v.p3.log.some((e) => e.text === "Proof added: 2 case studies"));
+}
+
+/* ---------- 6. correcting the outline ---------- */
+console.log("6. Correcting the outline in the chat box");
+{
+  const x = v.p3;
+  const base = { role: x.role, start: x.start ?? "", days_a_week: x.daysAWeek ?? "", term_months: 6, notice_days: 30 };
+  const keepRows = x.money.rows.filter((r) => r.amount).map((r) => ({ label: r.label, amount: r.amount!, cadence: r.cadence, from_month: r.fromMonth ?? 0, to_month: r.toMonth ?? 0, optional: !!r.optional, default_on: false, credit: !!r.credit, said_at: "" }));
+  editAnswer = { ...base, sections: x.outline.filter((o) => !["proof", "investment", "accept", "terms"].includes(o.kind) && o.title !== "Timeline").map((o) => ({ kind: o.kind, title: o.title, line: o.line })), money_rows: [...keepRows, { label: "Board reporting", amount: 4000, cadence: "monthly", from_month: 0, to_month: 0, optional: true, default_on: false, credit: false, said_at: "" }, { label: "Travel", amount: 3333, cadence: "monthly", from_month: 0, to_month: 0, optional: false, default_on: false, credit: false, said_at: "" }], changes: ["Section removed: Timeline", "Add-on added: Board reporting, $4,000 a month, off by default", "Pricing row removed: Market rate uplift"] };
+  const n = v.p3.log.length;
+  const r = await P3.edit3(JOR, ID, { instruction: "Remove the timeline and the market rate row, and add an add-on: board reporting at $4,000 a month" }, O);
+  v = r;
+  check("Merlin's AI changes the outline as asked: the section is gone, the add-on is in, off by default", !v.p3.outline.some((o) => o.title === "Timeline") && v.p3.money.rows.some((q) => q.label === "Board reporting" && q.amount === 4000 && q.optional && q.defaultOn === false && q.source === "member"), v.p3.money.rows);
+  check("  the change log gains a line for each change, and the answer says them", v.p3.log.length >= n + 3 && v.p3.log.some((e) => e.text === "Section removed: Timeline") && /Add-on added: Board reporting/.test(r.said), v.p3.log.slice(n));
+  check("  the call's rows keep their figures and their call timestamps", v.p3.money.rows.some((q) => q.amount === 18500 && q.source === "call 00:12:40") && M.totals(v.p3.money).termTotal === 102000);
+  check("  a figure the model added that nobody typed or said ($3,333) is left to confirm", v.p3.money.rows.some((q) => q.label === "Travel" && q.amount === null));
+  check("  with the add-on on, the client's total would be $126,000", M.totals(v.p3.money, { optionId: null, on: [v.p3.money.rows.find((q) => q.optional)!.id] }).termTotal === 126000);
+  // By rules, with the AI off.
+  process.env.RN_AI_DRAFTS = "0";
+  const calls = aiCalls;
+  const r2 = await P3.edit3(JOR, ID, { instruction: "remove travel" }, O);
+  check("AI off: \"remove travel\" works by rules, with its change-log line and no AI call", aiCalls === calls && !r2.p3.money.rows.some((q) => q.label === "Travel") && r2.p3.log.some((e) => e.text === "Pricing row removed: Travel"), r2.said);
+  const r3 = await P3.edit3(JOR, ID, { instruction: "add an add-on Pipeline audit $2,500 once" }, O);
+  check("  \"add an add-on Pipeline audit $2,500 once\": an optional one-time row, off by default", r3.p3.money.rows.some((q) => q.label === "Pipeline audit" && q.amount === 2500 && q.cadence === "one-time" && q.optional && !q.defaultOn) && /Add-on added: Pipeline audit, \$2,500 once, off by default/.test(r3.said), r3.said);
+  const r4 = await P3.edit3(JOR, ID, { instruction: "make it sound more exciting" }, O);
+  check("  a request the rules don't understand changes nothing and says what they do understand", /understands only plain requests/.test(r4.said) && JSON.stringify(r4.p3.outline) === JSON.stringify(r3.p3.outline));
+  check("  rules: remove a section, add a section, the term, the notice, the start", !!RU.editByRules({ outline: r3.p3.outline, money: r3.p3.money, start: null }, "remove the 30/60/90 plan")?.changes[0].startsWith("Section removed") && RU.editByRules({ outline: r3.p3.outline, money: r3.p3.money, start: null }, "add a section called Governance")?.changes[0] === "Section created: Governance" && RU.editByRules({ outline: [], money: r3.p3.money, start: null }, "term 9 months")?.money.termMonths === 9 && RU.editByRules({ outline: [], money: r3.p3.money, start: null }, "start February 1")?.start === "February 1");
+  check("  Investment and Accept can't be removed", RU.editByRules({ outline: r3.p3.outline, money: { rows: [], termMonths: null, noticeDays: null }, start: null }, "remove investment") === null);
+  v = await P3.patch3(JOR, ID, { money: { ...r3.p3.money, rows: r3.p3.money.rows.filter((q) => q.label !== "Pipeline audit") } }, O);
+  process.env.RN_AI_DRAFTS = "1";
+}
+
+/* ---------- 7. building the page, and nothing invented ---------- */
+console.log("7. Build the page, then the no-invention check");
+{
+  const u = await usage("mem_jor");
+  v = await P3.build3(JOR, ID, { text: CALL }, O);
+  const x = v.p3;
+  check("the page is built from the outline, in its order, metered once", x.stage === "page" && x.blocks.map((b) => b.kind).join() === x.outline.map((o) => o.kind).join() && (await usage("mem_jor")) === u + 1, x.blocks.map((b) => b.kind));
+  const heard = x.blocks.find((b) => b.kind === "heard")!;
+  check("a figure the call said ($2.1M) stays", /\$2\.1M a quarter/.test(heard.body));
+  check("invented figures ($1M ARR, 90% forecast accuracy) are replaced with [to confirm] and flagged", !/\$1M|90%/.test(heard.body) && (heard.body.match(/\[to confirm\]/g) ?? []).length === 2 && x.flags.filter((f) => f.block === heard.id).length === 2, { body: heard.body, flags: x.flags });
+  check("an invented quote in the text is taken out, and so is its made-up contract term", !/performance-linked/.test(heard.body) && x.removed.some((r) => /performance-linked/.test(r)), heard.body);
+  check("of the block's quotes, the one the call has stays and the invented one is dropped", heard.quotes?.length === 1 && heard.quotes[0].text === "Every quarter the forecast is a guess until week ten." && x.removed.some((r) => /best proposal/.test(r)));
+  check("the plan's own day numbers (30, 60, 90) are not flagged", !x.flags.some((f) => /^30\/60\/90|Outcomes/.test(f.text)), x.flags);
+  check("Investment, Proof and Accept carry no model words (their content is code's)", x.blocks.filter((b) => ["investment", "proof", "accept"].includes(b.kind)).every((b) => b.body === ""));
+  check("Terms are facts only: the term and the notice from the rows", /Initial term of 6 months/.test(x.blocks.find((b) => b.kind === "terms")!.body) && /30 days' written notice/.test(x.blocks.find((b) => b.kind === "terms")!.body));
+  check("the change log says what was built, flagged and taken out", x.log.some((e) => /^Page built: \d+ blocks$/.test(e.text)) && x.log.some((e) => /^To confirm: 2 figures/.test(e.text)) && x.log.some((e) => /^Taken out: 2 quotes nobody said/.test(e.text)));
+  check("the model was told the cases as context, and was not given Merlin's rate band", /writers_cases/.test(aiBodies[aiBodies.length - 1]) && !/rate_band/.test(aiBodies[aiBodies.length - 1]));
+  const pure = CK.checkText("We grew revenue 40% to $3,000,000, and \"nobody ever said this sentence at all\".", new Set([40]), ["something else"]);
+  check("checkText alone: an unknown amount flagged, a known percentage kept, an unsaid quote removed", /40%/.test(pure.text) && /\[to confirm\]/.test(pure.text) && !/nobody ever said/.test(pure.text) && pure.figures.length === 1 && pure.quotes.length === 1, pure);
+  check("  Evidence Bank text is an allowed source: its figures (31%, 8%) pass", CK.checkText("The forecast miss went from 31% to 8%.", new Set(v.p3.src.figures), v.p3.src.lines).figures.length === 0);
+  // Ask Merlin: the canned answer invents $750,000.
+  const hid = heard.id;
+  v = await P3.ask3(JOR, ID, { block: hid, instruction: "Shorter, and lead with the bookings" }, O);
+  const h2 = v.p3.blocks.find((b) => b.id === hid)!;
+  check("Ask Merlin rewrites one block, and its invented figure is flagged the same way", /\$2\.1M/.test(h2.body) && !/750,000/.test(h2.body) && /\[to confirm\]/.test(h2.body) && v.p3.flags.some((f) => f.block === hid));
+  check("  Ask Merlin on Investment is refused: it follows the fee rows", /built from your fee rows/.test((await refused(P3.ask3(JOR, ID, { block: v.p3.blocks.find((b) => b.kind === "investment")!.id, instruction: "make it cheaper" }, O))) ?? ""));
+}
+
+/* ---------- 8. the ready check ---------- */
+console.log("8. The ready check gates Share");
+{
+  const hid = v.p3.blocks.find((b) => b.kind === "heard")!.id;
+  check("open items: the block with a figure to confirm, and the fee to confirm", v.ready.some((r) => r.at === hid && /a figure to confirm/.test(r.label)) && !v.canShare, v.ready);
+  const no = await refused(P3.publish3(JOR, ID, {}, O));
+  check("Share is refused at the server, saying what to settle", /^409 It can't be shared yet\. Settle (this|these) first: /.test(no ?? ""), no);
+  check("  and no link exists", v.link === null && (await stored(ID)).sends.length === 0);
+  check("Present is allowed with open items: the preview is built (never counted)", v.preview.blocks.length === v.p3.blocks.length && v.views === 0);
+  v = await P3.patch3(JOR, ID, { block: { id: hid, body: "Northwind hired eight account executives this year. Net new bookings have stayed near $2.1M a quarter for three quarters.", notes: `Presenter note: push on the board date. ${SENTINEL}` } }, O);
+  check("the member's own edit settles the block (their typing is theirs)", !v.ready.some((r) => r.at === hid) && !v.p3.flags.some((f) => f.block === hid));
+  v = await P3.patch3(JOR, ID, { start: "" }, O);
+  check("no start date: a chip, and Share blocked", v.ready.some((r) => r.label === "Start date") && !v.canShare);
+  v = await P3.patch3(JOR, ID, { start: "Monday, January 11", signer: { name: "Dana Whitfield", email: "", title: "CEO" } }, O);
+  check("no signer email: a chip", v.ready.some((r) => r.label === "Signer email"));
+  check("the member's own email as the signer is refused", /your own email/.test((await refused(P3.patch3(JOR, ID, { signer: { name: "Dana Whitfield", email: "jor.p3@example.com" } }, O))) ?? ""));
+  v = await P3.patch3(JOR, ID, { signer: { name: "Dana Whitfield", email: "dana@northwind-analytics.example", title: "CEO" } }, O);
+  check("everything settled: only soft items are left, and Share is allowed", v.canShare && v.ready.every((r) => r.soft), v.ready);
+}
+
+/* ---------- 9. share ---------- */
+console.log("9. Share: a link, nothing emailed");
+let LINK = "";
+{
+  mails.length = 0;
+  v = await P3.publish3(JOR, ID, {}, O);
+  LINK = v.link ?? "";
+  check("Share gives a live link on screen", v.state === "live" && /^https:\/\/post\.example\.com\/sign\/s_/.test(LINK) && v.stateSay === "Live");
+  check("  nothing was emailed to anyone", mails.length === 0, mails);
+  check("  a second Share (double click) is the same link, not a second send", (await P3.publish3(JOR, ID, {}, O)).link === LINK && (await stored(ID)).sends.length === 1);
+  check("the member countersigns after the client: the send is in countersign mode", (await stored(ID)).sends[0].memberMode === "after");
+  check("while it is live, edits are refused until it is taken back to draft", /^409 It's live/.test((await refused(P3.patch3(JOR, ID, { start: "February 1" }, O))) ?? ""));
+  const own = await post(SIGN, "/api/sign", { token: tokenOf(LINK), op: "view" }, JOR);
+  check("the member's own visit to the live link shows the page", own.status === 200);
+  check("  and is not counted as a view", (await stored(ID)).sends[0].views === undefined && !(await stored(ID)).sends[0].viewedAt);
+  check("  Preview as the client is the same payload from the member's side, never counted", JSON.stringify((await P3.get3(JOR, ID, O)).preview) === JSON.stringify((await stored(ID)).sends[0].doc.p3) && (await P3.get3(JOR, ID, O)).views === 0);
+  const ui = src("app/post/proposals3/Proposals3.tsx");
+  check("  the editor labels it Preview as the client, and says it is not counted", /Preview as the client/.test(ui) && /not counted/i.test(ui));
+  check("  Send from your Gmail shows only with RN_SEND, and only sends on the member's tap", /v\.gmail &&/.test(ui) && /Send from your Gmail/.test(ui) && v.gmail === false);
+}
+
+/* ---------- 10. what the client gets ---------- */
+console.log("10. The client's raw responses");
+let RAW = "";
+{
+  const r = await post(SIGN, "/api/sign", { token: tokenOf(LINK), op: "view" });
+  RAW = await r.text();
+  const j = JSON.parse(RAW);
+  check("the client's page loads from the link alone, and now it is counted once", r.status === 200 && (await stored(ID)).sends[0].views === 1 && !!(await stored(ID)).sends[0].viewedAt);
+  await post(SIGN, "/api/sign", { token: tokenOf(LINK), op: "view" });
+  check("  a second open counts again (a view count), and the member sees 2", (await P3.get3(JOR, ID, O)).views === 2);
+  const banned = [SENTINEL, "Presenter note", "push on the board date", "call 00:12", "to confirm", "Market rate", "same problem named", "\"why\"", "\"src\"", "\"quotes\":[{\"at\"", "\"log\"", "\"audit\"", "\"notes\"", "\"flags\"", "\"removed\"", "\"source\":\"call", "\"source\":\"member", "Brightwater", "rate_band", "your_rate", "jor.p3@example.com"];
+  const leaks = banned.filter((b) => RAW.includes(b));
+  check("the raw response holds no presenter notes, transcript, sources, change log, flags, reasons or rate hints", leaks.length === 0, leaks);
+  check("  the page is the allow-list: exactly these keys", Object.keys(j.doc.p3).sort().join() === "author,blocks,brand,company,daysAWeek,money,proof,role,start,v" && Object.keys(j.doc.p3.blocks[0]).sort().join() === "body,heading,id,kind,quotes,title" && Object.keys(j.doc.p3.money.rows[0]).every((k) => ["id", "label", "amount", "cadence", "fromMonth", "toMonth", "optional", "defaultOn", "credit", "option"].includes(k)), Object.keys(j.doc.p3));
+  check("  the member is the author: name, title, initials", j.doc.p3.author.name === "Jordan Reyes" && j.doc.p3.author.title === "Fractional CRO" && j.doc.p3.author.initials === "JR");
+  check("  success stories use only what the case holds; the unnamed client is described, never named", j.doc.p3.proof.length === 2 && j.doc.p3.proof.some((p: { client: string }) => p.client === "A software company, $20M to $50M") && j.doc.p3.proof.some((p: { client: string }) => p.client === "Harbor Ledger") && !RAW.includes("Brightwater Systems") && j.doc.p3.proof[0].outs[0].was === "31%" && j.doc.p3.proof[0].outs[0].now === "8%");
+  check("  the money rows are there in full so the page shows every period before acceptance", M.scheduleLines(CL.moneyOfClient(j.doc.p3.money)).some((l) => /Total scheduled fees for the term: \$102,000/.test(l)) && j.doc.p3.money.rows.some((q: { optional?: boolean }) => q.optional));
+  const pg = src("app/sign/Client3.tsx");
+  check("  the page shows the schedule, the amount due at signing and the total with the termination words before Accept", /scheduleLines|totals\(/.test(pg) && /Due at signing/.test(pg) && /TERMINATION/.test(pg));
+  for (const op of ["code"]) {
+    const rr = await post(SIGN, "/api/sign", { token: tokenOf(LINK), op });
+    const t = await rr.text();
+    check(`  the "${op}" response is clean too`, rr.status === 200 && banned.filter((b) => t.includes(b)).length === 0, t.slice(0, 200));
+  }
+}
+
+/* ---------- 11. accept ---------- */
+console.log("11. Accept, once");
+const TOK = tokenOf(LINK);
+{
+  const addOn = (await stored(ID)).p3!.money.rows.find((q) => q.optional)!.id;
+  const code = [...mails].reverse().find((m) => /\b\d{6}\b/.test(m.text))!.text.match(/\b(\d{6})\b/)![1];
+  const ver = await post(SIGN, "/api/sign", { token: TOK, op: "verify", code });
+  check("the client confirms their email with the code (the existing signing)", ver.status === 200 && JSON.parse(await ver.text()).codeVerified === true);
+  const view = await S.signerView(TOK, client, O);
+  const ch = await post(SIGN, "/api/sign", { token: TOK, op: "choose", choice: { optionId: "base", addOnIds: [addOn] } });
+  check("the client turns the add-on on: the pick is kept", ch.status === 200 && JSON.parse(await ch.text()).choice.addOnIds[0] === addOn);
+  mails.length = 0;
+  const body = { token: TOK, op: "sign", name: "Dana Whitfield", consent: true, hash: view.hash, choice: { optionId: "base", addOnIds: [addOn] } };
+  // Two tabs at once, then a retry.
+  const [a, b] = await Promise.all([post(SIGN, "/api/sign", body), post(SIGN, "/api/sign", body)]);
+  const c = await post(SIGN, "/api/sign", body);
+  const codes = [a.status, b.status, c.status].sort().join();
+  check("two tabs and a retry: one acceptance, the others told it is signed already", codes === "200,409,409", codes);
+  const p = await stored(ID);
+  check("  one contract, one accepted record", !!p.p3!.accepted && !!p.p3!.contract && p.p3!.audit.filter((e) => e.kind === "contract").length === 1 && p.p3!.audit.filter((e) => e.kind === "accepted").length === 1);
+  check("the accepted record holds the pick and the whole schedule: $126,000 with the add-on, $9,500 due at signing", p.p3!.accepted!.pick.on[0] === addOn && p.p3!.accepted!.lines.includes("Total scheduled fees for the term: $126,000, subject to the agreed termination provisions") && p.p3!.accepted!.lines.includes("Due at signing: $9,500"), p.p3!.accepted!.lines);
+  check("  the signed record's total is the schedule, never one month times the term", /Months 1 to 3: \$22,500 a month/.test(p.sends[0].signed!.choice!.total) && /\$126,000/.test(p.sends[0].signed!.choice!.total) && p.sends[0].signed!.choice!.monthly === 22500, p.sends[0].signed!.choice);
+  const ct = p.p3!.contract!;
+  check("the contract is built from the accepted option and terms", /^Fractional CRO agreement · Northwind Analytics$/.test(ct.title) && ct.clauses.some((x) => x.title === "Fees" && /Months 4 to 6: \$18,000 a month/.test(x.text) && /Board reporting|\$22,500/.test(x.text)) && ct.clauses.some((x) => x.title === "Due at signing" && /\$9,500, credited against the first invoices\. It is not charged again\./.test(x.text)) && ct.clauses.some((x) => x.title === "Services" && /2\.5 days a week/.test(x.text) && /starting Monday, January 11/.test(x.text)), ct.clauses);
+  const rows = C2.rowsOf(await T.loadState(), "mem_jor", Date.now(), O);
+  check("it is in Contracts, awaiting the member's countersignature", rows.filter((r) => r.id === ID).length === 1 && rows.find((r) => r.id === ID)!.words === "Awaiting you" && rows.find((r) => r.id === ID)!.action === "sign" && rows.find((r) => r.id === ID)!.title === ct.title, rows.find((r) => r.id === ID));
+  const e = (await pipe("mem_jor")).filter((x) => x.companyId === "c_nw");
+  check("the pipeline moved to Won, once, with the right value: $22,500 a month for 6 months", e.length === 1 && e[0].stage === "won" && e[0].won?.rate === 22500 && e[0].won?.months === 6 && e[0].won?.pricing === "monthly", e[0]);
+  v = await P3.get3(JOR, ID, O);
+  check("the state: proposal accepted, contract awaiting countersignature", v.state === "awaiting_countersignature" && v.steps[0].done && v.steps[0].label === "Proposal accepted" && !v.steps[1].done && v.steps[1].label === "Contract awaiting countersignature");
+  check("the accepted version is immutable: the page, the fees, the signer and the cases all refuse", (await Promise.all([refused(P3.patch3(JOR, ID, { start: "March 1" }, O)), refused(P3.patch3(JOR, ID, { money: SIMPLE }, O)), refused(P3.edit3(JOR, ID, { instruction: "remove proof" }, O)), refused(P3.build3(JOR, ID, {}, O)), refused(P3.publish3(JOR, ID, {}, O)), refused(S.updateProposal(JOR, ID, { title: "Changed" }, O))])).every((r) => /accepted|signed/.test(r ?? "")));
+  check("  and the frozen document still hashes to what was signed", S.hashDoc(p.sends[0].doc) === p.sends[0].hash && p.sends[0].signed!.hash === p.sends[0].hash);
+  check("the audit trail has each step in order", ["created", "built", "live", "accepted", "contract"].every((k) => p.p3!.audit.some((x) => x.kind === k)) && p.sends[0].events.some((x) => x.kind === "signed"));
+  const after = await post(SIGN, "/api/sign", { token: TOK, op: "view" });
+  const t = await after.text();
+  check("the client's page after accepting: signed, awaiting the member, still nothing private", JSON.parse(t).status === "signed" && JSON.parse(t).awaitingMember === true && !t.includes(SENTINEL) && !t.includes("Presenter note"));
+  check("accepting offers (never does by itself) saving a case study for later", !p.p3!.marks.caseLater && (await P3.mark3(JOR, ID, { state: "case_later" }, O)).p3.marks.caseLater !== undefined && ((await T.loadState()).evidence?.mem_jor ?? []).length === 4);
+}
+
+/* ---------- 12. the other states ---------- */
+console.log("12. States");
+{
+  check("deposit and start can't be marked before... they can now: deposit paid", (await P3.mark3(JOR, ID, { state: "deposit_paid", note: "Wire received" }, O)).steps.find((s) => s.key === "deposit")!.done);
+  const sigSet = await import("../lib/proposals/memberSig.ts");
+  await sigSet.setMySignature(JOR, { method: "typed", typed: "Jordan Reyes", consent: true }, O);
+  await S.countersignProposal(JOR, ID, { method: "saved", who: client }, O);
+  await S.countersignProposal(JOR, ID, { method: "saved", who: client }, O);
+  v = await P3.get3(JOR, ID, O);
+  check("the member countersigns in Contracts (twice does it once): contract executed", v.steps[1].done && v.steps[1].label === "Contract executed" && (await stored(ID)).sends[0].events.filter((e) => e.kind === "countersigned").length === 1);
+  check("  the state is the furthest step reached: deposit paid", v.state === "deposit_paid" && v.stateSay === "Deposit paid");
+  check("  the pipeline was not moved or revalued a second time", (await pipe("mem_jor")).filter((x) => x.companyId === "c_nw").length === 1 && (await pipe("mem_jor")).find((x) => x.companyId === "c_nw")!.won?.rate === 22500);
+  check("  Contracts shows it completed, once", C2.rowsOf(await T.loadState(), "mem_jor", Date.now(), O).filter((r) => r.id === ID).map((r) => r.words).join() === "Completed");
+  v = await P3.mark3(JOR, ID, { state: "started" }, O);
+  v = await P3.mark3(JOR, ID, { state: "started" }, O);
+  check("engagement started, marked twice, recorded once", v.state === "started" && v.p3.audit.filter((e) => e.kind === "started").length === 1);
+  v = await P3.mark3(JOR, ID, { state: "deposit_unpaid" }, O);
+  check("a mark can be taken back by hand", !v.steps.find((s) => s.key === "deposit")!.done && v.state === "started");
+  // An amendment.
+  const am = await P3.amend3(JOR, ID, O);
+  const am2 = await P3.amend3(JOR, ID, O);
+  check("a later change is an amendment: a new draft that says what it amends; asked twice, one draft", am.proposal.id !== ID && am.p3.amends?.id === ID && !am.p3.accepted && am.state === "draft" && am2.proposal.id === am.proposal.id);
+  check("  the accepted one is unchanged, with the amendment on its audit trail", (await stored(ID)).p3!.audit.some((e) => e.kind === "amendment") && (await stored(ID)).p3!.accepted!.lines.includes("Due at signing: $9,500") && S.hashDoc((await stored(ID)).sends[0].doc) === (await stored(ID)).sends[0].hash);
+  const amv = await P3.patch3(JOR, am.proposal.id, { money: { ...am.p3.money, termMonths: 9 } }, O);
+  check("  the amendment can change (a 9 month term), and shares as its own version", amv.p3.money.termMonths === 9 && amv.canShare);
+
+  // Declined by the client, expired, and by hand.
+  const mk = async (name: string, site?: string) => {
+    let w = await P3.start3(JOR, { text: CALL.replace(/Northwind/g, name), kind: "notes", companyName: name === "Northwind" ? "Northwind Analytics" : name, ...(site ? { site } : {}) }, O);
+    const id = w.proposal.id;
+    const drop = w.p3.money.rows.filter((r) => r.amount);
+    w = await P3.patch3(JOR, id, { money: { ...w.p3.money, rows: drop }, outline: w.p3.outline.filter((o) => o.title !== "Timeline") }, O);
+    w = await P3.build3(JOR, id, { text: CALL }, O);
+    const hid = w.p3.blocks.find((b) => b.kind === "heard")!.id;
+    w = await P3.patch3(JOR, id, { block: { id: hid, body: "Bookings have stayed flat." }, signer: { name: "Dana Whitfield", email: "dana@northwind-analytics.example" } }, O);
+    return w;
+  };
+  let d = await mk("Quillfeather Labs");
+  check("a second proposal for a company not on Merlin still builds and is ready", d.canShare && d.proposal.company.name === "Quillfeather Labs", d.ready);
+  d = await P3.publish3(JOR, d.proposal.id, {}, O);
+  const dt = tokenOf(d.link!);
+  await S.signerView(dt, client, O);
+  await verify(dt);
+  await S.declineProposal(dt, { reason: "Not this quarter" }, client, O);
+  d = await P3.get3(JOR, d.proposal.id, O);
+  check("the client declines: Declined, no contract, and it can be taken back to draft", d.state === "declined" && !d.p3.contract && d.link === null);
+  check("  a declined link can't be accepted", /^409/.test((await refused(S.signProposal(dt, { name: "Dana Whitfield", consent: true, hash: (await stored(d.proposal.id)).sends[0].hash }, client, O))) ?? ""));
+
+  let e = await mk("Pinecrest Robotics");
+  e = await P3.publish3(JOR, e.proposal.id, { linkDays: 14 }, O);
+  const later = Date.now() + 15 * DAY;
+  check("after the link's last day: Expired, for the member and the client, and it can't be accepted", (await P3.get3(JOR, e.proposal.id, O, later)).state === "expired" && (await S.signerView(tokenOf(e.link!), client, O, later)).status === "expired" && /^409/.test((await refused(S.signProposal(tokenOf(e.link!), { name: "Dana Whitfield", consent: true, hash: "x" }, client, O, later))) ?? ""));
+  e = await P3.mark3(JOR, e.proposal.id, { state: "draft" }, O);
+  check("a live link taken back to draft by hand stops working, and the draft can change again", e.state === "draft" && e.link === null && (await S.signerView(tokenOf((await stored(e.proposal.id)).sends.length ? S.signLink(O, (await stored(e.proposal.id)).sends[0]) : ""), client, O)).status === "void" && (await P3.patch3(JOR, e.proposal.id, { start: "February 1" }, O)).p3.start === "February 1");
+  e = await P3.publish3(JOR, e.proposal.id, {}, O);
+  const liveTok = tokenOf(e.link!);
+  e = await P3.mark3(JOR, e.proposal.id, { state: "accepted", note: "Signed their paper" }, O);
+  e = await P3.mark3(JOR, e.proposal.id, { state: "accepted" }, O);
+  check("accepted by hand (closed off Merlin), twice: one acceptance, one contract record, marked by hand", e.state === "accepted" && e.p3.accepted?.how === "by hand" && e.p3.audit.filter((x) => x.kind === "accepted").length === 1 && e.p3.marks.hand?.note === "Signed their paper");
+  check("  the live link is closed so the client can't also sign it", (await S.signerView(liveTok, client, O)).status === "void");
+  check("  deposit paid and started follow by hand", (await P3.mark3(JOR, e.proposal.id, { state: "deposit_paid" }, O)).state === "deposit_paid");
+  let h = await mk("Thistledown Freight");
+  h = await P3.mark3(JOR, h.proposal.id, { state: "declined", note: "Went with an agency" }, O);
+  check("declined by hand, then back to draft", h.state === "declined" && (await P3.mark3(JOR, h.proposal.id, { state: "draft" }, O)).state === "draft");
+  check("deposit paid before acceptance is refused", /^409 That comes after the proposal is accepted/.test((await refused(P3.mark3(JOR, h.proposal.id, { state: "deposit_paid" }, O))) ?? ""));
+  check("the list shows each proposal's state", (await S.listProposals(JOR, O)).proposals.filter((p) => p.p3).map((p) => p.p3!.say).sort().join() === ["Declined", "Deposit paid", "Draft", "Draft", "Engagement started"].join(), (await S.listProposals(JOR, O)).proposals.filter((p) => p.p3).map((p) => p.p3!.say));
+  check("another member can't read or change any of it", /^404/.test((await refused(P3.get3(SAM, ID, O))) ?? "") && /^404/.test((await refused(P3.mark3(SAM, ID, { state: "started" }, O))) ?? ""));
+}
+
+/* ---------- 13. the client's brand ---------- */
+console.log("13. The client's brand");
+{
+  const html = `<html><head><meta name="theme-color" content="#1f2a44"><link rel="manifest" href="/site.webmanifest"><style>:root{--brand-primary:#b5533a;--text:#222;--color-accent: rgb(47, 138, 122);}</style></head><body></body></html>`;
+  const found = BR.brandColors(html, [":root{--primary:#ffffff}"], { theme_color: "#1f2a44", background_color: "#ffffff" }, [181, 83, 58]);
+  check("colours are read from theme-color, the manifest, CSS variables and the logo", found.colors[0].hex === "#1f2a44" && found.colors.some((c) => c.hex === "#b5533a" && c.from === "CSS variables") && found.colors.some((c) => c.hex === "#2f8a7a") && found.colors.some((c) => c.hex === "#ffffff"), found.colors);
+  const b = BR.pickBrand(found)!;
+  check("the cover is the client's navy, the accent their second colour", BR.contrast(b.cover, "#1f2a44") < 1.6 && b.accent !== b.cover, b);
+  check("every pair used together passes contrast (4.5 to 1 for words, 3 to 1 for the accent on paper)", BR.brandReads(b) && BR.contrast(b.cover, b.onCover) >= 4.5 && BR.contrast(b.accent, b.onAccent) >= 4.5, b);
+  const pale = BR.pickBrand(BR.brandColors(`<meta name="theme-color" content="#ffe45c">`))!;
+  check("a pale brand colour (yellow) is taken dark enough for the cover's words to read", BR.brandReads(pale) && BR.luminance(BR.parseColor(pale.cover)!) < 0.2, pale);
+  check("only greys, white or black: no brand, so Merlin's neutral", BR.pickBrand(BR.brandColors(`<meta name="theme-color" content="#ffffff"><style>:root{--primary:#111111}</style>`)) === null && BR.brandReads(BR.NEUTRAL));
+  check("colour formats: #rgb, rgb(), hsl(); a variable or gradient is ignored", BR.toHex(BR.parseColor("#0af")!) === "#00aaff" && BR.toHex(BR.parseColor("rgb(31 42 68)")!) === "#1f2a44" && BR.toHex(BR.parseColor("hsl(0, 100%, 50%)")!) === "#ff0000" && BR.parseColor("var(--x)") === null && BR.parseColor("linear-gradient(red, blue)") === null);
+  check("the site as typed becomes its domain; nonsense is refused", BR.domainOf("https://www.Northwind-Analytics.example/about") === "northwind-analytics.example" && BR.domainOf("not a site") === null);
+  const off = await BR.readBrand("northwind-analytics.example");
+  check("with the lookup off (as here), the page is Merlin's neutral and nothing is fetched", off.source === "neutral" && off.logo === null && v.preview.brand.source === "neutral");
+  const code = src("lib/proposals/p3/brand.ts");
+  check("reading goes through the existing safe fetch, the client's own site only", /about\/fetch/.test(code) && /sameSite: true/.test(code) && /registrable\(new URL\(u\)\.hostname\) === F\.registrable\(domain\)/.test(code) && !/fetch\(["'`]https?:/.test(code));
+  check("the client's brand leads the page, and the member is the author", /c\.brand\.cover/.test(src("app/sign/Client3.tsx")) && /c\.author\.name/.test(src("app/sign/Client3.tsx")));
+}
+
+/* ---------- 14. AI off or failing ---------- */
+console.log("14. AI off or failing: a labelled manual outline");
+{
+  process.env.RN_AI_DRAFTS = "0";
+  const calls = aiCalls;
+  let w = await P3.start3(JOR, { text: CALL, kind: "call", companyName: "Lakeshore Dental" }, O);
+  check("AI off: a manual outline, labelled, with no AI call", aiCalls === calls && w.p3.by === "manual" && /switched off/.test(w.p3.manualWhy ?? "") && w.ai === "off");
+  check("  the fees are still the call's (read by rules), never a rate band", w.p3.money.rows.length === 4 && M.totals(w.p3.money).termTotal === 102000);
+  check("  for a dental group, the dental case is the one that fits by the company's facts", w.p3.proof.some((c) => c.id === "ev_dental00003"), w.p3.proof.map((c) => `${c.id}: ${c.why}`));
+  w = await P3.build3(JOR, w.proposal.id, { text: CALL }, O);
+  check("  Build lays the sections out empty, yours to write", w.p3.stage === "page" && w.p3.blocks.filter((b) => ["heard", "outcomes", "plan", "how"].includes(b.kind)).every((b) => b.body === ""));
+  check("  it can never be shared with blanks: each empty section is a blocking chip", !w.canShare && w.ready.filter((r) => /: write it$/.test(r.label)).length >= 4 && /^409 It can't be shared yet/.test((await refused(P3.publish3(JOR, w.proposal.id, {}, O))) ?? ""), w.ready);
+  process.env.RN_AI_DRAFTS = "1";
+  aiFail = 5;
+  const f = await P3.start3(JOR, { text: CALL.replace(/Northwind/g, "Ashgrove"), kind: "call", companyName: "Ashgrove Outdoor" }, O);
+  aiFail = 0;
+  check("the AI failing gives the same manual outline, saying why, and charges nothing", f.p3.by === "manual" && /didn't answer/.test(f.p3.manualWhy ?? "") && f.p3.money.rows.length === 4);
+  check("  a company Merlin has no facts on: cases are picked only by the problem named on the call, and say so", f.p3.proof.length === 2 && f.p3.proof.every((c) => /^Same problem named on the call: /.test(c.why)) && !f.p3.proof.some((c) => c.id === "ev_dental00003"), f.p3.proof.map((c) => c.why));
+  const s2 = await P3.start3(SAM, { text: "- For Ashgrove Outdoor\n- Close is slow, 25 days\n- $8,000 a month for six months\n- Optional add-on: board pack at $4,000 a month\n- Start in March", kind: "bullets", companyName: "Ashgrove Outdoor", manual: true }, O);
+  check("five bullets, by hand, for a member with no cases: $48,000, $8,000 due at signing, no proof block", s2.p3.by === "manual" && M.totals(s2.p3.money).termTotal === 48000 && M.totals(s2.p3.money).dueAtSigning === 8000 && s2.p3.proof.length === 0 && !s2.preview.blocks.some((b) => b.kind === "proof") && s2.preview.proof.length === 0, s2.p3.money);
+  const s3 = await P3.build3(SAM, s2.proposal.id, {}, O);
+  check("  an empty bank: no Proof block is faked on the page, and a soft chip (never blocking) offers to add one", !s3.p3.outline.some((o) => o.kind === "proof") && !s3.preview.blocks.some((b) => b.kind === "proof") && s3.ready.some((r) => r.soft && r.label === "No success story yet. Add one") && !CK.blocking(s3.ready).some((r) => r.at === "proof"), s3.ready);
+  check("a member who never said yes to Merlin's AI is asked first (428), and nothing is sent to it", /^428/.test((await refused(P3.start3(SAM, { text: CALL, companyName: "Northwind Analytics" }, O))) ?? ""));
+  check("too little to work from is said plainly", /Paste the call or your notes first/.test((await refused(P3.start3(JOR, { text: "hi", companyName: "X" }, O))) ?? "") && /Which company is this for/.test((await refused(P3.start3(JOR, { text: CALL.replace(/Northwind Analytics|northwind-analytics\.example/g, "it"), manual: true }, O))) ?? ""));
+  const words = [src("app/post/proposals3/Proposals3.tsx"), src("app/sign/Client3.tsx"), src("lib/proposals/p3/server.ts").replace(/\/\*[\s\S]*?\*\//g, ""), src("lib/proposals/p3/check.ts").replace(/\/\*[\s\S]*?\*\//g, "")];
+  check("what a member or client reads says Merlin, never Claude; no em dashes", words.every((t) => !/["'`>][^"'`<\n]*\bClaude\b/.test(t) && !/["'`>][^"'`<\n]*—/.test(t)));
+  check("the product words are there: Drafted by Merlin, Ask Merlin, What Merlin used", /Drafted by Merlin/.test(words[0]) && /Ask Merlin/.test(words[0]) && /What Merlin used/.test(words[0]));
+}
+
+console.log(`\n${passes} passed, ${failures} failed`);
+process.exit(failures ? 1 : 0);

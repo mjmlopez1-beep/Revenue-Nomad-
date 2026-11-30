@@ -55,6 +55,7 @@ import { useGranola } from "./granolaClient";
 import "../sign/sign.css";
 import { TeamBlockOffer } from "./PeerSheets";
 import { useAppMaybe } from "./shell/pages";
+import { Proposals3 } from "./proposals3/Proposals3";
 import { ProposalsHome, type StartMode } from "./proposalsPage/ProposalsHome";
 import { EditorFrame, type SideTab } from "./proposalsPage/EditorFrame";
 import { openContract } from "./contracts/open";
@@ -376,6 +377,8 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
         <div className="pp-skel" aria-busy="true" />
       </div>
     );
+  // Proposals, rebuilt (RN_PROPOSALS3, on for this member): its own intake, outline, editor and states. A proposal made the earlier way still opens in the editor below.
+  if (data?.v3 && !openDoc && !starting && !(openId && data.proposals.some((p) => p.id === openId && !p.p3))) return <Proposals3 list={data} initial={openId} onLegacy={setOpenId} onSub={onSub} reload={() => void reload()} />;
   const HomeNow = home2 ?? Home2;
   /** A template from My templates (or Merlin's), opened as a new proposal; the sheet says why if it can't. */
   const startFromTemplate = async (templateId: string): Promise<string | null> => {

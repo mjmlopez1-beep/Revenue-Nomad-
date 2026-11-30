@@ -149,13 +149,13 @@ export function state3(p: Pick<StoredProposal, "sends" | "version"> & { p3: P3 }
   const executedAt = a ? (byHand ? a.at : send?.signed && send.member ? send.member.at : null) : null;
   const steps: Step3[] = [
     { key: "accepted", label: "Proposal accepted", done: !!a, at: a?.at ?? null },
-    { key: "countersign", label: executedAt ? "Contract executed" : "Contract awaiting countersignature", done: !!executedAt, at: executedAt },
+    { key: "countersign", label: byHand ? "Signed off Merlin" : executedAt ? "Contract executed" : "Contract awaiting countersignature", done: !!executedAt, at: executedAt },
     { key: "deposit", label: "Deposit paid", done: !!x.marks.depositPaidAt, at: x.marks.depositPaidAt ?? null },
     { key: "started", label: "Engagement started", done: !!x.marks.startedAt, at: x.marks.startedAt ?? null },
   ];
   let state: P3State = "draft";
   if (x.marks.hand?.state === "declined") state = "declined";
-  else if (a) state = x.marks.startedAt ? "started" : x.marks.depositPaidAt ? "deposit_paid" : executedAt ? "executed" : byHand ? "accepted" : "awaiting_countersignature";
+  else if (a) state = x.marks.startedAt ? "started" : x.marks.depositPaidAt ? "deposit_paid" : byHand ? "accepted" : executedAt ? "executed" : "awaiting_countersignature";
   else if (send?.declined) state = "declined";
   else if (send && !send.voided && !send.signed) state = send.expiresAt && nowMs > Date.parse(send.expiresAt) ? "expired" : "live";
   return { state, steps };

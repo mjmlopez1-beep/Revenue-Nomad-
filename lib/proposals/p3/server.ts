@@ -40,7 +40,7 @@ export const NOT_READY = "It can't be shared yet.";
 type P = StoredProposal & { p3: P3 };
 const rid = (p: string) => `${p}${randomBytes(5).toString("base64url")}`;
 const line = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
-const text = (v: unknown, max: number) => String(v ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/—/g, ", ").trim().slice(0, max);
+const text = (v: unknown, max: number) => String(v ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/\u2014/g, ", ").trim().slice(0, max);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 
 async function who(token: string | null) {
@@ -194,10 +194,12 @@ function withCodeSections(x: P3): void {
   inv.line = scheduleLines(x.money).slice(0, 3).join(". ").slice(0, 200) || "Fees to confirm";
 }
 /** The model's rows, kept only as the sources allow: a figure not said (on the call, or typed by the member) becomes "to confirm". */
-function rowsFrom(rows: OutlineOut["money_rows"], allowed: Set<number>, was: Money | null, typed: Set<number>): MoneyRow[] {
+function rowsFrom(rows: OutlineOut["money_rows"], allowed: Set<number>, was: Money | null, typed: Set<number>, mentioned: (label: string) => boolean): MoneyRow[] {
   return rows.slice(0, 12).flatMap((r, i) => {
     const label = line(r.label, 80);
     if (!label) return [];
+    // A row with no figure is kept (as "to confirm") only when the fee was really mentioned: no filler rows.
+    if (!(r.amount > 0) && !mentioned(label) && !was?.rows.some((p) => norm(p.label) === norm(label))) return [];
     const prev = was?.rows.find((p) => norm(p.label) === norm(label) && p.cadence === (r.cadence === "one-time" ? "one-time" : "monthly"));
     const ok = r.amount > 0 && (allowed.has(r.amount) || typed.has(r.amount));
     const amount = ok ? Math.round(r.amount) : null;
@@ -280,12 +282,13 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   const stored = (s1.proposals ?? []).find((p) => p.id === rec.id)!;
   const b = bank(seed, s1, me.id, stored.companyId, call);
   const bs = bankSources(b.all);
+  const callN = norm(call);
+  const said = (label: string) => norm(label).split(" ").filter((w) => w.length > 3).every((w) => callN.includes(w));
   const ruleMoney = moneyFromCall(call);
-  const rows = out ? rowsFrom(out.money_rows, allowed, null, new Set()) : ruleMoney.rows;
+  const rows = out ? rowsFrom(out.money_rows, allowed, null, new Set(), said) : ruleMoney.rows;
   const money: Money = cleanMoney({ rows: rows.length ? rows : ruleMoney.rows, termMonths: (out && out.term_months > 0 && allowed.has(out.term_months) ? out.term_months : null) ?? ruleMoney.termMonths, noticeDays: (out && out.notice_days > 0 && allowed.has(out.notice_days) ? out.notice_days : null) ?? ruleMoney.noticeDays });
   // cleanMoney marks changed figures "member": these came from the call, so their sources are put back.
   for (const r of money.rows) r.source = [...rows, ...ruleMoney.rows].find((q) => q.id === r.id)?.source ?? r.source;
-  const callN = norm(call);
   const quotes = (out?.quotes ?? []).filter((q) => q.text.trim().length >= 12 && callN.includes(norm(q.text))).slice(0, 14).map((q) => ({ at: line(q.at, 12), who: line(q.who, 60), text: line(q.text, 300) }));
   const kinds = out ? out.sections.filter((x) => (BLOCK_KINDS as readonly string[]).includes(x.kind) && !CODE_KINDS.includes(x.kind as BlockKind)).slice(0, 12) : [];
   const x: P3 = {
@@ -352,7 +355,7 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
       const notice = out.notice_days > 0 && (out.notice_days === x.money.noticeDays || typed.has(out.notice_days) || allowed.has(out.notice_days)) ? out.notice_days : x.money.noticeDays;
       next = {
         outline: out.sections.filter((k) => (BLOCK_KINDS as readonly string[]).includes(k.kind) && !CODE_KINDS.includes(k.kind as BlockKind)).slice(0, 12).map((k) => ({ ...(x.outline.find((o) => o.kind === k.kind && norm(o.title) === norm(k.title)) ?? sec(k.kind as BlockKind, k.title)), title: line(k.title, 60) || KIND_TITLE[k.kind as BlockKind], line: line(k.line, 200) })),
-        money: cleanMoney({ rows: rowsFrom(out.money_rows, allowed, x.money, typed), termMonths: term, noticeDays: notice, options: x.money.options }, x.money),
+        money: cleanMoney({ rows: rowsFrom(out.money_rows, allowed, x.money, typed, (l) => norm(l).split(" ").filter((w) => w.length > 3).some((w) => norm(ins).includes(w))), termMonths: term, noticeDays: notice, options: x.money.options }, x.money),
         role: line(out.role, 60) || x.role,
         start: line(out.start, 60) || x.start,
         daysAWeek: line(out.days_a_week, 40) || x.daysAWeek,

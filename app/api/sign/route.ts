@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { clientIp, limited } from "@/lib/rateLimit";
-import { ProposalProblem, askQuestion, chooseOption, handOff, declineProposal, requestCode, signProposal, signerView, verifyCode } from "@/lib/proposals/store";
+import { ProposalProblem, askQuestion, chooseOption, handOff, declineProposal, ownLink, requestCode, signProposal, signerView, verifyCode } from "@/lib/proposals/store";
 import { docDecline, docRequestCode, docSavedSignature, docSign, docSignerView, docVerifyCode, isDocToken } from "@/lib/documents/store";
 import { afterSignerStep } from "@/lib/close/server";
 import { badShape } from "@/lib/proposals/signShape";
@@ -78,7 +78,8 @@ export const POST = guarded(async (req: NextRequest) => {
       }
     switch (b.op) {
       case "view":
-        return NextResponse.json(await signerView(token, who, o), { headers: NO_STORE });
+        // The member who wrote it, signed in here and opening their own live link: shown, never counted as the client's view.
+        return NextResponse.json(await signerView(token, { ...who, own: await ownLink(token, req.cookies.get("rn_table")?.value) }, o), { headers: NO_STORE });
       case "code":
         if (limited(`sign-code:${ip}`, 10, 60 * 60_000)) return err("That's a lot of codes from here in an hour. Use the newest one, or try again later.", 429);
         return NextResponse.json(await requestCode(token, who), { headers: NO_STORE });

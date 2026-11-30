@@ -998,6 +998,16 @@ export interface Client {
   own?: boolean;
 }
 
+/** Is this signing link one of the signed-in member's own proposals? Their visits to it are never counted as the client's. */
+export async function ownLink(token: unknown, memberToken: string | null | undefined): Promise<boolean> {
+  if (!memberToken) return false;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, memberToken, s);
+  const t = readSignToken(token);
+  const f = t ? findSend(s, t.sendId) : null;
+  return !!me && !!f && f.p.memberId === me.id;
+}
+
 /** The signing page: the document as sent, read-only. The first open goes on the audit trail. */
 export async function signerView(token: unknown, who: Client, origin?: string, nowMs = Date.now()): Promise<SignerView> {
   return withMemberImg(await signerViewOf(token, who, origin, nowMs), sendIdOf(token));
