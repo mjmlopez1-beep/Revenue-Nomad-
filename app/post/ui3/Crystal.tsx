@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import dynamic from "next/dynamic";
 import { RADAR_RANGES, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
-import { useApp } from "../shell/pages";
+import { takeOpenedActNow, useApp } from "../shell/pages";
 import { useCrystalClick } from "../CrystalOpen";
 import { dateWords, kindLabel, latestAt, sourcesLine } from "../crystal/crystalModel";
 import { crystalButton } from "../todayModel";
@@ -36,8 +36,6 @@ const GROUP_WORD: Record<TuneGroup, string> = { role: "Role posted", seat: "Seat
 const DAY = 86_400_000;
 const dayMs = (d: string) => Date.parse(`${d}T12:00:00Z`);
 let tableMode = false;
-/** My signals (RN_SIGNALS): an Act now link (the Monday summary's, ?actnow=1) opens on Act now. */
-const askedActNow = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("actnow") === "1";
 
 interface CRow {
   row: RadarRow;
@@ -77,7 +75,11 @@ export function Ui3Crystal() {
   const signals = !!me.signals;
   const act = useActNow(signals);
   const [mySignals, setMySignals] = useState(false);
-  const [kind, setKind] = useState<"all" | "new" | "actnow" | TuneGroup>(() => (signals && askedActNow() ? "actnow" : "all"));
+  const [kind, setKind] = useState<"all" | "new" | "actnow" | TuneGroup>("all");
+  // An Act now link (the Monday summary's, ?p=radar&actnow=1) opens on Act now, once.
+  useEffect(() => {
+    if (signals && takeOpenedActNow()) setKind("actnow");
+  }, [signals]);
   const [only, setOnly] = useState<string | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const list = rows.filter((r) => (!only || r.row.id === only) && (kind === "all" || (kind === "new" ? r.fresh : r.group === kind)));

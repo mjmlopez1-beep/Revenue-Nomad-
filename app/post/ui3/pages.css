@@ -755,12 +755,15 @@
 .u3p .an-head .m-btn { flex: none; }
 .u3p .an-note { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--m-gold-wash); color: var(--m-gold-ink); }
 .u3p .an-foot { margin-top: 12px; }
-.u3p .an-main { grid-template-columns: minmax(200px, 1fr) minmax(0, 1.7fr) minmax(0, .8fr) 50px auto; }
+.u3p .op-main.an-main { grid-template-columns: minmax(190px, 1fr) minmax(0, 2fr) 50px auto; }
+.u3p .op-main.an-main .m-co .m-name span { white-space: normal; overflow: visible; }
+.u3p .op-main.an-main .m-co small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
 .u3p .an-opp { min-width: 0; }
 .u3p .an-opp > b { display: block; font-size: 15.5px; font-weight: 600; line-height: 1.35; color: var(--m-ink); }
 .u3p .an-chips { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .u3p .an-chips .m-chip { white-space: normal; text-align: left; }
 .u3p .an-way small { font-size: 12.5px; color: var(--m-muted); padding-left: 4px; }
+.u3p .an-acts .m-chip { white-space: nowrap; }
 .u3p .an-acts { flex-wrap: nowrap; }
 .u3p .an-set { display: flex; flex-direction: column; gap: 22px; }
 .u3p .an-h { margin: 0 0 10px; font-size: 13px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--m-muted); }
@@ -784,11 +787,8 @@
 .u3p .an-f { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--m-muted); }
 .u3p .an-f input, .u3p .an-f textarea { width: 100%; margin: 0; padding: 10px 12px; border: 1px solid var(--m-line); border-radius: 12px; background: var(--m-panel-2); font: 400 15px/1.55 var(--m-f-text); color: var(--m-ink); }
 .u3p .an-f textarea { min-height: 200px; resize: vertical; }
-@media (max-width: 1240px) {
-  .u3p .an-main { grid-template-columns: minmax(180px, 1fr) minmax(0, 1.6fr) 50px auto; }
-}
-@media (max-width: 1000px) {
-  .u3p .an-main { grid-template-columns: minmax(0, 1fr) 50px; }
+@media (max-width: 1100px) {
+  .u3p .op-main.an-main { grid-template-columns: minmax(0, 1fr) 50px; }
   .u3p .an-main > .m-co { grid-column: 1; }
   .u3p .an-main > .m-fitw { grid-column: 2; grid-row: 1; }
   .u3p .an-main > .an-opp, .u3p .an-main > .an-acts { grid-column: 1 / -1; }

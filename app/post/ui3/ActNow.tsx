@@ -206,17 +206,16 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
               </li>
             ))}
             {r.chips.length > 4 && <li className="m-small">and {plural(r.chips.length - 4, "more", "more")}</li>}
+            <li className="an-way">
+              {r.way ? (
+                <Chip kind="forest" sm icon="route" title={`${plural(r.way.n, "way in", "ways in")} through people you know, the best one ${r.way.strength.toLowerCase()}. Open the company to see who and how.`}>
+                  {r.way.first > 0 ? "You know someone there" : plural(r.way.n, "way in", "ways in")}
+                </Chip>
+              ) : (
+                <small>No way in on file yet</small>
+              )}
+            </li>
           </ul>
-        </div>
-        <div className="op-sig an-way">
-          {r.way ? (
-            <Chip kind="forest" sm icon="route" title="Ways in through people you know. Open the company to see who and how.">
-              {r.way.first > 0 ? "You know someone there" : plural(r.way.n, "way in", "ways in")}
-            </Chip>
-          ) : (
-            <small>No way in on file yet</small>
-          )}
-          {r.way && <small>{`${plural(r.way.n, "way in", "ways in")} · best: ${r.way.strength.toLowerCase()}`}</small>}
         </div>
         <FitRing fit={fit} />
         <div className="op-acts an-acts">

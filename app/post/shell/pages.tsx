@@ -345,6 +345,13 @@ export const takeOpenedWith = (): string => {
   openedTaken = true;
   return new URLSearchParams(openedWith).get("p") === "contracts" ? openedWith : "";
 };
+/** My signals (RN_SIGNALS): the app opened on Act now (?p=radar&actnow=1, the Monday summary's link). Read once. */
+let actNowTaken = false;
+export const takeOpenedActNow = (): boolean => {
+  if (actNowTaken) return false;
+  actNowTaken = true;
+  return new URLSearchParams(openedWith).get("actnow") === "1";
+};
 /** Is the rebuilt Contracts on (GET /api/contracts?probe=1)? Asked once a page load; anything but a yes is the old page. */
 let contracts2Probe: Promise<boolean> | null = null;
 let contracts2Known: boolean | null = null;
