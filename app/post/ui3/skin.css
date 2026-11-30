@@ -1,0 +1,73 @@
+/* =====================================================================
+   The "A familiar way in" brand over the new design (RN_SKIN, lib/skin.ts).
+   It applies only where the new design's root carries data-skin="merlin"
+   (TradingPost sets it from Me.skin); without it nothing here matches.
+
+   The product is light: paper ground, a dark evergreen sidebar, data in
+   ink. Lime is only a button fill with evergreen text (one primary per
+   view); gold marks what Merlin found. Plus Jakarta Sans for headlines
+   and interface, Geist Mono for uppercase labels and data, Young Serif for
+   the wordmark only. Palette: Figma brand guidelines BG13 (variables).
+
+   The selector is doubled (.ui3.ui3) so these tokens also win over the
+   dark theme's: the brand's product theme is light for now.
+   ===================================================================== */
+.ui3.ui3[data-skin="merlin"] {
+  /* ground and ink */
+  --m-bg: #fbf9f4; --m-bg-2: #f3efe6; --m-panel: #ffffff; --m-panel-2: #f7f4ec;
+  --m-line: #dfd9ca; --m-line-2: #cfc8b6;
+  --m-ink: #0b1d18; --m-ink-2: #3c4b43; --m-muted: #55655c; --m-faint: #7d8a83;
+  /* meaning: evergreen acts and relates; gold is what Merlin found (predictions included); sage connects */
+  --m-forest: #0b1d18; --m-forest-2: #183329; --m-forest-3: #3f6b5a; --m-forest-wash: #e7ede8; --m-forest-ink: #183329;
+  --m-amethyst: #c48a12; --m-am-2: #8a5f0e; --m-am-wash: #fcf1d8; --m-am-soft: #f6dc9f; --m-am-ink: #7a540c;
+  --m-cobalt: #4f6f62; --m-co-wash: #e9efeb; --m-co-soft: #c9d6cf; --m-co-ink: #3a5449;
+  --m-gold: #f2b63a; --m-gold-wash: #fcf1d8; --m-gold-soft: #f6dc9f; --m-gold-ink: #7a540c;
+  --m-peach-wash: #f3efe6;
+  /* navigation: the dark evergreen sidebar */
+  --m-nav: #0b1d18; --m-nav-2: #10261f; --m-nav-active: #183329; --m-nav-ink: #b9c7bf; --m-nav-hi: #f3efe6; --m-nav-faint: #93ab9f;
+  /* action: lime with evergreen text */
+  --m-action: #c9f24d; --m-action-hover: #d5f56e; --m-on-action: #0b1d18;
+  /* illustration: the garden's line art and its gold path */
+  --i-sky: #fbf9f4; --i-l1: #e7ede8; --i-l2: #c9d6cf; --i-l3: #93ab9f; --i-l4: #5e7a6e; --i-deep: #183329;
+  --i-f1: #dfe7e1; --i-f2: #93ab9f; --i-f3: #3f6b5a; --i-f4: #183329;
+  --i-sun: #f2b63a; --i-sun-2: #e0a42a; --i-gold: #f2b63a; --i-sand: #f3efe6; --i-rock: #55655c; --i-cobalt: #93ab9f; --i-co-2: #5e7a6e; --i-co-3: #3f6b5a;
+  --m-f-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --m-f-text: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --m-f-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, Menlo, monospace;
+  --m-f-word: "Young Serif", Georgia, serif;
+  --m-focus: #0b1d18;
+  --m-sh-1: 0 1px 2px rgba(11, 29, 24, .05);
+  --m-sh-2: 0 1px 2px rgba(11, 29, 24, .04), 0 8px 24px -12px rgba(11, 29, 24, .16);
+  --m-sh-3: 0 2px 6px rgba(11, 29, 24, .06), 0 24px 56px -18px rgba(11, 29, 24, .3);
+  color-scheme: light;
+  background: var(--m-bg);
+}
+
+/* headlines: Plus Jakarta Sans ExtraBold, tight */
+.ui3[data-skin="merlin"] .m-display { font-weight: 800; font-variation-settings: normal; letter-spacing: -.03em; }
+.ui3[data-skin="merlin"] .m-display em { font-style: normal; font-weight: 800; color: var(--m-ink); background: linear-gradient(transparent 62%, var(--m-gold-soft) 62%); }
+.ui3[data-skin="merlin"] .m-h2 { font-weight: 800; font-variation-settings: normal; letter-spacing: -.02em; }
+.ui3[data-skin="merlin"] .m-h3 { font-weight: 700; font-variation-settings: normal; letter-spacing: -.01em; }
+.ui3[data-skin="merlin"] .m-bignum { font-weight: 800; font-variation-settings: normal; letter-spacing: -.03em; }
+/* uppercase labels: Geist Mono */
+.ui3[data-skin="merlin"] .m-eyebrow { font: 500 12px/1 var(--m-f-mono); letter-spacing: .08em; }
+.ui3[data-skin="merlin"] .m-nav-sec { font: 500 11.5px/1 var(--m-f-mono); letter-spacing: .08em; }
+
+/* the wordmark: the mark, then "merlin" in Young Serif */
+.ui3[data-skin="merlin"] .m-brand { font: 400 27px/1 var(--m-f-word); font-variation-settings: normal; letter-spacing: -.01em; text-transform: lowercase; }
+.ui3[data-skin="merlin"] .m-brand .m-markic, .ui3[data-skin="merlin"] .m-brand svg { display: none; }
+.ui3[data-skin="merlin"] .m-brand::before { content: ""; width: 24px; height: 24px; flex: none; background: url("/brand/skin/mark-on-dark.svg") center / contain no-repeat; }
+
+/* the one primary: lime, evergreen text, no shadow */
+.ui3[data-skin="merlin"] .m-btn-primary { box-shadow: none; }
+/* the account's avatar: initials on gold (what Merlin knows about you) stay; text in evergreen */
+.ui3[data-skin="merlin"] .m-user .m-av { color: #0b1d18; }
+/* links are evergreen and underlined on light */
+.ui3[data-skin="merlin"] .u3 a.m-link, .ui3[data-skin="merlin"] .m-textlink { color: var(--m-ink); text-decoration: underline; text-underline-offset: 3px; }
+
+/* the sidebar's foot: the garden line art with its gold path, quiet behind the account row */
+.ui3[data-skin="merlin"] .m-nav-art svg { display: none; }
+.ui3[data-skin="merlin"] .m-nav-art { height: 210px; background: url("/brand/skin/garden.webp") 30% 0 / 190% auto no-repeat; opacity: .3; bottom: -40px; }
+/* one lime button in view: the top bar's "Add what you know" is secondary, so the page's own primary is the one */
+.ui3[data-skin="merlin"] .u3-acts .ws-add { background: var(--m-panel); color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line-2); }
+.ui3[data-skin="merlin"] .u3-acts .ws-add:hover { background: var(--m-bg-2); }

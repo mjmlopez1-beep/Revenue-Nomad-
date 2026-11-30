@@ -29,6 +29,7 @@
  * be turned off from the account menu (WCAG 2.1.4), for speech input and for anyone who
  * types into the page by accident.
  */
+import { SKIN_ATTR } from "@/lib/skin";
 import { useClosest } from "./useClosest";
 import { okToLeave } from "./leaveGuard";
 import dynamic from "next/dynamic";
@@ -3490,7 +3491,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       <FitWhyCtx.Provider value={fitWhy}>
       <AppCtxProvider value={ctx}>
       <Ui3HeaderCtx.Provider value={ui3Api}>
-      <div className={`tp-app tp-${layout}${ui2 ? " tp-ui2" : ""}${ui3 ? " ui3" : ""}${emberTaken >= 2 ? " tp-ember-full" : ""}${navSide ? ` tp-navside${navCollapsed ? " tp-nav-folded" : ""}` : " tp-navbar"}${onScreen === "today" ? " tp-on-home" : ""}`}>
+      <div className={`tp-app tp-${layout}${ui2 ? " tp-ui2" : ""}${ui3 ? " ui3" : ""}${emberTaken >= 2 ? " tp-ember-full" : ""}${navSide ? ` tp-navside${navCollapsed ? " tp-nav-folded" : ""}` : " tp-navbar"}${onScreen === "today" ? " tp-on-home" : ""}`} data-skin={ui3 && me.skin ? SKIN_ATTR : undefined}>
         {/* The first Tab stop: past the sidebar, to the list or the page. */}
         <a href={page === "table" && !RecordPage && !ui3Page ? "#tp-results" : "#tp-page"} className="tp-skip" onClick={skip}>
           {page === "table" && !RecordPage && !ui3Page ? `Skip to the ${phone ? "list" : "table"}` : "Skip to the page"}
