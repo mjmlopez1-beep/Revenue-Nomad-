@@ -290,6 +290,8 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
 
   // The new design's breadcrumb follows the screen (RN_UI3 only: onSub is absent otherwise).
   useEffect(() => onSub?.(open ? open.company.name || open.title : starting && data?.canBuild ? "New proposal" : contract ? "Send a contract" : null), [onSub, open, starting, contract, data?.canBuild]);
+  // Proposals, rebuilt (RN_PROPOSALS3, on for this member): its own intake, outline, editor and states. A proposal made the earlier way still opens in the editor below.
+  if (data?.v3 && !openDoc && !starting && !(openId && data.proposals.some((p) => p.id === openId && !p.p3))) return <Proposals3 list={data} initial={openId} onLegacy={setOpenId} onSub={onSub} reload={() => void reload()} />;
   if (open && data)
     return (
       <Editor
@@ -377,8 +379,6 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
         <div className="pp-skel" aria-busy="true" />
       </div>
     );
-  // Proposals, rebuilt (RN_PROPOSALS3, on for this member): its own intake, outline, editor and states. A proposal made the earlier way still opens in the editor below.
-  if (data?.v3 && !openDoc && !starting && !(openId && data.proposals.some((p) => p.id === openId && !p.p3))) return <Proposals3 list={data} initial={openId} onLegacy={setOpenId} onSub={onSub} reload={() => void reload()} />;
   const HomeNow = home2 ?? Home2;
   /** A template from My templates (or Merlin's), opened as a new proposal; the sheet says why if it can't. */
   const startFromTemplate = async (templateId: string): Promise<string | null> => {

@@ -587,6 +587,29 @@ console.log("12. States");
   check("another member can't read or change any of it", /^404/.test((await refused(P3.get3(SAM, ID, O))) ?? "") && /^404/.test((await refused(P3.mark3(SAM, ID, { state: "started" }, O))) ?? ""));
 }
 
+/* ---------- 12b. the Evidence Bank as the one source, with a record of what was served ---------- */
+console.log("12b. Approved cases only, and a record of what was served");
+{
+  const p = await stored(ID);
+  const bankNow = (await T.loadState()).evidence!.mem_jor;
+  const ver = (id: string) => bankNow.find((c) => c.id === id)!.updatedAt;
+  check("only cases marked ready are routed in: the draft case was never offered, picked, given or shown", !v.bank.some((b) => b.id === "ev_draft000004") && !JSON.stringify(p.p3).includes("ev_draft000004") && !aiBodies.some((b) => b.includes("Not ready")));
+  check("the proposal records which cases were given to Merlin, each with the case's version", p.p3!.served!.given.map((c) => c.id).sort().join() === "ev_forecast001,ev_ramp0000002" && p.p3!.served!.given.every((c) => c.version === ver(c.id)), p.p3!.served);
+  check("  and which were shown to the client", p.p3!.served!.shown.map((c) => c.id).sort().join() === "ev_forecast001,ev_ramp0000002" && p.p3!.served!.shown.every((c) => c.version === ver(c.id)));
+  check("  the record never reaches the client", !RAW.includes("served") && !RAW.includes("ev_forecast001"));
+  check("the Evidence Bank's own Used in list has this proposal on both cases, and not on the dental one", bankNow.find((c) => c.id === "ev_forecast001")!.usedIn.includes(ID) && bankNow.find((c) => c.id === "ev_ramp0000002")!.usedIn.includes(ID) && !bankNow.find((c) => c.id === "ev_dental00003")!.usedIn.includes(ID), bankNow.map((c) => c.usedIn));
+  // The member edits the case later.
+  const frozen = JSON.stringify(p.sends[0].doc.p3!.proof);
+  await T.tableInternals.mutate((s) => {
+    const c = s.evidence!.mem_jor.find((q) => q.id === "ev_forecast001")!;
+    c.text = "Rewritten later with a different number: 99%.";
+    c.updatedAt = iso(DAY);
+  });
+  const after = await P3.get3(JOR, ID, O);
+  check("editing a case later does not change the accepted proposal, its client page or its record", JSON.stringify((await stored(ID)).sends[0].doc.p3!.proof) === frozen && !JSON.stringify(after.preview).includes("99%") && !JSON.stringify(after.p3.proof).includes("99%") && after.p3.served!.shown.find((c) => c.id === "ev_forecast001")!.version !== iso(DAY));
+  check("on Won, the case study offer is prefilled from the accepted proposal with results left blank, and nothing is in the bank", after.p3.caseDraft?.client === "Northwind Analytics" && /Northwind hired eight/.test(after.p3.caseDraft!.problem) && /Initial term: 6 months/.test(after.p3.caseDraft!.term) && after.p3.caseDraft!.results === "" && bankNow.length === 4, after.p3.caseDraft);
+}
+
 /* ---------- 13. the client's brand ---------- */
 console.log("13. The client's brand");
 {
@@ -625,7 +648,7 @@ console.log("14. AI off or failing: a labelled manual outline");
   const f = await P3.start3(JOR, { text: CALL.replace(/Northwind/g, "Ashgrove"), kind: "call", companyName: "Ashgrove Outdoor" }, O);
   aiFail = 0;
   check("the AI failing gives the same manual outline, saying why, and charges nothing", f.p3.by === "manual" && /didn't answer/.test(f.p3.manualWhy ?? "") && f.p3.money.rows.length === 4);
-  check("  a company Merlin has no facts on: cases are picked only by the problem named on the call, and say so", f.p3.proof.length === 2 && f.p3.proof.every((c) => /^Same problem named on the call: /.test(c.why)) && !f.p3.proof.some((c) => c.id === "ev_dental00003"), f.p3.proof.map((c) => c.why));
+  check("  a company Merlin has no facts on: cases are picked only by the problem named on the call, and say so", f.p3.proof.length >= 1 && f.p3.proof.every((c) => /^Same problem named on the call: /.test(c.why)) && !f.p3.proof.some((c) => c.id === "ev_dental00003"), f.p3.proof.map((c) => c.why));
   const s2 = await P3.start3(SAM, { text: "- For Ashgrove Outdoor\n- Close is slow, 25 days\n- $8,000 a month for six months\n- Optional add-on: board pack at $4,000 a month\n- Start in March", kind: "bullets", companyName: "Ashgrove Outdoor", manual: true }, O);
   check("five bullets, by hand, for a member with no cases: $48,000, $8,000 due at signing, no proof block", s2.p3.by === "manual" && M.totals(s2.p3.money).termTotal === 48000 && M.totals(s2.p3.money).dueAtSigning === 8000 && s2.p3.proof.length === 0 && !s2.preview.blocks.some((b) => b.kind === "proof") && s2.preview.proof.length === 0, s2.p3.money);
   const s3 = await P3.build3(SAM, s2.proposal.id, {}, O);

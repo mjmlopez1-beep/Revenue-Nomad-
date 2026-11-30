@@ -19,6 +19,7 @@ import { randomBytes } from "crypto";
 import { loadSeed, loadState, tableInternals as T, type State } from "../../table";
 import { emailEnabled } from "../../email";
 import { rankedLines, type CaseLine } from "../../evidenceWire";
+import { forgetProposalIn, markUsedIn } from "../../evidence/store";
 import { MAX_TRANSCRIPT } from "../extract";
 import { pipelineEvent } from "../pipelineHook";
 import { ACCEPTED_FIXED, ProposalProblem, createProposal, proposalInternals as PI, recOf, sendProposal, signLink, voidProposal } from "../store";
@@ -103,6 +104,17 @@ function bank(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, memberId: st
 /** Every figure and quotable line in the member's ready cases: an allowed source for the check. */
 const bankSources = (all: CaseLine[]) => ({ figures: figuresIn(all.map((c) => `${c.title} ${c.story} ${c.outs.map((o) => `${o.k} ${o.was} ${o.now}`).join(" ")}`).join("\n")), lines: all.map((c) => norm(`${c.title} ${c.story}`)) });
 
+/** A case's version: its own updated-at, as the bank keeps it. */
+const versionsOf = (s: State, memberId: string, ids: string[]) => ids.flatMap((id) => (s.evidence?.[memberId] ?? []).filter((c) => c.id === id && c.status === "ready").map((c) => ({ id: c.id, title: c.title, version: c.updatedAt })));
+/** The bank's own "used in" list follows the cases a proposal holds (the existing record the Evidence Bank shows). */
+function syncBank(s: State, p: P): void {
+  const ids = p.p3.proof.map((c) => c.id);
+  if (ids.length) p.proofCases = ids;
+  else delete p.proofCases;
+  if (!p.p3.accepted) forgetProposalIn(s, p.memberId, p.id);
+  if (ids.length) markUsedIn(s, p.memberId, ids, p.id);
+}
+
 /* ---------- what the member's app gets ---------- */
 
 export interface View3 {
@@ -166,6 +178,7 @@ async function change(token: string | null, id: string, rev: unknown, origin: st
     if (rev !== undefined) PI.checkRev(p, rev);
     if (!o.evenIfFixed) open(p, nowMs);
     fn(p, s, now);
+    syncBank(s, p);
     PI.touch(p, now);
   });
   return get3(token, id, origin, nowMs);
@@ -324,6 +337,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
     const p = (d.proposals ?? []).find((y) => y.id === rec.id && y.memberId === me.id);
     if (!p) return;
     p.p3 = x;
+    syncBank(d, p as P);
     if (sName && !p.signer) p.signer = { name: sName, email: "", ...(sTitle ? { title: sTitle } : {}) };
     PI.touch(p, now);
   });
@@ -481,6 +495,8 @@ export async function build3(token: string | null, id: string, a: { text?: unkno
     x.flags = c.flags;
     x.removed = c.removed.slice(0, 40);
     x.stage = "page";
+    // The record of what was served: the cases given to Merlin for this page, each with its version.
+    x.served = { given: o ? versionsOf(_s, p.memberId, x.proof.map((q) => q.id)) : [], shown: x.served?.shown ?? [] };
     if (failed) (x.by = "manual"), (x.manualWhy = failed);
     log(x, now, o ? `Page built: ${x.blocks.length} blocks` : `Page laid out: ${x.blocks.length} blocks, yours to write`);
     if (c.flags.length) log(x, now, `To confirm: ${c.flags.length} ${c.flags.length === 1 ? "figure" : "figures"} Merlin couldn't find in your sources`);
@@ -678,6 +694,7 @@ export async function publish3(token: string | null, id: string, a: { linkDays?:
   await sendProposal(token, id, { memberSign: "after", linkDays: a.linkDays, quiet: true, ...(a.who ? { who: a.who } : {}) }, origin, nowMs);
   await T.mutate((d) => {
     const p = mine3(d, PI.memberOf(seed, d, token), id);
+    p.p3.served = { given: p.p3.served?.given ?? [], shown: versionsOf(d, p.memberId, p.p3.proof.map((q) => q.id)) };
     log(p.p3, now, "Live: the link is ready to share");
     audit(p.p3, now, "live", `Version ${p.version} went live. Nothing was emailed.`);
   });
@@ -728,6 +745,9 @@ export async function mark3(token: string | null, id: string, a: { state?: unkno
     } else if (to === "case_later") {
       if (!x.accepted) throw new ProposalProblem("That's offered once the proposal is accepted.");
       x.marks.caseLater ??= now;
+      // A start for the case study, from what was accepted. Results are the member's to fill; nothing goes into the bank from here.
+      const body = (k: string) => (x.blocks.find((b) => b.kind === k)?.body ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
+      x.caseDraft ??= { client: p.companyName, problem: body("heard"), scope: body("outcomes") || body("plan"), term: x.accepted.lines.find((l) => /^Initial term/.test(l)) ?? "", results: "" };
     } else {
       if (!x.accepted) throw new ProposalProblem("That comes after the proposal is accepted.", 409);
       if (to === "deposit_paid" && !x.marks.depositPaidAt) (x.marks.depositPaidAt = now), audit(x, now, "deposit", `Deposit marked paid by hand${note ? `: ${note}` : ""}`);

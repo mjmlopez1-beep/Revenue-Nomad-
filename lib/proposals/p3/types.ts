@@ -146,6 +146,14 @@ export interface P3 {
   amends?: { id: string; title: string; acceptedAt: string };
   amendedBy?: { id: string; at: string };
   audit: { at: string; kind: string; note: string }[];
+  /**
+   * The record of what was served from the Evidence Bank: which cases (by id, with the case's own
+   * updated-at as its version) were given to Merlin when the page was written, and which were shown
+   * to the client when it went live. The member's alone.
+   */
+  served?: { given: { id: string; title: string; version: string }[]; shown: { id: string; title: string; version: string }[] };
+  /** Offered on Won, on the member's tap: a case study's start from the accepted proposal, results left blank. Nothing is added to the bank from here. */
+  caseDraft?: { client: string; problem: string; scope: string; term: string; results: "" };
 }
 
 /* ---------- the client's page ---------- */

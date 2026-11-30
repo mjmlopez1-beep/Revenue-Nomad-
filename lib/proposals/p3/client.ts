@@ -107,7 +107,7 @@ export function contractOf(p: Pick<StoredProposal, "companyName"> & { p3: P3 }, 
     { title: "Fees", text: `${fees.join(". ")}.` },
     ...(t.termMonths ? [{ title: "Term", text: `Initial term of ${t.termMonths} ${t.termMonths === 1 ? "month" : "months"}${a.money.noticeDays ? `; ${a.money.noticeDays} days' notice either way` : ""}. Total scheduled fees for the term: ${money$(t.termTotal ?? 0)}, subject to the agreed termination provisions.` }] : []),
     { title: "Due at signing", text: t.creditTotal ? `${money$(t.dueAtSigning)}, credited against the first invoices. It is not charged again.` : `${money$(t.dueAtSigning)}.` },
-    ...(terms ? [{ title: "Terms", text: terms }] : []),
+    ...(terms ? [{ title: "Terms", text: terms.replace(/^[-•]\s+/gm, "").replace(/\n+/g, " ") }] : []),
   ];
   return { id, title: `${x.role || "Engagement"} agreement · ${p.companyName}`, createdAt: a.at, clauses };
 }

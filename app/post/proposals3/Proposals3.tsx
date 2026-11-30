@@ -387,7 +387,7 @@ function One({ first, callText, onBack, onSub }: { first: View3; callText: strin
             </ol>
             <div className="p3-after">
               <button type="button" className="m-btn m-btn-sm m-btn-secondary" disabled={!!busy} onClick={async () => { setBusy("Starting an amendment"); const r = await api({ op: "amend", id }); if (!r.error) (setBusy(null), setV(r), toast("Amendment started. The accepted version is unchanged.")); else take(r); }}>Make an amendment</button>
-              {x.marks.caseLater ? <span className="p3-note">Noted: save this as a case study later. <a href="/?p=evidence">Open your Evidence Bank</a></span> : <button type="button" className="m-btn m-btn-sm m-btn-ghost" onClick={() => void mark("case_later", "Noted. Nothing was added to your Evidence Bank.")}>Save this as a case study later</button>}
+              {x.marks.caseLater ? <span className="p3-note">A start for your case study: {x.caseDraft?.client}. {x.caseDraft?.problem ? `Problem: ${x.caseDraft.problem.slice(0, 140)}. ` : ""}{x.caseDraft?.term}. Results are yours to fill in. Nothing is in your bank until you add it. <a href="/?p=evidence&add=1">Open your Evidence Bank</a></span> : <button type="button" className="m-btn m-btn-sm m-btn-ghost" onClick={() => void mark("case_later", "Noted. Nothing was added to your Evidence Bank.")}>Save this as a case study later</button>}
             </div>
             {err ? <p className="p3-err" role="alert">{err}</p> : null}
           </section>
@@ -610,6 +610,8 @@ function One({ first, callText, onBack, onSub }: { first: View3; callText: strin
             <section className="p3-card">
               <p className="m-eyebrow muted">What Merlin used</p>
               <div className="m-chips">{x.src.used.map((u) => <i key={u} className="m-chip">{u}</i>)}</div>
+              {x.served?.given.length ? <p className="p3-note">Cases given to Merlin: {x.served.given.map((c) => c.title).join("; ")}.</p> : null}
+              {x.served?.shown.length ? <p className="p3-note">Cases shown to the client: {x.served.shown.map((c) => c.title).join("; ")}.</p> : null}
               {x.removed.length ? <p className="p3-note">Taken out by the check: {x.removed.length} {x.removed.length === 1 ? "quote" : "quotes"} nobody said.</p> : null}
             </section>
             {logCard}

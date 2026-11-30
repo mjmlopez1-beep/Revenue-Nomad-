@@ -1,8 +1,9 @@
 /* Proposals, rebuilt (RN_PROPOSALS3): the member's side, on the UI3 tokens (merlin.css). */
 .p3 { font-family: var(--m-f-text); color: var(--m-ink-2); background: var(--m-bg); min-height: 60vh; padding: 0 0 80px; }
 .p3 * { box-sizing: border-box; }
-.p3 h1, .p3 h2, .p3 h3 { font-family: var(--m-f-display); font-weight: 440; letter-spacing: -.02em; color: var(--m-ink); margin: 0; }
-.p3 p { margin: 0; }
+/* :where keeps these below the client page's own rules (.c3), which is drawn inside the editor. */
+.p3 :where(h1, h2, h3) { font-family: var(--m-f-display); font-weight: 440; letter-spacing: -.02em; color: var(--m-ink); margin: 0; }
+.p3 :where(p) { margin: 0; }
 .p3-wait { min-height: 50vh; }
 .p3-home, .p3-one { max-width: 1360px; margin: 0 auto; padding: 8px 28px 0; }
 .p3-head { padding: 12px 0 22px; max-width: 720px; } .p3-head .m-lede { margin-top: 10px; }
@@ -58,11 +59,12 @@
 .p3-ready-why { margin-left: auto; font-size: 13.5px; }
 
 .p3-out { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
-.p3-col { display: grid; gap: 16px; align-content: start; } .p3-side { position: sticky; top: 12px; }
+.p3-col { display: grid; gap: 16px; align-content: start; min-width: 0; } .p3-card { min-width: 0; } .p3-side { position: sticky; top: 12px; }
 .p3-secs { list-style: none; margin: 0; padding: 0; }
 .p3-secs li { display: flex; gap: 14px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--m-line); } .p3-secs li:first-child { border-top: 0; padding-top: 2px; }
 .p3-secs li > span { font: 500 12px/1.9 var(--m-f-mono); color: var(--m-faint); } .p3-secs div { flex: 1; } .p3-secs b { color: var(--m-ink); } .p3-secs p { font-size: 14.5px; color: var(--m-muted); margin-top: 2px; }
-.p3-row { display: grid; grid-template-columns: minmax(120px, 1.4fr) 110px 150px minmax(150px, 1fr) auto auto 36px; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--m-line); }
+.p3-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--m-line); }
+.p3-row > .p3-input:first-child { flex: 1 1 180px; width: auto; } .p3-row > .p3-amt { flex: 0 0 110px; width: 110px; } .p3-row > select.p3-input { flex: 0 0 160px; width: 160px; }
 .p3-row:first-child { border-top: 0; } .p3-row.open .p3-amt { border-color: var(--m-gold); background: var(--m-gold-wash); }
 .p3-span { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--m-muted); } .p3-span .p3-input { width: 54px; min-height: 36px; padding: 6px 8px; }
 .p3-opt { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; } .p3-row .m-chip { font-style: normal; font-size: 12px; min-height: 26px; white-space: nowrap; }
@@ -110,11 +112,17 @@
 .p3-after { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding-top: 12px; border-top: 1px solid var(--m-line); }
 .p3-contract ol { margin: 0; padding-left: 20px; display: grid; gap: 10px; font-size: 14.5px; line-height: 1.5; } .p3-contract ol b { color: var(--m-ink); }
 
+@media (max-width: 1500px) {
+  /* The rail of the app takes 252px: below this the editor is the page and its side rail, with the blocks as a strip above. */
+  .p3-edit { grid-template-columns: minmax(0, 1fr) 320px; }
+  .p3-blocks { grid-column: 1 / -1; position: static; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .p3-blocks .m-eyebrow { flex-basis: 100%; } .p3-blk { background: var(--m-panel); border: 1px solid var(--m-line); } .p3-blk.on { border-color: var(--m-amethyst); }
+  .p3-add { margin-top: 0; } .p3-brand { flex-basis: 100%; margin-top: 6px; grid-template-columns: auto auto minmax(0, 1fr) minmax(180px, 260px); align-items: center; gap: 12px; } .p3-site { grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
+  .p3-out { grid-template-columns: minmax(0, 1fr); } .p3-side { position: static; order: -1; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); } .p3-side .p3-build, .p3-side .p3-err { grid-column: 1 / -1; }
+}
 @media (max-width: 1100px) {
-  .p3-edit { grid-template-columns: minmax(0, 1fr); } .p3-blocks, .p3-rail, .p3-side { position: static; max-height: none; }
-  .p3-blocks { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } .p3-blocks .m-eyebrow, .p3-brand, .p3-add { grid-column: 1 / -1; }
-  .p3-out, .p3-acc { grid-template-columns: minmax(0, 1fr); }
-  .p3-row { grid-template-columns: 1fr 110px; } .p3-row > :nth-child(n + 3) { grid-column: auto; }
+  .p3-edit { grid-template-columns: minmax(0, 1fr); } .p3-rail { position: static; max-height: none; }
+  .p3-acc { grid-template-columns: minmax(0, 1fr); } .p3-brand { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
   .p3-home, .p3-one { padding: 4px 16px 0; } .p3-drop { padding: 18px; } .p3-drop h2 { font-size: 24px; }

@@ -14,13 +14,11 @@
 .c3 h2 { font-size: clamp(28px, 6vw, 38px); line-height: 1.12; margin-bottom: 18px; }
 .c3 h3 { font-size: 21px; line-height: 1.2; margin-bottom: 8px; }
 
-.c3-cover { position: relative; overflow: hidden; max-width: none; background: radial-gradient(ellipse 60% 70% at 78% 22%, color-mix(in srgb, var(--c-accent) 42%, transparent), transparent 70%), var(--c-cover); color: var(--c-on-cover); padding: 30px 22px 64px; border: 0; }
-.c3-cover > * { max-width: 816px; margin-left: auto; margin-right: auto; position: relative; z-index: 1; }
+.c3-cover { position: relative; overflow: hidden; max-width: none; background: radial-gradient(ellipse 60% 70% at 78% 22%, color-mix(in srgb, var(--c-accent) 42%, transparent), transparent 70%), var(--c-cover); color: var(--c-on-cover); padding: 30px max(22px, calc((100% - 816px) / 2)) 64px; border: 0; }
+.c3-cover > * { position: relative; z-index: 1; }
 .c3-cover h1 { color: var(--c-on-cover); font-size: clamp(36px, 8.4vw, 60px); line-height: 1.04; margin-bottom: 22px; }
 .c3-cover .c3-eyebrow { color: color-mix(in srgb, var(--c-on-cover) 74%, var(--c-accent)); margin-top: 34px; }
-.c3-lede { font-size: 18px; opacity: .88; max-width: 620px !important; margin-left: auto; }
-.c3-cover .c3-lede { margin-left: auto; margin-right: auto; max-width: 816px !important; }
-.c3-cover .c3-lede p { max-width: 620px; }
+.c3-lede { font-size: 18px; opacity: .88; max-width: 620px; }
 .c3-who { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 15.5px; }
 .c3-who b { font-weight: 650; } .c3-who i { opacity: .6; font-style: normal; margin: 0 4px; } .c3-who span:last-child { opacity: .92; }
 .c3-logo { width: 30px; height: 30px; border-radius: 8px; object-fit: contain; background: #fff; }
@@ -87,7 +85,7 @@
 
 @media (min-width: 760px) {
   .c3-block { padding: 64px 40px; }
-  .c3-cover { padding: 44px 40px 96px; }
+  .c3-cover { padding: 44px max(40px, calc((100% - 780px) / 2)) 96px; }
   .c3-quotes { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
   .c3-stories { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
   .c3-options { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
