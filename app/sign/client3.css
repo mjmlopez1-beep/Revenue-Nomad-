@@ -97,7 +97,7 @@
 /* The slim top bar: the member on the left; on a wide screen the live total and Accept on the right (a phone has them in the foot bar). */
 .c3-top { position: sticky; top: 0; z-index: 25; display: flex; align-items: center; gap: 10px; padding: 8px 18px; background: color-mix(in srgb, #fbf8f2 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(21, 33, 27, .1); font: 600 14.5px/1.2 "Geist Variable", system-ui, sans-serif; color: #15211b; }
 .c3-top .c3-avatar { width: 28px; height: 28px; border-radius: 8px; font-size: 11px; }
-.c3-top-r { margin-left: auto; display: none; align-items: center; gap: 14px; } .c3-top-r span { text-align: right; } .c3-top-r b { display: block; font: 500 17px/1.1 "Fraunces Variable", Georgia, serif; } .c3-top-r small { font-weight: 400; font-size: 12px; opacity: .7; }
+.c3-top-r { margin-left: auto; display: none; align-items: center; gap: 14px; } .c3-top-r span { text-align: right; } .c3-top-r b { display: block; font: 500 17px/1.1 "Fraunces Variable", Georgia, serif; } .c3-top-r small { display: block; font-weight: 400; font-size: 12px; opacity: .7; white-space: nowrap; }
 .c3-top-r .c3-btn { min-height: 40px; padding: 0 20px; font-size: 15px; border-radius: 10px; }
 @media (min-width: 760px) { .c3-top-r { display: flex; } .c3-shell > .c3-bar { display: none; } .c3-shell { padding-bottom: 0; } }
 /* Typed in place (the member's editor). */
