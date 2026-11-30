@@ -186,10 +186,14 @@
 
 /* The same page inside the member's editor: "Preview as the client" (c3-embed, under the editor's 52px bar) and Present (c3-present, under its own bar). Only offsets differ. */
 .c3-embed, .c3-present { min-height: 0; text-align: left; padding-bottom: 0; }
-.c3-embed .c3-toc { height: calc(100vh - 104px); }
+.c3-embed .c3-toc { height: calc(100vh - 142px); }
+/* Inside the editor the page sits under the editor's own panels (Share, the ready check, menus). */
+.c3-embed .c3-top { z-index: 4; } .c3-embed .c3-bar { z-index: 4; }
+@media (min-width: 900px) { .c3-embed .c3-toc { z-index: 3; } }
 .c3-present .c3-top { top: 46px; } .c3-present .c3-toc { top: 98px; height: calc(100vh - 98px); }
 .pe-accept-note { max-width: 460px; margin: 14px auto 0; font-size: 14px; line-height: 1.45; opacity: .75; }
 @media (max-width: 899px) {
   .c3-embed .c3-toc, .c3-embed .c3-scrim { top: 104px; inset-block-start: 104px; }
   .c3-present .c3-toc, .c3-present .c3-scrim { top: 98px; inset-block-start: 98px; }
 }
+@media (max-width: 759px) { .c3-embed, .c3-present { padding-bottom: 96px; } }

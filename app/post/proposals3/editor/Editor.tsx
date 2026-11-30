@@ -124,7 +124,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
   const state = dotOf(v.state);
   /** The client's own page (the component the live link renders), for Preview, Present and a page that is live or accepted. Accepting only works on the live link. */
   const buyer = (cls: string) => (
-    <BuyerPage className={cls} c={v.preview} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt} pick={pick} onPick={setPick} open={!x.accepted} foot={false}
+    <BuyerPage className={cls} c={v.preview} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt} pick={pick} onPick={setPick} open={!x.accepted}
       onAccept={() => document.querySelector(`.${cls} [data-kind="accept"]`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
       accept={<><AcceptButton people={[v.proposal.signer?.name ?? "", ...(v.preview.accept?.also ?? [])]} disabled /><p className="pe-accept-note">{x.accepted ? "Accepted. The signed record is in Contracts." : `On the live link, ${v.proposal.signer?.name || "the client"} fills in a short form here, confirms a code sent to their email and signs with their typed name.`}</p></>} />
   );

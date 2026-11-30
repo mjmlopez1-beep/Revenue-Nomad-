@@ -27,7 +27,7 @@ import { ExportProof } from "../../../network/ExportPanel";
 import * as api from "../../../evidence/api";
 import { BuildForMePanel, useAgents } from "../../../evidence/BuildForMe";
 import { CaseForm, blankStudy } from "../../../evidence/CaseTile";
-import { evidenceHandoff, onOpenEvidence, takeEvidenceSeat } from "../../../evidence/open";
+import { backToProposal, evidenceHandoff, onOpenEvidence, takeEvidenceSeat } from "../../../evidence/open";
 import { seatLiteOf } from "../../../evidence/seatLite";
 import { EvidenceUpgrade } from "../../../evidence/Upgrade";
 import { Wizard } from "../../../evidence/Wizard";
@@ -432,7 +432,7 @@ function Bank() {
               c={editing}
               catalogue={catalogue}
               onCancel={() => setEditing(null)}
-              onSaved={(y) => (put(y), setEditing(null), toast("Saved."), !editing.id && handoff?.back ? void (window.location.href = handoff.back) : undefined)}
+              onSaved={(y) => (put(y), setEditing(null), toast("Saved."), !editing.id && handoff?.back ? backToProposal(handoff.back, y) : undefined)}
               onRemoved={(id) => (setCases((cs) => (cs ?? []).filter((y) => y.id !== id)), setEditing(null), toast("The case study is removed. Proposals already sent keep what they said."))}
               onUse={(id) => proposalWithCases(c, [id], null)}
             />

@@ -554,6 +554,11 @@ let RAW = "";
     check("  Preview as the client, Present and the live link are one component (BuyerPage), drawn from the client payload", /<BuyerPage /.test(ed) && /buyer\("c3-present"\)/.test(ed) && /!edit \? buyer\("c3-embed"\)/.test(ed) && /c=\{v\.preview\}/.test(ed) && (pg.match(/<BuyerPage /g) ?? []).length === 1 && /export function BuyerPage/.test(pg));
     check("  the client's page shows the marks as the editor does (bold, italic, links, subheads) and the editor draws its fees and Accept through the same block", /import \{ Rich, inline, itemsOf \} from "..\/post\/proposals3\/rich"/.test(pg) && /<Rich text=\{b\.body\} \/>/.test(pg) && /<BlockBody /.test(cv) && /blockLook\(b\)/.test(cv) && !/MoneyEditor/.test(ed + cv + src("app/post/proposals3/builder/Builder.tsx")));
   }
+  {
+    const evs = [src("app/post/evidence/Evidence.tsx"), src("app/post/ui3/work/evidence/EvidencePage.tsx")];
+    const p3 = src("app/post/proposals3/Proposals3.tsx");
+    check("  a case saved from a proposal's hand-off goes back to that proposal (both Evidence pages), which offers it in Proof and adds nothing without a tap", evs.every((t) => /backToProposal\(handoff\.back, [xy]\)/.test(t)) && /rn_p3_newcase/.test(src("app/post/evidence/open.ts")) && /newCaseFor\(initial\)/.test(p3) && /Add to Proof/.test(p3) && /onClick=\{\(\) => void add\(\)\}/.test(p3));
+  }
   for (const op of ["code"]) {
     const rr = await post(SIGN, "/api/sign", { token: tokenOf(LINK), op });
     const t = await rr.text();

@@ -19,6 +19,7 @@ import { BlockBody, blockLook } from "../../../sign/Client3";
 import { QuoteBlock } from "../quote/QuoteBlock";
 import { AcceptBlock } from "../accept/AcceptBlock";
 import { usd } from "../api";
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 import { Ic } from "../icons";
 import { Rich, bodyOf, htmlOf, itemsOf, textOf, type Item } from "../rich";
 
@@ -206,7 +207,6 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
           {code ? null : <button type="button" title="Save to your library" aria-label={`Save ${b.title} to your library`} onClick={() => onSaveBlock(b.id)}><Ic n="star" /></button>}
           {fixed || b.kind === "cover" ? null : <button type="button" title="Delete" aria-label={`Delete ${b.title}`} onClick={() => onDelete(b)}><Ic n="trash" /></button>}
         </span>
-        {b.kind === "investment" ? <span className="pe-pill"><button type="button" className="pe-wide" onClick={onDetails}><Ic n="pencil" s={14} /> Fee rows</button></span> : null}
         {b.kind === "accept" ? <span className="pe-pill"><button type="button" className="pe-wide" onClick={onDetails}><Ic n="pencil" s={14} /> Who signs</button></span> : null}
         {b.kind === "proof" ? <span className="pe-pill"><button type="button" className="pe-wide" onClick={() => onLibrary("stories")}><Ic n="plus" s={14} /> Success story</button></span> : null}
         {menu?.id === b.id && menu.k === "more" ? (
@@ -275,7 +275,8 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
           <p className="pe-cover-who">{br.logo ? <img src={br.logo} alt="" /> : null}{v.preview.role} proposal</p>
           {heading("h1", v.proposal.title)}
           {edit ? <Ed className="pe-body" rich value={b.body} onSave={save} ph="A line or two under the title (optional)" /> : b.body ? <div className="pe-body"><Rich text={b.body} /></div> : null}
-          <p className="pe-prepared">Prepared for {v.preview.company || "your client"}<br />Prepared by {v.preview.author.name}{v.preview.author.firm ? `, ${v.preview.author.firm}` : ""}</p>
+          <p className="pe-prepared">Prepared for {v.preview.company || "your client"}<br />Prepared by {v.preview.author.name}{v.preview.author.firm && v.preview.author.firm !== v.preview.author.name ? `, ${v.preview.author.firm}` : v.preview.author.title ? `, ${v.preview.author.title}` : ""}</p>
+          <p className="pe-dates">{day(v.proposal.updatedAt)}{v.expiresAt ? ` · Open until ${day(v.expiresAt)}` : ""}</p>
         </div>
       );
     if (b.kind === "proof")

@@ -158,7 +158,7 @@ export function BlockBody({ c, b, pick, onPick, locked, title, prepared, openUnt
   return (
     <div className={`pe-in pe-l-${layout}`}>
       {layout === "title" ? null : <p className="pe-label">{b.title}</p>}
-      {b.heading ? <h2 className="pe-h">{b.heading}</h2> : null}
+      {b.heading && (layout === "title" || b.heading.trim().toLowerCase() !== b.title.trim().toLowerCase()) ? <h2 className="pe-h">{b.heading}</h2> : null}
       {layout === "timeline" ? (
         <>
           {lead ? <div className="pe-lead"><Rich text={lead} /></div> : null}

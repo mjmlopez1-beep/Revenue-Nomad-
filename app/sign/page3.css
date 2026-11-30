@@ -18,6 +18,7 @@
 .pe-body h3, .pe-lead h3 { font-weight: 400; font-size: 26px; line-height: 1.2; color: var(--c-ink); margin: 26px 0 12px; }
 .pe-body a, .pe-lead a { color: var(--c-accent); text-underline-offset: 3px; }
 .pe-lead { margin-bottom: 26px; }
+.pe-body ul, .pe-lead ul { list-style: disc outside; } .pe-body li, .pe-lead li { display: list-item; }
 .pe-block.bg-accent, .pe-block.bg-cover { background-color: var(--c-accent); color: var(--c-on-accent); }
 .pe-block.bg-cover { background-color: var(--c-cover); color: var(--c-on-cover); background-image: radial-gradient(ellipse 70% 80% at 80% 10%, color-mix(in srgb, var(--c-accent) 55%, #fff 8%), transparent 70%); }
 .pe-block.bg-dark { background-color: #12191a; color: #edf0ea; } .pe-block.bg-image { color: #fff; }

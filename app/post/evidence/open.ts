@@ -53,3 +53,14 @@ export function evidenceHandoff(): EvidenceHandoff | null {
   const cut = (k: string, n: number) => (u.get(k) ?? "").slice(0, n);
   return (handoff = { client: cut("client", 120), problem: cut("problem", 400), scope: cut("scope", 400), role: cut("role", 60), back: u.get("back") === "proposals" && /^pr_[\w-]{6,40}$/.test(u.get("from") ?? "") ? `/?p=proposals&pr=${u.get("from")}` : null, opened: false });
 }
+
+/**
+ * A case saved in the add form a proposal opened: back to that proposal, which offers the case in Proof.
+ * The case's id and title ride in this tab's session storage (the app's address keeps only its own keys).
+ */
+export function backToProposal(back: string, saved: { id: string; title: string }): void {
+  try {
+    window.sessionStorage.setItem("rn_p3_newcase", JSON.stringify({ pr: new URLSearchParams(back.split("?")[1]).get("pr"), id: saved.id, title: saved.title }));
+  } catch {}
+  window.location.href = back;
+}
