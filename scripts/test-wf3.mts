@@ -271,7 +271,8 @@ async function main() {
   /* ---------- 3. the four new templates ---------- */
   console.log("\n3. Templates");
   const names = [...pageSrc.matchAll(/\{ k: "([a-z-]+)", t: "([^"]+)", say: "([^"]+)", goal: "([^"]+)", cfg: /g)].map((m) => ({ k: m[1], t: m[2], say: m[3], goal: m[4] }));
-  check("ten templates: the six before, and four more", names.length === 10 && ["follow-role", "follow-hire", "quiet-proposal", "call-recap"].every((k) => names.some((x) => x.k === k)), names.map((x) => x.k));
+  // [signals] "Act on my signals" is the eleventh, shown only with My signals on (RN_SIGNALS).
+  check("ten templates: the six before, and four more (and Act on my signals with RN_SIGNALS)", names.filter((x) => x.k !== "act-now").length === 10 && names.some((x) => x.k === "act-now") && ["follow-role", "follow-hire", "quiet-proposal", "call-recap"].every((k) => names.some((x) => x.k === k)), names.map((x) => x.k));
   check("every template card says what a run can cost before Use template (or why it can't be used yet)", /<span className="m-small">\{gateLine\(gateOf\(t\), t\.cfg, list\.prices\)\}<\/span>/.test(pageSrc) && /gate\.kind === "ok" \? capWords\(simpleCeiling\(prices, cfg, true\)\) : gate\.why/.test(pageSrc));
   const ver = (cfg: import("../lib/workflows/simple").SimpleCfg) => ({ ...SM.compileSimple(cfg), v: 1, savedAt: iso(t0) });
   const followRole = { ...SIMPLE, trigger: "role" as const, scope: { kind: "follows" as const } };
