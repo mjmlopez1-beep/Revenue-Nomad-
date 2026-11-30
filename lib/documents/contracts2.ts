@@ -92,7 +92,7 @@ function proposalRow(p: StoredProposal, nowMs: number, origin?: string): SignRow
   const st = statusOf(p, nowMs);
   const rec = recOf(p, nowMs, origin);
   const href = `/?p=proposals&pr=${encodeURIComponent(p.id)}`;
-  const base = { id: p.id, kind: "proposal" as const, title: p.title || x.doc.title, with: x.signer.name, company: p.companyName, sentAt: x.sentAt, download: null as string | null, href };
+  const base = { id: p.id, kind: "proposal" as const, title: p.p3?.contract?.title || p.title || x.doc.title, with: x.signer.name, company: p.companyName, sentAt: x.sentAt, download: null as string | null, href };
   switch (st) {
     case "signed":
       return { ...base, status: "completed", words: "Completed", action: "download", at: x.member?.at ?? x.signed?.at ?? x.sentAt, download: rec.send?.sealed?.pdf ?? rec.send?.copyUrl ?? null };

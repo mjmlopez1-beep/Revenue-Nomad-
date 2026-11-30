@@ -172,6 +172,8 @@ export interface FrozenDoc {
   /** The options and add-ons the client picks from (Close): absent for a single-price proposal. */
   pricing?: Pricing;
   preparedAt: string;
+  /** Proposals, rebuilt (RN_PROPOSALS3): the client's page, built from an allow-list (lib/proposals/p3/client.ts). Absent on every other send. */
+  p3?: import("./p3/types").Client3;
 }
 
 /**
@@ -232,6 +234,8 @@ export interface StoredSend {
   member?: MemberSigned;
   /** Contracts (RN_CONTRACTS2): when the member last tapped Remind (at most once a day). */
   remindedAt?: string;
+  /** Proposals, rebuilt (RN_PROPOSALS3): how many times the client's page was opened. The member's own visits and previews are never counted. */
+  views?: number;
   events: AuditEvent[];
 }
 
@@ -290,6 +294,8 @@ export interface StoredProposal {
    * alone: never in the document, the client's page, another member's view or the export. Never the transcript.
    */
   brief?: CallBrief;
+  /** Proposals, rebuilt (RN_PROPOSALS3, lib/proposals/p3): the outline, the block page, the money rows, the look and the states. Absent on every other proposal. */
+  p3?: import("./p3/types").P3;
 }
 
 /** A version kept so it can be compared or restored: what the document said, and what changed after it. */
@@ -384,6 +390,8 @@ export interface ProposalRec {
   fromCall?: { recorder: string; id: string };
   /** The call brief (StoredProposal.brief), for the member's own rail. */
   brief?: CallBrief;
+  /** Proposals, rebuilt (RN_PROPOSALS3): where it stands, for the list. */
+  p3?: { state: import("./p3/types").P3State; say: string; stage: "outline" | "page"; role: string; views: number };
 }
 
 /**
@@ -455,6 +463,8 @@ export interface ProposalsView {
   mySignature: SignatureView | null;
   /** The one-screen Proposals (RN_PROPOSALS2, lib/proposals/flag.ts). Left out while it is off. */
   v2?: true;
+  /** Proposals, rebuilt (RN_PROPOSALS3, lib/proposals/p3/flag.ts), on for this member. Left out otherwise. */
+  v3?: true;
 }
 
 /* ---------- what the client who signs gets ---------- */

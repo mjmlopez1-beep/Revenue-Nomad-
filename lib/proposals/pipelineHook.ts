@@ -15,6 +15,7 @@ import type { State } from "../table";
 import * as P from "../pipeline";
 import { docFields, moneyOf } from "./library";
 import type { StoredProposal } from "./types";
+import { wonOf3 } from "./p3/client";
 
 export type PipelineKind = "proposal_sent" | "signed" | "declined";
 /** A document to sign (lib/documents) moves the pipeline the same way: who it went to, and no proposal terms. */
@@ -91,7 +92,9 @@ export function proposalToPipeline(state: State, memberId: string, companyId: st
   // Opened by the proposal: who it went to, as the member typed it on the proposal.
   if (p?.signer && !e.to.name && !e.to.memberId) e.to = { ...e.to, name: p.signer.name, ...(p.signer.title ? { role: p.signer.title } : {}) };
   if (kind === "signed" && p && !e.won) {
-    const terms = wonTermsOf(p);
+    // Proposals, rebuilt: the value from the accepted money rows (the first month's fee, the term), never one figure read out of the text.
+    const w3 = p.p3 ? wonOf3(p.p3) : null;
+    const terms = w3 ? { pricing: "monthly" as const, rate: w3.rate, hours: null, start: null, months: w3.months } : p.p3 ? null : wonTermsOf(p);
     if (terms) P.setWonTerms(e, { ...terms, merlin: P.merlinByDefault(e) }, nowMs);
   }
   return e;

@@ -26,6 +26,9 @@ import { FIND_MIN, functionOf } from "../tableFields";
 import { PRICES } from "../billing/rules";
 import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
+import { p3For } from "./p3/flag";
+import { acceptIn, choiceRec3, client3, legacyBlocks, state3 } from "./p3/client";
+import { STATE_SAY } from "./p3/types";
 import { TEMPLATES, blanksInWords, blanksOf, blockDef, docFields, fieldDefaults, rendered, templateBlocks, templateDef } from "./library";
 export { docFields };
 import { codeEmail, countersignEmail, declinedEmail, handoffEmail, proposalEmail, questionEmail, signedEmail } from "./emails";
@@ -255,8 +258,12 @@ export function recOf(p: StoredProposal, nowMs = Date.now(), origin?: string): P
     ...(p.proofCases?.length ? { proofCases: [...p.proofCases] } : {}),
     ...(p.fromCall ? { fromCall: { ...p.fromCall } } : {}),
     ...(p.brief ? { brief: structuredClone(p.brief) } : {}),
+    ...(p.p3 ? { p3: { state: state3(p as StoredProposal & { p3: NonNullable<StoredProposal["p3"]> }, nowMs).state, say: STATE_SAY[state3(p as StoredProposal & { p3: NonNullable<StoredProposal["p3"]> }, nowMs).state], stage: p.p3.stage, role: p.p3.role, views: (cur ?? p.sends[p.sends.length - 1])?.views ?? 0 } } : {}),
   };
 }
+
+/** Proposals, rebuilt: an accepted proposal is fixed (its terms, pricing, scope and signature evidence). A later change is an amendment or a new version. */
+export const ACCEPTED_FIXED = "It's accepted, so it stays as it was accepted. Make an amendment to change it.";
 
 /* ---------- the member's side ---------- */
 
@@ -304,6 +311,7 @@ export async function listProposals(token: string | null, origin?: string, nowMs
     voice: !!s.voice?.[me.id],
     me: { name: me.name, title: titleOf(s, me), function: fnOf(s, me), email: me.email },
     ...(proposals2On() ? { v2: true as const } : {}),
+    ...(p3For(me.email) ? { v3: true as const } : {}),
   };
 }
 
@@ -428,6 +436,7 @@ const modeOf = (raw: unknown): MemberSignMode | undefined => (MODES.includes(raw
 
 function applyPatch(p: StoredProposal, a: ProposalPatch, now: string, nowMs: number): void {
   if (isSigned(p)) throw new ProposalProblem("It's signed, so it can't change. Duplicate it to start a new one.");
+  if (p.p3?.accepted) throw new ProposalProblem(ACCEPTED_FIXED, 409);
   const before = docPart(p);
   if (a.title !== undefined) p.title = cleanLine(a.title, LIMITS.title) || p.title;
   if (a.blocks !== undefined) p.blocks = cleanBlocks(a.blocks);
@@ -780,7 +789,7 @@ export function gateContext(s: State, memberId: string, p: Pick<StoredProposal, 
 export async function sendProposal(
   token: string | null,
   id: string,
-  a: { signer?: unknown; message?: unknown; memberSign?: unknown; linkDays?: unknown; who?: Client },
+  a: { signer?: unknown; message?: unknown; memberSign?: unknown; linkDays?: unknown; who?: Client; /** Proposals, rebuilt: make the link without emailing it (the member shares it themselves). */ quiet?: boolean },
   origin?: string,
   nowMs = Date.now(),
 ): Promise<{ proposal: ProposalRec; message: string }> {
@@ -838,6 +847,11 @@ export async function sendProposal(
     const doc = freeze(p, signer, now, close);
     // The sender's name taken out of the fields: the member's own, as the editor shows it ("by <name>"), never an empty "from".
     if (!doc.from.name.trim()) doc.from = { name: me.name, title: doc.from.title || titleOf(s, me) };
+    // Proposals, rebuilt: the client's page, built from the allow-list, frozen with the document (its hash covers it).
+    if (p.p3) {
+      doc.p3 = client3(p as StoredProposal & { p3: NonNullable<StoredProposal["p3"]> }, doc.from);
+      doc.blocks = legacyBlocks(doc.p3);
+    }
     const x: StoredSend = {
       id: sendId,
       version: p.version,
@@ -866,6 +880,8 @@ export async function sendProposal(
     throw e;
   });
   if (staged) await commitSendSignature(sendId, staged);
+  // Shared by the member's own hand: the link is shown to them, and nothing is emailed.
+  if (a.quiet) return { proposal: await getProposal(token, id, origin, nowMs), message: `The link is ready. ${untilWords(out.x.expiresAt)}` };
   const mail = proposalEmail({ signer: out.x.signer.name, member: out.me.name, memberTitle: out.title, title: out.x.doc.title, company: out.x.doc.company, link: signLink(origin, out.x), expiresAt: out.x.expiresAt, note });
   const ok = await sendEmail(out.x.signer.email, mail.subject, mail.text, mail.html, { replyTo: out.me.email });
   if (!ok) {
@@ -978,6 +994,8 @@ const sendIdOf = (token: unknown) => readSignToken(token)?.sendId ?? null;
 export interface Client {
   ip: string;
   ua: string;
+  /** The request carries the session of the member who wrote the proposal: their own visit, never counted as the client's. */
+  own?: boolean;
 }
 
 /** The signing page: the document as sent, read-only. The first open goes on the audit trail. */
@@ -987,12 +1005,15 @@ export async function signerView(token: unknown, who: Client, origin?: string, n
 async function signerViewOf(token: unknown, who: Client, origin?: string, nowMs = Date.now()): Promise<SignerView> {
   const s = await loadState();
   const f0 = resolve(s, token);
-  if (signerStatus(f0, nowMs) === "open" && f0.x.viewedAt) return viewOf(f0, nowMs, origin);
+  // The member's own visit to their live link: shown, never noted as a view.
+  if (who.own) return viewOf(f0, nowMs, origin);
+  if (signerStatus(f0, nowMs) === "open" && f0.x.viewedAt && !f0.x.doc.p3) return viewOf(f0, nowMs, origin);
   const now = new Date(nowMs).toISOString();
   return T.mutate((d) => {
     const f = resolve(d, token);
     const st = signerStatus(f, nowMs);
     if (st === "open" && !f.x.viewedAt) (f.x.viewedAt = now), ev(f.x, "viewed", now, who);
+    if (st === "open" && f.x.doc.p3) f.x.views = (f.x.views ?? 0) + 1;
     if (st === "expired" && !f.x.events.some((e) => e.kind === "expired_open")) ev(f.x, "expired_open", now, who);
     return viewOf(f, nowMs, origin);
   });
@@ -1113,13 +1134,15 @@ export async function signProposal(token: unknown, a: { name?: unknown; consent?
       if (typeof a.hash !== "string" || !same(a.hash, f.x.hash) || hashDoc(f.x.doc) !== f.x.hash) throw new ProposalProblem("This page is out of date. Reload it to read the proposal again before you sign.", 409);
       const consent = consentText(f.x.doc.from.name || "the sender");
       const picked = choiceAtSigning(f.x, a.choice);
-      const choice = picked && f.x.doc.pricing ? choiceRec(f.x.doc.pricing, picked) : undefined;
+      const choice = picked && f.x.doc.p3 ? choiceRec3(f.x.doc.p3, picked) : picked && f.x.doc.pricing ? choiceRec(f.x.doc.pricing, picked) : undefined;
       f.x.signed = { name, at: now, ip: who.ip.slice(0, 64), ua: who.ua.slice(0, 300), consent, consentVersion: CONSENT_VERSION, hash: f.x.hash, email: f.x.signer.email, ...(choice ? { choice } : {}), ...(drawn ? { method: "drawn" as const, pngSha256: shaOf(drawn) } : { method: "typed" as const }) };
       if (picked) f.x.choice = picked;
       ev(f.x, "signed", now, { ...who, note: `${drawn ? `drew a signature, name "${name}"` : `typed name "${name}"`}${choice ? `; chose ${choice.summary}, ${choice.total}` : ""}` });
       touch(f.p, now);
       // Countersign mode: the pipeline moves to Won at the member's countersignature, not here.
-      if (fullySigned(f.x)) pipelineEvent(s, f.p.memberId, f.p.companyId, "signed", now);
+      // Proposals, rebuilt: the acceptance is recorded once, with the contract for the member to countersign, and the pipeline moves to Won now.
+      if (f.x.doc.p3 && f.p.p3) acceptIn(f.p, { at: now, sendId: f.x.id, by: name, how: "signed", choice: picked, contractId: `ct_${randomBytes(9).toString("base64url")}`, from: f.x.doc.from.name });
+      if (fullySigned(f.x) || f.x.doc.p3) pipelineEvent(s, f.p.memberId, f.p.companyId, "signed", now);
       return { x: structuredClone(f.x), memberId: f.p.memberId, proposalId: f.p.id, view: viewOf(f, nowMs, origin), mail: wantsEmail(s, f.p.memberId, "countersign") };
     });
   } catch (e) {
