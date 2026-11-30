@@ -24,9 +24,11 @@ import type { CoInfo } from "../model";
 import { useUi3Head } from "./head";
 import { goTargets, useCoActs } from "./data";
 import { Ic } from "./icons";
-import { Band, Chip, CoLogo, FitRing, Traits, Wait } from "./parts";
+import { Av, Band, Chip, CoLogo, FitRing, Traits, Wait } from "./parts";
 import { coFacts, coLine, coTitle, fit7, fitCount, plural, predicted } from "./model";
 import { oppTitle } from "./Home";
+import { PersonBtn, useClayBack } from "./PersonCard";
+import { useKnown } from "../network/usePaths";
 
 const Legacy = dynamic(() => import("../crystal/CrystalBall").then((m) => m.CrystalBallPage), { ssr: false, loading: () => <Wait /> });
 
@@ -51,6 +53,7 @@ export function Ui3Crystal() {
   const fn = view?.function ?? me.function ?? null;
   const [table, setTable] = useState(tableMode);
   useUi3Head([], table ? "Crystal Ball · Table and tuning" : "Crystal Ball");
+  useClayBack();
   const flip = (on: boolean) => ((tableMode = on), setTable(on));
 
   const today = view?.today ?? new Date().toISOString().slice(0, 10);
@@ -254,6 +257,10 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   // Free: Explore on a locked company spends the day's one free open, so the button says so (CrystalOpen's words).
   const cb = i.c.hidden && !row.name ? crystalButton(c.me) : null;
   const go = cb?.kind === "crystal" && c.me.crystal === "one" ? cb.label : "Explore";
+  // Who the member can reach there: people they know first, else who decides, by name only where the member sees it.
+  const known = useKnown().known;
+  const mine = (known?.people ?? []).filter((p) => p.company === i.c.id && !p.away).slice(0, 2);
+  const dec = i.c.hidden || mine.length ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring/i.test(x.p.cells.relationship?.s === "value" ? x.p.cells.relationship.v : "")) ?? null;
   return (
     <article className={`op${open ? " open" : ""}`}>
       <div className="op-main">
@@ -269,6 +276,23 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
         <div className="op-opp">
           <b>{oppTitle(row, fn)}</b>
           <span>{row.lines[0]?.split(" · ")[0]}</span>
+          {(mine.length > 0 || dec) && (
+            <span className="op-who">
+              {mine.length ? "You know" : "Who decides"}
+              {mine.map((p) => (
+                <PersonBtn key={p.key} r={{ companyId: i.c.id, knownKey: p.key, recordId: p.record, label: p.name, named: true }}>
+                  <Av name={p.name} s={24} />
+                  {p.name.split(" ")[0]}
+                </PersonBtn>
+              ))}
+              {dec && dec.p.cells.name?.s === "value" && (
+                <PersonBtn r={{ companyId: i.c.id, recordId: dec.p.id, label: dec.p.cells.name.v, named: true }}>
+                  <Av name={dec.p.cells.name.v} s={24} />
+                  {dec.p.cells.name.v}
+                </PersonBtn>
+              )}
+            </span>
+          )}
         </div>
         <div className="op-sig m-ph-hide">
           <Chip kind={r.fresh ? "am" : "soft"} sm dot>

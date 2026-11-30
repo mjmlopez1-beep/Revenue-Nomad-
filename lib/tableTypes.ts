@@ -344,6 +344,11 @@ export interface Me {
    * or an admin does ("+4 when confirmed"). 0 or left out when none.
    */
   pending?: number;
+  /**
+   * Companies (public ids) where that seat of theirs waits to be confirmed: a fact added there earns
+   * its credit once the seat is confirmed, so the page says "credit after it's checked" there. Left out when none.
+   */
+  waitCos?: string[];
   /** An admin (RN_ADMIN_EMAILS). False while an admin sees the table as a member (`asMember`). */
   admin: boolean;
   /**

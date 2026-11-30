@@ -38,6 +38,8 @@ import { Av, Band, Chip, CoLogo, RowMenu, Wait } from "./parts";
 import { agoWords, coName, initialsOf, isGoodFit, numWord, plural, predicted, relOfWarmth, tintOf, type RelBand } from "./model";
 import { latestAt } from "../crystal/crystalModel";
 import { oppTitle } from "./Home";
+import { GiveChips, PersonBtn, cardCo, useClayBack, type PersonRef } from "./PersonCard";
+import { personGives } from "./personModel";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
 
@@ -77,6 +79,9 @@ function evidence(x: Person, clientCos: Set<string>, byId: Map<string, CoInfo>):
   if (p.last && p.lastKind) out.push({ ic: "cal", t: `${p.lastKind === "Meeting" ? "Last met" : p.lastKind === "Email" ? "Last emailed" : "Last message on Merlin"} ${(agoWords(p.last) ?? "").toLowerCase()}` });
   return out;
 }
+
+/** The person card's ref for someone the member knows: their own key, the record they are, and how they know them. */
+const refOf = (x: Person, how: string[] = []): PersonRef => ({ companyId: x.p.company, knownKey: x.p.key, recordId: x.p.record, label: x.p.name, named: true, how });
 
 /**
  * One action a person, by the situation. Someone who decides there is never asked for an intro to
@@ -120,6 +125,7 @@ export function Ui3Network() {
   const c = useApp();
   const me = c.me;
   useUi3Head([{ label: "Find" }], "My Network");
+  useClayBack();
   const toast = useToast();
   const k = useKnown();
   const t = useTargets();
@@ -336,7 +342,9 @@ export function Ui3Network() {
                           <span className="nw-who">
                             <span className="m-stack">
                               {co.ps.slice(0, 4).map((x) => (
-                                <Av key={x.p.key} name={x.p.name} s={30} />
+                                <PersonBtn key={x.p.key} r={refOf(x)} title={`${x.p.name}: contact details and what you can do`}>
+                                  <Av name={x.p.name} s={30} />
+                                </PersonBtn>
                               ))}
                             </span>
                             {co.ps.length} you know
@@ -358,10 +366,14 @@ export function Ui3Network() {
                         return (
                           <li key={x.p.key} className={`nw-row${sel === x.p.key || (rec && !sel) ? " hl" : ""}`} onClick={() => setSel(x.p.key)}>
                             <div className="m-person nw-p">
-                              <Av name={x.p.name} s={48} />
+                              <PersonBtn r={refOf(x, ev.map((e) => e.t))} quiet>
+                                <Av name={x.p.name} s={48} />
+                              </PersonBtn>
                               <div>
                                 {rec && <span className="nw-rec">Recommended next move</span>}
-                                <b title={x.p.name}>{x.p.name}</b>
+                                <PersonBtn r={refOf(x, ev.map((e) => e.t))} className="nw-name">
+                                  <b title={x.p.name}>{x.p.name}</b>
+                                </PersonBtn>
                                 {x.p.title && <small>{x.p.title}</small>}
                                 {x.band && (
                                   <button
@@ -387,6 +399,8 @@ export function Ui3Network() {
                                   <span>{e.t}</span>
                                 </p>
                               ))}
+                              {/* Give to get: their missing details, where adding earns now (at most two). */}
+                              <GiveChips gives={x.i ? personGives(me, cardCo(x.i), x.i.people.find((y) => y.p.id === x.p.record)?.p ?? null) : []} />
                             </div>
                             {x.i ? (
                               <button type="button" className="m-co nw-co" onClick={(e) => (e.stopPropagation(), c.openCompany(x.i!.c.id))}>
@@ -462,11 +476,13 @@ export function Ui3Network() {
                       {nurture.map((x) => (
                         <li key={x.p.key} className={sel === x.p.key ? "hl" : ""}>
                           <div className="m-person">
-                            <Av name={x.p.name} s={40} />
-                            <div>
-                              <b>{x.p.name}</b>
-                              {x.band && <span className={`m-rel ${x.band.toLowerCase()}`}>{x.band}</span>}
-                            </div>
+                            <PersonBtn r={refOf(x)}>
+                              <Av name={x.p.name} s={40} />
+                              <span>
+                                <b>{x.p.name}</b>
+                                {x.band && <span className={`m-rel ${x.band.toLowerCase()}`}>{x.band}</span>}
+                              </span>
+                            </PersonBtn>
                           </div>
                           <p className="m-small nw-nwhy">
                             {x.i && <CoLogo i={x.i} s={18} />}

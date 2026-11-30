@@ -2265,6 +2265,15 @@ function refCompany(s: State, g: Graph, ref: string): string | null {
 }
 
 /** Facts waiting on a seat of theirs to be confirmed, still standing: what "+N when confirmed" counts. */
+/**
+ * Companies (public ids) where the member's own seat at a company new to Merlin waits to be
+ * confirmed (State.pendingSeats): a fact they add there earns its credit only once the seat is
+ * confirmed (awardFill's waitsAt), so the page says "credit after it's checked" there, never +1.
+ */
+function waitCosFor(s: State, memberId: string): string[] {
+  return [...new Set((s.pendingSeats ?? []).filter((p) => p.memberId === memberId).map((p) => pubId(p.companyId)))];
+}
+
 function pendingFor(s: State, memberId: string): number {
   let n = 0;
   for (const l of s.ledger) if (l.memberId === memberId && l.reason === "fill" && l.why === "pending" && !l.undone && s.values[l.ref]?.status === "live" && s.values[l.ref].by === memberId) n++;
@@ -4882,6 +4891,7 @@ async function fullView(
       earnResetsAt: resetsAt,
       held: heldFor(s, me.id),
       pending: pendingFor(s, me.id),
+      ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)),
       admin,
       ...(asMember ? { asMember: true } : {}),
       token: me.token,
@@ -8411,7 +8421,7 @@ export async function perform(
       ...out,
       ...(opts.workflow ? { spent: balBefore - balance(s, me.id) } : {}),
       me: {
-        ...shownBalance(balance(s, me.id)), meter: meterFor(s, me.id, nowMs), earned24h: earned, earnResetsAt: resetsAt, held: heldFor(s, me.id), pending: pendingFor(s, me.id), added, unlocked, holdersUnlocked, companiesUnlocked,
+        ...shownBalance(balance(s, me.id)), meter: meterFor(s, me.id, nowMs), earned24h: earned, earnResetsAt: resetsAt, held: heldFor(s, me.id), pending: pendingFor(s, me.id), ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)), added, unlocked, holdersUnlocked, companiesUnlocked,
         unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };

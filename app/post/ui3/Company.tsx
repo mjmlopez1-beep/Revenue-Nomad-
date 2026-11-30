@@ -31,6 +31,8 @@ import { Graph, GraphLegend } from "./Graph";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
 import { clayTapWaiting } from "../clayClient";
+import { GiveChips, PersonBtn, PersonContacts, cardCo, useClayBack, type PersonRef } from "./PersonCard";
+import { personGives } from "./personModel";
 
 const Record = dynamic(() => import("../company/CompanyPage").then((m) => m.CompanyPage), { ssr: false, loading: () => <Wait /> });
 const SRC_WORDS: Record<string, string> = { google: "your mail and calendar", messages: "your messages on Merlin", linkedin: "your LinkedIn file", csv: "your contacts file" };
@@ -92,6 +94,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
   const me = c.me;
   const id = i.c.id;
   const toast = useToast();
+  useClayBack();
   const acts = useCoActs();
   const t = useTargets();
   const row = t.rows.find((r) => r.i.c.id === id);
@@ -164,6 +167,19 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
   }, [radar, i, fn, now]);
 
   const fund = fundingOf(i.c);
+  // The people Merlin holds here (decision makers first), each with their card: their name as the plan allows, else what they are.
+  const onFile = useMemo(
+    () =>
+      [...i.people]
+        .sort((a, b) => Number(/decision maker|hiring/i.test(cellOf(b.p.cells.relationship) ?? "")) - Number(/decision maker|hiring/i.test(cellOf(a.p.cells.relationship) ?? "")))
+        .slice(0, 12)
+        .map(({ p }) => {
+          const nm = cellOf(p.cells.name);
+          const ref: PersonRef = { companyId: id, recordId: p.id, label: nm ?? `${cellOf(p.cells.relationship) ?? "Someone"} at ${coName(i)}`, named: !!nm };
+          return { p, ref };
+        }),
+    [i, id],
+  );
   const need = role?.mine ? "Hiring now" : role ? "Hiring" : radar ? "An early signal" : i.c.friendly.fractional ? "Hired fractionals before" : "Quiet for now";
   const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal on file";
   const via = best?.nodes.find((n) => n.role === "person");
@@ -487,13 +503,13 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                 const from = p.src.map((s) => SRC_WORDS[s]).filter(Boolean).join(" and ");
                 return (
                   <li key={p.key} style={{ "--cols": "minmax(0,1fr) auto" } as CSSProperties}>
-                    <div className="m-person">
+                    <PersonBtn r={{ companyId: id, knownKey: p.key, recordId: p.record, label: p.name, named: true }} className="m-person">
                       <Av name={p.name} s={42} />
-                      <div>
+                      <span>
                         <b>{p.name}</b>
                         <small>{[p.title, p.why].filter(Boolean).join(" · ")}</small>
-                      </div>
-                    </div>
+                      </span>
+                    </PersonBtn>
                     {band && <RelChip band={band} from={`${p.last ? `Last ${(p.lastKind ?? "touch").toLowerCase()}: ${agoWords(p.last)?.toLowerCase()}. ` : ""}From ${from || "your own sources"}.`} />}
                   </li>
                 );
@@ -502,13 +518,13 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                 .filter((n) => n.role === "person" && !people.some((p) => p.name === n.label))
                 .map((n) => (
                   <li key={n.label} style={{ "--cols": "minmax(0,1fr) auto" } as CSSProperties}>
-                    <div className="m-person">
+                    <PersonBtn r={{ companyId: n.role === "target" ? id : null, label: n.label, named: !n.locked, sub: n.sub, how: best ? [best.chain] : [] }} className="m-person">
                       <Av name={n.label} s={42} hid={n.locked} />
-                      <div>
+                      <span>
                         <b>{n.label}</b>
                         <small>{n.sub ?? ""}</small>
-                      </div>
-                    </div>
+                      </span>
+                    </PersonBtn>
                     <Chip kind="cobalt" sm>
                       {viaFellow && n === via ? "Fellow fractional" : "On your path"}
                     </Chip>
@@ -556,10 +572,42 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             )}
           </section>
         </div>
+        {!i.c.hidden && onFile.length > 0 && (
+          <section className="m-panel cv-onfile">
+            <div className="m-panel-h">
+              <div>
+                <p className="m-eyebrow forest">People on file</p>
+                <h2 className="m-h3" style={{ marginTop: 8 }}>
+                  {onFile.length === 1 ? "One person here is on Merlin." : `${numWord(onFile.length)} people here are on Merlin.`}
+                </h2>
+                <p className="m-sub" style={{ marginTop: 6 }}>
+                  Tap a name for their card. Missing an email or phone? Find it with your own Clay, or add what you know for a credit.
+                </p>
+              </div>
+            </div>
+            <ul className="m-list cv-of">
+              {onFile.map(({ p, ref }) => (
+                <li key={p.id}>
+                  <PersonBtn r={ref} className="m-person">
+                    <Av name={ref.named ? ref.label! : ""} s={40} hid={!ref.named} />
+                    <span>
+                      <b>{ref.label}</b>
+                      <small>{ref.named ? [cellOf(p.cells.title), cellOf(p.cells.relationship)].filter(Boolean).join(" · ") || "On file" : "Name and title: 1 credit opens both"}</small>
+                    </span>
+                  </PersonBtn>
+                  <PersonContacts r={ref} />
+                  <GiveChips gives={personGives(me, cardCo(i), p, 1).filter((g) => g.t.field !== "email" && g.t.field !== "phone")} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
     </main>
   );
 }
+
+const cellOf = (c: import("@/lib/tableTypes").Cell | undefined) => (c?.s === "value" ? c.v : null);
 
 function Timeline({ events }: { events: { at: string; t: string; s: string; hot: boolean }[] }) {
   const W = 520;

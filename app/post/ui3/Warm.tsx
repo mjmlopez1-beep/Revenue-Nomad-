@@ -26,6 +26,8 @@ import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, Wait } from "./parts";
 import { coLine, coName, initialsOf, numWord } from "./model";
 import { Graph, GraphLegend } from "./Graph";
+import { PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
+import type { RouteNode } from "@/lib/paths/types";
 
 const LegacyWarm = dynamic(() => import("../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading: () => <Wait /> });
 const LegacyWay = dynamic(() => import("../network/Ways").then((m) => m.WayInPage), { ssr: false, loading: () => <Wait /> });
@@ -55,6 +57,9 @@ export function Ui3Warm() {
   const route = routes[a] ?? null;
   const name = i ? coName(i) : way.data?.name ?? "this company";
   useUi3Head([{ label: "Find" }], view === "all" ? "Warm Paths · Every way in" : view === "plan" ? `Warm Paths · ${name}` : "Warm Paths");
+  useClayBack();
+  /** A person on the path, for their card: someone at the company is the target; anyone in between is found by name in the member's own contacts. */
+  const nodeRef = (n: RouteNode): PersonRef => ({ companyId: n.role === "target" && !n.company ? id : null, label: n.label, named: !n.locked && !n.company, sub: n.sub, how: route ? [route.chain] : [] });
   useEffect(() => {
     if (!co && rows[0]) lastCo = rows[0].id;
   }, [co, rows]);
@@ -197,7 +202,13 @@ export function Ui3Warm() {
               </div>
               {route && (
                 <div className="wp-start">
-                  {first ? <Av name={first.label} s={44} hid={first.locked} /> : <Av name={me.name} s={44} you />}
+                  {first ? (
+                    <PersonBtn r={nodeRef(first)}>
+                      <Av name={first.label} s={44} hid={first.locked} />
+                    </PersonBtn>
+                  ) : (
+                    <Av name={me.name} s={44} you />
+                  )}
                   <div>
                     <b>{first ? `Start with ${first.label.split(" ")[0]}.` : `Write to ${targetFirst}.`}</b>
                     <span className="m-sub">{firstLine}</span>
@@ -245,11 +256,29 @@ export function Ui3Warm() {
                         <span className="m-bignum">{k + 1}</span>
                         <p className="m-eyebrow muted">{k === 0 ? (from.role === "you" ? "You reach out" : step?.who ?? "First") : `${fromName} may introduce you`}</p>
                         <p className="pair">
-                          {from.role === "you" ? <Av name={me.name} s={28} you /> : <Av name={from.label} s={28} hid={from.locked} />}
-                          {fromName}
+                          {from.role === "you" ? (
+                            <>
+                              <Av name={me.name} s={28} you />
+                              {fromName}
+                            </>
+                          ) : (
+                            <PersonBtn r={nodeRef(from)}>
+                              <Av name={from.label} s={28} hid={from.locked} />
+                              {fromName}
+                            </PersonBtn>
+                          )}
                           <Ic n="arrow" />
-                          <Av name={to.label} s={28} hid={to.locked} />
-                          <b>{to.label}</b>
+                          {to.company ? (
+                            <>
+                              <Av name={to.label} s={28} hid={to.locked} />
+                              <b>{to.label}</b>
+                            </>
+                          ) : (
+                            <PersonBtn r={nodeRef(to)}>
+                              <Av name={to.label} s={28} hid={to.locked} />
+                              <b>{to.label}</b>
+                            </PersonBtn>
+                          )}
                         </p>
                         <p className="m-sub">{l.words}</p>
                         <div className="st-ft">

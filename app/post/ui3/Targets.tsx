@@ -28,6 +28,8 @@ import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Wait, ownClick } from "./part
 import { FIT_TIP, coLine, coName, isGoodFit, isStrong, numWord, plural, predicted } from "./model";
 import { oppTitle } from "./Home";
 import { raisedWithin } from "@/lib/funding/types";
+import { DraftBtn, GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
+import { rowGives } from "./personModel";
 
 const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait /> });
 const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait /> });
@@ -45,6 +47,7 @@ const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
   { k: "raised36", l: "Raised in 3 years", ic: "coin", f: (r) => raisedWithin(r.i.c.funding, 36, Date.now()) },
 ];
 const PAGE = 40;
+const cellV = (c: import("@/lib/tableTypes").Cell | undefined) => (c?.s === "value" ? c.v : "");
 let mode: "list" | "table" | "lookalikes" = "list";
 let lastTab: TabK = "opps";
 
@@ -77,6 +80,7 @@ function TableHead({ onBack }: { onBack: () => void }) {
 
 function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: () => void; onLike: () => void }) {
   useUi3Head([{ label: "Find" }], "Target Companies");
+  useClayBack();
   const t = useTargets();
   const acts = useCoActs();
   const toast = useToast();
@@ -306,8 +310,15 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols:
   const warm = isWarm(r.warm) ? r.warm : null;
   const person = warm?.person;
   const fns = i.c.friendly.functions;
+  // Who decides there, by name, where the member sees one (a decision maker first): the person a direct note goes to.
+  const decider = i.c.hidden ? null : [...i.people].filter((x) => x.p.cells.name?.s === "value").sort((a, b) => Number(/decision maker|hiring/i.test(cellV(b.p.cells.relationship))) - Number(/decision maker|hiring/i.test(cellV(a.p.cells.relationship))))[0] ?? null;
+  const deciderRef: PersonRef | null = decider ? { companyId: i.c.id, recordId: decider.p.id, label: cellV(decider.p.cells.name), named: true } : null;
+  const personRef: PersonRef | null = person ? { companyId: null, label: person.name, named: true, sub: person.sub, how: warm?.via ? [warm.via] : [] } : null;
+  // Give to get: at most two facts missing here, the most valuable first, only where adding earns now.
+  const gives = rowGives(c.me, { id: i.c.id, hidden: !!i.c.hidden, own: !!i.c.added || i.engs.some((e) => e.yours), cells: i.c.cells, people: i.people, fitMissing: r.fit.traits.filter((t) => t.unknown && t.fact).map((t) => t.fact!) });
   return (
     <div className="m-tr" style={{ "--cols": cols } as CSSProperties}>
+      <div className="tg-cocell">
       <a
         className="m-co"
         href={`?c=${encodeURIComponent(i.c.id)}`}
@@ -326,6 +337,8 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols:
           <small>{coLine(i)}</small>
         </div>
       </a>
+      <GiveChips gives={gives} />
+      </div>
       <span className="m-ph-z">
         <FitRing fit={r.fit} />
       </span>
@@ -336,12 +349,23 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols:
           {sig.s && <small>{sig.s}</small>}
         </div>
       </div>
-      {warm ? (
+      {warm && person && personRef ? (
+        // The person is a button of their own (their card: contact details, Message, Draft a note); the words open the path.
+        <span className="m-intro">
+          <PersonBtn r={personRef}>
+            <Av name={person.name} s={36} />
+          </PersonBtn>
+          <button type="button" className="m-intro-t" onClick={() => (setWarmFocus(i.c.id), c.openPage("warm"))}>
+            <b>{warm.direct ? <>Write to <em>{person.name.split(" ")[0]}</em> yourself</> : <>1 intro via <em>{person.name.split(" ")[0]}</em></>}</b>
+            <small>{person.sub ?? warm.wayType ?? warm.way ?? "A way in"}</small>
+          </button>
+        </span>
+      ) : warm ? (
         <button type="button" className="m-intro" onClick={() => (setWarmFocus(i.c.id), c.openPage("warm"))}>
-          {person ? <Av name={person.name} s={36} /> : <Av name="" s={36} hid />}
+          <Av name="" s={36} hid />
           <span>
-            <b>{person ? warm.direct ? <>Write to <em>{person.name.split(" ")[0]}</em> yourself</> : <>1 intro via <em>{person.name.split(" ")[0]}</em></> : warm.via}</b>
-            <small>{person?.sub ?? warm.wayType ?? warm.way ?? "A way in"}</small>
+            <b>{warm.via}</b>
+            <small>{warm.wayType ?? warm.way ?? "A way in"}</small>
           </span>
         </button>
       ) : r.ways?.n ? (
@@ -354,6 +378,16 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols:
             <small>{r.ways.first ? "Through people you know" : "Through people they know"}</small>
           </span>
         </button>
+      ) : decider && deciderRef ? (
+        <span className="m-intro">
+          <PersonBtn r={deciderRef}>
+            <Av name={deciderRef.label!} s={36} />
+            <span>
+              <b>{deciderRef.label}</b>
+              <small>{cellV(decider.p.cells.title) || cellV(decider.p.cells.relationship) || "On file here"} · a direct note</small>
+            </span>
+          </PersonBtn>
+        </span>
       ) : (
         <span className="m-intro">
           <span className="m-av hid" style={{ "--s": "36px" } as CSSProperties} aria-hidden="true">
@@ -380,6 +414,12 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols:
         )}
       </div>
       <div className="m-rowact">
+        {/* Quick actions, so the full record is optional: open it, draft a note to who the row names. */}
+        <span className="tg-quick">
+          <DraftBtn r={personRef ?? deciderRef} className="m-iconbtn sm">
+            <Ic n="send" />
+          </DraftBtn>
+        </span>
         {r.inPipe ? (
           <span className="m-btn m-btn-done">
             <Ic n="check" />
@@ -399,6 +439,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols:
           label={`More for ${name}`}
           title={name}
           items={[
+            { icon: "building", label: "Open company", sub: i.c.hidden ? "See what opens it" : "Fit, need, who you know", onClick: open },
             { icon: "bookmark", label: r.saved ? "Saved" : "Save", sub: r.saved ? "Take it out of Saved" : "Keep it in Saved", onClick: () => void acts.save(i.c.id, !r.saved) },
             { icon: "eye", label: i.c.following ? "Watching" : "Watch", sub: i.c.following ? "Stop watching it" : "Tell me when it moves", onClick: () => void acts.follow(i.c.id, !i.c.following) },
             { icon: "route", label: "Find my warmest introduction", sub: warm || r.ways?.n ? "See the path in" : "No path on file yet", disabled: !warm && !r.ways?.n, onClick: () => (setWarmFocus(i.c.id), c.openPage("warm")) },
