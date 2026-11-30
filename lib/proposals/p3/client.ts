@@ -3,16 +3,27 @@
  * imports from the table, so lib/proposals/store.ts can call it inside its own writes.
  *
  * client3 builds the client's page field by field from an allow-list: a block's label, headline,
- * words and verified quotes; the chosen cases as the case holds them; the money rows without their
+ * words, layout, look and verified quotes; the chosen cases as the case holds them; the money rows without their
  * sources; the look; the author. Presenter notes, the call's lines, sources, the change log, flags
  * and Merlin's reasons are never read here, so they cannot reach a client response.
  */
 import type { Choice, ChoiceRec, FrozenDoc, Pricing, StoredProposal, StoredSend } from "../types";
 import { NEUTRAL } from "./brand";
 import { PER, cleanPick, defaultPick, money$, pipelineValue, rowPrice, scheduleLines, subtotalWords, totals, type Money, type MoneyPick } from "./money";
-import { KIND_TITLE, type Client3, type P3, type P3Accepted, type P3Contract, type P3State } from "./types";
+import { KIND_TITLE, layoutOf, type BlockStyle, type Client3, type P3, type P3Accepted, type P3Contract, type P3State } from "./types";
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
+
+/** A block's look for the client, field by field: the fixed choices, and the member's uploaded picture only when the block shows it. */
+function lookOf(st: BlockStyle | undefined): BlockStyle | undefined {
+  if (!st) return undefined;
+  const out: BlockStyle = {};
+  if (st.bg === "accent" || st.bg === "dark") out.bg = st.bg;
+  if (st.bg === "image" && typeof st.image === "string" && /^data:image\/(?:png|jpeg|webp);base64,/.test(st.image)) (out.bg = "image"), (out.image = st.image);
+  if (st.width === "narrow" || st.width === "wide") out.width = st.width;
+  if (st.space === "s" || st.space === "l") out.space = st.space;
+  return Object.keys(out).length ? out : undefined;
+}
 
 export function client3(p: Pick<StoredProposal, "companyName" | "fields"> & { p3: P3 }, from: { name: string; title: string; email?: string }): Client3 {
   const x = p.p3;
@@ -26,7 +37,7 @@ export function client3(p: Pick<StoredProposal, "companyName" | "fields"> & { p3
     brand: { source: b.source, cover: b.cover, onCover: b.onCover, accent: b.accent, onAccent: b.onAccent, ink: b.ink, paper: b.paper, logo: b.logo },
     start: x.start,
     daysAWeek: x.daysAWeek,
-    blocks: x.blocks.map((k) => ({ id: k.id, kind: k.kind, title: k.title, heading: k.heading, body: k.body, quotes: (k.quotes ?? []).map((q) => ({ text: q.text, who: q.who })) })),
+    blocks: x.blocks.map((k) => ({ id: k.id, kind: k.kind, title: k.title, heading: k.heading, body: k.body, quotes: (k.quotes ?? []).map((q) => ({ text: q.text, who: q.who })), layout: layoutOf(k), ...(lookOf(k.style) ? { style: lookOf(k.style) } : {}) })),
     // A case's client is named only when the case is marked named; else it reads as the case describes them.
     proof: x.proof.map((c) => ({ title: c.title, client: c.client, story: c.story, outs: c.outs.map((o) => ({ k: o.k, was: o.was, now: o.now })) })),
     money: {

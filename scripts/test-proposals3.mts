@@ -525,13 +525,35 @@ let RAW = "";
   const banned = [SENTINEL, "Presenter note", "push on the board date", "call 00:12", "to confirm", "Market rate", "same problem named", "\"why\"", "\"src\"", "\"quotes\":[{\"at\"", "\"log\"", "\"audit\"", "\"notes\"", "\"flags\"", "\"removed\"", "\"source\":\"call", "\"source\":\"member", "Brightwater", "rate_band", "your_rate"];
   const leaks = banned.filter((b) => RAW.includes(b));
   check("the raw response holds no presenter notes, transcript, sources, change log, flags, reasons or rate hints", leaks.length === 0, leaks);
-  check("  the page is the allow-list: exactly these keys", Object.keys(j.doc.p3).sort().join() === "accept,author,blocks,brand,company,daysAWeek,money,proof,role,start,v" && Object.keys(j.doc.p3.accept).sort().join() === "agreeTerms,also,hasTerms" && Object.keys(j.doc.p3.blocks[0]).sort().join() === "body,heading,id,kind,quotes,title" && Object.keys(j.doc.p3.money.rows[0]).every((k) => ["id", "label", "amount", "cadence", "fromMonth", "toMonth", "optional", "defaultOn", "credit", "option", "qty", "discount", "section"].includes(k)), Object.keys(j.doc.p3));
+  check("  the page is the allow-list: exactly these keys", Object.keys(j.doc.p3).sort().join() === "accept,author,blocks,brand,company,daysAWeek,money,proof,role,start,v" && Object.keys(j.doc.p3.accept).sort().join() === "agreeTerms,also,hasTerms" && j.doc.p3.blocks.every((b: object) => Object.keys(b).every((k) => ["body", "heading", "id", "kind", "layout", "quotes", "style", "title"].includes(k))) && Object.keys(j.doc.p3.blocks[0]).sort().join() === "body,heading,id,kind,layout,quotes,title" && Object.keys(j.doc.p3.money.rows[0]).every((k) => ["id", "label", "amount", "cadence", "fromMonth", "toMonth", "optional", "defaultOn", "credit", "option", "qty", "discount", "section"].includes(k)), Object.keys(j.doc.p3));
   check("  the member's own email is there once, as the author's (the mail icon on the sender card), and nowhere else", j.doc.p3.author.email === "jor.p3@example.com" && RAW.split("jor.p3@example.com").length === 2 && Object.keys(j.doc.p3.author).sort().join() === "email,firm,initials,name,title", Object.keys(j.doc.p3.author));
   check("  the member is the author: name, title, initials", j.doc.p3.author.name === "Jordan Reyes" && j.doc.p3.author.title === "Fractional CRO" && j.doc.p3.author.initials === "JR");
   check("  success stories use only what the case holds; the unnamed client is described, never named", j.doc.p3.proof.length === 2 && j.doc.p3.proof.some((p: { client: string }) => p.client === "A software company, $20M to $50M") && j.doc.p3.proof.some((p: { client: string }) => p.client === "Harbor Ledger") && !RAW.includes("Brightwater Systems") && j.doc.p3.proof[0].outs[0].was === "31%" && j.doc.p3.proof[0].outs[0].now === "8%");
   check("  the money rows are there in full so the page shows every period before acceptance", M.scheduleLines(CL.moneyOfClient(j.doc.p3.money)).some((l) => /Total scheduled fees for the term: \$102,000/.test(l)) && j.doc.p3.money.rows.some((q: { optional?: boolean }) => q.optional));
   const pg = src("app/sign/Client3.tsx") + src("app/post/proposals3/quote/QuoteBlock.tsx");
   check("  the page shows the schedule, the amount due at signing and the total with the termination words before Accept", /scheduleLines|totals\(/.test(pg) && /Due at signing/.test(pg) && /TERMINATION/.test(pg));
+  {
+    // The look and layout the member set reach the client through the allow-list, field by field, and nothing else rides along.
+    const sp = structuredClone(await stored(ID)) as Awaited<ReturnType<typeof stored>> & { p3: NonNullable<Awaited<ReturnType<typeof stored>>["p3"]> };
+    const PIC = "data:image/png;base64,iVBORw0KGgo=";
+    const [b1, b2, b3] = sp.p3.blocks.filter((b) => !["cover", "investment", "proof", "accept"].includes(b.kind));
+    Object.assign(b1, { layout: "timeline", style: { bg: "image", image: PIC, width: "wide", space: "l", note: SENTINEL }, notes: `Presenter note ${SENTINEL}`, src: "call 00:12" });
+    Object.assign(b2, { style: { bg: "image", image: "https://elsewhere.example/x.png", width: "sideways" } });
+    Object.assign(b3, { style: { bg: "accent", image: PIC } });
+    sp.p3.acceptCfg = { others: [{ name: "Priya Shah", email: "priya.other@northwind-analytics.example" }], agreeTerms: true };
+    const c = CL.client3(sp, { name: "Jordan Reyes", title: "Fractional CRO", email: "jor.p3@example.com" });
+    const raw = JSON.stringify(c);
+    const at = (id: string) => c.blocks.find((b) => b.id === id)!;
+    check("  a block's look and layout reach the client as set: the picture, wide, roomy, a timeline", at(b1.id).layout === "timeline" && JSON.stringify(at(b1.id).style) === JSON.stringify({ bg: "image", image: PIC, width: "wide", space: "l" }), at(b1.id).style);
+    check("  only the fixed choices pass: a picture that is not the member's upload, an unknown width and a stray picture are dropped", at(b2.id).style === undefined && JSON.stringify(at(b3.id).style) === JSON.stringify({ bg: "accent" }), [at(b2.id).style, at(b3.id).style]);
+    check("  every block carries a layout from the fixed list, so the client's page lays it out as the editor does", c.blocks.every((b) => ["text", "title", "timeline", "bio", "features"].includes(b.layout ?? "")));
+    check("  nothing rides along with the look: no notes, sources, transcript or rate hints", banned.filter((b) => raw.includes(b)).length === 0, banned.filter((b) => raw.includes(b)));
+    check("  someone named beside the signer is a name only: their email never leaves the server", c.accept!.also.join() === "Priya Shah" && !raw.includes("priya.other@") && !raw.includes(sp.signer?.email ?? "nobody@"), raw.match(/[\w.]+@[\w.-]+/g));
+    const ed = src("app/post/proposals3/editor/Editor.tsx");
+    const cv = src("app/post/proposals3/editor/Canvas.tsx");
+    check("  Preview as the client, Present and the live link are one component (BuyerPage), drawn from the client payload", /<BuyerPage /.test(ed) && /buyer\("c3-present"\)/.test(ed) && /!edit \? buyer\("c3-embed"\)/.test(ed) && /c=\{v\.preview\}/.test(ed) && (pg.match(/<BuyerPage /g) ?? []).length === 1 && /export function BuyerPage/.test(pg));
+    check("  the client's page shows the marks as the editor does (bold, italic, links, subheads) and the editor draws its fees and Accept through the same block", /import \{ Rich, inline, itemsOf \} from "..\/post\/proposals3\/rich"/.test(pg) && /<Rich text=\{b\.body\} \/>/.test(pg) && /<BlockBody /.test(cv) && /blockLook\(b\)/.test(cv) && !/MoneyEditor/.test(ed + cv + src("app/post/proposals3/builder/Builder.tsx")));
+  }
   for (const op of ["code"]) {
     const rr = await post(SIGN, "/api/sign", { token: tokenOf(LINK), op });
     const t = await rr.text();

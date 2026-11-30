@@ -183,3 +183,13 @@
 }
 @media (min-width: 900px) { .c3-top-r { display: flex; } .c3-shell > .c3-bar { display: none; } .c3-shell { padding-bottom: 0; } .c3-block { padding: 72px 48px; } .c3-cover { padding: 80px 48px; } }
 @media (prefers-reduced-motion: reduce) { .c3-toc { transition: none; } }
+
+/* The same page inside the member's editor: "Preview as the client" (c3-embed, under the editor's 52px bar) and Present (c3-present, under its own bar). Only offsets differ. */
+.c3-embed, .c3-present { min-height: 0; text-align: left; padding-bottom: 0; }
+.c3-embed .c3-toc { height: calc(100vh - 104px); }
+.c3-present .c3-top { top: 46px; } .c3-present .c3-toc { top: 98px; height: calc(100vh - 98px); }
+.pe-accept-note { max-width: 460px; margin: 14px auto 0; font-size: 14px; line-height: 1.45; opacity: .75; }
+@media (max-width: 899px) {
+  .c3-embed .c3-toc, .c3-embed .c3-scrim { top: 104px; inset-block-start: 104px; }
+  .c3-present .c3-toc, .c3-present .c3-scrim { top: 98px; inset-block-start: 98px; }
+}

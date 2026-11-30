@@ -7,13 +7,15 @@
  * read only ("Preview as the client").
  *
  * The pricing block and the accept block are NOT drawn here: each is mounted once, below, through
- * the client page's existing code (search "PRICING BLOCK MOUNT" and "ACCEPT BLOCK MOUNT").
+ * the client page's own block (search "PRICING BLOCK MOUNT"). The read-only page ("Preview as the
+ * client", Present, a live or accepted page) is not this component at all: the editor shows the
+ * client's BuyerPage for those, the same component the live link renders.
  */
 import { useEffect, useRef, useState } from "react";
 import type { View3, Patch3 } from "@/lib/proposals/p3/server";
 import type { MoneyPick } from "@/lib/proposals/p3/money";
 import { layoutOf, type BlockLayout, type BlockStyle, type P3Block, type SavedBlock } from "@/lib/proposals/p3/types";
-import { Page3 } from "../../../sign/Client3";
+import { BlockBody, blockLook } from "../../../sign/Client3";
 import { QuoteBlock } from "../quote/QuoteBlock";
 import { AcceptBlock } from "../accept/AcceptBlock";
 import { usd } from "../api";
@@ -334,19 +336,17 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
       <input ref={pic} type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0]; const b = x.blocks.find((q) => q.id === picFor.current); if (f && b) upload(f, b); e.target.value = ""; }} />
       {x.blocks.map((b, i) => {
         if (b.kind === "proof" && !x.proof.length) return null;
-        const st = b.style ?? {};
-        const bg = b.kind === "cover" && !st.bg ? "cover" : st.bg ?? "paper";
-        const one = { ...v.preview, blocks: v.preview.blocks.filter((q) => q.id === b.id) };
+        const look = blockLook(b);
+        const cb = v.preview.blocks.find((q) => q.id === b.id) ?? { id: b.id, kind: b.kind, title: b.title, heading: b.heading, body: b.body, quotes: [] };
         return (
           <div key={b.id} className="pe-slot">
-            <section id={`b-${b.id}`} data-kind={b.kind} className={`pe-block bg-${bg} w-${st.width ?? "normal"} sp-${st.space ?? "m"}${sel === b.id && edit ? " on" : ""}`} style={bg === "image" && st.image ? { backgroundImage: `linear-gradient(rgba(10,16,13,.45), rgba(10,16,13,.45)), url(${st.image})` } : undefined} onClick={edit ? () => setSel(b.id) : undefined}>
+            <section id={`b-${b.id}`} data-kind={b.kind} className={`${look.className}${sel === b.id && edit ? " on" : ""}`} style={look.style} onClick={edit ? () => setSel(b.id) : undefined}>
               {edit ? toolbar(b, i) : null}
-              {b.kind === "investment" ? (
-                /* PRICING BLOCK MOUNT: the pricing (quote) block renders here, and only here, through the client page's existing code. Swap this one element for the rebuilt quote block. */
-                <div className="pe-mount"><Page3 c={one} pick={pick} onPick={setPick} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt} quote={edit ? <QuoteBlock money={x.money} role={x.role} locked={locked} pick={pick} onPick={setPick} onSave={(m) => patch({ money: m }, "Fees saved.")} /> : undefined} /></div>
-              ) : b.kind === "accept" ? (
-                /* ACCEPT BLOCK MOUNT: the accept block renders here, and only here, through the client page's existing code. Swap this one element for the rebuilt accept block. */
-                <div className="pe-mount"><Page3 c={one} pick={pick} onPick={setPick} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt} accept={<AcceptBlock signer={v.proposal.signer ?? null} cfg={x.acceptCfg} hasTerms={x.blocks.some((q) => q.kind === "terms" && !!q.body.trim())} locked={locked || !edit} onPatch={(p) => patch(p, "Saved.")} />} /></div>
+              {b.kind === "investment" || b.kind === "accept" ? (
+                  /* PRICING BLOCK MOUNT and ACCEPT BLOCK MOUNT: both are drawn by the client page's own block (BlockBody), with the quote editor and the accept settings standing in them. */
+                  <BlockBody c={v.preview} b={cb} pick={pick} onPick={setPick} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt}
+                    quote={edit ? <QuoteBlock money={x.money} role={x.role} locked={locked} pick={pick} onPick={setPick} onSave={(m) => patch({ money: m }, "Fees saved.")} /> : undefined}
+                    accept={<AcceptBlock signer={v.proposal.signer ?? null} cfg={x.acceptCfg} hasTerms={x.blocks.some((q) => q.kind === "terms" && !!q.body.trim())} locked={locked || !edit} onPatch={(p) => patch(p, "Saved.")} />} />
               ) : (
                 inner(b)
               )}

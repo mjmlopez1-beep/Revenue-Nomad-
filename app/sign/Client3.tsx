@@ -10,8 +10,9 @@
  * total scheduled fees. Accepting is the existing signing: a code to their email, the consent,
  * their typed name. All sums come from lib/proposals/p3/money.ts, the same code the server uses.
  *
- * Page3 draws the page from the client payload alone (Client3: built on the server from an
- * allow-list), so the member's "Preview as the client" and Present show exactly what a client gets.
+ * BuyerPage (the shell) and Page3 (the blocks, with each block's look and layout) draw the page from
+ * the client payload alone (Client3: built on the server from an allow-list). The member's "Preview
+ * as the client" and Present render the same BuyerPage, so they show exactly what a client gets.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import "@fontsource-variable/fraunces/full.css";
@@ -21,7 +22,9 @@ import type { Client3 } from "@/lib/proposals/p3/types";
 import { PER, defaultPick, money$, totals, type Money, type MoneyPick } from "@/lib/proposals/p3/money";
 import { QuoteView, TotalWidget } from "../post/proposals3/quote/QuoteBlock";
 import { SignView } from "./Sign";
+import { Rich, inline, itemsOf } from "../post/proposals3/rich";
 import "./client3.css";
+import "./page3.css";
 
 const NETWORK = "We couldn't reach the server. Check your connection and try again.";
 const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
@@ -37,23 +40,6 @@ async function call<T = SignerView>(body: Record<string, unknown>): Promise<T & 
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "");
 const moneyOf = (c: Client3): Money => ({ ...c.money, rows: c.money.rows.map((r) => ({ ...r, source: "" })) });
 
-function Body({ text }: { text: string }) {
-  const out: React.ReactNode[] = [];
-  let list: string[] = [];
-  const flush = () => {
-    if (list.length) out.push(<ul key={`u${out.length}`}>{list.map((l, i) => <li key={i}>{l}</li>)}</ul>);
-    list = [];
-  };
-  for (const raw of text.split("\n")) {
-    const l = raw.trim();
-    if (!l) flush();
-    else if (/^[-•]\s+/.test(l)) list.push(l.replace(/^[-•]\s+/, ""));
-    else flush(), out.push(<p key={`p${out.length}`}>{l}</p>);
-  }
-  flush();
-  return <>{out}</>;
-}
-
 /** The bar's two lines: the first period's fee, and what else. Never a fee times the term as the headline. */
 export function barWords(m: Money, pick: MoneyPick): { big: string; small: string } {
   const t = totals(m, pick);
@@ -67,133 +53,238 @@ export function barWords(m: Money, pick: MoneyPick): { big: string; small: strin
 /** What a block is called in the contents: its headline, else its label. */
 export const blockName = (b: { heading: string; title: string }, title = "") => (b.heading || title || b.title).replace(/\s+/g, " ").trim();
 
-/** The editor's hooks into the page: text typed in place, the controls over a block, and what sits between two blocks. */
-export interface Edit3 {
-  onText: (id: string, field: "heading" | "body", value: string) => void;
-  controls: (id: string, index: number) => React.ReactNode;
-  between: (id: string) => React.ReactNode;
-}
-/**
- * The page. `quote` and `accept` are what stands in the pricing and the accept blocks: the editor
- * passes its own (the quote editor, the accept settings), the client's page passes the e-sign form;
- * with no `quote` the pricing block is the client's read-only quote.
- */
-export function Page3({ c, pick, onPick, locked, title, prepared, openUntil, accept, quote, onBlock, active, edit }: { c: Client3; pick: MoneyPick; onPick?: (p: MoneyPick) => void; locked?: boolean; title: string; prepared: string | null; openUntil: string | null; accept?: React.ReactNode; quote?: React.ReactNode; onBlock?: (id: string) => void; active?: string | null; edit?: Edit3 }) {
-  // In the editor a headline and a block's words are typed where they stand; saved when the caret leaves.
-  const ed = (id: string, field: "heading" | "body") => (edit ? { contentEditable: true, suppressContentEditableWarning: true, spellCheck: true, "data-ph": field === "heading" ? "Headline" : "Write here. Start a line with - for a bullet.", onBlur: (e: React.FocusEvent<HTMLElement>) => edit.onText(id, field, e.currentTarget.innerText.replace(/\n{3,}/g, "\n\n").trim()) } : {});
-  const m = useMemo(() => moneyOf(c), [c]);
-  const style = { "--c-cover": c.brand.cover, "--c-on-cover": c.brand.onCover, "--c-accent": c.brand.accent, "--c-on-accent": c.brand.onAccent, "--c-ink": c.brand.ink, "--c-paper": c.brand.paper } as React.CSSProperties;
-  const wrap = (id: string, kind: string, node: React.ReactNode) => (
-    <div key={id} className={edit ? "c3-slot" : undefined} style={edit ? undefined : { display: "contents" }}>
-      <section id={`b-${id}`} data-kind={kind} className={`c3-block c3-${kind}${active === id ? " c3-on" : ""}`} onClick={onBlock ? () => onBlock(id) : undefined}>
-        {edit ? edit.controls(id, c.blocks.findIndex((q) => q.id === id)) : null}
-        {node}
-      </section>
-      {edit ? edit.between(id) : null}
+type CBlock = Client3["blocks"][number];
+/** The accordion of a timeline: one step open at a time. */
+function Steps({ items }: { items: { title: string; text: string }[] }) {
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <div className="pe-acc">
+      {items.map((it, i) => (
+        <div key={i} className={`pe-acc-item${open === i ? " open" : ""}`}>
+          <div className="pe-acc-head">
+            <button type="button" className="pe-acc-tog" aria-expanded={open === i} aria-label={open === i ? `Close ${it.title}` : `Open ${it.title}`} onClick={() => setOpen(open === i ? null : i)}>▸</button>
+            <button type="button" className="pe-acc-title" onClick={() => setOpen(open === i ? null : i)}>{it.title}</button>
+          </div>
+          {open === i && it.text ? <div className="pe-acc-body">{inline(it.text)}</div> : null}
+        </div>
+      ))}
     </div>
   );
-  return (
-    <div className="c3" style={style}>
-      {c.blocks.map((b) => {
-        if (b.kind === "cover")
-          return wrap(
-            b.id,
-            "cover",
-            <>
-              {c.brand.logo ? <img className="c3-logo" src={c.brand.logo} alt={`${c.company} logo`} /> : null}
-              <p className="c3-eyebrow">{c.role} proposal</p>
-              <h1 {...ed(b.id, "heading")}>{b.heading || (edit ? "" : title)}</h1>
-              {edit ? <div className="c3-lede c3-raw" {...ed(b.id, "body")}>{b.body}</div> : b.body ? <div className="c3-lede"><Body text={b.body} /></div> : null}
-              <p className="c3-prepared">
-                Prepared for {c.company}
-                <br />
-                Prepared by {c.author.name}
-                {c.author.title ? `, ${c.author.title}` : ""}
-                {c.author.firm && c.author.firm !== c.author.name ? ` · ${c.author.firm}` : ""}
-              </p>
-              {prepared || openUntil ? (
-                <p className="c3-dates">
-                  {prepared ? day(prepared) : ""}
-                  {prepared && openUntil ? " · " : ""}
-                  {openUntil ? `Open until ${day(openUntil)}` : ""}
-                </p>
-              ) : null}
-            </>,
-          );
-        if (b.kind === "proof")
-          return c.proof.length
-            ? wrap(
-                b.id,
-                "proof",
-                <>
-                  <p className="c3-eyebrow">{b.title}</p>
-                  <h2>{b.heading}</h2>
-                  <div className="c3-stories">
-                    {c.proof.map((p) => (
-                      <article key={p.title} className="c3-story">
-                        <p className="c3-story-who">{p.client}</p>
-                        <h3>{p.title}</h3>
-                        <p>{p.story}</p>
-                        {p.outs.length ? (
-                          <ul className="c3-outs">
-                            {p.outs.map((o) => (
-                              <li key={o.k}>
-                                <span>{o.k}</span>
-                                <b>
-                                  {o.was ? `${o.was} to ` : ""}
-                                  {o.now}
-                                </b>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : null}
-                      </article>
-                    ))}
-                  </div>
-                </>,
-              )
-            : null;
-        if (b.kind === "investment")
-          return wrap(
-            b.id,
-            "investment",
-            <>
-              <p className="c3-eyebrow">{b.title}</p>
-              <h2>{b.heading}</h2>
-              <hr className="c3-rule" />
-              {quote ?? <QuoteView m={m} role={c.role} pick={pick} onPick={onPick} locked={locked} />}
-            </>,
-          );
-        if (b.kind === "accept")
-          return wrap(
-            b.id,
-            "accept",
-            <>
-              <p className="c3-eyebrow">{b.title}</p>
-              <h2>{b.heading}</h2>
-              {accept}
-            </>,
-          );
-        return wrap(
-          b.id,
-          b.kind,
-          <>
+}
+
+/** A block's look as classes and the picture behind it: the same for the editor and the client. */
+export function blockLook(b: Pick<CBlock, "kind" | "style">): { className: string; style?: React.CSSProperties } {
+  const st = b.style ?? {};
+  const bg = b.kind === "cover" && !st.bg ? "cover" : st.bg === "image" && !st.image ? "paper" : st.bg ?? "paper";
+  return { className: `pe-block bg-${bg} w-${st.width ?? "normal"} sp-${st.space ?? "m"}`, ...(bg === "image" ? { style: { backgroundImage: `linear-gradient(rgba(10,16,13,.45), rgba(10,16,13,.45)), url(${st.image})` } } : {}) };
+}
+
+export interface Body3 {
+  c: Client3;
+  b: CBlock;
+  pick: MoneyPick;
+  onPick?: (p: MoneyPick) => void;
+  locked?: boolean;
+  title: string;
+  prepared: string | null;
+  openUntil: string | null;
+  /** What stands in the pricing block (the editor passes its quote editor); absent, the client's read-only quote. */
+  quote?: React.ReactNode;
+  /** What stands in the accept block: the e-sign form on the live link, the settings in the editor. */
+  accept?: React.ReactNode;
+}
+/** The inside of one block, read only, drawn from the client payload alone. */
+export function BlockBody({ c, b, pick, onPick, locked, title, prepared, openUntil, quote, accept }: Body3) {
+  const m = useMemo(() => moneyOf(c), [c]);
+  if (b.kind === "cover")
+    return (
+      <div className="pe-in pe-cover-in">
+        <p className="pe-cover-who">{c.brand.logo ? <img src={c.brand.logo} alt={`${c.company} logo`} /> : null}{c.role} proposal</p>
+        <h1 className="pe-h">{b.heading || title}</h1>
+        {b.body ? <div className="pe-body"><Rich text={b.body} /></div> : null}
+        <p className="pe-prepared">
+          Prepared for {c.company || "your client"}
+          <br />
+          Prepared by {c.author.name}
+          {c.author.firm && c.author.firm !== c.author.name ? `, ${c.author.firm}` : c.author.title ? `, ${c.author.title}` : ""}
+        </p>
+        {prepared || openUntil ? (
+          <p className="pe-dates">
+            {prepared ? day(prepared) : ""}
+            {prepared && openUntil ? " · " : ""}
+            {openUntil ? `Open until ${day(openUntil)}` : ""}
+          </p>
+        ) : null}
+      </div>
+    );
+  if (b.kind === "proof")
+    return (
+      <div className="pe-in">
+        <p className="pe-label">{b.title}</p>
+        {b.heading ? <h2 className="pe-h">{b.heading}</h2> : null}
+        <div className="pe-stories">
+          {c.proof.map((p) => (
+            <article key={p.title}>
+              <p className="pe-story-who">{p.client}</p>
+              <h3>{p.title}</h3>
+              <p>{p.story}</p>
+              {p.outs.length ? <ul>{p.outs.map((o) => <li key={o.k}><span>{o.k}</span><b>{o.was ? `${o.was} to ` : ""}{o.now}</b></li>)}</ul> : null}
+            </article>
+          ))}
+        </div>
+      </div>
+    );
+  if (b.kind === "investment" || b.kind === "accept")
+    return (
+      <div className="pe-mount">
+        <div className="c3" style={{ background: "transparent" }}>
+          <div className={`c3-block c3-${b.kind}`}>
             <p className="c3-eyebrow">{b.title}</p>
-            {edit ? <h2 {...ed(b.id, "heading")}>{b.heading}</h2> : b.heading ? <h2>{b.heading}</h2> : null}
-            {edit ? <div className="c3-raw" {...ed(b.id, "body")}>{b.body}</div> : <Body text={b.body} />}
-            {b.quotes.length ? (
-              <div className="c3-quotes">
-                {b.quotes.map((q) => (
-                  <blockquote key={q.text}>
-                    <p>“{q.text}”</p>
-                    {q.who ? <cite>{q.who}</cite> : null}
-                  </blockquote>
-                ))}
-              </div>
-            ) : null}
-          </>,
+            {b.heading ? <h2>{b.heading}</h2> : null}
+            {b.kind === "investment" ? (
+              <>
+                <hr className="c3-rule" />
+                {quote ?? <QuoteView m={m} role={c.role} pick={pick} onPick={onPick} locked={locked} />}
+              </>
+            ) : (
+              accept
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  const layout = b.layout ?? "text";
+  const { lead, items } = layout === "text" || layout === "title" ? { lead: "", items: [] } : itemsOf(b.body);
+  return (
+    <div className={`pe-in pe-l-${layout}`}>
+      {layout === "title" ? null : <p className="pe-label">{b.title}</p>}
+      {b.heading ? <h2 className="pe-h">{b.heading}</h2> : null}
+      {layout === "timeline" ? (
+        <>
+          {lead ? <div className="pe-lead"><Rich text={lead} /></div> : null}
+          <Steps items={items} />
+        </>
+      ) : layout === "features" ? (
+        <div className="pe-grid">
+          {lead ? <div className="pe-lead"><Rich text={lead} /></div> : null}
+          {items.map((it, i) => <div key={i} className="pe-cell"><h3>{it.title}</h3><p>{inline(it.text)}</p></div>)}
+        </div>
+      ) : layout === "bio" ? (
+        <div className="pe-bio">
+          <div className="pe-bio-who"><span className="pe-avatar" aria-hidden>{c.author.initials}</span><div><b>{c.author.name}</b><span>{c.author.title}{c.author.firm ? `, ${c.author.firm}` : ""}</span></div></div>
+          {lead ? <div className="pe-lead"><Rich text={lead} /></div> : null}
+          {items.map((it, i) => <div key={i} className="pe-bio-row"><h3>{it.title}</h3><p>{inline(it.text)}</p></div>)}
+        </div>
+      ) : b.body ? (
+        <div className="pe-body"><Rich text={b.body} /></div>
+      ) : null}
+      {b.quotes.length ? <div className="pe-quotes">{b.quotes.map((q) => <blockquote key={q.text}><p>“{q.text}”</p>{q.who ? <cite>{q.who}</cite> : null}</blockquote>)}</div> : null}
+    </div>
+  );
+}
+
+/** The client's colours as the page's variables. */
+export const brandVars = (c: Client3) => ({ "--c-cover": c.brand.cover, "--c-on-cover": c.brand.onCover, "--c-accent": c.brand.accent, "--c-on-accent": c.brand.onAccent, "--c-ink": c.brand.ink, "--c-paper": c.brand.paper }) as React.CSSProperties;
+/**
+ * The page: every block with its look and layout. `quote` and `accept` are what stands in the pricing
+ * and the accept blocks; with no `quote` the pricing block is the client's read-only quote.
+ */
+export function Page3(p: Omit<Body3, "b">) {
+  const { c } = p;
+  return (
+    <div className="pe-canvas" style={brandVars(c)}>
+      {c.blocks.map((b) => {
+        if (b.kind === "proof" && !c.proof.length) return null;
+        const look = blockLook(b);
+        return (
+          <section key={b.id} id={`b-${b.id}`} data-kind={b.kind} className={look.className} style={look.style}>
+            <BlockBody {...p} b={b} />
+          </section>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * The whole client page: the slim top bar (contents, the title, the live total, Accept), the contents
+ * with the sender's card, the page, and on a phone the foot bar. The live link, "Preview as the
+ * client" and Present all draw this one component from the same payload, so they cannot differ.
+ */
+export function BuyerPage({ c, title, prepared, openUntil, pick, onPick, open, onAccept, accept, foot = true, children, className }: { c: Client3; title: string; prepared: string | null; openUntil: string | null; pick: MoneyPick; onPick?: (p: MoneyPick) => void; open: boolean; onAccept: () => void; accept: React.ReactNode; foot?: boolean; children?: React.ReactNode; className?: string }) {
+  const m = useMemo(() => moneyOf(c), [c]);
+  const [toc, setToc] = useState<boolean | null>(null);
+  const [at, setAt] = useState<string | null>(c.blocks[0]?.id ?? null);
+  const [mail, setMail] = useState<null | "open" | "copied">(null);
+  const root = useRef<HTMLDivElement | null>(null);
+  const shown = c.blocks.filter((b) => b.kind !== "proof" || c.proof.length);
+  // The contents mark the block being read.
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined" || !root.current) return;
+    const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setAt(e.target.id.slice(2))), { rootMargin: "-18% 0px -70% 0px" });
+    root.current.querySelectorAll(".pe-block").forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [c]);
+  const narrow = () => (root.current?.clientWidth ?? window.innerWidth) < 900;
+  const go = (id: string | undefined) => (id && root.current?.querySelector(`#b-${CSS.escape(id)}`)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }), setToc((t) => (t === true && narrow() ? null : t)));
+  const bar = barWords(m, pick);
+  return (
+    <div ref={root} className={`c3-shell${toc === true ? " c3-toc-yes" : toc === false ? " c3-toc-no" : ""}${className ? ` ${className}` : ""}`} style={{ ...brandVars(c), background: c.brand.paper }}>
+      <header className="c3-top">
+        <button type="button" className="c3-icon c3-menu" aria-label="Contents" aria-controls="c3-toc" onClick={() => setToc((t) => (t === null ? narrow() : !t))}>
+          <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden><path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+        </button>
+        <b className="c3-top-title">{title}</b>
+        {open ? (
+          <div className="c3-top-r">
+            <span><b>{bar.big}</b><small>{bar.small}</small></span>
+            <button type="button" className="c3-btn" onClick={onAccept}>Accept</button>
+          </div>
+        ) : null}
+      </header>
+      <nav id="c3-toc" className="c3-toc" aria-label="Contents">
+        <ol>
+          {shown.map((b) => (
+            <li key={b.id}>
+              <button type="button" aria-current={at === b.id ? "true" : undefined} className={at === b.id ? "on" : ""} onClick={() => go(b.id)}>
+                {blockName(b, b.kind === "cover" ? title : "")}
+              </button>
+            </li>
+          ))}
+        </ol>
+        <div className="c3-sender">
+          <span className="c3-avatar" aria-hidden>{c.author.initials}</span>
+          <div>
+            <small>{c.author.firm || c.author.title}</small>
+            <b>{c.author.name}</b>
+          </div>
+          {c.author.email ? (
+            <button type="button" className="c3-icon" aria-label={`Email ${c.author.name}`} aria-expanded={!!mail} onClick={() => setMail(mail ? null : "open")}>
+              <svg viewBox="0 0 20 20" width="19" height="19" aria-hidden><rect x="2.5" y="4.5" width="15" height="11" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M3 5.5l7 5.5 7-5.5" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
+            </button>
+          ) : null}
+          {mail && c.author.email ? (
+            <div className="c3-mail" role="status">
+              <a href={`mailto:${c.author.email}`}>{c.author.email}</a>
+              <button type="button" className="c3-link" onClick={() => void navigator.clipboard?.writeText(c.author.email!).then(() => setMail("copied"), () => undefined)}>{mail === "copied" ? "Copied" : "Copy"}</button>
+            </div>
+          ) : null}
+        </div>
+      </nav>
+      {toc === true ? <button type="button" className="c3-scrim" aria-label="Close contents" onClick={() => setToc(null)} /> : null}
+      <main className="c3-main">
+        <Page3 c={c} pick={pick} onPick={onPick} locked={!open} title={title} prepared={prepared} openUntil={openUntil} accept={accept} />
+      </main>
+      {open && foot ? (
+        <div className="c3-bar">
+          <div>
+            <b>{bar.big}</b>
+            <span>{bar.small}</span>
+          </div>
+          <button type="button" className="c3-btn" onClick={onAccept}>Accept</button>
+        </div>
+      ) : null}
+      {children}
     </div>
   );
 }
@@ -244,25 +335,14 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [toc, setToc] = useState<boolean | null>(null);
-  const [at, setAt] = useState<string | null>(c.blocks[0]?.id ?? null);
-  const [mail, setMail] = useState<null | "open" | "copied">(null);
   const head = useRef<HTMLHeadingElement | null>(null);
   const open = v.status === "open";
   const choice = { optionId: pick.optionId ?? m.options?.[0]?.id ?? "base", addOnIds: pick.on };
   const needTerms = !!c.accept?.agreeTerms && !!c.accept.hasTerms;
   const acceptId = c.blocks.find((b) => b.kind === "accept")?.id;
-  const shown = c.blocks.filter((b) => b.kind !== "proof" || c.proof.length);
   useEffect(() => {
     if (step === "code" || step === "decline") head.current?.focus();
   }, [step]);
-  // The contents mark the block being read.
-  useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setAt(e.target.id.slice(2))), { rootMargin: "-18% 0px -70% 0px" });
-    document.querySelectorAll(".c3-shell .c3-block").forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, [c]);
   const run = async (body: Record<string, unknown>, then?: (r: SignerView) => void) => {
     setBusy(true);
     setErr(null);
@@ -276,7 +356,7 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
     setPick(p);
     if (open) void call({ token, op: "choose", choice: { optionId: p.optionId ?? m.options?.[0]?.id ?? "base", addOnIds: p.on } });
   };
-  const go = (id: string | undefined) => (id && document.getElementById(`b-${id}`)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }), setToc((t) => (t === true && window.innerWidth < 900 ? null : t)));
+  const go = (id: string | undefined) => id && document.getElementById(`b-${id}`)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   const start = () => {
     setErr(null);
     setStep("form");
@@ -290,7 +370,6 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
     if (!v.codeSent) void run({ op: "code" });
   };
   const ready = agree && (!needTerms || terms) && NAME_RE.test(name.trim());
-  const bar = barWords(m, pick);
   const people = [v.signer.name, ...(c.accept?.also ?? [])];
   const status =
     v.status === "signed" ? (
@@ -351,61 +430,7 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
       </>
     ));
   return (
-    <div className={`c3-shell${toc === true ? " c3-toc-yes" : toc === false ? " c3-toc-no" : ""}`} style={{ "--c-cover": c.brand.cover, "--c-on-cover": c.brand.onCover, "--c-accent": c.brand.accent, "--c-on-accent": c.brand.onAccent, "--c-ink": c.brand.ink, background: c.brand.paper } as React.CSSProperties}>
-      <header className="c3-top">
-        <button type="button" className="c3-icon c3-menu" aria-label="Contents" aria-controls="c3-toc" onClick={() => setToc((t) => (t === null ? window.innerWidth < 900 : !t))}>
-          <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden><path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-        </button>
-        <b className="c3-top-title">{v.doc.title}</b>
-        {open ? (
-          <div className="c3-top-r">
-            <span><b>{bar.big}</b><small>{bar.small}</small></span>
-            <button type="button" className="c3-btn" onClick={start}>Accept</button>
-          </div>
-        ) : null}
-      </header>
-      <nav id="c3-toc" className="c3-toc" aria-label="Contents">
-        <ol>
-          {shown.map((b) => (
-            <li key={b.id}>
-              <button type="button" aria-current={at === b.id ? "true" : undefined} className={at === b.id ? "on" : ""} onClick={() => go(b.id)}>
-                {blockName(b, b.kind === "cover" ? v.doc.title : "")}
-              </button>
-            </li>
-          ))}
-        </ol>
-        <div className="c3-sender">
-          <span className="c3-avatar" aria-hidden>{c.author.initials}</span>
-          <div>
-            <small>{c.author.firm || c.author.title}</small>
-            <b>{c.author.name}</b>
-          </div>
-          {c.author.email ? (
-            <button type="button" className="c3-icon" aria-label={`Email ${c.author.name}`} aria-expanded={!!mail} onClick={() => setMail(mail ? null : "open")}>
-              <svg viewBox="0 0 20 20" width="19" height="19" aria-hidden><rect x="2.5" y="4.5" width="15" height="11" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M3 5.5l7 5.5 7-5.5" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
-            </button>
-          ) : null}
-          {mail && c.author.email ? (
-            <div className="c3-mail" role="status">
-              <a href={`mailto:${c.author.email}`}>{c.author.email}</a>
-              <button type="button" className="c3-link" onClick={() => void navigator.clipboard?.writeText(c.author.email!).then(() => setMail("copied"), () => undefined)}>{mail === "copied" ? "Copied" : "Copy"}</button>
-            </div>
-          ) : null}
-        </div>
-      </nav>
-      {toc === true ? <button type="button" className="c3-scrim" aria-label="Close contents" onClick={() => setToc(null)} /> : null}
-      <main className="c3-main">
-        <Page3 c={c} pick={pick} onPick={onPick} locked={!open} title={v.doc.title} prepared={v.doc.preparedAt} openUntil={v.expiresAt} accept={acceptNode} />
-      </main>
-      {open && !step ? (
-        <div className="c3-bar">
-          <div>
-            <b>{bar.big}</b>
-            <span>{bar.small}</span>
-          </div>
-          <button type="button" className="c3-btn" onClick={start}>Accept</button>
-        </div>
-      ) : null}
+    <BuyerPage c={c} title={v.doc.title} prepared={v.doc.preparedAt} openUntil={v.expiresAt} pick={pick} onPick={onPick} open={open} onAccept={start} accept={acceptNode} foot={!step}>
       {step === "code" || step === "decline" ? (
         <div className="c3-sheet" role="dialog" aria-modal="true" aria-labelledby="c3-sheet-h" style={{ "--c-accent": c.brand.accent, "--c-on-accent": c.brand.onAccent, "--c-ink": c.brand.ink } as React.CSSProperties}>
           <div className="c3-sheet-in">
@@ -437,6 +462,6 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
           </div>
         </div>
       ) : null}
-    </div>
+    </BuyerPage>
   );
 }

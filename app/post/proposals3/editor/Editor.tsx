@@ -13,6 +13,7 @@ import { defaultPick, type MoneyPick } from "@/lib/proposals/p3/money";
 import type { P3Block, P3Library } from "@/lib/proposals/p3/types";
 import { api, dotOf, toEvidence, usd, type Res } from "../api";
 import { Ic } from "../icons";
+import { AcceptButton, BuyerPage } from "../../../sign/Client3";
 import { Canvas, PRESETS, type Tile } from "./Canvas";
 import { FeeSummary, SignerForm, SiteForm } from "./Fees";
 import { Panel, type LibFilter } from "../library/Library";
@@ -121,7 +122,13 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
     setLib(r), setTplName(null), toast("Saved as a template. Start from it under Create new.");
   };
   const state = dotOf(v.state);
-  const canvas = (edit: boolean) => (
+  /** The client's own page (the component the live link renders), for Preview, Present and a page that is live or accepted. Accepting only works on the live link. */
+  const buyer = (cls: string) => (
+    <BuyerPage className={cls} c={v.preview} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt} pick={pick} onPick={setPick} open={!x.accepted} foot={false}
+      onAccept={() => document.querySelector(`.${cls} [data-kind="accept"]`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+      accept={<><AcceptButton people={[v.proposal.signer?.name ?? "", ...(v.preview.accept?.also ?? [])]} disabled /><p className="pe-accept-note">{x.accepted ? "Accepted. The signed record is in Contracts." : `On the live link, ${v.proposal.signer?.name || "the client"} fills in a short form here, confirms a code sent to their email and signs with their typed name.`}</p></>} />
+  );
+  const canvas = (edit: boolean) => !edit ? buyer("c3-embed") : (
     <Canvas v={v} pick={pick} setPick={setPick} edit={edit} sel={sel} setSel={setSel} patch={(p, ok) => void patch(p, ok)} saved={lib.blocks} onAsk={askMerlin} onDetails={() => setDetails(true)} onLibrary={(f) => (setTab("library"), setFilter(f), setPanel(true))} onInsert={(t, at) => void insert(t, at)} onSaveBlock={(b) => void saveBlock(b)}
       onAskNew={async (at) => { const r = await api({ op: "patch", id, rev: v.proposal.rev, addBlock: { title: "New section", after: at } }); if (take(r)) { const nb = r.p3.blocks[r.p3.blocks.findIndex((q) => q.id === at) + 1]; if (nb) askMerlin(nb.id); } }}
       onDelete={(b) => (setGone(b), void patch({ removeBlock: b.id }))} />
@@ -196,7 +203,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
       {present ? (
         <div className="pe-present" role="dialog" aria-modal="true" aria-label="Present">
           <div className="pe-present-bar"><span>Presenting. Picks made here are for the meeting only and are not saved or counted.</span><button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => setPresent(false)}>End</button></div>
-          {canvas(false)}
+          {buyer("c3-present")}
         </div>
       ) : null}
       {tplName !== null ? (

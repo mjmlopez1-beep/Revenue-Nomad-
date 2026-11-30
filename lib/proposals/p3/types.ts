@@ -216,7 +216,8 @@ export interface Client3 {
   brand: Omit<Brand, "from" | "at" | "domain">;
   start: string | null;
   daysAWeek: string | null;
-  blocks: { id: string; kind: BlockKind; title: string; heading: string; body: string; quotes: { text: string; who: string }[] }[];
+  /** `layout` and `style` are the block's look as the member set it (fixed choices only; a picture is the member's own upload). Absent on pages frozen before they existed. */
+  blocks: { id: string; kind: BlockKind; title: string; heading: string; body: string; quotes: { text: string; who: string }[]; layout?: BlockLayout; style?: BlockStyle }[];
   proof: { title: string; client: string; story: string; outs: { k: string; was: string; now: string }[] }[];
   money: {
     rows: { id: string; label: string; amount: number; cadence: Cadence; fromMonth?: number; toMonth?: number; optional?: boolean; defaultOn?: boolean; credit?: boolean; option?: string; qty?: number; discount?: Discount; section?: string }[];
