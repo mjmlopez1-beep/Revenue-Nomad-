@@ -270,6 +270,12 @@ function MoneyEditor({ money, locked, onSave }: { money: Money; locked: boolean;
               <option value="one-time">once</option>
               <option value="credit">deposit, credited</option>
             </select>
+            {m.options && m.options.length > 1 ? (
+              <select className="p3-input" value={r.option ?? ""} disabled={locked} aria-label="Which option it belongs to" onChange={(e) => set(i, { option: e.target.value || undefined })}>
+                <option value="">every option</option>
+                {m.options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            ) : null}
             {r.cadence === "monthly" ? (
               <span className="p3-span">
                 months <input className="p3-input" value={r.fromMonth ?? ""} disabled={locked} placeholder="1" inputMode="numeric" aria-label="From month" onChange={(e) => set(i, { fromMonth: num(e.target.value) ?? undefined })} /> to <input className="p3-input" value={r.toMonth ?? ""} disabled={locked} placeholder="end" inputMode="numeric" aria-label="To month" onChange={(e) => set(i, { toMonth: num(e.target.value) ?? undefined })} />
@@ -287,7 +293,9 @@ function MoneyEditor({ money, locked, onSave }: { money: Money; locked: boolean;
         <label>Notice, days <input className="p3-input" value={m.noticeDays ?? ""} disabled={locked} inputMode="numeric" onChange={(e) => setM({ ...m, noticeDays: num(e.target.value) })} /></label>
       </div>
       <ul className="p3-sum" aria-label="What the client will see">
-        {scheduleLines(m).map((l) => <li key={l} className={/^(Due at signing|Total scheduled)/.test(l) ? "big" : ""}>{l}</li>)}
+        {m.options && m.options.length > 1
+          ? m.options.flatMap((o) => [<li key={o.id} className="big">{o.name}</li>, ...scheduleLines(m, { optionId: o.id, on: [] }).map((l) => <li key={o.id + l}>{l}</li>)])
+          : scheduleLines(m).map((l) => <li key={l} className={/^(Due at signing|Total scheduled)/.test(l) ? "big" : ""}>{l}</li>)}
         {moneyProblems(m).map((l) => <li key={l} className="warn">{l}</li>)}
       </ul>
       <p className="p3-note">Merlin never does these sums with AI. The rows are added up by code, and the client sees every line before accepting.</p>

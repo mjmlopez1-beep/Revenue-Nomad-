@@ -30,6 +30,17 @@ export function editByRules(x: { outline: OutlineSection[]; money: Money; start:
     out.changes.push(`Section created: ${title.slice(0, 60)}`);
     return out;
   }
+  if ((m = l.match(/^(?:please )?add (?:an? |another )?(lighter |smaller |second |third )?option(?: called| named)?\s*(.*)$/))) {
+    const had = out.money.options && out.money.options.length > 1 ? out.money.options : [{ id: "o1", name: "As outlined" }];
+    if (had.length >= 3) return null;
+    const name = (m[2] ? t.slice(t.length - m[2].length).trim() : "") || (m[1] ? `${m[1].trim()[0].toUpperCase()}${m[1].trim().slice(1)} option` : `Option ${had.length + 1}`);
+    const id = `o${Math.random().toString(36).slice(2, 7)}`;
+    // The rows so far belong to the option that was there; the new one has a fee row with no figure, for the member to set.
+    const rows = out.money.rows.map((r) => (r.option || r.optional || r.credit || r.cadence === "one-time" ? r : { ...r, option: had[0].id }));
+    out.money = cleanMoney({ ...out.money, options: [...had, { id, name: name.slice(0, 80) }], rows: [...rows, { id: `r${id}`, label: `${name.slice(0, 60)} fee`, amount: null, cadence: "monthly", source: "to confirm", option: id }] }, out.money);
+    out.changes.push(`Option added: ${name.slice(0, 80)}, fee to confirm`);
+    return out;
+  }
   if (/^(?:please )?add\b/.test(l) && /(add ?on|fee|row|optional|retainer|deposit|kickoff)/.test(l)) {
     const n = numbersIn(t).find((q) => q.value >= 100);
     const addOn = /add ?on|optional/.test(l);

@@ -626,6 +626,37 @@ console.log("12c. The pipeline deal picker");
   check("a proposal started from the picked deal is linked to that company (no name typed)", w.proposal.company.name === "Northwind Analytics" && w.proposal.company.id === d.best);
 }
 
+/* ---------- 12d. priced options ---------- */
+console.log("12d. Two or three priced options");
+{
+  let w = await P3.start3(JOR, { text: CALL, kind: "call", companyName: "Verdant Loop" }, O);
+  const id = w.proposal.id;
+  check("one way to work on the call: no options, no picker", !w.p3.money.options && !w.preview.money.options);
+  const keep = w.p3.money.rows.filter((r) => r.amount).map((r) => ({ label: r.label, amount: r.amount!, cadence: r.cadence, from_month: r.fromMonth ?? 0, to_month: r.toMonth ?? 0, optional: false, default_on: false, credit: !!r.credit, said_at: "", option: r.cadence === "monthly" ? "Operating CRO" : "" }));
+  editAnswer = { role: w.p3.role, start: w.p3.start ?? "", days_a_week: w.p3.daysAWeek ?? "", term_months: 6, notice_days: 30, sections: w.p3.outline.filter((o) => !["proof", "investment", "accept", "terms"].includes(o.kind) && o.title !== "Timeline").map((o) => ({ kind: o.kind, title: o.title, line: o.line })), options: [{ name: "Operating CRO", about: "In the chair, 2.5 days a week" }, { name: "Advisory", about: "A weekly session and review" }], money_rows: [...keep, { label: "Advisory retainer", amount: 7777, cadence: "monthly", from_month: 0, to_month: 0, optional: false, default_on: false, credit: false, said_at: "", option: "Advisory" }], changes: ["Option added: Advisory"] };
+  w = await P3.edit3(JOR, id, { instruction: "Add a lighter option" }, O);
+  const adv = w.p3.money.options?.find((o) => o.name === "Advisory");
+  check("asked in the chat box: two options, most complete first", w.p3.money.options?.map((o) => o.name).join() === "Operating CRO,Advisory" && w.p3.log.some((e) => e.text === "Option added: Advisory"), w.p3.money.options);
+  check("  the new option's price was never said, so the model's figure ($7,777) is not written in: to confirm", w.p3.money.rows.some((r) => r.option === adv?.id && r.amount === null && r.source === "to confirm") && !w.p3.money.rows.some((r) => r.amount === 7777), w.p3.money.rows);
+  check("  and that blocks sharing, naming the option", w.ready.some((r) => /Advisory/.test(r.label)) && !w.canShare, w.ready);
+  w = await P3.patch3(JOR, id, { money: { ...w.p3.money, rows: w.p3.money.rows.map((r) => (r.option === adv!.id ? { ...r, amount: 9000 } : r)) } }, O);
+  const full = w.p3.money.options![0].id;
+  check("the member types the price: each option totals its own rows plus the shared ones", M.totals(w.p3.money, { optionId: full, on: [] }).termTotal === 102000 && M.totals(w.p3.money, { optionId: adv!.id, on: [] }).termTotal === 9000 * 6 + 4500 && M.totals(w.p3.money, { optionId: adv!.id, on: [] }).dueAtSigning === 9500);
+  w = await P3.build3(JOR, id, { text: CALL }, O);
+  const hid = w.p3.blocks.find((b) => b.kind === "heard")!.id;
+  w = await P3.patch3(JOR, id, { block: { id: hid, body: "Bookings have stayed flat." }, signer: { name: "Dana Whitfield", email: "dana@northwind-analytics.example" } }, O);
+  w = await P3.publish3(JOR, id, {}, O);
+  const tok = tokenOf(w.link!);
+  const sv = await S.signerView(tok, client, O);
+  check("the client's page gets both options for its picker, with no sources", sv.doc.p3!.money.options?.length === 2 && sv.doc.pricing?.options.length === 2 && sv.doc.pricing!.options[0].recommended === true && /Client3|c3-options/.test(src("app/sign/Client3.tsx")) && !JSON.stringify(sv.doc.p3).includes("to confirm"));
+  await verify(tok);
+  await S.signProposal(tok, { name: "Dana Whitfield", consent: true, hash: sv.hash, choice: { optionId: adv!.id, addOnIds: [] } }, client, O);
+  const p = await stored(id);
+  check("the client picks the lighter option and accepts: the record, the contract and the pipeline carry that option's schedule", p.p3!.accepted!.pick.optionId === adv!.id && p.p3!.accepted!.lines.includes("Total scheduled fees for the term: $58,500, subject to the agreed termination provisions") && p.sends[0].signed!.choice!.option === "Advisory" && p.sends[0].signed!.choice!.monthly === 9000 && /acts as Advisory/.test(p.p3!.contract!.clauses[0].text), p.p3!.accepted);
+  const r = RU.editByRules({ outline: [], money: { rows: [{ id: "a", label: "Retainer", amount: 8000, cadence: "monthly", source: "call" }], termMonths: 6, noticeDays: null }, start: null }, "add a lighter option");
+  check("AI off: \"add a lighter option\" by rules makes a second option with its fee to confirm (never a made-up price)", r?.money.options?.length === 2 && r.money.rows.some((x) => x.option === r.money.options![1].id && x.amount === null) && r.money.rows.find((x) => x.amount === 8000)!.option === r.money.options![0].id && r.changes[0] === "Option added: Lighter option, fee to confirm", r?.money);
+}
+
 /* ---------- 13. the client's brand ---------- */
 console.log("13. The client's brand");
 {

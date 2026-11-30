@@ -25,7 +25,8 @@ const bool = { type: "boolean" } as const;
 const obj = (properties: Record<string, unknown>) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties }) as const;
 const arr = (items: unknown) => ({ type: "array", items }) as const;
 
-const ROW = obj({ label: str, amount: int, cadence: { type: "string", enum: ["monthly", "one-time"] }, from_month: int, to_month: int, optional: bool, default_on: bool, credit: bool, said_at: str });
+const ROW = obj({ label: str, amount: int, cadence: { type: "string", enum: ["monthly", "one-time"] }, from_month: int, to_month: int, optional: bool, default_on: bool, credit: bool, said_at: str, option: str });
+const OPTION = obj({ name: str, about: str });
 const SECTION = obj({ kind: { type: "string", enum: [...BLOCK_KINDS] }, title: str, line: str });
 export const OUTLINE_SCHEMA = obj({
   title: str,
@@ -38,9 +39,10 @@ export const OUTLINE_SCHEMA = obj({
   notice_days: int,
   sections: arr(SECTION),
   money_rows: arr(ROW),
+  options: arr(OPTION),
   quotes: arr(obj({ at: str, who: str, text: str })),
 });
-export const EDIT_SCHEMA = obj({ role: str, start: str, days_a_week: str, term_months: int, notice_days: int, sections: arr(SECTION), money_rows: arr(ROW), changes: arr(str) });
+export const EDIT_SCHEMA = obj({ role: str, start: str, days_a_week: str, term_months: int, notice_days: int, sections: arr(SECTION), money_rows: arr(ROW), options: arr(OPTION), changes: arr(str) });
 export const BUILD_SCHEMA = obj({ blocks: arr(obj({ block_id: str, title: str, body: str, heading: str, quotes: arr(obj({ text: str, who: str })) })) });
 export const ASK_SCHEMA = obj({ heading: str, body: str });
 
@@ -54,10 +56,12 @@ export interface OutlineOut {
   term_months: number;
   notice_days: number;
   sections: { kind: string; title: string; line: string }[];
-  money_rows: { label: string; amount: number; cadence: string; from_month: number; to_month: number; optional: boolean; default_on: boolean; credit: boolean; said_at: string }[];
+  money_rows: { label: string; amount: number; cadence: string; from_month: number; to_month: number; optional: boolean; default_on: boolean; credit: boolean; said_at: string; option?: string }[];
+  /** Ways to work together, most complete first. Empty or one: a single engagement. */
+  options?: { name: string; about: string }[];
   quotes: { at: string; who: string; text: string }[];
 }
-export type EditOut = Pick<OutlineOut, "role" | "start" | "days_a_week" | "term_months" | "notice_days" | "sections" | "money_rows"> & { changes: string[] };
+export type EditOut = Pick<OutlineOut, "role" | "start" | "days_a_week" | "term_months" | "notice_days" | "sections" | "money_rows" | "options"> & { changes: string[] };
 export interface BuildOut {
   blocks: { block_id: string; title: string; body: string; heading: string; quotes: { text: string; who: string }[] }[];
 }
@@ -72,6 +76,7 @@ export const OUTLINE_SYSTEM = `You plan a client proposal for a fractional execu
 
 ${RULES}
 - money_rows: one row for each fee the call states. amount is whole dollars as said (a fee said in words counts: "eighteen thousand five hundred" is 18500). A fee the call mentions without a clear figure gets amount 0. Never use a market rate or a typical fee. from_month and to_month are the months of the term a monthly fee applies to (0 for the whole term): "18,500 for months one to three, then 14,000" is two rows. A deposit or paid diagnostic that is credited against later invoices has credit true. An add-on the client may take has optional true and default_on false. said_at is the call's timestamp for that line, or "".
+- options: only when the call discussed two or three distinct ways to work together (for example a full operating role and a lighter advisory one). List them most complete first, each with a short name and one line. Each fee row then names its option in "option" (the option's name), or "" when the fee applies whichever is picked. Never give an option a price the call did not state: use amount 0. With one way to work, return no options.
 - term_months and notice_days: as said, else 0. start: as said ("Monday, January 11"), else "". days_a_week: as said ("2.5 days a week"), else "".
 - signer: the person at the client who signs. They may not have been on the call; use the name the call gives for who signs, with an email only if the call states it. Else empty strings.
 - sections: choose from cover, summary, heard, outcomes, plan, how, operator, terms, custom. Do not list proof, investment or accept: Merlin adds those from the writer's cases and the fee rows.
@@ -80,6 +85,7 @@ ${RULES}
 export const EDIT_SYSTEM = `You correct the outline of a client proposal as its writer asks. Return the whole outline after the change, and "changes": one short line for each thing you changed, like a change log ("Section removed: Timeline", "Add-on added: Board reporting, off by default").
 
 ${RULES}
+- When asked for another option ("add a lighter option"), add it to options (most complete first, three at most), put the existing fee rows on the option they belong to, and give the new option's fee amount 0 unless the writer's request states its price.
 - Change only what was asked. Keep every other section and fee row exactly as it is.
 - A figure in a fee row comes from the outline as given or from the writer's request. Use amount 0 when the request names a fee without a figure.`;
 

@@ -207,18 +207,29 @@ function withCodeSections(x: P3): void {
   inv.line = scheduleLines(x.money).slice(0, 3).join(". ").slice(0, 200) || "Fees to confirm";
 }
 /** The model's rows, kept only as the sources allow: a figure not said (on the call, or typed by the member) becomes "to confirm". */
-function rowsFrom(rows: OutlineOut["money_rows"], allowed: Set<number>, was: Money | null, typed: Set<number>, mentioned: (label: string) => boolean): MoneyRow[] {
+/** The model's options as the money keeps them: two or three, named, ids kept where the name was there before. */
+function optionsFrom(raw: OutlineOut["options"], was?: Money["options"]): NonNullable<Money["options"]> {
+  const out = (raw ?? []).map((o) => ({ name: line(o.name, 80), about: line(o.about, 200) })).filter((o) => o.name).slice(0, 3);
+  return out.length < 2 ? [] : out.map((o, i) => ({ id: was?.find((w) => norm(w.name) === norm(o.name))?.id ?? `o${i + 1}${rid("")}`.slice(0, 8), name: o.name, ...(o.about ? { about: o.about } : {}) }));
+}
+function rowsFrom(rows: OutlineOut["money_rows"], allowed: Set<number>, was: Money | null, typed: Set<number>, mentioned: (label: string) => boolean, opts: NonNullable<Money["options"]> = []): MoneyRow[] {
+  const taken = new Set<string>();
   return rows.slice(0, 12).flatMap((r, i) => {
     const label = line(r.label, 80);
     if (!label) return [];
     // A row with no figure is kept (as "to confirm") only when the fee was really mentioned: no filler rows.
-    if (!(r.amount > 0) && !mentioned(label) && !was?.rows.some((p) => norm(p.label) === norm(label))) return [];
-    const prev = was?.rows.find((p) => norm(p.label) === norm(label) && p.cadence === (r.cadence === "one-time" ? "one-time" : "monthly"));
+    const option = opts.find((o) => norm(o.name) === norm(String(r.option ?? "")))?.id;
+    // An option's own fee with no figure stays, as "to confirm": an option is never priced for the member.
+    if (!(r.amount > 0) && !option && !mentioned(label) && !was?.rows.some((p) => norm(p.label) === norm(label))) return [];
+    const same = (p: MoneyRow) => norm(p.label) === norm(label) && p.cadence === (r.cadence === "one-time" || r.credit ? "one-time" : "monthly") && !taken.has(p.id);
+    // The row it was before: the same fee with the same figure first, so two rows with one name (a step-down) each keep their own source.
+    const prev = was?.rows.find((p) => same(p) && p.amount === r.amount) ?? was?.rows.find(same);
+    if (prev) taken.add(prev.id);
     const ok = r.amount > 0 && (allowed.has(r.amount) || typed.has(r.amount));
     const amount = ok ? Math.round(r.amount) : null;
     const stamp = /^\d{1,2}:\d{2}(:\d{2})?$/.test(r.said_at.trim()) ? r.said_at.trim() : "";
     const source = amount === null ? "to confirm" : prev && prev.amount === amount ? prev.source : typed.has(amount) && !allowed.has(amount) ? "member" : stamp ? `call ${stamp}` : was ? "member" : "call";
-    return [{ id: prev?.id ?? `r${i + 1}${rid("")}`.slice(0, 10), label, amount, cadence: r.cadence === "one-time" || r.credit ? ("one-time" as const) : ("monthly" as const), ...(r.from_month > 1 ? { fromMonth: r.from_month } : {}), ...(r.to_month > 0 ? { toMonth: r.to_month } : {}), ...(r.optional ? { optional: true, defaultOn: !!r.default_on } : {}), ...(r.credit ? { credit: true } : {}), source }];
+    return [{ id: prev?.id ?? `r${i + 1}${rid("")}`.slice(0, 10), label, amount, cadence: r.cadence === "one-time" || r.credit ? ("one-time" as const) : ("monthly" as const), ...(r.from_month > 1 ? { fromMonth: r.from_month } : {}), ...(r.to_month > 0 ? { toMonth: r.to_month } : {}), ...(r.optional ? { optional: true, defaultOn: !!r.default_on } : {}), ...(r.credit ? { credit: true } : {}), source, ...(option ? { option } : {}) }];
   });
 }
 
@@ -298,8 +309,9 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   const callN = norm(call);
   const said = (label: string) => norm(label).split(" ").filter((w) => w.length > 3).every((w) => callN.includes(w));
   const ruleMoney = moneyFromCall(call);
-  const rows = out ? rowsFrom(out.money_rows, allowed, null, new Set(), said) : ruleMoney.rows;
-  const money: Money = cleanMoney({ rows: rows.length ? rows : ruleMoney.rows, termMonths: (out && out.term_months > 0 && allowed.has(out.term_months) ? out.term_months : null) ?? ruleMoney.termMonths, noticeDays: (out && out.notice_days > 0 && allowed.has(out.notice_days) ? out.notice_days : null) ?? ruleMoney.noticeDays });
+  const opts = out ? optionsFrom(out.options) : [];
+  const rows = out ? rowsFrom(out.money_rows, allowed, null, new Set(), said, opts) : ruleMoney.rows;
+  const money: Money = cleanMoney({ options: opts, rows: rows.length ? rows : ruleMoney.rows, termMonths: (out && out.term_months > 0 && allowed.has(out.term_months) ? out.term_months : null) ?? ruleMoney.termMonths, noticeDays: (out && out.notice_days > 0 && allowed.has(out.notice_days) ? out.notice_days : null) ?? ruleMoney.noticeDays });
   // cleanMoney marks changed figures "member": these came from the call, so their sources are put back.
   for (const r of money.rows) r.source = [...rows, ...ruleMoney.rows].find((q) => q.id === r.id)?.source ?? r.source;
   const quotes = (out?.quotes ?? []).filter((q) => q.text.trim().length >= 12 && callN.includes(norm(q.text))).slice(0, 14).map((q) => ({ at: line(q.at, 12), who: line(q.who, 60), text: line(q.text, 300) }));
@@ -359,7 +371,7 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
   if (ai === "on" || (ai === "consent" && a.agree === true)) {
     await aiGate(token, s, me.id, a.agree, nowMs);
     const x = p0.p3;
-    const out = await ask<EditOut>(me.id, EDIT_SYSTEM, JSON.stringify({ outline: { role: x.role, start: x.start ?? "", days_a_week: x.daysAWeek ?? "", term_months: x.money.termMonths ?? 0, notice_days: x.money.noticeDays ?? 0, sections: x.outline.filter((o) => !CODE_KINDS.includes(o.kind)).map((o) => ({ kind: o.kind, title: o.title, line: o.line })), money_rows: x.money.rows.map((r) => ({ label: r.label, amount: r.amount ?? 0, cadence: r.cadence, from_month: r.fromMonth ?? 0, to_month: r.toMonth ?? 0, optional: !!r.optional, default_on: !!r.defaultOn, credit: !!r.credit, said_at: "" })) }, request: ins }), EDIT_SCHEMA, nowMs, { maxTokens: 4000 }).catch((e) => {
+    const out = await ask<EditOut>(me.id, EDIT_SYSTEM, JSON.stringify({ outline: { role: x.role, start: x.start ?? "", days_a_week: x.daysAWeek ?? "", term_months: x.money.termMonths ?? 0, notice_days: x.money.noticeDays ?? 0, sections: x.outline.filter((o) => !CODE_KINDS.includes(o.kind)).map((o) => ({ kind: o.kind, title: o.title, line: o.line })), options: (x.money.options ?? []).map((o) => ({ name: o.name, about: o.about ?? "" })), money_rows: x.money.rows.map((r) => ({ label: r.label, amount: r.amount ?? 0, cadence: r.cadence, from_month: r.fromMonth ?? 0, to_month: r.toMonth ?? 0, optional: !!r.optional, default_on: !!r.defaultOn, credit: !!r.credit, said_at: "", option: x.money.options?.find((o) => o.id === r.option)?.name ?? "" })) }, request: ins }), EDIT_SCHEMA, nowMs, { maxTokens: 4000 }).catch((e) => {
       if ((e as { status?: number }).status && [402, 403, 428].includes((e as { status: number }).status)) throw e;
       return null;
     });
@@ -367,9 +379,11 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
       const allowed = new Set([...x.src.figures, ...x.money.rows.flatMap((r) => (r.amount ? [r.amount] : []))]);
       const term = out.term_months > 0 && (out.term_months === x.money.termMonths || typed.has(out.term_months) || allowed.has(out.term_months)) ? out.term_months : x.money.termMonths;
       const notice = out.notice_days > 0 && (out.notice_days === x.money.noticeDays || typed.has(out.notice_days) || allowed.has(out.notice_days)) ? out.notice_days : x.money.noticeDays;
+      const made = optionsFrom(out.options, x.money.options);
+      const opts = made.length ? made : x.money.options ?? [];
       next = {
         outline: out.sections.filter((k) => (BLOCK_KINDS as readonly string[]).includes(k.kind) && !CODE_KINDS.includes(k.kind as BlockKind)).slice(0, 12).map((k) => ({ ...(x.outline.find((o) => o.kind === k.kind && norm(o.title) === norm(k.title)) ?? sec(k.kind as BlockKind, k.title)), title: line(k.title, 60) || KIND_TITLE[k.kind as BlockKind], line: line(k.line, 200) })),
-        money: cleanMoney({ rows: rowsFrom(out.money_rows, allowed, x.money, typed, (l) => norm(l).split(" ").filter((w) => w.length > 3).some((w) => norm(ins).includes(w))), termMonths: term, noticeDays: notice, options: x.money.options }, x.money),
+        money: cleanMoney({ rows: rowsFrom(out.money_rows, allowed, x.money, typed, (l) => norm(l).split(" ").filter((w) => w.length > 3).some((w) => norm(ins).includes(w)), opts), termMonths: term, noticeDays: notice, options: opts }, x.money),
         role: line(out.role, 60) || x.role,
         start: line(out.start, 60) || x.start,
         daysAWeek: line(out.days_a_week, 40) || x.daysAWeek,
