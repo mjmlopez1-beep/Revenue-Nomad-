@@ -13,7 +13,7 @@ import { useMemo, useState } from "react";
 import type { RadarRow } from "@/lib/radar/types";
 import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
-import { LIKE_TRAITS, applyFilters, likeParts, regionOf, repeatHirer, rowsFor, shown, type CoInfo, type LikeTrait } from "../model";
+import { LIKE_TRAITS, applyFilters, likeParts, raisedTest, regionOf, repeatHirer, rowsFor, shown, type CoInfo, type LikeTrait } from "../model";
 import { defaultSeeds, likeFilters, profileOf, rankLike, thenFact, withoutTrait, type LikeRow } from "../find/lookalikes";
 import { kindLabel } from "../crystal/crystalModel";
 import { tuneGroupOf } from "@/lib/radar/tune";
@@ -52,7 +52,7 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
   const [profOpen, setProfOpen] = useState(true);
   const [feat, setFeat] = useState<string | null>(null);
   const [cmp, setCmp] = useState<"compare" | "opp">("compare");
-  const [lq, setLq] = useState<"hire" | "warm" | "most" | null>(null);
+  const [lq, setLq] = useState<"hire" | "warm" | "most" | "raised12" | "raised36" | null>(null);
 
   // The learned profile's own rules: a client's revenue and size as of when the member worked there, and never a value they dropped.
   const dropped = me.ideal?.dropped;
@@ -79,6 +79,9 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
     { k: "hire" as const, l: "Hiring now", ic: "brief" as IconName, f: (r: LikeRow) => !!byT.get(r.row.i.c.id)?.role },
     { k: "warm" as const, l: "Warm ways in", ic: "route" as IconName, f: (r: LikeRow) => isWarm(byT.get(r.row.i.c.id)?.warm) },
     { k: "most" as const, l: `${Math.max(1, of - 1)}+ traits`, ic: "diamond" as IconName, f: (r: LikeRow) => r.shared.length >= Math.max(1, of - 1) },
+    // Raises from SEC filings (CompanyRec.funding): a public-source fact, free.
+    { k: "raised12" as const, l: "Raised in 12 months", ic: "coin" as IconName, f: (r: LikeRow) => raisedTest(12)(r.row) },
+    { k: "raised36" as const, l: "Raised in 3 years", ic: "coin" as IconName, f: (r: LikeRow) => raisedTest(36)(r.row) },
   ];
   const lqf = LQ.find((x) => x.k === lq);
   const shownOthers = lqf ? others.filter(lqf.f) : others;

@@ -44,6 +44,7 @@ import type { Crumb } from "../shell/Header";
 import { useUi3Header } from "../ui3/head";
 import { useAppMaybe } from "../shell/pages";
 import { LeadsLine } from "./sections/Leads";
+import { FundingSection } from "./sections/Funding";
 import { UnlockAll, UnlockCompany } from "./sections/Unlock";
 import { YourWayIn, wayInSeatsOf } from "./sections/WayIn";
 import {
@@ -355,6 +356,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
             <div className="co-facts">
               <GtmSection i={i} head={<span className="co-th-f num"> · {filledOf(c.cells, COMPANY_GTM)}</span>} />
               <DetailsSection i={i} all head={<span className="co-th-f num"> · {filledOf(c.cells, COMPANY_ROWS)}</span>} />
+              <FundingSection c={c} />
             </div>
             <PeerSection i={i} crystal={crystal} />
           </>

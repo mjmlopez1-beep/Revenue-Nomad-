@@ -38,6 +38,7 @@ import { PipelineBlock } from "./PipelineBlock";
 import { WriteProposal } from "./WriteProposal";
 import { Prop } from "../ui/fractions/lazy";
 import { LeadsLine } from "./company/sections/Leads";
+import { FundingSection } from "./company/sections/Funding";
 import { type Contact } from "./company/sections/env";
 import { UnlockAll, UnlockCompany, MissingFacts } from "./company/sections/Unlock";
 import { YourWayIn, wayInSeatsOf, wayInBuyersOf } from "./company/sections/WayIn";
@@ -338,6 +339,7 @@ export function Drawer({
           <SeatsSection i={i} focus={focus} />
           <PeopleSection key={c.id} i={i} />
           <DetailsSection i={i} />
+          <FundingSection c={c} />
           <RecordFoot i={i} />
         </div>
         {phone && (

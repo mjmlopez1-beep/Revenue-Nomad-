@@ -8,6 +8,8 @@
  * POST { op: "cadence", job, every, hourUtc }   admins: change a job's cadence (checked here).
  * POST { op: "run", job: "funding" }            admins: "Run now" for the funding filings (the
  *                                   other jobs' "Run now" are the actions they had before).
+ *                                   With backfill: true, Pilot metrics' "Read 3 years of history"
+ *                                   (lib/funding/run.ts runBackfill), in the background.
  * POST { op: "run", job: "websites", dry? }      admins: "Run now" for the website finder
  *                                   (RN_WEBSITES=1), or with dry: true its "Dry run", which reads
  *                                   and checks and writes nothing (works with the switch off).
@@ -78,7 +80,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const a = await admin(req);
   if (a.error) return a.error;
   if (limited(`jobs:${a.me.id}`, 30, 60_000)) return fail("That's a lot of changes in a minute. Give it a moment.", 429);
-  const body = (await req.json().catch(() => null)) as { op?: unknown; job?: unknown; every?: unknown; hourUtc?: unknown; dry?: unknown; companyId?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { op?: unknown; job?: unknown; every?: unknown; hourUtc?: unknown; dry?: unknown; companyId?: unknown; backfill?: unknown } | null;
   if (body?.op === "cadence") {
     const p = parseSetting(body.job, body.every, body.hourUtc);
     if ("error" in p) return fail(p.error);
@@ -90,6 +92,11 @@ export const POST = guarded(async (req: NextRequest) => {
     if (!fundingEnabled()) return fail("Reading funding filings is off. Set RN_FUNDING=1 in Railway to turn it on.");
     const { fundingRunning, runFunding } = await import("@/lib/funding/run");
     if (fundingRunning()) return NextResponse.json({ message: "Already running." }, { headers: noStore });
+    if (body.backfill === true) {
+      const { runBackfill } = await import("@/lib/funding/run");
+      void runBackfill().catch((e) => console.error("funding backfill failed", e));
+      return NextResponse.json({ message: "Started. It reads SEC's quarterly Form D data sets for the last 3 years, one quarter at a time, then the days since. A few minutes." }, { headers: noStore });
+    }
     void runFunding().catch((e) => console.error("funding run failed", e));
     return NextResponse.json({ message: "Started. It reads the day's filings from EDGAR, so give it a few minutes." }, { headers: noStore });
   }

@@ -126,7 +126,8 @@ import {
 } from "./leaders/types";
 import { mergeFunctions, mergeTop } from "./leaders/pick";
 import { likelyEmail } from "./leaders/likely";
-import { fundingAdminStats, type FundingState } from "./funding/types";
+import { companyFunding, fundingAdminStats, fundingProgress, type FundingState } from "./funding/types";
+import { raisesByCompany, raisesInState } from "./funding/raises";
 import { inSlot } from "./viewQueue";
 import { isDue, settingOf, type ScheduleState } from "./schedule";
 // [google network] companies a member knows someone at are named for them free (lib/google/types.ts).
@@ -4517,6 +4518,8 @@ async function fullView(
   let peopleCount = 0;
   /** Signed out: every company with its name and site, for the landing preview (never sent). */
   const forPreview: PreviewCompany[] | null = me ? null : [];
+  /** Raises from SEC filings, by company (lib/funding): free company facts. */
+  const raisesBy = raisesByCompany(raisesInState(s.funding));
   for (const c of g.companies.values()) {
     if (only && !only.has(c.id)) continue;
     builtIds.add(c.id);
@@ -4655,6 +4658,8 @@ async function fullView(
     // The About is the longest text on a record and only an open record shows it: the table carries a marker, GET ?about= the text.
     if (!withAbout && cells.about?.s === "value") cells.about = ABOUT_LATER();
     const leads = leadsOf(s, c.id, hidden, me?.id);
+    const raised = raisesBy.get(c.id);
+    const funding = raised ? companyFunding(raised, hidden) : undefined;
     const rec: CompanyRec = {
       id: pubId(c.id),
       name: hidden ? HIDDEN_COMPANY : c.name,
@@ -4676,6 +4681,8 @@ async function fullView(
       ...(foundNow ? { found: true as const } : {}),
       // Who leads each function, from the company's own website: about roles, not people, so free wherever the company's basics show.
       ...(leads ? { leads } : {}),
+      // Raises from SEC filings: a public-source company fact, free like industry and size (the band and month at a locked company).
+      ...(funding ? { funding } : {}),
     };
     companies.push(rec);
     if (forPreview)
@@ -5256,7 +5263,7 @@ function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowMs: num
     benchmarks: { memberRates, privateRates: s.benchRates.length, indexRates: seed.rateIndex?.length ?? 0 },
     about: aboutStats(s, g, nowMs),
     leaders: leadersStats(s, g, nowMs),
-    funding: fundingAdminStats(s.funding, nowMs),
+    funding: fundingAdminStats(s.funding, nowMs, fundingProgress.backfill),
     // Health (lib/health.ts): the funnel, retention, facts, credits, invites and plans, counts only.
     health: {
       ...healthStats({

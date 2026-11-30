@@ -53,7 +53,7 @@ export const JOB_WORDS: Record<JobId, { name: string; what: string }> = {
   scan: { name: "Open roles scan", what: "Reads the job boards for open fractional roles, then sends the weekly email." },
   radar: { name: "Crystal Ball", what: "Sends each member the companies likely to hire them next." },
   leaders: { name: "Leadership pages", what: "Reads company websites for who leads each function." },
-  funding: { name: "Funding filings", what: "Reads the day's SEC Form D filings for new raises." },
+  funding: { name: "Funding filings", what: "Reads the day's SEC Form D filings for new raises (and once, 3 years of SEC data sets)." },
   about: { name: "About texts", what: "Reads company websites for the About text and how the company sells: who it sells to, its model and motion." },
   websites: { name: "Website finder", what: "Finds the website of companies with none, from their name. Admins only: members never see how a website was found." },
   ownsites: { name: "Own sites", what: "Reads fractionals' own firm websites for the email they publish there, US only. Members see it locked on the seat holder's record, From their website." },

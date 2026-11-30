@@ -83,6 +83,7 @@ import { dayOf, rowsOf, viewLine, type CardContext, type MemberSignal } from "./
 import { EMAIL_FOLLOW_UPS, renderRadarEmail, type EmailFollowUp } from "./format";
 import { followUpsOf } from "../pipelineActions";
 import { fundingSource, type FundingSource } from "./sources/funding";
+import { FUNDING_HISTORY_MAX } from "../funding/types";
 import { isDue, settingOf } from "../schedule";
 import {
   FEATURE_NAME, RADAR_CARRY_DAYS, RADAR_COMPANY_QUIET_DAYS, RADAR_DAY_MAX, RADAR_HOUR_UTC, RADAR_KEEP_DAYS, RADAR_KEEP_VIEW_DAYS, RADAR_MAX_WINDOW_DAYS, RADAR_RANGES, RADAR_ROLLUP_MAX, RADAR_VIEW_DAYS, SIG_DAY_RE, emptyRadar, radarEmailDue, radarOpenPath, radarPath, radarPrefs, radarRangeOf,
@@ -300,6 +301,16 @@ function keepForView(d: State, memberId: string, rows: MemberSignal[], nowIso: s
   const mine = (radarOf(d).members[memberId] ??= { sent: {} });
   const kept = ((mine.days ??= {})[nowIso.slice(0, 10)] ??= []);
   for (const x of rows) if (!kept.some((y) => y.k === x.key) && kept.length < DAY_ROWS_MAX) kept.push(sentRow(x));
+}
+
+/**
+ * A member's signals with at most FUNDING_HISTORY_MAX raises the history backfill found (lib/funding:
+ * it can record dozens of raises of the last 90 days at once): the best scored stay (`xs` comes best
+ * first), the others are left out of this run. They stay on each company's record as facts.
+ */
+export function capHistoryFunding<X extends { kind: string; history?: true }>(xs: X[], max = FUNDING_HISTORY_MAX): X[] {
+  let n = 0;
+  return xs.filter((x) => !(x.kind === "funding" && x.history) || ++n <= max);
 }
 
 /** Funding events' companies with no ownership on file become VC-backed (by "scan": nobody earned for it, and a member can correct it). */
@@ -691,7 +702,7 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
       const last = mem?.lastAt;
       if (!pro && last && last.slice(0, 10) === today && Date.parse(last) < nowMs) continue;
       const sent = sentKeys(s0, m.id);
-      const mine = p ? signalsFor(all, p, { counts, nowMs }).filter((x) => !sent[x.key] && !(x.of && sent[x.of])) : [];
+      const mine = p ? capHistoryFunding(signalsFor(all, p, { counts, nowMs }).filter((x) => !sent[x.key] && !(x.of && sent[x.of]))) : [];
       // The day (pickDaily): High and Medium events, at most RADAR_DAY_MAX companies (a roll-up email more, RADAR_ROLLUP_MAX),
       // filled with standing states to RADAR_DAY_MIN when fewer fresh events reach them; no company twice inside 30 days unless something new happened.
       const still = p ? signalsFor(standing, p, { counts, nowMs }) : [];
