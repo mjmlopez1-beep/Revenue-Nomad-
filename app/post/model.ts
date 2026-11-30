@@ -1705,6 +1705,18 @@ export function icpMatch(icp: Icp | null | undefined, c: CompanyRec): IcpMatch |
   return four.length || all.includes(true) ? "match" : "maybe";
 }
 
+/**
+ * [qafix3 A15, B9, A48] Fits the member's ideal client: the one definition every count of it uses
+ * (onboarding, Set it up for me, Home's market and Find card, the "Your ideal client" list and view,
+ * Settings, Find, Referral partners). It is the list's own: every free fact the ideal client asks
+ * for (industry, size, revenue, country) is on file and matches, and nothing known conflicts
+ * (icpMatch "match"); a fractional firm is not a client. A company with a part not on file is a
+ * "maybe": counted apart, never as a fit.
+ */
+export const fitsIcp = (icp: Icp | null | undefined, c: CompanyRec): boolean => !icpEmpty(icp) && !isFirm(c) && icpMatch(icp, c) === "match";
+/** How many companies fit the ideal client (fitsIcp). Null with no ideal client. */
+export const icpFitCount = (infos: CoInfo[], icp: Icp | null | undefined): number | null => (icpEmpty(icp) ? null : infos.reduce((n, i) => n + (fitsIcp(icp, i.c) ? 1 : 0), 0));
+
 const UNKNOWN_WORD = { industry: "industry", employees: "size", revenue: "revenue", country: "country", sellsTo: "who it sells to", customerSize: "customer size", businessModel: "business model", motion: "sales motion", dealSize: "deal size", salesCycle: "sales cycle" } as const;
 /** What a maybe is missing, as one line: "Size not on file", "Size and revenue not on file". Null when nothing the ideal client asks for is missing. */
 export function icpUnknown(icp: Icp | null | undefined, c: CompanyRec): string | null {

@@ -27,6 +27,7 @@ import { NoteSheet } from "../MoveNote";
 import { PassSheet } from "../PeerSheets";
 import { useLayout, store } from "../hooks";
 import {
+  fitsIcp,
   EMPTY_FILTERS, TABS, absolutePlace, activeCount, applyFilters, bandRange, criteriaOf, icpEmpty, rowsFor, sortFor, sortRows, withIcpSpelled,
   type CoInfo, type Filters, type RecordType, type Row, type SortKey, type Tab,
 } from "../model";
@@ -230,7 +231,10 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   const eff: Filters = useMemo(() => ({ ...filters, icp: viewKey === "icp" && hasIcp }), [filters, viewKey, hasIcp]);
   const sort = sortFor(type, sortPicked ?? ((me.function || hasIcp) ? "best" : "fit"));
   const all = useMemo(() => rowsFor(type, infos), [type, infos]);
-  const { rows: filtered, facets } = useMemo(() => applyFilters(all, eff, tab, "", me), [all, eff, tab, me]);
+  // "Your ideal client" lists the companies that fit it (fitsIcp): the same rows, and count, as Home's list and Find's card. A list opened by name keeps its own filters.
+  const icpOnly = viewKey === "icp" && hasIcp && !bind?.listName;
+  const { rows: filtered0, facets } = useMemo(() => applyFilters(all, eff, tab, "", me), [all, eff, tab, me]);
+  const filtered = useMemo(() => (icpOnly ? filtered0.filter((r) => fitsIcp(me.icp, r.i.c)) : filtered0), [filtered0, icpOnly, me.icp]);
   const sorted = useMemo(() => sortRows(filtered, sort, false, "", { me }), [filtered, sort, me]);
   const cols = visibleColumns(type, picked);
   // A header click sorts the whole list by that column, both ways; the Sort menu's pick clears it.
@@ -246,13 +250,16 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
     return { companies: n("companies"), people: n("people"), engagements: n("engagements") };
   }, [infos, eff, tab, me]);
   const views: ViewOption[] = useMemo(() => {
-    const n = (t: Tab, icp: boolean) => applyFilters(all, { ...filters, icp }, t, "", me, true).rows.length;
+    const n = (t: Tab, icp: boolean) => applyFilters(all, { ...filters, icp }, t, "", me, true).rows.filter((r) => !icp || fitsIcp(me.icp, r.i.c)).length;
     const out: ViewOption[] = [];
     if (hasIcp) out.push({ key: "icp", label: "Your ideal client", hint: "From what you said when you signed up", n: n("all", true) });
     out.push({ key: "all", label: type === "companies" ? "All companies" : "All", n: n("all", false) });
     for (const t of TABS) if (t.key !== "all") out.push({ key: t.key, label: t.key === "following" ? "You follow" : t.key === "unlocked" ? "You opened" : t.label, hint: t.hint, n: n(t.key, false) });
     return out;
   }, [all, filters, me, hasIcp, type]);
+  // A saved list open here is named as itself in the view picker, with its own count, never as "Your ideal client" (A48).
+  const named = bind?.listName ?? null;
+  const viewsShown: ViewOption[] = named ? views.map((v) => (v.key === viewKey ? { ...v, label: named, hint: "Your saved list", n: filtered.length } : v)) : views;
 
   // Closest evidence (Evidence Bank, Close): asked for the companies on screen while its column shows; the counts always on Close.
   const evShown = type === "companies" && cols.some((c) => c.id === "evidence");
@@ -414,7 +421,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
           <label className="wb-phone-view">
             <span>View</span>
             <select value={viewKey} onChange={(e) => setViewKey(e.target.value as ViewKey)}>
-              {views.map((v) => (
+              {viewsShown.map((v) => (
                 <option key={v.key} value={v.key}>
                   {v.label}
                   {v.n !== undefined ? ` · ${v.n}` : ""}
@@ -474,7 +481,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
 
       <Toolbar
         type={type}
-        views={views}
+        views={viewsShown}
         view={viewKey}
         onView={(k) => setViewKey(k as ViewKey)}
         picked={picked}

@@ -33,7 +33,7 @@ import { useApp } from "../shell/pages";
 import { ShellHeader } from "../shell/Header";
 import { PageStrip } from "../shell/PageStrip";
 import { BeforeFields, EMPTY_ICP, IcpFields, countriesByCount, industriesByCount } from "../Hunt";
-import { icpEmpty, icpMatch, isFirm, isOpenRole, shown, statedIcp } from "../model";
+import { fitsIcp, icpEmpty, isFirm, isOpenRole, shown, statedIcp } from "../model";
 import { useNetwork, takeNotice } from "../network/useNetwork";
 import { usePaths } from "../network/usePaths";
 import { useExport } from "../network/useExport";
@@ -704,7 +704,7 @@ function IdealSec({ draft, setDraft, say }: { draft?: IdealDraft; setDraft: (d: 
   const count = useMemo(() => {
     const list = c.infos.filter((i) => !isFirm(i.c));
     if (icpEmpty(d.icp)) return { match: list.length, hiring: list.filter((i) => i.engs.some(isOpenRole)).length, all: list.length };
-    const m = list.filter((i) => icpMatch(d.icp, i.c) === "match");
+    const m = list.filter((i) => fitsIcp(d.icp, i.c));
     return { match: m.length, hiring: m.filter((i) => i.engs.some(isOpenRole)).length, all: list.length };
   }, [c.infos, d.icp]);
   // Their own function can't come before them; taking off the only pick leaves it unanswered.

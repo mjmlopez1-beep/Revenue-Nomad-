@@ -30,7 +30,7 @@ import { FEATURE_NAME, YOUR_FEATURE } from "@/lib/radar/types";
 import type { MovesWire } from "@/lib/moves";
 import type { AskPlan, AskVocab } from "@/lib/ask";
 import { timeAgo } from "../ui/shared";
-import { icpEmpty, icpMatch, type CoInfo, type RecordType } from "./model";
+import { fitsIcp, icpEmpty, icpFitCount, type CoInfo, type RecordType } from "./model";
 import { FractionalsJoined, GoLink, ShowMeAsk, TrialStarted, useAfterFirstPaint, type Go, type HomeProps } from "./Home";
 import { LeadCard, TrialEnded } from "./Today";
 import { MovesSection } from "./Moves";
@@ -333,7 +333,7 @@ function SixSteps({ six, me, run, big, onHide }: { six: SixStepsT; me: Me; run: 
 
 function QuickStarts(p: Home2Props) {
   const { me, first, infos } = p;
-  const fit = useMemo(() => (p.waiting || icpEmpty(me.icp) ? null : infos.filter((i) => icpMatch(me.icp, i.c) === "match").length), [p.waiting, me.icp, infos]);
+  const fit = useMemo(() => (p.waiting ? null : icpFitCount(infos, me.icp)), [p.waiting, me.icp, infos]);
   const total = p.waiting ? null : infos.length;
   const dayN = p.data?.newCount ?? 0;
   const fn = me.function && me.function !== "Other" ? me.function : null;
@@ -382,7 +382,8 @@ function Funnel({ me, infos, waiting, first, openPage, table, openFind }: { me: 
   const c = useMemo(() => {
     if (waiting) return null;
     const hasIcp = !icpEmpty(me.icp);
-    const market = hasIcp ? infos.filter((i) => icpMatch(me.icp, i.c) !== "no") : infos;
+    // The same fit as Find's card and the "Your ideal client" list (fitsIcp): never the maybes.
+    const market = hasIcp ? infos.filter((i) => fitsIcp(me.icp, i.c)) : infos;
     const isOpen = (i: CoInfo) => !i.c.hidden && (i.unlockedByMe || !!i.c.unlocked);
     const opened = market.filter(isOpen).length;
     return { hasIcp, market: market.length, opened, locked: market.length - opened };

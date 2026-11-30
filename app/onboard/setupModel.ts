@@ -27,7 +27,7 @@ import { RN_EMPLOYEES, industryWords } from "@/lib/tableFields";
 
 /** The seat scan's source on a seat (lib/table.ts SEAT_SCAN). */
 const SEAT_SCAN = "Seat scan";
-import {
+import { fitsIcp,
   EMPTY_FILTERS, absolutePlace, applyFilters, coFitFacts, countryOf, criteriaOf, icpEmpty, icpLabel, mySeats, namedFn, regionOf, rowsFor, shown,
   type CoInfo, type Filters, type LikeTrait, type Row,
 } from "@/app/post/model";
@@ -102,8 +102,10 @@ export function idealCounts(infos: CoInfo[], me: Me, a: { fn: string | null; icp
   const all = rowsFor("companies", infos);
   const f: Filters = { ...EMPTY_FILTERS, icp: !icpEmpty(a.icp) };
   const total = applyFilters(all, EMPTY_FILTERS, "all", "", who, true).rows.length;
-  const rows = applyFilters(all, f, "all", "", who, true).rows.slice().sort((x, y) => y.i.c.friendly.score - x.i.c.friendly.score);
-  const hiringIds = new Set(applyFilters(all, f, "hiring", "", who, true).rows.map((r) => r.i.c.id));
+  // The fit is the one definition (fitsIcp): the "Your ideal client" list's, and Home's, and Settings'.
+  const fit = (r: Row) => icpEmpty(a.icp) || fitsIcp(a.icp, r.i.c);
+  const rows = applyFilters(all, f, "all", "", who, true).rows.filter(fit).sort((x, y) => y.i.c.friendly.score - x.i.c.friendly.score);
+  const hiringIds = new Set(applyFilters(all, f, "hiring", "", who, true).rows.filter(fit).map((r) => r.i.c.id));
   const likely = infos.length ? firstView(infos, me, { fn: a.fn, icp: a.icp, before: a.before ?? a.suggested, suggested: a.suggested }).first : 0;
   return { rows, hiringIds, total, match: rows.length, hiring: hiringIds.size, likely };
 }
