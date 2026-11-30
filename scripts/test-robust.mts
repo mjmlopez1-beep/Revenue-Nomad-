@@ -719,6 +719,8 @@ console.log("\nThe API's routes");
     // A link in the weekly email or an email's footer: a signed grant for one member, 7 days, used once (lib/emailIn.ts); it only ever goes to a path in the app.
     "api/go",
     "api/health", "api/integrations",
+    // Enrich with Clay (lib/clay): the member's cookie and their own Clay sign-in (OAuth with PKCE, a one-time state); off (404) unless RN_CLAY=1.
+    "api/integrations/clay/[op]",
     // Fathom (lib/calls/fathom.ts): the member's cookie for their own key; off (404) unless RN_FATHOM=1.
     "api/integrations/fathom/[op]",
     // [google network] Your network (lib/google): the member's cookie, and Google's OAuth flow (a one-time state bound to the member and the browser).
@@ -734,6 +736,8 @@ console.log("\nThe API's routes");
     // Drafting a reply in Messages with Merlin's AI (lib/messagesAi.ts): the member's cookie, Close and the trial, their own conversations only; nothing stored.
     "api/messages",
     "api/oauth/apps", "api/oauth/authorize", "api/oauth/register", "api/oauth/revoke", "api/oauth/token",
+    // "Set it up for me" in onboarding (lib/onboardAudit.ts): the member's cookie; reads their own resume text with AI consent, saves nothing.
+    "api/onboard",
     // Smart ways in (lib/paths): the member's cookie, their own LinkedIn connections only.
     "api/paths",
     // The LinkedIn data export (lib/linkedin): the member's cookie, only the derived payload of their own export.
