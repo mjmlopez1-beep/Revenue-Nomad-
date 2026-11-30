@@ -97,7 +97,7 @@ export function surveyCode(raw: unknown): boolean {
 type BetaKind = "month" | "year";
 const BETA_TERMS: Record<BetaKind, { id: string; env: string; params: Record<string, string | number>; name: string }> = {
   month: { id: BETA_COUPON_ID, env: "STRIPE_COUPON_BETA", params: { percent_off: BETA_OFF, duration: "repeating", duration_in_months: BETA_MONTHS }, name: `Merlin beta: ${BETA_OFF}% off ${BETA_MONTHS} months` },
-  year: { id: BETA_COUPON_YEAR_ID, env: "STRIPE_COUPON_BETA_YEAR", params: { percent_off: BETA_OFF, duration: "once" }, name: `Merlin beta: ${BETA_OFF}% off the first year` },
+  year: { id: BETA_COUPON_YEAR_ID, env: "STRIPE_COUPON_BETA_YEAR", params: { percent_off: BETA_OFF, duration: "repeating", duration_in_months: 12 }, name: `Merlin beta: ${BETA_OFF}% off the first year` },
 };
 const betaCouponIds: Partial<Record<BetaKind, Promise<string>>> = {};
 export function betaCoupon(kind: BetaKind = "month"): Promise<string> {

@@ -189,20 +189,20 @@ async function main() {
   await S.betaCoupon().catch((e) => (wrong = (e as Error).message));
   check("a coupon under our id with other terms is never applied", /beta price/.test(wrong), wrong);
   coupons.clear();
-  // The yearly coupon: its own id and terms (50% off, once), found or made the same way, never twice.
+  // The yearly coupon: its own id and terms (50% off, 12 months: covers the first yearly charge even after a trial), found or made the same way, never twice.
   coupons.clear();
   S.resetBetaCoupon();
   calls.length = 0;
   const y1 = await S.betaCoupon("year");
   const madeY = calls.filter((c) => c.path === "/v1/coupons" && c.method === "POST");
-  check("yearly: missing, looked up then made once: 50% off, duration once, no months", y1 === "merlin-beta-50-1y" && calls[0]?.method === "GET" && madeY.length === 1 && form(madeY[0].body).get("percent_off") === "50" && form(madeY[0].body).get("duration") === "once" && !form(madeY[0].body).has("duration_in_months"), calls);
+  check("yearly: missing, looked up then made once: 50% off, repeating 12 months", y1 === "merlin-beta-50-1y" && calls[0]?.method === "GET" && madeY.length === 1 && form(madeY[0].body).get("percent_off") === "50" && form(madeY[0].body).get("duration") === "repeating" && form(madeY[0].body).get("duration_in_months") === "12", calls);
   calls.length = 0;
   check("yearly: kept, and the monthly one is its own", (await S.betaCoupon("year")) === y1 && calls.length === 0 && (await S.betaCoupon("month")) === "merlin-beta-50-3m");
   S.resetBetaCoupon();
   coupons.clear();
   const [y2, y3] = await Promise.all([S.betaCoupon("year"), (S.resetBetaCoupon(), S.betaCoupon("year"))]);
   check("yearly: two at once never make two", y2 === y3 && [...coupons.keys()].filter((k) => k === "merlin-beta-50-1y").length === 1 && coupons.size === 1);
-  coupons.set("merlin-beta-50-1y", { id: "merlin-beta-50-1y", percent_off: 50, duration: "repeating", duration_in_months: 12, valid: true });
+  coupons.set("merlin-beta-50-1y", { id: "merlin-beta-50-1y", percent_off: 50, duration: "once", valid: true });
   S.resetBetaCoupon();
   let wrongY = "";
   await S.betaCoupon("year").catch((e) => (wrongY = (e as Error).message));
