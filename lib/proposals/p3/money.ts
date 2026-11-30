@@ -12,7 +12,27 @@
  * Also here: reading numbers the way people say them ("eighteen thousand five hundred", "8k",
  * "two and a half days a week"), so a fee said on a call is found whether or not it had digits.
  */
-export type Cadence = "monthly" | "one-time";
+export type Cadence = "monthly" | "one-time" | "quarterly" | "annually";
+export const CADENCES: readonly Cadence[] = ["one-time", "monthly", "quarterly", "annually"];
+/** Months between two bills of a recurring fee. */
+export const EVERY: Record<Cadence, number> = { "one-time": 0, monthly: 1, quarterly: 3, annually: 12 };
+export const PER: Record<Cadence, string> = { "one-time": "once", monthly: "a month", quarterly: "a quarter", annually: "a year" };
+/** A discount: a percentage off, or whole dollars off. */
+export interface Discount {
+  kind: "percent" | "amount";
+  value: number;
+}
+/** A table section of the quote ("Fees", "Optional add-ons"). Optional: the client may select the whole section, off unless `defaultOn`. */
+export interface MoneySection {
+  id: string;
+  title: string;
+  optional?: boolean;
+  defaultOn?: boolean;
+  /** A percentage comes off every fee in the section; an amount comes off once. */
+  discount?: Discount;
+}
+export const QUOTE_COLUMNS = ["item", "qty", "price"] as const;
+export type QuoteColumn = (typeof QUOTE_COLUMNS)[number];
 export interface MoneyRow {
   id: string;
   label: string;
@@ -31,11 +51,21 @@ export interface MoneyRow {
   source: string;
   /** Only when the proposal has options: the option this row belongs to. Absent: every option. */
   option?: string;
+  /** How many, for a one-time fee only (two workshops). A recurring fee never has a quantity: months belong to the term. */
+  qty?: number;
+  /** Off this row: a percentage, or dollars off each billing. */
+  discount?: Discount;
+  /** The table section it sits in, when the quote has sections. */
+  section?: string;
 }
 export interface MoneyOption {
   id: string;
   name: string;
   about?: string;
+  /** The plan card wears "Recommended". One at most. */
+  recommended?: boolean;
+  /** The ticks under the plan card. */
+  features?: string[];
 }
 export interface Money {
   rows: MoneyRow[];
@@ -45,8 +75,18 @@ export interface Money {
   noticeDays: number | null;
   /** Ways to work together, most complete first. Absent or one: no picker. */
   options?: MoneyOption[];
+  /** The quote's table sections, in order. Absent: "Fees", and "Optional add-ons" when a row is optional (sectionsOf). */
+  sections?: MoneySection[];
+  /** Off the whole quote: a percentage off every fee, or an amount off once. */
+  discount?: Discount;
+  /** Table columns the member hid. How it looks only: no total reads this. */
+  hide?: QuoteColumn[];
+  /** The billing tabs' own names ("Monthly", "One-time"), when the member renamed them. */
+  tabNames?: { recurring?: string; once?: string };
+  /** The one plan card, when there are no options to pick between: its name (else the role), its ticks. */
+  plan?: { name?: string; features?: string[] };
 }
-/** What the client picked: an option (when there are any) and the optional rows turned on. */
+/** What the client picked: an option (when there are any) and the optional rows and optional sections turned on. */
 export interface MoneyPick {
   optionId: string | null;
   on: string[];
@@ -73,16 +113,21 @@ export interface Totals {
   termMonths: number | null;
   /** The first month's fee. */
   firstMonth: number;
+  /** Fees billed every quarter or every year: one bill's amount, what the first bill at signing comes to, and all its bills over the term. */
+  every: { cadence: "quarterly" | "annually"; amount: number; first: number; total: number }[];
+  /** Amounts taken off once (a section's or the whole quote's). Never more than the fees themselves. */
+  discounts: { label: string; amount: number }[];
+  discountTotal: number;
 }
 
 export const TERMINATION = "subject to the agreed termination provisions";
 export const money$ = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const real = (r: MoneyRow): r is MoneyRow & { amount: number } => typeof r.amount === "number" && Number.isFinite(r.amount) && r.amount > 0;
 
-/** The pick a page opens with: the first option, and the optional rows marked on by default. */
+/** The pick a page opens with: the recommended option (else the first), and only the optional rows and sections the member marked selected by default. */
 export function defaultPick(m: Money): MoneyPick {
-  const optionId = m.options && m.options.length > 1 ? m.options[0].id : null;
-  return { optionId, on: m.rows.filter((r) => r.optional && r.defaultOn && (!r.option || r.option === optionId)).map((r) => r.id) };
+  const optionId = m.options && m.options.length > 1 ? (m.options.find((o) => o.recommended) ?? m.options[0]).id : null;
+  return { optionId, on: [...m.rows.filter((r) => r.optional && r.defaultOn && (!r.option || r.option === optionId)).map((r) => r.id), ...(m.sections ?? []).filter((s) => s.optional && s.defaultOn).map((s) => s.id)] };
 }
 /** A pick that holds against this money: a known option, known optional rows of that option, each once. */
 export function cleanPick(m: Money, raw: unknown): MoneyPick {
@@ -91,19 +136,67 @@ export function cleanPick(m: Money, raw: unknown): MoneyPick {
   const r = raw as Record<string, unknown>;
   const optionId = m.options && m.options.length > 1 ? (m.options.find((o) => o.id === r.optionId)?.id ?? d.optionId) : null;
   const want = new Set(Array.isArray(r.on) ? r.on.map(String) : []);
-  return { optionId, on: m.rows.filter((x) => x.optional && want.has(x.id) && (!x.option || x.option === optionId)).map((x) => x.id) };
+  return { optionId, on: [...m.rows.filter((x) => x.optional && want.has(x.id) && (!x.option || x.option === optionId)).map((x) => x.id), ...(m.sections ?? []).filter((x) => x.optional && want.has(x.id)).map((x) => x.id)] };
+}
+const off = (n: number, d: Discount | undefined, amountToo: boolean) => (!d ? n : d.kind === "percent" ? Math.round(n * (1 - Math.min(100, d.value) / 100)) : amountToo ? Math.max(0, n - d.value) : n);
+/** One billing of a row, after its quantity (one-time fees only), its own discount, and its section's and the quote's percentage. */
+export function rowPrice(m: Money, r: MoneyRow): number {
+  if (!real(r)) return 0;
+  const sec = r.section ? m.sections?.find((s) => s.id === r.section) : undefined;
+  return off(off(off(r.amount * (r.cadence === "one-time" && !r.credit ? r.qty ?? 1 : 1), r.discount, true), sec?.discount, false), m.discount, false);
+}
+export const QTY_NOTE = "A recurring fee has no quantity. Use the term for months: the fee is charged each period and is never multiplied into one number.";
+/** Why a quantity is refused on a recurring fee, or null when it is fine. */
+export const qtyProblem = (cadence: Cadence, qty: unknown): string | null => (cadence !== "one-time" && Number(qty) > 1 ? QTY_NOTE : null);
+/** The quote's table sections with their rows. Without saved sections: "Fees", and "Optional add-ons" for the optional rows. */
+export function sectionsOf(m: Money): (MoneySection & { rows: MoneyRow[] })[] {
+  if (m.sections?.length) return m.sections.map((s, i) => ({ ...s, rows: m.rows.filter((r) => r.section === s.id || (i === 0 && !m.sections!.some((q) => q.id === r.section))) }));
+  const opt = m.rows.filter((r) => r.optional);
+  return [{ id: "fees", title: "Fees", rows: m.rows.filter((r) => !r.optional) }, ...(opt.length ? [{ id: "addons", title: "Optional add-ons", rows: opt }] : [])];
+}
+/** A set of rows in words, one figure per billing frequency: "$4,000 a month + $2,000 once". */
+export function subtotalWords(m: Money, rows: MoneyRow[]): string {
+  const parts = (["monthly", "quarterly", "annually", "one-time"] as Cadence[]).flatMap((c) => {
+    const n = rows.filter((r) => r.cadence === c && !r.credit).reduce((a, r) => a + rowPrice(m, r), 0);
+    return n > 0 ? [`${money$(n)} ${PER[c]}`] : [];
+  });
+  return parts.join(" + ");
+}
+/** A plan card's big figure for one pick: the first period's fee and its frequency, never a fee times the term. */
+export function headline(m: Money, pick: MoneyPick = defaultPick(m)): { amount: number; per: string; cadence: Cadence } {
+  const t = totals(m, pick);
+  if (t.firstMonth) return { amount: t.firstMonth, per: "/ month", cadence: "monthly" };
+  const e = t.every[0];
+  if (e) return { amount: e.amount, per: e.cadence === "quarterly" ? "/ quarter" : "/ year", cadence: e.cadence };
+  return { amount: t.onceTotal || t.creditTotal, per: "one-time", cadence: "one-time" };
 }
 /** The rows that count for a pick: the option's own, the fixed ones, and the optional ones turned on. Rows with no figure never count. */
 export function activeRows(m: Money, pick: MoneyPick = defaultPick(m)): (MoneyRow & { amount: number })[] {
-  return m.rows.filter(real).filter((r) => (!r.option || !m.options || m.options.length < 2 || r.option === pick.optionId) && (!r.optional || pick.on.includes(r.id)));
+  const secOff = new Set((m.sections ?? []).filter((s) => s.optional && !pick.on.includes(s.id)).map((s) => s.id));
+  return m.rows.filter(real).filter((r) => (!r.option || !m.options || m.options.length < 2 || r.option === pick.optionId) && (!r.optional || pick.on.includes(r.id)) && !(r.section && secOff.has(r.section)));
 }
 
 /** Every total, for one pick. */
 export function totals(m: Money, pick: MoneyPick = defaultPick(m)): Totals {
-  const rows = activeRows(m, pick);
+  const live = activeRows(m, pick);
+  const rows = live.map((r) => ({ ...r, amount: rowPrice(m, r) })).filter((r) => r.amount > 0);
   const term = m.termMonths && m.termMonths > 0 ? Math.round(m.termMonths) : null;
   const monthly = rows.filter((r) => r.cadence === "monthly" && !r.credit);
-  const span = term ?? Math.max(1, ...monthly.map((r) => r.toMonth ?? r.fromMonth ?? 1));
+  const span = term ?? Math.max(1, ...rows.filter((r) => r.cadence !== "one-time" && !r.credit).map((r) => r.toMonth ?? r.fromMonth ?? 1));
+  // Quarterly and yearly fees bill at their first month and every 3 or 12 months after, inside the term.
+  const every = (["quarterly", "annually"] as const).flatMap((c) => {
+    const rs = rows.filter((r) => r.cadence === c && !r.credit);
+    if (!rs.length) return [];
+    let total = 0;
+    let first = 0;
+    for (const r of rs) {
+      const f = r.fromMonth ?? 1;
+      const to = Math.min(r.toMonth ?? span, span);
+      total += (to >= f ? Math.floor((to - f) / EVERY[c]) + 1 : 0) * r.amount;
+      if (f === 1) first += r.amount;
+    }
+    return [{ cadence: c, amount: rs.reduce((n, r) => n + r.amount, 0), first, total }];
+  });
   const at = (month: number) => monthly.filter((r) => (r.fromMonth ?? 1) <= month && month <= (r.toMonth ?? span)).reduce((n, r) => n + r.amount, 0);
   const periods: Period[] = [];
   for (let mo = 1; mo <= span; mo++) {
@@ -117,8 +210,21 @@ export function totals(m: Money, pick: MoneyPick = defaultPick(m)): Totals {
   const onceTotal = once.reduce((n, r) => n + r.amount, 0);
   const creditTotal = credits.reduce((n, r) => n + r.amount, 0);
   const firstMonth = at(1);
-  const dueParts = creditTotal > 0 ? credits : [...(firstMonth > 0 ? [{ label: "First month", amount: firstMonth }] : []), ...once];
+  const everyTotal = every.reduce((n, e) => n + e.total, 0);
+  const gross = periods.reduce((n, p) => n + p.amount * (p.to - p.from + 1), 0) + everyTotal + onceTotal;
+  const grossDue = firstMonth + every.reduce((n, e) => n + e.first, 0) + onceTotal;
+  // Amounts off, once: a section's (when the section counts) and the whole quote's. Never more than the fees.
+  const flat = [...(m.sections ?? []).filter((s) => s.discount?.kind === "amount" && live.some((r) => r.section === s.id)).map((s) => ({ label: `${s.title} discount`, amount: s.discount!.value })), ...(m.discount?.kind === "amount" ? [{ label: "Discount", amount: m.discount.value }] : [])];
+  const discountTotal = Math.min(flat.reduce((n, d) => n + d.amount, 0), term ? gross : grossDue);
+  const discounts = discountTotal > 0 ? flat : [];
+  const dueParts =
+    creditTotal > 0
+      ? credits
+      : [...(firstMonth > 0 ? [{ label: "First month", amount: firstMonth }] : []), ...every.filter((e) => e.first > 0).map((e) => ({ label: e.cadence === "quarterly" ? "First quarter" : "First year", amount: e.first })), ...once, ...(discountTotal > 0 ? [{ label: "Discount", amount: -Math.min(discountTotal, grossDue) }] : [])];
   return {
+    every,
+    discounts,
+    discountTotal,
     periods: periods.filter((p) => p.amount > 0),
     once,
     onceTotal,
@@ -126,7 +232,7 @@ export function totals(m: Money, pick: MoneyPick = defaultPick(m)): Totals {
     creditTotal,
     dueAtSigning: dueParts.reduce((n, r) => n + r.amount, 0),
     dueParts,
-    termTotal: term ? periods.reduce((n, p) => n + p.amount * (p.to - p.from + 1), 0) + onceTotal : null,
+    termTotal: term ? Math.max(0, gross - discountTotal) : null,
     termMonths: term,
     firstMonth,
   };
@@ -139,7 +245,9 @@ export function scheduleLines(m: Money, pick: MoneyPick = defaultPick(m)): strin
   const out: string[] = [];
   const whole = t.periods.length === 1 && t.periods[0].from === 1 && (!t.termMonths || t.periods[0].to === t.termMonths);
   for (const p of t.periods) out.push(whole ? `${money$(p.amount)} a month` : `${monthsWords(p)}: ${money$(p.amount)} a month`);
+  for (const e of t.every) out.push(`${money$(e.amount)} ${PER[e.cadence]}`);
   for (const o of t.once) out.push(`${o.label}: ${money$(o.amount)} once`);
+  for (const d of t.discounts) out.push(`${d.label}: ${money$(d.amount)} off, once`);
   for (const c of t.credits) out.push(`${c.label}: ${money$(c.amount)} at signing, credited against your first invoices`);
   out.push(`Due at signing: ${money$(t.dueAtSigning)}`);
   if (t.termMonths) out.push(`Initial term: ${t.termMonths} ${t.termMonths === 1 ? "month" : "months"}${m.noticeDays ? `, then ${m.noticeDays} days' notice` : ""}`);
@@ -152,7 +260,8 @@ export const scheduleSentence = (m: Money, pick?: MoneyPick) => scheduleLines(m,
 /** What the pipeline counts for a won deal: the first month's fee as the monthly value, with the term, one-time fees and the term total alongside. */
 export function pipelineValue(m: Money, pick: MoneyPick = defaultPick(m)): { monthly: number; months: number | null; once: number; total: number | null; words: string } {
   const t = totals(m, pick);
-  return { monthly: t.firstMonth, months: t.termMonths, once: t.onceTotal, total: t.termTotal, words: scheduleLines(m, pick).filter((l) => !/^(Due at signing|Initial term)/.test(l)).join(". ") };
+  const e = t.every[0];
+  return { monthly: t.firstMonth || (e ? Math.round(e.amount / EVERY[e.cadence]) : 0), months: t.termMonths, once: t.onceTotal, total: t.termTotal, words: scheduleLines(m, pick).filter((l) => !/^(Due at signing|Initial term)/.test(l)).join(". ") };
 }
 
 /** What stops the money going to a client: a row with no figure, no priced row at all, no term. */
@@ -160,7 +269,8 @@ export function moneyProblems(m: Money): string[] {
   const out: string[] = [];
   for (const r of m.rows) if (!real(r)) out.push(`${r.label || "A fee"}: amount to confirm`);
   const opts = m.options && m.options.length > 1 ? m.options : [null];
-  for (const o of opts) if (!m.rows.some((r) => real(r) && !r.optional && !r.credit && (!o || !r.option || r.option === o.id))) out.push(o ? `${o.name}: no fee yet` : "The fee");
+  const optSec = new Set((m.sections ?? []).filter((s) => s.optional).map((s) => s.id));
+  for (const o of opts) if (!m.rows.some((r) => real(r) && !r.optional && !r.credit && !(r.section && optSec.has(r.section)) && (!o || !r.option || r.option === o.id))) out.push(o ? `${o.name}: no fee yet` : "The fee");
   if (!m.termMonths) out.push("Minimum term");
   return out;
 }
@@ -184,23 +294,47 @@ export function cleanMoney(raw: unknown, was?: Money): Money {
   const options = (Array.isArray(o.options) ? o.options : []).slice(0, 3).map((x) => {
     const r = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
     const about = line(r.about, 200);
-    return { id: id(r.id, "o"), name: line(r.name, 80) || "Option", ...(about ? { about } : {}) };
+    const features = (Array.isArray(r.features) ? r.features : []).map((f) => line(f, 90)).filter(Boolean).slice(0, 8);
+    return { id: id(r.id, "o"), name: line(r.name, 80) || "Option", ...(about ? { about } : {}), ...(r.recommended === true ? { recommended: true } : {}), ...(features.length ? { features } : {}) };
   });
-  const rows: MoneyRow[] = (Array.isArray(o.rows) ? o.rows : []).slice(0, 12).flatMap((x) => {
+  // One plan at most is recommended.
+  options.forEach((p, i) => i !== options.findIndex((q) => q.recommended) && delete p.recommended);
+  const disc = (v: unknown): Discount | null => {
+    const d = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+    const n = num(d.value, d.kind === "percent" ? 100 : 10_000_000);
+    return n && (d.kind === "percent" || d.kind === "amount") ? { kind: d.kind, value: n } : null;
+  };
+  const sections: MoneySection[] = (Array.isArray(o.sections) ? o.sections : []).slice(0, 8).map((x) => {
+    const r = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    const d = disc(r.discount);
+    return { id: id(r.id, "s"), title: line(r.title, 60) || "Section", ...(r.optional === true ? { optional: true, defaultOn: r.defaultOn === true } : {}), ...(d ? { discount: d } : {}) };
+  });
+  const total = disc(o.discount);
+  const hide = QUOTE_COLUMNS.filter((c) => Array.isArray(o.hide) && o.hide.includes(c));
+  const tn = (o.tabNames && typeof o.tabNames === "object" ? o.tabNames : {}) as Record<string, unknown>;
+  const tabNames = { ...(line(tn.recurring, 30) ? { recurring: line(tn.recurring, 30) } : {}), ...(line(tn.once, 30) ? { once: line(tn.once, 30) } : {}) };
+  const rows: MoneyRow[] = (Array.isArray(o.rows) ? o.rows : []).slice(0, 24).flatMap((x) => {
     const r = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
     const label = line(r.label, 80);
     const amount = num(r.amount, 10_000_000);
     // No $0 filler rows: a row with a typed 0 is dropped; one with no figure at all is kept as "to confirm".
     if (!label || (amount === null && (r.amount === 0 || r.amount === "0"))) return [];
-    const cadence: Cadence = r.cadence === "one-time" || r.credit === true ? "one-time" : "monthly";
-    const from = cadence === "monthly" ? num(r.fromMonth, 120) : null;
-    const to = cadence === "monthly" ? num(r.toMonth, 120) : null;
+    const cadence: Cadence = r.cadence === "one-time" || r.credit === true ? "one-time" : r.cadence === "quarterly" || r.cadence === "annually" ? r.cadence : "monthly";
+    const from = cadence !== "one-time" ? num(r.fromMonth, 120) : null;
+    const to = cadence !== "one-time" ? num(r.toMonth, 120) : null;
+    // A quantity belongs to a one-time fee. On a recurring fee it is refused: months are the term's, never a multiplier.
+    const qty = cadence === "one-time" && r.credit !== true ? num(r.qty, 999) : null;
+    const d = disc(r.discount);
+    const section = sections.length ? (sections.find((q) => q.id === r.section) ?? sections[0]).id : undefined;
     const option = options.length > 1 ? options.find((p) => p.id === r.option)?.id : undefined;
     const prev = was?.rows.find((p) => p.id === r.id);
-    const source = amount === null ? "to confirm" : prev && prev.amount === amount ? prev.source : line(r.source, 40) || "member";
-    return [{ id: id(r.id, "r"), label, amount, cadence, ...(from && from > 1 ? { fromMonth: from } : {}), ...(to && (!termMonths || to < termMonths) && to >= (from ?? 1) ? { toMonth: to } : {}), ...(r.optional === true ? { optional: true, defaultOn: r.defaultOn === true } : {}), ...(r.credit === true ? { credit: true } : {}), source, ...(option ? { option } : {}) }];
+    const source = amount === null ? "to confirm" : prev ? (prev.amount === amount ? prev.source : "member") : line(r.source, 40) || "member";
+    return [{ id: id(r.id, "r"), label, amount, cadence, ...(from && from > 1 ? { fromMonth: from } : {}), ...(to && (!termMonths || to < termMonths) && to >= (from ?? 1) ? { toMonth: to } : {}), ...(r.optional === true ? { optional: true, defaultOn: r.defaultOn === true } : {}), ...(r.credit === true ? { credit: true } : {}), source, ...(option ? { option } : {}), ...(qty && qty > 1 ? { qty } : {}), ...(d ? { discount: d } : {}), ...(section ? { section } : {}) }];
   });
-  return { rows, termMonths, noticeDays: num(o.noticeDays, 365), ...(options.length > 1 ? { options } : {}) };
+  const pr = (o.plan && typeof o.plan === "object" ? o.plan : {}) as Record<string, unknown>;
+  const pf = (Array.isArray(pr.features) ? pr.features : []).map((f) => line(f, 90)).filter(Boolean).slice(0, 8);
+  const plan = options.length > 1 ? {} : { ...(line(pr.name, 80) ? { name: line(pr.name, 80) } : {}), ...(pf.length ? { features: pf } : {}) };
+  return { rows, termMonths, noticeDays: num(o.noticeDays, 365), ...(Object.keys(plan).length ? { plan } : {}), ...(options.length > 1 ? { options } : {}), ...(sections.length ? { sections } : {}), ...(total ? { discount: total } : {}), ...(hide.length ? { hide } : {}), ...(Object.keys(tabNames).length ? { tabNames } : {}) };
 }
 
 /* ---------- numbers as people say them ---------- */

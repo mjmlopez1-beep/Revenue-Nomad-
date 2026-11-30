@@ -456,6 +456,63 @@ let LINK = "";
 }
 
 /* ---------- 10. what the client gets ---------- */
+console.log("1b. The quote: plans, sections, quantity, discounts, billing frequency, hidden columns");
+{
+  // The owner's case as a quote: $8,000 a month, a 6 month term, an optional add-on section left off.
+  const q = M.cleanMoney({ termMonths: 6, noticeDays: 30, sections: [{ id: "fees", title: "Fees" }, { id: "addons", title: "Optional add-ons", optional: true }], rows: [{ id: "a", label: "Fractional VP of Sales", amount: 8000, cadence: "monthly", qty: 6, section: "fees" }, { id: "b", label: "Fractional RevOps lead", amount: 4000, cadence: "monthly", section: "addons" }, { id: "z", label: "Custom scope adjustment", amount: 0, cadence: "one-time", section: "addons" }] });
+  const t = M.totals(q);
+  check("quantity 6 on a monthly fee is refused: the fee stays $8,000 a month, never $48,000 a month", q.rows[0].qty === undefined && M.headline(q).amount === 8000 && M.headline(q).per === "/ month" && t.firstMonth === 8000, q.rows[0]);
+  check("  and it is explained: use the term for months", /Use the term for months/.test(M.qtyProblem("monthly", 6) ?? "") && M.qtyProblem("one-time", 6) === null && M.qtyProblem("monthly", 1) === null);
+  check("  $8,000 due at signing and $48,000 for the term, with the add-on section off", t.dueAtSigning === 8000 && t.termTotal === 48000 && !M.defaultPick(q).on.length, t);
+  check("  no $0 row is saved in a section", q.rows.length === 2 && !q.rows.some((r) => r.label === "Custom scope adjustment"));
+  check("an optional section is never pre-selected unless the member turns selected by default on", M.defaultPick({ ...q, sections: [q.sections![0], { ...q.sections![1], defaultOn: true }] }).on.join() === "addons" && M.cleanMoney({ ...q, sections: [{ id: "fees", title: "Fees" }, { id: "addons", title: "Optional add-ons", optional: true }] }).sections![1].defaultOn === false);
+  const on = M.totals(q, { optionId: null, on: ["addons"] });
+  check("the client selects the section: $12,000 a month, $12,000 at signing, $72,000 for the term", on.firstMonth === 12000 && on.dueAtSigning === 12000 && on.termTotal === 72000, on);
+  check("  a pick keeps only real optional sections and rows", M.cleanPick(q, { optionId: null, on: ["addons", "fees", "a", "nope"] }).on.join() === "addons");
+  check("an optional row inside a section needs its own tick", M.totals({ ...q, sections: [q.sections![0], { id: "addons", title: "Optional add-ons" }], rows: [q.rows[0], { ...q.rows[1], optional: true, defaultOn: false }] }).termTotal === 48000);
+  const hidden = M.cleanMoney({ ...q, hide: ["item", "qty", "nonsense"] });
+  check("hidden columns change how it looks only: every total is the same", hidden.hide!.join() === "item,qty" && JSON.stringify(M.totals(hidden)) === JSON.stringify(t) && JSON.stringify(M.scheduleLines(hidden)) === JSON.stringify(M.scheduleLines(q)));
+  check("the step-down case as a quote still totals $102,000 with $9,500 at signing", M.totals(M.cleanMoney({ ...STEP, sections: [{ id: "fees", title: "Fees" }] })).termTotal === 102000 && M.totals(M.cleanMoney({ ...STEP, sections: [{ id: "fees", title: "Fees" }] })).dueAtSigning === 9500 && M.headline(STEP).amount === 18500);
+  // Quantity on a one-time fee.
+  const w = M.cleanMoney({ termMonths: 6, rows: [{ id: "a", label: "Retainer", amount: 8000, cadence: "monthly" }, { id: "w", label: "Workshop", amount: 3000, cadence: "one-time", qty: 2 }] });
+  check("a one-time fee takes a quantity: two workshops at $3,000 are $6,000 once", w.rows[1].qty === 2 && M.totals(w).onceTotal === 6000 && M.totals(w).dueAtSigning === 14000 && M.totals(w).termTotal === 54000, M.totals(w));
+  // Discounts.
+  const d1 = M.totals(M.cleanMoney({ ...w, rows: [{ ...w.rows[0], discount: { kind: "percent", value: 10 } }, w.rows[1]] }));
+  check("10% off a row: $7,200 a month, $49,200 for the term", d1.firstMonth === 7200 && d1.termTotal === 7200 * 6 + 6000, d1);
+  const d2 = M.totals(M.cleanMoney({ ...w, rows: [{ ...w.rows[0], discount: { kind: "amount", value: 500 } }, w.rows[1]] }));
+  check("$500 off a row comes off each billing: $7,500 a month", d2.firstMonth === 7500 && d2.termTotal === 7500 * 6 + 6000, d2);
+  const d3 = M.totals(M.cleanMoney({ ...q, sections: [{ id: "fees", title: "Fees", discount: { kind: "percent", value: 25 } }, q.sections![1]] }), { optionId: null, on: ["addons"] });
+  check("25% off a section touches only that section: $6,000 + $4,000 a month", d3.firstMonth === 10000 && d3.termTotal === 60000, d3);
+  const d4m = M.cleanMoney({ ...w, discount: { kind: "amount", value: 2000 } });
+  const d4 = M.totals(d4m);
+  check("$2,000 off the total comes off once: $12,000 at signing, $52,000 for the term, and the schedule says so", d4.dueAtSigning === 12000 && d4.termTotal === 52000 && d4.discountTotal === 2000 && M.scheduleLines(d4m).includes("Discount: $2,000 off, once"), M.scheduleLines(d4m));
+  const d5 = M.totals(M.cleanMoney({ ...w, discount: { kind: "percent", value: 50 } }));
+  check("50% off the total halves every fee: $4,000 a month and $3,000 once", d5.firstMonth === 4000 && d5.onceTotal === 3000 && d5.termTotal === 27000, d5);
+  check("a discount can never push a total below zero, and a 0 or wild discount is dropped", M.totals(M.cleanMoney({ ...w, discount: { kind: "amount", value: 9_000_000 } })).termTotal === 0 && M.cleanMoney({ ...w, discount: { kind: "percent", value: 0 } }).discount === undefined && M.cleanMoney({ ...w, discount: { kind: "percent", value: 140 } }).discount === undefined);
+  // Billing frequency.
+  const qm = M.cleanMoney({ termMonths: 12, rows: [{ id: "a", label: "Advisory", amount: 9000, cadence: "quarterly" }, { id: "k", label: "Kickoff", amount: 2000, cadence: "one-time" }] });
+  const qt = M.totals(qm);
+  check("quarterly: $9,000 a quarter over 12 months is four bills, $38,000 for the term, $11,000 at signing", qt.every[0].cadence === "quarterly" && qt.every[0].total === 36000 && qt.termTotal === 38000 && qt.dueAtSigning === 11000 && M.headline(qm).per === "/ quarter" && M.scheduleLines(qm)[0] === "$9,000 a quarter", qt);
+  check("  over 6 months it is two bills, over 7 three", M.totals({ ...qm, termMonths: 6 }).every[0].total === 18000 && M.totals({ ...qm, termMonths: 7 }).every[0].total === 27000);
+  const am = M.cleanMoney({ termMonths: 12, rows: [{ id: "a", label: "Retainer", amount: 5000, cadence: "monthly" }, { id: "y", label: "Planning offsite", amount: 12000, cadence: "annually" }] });
+  check("annually beside monthly: $17,000 at signing, $72,000 for the term, never $12,000 times twelve", M.totals(am).dueAtSigning === 17000 && M.totals(am).termTotal === 72000 && M.scheduleLines(am).includes("$12,000 a year"), M.totals(am));
+  check("  the pipeline reads a quarterly fee as its monthly worth", M.pipelineValue(qm).monthly === 3000 && M.pipelineValue(qm).total === 38000);
+  // Plans.
+  const pl = M.cleanMoney({ termMonths: 6, options: [{ id: "x", name: "Advisory", features: ["One day a week", ""] }, { id: "y", name: "Operating", recommended: true }, { id: "z", name: "Embedded", recommended: true }], rows: [{ id: "1", label: "Advisory", amount: 5000, cadence: "monthly", option: "x" }, { id: "2", label: "Operating", amount: 8000, cadence: "monthly", option: "y" }, { id: "3", label: "Embedded", amount: 12000, cadence: "monthly", option: "z" }] });
+  check("three plans, one Recommended at most, and the page opens on it", pl.options!.filter((o) => o.recommended).length === 1 && M.defaultPick(pl).optionId === "y" && pl.options![0].features!.join() === "One day a week" && M.headline(pl, { optionId: "z", on: [] }).amount === 12000);
+  // Sections fall back to Fees and Optional add-ons, and the sources stay with the rows.
+  const sv = M.sectionsOf(SIMPLE);
+  check("fee rows from a call map onto the quote: Fees and Optional add-ons, each row with its source", sv.map((x) => x.title).join() === "Fees,Optional add-ons" && sv[1].rows[0].source === "call" && M.subtotalWords(SIMPLE, sv[1].rows) === "$4,000 a month");
+  check("  saving the quote keeps a row's source while its figure is the same, and marks a changed one as the member's", M.cleanMoney({ ...SIMPLE, sections: [{ id: "fees", title: "Fees" }], rows: [{ ...SIMPLE.rows[0], source: "x" }, { ...SIMPLE.rows[1], amount: 4500 }] }, { ...SIMPLE, rows: [{ ...SIMPLE.rows[0], source: "call 12:31" }, SIMPLE.rows[1]] }).rows.map((r) => r.source).join() === "call 12:31,member");
+  // The client's payload: the quote without sources, the accept block without an email.
+  const C3 = await import("../lib/proposals/p3/client.ts");
+  const page = C3.client3({ companyName: "Northwind Analytics", fields: {}, p3: { v: 3, stage: "page", by: "merlin", role: "Fractional CRO", outline: [], log: [], money: { ...d4m, rows: d4m.rows.map((r) => ({ ...r, source: "call 12:31" })), sections: [{ id: "fees", title: "Fees" }], hide: ["qty"] }, start: null, daysAWeek: null, blocks: [{ id: "t", kind: "terms", title: "Terms", heading: "", body: "Net 15." }], proof: [], quotes: [], src: { figures: [], lines: [], used: [], from: "" }, flags: [], removed: [], brand: null, site: null, marks: {}, audit: [], acceptCfg: { others: [{ name: "Priya Nair", email: "priya.private@example.com" }], agreeTerms: true } } as never }, { name: "Jordan Reyes", title: "Fractional CRO" });
+  const raw = JSON.stringify(page);
+  check("the client's payload carries the quote (sections, discount, hidden columns, quantity) and no source", !raw.includes("12:31") && !raw.includes("\"source\":\"call") && page.money.rows.every((r) => !("source" in r)) && page.money.discount?.value === 2000 && page.money.hide?.join() === "qty" && page.money.rows[1].qty === 2 && Object.keys(page.money).sort().join() === "discount,hide,noticeDays,rows,sections,termMonths", Object.keys(page.money));
+  check("  and the accept block names who else is on the agreement, never their email", page.accept!.also.join() === "Priya Nair" && page.accept!.agreeTerms === true && page.accept!.hasTerms === true && !raw.includes("priya.private"));
+  check("  the signed record offers an optional section as one add-on", C3.legacyPricing(q, "Fractional CRO").addOns.some((a) => a.id === "addons" && a.price === 4000 && a.billing === "month") && C3.pickOfChoice(q, { optionId: "base", addOnIds: ["addons"] }).on.join() === "addons");
+}
+
 console.log("10. The client's raw responses");
 let RAW = "";
 {
@@ -465,14 +522,15 @@ let RAW = "";
   check("the client's page loads from the link alone, and now it is counted once", r.status === 200 && (await stored(ID)).sends[0].views === 1 && !!(await stored(ID)).sends[0].viewedAt);
   await post(SIGN, "/api/sign", { token: tokenOf(LINK), op: "view" });
   check("  a second open counts again (a view count), and the member sees 2", (await P3.get3(JOR, ID, O)).views === 2);
-  const banned = [SENTINEL, "Presenter note", "push on the board date", "call 00:12", "to confirm", "Market rate", "same problem named", "\"why\"", "\"src\"", "\"quotes\":[{\"at\"", "\"log\"", "\"audit\"", "\"notes\"", "\"flags\"", "\"removed\"", "\"source\":\"call", "\"source\":\"member", "Brightwater", "rate_band", "your_rate", "jor.p3@example.com"];
+  const banned = [SENTINEL, "Presenter note", "push on the board date", "call 00:12", "to confirm", "Market rate", "same problem named", "\"why\"", "\"src\"", "\"quotes\":[{\"at\"", "\"log\"", "\"audit\"", "\"notes\"", "\"flags\"", "\"removed\"", "\"source\":\"call", "\"source\":\"member", "Brightwater", "rate_band", "your_rate"];
   const leaks = banned.filter((b) => RAW.includes(b));
   check("the raw response holds no presenter notes, transcript, sources, change log, flags, reasons or rate hints", leaks.length === 0, leaks);
-  check("  the page is the allow-list: exactly these keys", Object.keys(j.doc.p3).sort().join() === "author,blocks,brand,company,daysAWeek,money,proof,role,start,v" && Object.keys(j.doc.p3.blocks[0]).sort().join() === "body,heading,id,kind,quotes,title" && Object.keys(j.doc.p3.money.rows[0]).every((k) => ["id", "label", "amount", "cadence", "fromMonth", "toMonth", "optional", "defaultOn", "credit", "option"].includes(k)), Object.keys(j.doc.p3));
+  check("  the page is the allow-list: exactly these keys", Object.keys(j.doc.p3).sort().join() === "accept,author,blocks,brand,company,daysAWeek,money,proof,role,start,v" && Object.keys(j.doc.p3.accept).sort().join() === "agreeTerms,also,hasTerms" && Object.keys(j.doc.p3.blocks[0]).sort().join() === "body,heading,id,kind,quotes,title" && Object.keys(j.doc.p3.money.rows[0]).every((k) => ["id", "label", "amount", "cadence", "fromMonth", "toMonth", "optional", "defaultOn", "credit", "option", "qty", "discount", "section"].includes(k)), Object.keys(j.doc.p3));
+  check("  the member's own email is there once, as the author's (the mail icon on the sender card), and nowhere else", j.doc.p3.author.email === "jor.p3@example.com" && RAW.split("jor.p3@example.com").length === 2 && Object.keys(j.doc.p3.author).sort().join() === "email,firm,initials,name,title", Object.keys(j.doc.p3.author));
   check("  the member is the author: name, title, initials", j.doc.p3.author.name === "Jordan Reyes" && j.doc.p3.author.title === "Fractional CRO" && j.doc.p3.author.initials === "JR");
   check("  success stories use only what the case holds; the unnamed client is described, never named", j.doc.p3.proof.length === 2 && j.doc.p3.proof.some((p: { client: string }) => p.client === "A software company, $20M to $50M") && j.doc.p3.proof.some((p: { client: string }) => p.client === "Harbor Ledger") && !RAW.includes("Brightwater Systems") && j.doc.p3.proof[0].outs[0].was === "31%" && j.doc.p3.proof[0].outs[0].now === "8%");
   check("  the money rows are there in full so the page shows every period before acceptance", M.scheduleLines(CL.moneyOfClient(j.doc.p3.money)).some((l) => /Total scheduled fees for the term: \$102,000/.test(l)) && j.doc.p3.money.rows.some((q: { optional?: boolean }) => q.optional));
-  const pg = src("app/sign/Client3.tsx");
+  const pg = src("app/sign/Client3.tsx") + src("app/post/proposals3/quote/QuoteBlock.tsx");
   check("  the page shows the schedule, the amount due at signing and the total with the termination words before Accept", /scheduleLines|totals\(/.test(pg) && /Due at signing/.test(pg) && /TERMINATION/.test(pg));
   for (const op of ["code"]) {
     const rr = await post(SIGN, "/api/sign", { token: tokenOf(LINK), op });
@@ -704,7 +762,7 @@ console.log("14. AI off or failing: a labelled manual outline");
   check("  an empty bank: no Proof block is faked on the page, and a soft chip (never blocking) offers to add one", !s3.p3.outline.some((o) => o.kind === "proof") && !s3.preview.blocks.some((b) => b.kind === "proof") && s3.ready.some((r) => r.soft && r.label === "No success story yet. Add one") && !CK.blocking(s3.ready).some((r) => r.at === "proof"), s3.ready);
   check("a member who never said yes to Merlin's AI is asked first (428), and nothing is sent to it", /^428/.test((await refused(P3.start3(SAM, { text: CALL, companyName: "Northwind Analytics" }, O))) ?? ""));
   check("too little to work from is said plainly", /Paste the call or your notes first/.test((await refused(P3.start3(JOR, { text: "hi", companyName: "X" }, O))) ?? "") && /Which company is this for/.test((await refused(P3.start3(JOR, { text: CALL.replace(/Northwind Analytics|northwind-analytics\.example/g, "it"), manual: true }, O))) ?? ""));
-  const words = [[src("app/post/proposals3/Proposals3.tsx"), ...readdirSync(path.join(root, "app/post/proposals3"), { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f) && !/^(quote|accept)[\\/]/.test(f) && f !== "Proposals3.tsx").sort().map((f) => src(`app/post/proposals3/${f}`))].join("\n"), src("app/sign/Client3.tsx"), src("lib/proposals/p3/server.ts").replace(/\/\*[\s\S]*?\*\//g, ""), src("lib/proposals/p3/check.ts").replace(/\/\*[\s\S]*?\*\//g, "")];
+  const words = [[src("app/post/proposals3/Proposals3.tsx"), ...readdirSync(path.join(root, "app/post/proposals3"), { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f) && !/^(quote|accept)[\\/]/.test(f) && f !== "Proposals3.tsx").sort().map((f) => src(`app/post/proposals3/${f}`))].join("\n"), src("app/sign/Client3.tsx"), src("app/post/proposals3/quote/QuoteBlock.tsx"), src("app/post/proposals3/accept/AcceptBlock.tsx"), src("lib/proposals/p3/server.ts").replace(/\/\*[\s\S]*?\*\//g, ""), src("lib/proposals/p3/check.ts").replace(/\/\*[\s\S]*?\*\//g, "")];
   check("what a member or client reads says Merlin, never Claude; no em dashes", words.every((t) => !/["'`>][^"'`<\n]*\bClaude\b/.test(t) && !/["'`>][^"'`<\n]*—/.test(t)));
   check("the product words are there: Drafted by Merlin, Ask Merlin, What Merlin used", /Drafted by Merlin/.test(words[0]) && /Ask Merlin/.test(words[0]) && /What Merlin used/.test(words[0]));
 }

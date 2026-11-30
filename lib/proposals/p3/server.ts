@@ -162,7 +162,7 @@ function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: Return
   const b = bank(seed, s, me.id, p.companyId, "");
   const ready = readyCheck(p.p3, p.signer, { ready: b.all.length });
   const send = [...p.sends].reverse().find((x) => x.version === p.version) ?? null;
-  const from = { name: me.name, title: PI.titleOf(s, me) };
+  const from = { name: me.name, title: PI.titleOf(s, me), email: me.email };
   return {
     proposal: recOf(p, nowMs, origin),
     p3: structuredClone(p.p3),
@@ -549,6 +549,8 @@ export interface Patch3 {
   start?: unknown;
   daysAWeek?: unknown;
   money?: unknown;
+  /** The Accept block: { others: [{ name, email }], agreeTerms }. */
+  accept?: unknown;
   /** The outline's sections, in order: { id?, kind, title, line }. A section left out is removed. */
   outline?: unknown;
   /** Case ids from the member's Evidence Bank, in order (up to three). Empty: no Proof. */
@@ -620,6 +622,17 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       x.src.figures = [...new Set([...x.src.figures, ...amounts])];
       log(x, now, `Pricing updated: ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"}${x.money.termMonths ? `, ${x.money.termMonths} month term` : ""}`);
       audit(x, now, "pricing", scheduleLines(x.money).join(". "));
+    }
+    if (a.accept !== undefined) {
+      const r = (a.accept && typeof a.accept === "object" ? a.accept : {}) as Record<string, unknown>;
+      const others = (Array.isArray(r.others) ? r.others : []).slice(0, 4).flatMap((o) => {
+        const q = (o && typeof o === "object" ? o : {}) as Record<string, unknown>;
+        const email = line(q.email, 200).toLowerCase();
+        if (email && !EMAIL.test(email)) throw new ProposalProblem(`"${email}" isn't an email address.`);
+        return line(q.name, 100) || email ? [{ name: line(q.name, 100), email }] : [];
+      });
+      x.acceptCfg = { others, agreeTerms: r.agreeTerms !== false };
+      log(x, now, `Accept block: ${1 + others.length} ${others.length ? "people named" : "signer"}, e-signature on${x.acceptCfg.agreeTerms ? ", terms ticked" : ""}`);
     }
     if (a.proof !== undefined && cases) {
       const ids = (Array.isArray(a.proof) ? a.proof : []).map(String).slice(0, 3);
@@ -753,7 +766,7 @@ export async function publish3(token: string | null, id: string, a: { linkDays?:
     if (a.rev !== undefined) PI.checkRev(p, a.rev);
     const x = p.p3;
     // The existing send reads these: the page as plain sections, the same money as options and add-ons, the fee and term.
-    const c = client3(p, { name: me.name, title: PI.titleOf(d, me) });
+    const c = client3(p, { name: me.name, title: PI.titleOf(d, me), email: me.email });
     p.blocks = legacyBlocks(c).map((b, i) => ({ id: x.blocks[i]?.id ?? `b${i}`, blockId: b.kind === "terms" || b.kind === "investment" || b.kind === "cover" ? b.kind! : "custom", title: b.title, body: plainOf(b.text) }));
     p.pricing = legacyPricing(x.money, x.role);
     const t = totals(x.money);

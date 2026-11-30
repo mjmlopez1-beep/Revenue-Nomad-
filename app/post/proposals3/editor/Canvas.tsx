@@ -14,6 +14,8 @@ import type { View3, Patch3 } from "@/lib/proposals/p3/server";
 import type { MoneyPick } from "@/lib/proposals/p3/money";
 import { layoutOf, type BlockLayout, type BlockStyle, type P3Block, type SavedBlock } from "@/lib/proposals/p3/types";
 import { Page3 } from "../../../sign/Client3";
+import { QuoteBlock } from "../quote/QuoteBlock";
+import { AcceptBlock } from "../accept/AcceptBlock";
 import { usd } from "../api";
 import { Ic } from "../icons";
 import { Rich, bodyOf, htmlOf, itemsOf, textOf, type Item } from "../rich";
@@ -144,6 +146,7 @@ export interface CanvasProps {
 export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAsk, onDetails, onLibrary, onInsert, onSaveBlock, onAskNew, onDelete }: CanvasProps) {
   const x = v.p3;
   const br = v.preview.brand;
+  const locked = !!x.accepted || v.state === "live";
   const [plus, setPlus] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; k: "more" | "style" } | null>(null);
   const [dropAt, setDropAt] = useState<string | null>(null);
@@ -340,10 +343,10 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
               {edit ? toolbar(b, i) : null}
               {b.kind === "investment" ? (
                 /* PRICING BLOCK MOUNT: the pricing (quote) block renders here, and only here, through the client page's existing code. Swap this one element for the rebuilt quote block. */
-                <div className="pe-mount"><Page3 c={one} pick={pick} onPick={setPick} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt} /></div>
+                <div className="pe-mount"><Page3 c={one} pick={pick} onPick={setPick} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt} quote={edit ? <QuoteBlock money={x.money} role={x.role} locked={locked} pick={pick} onPick={setPick} onSave={(m) => patch({ money: m }, "Fees saved.")} /> : undefined} /></div>
               ) : b.kind === "accept" ? (
                 /* ACCEPT BLOCK MOUNT: the accept block renders here, and only here, through the client page's existing code. Swap this one element for the rebuilt accept block. */
-                <div className="pe-mount"><Page3 c={one} pick={pick} onPick={setPick} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt} accept={<p className="p3-note">Accept and sign appears here for the client: a code to their email, the consent, their typed name.</p>} /></div>
+                <div className="pe-mount"><Page3 c={one} pick={pick} onPick={setPick} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt} accept={<AcceptBlock signer={v.proposal.signer ?? null} cfg={x.acceptCfg} hasTerms={x.blocks.some((q) => q.kind === "terms" && !!q.body.trim())} locked={locked || !edit} onPatch={(p) => patch(p, "Saved.")} />} /></div>
               ) : (
                 inner(b)
               )}

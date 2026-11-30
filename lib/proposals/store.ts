@@ -849,7 +849,7 @@ export async function sendProposal(
     if (!doc.from.name.trim()) doc.from = { name: me.name, title: doc.from.title || titleOf(s, me) };
     // Proposals, rebuilt: the client's page, built from the allow-list, frozen with the document (its hash covers it).
     if (p.p3) {
-      doc.p3 = client3(p as StoredProposal & { p3: NonNullable<StoredProposal["p3"]> }, doc.from);
+      doc.p3 = client3(p as StoredProposal & { p3: NonNullable<StoredProposal["p3"]> }, { ...doc.from, email: me.email });
       doc.blocks = legacyBlocks(doc.p3);
     }
     const x: StoredSend = {
