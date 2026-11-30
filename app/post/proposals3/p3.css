@@ -29,6 +29,10 @@
 .p3-text { min-height: 150px; font-size: 15px; }
 .p3-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .p3-fields label, .p3-form label, .p3-terms label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; color: var(--m-ink-2); }
+.p3-deal { position: relative; display: grid; gap: 5px; align-content: start; } .p3-deal > label { font-size: 13px; font-weight: 600; color: var(--m-ink-2); }
+.p3-deals { position: absolute; z-index: 20; left: 0; right: 0; top: 70px; margin: 0; padding: 6px; list-style: none; background: var(--m-panel); border: 1px solid var(--m-line-2); border-radius: 12px; box-shadow: var(--m-sh-3); max-height: 300px; overflow: auto; }
+.p3-deals button { width: 100%; display: grid; gap: 1px; text-align: left; padding: 9px 10px; min-height: 44px; border: 0; border-radius: 8px; background: none; font: inherit; color: inherit; cursor: pointer; } .p3-deals button:hover, .p3-deals li[aria-selected="true"] button { background: var(--m-forest-wash); }
+.p3-deals b { color: var(--m-ink); } .p3-deals span { font-size: 13px; color: var(--m-muted); }
 .p3-ok { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; } .p3-ok input { width: 20px; height: 20px; margin-top: 1px; accent-color: var(--m-forest); }
 .p3-calls { display: grid; gap: 6px; } .p3-call { display: flex; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--m-line); background: var(--m-panel-2); cursor: pointer; font: inherit; text-align: left; min-height: 44px; align-items: center; }
 .p3-call span { color: var(--m-muted); font-size: 13.5px; white-space: nowrap; }

@@ -614,6 +614,18 @@ console.log("12b. Approved cases only, and a record of what was served");
   check("on Won, the case study offer is prefilled from the accepted proposal with results left blank, and nothing is in the bank", after.p3.caseDraft?.client === "Northwind Analytics" && /Northwind hired eight/.test(after.p3.caseDraft!.problem) && /Initial term: 6 months/.test(after.p3.caseDraft!.term) && after.p3.caseDraft!.results === "" && bankNow.length === 4, after.p3.caseDraft);
 }
 
+/* ---------- 12c. picking the deal ---------- */
+console.log("12c. The pipeline deal picker");
+{
+  const d = await P3.deals3(JOR, CALL);
+  check("the member's pipeline deals are offered, with their stage", d.deals.some((x) => x.name === "Northwind Analytics" && x.stage === "Won") && d.deals.every((x) => !!x.companyId && x.companyId !== "c_nw" && x.companyId !== "c_lk"), d.deals);
+  check("  the best match is suggested from the call's text, saying why", d.deals.find((x) => x.companyId === d.best)?.name === "Northwind Analytics" && /Northwind Analytics is named/.test(d.why ?? ""), d);
+  check("  a call that names none of them suggests nothing", (await P3.deals3(JOR, "We talked for an hour about a bakery in Lisbon and its ovens, nothing else at all.")).best === null);
+  check("  another member sees only their own", !(await P3.deals3(SAM, CALL)).deals.some((x) => x.name === "Northwind Analytics" && x.stage === "Won"));
+  const w = await P3.start3(JOR, { text: CALL, kind: "notes", companyId: d.best, manual: true }, O);
+  check("a proposal started from the picked deal is linked to that company (no name typed)", w.proposal.company.name === "Northwind Analytics" && w.proposal.company.id === d.best);
+}
+
 /* ---------- 13. the client's brand ---------- */
 console.log("13. The client's brand");
 {

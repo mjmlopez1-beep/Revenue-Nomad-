@@ -4,7 +4,7 @@ import { clientIp, limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { ProposalProblem } from "@/lib/proposals/store";
 import { p3For } from "@/lib/proposals/p3/flag";
-import { P3_OFF, amend3, ask3, edit3, get3, mark3, patch3, peek3, publish3, readFile3 } from "@/lib/proposals/p3/server";
+import { P3_OFF, amend3, deals3, ask3, edit3, get3, mark3, patch3, peek3, publish3, readFile3 } from "@/lib/proposals/p3/server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,6 +33,7 @@ async function answer(work: () => Promise<unknown>) {
  * isn't an admin). Intake and building the page stream through /api/proposals/live (start3, build3).
  *
  * GET ?id=ID                                      View3: the outline or page, the ready check, the state, the link.
+ * POST { op: "deals", text? }                      The member's pipeline deals to pick from, and the best match for the pasted call.
  * POST { op: "peek", text }                       Who a pasted call seems to be with (rules only; nothing saved).
  * POST { op: "edit", id, instruction, rev?, agree? }   A correction in the chat box; the outline and its change log.
  * POST { op: "patch", id, rev?, ...Patch3 }       The member's own edits (fee rows, signer, dates, sections, blocks, cases, the client's site).
@@ -76,6 +77,8 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!b || typeof b !== "object" || Array.isArray(b)) return err("That didn't go through. Refresh the page and try again.");
   const id = typeof b.id === "string" ? b.id.slice(0, 60) : "";
   switch (b.op) {
+    case "deals":
+      return answer(() => deals3(token, b.text));
     case "peek":
       return answer(() => peek3(token, b.text));
     case "edit":

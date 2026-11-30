@@ -808,4 +808,40 @@ export async function peek3(token: string | null, raw: unknown): Promise<{ signe
   const signer = signerInCall(call, me);
   return { signer, site: siteFromCall(call, me, signer.email), fees: scheduleLines(moneyFromCall(call)).slice(0, 6), days: daysSaid(call) };
 }
+export interface Deal3 {
+  /** The company's public id, to start the proposal on. */
+  companyId: string;
+  name: string;
+  /** Where the deal stands in the pipeline ("Meeting"), or "" for a company from an earlier proposal. */
+  stage: string;
+  who: string;
+}
+/**
+ * The deals a proposal can be for: the member's own pipeline (open deals first), then companies of
+ * their earlier proposals. With the call's text, `best` is the one it is most likely about: a
+ * company named in the call, else the one whose contact is named, else the one whose website the
+ * call gives. Rules only; nothing is saved and nothing leaves the server.
+ */
+export async function deals3(token: string | null, raw: unknown): Promise<{ deals: Deal3[]; best: string | null; why: string | null }> {
+  const { seed, s, me } = await who(token);
+  const { pipelineViewOf } = await import("../../pipelineActions");
+  const P = await import("../../pipeline");
+  const view = pipelineViewOf(seed, s, me);
+  const deals: Deal3[] = view.entries
+    .filter((e) => !!e.name)
+    .sort((a, b) => Number(P.isOpen(b.stage)) - Number(P.isOpen(a.stage)))
+    .map((e) => ({ companyId: e.company, name: e.name!, stage: P.STAGE_WORDS[e.stage], who: e.to.name ?? "" }));
+  for (const p of s.proposals ?? []) if (p.memberId === me.id && p.companyPub && p.companyName && !deals.some((d) => d.companyId === p.companyPub)) deals.push({ companyId: p.companyPub, name: p.companyName, stage: "", who: p.signer?.name ?? "" });
+  const call = text(raw, MAX_TRANSCRIPT);
+  if (call.length < 40) return { deals, best: null, why: null };
+  const { namedIn } = await import("../sendCheck");
+  const byName = deals.find((d) => namedIn(call, d.name)) ?? deals.find((d) => d.name.split(/\s+/)[0].length >= 5 && namedIn(call, d.name.split(/\s+/)[0]));
+  if (byName) return { deals, best: byName.companyId, why: `${byName.name} is named in what you pasted` };
+  const byWho = deals.find((d) => d.who && namedIn(call, d.who));
+  if (byWho) return { deals, best: byWho.companyId, why: `${byWho.who} is named in what you pasted` };
+  const site = siteFromCall(call, me, signerInCall(call, me).email);
+  const pub = site ? await import("../store").then((m) => m.lookUpCompany(token, site)).catch(() => null) : null;
+  const bySite = pub ? deals.find((d) => d.companyId === pub) : null;
+  return bySite ? { deals, best: bySite.companyId, why: `${site} is their website` } : { deals, best: null, why: null };
+}
 export type { LiveProblem };

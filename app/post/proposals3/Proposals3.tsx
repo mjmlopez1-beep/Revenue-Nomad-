@@ -21,7 +21,7 @@ import "@fontsource-variable/geist/wght.css";
 import "../ui3/ui3.css";
 import { useToast } from "../../ui/shared";
 import type { ProposalsView } from "@/lib/proposals/types";
-import type { View3, Patch3 } from "@/lib/proposals/p3/server";
+import type { Deal3, View3, Patch3 } from "@/lib/proposals/p3/server";
 import { defaultPick, moneyProblems, scheduleLines, type Money, type MoneyPick, type MoneyRow } from "@/lib/proposals/p3/money";
 import { STATE_SAY, type P3Block } from "@/lib/proposals/p3/types";
 import { Page3, barWords } from "../../sign/Client3";
@@ -92,6 +92,19 @@ function Intake({ list, onOpen, onLegacy }: { list: ProposalsView; onOpen: (v: V
   const [kind, setKind] = useState<"call" | "bullets" | "file" | "granola">("call");
   const [label, setLabel] = useState("");
   const [company, setCompany] = useState("");
+  // The pipeline deal picked (its company's public id), or null when a new company is typed.
+  const [deal, setDeal] = useState<string | null>(null);
+  const [deals, setDeals] = useState<Deal3[]>([]);
+  const [match, setMatch] = useState<string | null>(null);
+  const [openDeals, setOpenDeals] = useState(false);
+  const loadDeals = useCallback(async (t: string) => {
+    const r = await api<{ deals: Deal3[]; best: string | null; why: string | null }>({ op: "deals", text: t });
+    if (r.error) return;
+    setDeals(r.deals);
+    const b = r.best ? r.deals.find((d) => d.companyId === r.best) : null;
+    if (b) (setDeal((d) => d ?? b.companyId), setCompany((c) => c || b.name), setMatch(`Merlin's suggestion: ${r.why}.`));
+  }, []);
+  useEffect(() => void loadDeals(""), [loadDeals]);
   const [site, setSite] = useState("");
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -109,6 +122,7 @@ function Intake({ list, onOpen, onLegacy }: { list: ProposalsView; onOpen: (v: V
   }, []);
   const peek = useCallback(async (t: string) => {
     if (t.trim().length < 80) return setHint(null);
+    void loadDeals(t);
     const r = await api<{ signer: { name?: string; email?: string }; site: string | null; fees: string[] }>({ op: "peek", text: t });
     if (r.error) return;
     setHint({ signer: r.signer.name ? `${r.signer.name}${r.signer.email ? `, ${r.signer.email}` : ""}` : undefined, fees: r.fees });
@@ -132,7 +146,7 @@ function Intake({ list, onOpen, onLegacy }: { list: ProposalsView; onOpen: (v: V
   const go = async (manual = false) => {
     setErr(null);
     setBusy("Reading what you dropped");
-    const r = await live({ op: "start3", text, kind, label, companyName: company, site, agree: agree || undefined, ...(manual ? { manual: true } : {}) }, setBusy);
+    const r = await live({ op: "start3", text, kind, label, ...(deal ? { companyId: deal } : { companyName: company }), site, agree: agree || undefined, ...(manual ? { manual: true } : {}) }, setBusy);
     setBusy(null);
     if (r.error) return setErr(r.error);
     onOpen(r, text);
@@ -170,11 +184,23 @@ function Intake({ list, onOpen, onLegacy }: { list: ProposalsView; onOpen: (v: V
           </div>
         ) : null}
         <div className="p3-fields">
-          <label>
-            <span>Company</span>
-            <input className="p3-input" value={company} onChange={(e) => setCompany(e.target.value)} list="p3-cos" placeholder="The client's company" />
-            <datalist id="p3-cos">{[...new Set(list.proposals.map((p) => p.company.name).filter(Boolean))].map((n) => <option key={n} value={n} />)}</datalist>
-          </label>
+          <div className="p3-deal">
+            <label htmlFor="p3-co">Deal or company</label>
+            <input id="p3-co" className="p3-input" role="combobox" aria-expanded={openDeals} aria-controls="p3-deals" autoComplete="off" value={company} onFocus={() => setOpenDeals(true)} onBlur={() => window.setTimeout(() => setOpenDeals(false), 150)} onChange={(e) => (setCompany(e.target.value), setDeal(null), setMatch(null), setOpenDeals(true))} placeholder="Search your pipeline, or type a new company" />
+            {openDeals && deals.length ? (
+              <ul id="p3-deals" className="p3-deals" role="listbox">
+                {deals.filter((d) => !company.trim() || deal === d.companyId || `${d.name} ${d.who}`.toLowerCase().includes(company.trim().toLowerCase())).slice(0, 8).map((d) => (
+                  <li key={d.companyId} role="option" aria-selected={deal === d.companyId}>
+                    <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => (setDeal(d.companyId), setCompany(d.name), setOpenDeals(false))}>
+                      <b>{d.name}</b>
+                      <span>{[d.stage ? `In your pipeline: ${d.stage}` : "From an earlier proposal", d.who].filter(Boolean).join(" · ")}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <p className="p3-note">{deal ? `Linked to your pipeline deal. ${match ?? ""}` : company.trim() ? "A new company: Merlin links it if it is on Merlin, and your pipeline moves when they accept." : "Pick the deal this is for, or type a new company."}</p>
+          </div>
           <label>
             <span>Their website, for their colours and logo</span>
             <input className="p3-input" value={site} onChange={(e) => setSite(e.target.value)} placeholder="northwind.com" inputMode="url" />
