@@ -160,7 +160,7 @@ function ClientTop({ d, label, onGo }: { d: SignerView["doc"]; label: string | n
 
 type Step = "read" | "sign" | "decline" | "ask" | "handoff";
 
-export function SignView({ token }: { token: string }) {
+export function SignView({ token, first }: { token: string; /** The link already loaded once (RN_PROPOSALS3's gate): used as it is, so the page is not asked for twice. */ first?: SignerView & { error?: string } }) {
   const [v, setV] = useState<SignerView | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("read");
@@ -205,8 +205,8 @@ export function SignView({ token }: { token: string }) {
   const track = useProposalActivity(token, { enabled: v?.status === "open" || v?.status === "signed", mode: v?.status === "signed" ? "downloads" : "read" });
 
   useEffect(() => {
-    void call({ token, op: "view" }).then((r) => (r.error ? setFatal(r.error) : (setV(r), setChoice(r.choice ?? (r.doc.pricing ? { optionId: startOption(r.doc.pricing), addOnIds: [] } : null)))));
-  }, [token]);
+    void (first ? Promise.resolve(first) : call({ token, op: "view" })).then((r) => (r.error ? setFatal(r.error) : (setV(r), setChoice(r.choice ?? (r.doc.pricing ? { optionId: startOption(r.doc.pricing), addOnIds: [] } : null)))));
+  }, [token, first]);
   useEffect(() => {
     if (step !== "read") {
       const host = step === "sign" ? signRef.current : sideRef.current;

@@ -288,7 +288,7 @@ export function SignGate({ token }: { token: string }) {
   }, [token]);
   if (!v) return <div className="c3-wait" aria-busy="true" />;
   if (!v.error && v.doc?.p3) return <ClientPage token={token} first={v} />;
-  return <SignView token={token} />;
+  return <SignView token={token} first={v} />;
 }
 
 function ClientPage({ token, first }: { token: string; first: SignerView }) {

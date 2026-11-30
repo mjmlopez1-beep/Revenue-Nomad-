@@ -285,6 +285,7 @@ function One({ first, callText, onBack, onSub }: { first: View3; callText: strin
   const [share, setShare] = useState(false);
   const [bank, setBank] = useState(false);
   const [askText, setAskText] = useState("");
+  const [sure, setSure] = useState<{ title: string; body: string; yes: string; run: () => void } | null>(null);
   const [pick, setPick] = useState<MoneyPick>(() => defaultPick(first.p3.money));
   const x = v.p3;
   const id = v.proposal.id;
@@ -518,8 +519,8 @@ function One({ first, callText, onBack, onSub }: { first: View3; callText: strin
           <b>Live.</b> <span>{v.views ? `${v.views} ${v.views === 1 ? "view" : "views"} by the client.` : "Not opened yet."} Your own visits and previews are not counted.</span>
           <button type="button" className="p3-mini" onClick={() => setShare(true)}>Show the link</button>
           <button type="button" className="p3-mini" onClick={() => void mark("draft", "Back to draft. The old link no longer works.")}>Take back to draft</button>
-          <button type="button" className="p3-mini" onClick={() => window.confirm("Mark it accepted? Use this when they agreed off Merlin. The link closes and the pipeline moves to Won.") && void mark("accepted")}>Mark accepted</button>
-          <button type="button" className="p3-mini" onClick={() => window.confirm("Mark it declined? The link closes.") && void mark("declined")}>Mark declined</button>
+          <button type="button" className="p3-mini" onClick={() => setSure({ title: "Mark it accepted?", body: "Use this when they agreed off Merlin. The link closes, the accepted version is fixed, and the pipeline moves to Won.", yes: "Mark accepted", run: () => void mark("accepted") })}>Mark accepted</button>
+          <button type="button" className="p3-mini" onClick={() => setSure({ title: "Mark it declined?", body: "The link closes and the pipeline moves to Lost. You can move it back to draft later.", yes: "Mark declined", run: () => void mark("declined") })}>Mark declined</button>
         </div>
       ) : hard.length || soft.length ? (
         <div className={`p3-ready${hard.length ? "" : " clear"}`} role="status">
@@ -622,6 +623,18 @@ function One({ first, callText, onBack, onSub }: { first: View3; callText: strin
         <div className="p3-present" role="dialog" aria-modal="true" aria-label="Present">
           <div className="p3-present-bar"><span>Presenting. Picks made here are for the meeting only and are not saved or counted.</span><button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => setPresent(false)}>End</button></div>
           <Page3 c={v.preview} pick={pick} onPick={setPick} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt} accept={<p className="p3-note">{barWords(x.money, pick).big}. {barWords(x.money, pick).small}</p>} />
+        </div>
+      ) : null}
+      {sure ? (
+        <div className="p3-modal" role="alertdialog" aria-modal="true" aria-labelledby="p3-sure-h">
+          <div className="p3-card">
+            <h2 id="p3-sure-h">{sure.title}</h2>
+            <p>{sure.body}</p>
+            <div className="p3-go">
+              <button type="button" className="m-btn m-btn-primary" autoFocus onClick={() => (sure.run(), setSure(null))}>{sure.yes}</button>
+              <button type="button" className="m-btn m-btn-ghost" onClick={() => setSure(null)}>Cancel</button>
+            </div>
+          </div>
         </div>
       ) : null}
       {share && v.link ? (
