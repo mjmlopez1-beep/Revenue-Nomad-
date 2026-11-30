@@ -28,6 +28,12 @@ import { aiUsageTotals, type AiUsageTotals } from "./proposals/aiUsage";
 import { outcomeStats, reached as reachedStage, type OutcomeStats, type PipelineLog, type Via } from "./pipeline";
 
 export const WEEKS = 12;
+
+/** Beta sign-ups (members who joined through the beta link) and how many of them have paid for a plan since. Counts only. */
+export function betaCounts(s: Pick<State, "members" | "billing">): { signups: number; converted: number } {
+  const beta = s.members.filter((m) => !!m.beta);
+  return { signups: beta.length, converted: beta.filter((m) => !!s.billing?.members[m.id]?.paidSince).length };
+}
 /** A comparison or a rate is said only when each group has at least this many members. */
 export const MIN_GROUP = 20;
 const DAY = 24 * 60 * 60 * 1000;
@@ -59,7 +65,8 @@ export interface HealthStats {
   confirmed: { facts: number; confirmed: number };
   credits: CreditWeek[];
   invites: { sent: number; joined: number; bonusMembers: number; bonusCredits: number };
-  plans: { billing: boolean; trialsEnded: number; trialsPaid: number; paidNow: number };
+  /** `beta`: members who joined through the beta link (lib/billing/rules.ts BETA_OFF), and of those, how many have paid for a plan. */
+  plans: { billing: boolean; trialsEnded: number; trialsPaid: number; paidNow: number; beta: { signups: number; converted: number } };
   /**
    * Deal tracking (outcomeStats in lib/pipeline.ts) as rows for the Outcomes card: a count, a share
    * in percent ("%") or dollars a month ("$"). Null only for a state without the pipeline at all:
@@ -295,7 +302,7 @@ export function healthStats(o: HealthInput): HealthStats {
     confirmed: { facts, confirmed },
     credits,
     invites,
-    plans: { billing: o.billing, trialsEnded, trialsPaid, paidNow },
+    plans: { billing: o.billing, trialsEnded, trialsPaid, paidNow, beta: betaCounts(s) },
     outcomes: [...outcomeRows(outcomeStats(s, nowMs)), ...sendRows(s, nowMs)],
     ai: aiUsageTotals(s, nowMs),
     insights: { working: [], notWorking: [], waiting: [] },

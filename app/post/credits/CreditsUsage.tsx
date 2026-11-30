@@ -54,7 +54,7 @@ import {
   PlanManageCards,
   PlanStatusCard,
   TopupLine,
-  VALUE_LINE,
+  valueLine,
   buyTopup,
   planDay,
   useStripeReturn,
@@ -62,7 +62,8 @@ import {
 import { useApp, stripGone } from "../shell/pages";
 import { CREDITS_TAB_EVENT, takeCreditsStart, takeLanding } from "../pageStart";
 import { PageStrip } from "../shell/PageStrip";
-import { paidName, planName } from "@/lib/billing/rules";
+import { closeHidden, paidName, planName } from "@/lib/billing/rules";
+import { planShow } from "@/lib/soon";
 import {
   CAP_LINE,
   CREDIT_TABS,
@@ -1000,7 +1001,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
     !!plan &&
     plan.pause !== "now" &&
     (plan.name !== "pro" ||
-      (!!plan.subscribed && !plan.proStartsAt && !plan.cancelAt));
+      (!!plan.subscribed && !plan.proStartsAt && !plan.cancelAt && !closeHidden()));
   const plansPanel = plan ? (
     <>
       <PlanStatusCard
@@ -1012,12 +1013,12 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       {showCards && (
         <section className="cnu-card cnu-pad" aria-labelledby="cnu-pl">
           <div className="cnu-head cnu-head-flat">
-            <h2 id="cnu-pl">Free, Pro and Close, side by side</h2>
+            <h2 id="cnu-pl">{closeHidden() ? "Free and Pro, side by side" : "Free, Pro and Close, side by side"}</h2>
             <span className="cnu-sub">
               Flat prices. No fee on what you win.
             </span>
           </div>
-          {!plan.notLooking && <p className="cnu-note">{VALUE_LINE}</p>}
+          {!plan.notLooking && <p className="cnu-note">{valueLine()}</p>}
           <PlanCards plan={plan} from="billing" onDone={c.refresh} />
         </section>
       )}
@@ -1028,7 +1029,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
           <span className="cnu-sub">
             {plan.name === "pro"
               ? `Everything in the ${planName(plan)} column is yours.`
-              : "On a paid plan you can pause for a month when your book is full, cancel any month, and switch between Pro and Close."}
+              : `On a paid plan you can pause for a month when your book is full${closeHidden() ? " and cancel any month." : ", cancel any month, and switch between Pro and Close."}`}
           </span>
         </div>
         <div className="cnu-scroll">
@@ -1060,7 +1061,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       </div>
       <p className="cnu-note">
         {plan.name === "trial"
-          ? `Your trial is the Close plan, proposals included. It ends on ${planDay(plan.trialEndsAt)}. Nothing to do: when it ends you are on Free, and no card is asked.`
+          ? `Your trial is the ${closeHidden() ? "Pro plan, Contracts" : planShow().soon.includes("proposals") ? "Close plan, Contracts" : "Close plan, proposals"} included. It ends on ${planDay(plan.trialEndsAt)}. Nothing to do: when it ends you are on Free, and no card is asked.`
           : plan.name === "pro"
             ? `${OPEN_LINE} ${plan.prices.proCredits} credits come with each paid month.`
             : "Free keeps earning, 1 list with the weekly email, median rates by function, and one Crystal Ball company a day."}

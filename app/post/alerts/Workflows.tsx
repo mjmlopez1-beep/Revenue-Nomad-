@@ -21,7 +21,7 @@ import { useCallback, useEffect, useState } from "react";
 import { errorText, IconX, useToast } from "../../ui/shared";
 import { openPlans } from "../Billing";
 import {
-  CALL_DEFAULT, DELIVERABLES, DELIVERABLE_WORDS, RECIPES, REMIND_DAYS, STEPS, STEP_ORDER, TRIGGERS, costWords, creditWords, runCeiling, sayFlow, sortSteps,
+  CALL_DEFAULT, DELIVERABLES, DELIVERABLE_WORDS, RECIPES, recipeOpen, stepSoon, triggerSoon, REMIND_DAYS, STEPS, STEP_ORDER, TRIGGERS, costWords, creditWords, runCeiling, sayFlow, sortSteps,
   type CallOptions, type Deliverable, type FlowRow, type RunRow, type WfDraft, type WfScope, type WfScopeKind, type WfStep, type WfStepKey, type WfTrigger, type WorkflowsAnswer, type WorkflowsView,
 } from "@/lib/workflows/types";
 import { whenWords } from "./model";
@@ -164,7 +164,7 @@ export function WorkflowsTab({
   const runs30 = v.flows.reduce((n, f) => n + f.runs30, 0);
   const lastAt = v.flows.map((f) => f.last).filter(Boolean).sort().pop() ?? null;
   const used = new Set(v.flows.map((f) => `${f.trigger}|${f.steps.map((s) => s.key).join(",")}`));
-  const recipes = RECIPES.filter((r) => !used.has(`${r.trigger}|${sortSteps(r.steps).map((s) => s.key).join(",")}`) && (v.funding || !TRIGGERS[r.trigger].funding) && (!!v.calls || !TRIGGERS[r.trigger].calls) && (!!v.signals || !TRIGGERS[r.trigger].signals));
+  const recipes = RECIPES.filter((r) => !used.has(`${r.trigger}|${sortSteps(r.steps).map((s) => s.key).join(",")}`) && (v.funding || !TRIGGERS[r.trigger].funding) && (!!v.calls || !TRIGGERS[r.trigger].calls) && (!!v.signals || !TRIGGERS[r.trigger].signals) && recipeOpen(r, v.plan.soon));
   const gallery = (
     <section className="al-gallery wf-gallery" aria-labelledby="wf-gal-h">
       <div className="al-gallery-head">
@@ -383,7 +383,8 @@ const WARNS: (number | null)[] = [null, 5, 10, 20];
 export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: { b: WfBuild; set: (b: WfBuild) => void; v: WorkflowsView; busy: boolean; onClose: () => void; onSave: () => void; onRemove: () => void }) {
   const info = TRIGGERS[b.trigger];
   const listName = b.scope.kind === "list" ? v.lists.find((l) => l.id === b.scope.list)?.name ?? null : null;
-  const fits = STEP_ORDER.filter((k) => STEPS[k].fits.includes(b.trigger));
+  // A step that needs something "Coming soon" for the member (lib/soon.ts) isn't offered.
+  const fits = STEP_ORDER.filter((k) => STEPS[k].fits.includes(b.trigger) && !stepSoon(k, v.plan.soon));
   const has = (k: WfStepKey) => b.steps.some((s) => s.key === k);
   const ceil = runCeiling(b.steps, b.scope, v.prices);
   const stepHeld = (k: WfStepKey) => (STEPS[k].close && !v.plan.evidence ? "Close" : STEPS[k].proposals && !v.plan.proposals ? "Close" : (STEPS[k].paid || STEPS[k].pro) && !v.plan.paid ? "Pro" : null);
@@ -393,7 +394,7 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
   const pick = (t: WfTrigger) => {
     if (trigHeld(t)) return openPlans("radar");
     const keep = b.steps.filter((s) => STEPS[s.key].fits.includes(t));
-    const first: WfStep = t === "call" ? { key: v.plan.proposals ? "proposal" : v.plan.paid ? "followup" : "remind", ...(v.plan.paid ? {} : { days: REMIND_DAYS.default }) } : { key: "tell" };
+    const first: WfStep = t === "call" ? { key: v.plan.proposals && !v.plan.soon?.proposals ? "proposal" : v.plan.paid ? "followup" : "remind", ...(v.plan.paid ? {} : { days: REMIND_DAYS.default }) } : { key: "tell" };
     const dn = isDesk(t) ? DESK_N[t] : null;
     set({ ...b, trigger: t, scope: TRIGGERS[t].scopes.includes(b.scope.kind) ? b.scope : defaultScope(t, v), steps: keep.length ? keep : [first], ...(t === "call" ? { call: b.call ?? CALL_DEFAULT } : {}), n: dn ? dn.d : undefined });
   };
@@ -442,7 +443,7 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
         </span>
         <div role="radiogroup" aria-labelledby="wf-b-w" className="al-b-tiles">
           {(Object.keys(TRIGGERS) as WfTrigger[])
-            .filter((t) => (v.funding || !TRIGGERS[t].funding) && (!!v.calls || !TRIGGERS[t].calls) && (!!v.signals || !TRIGGERS[t].signals) && (!!v.desk || !TRIGGERS[t].desk))
+            .filter((t) => (v.funding || !TRIGGERS[t].funding) && (!!v.calls || !TRIGGERS[t].calls) && (!!v.signals || !TRIGGERS[t].signals) && (!!v.desk || !TRIGGERS[t].desk) && !triggerSoon(t, v.plan.soon))
             .map((t) => {
               const held = trigHeld(t);
               return (

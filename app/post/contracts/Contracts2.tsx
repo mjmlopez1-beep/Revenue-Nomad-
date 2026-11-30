@@ -17,6 +17,7 @@
  * opens in Proposals. ?p=contracts&dc=<id> opens a contract (a draft in the flow); &new=1 the flow.
  * Phones: the rows are cards.
  */
+import { closeHidden } from "@/lib/billing/rules";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Contracts2View, SignRow } from "@/lib/documents/contracts2";
 import type { DocumentRec } from "@/lib/documents/types";
@@ -228,7 +229,7 @@ export function Contracts2Page() {
             Send for signature
           </button>
         </div>
-        {!view.canSend && <p className="c2-notice">Sending for signature is on Pro and Close. You can prepare a contract now and send it after you upgrade.</p>}
+        {!view.canSend && <p className="c2-notice">Sending for signature is on {closeHidden() ? "Pro" : "Pro and Close"}. You can prepare a contract now and send it after you upgrade.</p>}
         <div className="c2-tools">
           <div className="c2-filters" role="tablist" aria-label="Show">
             {FILTERS.map((f) => (

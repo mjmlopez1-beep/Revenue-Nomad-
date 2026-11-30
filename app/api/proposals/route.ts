@@ -14,6 +14,7 @@ import { proposals2On } from "@/lib/proposals/flag";
 import { homeFor } from "@/lib/proposals/recent";
 import { draftAgreement, quickProposal, retemplate } from "@/lib/proposals/quick";
 import { learnTemplate, saveLearned } from "@/lib/proposals/learn";
+import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 
 export const dynamic = "force-dynamic";
 
@@ -83,7 +84,14 @@ async function answer(work: () => Promise<unknown>) {
  *                  model and no call recorder on this path. A call's draft that is there already opens instead.
  * POST { op: "retemplate", id, templateId, rev? }   RN_PROPOSALS2: a draft's sections from another template, its
  *                  fields and its What we heard and What I recommend kept.
+ *
+ * Proposals "Coming soon" for a member (RN_SOON=proposals, lib/soon.ts; never for an admin): GET lists their documents
+ * only (Contracts reads them here) and answers 403 for one proposal or the home; ?count=live is 0. Every POST op that
+ * makes, changes, drafts or sends a proposal answers 403. Their saved signature (Contracts uses it) and countersigning
+ * a proposal a client already signed still work, so nothing already sent is left half done. Their proposals are kept.
  */
+/** The ops that still work while Proposals is coming soon: the member's own signature, and countersigning what a client signed. */
+const SOON_OPEN = new Set(["signature_get", "signature_set", "signature_delete", "countersign"]);
 export const GET = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
@@ -91,7 +99,13 @@ export const GET = guarded(async (req: NextRequest) => {
   if (limited(`prop-get:${me.id}`, 120, 60_000)) return err(SLOW, 429);
   const id = req.nextUrl.searchParams.get("id");
   if (req.nextUrl.searchParams.get("countersign") === "due") return answer(async () => ({ due: await countersignDue(token) }));
-  if (req.nextUrl.searchParams.get("count") === "live") return answer(async () => ({ live: await liveCount(token) }));
+  const soon = soonFor("proposals", me.email);
+  if (req.nextUrl.searchParams.get("count") === "live") return answer(async () => ({ live: soon ? 0 : await liveCount(token) }));
+  if (soon) {
+    // Contracts lists the member's documents from here: those stay, the proposals are left out (kept, not shown).
+    if (id || req.nextUrl.searchParams.get("home") === "1") return err(soonRefusal("proposals"), SOON_STATUS);
+    return answer(async () => ({ ...(await listProposals(token, origin(req))), proposals: [], soon: true }));
+  }
   if (req.nextUrl.searchParams.get("home") === "1") {
     if (!proposals2On()) return err("That isn't switched on.", 404);
     return answer(() => homeFor(token, { wait: req.nextUrl.searchParams.get("wait") === "1" }));
@@ -118,6 +132,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const o = origin(req);
   const who = { ip: clientIp(req), ua: (req.headers.get("user-agent") ?? "").slice(0, 300) };
   if (b.op !== "draft" && b.op !== "quick" && text.length > MAX_BODY) return err(TOO_MUCH(typeof b.op === "string" ? b.op : ""), 413);
+  if (!SOON_OPEN.has(String(b.op)) && soonFor("proposals", me.email)) return err(soonRefusal("proposals"), SOON_STATUS);
   switch (b.op) {
     case "create":
       return answer(() =>

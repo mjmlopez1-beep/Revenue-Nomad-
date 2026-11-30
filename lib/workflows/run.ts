@@ -20,6 +20,7 @@
  * lib/notify/knownView.ts lockedWords), never a Californian, and a name from the member's Google
  * account stays on their own screens: email and Slack get the line without it.
  */
+import { soonOf } from "../soon";
 import { loadSeed, loadState, tableInternals as T, type Member, type State } from "../table";
 import { emailEnabled, sendEmail } from "../email";
 import { pushInbox, settleAsk } from "../inbox";
@@ -65,10 +66,16 @@ export interface WfEvent {
   n?: number;
 }
 
-/** The plan's workflow gates for the member now. Everything is open while billing isn't live. */
-export function planFor(s: State, memberId: string, nowMs = Date.now()) {
+/**
+ * The plan's workflow gates for the member now. Everything is open while billing isn't live.
+ * `email`: the member's, for what is "Coming soon" for them (RN_SOON, lib/soon.ts; never for an admin):
+ * `soon` says which, and the steps and triggers that need it are held whatever the plan.
+ */
+export function planFor(s: State, memberId: string, nowMs = Date.now(), email?: string | null) {
   const tier = T.closeNow(s, memberId, nowMs) ? "close" : T.freeNow(s, memberId, nowMs) ? "free" : "pro";
-  return { tier, ...workflowPlan(tier) } as const;
+  const keys = soonOf(email ?? s.members.find((m) => m.id === memberId)?.email ?? null);
+  const soon = keys.length ? { ...(keys.includes("proposals") ? { proposals: true } : {}), ...(keys.includes("evidence") ? { evidence: true } : {}) } : undefined;
+  return { tier, ...workflowPlan(tier), ...(soon ? { soon } : {}) } as const;
 }
 
 /** The event is what this workflow watches. */
@@ -177,7 +184,7 @@ async function runOne(ev: WfEvent, wfId: string, origin: string | undefined, now
   const m = T.memberIndex(seed, s).byId.get(ev.memberId);
   const f = s.workflows?.[ev.memberId]?.flows.find((x) => x.id === wfId);
   if (!m || !f || !f.on) return false;
-  const plan = planFor(s, m.id, nowMs);
+  const plan = planFor(s, m.id, nowMs, m.email);
   const holds = planHolds(f, plan);
   // A proposal trigger the plan holds back doesn't run at all.
   if (holds.trigger) return false;

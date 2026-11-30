@@ -14,9 +14,12 @@
  *   RN_SURVEY_CODE          the code survey respondents type (e.g. RN-SURVEY10). Members can type any promotion code at checkout.
  *   STRIPE_PROMO_SURVEY     optional: that code's promotion code id (promo_...), so a member who arrives with
  *                           ?code=RN-SURVEY10 gets it applied without typing it.
+ *   STRIPE_COUPON_BETA      optional: the beta coupon's id (50% off, repeating, 3 months). Unset: the coupon with the
+ *                           fixed id merlin-beta-50-3m, looked up and made once if missing (betaCoupon).
  *   STRIPE_API_URL          tests only: where requests go instead of https://api.stripe.com
  */
 import { createHmac, timingSafeEqual } from "crypto";
+import { BETA_COUPON_ID, BETA_MONTHS, BETA_OFF } from "./rules";
 
 export class StripeError extends Error {}
 
@@ -77,6 +80,68 @@ export function surveyCode(raw: unknown): boolean {
   return !!want && String(raw ?? "").trim().toUpperCase() === want;
 }
 
+/**
+ * The beta coupon's id (lib/billing/rules.ts BETA_OFF, BETA_MONTHS): STRIPE_COUPON_BETA when set,
+ * else the fixed id BETA_COUPON_ID, looked up at Stripe first (GET /v1/coupons/<id>) and made only
+ * when Stripe says it is missing (POST /v1/coupons with that id: percent_off 50, duration repeating,
+ * duration_in_months 3). Stripe refuses a second coupon with the same id, so there is never a
+ * duplicate, even when two checkouts race: the loser looks it up again. Kept once found.
+ *
+ * A repeating coupon counts its months from when it is applied, the trial's days included, so a
+ * subscription bought in the trial (first charge at the trial's end, under a month away) still has
+ * its first 3 monthly invoices at half price.
+ */
+let betaCouponId: Promise<string> | null = null;
+export function betaCoupon(): Promise<string> {
+  const set = process.env.STRIPE_COUPON_BETA?.trim();
+  if (set) return Promise.resolve(set);
+  betaCouponId ??= (async () => {
+    const id = BETA_COUPON_ID;
+    const found = await callMaybe("GET", `coupons/${encodeURIComponent(id)}`);
+    if (found) return checkCoupon(found, id);
+    try {
+      return checkCoupon(await call("POST", "coupons", { id, percent_off: BETA_OFF, duration: "repeating", duration_in_months: BETA_MONTHS, name: `Merlin beta: ${BETA_OFF}% off ${BETA_MONTHS} months` }), id);
+    } catch (e) {
+      // Made by another checkout a moment ago: it is there now.
+      const again = await callMaybe("GET", `coupons/${encodeURIComponent(id)}`);
+      if (again) return checkCoupon(again, id);
+      throw e;
+    }
+  })().catch((e) => {
+    betaCouponId = null;
+    throw e;
+  });
+  return betaCouponId;
+}
+/** A coupon Stripe has under our id must be the beta's terms; anything else is never applied. */
+function checkCoupon(c: Record<string, unknown>, id: string): string {
+  if (c.id !== id || c.percent_off !== BETA_OFF || c.duration !== "repeating" || c.duration_in_months !== BETA_MONTHS || c.valid === false) {
+    console.error("stripe beta coupon has other terms; not applied");
+    throw new StripeError("The beta price isn't ready at the payment service. Try again in a moment.");
+  }
+  return id;
+}
+/** For tests: forget the coupon found. */
+export const resetBetaCoupon = () => void (betaCouponId = null);
+
+/** A GET that answers null when Stripe says there is no such thing (404), and throws on anything else. */
+async function callMaybe(method: "GET", path: string): Promise<Record<string, unknown> | null> {
+  if (!key()) throw new StripeError("Payments aren't set up yet.");
+  let r: Response;
+  try {
+    r = await fetch(`${apiBase()}/v1/${path}`, { method, headers: { Authorization: `Bearer ${key()}` } });
+  } catch {
+    throw new StripeError("We couldn't reach the payment service. Try again in a moment.");
+  }
+  if (r.status === 404) return null;
+  const data = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!r.ok) {
+    console.error(`stripe ${method} ${path.split("/")[0]} failed: ${r.status}`);
+    throw new StripeError("The payment service said no. Try again in a moment.");
+  }
+  return data;
+}
+
 interface Who {
   /** Our opaque reference for the member (never their id or name). */
   ref: string;
@@ -90,8 +155,9 @@ interface Who {
  * trial, the subscription starts trialing to then, so the days left are kept and the first charge
  * lands when the trial ends. It goes in the metadata too, so the webhook reads it on every event.
  */
-export async function checkoutPro(who: Who, interval: "month" | "year", base: string, code?: unknown, trialEnd?: number | null, tier: "pro" | "close" = "pro"): Promise<string> {
-  const promo = surveyCode(code) ? process.env.STRIPE_PROMO_SURVEY?.trim() : "";
+export async function checkoutPro(who: Who, interval: "month" | "year", base: string, code?: unknown, trialEnd?: number | null, tier: "pro" | "close" = "pro", coupon?: string | null): Promise<string> {
+  // A beta member's first plan: the beta coupon, in place of any code (Stripe takes one discount here).
+  const promo = coupon ? "" : surveyCode(code) ? process.env.STRIPE_PROMO_SURVEY?.trim() : "";
   const trial = trialEnd && Number.isFinite(trialEnd) ? Math.floor(trialEnd) : null;
   const s = await call("POST", "checkout/sessions", {
     mode: "subscription",
@@ -108,8 +174,8 @@ export async function checkoutPro(who: Who, interval: "month" | "year", base: st
     "subscription_data[metadata][tier]": tier,
     ...(trial ? { "subscription_data[trial_end]": trial, "subscription_data[metadata][trial_end]": trial, "metadata[trial_end]": trial } : {}),
     ...(who.customerId ? { customer: who.customerId } : { customer_email: who.email }),
-    // Stripe takes one or the other: a code applied for them, or a box to type one.
-    ...(promo ? { "discounts[0][promotion_code]": promo } : { allow_promotion_codes: true }),
+    // Stripe takes one or the other: a discount applied for them (the beta coupon, else the survey code), or a box to type one.
+    ...(coupon ? { "discounts[0][coupon]": coupon, "metadata[beta]": 1, "subscription_data[metadata][beta]": 1 } : promo ? { "discounts[0][promotion_code]": promo } : { allow_promotion_codes: true }),
   });
   if (typeof s.url !== "string") throw new StripeError("The payment page didn't open. Try again in a moment.");
   return s.url;

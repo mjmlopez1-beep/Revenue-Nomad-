@@ -104,7 +104,7 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
     const mk = (key: string, extra: Partial<U3Item> = {}): U3Item | null => {
       const n = by.get(key) ?? (key === "network" ? synth("network", "network") : key === "warm" ? synth("warm", "warm") : null);
       if (!n) return null;
-      return { key, label: LABEL[key] ?? n.label, icon: ICON[key] ?? "home", href: n.href, count: n.count ?? null, pill: n.pill?.kind === "plan" ? n.pill.text : null, current: current === key, nav: n, ...extra };
+      return { key, label: LABEL[key] ?? n.label, icon: ICON[key] ?? "home", href: n.href, count: n.count ?? null, pill: n.pill?.kind === "plan" || n.pill?.text === "Coming soon" ? n.pill.text : null, current: current === key, nav: n, ...extra };
     };
     const list = (xs: (U3Item | null)[]) => xs.filter((x): x is U3Item => !!x);
     const radar = by.get("radar");

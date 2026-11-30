@@ -526,7 +526,19 @@ export interface PlanGates {
   paid: boolean;
   proposals: boolean;
   evidence: boolean;
+  /** Proposals or Evidence Bank "Coming soon" for the member (RN_SOON, lib/soon.ts): the nodes that need them are held, hidden and refused. */
+  soon?: { proposals?: boolean; evidence?: boolean };
 }
+/** The nodes that need Proposals: a client opening or signing, the Deal desk, and what drafts from a call. */
+export const SOON_PROPOSAL_NODES: readonly NodeType[] = [
+  "trig.opened", "trig.signed", "trig.unopened", "trig.reopened", "trig.pricing", "trig.newreader", "trig.addonoff", "trig.stalled",
+  "find.proposal", "ai.proposal", "ai.sow", "ai.nudge", "ai.deck", "ai.claude", "act.proposal",
+];
+/** The nodes that need Evidence Bank: matching cases, the success stories email, saving a case. */
+export const SOON_EVIDENCE_NODES: readonly NodeType[] = ["find.evidence", "ai.stories", "act.evidence"];
+/** The node needs a feature that is "Coming soon" for the member. */
+export const nodeSoon = (type: NodeType, plan: Pick<PlanGates, "soon">): boolean =>
+  (!!plan.soon?.proposals && SOON_PROPOSAL_NODES.includes(type)) || (!!plan.soon?.evidence && SOON_EVIDENCE_NODES.includes(type));
 export interface SwitchesOn {
   funding: boolean;
   calls: boolean;
@@ -544,8 +556,9 @@ export interface GraphCheck {
   ceiling: number;
 }
 
-/** "Part of Close" for a node the plan holds back, else null. */
+/** "Part of Close" for a node the plan holds back ("Coming soon" while it is soon for the member), else null. */
 export function holdOf(type: NodeType, plan: PlanGates): string | null {
+  if (nodeSoon(type, plan)) return "Coming soon";
   const nf = info(type);
   if (nf.plan === "close") {
     if (type === "act.evidence" ? !plan.evidence : !plan.proposals) return "Part of Close";

@@ -1,5 +1,5 @@
 /**
- * Billing's emails: the value receipt 3 days before the trial ends (day 18 of 21, with Choose Pro or Keep Close, in place of a countdown), the last-day note, the value receipt when the
+ * Billing's emails: the value receipt 3 days before the trial ends (day 11 of 14, with Choose Pro or Keep Close, in place of a countdown), the last-day note, the value receipt when the
  * trial ends (with the annual plan first), and the value receipt at each renewal. Counts only:
  * never another member's name, never a company the member hasn't unlocked.
  *
@@ -7,7 +7,7 @@
  * on Free is a fine answer, a pause is there, and nothing pushes.
  */
 import { MAIL, escHtml, footerNote, mailButton, mailH, mailList, mailP, mailShell, oneLine } from "../email";
-import { CLOSE_STOPS, PRICES, PRO_STORY, TOPUP_CREDITS, TRIAL_NAME, keepVerb, keepWords, paidName, type Tier } from "./rules";
+import { betaSay, closeHidden, CLOSE_STOPS, PRICES, PRO_STORY, PRO_STORY_PRO, PRO_STORY_SOON, TOPUP_CREDITS, TRIAL_NAME, keepVerb, keepWords, paidName, type Tier } from "./rules";
 import { COMPANY_PRICE_SAY, functionOf } from "../tableFields";
 import { FEATURE_NAME } from "../radar/types";
 
@@ -111,45 +111,61 @@ const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 /** Pro framed by return, as the landing page says it. */
 export const ONE_CLIENT = "One client pays for years of Pro.";
 
-/** The annual line first, then monthly. `rateLine`: "Less than an hour of your time a month." when their rate says so. */
-const priceWords = (rateLine: string | null) =>
-  `Pro is $${PRICES.year} a year, which is 2 months free, or $${PRICES.month} a month. Close, with proposals sent and signed, is $${PRICES.closeYear} a year or $${PRICES.closeMonth} a month.${rateLine ? ` ${rateLine}` : ""}`;
+/**
+ * What the trial emails say about the plans, for one member: `beta` (a beta member who hasn't paid: the
+ * beta price, lib/billing/rules.ts BETA_SAY) and `soon` (Proposals "Coming soon" for them, lib/soon.ts:
+ * Close is sold as their own contracts sent and signed, never as proposals).
+ */
+export interface PlanWords {
+  beta?: boolean;
+  soon?: boolean;
+}
+/** What Close adds, in a few words, for the emails. */
+const closeWhat = (w: PlanWords = {}) => (w.soon ? "with your own contracts sent and signed" : "with proposals sent and signed");
+/** Pro sold as winning clients, without proposals while they are coming soon. */
+const storyOf = (w: PlanWords = {}) => (closeHidden() ? PRO_STORY_PRO : w.soon ? PRO_STORY_SOON : PRO_STORY);
+
+/** The annual line first, then monthly. `rateLine`: "Less than an hour of your time a month." when their rate says so. A beta member's price follows. */
+const priceWords = (rateLine: string | null, w: PlanWords = {}) =>
+  `Pro is $${PRICES.year} a year, which is 2 months free, or $${PRICES.month} a month.${closeHidden() ? "" : ` Close, ${closeWhat(w)}, is $${PRICES.closeYear} a year or $${PRICES.closeMonth} a month.`}${w.beta ? ` ${betaSay()}` : ""}${rateLine ? ` ${rateLine}` : ""}`;
 
 /** What to keep, in the trial-ending emails: Pro by default, Close for an active Close user (lib/billing/rules.ts keepTier). */
-const keepLine = (keep: Tier | undefined) =>
+const keepLine = (keep: Tier | undefined, w: PlanWords = {}) =>
   keep === "close"
-    ? `After it ends you're on Free, unless you ${keepVerb("close")}. You've been building proposals in Merlin: Close keeps them going, drafted from your call, sent and signed, with everything in Pro.`
-    : `After it ends you're on Free, unless you ${keepVerb("pro")}. Pro is how you win the client: ${lowerFirst(PRO_STORY)}`;
+    ? w.soon
+      ? `After it ends you're on Free, unless you ${keepVerb("close")}. You've been sending contracts for signature in Merlin: Close keeps them going, with everything in Pro.`
+      : `After it ends you're on Free, unless you ${keepVerb("close")}. You've been building proposals in Merlin: Close keeps them going, drafted from your call, sent and signed, with everything in Pro.`
+    : `After it ends you're on Free, unless you ${keepVerb("pro")}. Pro is how you win the client: ${lowerFirst(storyOf(w))}`;
 
 /** The trial ends in `days` days (3, or 1 on the last day). `keep`: the plan it names (Pro unless they used Close for real). */
-export function trialEndingEmail(o: { first: string; days: number; notLooking: boolean; rateLine: string | null; link: string; keep?: Tier }) {
+export function trialEndingEmail(o: { first: string; days: number; notLooking: boolean; rateLine: string | null; link: string; keep?: Tier } & PlanWords) {
   const first = oneLine(o.first).slice(0, 40) || "there";
   const when = o.days <= 1 ? "tomorrow" : `in ${o.days} days`;
   const subject = o.days <= 1 ? `Your ${TRIAL_NAME} ends tomorrow` : `Your ${TRIAL_NAME} ends in ${o.days} days`;
   const link = oneLine(o.link);
   const lead = o.notLooking
     ? `Nothing to do: when it ends you stay on Free, with your saved view and the weekly email. No card, no charge.`
-    : keepLine(o.keep).replace("After it ends", "After that");
-  const offer = o.notLooking ? `If your book fills up again later, Pro is a click away.` : `${priceWords(o.rateLine)} ${ONE_CLIENT}`;
+    : keepLine(o.keep, o).replace("After it ends", "After that");
+  const offer = o.notLooking ? `If your book fills up again later, Pro is a click away.${o.beta ? ` ${betaSay()}` : ""}` : `${priceWords(o.rateLine, o)} ${ONE_CLIENT}`;
   const text = [`Hi ${first},`, "", `Your Merlin ${TRIAL_NAME} ends ${when}.`, "", lead, "", offer, "", link, "", "--", WHY].join("\n");
   const html = shell(subject, lead, [mailP(`Hi ${escHtml(first)},`), mailH(escHtml(subject)), mailP(escHtml(lead)), mailP(escHtml(offer), "margin-bottom:24px;"), mailButton(link, o.notLooking ? "Open Merlin" : keepWords(o.keep ?? "pro"), "margin:0 0 8px")], link);
   return { subject, text, html };
 }
 
 /**
- * The value receipt before the decision: 3 days before the trial ends (day 18 of 21), what it gave
+ * The value receipt before the decision: 3 days before the trial ends (day 11 of 14), what it gave
  * them so far, then Choose Pro (or Keep Close). It takes the place of the 3-day note, so there is one email, not two.
  */
-export function trialReceiptEmail(o: { first: string; days: number; counts: ValueCounts; rateLine: string | null; link: string; keep?: Tier }) {
+export function trialReceiptEmail(o: { first: string; days: number; counts: ValueCounts; rateLine: string | null; link: string; keep?: Tier } & PlanWords) {
   const first = oneLine(o.first).slice(0, 40) || "there";
   const lines = valueLines(o.counts);
   const subject = `Your ${TRIAL_NAME} ends in ${o.days} days`;
   const link = oneLine(o.link);
-  const lead = lines.length ? "Here's what your trial gave you so far:" : `Your trial is still yours for a few days. ${PRO_STORY}`;
+  const lead = lines.length ? "Here's what your trial gave you so far:" : `Your trial is still yours for a few days. ${storyOf(o)}`;
   // The loss in plain terms: what they used, and what locks when it ends.
   const sum = trialSummary(o.counts, o.days);
   const loss = [sum.used, sum.locks].filter(Boolean).join(" ");
-  const after = `${keepLine(o.keep)} ${priceWords(o.rateLine)} ${ONE_CLIENT}`;
+  const after = `${keepLine(o.keep, o)} ${priceWords(o.rateLine, o)} ${ONE_CLIENT}`;
   const text = [`Hi ${first},`, "", lead, ...(lines.length ? lines.map((l) => `- ${l}`) : []), "", loss, "", after, "", link, "", "--", WHY].join("\n");
   const html = shell(
     subject,
@@ -169,7 +185,7 @@ export function trialReceiptEmail(o: { first: string; days: number; counts: Valu
 }
 
 /** The trial ended: what it gave them, then the annual plan first (or, not looking, nothing to push). */
-export function trialEndedEmail(o: { first: string; counts: ValueCounts; notLooking: boolean; rateLine: string | null; link: string }) {
+export function trialEndedEmail(o: { first: string; counts: ValueCounts; notLooking: boolean; rateLine: string | null; link: string } & PlanWords) {
   const first = oneLine(o.first).slice(0, 40) || "there";
   const lines = valueLines(o.counts);
   const subject = `Your ${TRIAL_NAME} is over`;
@@ -177,8 +193,8 @@ export function trialEndedEmail(o: { first: string; counts: ValueCounts; notLook
   const lead = `You're on Free now. Your credits, your saved view and the weekly email stay, and one ${FEATURE_NAME} company a day opens free, with everything on it. Nothing was charged.`;
   const got = lines.length ? "In your trial:" : null;
   const offer = o.notLooking
-    ? "Not looking for a client right now? Free is the right plan. Pro is here when you are."
-    : `Pro is how you win the client: ${lowerFirst(PRO_STORY)} ${priceWords(o.rateLine)} ${ONE_CLIENT} Credits run out? ${TOPUP_CREDITS} more are $${PRICES.topup}, once.`;
+    ? `Not looking for a client right now? Free is the right plan. Pro is here when you are.${o.beta ? ` ${betaSay()}` : ""}`
+    : `Pro is how you win the client: ${lowerFirst(storyOf(o))} ${priceWords(o.rateLine, o)} ${ONE_CLIENT} Credits run out? ${TOPUP_CREDITS} more are $${PRICES.topup}, once.`;
   const text = [`Hi ${first},`, "", lead, "", ...(got ? [got, ...lines.map((l) => `- ${l}`), ""] : []), offer, "", link, "", "--", WHY].join("\n");
   const html = shell(
     subject,

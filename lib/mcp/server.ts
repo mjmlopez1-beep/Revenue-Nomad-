@@ -20,6 +20,7 @@ import { ALERT_EVERY, ALERT_TRIGGERS, LIST_KINDS } from "./alerts";
 import * as T from "./tools";
 import { registerProposalTools } from "./proposals";
 import { registerEvidenceTools } from "./evidence";
+import { soonFor } from "../soon";
 import { registerPeerTools } from "./peers";
 import { registerWayTools } from "./ways";
 import { registerGranolaTools } from "./granola";
@@ -103,6 +104,12 @@ async function run(ctx: T.Ctx, work: () => Promise<T.ToolOut>): Promise<CallTool
     console.error("connector tool failed", e);
     return text({ error: "Something went wrong on our side. Try again in a moment." }, true);
   }
+}
+
+/** The server with only these tools registered through it (the rest are left out of tools/list, so they can't be called). */
+function onlyTools(server: McpServer, keep: string[]): McpServer {
+  const reg = server.registerTool.bind(server) as (name: string, ...rest: unknown[]) => unknown;
+  return new Proxy(server, { get: (t, k, r) => (k === "registerTool" ? (name: string, ...rest: unknown[]) => (keep.includes(name) ? reg(name, ...rest) : undefined) : Reflect.get(t, k, r)) });
 }
 
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
@@ -506,9 +513,11 @@ export function makeServer(ctx: T.Ctx): McpServer {
   );
 
   // The proposal builder (lib/mcp/proposals.ts): the member's own proposals, sent only after they say so.
-  registerProposalTools(server, ctx, run);
+  // Proposals "Coming soon" for this member (RN_SOON, lib/soon.ts): only sending their own document for signature (Contracts) is offered.
+  registerProposalTools(soonFor("proposals", ctx.member.email) ? onlyTools(server, ["send_document_for_signature"]) : server, ctx, run);
   // Evidence Bank (lib/mcp/evidence.ts): the member's own cases, matched to a company, saved only after they say so. Close.
-  registerEvidenceTools(server, ctx, run);
+  // Evidence Bank "Coming soon" for this member: none of its tools is offered.
+  if (!soonFor("evidence", ctx.member.email)) registerEvidenceTools(server, ctx, run);
   // Peers (lib/mcp/peers.ts): the member's peers, referring a company to a peer (asks first), and the referrals for them.
   registerPeerTools(server, ctx, run);
   // Your way into a company (lib/mcp/ways.ts): the routes with how warm each is in words, read only. With ways in on (RN_PATHS): the

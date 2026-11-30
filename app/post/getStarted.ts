@@ -253,7 +253,7 @@ export interface SixSteps {
 
 /** What the six steps read. Every one is derived from what the member has: nothing new is stored. */
 export interface SixInput {
-  me: Pick<Me, "icp" | "holdersUnlocked" | "companiesUnlocked" | "savedViews" | "started" | "crystal" | "proOpens" | "freeCompany" | "unlocksLeft">;
+  me: Pick<Me, "icp" | "holdersUnlocked" | "companiesUnlocked" | "savedViews" | "started" | "crystal" | "proOpens" | "freeCompany" | "unlocksLeft"> & Partial<Pick<Me, "soon">>;
   /** Seats the member held (EngagementRec.yours, model.ts mySeats). */
   seatsHeld: number;
   /** A seat holder or a person they paid to see (holderSeen, personSeen): a company was open for it. */
@@ -311,7 +311,8 @@ export function sixSteps(x: SixInput): SixSteps {
     all.forEach((s, k) => (s.n = k + 1));
   }
   const steps = all
-    .filter((s) => (s.key !== "evidence" || ((x.evidence ?? EVIDENCE_ON) && !!x.close)) && (s.key !== "network" || !me.started?.networkOff || !!me.started?.filesOn || s.done))
+    // Evidence Bank "Coming soon" for the member (Me.soon, lib/soon.ts): its step is left out, as without Close.
+    .filter((s) => (s.key !== "evidence" || ((x.evidence ?? EVIDENCE_ON) && !!x.close && !me.soon?.keys.includes("evidence"))) && (s.key !== "network" || !me.started?.networkOff || !!me.started?.filesOn || s.done))
     .map((s) => (stuck(s.key) ? { ...s, done: true } : s));
   const done = steps.filter((s) => s.done).length;
   const next = steps.find((s) => !s.done) ?? null;

@@ -3267,6 +3267,11 @@ button.lp-fake-btn {
   max-width: 960px;
   margin: 0 auto 12px;
 }
+/* Free and Pro only (Close hidden, lib/soon.ts). */
+.lp-price-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 640px;
+}
 .lp-price-trial {
   max-width: 960px;
   margin: 0 auto 24px;

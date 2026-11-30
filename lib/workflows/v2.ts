@@ -45,9 +45,9 @@ async function who(token: string | null): Promise<Member> {
   if (!v2Of(s, emailsFrom(seed, s))(m.id)) throw new V2Problem("Not found.", 404);
   return m;
 }
-const gatesOf = (s: Awaited<ReturnType<typeof loadState>>, memberId: string, nowMs: number) => {
-  const p = planFor(s, memberId, nowMs);
-  return { gates: { tier: p.tier, paid: p.paid, proposals: p.proposals, evidence: p.evidence } as G.PlanGates, flows: p.flows };
+const gatesOf = (s: Awaited<ReturnType<typeof loadState>>, m: Pick<Member, "id" | "email">, nowMs: number) => {
+  const p = planFor(s, m.id, nowMs, m.email);
+  return { gates: { tier: p.tier, paid: p.paid, proposals: p.proposals, evidence: p.evidence, ...(p.soon ? { soon: p.soon } : {}) } as G.PlanGates, flows: p.flows };
 };
 const switches = async (): Promise<G.SwitchesOn> => ({ funding: process.env.RN_FUNDING === "1", calls: (await import("../calls")).callTriggersOn(), send: (await import("../send")).sendOn(), desk: (await import("../proposals/p3/flag")).p3Mode() !== "off" });
 const listsOf = (s: Awaited<ReturnType<typeof loadState>>, memberId: string) => (s.connector?.alerts?.[memberId] ?? []).map((v) => v.id);
@@ -66,7 +66,7 @@ export async function list(token: string | null, nowMs = Date.now()) {
   const m = await who(token);
   const s = await loadState();
   const w = s.workflows?.[m.id];
-  const { gates } = gatesOf(s, m.id, nowMs);
+  const { gates } = gatesOf(s, m, nowMs);
   const prices = (await import("./index")).pricesFor(s, m.id, nowMs);
   const runs = w?.graphRuns ?? [];
   const month = new Date(nowMs - 30 * 86_400_000).toISOString();
@@ -80,9 +80,11 @@ export async function list(token: string | null, nowMs = Date.now()) {
     // How companies open for this member: Pro and Close open every one; the trial, up to its daily count, then the usual price (which counts toward a workflow's limit).
     opens: { access: T.accessFor(s, m.id, nowMs), trialDaily: TRIAL_OPENS_DAILY, left: T.trialOpensLeft(s, m.id, nowMs) },
     // "Enters my Act now list" only for a member My signals is on for (RN_SIGNALS).
-    catalog: catalogFor(gates).filter((x) => x.type !== "trig.actnow" || signalsFor(m.email)),
+    // A node that needs a feature "Coming soon" for the member (RN_SOON) is left out of the catalog: saving one is refused (checkGraph).
+    catalog: catalogFor(gates).filter((x) => (x.type !== "trig.actnow" || signalsFor(m.email)) && !G.nodeSoon(x.type, gates)),
     // Merlin's own switches a template may need (funding filings, call triggers, sending from Gmail, My signals): a template says so before Use template.
-    switches: { ...(await switches()), signals: signalsFor(m.email), desk: (await import("../proposals/p3/flag")).p3For(m.email) },
+    // Deal desk's templates are offered with the new Proposals on for this member, and never while Proposals is coming soon for them.
+    switches: { ...(await switches()), signals: signalsFor(m.email), desk: (await import("../proposals/p3/flag")).p3For(m.email) && !gates.soon?.proposals },
     // Sending from the member's own Gmail (RN_SEND): on for Merlin, and whether this member has connected it.
     gmail: (await import("../send")).sendStateFor(s, m.id),
     workflows: graphsOf(w).map(({ g, stored }) => {
@@ -124,7 +126,7 @@ export async function getOne(token: string | null, id: unknown, origin = "", now
   const m = await who(token);
   const s = await loadState();
   const { g } = ownGraph(s.workflows?.[m.id], id);
-  const { gates } = gatesOf(s, m.id, nowMs);
+  const { gates } = gatesOf(s, m, nowMs);
   const prices = (await import("./index")).pricesFor(s, m.id, nowMs);
   const sw = await switches();
   const lists = listsOf(s, m.id);
@@ -140,7 +142,7 @@ export async function getOne(token: string | null, id: unknown, origin = "", now
 export async function save(token: string | null, raw: Record<string, unknown>, nowMs = Date.now()) {
   const m = await who(token);
   const s = await loadState();
-  const { gates, flows } = gatesOf(s, m.id, nowMs);
+  const { gates, flows } = gatesOf(s, m, nowMs);
   const at = new Date(nowMs).toISOString();
   const w0 = s.workflows?.[m.id];
   const id = typeof raw.id === "string" && raw.id ? raw.id : null;
@@ -191,7 +193,7 @@ export async function makeLive(token: string | null, id: unknown, nowMs = Date.n
   const s = await loadState();
   const { g } = ownGraph(s.workflows?.[m.id], id);
   if (!g.draft) throw new V2Problem("Nothing new to make live.");
-  const { gates } = gatesOf(s, m.id, nowMs);
+  const { gates } = gatesOf(s, m, nowMs);
   const check = G.checkGraph(g.draft, gates, (await import("./index")).pricesFor(s, m.id, nowMs), await switches(), listsOf(s, m.id));
   if (!check.ok) throw new V2Problem(check.problems[0]);
   const at = new Date(nowMs).toISOString();
@@ -340,7 +342,7 @@ export async function describeFor(token: string | null, text: unknown, nowMs = D
   if (t.length < 4) throw new V2Problem("Say what should happen, in a sentence.");
   const s = await loadState();
   const d = await describe(m.id, t, listsOf(s, m.id), nowMs);
-  const { gates } = gatesOf(s, m.id, nowMs);
+  const { gates } = gatesOf(s, m, nowMs);
   const check = G.checkGraph({ ...d.version, v: 1 }, gates, (await import("./index")).pricesFor(s, m.id, nowMs), await switches(), listsOf(s, m.id));
   return { name: d.name, version: d.version, via: d.via, notes: d.notes, check };
 }

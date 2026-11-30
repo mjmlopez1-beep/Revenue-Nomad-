@@ -989,3 +989,20 @@ button.tp-plan:hover {
 .bl-tierask p {
   margin: 0 0 10px;
 }
+
+/* The beta price (PlanView.beta, lib/billing/rules.ts betaLine): said before checkout, under the card's price and over the cards. */
+.bl-beta {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pine);
+}
+.bl-plan-beta {
+  margin: 2px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pine);
+}

@@ -12,6 +12,7 @@ import { guarded } from "@/lib/apiGuard";
 import { memberForToken } from "@/lib/table";
 import { limited } from "@/lib/rateLimit";
 import { CLOSEST_MAX, closestView } from "@/lib/evidenceWire";
+import { soonFor } from "@/lib/soon";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -22,6 +23,8 @@ export const GET = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
   if (!me) return fail("You're signed out. Sign in again.", 401);
+  // Evidence Bank "Coming soon" for this member (RN_SOON): as off Close, nothing to show.
+  if (soonFor("evidence", me.email)) return NextResponse.json({ on: false }, { headers: noStore });
   if (limited(`ev-closest:${me.id}`, 120, 60_000)) return fail("That's a lot in one minute. Give it a moment, then try again.", 429);
   const ids = (req.nextUrl.searchParams.get("ids") ?? "")
     .split(",")
