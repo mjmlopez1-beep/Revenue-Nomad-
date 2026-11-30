@@ -10,15 +10,13 @@ import { useState } from "react";
 import { useToast } from "../../ui/shared";
 import type { View3 } from "@/lib/proposals/p3/server";
 import { barWords } from "../../sign/Client3";
-import { api, when, type Res } from "./api";
+import { api, toEvidence, when, type Res } from "./api";
 import { Ic } from "./icons";
 
-/** The Evidence Bank's add form, prefilled from the accepted proposal, returning here once saved. */
-export const caseHref = (v: View3) => {
+/** The Evidence Bank's add form, with a start from the accepted proposal (results left blank), returning here once saved. */
+const toCase = (v: View3) => {
   const d = v.p3.caseDraft;
-  const q = new URLSearchParams({ p: "evidence", add: "1", back: "proposals", from: v.proposal.id });
-  if (d) for (const [k, val] of [["client", d.client], ["problem", d.problem], ["scope", d.scope], ["role", v.p3.role]] as const) if (val) q.set(k, val.slice(0, 400));
-  return `/?${q.toString()}`;
+  toEvidence(v.proposal.id, { client: d?.client ?? v.proposal.company.name, problem: (d?.problem ?? "").slice(0, 400), scope: (d?.scope ?? "").slice(0, 400), role: v.p3.role });
 };
 
 export function Accepted({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3) => void; onBack: () => void; onGone: (next?: View3) => void }) {
@@ -38,7 +36,7 @@ export function Accepted({ v, setV, onBack, onGone }: { v: View3; setV: (v: View
   const mark = async (state: string, ok?: string) => take(await api({ op: "mark", id, state }), ok);
   const caseStudy = async () => {
     const r = await api({ op: "mark", id, state: "case_later" });
-    if (take(r)) window.location.href = caseHref(r);
+    if (take(r)) toCase(r);
   };
   const stepAt = (k: string) => v.steps.find((s) => s.key === k)!;
   return (
@@ -87,7 +85,7 @@ export function Accepted({ v, setV, onBack, onGone }: { v: View3; setV: (v: View
             </ol>
             <div className="p3-after">
               <button type="button" className="m-btn m-btn-sm m-btn-secondary" disabled={!!busy} onClick={async () => { setBusy("Starting an amendment"); const r = await api({ op: "amend", id }); if (!r.error) (setBusy(null), setV(r), toast("Amendment started. The accepted version is unchanged.")); else take(r); }}>Make an amendment</button>
-              {x.marks.caseLater ? <span className="p3-note">A start for your case study: {x.caseDraft?.client}. {x.caseDraft?.problem ? `Problem: ${x.caseDraft.problem.slice(0, 140)}. ` : ""}{x.caseDraft?.term}. Results are yours to fill in. Nothing is in your bank until you add it. <a href={caseHref(v)}>Open the Evidence Bank form, filled in</a></span> : <button type="button" className="m-btn m-btn-sm m-btn-ghost" onClick={() => void caseStudy()}>Save this as a case study</button>}
+              {x.marks.caseLater ? <span className="p3-note">A start for your case study: {x.caseDraft?.client}. {x.caseDraft?.problem ? `Problem: ${x.caseDraft.problem.slice(0, 140)}. ` : ""}{x.caseDraft?.term}. Results are yours to fill in. Nothing is in your bank until you add it. <button type="button" className="p3-mini" onClick={() => toCase(v)}>Open the Evidence Bank form, filled in</button></span> : <button type="button" className="m-btn m-btn-sm m-btn-ghost" onClick={() => void caseStudy()}>Save this as a case study</button>}
             </div>
             {err ? <p className="p3-err" role="alert">{err}</p> : null}
           </section>

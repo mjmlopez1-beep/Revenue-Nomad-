@@ -49,3 +49,14 @@ export const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 export const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 export const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 export const dotOf = (state: string) => (state === "draft" ? "d-draft" : state === "live" ? "d-live" : state === "declined" || state === "expired" ? "d-off" : "d-ok");
+/**
+ * To the Evidence Bank's add form and back: the start (the proposal's id, and for a won proposal the client, problem,
+ * scope and role) rides in this tab's session storage, since the app's address keeps only its own keys. Nothing is added
+ * to the bank until the member saves the form.
+ */
+export function toEvidence(from: string, start: Record<string, string> = {}): void {
+  try {
+    window.sessionStorage.setItem("rn_ev_handoff", JSON.stringify({ from, ...start }));
+  } catch {}
+  window.location.href = `/?p=evidence&add=1&back=proposals&from=${encodeURIComponent(from)}`;
+}

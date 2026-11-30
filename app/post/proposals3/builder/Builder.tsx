@@ -15,7 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProposalsView } from "@/lib/proposals/types";
 import type { Deal3, View3, Patch3 } from "@/lib/proposals/p3/server";
 import { scheduleLines } from "@/lib/proposals/p3/money";
-import { api, live, usd, when, type Res } from "../api";
+import { api, live, toEvidence, usd, when, type Res } from "../api";
 import { Ic } from "../icons";
 import { MoneyEditor, SignerForm } from "../editor/Fees";
 
@@ -340,7 +340,7 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
                 <div className="pb-card">
                   <h3>Proof</h3>
                   <ul><li>{v.bank.length ? "No case is in this proposal yet." : "No success story yet. Merlin never makes one up."}</li></ul>
-                  {v.bank.length ? <button type="button" className="pb-link" onClick={() => void patch({ proof: [v.bank[0].id] })}>Add {v.bank[0].title}</button> : <a className="pb-link" href={`/?p=evidence&add=1&back=proposals&from=${id}`}>Add one</a>}
+                  {v.bank.length ? <button type="button" className="pb-link" onClick={() => void patch({ proof: [v.bank[0].id] })}>Add {v.bank[0].title}</button> : <button type="button" className="pb-link" onClick={() => toEvidence(id)}>Add one</button>}
                 </div>
               </section>
             ) : null}

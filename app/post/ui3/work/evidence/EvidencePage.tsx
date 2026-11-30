@@ -26,8 +26,8 @@ import { proposalWithCases } from "../../../WriteProposal";
 import { ExportProof } from "../../../network/ExportPanel";
 import * as api from "../../../evidence/api";
 import { BuildForMePanel, useAgents } from "../../../evidence/BuildForMe";
-import { CaseForm } from "../../../evidence/CaseTile";
-import { onOpenEvidence, takeEvidenceSeat } from "../../../evidence/open";
+import { CaseForm, blankStudy } from "../../../evidence/CaseTile";
+import { evidenceHandoff, onOpenEvidence, takeEvidenceSeat } from "../../../evidence/open";
 import { seatLiteOf } from "../../../evidence/seatLite";
 import { EvidenceUpgrade } from "../../../evidence/Upgrade";
 import { Wizard } from "../../../evidence/Wizard";
@@ -100,6 +100,24 @@ function Bank() {
   const [catalogue, setCatalogue] = useState<TagCatalogue>({ categories: [], tags: [] });
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [editing, setEditing] = useState<Study | null>(null);
+  // Sent here from a proposal ("Add one", or "Save this as a case study" once won): the add form opens with a
+  // start, and saving it goes back to that proposal. Nothing is added until the member saves.
+  const handoff = useMemo(() => evidenceHandoff(), []);
+  const [handed, setHanded] = useState(false);
+  useEffect(() => {
+    if (!handoff || handed || handoff.opened || cases === null) return;
+    setHanded(true);
+    window.setTimeout(() => (handoff.opened = true), 1500);
+    const d = blankStudy({ name: handoff.client, role: handoff.role });
+    setEditing({ ...d, answers: { ...d.answers, problem: handoff.problem, did: handoff.scope }, answered: { ...d.answered, problem: !!handoff.problem, did: !!handoff.scope } });
+  }, [handoff, handed, cases]);
+  // The titles of the proposals a case study is used in, for its "Used in" links (the member's own; absent when the rebuilt Proposals is off).
+  const [propTitles, setPropTitles] = useState<Record<string, string>>({});
+  const anyUsed = !!cases?.some((x) => x.usedIn.length);
+  useEffect(() => {
+    if (!anyUsed) return;
+    void fetch("/api/proposals3", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "list" }) }).then((r) => (r.ok ? r.json() : null)).then((j) => j?.rows && setPropTitles(Object.fromEntries((j.rows as { id: string; title: string }[]).map((r) => [r.id, r.title])))).catch(() => null);
+  }, [anyUsed]);
   const [q, setQ] = useState("");
   const [tag, setTag] = useState<string>("all");
   const [wiz, setWiz] = useState<{ start: WizResume | null } | null>(null);
@@ -396,12 +414,25 @@ function Bank() {
             <Switch sm on={editing.showOnCard} label="Show on my Fractionals card" disabled={statusOf(editing).tone !== "ready"} set={(v) => void setCard(editing, v).then(() => setEditing((e) => (e ? { ...e, showOnCard: v } : e)))} />
           </div>
           <ul className="ev-tiles w3-host ev3-form">
+            {!editing.id && handoff?.back ? <p className="m-small" data-handoff>From your proposal. Fill in what happened; the results are yours to add. Saving takes you back to the proposal.</p> : null}
+            {editing.usedIn.length > 0 && (
+              <p className="m-small" data-used-in>
+                Used in {editing.usedIn.length === 1 ? "1 proposal" : `${editing.usedIn.length} proposals`}:{" "}
+                {editing.usedIn.map((pid, i) => (
+                  <span key={pid}>
+                    {i ? ", " : ""}
+                    <a href={`/?p=proposals&pr=${pid}`} style={{ fontWeight: 600, textDecoration: "underline" }}>{propTitles[pid] ?? `Proposal ${i + 1}`}</a>
+                  </span>
+                ))}
+                . Only you see this.
+              </p>
+            )}
             <CaseForm
               key={editing.id}
               c={editing}
               catalogue={catalogue}
               onCancel={() => setEditing(null)}
-              onSaved={(y) => (put(y), setEditing(null), toast("Saved."))}
+              onSaved={(y) => (put(y), setEditing(null), toast("Saved."), !editing.id && handoff?.back ? void (window.location.href = handoff.back) : undefined)}
               onRemoved={(id) => (setCases((cs) => (cs ?? []).filter((y) => y.id !== id)), setEditing(null), toast("The case study is removed. Proposals already sent keep what they said."))}
               onUse={(id) => proposalWithCases(c, [id], null)}
             />

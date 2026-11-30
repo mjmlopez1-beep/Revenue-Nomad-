@@ -11,7 +11,7 @@ import { useToast } from "../../../ui/shared";
 import type { View3, Patch3 } from "@/lib/proposals/p3/server";
 import { defaultPick, type MoneyPick } from "@/lib/proposals/p3/money";
 import type { P3Block, P3Library } from "@/lib/proposals/p3/types";
-import { api, dotOf, usd, type Res } from "../api";
+import { api, dotOf, toEvidence, usd, type Res } from "../api";
 import { Ic } from "../icons";
 import { Canvas, PRESETS, type Tile } from "./Canvas";
 import { MoneyEditor, SignerForm, SiteForm } from "./Fees";
@@ -86,7 +86,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
   const fix = (at: string) => {
     setReadyOpen(false), setShare(false);
     if (x.blocks.some((b) => b.id === at)) return setSel(at), document.getElementById(`b-${at}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-    if (at === "proof") return v.bank.length ? (setTab("library"), setFilter("stories"), setPanel(true)) : void (window.location.href = `/?p=evidence&add=1&back=proposals&from=${id}`);
+    if (at === "proof") return v.bank.length ? (setTab("library"), setFilter("stories"), setPanel(true)) : toEvidence(id);
     setDetails(true);
   };
   const copy = async () => {

@@ -25,7 +25,7 @@ import { proposalWithCases } from "../WriteProposal";
 import * as api from "./api";
 import { BuildForMeButton, BuildForMePanel, useAgents } from "./BuildForMe";
 import { CaseForm, CaseTile, blankStudy } from "./CaseTile";
-import { onOpenEvidence, takeEvidenceSeat } from "./open";
+import { onOpenEvidence, takeEvidenceSeat, evidenceHandoff } from "./open";
 import { seatLiteOf } from "./seatLite";
 import { EvidenceUpgrade } from "./Upgrade";
 import { Wizard } from "./Wizard";
@@ -126,13 +126,7 @@ function Bank() {
   const [landed, setLanded] = useState(false);
   // Sent here from a proposal ("Add one", or "Save this as a case study" once won): the add form opens with a
   // start, and saving it goes back to that proposal. Nothing is added until the member saves.
-  const handoff = useMemo(() => {
-    if (typeof window === "undefined") return null;
-    const u = new URLSearchParams(window.location.search);
-    if (u.get("add") !== "1") return null;
-    const cut = (k: string, n: number) => (u.get(k) ?? "").slice(0, n);
-    return { client: cut("client", 120), problem: cut("problem", 400), scope: cut("scope", 400), role: cut("role", 60), back: u.get("back") === "proposals" && /^pr_[\w-]{6,40}$/.test(u.get("from") ?? "") ? `/?p=proposals&pr=${u.get("from")}` : null };
-  }, []);
+  const handoff = useMemo(() => evidenceHandoff(), []);
   // The titles of the proposals a case study is used in, for its "Used in" links (the member's own; absent when the rebuilt Proposals is off).
   const [propTitles, setPropTitles] = useState<Record<string, string>>({});
   const anyUsed = !!cases?.some((x) => x.usedIn.length);
@@ -158,7 +152,8 @@ function Bank() {
     void (async () => {
       const list = await load();
       if (!list) return;
-      if (handoff) {
+      if (handoff && !handoff.opened) {
+        handoff.opened = true;
         const draft = blankStudy({ name: handoff.client, role: handoff.role });
         return setEditing({ row: "__new", draft: { ...draft, answers: { ...draft.answers, problem: handoff.problem, did: handoff.scope }, answered: { ...draft.answered, problem: !!handoff.problem, did: !!handoff.scope } } });
       }

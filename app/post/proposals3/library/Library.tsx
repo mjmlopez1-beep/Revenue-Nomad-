@@ -10,6 +10,7 @@
 import { useState } from "react";
 import type { View3, Patch3 } from "@/lib/proposals/p3/server";
 import type { P3Block, SavedBlock } from "@/lib/proposals/p3/types";
+import { toEvidence } from "../api";
 import { Ic } from "../icons";
 import { PRESETS, TILE_MIME, type Tile } from "../editor/Canvas";
 
@@ -95,7 +96,7 @@ export function Panel({ v, tab, setTab, filter, setFilter, saved, block, locked,
                   })}
                 </div>
               ) : (
-                <p className="pl-none">{v.bank.length ? "Nothing matches." : "No success story yet."} {v.bank.length ? null : <a href={`/?p=evidence&add=1&back=proposals&from=${v.proposal.id}`}>Add one</a>}</p>
+                <p className="pl-none">{v.bank.length ? "Nothing matches." : "No success story yet."} {v.bank.length ? null : <button type="button" className="pb-link" onClick={() => toEvidence(v.proposal.id)}>Add one</button>}</p>
               )}
               <p className="pl-note">From your Evidence Bank: cases marked ready. A client you haven't named stays unnamed on the page.</p>
             </section>
