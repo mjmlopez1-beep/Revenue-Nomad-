@@ -93,3 +93,15 @@
   .c3-sheet { align-items: center; } .c3-sheet-in { border-radius: 22px; }
   .c3-bar { padding-left: max(40px, calc((100vw - 860px) / 2 + 40px)); padding-right: max(40px, calc((100vw - 860px) / 2 + 40px)); }
 }
+
+/* The slim top bar: the member on the left; on a wide screen the live total and Accept on the right (a phone has them in the foot bar). */
+.c3-top { position: sticky; top: 0; z-index: 25; display: flex; align-items: center; gap: 10px; padding: 8px 18px; background: color-mix(in srgb, #fbf8f2 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(21, 33, 27, .1); font: 600 14.5px/1.2 "Geist Variable", system-ui, sans-serif; color: #15211b; }
+.c3-top .c3-avatar { width: 28px; height: 28px; border-radius: 8px; font-size: 11px; }
+.c3-top-r { margin-left: auto; display: none; align-items: center; gap: 14px; } .c3-top-r span { text-align: right; } .c3-top-r b { display: block; font: 500 17px/1.1 "Fraunces Variable", Georgia, serif; } .c3-top-r small { font-weight: 400; font-size: 12px; opacity: .7; }
+.c3-top-r .c3-btn { min-height: 40px; padding: 0 20px; font-size: 15px; border-radius: 10px; }
+@media (min-width: 760px) { .c3-top-r { display: flex; } .c3-shell > .c3-bar { display: none; } .c3-shell { padding-bottom: 0; } }
+/* Typed in place (the member's editor). */
+.c3 [contenteditable] { outline: none; border-radius: 6px; cursor: text; min-height: 1.2em; } .c3 [contenteditable]:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--c-accent) 35%, transparent); } .c3 [contenteditable]:focus { box-shadow: 0 0 0 2px var(--c-accent); }
+.c3 [contenteditable]:empty::before { content: attr(data-ph); opacity: .4; }
+.c3-raw { white-space: pre-wrap; margin-bottom: 14px; }
+.c3-slot { position: relative; } .c3-slot > .c3-block { position: relative; }

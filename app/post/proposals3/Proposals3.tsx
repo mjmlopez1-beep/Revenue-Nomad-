@@ -24,7 +24,7 @@ import type { ProposalsView } from "@/lib/proposals/types";
 import type { Deal3, View3, Patch3 } from "@/lib/proposals/p3/server";
 import { defaultPick, moneyProblems, scheduleLines, type Money, type MoneyPick, type MoneyRow } from "@/lib/proposals/p3/money";
 import { STATE_SAY, type P3Block } from "@/lib/proposals/p3/types";
-import { Page3, barWords } from "../../sign/Client3";
+import { Page3, barWords, type Edit3 } from "../../sign/Client3";
 import "./p3.css";
 
 type Res<T> = T & { error?: string; status?: number };
@@ -71,6 +71,8 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "sh
 const STEPS = ["Drop", "Outline", "Ready check", "Present or share", "Accepted", "Contract"];
 const stepOf = (v: View3 | null) => (!v ? 0 : v.p3.accepted ? 5 : v.state === "live" ? 3 : v.p3.stage === "outline" ? 1 : v.canShare ? 3 : 2);
 
+type PanelTab = "ask" | "call" | "used" | "bank" | "fees";
+const CODE = ["investment", "proof", "accept"];
 function Stepper({ at }: { at: number }) {
   return (
     <ol className="p3-steps" aria-label="Progress">
@@ -322,6 +324,12 @@ function One({ first, callText, onBack, onSub }: { first: View3; callText: strin
   // The call's text lives in this tab only (it is never stored). After a reload it is gone: the member can paste it again.
   const [call, setCall] = useState(callText);
   const [drag, setDrag] = useState<string | null>(null);
+  const [panel, setPanel] = useState(false);
+  const [tab, setTab] = useState<PanelTab>("ask");
+  const [plus, setPlus] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const [readyOpen, setReadyOpen] = useState(false);
+  const [gone, setGone] = useState<P3Block | null>(null);
   const [sure, setSure] = useState<{ title: string; body: string; yes: string; run: () => void } | null>(null);
   const [pick, setPick] = useState<MoneyPick>(() => defaultPick(first.p3.money));
   const x = v.p3;
@@ -490,10 +498,16 @@ function One({ first, callText, onBack, onSub }: { first: View3; callText: strin
   /* ----- outline ----- */
   if (x.stage === "outline")
     return (
-      <div className="p3-one">
-        {head}
-        <Stepper at={1} />
+      <div className="p3-full">
+        <header className="p3-bar">
+          <button type="button" className="p3-back" aria-label="Back to Proposals" onClick={onBack}>←</button>
+          <span className="p3-name">{v.proposal.title}</span>
+          <i className="m-chip p3-pill">Draft</i>
+          <i className={`m-chip ${x.by === "merlin" ? "am" : "gold"} p3-by`}>{x.by === "merlin" ? "Drafted by Merlin" : "Manual outline"}</i>
+        </header>
         {manual}
+        <div className="p3-stage with-panel p3-empty"><div><h2>The page appears here.</h2><p>Check the outline on the right, correct it in the chat box, then build the page. You edit it in place after that.</p></div></div>
+        <aside className="p3-panel open p3-panel-wide" aria-label="Merlin's outline"><div className="p3-panel-in">
         <div className="p3-out">
           <div className="p3-col">
             <section className="p3-card">
@@ -542,10 +556,11 @@ function One({ first, callText, onBack, onSub }: { first: View3; callText: strin
             <button type="button" className="m-btn m-btn-primary p3-build" disabled={!!busy} onClick={() => void build()}>{busy ?? "Build the page"}</button>
           </aside>
         </div>
+        </div></aside>
       </div>
     );
 
-  /* ----- the page ----- */
+  /* ----- the page: the editor is the page ----- */
   const move = (bid: string, d: -1 | 1) => {
     const ids = x.blocks.map((b) => b.id);
     const i = ids.indexOf(bid);
@@ -553,132 +568,138 @@ function One({ first, callText, onBack, onSub }: { first: View3; callText: strin
     [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
     void patch({ order: ids });
   };
-  return (
-    <div className="p3-one">
-      {head}
-      <Stepper at={stepOf(v)} />
-      {manual}
-      {v.state === "live" ? (
-        <div className="p3-ready live" role="status">
-          <b>Live.</b> <span>{v.views ? `${v.views} ${v.views === 1 ? "view" : "views"} by the client.` : "Not opened yet."} Your own visits and previews are not counted.</span>
-          <button type="button" className="p3-mini" onClick={() => setShare(true)}>Show the link</button>
-          <button type="button" className="p3-mini" onClick={() => void mark("draft", "Back to draft. The old link no longer works.")}>Take back to draft</button>
-          <button type="button" className="p3-mini" onClick={() => setSure({ title: "Mark it accepted?", body: "Use this when they agreed off Merlin. The link closes, the accepted version is fixed, and the pipeline moves to Won.", yes: "Mark accepted", run: () => void mark("accepted") })}>Mark accepted</button>
-          <button type="button" className="p3-mini" onClick={() => setSure({ title: "Mark it declined?", body: "The link closes and the pipeline moves to Lost. You can move it back to draft later.", yes: "Mark declined", run: () => void mark("declined") })}>Mark declined</button>
+  const openPanel = (t: PanelTab, bid?: string) => (bid !== undefined && setSel(bid), setTab(t), setPanel(true));
+  const fixAt = (at: string) => (setReadyOpen(false), x.blocks.some((b) => b.id === at) ? (setSel(at), document.getElementById(`b-${at}`)?.scrollIntoView({ behavior: "smooth", block: "center" })) : at === "proof" ? openPanel("bank") : openPanel("fees"));
+  const edit: Edit3 | undefined = locked || mode === "client" ? undefined : {
+    onText: (bid, field, value) => {
+      const b = x.blocks.find((q) => q.id === bid);
+      if (b && b[field] !== value) void patch({ block: { id: bid, [field]: value } });
+    },
+    controls: (bid, i) => {
+      const b = x.blocks.find((q) => q.id === bid)!;
+      const fixed = b.kind === "investment" || b.kind === "accept";
+      return (
+        <div className="p3-ctl" role="toolbar" aria-label={`${b.title} block`} onClick={(e) => e.stopPropagation()}>
+          <button type="button" title="Move up" aria-label={`Move ${b.title} up`} disabled={i === 0} onClick={() => move(bid, -1)}>↑</button>
+          <button type="button" title="Move down" aria-label={`Move ${b.title} down`} disabled={i === x.blocks.length - 1} onClick={() => move(bid, 1)}>↓</button>
+          {CODE.includes(b.kind) ? null : <button type="button" title="Clone" aria-label={`Clone ${b.title}`} onClick={() => void patch({ addBlock: { title: b.title, heading: b.heading, body: b.body, after: bid } })}>⧉</button>}
+          {CODE.includes(b.kind) ? <button type="button" title={b.kind === "proof" ? "Choose the stories" : "Edit the fees"} onClick={() => openPanel(b.kind === "proof" ? "bank" : "fees", bid)}>✎</button> : <button type="button" title="Ask Merlin" aria-label={`Ask Merlin about ${b.title}`} onClick={() => openPanel("ask", bid)}>✦</button>}
+          {fixed || b.kind === "cover" ? null : <button type="button" title="Delete" aria-label={`Delete ${b.title}`} onClick={() => (setGone(b), void patch({ removeBlock: bid }))}>×</button>}
         </div>
-      ) : hard.length || soft.length ? (
-        <div className={`p3-ready${hard.length ? "" : " clear"}`} role="status">
-          <b>{hard.length ? `Ready check: ${hard.length} to confirm` : "Ready to share"}</b>
-          {[...hard, ...soft].map((r) => (
-            <button key={r.id} type="button" className={`m-chip ${r.soft ? "" : "gold"}`} onClick={() => fix(r.at)}>
-              {r.soft ? null : <span className="dot" />}
-              {r.label}
-            </button>
-          ))}
-          {hard.length ? <span className="p3-ready-why">Share opens when these are settled. Present works now.</span> : null}
-        </div>
-      ) : (
-        <div className="p3-ready clear" role="status"><b>Ready to share.</b> <span>Nothing goes out until you share the link yourself.</span>{v.state === "declined" || v.state === "expired" ? <button type="button" className="p3-mini" onClick={() => void mark("draft")}>Move back to draft</button> : null}</div>
-      )}
-      {err ? <p className="p3-err" role="alert">{err}</p> : null}
-      {busy ? <p className="p3-busy" aria-live="polite">{busy}…</p> : null}
-      {mode === "client" ? (
-        <div className="p3-preview">
-          <p className="p3-banner">Preview as the client. This is what {v.proposal.signer?.name || "they"} will see. It is not the live link and is not counted as a view.</p>
-          <Page3 c={v.preview} pick={pick} onPick={setPick} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt} accept={<p className="p3-note">Accept and sign appears here for the client.</p>} />
-        </div>
-      ) : (
-        <div className="p3-edit">
-          <nav className="p3-blocks" aria-label="Blocks">
-            <p className="m-eyebrow muted">Blocks</p>
-            {x.blocks.map((b, i) => (
-              <div
-                key={b.id}
-                className={`p3-blk${sel === b.id ? " on" : ""}${drag === b.id ? " drag" : ""}`}
-                draggable={!locked}
-                onDragStart={(e) => (setDrag(b.id), e.dataTransfer.setData("text/plain", b.id), (e.dataTransfer.effectAllowed = "move"))}
-                onDragEnd={() => setDrag(null)}
-                onDragOver={(e) => drag && drag !== b.id && e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (!drag || drag === b.id) return;
-                  const ids = x.blocks.map((q) => q.id).filter((q) => q !== drag);
-                  ids.splice(ids.indexOf(b.id) + (x.blocks.findIndex((q) => q.id === drag) < i ? 1 : 0), 0, drag);
-                  setDrag(null);
-                  void patch({ order: ids });
-                }}
-              >
-                <button type="button" onClick={() => (setSel(b.id), document.getElementById(`b-${b.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }))}>
-                  {locked ? null : <span className="p3-grip" aria-hidden>⋮⋮</span>}
-                  <span>{String(i + 1).padStart(2, "0")}</span>
-                  {b.title}
-                  {v.ready.some((r) => r.at === b.id || (b.kind === "investment" && (r.at === "money" || r.at === "term"))) ? <i className="dot" aria-label="to confirm" /> : null}
-                </button>
-                {locked ? null : (
-                  <>
-                    <button type="button" className="p3-mv" aria-label={`Move ${b.title} up`} disabled={i === 0} onClick={() => move(b.id, -1)}>↑</button>
-                    <button type="button" className="p3-mv" aria-label={`Move ${b.title} down`} disabled={i === x.blocks.length - 1} onClick={() => move(b.id, 1)}>↓</button>
-                  </>
-                )}
-              </div>
-            ))}
-            {locked ? null : <button type="button" className="p3-add" onClick={() => void patch({ addBlock: { title: "New section" } })}>+ Add a block</button>}
-            <div className="p3-card p3-brand">
-              <b>{v.proposal.company.name}</b>
-              <div className="p3-swatches">{[v.preview.brand.cover, v.preview.brand.accent, v.preview.brand.ink, v.preview.brand.paper].map((c, i) => <i key={i} style={{ background: c }} title={c} />)}</div>
-              <p className="p3-note">{x.brand?.source === "site" ? `Their look, read from ${x.brand.domain} (${x.brand.from.join(", ")}), contrast-checked.` : "Merlin's neutral look. Add their website to use their colours and logo."}</p>
-              {locked ? null : <SiteForm site={x.site ?? ""} onSave={(s) => (setBusy("Reading their site"), void patch({ site: s }))} />}
-            </div>
-          </nav>
-          <div className="p3-canvas">
-            <Page3 c={v.preview} pick={pick} onPick={setPick} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt} onBlock={setSel} active={sel} accept={<p className="p3-note">Accept and sign appears here for the client.</p>} />
+      );
+    },
+    between: (bid) => (
+      <div className={`p3-plus${plus === bid ? " open" : ""}`}>
+        <button type="button" aria-label="Add a block here" aria-expanded={plus === bid} onClick={() => setPlus(plus === bid ? null : bid)}>+</button>
+        {plus === bid ? (
+          <div className="p3-menu" role="menu">
+            <button type="button" role="menuitem" onClick={() => (setPlus(null), void patch({ addBlock: { title: "New section", after: bid } }))}><b>Blank</b><span>A text block to write in</span></button>
+            <button type="button" role="menuitem" onClick={() => (setPlus(null), openPanel("bank"))}><b>Success story</b><span>From your Evidence Bank</span></button>
+            {v.ai === "off" || v.ai === "plan" ? null : <button type="button" role="menuitem" onClick={async () => { setPlus(null); const r = await api({ op: "patch", id, rev: v.proposal.rev, addBlock: { title: "New section", after: bid } }); if (take(r)) { const nb = r.p3.blocks[r.p3.blocks.findIndex((q) => q.id === bid) + 1]; openPanel("ask", nb?.id); } }}><b>Ask Merlin to write a block</b><span>Say what it should cover</span></button>}
           </div>
-          <aside className="p3-rail">
-            {sel === "signer" ? signerCard : null}
-            {block ? (
-              <section className="p3-card p3-blockedit">
-                <p className="m-eyebrow am">{block.title}</p>
-                {block.kind === "investment" ? (
-                  <MoneyEditor money={x.money} locked={locked} onSave={(m) => void patch({ money: m }, "Fees saved.")} />
-                ) : block.kind === "proof" ? null : block.kind === "accept" ? (
-                  <p className="p3-note">The client sees every fee here, then accepts with a code sent to their email and their typed name.</p>
-                ) : (
-                  <BlockForm key={block.id + v.proposal.rev} b={block} locked={locked} onSave={(p) => void patch({ block: { id: block.id, ...p } }, "Saved.")} onRemove={() => (setSel(null), void patch({ removeBlock: block.id }))} />
-                )}
-                {!locked && !["investment", "proof", "accept"].includes(block.kind) && v.ai !== "off" && v.ai !== "plan" ? (
-                  <div className="p3-ask">
-                    <label htmlFor="p3-ask">Ask Merlin</label>
-                    <textarea id="p3-ask" className="p3-input" rows={2} value={askText} onChange={(e) => setAskText(e.target.value)} placeholder="Shorter. Lead with the board date." />
-                    <button type="button" className="m-btn m-btn-sm m-btn-secondary" disabled={!!busy || !askText.trim()} onClick={async () => { setBusy("Merlin is rewriting it"); if (take(await api({ op: "ask", id, rev: v.proposal.rev, block: block.id, instruction: askText }))) setAskText(""); }}>Ask Merlin</button>
-                  </div>
-                ) : null}
-              </section>
-            ) : null}
-            {block?.kind === "proof" || (!block && sel !== "signer") ? proofCard : null}
-            {x.quotes.length ? (
+        ) : null}
+      </div>
+    ),
+  };
+  const statusPill = <i className={`m-chip p3-pill ${v.state === "draft" ? "" : v.state === "declined" || v.state === "expired" ? "gold" : "forest"}`}>{STATE_SAY[v.state]}</i>;
+  return (
+    <div className="p3-full">
+      <header className="p3-bar">
+        <button type="button" className="p3-back" aria-label="Back to Proposals" onClick={onBack}>←</button>
+        <input className="p3-name" aria-label="Page title" defaultValue={v.proposal.title} disabled={locked} onBlur={(e) => e.target.value.trim() && e.target.value !== v.proposal.title && void patch({ title: e.target.value })} />
+        {statusPill}
+        <i className={`m-chip ${x.by === "merlin" ? "am" : "gold"} p3-by`}>{x.by === "merlin" ? "Drafted by Merlin" : "Manual outline"}</i>
+        <span className="p3-bar-r">
+          {busy ? <span className="p3-busy" aria-live="polite">{busy}…</span> : null}
+          {v.state === "live" ? <span className="p3-views">{v.views} {v.views === 1 ? "view" : "views"}</span> : null}
+          <button type="button" className="p3-ghost" aria-pressed={panel} onClick={() => setPanel(!panel)}>✦ Merlin</button>
+          <button type="button" className="p3-ghost" aria-pressed={mode === "client"} onClick={() => setMode(mode === "client" ? "edit" : "client")}>{mode === "client" ? "Back to editing" : "Preview"}</button>
+          {v.state !== "live" && v.ready.length ? <button type="button" className={`p3-count${hard.length ? "" : " clear"}`} aria-expanded={readyOpen} onClick={() => setReadyOpen(!readyOpen)} title="Ready check">{hard.length || "✓"}</button> : null}
+          <button type="button" className="m-btn m-btn-sm m-btn-primary" disabled={!v.canShare && v.state !== "live"} title={v.canShare || v.state === "live" ? undefined : "Clear the ready check first"} onClick={async () => { if (v.state === "live") return setShare(true); setBusy("Making the link"); if (take(await api({ op: "publish", id, rev: v.proposal.rev }))) setShare(true); }}>Share</button>
+          <button type="button" className="p3-ghost p3-dots" aria-label="More" aria-expanded={more} onClick={() => setMore(!more)}>···</button>
+        </span>
+        {readyOpen ? (
+          <div className="p3-menu p3-readylist" role="dialog" aria-label="Ready check">
+            <p><b>{hard.length ? `${hard.length} to settle before you share` : "Ready to share"}</b></p>
+            {[...hard, ...soft].map((r) => <button key={r.id} type="button" onClick={() => fixAt(r.at)}><b>{r.label}</b><span>{r.soft ? "Optional" : "Needed before Share. Present works now."}</span></button>)}
+          </div>
+        ) : null}
+        {more ? (
+          <div className="p3-menu p3-more" role="menu" onClick={() => setMore(false)}>
+            <button type="button" role="menuitem" onClick={() => (setPick(defaultPick(x.money)), setPresent(true))}><b>Present</b><span>Full screen, for the meeting</span></button>
+            <button type="button" role="menuitem" onClick={() => openPanel("fees")}><b>Fees, signer and dates</b></button>
+            {v.state === "live" ? <button type="button" role="menuitem" onClick={() => void mark("draft", "Back to draft. The old link no longer works.")}><b>Take back to draft</b><span>The link stops working</span></button> : null}
+            {v.state === "declined" || v.state === "expired" ? <button type="button" role="menuitem" onClick={() => void mark("draft")}><b>Move back to draft</b></button> : null}
+            <button type="button" role="menuitem" onClick={() => setSure({ title: "Mark it accepted?", body: "Use this when they agreed off Merlin. The link closes, the accepted version is fixed, and the pipeline moves to Won.", yes: "Mark accepted", run: () => void mark("accepted") })}><b>Mark accepted</b><span>Closed off Merlin</span></button>
+            <button type="button" role="menuitem" onClick={() => setSure({ title: "Mark it declined?", body: "The link closes and the pipeline moves to Lost. You can move it back to draft later.", yes: "Mark declined", run: () => void mark("declined") })}><b>Mark declined</b></button>
+          </div>
+        ) : null}
+      </header>
+      {manual}
+      {err ? <p className="p3-err p3-toast" role="alert">{err}</p> : null}
+      {gone ? <p className="p3-toast p3-undo" role="status">{gone.title} deleted. <button type="button" className="p3-mini" onClick={() => (void patch({ addBlock: { title: gone.title, heading: gone.heading, body: gone.body } }), setGone(null))}>Undo</button><button type="button" className="p3-mini" onClick={() => setGone(null)}>Dismiss</button></p> : null}
+      <div className={`p3-stage${panel ? " with-panel" : ""}`}>
+        {mode === "client" ? <p className="p3-banner">Preview as the client. This is what {v.proposal.signer?.name || "they"} will see. It is not the live link and is not counted as a view.</p> : v.state === "live" ? <p className="p3-banner live">Live. Your own visits and previews are not counted. Take it back to draft (in the ··· menu) to change it.</p> : null}
+        <Page3 c={v.preview} pick={pick} onPick={setPick} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt} onBlock={mode === "client" ? undefined : setSel} active={mode === "client" ? null : sel} edit={edit} accept={<p className="p3-note">Accept and sign appears here for the client: a code to their email, the consent, their typed name.</p>} />
+      </div>
+      <aside className={`p3-panel${panel ? " open" : ""}`} aria-label="Merlin" aria-hidden={!panel}>
+        <div className="p3-tabs" role="tablist">
+          {([["ask", "Ask Merlin"], ["call", "From the call"], ["used", "What Merlin used"], ["bank", "Evidence Bank"], ["fees", "Fees"]] as [PanelTab, string][]).map(([k, n]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{n}</button>)}
+          <button type="button" className="p3-x" aria-label="Close" onClick={() => setPanel(false)}>×</button>
+        </div>
+        <div className="p3-panel-in">
+          {tab === "ask" ? (
+            block && !CODE.includes(block.kind) && !locked ? (
+              v.ai === "off" || v.ai === "plan" ? <p className="p3-note">Merlin's AI is {v.ai === "plan" ? "part of Close" : "switched off right now"}. Type in the block itself.</p> : (
+                <section className="p3-card p3-ask">
+                  <p className="m-eyebrow am">Ask Merlin · {block.title}</p>
+                  <textarea id="p3-ask" className="p3-input" rows={4} value={askText} onChange={(e) => setAskText(e.target.value)} placeholder="Shorter. Lead with the board date." aria-label="What Merlin should change in this block" />
+                  <button type="button" className="m-btn m-btn-sm m-btn-primary" disabled={!!busy || !askText.trim()} onClick={async () => { setBusy("Merlin is rewriting it"); if (take(await api({ op: "ask", id, rev: v.proposal.rev, block: block.id, instruction: askText }))) setAskText(""); }}>Ask Merlin</button>
+                  <label className="p3-notes">Presenter notes, only you see these<textarea className="p3-input" rows={3} defaultValue={block.notes ?? ""} key={block.id} onBlur={(e) => e.target.value !== (block.notes ?? "") && void patch({ block: { id: block.id, notes: e.target.value } })} /></label>
+                </section>
+              )
+            ) : <p className="p3-note">Click a block on the page, then tell Merlin what to change in it. The fees, the success stories and Accept are built from your fee rows and cases, so they have their own tabs.</p>
+          ) : null}
+          {tab === "call" ? (
+            x.quotes.length ? (
               <section className="p3-card p3-quotes">
-                <p className="m-eyebrow muted">From the call</p>
                 {x.quotes.map((q, i) => (
                   <div key={i}>
                     <time>{q.at}</time>
                     <p><b>{q.who.split(" ")[0]}:</b> {q.text}</p>
-                    {!locked && block && !["investment", "proof", "accept", "cover"].includes(block.kind) ? <button type="button" className="p3-mini" onClick={() => void patch({ useQuote: { block: block.id, quote: i } }, "Quote added.")}>Use as a quote</button> : null}
+                    {!locked && block && !["investment", "proof", "accept", "cover"].includes(block.kind) ? <button type="button" className="p3-mini" onClick={() => void patch({ useQuote: { block: block.id, quote: i } }, "Quote added.")}>Use as a quote in {block.title}</button> : null}
                   </div>
                 ))}
                 <p className="p3-note">Only you see these. The transcript stays private to you.</p>
               </section>
-            ) : null}
-            <section className="p3-card">
-              <p className="m-eyebrow muted">What Merlin used</p>
-              <div className="m-chips">{x.src.used.map((u) => <i key={u} className="m-chip">{u}</i>)}</div>
-              {x.served?.given.length ? <p className="p3-note">Cases given to Merlin: {x.served.given.map((c) => c.title).join("; ")}.</p> : null}
-              {x.served?.shown.length ? <p className="p3-note">Cases shown to the client: {x.served.shown.map((c) => c.title).join("; ")}.</p> : null}
-              {x.removed.length ? <p className="p3-note">Taken out by the check: {x.removed.length} {x.removed.length === 1 ? "quote" : "quotes"} nobody said.</p> : null}
-            </section>
-            {logCard}
-          </aside>
+            ) : <p className="p3-note">No lines were kept from the call.</p>
+          ) : null}
+          {tab === "used" ? (
+            <>
+              <section className="p3-card">
+                <div className="m-chips">{x.src.used.map((u) => <i key={u} className="m-chip">{u}</i>)}</div>
+                {x.served?.given.length ? <p className="p3-note">Cases given to Merlin: {x.served.given.map((c) => c.title).join("; ")}.</p> : null}
+                {x.served?.shown.length ? <p className="p3-note">Cases shown to the client: {x.served.shown.map((c) => c.title).join("; ")}.</p> : null}
+                {x.removed.length ? <p className="p3-note">Taken out by the check: {x.removed.length} {x.removed.length === 1 ? "quote" : "quotes"} nobody said.</p> : null}
+              </section>
+              {logCard}
+            </>
+          ) : null}
+          {tab === "bank" ? proofCard : null}
+          {tab === "fees" ? (
+            <>
+              <section className="p3-card"><p className="m-eyebrow">Fee rows</p><MoneyEditor money={x.money} locked={locked} onSave={(m) => void patch({ money: m }, "Fees saved.")} /></section>
+              {signerCard}
+              <section className="p3-card p3-brand">
+                <p className="m-eyebrow muted">Their look</p>
+                <div className="p3-swatches">{[v.preview.brand.cover, v.preview.brand.accent, v.preview.brand.ink, v.preview.brand.paper].map((c, i) => <i key={i} style={{ background: c }} title={c} />)}</div>
+                <p className="p3-note">{x.brand?.source === "site" ? `Read from ${x.brand.domain} (${x.brand.from.join(", ")}), contrast-checked.` : "Merlin's neutral look. Add their website to use their colours and logo."}</p>
+                {locked ? null : <SiteForm site={x.site ?? ""} onSave={(s) => (setBusy("Reading their site"), void patch({ site: s }))} />}
+              </section>
+            </>
+          ) : null}
         </div>
-      )}
+      </aside>
       {present ? (
         <div className="p3-present" role="dialog" aria-modal="true" aria-label="Present">
           <div className="p3-present-bar"><span>Presenting. Picks made here are for the meeting only and are not saved or counted.</span><button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => setPresent(false)}>End</button></div>

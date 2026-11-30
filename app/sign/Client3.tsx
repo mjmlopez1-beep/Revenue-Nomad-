@@ -114,15 +114,27 @@ export function barWords(m: Money, pick: MoneyPick): { big: string; small: strin
   };
 }
 
-export function Page3({ c, pick, onPick, locked, title, prepared, openUntil, accept, onBlock, active }: { c: Client3; pick: MoneyPick; onPick?: (p: MoneyPick) => void; locked?: boolean; title: string; prepared: string | null; openUntil: string | null; accept?: React.ReactNode; onBlock?: (id: string) => void; active?: string | null }) {
+/** The editor's hooks into the page: text typed in place, the controls over a block, and what sits between two blocks. */
+export interface Edit3 {
+  onText: (id: string, field: "heading" | "body", value: string) => void;
+  controls: (id: string, index: number) => React.ReactNode;
+  between: (id: string) => React.ReactNode;
+}
+export function Page3({ c, pick, onPick, locked, title, prepared, openUntil, accept, onBlock, active, edit }: { c: Client3; pick: MoneyPick; onPick?: (p: MoneyPick) => void; locked?: boolean; title: string; prepared: string | null; openUntil: string | null; accept?: React.ReactNode; onBlock?: (id: string) => void; active?: string | null; edit?: Edit3 }) {
+  // In the editor a headline and a block's words are typed where they stand; saved when the caret leaves.
+  const ed = (id: string, field: "heading" | "body") => (edit ? { contentEditable: true, suppressContentEditableWarning: true, spellCheck: true, "data-ph": field === "heading" ? "Headline" : "Write here. Start a line with - for a bullet.", onBlur: (e: React.FocusEvent<HTMLElement>) => edit.onText(id, field, e.currentTarget.innerText.replace(/\n{3,}/g, "\n\n").trim()) } : {});
   const m = useMemo(() => moneyOf(c), [c]);
   const style = { "--c-cover": c.brand.cover, "--c-on-cover": c.brand.onCover, "--c-accent": c.brand.accent, "--c-on-accent": c.brand.onAccent, "--c-ink": c.brand.ink, "--c-paper": c.brand.paper } as React.CSSProperties;
   const optional = m.rows.filter((r) => r.optional && r.amount && (!r.option || r.option === pick.optionId));
   const toggle = (id: string) => onPick?.({ ...pick, on: pick.on.includes(id) ? pick.on.filter((x) => x !== id) : [...pick.on, id] });
   const wrap = (id: string, kind: string, node: React.ReactNode) => (
-    <section key={id} id={`b-${id}`} data-kind={kind} className={`c3-block c3-${kind}${active === id ? " c3-on" : ""}`} onClick={onBlock ? () => onBlock(id) : undefined}>
-      {node}
-    </section>
+    <div key={id} className={edit ? "c3-slot" : undefined} style={edit ? undefined : { display: "contents" }}>
+      <section id={`b-${id}`} data-kind={kind} className={`c3-block c3-${kind}${active === id ? " c3-on" : ""}`} onClick={onBlock ? () => onBlock(id) : undefined}>
+        {edit ? edit.controls(id, c.blocks.findIndex((q) => q.id === id)) : null}
+        {node}
+      </section>
+      {edit ? edit.between(id) : null}
+    </div>
   );
   return (
     <div className="c3" style={style}>
@@ -142,8 +154,8 @@ export function Page3({ c, pick, onPick, locked, title, prepared, openUntil, acc
                 <span>{c.company}</span>
               </div>
               <p className="c3-eyebrow">{c.role} proposal</p>
-              <h1>{b.heading || title}</h1>
-              {b.body ? <div className="c3-lede"><Body text={b.body} /></div> : null}
+              <h1 {...ed(b.id, "heading")}>{b.heading || (edit ? "" : title)}</h1>
+              {edit ? <div className="c3-lede c3-raw" {...ed(b.id, "body")}>{b.body}</div> : b.body ? <div className="c3-lede"><Body text={b.body} /></div> : null}
               <div className="c3-meta">
                 <div>
                   <b>{c.author.name}</b>
@@ -261,8 +273,8 @@ export function Page3({ c, pick, onPick, locked, title, prepared, openUntil, acc
           b.kind,
           <>
             <p className="c3-eyebrow">{b.title}</p>
-            {b.heading ? <h2>{b.heading}</h2> : null}
-            <Body text={b.body} />
+            {edit ? <h2 {...ed(b.id, "heading")}>{b.heading}</h2> : b.heading ? <h2>{b.heading}</h2> : null}
+            {edit ? <div className="c3-raw" {...ed(b.id, "body")}>{b.body}</div> : <Body text={b.body} />}
             {b.quotes.length ? (
               <div className="c3-quotes">
                 {b.quotes.map((q) => (
@@ -345,6 +357,16 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
     ) : null;
   return (
     <div className="c3-shell" style={{ "--c-cover": c.brand.cover, "--c-on-cover": c.brand.onCover, "--c-accent": c.brand.accent, "--c-on-accent": c.brand.onAccent, "--c-ink": c.brand.ink, background: c.brand.paper } as React.CSSProperties}>
+      <header className="c3-top">
+        <span className="c3-avatar" aria-hidden>{c.author.initials}</span>
+        <b>{c.author.firm || c.author.name}</b>
+        {open ? (
+          <div className="c3-top-r">
+            <span><b>{bar.big}</b><small>{bar.small}</small></span>
+            <button type="button" className="c3-btn" onClick={start}>Accept</button>
+          </div>
+        ) : null}
+      </header>
       <Page3
         c={c}
         pick={pick}

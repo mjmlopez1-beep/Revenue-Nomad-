@@ -634,10 +634,16 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       x.outline = x.blocks.flatMap((b) => x.outline.find((o) => o.kind === b.kind && (o.kind !== "custom" || norm(o.title) === norm(b.title))) ?? []).filter((o, i, all) => all.indexOf(o) === i);
     }
     if (a.addBlock !== undefined && x.stage === "page") {
-      const title = line((a.addBlock as { title?: unknown })?.title, 60) || "New section";
-      const at = Math.max(0, x.blocks.findIndex((b) => b.kind === "investment"));
-      x.blocks.splice(at, 0, { id: rid("b"), kind: "custom", title, heading: "", body: "" });
-      x.outline.splice(Math.max(0, x.outline.findIndex((o) => o.kind === "investment")), 0, sec("custom", title, ""));
+      // A blank block, a clone, or a deleted block put back: after the block named (else before Investment), with any words given.
+      const r = (a.addBlock && typeof a.addBlock === "object" ? a.addBlock : {}) as Record<string, unknown>;
+      let title = line(r.title, 60) || "New section";
+      while (x.blocks.some((q) => q.kind === "custom" && norm(q.title) === norm(title))) title = `${title.slice(0, 52)} (copy)`;
+      const after = x.blocks.findIndex((q) => q.id === r.after);
+      const at = after >= 0 ? after + 1 : Math.max(0, x.blocks.findIndex((q) => q.kind === "investment"));
+      const nb: P3Block = { id: rid("b"), kind: "custom", title, heading: text(r.heading, 200), body: text(r.body, 6000) };
+      typed(`${nb.heading} ${nb.body}`);
+      x.blocks.splice(at, 0, nb);
+      x.outline = x.blocks.map((q) => x.outline.find((o) => o.kind === q.kind && (o.kind !== "custom" || norm(o.title) === norm(q.title))) ?? sec(q.kind, q.title, ""));
       log(x, now, `Section created: ${title}`);
     }
     if (a.removeBlock !== undefined) {
