@@ -217,7 +217,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
               </div>
             )}
             {code ? null : <button type="button" role="menuitem" onClick={() => (setMenu(null), onSaveBlock(b.id))}><Ic n="star" /> Save to your library</button>}
-            {b.kind === "investment" || b.kind === "accept" ? <button type="button" role="menuitem" onClick={() => (setMenu(null), onDetails())}><Ic n="pencil" /> Fees, signer and dates</button> : null}
+            {b.kind === "investment" || b.kind === "accept" ? <button type="button" role="menuitem" onClick={() => (setMenu(null), onDetails())}><Ic n="pencil" /> Signer, dates and look</button> : null}
             {fixed || b.kind === "cover" ? <p>{b.kind === "cover" ? "The cover stays first on the page." : `${b.title} stays on the page: one per page.`}</p> : <button type="button" role="menuitem" onClick={() => (setMenu(null), onDelete(b))}><Ic n="trash" /> Delete block</button>}
           </div>
         ) : null}

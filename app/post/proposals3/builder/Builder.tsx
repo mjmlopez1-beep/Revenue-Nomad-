@@ -14,10 +14,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProposalsView } from "@/lib/proposals/types";
 import type { Deal3, View3, Patch3 } from "@/lib/proposals/p3/server";
-import { scheduleLines } from "@/lib/proposals/p3/money";
+import { defaultPick, type MoneyPick } from "@/lib/proposals/p3/money";
 import { api, live, toEvidence, usd, when, type Res } from "../api";
 import { Ic } from "../icons";
-import { MoneyEditor, SignerForm } from "../editor/Fees";
+import { FeeSummary, SignerForm } from "../editor/Fees";
+import { QuoteBlock } from "../quote/QuoteBlock";
 
 interface GCall { noteId: string; when: string; title?: string; with: { name?: string; email?: string }[] }
 type Kind = "call" | "bullets" | "file" | "granola";
@@ -194,6 +195,7 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
   const [chat, setChat] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [fees, setFees] = useState(false);
+  const [pick, setPick] = useState<MoneyPick>(() => defaultPick(v.p3.money));
   const [bank, setBank] = useState(false);
   const [signer, setSigner] = useState(false);
   const [call, setCall] = useState(callText);
@@ -287,18 +289,9 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
                   <h3>{o.title}</h3>
                   {o.kind === "investment" ? (
                     <>
-                      <ul>
-                        {x.money.rows.length ? x.money.rows.map((r) => (
-                          <li key={r.id}>
-                            {r.label}: {r.amount ? `${usd(r.amount)} ${r.credit ? "deposit, credited" : r.cadence === "monthly" ? "a month" : "once"}` : "to confirm"}
-                            {r.optional ? " (optional add-on, off unless they pick it)" : ""}
-                            <i className={`pb-src${!r.amount || r.source === "to confirm" ? " open" : ""}`}>{!r.amount ? "to confirm" : r.source === "member" ? "you typed" : r.source}</i>
-                          </li>
-                        )) : <li>No fee was stated, so it is to confirm.</li>}
-                        {scheduleLines(x.money).filter((l) => /^(Due at signing|Total scheduled)/.test(l)).map((l) => <li key={l} className="sum">{l}</li>)}
-                      </ul>
-                      <button type="button" className="pb-link" aria-expanded={fees} onClick={() => setFees(!fees)}>{fees ? "Close the fee rows" : "Edit the fee rows"}</button>
-                      {fees ? <MoneyEditor money={x.money} locked={false} onSave={(m) => void patch({ money: m })} /> : <p className="pb-hint">Added up by code, never by AI.</p>}
+                      {x.money.rows.length ? <FeeSummary money={x.money} /> : <ul><li>No fee was stated, so it is to confirm.</li></ul>}
+                      <button type="button" className="pb-link" aria-expanded={fees} onClick={() => setFees(!fees)}>{fees ? "Close the pricing" : "Edit the pricing"}</button>
+                      {fees ? <div className="pb-quote"><QuoteBlock money={x.money} role={x.role} locked={false} pick={pick} onPick={setPick} onSave={(m) => void patch({ money: m })} /></div> : <p className="pb-hint">Added up by code, never by AI.</p>}
                     </>
                   ) : o.kind === "proof" ? (
                     <>

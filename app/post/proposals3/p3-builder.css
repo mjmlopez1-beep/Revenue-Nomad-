@@ -120,3 +120,6 @@ button.pb-case { cursor: pointer; } button.pb-case:hover { border-color: var(--m
   .pb-hello { padding: 64px 14px 30px; } .pb-for { grid-template-columns: 1fr; }
   .pb-gen-card.l { transform: translateX(-56px) rotate(-4deg) scale(.86); } .pb-gen-card.r { transform: translateX(56px) rotate(4deg) scale(.86); }
 }
+.pb-quote { margin-top: 14px; overflow-x: auto; }
+.pb-quote .q { margin-top: 0; }
+.pb-card .p3-sum { margin-top: 10px; }

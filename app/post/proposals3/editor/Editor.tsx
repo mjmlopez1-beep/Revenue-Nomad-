@@ -14,7 +14,7 @@ import type { P3Block, P3Library } from "@/lib/proposals/p3/types";
 import { api, dotOf, toEvidence, usd, type Res } from "../api";
 import { Ic } from "../icons";
 import { Canvas, PRESETS, type Tile } from "./Canvas";
-import { MoneyEditor, SignerForm, SiteForm } from "./Fees";
+import { FeeSummary, SignerForm, SiteForm } from "./Fees";
 import { Panel, type LibFilter } from "../library/Library";
 import { SharePanel } from "../share/Share";
 
@@ -33,6 +33,11 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
   const [tab, setTab] = useState<"library" | "merlin">("library");
   const [filter, setFilter] = useState<LibFilter>("all");
   const [details, setDetails] = useState(false);
+  const editPricing = () => {
+    const b = v.p3.blocks.find((q) => q.kind === "investment");
+    setDetails(false), setPreview(false);
+    if (b) setSel(b.id), window.setTimeout(() => document.getElementById(`b-${b.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  };
   const [more, setMore] = useState(false);
   const [readyOpen, setReadyOpen] = useState(false);
   const [gone, setGone] = useState<P3Block | null>(null);
@@ -145,7 +150,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
         {more ? (
           <div className="pe-topmenu" role="menu" onClick={() => setMore(false)}>
             <button type="button" role="menuitem" onClick={() => (setPick(defaultPick(x.money)), setPresent(true))}><Ic n="eye" /> Present</button>
-            <button type="button" role="menuitem" onClick={() => setDetails(true)}><Ic n="pencil" /> Fees, signer and dates</button>
+            <button type="button" role="menuitem" onClick={() => setDetails(true)}><Ic n="pencil" /> Signer, dates and look</button>
             <button type="button" role="menuitem" onClick={() => void whole("duplicate")}><Ic n="copy" /> Duplicate</button>
             <button type="button" role="menuitem" disabled={x.stage !== "page"} onClick={() => setTplName("")}><Ic n="tpl" /> Save as template</button>
             <button type="button" role="menuitem" onClick={() => void whole("archive")}><Ic n="box" /> {v.archived ? "Take out of the archive" : "Archive"}</button>
@@ -174,10 +179,10 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
         </main>
       </div>
       {details ? (
-        <aside className="pe-details" aria-label="Fees, signer and dates">
-          <div className="pe-details-head"><b>Fees, signer and dates</b><button type="button" className="pe-icon" aria-label="Close" onClick={() => setDetails(false)}><Ic n="x" s={18} /></button></div>
+        <aside className="pe-details" aria-label="Signer, dates and look">
+          <div className="pe-details-head"><b>Signer, dates and look</b><button type="button" className="pe-icon" aria-label="Close" onClick={() => setDetails(false)}><Ic n="x" s={18} /></button></div>
           <div className="pe-details-in">
-            <section className="p3-card"><p className="m-eyebrow">Fee rows</p><MoneyEditor money={x.money} locked={locked} onSave={(m) => void patch({ money: m }, "Fees saved.")} /></section>
+            <section className="p3-card"><p className="m-eyebrow">Pricing, as the client reads it</p><FeeSummary money={x.money} />{locked ? null : <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={editPricing}>Edit pricing on the page</button>}<p className="p3-note">Added up by code, never by AI.</p></section>
             <section className="p3-card p3-signer"><p className="m-eyebrow muted">Who signs, and when it starts</p><SignerForm v={v} locked={locked} onSave={(p) => void patch(p, "Saved.")} /></section>
             <section className="p3-card p3-brand">
               <p className="m-eyebrow muted">Their look</p>
