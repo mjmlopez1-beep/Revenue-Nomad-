@@ -9,7 +9,7 @@
  */
 import type { Choice, ChoiceRec, FrozenDoc, Pricing, StoredProposal, StoredSend } from "../types";
 import { NEUTRAL } from "./brand";
-import { cleanPick, defaultPick, money$, pipelineValue, scheduleLines, totals, type Money, type MoneyPick } from "./money";
+import { PER, cleanPick, defaultPick, money$, pipelineValue, rowPrice, scheduleLines, subtotalWords, totals, type Money, type MoneyPick } from "./money";
 import { KIND_TITLE, type Client3, type P3, type P3Accepted, type P3Contract, type P3State } from "./types";
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
@@ -32,13 +32,19 @@ export function client3(p: Pick<StoredProposal, "companyName" | "fields"> & { p3
     money: {
       rows: m.rows.flatMap((r) =>
         typeof r.amount === "number" && r.amount > 0
-          ? [{ id: r.id, label: r.label, amount: r.amount, cadence: r.cadence, ...(r.fromMonth ? { fromMonth: r.fromMonth } : {}), ...(r.toMonth ? { toMonth: r.toMonth } : {}), ...(r.optional ? { optional: true, defaultOn: !!r.defaultOn } : {}), ...(r.credit ? { credit: true } : {}), ...(r.option ? { option: r.option } : {}) }]
+          ? [{ id: r.id, label: r.label, amount: r.amount, cadence: r.cadence, ...(r.fromMonth ? { fromMonth: r.fromMonth } : {}), ...(r.toMonth ? { toMonth: r.toMonth } : {}), ...(r.optional ? { optional: true, defaultOn: !!r.defaultOn } : {}), ...(r.credit ? { credit: true } : {}), ...(r.option ? { option: r.option } : {}), ...(r.qty && r.qty > 1 ? { qty: r.qty } : {}), ...(r.discount ? { discount: { kind: r.discount.kind, value: r.discount.value } } : {}), ...(r.section ? { section: r.section } : {}) }]
           : [],
       ),
       termMonths: m.termMonths,
       noticeDays: m.noticeDays,
-      ...(m.options && m.options.length > 1 ? { options: m.options.map((o) => ({ id: o.id, name: o.name, ...(o.about ? { about: o.about } : {}) })) } : {}),
+      ...(m.options && m.options.length > 1 ? { options: m.options.map((o) => ({ id: o.id, name: o.name, ...(o.about ? { about: o.about } : {}), ...(o.recommended ? { recommended: true } : {}), ...(o.features?.length ? { features: [...o.features] } : {}) })) } : {}),
+      ...(m.sections?.length ? { sections: m.sections.map((s) => ({ id: s.id, title: s.title, ...(s.optional ? { optional: true, defaultOn: !!s.defaultOn } : {}), ...(s.discount ? { discount: { kind: s.discount.kind, value: s.discount.value } } : {}) })) } : {}),
+      ...(m.discount ? { discount: { kind: m.discount.kind, value: m.discount.value } } : {}),
+      ...(m.hide?.length ? { hide: [...m.hide] } : {}),
+      ...(m.tabNames ? { tabNames: { ...(m.tabNames.recurring ? { recurring: m.tabNames.recurring } : {}), ...(m.tabNames.once ? { once: m.tabNames.once } : {}) } } : {}),
     },
+    // Names only: an email typed for someone beside the signer never leaves the server.
+    accept: { also: (x.acceptCfg?.others ?? []).map((o) => o.name).filter(Boolean), agreeTerms: x.acceptCfg?.agreeTerms !== false, hasTerms: x.blocks.some((k) => k.kind === "terms" && !!k.body.trim()) },
   };
 }
 /** The client's money as the maths reads it (rows carry no source there). */
@@ -55,8 +61,20 @@ export function legacyPricing(m: Money, role: string): Pricing {
       const lines = scheduleLines(m, pick);
       return { id: o.id, name: o.name, price: t.firstMonth || t.onceTotal || t.creditTotal, billing: t.firstMonth ? ("month" as const) : ("once" as const), note: lines.slice(0, 2).join(". ").slice(0, 120), included: lines, ...(i === 0 ? { recommended: true } : {}) };
     }),
-    addOns: m.rows.filter((r) => r.optional && r.amount).map((r) => ({ id: r.id, name: r.label, price: r.amount!, billing: r.cadence === "monthly" ? ("month" as const) : ("once" as const) })),
+    addOns: addOnsOf(m),
   };
+}
+/** What the client may turn on, as the signed record's add-ons: each optional row, and each optional section as one. A quarterly or yearly fee reads "once" there; the schedule in words carries its real frequency. */
+function addOnsOf(m: Money) {
+  const first = (rows: Money["rows"]) => rows.find((r) => rowPrice(m, r) > 0 && r.cadence !== "one-time");
+  return [
+    ...m.rows.filter((r) => r.optional && r.amount).map((r) => ({ id: r.id, name: r.label, price: rowPrice(m, r), billing: r.cadence === "monthly" ? ("month" as const) : ("once" as const) })),
+    ...(m.sections ?? []).filter((s) => s.optional).flatMap((s) => {
+      const rows = m.rows.filter((r) => r.section === s.id && !r.optional);
+      const price = rows.filter((r) => r.cadence === (first(rows)?.cadence ?? "one-time")).reduce((n, r) => n + rowPrice(m, r), 0);
+      return price > 0 ? [{ id: s.id, name: s.title, price, billing: first(rows)?.cadence === "monthly" ? ("month" as const) : ("once" as const) }] : [];
+    }),
+  ];
 }
 export const pickOfChoice = (m: Money, c: Choice | null | undefined): MoneyPick => (c ? cleanPick(m, { optionId: c.optionId === BASE ? null : c.optionId, on: c.addOnIds }) : defaultPick(m));
 export const choiceOfPick = (m: Money, pick: MoneyPick): Choice => ({ optionId: pick.optionId ?? m.options?.[0]?.id ?? BASE, addOnIds: [...pick.on] });
@@ -67,7 +85,7 @@ export function choiceRec3(c: Client3, choice: Choice): ChoiceRec {
   const pick = pickOfChoice(m, choice);
   const t = totals(m, pick);
   const name = m.options?.find((o) => o.id === pick.optionId)?.name ?? c.role ?? "Engagement";
-  const addOns = m.rows.filter((r) => r.optional && pick.on.includes(r.id)).map((r) => ({ id: r.id, name: r.label, price: r.amount!, billing: r.cadence === "monthly" ? ("month" as const) : ("once" as const) }));
+  const addOns = addOnsOf(m).filter((a) => pick.on.includes(a.id));
   const names = addOns.map((a) => a.name);
   return {
     optionId: choice.optionId,
@@ -87,7 +105,7 @@ export function legacyBlocks(c: Client3): FrozenDoc["blocks"] {
   const m = moneyOfClient(c.money);
   return c.blocks.map((b) => {
     const head = b.heading ? `${b.heading}\n` : "";
-    if (b.kind === "investment") return { title: b.title, kind: "investment", text: `${head}${scheduleLines(m).map((l) => `- ${l}`).join("\n")}${c.money.rows.some((r) => r.optional) ? `\nOptional:\n${c.money.rows.filter((r) => r.optional).map((r) => `- ${r.label}: ${money$(r.amount)} ${r.cadence === "monthly" ? "a month" : "once"}`).join("\n")}` : ""}` };
+    if (b.kind === "investment") return { title: b.title, kind: "investment", text: `${head}${scheduleLines(m).map((l) => `- ${l}`).join("\n")}${c.money.rows.some((r) => r.optional) ? `\nOptional:\n${c.money.rows.filter((r) => r.optional).map((r) => `- ${r.label}: ${money$(rowPrice(m, { ...r, source: "" }))} ${PER[r.cadence]}`).join("\n")}` : ""}${(c.money.sections ?? []).filter((s) => s.optional).map((s) => `\nOptional: ${s.title}, ${subtotalWords(m, m.rows.filter((r) => r.section === s.id))}`).join("")}` };
     if (b.kind === "proof") return { title: b.title, kind: "proof", text: `${head}${c.proof.map((p) => `- ${p.title}${p.client ? ` (${p.client})` : ""}: ${p.story}${p.outs.length ? ` ${p.outs.map((o) => `${o.k}: ${o.was ? `${o.was} to ` : ""}${o.now}`).join("; ")}.` : ""}`).join("\n")}` };
     return { title: b.title, kind: b.kind === "terms" ? "terms" : b.kind === "cover" ? "cover" : "custom", text: `${head}${b.body}${b.quotes.length ? `\n${b.quotes.map((q) => `- "${q.text}"${q.who ? ` (${q.who})` : ""}`).join("\n")}` : ""}`.trim() || b.title };
   });

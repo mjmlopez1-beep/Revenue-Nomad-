@@ -7,7 +7,7 @@
  * `audit`, a block's `notes`, a money row's `source`, and why a case was picked. The client's
  * payload is built field by field in client.ts from an allow-list; nothing is copied whole.
  */
-import type { Money, MoneyPick } from "./money";
+import type { Cadence, Discount, Money, MoneyPick, MoneySection, QuoteColumn } from "./money";
 
 export const BLOCK_KINDS = ["cover", "summary", "heard", "outcomes", "plan", "how", "operator", "proof", "investment", "terms", "accept", "custom"] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
@@ -146,6 +146,8 @@ export interface P3 {
   amends?: { id: string; title: string; acceptedAt: string };
   amendedBy?: { id: string; at: string };
   audit: { at: string; kind: string; note: string }[];
+  /** The Accept block's settings: other people named on the agreement beside the signer, and whether the signer must tick the member's terms. E-signature is always on. */
+  acceptCfg?: P3AcceptCfg;
   /**
    * The record of what was served from the Evidence Bank: which cases (by id, with the case's own
    * updated-at as its version) were given to Merlin when the page was written, and which were shown
@@ -154,6 +156,13 @@ export interface P3 {
   served?: { given: { id: string; title: string; version: string }[]; shown: { id: string; title: string; version: string }[] };
   /** Offered on Won, on the member's tap: a case study's start from the accepted proposal, results left blank. Nothing is added to the bank from here. */
   caseDraft?: { client: string; problem: string; scope: string; term: string; results: "" };
+}
+
+export interface P3AcceptCfg {
+  /** Named on the agreement beside the signer. They are shown, not asked to sign: one person signs for the client. */
+  others: { name: string; email: string }[];
+  /** The signer ticks "I agree to the terms" (the member's standing terms on the page) as well as the e-signature consent. On unless turned off. */
+  agreeTerms: boolean;
 }
 
 /* ---------- the client's page ---------- */
@@ -169,5 +178,16 @@ export interface Client3 {
   daysAWeek: string | null;
   blocks: { id: string; kind: BlockKind; title: string; heading: string; body: string; quotes: { text: string; who: string }[] }[];
   proof: { title: string; client: string; story: string; outs: { k: string; was: string; now: string }[] }[];
-  money: { rows: { id: string; label: string; amount: number; cadence: "monthly" | "one-time"; fromMonth?: number; toMonth?: number; optional?: boolean; defaultOn?: boolean; credit?: boolean; option?: string }[]; termMonths: number | null; noticeDays: number | null; options?: { id: string; name: string; about?: string }[] };
+  money: {
+    rows: { id: string; label: string; amount: number; cadence: Cadence; fromMonth?: number; toMonth?: number; optional?: boolean; defaultOn?: boolean; credit?: boolean; option?: string; qty?: number; discount?: Discount; section?: string }[];
+    termMonths: number | null;
+    noticeDays: number | null;
+    options?: { id: string; name: string; about?: string; recommended?: boolean; features?: string[] }[];
+    sections?: MoneySection[];
+    discount?: Discount;
+    hide?: QuoteColumn[];
+    tabNames?: { recurring?: string; once?: string };
+  };
+  /** The Accept block: names beside the signer (names only, never an email), and whether the terms are ticked. Absent on pages frozen before it existed. */
+  accept?: { also: string[]; agreeTerms: boolean; hasTerms: boolean };
 }

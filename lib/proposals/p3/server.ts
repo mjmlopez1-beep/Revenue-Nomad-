@@ -529,6 +529,8 @@ export interface Patch3 {
   start?: unknown;
   daysAWeek?: unknown;
   money?: unknown;
+  /** The Accept block: { others: [{ name, email }], agreeTerms }. */
+  accept?: unknown;
   /** The outline's sections, in order: { id?, kind, title, line }. A section left out is removed. */
   outline?: unknown;
   /** Case ids from the member's Evidence Bank, in order (up to three). Empty: no Proof. */
@@ -579,6 +581,17 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       x.src.figures = [...new Set([...x.src.figures, ...amounts])];
       log(x, now, `Pricing updated: ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"}${x.money.termMonths ? `, ${x.money.termMonths} month term` : ""}`);
       audit(x, now, "pricing", scheduleLines(x.money).join(". "));
+    }
+    if (a.accept !== undefined) {
+      const r = (a.accept && typeof a.accept === "object" ? a.accept : {}) as Record<string, unknown>;
+      const others = (Array.isArray(r.others) ? r.others : []).slice(0, 4).flatMap((o) => {
+        const q = (o && typeof o === "object" ? o : {}) as Record<string, unknown>;
+        const email = line(q.email, 200).toLowerCase();
+        if (email && !EMAIL.test(email)) throw new ProposalProblem(`"${email}" isn't an email address.`);
+        return line(q.name, 100) || email ? [{ name: line(q.name, 100), email }] : [];
+      });
+      x.acceptCfg = { others, agreeTerms: r.agreeTerms !== false };
+      log(x, now, `Accept block: ${1 + others.length} ${others.length ? "people named" : "signer"}, e-signature on${x.acceptCfg.agreeTerms ? ", terms ticked" : ""}`);
     }
     if (a.proof !== undefined && cases) {
       const ids = (Array.isArray(a.proof) ? a.proof : []).map(String).slice(0, 3);
