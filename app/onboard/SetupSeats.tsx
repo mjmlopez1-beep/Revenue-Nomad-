@@ -184,7 +184,7 @@ export function SeatsScreen(p: {
   const byCo = new Map<string, number>();
   for (const l of earned) if (l.company) byCo.set(l.company, (byCo.get(l.company) ?? 0) + l.delta);
   const total = earned.reduce((k, l) => k + l.delta, 0);
-  // Facts at a company the member added wait at 0 until a member confirms it (EngagementRec.pending, a ledger row's pending): say so, never "watch it tick".
+  // Facts at a company the member added wait at 0 until a member confirms it (EngagementRec.pending, a ledger row's pending): say so, and promise no credit that is held.
   const held = p.seats.some((s) => s.e.pending) || p.view.ledger.some((l) => l.pending);
   return (
     <>
