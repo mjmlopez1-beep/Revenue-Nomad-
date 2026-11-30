@@ -88,7 +88,7 @@ import { NudgeSlot, pickSlotNudge } from "./nudges";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, FIND_HINT, FIND_NONE, FOUND_NOTE, REFERRAL_BONUS } from "@/lib/tableFields";
 import { joinedLine } from "@/lib/notify/format";
 import { unlockLimitLine } from "./ledger";
-import { BillingPage, PlansHost, ProTag, TrialBanner, TrialSummaryCard, buyTopup, openPlans, paidThanks } from "./Billing";
+import { BillingPage, PaymentBanner, PlansHost, ProTag, TrialBanner, TrialSummaryCard, buyTopup, openPlans, paidThanks } from "./Billing";
 import { FREE_SAVED_VIEWS } from "@/lib/billing/rules";
 import { freeCompanyNow } from "./display";
 import { NetworkPage } from "./network/Network"; // [google network]
@@ -2776,7 +2776,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   }, [fabShown, list]);
 
   /** Close is the member's (or the Close trial, or billing is off and nothing is gated): Evidence Bank is theirs. */
-  const closeOn = !me.plan || me.plan.tier === "close";
+  const closeOn = !me.plan || me.plan.canClose;
   const [stripsGone, setStripsGone] = useState<string[]>([]);
   const sixDoneKey = `tp_six_done_${me.id}`;
   // Step 6 (Evidence Bank, Close): done once one of the member's cases is ready (GET /api/evidence/closest's count).
@@ -3562,6 +3562,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
             </button>
           </div>
         )}
+        {/* A payment that didn't go through: one line on every page, with Update your card (Stripe's portal). */}
+        <PaymentBanner plan={me.plan} />
 
         {ui3Page ? (
           <Ui3Frame part="page" page={ui3Page} />

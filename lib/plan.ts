@@ -58,6 +58,16 @@ export interface PlanRecord {
   cents?: number;
   /** Notices already sent, by kind ("trial3", "trialLast", "trialEnd"), with when. */
   notices?: Record<string, string>;
+  /**
+   * The subscription's status at Stripe as the webhook last said it ("trialing", "active",
+   * "past_due", "unpaid", "incomplete", "canceled"...). Left out on records from before it was kept.
+   */
+  subStatus?: string;
+  /** A renewal payment failed (invoice.payment_failed) and hasn't been paid since: when it first failed, and the invoice. Cleared once an invoice is paid. */
+  payFailedAt?: string;
+  payFailedInvoice?: string;
+  /** The paid subscription ended (Stripe deleted it): when the paid plan stopped. The billing page says "Your Close plan ended on ...". */
+  endedAt?: string;
 }
 
 export const billingOn = (): boolean => process.env.RN_BILLING === "1";
@@ -75,10 +85,26 @@ const t = (iso?: string) => (iso ? Date.parse(iso) : NaN);
 export const pausedAt = (rec: PlanRecord | undefined, nowMs: number): boolean =>
   !!rec && Number.isFinite(t(rec.pausedUntil)) && nowMs < t(rec.pausedUntil) && !(Number.isFinite(t(rec.pausedFrom)) && nowMs < t(rec.pausedFrom));
 
+/**
+ * A renewal that failed is retried by Stripe (the subscription is past_due meanwhile). The paid plan
+ * holds through the retries, until Stripe ends the subscription (customer.subscription.deleted), and
+ * at most this long past the end of the period paid for (Stripe retries for up to two months).
+ */
+export const PAST_DUE_HOLD_MS = 62 * 86_400_000;
+
+/** A subscription still alive at Stripe in this status: a new checkout would make a second one. */
+export const LIVE_SUB_STATUSES = ["trialing", "active", "past_due", "unpaid", "incomplete"] as const;
+export const liveSubStatus = (status: string | null | undefined): boolean => !status || (LIVE_SUB_STATUSES as readonly string[]).includes(status);
+
+/** Stripe is retrying a failed renewal now: the paid plan holds (PAST_DUE_HOLD_MS). */
+export const pastDueHold = (rec: PlanRecord | undefined, nowMs: number): boolean =>
+  !!rec?.subscriptionId && rec.subStatus === "past_due" && Number.isFinite(t(rec.proUntil)) && nowMs < t(rec.proUntil) + PAST_DUE_HOLD_MS;
+
 export function planOf(rec: PlanRecord | undefined, nowMs: number): PlanName {
   if (!billingOn() || !rec) return "free";
   if (pausedAt(rec, nowMs)) return "free";
   if (Number.isFinite(t(rec.proUntil)) && nowMs < t(rec.proUntil)) return "pro";
+  if (pastDueHold(rec, nowMs)) return "pro";
   if (Number.isFinite(t(rec.trialEndsAt)) && nowMs < t(rec.trialEndsAt)) return "trial";
   return "free";
 }

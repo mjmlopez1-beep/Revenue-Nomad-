@@ -102,11 +102,11 @@ import { cleanNote, connectText, notePitch } from "./partners";
 import type { ClientMark, Icp, IcpDropped, IcpKey, IcpLearned } from "./tableTypes";
 import { ICP_KEYS, ICP_NEW_KEYS, SALES_LED, clientWords, dropValue, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
 import { integrationStats, type IntegrationsState } from "./notify/types";
-import { billingLive, gated, hasPro, planOf, trialDaysLeft, type PlanRecord } from "./plan";
+import { billingLive, gated, hasPro, pastDueHold, planOf, trialDaysLeft, type PlanRecord } from "./plan";
 import { usageStats } from "./usageGuard";
 import { healthStats } from "./health";
 import {
-  ENDING_DAYS, SUMMARY_DAYS, canClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_MCP_PER_DAY, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
+  ENDING_DAYS, SUMMARY_DAYS, canClose, closeTrialLeft, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_MCP_PER_DAY, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
   type BillingState,
 } from "./billing/rules";
 import { aiPackReady, closeReady, surveyCode } from "./billing/stripe";
@@ -3688,6 +3688,29 @@ let knownCache: { s: State; byMember: Map<string, Set<string>> } | null = null;
  * facts, so it would open the company for nothing), and nor does following: neither was a purchase. Onboarding's typed clients are not either:
  * they are the page's word, so a company there is known once the member adds their seat at it.
  */
+/**
+ * The companies a member won: a deal at Won in their pipeline, a proposal of theirs the client
+ * signed, or a contract of theirs that was signed by everyone. A client stays theirs on every plan:
+ * after a paid plan ends it does not lock again with the companies the plan opened.
+ */
+export function wonCompanyIds(s: Pick<State, "pipeline" | "proposals" | "documents" | "billing">, memberId: string): Set<string> {
+  const out = new Set<string>();
+  // A deal moved to Won counts only when it was won on a plan that had the company open (the trial or
+  // a paid plan): on Free, Won on a locked company would open it for nothing.
+  const rec = s.billing?.members[memberId];
+  const ends = [rec?.endedAt, rec?.proUntil, rec?.trialEndsAt].map((x) => (x ? Date.parse(x) : NaN)).filter(Number.isFinite);
+  const from = [rec?.trialStartedAt, rec?.paidSince, rec?.proStartsAt].map((x) => (x ? Date.parse(x) : NaN)).filter(Number.isFinite);
+  const openTill = ends.length ? Math.max(...ends) : NaN;
+  const openFrom = from.length ? Math.min(...from) : NaN;
+  for (const e of s.pipeline?.[memberId]?.entries ?? []) {
+    const at = e.dates?.won ? Date.parse(e.dates.won) : NaN;
+    if (e.companyId && (e.stage === "won" || !!e.dates?.won) && Number.isFinite(at) && at >= openFrom - 86_400_000 && at <= openTill) out.add(e.companyId);
+  }
+  for (const p of s.proposals ?? []) if (p.memberId === memberId && p.companyId && p.sends.some((x) => !!x.signed)) out.add(p.companyId);
+  for (const d of s.documents ?? []) if (d.memberId === memberId && d.companyId && !d.saved && !!d.completed) out.add(d.companyId);
+  return out;
+}
+
 function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<string> {
   if (s === stateCache && knownCache?.s === s) {
     const hit = knownCache.byMember.get(me.id);
@@ -3710,6 +3733,8 @@ function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<s
   for (const e of g.engagements.values()) if (!out.has(e.companyId) && seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id) out.add(e.companyId);
   // [google network] someone they really know there (Calendar, Contacts, Gmail, or saved from their own Claude). RN_GOOGLE=1 only.
   for (const id of networkKnown(s, me.id)) if (g.companies.has(id)) out.add(id);
+  // A client they won (pipeline Won, a signed proposal or contract) stays open after a paid plan ends.
+  for (const id of wonCompanyIds(s, me.id)) if (g.companies.has(id)) out.add(id);
   if (s === stateCache) {
     if (knownCache?.s !== s) knownCache = { s, byMember: new Map() };
     if (knownCache.byMember.size > 5000) knownCache.byMember.clear();
@@ -3739,6 +3764,7 @@ function knowsCompany(g: Graph, s: State, idx: MemberIndex, me: Member, companyI
   if (s.companies.some((c) => c.id === companyId && c.by === me.id)) return true;
   if (s.engagements.some((e) => e.companyId === companyId && e.by === me.id)) return true;
   if (networkKnown(s, me.id).has(companyId)) return true; // [google network]
+  if (wonCompanyIds(s, me.id).has(companyId)) return true;
   const engs = [...g.engagements.values()].filter((e) => e.companyId === companyId);
   const ids = new Set<string>([companyId, ...engs.map((e) => e.id)]);
   for (const p of g.contacts.values()) if (p.companyId === companyId) ids.add(p.id);
@@ -9635,9 +9661,15 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     keep: keepOf(s, memberId),
     canClose: canClose(rec, nowMs),
     ...(rec?.closeUntil && Date.parse(rec.closeUntil) > nowMs && rec.tier !== "close" ? { closeUntil: rec.closeUntil } : {}),
+    // Pro bought during the Close trial: Close stays to the trial's end (it outlasts a grandfathered date only when later).
+    ...(closeTrialLeft(rec, nowMs) && !(rec?.closeUntil && Date.parse(rec.closeUntil) > Date.parse(closeTrialLeft(rec, nowMs)!)) ? { closeUntil: closeTrialLeft(rec, nowMs)!, closeFromTrial: true as const } : {}),
     closeOpen: closeReady(),
     aiPack: aiPackReady(),
     limits: { savedViews: free ? FREE_SAVED_VIEWS : null, claudePerDay: free ? FREE_MCP_PER_DAY : null },
+    // A payment that didn't go through and hasn't been paid since: the banner and Plan and billing say so, with Update your card.
+    ...(rec?.payFailedAt && rec.subscriptionId ? { payFailed: { at: rec.payFailedAt, retrying: pastDueHold(rec, nowMs) || name === "pro" } } : {}),
+    // A paid plan that ended (not paused): "Your Close plan ended on ...", never "Your trial is over".
+    ...(free && pause !== "now" && rec?.paidSince && !rec.subscriptionId && (rec.endedAt || rec.proUntil) ? { paidEnded: { tier: rec.tier === "close" ? ("close" as const) : ("pro" as const), at: (rec.endedAt ?? rec.proUntil)! } } : {}),
     ...(free && rec?.trialStartedAt && !rec.paidSince && !rec.notices?.trialEndedSeen ? { trialEnded: true } : {}), // [ux ws1] Today's one-time trial-ended card
     ...(proWelcomeDue(rec, name, nowMs) ? { proWelcome: true } : {}),
     ...(trialCardDue(rec, name, nowMs) ? { trialStarted: true } : {}),

@@ -548,6 +548,8 @@ export interface PlanView {
   canClose: boolean;
   /** On Pro from before Close: Close features until this date (the next renewal). Left out otherwise. */
   closeUntil?: string;
+  /** closeUntil is the end of the Close trial: Pro was bought during it, and the trial's Close features run to its end. */
+  closeFromTrial?: true;
   /** Close can be bought (its prices are set up). */
   closeOpen: boolean;
   /** The AI usage pack can be bought (its price is set up). Only on Close or the trial (canClose). */
@@ -569,6 +571,14 @@ export interface PlanView {
    * nothing yet) and what locks ("Tomorrow companies cost 2 credits again ..."). Left out otherwise.
    */
   summary?: { used: string | null; locks: string };
+  /**
+   * A payment didn't go through (Stripe's invoice.payment_failed) and hasn't been paid since: when it
+   * first failed, and whether the plan is holding while Stripe tries again. The banner and Plan and
+   * billing say "Your payment didn't go through. Update your card" with the Stripe portal.
+   */
+  payFailed?: { at: string; retrying: boolean };
+  /** A paid plan ended (cancelled, or its payments failed) and the member is on Free: which plan, and the day it ended. */
+  paidEnded?: { tier: "pro" | "close"; at: string };
   /** What Free allows now (null: no limit, on Pro). */
   limits: { savedViews: number | null; claudePerDay: number | null };
   /** The trial ended without a paid plan and the member hasn't closed Today's trial-ended card yet (PlanRecord.notices.trialEndedSeen). */ // [ux ws1]

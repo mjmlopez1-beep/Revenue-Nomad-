@@ -4,6 +4,7 @@
  *
  * POST { op: "checkout", interval: "month" | "year", tier?: "pro" | "close", code? }  { url } of Stripe Checkout for Pro or Close
  * POST { op: "tier", tier: "pro" | "close" }                 move the subscription between Pro and Close (prorated)
+ * POST { op: "tierPreview", tier: "pro" | "close" }          { message, todayCents? }: what that move charges today, for the confirm step
  * POST { op: "topup" }                                        { url } of Stripe Checkout for 50 credits
  * POST { op: "aipack" }                                       { url } of Stripe Checkout for the AI usage pack (also POST /api/billing/ai-pack)
  * POST { op: "portal" }                                       { url } of the Stripe Customer Portal
@@ -21,7 +22,7 @@ import { SIGNED_OUT, billingAction, type BillingOp } from "@/lib/billing/server"
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
 const noStore = { "cache-control": "no-store" };
-const OPS = new Set<BillingOp>(["checkout", "topup", "portal", "cancel", "keep", "pause", "resume", "tier", "aipack"]);
+const OPS = new Set<BillingOp>(["checkout", "topup", "portal", "cancel", "keep", "pause", "resume", "tier", "tierPreview", "aipack"]);
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: noStore });
 
 export const POST = guarded(async (req: NextRequest) => {

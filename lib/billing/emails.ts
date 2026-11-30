@@ -203,3 +203,19 @@ export function renewalEmail(o: { first: string; counts: ValueCounts; interval: 
   const html = shell(subject, lead, [mailP(`Hi ${escHtml(first)},`), mailH(subject), mailP(escHtml(lead)), lines.length ? listHtml(lines) : mailP(escHtml(none)), mailButton(link, "Open Merlin", "margin:0 0 8px")], link);
   return { subject, text, html };
 }
+
+/**
+ * A payment didn't go through (invoice.payment_failed), once per invoice: update the card in Stripe's
+ * portal, reached from Plan and billing. The plan carries on while Stripe tries again.
+ */
+export function paymentFailedEmail(o: { first: string; link: string; tier?: Tier }) {
+  const first = oneLine(o.first).slice(0, 40) || "there";
+  const name = paidName(o.tier);
+  const subject = `Your payment for Merlin ${name} didn't go through`;
+  const link = oneLine(o.link);
+  const lead = `Your payment didn't go through. Update your card to keep ${name}.`;
+  const body = `${name} carries on while the payment is tried again over the next few days. If it can't be paid, ${name} ends and you're on Free. Open Plan and billing and choose Update your card. It opens Stripe, where your card is kept. Merlin never sees it.`;
+  const text = [`Hi ${first},`, "", lead, "", body, "", link, "", "--", WHY].join("\n");
+  const html = shell(subject, lead, [mailP(`Hi ${escHtml(first)},`), mailH(escHtml(lead)), mailP(escHtml(body), "margin-bottom:24px;"), mailButton(link, "Update your card", "margin:0 0 8px")], link);
+  return { subject, text, html };
+}

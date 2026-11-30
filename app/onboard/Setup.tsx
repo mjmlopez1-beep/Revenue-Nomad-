@@ -907,7 +907,7 @@ function Done(p: {
   onBack: () => void;
 }) {
   const { me } = p;
-  const close = !me.plan || me.plan.tier === "close" || me.plan.name === "trial" || (me.plan.name === "free" && !me.plan.hadTrial);
+  const close = !me.plan || me.plan.canClose || me.plan.tier === "close" || me.plan.name === "trial" || (me.plan.name === "free" && !me.plan.hadTrial);
   const six = sixSteps({ me, seatsHeld: p.seatsHeld, close });
   const head = { label: six.done >= six.of ? `All ${six.of} done` : `${six.done} of ${six.of} done, the rest are waiting`, head: p.opened ? `You are set up, and ${p.opened} is open` : six.done ? "You are set up" : "Nothing is set up yet, and that is fine" };
   const JUMP: Partial<Record<string, ScreenKey>> = { icp: "ideal", seat: "seats", network: "know", open: "first" };

@@ -226,7 +226,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
   };
   const freeOpen = !!ui.me.freeCompany || fromBall;
   const move = nextMoveOf(i, deal, { freeOpen, due });
-  const closeOn = !ui.me.plan || ui.me.plan.tier === "close";
+  const closeOn = !ui.me.plan || ui.me.plan.canClose;
   const trial = ui.me.plan?.name === "trial";
   const opens = ui.me.proOpens;
 
