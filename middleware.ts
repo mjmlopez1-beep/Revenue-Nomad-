@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { SKIN_COOKIE, skinMode } from "./lib/skin";
 
 /**
  * The page itself (the root address) says whether this browser holds a sign-in cookie, so the app
@@ -24,6 +25,14 @@ export function middleware(req: NextRequest) {
       secure: (req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")) === "https",
     });
   else if (!signedIn && req.cookies.has(SIGNED_IN_COOKIE)) res.cookies.delete(SIGNED_IN_COOKIE);
+  // The new brand (RN_SKIN, lib/skin.ts): the page learns before any answer arrives which landing page to draw.
+  // On: everyone. Optin: only a browser that asked for the preview (/?skin=1, dropped by /?skin=0). Off: no cookie, as before.
+  const mode = skinMode();
+  const ask = req.nextUrl.searchParams.get("skin");
+  const has = req.cookies.get(SKIN_COOKIE)?.value === "1";
+  const want = mode === "on" || (mode === "optin" && (ask === "1" || (has && ask !== "0")));
+  if (want && !has) res.cookies.set(SKIN_COOKIE, "1", { sameSite: "lax", path: "/", secure: (req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")) === "https" });
+  else if (!want && req.cookies.has(SKIN_COOKIE)) res.cookies.delete(SKIN_COOKIE);
   return res;
 }
 

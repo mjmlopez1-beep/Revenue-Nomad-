@@ -160,6 +160,7 @@ import type { StoredDocument } from "./documents/types";
 import { proposalToPipeline, setPipelineHook } from "./proposals/pipelineHook";
 import { proposals2On } from "./proposals/flag";
 import { closeHiddenFor, soonOf } from "./soon";
+import { skinFor } from "./skin";
 import { ui2Me, ui2Setting } from "./ui2";
 import { ui3Me, ui3Setting } from "./ui3";
 import { nameMayShow } from "./california";
@@ -5087,6 +5088,8 @@ async function fullView(
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length } } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
       ...(closeHiddenFor(me.email) ? { closeHidden: true as const } : {}),
+      // The new brand (RN_SKIN, lib/skin.ts): left out while it is off for them.
+      ...(skinFor(me.email) ? { skin: true as const } : {}),
       // Their plan, only while billing is live (lib/billing). Without it nothing is gated.
       ...(billingLive() ? { plan: planView(s, me.id, nowMs, { tracks, fnOfEng: (engId) => { const e = g.engagements.get(engId); return e ? fnOf(e, s) : null; } }) } : {}),
       // Only the viewer's own. Nobody else's private rate ever leaves the server.

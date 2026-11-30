@@ -30,6 +30,7 @@ import { sigDayOf, yourFeature } from "@/lib/radar/types";
 import { Logo } from "./ui/Logo";
 import { showPlans } from "@/lib/billing/rules";
 import { keepBeta } from "./landing/beta";
+import { SKIN_COOKIE } from "@/lib/skin";
 import { Problem } from "./ui/Problem";
 
 /* ---------- loading: the shape of what is coming, not a line of gray text ---------- */
@@ -214,6 +215,16 @@ const appLoading = () => <Skeleton member />;
 const pageLoading = () => <Skeleton member={false} />;
 // Each screen is its own chunk: signed-out visitors never download the app, members never download the landing page.
 const Landing = dynamic(() => import("./landing/Landing"), { ssr: false, loading: pageLoading });
+/** The new brand's landing page (RN_SKIN, lib/skin.ts): its own chunk, downloaded only when the switch says so. */
+const SkinLanding = dynamic(() => import("./landing/skin/SkinLanding"), { ssr: false, loading: pageLoading });
+/** middleware.ts said the new brand's landing page is the one to draw (RN_SKIN on, or the optin preview). */
+const skinHere = () => {
+  try {
+    return new RegExp(`(?:^|;\\s*)${SKIN_COOKIE}=1(?:;|$)`).test(document.cookie);
+  } catch {
+    return false;
+  }
+};
 /**
  * `viewReady` false: onboarding opened from the join answer alone (its `me`), with no companies
  * yet. The full table is on its way in the background, and the view is replaced when it lands.
@@ -259,6 +270,7 @@ if (typeof window !== "undefined") {
     else early = fetchView();
   }
   if (member) void loadTradingPost();
+  else if (skinHere()) void import("./landing/skin/SkinLanding");
   else void import("./landing/Landing");
 }
 
@@ -750,15 +762,17 @@ function App() {
 
   // What the plan words follow (lib/soon.ts planShow): Close hidden and what is "Coming soon", from Me, or signed out from View.live.
   if (view) showPlans(view.me ? { closeHidden: !!view.me.closeHidden, soon: view.me.soon?.keys ?? [] } : { closeHidden: !!view.live?.closeHidden, soon: view.live?.soon ?? [] });
+  // The new brand's landing page (RN_SKIN): the page's cookie says so before the view arrives, and the signed-out view's live.skin after.
+  const Land = skinHere() || !!view?.live?.skin ? SkinLanding : Landing;
   if (!view)
     return failed ? (
       <Skeleton problem={loadProblem(failed, load)} />
     ) : guest ? (
-      <Landing view={null} onSignedIn={joined} signInNote={linkNote} />
+      <Land view={null} onSignedIn={joined} signInNote={linkNote} />
     ) : (
       <Skeleton />
     );
-  if (!view.me) return <Landing view={view} onSignedIn={joined} signInError={signInError} signInNote={linkNote} />;
+  if (!view.me) return <Land view={view} onSignedIn={joined} signInError={signInError} signInNote={linkNote} />;
   if (onboarding) {
     const Ob = onboardingNow ?? Onboarding;
     return <Ob view={view} act={act} onDone={onboarded} onSkip={onSkip} viewReady={viewReady} onHold={holdOnboarding} />;

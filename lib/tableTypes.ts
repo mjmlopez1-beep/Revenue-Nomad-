@@ -505,6 +505,8 @@ export interface Me {
   soon?: { keys: import("./soon").SoonKey[]; kept: { proposals: number; evidence: number } };
   /** Close is hidden for this member (RN_CLOSE_HIDDEN, lib/soon.ts; never for an admin): Pro is the one paid plan. Left out otherwise. */
   closeHidden?: true;
+  /** The new brand is on for this member (RN_SKIN, lib/skin.ts: on, or optin and an admin). Left out otherwise. */
+  skin?: true;
   /**
    * Their writing voice (lib/voice.ts): style conclusions their own Claude saved from their sent
    * mail, or that they typed in Your profile. The notes Merlin drafts are written in it. Only ever
@@ -920,7 +922,7 @@ export interface View {
    * names only those. Workflows (RN_WORKFLOWS, Beta), Google (RN_GOOGLE with a Google client) and
    * Granola (RN_GRANOLA=1). Older servers leave `granola` out.
    */
-  live?: { workflows: boolean; google: boolean; granola?: boolean; /** Approve and send (lib/send, RN_SEND). */ send?: boolean; /** "Coming soon" features (lib/soon.ts, RN_SOON): the landing page names them with the tag and does not sell them. */ soon?: import("./soon").SoonKey[]; /** Close hidden (RN_CLOSE_HIDDEN): Free and Pro only. */ closeHidden?: true };
+  live?: { workflows: boolean; google: boolean; granola?: boolean; /** Approve and send (lib/send, RN_SEND). */ send?: boolean; /** "Coming soon" features (lib/soon.ts, RN_SOON): the landing page names them with the tag and does not sell them. */ soon?: import("./soon").SoonKey[]; /** Close hidden (RN_CLOSE_HIDDEN): Free and Pro only. */ closeHidden?: true; /** The new brand's landing page (RN_SKIN on, lib/skin.ts). Left out otherwise. */ skin?: true };
   /** The view is drawn in the new look (Me.ui2, lib/ui2.ts). Left out with the flag off. */
   ui2?: boolean;
   me: Me | null;
