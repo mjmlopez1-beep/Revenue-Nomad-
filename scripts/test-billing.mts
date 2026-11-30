@@ -578,14 +578,15 @@ async function main() {
   check("Al (3 days left, looking): the 3-day note", to("al.trialson@example.com").length === 1 && /ends in \d+ days/.test(to("al.trialson@example.com")[0].subject), to("al.trialson@example.com").map((m) => m.subject));
   check(
     "it is the value receipt with Choose Pro, in place of a countdown (one email, not two)",
-    /what your trial gave you so far|still yours for a few days/.test(to("al.trialson@example.com")[0]?.text ?? "") && /After it ends you're on Free, unless you choose Pro/.test(to("al.trialson@example.com")[0]?.text ?? "") && /\$590 a year/.test(to("al.trialson@example.com")[0]?.text ?? ""),
+    /what your trial gave you so far|still yours for a few days/.test(to("al.trialson@example.com")[0]?.text ?? "") && /After it ends you're on Free, unless you choose Pro/.test(to("al.trialson@example.com")[0]?.text ?? "") && /\$59 a month, or \$590 a year/.test(to("al.trialson@example.com")[0]?.text ?? ""),
     to("al.trialson@example.com")[0]?.text,
   );
   const alEnd = (await meOf(AL)).plan!;
   check("the app has the receipt in the trial's last 3 days (Plan and billing, the banner)", alEnd.ending && Array.isArray(alEnd.receipt), alEnd);
   check("and not earlier in the trial", (await meOf(BO)).plan!.receipt === undefined);
   check("Ed (not looking): no countdown at 2 days", to("ed.quietly@example.com").length === 0);
-  check("Cy (ended 6 days ago): the value receipt with the yearly plan first", to("cy.freeman@example.com").length === 1 && /trial is over/.test(to("cy.freeman@example.com")[0].subject) && /\$590 a year, which is 2 months free, or \$59 a month/.test(to("cy.freeman@example.com")[0].text));
+  // Monthly first everywhere plans are shown (owner decision 2026-11-30; the email led with the yearly plan before).
+  check("Cy (ended 6 days ago): the value receipt with the plans, monthly first", to("cy.freeman@example.com").length === 1 && /trial is over/.test(to("cy.freeman@example.com")[0].subject) && /\$59 a month, or \$590 a year, which is 2 months free/.test(to("cy.freeman@example.com")[0].text));
   check("Ada (ended 16 days ago): too long ago, nothing", to("ada.admin@example.com").length === 0);
   check("no email names another member", mails.every((m) => !seed.members.some((x) => x.email !== m.to && m.text.includes(x.name.split(" ")[0] + " " + x.name.split(" ")[1]))));
   mails.length = 0;

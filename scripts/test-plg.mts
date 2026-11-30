@@ -309,7 +309,8 @@ async function main() {
   const welcome = text(renderToStaticMarkup(React.createElement(B.ProWelcome, { plan: (await view(PRO)).me!.plan!, onSeen: () => {} })));
   check("the Pro welcome tells the same story, with the new rows", welcome.includes(rules.PRO_STORY) && /Companies, seats, rates and people\. Everything opens/.test(welcome) && !/Proposals and e-signature/.test(welcome), welcome.slice(0, 300));
   const cardsFree = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: (await view(FREE)).me!.plan!, from: "billing" })));
-  check("the plans: all three, each upgrade button with what you get", /Choose Pro\b/.test(cardsFree) && /Choose Close/.test(cardsFree) && compare.PLANS.every((p) => cardsFree.includes(p.line)) && /\$590 a year/.test(cardsFree) && /\$790 a year/.test(cardsFree), cardsFree);
+  // Monthly is selected first, for everyone (owner decision 2026-11-30; it was yearly): the cards open at the monthly prices.
+  check("the plans: all three, each upgrade button with what you get, monthly first", /Choose Pro\b/.test(cardsFree) && /Choose Close/.test(cardsFree) && compare.PLANS.every((p) => cardsFree.includes(p.line)) && /\$59 a month/.test(cardsFree) && /\$79 a month/.test(cardsFree) && !/\$590 a year/.test(cardsFree), cardsFree);
   check("under Close: what Claude does, then the AI pack, with no draft numbers or limit", cardsFree.includes("Merlin drafts your proposals from your calls Need more AI usage? Add a pack anytime for $10.") && !/\d+ Claude drafts|drafts a month|limit/i.test(cardsFree));
   const payingPro = { ...(await view(PRO)).me!.plan!, subscribed: true, tier: "pro" as const, closeOpen: true, interval: "month" as const };
   const cardsPro = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: payingPro, from: "proposals" })));

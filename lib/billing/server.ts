@@ -128,9 +128,10 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         }
         // During the trial with more than 48 hours left, the first charge waits for its end (keepTrialEnd).
         // The code they typed, else the one they arrived with (?code=, kept from the landing page through joining).
-        // A beta member's first plan, billed monthly: the beta coupon (50% off the first 3 months) in place of a code.
+        // A beta member's first plan: the beta coupon in place of a code, the one for the interval chosen
+        // (monthly: 50% off the first 3 months; yearly: 50% off the first year).
         const interval = body.interval === "year" ? "year" : "month";
-        const coupon = interval === "month" && betaOffer(s, me.id) ? await stripe.betaCoupon() : null;
+        const coupon = betaOffer(s, me.id) ? await stripe.betaCoupon(interval) : null;
         return { url: await stripe.checkoutPro(who, interval, base, cleanPromo(body.code) || promoOf(s, me.id), keepTrialEnd(rec, nowMs), tier, coupon) };
       }
       case "tier": {

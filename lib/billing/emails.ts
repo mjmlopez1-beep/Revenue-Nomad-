@@ -1,6 +1,6 @@
 /**
  * Billing's emails: the value receipt 3 days before the trial ends (day 11 of 14, with Choose Pro or Keep Close, in place of a countdown), the last-day note, the value receipt when the
- * trial ends (with the annual plan first), and the value receipt at each renewal. Counts only:
+ * trial ends (with the plans, monthly first), and the value receipt at each renewal. Counts only:
  * never another member's name, never a company the member hasn't unlocked.
  *
  * A member who said "Not now" to "Are you looking for a new client?" gets the soft form: staying
@@ -125,9 +125,9 @@ const closeWhat = (w: PlanWords = {}) => (w.soon ? "with your own contracts sent
 /** Pro sold as winning clients, without proposals while they are coming soon. */
 const storyOf = (w: PlanWords = {}) => (closeHidden() ? PRO_STORY_PRO : w.soon ? PRO_STORY_SOON : PRO_STORY);
 
-/** The annual line first, then monthly. `rateLine`: "Less than an hour of your time a month." when their rate says so. A beta member's price follows. */
+/** Monthly first (owner decision 2026-11-30), then yearly. `rateLine`: "Less than an hour of your time a month." when their rate says so. A beta member's price follows. */
 const priceWords = (rateLine: string | null, w: PlanWords = {}) =>
-  `Pro is $${PRICES.year} a year, which is 2 months free, or $${PRICES.month} a month.${closeHidden() ? "" : ` Close, ${closeWhat(w)}, is $${PRICES.closeYear} a year or $${PRICES.closeMonth} a month.`}${w.beta ? ` ${betaSay()}` : ""}${rateLine ? ` ${rateLine}` : ""}`;
+  `Pro is $${PRICES.month} a month, or $${PRICES.year} a year, which is 2 months free.${closeHidden() ? "" : ` Close, ${closeWhat(w)}, is $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year.`}${w.beta ? ` ${betaSay()}` : ""}${rateLine ? ` ${rateLine}` : ""}`;
 
 /** What to keep, in the trial-ending emails: Pro by default, Close for an active Close user (lib/billing/rules.ts keepTier). */
 const keepLine = (keep: Tier | undefined, w: PlanWords = {}) =>
@@ -184,7 +184,7 @@ export function trialReceiptEmail(o: { first: string; days: number; counts: Valu
   return { subject, text, html };
 }
 
-/** The trial ended: what it gave them, then the annual plan first (or, not looking, nothing to push). */
+/** The trial ended: what it gave them, then the plans, monthly first (or, not looking, nothing to push). */
 export function trialEndedEmail(o: { first: string; counts: ValueCounts; notLooking: boolean; rateLine: string | null; link: string } & PlanWords) {
   const first = oneLine(o.first).slice(0, 40) || "there";
   const lines = valueLines(o.counts);
@@ -199,7 +199,7 @@ export function trialEndedEmail(o: { first: string; counts: ValueCounts; notLook
   const html = shell(
     subject,
     lead,
-    [mailP(`Hi ${escHtml(first)},`), mailH(subject), mailP(escHtml(lead)), ...(got ? [mailP(escHtml(got), "margin-bottom:8px;font-weight:700;"), listHtml(lines)] : []), mailP(escHtml(offer), "margin-bottom:24px;"), mailButton(link, o.notLooking ? "Open Merlin" : "See the yearly plan", "margin:0 0 8px")],
+    [mailP(`Hi ${escHtml(first)},`), mailH(subject), mailP(escHtml(lead)), ...(got ? [mailP(escHtml(got), "margin-bottom:8px;font-weight:700;"), listHtml(lines)] : []), mailP(escHtml(offer), "margin-bottom:24px;"), mailButton(link, o.notLooking ? "Open Merlin" : "See the plans", "margin:0 0 8px")],
     link,
   );
   return { subject, text, html };

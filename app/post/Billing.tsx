@@ -8,7 +8,7 @@
  *                 cancel, pause, the top-up, and invoices and the card in Stripe's portal.
  *   PlansHost     the plans sheet, opened with openPlans(from): the top bar's Upgrade, the account
  *                 menu, the trial, a second saved view, the full benchmarks, Slack and Claude limits,
- *                 out of credits. Free against Pro in plain words, yearly first.
+ *                 out of credits. Free against Pro in plain words, monthly first (owner decision 2026-11-30).
  *   PlanPill      the top bar's way in: "Close trial · 12 days left" with Upgrade, or Upgrade to Pro.
  *   TrialBanner   the trial's last 3 days, over the table.
  *   UpgradeNote   one calm line where Free stops (with a lock), or, in the trial, where Pro is in use.
@@ -29,7 +29,7 @@ import { FEATURE_NAME } from "@/lib/radar/types";
 import { PLAN_ROWS, TRIAL_SAY, landingMoreRows, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
 import { OPEN_LINE } from "@/lib/tableFields";
-import { AI_PACK_LINE, BETA_MONTHLY_ONLY, CLOSE_AI_LINE, CLOSE_STOPS, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
+import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_STOPS, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
 
 /**
  * The plan the trial nudges toward (PlanView.keep, lib/billing/rules.ts keepTier): Pro by default,
@@ -275,7 +275,8 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
   const { busy, run } = useBilling();
   const [code, setCode] = useState("");
   const [codeOpen, setCodeOpen] = useState(false);
-  const [interval, setBilled] = useState<"year" | "month">(plan.interval ?? "year");
+  // Monthly first, for everyone (owner decision 2026-11-30): never a remembered yearly default. Checkout takes what is selected.
+  const [interval, setBilled] = useState<"year" | "month">("month");
   // The code they arrived with: the one the server kept for them (PlanView.code), else this browser's.
   useEffect(() => setCode(plan.code?.code ?? codeNow()), [plan.code?.code]);
   const buy = (tier: "pro" | "close") => run("checkout", { interval, tier, code: code.trim() || undefined, from }, onDone);
@@ -301,15 +302,15 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
   return (
     <>
       <div className="bl-interval" role="radiogroup" aria-label="Billed" onKeyDown={radioKeys}>
-        {(["year", "month"] as const).map((k, i) => (
-          <button key={k} type="button" role="radio" aria-checked={interval === k} tabIndex={radioTab(i, interval === "year" ? 0 : 1)} className={`chip${interval === k ? " chip-on" : ""}`} onClick={() => setBilled(k)}>
+        {(["month", "year"] as const).map((k, i) => (
+          <button key={k} type="button" role="radio" aria-checked={interval === k} tabIndex={radioTab(i, interval === "month" ? 0 : 1)} className={`chip${interval === k ? " chip-on" : ""}`} onClick={() => setBilled(k)}>
             {k === "year" ? "Yearly, 2 months free" : "Monthly"}
           </button>
         ))}
       </div>
       {beta && (
         <p className="bl-beta" role="note" data-beta-offer>
-          <IconCheck size={14} /> {yearly ? BETA_MONTHLY_ONLY : betaSay()}
+          <IconCheck size={14} /> {betaSay()}
         </p>
       )}
       <div className={`bl-plans bl-plans-${plans.length}`}>
@@ -336,9 +337,9 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
                 {usd(priceOf(p))}
                 {p.key !== "free" && <span> {yearly ? "a year" : "a month"}</span>}
               </p>
-              {beta && !yearly && p.key !== "free" && (
+              {beta && p.key !== "free" && (
                 <p className="bl-plan-beta" data-beta-price={p.key}>
-                  {betaLine(p.key)}
+                  {betaLine(p.key, interval)}
                 </p>
               )}
               <p className="bl-plan-sub">{p.line}</p>

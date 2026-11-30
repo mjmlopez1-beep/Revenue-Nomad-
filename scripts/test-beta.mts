@@ -5,7 +5,7 @@
  *
  *  1. The 14-day trial (lib/billing/rules.ts TRIAL_DAYS), and a trial already running keeps its end date.
  *  2. The beta price's words (betaLine, betaSay, betaHead), Close hidden or not.
- *  3. The beta coupon (lib/billing/stripe.ts betaCoupon): STRIPE_COUPON_BETA when set; else the fixed id,
+ *  3. The beta coupons (lib/billing/stripe.ts betaCoupon), monthly and yearly: STRIPE_COUPON_BETA / _YEAR when set; else the fixed ids,
  *     looked up first, made only when missing, never twice, and never applied with other terms.
  *  4. "Coming soon" (lib/soon.ts, RN_SOON) and Close hidden (RN_CLOSE_HIDDEN) in the plan rows and cards,
  *     the workflow holds (steps, triggers, nodes) and the Pro story.
@@ -21,8 +21,15 @@
  * person in them is made up. Nothing reaches Stripe: fetch is replaced, and the keys are made-up test strings.
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import Module, { register } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+
+// The plans' components import their stylesheets: in this process a stylesheet is nothing (as scripts/test-plg.mts does).
+(Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
+  m.exports = {};
+};
+register(`data:text/javascript,${encodeURIComponent('export async function load(url, ctx, next) { return /\\.css(\\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, ctx); }')}`);
 
 let passed = 0;
 let failed = 0;
@@ -115,7 +122,7 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
       const f = new URLSearchParams(body);
       const id = f.get("id")!;
       if (coupons.has(id)) return Response.json({ error: { message: "Coupon already exists" } }, { status: 400 });
-      const c = { id, object: "coupon", percent_off: Number(f.get("percent_off")), duration: f.get("duration"), duration_in_months: Number(f.get("duration_in_months")), valid: true };
+      const c = { id, object: "coupon", percent_off: Number(f.get("percent_off")), duration: f.get("duration"), ...(f.has("duration_in_months") ? { duration_in_months: Number(f.get("duration_in_months")) } : {}), valid: true };
       coupons.set(id, c);
       return Response.json(c);
     }
@@ -149,7 +156,10 @@ async function main() {
   check("Pro: 50% off your first 3 months: $29.50 a month, then $59", R.betaLine("pro") === "50% off your first 3 months: $29.50 a month, then $59", R.betaLine("pro"));
   check("Close: $39.50, then $79", R.betaLine("close") === "50% off your first 3 months: $39.50 a month, then $79");
   check("the coupon's terms: 50% off, 3 months, the fixed id", R.BETA_OFF === 50 && R.BETA_MONTHS === 3 && R.BETA_COUPON_ID === "merlin-beta-50-3m");
-  check("Close hidden: the offer names Pro only", R.betaSay(true).includes("$29.50 a month, then $59") && !R.betaSay(true).includes("Close") && R.betaHead(true) === "14 days free, then 50% off Pro for your first 3 months.", R.betaSay(true));
+  check("yearly: 50% off your first year: $295, then $590 a year", R.betaLine("pro", "year") === "50% off your first year: $295, then $590 a year" && R.BETA_COUPON_YEAR_ID === "merlin-beta-50-1y", R.betaLine("pro", "year"));
+  check("no line says the beta price is on monthly billing only", !/monthly billing:/.test(R.betaSay(true) + R.betaSay(false) + R.betaGets(true).join(" ")) && !("BETA_MONTHLY_ONLY" in R));
+  check("the offer names the yearly price too, monthly first", R.betaSay(true).indexOf("$29.50") < R.betaSay(true).indexOf("$295") && R.betaSay(true).includes("$295 for your first year, then $590"), R.betaSay(true));
+  check("Close hidden: the offer names Pro only", R.betaSay(true).includes("$29.50 a month for your first 3 months, then $59") && !R.betaSay(true).includes("Close") && R.betaHead(true) === "14 days free, then 50% off Pro for your first 3 months.", R.betaSay(true));
   check("Close shown: both prices", R.betaSay(false).includes("$29.50") && R.betaSay(false).includes("$39.50"));
   check("the landing's lines name the trial and the price, no em dash", R.betaGets(true).every((x) => !/—/.test(x)) && R.betaGets(true)[1].includes("$29.50"));
 
@@ -179,6 +189,31 @@ async function main() {
   await S.betaCoupon().catch((e) => (wrong = (e as Error).message));
   check("a coupon under our id with other terms is never applied", /beta price/.test(wrong), wrong);
   coupons.clear();
+  // The yearly coupon: its own id and terms (50% off, once), found or made the same way, never twice.
+  coupons.clear();
+  S.resetBetaCoupon();
+  calls.length = 0;
+  const y1 = await S.betaCoupon("year");
+  const madeY = calls.filter((c) => c.path === "/v1/coupons" && c.method === "POST");
+  check("yearly: missing, looked up then made once: 50% off, duration once, no months", y1 === "merlin-beta-50-1y" && calls[0]?.method === "GET" && madeY.length === 1 && form(madeY[0].body).get("percent_off") === "50" && form(madeY[0].body).get("duration") === "once" && !form(madeY[0].body).has("duration_in_months"), calls);
+  calls.length = 0;
+  check("yearly: kept, and the monthly one is its own", (await S.betaCoupon("year")) === y1 && calls.length === 0 && (await S.betaCoupon("month")) === "merlin-beta-50-3m");
+  S.resetBetaCoupon();
+  coupons.clear();
+  const [y2, y3] = await Promise.all([S.betaCoupon("year"), (S.resetBetaCoupon(), S.betaCoupon("year"))]);
+  check("yearly: two at once never make two", y2 === y3 && [...coupons.keys()].filter((k) => k === "merlin-beta-50-1y").length === 1 && coupons.size === 1);
+  coupons.set("merlin-beta-50-1y", { id: "merlin-beta-50-1y", percent_off: 50, duration: "repeating", duration_in_months: 12, valid: true });
+  S.resetBetaCoupon();
+  let wrongY = "";
+  await S.betaCoupon("year").catch((e) => (wrongY = (e as Error).message));
+  check("yearly: a coupon under its id with other terms is never applied", /beta price/.test(wrongY));
+  coupons.clear();
+  S.resetBetaCoupon();
+  process.env.STRIPE_COUPON_BETA_YEAR = "coupon_year_by_owner";
+  calls.length = 0;
+  check("STRIPE_COUPON_BETA_YEAR set: used as it is", (await S.betaCoupon("year")) === "coupon_year_by_owner" && calls.length === 0);
+  delete process.env.STRIPE_COUPON_BETA_YEAR;
+  S.resetBetaCoupon();
   process.env.STRIPE_COUPON_BETA = "coupon_set_by_owner";
   calls.length = 0;
   check("STRIPE_COUPON_BETA set: used as it is, nothing asked of Stripe", (await S.betaCoupon()) === "coupon_set_by_owner" && calls.length === 0);
@@ -262,9 +297,13 @@ async function main() {
   check("the beta member's monthly checkout carries the coupon, and no box for another code", ck.get("discounts[0][coupon]") === "merlin-beta-50-3m" && !ck.has("allow_promotion_codes") && !ck.has("discounts[0][promotion_code]") && ck.get("line_items[0][price]") === "price_month_test", Object.fromEntries(ck));
   check("in the trial the first charge still waits for its end (the coupon's 3 months start then)", !!ck.get("subscription_data[trial_end]"));
   await server.billingAction(bea.token, "checkout", { interval: "year", tier: "pro" }, BASE);
-  check("yearly: no coupon (the beta price is on monthly billing)", !lastCheckout().has("discounts[0][coupon]") && lastCheckout().get("allow_promotion_codes") === "true");
+  const cy = lastCheckout();
+  check("yearly: the yearly coupon, on the yearly price, and no box for another code", cy.get("discounts[0][coupon]") === "merlin-beta-50-1y" && cy.get("line_items[0][price]") === "price_year_test" && !cy.has("allow_promotion_codes"), Object.fromEntries(cy));
+  check("checkout's interval follows what was picked: monthly price with the monthly coupon, yearly with the yearly", ck.get("metadata[interval]") === "month" && cy.get("metadata[interval]") === "year");
   await server.billingAction(nor.token, "checkout", { interval: "month", tier: "pro" }, BASE);
   check("a normal member's checkout has no coupon", !lastCheckout().has("discounts[0][coupon]"));
+  await server.billingAction(nor.token, "checkout", { interval: "year", tier: "pro" }, BASE);
+  check("nor a normal member's yearly one", !lastCheckout().has("discounts[0][coupon]") && lastCheckout().get("allow_promotion_codes") === "true");
   // Bea pays (as the webhook would record it): the beta price is used, and never again.
   await t.tableInternals.mutate((d) => {
     const r = (d.billing!.members[bea.id] ??= {});
@@ -272,6 +311,17 @@ async function main() {
   });
   const beaPaid = (await t.buildView(bea.token)).me!;
   check("once paid, the plan no longer offers the beta price", beaPaid.plan?.beta === undefined);
+  // Paid once: a later checkout (another plan after this one ends) gets neither coupon.
+  await t.tableInternals.mutate((d) => {
+    const r = d.billing!.members[bea.id];
+    delete r.subscriptionId;
+    delete r.proUntil;
+    r.endedAt = new Date().toISOString();
+  });
+  for (const interval of ["month", "year"] as const) {
+    await server.billingAction(bea.token, "checkout", { interval, tier: "pro" }, BASE).catch(() => {});
+    check(`never twice: a beta member who paid before gets no ${interval === "month" ? "monthly" : "yearly"} coupon`, !lastCheckout().has("discounts[0][coupon]"), Object.fromEntries(lastCheckout()));
+  }
   check("Health: 1 beta sign-up, 1 who paid", JSON.stringify(H.betaCounts(await t.loadState())) === JSON.stringify({ signups: 1, converted: 1 }));
   const credits0 = t.tableInternals.balance(await t.loadState(), bea.id);
   check("the beta changes no credits (the coupon is Stripe's alone)", credits0 === t.tableInternals.balance(await t.loadState(), bea.id));
@@ -328,12 +378,38 @@ async function main() {
   const cat = v2.catalogFor({ tier: "pro", paid: true, proposals: true, evidence: true, soon: { proposals: true, evidence: true } });
   check("the catalog marks those nodes Coming soon (the list leaves them out)", cat.filter((x) => x.hold === "Coming soon").length === G.SOON_PROPOSAL_NODES.length + G.SOON_EVIDENCE_NODES.length);
 
+  console.log("\nMonthly first, on every plans surface");
+  {
+    const React = (await import("react")).default;
+    (globalThis as { React?: unknown }).React = React;
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const B = await import("../app/post/Billing.tsx");
+    const Pricing = (await import("../app/landing/Pricing.tsx")).default;
+    const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+    const checked = (html: string) => [...html.matchAll(/role="radio" aria-checked="true"[^>]*>([^<]*)</g)].map((m) => m[1]);
+    for (const [who, tok] of [["a beta member", bea.token], ["a normal member", nor.token], ["a member on Pro yearly", PIA]] as const) {
+      const plan = (await t.buildView(tok)).me!.plan!;
+      if (who === "a member on Pro yearly") plan.interval = "year";
+      const html = renderToStaticMarkup(React.createElement(B.PlanCards, { plan: { ...plan, subscribed: false, name: "trial" }, from: "billing" }));
+      check(`the plans open on Monthly for ${who}, never a remembered yearly`, JSON.stringify(checked(html)) === JSON.stringify(["Monthly"]) && /\$59 a month/.test(text(html)) && !/\$590 a year/.test(text(html)), checked(html));
+    }
+    const fresh = await t.joinMember("Bree Betafresh", "bree.betafresh@example.com", undefined, "10.0.0.3", null, undefined, true);
+    await t.perform(fresh.token, { type: "profile", function: "Sales", clientCount: "1", looking: true }, BASE);
+    const fp = (await t.buildView(fresh.token)).me!.plan!;
+    const bhtml = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: fp, from: "trial" })));
+    check("a beta member's cards say the monthly beta price first, and no monthly-only line", bhtml.includes("50% off your first 3 months: $29.50 a month, then $59") && !/monthly billing:/.test(bhtml), bhtml.slice(0, 400));
+    const lp = text(renderToStaticMarkup(React.createElement(Pricing, { starter: 25, onJoin: () => {} })));
+    check("the landing's pricing leads with the monthly price", lp.indexOf("$59 a month") >= 0 && lp.indexOf("$59 a month") < lp.indexOf("$590 a year"));
+    const src = (await import("node:fs")).readFileSync(path.join(process.cwd(), "app/post/Billing.tsx"), "utf8");
+    check("the toggle starts on Monthly in the code, and nothing stores a yearly default", /useState<"year" \| "month">\("month"\)/.test(src) && !/store\.set\([^)]*interval|localStorage\.setItem\([^)]*interval/i.test(src));
+  }
+
   /* ---------- 6. emails ---------- */
   console.log("\nThe trial emails");
   R.showPlans({ closeHidden: true, soon: ["proposals", "evidence"] });
   const counts = { conversations: 0, invites: 0, unlocks: 0, roles: 0, function: null };
   const end = E.trialEndingEmail({ first: "Bea", days: 1, notLooking: false, rateLine: null, link: "https://post.example.com/?p=billing", beta: true, soon: true });
-  check("the last-day email says the beta price", end.text.includes("50% off") && end.text.includes("$29.50 a month, then $59"), end.text);
+  check("the last-day email says the beta price, monthly and yearly", end.text.includes("50% off") && end.text.includes("$29.50 a month for your first 3 months, then $59") && end.text.includes("$295 for your first year"), end.text);
   check("and, with Close hidden, never names Close or proposals", !/Close|proposal/i.test(end.text.replace(/Pro trial/g, "")), end.text);
   const rec = E.trialReceiptEmail({ first: "Bea", days: 3, counts, rateLine: null, link: "https://post.example.com/?p=billing", beta: true, soon: true });
   check("the 3-day email says the beta price too", rec.text.includes("$29.50"));

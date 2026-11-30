@@ -16,10 +16,12 @@
  *                           ?code=RN-SURVEY10 gets it applied without typing it.
  *   STRIPE_COUPON_BETA      optional: the beta coupon's id (50% off, repeating, 3 months). Unset: the coupon with the
  *                           fixed id merlin-beta-50-3m, looked up and made once if missing (betaCoupon).
+ *   STRIPE_COUPON_BETA_YEAR optional: the yearly beta coupon's id (50% off, once: the first year). Unset: merlin-beta-50-1y,
+ *                           the same way.
  *   STRIPE_API_URL          tests only: where requests go instead of https://api.stripe.com
  */
 import { createHmac, timingSafeEqual } from "crypto";
-import { BETA_COUPON_ID, BETA_MONTHS, BETA_OFF } from "./rules";
+import { BETA_COUPON_ID, BETA_COUPON_YEAR_ID, BETA_MONTHS, BETA_OFF } from "./rules";
 
 export class StripeError extends Error {}
 
@@ -81,48 +83,56 @@ export function surveyCode(raw: unknown): boolean {
 }
 
 /**
- * The beta coupon's id (lib/billing/rules.ts BETA_OFF, BETA_MONTHS): STRIPE_COUPON_BETA when set,
- * else the fixed id BETA_COUPON_ID, looked up at Stripe first (GET /v1/coupons/<id>) and made only
- * when Stripe says it is missing (POST /v1/coupons with that id: percent_off 50, duration repeating,
- * duration_in_months 3). Stripe refuses a second coupon with the same id, so there is never a
- * duplicate, even when two checkouts race: the loser looks it up again. Kept once found.
+ * The beta coupons' ids (lib/billing/rules.ts BETA_OFF): for a monthly plan STRIPE_COUPON_BETA when set,
+ * else the fixed id BETA_COUPON_ID (percent_off 50, duration repeating, duration_in_months 3); for a yearly
+ * plan STRIPE_COUPON_BETA_YEAR when set, else BETA_COUPON_YEAR_ID (percent_off 50, duration once: the first
+ * yearly invoice). Each is looked up at Stripe first (GET /v1/coupons/<id>) and made only when Stripe says it
+ * is missing (POST /v1/coupons with that id). Stripe refuses a second coupon with the same id, so there is
+ * never a duplicate, even when two checkouts race: the loser looks it up again. Kept once found.
  *
  * A repeating coupon counts its months from when it is applied, the trial's days included, so a
  * subscription bought in the trial (first charge at the trial's end, under a month away) still has
  * its first 3 monthly invoices at half price.
  */
-let betaCouponId: Promise<string> | null = null;
-export function betaCoupon(): Promise<string> {
-  const set = process.env.STRIPE_COUPON_BETA?.trim();
+type BetaKind = "month" | "year";
+const BETA_TERMS: Record<BetaKind, { id: string; env: string; params: Record<string, string | number>; name: string }> = {
+  month: { id: BETA_COUPON_ID, env: "STRIPE_COUPON_BETA", params: { percent_off: BETA_OFF, duration: "repeating", duration_in_months: BETA_MONTHS }, name: `Merlin beta: ${BETA_OFF}% off ${BETA_MONTHS} months` },
+  year: { id: BETA_COUPON_YEAR_ID, env: "STRIPE_COUPON_BETA_YEAR", params: { percent_off: BETA_OFF, duration: "once" }, name: `Merlin beta: ${BETA_OFF}% off the first year` },
+};
+const betaCouponIds: Partial<Record<BetaKind, Promise<string>>> = {};
+export function betaCoupon(kind: BetaKind = "month"): Promise<string> {
+  const t = BETA_TERMS[kind];
+  const set = process.env[t.env]?.trim();
   if (set) return Promise.resolve(set);
-  betaCouponId ??= (async () => {
-    const id = BETA_COUPON_ID;
-    const found = await callMaybe("GET", `coupons/${encodeURIComponent(id)}`);
-    if (found) return checkCoupon(found, id);
+  betaCouponIds[kind] ??= (async () => {
+    const found = await callMaybe("GET", `coupons/${encodeURIComponent(t.id)}`);
+    if (found) return checkCoupon(found, kind);
     try {
-      return checkCoupon(await call("POST", "coupons", { id, percent_off: BETA_OFF, duration: "repeating", duration_in_months: BETA_MONTHS, name: `Merlin beta: ${BETA_OFF}% off ${BETA_MONTHS} months` }), id);
+      return checkCoupon(await call("POST", "coupons", { id: t.id, ...t.params, name: t.name }), kind);
     } catch (e) {
       // Made by another checkout a moment ago: it is there now.
-      const again = await callMaybe("GET", `coupons/${encodeURIComponent(id)}`);
-      if (again) return checkCoupon(again, id);
+      const again = await callMaybe("GET", `coupons/${encodeURIComponent(t.id)}`);
+      if (again) return checkCoupon(again, kind);
       throw e;
     }
   })().catch((e) => {
-    betaCouponId = null;
+    delete betaCouponIds[kind];
     throw e;
   });
-  return betaCouponId;
+  return betaCouponIds[kind]!;
 }
 /** A coupon Stripe has under our id must be the beta's terms; anything else is never applied. */
-function checkCoupon(c: Record<string, unknown>, id: string): string {
-  if (c.id !== id || c.percent_off !== BETA_OFF || c.duration !== "repeating" || c.duration_in_months !== BETA_MONTHS || c.valid === false) {
+function checkCoupon(c: Record<string, unknown>, kind: BetaKind): string {
+  const t = BETA_TERMS[kind];
+  const ok = c.id === t.id && c.valid !== false && Object.entries(t.params).every(([k, v]) => c[k] === v);
+  if (!ok) {
     console.error("stripe beta coupon has other terms; not applied");
     throw new StripeError("The beta price isn't ready at the payment service. Try again in a moment.");
   }
-  return id;
+  return t.id;
 }
-/** For tests: forget the coupon found. */
-export const resetBetaCoupon = () => void (betaCouponId = null);
+/** For tests: forget the coupons found. */
+export const resetBetaCoupon = () => void (delete betaCouponIds.month, delete betaCouponIds.year);
 
 /** A GET that answers null when Stripe says there is no such thing (404), and throws on anything else. */
 async function callMaybe(method: "GET", path: string): Promise<Record<string, unknown> | null> {
