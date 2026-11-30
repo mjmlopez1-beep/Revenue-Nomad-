@@ -364,7 +364,8 @@ async function inBrowser() {
         await page.evaluate(() => window.history.back());
         await page.waitForTimeout(400);
       };
-      const inApp = () => page.evaluate(() => !!document.querySelector(".tp-top") && location.origin === window.location.origin);
+      // A Back that leaves the document (to the page before, a real navigation) can land mid-read: that is not in the app.
+      const inApp = () => page.evaluate(() => !!document.querySelector(".tp-top") && location.origin === window.location.origin).catch(() => false);
 
       console.log("\nBack with a sheet open (Pixel 7)");
       await page.goto(`${BASE}/`);
