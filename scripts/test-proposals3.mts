@@ -258,6 +258,7 @@ const STEP: M.Money = { termMonths: 6, noticeDays: 30, rows: [row("a", "Retainer
   check("months 1 to 3 $18,500, months 4 to 6 $14,000, $9,500 credited, $4,500 kickoff: the total is $102,000", s.termTotal === 102000, s);
   check("  each period is its own line", JSON.stringify(s.periods) === JSON.stringify([{ from: 1, to: 3, amount: 18500 }, { from: 4, to: 6, amount: 14000 }]), s.periods);
   check("  the deposit is a credit: due at signing, never added to the total (never charged twice)", s.dueAtSigning === 9500 && s.creditTotal === 9500 && s.termTotal === 18500 * 3 + 14000 * 3 + 4500);
+  check("  a section's subtotal never adds two periods of a step-down together", M.subtotalWords(STEP, STEP.rows) === "$18,500 a month, then $14,000 a month + $4,500 once" && M.subtotalWords(SIMPLE, SIMPLE.rows.filter((r) => !r.optional)) === "$8,000 a month", M.subtotalWords(STEP, STEP.rows));
   const lines = M.scheduleLines(STEP);
   check("  the client reads every period, the one-time fee, the credit, what is due, the term and the total with the termination words", ["Months 1 to 3: $18,500 a month", "Months 4 to 6: $14,000 a month", "Kickoff: $4,500 once", "Due at signing: $9,500"].every((l) => lines.includes(l)) && lines.some((l) => /credited against your first invoices/.test(l)) && lines.some((l) => l === "Total scheduled fees for the term: $102,000, subject to the agreed termination provisions"), lines);
   const v = M.pipelineValue(STEP);

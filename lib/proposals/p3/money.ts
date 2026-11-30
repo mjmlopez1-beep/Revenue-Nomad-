@@ -154,10 +154,25 @@ export function sectionsOf(m: Money): (MoneySection & { rows: MoneyRow[] })[] {
   const opt = m.rows.filter((r) => r.optional);
   return [{ id: "fees", title: "Fees", rows: m.rows.filter((r) => !r.optional) }, ...(opt.length ? [{ id: "addons", title: "Optional add-ons", rows: opt }] : [])];
 }
-/** A set of rows in words, one figure per billing frequency: "$4,000 a month + $2,000 once". */
+/**
+ * A set of rows in words, one figure per billing frequency: "$4,000 a month + $2,000 once". Monthly fees that
+ * cover different months are never added together: a step-down reads "$18,500 a month, then $14,000 a month".
+ */
 export function subtotalWords(m: Money, rows: MoneyRow[]): string {
   const parts = (["monthly", "quarterly", "annually", "one-time"] as Cadence[]).flatMap((c) => {
-    const n = rows.filter((r) => r.cadence === c && !r.credit).reduce((a, r) => a + rowPrice(m, r), 0);
+    const rs = rows.filter((r) => r.cadence === c && !r.credit);
+    if (c === "monthly") {
+      const priced = rs.map((r) => ({ from: r.fromMonth ?? 1, to: r.toMonth ?? null, amount: rowPrice(m, r) })).filter((r) => r.amount > 0);
+      if (!priced.length) return [];
+      const span = Math.max(m.termMonths && m.termMonths > 0 ? Math.round(m.termMonths) : 1, ...priced.map((r) => r.to ?? r.from));
+      const steps: number[] = [];
+      for (let mo = 1; mo <= span; mo++) {
+        const a = priced.filter((r) => r.from <= mo && mo <= (r.to ?? span)).reduce((n, r) => n + r.amount, 0);
+        if (a > 0 && steps[steps.length - 1] !== a) steps.push(a);
+      }
+      return steps.length ? [steps.map((a) => `${money$(a)} ${PER.monthly}`).join(", then ")] : [];
+    }
+    const n = rs.reduce((a, r) => a + rowPrice(m, r), 0);
     return n > 0 ? [`${money$(n)} ${PER[c]}`] : [];
   });
   return parts.join(" + ");
