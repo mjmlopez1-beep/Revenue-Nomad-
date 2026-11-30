@@ -124,6 +124,22 @@ function Bank() {
 
   /* ----- landing: the wizard on a first visit (where it was left), a seat asked for from Your seats ----- */
   const [landed, setLanded] = useState(false);
+  // Sent here from a proposal ("Add one", or "Save this as a case study" once won): the add form opens with a
+  // start, and saving it goes back to that proposal. Nothing is added until the member saves.
+  const handoff = useMemo(() => {
+    if (typeof window === "undefined") return null;
+    const u = new URLSearchParams(window.location.search);
+    if (u.get("add") !== "1") return null;
+    const cut = (k: string, n: number) => (u.get(k) ?? "").slice(0, n);
+    return { client: cut("client", 120), problem: cut("problem", 400), scope: cut("scope", 400), role: cut("role", 60), back: u.get("back") === "proposals" && /^pr_[\w-]{6,40}$/.test(u.get("from") ?? "") ? `/?p=proposals&pr=${u.get("from")}` : null };
+  }, []);
+  // The titles of the proposals a case study is used in, for its "Used in" links (the member's own; absent when the rebuilt Proposals is off).
+  const [propTitles, setPropTitles] = useState<Record<string, string>>({});
+  const anyUsed = !!cases?.some((x) => x.usedIn.length);
+  useEffect(() => {
+    if (!anyUsed) return;
+    void fetch("/api/proposals3", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "list" }) }).then((r) => (r.ok ? r.json() : null)).then((j) => j?.rows && setPropTitles(Object.fromEntries((j.rows as { id: string; title: string }[]).map((r) => [r.id, r.title])))).catch(() => null);
+  }, [anyUsed]);
   const openSeat = useCallback(
     async (seatId: string, list: Study[]) => {
       const had = list.find((x) => x.seatId === seatId);
@@ -142,6 +158,10 @@ function Bank() {
     void (async () => {
       const list = await load();
       if (!list) return;
+      if (handoff) {
+        const draft = blankStudy({ name: handoff.client, role: handoff.role });
+        return setEditing({ row: "__new", draft: { ...draft, answers: { ...draft.answers, problem: handoff.problem, did: handoff.scope }, answered: { ...draft.answered, problem: !!handoff.problem, did: !!handoff.scope } } });
+      }
       const seat = takeEvidenceSeat();
       if (seat) return void openSeat(seat, list);
       const kept = readResume(store.get(memberKey));
@@ -295,6 +315,22 @@ function Bank() {
           }
         />
       )}
+      {editing && "row" in editing && editing.row === "__new" && (
+        <section className="ev-handoff" aria-label="Add a case study">
+          <p className="ev-handoff-note">{handoff?.back ? "From your proposal. Fill in what happened; the results are yours to add. Saving takes you back to the proposal." : "A new case study."}</p>
+          <CaseForm
+            c={editing.draft}
+            catalogue={catalogue}
+            onCancel={() => (handoff?.back ? void (window.location.href = handoff.back) : setEditing(null))}
+            onSaved={(x) => {
+              done(x, "Case study saved.");
+              if (handoff?.back) window.location.href = handoff.back;
+            }}
+            onRemoved={() => setEditing(null)}
+            onUse={null}
+          />
+        </section>
+      )}
       {(!wiz || cases.length > 0) && (
         <>
           <div className="ev-bar">
@@ -342,6 +378,19 @@ function Bank() {
                       {newHere && <CaseForm c={newHere} catalogue={catalogue} onCancel={() => setEditing(null)} onSaved={(x) => done(x, "Case study saved.")} onRemoved={() => setEditing(null)} onUse={null} />}
                       {r.cases.map((x) =>
                         editing && "id" in editing && editing.id === x.id ? (
+                          <div key={x.id} style={{ display: "contents" }}>
+                          {x.usedIn.length > 0 && (
+                            <p className="ev-usedin" data-used-in>
+                              Used in {x.usedIn.length === 1 ? "1 proposal" : `${x.usedIn.length} proposals`}:{" "}
+                              {x.usedIn.map((pid, i) => (
+                                <span key={pid}>
+                                  {i ? ", " : ""}
+                                  <a href={`/?p=proposals&pr=${pid}`}>{propTitles[pid] ?? `Proposal ${i + 1}`}</a>
+                                </span>
+                              ))}
+                              . Only you see this.
+                            </p>
+                          )}
                           <CaseForm
                             key={x.id}
                             c={x}
@@ -351,6 +400,7 @@ function Bank() {
                             onRemoved={(id) => (setCases((cs) => (cs ?? []).filter((y) => y.id !== id)), setEditing(null), toast("The case study is removed. Proposals already sent keep what they said."))}
                             onUse={(id) => proposalWithCases(c, [id], null)}
                           />
+                          </div>
                         ) : (
                           <CaseTile key={x.id} c={x} onOpen={() => (setWiz(null), setEditing({ id: x.id }))} />
                         ),

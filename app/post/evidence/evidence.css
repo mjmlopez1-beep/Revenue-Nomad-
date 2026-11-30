@@ -1026,3 +1026,8 @@
 .ev-table .wb-td-check {
   padding-top: 12px !important;
 }
+
+/* Sent from a proposal: the add form with a start, and where a case study is used. */
+.ev-handoff { margin: 0 0 18px; }
+.ev-handoff-note, .ev-usedin { margin: 0 0 10px; font-size: 13.5px; color: var(--m-muted, #5c625c); }
+.ev-usedin a { color: inherit; font-weight: 600; text-underline-offset: 3px; }

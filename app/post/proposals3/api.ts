@@ -1,0 +1,51 @@
+/** Proposals, rebuilt: the member's app talking to /api/proposals3 and the streamed jobs on /api/proposals/live. */
+import type { View3 } from "@/lib/proposals/p3/server";
+
+export type Res<T> = T & { error?: string; status?: number };
+export async function api<T = View3>(body: Record<string, unknown>): Promise<Res<T>> {
+  try {
+    const r = await fetch("/api/proposals3", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    return r.ok ? j : { ...j, error: j.error || "That didn't go through. Try again.", status: r.status };
+  } catch {
+    return { error: "We couldn't reach the server. Check your connection and try again." } as Res<T>;
+  }
+}
+/** A streamed job (intake, building the page): each step as it happens, then the result. */
+export async function live(body: Record<string, unknown>, onStep: (label: string) => void): Promise<Res<View3>> {
+  try {
+    const r = await fetch("/api/proposals/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok || !r.body) {
+      const j = await r.json().catch(() => ({}));
+      return { ...j, error: j.error || "That didn't go through. Try again.", status: r.status } as Res<View3>;
+    }
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i: number;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        if (!chunk.startsWith("data: ")) continue;
+        const e = JSON.parse(chunk.slice(6));
+        if (e.t === "step") onStep(e.label);
+        if (e.t === "section" && e.state === "active") onStep(`Writing ${e.title}`);
+        if (e.t === "done") return e.result as Res<View3>;
+        if (e.t === "error") return { error: e.message, status: e.status } as Res<View3>;
+      }
+    }
+    return { error: "The connection dropped. Open the proposal again to see where it got to." } as Res<View3>;
+  } catch {
+    return { error: "We couldn't reach the server. Check your connection and try again." } as Res<View3>;
+  }
+}
+export const open3 = (id: string): Promise<Res<View3>> => fetch(`/api/proposals3?id=${encodeURIComponent(id)}`).then((r) => r.json()).catch(() => ({ error: "We couldn't reach the server." }));
+/** Shows an amount the server worked out. Never adds anything up. */
+export const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+export const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+export const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+export const dotOf = (state: string) => (state === "draft" ? "d-draft" : state === "live" ? "d-live" : state === "declined" || state === "expired" ? "d-off" : "d-ok");
