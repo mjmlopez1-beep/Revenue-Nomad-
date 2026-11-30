@@ -86,6 +86,8 @@ export interface ClayFind {
   /** The line under the value (finding, connect first, nothing found...), or null. */
   line: ReactNode;
   finding: boolean;
+  /** The same as tapping the mark (the new design's "Find with Clay" button). */
+  run: () => void;
 }
 
 /**
@@ -135,7 +137,8 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status?.connected]);
-  if (!on) return { on: false, value: null, mark: null, line: null, finding: false };
+  const tap = () => void run();
+  if (!on) return { on: false, value: null, mark: null, line: null, finding: false, run: tap };
   const tip = status?.connected ? (finding ? `${W.finding} ${W.uses}` : W.tipLong) : `${W.tip}. ${W.tipConnect}`;
   // The tooltip is fixed to the window (a table or a popover around the mark would clip it), placed over the mark's right edge.
   const show = (el: HTMLElement) => {
@@ -165,7 +168,7 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
   );
   // A value Clay found later (a background answer) replaces "still finding".
   const lineNode = line && !(value && (line.kind === "still" || line.kind === "finding")) ? <ClayLine line={line} /> : null;
-  return { on, value, mark, line: lineNode, finding };
+  return { on, value, mark, line: lineNode, finding, run: tap };
 }
 
 function ClayLine({ line }: { line: NonNullable<Line> }) {

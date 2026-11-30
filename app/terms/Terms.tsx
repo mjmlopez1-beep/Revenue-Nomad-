@@ -8,6 +8,7 @@
  * Connecticut's, where Revenue Nomad is registered (GOVERNING_LAW), with disputes in the state and
  * federal courts located in Connecticut.
  */
+import { CONFIRM_FIRST, CONFIRM_MONTHS, CONFIRM_WRONG_RULE } from "@/lib/confirmWords";
 import { EXTEND_DAYS, FREE_MCP_PER_DAY, FREE_SAVED_VIEWS, PAUSE_MONTHS, PRICES, TIER_NAME, TOPUP_CREDITS, TRIAL_LABEL } from "@/lib/billing/rules";
 import { CLOSE_ADDS, PLANS, PLAN_ROWS, PRO_LEAVES_OUT } from "@/lib/billing/compare";
 import { EARN_CAP, OPEN_LINE, REFERRAL_BONUS, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
@@ -95,7 +96,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
             <li>
               <h3 className="df-h3">Free</h3>
               <p>
-                {starter} credits to start. You earn 1 credit for each missing fact you add, up to {EARN_CAP} a day. {FREE_SAVED_VIEWS} saved view with the weekly email, the
+                {starter} credits to start. You earn 1 credit for each missing fact you add, and 1 for confirming a fact another member added (the first {CONFIRM_FIRST} members for a new fact, then 1 member every {CONFIRM_MONTHS} months once it is verified), up to {EARN_CAP} a day. {CONFIRM_WRONG_RULE} {FREE_SAVED_VIEWS} saved view with the weekly email, the
                 median rates in the benchmarks, and {FREE_MCP_PER_DAY} requests a day through the connector.
               </p>
             </li>

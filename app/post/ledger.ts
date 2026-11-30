@@ -82,6 +82,8 @@ function lineOf(l: LedgerRow, earnCap: number): { text: string; note?: string } 
       return { text: l.company && !locked ? `Invite bonus, with ${l.company}` : "Invite bonus" };
     case "confirm":
       return { text: `Two members confirmed ${thing(l.field)}${at}` };
+    case "verify":
+      return { text: `You confirmed ${thing(l.field)}${at}` };
     default:
       // A reason the server already wrote out in words ("Refund for a role that had closed at Acme").
       return { text: [l.reason, l.field && l.field !== l.reason && l.field !== HIDDEN_COMPANY ? fieldText(l.field) : "", at.trim()].filter(Boolean).join(" ") };

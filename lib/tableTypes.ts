@@ -46,6 +46,10 @@ export type Cell =
       mine?: boolean;
       ver: number;
       iv?: boolean;
+      /** A member's fact that counts as verified: the month it was (YYYY-MM), "Verified Nov 2026". */
+      vat?: string;
+      /** Confirming it pays this viewer 1 credit now (the first 3 for a new fact, then 1 each 12 months), before the daily cap and the pending rule. */
+      pay?: true;
       system?: boolean;
       /**
        * Where a fact came from when no member added it: our records, the job posting, Revenue Nomad research (a company the weekly scan
@@ -348,6 +352,11 @@ export interface Me {
    * or an admin does ("+4 when confirmed"). 0 or left out when none.
    */
   pending?: number;
+  /**
+   * Companies (public ids) where that seat of theirs waits to be confirmed: a fact added there earns
+   * its credit once the seat is confirmed, so the page says "credit after it's checked" there. Left out when none.
+   */
+  waitCos?: string[];
   /** An admin (RN_ADMIN_EMAILS). False while an admin sees the table as a member (`asMember`). */
   admin: boolean;
   /**

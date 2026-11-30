@@ -4,6 +4,7 @@
  * One fact as a row (FieldRow) with where it came from and Confirm and Report, a purchase that opens more than one fact (PairLock), and a list of facts with the empty ones as add pills (FieldList).
  * Moved out of Drawer.tsx: the record drawer (phones, RN_UI2 off) and the company page (company/CompanyPage.tsx) both draw these.
  */
+import { confirmHelp as confirmHelpOf, verifiedWords } from "@/lib/confirmWords";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Action, Cell } from "@/lib/tableTypes";
 import { fieldDef, type Entity } from "@/lib/tableFields";
@@ -83,7 +84,7 @@ export function factInfo(t: FactRef, cell: Cell, ui: Ui, own: boolean, listed: b
                 : t.field === "rate"
                   ? "Shared by a member"
                   : "Added by a member";
-  const confirmHelp = v && !v.from ? "Two confirmations earn the member who added it a credit." : "It tells other members this still holds.";
+  const confirmHelp = confirmHelpOf(v?.s === "value" ? v : null);
   const back = gated && !own ? " You get the credit back if we remove it." : "";
   const reportHelp = own
     ? "It hides for everyone until we review it."
@@ -104,7 +105,7 @@ export type Step = null | "report" | "blocked" | "remove";
 export function Provenance({ cell, source }: { cell: Cell; source: string }) {
   if (cell.s !== "value" || cell.system) return null;
   if (cell.ver > 0 && marksConfirmed(cell)) {
-    const say = `Confirmed by ${plural(cell.ver, "member")}`;
+    const say = [`Confirmed by ${plural(cell.ver, "member")}`, verifiedWords(cell.vat)].filter(Boolean).join(". ");
     // The tick and the count are what a sighted member reads; a screen reader hears the sentence.
     return (
       <span className="tp-ver num" title={`${source}. ${say}.`}>
@@ -198,7 +199,7 @@ export function RowMore({ t, cell, f, label, setStep }: { t: FactRef; cell: Cell
     setTimeout(go);
   };
   const what = `${label}: confirm or report`;
-  const confirmed = cell.s === "value" && !!cell.iv;
+  const confirmed = cell.s === "value" && !!cell.iv && !cell.pay;
   return (
     <>
       <button ref={btn} type="button" className="tp-tbtn tp-rowmore" aria-haspopup="menu" aria-expanded={false} aria-label={what} title="Confirm or report" onClick={() => setOpen((x) => !x)}>
@@ -213,7 +214,7 @@ export function RowMore({ t, cell, f, label, setStep }: { t: FactRef; cell: Cell
               </div>
             ) : (
               <button type="button" role="menuitem" className="tp-menu-item" title={f.confirmHelp} onClick={() => pick(() => void ui.act({ type: "verify", ...t }))}>
-                <span>Confirm</span>
+                <span>Confirm{cell.s === "value" && cell.pay ? " · +1" : ""}</span>
                 <span className="tp-menu-hint">It&apos;s right</span>
               </button>
             ))}
@@ -297,6 +298,7 @@ export function FactSheet({ t, cell, label, f, display, anchor, onClose }: { t: 
         <p className="tp-fs-src">
           {f.source}
           {cell.ver > 0 ? `. Confirmed by ${plural(cell.ver, "member")}.` : "."}
+          {verifiedWords(cell.vat) ? ` ${verifiedWords(cell.vat)}.` : ""}
         </p>
         <div className="tp-fs-rows">
           {f.canEdit && (
@@ -313,7 +315,7 @@ export function FactSheet({ t, cell, label, f, display, anchor, onClose }: { t: 
             </button>
           )}
           {f.canCheck &&
-            (cell.iv ? (
+            (cell.iv && !cell.pay ? (
               <div className="tp-fs-row is-done">
                 <b>
                   <IconCheck size={13} /> You confirmed this
@@ -321,7 +323,7 @@ export function FactSheet({ t, cell, label, f, display, anchor, onClose }: { t: 
               </div>
             ) : (
               <button type="button" className="tp-fs-row" disabled={busy} aria-busy={busy} onClick={() => run({ type: "verify", ...t })}>
-                <b>This is right</b>
+                <b>This is right{cell.pay ? " · +1 credit" : ""}</b>
                 <span>{f.confirmHelp}</span>
               </button>
             ))}

@@ -3,6 +3,7 @@
  * the landing page and in the app's "Questions and feedback" sheet). Pure, so
  * scripts/test-prices.mts can check what they say about prices.
  */
+import { CONFIRM_RULE } from "@/lib/confirmWords";
 import { COMPANY_PRICE_SAY, EARN_CAP, NAME_HIDDEN_SAY, OPEN_LINE, TRIAL_OPENS_DAILY, REFERRAL_BONUS, OPENS_RULE, seatNameWho } from "@/lib/tableFields";
 import { FREE_MCP_PER_DAY, FREE_SAVED_VIEWS, PRICES, TOPUP_CREDITS, TRIAL_LABEL, WORKFLOW_PLAN } from "@/lib/billing/rules";
 import { SCAN_ROLE_FREE } from "./prices";
@@ -128,12 +129,16 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
       `A rate you add to a seat sits behind a lock, and a member spends 1 credit to see it. It also counts in the rate benchmarks. Or you can share a rate for the benchmarks only. Then it counts in the medians and is never shown with your name or the seat. A benchmark shows a number only once ${RATE_FLOOR} people have a rate in it, or ${RATE_INDEX_FLOOR} where survey data is included. It never says who they are.`,
     ],
     [
+      "Do I earn for confirming a fact?",
+      CONFIRM_RULE + " You can't confirm your own fact, you confirm each fact once each time it is open, and it counts toward the daily limit. A fact that counts as verified says so, with the month.",
+    ],
+    [
       "What if something is wrong?",
       "Report it. You stop seeing it right away, and so does everyone once a second member reports it, until we review it. A seat holder's report on their own seat hides it at once. A job posting that is still listed stays up for others while we check. If we remove a fact, the member who added it loses that credit and everyone who unlocked it gets theirs back.",
     ],
     [
       `Why can I only earn ${EARN_CAP} credits a day?`,
-      `So nobody has a reason to add guesses for credits. Invite and confirmation bonuses count toward the ${EARN_CAP}. A bonus that would take you past it is held and paid when you have room.`,
+      `So nobody has a reason to add guesses for credits. Confirming facts, and invite and confirmation bonuses, count toward the ${EARN_CAP}. A bonus that would take you past it is held and paid when you have room.`,
     ],
     [
       "Is there a limit on unlocking?",

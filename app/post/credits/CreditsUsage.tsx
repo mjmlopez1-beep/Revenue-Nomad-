@@ -808,6 +808,8 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
         return () => c.openSeats();
       case "fact":
         return () => c.openAdd();
+      case "verify":
+        return () => c.openPage("table");
       case "rate":
         return () => c.openPage("rates");
       case "invite":
@@ -936,6 +938,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       "flat",
       "Fellow fractionals are free: who held a seat and the role they held show once you can see the company, and the Fractionals directory never costs a credit.",
     ],
+    ["+1", "plus", "You confirm a fact another member added: the first 3 members for a new fact, then 1 member every 12 months once it is verified. If a fact you confirmed is proven wrong within 90 days, that credit is taken back."],
     ["+1", "plus", "Two other members confirm a fact you added."],
     [
       `+${REFERRAL_BONUS}`,
