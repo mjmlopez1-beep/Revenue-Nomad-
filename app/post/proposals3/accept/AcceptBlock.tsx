@@ -25,9 +25,9 @@ export function AcceptBlock({ signer, cfg, hasTerms, locked, onPatch }: { signer
   useEffect(() => setC(cfg ?? { others: [], agreeTerms: true }), [cfg]);
   useEffect(() => {
     if (!open) return;
-    const close = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
+    const close = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), e.preventDefault(), setOpen(false));
+    window.addEventListener("keydown", close, true);
+    return () => window.removeEventListener("keydown", close, true);
   }, [open]);
   const save = (next: P3AcceptCfg) => (setC(next), onPatch({ accept: { others: next.others.filter((o) => o.name.trim() || o.email.trim()), agreeTerms: next.agreeTerms } }));
   const other = (i: number, p: Partial<{ name: string; email: string }>) => save({ ...c, others: c.others.map((o, j) => (j === i ? { ...o, ...p } : o)) });

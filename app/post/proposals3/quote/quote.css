@@ -1,8 +1,10 @@
 /* The quote block (RN_PROPOSALS3), in the editor and on the client's page. Colours are the client's
    brand (--c-*, set by the page around it); the panels are tints of its ink, never a fixed blue. */
-.q { --q-ink: var(--c-ink, #15211b); --q-accent: var(--c-accent, #103e32); --q-on-accent: var(--c-on-accent, #f7f3ec); --q-tint: color-mix(in srgb, var(--q-ink) 9%, #fff); --q-line: color-mix(in srgb, var(--q-ink) 14%, transparent); display: grid; gap: 28px; justify-items: center; margin-top: 34px; font-family: "Geist Variable", "Geist", system-ui, sans-serif; color: color-mix(in srgb, var(--q-ink) 82%, #fff); text-align: left; }
+.q, .q-total { --q-ink: var(--c-ink, #15211b); --q-accent: var(--c-accent, #103e32); --q-on-accent: var(--c-on-accent, #f7f3ec); --q-tint: color-mix(in srgb, var(--q-ink) 9%, #fff); --q-line: color-mix(in srgb, var(--q-ink) 14%, transparent); }
+.q { display: grid; gap: 28px; justify-items: center; margin-top: 34px; font-family: "Geist Variable", "Geist", system-ui, sans-serif; color: color-mix(in srgb, var(--q-ink) 82%, #fff); text-align: left; }
 .q * { box-sizing: border-box; }
-.q button, .q input, .q select { font: inherit; color: inherit; }
+.q :where(button, input, select) { font: inherit; color: inherit; }
+.q-total { font-family: "Geist Variable", "Geist", system-ui, sans-serif; text-align: left; box-sizing: border-box; }
 .q button { cursor: pointer; }
 .q button:disabled { cursor: default; }
 .q :is(button, input, select):focus-visible { outline: 2px solid var(--q-accent); outline-offset: 2px; }
@@ -47,6 +49,8 @@ input.q-plan-name:hover, input.q-plan-name:focus { border-color: var(--q-line); 
 .q-feats input { width: 100%; border: 1px dashed transparent; border-radius: 4px; background: none; padding: 1px 4px; font-size: 14px; }
 .q-feats input:hover, .q-feats input:focus { border-color: var(--q-line); background: #fff; }
 .q-feat-add { opacity: .6; }
+.q-feats-edit { justify-self: center; width: max-content; max-width: min(460px, 86vw); }
+.q-feats-edit input { width: auto; max-width: 100%; }
 .q-src { font-size: 12px; margin: -6px 0 0; text-align: center; color: color-mix(in srgb, var(--q-ink) 60%, #fff); }
 .q-src.warn { color: #9a4b00; font-weight: 600; }
 small.q-src { display: block; margin: 2px 0 0; text-align: left; }
@@ -63,8 +67,8 @@ small.q-src { display: block; margin: 2px 0 0; text-align: left; }
 .q-sub { display: grid; justify-items: end; font-size: 13px; line-height: 1.3; min-width: 86px; text-align: right; }
 .q-sub b { font-size: 15px; font-weight: 600; color: var(--q-ink); font-variant-numeric: tabular-nums; }
 .q-table { display: grid; }
-.q-tr { display: grid; grid-template-columns: minmax(0, 1fr) 96px 76px 132px; gap: 10px; align-items: center; padding: 14px 20px; font-size: 14px; }
-.q-edit .q-tr { grid-template-columns: minmax(0, 1fr) 96px 76px 132px 28px; }
+.q-tr { display: grid; grid-template-columns: minmax(0, 1fr) 88px 70px 132px; gap: 10px; align-items: center; padding: 14px 20px; font-size: 14px; }
+.q-edit .q-tr { grid-template-columns: minmax(0, 1fr) 88px 70px 132px 28px; }
 .q-tr + .q-tr { border-top: 1px solid var(--q-line); }
 .q-th { font-weight: 600; font-size: 14px; color: var(--q-ink); padding-top: 18px; padding-bottom: 12px; }
 .q-c-item, .q-c-qty { text-align: left; font-variant-numeric: tabular-nums; }

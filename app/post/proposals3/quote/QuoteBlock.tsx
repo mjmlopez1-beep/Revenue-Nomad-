@@ -195,17 +195,17 @@ function DiscountField({ d, label, onChange, once }: { d?: Discount; label: stri
 function Features({ list, onChange }: { list: string[]; onChange?: (l: string[]) => void }) {
   if (!list.length && !onChange) return null;
   return (
-    <ul className="q-feats">
+    <ul className={`q-feats${onChange ? " q-feats-edit" : ""}`}>
       {list.map((f, i) => (
         <li key={`${f}${i}`}>
           <Tick />
-          {onChange ? <input aria-label="Feature" defaultValue={f} onBlur={(e) => e.target.value.trim() !== f && onChange(list.map((x, j) => (j === i ? e.target.value.trim() : x)).filter(Boolean))} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} /> : <span>{f}</span>}
+          {onChange ? <input aria-label="Feature" size={Math.min(60, Math.max(22, f.length + 1))} defaultValue={f} onBlur={(e) => e.target.value.trim() !== f && onChange(list.map((x, j) => (j === i ? e.target.value.trim() : x)).filter(Boolean))} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} /> : <span>{f}</span>}
         </li>
       ))}
       {onChange && list.length < 8 ? (
         <li className="q-feat-add">
           <Tick />
-          <input aria-label="Add a feature" placeholder="Add what is included" onBlur={(e) => e.target.value.trim() && (onChange([...list, e.target.value.trim()]), (e.target.value = ""))} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+          <input aria-label="Add a feature" size={22} placeholder="Add what is included" onBlur={(e) => e.target.value.trim() && (onChange([...list, e.target.value.trim()]), (e.target.value = ""))} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
         </li>
       ) : null}
     </ul>
@@ -414,9 +414,10 @@ export function QuoteBlock({ money, role, locked, pick, onPick, onSave }: { mone
   const [tabPick, setTabPick] = useState<"recurring" | "once" | null>(null);
   useEffect(() => {
     if (!pop) return;
-    const close = (e: KeyboardEvent) => e.key === "Escape" && setPop(null);
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
+    // Escape closes the popover and goes no further: the editor around it has its own Escape.
+    const close = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), e.preventDefault(), setPop(null));
+    window.addEventListener("keydown", close, true);
+    return () => window.removeEventListener("keydown", close, true);
   }, [pop]);
   if (locked) return <QuoteView m={m} role={role} pick={pick} onPick={onPick} />;
 
