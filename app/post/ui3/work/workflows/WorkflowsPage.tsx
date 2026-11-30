@@ -79,7 +79,7 @@ interface ListView {
   on: true;
   /** Merlin's runner is on (RN_WORKFLOWS). Off: nothing runs or spends, so nothing says Live. */
   running?: boolean;
-  plan: { tier: string; paid: boolean; proposals: boolean; evidence: boolean };
+  plan: { tier: string; paid: boolean; proposals: boolean; evidence: boolean; soon?: { proposals?: boolean; evidence?: boolean } };
   prices?: StepPrices;
   opens?: { access: "open" | "trial" | "credits"; trialDaily: number; left: number };
   catalog: CatItem[];
@@ -384,7 +384,9 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
     toast(`${t.t} is ready. It's off until you make it live.`);
     onMade(r.id);
   };
-  const shown = TEMPLATES.filter((t) => (t.cfg.trigger !== "actnow" || !!list.switches?.signals) && (goal === "All" || t.goal === goal));
+  // Proposals "Coming soon" (RN_SOON) for this member: its template is hidden, not shown and refused.
+  const tpls = TEMPLATES.filter((t) => (t.cfg.trigger !== "actnow" || !!list.switches?.signals) && (t.cfg.trigger !== "opened" || !list.plan.soon?.proposals));
+  const shown = tpls.filter((t) => goal === "All" || t.goal === goal);
   const gateOf = (t: (typeof TEMPLATES)[number]) => templateGate(t.cfg, list.plan, list.switches);
   // Deal desk (lib/workflows/desk.ts): with the new Proposals on for this member. Drafts, tells and reminders only: nothing goes to a client without the member's tap.
   const desk = list.switches?.desk ? DESK_PRESETS : [];
@@ -405,7 +407,7 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
           These workflows open the company and who decides, and draft your note: steps that are part of Pro. Your approval stays yours on every plan.
         </Gate>
       )}
-      <Chips items={GOALS.filter((g) => g !== "Deal desk" || desk.length).map((g) => ({ k: g, label: g, n: g === "All" ? TEMPLATES.length + desk.length : g === "Deal desk" ? desk.length : TEMPLATES.filter((t) => t.goal === g).length }))} on={goal} set={setGoal} label="Goals" />
+      <Chips items={GOALS.filter((g) => g !== "Deal desk" || desk.length).map((g) => ({ k: g, label: g, n: g === "All" ? tpls.length + desk.length : g === "Deal desk" ? desk.length : tpls.filter((t) => t.goal === g).length }))} on={goal} set={setGoal} label="Goals" />
       <h2 className="w-sr">Templates</h2>
       <div className="wf-tgrid">
         {shown.map((t) => (

@@ -179,6 +179,7 @@ export function SettingsPage() {
     paths: paths ? { linkedin: paths.linkedin, csv: paths.csv, ...(lixView ? { lix: lixView.info } : {}) } : null,
     integ,
     granola: gr.status,
+    proposalsSoon: !!me.soon?.keys.includes("proposals"),
     apps,
     nowMs,
   });

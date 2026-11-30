@@ -114,6 +114,8 @@ export interface ConnInput {
   integ: { allowed: boolean; slackApp: boolean; slack: DestView | null; webhook: DestView | null } | null;
   /** Granola (RN_GRANOLA, off by default): no row unless it is on. */
   granola: GranolaStatus | null;
+  /** Proposals is "Coming soon" for this member (RN_SOON): Granola then feeds the pipeline only. */
+  proposalsSoon?: boolean;
   /** Agents with a live grant (GET /api/oauth/apps), or null while loading. */
   apps: { id: string; name: string; connectedAt: string; lastUsedAt: string }[] | null;
   nowMs: number;
@@ -312,7 +314,7 @@ export function connRows(x: ConnInput): ConnRow[] {
     rows.push({
       key: "granola",
       name: "Granola",
-      sub: "Call notes for proposals",
+      sub: x.proposalsSoon ? "Call notes for your pipeline" : "Call notes for proposals",
       on: gr.connected,
       status: gr.connected ? (gr.broken ? (gr.via === "oauth" ? "Needs connecting again" : "Key stopped working") : "Connected") : "Not connected",
       since: gr.connected ? (gr.via === "oauth" ? "Your Granola account" : gr.last4 ? `Key ends ${gr.last4}` : "Connected") : "Optional",
@@ -321,7 +323,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       never: "Read a call you did not pick, or store a transcript.",
       last: gr.connected && gr.connectedAt ? `Since ${day(gr.connectedAt)}` : "Nothing yet",
       feeds: [
-        { label: "Proposals", why: "Draft from a call", page: "proposals" },
+        ...(x.proposalsSoon ? [] : [{ label: "Proposals", why: "Draft from a call", page: "proposals" } as Feed]),
         { label: "Pipeline", why: "Recent calls on a deal", page: "pipeline" },
       ],
       go: gr.connected ? "Manage" : "Connect",
