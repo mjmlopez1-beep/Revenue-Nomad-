@@ -13,8 +13,8 @@ type Service = { who: string; gets: string; why: string; when?: string };
 const SERVICES: Service[] = [
   {
     who: "Company websites",
-    gets: "A request from Merlin's server for public pages: a company's homepage, its team or leadership pages, its careers page, its icon, and a website a member pastes into the Add form. No member data goes with it.",
-    why: "About texts, who leads each function and the company (their name and title as the company prints them, kept only for companies with a US headquarters, and never for a person in California), open roles, a company's icon, and finding a company's website. Merlin also reads the email addresses that fractionals publish on their own business websites, US only and never for a person in California, to invite them to join Merlin or claim their seats, and through the email finder to show only the member who looks one up (never shared with other members and never sold). Anyone can remove their name and email at /remove. Page reads check robots.txt first.",
+    gets: "A request from Merlin's server for public pages: a company's homepage, its pricing and industries or customers pages, its team or leadership pages, its careers page, its icon, and a website a member pastes into the Add form. No member data goes with it.",
+    why: "About texts, how a company sells (who it sells to, its customer size, business model and sales motion, as its own pages say it), who leads each function and the company (their name and title as the company prints them, kept only for companies with a US headquarters, and never for a person in California), open roles, a company's icon, and finding a company's website. Merlin also reads the email addresses that fractionals publish on their own business websites, US only and never for a person in California, to invite them to join Merlin or claim their seats, and through the email finder to show only the member who looks one up (never shared with other members and never sold). Anyone can remove their name and email at /remove. Page reads check robots.txt first.",
   },
   {
     who: "Job boards and applicant tracking systems",
@@ -38,6 +38,12 @@ const SERVICES: Service[] = [
     gets: "Only for a member who connects Granola: with Connect Granola, the member signs in at Granola and says yes there, and Merlin gets an access token for their calls; or, as a fallback, the member pastes their own Granola API key. When the member opens the call picker, Merlin asks Granola for their recent meetings with a company's web address or a person's email on the invite, and reads when each call was and who was on it. Only when the member picks a call does Merlin read its transcript, to draft that one proposal. Merlin never reads a call the member didn't pick. Merlin keeps the access and refresh tokens, or the key, encrypted, and nothing else from Granola: no note, title, summary or transcript.",
     why: "Starting a proposal from a call the member recorded in Granola, and the member's call workflows.",
     when: "Only while the Granola feature is on, and only for members who connect it.",
+  },
+  {
+    who: "Clay",
+    gets: "Only for a member who connects their own Clay account on Integrations (Clay's sign-in, OAuth with PKCE, to Clay's MCP server at api.clay.com), and only when that member taps the Clay mark on one person's email or phone, or a workflow they made live finds their email with My Clay: that person's full name and their company's website domain, one person per request, with the member's own access. Clay looks the person up and answers with the email or phone it found, paid with the member's Clay credits; when Clay finds more than one person by that name, Merlin says so and looks no further. Never sent: a person in California, outside the United States, or who asked to be removed. Merlin keeps the member's tokens encrypted, and what their Clay found as that member's private contact data: shown only to them, used only in their own drafts, workflows and invites, and never in the exchange, any count, an export or another member's view or connector.",
+    why: "Finding a missing email or phone for one person with the member's own Clay, without leaving Merlin.",
+    when: "Only while the Clay feature is on, only for members who connect it, and only at the member's tap or in their live workflow.",
   },
   {
     who: "Fathom",
@@ -398,6 +404,7 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
               <li>Google: Your network, Disconnect and delete everything. Merlin revokes its access at Google and deletes what it kept about your network, and what came from Google on Your pipeline. If you remove Merlin in your Google Account instead, Merlin deletes the same 30 days later unless you reconnect.</li>
               <li>Assistants: Your credits, Connected apps, or Integrations. Disconnect any assistant you added. On Agent access: Revoke an assistant, switch off its tools, or set a daily spend limit for all of them.</li>
               <li>Fathom: Settings, Connections, Remove. Merlin deletes your key at once, and closing your account does the same. You can revoke the key in Fathom too.</li>
+              <li>Clay: Integrations, Disconnect. Merlin asks Clay to end its access and deletes it at once. What your Clay found stays private to you until you close your account, which deletes it with the access.</li>
               <li>Granola: Integrations, Disconnect (or Settings, Connections). Merlin asks Granola to end its access and deletes it at once, and closing your account does the same. If you connected a key, revoke it in Granola as well, under Settings, Connectors, API keys.</li>
               <li>Your way in: drop a plan from its page. Your deal stays in your pipeline.</li>
               <li>Your notes on a company: remove any note from the company&apos;s Notes and activity tab.</li>
@@ -416,6 +423,7 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
             <ul className="df-bullets">
               <li>Google network: off unless turned on.</li>
               <li>Granola: off unless turned on.</li>
+              <li>Clay: off unless turned on.</li>
               <li>Fathom: off unless turned on.</li>
               <li>Call workflows (a call ends): off unless turned on.</li>
               <li>Leadership pages from company websites: off unless turned on.</li>

@@ -37,6 +37,10 @@ export interface FundingEvent {
   source: string;
   /** Where and when, as the card says it after the amount: "SEC filing, Oct 2026". Then `amount` reads "about $5M". */
   note?: string | null;
+  /** The day the raise happened (YYYY-MM-DD: its first sale, else its filing), when it differs from `at`: what the signal is dated by. */
+  on?: string | null;
+  /** Found by the history backfill rather than the day's filings: a member gets at most FUNDING_HISTORY_MAX of these from one run. */
+  history?: boolean;
 }
 
 export interface FundingSource {

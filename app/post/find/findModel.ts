@@ -12,7 +12,7 @@ import type { FractionalRec, Me } from "@/lib/tableTypes";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import {
   EMPTY_FILTERS, ENDED_WINDOWS, FIT_STEPS, LIST_OPTIONS, SIGNAL_LABEL, TOGGLE_LABEL, applyFilters, endedLabel, endedTest, icpEmpty, icpMatch, isOpenRole, known, listedDays,
-  notMineLabel, rowsFor, shown, signalTest, sortRows, sortsFor,
+  notMineLabel, RAISED_WINDOWS, raisedLabel, rowsFor, shown, signalTest, sortRows, sortsFor,
   type CoInfo, type Facets, type Filters, type ListKey, type RecordType, type Row, type SignalKey, type SortKey, type ToggleKey,
 } from "../model";
 import type { AskFilters, AskKind } from "@/lib/ask";
@@ -93,6 +93,8 @@ const listValue = (k: ListKey, v: string, f: Filters, fc: Facets, label = v): Fi
 });
 const toggleValue = (k: ToggleKey, f: Filters, fc: Facets, label = TOGGLE_LABEL[k]): FilterValue => ({ key: k, label, n: fc.toggles[k], on: f[k], flip: (x) => ({ ...x, [k]: !x[k] }) });
 const signalValue = (k: SignalKey, f: Filters, fc: Facets, off?: string): FilterValue => ({ key: k, label: SIGNAL_LABEL[k], n: off ? null : fc.signals[k], on: f[k], flip: (x) => ({ ...x, [k]: !x[k] }), ...(off ? { off } : {}) });
+/** "Raised in the last 12 months" or "3 years", by the latest raise from SEC filings. */
+const raisedValue = (w: number, f: Filters, fc: Facets): FilterValue => ({ key: `raised:${w}`, label: raisedLabel(w), n: fc.raised?.[w] ?? 0, on: f.raisedWithin === w, flip: (x) => ({ ...x, raisedWithin: x.raisedWithin === w ? 0 : w }) });
 const endedValue = (w: number, f: Filters, fc: Facets): FilterValue => ({ key: `ended:${w}`, label: w === 3 ? "In the last 90 days" : `In the last ${w} months`, n: fc.ended[w] ?? 0, on: f.endedWithin === w, flip: (x) => ({ ...x, endedWithin: x.endedWithin === w ? 0 : w }) });
 /** A list's values with a count, most first, the picked ones always kept; `max` of the rest. */
 function topValues(k: ListKey, f: Filters, fc: Facets, max: number, order?: readonly string[]): FilterValue[] {
@@ -186,6 +188,7 @@ export function filterGroups(f: Filters, fc: Facets, me: Me, sets: Sets): Filter
       filters: [
         { name: "Open roles", hint: "Open now is every open fractional role on file. Closed roles stay on file with their dates.", values: [signalValue("hiringNow", f, fc), ...topValues("roleState", f, fc, 2, LIST_OPTIONS.roleState).filter((v) => v.label === "Closed")] },
         { name: "New executive", hint: "From company websites Merlin reads (US companies).", values: [signalValue("newLeader", f, fc)] },
+        { name: "Raised money", hint: "From SEC Form D filings: US companies that reported a private raise. Free, like industry and size.", values: RAISED_WINDOWS.map((w) => raisedValue(w, f, fc)) },
       ],
     },
     {
@@ -255,7 +258,7 @@ export function quickGroups(groups: FilterGroup[], f: Filters, me: Me, first: bo
   const out = [
     { name: "Company", items: [sized, { ...us, label: "United States" }, revenue, software] },
     { name: "Fractional history", items: [hiredMine, val("Fractional history", "Repeat hirer"), ended ? { ...ended, label: endedLabel(3) } : null, val("Fractional history", "No fractional in your function yet")] },
-    { name: "Signals", items: [val("Signals", "Open roles", "hiringNow"), val("Signals", "New executive")] },
+    { name: "Signals", items: [val("Signals", "Open roles", "hiringNow"), val("Signals", "New executive"), val("Signals", "Raised money", "raised:12")] },
     { name: "You", items: first ? [] : [val("You", "You have a way in"), val("You", "In your pipeline")] },
   ];
   return out.map((g) => ({ name: g.name, items: g.items.filter((x): x is FilterValue => !!x) })).filter((g) => g.items.length);

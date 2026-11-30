@@ -42,25 +42,40 @@ export type ScreenKey = (typeof SCREENS)[number];
 export const SCREEN_COUNT = SCREENS.length;
 export const screenOf = (n: number): ScreenKey => SCREENS[Math.min(Math.max(1, n), SCREEN_COUNT) - 1];
 export const screenN = (k: ScreenKey) => SCREENS.indexOf(k) + 1;
-/** The stepper's five steps: screens 2 to 6. */
-export const SETUP_STEPS = 5;
-export const stepOfScreen = (n: number): number | null => (n >= 2 && n <= 6 ? n - 1 : null);
+/**
+ * The manual path's three steps: the ideal client, the seats, the lookalikes (screens 2 to 4), then
+ * Home. Welcome is "Set it up for me" now (AutoSetup.tsx). Who you know, the first company and the
+ * done screen are no longer in front of Home: they wait in Getting started and Settings, and are
+ * reached here only from the done screen (shown to a member who must keep their sign-in link).
+ */
+export const MANUAL_SCREENS = ["ideal", "seats", "like"] as const;
+export const SETUP_STEPS = MANUAL_SCREENS.length;
+export const stepOfScreen = (n: number): number | null => (n >= 2 && n <= 1 + SETUP_STEPS ? n - 1 : null);
+/** The manual path's first and last screens. */
+export const FIRST_MANUAL = 2;
+export const LAST_MANUAL = 1 + SETUP_STEPS;
 /** The screen the profile goes in on (onboarding ends on the server there). */
 export const PROFILE_SCREEN = screenN("first");
 /** "Getting set up · about N minutes left", by screen. */
-export const MINUTES_LEFT: Record<ScreenKey, number> = { welcome: 5, ideal: 5, seats: 4, like: 3, know: 2, first: 1, done: 0 };
+export const MINUTES_LEFT: Record<ScreenKey, number> = { welcome: 3, ideal: 3, seats: 2, like: 1, know: 1, first: 1, done: 0 };
 export const timeLeftWords = (k: ScreenKey) => (k === "done" ? "done" : `about ${MINUTES_LEFT[k]} ${MINUTES_LEFT[k] === 1 ? "minute" : "minutes"}${k === "welcome" ? "" : " left"}`);
 
 /**
- * The screen to open on: the one asked for, inside the screens a draft can hold (1 to 5: from 6
- * on the member is onboarded and the app opens), and never past the function, which every screen
- * after the ideal client needs.
+ * The screen to open on: the one asked for, inside the manual path's screens (the ideal client to
+ * the lookalikes: a draft from before, left on Who you know, picks up on the lookalikes), and never
+ * past the function, which every screen after the ideal client needs.
  */
 export function resumeScreen(want: number, a: { fn: string | null }): number {
-  const s = Math.min(Math.max(1, Math.round(want) || 1), PROFILE_SCREEN - 1);
+  const s = Math.min(Math.max(FIRST_MANUAL, Math.round(want) || FIRST_MANUAL), LAST_MANUAL);
   if (s > screenN("ideal") && !a.fn) return screenN("ideal");
   return s;
 }
+/**
+ * First run opens on the manual path, not on "Set it up for me": the member is already in it (a
+ * draft past its first step, on this device or another, or a history entry of it), or their
+ * profile is in and set-up is only held open (a reload on Your first company).
+ */
+export const startsManual = (a: { onboarded: boolean; draftStep: number | null; entry: number }) => a.onboarded || (a.draftStep ?? 0) >= FIRST_MANUAL || a.entry >= FIRST_MANUAL;
 
 /* ---------- step 1: the ideal client ---------- */
 

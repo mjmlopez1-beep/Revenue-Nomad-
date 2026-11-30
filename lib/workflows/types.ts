@@ -221,7 +221,7 @@ export const TRIGGERS: Record<WfTrigger, TriggerInfo> = {
   known: { name: "Someone you know changed jobs", detail: "A person in your own contacts shows as a new leader at another company. Matched by full name and the new company, never guessed.", scopes: ["contacts"], company: true },
   opened: { name: "Proposal opened", detail: "The first time they open it.", scopes: ["proposals"], plan: "Close", company: false },
   signed: { name: "Proposal signed", detail: "A proposal or a contract is fully signed.", scopes: ["proposals"], plan: "Close", company: false },
-  call: { name: "A call ends", detail: "A call in your call recorder ends: Granola or Fathom. Merlin sees what was agreed and builds it, about 10 minutes after the call.", scopes: ["calls"], company: false, calls: true },
+  call: { name: "A call ends", detail: "A call in your call recorder ends: Granola or Fathom. Merlin sees what was agreed and builds it, a few minutes after the call.", scopes: ["calls"], company: false, calls: true },
 };
 
 export interface StepInfo {

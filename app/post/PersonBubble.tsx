@@ -28,6 +28,7 @@ import type { KnownPersonView, PathSource } from "@/lib/paths/types";
 import { IconExternal, initials, useToast } from "../ui/shared";
 import type { CoInfo } from "./model";
 import { personCoverOf } from "./model";
+import { ClayInline } from "./clay/Clay";
 import { NameAndTitle, RowFact } from "./Tables";
 import { Anchored, useUi } from "./ui";
 import { awayAct, useKnown } from "./network/usePaths";
@@ -169,6 +170,15 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
   const t = (field: string) => ({ entity: "contact" as const, id: p!.id, field });
   const cell = (field: string, render?: (v: string) => ReactNode) =>
     p ? <RowFact t={t(field)} cell={p.cells[field]} cover={personCoverOf(i, e, p, field)} render={render} noAdd={!shown ? "Opens after the name" : null} /> : <span className="pb-muted">Not on file</span>;
+  // Enrich with Clay (RN_CLAY): the mark at the end of the email and phone, for a person whose name shows at a company the member sees.
+  const clayCell = (field: "email" | "phone") =>
+    p && shown && !coLocked ? (
+      <ClayInline kind="p" id={p.id} field={field} label={field === "email" ? "Email" : "Phone"} who={shown.name.split(/\s+/)[0]}>
+        {cell(field)}
+      </ClayInline>
+    ) : (
+      cell(field)
+    );
   const ref = useRef<HTMLDivElement>(null);
   const known0 = known && !known.away ? known : null;
   const away = async (on: boolean) => {
@@ -248,8 +258,8 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
                   <NameAndTitle i={i} e={e} p={p} />
                 </Line>
               )}
-              <Line k="Email">{cell("email")}</Line>
-              <Line k="Phone">{cell("phone")}</Line>
+              <Line k="Email">{clayCell("email")}</Line>
+              <Line k="Phone">{clayCell("phone")}</Line>
               <Line k="Public profile">
                 {cell("linkedin", (v) => (
                   <a className="pb-link" href={v} target="_blank" rel="noopener noreferrer">

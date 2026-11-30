@@ -1,8 +1,8 @@
 /**
  * "A call ends" (behind RN_CALL_TRIGGERS, off by default, and RN_WORKFLOWS): when a sales call
  * ends in the member's call recorder, Merlin sees what was agreed and builds it, as drafts for the
- * member alone, in their inbox about 10 minutes after the call (the scheduler's 5-minute tick, then
- * the run).
+ * member alone, in their inbox a few minutes after the call (the scheduler's one-minute call look,
+ * lib/scheduler.ts and callTick's `fast`, once the recorder has had CALL_WATCH.settleMs to write its notes; then the run).
  *
  *   callTick        the scheduler's tick (lib/jobs.ts): each member with a call workflow on, each
  *                   recorder they connected (lib/calls/providers.ts), the calls that ended since the
@@ -189,11 +189,38 @@ function callWatchers(s: State, seed?: Seed): string[] {
 }
 
 const inTick = { running: false };
+
+/**
+ * The one-minute look's pace (the scheduler's fast timer, callTick with `fast`), per member and recorder, kept in
+ * this process only: every minute while calls come; every third minute after two quiet hours (a call then is still
+ * seen within three minutes); and after a recorder fails to answer, twice as long each time up to 15 minutes.
+ * The five-minute tick always looks, whatever the pace, so a lost pace costs nothing.
+ */
+export const CALL_PACE = { everyMs: 60_000, quietAfterMs: 2 * 3_600_000, quietMs: 3 * 60_000, failMaxMs: 15 * 60_000 } as const;
+export interface CallPace {
+  nextAt: number;
+  fails: number;
+  /** When a call was last seen (or the pace began). */
+  activeAt: number;
+}
+/** The pace after a look: found a call, found none, or the recorder didn't answer. Pure. */
+export function paceAfter(p: CallPace | undefined, outcome: "found" | "empty" | "failed", nowMs: number): CallPace {
+  const activeAt = outcome === "found" || !p ? nowMs : p.activeAt;
+  if (outcome === "failed") {
+    const fails = (p?.fails ?? 0) + 1;
+    return { nextAt: nowMs + Math.min(CALL_PACE.failMaxMs, CALL_PACE.everyMs * 2 ** fails), fails, activeAt };
+  }
+  return { nextAt: nowMs + (nowMs - activeAt >= CALL_PACE.quietAfterMs ? CALL_PACE.quietMs : CALL_PACE.everyMs), fails: 0, activeAt };
+}
+const paces = new Map<string, CallPace>();
+/** Tests: the pace of a member's recorder, and a clean slate. */
+export const callPaceOf = (memberId: string, recorder: string) => paces.get(`${memberId}:${recorder}`);
+export const resetCallPace = () => paces.clear();
 /**
  * Look for calls that ended and run the workflows they set off. Cheap when nobody has a call
  * workflow on; nothing while the switches are off. Never throws. Resolves with the runs made.
  */
-export async function callTick(nowMs = Date.now(), origin?: string): Promise<number> {
+export async function callTick(nowMs = Date.now(), origin?: string, o: { fast?: boolean } = {}): Promise<number> {
   if (!callTriggersOn() || !workflowsOn() || inTick.running) return 0;
   inTick.running = true;
   try {
@@ -210,6 +237,9 @@ export async function callTick(nowMs = Date.now(), origin?: string): Promise<num
       const flows = watchingOf(s.workflows![memberId], runnerOf(isV2(memberId), s.workflows![memberId])).filter((f) => f.trigger === "call");
       const want = { followup: flows.some((f) => f.steps.some((x) => x.key === "followup")), deck: flows.some((f) => f.steps.some((x) => x.key === "deck")) };
       for (const r of connectedRecorders(s, memberId)) {
+        // The one-minute look keeps each recorder's own pace (CALL_PACE): not due yet, not asked.
+        const pk = `${memberId}:${r.key}`;
+        if (o.fast && (paces.get(pk)?.nextAt ?? 0) > nowMs) continue;
         const cur = s.workflows![memberId].calls?.[r.key];
         const sinceMs = cur ? Math.max(Date.parse(cur.at) - CALL_WATCH.overlapMs, nowMs - CALL_WATCH.lookBackMs) : nowMs - CALL_WATCH.firstLookMs;
         let list: EndedCall[];
@@ -218,9 +248,11 @@ export async function callTick(nowMs = Date.now(), origin?: string): Promise<num
         } catch (e) {
           // The cursor stays: the next tick looks again. Codes only, never a call.
           console.error(`calls: ${r.key} didn't answer (${(e as { code?: string })?.code ?? "error"})`);
+          paces.set(pk, paceAfter(paces.get(pk), "failed", nowMs));
           continue;
         }
         const seen = new Set(cur?.seen ?? []);
+        paces.set(pk, paceAfter(paces.get(pk), list.some((x) => !seen.has(x.id)) ? "found" : "empty", nowMs));
         const handled: string[] = [];
         for (const c of list.filter((x) => !seen.has(x.id)).slice(0, CALL_WATCH.perTick)) {
           const company = await companyOfCall(seed, s, m, c);
@@ -243,7 +275,7 @@ export async function callTick(nowMs = Date.now(), origin?: string): Promise<num
           const minutes = Math.round((Date.parse(c.endedAt) - Date.parse(c.startedAt)) / 60_000);
           const base: Omit<CallCtx, "reading"> = { recorder: r.key, id: c.id, ...(c.title ? { title: c.title } : {}), startedAt: c.startedAt, endedAt: c.endedAt, minutes: minutes > 0 && minutes < 12 * 60 ? minutes : null, names: c.participants.names, company, ruled, transcript, ...(unread ? { unread } : {}) };
           const call: CallCtx = { ...base, reading: makeReading(m, s, base, want, nowMs) };
-          evs.push({ memberId, key: `call:${r.key}:${c.id}`, trigger: "call", at: c.endedAt, companyId: company.id, line: `Your call with ${company.label} ended`, href: company.pub && company.name ? `/?c=${encodeURIComponent(company.pub)}` : "/?p=alerts", call });
+          evs.push({ memberId, key: `call:${r.key}:${c.id}`, trigger: "call", at: c.endedAt, companyId: company.id, line: `Your call with ${company.label} ended`, href: company.pub && company.name ? `/?c=${encodeURIComponent(company.pub)}` : "/?p=alerts", call, ...({ fields: { "Pipeline stage": company.stage ?? null } } as object) });
         }
         await T.mutate((d) => {
           const w = wfIn(d, memberId);

@@ -8,18 +8,36 @@ export const ABOUT_BY = "website";
 /** How the record names that source. */
 export const ABOUT_SOURCE = "Company website";
 
+/** Companies one scheduled read takes (lib/about/run.ts DAILY_LIMIT). 20,000 companies with a website: 40 days for a full pass. */
+export const ABOUT_DAILY_LIMIT = 500;
 /** A company is tried again this long after a skip or a failure. */
 export const RETRY_DAYS = 30;
 /** A filled About text is read again after this long, and replaced only if the site's text changed. */
 export const REFRESH_DAYS = 90;
 
-/** One company's last try. `why`: the reason for a skip or failure. `hash`: of the text read (to tell a change). `host`: where the page was read. */
+/**
+ * One company's last try. `why`: the reason for a skip or failure. `hash`: of the text read (to tell a change). `host`: where the page was read.
+ * `sellsAt`: when the site was last tried for how the company sells (lib/about/sells.ts), `sellsOk` when its pages were read then
+ * (the day "checked" names). Read again REFRESH_DAYS after a read, RETRY_DAYS after a try that did not reach the site.
+ */
 export interface AboutStatus {
   s: "filled" | "skipped" | "failed";
   why?: string;
   at: string;
   hash?: string;
   host?: string;
+  sellsAt?: string;
+  sellsOk?: true;
+}
+
+/** The company facts read from its own website (lib/about/sells.ts), each one value on its pick list. Deal size and sales cycle are never read. */
+export const SITE_SELL_FIELDS = ["sellsTo", "customerSize", "businessModel", "motion"] as const;
+export type SiteSellField = (typeof SITE_SELL_FIELDS)[number];
+export interface SellFacts {
+  sellsTo: string[];
+  customerSize: string | null;
+  businessModel: string | null;
+  motion: string | null;
 }
 
 export interface AboutRunSummary {
@@ -41,12 +59,13 @@ export interface AboutState {
   lastRun: AboutRunSummary | null;
 }
 
-/** A company to read: internal id, name, website host, and its last status if any. */
+/** A company to read: internal id, name, website host, and its last status if any. `sells`: also read how it sells (sellsEnabled, and due). */
 export interface AboutTarget {
   companyId: string;
   name: string;
   domain: string;
   prev: AboutStatus | null;
+  sells?: boolean;
 }
 
 /** What one company's try came to. `text` only when filled. */
@@ -57,6 +76,10 @@ export interface AboutOutcome {
   text?: string;
   hash?: string;
   host?: string;
+  /** The read was also for how the company sells (AboutTarget.sells). */
+  sellsTried?: true;
+  /** What its pages say, when they were read (empty values where the site doesn't say). Left out when the site was not reached. */
+  sells?: SellFacts;
 }
 
 /** The run under way in this process (one at a time), for Pilot metrics. */
@@ -67,3 +90,10 @@ export const aboutProgress: { running: boolean; run: AboutRunSummary | null } = 
 
 /** On when RN_ABOUT=1: the admin button works and a run follows each weekly scan. */
 export const aboutEnabled = () => process.env.RN_ABOUT === "1";
+
+/**
+ * Reading how a company sells (who it sells to, customer size, business model, motion) from the
+ * same daily read: on with RN_ABOUT=1, unless RN_ABOUT_SELLS=0 turns just this part off. Off, the
+ * read is for About texts only and no such fact is written.
+ */
+export const sellsEnabled = (env: Record<string, string | undefined> = process.env) => env.RN_ABOUT === "1" && env.RN_ABOUT_SELLS !== "0";

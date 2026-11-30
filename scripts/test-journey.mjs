@@ -869,7 +869,16 @@ async function journeyE() {
   }
   const notes = ((await outbox(who))?.items ?? []).filter((x) => x.kind === "workflow" && x.status !== "draft");
   await sleep(2500);
-  const done = (await wfRuns(who, wf.id)).find((r) => r.id === run?.id);
+  let done = (await wfRuns(who, wf.id)).find((r) => r.id === run?.id);
+  // Approved, but this member hasn't given Google's permission to send: the note never went, so the run waits there (Not sent yet)
+  // and nothing follows it. "I sent it myself" (from Gmail's own window) is what carries it on; Merlin sends nothing.
+  if (notes.some((x) => x.status === "grant")) {
+    check("approved but stuck at Google's consent: not sent yet, the run waits and nothing follows", done?.status === "waiting" && done?.waiting === "send" && done?.notSent === true && ((await pipelineOf(who))?.entries ?? []).length === 0 && gmailSent.length === sent0, { status: done?.status, waiting: done?.waiting, notSent: done?.notSent });
+    const mine = await W2(who, { op: "answer", run: run?.id, yes: true, myself: true });
+    await sleep(2000);
+    done = (await wfRuns(who, wf.id)).find((r) => r.id === run?.id);
+    check("I sent it myself: Merlin sends nothing, and the run carries on", mine.status === 200 && gmailSent.length === sent0, mine.json);
+  }
   // The run goes on past the approval: done, or at its next wait (the template watches for a reply), never still at the note.
   check("approve twice at once: one answer taken, the run goes on", [y1, y2].filter((x) => x.status === 200).length >= 1 && !(done?.status === "waiting" && done?.waiting === "send") && notes.length <= 1, { y1: y1.json?.error ?? "ok", y2: y2.json?.error ?? "ok", status: done?.status, waiting: done?.waiting, notes: notes.length });
   const r3 = await W2(who, { op: "answer", run: run?.id, yes: true });

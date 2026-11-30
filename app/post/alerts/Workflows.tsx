@@ -459,7 +459,7 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
           <div className="wf-call">
             <span className="al-sub wrap">
               {linked.length
-                ? `Calls in ${linked.map((r) => r.name).join(" and ")}. Merlin looks every 5 minutes and matches the company by the email of who was on the call.`
+                ? `Calls in ${linked.map((r) => r.name).join(" and ")}. Merlin looks every minute and matches the company by the email of who was on the call.`
                 : `Connect ${recorders.map((r) => r.name).join(" or ") || "a call recorder"} in Settings, Connections. Until then nothing sets this off.`}
             </span>
             <div role="radiogroup" aria-label="Which calls" className="wf-chips">

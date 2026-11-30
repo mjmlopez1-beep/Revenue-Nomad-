@@ -1,0 +1,191 @@
+/**
+ * Enrich with Clay: a member connects their own Clay account (Integrations only) and finds a missing
+ * email or phone for one person at a time, with their own Clay credits. What Clay finds is the
+ * member's private contact data: kept sealed per member (State.clayFound), shown only to them, used
+ * by their own drafts, workflows and invites, and never in the exchange, a count, an export or the
+ * connector (MCP). Merlin never charges a credit for it and never shares it.
+ *
+ * The connection is Clay's MCP server for platforms (Streamable HTTP, JSON-RPC), signed in with OAuth
+ * 2.1 and PKCE (S256): resource https://api.clay.com/v3/mcp, issuer https://api.clay.com, scope
+ * "mcp", consent at https://app.clay.com/oauth/authorize. lib/clay/oauth.ts finds the endpoints
+ * (RFC 9728, RFC 8414) and Merlin's client (CLAY_CLIENT_ID / CLAY_CLIENT_SECRET, else Dynamic Client
+ * Registration when Clay advertises it).
+ *
+ * Only a person's full name and their company's website domain ever leave Merlin, and never for a
+ * person in California, outside the United States, or who opted out (lib/clay/rules.ts).
+ *
+ * Off unless RN_CLAY=1: no card, no Clay mark, no route answers but status ({ on: false }), no call to Clay.
+ * Pure: no Node imports, so the page reads the words and types too.
+ */
+export const clayOn = (): boolean => process.env.RN_CLAY === "1";
+
+const TEST = () => process.env.RN_SCAN_TEST === "1";
+
+/** A URL Clay's discovery documents name: https, or http in tests only (RN_SCAN_TEST=1, a fake Clay on 127.0.0.1). */
+export const safeUrl = (x: unknown): string | null => {
+  if (typeof x !== "string" || x.length > 2000) return null;
+  try {
+    const u = new URL(x);
+    return u.protocol === "https:" || (u.protocol === "http:" && TEST()) ? u.toString() : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Clay's MCP server: RN_CLAY_MCP_URL, else https://api.clay.com/v3/mcp. Https only, plain http in tests. */
+export function clayMcpUrl(): string | null {
+  const raw = (process.env.RN_CLAY_MCP_URL?.trim() || "https://api.clay.com/v3/mcp").replace(/\/+$/, "");
+  const u = safeUrl(raw);
+  return u ? u.replace(/\/+$/, "") : null;
+}
+/** Clay's authorization server, as its docs name it, when the resource metadata can't be read. */
+export const clayIssuer = (): string => (process.env.RN_CLAY_ISSUER?.trim() || "https://api.clay.com").replace(/\/+$/, "");
+/** Clay's consent page, as its docs name it, when its metadata doesn't. */
+export const CLAY_AUTHORIZE = "https://app.clay.com/oauth/authorize";
+export const CLAY_SCOPE = "mcp";
+
+/** The two contact fields Clay can find. */
+export type ClayField = "email" | "phone";
+export const CLAY_FIELDS: ClayField[] = ["email", "phone"];
+/** What a find is for: a person on a company record ("p"), or a fractional not on Merlin ("f"). */
+export type ClayKind = "p" | "f";
+/** The key a result is kept under: kind and the record's public id. */
+export const clayKey = (kind: ClayKind, id: string) => `${kind}:${id}`;
+export const CLAY_KEY = /^[pf]:[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * State.clay[memberId]: the member's Clay connection. Tokens sealed (lib/google/crypto.ts seal),
+ * opened only on the server right before a call to Clay, never logged, never in an answer or an export.
+ */
+export interface ClayLink {
+  access: string;
+  refresh?: string;
+  expiresAt?: string;
+  /** The client id the tokens were issued to. */
+  client: string;
+  connectedAt: string;
+  okAt?: string;
+  /** Clay refused the tokens (revoked, expired past refresh): "Reconnect Clay on Integrations". */
+  badAt?: string;
+  /** The Clay workspace's name, masked when it is kept ("H••••• RevOps"): never the whole name. */
+  account?: string;
+}
+
+/** State.clayApp: Merlin's client at Clay when it was registered dynamically (RFC 7591). The secret sealed. */
+export interface ClayApp {
+  issuer: string;
+  redirectUri: string;
+  clientId: string;
+  secret?: string;
+  auth: "client_secret_basic" | "client_secret_post" | "none";
+  registeredAt: string;
+  secretExpiresAt?: string;
+}
+
+/** One person's results for one member (State.clayFound[memberId][key]): the values sealed, when, and what Clay had nothing for. */
+export interface ClayFoundRec {
+  email?: string;
+  phone?: string;
+  at: string;
+  none?: Partial<Record<ClayField, string>>;
+}
+
+/** What the page gets: never a token. */
+export interface ClayStatus {
+  on: boolean;
+  connected: boolean;
+  /** Connect Clay can be offered (Clay's sign-in was found and Merlin has a client there). */
+  ready?: boolean;
+  /** The masked Clay workspace, when Clay named it. */
+  account?: string;
+  connectedAt?: string;
+  /** Clay stopped accepting Merlin's access: reconnect. */
+  broken?: boolean;
+}
+
+/** The member's own results, opened for them alone (GET status). */
+export type ClayMine = Record<string, { email?: string; phone?: string; at: string; none?: Partial<Record<ClayField, string>> }>;
+
+/** How a find ended. */
+export type ClayOutcome =
+  | "found"
+  | "finding"
+  | "none"
+  | "several"
+  | "no_credits"
+  | "not_connected"
+  | "reconnect"
+  | "never"
+  | "no_tool"
+  | "busy"
+  | "slow"
+  | "error";
+
+export interface ClayFindAnswer {
+  state: ClayOutcome;
+  field: ClayField;
+  key: string;
+  /** found: the value, for this member only. */
+  value?: string;
+  /** The member's words for what happened. */
+  message: string;
+}
+
+/** Why a person is never sent to Clay. */
+export type NeverWhy = "california" | "abroad" | "opted_out";
+
+/** The words members read. */
+export const CLAY_WORDS = {
+  off: "Clay isn't switched on for Merlin yet.",
+  tip: "Find with your Clay",
+  tipLong: "Find with your Clay (uses your Clay credits)",
+  tipConnect: "Connect Clay on Integrations first",
+  finding: "Finding in your Clay…",
+  findingSub: "Uses your Clay credits. Merlin charges nothing.",
+  found: "Found with your Clay",
+  private: "Private to you",
+  foundToast: "Found with your Clay. Only you see it: it is never shared or added to the exchange.",
+  connect: "Connect Clay to find this.",
+  goIntegrations: "Go to Integrations",
+  several: "Clay found more than one person by that name there, so it didn't guess. Nothing more was looked up.",
+  stillFinding: "Still finding in your Clay. We'll fill it in when Clay answers.",
+  noSite: "Merlin doesn't have this company's website, so Clay can't look them up.",
+  none: { email: "Clay found no email for this person.", phone: "Clay found no phone number for this person." } as Record<ClayField, string>,
+  noCredits: "Your Clay account is out of credits, so Clay couldn't look this up. Add credits in Clay, then try again. Merlin charged nothing.",
+  reconnect: "Clay stopped letting Merlin look things up. Reconnect Clay on Integrations.",
+  noTool: "Your Clay account doesn't offer contact lookups to Merlin right now, so nothing was looked up. Merlin charged nothing.",
+  error: "Clay didn't answer this time. Try again in a minute. Merlin charged nothing.",
+  busy: "Clay is busy right now. Try again in a minute.",
+  slow: "That's a lot of Clay lookups in a minute. Wait a moment, then try again.",
+  daily: "That's the most Clay lookups Merlin runs for you in a day. More tomorrow.",
+  never: {
+    california: "Merlin never sends people in California to Clay, so this wasn't looked up.",
+    abroad: "Merlin only looks up people in the United States with Clay, so this wasn't sent.",
+    opted_out: "This person asked not to be on Merlin, so they are never sent to Clay.",
+  } as Record<NeverWhy, string>,
+  nameFirst: "Open their name first. Clay looks people up by name.",
+  noPerson: "We couldn't find that person. Refresh the page and try again.",
+  noCompany: "Merlin doesn't know where this person works yet, so Clay can't look them up.",
+  uses: "Uses your Clay credits",
+  sends: "Only their full name and their company's website go to Clay. Never people in California, outside the US, or who opted out.",
+  keeps: "What your Clay finds is private to you: your drafts, workflows and invites. It never goes into the exchange.",
+  tapOnly: "Runs only when you tap the Clay mark on a person, or in a workflow you made live. One person at a time.",
+  connected: "Clay connected. Look for the Clay mark on any email or phone.",
+  denied: "Nothing was connected. You said no at Clay. Connect whenever you like.",
+  failed: "We couldn't connect Clay, so nothing was saved. Try again in a moment.",
+  unavailable: "Connecting Clay isn't available right now. Try again later.",
+} as const;
+
+/** Clay lookups a member may run: a minute, and a UTC day. One person per request. */
+export const CLAY_PER_MINUTE = 5;
+export const CLAY_PER_DAY = 100;
+
+/** A Clay workspace's name, masked to keep: its first letter, dots, and its last word when there is more than one. */
+export function maskAccount(raw: unknown): string | undefined {
+  const s = String(raw ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!s) return undefined;
+  const at = s.indexOf("@");
+  if (at > 0) return `${s[0]}•••••${s.slice(at)}`.slice(0, 80);
+  const words = s.split(" ");
+  return words.length > 1 ? `${s[0]}••••• ${words[words.length - 1]}`.slice(0, 60) : `${s[0]}•••••`;
+}

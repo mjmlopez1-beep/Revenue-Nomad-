@@ -191,6 +191,24 @@ export async function deciderName(m: Member, companyPub: string | null): Promise
   return b ? cellV(b.p.cells.name) : null;
 }
 
+/**
+ * Who decides at the company, with their email, only when both are open to the member (their name shows and
+ * their email is a value on the member's own screen). Never a locked name or address.
+ */
+export async function deciderContact(m: Member, companyPub: string | null): Promise<{ name: string; email: string } | null> {
+  if (!companyPub) return null;
+  const { memberView, forgetView } = await import("../mcp/view");
+  forgetView(m.id);
+  const i = (await memberView(m)).byId.get(companyPub);
+  if (!i || i.c.hidden) return null;
+  const open = (c: unknown) => (c as { s?: string } | undefined)?.s === "value";
+  const b = i.people
+    .filter(({ p }) => open(p.cells.name) && open(p.cells.email) && (cellV(p.cells.relationship) ?? "") in BUYER_RANK)
+    .sort((a, b2) => BUYER_RANK[cellV(a.p.cells.relationship)!] - BUYER_RANK[cellV(b2.p.cells.relationship)!])[0];
+  const email = b ? cellV(b.p.cells.email) : null;
+  return b && email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? { name: cellV(b.p.cells.name)!, email } : null;
+}
+
 /** Draft a note: the move note's template in the member's voice, to who decides when the member can see them (else nobody by name). Only for a company the member can see. */
 export async function stepDraft(s: State, m: Member, trigger: WfTrigger, company: string, fn: string | null, to: string | null = null): Promise<{ subject: string; body: string }> {
   const { draftNote } = await import("../moveNote");

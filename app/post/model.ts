@@ -16,11 +16,12 @@ import { normalizeHq } from "@/lib/geo";
 import { HIRED_DEFAULT_WINDOW, HIRED_WINDOWS, cleanWindow, fnLeader, hireMonth, hireWhat, monthsAgo, startMs, startWords, windowPhrase, windowWords } from "@/lib/hired";
 import { isFractionalLead, isFullTimeLead, ledFullTimeWords, onTheTeamWords, type LeadLine } from "@/lib/leaders/types";
 import { CRYSTAL_FREE_TODAY } from "@/lib/radar/types";
+import { raisedWithin } from "@/lib/funding/types";
 import { rememberLogo } from "@/app/ui/logoIds";
 
 export type RecordType = "companies" | "engagements" | "people";
 export type Tab = "all" | "repeat" | "hiring" | "following" | "unlocked" | "needs";
-export type SortKey = "best" | "fit" | "newest" | "name" | "engagements" | "start" | "hired" | "employees" | "revenue" | "fn" | "title" | "hq";
+export type SortKey = "best" | "fit" | "newest" | "name" | "engagements" | "start" | "hired" | "employees" | "revenue" | "fn" | "title" | "hq" | "raised";
 
 /** `hint` is the tab's one line of explanation (its tooltip). */
 export const TABS: { key: Tab; label: string; hint?: string }[] = [
@@ -44,10 +45,12 @@ export const SORTS: { key: SortKey; label: string }[] = [
   { key: "employees", label: "Most employees" },
   { key: "revenue", label: "Most revenue" },
   { key: "hq", label: "HQ" },
+  // The latest raise from SEC filings (CompanyRec.funding), newest first; companies with none last.
+  { key: "raised", label: "Latest raise" },
 ];
 /** The sorts that mean something for each list: a seat sorts by its own start and function, a person by their title. */
 const SORTS_BY_TYPE: Record<RecordType, SortKey[]> = {
-  companies: ["best", "fit", "newest", "name", "engagements", "start", "hired", "employees", "revenue", "hq"],
+  companies: ["best", "fit", "newest", "name", "engagements", "start", "hired", "employees", "revenue", "hq", "raised"],
   engagements: ["best", "fit", "newest", "name", "start", "hired", "fn", "employees", "revenue"],
   people: ["best", "fit", "newest", "name", "hired", "title", "hq"],
 };
@@ -653,6 +656,11 @@ export interface Filters {
    * there it is when Merlin recorded the seat as ended (its newest fact), as Crystal Ball reads it.
    */
   endedWithin: number;
+  /**
+   * Raised money in the last this many months (0: off; 12 and 36 are offered), by the day its latest
+   * raise from SEC filings happened (CompanyRec.funding.last): a public-source fact, free.
+   */
+  raisedWithin: number;
   /** A repeat hirer (the Repeat hirers view, as a filter Find can combine). */
   repeatHirer: boolean;
   /** Hiring a fractional now: an open role (the Hiring now view, as a filter). */
@@ -707,6 +715,7 @@ export const EMPTY_FILTERS: Filters = {
   region: [],
   icp: false,
   endedWithin: 0,
+  raisedWithin: 0,
   repeatHirer: false,
   hiringNow: false,
   newLeader: false,
@@ -816,6 +825,13 @@ export function signalTest(key: SignalKey): (r: Row) => boolean {
       return (r) => !!memberSets.wayIn?.has(r.i.c.id);
   }
 }
+
+/** The windows "Raised in the last" offers: 12 months and 3 years. */
+export const RAISED_WINDOWS = [12, 36];
+/** "Raised in the last 12 months", "Raised in the last 3 years". */
+export const raisedLabel = (months: number) => `Raised in the last ${months % 12 === 0 && months > 12 ? `${months / 12} years` : `${months} months`}`;
+/** The company raised money in the last `months` months, by its latest raise from SEC filings. */
+export const raisedTest = (months: number, now = Date.now()) => (r: Row) => raisedWithin(r.i.c.funding, months, now);
 
 /** The month a seat ended, as Find reads it: its end month where on show, else when its newest fact was recorded. */
 function endedAt(e: EngagementRec): number | null {
@@ -1238,6 +1254,7 @@ function clauses(f: Filters, tab: Tab, q: string, me: Me): Clause[] {
   if (f.fitMin > 0) out.push({ group: "fitMin", test: (r) => r.i.c.friendly.score >= f.fitMin });
   for (const k of SIGNAL_KEYS) if (f[k]) out.push({ group: k, test: signalTest(k) });
   if (f.endedWithin > 0) out.push({ group: "endedWithin", test: endedTest(f.endedWithin, f.fn) });
+  if (f.raisedWithin > 0) out.push({ group: "raisedWithin", test: raisedTest(f.raisedWithin) });
   if (f.like.length) out.push({ group: "like", test: likeTest(f.like) });
   // Recently hired: a hire in the functions picked, inside the window (lib/hired.ts).
   if (hiredOn(f)) {
@@ -1287,6 +1304,8 @@ export interface Facets {
   /** Find's signals, each counted with its own switch lifted, and "A seat ended" for each window. */
   signals: Record<SignalKey, number>;
   ended: Record<number, number>;
+  /** "Raised in the last" 12 months and 3 years, counted with its own selection lifted. */
+  raised: Record<number, number>;
 }
 
 /** Filtered rows plus counts for every filter option (each group counted with its own selection lifted). */
@@ -1398,7 +1417,10 @@ export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: M
     const t = endedTest(w, f.fn, now);
     ended[w] = endBase.filter(t).length;
   }
-  return { rows: result, facets: { toggles, lists, fit, tabs, hiringMine, everyone, hiredFn, hiredWithin, hiredAny, signals, ended } };
+  const raised: Record<number, number> = {};
+  const raiseBase = rows.filter((r) => pass(r, cs, "raisedWithin"));
+  for (const w of RAISED_WINDOWS) raised[w] = raiseBase.filter(raisedTest(w, now)).length;
+  return { rows: result, facets: { toggles, lists, fit, tabs, hiringMine, everyone, hiredFn, hiredWithin, hiredAny, signals, ended, raised } };
 }
 
 export function activeCount(f: Filters): number {
@@ -1410,6 +1432,7 @@ export function activeCount(f: Filters): number {
   if (hiredOn(f)) n++;
   for (const k of SIGNAL_KEYS) if (f[k]) n++;
   if (f.endedWithin > 0) n++;
+  if (f.raisedWithin > 0) n++;
   if (f.like.length) n++;
   return n;
 }
@@ -1444,6 +1467,7 @@ export function activeChips(f: Filters): { id: string; label: string; clear: (f:
   if (f.fitMin) out.push({ id: "fit", label: `Fit ${f.fitMin}+`, clear: (x) => ({ ...x, fitMin: 0 }) });
   // Find's keys: a list saved there shows them in the table as chips that clear.
   if (f.endedWithin > 0) out.push({ id: "endedWithin", label: endedLabel(f.endedWithin), clear: (x) => ({ ...x, endedWithin: 0 }) });
+  if (f.raisedWithin > 0) out.push({ id: "raisedWithin", label: raisedLabel(f.raisedWithin), clear: (x) => ({ ...x, raisedWithin: 0 }) });
   if (f.like.length) out.push({ id: "like", label: "Like your past clients", clear: (x) => ({ ...x, like: [] }) });
   for (const k of SIGNAL_KEYS) if (f[k]) out.push({ id: k, label: SIGNAL_LABEL[k], clear: (x) => ({ ...x, [k]: false }) });
   return out;
@@ -1539,6 +1563,7 @@ function sortBy(rows: Row[], sort: SortKey, needsFirst: boolean, ctx: SortCtx = 
     fn: (a, b) => byFn(a, b) || start(b).localeCompare(start(a)) || byKey(a, b),
     title: (a, b) => byTitle(a, b) || score(b) - score(a) || byKey(a, b),
     hq: (a, b) => byHq(a, b) || score(b) - score(a) || byKey(a, b),
+    raised: (a, b) => (b.i.c.funding?.last ?? "").localeCompare(a.i.c.funding?.last ?? "") || score(b) - score(a) || byKey(a, b),
   };
   let by = cmp[sort];
   const fn = ctx.fnFirst;
@@ -2100,6 +2125,7 @@ export function decodeFilters(s: string): Filters {
     hiredFn: x.hiredFn.filter((v) => FUNCTIONS.includes(v)),
     hiredWithin: cleanWindow(x.hiredWithin),
     endedWithin: Math.max(0, Math.min(24, Math.round(Number(x.endedWithin) || 0))),
+    raisedWithin: RAISED_WINDOWS.includes(Number(x.raisedWithin)) ? Number(x.raisedWithin) : 0,
   };
 }
 

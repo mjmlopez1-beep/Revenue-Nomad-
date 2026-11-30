@@ -19,10 +19,11 @@ import type { Warmth } from "@/lib/google/types";
 import { coFitFacts, isOpenSeat, namedFn, openSince, regionOf, repeatHirer, shown, type CoInfo } from "../model";
 import type { EngagementRec } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
+import { raiseMonth, raisedWithin } from "@/lib/funding/types";
 import type { WarmRow, WarmView } from "@/lib/paths/types";
 
 export type TraitKey = IcpKey;
-export type SignalKey = "fractional" | "yourFn" | "repeat" | "hiringNow";
+export type SignalKey = "fractional" | "yourFn" | "repeat" | "hiringNow" | "raised";
 export interface Trait {
   key: TraitKey;
   label: string;
@@ -48,7 +49,8 @@ export type { FitBand } from "@/lib/idealClient";
  *   Fits your practice   `n` of `of`: criteria of their ideal client matched, out of the ones this
  *                        company's record answers. `traits` lists every criterion the ideal client
  *                        has (matched, not matched, or not on file).
- *   Buying signals       `signals`: hires fractionals, hired your function, repeat hirer, hiring now.
+ *   Buying signals       `signals`: hires fractionals, hired your function, repeat hirer, hiring now,
+ *                        raised in the last 12 months (SEC filings, said as a fact: "Raised $4.75M in Oct 2025").
  * `client`: the company is the member's own client, so it is not scored at all (n and of are 0).
  */
 export interface Fit {
@@ -67,7 +69,7 @@ export interface Fit {
 export type Fit7 = Fit;
 
 export const TRAIT_WORDS: Record<TraitKey, string> = Object.fromEntries(ICP_KEYS.map((k) => [k, ICP_WORDS[k].label])) as Record<TraitKey, string>;
-export const SIGNAL_WORDS: Record<SignalKey, string> = { fractional: "Hires fractionals", yourFn: "Hired your function", repeat: "Repeat hirer", hiringNow: "Hiring now" };
+export const SIGNAL_WORDS: Record<SignalKey, string> = { fractional: "Hires fractionals", yourFn: "Hired your function", repeat: "Repeat hirer", hiringNow: "Hiring now", raised: "Raised in the last 12 months" };
 export const NOT_ON_FILE = "Not on file";
 export const ADD_WHAT_YOU_KNOW = "Add what you know";
 /** The Fit header's tooltip: what the count is, what it leaves out, and what it is not. */
@@ -101,6 +103,8 @@ export function buyingSignals(i: CoInfo, me: Pick<Me, "function">): Signal[] {
     { key: "yourFn", label: SIGNAL_WORDS.yourFn, on: !!fn && i.fnState.hired.includes(fn), value: !fn ? "Set your function" : i.fnState.hired.includes(fn) ? `Hired fractional ${fn}` : `No ${fn} hire on file` },
     { key: "repeat", label: SIGNAL_WORDS.repeat, on: repeatHirer(i), value: repeatHirer(i) ? "2 or more fractional hires" : "Not yet" },
     { key: "hiringNow", label: SIGNAL_WORDS.hiringNow, on: open.length > 0, value: mineOpen ? `An open ${fn} role` : open.length ? `${open.length === 1 ? "An open role" : `${open.length} open roles`} on file` : "No open role on file" },
+    // A raise from SEC filings: a fact, never a prediction (funding as a predictor is untested).
+    ...(i.c.funding?.raises.length ? [{ key: "raised" as const, label: SIGNAL_WORDS.raised, on: raisedWithin(i.c.funding, 12, Date.now()), value: `Raised ${i.c.funding.raises[0].amount} in ${raiseMonth(i.c.funding.raises[0].on)}` }] : []),
   ];
 }
 

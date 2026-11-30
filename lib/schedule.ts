@@ -53,8 +53,8 @@ export const JOB_WORDS: Record<JobId, { name: string; what: string }> = {
   scan: { name: "Open roles scan", what: "Reads the job boards for open fractional roles, then sends the weekly email." },
   radar: { name: "Crystal Ball", what: "Sends each member the companies likely to hire them next." },
   leaders: { name: "Leadership pages", what: "Reads company websites for who leads each function." },
-  funding: { name: "Funding filings", what: "Reads the day's SEC Form D filings for new raises." },
-  about: { name: "About texts", what: "Reads the homepage of companies with no About yet, or an old one." },
+  funding: { name: "Funding filings", what: "Reads the day's SEC Form D filings for new raises (and once, 3 years of SEC data sets)." },
+  about: { name: "About texts", what: "Reads company websites for the About text and how the company sells: who it sells to, its model and motion." },
   websites: { name: "Website finder", what: "Finds the website of companies with none, from their name. Admins only: members never see how a website was found." },
   ownsites: { name: "Own sites", what: "Reads fractionals' own firm websites for the email they publish there, US only. Members see it locked on the seat holder's record, From their website." },
 };
@@ -215,3 +215,5 @@ export const jobsRuntime: JobsRuntime = ((globalThis as { __merlinJobs?: JobsRun
 
 /** How often the timer looks for due jobs. */
 export const TICK_MS = 5 * 60_000;
+/** The fast timer (lib/scheduler.ts): one look a minute for "A call ends" only (lib/jobs.ts fastTick), behind RN_CALL_TRIGGERS. */
+export const FAST_TICK_MS = 60_000;

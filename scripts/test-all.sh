@@ -137,8 +137,10 @@ run health npx tsx scripts/test-health.mts
 serve legal npx tsx scripts/test-legal.mts
 # Onboarding: suggestions and their heading, Find your seats cards, a new member's title, the weekly email offered at the end.
 serve onboard npx tsx scripts/test-onboard.mts
+# "Set it up for me" (scripts/test-onboard-audit.mts, app/onboard/audit.ts, lib/onboardAudit.ts): the audit's proposal from the seats on file, a file's roles placed by exact name, removal, nothing saved before Looks right, the plan sent through the claim rules as they are (pending where another name is on the seat), the three questions when nothing is on file, Merlin's AI reading a file (off, agree first, metered, never an invented company, on a fake service), and the manual path in both looks. In process, on a made-up seed.
+run onboard-audit npx tsx scripts/test-onboard-audit.mts
 run scan npx tsx scripts/test-scan.mts
-# Funding from SEC Form D filings (lib/funding): the EDGAR listings and Form D parsed from fixtures, fair access (User-Agent, spacing, backoff, stop on 403), the conservative match, the daily run on a made-up seed (never a person, never twice, never a new company, counts by reason), the radar's funding source and card. No network.
+# Funding from SEC Form D filings (lib/funding): the EDGAR listings and Form D parsed from fixtures, fair access (User-Agent, spacing, backoff, stop on 403), each matching rule with what it refuses, SEC's quarterly data sets (a zip read without its people tables, one raise per offering with its amendments), the daily run and the resumable 3-year backfill on a made-up seed (never a person, never twice, never a new company, counts by reason and rule), the record's Funding facts (band and month at a locked company), get_company, Raised in the last 12 months / 3 years and the Latest raise sort, Crystal Ball dated by the raise with the 90-day and history caps, and the card. No network.
 run funding npx tsx scripts/test-funding.mts
 run seniority npx tsx scripts/test-seniority.mts
 run digest npx tsx scripts/test-digest.ts
@@ -179,12 +181,16 @@ run schedule npx tsx scripts/test-schedule.mts
 run websites npx tsx scripts/test-websites.mts
 # Crystal Ball's likelihood and timing (lib/radar/predict.ts): the rules by stage and ownership, the unknown-type blend, the Beta update, the timing curve, the ranking, Low off the email, the new seat and company facts (who introduced you stays the seat holder's), first sales hires and departed leaders. In process, fetch replaced.
 run predict npx tsx scripts/test-predict.mts
+# The back-test's pure helpers (lib/radar/backtest.ts): what was knowable at a past cutoff, what counts as a hit after it, rates, lifts and intervals. Pure: no seed. The back-test itself (scripts/analysis/cb-backtest.mts) needs the private seed and is run by hand.
+run backtest npx tsx scripts/test-backtest.mts
 # Recently hired (lib/hired.ts): the filter, its counts and sort, the address and saved views, the weekly email's line, the post in Slack and the connector's params, on a made-up seed with fetch replaced.
 run hired npx tsx scripts/test-hired.mts
 # Hiring now (app/post/hiring): its place in the registry and old addresses, views, columns, fit and way in, status, sorts, and the "role posted" list alert down to the weekly email's matcher. Pure.
 run hiring npx tsx scripts/test-hiring.mts
 # About texts from company websites (lib/about): extraction, the fetch safety rules and storage, against a mock server on $PORT. Nothing leaves the machine.
 run about env ABOUT_PORT="$PORT" npx tsx scripts/test-about.mts
+# How a company sells, from its own website (lib/about/sells.ts, in the daily About read): each rule on made-up pages (who it sells to, customer size, business model, motion), the synonyms, the cap of three, the pages read and robots.txt, system facts a member's own answer replaces, nobody earns, nothing written with the switch off, Pilot metrics. A mock server on $PORT.
+run sells env SELLS_PORT="$PORT" npx tsx scripts/test-sells.mts
 # Who leads each function, from company websites (lib/leaders): titles, the pages found, robots.txt, the page cap, same site only, no names where the HQ isn't in the United States, the record's line, "No fractional Sales yet" and its ranking, the connector, Pilot metrics, RN_LEADERS off. A mock server on $PORT; nothing leaves the machine.
 run leaders env LEADERS_PORT="$PORT" npx tsx scripts/test-leaders.mts
 # The leaders named from a company's website as decision makers: the CEO and each function's leader, nobody below, US companies only, Remove my name on every later read, a member's own choice, 1 credit for name and title then 1 for the email, merged with a member-added person, the likely email (2 or more emails on one pattern, never verified), the connector, Pilot metrics. A mock server on $PORT.
@@ -229,6 +235,8 @@ run send npx tsx scripts/test-send.mts
 run google-pages npx tsx scripts/test-google-pages.mts
 # Granola (lib/granola, app/api/integrations/granola, lib/mcp/granola.ts) and Integrations' top row: connect a personal API key (its shape, a bad key, a plan without the API; sealed, the last four only), calls by a company's domain, by email or any recent call (30 days, newest first, today's before Granola's search has it, a locked company refused, titles only when asked), a picked call's transcript (in pages when too large, transcripts off, Close), 429 backoff and pacing, nothing stored after drafting, the key never in an answer, the export or a log, a revoked key, Disconnect, account closure and the 30-day delete, list_granola_calls, the routes, RN_GRANOLA off; the top row's statuses (Claude grants active, expired and revoked; Google's Calendar, Contacts, Gmail, reconnect, RN_GOOGLE off; Granola; Slack). A fake Granola on 127.0.0.1, billing live with made-up Stripe settings.
 run granola npx tsx scripts/test-granola.mts
+# Enrich with Clay (scripts/test-clay.mts): RN_CLAY off shows and sends nothing; Clay's sign-in against a fake Clay on 127.0.0.1 (discovery, DCR or CLAY_CLIENT_ID, PKCE S256, a wrong state or member refused, tokens sealed, refresh and its rotation, a refused refresh says Reconnect, Disconnect revokes); one person's email or phone found, nothing found, out of Clay credits, Clay's error, a slow lookup, a missing tool; only the name and the company's domain sent; never California, outside the US or opted out; five a minute; what Clay found never in another member's view, the exchange, the counts, the export, the connector, the fractionals view, a status, a result or a log; a fractional not on Merlin; Find their email from My Clay in workflows; the routes. In process.
+run clay npx tsx scripts/test-clay.mts
 # The call picker (app/post/callPick.ts, GranolaCallPicker.tsx, ProposalStart.tsx): typing who signs never searches Granola; a search waits 400 ms, is asked once, cancels the older request and drops a late answer; the picked call stays; the company preselected from the call's attendee domain (never a locked one). Pure.
 run call-picker npx tsx scripts/test-call-picker.mts
 # Smart ways in (lib/paths): the member's own LinkedIn Connections.csv (its notes, quotes, dates), matching precisely (weak matches refused), each kind of path found and ranked, the words (no locked name, the member's voice), Your hidden paths, privacy (another member, the table, the export, the connector by count only, never a person key), the daily upload limit, delete removing everything from the file, and Disconnect Google taking its ways in and leaving the import. A made-up seed and file.
@@ -299,6 +307,8 @@ run workflows2 npx tsx scripts/test-workflows2.mts
 run wfsafe npx tsx scripts/test-wfsafe.mts
 # The new design's Work and Community pages (RN_UI3, app/post/ui3/work): the flag off changes nothing, each page registered, plan gates, Simple workflows on the real engine (the approval, the enforced monthly limit, a test spends and sends nothing), the pipeline money, the copy.
 run ui3work npx tsx scripts/test-ui3-work.mts
+# Workflows, the wf3 pass (scripts/test-wf3.mts): the Simple-mode audit's defects (a template's gate, Find their email in the note's To, Undo stops the follow-through, a refusal at the tap in plain words), Approve and send from the run (the exact note, one tap, 30 seconds to undo, once, Gmail not connected, sending off), the four new templates on the real engine, the one-minute call look and its pace, the canvas's pan and zoom, a run's timeline. In process, a fake Gmail.
+run wf3 npx tsx scripts/test-wf3.mts
 # The invite loop: the inviter told once when a friend joins (app, email, Slack), never the friend's email, and the invitee's onboarding line, on a made-up seed with fetch replaced.
 run invites npx tsx scripts/test-invites.mts
 run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts

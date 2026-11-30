@@ -14,7 +14,7 @@ import type { AdminStats, View } from "@/lib/tableTypes";
 import { IconChevron, Num } from "../ui/shared";
 import { useUi } from "./ui";
 import { FEATURE_NAME } from "@/lib/radar/types";
-import { FUNDING_SKIP_WORDS, type FundingSkip } from "@/lib/funding/types";
+import { FUNDING_RULE_WORDS, FUNDING_SKIP_WORDS, type FundingRule, type FundingSkip } from "@/lib/funding/types";
 import "./pages.css";
 import "./verify.css";
 import { NetworkMetrics } from "./network/Network"; // [google network]
@@ -229,6 +229,27 @@ function AboutFill({ a }: { a: AdminStats }) {
           ["Never tried yet", n0(x.waiting)],
         ]}
       />
+      {x.sells && (
+        <>
+          <h3 className="tp-pm-h3">How companies sell, from their websites</h3>
+          <Rows
+            items={[
+              ["Websites read for it", `${n0(x.sells.read)} of ${n0(x.sells.withWebsite)}`],
+              ["Due a read now", n0(x.sells.due)],
+              ["Companies with a fact from their website", n0(x.sells.any)],
+              ["Sells to", n0(x.sells.sellsTo)],
+              ["Business model", n0(x.sells.businessModel)],
+              ["Sales motion", n0(x.sells.motion)],
+              ["Customer size", n0(x.sells.customerSize)],
+            ]}
+          />
+          <p className="tp-small muted tp-pm-foot">
+            {x.sells.enabled
+              ? `Read with the About text, ${n0(x.sells.perDay)} companies a day: one full pass takes about ${n0(x.sells.daysForAll)} ${x.sells.daysForAll === 1 ? "day" : "days"}, and Run now in Automatic jobs reads everything due at once. A member's own answer always replaces a website's, and nobody earns credits for these.`
+              : "Off. It is read with the About text once RN_ABOUT=1 is set (RN_ABOUT_SELLS=0 turns only this part off)."}
+          </p>
+        </>
+      )}
       {x.reasons.length > 0 && (
         <>
           <h3 className="tp-pm-h3">Why some were skipped</h3>
@@ -247,38 +268,100 @@ function AboutFill({ a }: { a: AdminStats }) {
 }
 
 /**
- * Funding from SEC Form D filings (lib/funding): the last daily run and all runs, counts only:
- * filings read, matched to a company on file, and unmatched by reason. Never a company or a person.
+ * Funding from SEC Form D filings (lib/funding): the companies with a raise in the last 12 months
+ * and 3 years, the history backfill (SEC's quarterly data sets, then the days since) with "Read 3
+ * years of history", the last daily run and all runs, matched by rule and unmatched by reason.
+ * Counts only: never a company or a person.
  */
-function FundingFilings({ a }: { a: AdminStats }) {
+function FundingFilings({ a, refresh }: { a: AdminStats; refresh: () => Promise<void> }) {
   const x = a.funding!;
   const last = x.last;
+  const b = x.backfill;
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const word = (k: FundingSkip) => (FUNDING_SKIP_WORDS[k] ? FUNDING_SKIP_WORDS[k][0].toUpperCase() + FUNDING_SKIP_WORDS[k].slice(1) : k);
   const reasons = (Object.entries(x.totals.unmatched) as [FundingSkip, number][]).filter(([, n]) => n > 0).sort((p, q) => q[1] - p[1]);
+  const history = (Object.entries(b?.unmatched ?? {}) as [FundingSkip, number][]).filter(([, n]) => n > 0).sort((p, q) => q[1] - p[1]);
+  const rules = (Object.entries(x.rules) as [FundingRule, number][]).filter(([, n]) => n > 0);
+  const running = busy || !!b?.running;
+  const live = useRef(refresh);
+  live.current = refresh;
+  useEffect(() => {
+    if (!b?.running) return;
+    const t = setInterval(() => void live.current(), 5000);
+    return () => clearInterval(t);
+  }, [b?.running]);
+  const start = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/table/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "run", job: "funding", backfill: true }) });
+      const j = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+      setNote(j.message || j.error || null);
+      if (res.ok) await sleep(1500);
+    } catch {
+      setNote("We couldn't reach Merlin. Check your connection and try again.");
+    }
+    await refresh();
+    setBusy(false);
+  };
   return (
-    <Card title="Funding from SEC filings" span={3}>
+    <Card
+      title="Funding from SEC filings"
+      span={3}
+      action={
+        <button type="button" className="btn btn-sm btn-pine" disabled={running || !x.enabled} onClick={() => void start()}>
+          {running ? "Reading" : b?.doneAt ? "Read new quarters" : "Read 3 years of history"}
+        </button>
+      }
+    >
       <Rows
         items={[
           ["Daily run", <span key="f" className={`tp-pm-flag${x.enabled ? " on" : ""}`}>{x.enabled ? "On" : "Off"}</span>],
+          ["Companies with a raise, last 12 months", n0(x.companies12m)],
+          ["Companies with a raise, last 3 years", n0(x.companies3y)],
+          ["Raises on file", n0(x.raises)],
+          ["Recorded in the last 30 days", `${n0(x.events30)} at ${n0(x.companies30)} companies`],
+          ...rules.map(([k, n]) => [`Matched by ${FUNDING_RULE_WORDS[k]}`, n0(n)] as [string, string]),
+        ]}
+      />
+      <h3 className="tp-pm-h3">History (SEC&apos;s quarterly data sets)</h3>
+      <Rows
+        items={[
+          ["Quarters read", b ? n0(b.quarters) : "Not yet"],
+          ["Days since the last quarter, read", b ? n0(b.gapDays) : "Not yet"],
+          ["Offerings read", n0(b?.offerings ?? 0)],
+          ["Offerings matched", n0(b?.matched ?? 0)],
+          ["Done", b?.doneAt ? stamp(b.doneAt, "Not yet") : b?.running ? "Reading now" : "Not yet"],
+        ]}
+      />
+      {history.length > 0 && <Rows items={history.map(([k, n]) => [`Unmatched: ${FUNDING_SKIP_WORDS[k] ?? k}`, n0(n)] as [string, string])} />}
+      <h3 className="tp-pm-h3">Daily run</h3>
+      <Rows
+        items={[
           ["Last run", stamp(x.lastRunAt, "Not yet")],
           ["Filings read, last run", last ? `${n0(last.filings)} (${n0(last.read)} documents)` : "Not yet"],
           ["Matched, last run", n0(last?.matched ?? 0)],
           ["Filings read, all runs", n0(x.totals.filings)],
           ["Matched, all runs", n0(x.totals.matched)],
-          ["Events, last 30 days", `${n0(x.events30)} at ${n0(x.companies30)} companies`],
         ]}
       />
       {reasons.length > 0 && (
         <>
-          <h3 className="tp-pm-h3">Unmatched, all runs</h3>
-          <Rows items={reasons.map(([k, n]) => [FUNDING_SKIP_WORDS[k] ? FUNDING_SKIP_WORDS[k][0].toUpperCase() + FUNDING_SKIP_WORDS[k].slice(1) : k, n0(n)] as [string, string])} />
+          <h3 className="tp-pm-h3">Unmatched, all daily runs</h3>
+          <Rows items={reasons.map(([k, n]) => [word(k), n0(n)] as [string, string])} />
         </>
       )}
       <p className="tp-small muted tp-pm-foot" role="status">
-        {!x.enabled
-          ? "Off. It starts once RN_FUNDING=1 is set on the server: then it reads EDGAR once a day and Crystal Ball shows each raise."
-          : last?.error
-            ? `The last run stopped: ${last.error}. It tries again in 6 hours.`
-            : "Reads each day's Form D filings and keeps a raise only for a company already on file whose exact name, place and industry agree. No person's name is kept."}
+        {note
+          ? note
+          : !x.enabled
+            ? "Off. It starts once RN_FUNDING=1 is set on the server: then it reads 3 years of SEC data sets once, then EDGAR each day, and Crystal Ball shows each recent raise."
+            : b?.error
+              ? `The history stopped: ${b.error}. It tries again in 6 hours.`
+              : last?.error
+                ? `The last run stopped: ${last.error}. It tries again in 6 hours.`
+                : "Keeps a raise only for a company already on file whose name, place and industry agree. No person's name is read or kept."}
       </p>
     </Card>
   );
@@ -1035,7 +1118,7 @@ export function Admin({ view, refresh }: { view: View; refresh: () => Promise<vo
         <Scan a={a} lastOkAt={view.scan ? view.scan.lastOkAt ?? (a.boards ? null : undefined) : undefined} />
         {a.about && <AboutFill a={a} />}
         {a.leaders && <LeadersRead a={a} refresh={refresh} />}
-        {a.funding && <FundingFilings a={a} />}
+        {a.funding && <FundingFilings a={a} refresh={refresh} />}
 
         <Card title="Weekly email">
           <Rows

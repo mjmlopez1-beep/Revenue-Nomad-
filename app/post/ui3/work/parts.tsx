@@ -337,7 +337,7 @@ export function Gate({ title, children, onPlans, cta = "See plans" }: { title: s
 }
 
 export const Skel = ({ rows = 4 }: { rows?: number }) => (
-  <div className="w3-skel" aria-busy="true" aria-label="Loading">
+  <div className="w3-skel" role="status" aria-busy="true" aria-label="Loading">
     {Array.from({ length: rows }, (_, i) => (
       <i key={i} />
     ))}

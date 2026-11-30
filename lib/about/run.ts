@@ -9,15 +9,22 @@
  * are tried again after 30 days; a filled text is read again after 90 days and replaced only when
  * the site's text changed. One run at a time per process: a second call joins the first.
  *
+ * With RN_ABOUT=1 (and RN_ABOUT_SELLS not 0) the same read also says how the company sells: who it
+ * sells to, its customer size, business model and sales motion (lib/about/sells.ts), from the
+ * homepage and at most two pages it links to (pricing, industries or customers). Then every
+ * company with a website is read, not only those with no About, and each again after 90 days.
+ *
  * Started on its schedule (maybeAbout: at most DAILY_LIMIT companies, each day by default), by
  * "Run now" in Pilot metrics (action "aboutNow") and after each weekly scan, all only with
  * RN_ABOUT=1. scripts/about-run.mts runs it once against a data folder.
  */
 import { createHash } from "node:crypto";
 import { saveAbout, aboutTargets, loadState, type AboutSaved } from "../table";
-import { extractAbout } from "./extract";
-import { fetchHomepage, type FetchOpts, type Page } from "./fetch";
-import { aboutEnabled, aboutProgress, type AboutOutcome, type AboutRunSummary, type AboutTarget } from "./types";
+import { extractAbout, pageJunk } from "./extract";
+import { fetchHomepage, fetchPageAt, fetchRobotsTxt, registrable, robotsAllowsPath, startUrl, testAllowance, type FetchOpts, type Page } from "./fetch";
+import { readSells, sellLinks, type SellPage } from "./sells";
+import type { SellFacts } from "./types";
+import { ABOUT_DAILY_LIMIT, aboutEnabled, aboutProgress, type AboutOutcome, type AboutRunSummary, type AboutTarget } from "./types";
 import { isDue, settingOf } from "../schedule";
 
 export const CONCURRENCY = 4;
@@ -30,18 +37,68 @@ const SAVE_EVERY_MS = 15_000;
 
 export const hashText = (t: string) => createHash("sha256").update(t).digest("base64url").slice(0, 22);
 
-/** One company: read its homepage and find its About text, or why not. */
-export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: (domain: string, o: FetchOpts) => Promise<Page> = fetchHomepage): Promise<AboutOutcome> {
+/**
+ * How the company sells, from the homepage just read and at most EXTRA_PAGES more it links to (a
+ * pricing page, an industries or customers page), through the same fetcher: the site's own domain
+ * only, robots.txt read once and each page's path checked against it, one request per host at a
+ * time, a pause between requests. Undefined when the homepage is not the company's own (it
+ * redirects to another site, or is parked, a bot wall or a login page).
+ */
+export async function sellsOf(t: AboutTarget, home: Extract<Page, { ok: true }>, opts: FetchOpts = {}, delayMs = DELAY_MS): Promise<SellFacts | undefined> {
+  const o: FetchOpts = { ...opts, allow: opts.allow ?? testAllowance() };
+  const own = startUrl(t.domain, o.allow);
+  const site = registrable(home.host);
+  if (!own || registrable(own.hostname) !== site || pageJunk(home.html)) return undefined;
+  const sameSite = (u: URL) => registrable(u.hostname) === site && (u.protocol === "http:" || u.protocol === "https:");
+  const pages: SellPage[] = [{ kind: "home", url: home.url, html: home.html }];
+  const links = sellLinks(home.html, home.url, sameSite);
+  if (links.length) {
+    const robots = new Map<string, Promise<string | null>>();
+    const robotsCheck = async (u: URL) => {
+      const key = `${u.protocol}//${u.host}`;
+      let p = robots.get(key);
+      // A robots.txt that can't be read for a safety reason refuses the page.
+      if (!p) robots.set(key, (p = fetchRobotsTxt(new URL(key), o).catch(() => "User-agent: *\nDisallow: /")));
+      const txt = await p;
+      return !txt || robotsAllowsPath(txt, `${u.pathname}${u.search}`);
+    };
+    for (const l of links) {
+      if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
+      let page: Page;
+      try {
+        page = await fetchPageAt(l.url, { ...o, robotsCheck });
+      } catch {
+        continue;
+      }
+      if (!page.ok || !sameSite(new URL(page.url)) || pageJunk(page.html)) continue;
+      pages.push({ kind: l.kind, url: page.url, html: page.html });
+    }
+  }
+  return readSells(pages);
+}
+
+/** One company: read its homepage and find its About text, or why not. With `t.sells`, how it sells too (sellsOf). */
+export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: (domain: string, o: FetchOpts) => Promise<Page> = fetchHomepage, delayMs = DELAY_MS): Promise<AboutOutcome> {
+  const tried = t.sells ? { sellsTried: true as const } : {};
   let page: Page;
   try {
     page = await fetchPage(t.domain, opts);
   } catch (e) {
-    return { companyId: t.companyId, s: "failed", why: e instanceof Error ? e.message.slice(0, 80) : "error" };
+    return { companyId: t.companyId, s: "failed", why: e instanceof Error ? e.message.slice(0, 80) : "error", ...tried };
   }
-  if (!page.ok) return { companyId: t.companyId, s: page.kind, why: page.reason };
+  if (!page.ok) return { companyId: t.companyId, s: page.kind, why: page.reason, ...tried };
+  let sells: SellFacts | undefined;
+  if (t.sells) {
+    try {
+      sells = await sellsOf(t, page, opts, delayMs);
+    } catch {
+      sells = undefined;
+    }
+  }
+  const more = { ...tried, ...(sells ? { sells } : {}) };
   const got = extractAbout(page.html, t.name);
-  if (!got.ok) return { companyId: t.companyId, s: "skipped", why: got.reason, host: page.host };
-  return { companyId: t.companyId, s: "filled", text: got.text, hash: hashText(got.text), host: page.host };
+  if (!got.ok) return { companyId: t.companyId, s: "skipped", why: got.reason, host: page.host, ...more };
+  return { companyId: t.companyId, s: "filled", text: got.text, hash: hashText(got.text), host: page.host, ...more };
 }
 
 /** At most one request per host at a time: each caller waits for the one before it on that host. */
@@ -124,7 +181,7 @@ export function runAbout(o: RunOpts = {}): Promise<AboutRunSummary> {
       const worker = async () => {
         while (next < targets.length) {
           const t = targets[next++];
-          pending.push(await aboutOne(t, fetchOpts, o.fetchPage));
+          pending.push(await aboutOne(t, fetchOpts, o.fetchPage, delay));
           if (pending.length >= BATCH || Date.now() - lastSave >= SAVE_EVERY_MS) void save(false);
           if (delay > 0 && next < targets.length) await new Promise((r) => setTimeout(r, delay));
         }
@@ -147,8 +204,13 @@ export function runAbout(o: RunOpts = {}): Promise<AboutRunSummary> {
 
 /* ---------- the scheduled read ---------- */
 
-/** Companies one scheduled run reads at most: the never-read first, then the longest ago (aboutTargets). */
-export const DAILY_LIMIT = 500;
+/**
+ * Companies one scheduled run reads at most: the never-read first, then the longest ago (aboutTargets).
+ * With how each company sells read too (sellsEnabled), every company with a website is read: a full
+ * pass over 20,000 companies takes 40 days at this limit, and each is read again 90 days after.
+ * "Run now" in Automatic jobs reads everything due in one go.
+ */
+export const DAILY_LIMIT = ABOUT_DAILY_LIMIT;
 let dailyTriedAt = 0;
 
 /**

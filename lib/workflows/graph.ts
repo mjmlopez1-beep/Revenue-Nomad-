@@ -86,6 +86,7 @@ export const NODES = {
   "find.match": { group: "find", name: "Match to a company on Merlin", sub: "By its website. Free: opening it is a separate step" },
   "find.evidence": { group: "find", name: "Match my evidence", sub: "Your closest Evidence Bank cases, client names hidden", plan: "close" },
   "find.roles": { group: "find", name: "Open roles there", sub: "Titles and the functions it is hiring for", company: true },
+  "find.proposal": { group: "find", name: "Check the proposal", sub: "Whether your client has answered it: signed, declined or still unanswered", plan: "close" },
   "find.gcontacts": { group: "find", name: "Check my Google contacts", sub: "How many people you know there. Never their names in a message", company: true },
 
   // Merlin AI.
@@ -97,6 +98,7 @@ export const NODES = {
   "ai.proposal": { group: "ai", name: "Draft the proposal from the call", sub: "Your template, closest case studies, profile and voice. A draft", step: "proposal", plan: "close" },
   "ai.sow": { group: "ai", name: "Draft an SOW from the call", sub: "A statement of work draft", step: "sow", plan: "close" },
   "ai.followup": { group: "ai", name: "Draft the follow-up email", sub: "What was agreed and the next steps, in your voice. A draft", step: "followup", plan: "pro" },
+  "ai.nudge": { group: "ai", name: "Draft a follow-up on the proposal", sub: "A short follow-up in your voice, to who signs. A draft: never sent by itself", plan: "close" },
   "ai.deck": { group: "ai", name: "Outline a deck from the call", sub: "Slide by slide, text to build from", step: "deck", plan: "close" },
   "ai.claude": { group: "ai", name: "Prepare it for Claude", sub: "A call pack and a prompt that opens in Claude", step: "claude", plan: "close" },
 
@@ -444,6 +446,9 @@ export function cleanSettings(type: NodeType, raw: unknown): Record<string, unkn
       return { template: oneLineWf(r.template, 120) };
     case "find.match":
       return { from: fieldName(r.from) || "Website" };
+    case "find.email":
+      // Where Find their email looks: Merlin credits (a member's added email, 1 credit), or the member's own Clay (lib/clay).
+      return r.source === "clay" ? { source: "clay" } : {};
     case "find.rates":
       return { fn: oneLineWf(r.fn, 40) };
     case "notify.me":
@@ -585,6 +590,9 @@ export function unapprovedSend(g: GraphVersion): GNode | null {
   return g.nodes.find((n) => bare.has(n.id) && info(n.type).sends && !info(n.type).approves) ?? null;
 }
 
+/** Find their email, looking in the member's own Clay (settings.source "clay"): spends no Merlin credit and never counts in a workflow's limit. */
+export const clayEmail = (n: Pick<GNode, "type" | "settings">): boolean => n.type === "find.email" && n.settings?.source === "clay";
+
 /** Credits one path spends at most: the company once (Open the company, who decides, a note), who decides' person once. */
 function pathCredits(types: Set<NodeType>, scope: WfScope | null, p: StepPrices): number {
   const company = scope?.kind === "radar" && p.ballFree ? 0 : p.companyFull;
@@ -599,7 +607,8 @@ export function graphCeiling(g: GraphVersion, p: StepPrices, plan?: PlanGates): 
   if (!trig) return 0;
   const scope = (trig.settings.scope ?? null) as WfScope | null;
   const byId = new Map(g.nodes.map((n) => [n.id, n]));
-  const counts = (n: GNode) => n.on && !!info(n.type).paid && !(plan && holdOf(n.type, plan));
+  // Find their email with My Clay spends the member's Clay credits, never Merlin's: it doesn't count here.
+  const counts = (n: GNode) => n.on && !!info(n.type).paid && !clayEmail(n) && !(plan && holdOf(n.type, plan));
   let best = 0;
   let walked = 0;
   const walk = (id: string, seen: Set<string>, paid: Set<NodeType>) => {

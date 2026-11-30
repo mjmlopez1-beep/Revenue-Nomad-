@@ -272,6 +272,10 @@
 .u3p .evb svg { transition: transform .2s; }
 .u3p .evb[aria-expanded="true"] svg { transform: rotate(180deg); }
 .u3p .cv-hire { font-size: 15.5px; margin-bottom: 10px; }
+/* Funding: each raise from SEC filings, newest first, under Need over time (ui3/Company.tsx). */
+.u3p .cv-fund { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--m-line); }
+.u3p .cv-fund-last { margin-top: 6px; font-weight: 600; font-size: 14.5px; }
+.u3p .cv-fund ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
 .u3p .tl { margin: 10px 0 6px; }
 .u3p .tl-l { font: 600 13px var(--m-f-text); fill: var(--m-ink); }
 .u3p .tl-w { font: 600 11px var(--m-f-text); letter-spacing: .06em; text-transform: uppercase; fill: var(--m-muted); }
@@ -740,8 +744,6 @@
 @media (max-width: 640px) { .u3p .fitsig { grid-template-columns: minmax(0, 1fr); } }
 .u3p .fitlist-h { display: block; margin-top: 12px; }
 .u3p .fitlist li.none { color: var(--m-muted); }
-.u3p .fitsug { display: block; margin-top: 4px; font-size: 13px; color: var(--m-muted); }
-.u3p .fitsug b { color: var(--m-ink-2); font-weight: 600; }
 .u3p .fitsig-h { display: flex; width: 100%; }
 .u3p .tg .m-chip.m-client { white-space: normal; min-height: 0; padding: 4px 8px; border-radius: 10px; font-size: 11.5px; line-height: 1.25; gap: 5px; text-align: left; }
 .u3p .tg .m-chip.m-client svg { width: 12px; height: 12px; flex: none; }

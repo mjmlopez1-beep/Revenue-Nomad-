@@ -71,6 +71,39 @@ export function secFetcher(opts: { raw?: (url: string) => Promise<{ status: numb
   return f;
 }
 
+/** A GET of a file (a quarter's zip): one request at a time like secFetcher, the bytes kept. */
+export type SecFetchBytes = (url: string) => Promise<{ status: number; body: Buffer }>;
+const MAX_ZIP_BYTES = 60_000_000;
+
+/** The bytes fetcher, on the same rules as secFetcher (User-Agent, spacing, backoff, stop on 403). `raw` for tests. */
+export function secBytesFetcher(opts: { raw?: (url: string) => Promise<{ status: number; body: Buffer; retryAfter?: string | null }>; gapMs?: number; sleep?: (ms: number) => Promise<void>; retries?: number } = {}): SecFetchBytes {
+  const raw = opts.raw ?? rawBytes;
+  const f = secFetcher({ ...opts, raw: async (url) => {
+    const r = await raw(url);
+    bodies.set(url, r.body);
+    return { status: r.status, text: "", retryAfter: r.retryAfter };
+  } });
+  const bodies = new Map<string, Buffer>();
+  return async (url) => {
+    const r = await f(url);
+    const body = bodies.get(url) ?? Buffer.alloc(0);
+    bodies.delete(url);
+    return { status: r.status, body };
+  };
+}
+
+async function rawBytes(url: string): Promise<{ status: number; body: Buffer; retryAfter?: string | null }> {
+  try {
+    const res = await fetchWithTimeout(url, { headers: { "User-Agent": SEC_UA, Accept: "application/zip, */*", "Accept-Encoding": "gzip, deflate" } }, 120_000);
+    const len = Number(res.headers.get("content-length") ?? 0);
+    if (len > MAX_ZIP_BYTES) return { status: 413, body: Buffer.alloc(0) };
+    const body = Buffer.from(await res.arrayBuffer());
+    return { status: res.status, body: body.length > MAX_ZIP_BYTES ? Buffer.alloc(0) : body, retryAfter: res.headers.get("retry-after") };
+  } catch {
+    return { status: 0, body: Buffer.alloc(0) };
+  }
+}
+
 async function rawGet(url: string): Promise<{ status: number; text: string; retryAfter?: string | null }> {
   try {
     const res = await fetchWithTimeout(url, { headers: { "User-Agent": SEC_UA, Accept: "application/json, text/xml, text/plain, */*", "Accept-Encoding": "gzip, deflate" } }, TIMEOUT_MS);
@@ -173,6 +206,10 @@ export interface FormD {
   /** "Pooled Investment Fund" industry, or fund interests offered. */
   isFund: boolean;
   combination: boolean;
+  /** A D/A's original filing (its accession number), when the filing gives it. */
+  previousAccession?: string | null;
+  /** The issuer's previous names, as the filing lists them. */
+  previousNames?: string[];
 }
 
 const decode = (s: string) =>
@@ -238,6 +275,8 @@ export function parseFormD(xml: string): FormD | null {
     types: t,
     isFund: t.fund || /pooled investment fund/i.test(industry ?? "") || !!block(offering, "investmentFundInfo"),
     combination: yes(block(offering, "businessCombinationTransaction"), "isBusinessCombinationTransaction"),
+    previousAccession: (tag(filing, "previousAccessionNumber") ?? "").match(ACCESSION)?.[0] ?? null,
+    previousNames: [...block(issuer, "issuerPreviousNameList").matchAll(/<(?:previousName|value)>([\s\S]*?)<\/(?:previousName|value)>/gi)].map((m) => decode(m[1])).filter((n) => n && !/^(?:none|n\/a|-)$/i.test(n)),
   };
 }
 

@@ -44,6 +44,7 @@ import type { Crumb } from "../shell/Header";
 import { useUi3Header } from "../ui3/head";
 import { useAppMaybe } from "../shell/pages";
 import { LeadsLine } from "./sections/Leads";
+import { FundingSection } from "./sections/Funding";
 import { UnlockAll, UnlockCompany } from "./sections/Unlock";
 import { YourWayIn, wayInSeatsOf } from "./sections/WayIn";
 import {
@@ -54,6 +55,7 @@ import { AddHere, Activity, DealWorth, EvidenceCard, NextMove, Notes, PeopleTabl
 import { PersonBubble, PersonNameButton, useKnownByRecord } from "../PersonBubble";
 import { TAB_NAME, TABS, dealOf, filledOf, isListedRole, isOpenRole, nextMoveOf, primaryFor, stageWord, tabFor, type TabKey } from "./companyModel";
 import "./company.css";
+import { clayTapWaiting } from "../clayClient";
 
 /** What the page hands the person bubble when a name in Who decides here is chosen. */
 export interface BubbleProps {
@@ -122,7 +124,8 @@ export function CompanyRecord(props: CompanyRecordProps) {
   const coarse = useMedia("(hover: none) and (pointer: coarse)");
   const env = recordEnv(i, { touch: coarse, phone: false, contact: contact ?? ui.contact ?? null });
   const fromBall = !!crystal && (ui.me.crystal === "all" || ui.me.crystal === "one");
-  const [tab, setTab] = useState<TabKey>(() => startTab ?? tabFor(i, focus));
+  // Back from connecting Clay with a Clay mark waiting: People, where that mark is, so it runs by itself.
+  const [tab, setTab] = useState<TabKey>(() => startTab ?? (clayTapWaiting() ? "people" : tabFor(i, focus)));
   const [peek, setPeek] = useState<{ p: PersonRec; e: EngagementRec | null; el: HTMLElement } | null>(null);
   const [details, setDetails] = useState<string | null>(null);
   const [cardOf, setCardOf] = useState<string | null>(null);
@@ -145,7 +148,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
 
   // Opening a company (or stepping to the next with J or K): its tab, the top of the page, and focus on its title.
   useEffect(() => {
-    setTab(tabFor(i, focus));
+    setTab(clayTapWaiting() ? "people" : tabFor(i, focus));
     setPeek(null);
     setDetails(null);
     window.scrollTo?.(0, 0);
@@ -353,6 +356,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
             <div className="co-facts">
               <GtmSection i={i} head={<span className="co-th-f num"> · {filledOf(c.cells, COMPANY_GTM)}</span>} />
               <DetailsSection i={i} all head={<span className="co-th-f num"> · {filledOf(c.cells, COMPANY_ROWS)}</span>} />
+              <FundingSection c={c} />
             </div>
             <PeerSection i={i} crystal={crystal} />
           </>

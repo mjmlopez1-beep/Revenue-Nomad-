@@ -10,7 +10,7 @@
  * Everything the record does today (unlocking with its quote, seats, people, ways in, open roles,
  * notes and activity, the deal) is the "Full record" tab: today's record page, unchanged.
  */
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import type { RadarRow } from "@/lib/radar/types";
 import type { RouteView } from "@/lib/paths/types";
@@ -26,11 +26,11 @@ import { isWarm, setWarmFocus, useCoActs, useTargets } from "./data";
 import { Art } from "./illustrations";
 import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, Traits, Wait } from "./parts";
-import { loadAbout } from "../About";
-import { SUGGESTED_FROM, suggestFromAbout, suggestionFor } from "@/lib/about/suggest";
 import { ADD_WHAT_YOU_KNOW, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCount, fitSentence, initialsOf, numWord, plural, relOfWarmth } from "./model";
 import { Graph, GraphLegend } from "./Graph";
+import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
+import { clayTapWaiting } from "../clayClient";
 
 const Record = dynamic(() => import("../company/CompanyPage").then((m) => m.CompanyPage), { ssr: false, loading: () => <Wait /> });
 const SRC_WORDS: Record<string, string> = { google: "your mail and calendar", messages: "your messages on Merlin", linkedin: "your LinkedIn file", csv: "your contacts file" };
@@ -40,7 +40,8 @@ export function Ui3Company() {
   const c = useApp();
   const rec = c.record!;
   const i = rec.info;
-  const [tab, setTab] = useState<"intel" | "record">("intel");
+  // Back from connecting Clay with a Clay mark waiting: the full record, where that mark is.
+  const [tab, setTab] = useState<"intel" | "record">(() => (clayTapWaiting() ? "record" : "intel"));
   // Opened from a list of companies: it sits under Target Companies. From another page (Crystal Ball, Warm Paths, Pipeline...): under that page.
   const from = rec.crumbs.filter((x) => x.label !== "Home");
   const pageCrumb = from.length === 1 && !/compan|ideal client|lookalike/i.test(from[0].label);
@@ -107,28 +108,6 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
   const fn = me.function && me.function !== "Other" ? me.function : null;
   const radar: RadarRow | null = useMemo(() => [...(c.shell.radar.data?.rows ?? []), ...(c.legacy.homeProps.data?.rows ?? [])].find((r) => r.id === id) ?? null, [c.shell.radar.data, c.legacy.homeProps.data, id]);
 
-  // Suggestions for how it sells, from the About text its own website gave (nothing new is fetched). Shown beside an empty fact until a member confirms.
-  const aboutCell = i.c.cells.about;
-  const fromSite = !i.c.hidden && aboutCell?.s === "value" && aboutCell.from === "website";
-  const [aboutText, setAboutText] = useState<string | null>(null);
-  useEffect(() => {
-    setAboutText(null);
-    if (!fromSite) return;
-    let live = true;
-    void loadAbout(id).then((cell) => live && setAboutText(cell?.s === "value" ? cell.v || null : null));
-    return () => {
-      live = false;
-    };
-  }, [id, fromSite]);
-  const suggested = useMemo(() => (aboutText ? suggestFromAbout(aboutText) : null), [aboutText]);
-  const [confirming, setConfirming] = useState<string | null>(null);
-  const confirm = async (field: string, value: string) => {
-    setConfirming(field);
-    const res = await c.act({ type: "fill", entity: "company", id, field, value }, { quiet: true });
-    setConfirming(null);
-    toast(res.message || (res.ok ? "Saved." : "That didn't go through. Try again."), !res.ok);
-  };
-
   // The closest past client: the member's own seats' companies, by traits shared.
   const like = useMemo(() => {
     let out: { name: string; same: number; of: number } | null = null;
@@ -172,14 +151,19 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
         kinds.push({ at: start.length === 7 ? `${start}-01` : start.slice(0, 10), k: "hire" });
       }
     }
+    // Raises from SEC filings, by the day each happened (Crystal Ball's funding signal is the same raise: drawn once).
+    const raised = i.c.funding?.raises ?? [];
+    for (const x of raised) add(x.on, `Raised ${x.amount}`, `${x.round ? `${x.round[0].toUpperCase()}${x.round.slice(1)} · ` : ""}from an ${x.source}`);
     for (const g of radar?.sigs ?? []) {
       const k = g.kind === "role" ? "role" : g.kind === "adjacent" || g.kind === "rehire" ? "hire" : null;
+      if (g.kind === "funding" && raised.length) continue;
       if (k && g.at && kinds.some((x) => x.k === k && near(x.at, g.at!, k === "role" ? 10 : 31))) continue;
       add(g.at, kindLabel(g.kind, fn), `${g.line.split(" · ")[0]} · from Crystal Ball`);
     }
     return ev.sort((a, b) => a.at.localeCompare(b.at)).slice(-6);
   }, [radar, i, fn, now]);
 
+  const fund = fundingOf(i.c);
   const need = role?.mine ? "Hiring now" : role ? "Hiring" : radar ? "An early signal" : i.c.friendly.fractional ? "Hired fractionals before" : "Quiet for now";
   const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal on file";
   const via = best?.nodes.find((n) => n.role === "person");
@@ -397,14 +381,6 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                                   <button type="button" className="m-link" onClick={onRecord}>
                                     {ADD_WHAT_YOU_KNOW}
                                   </button>
-                                  {tr.fact && suggestionFor(suggested, tr.fact) && (
-                                    <span className="fitsug">
-                                      {SUGGESTED_FROM}: <b>{suggestionFor(suggested, tr.fact)!.replace(/; /g, ", ")}</b>{" "}
-                                      <button type="button" className="m-link" disabled={confirming === tr.fact} onClick={() => void confirm(tr.fact!, suggestionFor(suggested, tr.fact!)!)}>
-                                        {confirming === tr.fact ? "Saving" : "Confirm"}
-                                      </button>
-                                    </span>
-                                  )}
                                 </>
                               ) : (
                                 tr.value
@@ -479,6 +455,19 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                 </>
               ) : (
                 <p className="m-sub">No dated signals on file in the last six months.</p>
+              )}
+              {fund && (
+                <div className="cv-fund">
+                  <p className="m-eyebrow">Funding</p>
+                  <p className="cv-fund-last">{fund.last}</p>
+                  <ul>
+                    {fund.lines.map((l, k) => (
+                      <li key={k} className="m-small">
+                        {l}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </div>
           </section>

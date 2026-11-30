@@ -35,7 +35,7 @@ import { ASK_EARLY } from "@/lib/linkedin/types";
 import { buyerLabel, wayInSeatsOf } from "@/app/post/company/sections/WayIn";
 import type { FirstView } from "./firstView";
 import { Head } from "./setupParts";
-import { SETUP_STEPS, companyLabel, factsLine, type FirstRow } from "./setupModel";
+import { companyLabel, factsLine, type FirstRow } from "./setupModel";
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
@@ -87,7 +87,7 @@ export function KnowScreen({ onLeave }: { onLeave: () => void }) {
   const nevers = ["The text of any email or message", "Meeting titles, notes or attachments", "Anything in your contacts' own accounts", "Your contacts are never shown to another member, and nobody on them is contacted"];
   return (
     <>
-      <Head eyebrow={`Step 4 of ${SETUP_STEPS} · Optional`} title="Who you know">
+      <Head eyebrow="Optional" title="Who you know">
         Bring in your contacts and Merlin finds the people who can open a door at the companies that fit. Each source works on its own or with the others. Only you see your network.
       </Head>
       <div className="su-count" aria-live="polite">
@@ -322,7 +322,7 @@ export function FirstScreen(p: {
   const cur = p.opened ? byId.get(p.opened) ?? null : null;
   return (
     <>
-      <Head eyebrow={`Step 5 of ${SETUP_STEPS}`} title="Open your first company">
+      <Head eyebrow="Your first company" title="Open your first company">
         {fromBall
           ? `${ball!.length >= 3 ? "Three" : ball!.length === 1 ? "One" : "Two"} from your Crystal Ball: companies likely to need ${p.fn && p.fn !== "Other" ? p.fn : "you"} next${p.ideal ? ", inside your ideal client" : ""}.${me.crystal === "all" ? " Each opens free in your trial, with everything on it." : ""}${ball!.length < 3 && rows.length > ball!.length ? " Your first view fills in the rest." : ""}`
           : "Three companies from your first view: they hired a fractional before and fit what you picked."}

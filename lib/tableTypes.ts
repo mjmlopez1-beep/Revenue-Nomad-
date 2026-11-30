@@ -5,7 +5,7 @@
 import type { Entity } from "./tableFields";
 import type { RadarStats } from "./radar/types";
 import type { CompanyLeads, LeadersRunSummary } from "./leaders/types";
-import type { FundingAdminStats } from "./funding/types";
+import type { CompanyFunding, FundingAdminStats } from "./funding/types";
 import type { HealthStats } from "./health";
 import type { MovesWire } from "./moves";
 import type { Channel, ManualStage, MoveStage, PipelineView } from "./pipeline";
@@ -54,6 +54,8 @@ export type Cell =
        * company's website, built from the pattern of the emails members added at its domain (`likely` says how many).
        */
       from?: "records" | "posting" | "research" | "website" | "pattern" | "ownsite";
+      /** A company fact read from its own website (how it sells, lib/about/sells.ts): the day the site was last read for it. "From the company's website, checked Nov 24". */
+      checked?: string;
       /** A likely email: how many emails on file at the company's domain follow its pattern. It is never shown as verified. */
       likely?: number;
       /** The viewer spent a credit to see this value (it counts in their Unlocked list). Free values never carry it. */
@@ -268,6 +270,13 @@ export interface CompanyRec {
    * a name. Free, as the company's basics are. Left out when nothing is on file.
    */
   leads?: CompanyLeads;
+  /**
+   * Raises from SEC Form D filings (lib/funding), newest first: the amount, the day it happened and
+   * the kind of security when the filing says, source "SEC filing". A public-source company fact,
+   * free like industry and size. At a locked company the band and the month show instead of the
+   * exact amount and day (they would find the filing on EDGAR, and with it the name). Left out when none.
+   */
+  funding?: CompanyFunding;
 }
 
 export interface Me {
@@ -1084,6 +1093,12 @@ export interface AdminStats {
     withAbout: number;
     companies: number;
     reasons: { why: string; n: number }[];
+    /**
+     * How companies sell, read from their own websites by the same daily read (lib/about/sells.ts). `enabled`: RN_ABOUT=1 and
+     * RN_ABOUT_SELLS not 0. `read`: companies whose site was read for it. `due`: companies a run would read now. `any`: companies
+     * holding at least one such fact from a website, then each fact's count. `daysForAll`: days one full pass takes on the schedule.
+     */
+    sells?: { enabled: boolean; read: number; due: number; any: number; sellsTo: number; customerSize: number; businessModel: number; motion: number; withWebsite: number; perDay: number; daysForAll: number };
   };
   /**
    * Who leads each function, read from company websites (lib/leaders). `enabled`: RN_LEADERS=1.
