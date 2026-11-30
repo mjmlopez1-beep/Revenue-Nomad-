@@ -9,7 +9,7 @@
 import { ActionError, cleanPromo, loadSeed, loadState, memberByToken, promoOf, tableInternals as T, type State } from "../table";
 import { billingLive, liveSubStatus, planOf, upgradeUrl } from "../plan";
 import { onAiPackPaid } from "./aiPack";
-import { applyEvent, canClose, emptyBilling, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, type StripeEvent, type Tier } from "./rules";
+import { applyEvent, canClose, closeTrialLeft, emptyBilling, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, type StripeEvent, type Tier } from "./rules";
 import * as stripe from "./stripe";
 import { paymentFailedEmail, renewalEmail, trialEndedEmail, trialEndingEmail, trialReceiptEmail, valueCounts, type ValueCounts } from "./emails";
 import { emailEnabled, sendEmail } from "../email";
@@ -80,10 +80,11 @@ export const LIVE_SUB_PORTAL = "You still have a plan at Stripe. Update your car
  * The confirm step before a move between Pro and Close: what is charged today and after. `cents` from
  * Stripe's preview, else (null) the plain difference in price for the rest of the period.
  */
-export function tierChangeWords(tier: Tier, interval: "month" | "year", cents: number | null, proUntil: string | null): string {
+export function tierChangeWords(tier: Tier, interval: "month" | "year", cents: number | null, proUntil: string | null, trialCloseUntil: string | null = null): string {
   const per = `$${tierPrice(tier, interval)} a ${interval}`;
   const renews = proUntil ? ` from ${dayWords(proUntil)}` : " from your next renewal";
-  if (tier === "pro") return `Switch to Pro: nothing is charged today. What you paid over for Close goes toward your next invoice. Then ${per}${renews}. Proposals, sending for signature and the rest of Close stop now.`;
+  const ends = trialCloseUntil ? `stop when your trial ends on ${dayWords(trialCloseUntil)}` : "stop now";
+  if (tier === "pro") return `Switch to Pro: nothing is charged today. What you paid over for Close goes toward your next invoice. Then ${per}${renews}. Proposals, sending for signature and the rest of Close ${ends}.`;
   const diff = tierPrice("close", interval) - tierPrice("pro", interval);
   if (cents !== null && cents > 0) return `Upgrade to Close: $${(cents / 100).toFixed(2).replace(/\.00$/, "")} is charged today to your card on file, the difference for the rest of this ${interval}. Then ${per}${renews}.`;
   if (cents !== null) return `Upgrade to Close: nothing is charged today. Then ${per}${renews}.`;
@@ -153,7 +154,9 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         if ((rec.tier ?? "pro") === tier) throw new ActionError(`You're on ${TIER_NAME[tier]} already.`);
         const interval = rec.interval ?? "month";
         const cents = rec.customerId ? await stripe.previewTierCharge(rec.customerId, rec.subscriptionId, tier, interval) : null;
-        return { message: tierChangeWords(tier, interval, cents, rec.proUntil ?? null), ...(cents !== null ? { todayCents: Math.max(0, cents) } : {}) };
+        // Moving down to Pro while the Close trial still runs: its Close features carry on to the trial's end (closeTrialLeft).
+        const trialClose = tier === "pro" ? closeTrialLeft({ ...rec, tier: "pro" }, nowMs) : null;
+        return { message: tierChangeWords(tier, interval, cents, rec.proUntil ?? null, trialClose), ...(cents !== null ? { todayCents: Math.max(0, cents) } : {}) };
       }
       case "topup":
         if (!stripe.topupReady()) throw new ActionError("Top-ups aren't open yet.");
@@ -265,8 +268,9 @@ export async function handleWebhook(raw: string, signature: string | null, origi
       const m = idx.byId.get(o.payFailed.memberId);
       const rec = s.billing.members[o.payFailed.memberId];
       const notices = rec ? (rec.notices ??= {}) : null;
-      if (m?.email && notices && notices.payFailed !== o.payFailed.invoiceId) {
-        notices.payFailed = o.payFailed.invoiceId;
+      // Once a failure (PlanRecord.payFailedAt): a repeat of the event never sends it twice.
+      if (m?.email && notices && rec?.payFailedAt && notices.payFailed !== rec.payFailedAt) {
+        notices.payFailed = rec.payFailedAt;
         failMail = { to: m.email, first: T.firstName(m.name), link: planLink(s, m.id, base, nowMs).replace("&plans=1", ""), tier: rec?.tier ?? "pro" };
       }
     }

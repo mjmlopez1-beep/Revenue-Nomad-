@@ -850,6 +850,8 @@ async function main() {
     check("invoice.payment_failed: handled (not ignored), recorded, one email asked for", pf1.handled && !!pf1.payFailed && f.payFailedInvoice === "in_f2" && f.payFailedAt === iso(endS * 1000 + 3_600_000) && f.subStatus === "past_due", { pf1, f });
     const pf2 = R.applyEvent(fb, ev("evt_f3", "invoice.payment_failed", { ...failInv, attempt_count: 2 }), fctx(endS * 1000 + 3 * DAY));
     check("the retry failing again: no second email, the first failure's time kept", pf2.handled && !pf2.payFailed && f.payFailedAt === iso(endS * 1000 + 3_600_000));
+    const pf3 = R.applyEvent(fb, ev("evt_f3b", "invoice.payment_failed", { ...failInv, id: "in_f2b" }), fctx(endS * 1000 + 4 * DAY));
+    check("another invoice failing before one is paid: still no second email", pf3.handled && !pf3.payFailed);
     R.applyEvent(fb, ev("evt_f4", "customer.subscription.updated", { id: "sub_f", customer: "cus_f", status: "past_due", items: { data: [{ current_period_end: endS + 30 * 86_400, price: { id: "price_close_month_test", recurring: { interval: "month" } } }] } }), fctx(endS * 1000 + 3 * DAY));
     check("past_due: the paid plan holds through Stripe's retries, Close features too", f.subStatus === "past_due" && plan.planOf(f, endS * 1000 + 10 * DAY) === "pro" && R.canClose(f, endS * 1000 + 10 * DAY) && plan.pastDueHold(f, endS * 1000 + 10 * DAY));
     check("but not for ever (past the hold)", plan.planOf(f, endS * 1000 + plan.PAST_DUE_HOLD_MS + DAY) === "free");
@@ -921,7 +923,13 @@ async function main() {
       delete st.billing!.members.mem_cy.customerId;
       return null;
     });
-    // The failed-payment email, once per invoice, through the webhook.
+    // The failed-payment email, once per failure, through the webhook (the set-up above marked one by hand: cleared first).
+    await t.tableInternals.mutate((st) => {
+      const r = st.billing!.members.mem_di;
+      delete r.payFailedAt;
+      delete r.payFailedInvoice;
+      return null;
+    });
     Object.assign(process.env, { RESEND_API_KEY: "re_madeup", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: "http://mail.test/emails" });
     mails.length = 0;
     const failEv = (id: string, attempt: number) => ({ id, type: "invoice.payment_failed", data: { object: { id: "in_w_fail", customer: "cus_w", subscription: "sub_w2", billing_reason: "subscription_cycle", amount_due: 59000, attempt_count: attempt } } });
@@ -954,6 +962,7 @@ async function main() {
     const pv2 = await server.billingAction(DI, "tierPreview", { tier: "close" });
     check("  Stripe can't say: the plain difference, for the rest of this month", /Close is \$20 a month more than Pro/.test(pv2.message ?? "") && /difference for the rest of this month/.test(pv2.message ?? "") && pv2.todayCents === undefined, pv2);
     check("  the words: no em dash", ![pv.message, pv2.message, server.tierChangeWords("pro", "month", null, null)].some((x) => /—/.test(x ?? "")));
+    check("  Switch to Pro during the Close trial says Close stops when the trial ends, not now", /stop when your trial ends on/.test(server.tierChangeWords("pro", "month", null, null, iso(Date.now() + 9 * DAY))) && /stop now/.test(server.tierChangeWords("pro", "month", null, null)));
     const billingSrc = readFileSync(path.join(process.cwd(), "app/post/Billing.tsx"), "utf8");
     check("  the plans' Upgrade to Close and Switch to Pro open the confirm (askMove), not the move", billingSrc.includes("void askMove(p.key") && !billingSrc.includes("paying ? move(p.key") && billingSrc.includes("data-tier-confirm"));
     check("  the cancel confirm says the opened companies lock again, but not a client you won", billingSrc.includes("data-cancel-locks") && /lock again/.test(billingSrc) && /won in your pipeline/.test(billingSrc));

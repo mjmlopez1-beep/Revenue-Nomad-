@@ -327,7 +327,7 @@ export interface EventOutcome {
   aiPack?: { memberId: string; ref: string };
   /** A renewal: send the value receipt for the period that just ended. */
   receipt?: { memberId: string; from: string; to: string };
-  /** A payment failed for the first time on this invoice: send the one "update your card" email. */
+  /** A payment failed, the first time since one was last paid: send the one "update your card" email. */
   payFailed?: { memberId: string; invoiceId: string };
 }
 
@@ -534,7 +534,8 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       if (!rec.subscriptionId) rec.subscriptionId = sub;
       if (str(o.customer)) rec.customerId = str(o.customer)!;
       const inv = str(o.id) ?? ev.id;
-      const first = rec.payFailedInvoice !== inv;
+      // One email for a failure, however many retries (or invoices) fail before one is paid.
+      const first = !rec.payFailedAt;
       rec.payFailedAt ??= now;
       rec.payFailedInvoice = inv;
       if (!rec.subStatus || rec.subStatus === "active") rec.subStatus = "past_due";

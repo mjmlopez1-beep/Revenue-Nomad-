@@ -205,7 +205,7 @@ export function renewalEmail(o: { first: string; counts: ValueCounts; interval: 
 }
 
 /**
- * A payment didn't go through (invoice.payment_failed), once per invoice: update the card in Stripe's
+ * A payment didn't go through (invoice.payment_failed), once until one is paid: update the card in Stripe's
  * portal, reached from Plan and billing. The plan carries on while Stripe tries again.
  */
 export function paymentFailedEmail(o: { first: string; link: string; tier?: Tier }) {
