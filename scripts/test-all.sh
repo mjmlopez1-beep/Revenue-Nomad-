@@ -187,6 +187,8 @@ run hired npx tsx scripts/test-hired.mts
 run hiring npx tsx scripts/test-hiring.mts
 # About texts from company websites (lib/about): extraction, the fetch safety rules and storage, against a mock server on $PORT. Nothing leaves the machine.
 run about env ABOUT_PORT="$PORT" npx tsx scripts/test-about.mts
+# How a company sells, from its own website (lib/about/sells.ts, in the daily About read): each rule on made-up pages (who it sells to, customer size, business model, motion), the synonyms, the cap of three, the pages read and robots.txt, system facts a member's own answer replaces, nobody earns, nothing written with the switch off, Pilot metrics. A mock server on $PORT.
+run sells env SELLS_PORT="$PORT" npx tsx scripts/test-sells.mts
 # Who leads each function, from company websites (lib/leaders): titles, the pages found, robots.txt, the page cap, same site only, no names where the HQ isn't in the United States, the record's line, "No fractional Sales yet" and its ranking, the connector, Pilot metrics, RN_LEADERS off. A mock server on $PORT; nothing leaves the machine.
 run leaders env LEADERS_PORT="$PORT" npx tsx scripts/test-leaders.mts
 # The leaders named from a company's website as decision makers: the CEO and each function's leader, nobody below, US companies only, Remove my name on every later read, a member's own choice, 1 credit for name and title then 1 for the email, merged with a member-added person, the likely email (2 or more emails on one pattern, never verified), the connector, Pilot metrics. A mock server on $PORT.

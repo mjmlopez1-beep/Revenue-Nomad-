@@ -54,6 +54,8 @@ export type Cell =
        * company's website, built from the pattern of the emails members added at its domain (`likely` says how many).
        */
       from?: "records" | "posting" | "research" | "website" | "pattern" | "ownsite";
+      /** A company fact read from its own website (how it sells, lib/about/sells.ts): the day the site was last read for it. "From the company's website, checked Nov 24". */
+      checked?: string;
       /** A likely email: how many emails on file at the company's domain follow its pattern. It is never shown as verified. */
       likely?: number;
       /** The viewer spent a credit to see this value (it counts in their Unlocked list). Free values never carry it. */
@@ -1084,6 +1086,12 @@ export interface AdminStats {
     withAbout: number;
     companies: number;
     reasons: { why: string; n: number }[];
+    /**
+     * How companies sell, read from their own websites by the same daily read (lib/about/sells.ts). `enabled`: RN_ABOUT=1 and
+     * RN_ABOUT_SELLS not 0. `read`: companies whose site was read for it. `due`: companies a run would read now. `any`: companies
+     * holding at least one such fact from a website, then each fact's count. `daysForAll`: days one full pass takes on the schedule.
+     */
+    sells?: { enabled: boolean; read: number; due: number; any: number; sellsTo: number; customerSize: number; businessModel: number; motion: number; withWebsite: number; perDay: number; daysForAll: number };
   };
   /**
    * Who leads each function, read from company websites (lib/leaders). `enabled`: RN_LEADERS=1.

@@ -11,7 +11,7 @@ import { AddPill, IconCheck, IconChevron, LockPill, val } from "../../../ui/shar
 import { cellKey, shown, waitWords, type FactRef } from "../../model";
 import { Anchored, FactCell, FactValue, QuietLock, Sheet, ZeroCredits, shortLabel, useUi, type Ui } from "../../ui";
 import { sendSignal } from "../../ProOffer";
-import { LEADERS_SOURCE_SAY } from "@/lib/leaders/types";
+import { websiteSourceWords } from "@/lib/leaders/types";
 import { OWNSITE_SAY } from "@/lib/ownsites/types";
 import { likelyWords } from "@/lib/leaders/likely";
 import { plural } from "../../hooks";
@@ -56,7 +56,9 @@ export function factInfo(t: FactRef, cell: Cell, ui: Ui, own: boolean, listed: b
   // The member's own fact can be edited, except a name they put on an open role ("This isn't me" on Your seats undoes that).
   // A seat holder can also fix the function on their own seat, whoever set it (our records included).
   const ownFn = own && t.entity === "engagement" && t.field === "function";
-  const canEdit = (!!v?.mine || (!!v && ownFn)) && !fixed;
+  // What the company's website says about how it sells: any member who knows better can put their own answer in its place.
+  const fromSite = !!v && t.entity === "company" && v.from === "website";
+  const canEdit = (!!v?.mine || (!!v && ownFn) || fromSite) && !fixed;
   const source = !v
     ? ""
     : v.from === "pattern"
@@ -64,7 +66,7 @@ export function factInfo(t: FactRef, cell: Cell, ui: Ui, own: boolean, listed: b
       : v.from === "ownsite"
         ? OWNSITE_SAY
       : v.from === "website"
-        ? LEADERS_SOURCE_SAY
+        ? websiteSourceWords(v.checked)
         : v.from === "records"
           ? "From Revenue Nomad records"
           : v.from === "research"
@@ -112,6 +114,13 @@ export function Provenance({ cell, source }: { cell: Cell; source: string }) {
     return (
       <span className="tp-from" title="From the job posting">
         From the posting
+      </span>
+    );
+  // How a company sells, read from its own website, says so and when.
+  if (cell.from === "website" && cell.checked)
+    return (
+      <span className="tp-from" title={`${source}. A member's own answer replaces it.`}>
+        From its website
       </span>
     );
   // An email read from the seat holder's own website says so.

@@ -115,7 +115,7 @@ import { CRYSTAL_USED_LINE, FEATURE_NAME, YOUR_FEATURE, radarPrefs, radarStats, 
 import { countTransitions, isStage, type SeatPoint } from "./radar/predict";
 import { applyOut, outMessage, type OutOp, type OutReason } from "./radar/out";
 import { cleanTune, tunedCount, type RadarTune } from "./radar/tune";
-import { ABOUT_BY, ABOUT_SOURCE, REFRESH_DAYS, RETRY_DAYS, aboutEnabled, aboutProgress, type AboutOutcome, type AboutRunSummary, type AboutState, type AboutStatus, type AboutTarget } from "./about/types";
+import { ABOUT_BY, ABOUT_SOURCE, REFRESH_DAYS, RETRY_DAYS, ABOUT_DAILY_LIMIT, SITE_SELL_FIELDS, aboutEnabled, aboutProgress, sellsEnabled, type AboutOutcome, type AboutRunSummary, type AboutState, type AboutStatus, type AboutTarget, type SellFacts } from "./about/types";
 import { WEBSITE_FOUND_BY, WEBSITE_FOUND_SOURCE, type WebsitesState } from "./websites/types";
 // Own sites: emails fractionals publish on their own firm's website (lib/ownsites), shown only with RN_OWNSITES=1.
 import { OWNSITE_RELATIONSHIP, OWNSITE_SOURCE, ownInvitesOnly, ownSitesEnabled, type OwnEmail, type OwnProspect, type OwnSiteLink, type OwnSitesState } from "./ownsites/types";
@@ -2830,6 +2830,18 @@ function valueOf(node: Node | undefined, s: State, field: string): FieldValue | 
   // A seat holder named from public profiles says so (FieldValue.pub).
   return field === "operator" && (node as EngNode).holderFrom === PUBLIC_PROFILE ? { value: sv, by: "seed", at: "", status: "live", pub: true } : { value: sv, by: "seed", at: "", status: "live" };
 }
+/**
+ * How a company sells as its own website says it (lib/about/sells.ts, written by saveAbout): a
+ * system value by "website" on a fact members add too. It shows "From the company's website,
+ * checked Nov 24", a member's own answer replaces it, and nobody earns for it.
+ */
+const SITE_FACTS: ReadonlySet<string> = new Set(SITE_SELL_FIELDS);
+const siteFact = (entity: Entity, key: string, v: FieldValue | null | undefined): boolean => !!v && entity === "company" && v.by === ABOUT_BY && SITE_FACTS.has(key);
+/** The day the site was last read for it, else the day the value was written. */
+const siteCheckedAt = (s: State, companyId: string, v: FieldValue) => {
+  const st = s.about?.companies[companyId];
+  return st?.sellsOk && st.sellsAt && st.sellsAt > v.at ? st.sellsAt : v.at;
+};
 /** Values from our own records (the seed) or the weekly scan: nobody earned a credit for them. */
 const isSystem = (by: string) => by === "seed" || by === "scan" || by === ABOUT_BY || by === WEBSITE_FOUND_BY;
 const live = (node: Node | undefined, s: State, field: string) => {
@@ -3122,6 +3134,8 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
     ? ({ from: "pattern", likely } as const)
     : site
       ? ({ from: "website" } as const)
+      : siteFact(entity, key, v)
+        ? ({ from: "website", checked: siteCheckedAt(s, node!.id, v) } as const)
       : v.by === "seed"
         ? ({ from: node!.research?.has(key) || v.pub ? "research" : "records" } as const)
         : fromScan
@@ -6137,7 +6151,9 @@ export async function perform(
       // An open role the scan follows keeps the posting's status while it is listed: its holder
       // can't close it for everyone by editing it (taking the role, or the posting coming down, does).
       if (correction && key === "status" && tracks().get(node.id) && !tracks().get(node.id)!.closedAt) throw new ActionError(LISTED_STATUS);
-      if (cur && cur.by !== me.id && !correction && !pubClaim)
+      // What the company's website says about how it sells gives way to a member's own answer (a different one: the same is a Confirm).
+      const overSite = !!cur && siteFact(entity, key, cur) && cur.status === "live" && cur.value !== value;
+      if (cur && cur.by !== me.id && !correction && !pubClaim && !overSite)
         throw new ActionError(`${capital(say(entity, key))} is already there. Confirm it if it's right, or report it if it's wrong.`);
       if (entity === "engagement") seatCheck(node, key, value!, pending);
       // Picking yourself takes back an earlier "This isn't me" on this seat.
@@ -6825,7 +6841,9 @@ export async function perform(
           let picksLeftOut = 0;
           // Company fields only fill gaps; the company record is shared.
           for (const [k, v] of site ? [["website", site] as const, ...coFields] : coFields) {
-            if (valueOf(company, s, k)) continue;
+            // (What the company's website says about how it sells is not a member's word: a different answer here replaces it.)
+            const have = valueOf(company, s, k);
+            if (have && (!siteFact("company", k, have) || have.status !== "live" || cleanValue(fieldOf("company", k), v).value === have.value)) continue;
             if (isPickRef(fkey(company.id, k)) && !exemptPick(company.id) && sellToday(s, me.id, nowMs, exemptPick).saved >= SELL_SAVE_MAX) {
               picksLeftOut++;
               continue;
@@ -10671,7 +10689,7 @@ export function runScan(
       if (posting?.refunded) result.refunded = (result.refunded ?? 0) + posting.refunded;
       const digests = await sendDigests(result.at, origin).catch((e) => (console.error("digest failed", e), 0));
       // About texts for the companies without one, from their own websites (RN_ABOUT=1), in the background.
-      if (aboutEnabled() && settingOf((await loadState().catch(() => null))?.schedule, "about").every !== "off") void import("./about/run").then((m) => m.runAbout()).catch((e) => console.error("about run failed", e));
+      if (aboutEnabled() && settingOf((await loadState().catch(() => null))?.schedule, "about").every !== "off") void import("./about/run").then((m) => m.runAbout({ limit: m.DAILY_LIMIT })).catch((e) => console.error("about run failed", e));
       const failed = found.sources.filter((x) => x.error).length;
       console.log(
         `scan: ${found.all.length} roles from ${found.sources.length} sources (${failed} failed), opened ${result.opened}, still open ${result.stillOpen}, ` +
@@ -10979,33 +10997,82 @@ export const digestEnabled = () => digestOn();
 
 /* ---------- About texts from company websites (lib/about) ---------- */
 
-/** Whether a company is due a read of its website, and why not. `cur` is its About value if any. */
-function aboutDue(s: State, node: CompanyNode, nowMs: number): { domain: string; prev: AboutStatus | null } | null {
+/** Whether the website reader may write this fact about how a company sells: nobody else has (our records, a member, an admin's removal). */
+function siteMayWrite(s: State, node: CompanyNode, field: string): boolean {
+  if (node.seedFields[field]) return false;
+  const stored = s.values[fkey(node.id, field)];
+  return !stored || (stored.by === ABOUT_BY && stored.status === "live");
+}
+
+/**
+ * Whether a company is due a read of its website: for an About text (`about`), for how it sells
+ * (`sells`, only with sellsEnabled), or both. Null when neither.
+ */
+function aboutDue(s: State, node: CompanyNode, nowMs: number): { domain: string; prev: AboutStatus | null; about: boolean; sells: boolean } | null {
   const domain = siteKey(live(node, s, "website"));
   // No website, or one on a shared host (a LinkedIn or job board page): nothing of the company's own to read.
   if (!domain || domain.includes("/")) return null;
-  if (node.seedFields.about) return null;
-  const stored = s.values[fkey(node.id, "about")];
-  // An About from anyone else stays. One of ours an admin removed (or that is under review) is not put back.
-  if (stored && (stored.by !== ABOUT_BY || stored.status !== "live")) return null;
   const prev = s.about?.companies[node.id] ?? null;
-  if (!prev) return { domain, prev };
-  const age = nowMs - Date.parse(prev.at);
-  if (!Number.isFinite(age)) return { domain, prev };
-  if (stored) return age >= REFRESH_DAYS * DAY ? { domain, prev } : null;
-  return prev.s === "filled" || age >= RETRY_DAYS * DAY ? { domain, prev } : null;
+  const age = prev ? nowMs - Date.parse(prev.at) : NaN;
+  const about = (() => {
+    if (node.seedFields.about) return false;
+    const stored = s.values[fkey(node.id, "about")];
+    // An About from anyone else stays. One of ours an admin removed (or that is under review) is not put back.
+    if (stored && (stored.by !== ABOUT_BY || stored.status !== "live")) return false;
+    if (!prev || !Number.isFinite(age)) return true;
+    if (stored) return age >= REFRESH_DAYS * DAY;
+    return prev.s === "filled" || age >= RETRY_DAYS * DAY;
+  })();
+  const sells = (() => {
+    if (!sellsEnabled() || !SITE_SELL_FIELDS.some((f) => siteMayWrite(s, node, f))) return false;
+    if (!prev) return true;
+    if (prev.sellsAt) {
+      const since = nowMs - Date.parse(prev.sellsAt);
+      return !Number.isFinite(since) || since >= (prev.sellsOk ? REFRESH_DAYS : RETRY_DAYS) * DAY;
+    }
+    // Never read for this: a site that was reached before is read now, one that was not waits like any retry.
+    return prev.s === "filled" || !!prev.host || !Number.isFinite(age) || age >= RETRY_DAYS * DAY;
+  })();
+  return about || sells ? { domain, prev, about, sells } : null;
 }
 
-/** Companies whose website is due a read for an About text: never tried first, then the longest ago. */
+/**
+ * Companies whose website is due a read, for an About text or for how the company sells: never
+ * tried first, then the longest ago. A full pass over every company takes companies / DAILY_LIMIT
+ * days on the schedule (lib/about/run.ts).
+ */
 export async function aboutTargets(nowIso?: string): Promise<AboutTarget[]> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
   const out: AboutTarget[] = [];
   for (const node of graph(seed, s).companies.values()) {
     const due = aboutDue(s, node, nowMs);
-    if (due) out.push({ companyId: node.id, name: node.name, domain: due.domain, prev: due.prev });
+    if (due) out.push({ companyId: node.id, name: node.name, domain: due.domain, prev: due.prev, ...(due.sells ? { sells: true } : {}) });
   }
   return out.sort((a, b) => Number(!!a.prev) - Number(!!b.prev) || (a.prev?.at ?? "").localeCompare(b.prev?.at ?? ""));
+}
+
+/**
+ * Write what a company's website says about how it sells (lib/about/sells.ts): each fact a live
+ * system value by "website", only where nobody else has said it (siteMayWrite). A value that
+ * changed replaces ours and drops its confirmations; a page that no longer says it keeps what is
+ * on file. Returns how many facts were written.
+ */
+function writeSells(s: State, node: CompanyNode, f: SellFacts, now: string): number {
+  let n = 0;
+  for (const key of SITE_SELL_FIELDS) {
+    const def = fieldDef("company", key);
+    const raw = key === "sellsTo" ? f.sellsTo.join(def?.sep ?? "; ") : f[key];
+    if (!def || !raw || !siteMayWrite(s, node, key)) continue;
+    const { value, error } = cleanValue(def, raw);
+    if (error || !value) continue;
+    const k = fkey(node.id, key);
+    if (s.values[k]?.value === value) continue;
+    s.values[k] = { value, by: ABOUT_BY, at: now, status: "live" };
+    delete s.verifications[k];
+    n++;
+  }
+  return n;
 }
 
 /** What saveAbout did with each outcome: wrote it, found the same text, kept an About someone else set since, or recorded a skip or failure. */
@@ -11024,6 +11091,7 @@ export function saveAbout(outcomes: AboutOutcome[], run: AboutRunSummary | null,
     const about = (s.about ??= { companies: {}, lastRun: null });
     const g = graph(seed, s);
     const out: AboutSaved[] = [];
+    const sellsOn = sellsEnabled();
     for (const o of outcomes) {
       const node = g.companies.get(o.companyId);
       const prev = about.companies[o.companyId];
@@ -11031,6 +11099,24 @@ export function saveAbout(outcomes: AboutOutcome[], run: AboutRunSummary | null,
         out.push("kept");
         continue;
       }
+      out.push(aboutPart(o, node, prev));
+      // How it sells, from the same read. The status keeps when the site was last tried for it, whatever the About came to.
+      const st = about.companies[o.companyId];
+      if (!st) continue;
+      if (sellsOn && o.sellsTried) {
+        st.sellsAt = now;
+        if (o.sells) (st.sellsOk = true), writeSells(s, node, o.sells, now);
+        else delete st.sellsOk;
+      } else if (prev?.sellsAt) {
+        st.sellsAt = prev.sellsAt;
+        if (prev.sellsOk) st.sellsOk = true;
+        else delete st.sellsOk;
+      }
+    }
+    if (run) about.lastRun = { ...run };
+    return out;
+
+    function aboutPart(o: AboutOutcome, node: CompanyNode, prev: AboutStatus | undefined): AboutSaved {
       const k = fkey(node.id, "about");
       const stored = s.values[k];
       const ours = !!stored && stored.by === ABOUT_BY && stored.status === "live";
@@ -11038,26 +11124,21 @@ export function saveAbout(outcomes: AboutOutcome[], run: AboutRunSummary | null,
         // A refresh that could not read the site keeps the text it has, and tries again after REFRESH_DAYS.
         if (ours && prev?.s === "filled") about.companies[o.companyId] = { ...prev, at: now, why: o.why };
         else about.companies[o.companyId] = { s: o.s === "filled" ? "skipped" : o.s, ...(o.why ? { why: o.why } : {}), at: now, ...(o.host ? { host: o.host } : {}) };
-        out.push(o.s === "failed" ? "failed" : "skipped");
-        continue;
+        return o.s === "failed" ? "failed" : "skipped";
       }
       if (node.seedFields.about || (stored && !ours)) {
         about.companies[o.companyId] = { s: "skipped", why: "about already on file", at: now };
-        out.push("kept");
-        continue;
+        return "kept";
       }
       const status: AboutStatus = { s: "filled", at: now, ...(o.hash ? { hash: o.hash } : {}), ...(o.host ? { host: o.host } : {}) };
       if (ours && (stored.value === o.text || (o.hash && prev?.hash === o.hash))) {
         about.companies[o.companyId] = status;
-        out.push("unchanged");
-        continue;
+        return "unchanged";
       }
       s.values[k] = { value: o.text, by: ABOUT_BY, at: now, status: "live" };
       about.companies[o.companyId] = status;
-      out.push("filled");
+      return "filled";
     }
-    if (run) about.lastRun = { ...run };
-    return out;
   });
 }
 
@@ -11118,11 +11199,26 @@ function aboutStats(s: State, g: Graph, nowMs: number): NonNullable<AdminStats["
   }
   let waiting = 0;
   let withAbout = 0;
+  // How companies sell, as their own websites say it: companies read for it, and companies holding each fact from a website.
+  const sells = { enabled: sellsEnabled(), read: 0, due: 0, any: 0, sellsTo: 0, customerSize: 0, businessModel: 0, motion: 0, withWebsite: 0, perDay: ABOUT_DAILY_LIMIT, daysForAll: 0 };
   for (const node of g.companies.values()) {
+    const due = aboutDue(s, node, nowMs);
     if (valueOf(node, s, "about")) withAbout++;
-    else if (!s.about?.companies[node.id] && aboutDue(s, node, nowMs)) waiting++;
+    else if (!s.about?.companies[node.id] && due?.about) waiting++;
+    const site = siteKey(live(node, s, "website"));
+    if (site && !site.includes("/")) sells.withWebsite++;
+    if (due?.sells) sells.due++;
+    if (s.about?.companies[node.id]?.sellsOk) sells.read++;
+    let any = false;
+    for (const f of SITE_SELL_FIELDS) {
+      const v = s.values[fkey(node.id, f)];
+      if (v && v.status === "live" && v.by === ABOUT_BY) (sells[f]++, (any = true));
+    }
+    if (any) sells.any++;
   }
+  sells.daysForAll = Math.ceil(sells.withWebsite / ABOUT_DAILY_LIMIT);
   return {
+    sells,
     enabled: aboutEnabled(),
     running: aboutProgress.running,
     run: aboutProgress.run ?? s.about?.lastRun ?? null,
