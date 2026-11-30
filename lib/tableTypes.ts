@@ -554,6 +554,8 @@ export interface PlanView {
   closeUntil?: string;
   /** closeUntil is the end of the Close trial: Pro was bought during it, and the trial's Close features run to its end. */
   closeFromTrial?: true;
+  /** Pro bought during the Close trial, Close features used in it, and the trial ends within 3 days: the banner to keep Close (lib/billing/rules.ts closeEndingDays). */
+  closeEnding?: { at: string; days: number };
   /** Close can be bought (its prices are set up). */
   closeOpen: boolean;
   /** The AI usage pack can be bought (its price is set up). Only on Close or the trial (canClose). */

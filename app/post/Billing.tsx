@@ -28,7 +28,7 @@ import { sendSignal } from "./ProOffer";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { PLANS, PLAN_ROWS, PRO_LEAVES_OUT, TRIAL_SAY, landingMoreRows } from "@/lib/billing/compare";
 import { OPEN_LINE } from "@/lib/tableFields";
-import { AI_PACK_LINE, CLOSE_AI_LINE, PRICES, PRO_STORY, TIER_NAME, TRIAL_NAME, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
+import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_STOPS, PRICES, PRO_STORY, TIER_NAME, TRIAL_NAME, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
 
 /**
  * The plan the trial nudges toward (PlanView.keep, lib/billing/rules.ts keepTier): Pro by default,
@@ -460,7 +460,8 @@ function PricingSheet({ plan, a, onClose }: { plan: PlanView; a: Ask; onClose: (
   // The plans show on the trial too, any day of it: bought then, nothing is charged until it ends (PlanView.firstChargeAt).
   const onPro = plan.name === "pro";
   // On Pro (not Close): Close is still there to move to.
-  const canMove = onPro && plan.tier === "pro" && !plan.proStartsAt;
+  // Bought during the Close trial (not charged yet): Close is a move on the same subscription too, so its Close carries on.
+  const canMove = onPro && plan.tier === "pro" && (!plan.proStartsAt || !!plan.closeFromTrial);
   const trial = plan.name === "trial";
   // "Your trial ends soon" only in the trial's last 3 days: on day 1 it would read as a countdown.
   const title = plan.notLooking && a.from === "trial" ? (plan.ending ? "Your trial ends soon" : "Plans") : trial && (a.from === "billing" || a.from === "trial") ? keepCta(plan) : TITLE[a.from];
@@ -600,7 +601,28 @@ export function PaymentBanner({ plan }: { plan?: PlanView }) {
       </span>
       <span className="tp-strip-acts">
         <button type="button" className="btn btn-sm btn-pine" disabled={portal.busy} aria-busy={portal.busy} onClick={portal.open}>
-          <ServiceIcon service="stripe" size={14} /> {portal.busy ? "Opening" : "Update your card"}
+          {portal.busy ? "Opening" : "Update your card"}
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * PlanView.closeEnding: Pro bought during the Close trial, Close used in it, the trial's last 3 days.
+ * What stops when it ends, by name, and Upgrade to Close (the plans, with the confirm step).
+ */
+export function CloseEndingBanner({ plan }: { plan?: PlanView }) {
+  if (!plan?.closeEnding) return null;
+  const when = plan.closeEnding.days <= 1 ? "tomorrow" : `on ${day(plan.closeEnding.at)}`;
+  return (
+    <div className="tp-strip bl-banner bl-banner-pay" role="status" data-close-ending>
+      <span className="tp-strip-t">
+        <strong>Your {TRIAL_NAME} ends {when}.</strong> You&apos;re on Pro, so then {CLOSE_STOPS}. Upgrade to Close to keep them.
+      </span>
+      <span className="tp-strip-acts">
+        <button type="button" className="btn btn-sm btn-pine" onClick={() => openPlans("proposals")}>
+          Upgrade to Close
         </button>
       </span>
     </div>
@@ -967,7 +989,7 @@ export function Status({ plan }: { plan: PlanView }) {
         )}
         <p className="bl-status-p">
           {plan.payFailed
-            ? `${name} was due to renew on ${day(plan.proUntil)}. Once the payment goes through it renews as usual, with ${plan.prices.proCredits} credits.`
+            ? `${name} renews once the payment goes through, with ${plan.prices.proCredits} credits.`
             : plan.proStartsAt
             ? plan.cancelAt
               ? `Cancelled before it started. Nothing is charged. You keep ${name} until ${day(plan.proStartsAt)}, then you're on Free.`

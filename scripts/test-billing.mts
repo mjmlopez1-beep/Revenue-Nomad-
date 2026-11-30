@@ -888,6 +888,11 @@ async function main() {
     // Bought Pro late in the trial (charged at once): the trial's Close still runs to its end.
     const late = { ...tr, proUntil: iso(N + 50 * DAY), paidSince: iso(N + 20 * DAY), tier: "pro" as const };
     check("bought with under 48 hours left: Close to the trial's end too", R.canClose(late, N + 20.5 * DAY) && !R.canClose(late, endMs + 1));
+    check("the prompt to keep Close: only with Close used, only in the trial's last 3 days", R.closeEndingDays(t1, N + 3 * DAY, true) === null && R.closeEndingDays(t1, endMs - 2.5 * DAY, true) === 3 && R.closeEndingDays(t1, endMs - 3_600_000, true) === 1 && R.closeEndingDays(t1, endMs - DAY, false) === null && R.closeEndingDays(t1, endMs + 60_000, true) === null);
+    check("used Close: anything made, drafted or sent", R.usedClose({ made: 1, drafted: 0, sent: 0 }) && !R.usedClose({ made: 0, drafted: 0, sent: 0 }));
+    const E = await import("../lib/billing/emails.ts");
+    const ce = E.closeEndingEmail({ first: "Tess", days: 3, endsOn: "December 21", link: "https://post.example.com/?p=billing" });
+    check("its email names what stops and how to keep it, plainly", /Close stops in 3 days/.test(ce.subject) && /proposals go read-only/.test(ce.text) && /Evidence Bank, sending for signature and drafting with Merlin stop/.test(ce.text) && /upgrade to Close/.test(ce.text) && !/—/.test(ce.text), ce.text);
   }
 
   console.log("\n[qafix3] Through the server: checkout refused while a subscription lives, the move's confirm, the failed-payment email, the plan that ended, won clients (B14, B15, B16, B17)");
@@ -981,6 +986,33 @@ async function main() {
     const diEnd = (await meOf(DI)).plan!;
     check("the paid plan ended: Free, with the plan and the day it ended (not 'trial is over')", diEnd.name === "free" && diEnd.paidEnded?.tier === "pro" && !diEnd.payFailed && !!diEnd.paidEnded?.at, diEnd);
     check("  Plan and billing words it so", billingSrc.includes("plan.paidEnded ? `Your ${paidName(plan.paidEnded.tier)} plan ended on"));
+    // [owner, B1] Pro bought during the Close trial and Close used in it: the banner and the emails 3 days before and on the day.
+    {
+      const nowMs = Date.now();
+      await t.tableInternals.mutate((st) => {
+        st.billing!.members.mem_cy = { trialStartedAt: iso(nowMs - 19 * DAY), trialEndsAt: iso(nowMs + 2 * DAY), proStartsAt: iso(nowMs + 2 * DAY), proUntil: iso(nowMs + 3 * DAY), subscriptionId: "sub_cy_trial", customerId: "cus_cy", subStatus: "trialing", tier: "pro", interval: "month" };
+        (st.proposals ??= []).push({ id: "pp_cy", memberId: "mem_cy", createdAt: iso(nowMs - 5 * DAY), sends: [] } as never);
+        return null;
+      });
+      const cyP = (await meOf(CY)).plan!;
+      check("the plan carries the prompt to keep Close (2 days left), and Close is still on", cyP.name === "pro" && cyP.canClose && cyP.closeEnding?.days === 2, cyP);
+      Object.assign(process.env, { RESEND_API_KEY: "re_madeup", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: "http://mail.test/emails" });
+      mails.length = 0;
+      await server.sweep(iso(nowMs));
+      await server.sweep(iso(nowMs + 3_600_000));
+      const cyM = () => mails.filter((m) => m.to === "cy.freeman@example.com");
+      check("the 3-day email, once", cyM().length === 1 && /Close stops in 2 days/.test(cyM()[0].subject) && /read-only/.test(cyM()[0].text), cyM().map((m) => m.subject));
+      await server.sweep(iso(nowMs + 1.5 * DAY));
+      check("and the email on the day, once", cyM().length === 2 && /Close stops tomorrow/.test(cyM()[1].subject), cyM().map((m) => m.subject));
+      delete process.env.RESEND_API_KEY;
+      const banner = readFileSync(path.join(process.cwd(), "app/post/Billing.tsx"), "utf8");
+      check("the banner is in the app, with Upgrade to Close", banner.includes("export function CloseEndingBanner") && readFileSync(path.join(process.cwd(), "app/post/TradingPost.tsx"), "utf8").includes("<CloseEndingBanner plan={me.plan} />"));
+      await t.tableInternals.mutate((st) => {
+        delete st.billing!.members.mem_cy;
+        st.proposals = (st.proposals ?? []).filter((p) => p.id !== "pp_cy");
+        return null;
+      });
+    }
     // Won clients stay open after the plan ended; other companies lock again.
     const seed0 = await t.loadSeed();
     const st0 = await state();

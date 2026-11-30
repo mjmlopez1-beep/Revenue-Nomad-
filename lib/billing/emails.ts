@@ -7,7 +7,7 @@
  * on Free is a fine answer, a pause is there, and nothing pushes.
  */
 import { MAIL, escHtml, footerNote, mailButton, mailH, mailList, mailP, mailShell, oneLine } from "../email";
-import { PRICES, PRO_STORY, TOPUP_CREDITS, TRIAL_NAME, keepVerb, keepWords, paidName, type Tier } from "./rules";
+import { CLOSE_STOPS, PRICES, PRO_STORY, TOPUP_CREDITS, TRIAL_NAME, keepVerb, keepWords, paidName, type Tier } from "./rules";
 import { COMPANY_PRICE_SAY, functionOf } from "../tableFields";
 import { FEATURE_NAME } from "../radar/types";
 
@@ -217,5 +217,21 @@ export function paymentFailedEmail(o: { first: string; link: string; tier?: Tier
   const body = `${name} carries on while the payment is tried again over the next few days. If it can't be paid, ${name} ends and you're on Free. Open Plan and billing and choose Update your card. It opens Stripe, where your card is kept. Merlin never sees it.`;
   const text = [`Hi ${first},`, "", lead, "", body, "", link, "", "--", WHY].join("\n");
   const html = shell(subject, lead, [mailP(`Hi ${escHtml(first)},`), mailH(escHtml(lead)), mailP(escHtml(body), "margin-bottom:24px;"), mailButton(link, "Update your card", "margin:0 0 8px")], link);
+  return { subject, text, html };
+}
+
+/**
+ * Pro bought during the Close trial, Close features used in it: 3 days before the trial ends and on
+ * its last day, what stops then and how to keep it (Upgrade to Close, on the same subscription).
+ */
+export function closeEndingEmail(o: { first: string; days: number; endsOn: string; link: string }) {
+  const first = oneLine(o.first).slice(0, 40) || "there";
+  const when = o.days <= 1 ? "tomorrow" : `in ${o.days} days`;
+  const subject = o.days <= 1 ? "Close stops tomorrow on your Pro plan" : `Close stops in ${o.days} days on your Pro plan`;
+  const link = oneLine(o.link);
+  const lead = `Your ${TRIAL_NAME} ends ${when}, on ${o.endsOn}. You're on Pro, so then ${CLOSE_STOPS}.`;
+  const offer = `To keep them, upgrade to Close: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year, on the plan you have. Nothing else changes.`;
+  const text = [`Hi ${first},`, "", lead, "", offer, "", link, "", "--", WHY].join("\n");
+  const html = shell(subject, lead, [mailP(`Hi ${escHtml(first)},`), mailH(escHtml(subject)), mailP(escHtml(lead)), mailP(escHtml(offer), "margin-bottom:24px;"), mailButton(link, "Upgrade to Close", "margin:0 0 8px")], link);
   return { subject, text, html };
 }

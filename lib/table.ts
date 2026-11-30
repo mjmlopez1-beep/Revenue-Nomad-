@@ -106,7 +106,7 @@ import { billingLive, gated, hasPro, pastDueHold, planOf, trialDaysLeft, type Pl
 import { usageStats } from "./usageGuard";
 import { healthStats } from "./health";
 import {
-  ENDING_DAYS, SUMMARY_DAYS, canClose, closeTrialLeft, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_MCP_PER_DAY, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
+  ENDING_DAYS, SUMMARY_DAYS, canClose, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_MCP_PER_DAY, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
   type BillingState,
 } from "./billing/rules";
 import { aiPackReady, closeReady, surveyCode } from "./billing/stripe";
@@ -9664,6 +9664,8 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     keep: keepOf(s, memberId),
     canClose: canClose(rec, nowMs),
     ...(rec?.closeUntil && Date.parse(rec.closeUntil) > nowMs && rec.tier !== "close" ? { closeUntil: rec.closeUntil } : {}),
+    // Pro bought during the Close trial and Close used in it: in the trial's last days, the prompt to keep Close (banner, emails).
+    ...((d) => (d !== null && rec?.trialEndsAt ? { closeEnding: { at: rec.trialEndsAt, days: d } } : {}))(closeEndingDays(rec, nowMs, usedClose(closeUseOf(s, memberId, rec?.trialStartedAt ?? rec?.trialEndsAt ?? "1970-01-01T00:00:00.000Z")))),
     // Pro bought during the Close trial: Close stays to the trial's end (it outlasts a grandfathered date only when later).
     ...(closeTrialLeft(rec, nowMs) && !(rec?.closeUntil && Date.parse(rec.closeUntil) > Date.parse(closeTrialLeft(rec, nowMs)!)) ? { closeUntil: closeTrialLeft(rec, nowMs)!, closeFromTrial: true as const } : {}),
     closeOpen: closeReady(),

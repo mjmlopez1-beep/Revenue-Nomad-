@@ -88,7 +88,7 @@ import { NudgeSlot, pickSlotNudge } from "./nudges";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, FIND_HINT, FIND_NONE, FOUND_NOTE, REFERRAL_BONUS } from "@/lib/tableFields";
 import { joinedLine } from "@/lib/notify/format";
 import { unlockLimitLine } from "./ledger";
-import { BillingPage, PaymentBanner, PlansHost, ProTag, TrialBanner, TrialSummaryCard, buyTopup, openPlans, paidThanks } from "./Billing";
+import { BillingPage, CloseEndingBanner, PaymentBanner, PlansHost, ProTag, TrialBanner, TrialSummaryCard, buyTopup, openPlans, paidThanks } from "./Billing";
 import { FREE_SAVED_VIEWS } from "@/lib/billing/rules";
 import { freeCompanyNow } from "./display";
 import { NetworkPage } from "./network/Network"; // [google network]
@@ -1398,14 +1398,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   // A member with no seat yet is sent to find one, the biggest earn there is (the zero-credits wall leads the same way).
   const addTarget: "seats" | "known" | "seat" = seatStats.missing > 0 ? "seats" : seatStats.n > 0 && infos.some(knownGap) ? "known" : "seat";
   const addLabel = addTarget === "seats" ? "Fill in your seats" : addTarget === "known" ? "Show me one to add" : seatStats.n > 0 ? "Find another seat you held" : "Find a seat you held";
-  /** A missing free fact at a company already open to the member (it earns now): pointed at in the table, else its record. */
+  /** A missing free fact at a company already open to the member (it earns now): its record opens, where its missing facts are listed to add. */
   const showKnownGap = useStable(() => {
-    setPage("table");
-    const hit = emptyFact((r) => knownGap(r.i));
-    if (hit) {
-      setDrawer(null);
-      return pointAt("empty", hit);
-    }
     const i = infos.find(knownGap);
     if (i) openCompany(i.c.id);
   });
@@ -3580,6 +3574,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         )}
         {/* A payment that didn't go through: one line on every page, with Update your card (Stripe's portal). */}
         <PaymentBanner plan={me.plan} />
+        <CloseEndingBanner plan={me.plan} />
 
         {ui3Page ? (
           <Ui3Frame part="page" page={ui3Page} />

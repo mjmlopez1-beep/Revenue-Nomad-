@@ -195,6 +195,22 @@ export function canClose(rec: PlanRecord | undefined, nowMs: number): boolean {
   return !!rec!.closeUntil && nowMs < ms(rec!.closeUntil);
 }
 
+/** What stops for a Pro member when the Close trial they bought Pro in ends: the one list the banner and the emails say. */
+export const CLOSE_STOPS = "your proposals go read-only, and Evidence Bank, sending for signature and drafting with Merlin stop";
+/**
+ * The prompt to keep Close (banner, and the emails 3 days before and on the day): Pro bought during
+ * the Close trial, the member used Close features in it, and the trial ends within ENDING_DAYS.
+ * Whole days left (1 on the last day), or null.
+ */
+export function closeEndingDays(rec: PlanRecord | undefined, nowMs: number, usedClose: boolean): number | null {
+  const end = closeTrialLeft(rec, nowMs);
+  if (!end || !usedClose) return null;
+  const left = ms(end) - nowMs;
+  return left <= ENDING_DAYS * DAY ? Math.max(1, Math.ceil(left / DAY)) : null;
+}
+/** Used Close features in the trial: anything made, drafted or sent (lib/table.ts closeUseOf). */
+export const usedClose = (u: CloseUse) => u.made + u.drafted + u.sent > 0;
+
 /** On paid Pro, bought during the Close trial: the trial's end, while it hasn't come (Close features run to it). Null otherwise. */
 export function closeTrialLeft(rec: PlanRecord | undefined, nowMs: number): string | null {
   if (!rec?.trialEndsAt || rec.tier === "close" || !(ms(rec.trialEndsAt) > nowMs)) return null;

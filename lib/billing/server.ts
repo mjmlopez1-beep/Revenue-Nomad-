@@ -9,9 +9,9 @@
 import { ActionError, cleanPromo, loadSeed, loadState, memberByToken, promoOf, tableInternals as T, type State } from "../table";
 import { billingLive, liveSubStatus, planOf, upgradeUrl } from "../plan";
 import { onAiPackPaid } from "./aiPack";
-import { applyEvent, canClose, closeTrialLeft, emptyBilling, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, type StripeEvent, type Tier } from "./rules";
+import { applyEvent, canClose, closeEndingDays, closeTrialLeft, emptyBilling, usedClose, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, type StripeEvent, type Tier } from "./rules";
 import * as stripe from "./stripe";
-import { paymentFailedEmail, renewalEmail, trialEndedEmail, trialEndingEmail, trialReceiptEmail, valueCounts, type ValueCounts } from "./emails";
+import { closeEndingEmail, paymentFailedEmail, renewalEmail, trialEndedEmail, trialEndingEmail, trialReceiptEmail, valueCounts, type ValueCounts } from "./emails";
 import { emailEnabled, sendEmail } from "../email";
 import { publicBase } from "../links";
 import { addSignIn } from "../signin";
@@ -309,7 +309,7 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
     const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
     const base = baseOf(origin);
     const mailOn = emailEnabled() && !!base;
-    type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close" };
+    type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd" | "close3" | "closeLast"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close" };
     const { due, granted } = await T.mutate((s, seed) => {
       const idx = T.memberIndex(seed, s);
       const list: Due[] = [];
@@ -330,10 +330,17 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
         // Not looking: one soft note on the last day, never a countdown.
         else if (plan === "trial" && left <= ENDING_DAYS * DAY && left > DAY && !notices.trial3 && !notLooking) kind = "trial3";
         else if (plan === "free" && left <= 0 && -left < 7 * DAY && !notices.trialEnd && !rec.paidSince) kind = "trialEnd";
+        else if (plan === "pro") {
+          // Pro bought during the Close trial, Close used in it: what stops at the trial's end, 3 days before and on the day.
+          const days = closeEndingDays(rec, nowMs, usedClose(T.closeUseOf(s, id, rec.trialStartedAt ?? rec.trialEndsAt)));
+          if (days !== null && days <= 1 && !notices.closeLast) kind = "closeLast";
+          else if (days !== null && days > 1 && !notices.close3) kind = "close3";
+        }
         if (!kind) continue;
         notices[kind] = new Date(nowMs).toISOString();
         // Their last-day note also stands for the 3-day one: no second countdown after it.
         if (kind === "trialLast") notices.trial3 ??= notices.trialLast;
+        if (kind === "closeLast") notices.close3 ??= notices.closeLast;
         list.push({
           memberId: id,
           kind,
@@ -356,7 +363,9 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
       try {
         // 3 days before the end (day 18 of 21): the value receipt, with Keep Pro, in place of a countdown. The last day keeps its short note.
         const e =
-          d.kind === "trialEnd"
+          d.kind === "close3" || d.kind === "closeLast"
+            ? closeEndingEmail({ first: d.first, days: d.kind === "closeLast" ? 1 : d.days, endsOn: dayWords(d.till), link: d.link.replace("&plans=1", "&plans=1&from=proposals") })
+            : d.kind === "trialEnd"
             ? trialEndedEmail({ first: d.first, counts: await countsFor(d.memberId, d.from, d.till), notLooking: d.notLooking, rateLine: d.rateLine, link: d.link })
             : d.kind === "trial3"
               ? trialReceiptEmail({ first: d.first, days: d.days, counts: await countsFor(d.memberId, d.from, new Date(nowMs).toISOString()), rateLine: d.rateLine, link: d.link, keep: d.keep })
