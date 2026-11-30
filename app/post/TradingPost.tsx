@@ -44,6 +44,7 @@ import {
   notMineLabel, rowsFor, seatsMissing, shown, sortRows, clearedFilters, icpEmpty, namedFn, splitByFn, hireCounts, isFirm, viewName, criteriaOf, withIcpSpelled, bestFit, icpTest,
   icpApplies, icpMatch, newThisWeek, buysCompany, ICP_FREE_TABS, TYPE_PARAM, absolutePlace, decodeFilters, encodeFilters, hiredOn, placeFilters, suggestHiredFn,
   type CheckStep, type CoInfo, type FactRef, type Filters, type HireCtx, type RecordType, type Row, type SortKey, type Tab, type ToggleKey,
+  statedIcp,
 } from "./model";
 import { COLS_PARAM, colsOf, PLACE_KEYS, PLACE_PAGES, PRESET_KEYS, freshCount, listKeyOf, parsePlace, placeDefaults, placeRows, placeSortDefault, presetFacets, savedViewPlace, ui2PageOf, weekN, type FirstList, type Ui2Page } from "./place";
 import { ui2Action } from "@/lib/ui2";
@@ -1144,6 +1145,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     for (const e of i.engs) if (e.yours) for (const f of ["function", "type", "start"]) if (e.cells[f]?.s === "empty") out.push({ entity: "engagement", id: e.id, field: f });
     return out.slice(0, 3);
   });
+  const emptyAt = useStable((companyId: string, fields: readonly string[]): string[] => {
+    const i = ownerOf.get(companyId);
+    return !i || i.c.hidden ? [] : fields.filter((f) => i.c.cells[f]?.s === "empty");
+  });
   const openCompany = useStable((id: string, focus?: string) => {
     const row = sorted.find((r) => r.i.c.id === id && (!focus || r.key === focus)) ?? sorted.find((r) => r.i.c.id === id);
     // Opened from a page (the review queue, Your seats): closing the record goes back to it.
@@ -1805,6 +1810,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       openCompany,
       openAdd,
       addable,
+      emptyAt,
       isHidden,
       holdsSeat,
       seats: seatStats,
@@ -3697,7 +3703,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         )}
         {icpOpen && (
           <IcpSheet
-            icp={me.icp}
+            icp={statedIcp(me)}
             title={me.title}
             fn={me.function}
             before={me.before}
