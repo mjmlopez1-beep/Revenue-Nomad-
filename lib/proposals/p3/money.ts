@@ -83,6 +83,8 @@ export interface Money {
   hide?: QuoteColumn[];
   /** The billing tabs' own names ("Monthly", "One-time"), when the member renamed them. */
   tabNames?: { recurring?: string; once?: string };
+  /** The one plan card, when there are no options to pick between: its name (else the role), its ticks. */
+  plan?: { name?: string; features?: string[] };
 }
 /** What the client picked: an option (when there are any) and the optional rows and optional sections turned on. */
 export interface MoneyPick {
@@ -329,7 +331,10 @@ export function cleanMoney(raw: unknown, was?: Money): Money {
     const source = amount === null ? "to confirm" : prev ? (prev.amount === amount ? prev.source : "member") : line(r.source, 40) || "member";
     return [{ id: id(r.id, "r"), label, amount, cadence, ...(from && from > 1 ? { fromMonth: from } : {}), ...(to && (!termMonths || to < termMonths) && to >= (from ?? 1) ? { toMonth: to } : {}), ...(r.optional === true ? { optional: true, defaultOn: r.defaultOn === true } : {}), ...(r.credit === true ? { credit: true } : {}), source, ...(option ? { option } : {}), ...(qty && qty > 1 ? { qty } : {}), ...(d ? { discount: d } : {}), ...(section ? { section } : {}) }];
   });
-  return { rows, termMonths, noticeDays: num(o.noticeDays, 365), ...(options.length > 1 ? { options } : {}), ...(sections.length ? { sections } : {}), ...(total ? { discount: total } : {}), ...(hide.length ? { hide } : {}), ...(Object.keys(tabNames).length ? { tabNames } : {}) };
+  const pr = (o.plan && typeof o.plan === "object" ? o.plan : {}) as Record<string, unknown>;
+  const pf = (Array.isArray(pr.features) ? pr.features : []).map((f) => line(f, 90)).filter(Boolean).slice(0, 8);
+  const plan = options.length > 1 ? {} : { ...(line(pr.name, 80) ? { name: line(pr.name, 80) } : {}), ...(pf.length ? { features: pf } : {}) };
+  return { rows, termMonths, noticeDays: num(o.noticeDays, 365), ...(Object.keys(plan).length ? { plan } : {}), ...(options.length > 1 ? { options } : {}), ...(sections.length ? { sections } : {}), ...(total ? { discount: total } : {}), ...(hide.length ? { hide } : {}), ...(Object.keys(tabNames).length ? { tabNames } : {}) };
 }
 
 /* ---------- numbers as people say them ---------- */

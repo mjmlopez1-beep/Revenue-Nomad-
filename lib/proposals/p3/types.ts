@@ -172,7 +172,8 @@ export interface Client3 {
   v: 3;
   role: string;
   company: string;
-  author: { name: string; title: string; initials: string; firm: string };
+  /** `email`: the member's own address, so the client can write back (the mail icon on the sender card). */
+  author: { name: string; title: string; initials: string; firm: string; email?: string };
   brand: Omit<Brand, "from" | "at" | "domain">;
   start: string | null;
   daysAWeek: string | null;
@@ -187,6 +188,7 @@ export interface Client3 {
     discount?: Discount;
     hide?: QuoteColumn[];
     tabNames?: { recurring?: string; once?: string };
+    plan?: { name?: string; features?: string[] };
   };
   /** The Accept block: names beside the signer (names only, never an email), and whether the terms are ticked. Absent on pages frozen before it existed. */
   accept?: { also: string[]; agreeTerms: boolean; hasTerms: boolean };

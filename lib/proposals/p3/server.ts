@@ -145,7 +145,7 @@ function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: Return
   const b = bank(seed, s, me.id, p.companyId, "");
   const ready = readyCheck(p.p3, p.signer, { ready: b.all.length });
   const send = [...p.sends].reverse().find((x) => x.version === p.version) ?? null;
-  const from = { name: me.name, title: PI.titleOf(s, me) };
+  const from = { name: me.name, title: PI.titleOf(s, me), email: me.email };
   return {
     proposal: recOf(p, nowMs, origin),
     p3: structuredClone(p.p3),
@@ -715,7 +715,7 @@ export async function publish3(token: string | null, id: string, a: { linkDays?:
     if (a.rev !== undefined) PI.checkRev(p, a.rev);
     const x = p.p3;
     // The existing send reads these: the page as plain sections, the same money as options and add-ons, the fee and term.
-    const c = client3(p, { name: me.name, title: PI.titleOf(d, me) });
+    const c = client3(p, { name: me.name, title: PI.titleOf(d, me), email: me.email });
     p.blocks = legacyBlocks(c).map((b, i) => ({ id: x.blocks[i]?.id ?? `b${i}`, blockId: b.kind === "terms" || b.kind === "investment" || b.kind === "cover" ? b.kind! : "custom", title: b.title, body: b.text }));
     p.pricing = legacyPricing(x.money, x.role);
     const t = totals(x.money);

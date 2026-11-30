@@ -14,7 +14,7 @@ import { KIND_TITLE, type Client3, type P3, type P3Accepted, type P3Contract, ty
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
 
-export function client3(p: Pick<StoredProposal, "companyName" | "fields"> & { p3: P3 }, from: { name: string; title: string }): Client3 {
+export function client3(p: Pick<StoredProposal, "companyName" | "fields"> & { p3: P3 }, from: { name: string; title: string; email?: string }): Client3 {
   const x = p.p3;
   const b = x.brand ?? { ...NEUTRAL, at: "" };
   const m = x.money;
@@ -22,7 +22,7 @@ export function client3(p: Pick<StoredProposal, "companyName" | "fields"> & { p3
     v: 3,
     role: x.role,
     company: p.companyName,
-    author: { name: from.name, title: from.title, initials: initials(from.name), firm: String(p.fields["provider.company"] ?? "").slice(0, 120) },
+    author: { name: from.name, title: from.title, initials: initials(from.name), firm: String(p.fields["provider.company"] ?? "").slice(0, 120), ...(from.email ? { email: from.email } : {}) },
     brand: { source: b.source, cover: b.cover, onCover: b.onCover, accent: b.accent, onAccent: b.onAccent, ink: b.ink, paper: b.paper, logo: b.logo },
     start: x.start,
     daysAWeek: x.daysAWeek,
@@ -41,6 +41,7 @@ export function client3(p: Pick<StoredProposal, "companyName" | "fields"> & { p3
       ...(m.sections?.length ? { sections: m.sections.map((s) => ({ id: s.id, title: s.title, ...(s.optional ? { optional: true, defaultOn: !!s.defaultOn } : {}), ...(s.discount ? { discount: { kind: s.discount.kind, value: s.discount.value } } : {}) })) } : {}),
       ...(m.discount ? { discount: { kind: m.discount.kind, value: m.discount.value } } : {}),
       ...(m.hide?.length ? { hide: [...m.hide] } : {}),
+      ...(m.plan ? { plan: { ...(m.plan.name ? { name: m.plan.name } : {}), ...(m.plan.features?.length ? { features: [...m.plan.features] } : {}) } } : {}),
       ...(m.tabNames ? { tabNames: { ...(m.tabNames.recurring ? { recurring: m.tabNames.recurring } : {}), ...(m.tabNames.once ? { once: m.tabNames.once } : {}) } } : {}),
     },
     // Names only: an email typed for someone beside the signer never leaves the server.

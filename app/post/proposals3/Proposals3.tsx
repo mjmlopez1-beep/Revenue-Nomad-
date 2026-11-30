@@ -25,6 +25,8 @@ import type { Deal3, View3, Patch3 } from "@/lib/proposals/p3/server";
 import { defaultPick, moneyProblems, scheduleLines, type Money, type MoneyPick, type MoneyRow } from "@/lib/proposals/p3/money";
 import { STATE_SAY, type P3Block } from "@/lib/proposals/p3/types";
 import { Page3, barWords, type Edit3 } from "../../sign/Client3";
+import { QuoteBlock } from "./quote/QuoteBlock";
+import { AcceptBlock } from "./accept/AcceptBlock";
 import "./p3.css";
 
 type Res<T> = T & { error?: string; status?: number };
@@ -640,7 +642,7 @@ function One({ first, callText, onBack, onSub }: { first: View3; callText: strin
       {gone ? <p className="p3-toast p3-undo" role="status">{gone.title} deleted. <button type="button" className="p3-mini" onClick={() => (void patch({ addBlock: { title: gone.title, heading: gone.heading, body: gone.body } }), setGone(null))}>Undo</button><button type="button" className="p3-mini" onClick={() => setGone(null)}>Dismiss</button></p> : null}
       <div className={`p3-stage${panel ? " with-panel" : ""}`}>
         {mode === "client" ? <p className="p3-banner">Preview as the client. This is what {v.proposal.signer?.name || "they"} will see. It is not the live link and is not counted as a view.</p> : v.state === "live" ? <p className="p3-banner live">Live. Your own visits and previews are not counted. Take it back to draft (in the ··· menu) to change it.</p> : null}
-        <Page3 c={v.preview} pick={pick} onPick={setPick} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt} onBlock={mode === "client" ? undefined : setSel} active={mode === "client" ? null : sel} edit={edit} accept={<p className="p3-note">Accept and sign appears here for the client: a code to their email, the consent, their typed name.</p>} />
+        <Page3 c={v.preview} pick={pick} onPick={setPick} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt} onBlock={mode === "client" ? undefined : setSel} active={mode === "client" ? null : sel} edit={edit} quote={mode === "client" ? undefined : <QuoteBlock money={x.money} role={x.role} locked={locked} pick={pick} onPick={setPick} onSave={(m) => void patch({ money: m }, "Fees saved.")} />} accept={<AcceptBlock signer={v.proposal.signer ?? null} cfg={x.acceptCfg} hasTerms={x.blocks.some((b) => b.kind === "terms" && !!b.body.trim())} locked={locked || mode === "client"} onPatch={(p) => void patch(p, "Saved.")} />} />
       </div>
       <aside className={`p3-panel${panel ? " open" : ""}`} aria-label="Merlin" aria-hidden={!panel}>
         <div className="p3-tabs" role="tablist">
