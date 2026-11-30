@@ -83,7 +83,7 @@ interface ListView {
   opens?: { access: "open" | "trial" | "credits"; trialDaily: number; left: number };
   catalog: CatItem[];
   /** Merlin's own switches a template may need, and sending from the member's Gmail (RN_SEND). */
-  switches?: { funding: boolean; calls: boolean; send: boolean };
+  switches?: { funding: boolean; calls: boolean; send: boolean; signals?: boolean };
   gmail?: GmailState;
   workflows: ListItem[];
 }
@@ -153,6 +153,8 @@ const TEMPLATES: { k: string; t: string; say: string; goal: string; cfg: SimpleC
   { k: "follow-hire", t: "A company I follow brings in a fractional", say: "When a company I follow hires a fractional, find my warmest way in and draft a note while the team is taking shape.", goal: "Relationships", cfg: { ...SIMPLE_DEFAULT, trigger: "hire", scope: { kind: "follows" } } },
   { k: "quiet-proposal", t: "Follow up on a quiet proposal", say: "When a client opens my proposal and doesn't answer in 3 days, draft a follow-up for my approval.", goal: "Proposals and calls", cfg: SIMPLE_OPENED },
   { k: "call-recap", t: "Recap every pipeline call", say: "When a call with a company in my pipeline ends, draft the recap and the next step for my approval.", goal: "Proposals and calls", cfg: SIMPLE_CALL },
+  // My signal engine (RN_SIGNALS): shown only to a member it is on for.
+  { k: "act-now", t: "Act on my signals", say: "When a company enters my Act now list, find my way in, draft a note for my approval, then add it to my pipeline.", goal: "Crystal Ball", cfg: { ...SIMPLE_DEFAULT, trigger: "actnow", scope: { kind: "radar" }, research: false, dm: false, follow: { pipe: true, reply: false, replyDays: 4, followup: false } } },
 ];
 const GOALS = ["All", "New clients", "Crystal Ball", "Relationships", "Proposals and calls"] as const;
 
@@ -270,6 +272,7 @@ const TRIGGER_SHORT: Record<SimpleTrigger, string> = {
   fact: "A fact changes",
   opened: "A proposal is opened, then no answer",
   call: "A pipeline call ends",
+  actnow: "A company enters Act now",
 };
 function shortOf(n: string, cfg: SimpleCfg): string {
   if (n === "01") return TRIGGER_SHORT[cfg.trigger];
@@ -380,7 +383,7 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
     toast(`${t.t} is ready. It's off until you make it live.`);
     onMade(r.id);
   };
-  const shown = TEMPLATES.filter((t) => goal === "All" || t.goal === goal);
+  const shown = TEMPLATES.filter((t) => (t.cfg.trigger !== "actnow" || !!list.switches?.signals) && (goal === "All" || t.goal === goal));
   const gateOf = (t: (typeof TEMPLATES)[number]) => templateGate(t.cfg, list.plan, list.switches);
   return (
     <>
@@ -698,7 +701,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
       {bar}
       {mode === "simple" && cfg ? (
         <div className="wfs">
-          <Simple cfg={cfg} prices={list.prices} paid={list.plan.paid} busy={busy} save={(n) => void saveCfg(n)} open={open} setOpen={setOpen} lists={(c.me.savedViews ?? []).map((v) => ({ id: v.id, name: v.name }))} holds={check?.holds ?? {}} toAdvanced={() => setMode("advanced")} />
+          <Simple cfg={cfg} prices={list.prices} paid={list.plan.paid} busy={busy} save={(n) => void saveCfg(n)} open={open} setOpen={setOpen} lists={(c.me.savedViews ?? []).map((v) => ({ id: v.id, name: v.name }))} holds={check?.holds ?? {}} toAdvanced={() => setMode("advanced")} signals={!!list.switches?.signals} />
           <aside className="wfs-side">
             {spending}
             {checks}
@@ -753,9 +756,9 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
 /* ---------------- Simple mode ---------------- */
 
 const TRIG_ORDER: SimpleTrigger[] = ["seat", "role", "hire", "funding", "leader", "known", "fact"];
-const TRIG_LABEL: Record<SimpleTrigger, string> = { opened: "A proposal is opened and not answered", call: "A pipeline call ends",  seat: "A fractional seat ends", role: "A fractional role is posted", hire: "A company hires a fractional", funding: "A funding round is filed", leader: "A new leader shows", known: "Someone I know changes jobs", fact: "A fact changes" };
+const TRIG_LABEL: Record<SimpleTrigger, string> = { opened: "A proposal is opened and not answered", call: "A pipeline call ends",  seat: "A fractional seat ends", role: "A fractional role is posted", hire: "A company hires a fractional", funding: "A funding round is filed", leader: "A new leader shows", known: "Someone I know changes jobs", fact: "A fact changes", actnow: "A company enters my Act now list" };
 
-function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, toAdvanced }: { cfg: SimpleCfg; prices?: StepPrices; paid: boolean; busy: boolean; save: (c: SimpleCfg) => void; open: string | null; setOpen: (k: string | null) => void; lists: { id: string; name: string }[]; holds: Record<string, string>; toAdvanced: () => void }) {
+function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, toAdvanced, signals }: { cfg: SimpleCfg; prices?: StepPrices; paid: boolean; busy: boolean; save: (c: SimpleCfg) => void; open: string | null; setOpen: (k: string | null) => void; lists: { id: string; name: string }[]; holds: Record<string, string>; toAdvanced: () => void; signals?: boolean }) {
   const say = TRIGGER_SAY[cfg.trigger];
   const price = (k: "research" | "dm" | "email") => stepPrice(prices, cfg, k);
   const { status: clay } = useClay();
@@ -921,15 +924,15 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
           <h3 className="wfs-head">{say.head}</h3>
           <p className="wfs-say">
             When{" "}
-            <select className="wfs-sel" aria-label="What sets it off" disabled={busy} value={cfg.trigger} onChange={(e) => save({ ...cfg, trigger: e.target.value as SimpleTrigger, scope: e.target.value === "known" ? { kind: "contacts" } : cfg.scope.kind === "contacts" ? { kind: "radar" } : cfg.scope })}>
-              {TRIG_ORDER.map((t) => (
+            <select className="wfs-sel" aria-label="What sets it off" disabled={busy} value={cfg.trigger} onChange={(e) => save({ ...cfg, trigger: e.target.value as SimpleTrigger, scope: e.target.value === "known" ? { kind: "contacts" } : e.target.value === "actnow" || cfg.scope.kind === "contacts" ? { kind: "radar" } : cfg.scope })}>
+              {(signals || cfg.trigger === "actnow" ? [...TRIG_ORDER, "actnow" as const] : TRIG_ORDER).map((t) => (
                 <option key={t} value={t}>
                   {TRIG_LABEL[t].charAt(0).toLowerCase() + TRIG_LABEL[t].slice(1)}
                 </option>
               ))}
             </select>{" "}
-            {cfg.trigger === "known" ? "" : "at a company "}
-            {scopeSel}
+            {cfg.trigger === "known" || cfg.trigger === "actnow" ? "" : "at a company "}
+            {cfg.trigger === "actnow" ? null : scopeSel}
           </p>
         </>,
       )}

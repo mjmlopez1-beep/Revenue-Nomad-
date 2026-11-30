@@ -435,6 +435,8 @@ export interface Me {
   ideal?: IdealView;
   /** Their own clients, by company: shown as "Your client since Feb 2025" where a fit would be. */
   clients?: ClientMark[];
+  /** My signal engine (RN_SIGNALS, lib/signals): Act now in Crystal Ball. Left out while it is off for them. */
+  signals?: true;
   /**
    * Their saved views and saved searches, newest last. One list with the Claude connector's
    * alerts (lib/mcp/alerts.ts): a view saved in the app shows there, and one saved there shows here.

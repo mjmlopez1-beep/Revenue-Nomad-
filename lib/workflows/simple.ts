@@ -33,8 +33,8 @@
 import type { WfScope, WfTrigger } from "./types";
 import type { GEdge, GNode, GraphVersion, NodeType } from "./graph";
 
-export type SimpleTrigger = Extract<WfTrigger, "seat" | "role" | "hire" | "funding" | "known" | "leader" | "fact" | "opened" | "call">;
-export const SIMPLE_TRIGGERS: SimpleTrigger[] = ["seat", "role", "hire", "funding", "leader", "known", "fact", "opened", "call"];
+export type SimpleTrigger = Extract<WfTrigger, "seat" | "role" | "hire" | "funding" | "known" | "leader" | "fact" | "opened" | "call" | "actnow">;
+export const SIMPLE_TRIGGERS: SimpleTrigger[] = ["seat", "role", "hire", "funding", "leader", "known", "fact", "opened", "call", "actnow"];
 /** The company triggers (research, who decides, a way in, an introduction), and the two with steps of their own. */
 export type SimpleKind = "company" | "opened" | "call";
 export const kindOf = (t: SimpleTrigger): SimpleKind => (t === "opened" ? "opened" : t === "call" ? "call" : "company");
@@ -91,6 +91,8 @@ export const TRIGGER_SAY: Record<SimpleTrigger, { head: string; line: string }> 
   fact: { head: "Something changed at a company I watch.", line: "A member adds or changes a fact at a company" },
   opened: { head: "A client read my proposal and went quiet.", line: "A client opens my proposal and doesn't answer" },
   call: { head: "A call with someone in my pipeline just ended.", line: "A call ends with a company in my pipeline" },
+  // My signal engine (RN_SIGNALS): the member's own rules decide who is on the list.
+  actnow: { head: "A company I should approach now.", line: "A company enters my Act now list" },
 };
 /** Stage 01 in one line, with what it watches or how long it waits. */
 export function triggerLine(c: SimpleCfg): string {
@@ -99,7 +101,7 @@ export function triggerLine(c: SimpleCfg): string {
     const d = within(c.quiet?.days, QUIET);
     return `${say} in ${d === 1 ? "1 day" : `${d} days`}`;
   }
-  if (c.trigger === "call" || c.trigger === "known") return say;
+  if (c.trigger === "call" || c.trigger === "known" || c.trigger === "actnow") return say;
   return `${say} ${SCOPE_SAY[c.scope.kind] ?? ""}`.trim();
 }
 export const SCOPE_SAY: Record<string, string> = { radar: "in my Crystal Ball", list: "on my saved list", follows: "I follow", contacts: "where I know someone" };

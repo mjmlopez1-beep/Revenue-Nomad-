@@ -120,7 +120,8 @@ export interface TemplateGate {
  * (research and drafting are Pro; a proposal's follow-up is Close) and Merlin's own switches (funding
  * filings, call triggers). A template never offers a button that would only answer with an error.
  */
-export function templateGate(cfg: SimpleCfg, plan: { paid: boolean; proposals: boolean }, sw: { funding: boolean; calls: boolean } | undefined): TemplateGate {
+export function templateGate(cfg: SimpleCfg, plan: { paid: boolean; proposals: boolean }, sw: { funding: boolean; calls: boolean; signals?: boolean } | undefined): TemplateGate {
+  if (cfg.trigger === "actnow" && sw && !sw.signals) return { kind: "off", label: "Not available yet", why: "My signals isn't switched on for you yet, so nothing would set this off." };
   if (cfg.trigger === "funding" && sw && !sw.funding) return { kind: "off", label: "Not available yet", why: "Funding filings aren't switched on for Merlin yet, so nothing would set this off." };
   if (cfg.trigger === "call" && sw && !sw.calls) return { kind: "off", label: "Not available yet", why: "Call triggers aren't switched on for Merlin yet, so nothing would set this off." };
   if (cfg.trigger === "opened" && !plan.proposals) return { kind: "close", label: "On Close", why: "Proposals, and what a client does with one, are part of Close." };

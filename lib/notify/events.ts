@@ -404,6 +404,13 @@ export async function alertOffByLink(m: unknown, keys: unknown, sig: unknown): P
         }
         continue;
       }
+      // My signals' weekly summary (lib/signals, RN_SIGNALS): the Monday email goes off.
+      if (key === "actnow") {
+        const mine = d.actnow?.members?.[member.id];
+        if (mine?.prefs) mine.prefs = { ...mine.prefs, weekly: false };
+        names.push("Act now this week");
+        continue;
+      }
       if (key === "follows" || key === "known") {
         d.alertPrefs ??= {};
         const cur = fixedPref(d, member.id, key);

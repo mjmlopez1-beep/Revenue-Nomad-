@@ -70,6 +70,8 @@ export const NODES = {
   "trig.opened": T("Proposal opened", "The first time a client opens it", "opened", { plan: "close" }),
   "trig.signed": T("Proposal signed", "A proposal or a contract is fully signed", "signed", { plan: "close" }),
   "trig.call": T("A call ends", "In Granola or Fathom. Merlin sees what was agreed", "call", { flag: "calls" }),
+  // My signal engine (RN_SIGNALS, lib/signals): offered only to a member it is on for (v2.ts).
+  "trig.actnow": T("Enters my Act now list", "A company passes the rules you set in My signals", "actnow"),
   "trig.schedule": T("On a schedule", "Every day, every weekday or once a week, at an hour you pick", "schedule"),
   "trig.manual": T("Run now", "You start it by hand", "manual"),
   "trig.webhook": T("Incoming webhook", "Another tool calls this workflow's own link", "webhook"),

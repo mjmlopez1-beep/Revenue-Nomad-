@@ -27,6 +27,7 @@ import { Ic } from "./icons";
 import { Band, Chip, CoLogo, FitRing, Traits, Wait } from "./parts";
 import { coFacts, coLine, coTitle, fit7, fitCount, plural, predicted } from "./model";
 import { oppTitle } from "./Home";
+import { ActNowPanel, MySignalsSheet, useActNow } from "./ActNow";
 
 const Legacy = dynamic(() => import("../crystal/CrystalBall").then((m) => m.CrystalBallPage), { ssr: false, loading: () => <Wait /> });
 
@@ -35,6 +36,8 @@ const GROUP_WORD: Record<TuneGroup, string> = { role: "Role posted", seat: "Seat
 const DAY = 86_400_000;
 const dayMs = (d: string) => Date.parse(`${d}T12:00:00Z`);
 let tableMode = false;
+/** My signals (RN_SIGNALS): an Act now link (the Monday summary's, ?actnow=1) opens on Act now. */
+const askedActNow = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("actnow") === "1";
 
 interface CRow {
   row: RadarRow;
@@ -70,7 +73,11 @@ export function Ui3Crystal() {
     [feed, c.byId, today],
   );
   const newN = rows.filter((r) => r.fresh).length;
-  const [kind, setKind] = useState<"all" | "new" | TuneGroup>("all");
+  // My signal engine (RN_SIGNALS): Act now, its own tab, and My signals. Nothing of it while it is off for the member.
+  const signals = !!me.signals;
+  const act = useActNow(signals);
+  const [mySignals, setMySignals] = useState(false);
+  const [kind, setKind] = useState<"all" | "new" | "actnow" | TuneGroup>(() => (signals && askedActNow() ? "actnow" : "all"));
   const [only, setOnly] = useState<string | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const list = rows.filter((r) => (!only || r.row.id === only) && (kind === "all" || (kind === "new" ? r.fresh : r.group === kind)));
@@ -173,6 +180,11 @@ export function Ui3Crystal() {
 
             <div className="cb-tabs">
               <div className="m-tabs" role="tablist" aria-label="Kind of signal">
+                {signals && (
+                  <Tab on={kind === "actnow"} n={act.data?.counts.companies ?? 0} onClick={() => setKind("actnow")}>
+                    Act now
+                  </Tab>
+                )}
                 <Tab on={kind === "all"} n={rows.length} onClick={() => setKind("all")}>
                   All
                 </Tab>
@@ -191,13 +203,17 @@ export function Ui3Crystal() {
                     {((x) => x.row.name ?? coTitle(x.i))(rows.find((r) => r.row.id === only)!)} only <Ic n="x" />
                   </button>
                 )}
-                <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => flip(true)}>
-                  <Ic n="sliders" />
-                  Table and tuning
-                </button>
+                {kind !== "actnow" && (
+                  <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => flip(true)}>
+                    <Ic n="sliders" />
+                    Table and tuning
+                  </button>
+                )}
               </div>
             </div>
-            {posted > 0 && (
+            {kind === "actnow" && <ActNowPanel onSettings={() => setMySignals(true)} />}
+            {mySignals && <MySignalsSheet onClose={() => setMySignals(false)} />}
+            {kind !== "actnow" && posted > 0 && (
               <p className="m-small cb-posted">
                 {plural(posted, "company", "companies")} with only a posted role {posted === 1 ? "is" : "are"} confirmed demand, under Hiring now in{" "}
                 <button type="button" className="u3-link" onClick={() => goTargets(c)}>
@@ -207,7 +223,7 @@ export function Ui3Crystal() {
               </p>
             )}
 
-            <div className="m-table opps">
+            {kind !== "actnow" && <div className="m-table opps">
               {list.length ? (
                 list.map((r) => (
                   <OppRow
@@ -227,7 +243,7 @@ export function Ui3Crystal() {
                   <span className="m-sub">{rows.length ? "Merlin shows it the week it appears." : "Merlin keeps watching your kind of client and shows them here as signals appear."}</span>
                 </div>
               )}
-            </div>
+            </div>}
           </>
         )}
       </div>

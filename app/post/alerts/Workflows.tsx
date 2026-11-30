@@ -161,7 +161,7 @@ export function WorkflowsTab({
   const runs30 = v.flows.reduce((n, f) => n + f.runs30, 0);
   const lastAt = v.flows.map((f) => f.last).filter(Boolean).sort().pop() ?? null;
   const used = new Set(v.flows.map((f) => `${f.trigger}|${f.steps.map((s) => s.key).join(",")}`));
-  const recipes = RECIPES.filter((r) => !used.has(`${r.trigger}|${sortSteps(r.steps).map((s) => s.key).join(",")}`) && (v.funding || !TRIGGERS[r.trigger].funding) && (!!v.calls || !TRIGGERS[r.trigger].calls));
+  const recipes = RECIPES.filter((r) => !used.has(`${r.trigger}|${sortSteps(r.steps).map((s) => s.key).join(",")}`) && (v.funding || !TRIGGERS[r.trigger].funding) && (!!v.calls || !TRIGGERS[r.trigger].calls) && (!!v.signals || !TRIGGERS[r.trigger].signals));
   const gallery = (
     <section className="al-gallery wf-gallery" aria-labelledby="wf-gal-h">
       <div className="al-gallery-head">
@@ -438,7 +438,7 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
         </span>
         <div role="radiogroup" aria-labelledby="wf-b-w" className="al-b-tiles">
           {(Object.keys(TRIGGERS) as WfTrigger[])
-            .filter((t) => (v.funding || !TRIGGERS[t].funding) && (!!v.calls || !TRIGGERS[t].calls))
+            .filter((t) => (v.funding || !TRIGGERS[t].funding) && (!!v.calls || !TRIGGERS[t].calls) && (!!v.signals || !TRIGGERS[t].signals))
             .map((t) => {
               const held = trigHeld(t);
               return (

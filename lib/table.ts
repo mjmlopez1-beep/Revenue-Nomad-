@@ -144,6 +144,7 @@ import { forgetCompanyEvidence, forgetMemberEvidence, mergeCompanyEvidence, type
 import { creditsMeterOf, meterBell, type BuyCtx, type CreditsMeter, type MeterBellMark } from "./creditsMeter";
 import { forgetAlerts, logAlert, pushInbox, type AlertLogRow, type InboxEntry, type MemberAlertPrefs, type WatchState } from "./inbox";
 import { exportWorkflows, forgetWorkflows, type WorkflowsState } from "./workflows/types";
+import { signalsFor } from "./signals/flag";
 // Fractionals: one record per fractional (lib/fractionalsCore.ts, lib/fractionals.ts).
 import { ACTIVATE_INVITERS_PAID, groupSeats, type SeatLink } from "./fractionalsCore";
 // Peers: leads passed, teams and circles (lib/peersCore.ts, lib/peers.ts).
@@ -749,6 +750,12 @@ export interface State extends MessagingState {
    * workflows themselves (as it keeps the alerts' switches), and purge deletes them all.
    */
   workflows?: WorkflowsState;
+  /**
+   * My signal engine (lib/signals, RN_SIGNALS): each member's My signals, the companies they marked
+   * Not now or Not a fit, and who entered their Act now list (for the workflow trigger and the weekly
+   * summary). The member's alone: never in the export, and purge deletes it.
+   */
+  actnow?: import("./signals/types").ActNowState;
 }
 
 /** State.closures[memberId]. */
@@ -4953,6 +4960,8 @@ async function fullView(
       ...ui2Me(prof),
       // The new design (RN_UI3): nothing at all while the flag is off, or for a member it doesn't reach.
       ...ui3Me(prof, { admin: isAdmin(me), ui2: !!ui2Me(prof).ui2 }),
+      // My signal engine (RN_SIGNALS): Act now in Crystal Ball. Left out while it is off for them.
+      ...(signalsFor(me.email) ? { signals: true as const } : {}),
       // The one-screen Proposals (RN_PROPOSALS2): left out while it is off.
       ...(proposals2On() ? { proposals2: true as const } : {}),
       // Their plan, only while billing is live (lib/billing). Without it nothing is gated.
@@ -8474,7 +8483,8 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // A member's notes on companies (lib/companyNotes.ts) are theirs alone as well, and so is their Evidence Bank (lib/evidence) and its AI agreement.
   // The bell's inbox (lines that name what the member opened) and the watch pass's keys and queues are theirs alone too; the alert log (counts) and the alerts' switches stay.
   // A member's outbox (lib/send: who they wrote to, the sealed permission to send) is theirs alone as well.
-  const { signins: _signins, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  // A member's My signals and Act now marks (lib/signals) are theirs alone too.
+  const { signins: _signins, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -8595,6 +8605,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   forgetAlerts(s, id);
   // Their workflows, runs, reminders and drafted notes (lib/workflows).
   forgetWorkflows(s, id);
+  // My signals and their Act now marks (lib/signals).
+  del(s.actnow?.members);
   del(s.radar?.members);
   del(s.billing?.members);
   if (s.connector) {

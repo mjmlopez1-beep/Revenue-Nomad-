@@ -28,8 +28,8 @@
  * just before it spends, and the run spends exactly that or nothing.
  */
 
-export type WfTrigger = "role" | "hire" | "seat" | "leader" | "fact" | "funding" | "known" | "opened" | "signed" | "call";
-export const WF_TRIGGERS: WfTrigger[] = ["role", "hire", "seat", "leader", "fact", "funding", "known", "opened", "signed", "call"];
+export type WfTrigger = "role" | "hire" | "seat" | "leader" | "fact" | "funding" | "known" | "opened" | "signed" | "call" | "actnow";
+export const WF_TRIGGERS: WfTrigger[] = ["role", "hire", "seat", "leader", "fact", "funding", "known", "opened", "signed", "call", "actnow"];
 /** What a trigger watches: a saved list, the member's Crystal Ball, the companies they follow, their own contacts, their proposals, the calls in their call recorder. */
 export type WfScopeKind = "list" | "radar" | "follows" | "contacts" | "proposals" | "calls";
 export interface WfScope {
@@ -210,6 +210,8 @@ export interface TriggerInfo {
   company: boolean;
   /** Only with the call triggers on (RN_CALL_TRIGGERS). */
   calls?: true;
+  /** Only for a member My signals is on for (RN_SIGNALS, lib/signals). */
+  signals?: true;
 }
 export const TRIGGERS: Record<WfTrigger, TriggerInfo> = {
   role: { name: "A new open role", detail: "A company posts a fractional role in your function.", scopes: ["list", "radar", "follows"], company: true },
@@ -222,6 +224,8 @@ export const TRIGGERS: Record<WfTrigger, TriggerInfo> = {
   opened: { name: "Proposal opened", detail: "The first time they open it.", scopes: ["proposals"], plan: "Close", company: false },
   signed: { name: "Proposal signed", detail: "A proposal or a contract is fully signed.", scopes: ["proposals"], plan: "Close", company: false },
   call: { name: "A call ends", detail: "A call in your call recorder ends: Granola or Fathom. Merlin sees what was agreed and builds it, a few minutes after the call.", scopes: ["calls"], company: false, calls: true },
+  // My signal engine (RN_SIGNALS, lib/signals): once per company per entry; it enters again only with a new signal after it left.
+  actnow: { name: "A company enters my Act now list", detail: "A company passes the rules you set in My signals: the fit, the signals and how fresh they are.", scopes: ["radar"], company: true, signals: true },
 };
 
 export interface StepInfo {
@@ -239,7 +243,7 @@ export interface StepInfo {
   fits: WfTrigger[];
   words: string;
 }
-const COMPANY_T: WfTrigger[] = ["role", "hire", "seat", "leader", "fact", "funding", "known"];
+const COMPANY_T: WfTrigger[] = ["role", "hire", "seat", "leader", "fact", "funding", "known", "actnow"];
 export const STEPS: Record<WfStepKey, StepInfo> = {
   open: { name: "Open the company", sub: "Its name, website and open roles, at the price in the app", paid: true, fits: COMPANY_T, words: "open the company" },
   dm: { name: "Open who decides", sub: "The name and title of who decides there. The company opens first if it is locked", paid: true, fits: COMPANY_T, words: "open who decides" },
@@ -294,6 +298,8 @@ export function triggerWords(t: WfTrigger, scope: WfScope, listName?: string | n
       return "a client opens my proposal";
     case "signed":
       return "a client signs my proposal";
+    case "actnow":
+      return "a company enters my Act now list";
     case "call": {
       const c = call ?? CALL_DEFAULT;
       const what = c.sales ? "a sales call ends" : "a call with a company ends";
@@ -333,6 +339,8 @@ export const RECIPES: Recipe[] = [
   { key: "signed-evidence", trigger: "signed", scope: "proposals", steps: [{ key: "evidence" }, { key: "remind", days: 7 }] },
   { key: "opened-remind", trigger: "opened", scope: "proposals", steps: [{ key: "remind", days: 2 }, { key: "tell" }] },
   { key: "hire-way", trigger: "hire", scope: "list", steps: [{ key: "way" }, { key: "tell" }] },
+  // My signal engine (RN_SIGNALS): "When a company enters Act now: find my way in, add it to my pipeline, draft a note, tell me".
+  { key: "actnow-way-pipe-draft", trigger: "actnow", scope: "radar", steps: [{ key: "way" }, { key: "pipe" }, { key: "draft" }, { key: "tell" }] },
   // A call ends (RN_CALL_TRIGGERS): the owner's three.
   { key: "call-proposal", trigger: "call", scope: "calls", steps: [{ key: "proposal" }], call: { sales: true, agreed: ["proposal"], template: null, transcript: false }, title: "After a sales call, draft the proposal" },
   { key: "call-followup", trigger: "call", scope: "calls", steps: [{ key: "followup" }], call: { sales: true, agreed: [], template: null, transcript: false }, title: "After a sales call, draft the follow-up email" },
@@ -564,6 +572,8 @@ export interface WorkflowsView {
   calls?: CallsInfo;
   /** RN_WORKFLOWS_V2=optin with the new design off: the workflows saved in the new design, paused (kept, not run) until it is back on. */
   paused?: string[];
+  /** My signal engine is on for the member (RN_SIGNALS): "A company enters my Act now list" is offered. */
+  signals?: true;
 }
 export interface CallsInfo {
   recorders: { key: string; name: string; connected: boolean }[];

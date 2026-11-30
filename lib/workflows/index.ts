@@ -23,6 +23,7 @@ import { hasKnownSources } from "../notify/knownView";
 import { watchingOf } from "./graph";
 import { emailsFrom, runnerOf, v2Any, v2Of } from "./v2mode";
 import { callTriggersOn, callsInfo } from "../calls";
+import { signalsFor } from "../signals/flag";
 
 export { workflowsOn, runEvents, approveRun, remindersDue, type WfEvent };
 
@@ -93,6 +94,8 @@ export function viewOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Wor
     drafts: w?.drafts.length ?? 0,
     credits: T.balance(s, m.id),
     ...(callTriggersOn() ? { calls: callsInfo(s, m, nowMs) } : {}),
+    // My signal engine (RN_SIGNALS): "A company enters my Act now list" is offered.
+    ...(signalsFor(m.email) ? { signals: true as const } : {}),
     ...(runnerOf(v2Of(s, emailsFrom(seed, s))(m.id), w) === "paused" ? { paused: (w?.graphs ?? []).map((g) => g.name).slice(0, 20) } : {}),
   };
 }
@@ -140,6 +143,7 @@ export async function performWorkflow(token: string | null, a: { type: string } 
         if (held) throw new ActionError(`${STEPS[held[0]].name} is ${held[1].toLowerCase()}. On your plan a workflow runs the free steps.`);
         if (TRIGGERS[c.trigger].funding && !fundingOn()) throw new ActionError("Funding filings aren't switched on yet, so nothing would set this off.");
         if (TRIGGERS[c.trigger].calls && !callTriggersOn()) throw new ActionError("Calls aren't switched on for Merlin yet, so nothing would set this off.");
+        if (TRIGGERS[c.trigger].signals && !signalsFor(m.email)) throw new ActionError("My signals isn't switched on for you yet, so nothing would set this off.");
         const lists = listsOf(s0, m.id);
         if (c.scope.kind === "list" && !lists.some((l) => l.id === c.scope.list)) throw new ActionError("That list isn't one of yours anymore. Pick another.");
         const listName = c.scope.kind === "list" ? lists.find((l) => l.id === c.scope.list)?.name ?? null : null;

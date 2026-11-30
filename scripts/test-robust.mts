@@ -759,6 +759,8 @@ console.log("\nThe API's routes");
     "api/sign",
     // The signing page's reading beacons (lib/close): a valid, live signing link is the only key; a random reader cookie, never the IP.
     "api/sign/activity", "api/sign/pdf",
+    // My signal engine (lib/signals, RN_SIGNALS): the member's cookie, their own My signals and Act now list only; off (404) unless switched on.
+    "api/signals",
     // api/table/jobs: Automatic jobs (lib/jobs.ts), the card and cadence changes (an admin's cookie), and the scheduler's own look (a key only this process holds).
     "api/table", "api/table/jobs", "api/table/lookup", "api/table/names", "api/table/scan", "api/table/unsubscribe",
     // Workflows v2 (lib/workflows/v2.ts, RN_WORKFLOWS_V2): the member's cookie and Merlin's own origin; off (404) unless switched on.

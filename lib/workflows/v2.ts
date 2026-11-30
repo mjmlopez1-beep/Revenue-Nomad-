@@ -23,6 +23,7 @@ import { newWfId } from "./steps";
 import { describe } from "./describe";
 import { emailsFrom, v2Of } from "./v2mode";
 import { TRIAL_OPENS_DAILY } from "../tableFields";
+import { signalsFor } from "../signals/flag";
 
 export { v2On };
 export class V2Problem extends Error {
@@ -78,9 +79,10 @@ export async function list(token: string | null, nowMs = Date.now()) {
     prices,
     // How companies open for this member: Pro and Close open every one; the trial, up to its daily count, then the usual price (which counts toward a workflow's limit).
     opens: { access: T.accessFor(s, m.id, nowMs), trialDaily: TRIAL_OPENS_DAILY, left: T.trialOpensLeft(s, m.id, nowMs) },
-    catalog: catalogFor(gates),
-    // Merlin's own switches a template may need (funding filings, call triggers, sending from Gmail): a template says so before Use template.
-    switches: await switches(),
+    // "Enters my Act now list" only for a member My signals is on for (RN_SIGNALS).
+    catalog: catalogFor(gates).filter((x) => x.type !== "trig.actnow" || signalsFor(m.email)),
+    // Merlin's own switches a template may need (funding filings, call triggers, sending from Gmail, My signals): a template says so before Use template.
+    switches: { ...(await switches()), signals: signalsFor(m.email) },
     // Sending from the member's own Gmail (RN_SEND): on for Merlin, and whether this member has connected it.
     gmail: (await import("../send")).sendStateFor(s, m.id),
     workflows: graphsOf(w).map(({ g, stored }) => {
@@ -155,6 +157,7 @@ export async function save(token: string | null, raw: Record<string, unknown>, n
   // Simple mode (lib/workflows/simple.ts): the monthly credit limit is not optional. It is the cap the runner enforces.
   const mode: "simple" | undefined = raw.mode === "simple" ? "simple" : raw.mode === "advanced" ? undefined : cur?.g.mode;
   if (mode === "simple" && (cw.cap === null || cw.cap < 1)) throw new V2Problem(SIMPLE_NEEDS_CAP);
+  if (G.triggerOf(version)?.type === "trig.actnow" && !signalsFor(m.email)) throw new V2Problem("My signals isn't switched on for you yet, so nothing would set this off.");
   const prices = (await import("./index")).pricesFor(s, m.id, nowMs);
   const check = G.checkGraph(version, gates, prices, await switches(), listsOf(s, m.id));
   if (!check.ok) throw new V2Problem(check.problems[0]);
