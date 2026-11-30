@@ -18,6 +18,7 @@
  *   - the most one run can spend, the highest path, said before it is turned on.
  */
 import { CALL_DEFAULT, REMIND_DAYS, STEP_ORDER, TRIGGERS, WF_CAP_MAX, cleanCall, oneLineWf, sortSteps, type CallOptions, type StepPrices, type WfScope, type WfScopeKind, type WfStep, type WfStepKey, type WfTrigger, type Workflow } from "./types";
+import { DESK_INFO, DESK_N, deskN, isDesk } from "./desk";
 
 export const WFV2_ENV = "RN_WORKFLOWS_V2";
 
@@ -50,8 +51,8 @@ export interface NodeInfo {
   branches?: true;
   /** Defined, not connected yet: it says so and does nothing. */
   stub?: string;
-  /** Only with a server switch. */
-  flag?: "funding" | "calls" | "send";
+  /** Only with a server switch (desk: Deal desk, the new Proposals RN_PROPOSALS3). */
+  flag?: "funding" | "calls" | "send" | "desk";
   /** It reads the company (a locked one waits or is skipped). */
   company?: true;
 }
@@ -74,6 +75,13 @@ export const NODES = {
   "trig.actnow": T("Enters my Act now list", "A company passes the rules you set in My signals", "actnow"),
   "trig.schedule": T("On a schedule", "Every day, every weekday or once a week, at an hour you pick", "schedule"),
   "trig.manual": T("Run now", "You start it by hand", "manual"),
+  // Deal desk (lib/workflows/desk.ts): what a client does on a proposal shared from the new Proposals.
+  "trig.unopened": T(DESK_INFO.unopened.name, DESK_INFO.unopened.detail, "unopened", { plan: "close", flag: "desk" }),
+  "trig.reopened": T(DESK_INFO.reopened.name, DESK_INFO.reopened.detail, "reopened", { plan: "close", flag: "desk" }),
+  "trig.pricing": T(DESK_INFO.pricing.name, DESK_INFO.pricing.detail, "pricing", { plan: "close", flag: "desk" }),
+  "trig.newreader": T(DESK_INFO.newreader.name, DESK_INFO.newreader.detail, "newreader", { plan: "close", flag: "desk" }),
+  "trig.addonoff": T(DESK_INFO.addonoff.name, DESK_INFO.addonoff.detail, "addonoff", { plan: "close", flag: "desk" }),
+  "trig.stalled": T(DESK_INFO.stalled.name, DESK_INFO.stalled.detail, "stalled", { plan: "close", flag: "desk" }),
   "trig.webhook": T("Incoming webhook", "Another tool calls this workflow's own link", "webhook"),
   "trig.visitor": T("Website visitor", "A known company visits your website", "visitor", { stub: "Website visitors aren't connected yet. Use Incoming webhook from your site's tool for now." }),
   "trig.chat": T("Chat message", "You ask Merlin in chat", "chat", { stub: "Chat isn't connected to workflows yet. Use Run now for now." }),
@@ -101,6 +109,7 @@ export const NODES = {
   "ai.sow": { group: "ai", name: "Draft an SOW from the call", sub: "A statement of work draft", step: "sow", plan: "close" },
   "ai.followup": { group: "ai", name: "Draft the follow-up email", sub: "What was agreed and the next steps, in your voice. A draft", step: "followup", plan: "pro" },
   "ai.nudge": { group: "ai", name: "Draft a follow-up on the proposal", sub: "A short follow-up in your voice, to who signs. A draft: never sent by itself", plan: "close" },
+  "ai.stories": { group: "ai", name: "Draft the success stories email", sub: "Your 2 or 3 closest ready Evidence Bank cases, for the people on the call. A draft: it stops if they already accepted", plan: "close", branches: true },
   "ai.deck": { group: "ai", name: "Outline a deck from the call", sub: "Slide by slide, text to build from", step: "deck", plan: "close" },
   "ai.claude": { group: "ai", name: "Prepare it for Claude", sub: "A call pack and a prompt that opens in Claude", step: "claude", plan: "close" },
 
@@ -311,7 +320,7 @@ const GAP = 260;
 /** Today's workflow as a graph: the trigger, then each step in run order, one edge each. Lossless (toLinear gives it back). */
 export function fromLinear(f: Workflow): GraphWorkflow {
   const steps = sortSteps(f.steps);
-  const trig: GNode = { id: "n_trigger", type: TYPE_OF_TRIGGER[f.trigger], name: TRIGGERS[f.trigger].name, on: true, settings: { scope: { ...f.scope }, ...(f.trigger === "call" ? { call: { ...(f.call ?? CALL_DEFAULT) } } : {}) }, pos: { x: 0, y: 0 } };
+  const trig: GNode = { id: "n_trigger", type: TYPE_OF_TRIGGER[f.trigger], name: TRIGGERS[f.trigger].name, on: true, settings: { scope: { ...f.scope }, ...(f.trigger === "call" ? { call: { ...(f.call ?? CALL_DEFAULT) } } : {}), ...(isDesk(f.trigger) && DESK_N[f.trigger] ? { n: deskN(f.trigger, f.n) } : {}) }, pos: { x: 0, y: 0 } };
   const nodes: GNode[] = [trig];
   steps.forEach((st, i) => {
     const t = TYPE_OF_STEP[st.key];
@@ -326,7 +335,7 @@ export function fromLinear(f: Workflow): GraphWorkflow {
  * A straight line of today's steps back as today's shape, or null when it isn't one (a branch, a
  * logic node, a new node type, a node switched off).
  */
-export function toLinear(g: GraphVersion): (Pick<Workflow, "trigger" | "scope" | "steps"> & { call?: CallOptions }) | null {
+export function toLinear(g: GraphVersion): (Pick<Workflow, "trigger" | "scope" | "steps"> & { call?: CallOptions; n?: number }) | null {
   const line = straightLine(g);
   if (!line) return null;
   const [t, ...rest] = line;
@@ -342,7 +351,7 @@ export function toLinear(g: GraphVersion): (Pick<Workflow, "trigger" | "scope" |
   const keys = steps.map((x) => x.key);
   if (keys.join() !== [...keys].sort((a, b) => STEP_ORDER.indexOf(a) - STEP_ORDER.indexOf(b)).join() || new Set(keys).size !== keys.length) return null;
   const sc = (t.settings.scope ?? {}) as WfScope;
-  return { trigger, scope: { kind: sc.kind, ...(sc.list ? { list: sc.list } : {}) }, steps, ...(trigger === "call" ? { call: cleanCall(t.settings.call) } : {}) };
+  return { trigger, scope: { kind: sc.kind, ...(sc.list ? { list: sc.list } : {}) }, steps, ...(trigger === "call" ? { call: cleanCall(t.settings.call) } : {}), ...(isDesk(trigger) && DESK_N[trigger] ? { n: deskN(trigger, t.settings.n) } : {}) };
 }
 
 /** The nodes in order when the graph is one straight line from its trigger (every node reached once by "main"), else null. */
@@ -409,7 +418,7 @@ export function cleanSettings(type: NodeType, raw: unknown): Record<string, unkn
     const scopes = TRIGGERS[t as WfTrigger].scopes;
     const sr = (r.scope ?? {}) as Record<string, unknown>;
     const kind = (SCOPES.includes(sr.kind as WfScopeKind) && scopes.includes(sr.kind as WfScopeKind) ? sr.kind : scopes[0]) as WfScopeKind;
-    return { scope: { kind, ...(kind === "list" ? { list: oneLineWf(sr.list, 40) } : {}) }, ...(t === "call" ? { call: cleanCall(r.call) } : {}) };
+    return { scope: { kind, ...(kind === "list" ? { list: oneLineWf(sr.list, 40) } : {}) }, ...(t === "call" ? { call: cleanCall(r.call) } : {}), ...(isDesk(t) && DESK_N[t] ? { n: deskN(t, r.n) } : {}) };
   }
   switch (type) {
     case "act.remind":
@@ -522,6 +531,8 @@ export interface SwitchesOn {
   funding: boolean;
   calls: boolean;
   send: boolean;
+  /** Deal desk: the new Proposals (RN_PROPOSALS3) are on. */
+  desk?: boolean;
 }
 export interface GraphCheck {
   ok: boolean;
@@ -640,6 +651,7 @@ export function checkGraph(g: GraphVersion, plan: PlanGates, prices: StepPrices,
     if (info(trig.type).stub) problems.push(info(trig.type).stub!);
     if (t === "funding" && !on.funding) problems.push("Funding filings aren't switched on yet, so nothing would set this off.");
     if (t === "call" && !on.calls) problems.push("Calls aren't switched on for Merlin yet, so nothing would set this off.");
+    if (info(trig.type).flag === "desk" && !on.desk) problems.push("The new Proposals aren't switched on for you yet, so nothing would set this off.");
     const sc = trig.settings.scope as WfScope | undefined;
     if (sc?.kind === "list" && (!sc.list || !lists.includes(sc.list))) problems.push("Pick the list it watches: one of your saved lists.");
   }

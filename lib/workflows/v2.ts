@@ -49,7 +49,7 @@ const gatesOf = (s: Awaited<ReturnType<typeof loadState>>, memberId: string, now
   const p = planFor(s, memberId, nowMs);
   return { gates: { tier: p.tier, paid: p.paid, proposals: p.proposals, evidence: p.evidence } as G.PlanGates, flows: p.flows };
 };
-const switches = async (): Promise<G.SwitchesOn> => ({ funding: process.env.RN_FUNDING === "1", calls: (await import("../calls")).callTriggersOn(), send: (await import("../send")).sendOn() });
+const switches = async (): Promise<G.SwitchesOn> => ({ funding: process.env.RN_FUNDING === "1", calls: (await import("../calls")).callTriggersOn(), send: (await import("../send")).sendOn(), desk: (await import("../proposals/p3/flag")).p3Mode() !== "off" });
 const listsOf = (s: Awaited<ReturnType<typeof loadState>>, memberId: string) => (s.connector?.alerts?.[memberId] ?? []).map((v) => v.id);
 
 /** The catalog as the builder shows it: each node's words, group, outputs, plan hold and whether it is connected yet. */
@@ -82,7 +82,7 @@ export async function list(token: string | null, nowMs = Date.now()) {
     // "Enters my Act now list" only for a member My signals is on for (RN_SIGNALS).
     catalog: catalogFor(gates).filter((x) => x.type !== "trig.actnow" || signalsFor(m.email)),
     // Merlin's own switches a template may need (funding filings, call triggers, sending from Gmail, My signals): a template says so before Use template.
-    switches: { ...(await switches()), signals: signalsFor(m.email) },
+    switches: { ...(await switches()), signals: signalsFor(m.email), desk: (await import("../proposals/p3/flag")).p3For(m.email) },
     // Sending from the member's own Gmail (RN_SEND): on for Merlin, and whether this member has connected it.
     gmail: (await import("../send")).sendStateFor(s, m.id),
     workflows: graphsOf(w).map(({ g, stored }) => {

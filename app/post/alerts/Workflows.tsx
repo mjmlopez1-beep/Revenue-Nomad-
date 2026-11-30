@@ -25,6 +25,7 @@ import {
   type CallOptions, type Deliverable, type FlowRow, type RunRow, type WfDraft, type WfScope, type WfScopeKind, type WfStep, type WfStepKey, type WfTrigger, type WorkflowsAnswer, type WorkflowsView,
 } from "@/lib/workflows/types";
 import { whenWords } from "./model";
+import { DESK_N, deskN, isDesk } from "@/lib/workflows/desk";
 import { SortHeader, useSort, type SortCol, type Sorter } from "../../ui/sortable";
 import { SendLaunch, draftKey } from "../send/Send";
 import { useSend } from "../send/sendStore";
@@ -113,8 +114,10 @@ export interface WfBuild {
   cap: number | null;
   warn: number | null;
   call?: CallOptions;
+  /** Deal desk: the trigger's threshold (days, times or hours). */
+  n?: number;
 }
-export const fromRow = (f: FlowRow): WfBuild => ({ id: f.id, name: f.name, trigger: f.trigger, scope: f.scope, steps: f.steps, cap: f.cap, warn: f.warn, ...(f.call ? { call: f.call } : {}) });
+export const fromRow = (f: FlowRow): WfBuild => ({ id: f.id, name: f.name, trigger: f.trigger, scope: f.scope, steps: f.steps, cap: f.cap, warn: f.warn, ...(f.call ? { call: f.call } : {}), ...(f.n ? { n: f.n } : {}) });
 const defaultScope = (t: WfTrigger, v: WorkflowsView | null, kind?: WfScopeKind): WfScope => {
   const k = kind && TRIGGERS[t].scopes.includes(kind) ? kind : TRIGGERS[t].scopes[0];
   return k === "list" ? { kind: "list", list: v?.lists[0]?.id ?? "" } : { kind: k };
@@ -391,7 +394,8 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
     if (trigHeld(t)) return openPlans("radar");
     const keep = b.steps.filter((s) => STEPS[s.key].fits.includes(t));
     const first: WfStep = t === "call" ? { key: v.plan.proposals ? "proposal" : v.plan.paid ? "followup" : "remind", ...(v.plan.paid ? {} : { days: REMIND_DAYS.default }) } : { key: "tell" };
-    set({ ...b, trigger: t, scope: TRIGGERS[t].scopes.includes(b.scope.kind) ? b.scope : defaultScope(t, v), steps: keep.length ? keep : [first], ...(t === "call" ? { call: b.call ?? CALL_DEFAULT } : {}) });
+    const dn = isDesk(t) ? DESK_N[t] : null;
+    set({ ...b, trigger: t, scope: TRIGGERS[t].scopes.includes(b.scope.kind) ? b.scope : defaultScope(t, v), steps: keep.length ? keep : [first], ...(t === "call" ? { call: b.call ?? CALL_DEFAULT } : {}), n: dn ? dn.d : undefined });
   };
   const flip = (k: WfStepKey) => {
     if (stepHeld(k)) return openPlans("radar");
@@ -438,7 +442,7 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
         </span>
         <div role="radiogroup" aria-labelledby="wf-b-w" className="al-b-tiles">
           {(Object.keys(TRIGGERS) as WfTrigger[])
-            .filter((t) => (v.funding || !TRIGGERS[t].funding) && (!!v.calls || !TRIGGERS[t].calls) && (!!v.signals || !TRIGGERS[t].signals))
+            .filter((t) => (v.funding || !TRIGGERS[t].funding) && (!!v.calls || !TRIGGERS[t].calls) && (!!v.signals || !TRIGGERS[t].signals) && (!!v.desk || !TRIGGERS[t].desk))
             .map((t) => {
               const held = trigHeld(t);
               return (
@@ -484,7 +488,15 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
             <span className="al-sub wrap">{call.agreed.length ? "Merlin reads the call for what you said you'd send. If none of these was agreed, the run says so and builds nothing." : "None ticked: it builds after every call that matches."}</span>
           </div>
         ) : info.scopes.length === 1 && info.scopes[0] !== "list" ? (
-          <span className="al-sub">{info.scopes[0] === "contacts" ? (v.sources ? "Your own contacts: your LinkedIn file, contacts file and Google. They stay yours." : "Your own contacts, once you bring them in on Warm paths.") : "Every proposal and contract you send."}</span>
+          <>
+            <span className="al-sub">{info.scopes[0] === "contacts" ? (v.sources ? "Your own contacts: your LinkedIn file, contacts file and Google. They stay yours." : "Your own contacts, once you bring them in on Warm paths.") : info.desk ? "Every proposal you share from Proposals. Your own visits and previews never count." : "Every proposal and contract you send."}</span>
+            {isDesk(b.trigger) && DESK_N[b.trigger] ? (
+              <label className="wf-chips">
+                <span>{DESK_N[b.trigger]!.unit === "days" ? "Days after you share it" : DESK_N[b.trigger]!.unit === "hours" ? "Hours after the form opens" : b.trigger === "pricing" ? "Times back on the pricing" : "Times opened"}</span>
+                <input className="input" type="number" min={DESK_N[b.trigger]!.min} max={DESK_N[b.trigger]!.max} value={deskN(b.trigger, b.n)} onChange={(e) => set({ ...b, n: Number(e.target.value) })} style={{ width: 80 }} />
+              </label>
+            ) : null}
+          </>
         ) : (
           <div role="radiogroup" aria-labelledby="wf-b-l" className="al-b-list">
             {info.scopes.includes("list") &&

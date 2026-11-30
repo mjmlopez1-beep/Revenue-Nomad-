@@ -9,6 +9,7 @@
  *   track.picked("operator", "Operator");          // they picked a pricing option
  *   track.addon("hiring", true, "Sales hiring");   // they turned an add-on on (false: off)
  *   track.downloaded();                            // they downloaded the PDF
+ *   track.formOpened();                            // they opened the accept form (the new Proposals' page)
  *   <ActivityNotice sender={doc.from.name} />      // near the footer
  *
  * What it watches, by attribute (the page's own markup, nothing else):
@@ -47,6 +48,7 @@ export interface ProposalActivity {
   picked(id: string, label?: string): void;
   addon(id: string, on: boolean, label?: string): void;
   downloaded(): void;
+  formOpened(): void;
 }
 
 type Ev = { t: string; id?: string; label?: string; ms?: number; on?: boolean };
@@ -173,6 +175,11 @@ export function useProposalActivity(token: string, opts: { enabled?: boolean; mo
       addon: (id, on, label) => {
         if (!reading || !ID.test(id)) return;
         st.current.queue.push({ t: "addon", id, on, ...(label ? { label: label.slice(0, 60) } : {}) });
+        send(false);
+      },
+      formOpened: () => {
+        if (!reading) return;
+        st.current.queue.push({ t: "form" });
         send(false);
       },
       downloaded: () => {

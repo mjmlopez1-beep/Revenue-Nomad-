@@ -11,6 +11,7 @@
  *   { t: "pick", id, label? }                  they picked that option
  *   { t: "addon", id, label?, on }             they turned an add-on on or off
  *   { t: "dl" }                                they downloaded it
+ *   { t: "form" }                              they opened the accept form (the new Proposals' page)
  * Time is believed only up to the time since that reader's last beacon (plus CAPS.slackMs), at
  * most CAPS.beaconMs a beacon, and CAPS.sectionMs per reader per section: a page left open, or a
  * made-up beacon, can't pile up time.
@@ -23,7 +24,8 @@ export type BeaconEvent =
   | { t: "opt"; id: string; label?: string; ms: number }
   | { t: "pick"; id: string; label?: string }
   | { t: "addon"; id: string; label?: string; on: boolean }
-  | { t: "dl" };
+  | { t: "dl" }
+  | { t: "form" };
 
 const ID = /^[A-Za-z0-9_.:-]{1,48}$/;
 const CTRL = /[\u0000-\u001F\u007F​-‏‪-‮⁦-⁩﻿]/g;
@@ -51,6 +53,7 @@ export function parseBeacon(raw: unknown): { events: BeaconEvent[]; bad: number 
     const ms = typeof o.ms === "number" && Number.isFinite(o.ms) && o.ms >= 0 && o.ms <= CAPS.beaconMs ? Math.round(o.ms) : null;
     if (o.t === "open") events.push({ t: "open" });
     else if (o.t === "dl") events.push({ t: "dl" });
+    else if (o.t === "form") events.push({ t: "form" });
     else if ((o.t === "sec" || o.t === "opt") && id && ms !== null) events.push({ t: o.t, id, ms, ...(label ? { label } : {}) });
     else if (o.t === "pick" && id) events.push({ t: "pick", id, ...(label ? { label } : {}) });
     else if (o.t === "addon" && id && typeof o.on === "boolean") events.push({ t: "addon", id, on: o.on, ...(label ? { label } : {}) });
@@ -102,6 +105,8 @@ export interface BeaconContext {
   device: DeviceKind | null;
   /** A section's or option's label as the member should read it, from the document when it can be; null refuses the id. */
   label: (kind: "sec" | "opt" | "addon", id: string, fromPage: string | undefined) => string | null;
+  /** The section is the proposal's own pricing block (the new Proposals tell it by the block's kind, not its title). */
+  pricing?: (id: string) => boolean;
 }
 
 export interface BeaconResult {
@@ -172,6 +177,11 @@ export function applyBeacon(a: ItemActivity, ctx: BeaconContext, events: BeaconE
       a.raw.push({ at: now, r: r.id, t: "open" });
       continue;
     }
+    if (e.t === "form") {
+      a.form = { r: r.id, at: now, n: (a.form?.n ?? 0) + 1 };
+      a.raw.push({ at: now, r: r.id, t: "form" });
+      continue;
+    }
     if (e.t === "dl") {
       a.downloads.push({ r: r.id, at: now });
       if (a.downloads.length > CAPS.downloads) a.downloads.splice(0, a.downloads.length - CAPS.downloads);
@@ -191,7 +201,7 @@ export function applyBeacon(a: ItemActivity, ctx: BeaconContext, events: BeaconE
           a.dropped++;
           continue;
         }
-        agg = a.sections[e.id] = { label, ms: 0, by: {}, visits: 0 };
+        agg = a.sections[e.id] = { label, ms: 0, by: {}, visits: 0, ...(ctx.pricing?.(e.id) ? { pricing: true } : {}) };
       }
       const add = addTime(agg, r.id, vkey, Math.round(e.ms * secScale));
       r.ms += add;
@@ -241,7 +251,7 @@ export function applyBeacon(a: ItemActivity, ctx: BeaconContext, events: BeaconE
 /** Sections that are about the price, by their label. */
 export const PRICING = /pric|\bfees?\b|invest|\bcosts?\b|budget|\brates?\b|\boptions\b|packages?\b/i;
 
-export const pricingIds = (a: ItemActivity): string[] => Object.entries(a.sections).filter(([, s]) => PRICING.test(s.label)).map(([id]) => id);
+export const pricingIds = (a: ItemActivity): string[] => Object.entries(a.sections).filter(([, s]) => s.pricing || PRICING.test(s.label)).map(([id]) => id);
 
 /** Visits that spent SEEN_MS or more on a pricing section (or on the options). */
 export function pricingVisits(a: ItemActivity): { n: number; lastAt: string | null; lastMs: number; label: string; lastN: number } {

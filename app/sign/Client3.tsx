@@ -13,6 +13,13 @@
  * BuyerPage (the shell) and Page3 (the blocks, with each block's look and layout) draw the page from
  * the client payload alone (Client3: built on the server from an allow-list). The member's "Preview
  * as the client" and Present render the same BuyerPage, so they show exactly what a client gets.
+ *
+ * Reading activity (Deal desk): only the live link's page (ClientPage) reads it, with the signing
+ * page's own hook (activity.tsx): each block is a [data-section] with its own id, each plan card a
+ * [data-option], and the page tells the sender of a pick, an add-on ticked or unticked, the accept
+ * form opened and the signed PDF downloaded. The notice near the foot says so in plain words.
+ * Previews and Present draw the same blocks but never send anything, and the server never counts
+ * the member's own visits (lib/close/server.ts recordBeacon).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import "@fontsource-variable/fraunces/full.css";
@@ -22,6 +29,7 @@ import type { Client3 } from "@/lib/proposals/p3/types";
 import { PER, defaultPick, money$, totals, type Money, type MoneyPick } from "@/lib/proposals/p3/money";
 import { QuoteView, TotalWidget } from "../post/proposals3/quote/QuoteBlock";
 import { SignView } from "./Sign";
+import { ActivityNotice, useProposalActivity } from "./activity";
 import { Rich, inline, itemsOf } from "../post/proposals3/rich";
 import "./client3.css";
 import "./page3.css";
@@ -197,7 +205,7 @@ export function Page3(p: Omit<Body3, "b">) {
         if (b.kind === "proof" && !c.proof.length) return null;
         const look = blockLook(b);
         return (
-          <section key={b.id} id={`b-${b.id}`} data-kind={b.kind} className={look.className} style={look.style}>
+          <section key={b.id} id={`b-${b.id}`} data-kind={b.kind} data-section={b.id} data-section-title={blockName(b, b.kind === "cover" ? p.title : "").slice(0, 60)} className={look.className} style={look.style}>
             <BlockBody {...p} b={b} />
           </section>
         );
@@ -211,7 +219,7 @@ export function Page3(p: Omit<Body3, "b">) {
  * with the sender's card, the page, and on a phone the foot bar. The live link, "Preview as the
  * client" and Present all draw this one component from the same payload, so they cannot differ.
  */
-export function BuyerPage({ c, title, prepared, openUntil, pick, onPick, open, onAccept, accept, foot = true, children, className }: { c: Client3; title: string; prepared: string | null; openUntil: string | null; pick: MoneyPick; onPick?: (p: MoneyPick) => void; open: boolean; onAccept: () => void; accept: React.ReactNode; foot?: boolean; children?: React.ReactNode; className?: string }) {
+export function BuyerPage({ c, title, prepared, openUntil, pick, onPick, open, onAccept, accept, foot = true, children, className, notice }: { c: Client3; title: string; prepared: string | null; openUntil: string | null; pick: MoneyPick; onPick?: (p: MoneyPick) => void; open: boolean; onAccept: () => void; accept: React.ReactNode; foot?: boolean; children?: React.ReactNode; className?: string; /** The live link's line on reading activity, under the page. */ notice?: React.ReactNode }) {
   const m = useMemo(() => moneyOf(c), [c]);
   const [toc, setToc] = useState<boolean | null>(null);
   const [at, setAt] = useState<string | null>(c.blocks[0]?.id ?? null);
@@ -274,6 +282,7 @@ export function BuyerPage({ c, title, prepared, openUntil, pick, onPick, open, o
       {toc === true ? <button type="button" className="c3-scrim" aria-label="Close contents" onClick={() => setToc(null)} /> : null}
       <main className="c3-main">
         <Page3 c={c} pick={pick} onPick={onPick} locked={!open} title={title} prepared={prepared} openUntil={openUntil} accept={accept} />
+        {notice ? <div className="c3-notice">{notice}</div> : null}
       </main>
       {open && foot ? (
         <div className="c3-bar">
@@ -340,6 +349,8 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
   const choice = { optionId: pick.optionId ?? m.options?.[0]?.id ?? "base", addOnIds: pick.on };
   const needTerms = !!c.accept?.agreeTerms && !!c.accept.hasTerms;
   const acceptId = c.blocks.find((b) => b.kind === "accept")?.id;
+  // Reading activity, for the sender only (activity.tsx): while it is open; once signed, only a download of the signed PDF.
+  const track = useProposalActivity(token, { enabled: open || v.status === "signed", mode: v.status === "signed" ? "downloads" : "read" });
   useEffect(() => {
     if (step === "code" || step === "decline") head.current?.focus();
   }, [step]);
@@ -353,12 +364,19 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
     then?.(r as SignerView);
   };
   const onPick = (p: MoneyPick) => {
+    // What changed: a plan card picked, an add-on ticked or unticked (told to the sender, by id; the server names them from the page).
+    if (open) {
+      if (p.optionId && p.optionId !== pick.optionId) track.picked(p.optionId, m.options?.find((o) => o.id === p.optionId)?.name);
+      for (const a of p.on) if (!pick.on.includes(a)) track.addon(a, true);
+      for (const a of pick.on) if (!p.on.includes(a)) track.addon(a, false);
+    }
     setPick(p);
     if (open) void call({ token, op: "choose", choice: { optionId: p.optionId ?? m.options?.[0]?.id ?? "base", addOnIds: p.on } });
   };
   const go = (id: string | undefined) => id && document.getElementById(`b-${id}`)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   const start = () => {
     setErr(null);
+    if (step !== "form") track.formOpened();
     setStep("form");
     go(acceptId);
   };
@@ -376,7 +394,7 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
       <div className="c3-done">
         <h3>Accepted{v.signedAt ? ` on ${day(v.signedAt)}` : ""}.</h3>
         <p>{v.awaitingMember ? `${c.author.name} countersigns next. You'll both get the signed copy by email.` : "It is signed by both sides. The signed copy is in your email."}</p>
-        {v.sealed ? <a href={v.sealed.pdf}>Download the signed PDF</a> : v.copyUrl ? <a href={v.copyUrl}>See the signed copy</a> : null}
+        {v.sealed ? <a href={v.sealed.pdf} data-tracked-download onClick={() => track.downloaded()}>Download the signed PDF</a> : v.copyUrl ? <a href={v.copyUrl}>See the signed copy</a> : null}
       </div>
     ) : v.status === "declined" ? (
       <div className="c3-done"><h3>You declined this proposal.</h3><p>{c.author.name} has been told. Nothing else happens.</p></div>
@@ -430,7 +448,7 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
       </>
     ));
   return (
-    <BuyerPage c={c} title={v.doc.title} prepared={v.doc.preparedAt} openUntil={v.expiresAt} pick={pick} onPick={onPick} open={open} onAccept={start} accept={acceptNode} foot={!step}>
+    <BuyerPage c={c} title={v.doc.title} prepared={v.doc.preparedAt} openUntil={v.expiresAt} pick={pick} onPick={onPick} open={open} onAccept={start} accept={acceptNode} foot={!step} notice={open ? <ActivityNotice sender={c.author.name} /> : v.status === "signed" && v.sealed ? <ActivityNotice sender={c.author.name} signed /> : null}>
       {step === "code" || step === "decline" ? (
         <div className="c3-sheet" role="dialog" aria-modal="true" aria-labelledby="c3-sheet-h" style={{ "--c-accent": c.brand.accent, "--c-on-accent": c.brand.onAccent, "--c-ink": c.brand.ink } as React.CSSProperties}>
           <div className="c3-sheet-in">

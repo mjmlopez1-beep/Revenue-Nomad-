@@ -251,7 +251,7 @@ export function QuoteView({ m, role, pick, onPick, locked }: { m: Money; role: s
               </>
             );
             return (
-              <div key={p.id ?? "one"} className="q-plan-col">
+              <div key={p.id ?? "one"} className="q-plan-col" {...(plans.length > 1 && p.id ? { "data-option": p.id, "data-option-title": p.name.slice(0, 60) } : {})}>
                 {plans.length > 1 ? (
                   <button type="button" role="radio" aria-checked={on} disabled={locked} className={`q-plan${on ? " on" : ""}`} onClick={() => onPick?.({ ...pick, optionId: p.id })}>
                     {card}

@@ -4,7 +4,7 @@ import { clientIp, limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { ProposalProblem } from "@/lib/proposals/store";
 import { p3For } from "@/lib/proposals/p3/flag";
-import { P3_OFF, amend3, archive3, ask3, blank3, deals3, delete3, dropSaved3, duplicate3, edit3, get3, insertSaved3, library3, list3, mark3, patch3, peek3, publish3, readFile3, saveBlock3, saveTemplate3 } from "@/lib/proposals/p3/server";
+import { P3_OFF, activity3, amend3, archive3, ask3, blank3, deals3, delete3, dropSaved3, duplicate3, edit3, get3, insertSaved3, library3, list3, mark3, patch3, peek3, publish3, readFile3, saveBlock3, saveTemplate3 } from "@/lib/proposals/p3/server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -50,6 +50,7 @@ async function answer(work: () => Promise<unknown>) {
  * POST { op: "saveTemplate", id, name }            The page's structure as a template (no client words, fees or dates).
  * POST { op: "insertSaved", id, saved, after?, rev? }   A saved block put into the page.
  * POST { op: "dropSaved", saved }                  Remove a saved block or template.
+ * POST { op: "activity", id }                      Deal desk: what the client did on the shared page (the member's alone; facts in words).
  * POST (a file, any type but JSON) ?name=FILE     A dropped .txt, .vtt, .srt, .docx or .pdf as text: { text, label }. Not kept.
  */
 export const GET = guarded(async (req: NextRequest) => {
@@ -124,6 +125,8 @@ export const POST = guarded(async (req: NextRequest) => {
       return answer(() => insertSaved3(token, id, { saved: b.saved, after: b.after, rev: b.rev }, o));
     case "dropSaved":
       return answer(() => dropSaved3(token, { saved: b.saved }));
+    case "activity":
+      return answer(() => activity3(token, id));
     default:
       return err("That didn't go through. Refresh the page and try again.");
   }

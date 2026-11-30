@@ -27,9 +27,10 @@
  * "Say yes · N credits") and a warning (told once a month in the bell). A run's estimate is quoted
  * just before it spends, and the run spends exactly that or nothing.
  */
+import { DESK_INFO, deskN, deskWords, isDesk, DESK_N, type DeskTrigger } from "./desk";
 
-export type WfTrigger = "role" | "hire" | "seat" | "leader" | "fact" | "funding" | "known" | "opened" | "signed" | "call" | "actnow";
-export const WF_TRIGGERS: WfTrigger[] = ["role", "hire", "seat", "leader", "fact", "funding", "known", "opened", "signed", "call", "actnow"];
+export type WfTrigger = "role" | "hire" | "seat" | "leader" | "fact" | "funding" | "known" | "opened" | "signed" | "call" | "actnow" | DeskTrigger;
+export const WF_TRIGGERS: WfTrigger[] = ["role", "hire", "seat", "leader", "fact", "funding", "known", "opened", "signed", "call", "actnow", "unopened", "reopened", "pricing", "newreader", "addonoff", "stalled"];
 /** What a trigger watches: a saved list, the member's Crystal Ball, the companies they follow, their own contacts, their proposals, the calls in their call recorder. */
 export type WfScopeKind = "list" | "radar" | "follows" | "contacts" | "proposals" | "calls";
 export interface WfScope {
@@ -89,6 +90,8 @@ export interface Workflow {
   warned?: string;
   /** A call ends: its conditions and choices. */
   call?: CallOptions;
+  /** Deal desk (lib/workflows/desk.ts): the trigger's threshold (days, times or hours). */
+  n?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -212,6 +215,8 @@ export interface TriggerInfo {
   calls?: true;
   /** Only for a member My signals is on for (RN_SIGNALS, lib/signals). */
   signals?: true;
+  /** Deal desk: only with the new Proposals on (RN_PROPOSALS3). */
+  desk?: true;
 }
 export const TRIGGERS: Record<WfTrigger, TriggerInfo> = {
   role: { name: "A new open role", detail: "A company posts a fractional role in your function.", scopes: ["list", "radar", "follows"], company: true },
@@ -226,6 +231,13 @@ export const TRIGGERS: Record<WfTrigger, TriggerInfo> = {
   call: { name: "A call ends", detail: "A call in your call recorder ends: Granola or Fathom. Merlin sees what was agreed and builds it, a few minutes after the call.", scopes: ["calls"], company: false, calls: true },
   // My signal engine (RN_SIGNALS, lib/signals): once per company per entry; it enters again only with a new signal after it left.
   actnow: { name: "A company enters my Act now list", detail: "A company passes the rules you set in My signals: the fit, the signals and how fresh they are.", scopes: ["radar"], company: true, signals: true },
+  // Deal desk (lib/workflows/desk.ts): what a client does on a proposal shared from the new Proposals.
+  unopened: { ...DESK_INFO.unopened, scopes: ["proposals"], plan: "Close", company: false, desk: true },
+  reopened: { ...DESK_INFO.reopened, scopes: ["proposals"], plan: "Close", company: false, desk: true },
+  pricing: { ...DESK_INFO.pricing, scopes: ["proposals"], plan: "Close", company: false, desk: true },
+  newreader: { ...DESK_INFO.newreader, scopes: ["proposals"], plan: "Close", company: false, desk: true },
+  addonoff: { ...DESK_INFO.addonoff, scopes: ["proposals"], plan: "Close", company: false, desk: true },
+  stalled: { ...DESK_INFO.stalled, scopes: ["proposals"], plan: "Close", company: false, desk: true },
 };
 
 export interface StepInfo {
@@ -276,7 +288,8 @@ export function scopeWords(scope: WfScope, listName?: string | null): string {
 /** "a proposal or a deck". */
 const orWords = (xs: string[]) => (xs.length <= 1 ? xs[0] ?? "" : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`);
 /** The trigger in a sentence after "When". */
-export function triggerWords(t: WfTrigger, scope: WfScope, listName?: string | null, call?: CallOptions | null): string {
+export function triggerWords(t: WfTrigger, scope: WfScope, listName?: string | null, call?: CallOptions | null, n?: number): string {
+  if (isDesk(t)) return deskWords(t, n);
   const sw = scopeWords(scope, listName);
   const co = `a company ${sw}`.trim();
   switch (t) {
@@ -305,6 +318,8 @@ export function triggerWords(t: WfTrigger, scope: WfScope, listName?: string | n
       const what = c.sales ? "a sales call ends" : "a call with a company ends";
       return c.agreed.length ? `${what} and we agreed to send ${orWords(c.agreed.map((d) => DELIVERABLE_WORDS[d].a))}` : what;
     }
+    default:
+      return deskWords(t);
   }
 }
 export function stepWords(st: WfStep): string {
@@ -312,9 +327,9 @@ export function stepWords(st: WfStep): string {
   return STEPS[st.key].words;
 }
 /** "When a company on my list raises funding, open the company and add it to my pipeline." */
-export function sayFlow(f: Pick<Workflow, "trigger" | "scope" | "steps"> & { call?: CallOptions | null }, listName?: string | null): string {
+export function sayFlow(f: Pick<Workflow, "trigger" | "scope" | "steps"> & { call?: CallOptions | null; n?: number }, listName?: string | null): string {
   const steps = sortSteps(f.steps).map(stepWords);
-  return `When ${triggerWords(f.trigger, f.scope, listName, f.call)}, ${steps.length ? listWords(steps) : "do nothing yet"}.`;
+  return `When ${triggerWords(f.trigger, f.scope, listName, f.call, f.n)}, ${steps.length ? listWords(steps) : "do nothing yet"}.`;
 }
 export const sortSteps = (steps: WfStep[]) => [...steps].sort((a, b) => STEP_ORDER.indexOf(a.key) - STEP_ORDER.indexOf(b.key));
 
@@ -416,7 +431,7 @@ export function cleanCall(raw: unknown): CallOptions {
 }
 
 /** A workflow as the builder sent it, checked: one trigger, a scope it can watch, steps that fit. Throws WfProblem in plain words. */
-export function cleanFlow(raw: Record<string, unknown>): Pick<Workflow, "name" | "trigger" | "scope" | "steps" | "cap" | "warn"> & { call?: CallOptions } {
+export function cleanFlow(raw: Record<string, unknown>): Pick<Workflow, "name" | "trigger" | "scope" | "steps" | "cap" | "warn"> & { call?: CallOptions; n?: number } {
   const trigger = raw.trigger as WfTrigger;
   if (!WF_TRIGGERS.includes(trigger)) throw new WfProblem("Pick what sets it off first.");
   const info = TRIGGERS[trigger];
@@ -440,7 +455,7 @@ export function cleanFlow(raw: Record<string, unknown>): Pick<Workflow, "name" |
   const cap = num(raw.cap);
   const warn = num(raw.warn);
   if (cap !== null && warn !== null && warn >= cap) throw new WfProblem("Set the warning below the monthly limit, or leave one of them off.");
-  return { name: flat(raw.name, WF_LIMITS.name), trigger, scope, steps: sortSteps(steps), cap, warn, ...(trigger === "call" ? { call: cleanCall(raw.call) } : {}) };
+  return { name: flat(raw.name, WF_LIMITS.name), trigger, scope, steps: sortSteps(steps), cap, warn, ...(trigger === "call" ? { call: cleanCall(raw.call) } : {}), ...(isDesk(trigger) && DESK_N[trigger] ? { n: deskN(trigger, raw.n) } : {}) };
 }
 
 /** The steps the plan holds back, by why ("Part of Pro", "Part of Close"). */
@@ -534,6 +549,8 @@ export interface FlowRow {
   cap: number | null;
   warn: number | null;
   call?: CallOptions;
+  /** Deal desk: the trigger's threshold. */
+  n?: number;
   /** Runs and credits in the last 30 days, and spent this month (for the cap). */
   runs30: number;
   spent30: number;
@@ -570,6 +587,8 @@ export interface WorkflowsView {
   credits: number;
   /** A call ends (RN_CALL_TRIGGERS): offered, the member's call recorders, the templates to pick from, and whether Merlin's AI reads the call. */
   calls?: CallsInfo;
+  /** Deal desk's triggers are offered: the new Proposals (RN_PROPOSALS3) are on for this member. */
+  desk?: boolean;
   /** RN_WORKFLOWS_V2=optin with the new design off: the workflows saved in the new design, paused (kept, not run) until it is back on. */
   paused?: string[];
   /** My signal engine is on for the member (RN_SIGNALS): "A company enters my Act now list" is offered. */
