@@ -14,7 +14,7 @@
 import { loadSeed, loadState, ActionError, tableInternals as T, memberByToken, type Member, type Seed, type State } from "../table";
 import { COMPANY_PRICE } from "../tableFields";
 import {
-  RECIPES, STEPS, TRIGGERS, WF_LIMITS, WfProblem, cleanFlow, planHolds, runCeiling, sayFlow, triggerWords,
+  RECIPES, SOON_HOLD, STEPS, TRIGGERS, WF_LIMITS, WfProblem, cleanFlow, planHolds, runCeiling, sayFlow, triggerWords,
   DETAIL_PRICE, type FlowRow, type StepPrices, type WfDraft, type WfTrigger, type Workflow, type WorkflowsAnswer,
 } from "./types";
 import { WfAnswer, approveRun, capWorkflows, monthSpent, planFor, remindersDue, runEvents, wfIn, workflowsOn, type WfEvent } from "./run";
@@ -50,7 +50,7 @@ const listsOf = (s: State, memberId: string) => (s.connector?.alerts?.[memberId]
 export function viewOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): WorkflowsAnswer {
   if (!workflowsOn()) return { on: false };
   const w = s.workflows?.[m.id];
-  const plan = planFor(s, m.id, nowMs);
+  const plan = planFor(s, m.id, nowMs, m.email);
   const prices = pricesFor(s, m.id, nowMs);
   const lists = listsOf(s, m.id);
   const month = new Date(nowMs - 30 * DAY).toISOString();
@@ -84,7 +84,7 @@ export function viewOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Wor
   const spent30 = s.ledger.filter((l) => l.memberId === m.id && l.wf && l.at >= month).reduce((n, l) => n + Math.max(0, -l.delta), 0);
   return {
     on: true,
-    plan: { tier: plan.tier, flows: plan.flows, paid: plan.paid, proposals: plan.proposals, evidence: plan.evidence },
+    plan: { tier: plan.tier, flows: plan.flows, paid: plan.paid, proposals: plan.proposals, evidence: plan.evidence, ...(plan.soon ? { soon: plan.soon } : {}) },
     flows,
     runs: runs.slice(0, 60).map((r) => ({ ...r, name: names.get(r.wf) ?? "A workflow you removed" })),
     prices,
@@ -99,7 +99,7 @@ export function viewOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Wor
     // My signal engine (RN_SIGNALS): "A company enters my Act now list" is offered.
     ...(signalsFor(m.email) ? { signals: true as const } : {}),
     // Deal desk's proposal triggers: offered with the new Proposals (RN_PROPOSALS3) on for this member.
-    ...(p3For(m.email) ? { desk: true } : {}),
+    ...(p3For(m.email) && !plan.soon?.proposals ? { desk: true } : {}),
     ...(runnerOf(v2Of(s, emailsFrom(seed, s))(m.id), w) === "paused" ? { paused: (w?.graphs ?? []).map((g) => g.name).slice(0, 20) } : {}),
   };
 }
@@ -140,10 +140,12 @@ export async function performWorkflow(token: string | null, a: { type: string } 
     switch (a.type) {
       case "workflow.save": {
         const c = cleanFlow(a);
-        const plan = planFor(s0, m.id, nowMs);
+        const plan = planFor(s0, m.id, nowMs, m.email);
         const holds = planHolds(c, plan);
+        if (holds.trigger === SOON_HOLD) throw new ActionError(`${TRIGGERS[c.trigger].name} is coming soon, with Proposals.`);
         if (holds.trigger) throw new ActionError(`${TRIGGERS[c.trigger].name} is part of Close, as proposals are.`);
         const held = Object.entries(holds.steps)[0] as [keyof typeof STEPS, string] | undefined;
+        if (held?.[1] === SOON_HOLD) throw new ActionError(`${STEPS[held[0]].name} is coming soon.`);
         if (held) throw new ActionError(`${STEPS[held[0]].name} is ${held[1].toLowerCase()}. On your plan a workflow runs the free steps.`);
         if (TRIGGERS[c.trigger].funding && !fundingOn()) throw new ActionError("Funding filings aren't switched on yet, so nothing would set this off.");
         if (TRIGGERS[c.trigger].calls && !callTriggersOn()) throw new ActionError("Calls aren't switched on for Merlin yet, so nothing would set this off.");

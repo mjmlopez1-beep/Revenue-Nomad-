@@ -10,6 +10,7 @@
 import { FEATURE_NAME } from "../radar/types";
 import { COMPANY_PRICE, OPEN_LINE, TRIAL_OPENS_DAILY } from "../tableFields";
 import { FREE_MCP_PER_DAY, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TIER_NAME, WORKFLOW_PLAN } from "./rules";
+import { SOON_TAG, planShow, type PlanShow } from "../soon";
 
 /** The one line on what the paid plans open (tableFields OPEN_LINE), and the trial's daily companies, for the plan pages. */
 export const OPEN_SAY = OPEN_LINE;
@@ -91,4 +92,73 @@ export function landingMoreRows(workflows: boolean): [string, string, string, st
     ["Your AI assistant (Agent access)", `${FREE_MCP_PER_DAY} requests a day`, "No daily cap", "No daily cap"],
     ...(rates ? [rates] : []),
   ];
+}
+
+/* ---------- what is shown now: Close hidden, and Proposals and Evidence Bank "Coming soon" ---------- */
+
+/** A plan as shown now: its key, name, prices and line. */
+export type ShownPlan = { key: "free" | "pro" | "close"; name: string; month: number; year: number; line: string };
+/** [what, then one cell for each shown plan]. */
+export type ShownRow = [string, ...string[]];
+
+/** The rows that are proposals ("Coming soon" while Proposals is), and the one that is Evidence Bank. */
+const PROPOSAL_ROWS = new Set(["Change it by talking", "Start from the call", "Give them options to pick from", "Renewal reminders"]);
+const soonCells = (): [string, string, string] => [SOON_TAG, SOON_TAG, SOON_TAG];
+
+/**
+ * The rows with what is "Coming soon" said so (lib/soon.ts planShow): proposals' rows read "Coming soon"
+ * in every column, e-signature is its own row (Contracts stays), and Close's lines name contracts, not
+ * proposals. As PLAN_ROWS ([what, Free, Pro, Close]) otherwise.
+ */
+export function rowsSoon(rows: [string, string, string, string][], show: PlanShow = planShow()): [string, string, string, string][] {
+  const props = show.soon.includes("proposals");
+  const ev = show.soon.includes("evidence");
+  const c = WORKFLOW_PLAN.close;
+  return rows.flatMap(([what, f, p, cl]): [string, string, string, string][] => {
+    if (ev && what === "Evidence Bank") return [[what, ...soonCells()]];
+    if (!props) return [[what, f, p, cl]];
+    if (what === "Proposals and e-signature") return [["Proposals", ...soonCells()], ["Contracts and e-signature", f, p, "Send your own contracts for e-signature, unlimited"]];
+    if (what === "Merlin drafting and your own contracts") return [["Merlin drafting from your call", ...soonCells()]];
+    if (PROPOSAL_ROWS.has(what)) return [[what, ...soonCells()]];
+    if (what === "Know when they open it and what they read") return [["Know when they open it", f, p, "An alert when they open it, with when to follow up"]];
+    if (what === "Sealed PDF anyone can check") return [[what, f, p, "Every signed contract, sealed and emailed to both sides"]];
+    if (what === "Workflows (Beta)") return [[what, f, p, `Up to ${c.flows}, with the steps that cost credits`]];
+    return [[what, f, p, cl]];
+  });
+}
+
+/** The plans shown now: Free, Pro and Close, or Free and Pro while Close is hidden (Pro then carries what Close had that is live). */
+export function plansShown(show: PlanShow = planShow()): ShownPlan[] {
+  const props = show.soon.includes("proposals");
+  const ev = show.soon.includes("evidence");
+  const soonNames = [props ? "Proposals" : null, ev ? "Evidence Bank" : null].filter(Boolean) as string[];
+  const soonSay = soonNames.length ? ` ${soonNames.join(" and ")} ${soonNames.length > 1 ? "are" : "is"} coming soon.` : "";
+  const out = PLANS.map((p) => ({ ...p }) as ShownPlan);
+  if (show.closeHidden) {
+    const pro = out.find((p) => p.key === "pro")!;
+    pro.line = `Everything opens: every company, seat, rate and person. Every alert, ${PRO_CREDITS} credits a month for email and phone numbers, and your own contracts sent for e-signature.${soonSay}`;
+    return out.filter((p) => p.key !== "close");
+  }
+  if (props || ev) {
+    const close = out.find((p) => p.key === "close")!;
+    close.line = `Everything in Pro, plus your own contracts sent for e-signature and signed.${soonSay}`;
+  }
+  return out;
+}
+
+/**
+ * Rows ([what, Free, Pro, Close]) as the shown plans read them: "Coming soon" said (rowsSoon), and
+ * while Close is hidden two cells ([what, Free, Pro]) with Pro taking Close's cell (Pro has every
+ * Close gate that is still live). A row that is the same on every shown plan stays.
+ */
+export function rowsShown(rows: [string, string, string, string][], show: PlanShow = planShow()): ShownRow[] {
+  const r = rowsSoon(rows, show);
+  return show.closeHidden ? r.map(([w, f, , c]) => [w, f, c] as ShownRow) : (r as ShownRow[]);
+}
+
+/** What Pro leaves out that Close has (the trial's Pro card): none while Close is hidden; contracts, not proposals, while Proposals is coming soon. */
+export function proLeavesOut(show: PlanShow = planShow()): string[] {
+  if (show.closeHidden) return [];
+  if (show.soon.includes("proposals")) return ["Sending your contracts for signature", "The pipeline moving to Won when they sign"];
+  return [...PRO_LEAVES_OUT];
 }

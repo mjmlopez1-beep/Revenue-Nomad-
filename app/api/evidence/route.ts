@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { EvidenceProblem, agreeToCaseAi, draftFromSeat, listEvidence, matchEvidence, removeCase, saveCase, setCard, suggestFor, tagPicker, toProof, writeCase } from "@/lib/evidence/store";
@@ -51,6 +52,8 @@ export const GET = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
   if (!me) return err("You're signed out. Sign in again to see your Evidence Bank.", 401);
+  // Evidence Bank "Coming soon" for this member (RN_SOON, lib/soon.ts): their cases are kept, and nothing here answers.
+  if (soonFor("evidence", me.email)) return err(soonRefusal("evidence"), SOON_STATUS);
   if (limited(`ev-get:${me.id}`, 120, 60_000)) return err(SLOW, 429);
   if (req.nextUrl.searchParams.get("tags") === "1") return answer(() => tagPicker(token, { origin: origin(req) }));
   return answer(() => listEvidence(token, { reveal: req.nextUrl.searchParams.get("reveal") === "1", origin: origin(req) }));
@@ -60,6 +63,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
   if (!me) return err("You're signed out. Sign in again to work on your Evidence Bank.", 401);
+  if (soonFor("evidence", me.email)) return err(soonRefusal("evidence"), SOON_STATUS);
   if (limited(`ev-post:${me.id}`, 120, 60_000)) return err(SLOW, 429);
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return err("That's too much to save at once. Shorten it, then try again.", 413);
   const text = await req.text();

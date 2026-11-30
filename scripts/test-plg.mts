@@ -18,7 +18,7 @@
  *   4. PlanPill in the top bar: "Close trial · N days left · Upgrade", "Upgrade to Pro", nothing on Pro.
  *   5. The plan comparison's rows (Proposals and e-signature, Opening companies, Fellow fractionals,
  *      Open roles as alerts) and VALUE_LINE, the Pro welcome's and the trial-ended card's story.
- *   6. The landing page's pricing: $59 a month or $590 a year, the 21-day trial, no card, the same
+ *   6. The landing page's pricing: $59 a month or $590 a year, the 14-day trial, no card, the same
  *      rows, framed by return, and no rate cited.
  *   7. Out of credits: three choices in one line ("Earn one: add a fact", "50 for $19", "Pro:
  *      companies free") on the 0-credit nudge and in the record's Get 2 credits.
@@ -102,7 +102,7 @@ writeFileSync(
     billing: {
       members: {
         mem_pro: { trialStartedAt: iso(-60 * DAY), trialEndsAt: iso(-39 * DAY), proUntil: iso(20 * DAY), interval: "month", paidSince: iso(-39 * DAY) },
-        // Tia's trial ends in 3 days (day 18 of 21).
+        // Tia's trial ends in 3 days (day 11 of 14).
         // (Extended once already: opening companies in her last days, a value moment, doesn't move the end here.)
         mem_tri: { trialStartedAt: iso(-18 * DAY), trialEndsAt: iso(3 * DAY - HOUR), trialExtended: true },
         mem_free: { trialStartedAt: iso(-40 * DAY), trialEndsAt: iso(-19 * DAY) },
@@ -309,7 +309,8 @@ async function main() {
   const welcome = text(renderToStaticMarkup(React.createElement(B.ProWelcome, { plan: (await view(PRO)).me!.plan!, onSeen: () => {} })));
   check("the Pro welcome tells the same story, with the new rows", welcome.includes(rules.PRO_STORY) && /Companies, seats, rates and people\. Everything opens/.test(welcome) && !/Proposals and e-signature/.test(welcome), welcome.slice(0, 300));
   const cardsFree = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: (await view(FREE)).me!.plan!, from: "billing" })));
-  check("the plans: all three, each upgrade button with what you get", /Choose Pro\b/.test(cardsFree) && /Choose Close/.test(cardsFree) && compare.PLANS.every((p) => cardsFree.includes(p.line)) && /\$590 a year/.test(cardsFree) && /\$790 a year/.test(cardsFree), cardsFree);
+  // Monthly is selected first, for everyone (owner decision 2026-11-30; it was yearly): the cards open at the monthly prices.
+  check("the plans: all three, each upgrade button with what you get, monthly first", /Choose Pro\b/.test(cardsFree) && /Choose Close/.test(cardsFree) && compare.PLANS.every((p) => cardsFree.includes(p.line)) && /\$59 a month/.test(cardsFree) && /\$79 a month/.test(cardsFree) && !/\$590 a year/.test(cardsFree), cardsFree);
   check("under Close: what Claude does, then the AI pack, with no draft numbers or limit", cardsFree.includes("Merlin drafts your proposals from your calls Need more AI usage? Add a pack anytime for $10.") && !/\d+ Claude drafts|drafts a month|limit/i.test(cardsFree));
   const payingPro = { ...(await view(PRO)).me!.plan!, subscribed: true, tier: "pro" as const, closeOpen: true, interval: "month" as const };
   const cardsPro = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: payingPro, from: "proposals" })));
@@ -324,7 +325,7 @@ async function main() {
   console.log("\n6. Pricing on the landing page");
   const Pricing = (await import("../app/landing/Pricing")).default;
   const lp = text(renderToStaticMarkup(React.createElement(Pricing, { starter: 25, onJoin: () => {} })));
-  check("Free, Pro and Close: $59 or $590, $79 or $790, the 21-day Close trial, no card", /\$59 a month/.test(lp) && /\$590 a year/.test(lp) && /\$79 a month/.test(lp) && /\$790 a year/.test(lp) && /21-day Close trial, no card/.test(lp) && /\$0/.test(lp), lp.slice(0, 500));
+  check("Free, Pro and Close: $59 or $590, $79 or $790, the 14-day Close trial, no card", /\$59 a month/.test(lp) && /\$590 a year/.test(lp) && /\$79 a month/.test(lp) && /\$790 a year/.test(lp) && /14-day Close trial, no card/.test(lp) && /\$0/.test(lp), lp.slice(0, 500));
   check("framed by return: One client pays for years of Pro", lp.includes("One client pays for years of Pro") && lp.includes(rules.PRO_STORY));
   check("the same rows as the app", compare.LANDING_ROWS.every(([w, f, p, c]) => lp.includes(w) && lp.includes(f) && lp.includes(p) && lp.includes(c)) && compare.LANDING_ROWS.some((r) => r[0] === "Proposals and e-signature"));
   check("no rate cited (the landing reads no benchmarks), no percentage", !/\$\d[\d,]*\s*(\/|a |an |per )?(hr|hour|mo\b)/i.test(lp.replace(/\$(59|79|0) a month/g, "")) && !/%/.test(lp), lp);

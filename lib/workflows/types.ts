@@ -458,15 +458,33 @@ export function cleanFlow(raw: Record<string, unknown>): Pick<Workflow, "name" |
   return { name: flat(raw.name, WF_LIMITS.name), trigger, scope, steps: sortSteps(steps), cap, warn, ...(trigger === "call" ? { call: cleanCall(raw.call) } : {}), ...(isDesk(trigger) && DESK_N[trigger] ? { n: deskN(trigger, raw.n) } : {}) };
 }
 
-/** The steps the plan holds back, by why ("Part of Pro", "Part of Close"). */
-export function planHolds(f: Pick<Workflow, "trigger" | "steps">, plan: { paid: boolean; proposals: boolean; evidence: boolean }): { trigger: string | null; steps: Partial<Record<WfStepKey, string>> } {
+/**
+ * Proposals or Evidence Bank "Coming soon" for the member (RN_SOON, lib/soon.ts): the steps and
+ * triggers that need them are held as "Coming soon" whatever the plan, hidden from the pickers and
+ * refused on save. Left out: nothing is soon.
+ */
+export interface WfSoon {
+  proposals?: boolean;
+  evidence?: boolean;
+}
+export const SOON_HOLD = "Coming soon";
+/** A step that needs a feature that is soon for the member. */
+export const stepSoon = (k: WfStepKey, soon?: WfSoon): boolean => !!soon && ((!!STEPS[k].close && !!soon.evidence) || (!!STEPS[k].proposals && !!soon.proposals));
+/** A trigger that needs Proposals while it is soon (a client opens or signs, and the Deal desk's). */
+export const triggerSoon = (t: WfTrigger, soon?: WfSoon): boolean => !!soon?.proposals && TRIGGERS[t].plan === "Close";
+/** A recipe that needs nothing that is soon (the recipe list leaves the rest out). */
+export const recipeOpen = (r: { trigger: WfTrigger; steps: { key: WfStepKey }[] }, soon?: WfSoon): boolean => !triggerSoon(r.trigger, soon) && !r.steps.some((x) => stepSoon(x.key, soon));
+
+/** The steps the plan holds back, by why ("Part of Pro", "Part of Close", or "Coming soon" while it is soon for them). */
+export function planHolds(f: Pick<Workflow, "trigger" | "steps">, plan: { paid: boolean; proposals: boolean; evidence: boolean; soon?: WfSoon }): { trigger: string | null; steps: Partial<Record<WfStepKey, string>> } {
   const steps: Partial<Record<WfStepKey, string>> = {};
   for (const st of f.steps) {
-    if (STEPS[st.key].close && !plan.evidence) steps[st.key] = "Part of Close";
+    if (stepSoon(st.key, plan.soon)) steps[st.key] = SOON_HOLD;
+    else if (STEPS[st.key].close && !plan.evidence) steps[st.key] = "Part of Close";
     else if (STEPS[st.key].proposals && !plan.proposals) steps[st.key] = "Part of Close";
     else if ((STEPS[st.key].paid || STEPS[st.key].pro) && !plan.paid) steps[st.key] = "Part of Pro";
   }
-  const trigger = TRIGGERS[f.trigger].plan === "Close" && !plan.proposals ? "Part of Close" : null;
+  const trigger = triggerSoon(f.trigger, plan.soon) ? SOON_HOLD : TRIGGERS[f.trigger].plan === "Close" && !plan.proposals ? "Part of Close" : null;
   return { trigger, steps };
 }
 
@@ -569,7 +587,7 @@ export interface RunRow extends WfRun {
 }
 export interface WorkflowsView {
   on: true;
-  plan: { tier: "free" | "pro" | "close"; flows: number; paid: boolean; proposals: boolean; evidence: boolean };
+  plan: { tier: "free" | "pro" | "close"; flows: number; paid: boolean; proposals: boolean; evidence: boolean; soon?: WfSoon };
   flows: FlowRow[];
   runs: RunRow[];
   prices: StepPrices;

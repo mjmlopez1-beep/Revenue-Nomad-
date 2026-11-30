@@ -7,8 +7,8 @@
  * workflows (only when the server has them on), Evidence Bank, Agent access and rate benchmarks,
  * each from the rules that gate it.
  */
-import { LANDING_ROWS, PLANS, landingMoreRows } from "@/lib/billing/compare";
-import { PRO_STORY, TRIAL_LABEL } from "@/lib/billing/rules";
+import { LANDING_ROWS, landingMoreRows, plansShown, rowsShown } from "@/lib/billing/compare";
+import { TRIAL_LABEL, proStory } from "@/lib/billing/rules";
 import { OPENS_RULE } from "@/lib/tableFields";
 
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -17,6 +17,8 @@ const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
 export const PRICING_H = "One client pays for years of Pro";
 
 export default function Pricing({ starter, onJoin, workflows = false }: { starter: number; onJoin: () => void; workflows?: boolean }) {
+  // What is shown now (lib/soon.ts planShow): Free and Pro while Close is hidden, and "Coming soon" said in its rows.
+  const PLANS = plansShown();
   return (
     <section className="lp-sec lp-price" id="pricing" aria-labelledby="pricing-h">
       <div className="lp-wrap">
@@ -25,9 +27,9 @@ export default function Pricing({ starter, onJoin, workflows = false }: { starte
           <h2 className="lp-h2" id="pricing-h">
             {PRICING_H}
           </h2>
-          <p className="lp-lead">{PRO_STORY}</p>
+          <p className="lp-lead">{proStory()}</p>
         </div>
-        <div className="lp-price-grid">
+        <div className={`lp-price-grid${PLANS.length === 2 ? " lp-price-grid-2" : ""}`}>
           {PLANS.map((p) => (
             <div key={p.key} className={`lp-price-plan${p.key === "close" ? " lp-price-pro" : ""}`}>
               <h3 className="lp-price-name">{p.name}</h3>
@@ -63,16 +65,14 @@ export default function Pricing({ starter, onJoin, workflows = false }: { starte
             </tr>
           </thead>
           <tbody>
-            {[...LANDING_ROWS, ...landingMoreRows(workflows)].map(([what, free, pro, close]) => (
+            {rowsShown([...LANDING_ROWS, ...landingMoreRows(workflows)]).map(([what, ...cells]) => (
               <tr key={what}>
                 <th scope="row">{what}</th>
-                <td data-cap="Free">{free}</td>
-                <td data-cap="Pro" className="lp-price-procell">
-                  {pro}
-                </td>
-                <td data-cap="Close" className="lp-price-procell">
-                  {close}
-                </td>
+                {cells.map((c, i) => (
+                  <td key={PLANS[i]?.key ?? i} data-cap={PLANS[i]?.name} className={i ? "lp-price-procell" : undefined}>
+                    {c}
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>

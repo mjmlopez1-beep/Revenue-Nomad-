@@ -188,7 +188,8 @@ async function main() {
 
   console.log("\nInvites, plans, outcomes");
   check("invites: 3 sent, 2 joined through one, 1 bonus paid, 5 bonus credits", same(h.invites, { sent: 3, joined: 2, bonusMembers: 1, bonusCredits: 5 }), h.invites);
-  check("plans: 25 trials ended, 3 paid, 3 paid now", same(h.plans, { billing: true, trialsEnded: 25, trialsPaid: 3, paidNow: 3 }), h.plans);
+  // Plans now also count beta sign-ups (owner decision 2026-11-30); none joined through the beta link here (scripts/test-beta.mts counts them).
+  check("plans: 25 trials ended, 3 paid, 3 paid now, no beta sign-ups", same(h.plans, { billing: true, trialsEnded: 25, trialsPaid: 3, paidNow: 3, beta: { signups: 0, converted: 0 } }), h.plans);
   const row = (rows: { label: string; n: number; unit?: string }[] | null, label: string) => rows?.find((x) => x.label === label);
   check(
     "outcomes: wired, every count 0 with nobody's pipeline, no share with nothing to divide by",

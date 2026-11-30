@@ -1,3 +1,4 @@
+import { closeHiddenOn, soonList } from "@/lib/soon";
 import { NextRequest, NextResponse } from "next/server";
 import { promisify } from "util";
 import { brotliCompress, constants as zc, gzip } from "zlib";
@@ -432,7 +433,7 @@ export const GET = guarded(async (req: NextRequest) => {
     // (expired, or from another server), the signed-out view itself, so the landing page draws without a second request
     // (app/ui/shared.tsx fetchFirst, scripts/test-firstvisit.mts).
     if (req.nextUrl.searchParams.get("first") !== null && !token) return err("You're signed out. Sign in again to see your table.", 401);
-    const view: View = { ...(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), granola: granolaOn(), ...(sendOn() ? { send: true } : {}) } };
+    const view: View = { ...(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), granola: granolaOn(), ...(sendOn() ? { send: true } : {}), ...(soonList().length ? { soon: soonList() } : {}), ...(closeHiddenOn() ? { closeHidden: true as const } : {}) } };
     return sendJson(req, view, { "x-view-version": view.version ?? "" });
   }
   // Plans (only while billing is live): a trial due to start, or a month's Pro credits, lands before the view is built. Nothing to do costs nothing.
@@ -586,7 +587,7 @@ export const POST = guarded(async (req: NextRequest) => {
       return err("We've sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again later.", 429);
     try {
       // x-cron-secret: only so whoever runs the server can create the first admin while email is off (see joinMember).
-      const m = await joinMember(body.join.name, body.join.email, body.join.ref, ip, req.headers.get("x-cron-secret"), body.join.code);
+      const m = await joinMember(body.join.name, body.join.email, body.join.ref, ip, req.headers.get("x-cron-secret"), body.join.code, body.join.beta);
       if (emailEnabled()) {
         // A one-time link to finish joining (using it proves the address), or for a member, to sign in. Same answer either way.
         sendOneTime(req, m, m.existing ? "signin" : "join");

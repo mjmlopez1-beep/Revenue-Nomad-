@@ -23,6 +23,7 @@
  * functions vary from picture to picture (RevOps, People, Marketing, Customer Success, Finance,
  * Sales, Technology, Product), because Merlin covers every fractional function.
  */
+import { planShow } from "@/lib/soon";
 import type { ReactNode } from "react";
 import { IconCheck, IconLock, monoTint } from "../ui/shared";
 import { COMPANY_PRICE_SAY } from "@/lib/tableFields";
@@ -217,7 +218,8 @@ function SlackVisual({ workflows = false }: { workflows?: boolean }) {
 
 const STAGES = ["To reach out", "Meeting", "Proposal", "Won"];
 
-function CloseVisual() {
+/** `soon`: Proposals and Evidence Bank "Coming soon" (lib/soon.ts): a contract signed, and Evidence Bank tagged Coming soon. */
+function CloseVisual({ soon = false }: { soon?: boolean }) {
   return (
     <div className="lp-v lp-v-close" aria-hidden>
       <div className="lp-v-cohead">
@@ -237,8 +239,8 @@ function CloseVisual() {
       </div>
       <div className="lp-v-sec">
         <div className="lp-v-top">
-          <span className="lp-v-h">Proposal</span>
-          <span className="lp-v-quiet">Fractional VP Marketing</span>
+          <span className="lp-v-h">{soon ? "Contract" : "Proposal"}</span>
+          <span className="lp-v-quiet">Fractional VP Marketing{soon ? " agreement" : ""}</span>
         </div>
         <div className="lp-v-log num">
           <span>
@@ -267,7 +269,7 @@ function CloseVisual() {
       <div className="lp-v-proof">
         <span className="lp-v-proof-k">
           <span className="lp-v-h">Evidence Bank</span>
-          <span className="lp-v-tag">Matched to this proposal</span>
+          <span className="lp-v-tag">{soon ? "Coming soon" : "Matched to this proposal"}</span>
         </span>
         <span className="lp-v-line">Rebuilt demand generation at a healthcare company</span>
       </div>
@@ -348,6 +350,10 @@ export const knownFrom = (live: Live) =>
   live.google ? "your connections file, a contacts file or Google" : "your connections file or a contacts file";
 
 export function features(live: Live = OFF): Feature[] {
+  // What is shown now (lib/soon.ts planShow): Close hidden (Pro sends the contract), Proposals and Evidence Bank "Coming soon".
+  const { closeHidden: hidden, soon } = planShow();
+  const props = soon.includes("proposals");
+  const where = hidden ? "On Pro" : "On the Close plan";
   return [
     {
       key: "ball",
@@ -386,12 +392,16 @@ export function features(live: Live = OFF): Feature[] {
       key: "close",
       tone: "deep",
       label: "Close it",
-      head: ["Send the proposal, ", "get it signed", ""],
-      body: "Pipeline keeps every company you are working on, step by step. On the Close plan, Merlin drafts the proposal from your call, sends it and your own contracts for e-signature, and tells you when they open it, with a follow-up ready. Evidence Bank matches your past results to the proposal.",
+      head: props ? ["Send the contract, ", "get it signed", ""] : ["Send the proposal, ", "get it signed", ""],
+      body: props
+        ? `Pipeline keeps every company you are working on, step by step. ${where}, drop in your own contract: Merlin places where everyone signs, sends it for e-signature and tells you when they open it. You get a sealed copy when it is signed. Proposals drafted from your call, and Evidence Bank, are coming soon.`
+        : `Pipeline keeps every company you are working on, step by step. ${where}, Merlin drafts the proposal from your call, sends it and your own contracts for e-signature, and tells you when they open it, with a follow-up ready. Evidence Bank matches your past results to the proposal.`,
       art: <FeatClose />,
       corner: <Corner c="tl" t="ember" className="lp-feat-corner lp-feat-corner-l" />,
-      visual: <CloseVisual />,
-      alt: "A deal in the pipeline at Won. Its proposal was sent, opened 2 times and signed by both, with the client's e-signature, and a past result from the Evidence Bank matched to it.",
+      visual: <CloseVisual soon={props} />,
+      alt: props
+        ? "A deal in the pipeline at Won. Its contract was sent, opened 2 times and signed by both, with the client's e-signature. Evidence Bank is marked Coming soon."
+        : "A deal in the pipeline at Won. Its proposal was sent, opened 2 times and signed by both, with the client's e-signature, and a past result from the Evidence Bank matched to it.",
     },
     live.workflows
       ? {

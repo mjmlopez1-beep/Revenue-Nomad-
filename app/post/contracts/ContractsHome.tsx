@@ -18,6 +18,7 @@
  * first. Placing the fields for you is Close (the trial included): without it, the upload opens
  * the field placer as before, with the Close prompt.
  */
+import { closeHidden } from "@/lib/billing/rules";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProposalsView } from "@/lib/proposals/types";
 import { FIELD_SAY, FIELD_SIZE, type DocField, type DocumentRec, type FieldKind } from "@/lib/documents/types";
@@ -740,7 +741,7 @@ export function ContractFlow({
                     Back
                   </button>
                   <button type="button" className="btn btn-pine btn-lg" aria-busy={busy === "send"} disabled={!!busy} onClick={() => void send()}>
-                    {busy === "send" ? "Sending" : data.canSend ? "Send for signature" : "See the Close plan to send it"}
+                    {busy === "send" ? "Sending" : data.canSend ? "Send for signature" : `See the ${closeHidden() ? "Pro" : "Close"} plan to send it`}
                   </button>
                 </div>
               </div>

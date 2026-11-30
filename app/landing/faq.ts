@@ -4,6 +4,7 @@
  * scripts/test-prices.mts can check what they say about prices.
  */
 import { CONFIRM_RULE } from "@/lib/confirmWords";
+import { planShow } from "@/lib/soon";
 import { COMPANY_PRICE_SAY, EARN_CAP, NAME_HIDDEN_SAY, OPEN_LINE, TRIAL_OPENS_DAILY, REFERRAL_BONUS, OPENS_RULE, seatNameWho } from "@/lib/tableFields";
 import { FREE_MCP_PER_DAY, FREE_SAVED_VIEWS, PRICES, TOPUP_CREDITS, TRIAL_LABEL, WORKFLOW_PLAN } from "@/lib/billing/rules";
 import { SCAN_ROLE_FREE } from "./prices";
@@ -42,6 +43,11 @@ export interface FaqLive {
 /** The questions and answers, with the starter balance the server actually gives. `scanRoleFree`: lib/tableFields SEAT_SCAN_ROLE_FREE. */
 export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROLE_FREE, live: FaqLive = {}): [string, string][] {
   const wf = WORKFLOW_PLAN;
+  // What is shown now (lib/soon.ts planShow): Close hidden (Pro is the one paid plan), and Proposals and Evidence Bank "Coming soon".
+  const { closeHidden: hidden, soon } = planShow();
+  const props = soon.includes("proposals");
+  const ev = soon.includes("evidence");
+  const paid = hidden ? "On Pro" : "On Pro and Close";
   const known = live.google ? "your connections file, a contacts file, or Google" : "your connections file or a contacts file";
   const items: ([string, string] | null)[] = [
     [
@@ -76,12 +82,12 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "How do alerts work?",
-      `Save any search as a list and put an alert on it, or follow a company. Pick what you want to hear about: a new open role, a new fractional hire, a seat ended, a new decision maker (from the company's own website), a fact changed, or the company raised funding (as its SEC filing says). It comes by email, in Slack or in the bell. On Free, ${FREE_SAVED_VIEWS} list has an alert, by email and the bell, each morning or weekly. On Pro and Close every list can have one, as it happens, in Slack too, and a new decision maker is part of Pro. Each week we also email you the new open roles in your function.`,
+      `Save any search as a list and put an alert on it, or follow a company. Pick what you want to hear about: a new open role, a new fractional hire, a seat ended, a new decision maker (from the company's own website), a fact changed, or the company raised funding (as its SEC filing says). It comes by email, in Slack or in the bell. On Free, ${FREE_SAVED_VIEWS} list has an alert, by email and the bell, each morning or weekly. ${paid} every list can have one, as it happens, in Slack too, and a new decision maker is part of Pro. Each week we also email you the new open roles in your function.`,
     ],
     live.workflows
       ? [
           "What are workflows?",
-          `Workflows are in Beta. A workflow is an alert that also takes the next step: when this happens, then do this. It can add the company to your pipeline, find your way in, remind you, open the company or who decides there, or draft a note. Before you turn one on you see what each step costs and an estimate for each run, and you can set a monthly limit. ${live.send ? "Nothing goes out on its own: a note waits in Messages, and Merlin sends only what you approve, from your own Gmail." : "Nothing is ever sent for you: a note waits as a draft in Messages."} Free has ${wf.free.flows} workflow with the free steps, Pro up to ${wf.pro.flows} with the steps that cost credits, and Close up to ${wf.close.flows}, with proposal triggers and the Evidence Bank step.`,
+          `Workflows are in Beta. A workflow is an alert that also takes the next step: when this happens, then do this. It can add the company to your pipeline, find your way in, remind you, open the company or who decides there, or draft a note. Before you turn one on you see what each step costs and an estimate for each run, and you can set a monthly limit. ${live.send ? "Nothing goes out on its own: a note waits in Messages, and Merlin sends only what you approve, from your own Gmail." : "Nothing is ever sent for you: a note waits as a draft in Messages."} Free has ${wf.free.flows} workflow with the free steps, ${hidden ? `and Pro up to ${wf.pro.flows} with the steps that cost credits.` : `Pro up to ${wf.pro.flows} with the steps that cost credits, and Close up to ${wf.close.flows}${props ? "." : ", with proposal triggers and the Evidence Bank step."}`}`,
         ]
       : null,
     [
@@ -106,11 +112,13 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "Can I use Merlin from my own AI assistant?",
-      `Yes. Agent access connects Merlin to an assistant you use, such as Claude, so it can search, read and add to Merlin as you. A switch for each kind of action says what it may do. It uses your credits at the same prices as the app, tells you the cost and asks before it spends one. There is no daily spend limit unless you set one. Free allows ${FREE_MCP_PER_DAY} requests a day, and Pro and Close have no daily cap.`,
+      `Yes. Agent access connects Merlin to an assistant you use, such as Claude, so it can search, read and add to Merlin as you. A switch for each kind of action says what it may do. It uses your credits at the same prices as the app, tells you the cost and asks before it spends one. There is no daily spend limit unless you set one. Free allows ${FREE_MCP_PER_DAY} requests a day, and ${hidden ? "Pro has" : "Pro and Close have"} no daily cap.`,
     ],
     [
       "What is the Evidence Bank?",
-      "Your past results, kept as cases. Merlin matches the ones closest to a company or a proposal, so you can show a client work like theirs. A case holds only the numbers you type. It is part of Close, and of your trial.",
+      ev
+        ? "Your past results, kept as cases, matched to the companies you pitch so you can show a client work like theirs. It is coming soon."
+        : "Your past results, kept as cases. Merlin matches the ones closest to a company or a proposal, so you can show a client work like theirs. A case holds only the numbers you type. It is part of Close, and of your trial.",
     ],
     [
       "Where does all of this come from?",
@@ -154,7 +162,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "What does it cost?",
-      `There's a Free plan: you start with ${starter} credits, earn 1 for each fact you add, and open one company a day from your ${FEATURE_NAME} for free, with everything on it. Other companies are ${COMPANY_PRICE_SAY}. ${OPENS_RULE} Pro is $${PRICES.month} a month or $${PRICES.year} a year. Close adds proposals drafted from your call, sent and signed, and the Evidence Bank: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. Every new member starts with a ${TRIAL_LABEL}, no card needed, and it ends into Free on its own. A top-up is $${PRICES.topup} for ${TOPUP_CREDITS} credits, on any plan.`,
+      `There's a Free plan: you start with ${starter} credits, earn 1 for each fact you add, and open one company a day from your ${FEATURE_NAME} for free, with everything on it. Other companies are ${COMPANY_PRICE_SAY}. ${OPENS_RULE} Pro is $${PRICES.month} a month or $${PRICES.year} a year${hidden ? ", and it sends your own contracts for e-signature" : ""}. ${hidden ? "" : props || ev ? `Close adds your own contracts sent for e-signature and signed: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. ` : `Close adds proposals drafted from your call, sent and signed, and the Evidence Bank: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. `}${props || ev ? `${[props ? "Proposals" : "", ev ? "Evidence Bank" : ""].filter(Boolean).join(" and ")} ${props && ev ? "are" : "is"} coming soon. ` : ""}Every new member starts with a ${TRIAL_LABEL}, no card needed, and it ends into Free on its own. A top-up is $${PRICES.topup} for ${TOPUP_CREDITS} credits, on any plan.`,
     ],
   ];
   return items.filter((x): x is [string, string] => x !== null);

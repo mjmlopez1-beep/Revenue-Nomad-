@@ -10,7 +10,8 @@
  */
 import { CONFIRM_FIRST, CONFIRM_MONTHS, CONFIRM_WRONG_RULE } from "@/lib/confirmWords";
 import { EXTEND_DAYS, FREE_MCP_PER_DAY, FREE_SAVED_VIEWS, PAUSE_MONTHS, PRICES, TIER_NAME, TOPUP_CREDITS, TRIAL_LABEL } from "@/lib/billing/rules";
-import { CLOSE_ADDS, PLANS, PLAN_ROWS, PRO_LEAVES_OUT } from "@/lib/billing/compare";
+import { CLOSE_ADDS, PLAN_ROWS, PRO_LEAVES_OUT, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
+import { planShow } from "@/lib/soon";
 import { EARN_CAP, OPEN_LINE, REFERRAL_BONUS, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { SENDER_DUTY } from "@/lib/proposals/types";
 import { ContactLine, LegalShell, TERMS_VERSION, type Part } from "../legal/LegalShell";
@@ -26,8 +27,13 @@ export const PRO_LEAVES_OUT_SAY = sayList(PRO_LEAVES_OUT.map((x, i) => (i ? x.ch
 
 /** A paid plan in the Terms: its price and line from PLANS, and its column of PLAN_ROWS. */
 function PaidPlan({ k }: { k: "pro" | "close" }) {
-  const p = PLANS.find((x) => x.key === k)!;
-  const col = k === "pro" ? 2 : 3;
+  // As shown now (lib/soon.ts planShow): while Close is hidden there is no Close here, and Pro has what Close had that is live.
+  const plans = plansShown();
+  const p = plans.find((x) => x.key === k);
+  if (!p) return null;
+  const col = plans.indexOf(p) + 1;
+  const leaves = proLeavesOut();
+  const closeAdds = rowsSoon(PLAN_ROWS).filter((r) => r[2] !== r[3] && r[3] !== "Coming soon");
   return (
     <li data-terms-plan={k}>
       <h3 className="df-h3">{p.name}</h3>
@@ -35,19 +41,21 @@ function PaidPlan({ k }: { k: "pro" | "close" }) {
         ${p.month} a month or ${p.year} a year. {p.line}
       </p>
       <ul className="df-bullets">
-        {PLAN_ROWS.map((r) => (
+        {rowsShown(PLAN_ROWS).map((r) => (
           <li key={r[0]}>
             {r[0]}: {r[col]}.
           </li>
         ))}
       </ul>
       {k === "pro" ? (
-        <p>
-          {PRO_LEAVES_OUT_SAY} are not on {TIER_NAME.pro}. They are on {TIER_NAME.close}.
-        </p>
+        leaves.length ? (
+          <p>
+            {!planShow().soon.length ? PRO_LEAVES_OUT_SAY : sayList(leaves.map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x)))} are not on {TIER_NAME.pro}. They are on {TIER_NAME.close}.
+          </p>
+        ) : null
       ) : (
         <p>
-          What {TIER_NAME.close} adds to {TIER_NAME.pro}: {CLOSE_ADDS.map(([what]) => what.toLowerCase()).join("; ")}.
+          What {TIER_NAME.close} adds to {TIER_NAME.pro}: {(planShow().soon.length ? closeAdds : CLOSE_ADDS).map(([what]) => what.toLowerCase()).join("; ")}.
         </p>
       )}
     </li>
@@ -103,8 +111,8 @@ export function TermsView({ support, starter }: { support: string | null; starte
             <li>
               <h3 className="df-h3">Trial</h3>
               <p>
-                A {TRIAL_LABEL} when you finish onboarding, with no card: everything in {TIER_NAME.close} while it runs, with up to {TRIAL_OPENS_DAILY} companies a day opened in full. It may run {EXTEND_DAYS} days longer, once. When it
-                ends you are on Free, and nothing is charged unless you chose {TIER_NAME.pro} or {TIER_NAME.close}.
+                A {TRIAL_LABEL} when you finish onboarding, with no card: everything in {planShow().closeHidden ? TIER_NAME.pro : TIER_NAME.close} while it runs, with up to {TRIAL_OPENS_DAILY} companies a day opened in full. It may run {EXTEND_DAYS} days longer, once. When it
+                ends you are on Free, and nothing is charged unless you chose {planShow().closeHidden ? TIER_NAME.pro : `${TIER_NAME.pro} or ${TIER_NAME.close}`}.
               </p>
             </li>
             <PaidPlan k="pro" />
@@ -243,7 +251,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
             The seal shows whether a copy is the one signed; it is not a certificate-based signature inside the PDF.
           </p>
           <p className="cl-p">
-            On {TIER_NAME.close}, Merlin shows you when your client opens a proposal or document you sent, how many people read it, how long they spend on each section
+            On {planShow().closeHidden ? TIER_NAME.pro : TIER_NAME.close}, Merlin shows you when your client opens a proposal or document you sent, how many people read it, how long they spend on each section
             and price, and which option they pick, and tells your client so on the page. Once it is signed only a download of the signed PDF is counted, and that page
             says so too. Merlin reminds the person who signs, by email on your behalf, 2 days after you send it if it isn&#39;t opened, 7 days after if it isn&#39;t
             signed, and 2 days before the link closes (never for a link with no end date). You can turn each reminder off as you send and afterwards, and they stop

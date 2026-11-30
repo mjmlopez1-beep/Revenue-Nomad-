@@ -10,6 +10,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { post } from "../ui/shared";
 import { PERSON_NAME_RE } from "@/lib/tableFields";
 import type { Me } from "@/lib/tableTypes";
+import { betaNow, dropBeta } from "./beta";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 /** Server errors that mean "this email already has an account, use your link". */
@@ -89,7 +90,10 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
     }
     setBusy(true);
     setError(null);
-    const r = await post<{ ok?: boolean; sent?: boolean; me?: Me }>({ join: { name: n, email, ref: readRef(), code: readCode() } });
+    // Through the beta link: { src? } goes with the join, so the new member is a beta member. Without it, a normal join.
+    const beta = betaNow();
+    const r = await post<{ ok?: boolean; sent?: boolean; me?: Me }>({ join: { name: n, email, ref: readRef(), code: readCode(), ...(beta ? { beta } : {}) } });
+    if (!r.error && beta) dropBeta();
     if (r.error) {
       setBusy(false);
       const member = MEMBER_RE.test(r.error);

@@ -204,6 +204,9 @@ export function Health({ h }: { h: Health }) {
                   [
                     ["Trial to paid", `${pct(h.plans.trialsPaid, h.plans.trialsEnded)} (${n0(h.plans.trialsPaid)} of ${n0(h.plans.trialsEnded)})`],
                     ["Paid members now", n0(h.plans.paidNow)],
+                    // The beta link (/beta): who joined through it, and how many of them chose a paid plan.
+                    ["Beta sign-ups", n0(h.plans.beta?.signups ?? 0)],
+                    ["Beta members who paid", `${n0(h.plans.beta?.converted ?? 0)} (${pct(h.plans.beta?.converted ?? 0, h.plans.beta?.signups ?? 0)})`],
                   ] as const
                 ).map(([l, v]) => (
                   <div key={l}>

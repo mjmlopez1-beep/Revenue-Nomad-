@@ -15,7 +15,7 @@ import { Countersign, YourSignatureChoice, useMySignature } from "./MySignature"
 import { DISCOVERY_LABELS, DISCOVERY_TARGET, blanksInWords } from "@/lib/proposals/library";
 import { extract, transcriptOk, type Extraction, type Suggestion } from "@/lib/proposals/extract";
 import type { adviceFromView } from "@/lib/proposals/rates";
-import { PRICES } from "@/lib/billing/rules";
+import { closeHidden, PRICES } from "@/lib/billing/rules";
 import { IconCheck, IconPlus, IconX, useToast, errorText } from "../ui/shared";
 import { Chip, STATUS_TONE, StatusChip, type Status } from "../ui/system";
 import { Sheet } from "./ui";
@@ -31,7 +31,9 @@ export function ProposalStatus({ status }: { status: ProposalRec["status"] }) {
 }
 
 const NETWORK = "We couldn't reach Merlin. Check your connection and try again.";
-const PRO_SEND = `Sending for signature is on Close: $${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year.`;
+const PRO_SEND_CLOSE = `Sending for signature is on Close: $${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year.`;
+/** Where sending for signature is: Pro while Close is hidden (lib/soon.ts), else Close. */
+const proSend = () => (closeHidden() ? `Sending for signature is on Pro: $${PRICES.month} a month, or $${PRICES.year} a year.` : PRO_SEND_CLOSE);
 
 /** POST /api/proposals. A refusal carries `error` in words and `httpStatus` (0: the network, so it can be tried again). */
 export async function api<T>(body: Record<string, unknown>): Promise<T & { error?: string; upgrade?: string; httpStatus?: number }> {
@@ -297,7 +299,7 @@ export function useSend(p: ProposalRec, o: { canSend: boolean; email: boolean; b
   const emailOk = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(s.email.trim());
   const ok = !!s.name.trim() && emailOk && blanks.length === 0 && canSend && email && (mode !== "now" || !!mySig.sig);
   /** Why it can't go yet, in a line (the Send tab says it under the button). */
-  const why = !canSend ? PRO_SEND : !email ? "Email isn't set up on Merlin yet, so a proposal can't go out for signature." : !s.name.trim() || !emailOk ? "Add the name and email of the person who signs." : blanks.length ? `${blanks.length === 1 ? "1 blank" : `${blanks.length} blanks`} to fill first: ${blanksInWords(blanks)}.` : mode === "now" && !mySig.sig ? "Save your signature, or pick another way to sign." : "";
+  const why = !canSend ? proSend() : !email ? "Email isn't set up on Merlin yet, so a proposal can't go out for signature." : !s.name.trim() || !emailOk ? "Add the name and email of the person who signs." : blanks.length ? `${blanks.length === 1 ? "1 blank" : `${blanks.length} blanks`} to fill first: ${blanksInWords(blanks)}.` : mode === "now" && !mySig.sig ? "Save your signature, or pick another way to sign." : "";
   const go = async () => {
     setBusy(true);
     setErr(null);
@@ -356,7 +358,7 @@ export function SendSheet({
       }
     >
       <div className="pp-send-body">
-        {!canSend && <p className="pp-warn">{PRO_SEND}</p>}
+        {!canSend && <p className="pp-warn">{proSend()}</p>}
         {!email && canSend && <p className="pp-warn">Email isn&#39;t set up on Merlin yet, so a proposal can&#39;t go out for signature.</p>}
         <p className="pp-help">They get an email from you with a link (no account needed). They confirm their email with a code, agree to sign electronically and type their name. You both get the signed copy with its audit trail.</p>
         <p className="pp-help">{SENDER_DUTY}</p>
@@ -436,7 +438,7 @@ export function SendPanel({
   return (
     <div className="pz-send">
       <div className="pz-send-body">
-        {!canSend && <p className="pp-warn">{PRO_SEND}</p>}
+        {!canSend && <p className="pp-warn">{proSend()}</p>}
         {!email && canSend && <p className="pp-warn">Email isn&#39;t set up on Merlin yet, so a proposal can&#39;t go out for signature.</p>}
         {p.status !== "draft" && <p className="pz-note">This goes out as version {p.version + 1}. Earlier links stop working.</p>}
         <strong className="pz-h">Who signs</strong>

@@ -123,6 +123,7 @@ import { ui3Action } from "@/lib/ui3";
 import { UI3_BUILT, Ui3HeaderCtx, type Ui3Head, type Ui3HeaderApi, type Ui3PageKey } from "./ui3/head";
 import { ui3Current } from "./ui3/current";
 import { ui3WorkKey } from "./ui3/work/pages";
+import { ComingSoon } from "./ComingSoon";
 const Ui3Frame = nextDynamic(() => import("./ui3/Frame").then((m) => m.Ui3Frame), { ssr: false });
 
 export interface TradingPostProps {
@@ -2622,6 +2623,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     },
     admin: !!me.admin && !!view.admin,
     plan: me.plan,
+    soon: me.soon?.keys,
     network: !!network,
     networkN: network ? network.companies.length : null,
     pipelineN: pipelineOpen,
@@ -3100,6 +3102,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     },
     admin: !!me.admin && !!view.admin,
     close: closeOn,
+    soon: me.soon?.keys,
+    closeHidden: !!me.closeHidden,
     network: !!network,
     networkN: network ? network.companies.length : null,
     // Warm paths without Google: the LinkedIn file, a CSV and fellow fractionals give ways in on their own (RN_PATHS).
@@ -3448,6 +3452,17 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         : null,
     [ui3, navSide],
   );
+  /*
+   * "Coming soon" for this member (Me.soon, lib/soon.ts): Proposals and Evidence Bank open the Coming soon page in every
+   * design. The old look's Contracts is Proposals' own screen (?p=proposals&ct=1, or a document &dc=): that stays open.
+   */
+  const soonSub = typeof window !== "undefined" && ((q0) => q0.get("ct") === "1" || !!q0.get("dc"))(new URLSearchParams(window.location.search));
+  const soonKey = !RecordPage && me.soon ? (onScreen === "proposals" && me.soon.keys.includes("proposals") && !soonSub ? "proposals" : onScreen === "evidence" && me.soon.keys.includes("evidence") ? "evidence" : null) : null;
+  const soonContracts = () => {
+    if (ui2) return openPage("contracts" as AppPage);
+    window.history.pushState(window.history.state, "", proposalsHref(true));
+    setPageBump((n) => n + 1);
+  };
   const ui3Key: Ui3PageKey | null = !ui3
     ? null
     : RecordPage
@@ -3463,7 +3478,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
               : onScreen === "table" && recordType === "companies" && tab !== "hiring" && !!Companies2
                 ? "targets"
                 : ui3WorkKey(onScreen); // wave 2: the Work and Community pages (ui3/work/pages.ts)
-  const ui3Page = ui3Key && (UI3_BUILT as readonly string[]).includes(ui3Key) ? ui3Key : null;
+  // A Coming soon page (soonKey) takes the place of the new design's own page.
+  const ui3Page = ui3Key && !soonKey && (UI3_BUILT as readonly string[]).includes(ui3Key) ? ui3Key : null;
   const ui3Nav = ui3 ? ui3Current(onScreen, recordType, tab, !!RecordPage, navOn2?.key ?? null, RecordPage && drawer ? (drawer.over ?? drawer.returnTo ?? null) : null) : null;
   const ui3Menu = ui3 ? (navSide ? menuRef : moreRef) : null;
 
@@ -3576,7 +3592,11 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         <PaymentBanner plan={me.plan} />
         <CloseEndingBanner plan={me.plan} />
 
-        {ui3Page ? (
+        {soonKey ? (
+          <main className="tp-main tp-main-page" id="tp-page">
+            <ComingSoon k={soonKey} me={me} contractsHref={ui2 ? undefined : proposalsHref(true)} onContracts={soonContracts} />
+          </main>
+        ) : ui3Page ? (
           <Ui3Frame part="page" page={ui3Page} />
         ) : RecordPage ? (
           <RecordPage />

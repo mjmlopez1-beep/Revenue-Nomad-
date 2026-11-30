@@ -142,19 +142,19 @@ async function main() {
   process.env.RN_BILLING = "1";
   const T0 = Date.parse("2026-11-01T12:00:00Z");
   const tr = R.startTrial(undefined, T0)!;
-  check("a trial starts with 21 days", !!tr && Date.parse(tr.trialEndsAt!) - T0 === 21 * DAY && tr.trialStartedAt === iso(T0), tr);
-  check("it is the trial on day 1 and day 21, Free after", plan.planOf(tr, T0) === "trial" && plan.planOf(tr, T0 + 21 * DAY - 1) === "trial" && plan.planOf(tr, T0 + 21 * DAY) === "free");
+  check("a trial starts with 14 days (owner decision 2026-11-30, was 21)", !!tr && Date.parse(tr.trialEndsAt!) - T0 === 14 * DAY && tr.trialStartedAt === iso(T0), tr);
+  check("it is the trial on day 1 and day 14, Free after", plan.planOf(tr, T0) === "trial" && plan.planOf(tr, T0 + 14 * DAY - 1) === "trial" && plan.planOf(tr, T0 + 14 * DAY) === "free");
   check("Pro and the trial both have Pro", plan.hasPro(tr, T0) && plan.hasPro({ proUntil: iso(T0 + DAY) }, T0) && !plan.hasPro({}, T0));
-  check("days left count down to the last day", plan.trialDaysLeft(tr, T0) === 21 && plan.trialDaysLeft(tr, T0 + 20.5 * DAY) === 1 && plan.trialDaysLeft(tr, T0 + 22 * DAY) === null);
-  check("the trial-ending moment is the last 3 days", !R.trialEnding(tr, T0 + 17 * DAY) && R.trialEnding(tr, T0 + 18 * DAY) && R.trialEnding(tr, T0 + 20.9 * DAY) && !R.trialEnding(tr, T0 + 21 * DAY));
+  check("days left count down to the last day", plan.trialDaysLeft(tr, T0) === 14 && plan.trialDaysLeft(tr, T0 + 13.5 * DAY) === 1 && plan.trialDaysLeft(tr, T0 + 15 * DAY) === null);
+  check("the trial-ending moment is the last 3 days", !R.trialEnding(tr, T0 + 10 * DAY) && R.trialEnding(tr, T0 + 11 * DAY) && R.trialEnding(tr, T0 + 13.9 * DAY) && !R.trialEnding(tr, T0 + 14 * DAY));
   check("a second trial never starts", R.startTrial(tr, T0 + 30 * DAY) === null && R.startTrial({ paidSince: iso(T0) }, T0) === null && R.startTrial({ proUntil: iso(T0) }, T0) === null);
   check("paid Pro outranks the trial, a pause outranks both", plan.planOf({ ...tr, proUntil: iso(T0 + 40 * DAY) }, T0 + 20 * DAY) === "pro" && plan.planOf({ ...tr, pausedUntil: iso(T0 + 2 * DAY) }, T0) === "free");
 
   console.log("\nThe extension, once");
   const ex = { ...tr };
   check("value early in the trial changes nothing", !R.extendTrial(ex, T0 + 5 * DAY) && ex.trialEndsAt === tr.trialEndsAt);
-  check("value in the last 4 days adds 7 days", R.extendTrial(ex, T0 + 17.5 * DAY) && Date.parse(ex.trialEndsAt!) === T0 + 28 * DAY && ex.trialExtended === true, ex);
-  check("only once", !R.extendTrial(ex, T0 + 25 * DAY) && Date.parse(ex.trialEndsAt!) === T0 + 28 * DAY);
+  check("value in the last 4 days adds 7 days", R.extendTrial(ex, T0 + 10.5 * DAY) && Date.parse(ex.trialEndsAt!) === T0 + 21 * DAY && ex.trialExtended === true, ex);
+  check("only once", !R.extendTrial(ex, T0 + 18 * DAY) && Date.parse(ex.trialEndsAt!) === T0 + 21 * DAY);
   const over = { ...tr };
   check("not after the trial ended", !R.extendTrial(over, T0 + 22 * DAY) && !over.trialExtended);
 
@@ -227,8 +227,8 @@ async function main() {
   console.log("\nBought during the trial: Stripe's trialing status");
   const trialRec = R.startTrial(undefined, T0)!;
   const trialEndS = Math.floor(Date.parse(trialRec.trialEndsAt!) / 1000);
-  check("checkout keeps the trial's days with more than 48 hours left", R.keepTrialEnd(trialRec, T0 + 2 * DAY) === trialEndS && R.keepTrialEnd(trialRec, T0 + 18.9 * DAY) === trialEndS);
-  check("48 hours or less left, or not on the trial: charged at once", R.keepTrialEnd(trialRec, T0 + 19 * DAY) === null && R.keepTrialEnd(trialRec, T0 + 20 * DAY) === null && R.keepTrialEnd({}, T0) === null && R.keepTrialEnd(paid, T0) === null);
+  check("checkout keeps the trial's days with more than 48 hours left", R.keepTrialEnd(trialRec, T0 + 2 * DAY) === trialEndS && R.keepTrialEnd(trialRec, T0 + 11.9 * DAY) === trialEndS);
+  check("48 hours or less left, or not on the trial: charged at once", R.keepTrialEnd(trialRec, T0 + 12 * DAY) === null && R.keepTrialEnd(trialRec, T0 + 13 * DAY) === null && R.keepTrialEnd({}, T0) === null && R.keepTrialEnd(paid, T0) === null);
   const bt = R.emptyBilling();
   bt.members.mem_tr = { ...trialRec };
   const whoT = (o: { ref?: string | null; customer?: string | null; subscription?: string | null }) =>
@@ -363,7 +363,7 @@ async function main() {
   // Al finished onboarding while billing was off: their trial starts on their next visit, like Bo's.
   await t.billingVisit(BO);
   const bo = await meOf(BO);
-  check("a member onboarded before billing starts the trial on their next visit", bo.plan?.name === "trial" && bo.plan.trialDaysLeft === 21 && bo.plan.firstChargeAt === bo.plan.trialEndsAt, bo.plan);
+  check("a member onboarded before billing starts the trial on their next visit", bo.plan?.name === "trial" && bo.plan.trialDaysLeft === 14 && bo.plan.firstChargeAt === bo.plan.trialEndsAt, bo.plan);
   const ref0 = (await state()).billing!.members.mem_bo.trialEndsAt;
   await t.billingVisit(BO);
   check("a second visit changes nothing", (await state()).billing!.members.mem_bo.trialEndsAt === ref0);
@@ -379,7 +379,7 @@ async function main() {
     check("in onboarding the trial is ahead (onboarding's words for it): Free, none had yet, no card", f1?.name === "free" && !f1.hadTrial && !f1.trialStarted, f1);
     await act(fay.token, { type: "profile", function: "Marketing", clientCount: "0", looking: false });
     const f2 = (await meOf(fay.token)).plan;
-    check("finishing onboarding starts the 21-day trial", f2?.name === "trial" && f2.trialDaysLeft === 21 && f2.notLooking, f2);
+    check("finishing onboarding starts the 14-day trial", f2?.name === "trial" && f2.trialDaysLeft === 14 && f2.notLooking, f2);
     check("Home's one-time trial card is due once the trial starts", f2?.trialStarted === true, f2);
     const seenStart = await act(fay.token, { type: "noticeSeen", kind: "trialStarted" });
     check("Got it: the trial card is closed for good, kept in the plan's notices", seenStart.ok && !(await meOf(fay.token)).plan?.trialStarted && !!(await state()).billing!.members[fay.id].notices?.trialStartedSeen, seenStart);
@@ -578,14 +578,15 @@ async function main() {
   check("Al (3 days left, looking): the 3-day note", to("al.trialson@example.com").length === 1 && /ends in \d+ days/.test(to("al.trialson@example.com")[0].subject), to("al.trialson@example.com").map((m) => m.subject));
   check(
     "it is the value receipt with Choose Pro, in place of a countdown (one email, not two)",
-    /what your trial gave you so far|still yours for a few days/.test(to("al.trialson@example.com")[0]?.text ?? "") && /After it ends you're on Free, unless you choose Pro/.test(to("al.trialson@example.com")[0]?.text ?? "") && /\$590 a year/.test(to("al.trialson@example.com")[0]?.text ?? ""),
+    /what your trial gave you so far|still yours for a few days/.test(to("al.trialson@example.com")[0]?.text ?? "") && /After it ends you're on Free, unless you choose Pro/.test(to("al.trialson@example.com")[0]?.text ?? "") && /\$59 a month, or \$590 a year/.test(to("al.trialson@example.com")[0]?.text ?? ""),
     to("al.trialson@example.com")[0]?.text,
   );
   const alEnd = (await meOf(AL)).plan!;
   check("the app has the receipt in the trial's last 3 days (Plan and billing, the banner)", alEnd.ending && Array.isArray(alEnd.receipt), alEnd);
   check("and not earlier in the trial", (await meOf(BO)).plan!.receipt === undefined);
   check("Ed (not looking): no countdown at 2 days", to("ed.quietly@example.com").length === 0);
-  check("Cy (ended 6 days ago): the value receipt with the yearly plan first", to("cy.freeman@example.com").length === 1 && /trial is over/.test(to("cy.freeman@example.com")[0].subject) && /\$590 a year, which is 2 months free, or \$59 a month/.test(to("cy.freeman@example.com")[0].text));
+  // Monthly first everywhere plans are shown (owner decision 2026-11-30; the email led with the yearly plan before).
+  check("Cy (ended 6 days ago): the value receipt with the plans, monthly first", to("cy.freeman@example.com").length === 1 && /trial is over/.test(to("cy.freeman@example.com")[0].subject) && /\$59 a month, or \$590 a year, which is 2 months free/.test(to("cy.freeman@example.com")[0].text));
   check("Ada (ended 16 days ago): too long ago, nothing", to("ada.admin@example.com").length === 0);
   check("no email names another member", mails.every((m) => !seed.members.some((x) => x.email !== m.to && m.text.includes(x.name.split(" ")[0] + " " + x.name.split(" ")[1]))));
   mails.length = 0;
@@ -886,8 +887,8 @@ async function main() {
     check("to the trial's last minute, then plain Pro", R.canClose(t1, endMs - 60_000) && !R.canClose(t1, endMs + 60_000) && plan.planOf(t1, endMs + 60_000) === "pro");
     check("bought Close: Close all the way, no trial date needed", R.closeTrialLeft({ ...t1, tier: "close" }, N + 3 * DAY) === null && R.canClose({ ...t1, tier: "close" }, endMs + DAY / 2));
     // Bought Pro late in the trial (charged at once): the trial's Close still runs to its end.
-    const late = { ...tr, proUntil: iso(N + 50 * DAY), paidSince: iso(N + 20 * DAY), tier: "pro" as const };
-    check("bought with under 48 hours left: Close to the trial's end too", R.canClose(late, N + 20.5 * DAY) && !R.canClose(late, endMs + 1));
+    const late = { ...tr, proUntil: iso(N + 50 * DAY), paidSince: iso(N + 13 * DAY), tier: "pro" as const };
+    check("bought with under 48 hours left: Close to the trial's end too", R.canClose(late, N + 13.5 * DAY) && !R.canClose(late, endMs + 1));
     check("the prompt to keep Close: only with Close used, only in the trial's last 3 days", R.closeEndingDays(t1, N + 3 * DAY, true) === null && R.closeEndingDays(t1, endMs - 2.5 * DAY, true) === 3 && R.closeEndingDays(t1, endMs - 3_600_000, true) === 1 && R.closeEndingDays(t1, endMs - DAY, false) === null && R.closeEndingDays(t1, endMs + 60_000, true) === null);
     check("used Close: anything made, drafted or sent", R.usedClose({ made: 1, drafted: 0, sent: 0 }) && !R.usedClose({ made: 0, drafted: 0, sent: 0 }));
     const E = await import("../lib/billing/emails.ts");

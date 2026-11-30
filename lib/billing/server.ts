@@ -6,7 +6,7 @@
  * Works only while billing is live (lib/plan.ts billingLive: RN_BILLING=1 and Stripe set up).
  * Stripe ids stay on the server; the browser only ever gets a Checkout or Portal address.
  */
-import { ActionError, cleanPromo, loadSeed, loadState, memberByToken, promoOf, tableInternals as T, type State } from "../table";
+import { ActionError, betaOffer, cleanPromo, loadSeed, loadState, memberByToken, promoOf, tableInternals as T, type State } from "../table";
 import { billingLive, liveSubStatus, planOf, upgradeUrl } from "../plan";
 import { onAiPackPaid } from "./aiPack";
 import { applyEvent, canClose, closeEndingDays, closeTrialLeft, emptyBilling, usedClose, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, type StripeEvent, type Tier } from "./rules";
@@ -15,6 +15,7 @@ import { closeEndingEmail, paymentFailedEmail, renewalEmail, trialEndedEmail, tr
 import { emailEnabled, sendEmail } from "../email";
 import { publicBase } from "../links";
 import { addSignIn } from "../signin";
+import { closeHiddenFor, soonFor } from "../soon";
 
 const DAY = 86_400_000;
 /** "November 18", with the year when it isn't this one. */
@@ -24,6 +25,8 @@ const dayWords = (iso: string) => {
 };
 const NOT_LIVE = "Plans aren't open yet.";
 const CLOSE_NOT_LIVE = "Close isn't open yet.";
+/** Close hidden (RN_CLOSE_HIDDEN): what a member hears if they ask for it anyway. A Close plan already paid for is kept. */
+export const CLOSE_HIDDEN = "Pro is the plan on offer now, and it includes Contracts.";
 export const SIGNED_OUT = "You're signed out. Sign in again to manage your plan.";
 
 /** The member behind a billing ref, customer or subscription. */
@@ -112,6 +115,8 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
       case "checkout": {
         const tier: Tier = body.tier === "close" ? "close" : "pro";
         if (tier === "close" && !stripe.closeReady()) throw new ActionError(CLOSE_NOT_LIVE);
+        // Close hidden (RN_CLOSE_HIDDEN): Pro is the one plan on offer. An admin still can.
+        if (tier === "close" && closeHiddenFor(me.email)) throw new ActionError(CLOSE_HIDDEN);
         // Already paying: Pro and Close move on the same subscription (the tier op), not a second one.
         if (planOf(rec, nowMs) === "pro" && rec?.subscriptionId && !rec.payFailedAt) throw new ActionError(`You're on ${TIER_NAME[rec.tier ?? "pro"]} already. Change your plan on Plan and billing.`);
         // A subscription still alive at Stripe (trialing, active, past due, unpaid, incomplete): a second
@@ -123,7 +128,11 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         }
         // During the trial with more than 48 hours left, the first charge waits for its end (keepTrialEnd).
         // The code they typed, else the one they arrived with (?code=, kept from the landing page through joining).
-        return { url: await stripe.checkoutPro(who, body.interval === "year" ? "year" : "month", base, cleanPromo(body.code) || promoOf(s, me.id), keepTrialEnd(rec, nowMs), tier) };
+        // A beta member's first plan: the beta coupon in place of a code, the one for the interval chosen
+        // (monthly: 50% off the first 3 months; yearly: 50% off the first year).
+        const interval = body.interval === "year" ? "year" : "month";
+        const coupon = betaOffer(s, me.id) ? await stripe.betaCoupon(interval) : null;
+        return { url: await stripe.checkoutPro(who, interval, base, cleanPromo(body.code) || promoOf(s, me.id), keepTrialEnd(rec, nowMs), tier, coupon) };
       }
       case "tier": {
         // Upgrade from Pro to Close, or back, on the subscription they have: Stripe prorates.
@@ -131,6 +140,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         if (!rec?.subscriptionId || planOf(rec, nowMs) !== "pro") throw new ActionError("There's no paid plan to change. Choose a plan first.");
         if ((rec.tier ?? "pro") === tier) throw new ActionError(`You're on ${TIER_NAME[tier]} already.`);
         if (tier === "close" && !stripe.closeReady()) throw new ActionError(CLOSE_NOT_LIVE);
+        if (tier === "close" && closeHiddenFor(me.email)) throw new ActionError(CLOSE_HIDDEN);
         const interval = rec.interval ?? "month";
         await stripe.changeTier(rec.subscriptionId, tier, interval);
         await T.mutate((d) => {
@@ -309,7 +319,7 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
     const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
     const base = baseOf(origin);
     const mailOn = emailEnabled() && !!base;
-    type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd" | "close3" | "closeLast"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close" };
+    type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd" | "close3" | "closeLast"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close"; beta: boolean; soon: boolean };
     const { due, granted } = await T.mutate((s, seed) => {
       const idx = T.memberIndex(seed, s);
       const list: Due[] = [];
@@ -354,6 +364,9 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
           days: Math.max(1, Math.ceil(left / DAY)),
           // The plan the emails name: Pro, or Close for an active Close user (lib/billing/rules.ts keepTier).
           keep: T.keepOf(s, id),
+          // A beta member who hasn't paid: the beta price. Proposals "Coming soon" for them: Close is their own contracts.
+          beta: betaOffer(s, id),
+          soon: soonFor("proposals", m.email),
         });
       }
       return { due: list, granted: n };
@@ -361,15 +374,15 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
     let sent = 0;
     for (const d of due) {
       try {
-        // 3 days before the end (day 18 of 21): the value receipt, with Keep Pro, in place of a countdown. The last day keeps its short note.
+        // 3 days before the end (day 11 of 14): the value receipt, with Keep Pro, in place of a countdown. The last day keeps its short note.
         const e =
           d.kind === "close3" || d.kind === "closeLast"
             ? closeEndingEmail({ first: d.first, days: d.kind === "closeLast" ? 1 : d.days, endsOn: dayWords(d.till), link: d.link.replace("&plans=1", "&plans=1&from=proposals") })
             : d.kind === "trialEnd"
-            ? trialEndedEmail({ first: d.first, counts: await countsFor(d.memberId, d.from, d.till), notLooking: d.notLooking, rateLine: d.rateLine, link: d.link })
+            ? trialEndedEmail({ first: d.first, counts: await countsFor(d.memberId, d.from, d.till), notLooking: d.notLooking, rateLine: d.rateLine, link: d.link, beta: d.beta, soon: d.soon })
             : d.kind === "trial3"
-              ? trialReceiptEmail({ first: d.first, days: d.days, counts: await countsFor(d.memberId, d.from, new Date(nowMs).toISOString()), rateLine: d.rateLine, link: d.link, keep: d.keep })
-              : trialEndingEmail({ first: d.first, days: 1, notLooking: d.notLooking, rateLine: d.rateLine, link: d.link, keep: d.keep });
+              ? trialReceiptEmail({ first: d.first, days: d.days, counts: await countsFor(d.memberId, d.from, new Date(nowMs).toISOString()), rateLine: d.rateLine, link: d.link, keep: d.keep, beta: d.beta, soon: d.soon })
+              : trialEndingEmail({ first: d.first, days: 1, notLooking: d.notLooking, rateLine: d.rateLine, link: d.link, keep: d.keep, beta: d.beta, soon: d.soon });
         if (await sendEmail(d.to, e.subject, e.text, e.html)) sent++;
       } catch (e) {
         console.error("billing notice failed for one member", e);

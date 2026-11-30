@@ -243,8 +243,8 @@ export async function startRun(ev: V2Event, g: G.GraphWorkflow, ver: G.GraphVers
   if (!m) return null;
   const trig = G.triggerOf(ver);
   if (!trig) return null;
-  const pl = planFor(s, m.id, o.nowMs);
-  const plan: G.PlanGates = { tier: pl.tier, paid: pl.paid, proposals: pl.proposals, evidence: pl.evidence };
+  const pl = planFor(s, m.id, o.nowMs, m.email);
+  const plan: G.PlanGates = { tier: pl.tier, paid: pl.paid, proposals: pl.proposals, evidence: pl.evidence, ...(pl.soon ? { soon: pl.soon } : {}) };
   // A trigger the plan holds back doesn't run at all (as today).
   if (G.holdOf(trig.type, plan) && !o.test) return null;
   const at = iso(o.nowMs);
@@ -1354,13 +1354,13 @@ async function contextOf(memberId: string, runId: string, origin: string | undef
   const ver = versionOf(entry.g, run0.v) ?? (run0.v === 1 && entry.g.from === "v1" ? entry.g.live : null);
   if (!ver) return null;
   const run = structuredClone(run0);
-  const pl = planFor(s, m.id, nowMs);
+  const pl = planFor(s, m.id, nowMs, m.email);
   const g = T.graph(seed, s);
   const companyId = run.event.company ? ([...g.companies.keys()].find((id) => T.pubId(id) === run.event.company) ?? null) : null;
   const ev: V2Event = { memberId, key: run.event.key, trigger: run.event.trigger, at: run.at, companyId, line: run.line, ...(run.lineOut ? { lineOut: run.lineOut } : {}), href: run.href, fn: run.event.fn, lists: run.event.lists, radar: run.event.radar, follows: run.event.follows, ...(run.event.title ? { title: run.event.title } : {}) };
   const loops = Math.max(0, ...ver.nodes.filter((n) => n.type === "logic.waitreply").map((n) => Number(n.settings.loops ?? 0)));
   const cx: Cx = {
-    m, g: entry.g, stored: entry.stored, ver, run, ev, byId: new Map(ver.nodes.map((n) => [n.id, n])), plan: { tier: pl.tier, paid: pl.paid, proposals: pl.proposals, evidence: pl.evidence }, origin, nowMs, test: run.test, bells: [], warned: null,
+    m, g: entry.g, stored: entry.stored, ver, run, ev, byId: new Map(ver.nodes.map((n) => [n.id, n])), plan: { tier: pl.tier, paid: pl.paid, proposals: pl.proposals, evidence: pl.evidence, ...(pl.soon ? { soon: pl.soon } : {}) }, origin, nowMs, test: run.test, bells: [], warned: null,
     wr: { id: run.id, wf: run.wf, at: run.at, line: run.line, href: run.href, ...(run.event.company ? { company: run.event.company } : {}), steps: [], estimate: run.estimate, spent: run.spent, ...(run.built ? { built: run.built } : {}) },
     mirror: !!run.mirror && !run.test, ff: pseudoFlow(entry.g, ver), maxVisits: 1 + loops, open: new Map(),
   };

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { draftWithClaude } from "@/lib/proposals/draft";
@@ -39,6 +40,8 @@ const err = (message: string, status = 400) => NextResponse.json({ error: messag
 export const GET = guarded(async (req: NextRequest) => {
   const me = await memberForToken(req.cookies.get(COOKIE)?.value ?? null);
   if (!me) return err("You're signed out. Sign in again.", 401);
+  // Proposals "Coming soon" for this member (RN_SOON, lib/soon.ts): nothing drafts or changes.
+  if (soonFor("proposals", me.email)) return err(soonRefusal("proposals"), SOON_STATUS);
   if (limited(`live-get:${me.id}`, 240, 60_000)) return err("That's a lot in one minute. Give it a moment.", 429);
   const j = jobOf(me.id, req.nextUrl.searchParams.get("job") ?? "");
   if (!j) return err("That draft isn't running anymore. Start it again.", 404);
@@ -49,6 +52,8 @@ export const POST = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
   if (!me) return err("You're signed out. Sign in again.", 401);
+  // Proposals "Coming soon" for this member (RN_SOON, lib/soon.ts): nothing drafts or changes.
+  if (soonFor("proposals", me.email)) return err(soonRefusal("proposals"), SOON_STATUS);
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return err("That's too much to send at once. Paste the part of the call about their business.", 413);
   const text = await req.text();
   if (text.length > MAX_BODY) return err("That's too much to send at once. Paste the part of the call about their business.", 413);

@@ -28,7 +28,8 @@ import type { DiscoveryNote, ProposalBlock, ProposalRec, ProposalsView, SignerIn
 import type { DocumentRec } from "@/lib/documents/types";
 import { BLOCKS, DISCOVERY_TARGET, acceptInto, blanksOf, blockDef, blockFields, checklist, docFields, fieldLabel, fill, guidanceFor, makeBlock, riskFlags, templateDef } from "@/lib/proposals/library";
 import { adviceFromView } from "@/lib/proposals/rates";
-import { PRICES } from "@/lib/billing/rules";
+import { closeHidden, PRICES } from "@/lib/billing/rules";
+import { planShow } from "@/lib/soon";
 import { IconCheck, IconChevron, IconPencil, IconPlus, IconX, useToast, errorText } from "../ui/shared";
 import { Prop } from "../ui/fractions/art";
 import { EmptyState, PageHead } from "../ui/system";
@@ -84,12 +85,17 @@ export const CLOSE_BUILD_WORDS = `Building proposals in Merlin is on Close: $${P
 
 /** The Close prompt where building is refused: the plan tag, the words, See the Close plan. */
 export function CloseBuildPrompt({ compact }: { compact?: boolean }) {
+  // Close hidden (lib/soon.ts): contracts are on Pro. Proposals coming soon: the prompt is about contracts.
+  const hidden = closeHidden();
+  const soon = planShow().soon.includes("proposals");
+  const tier = hidden ? "Pro" : "Close";
+  const words = hidden || soon ? `Sending your own contracts for e-signature is on ${tier}: ${hidden ? `$${PRICES.month} a month, or $${PRICES.year} a year` : `$${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year`}.` : CLOSE_BUILD_WORDS;
   return (
     <div className="pp-free" data-plan="free" data-close-build role="status">
-      <span className="bl-tag bl-tag-lock">Close</span>
-      <p>{compact ? CLOSE_BUILD_WORDS.split(". Your")[0] + "." : CLOSE_BUILD_WORDS}</p>
+      <span className="bl-tag bl-tag-lock">{tier}</span>
+      <p>{compact ? words.split(". Your")[0].replace(/\.?$/, ".") : words}</p>
       <button type="button" className="btn btn-sm" onClick={() => openPlans("proposals")}>
-        See the Close plan
+        See the {tier} plan
       </button>
     </div>
   );

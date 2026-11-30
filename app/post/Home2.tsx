@@ -345,7 +345,10 @@ function QuickStarts(p: Home2Props) {
       : { t: "Bring in who you know", d: "Google, your LinkedIn connections file or a CSV. It turns into ways in.", f: "Warm paths", to: { go: () => p.openPage("getin") } },
     first
       ? { t: "Rate benchmarks", d: `What fractional ${fn ? `${fn} leaders` : "leaders"} charge, by company size and industry.`, f: "Free to look", to: { go: () => p.openPage("rates") } }
-      : { t: "Start a proposal", d: "From a call, a transcript or one of your templates.", f: me.plan?.canClose === false ? "On Close" : "Proposals", to: { go: () => p.openPage("proposals") } },
+      : me.soon?.keys.includes("proposals")
+        ? // Proposals "Coming soon" (lib/soon.ts): the quick start is Contracts, which is open now.
+          { t: "Send a contract to sign", d: "Drop in your own agreement. Merlin places where everyone signs.", f: me.plan?.canClose === false ? (me.closeHidden ? "On Pro" : "On Close") : "Contracts", to: { go: () => p.openPage("contracts" as never) } }
+        : { t: "Start a proposal", d: "From a call, a transcript or one of your templates.", f: me.plan?.canClose === false ? "On Close" : "Proposals", to: { go: () => p.openPage("proposals") } },
     { t: "Fractionals", d: "Fellow fractionals, their seats and the clients they serve.", f: "Free on every plan", to: { go: () => p.openPage("fractionals") } },
   ];
   return (

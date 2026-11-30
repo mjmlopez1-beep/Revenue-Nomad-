@@ -159,6 +159,7 @@ import type { StoredDocument } from "./documents/types";
 // inside the same change that sends, signs or declines. Registered once, when the server loads this module.
 import { proposalToPipeline, setPipelineHook } from "./proposals/pipelineHook";
 import { proposals2On } from "./proposals/flag";
+import { closeHiddenFor, soonOf } from "./soon";
 import { ui2Me, ui2Setting } from "./ui2";
 import { ui3Me, ui3Setting } from "./ui3";
 import { nameMayShow } from "./california";
@@ -511,7 +512,11 @@ export interface State extends MessagingState {
   /** People who joined from the landing page (seed members sign in with their link). */
   /** proven: joined while sign-in links went by email, so the link proved the address (see trustOf). */
   /** `promo`: the discount code they arrived with (?code=), applied at checkout (lib/billing). */
-  members: (Member & { at: string; referredBy?: string; ipHash?: string; proven?: boolean; promo?: string })[];
+  /**
+   * `beta`: joined through the beta link (/beta, lib/billing/rules.ts BETA_OFF): when, and the link's ?src= tag. Their
+   * first paid plan, monthly, gets the beta coupon at checkout (lib/billing/server.ts). Counted in Health; never shown to others.
+   */
+  members: (Member & { at: string; referredBy?: string; ipHash?: string; proven?: boolean; promo?: string; beta?: { at: string; src?: string } })[];
   /**
    * Each member's recent networks as hashes (never the address), newest last, at most IP_KEEP.
    * Seed members too. Written at sign-in and on visits. An invite that joins from one of the
@@ -3265,6 +3270,18 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
   return { s: "locked", ver, ...from };
 }
 
+/** The beta link's mark as the join form sends it ({ src? }, or true): null when there is none. The tag is kept short and plain. */
+export function cleanBeta(raw: unknown): { src?: string } | null {
+  if (raw === true) return {};
+  if (!raw || typeof raw !== "object") return null;
+  const src = String((raw as { src?: unknown }).src ?? "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 40);
+  return src ? { src } : {};
+}
+/** The member joined through the beta link. */
+export const betaOf = (s: State, memberId: string): { at: string; src?: string } | null => s.members.find((m) => m.id === memberId)?.beta ?? null;
+/** The beta price applies to this member's checkout now: a beta member who has never paid for a plan (once, the first plan only). */
+export const betaOffer = (s: State, memberId: string): boolean => !!betaOf(s, memberId) && !s.billing?.members[memberId]?.paidSince;
+
 export function isAdmin(m: Member | null): boolean {
   const admins = (process.env.RN_ADMIN_EMAILS || "").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
   return !!m?.email && admins.includes(m.email.toLowerCase());
@@ -3297,7 +3314,7 @@ const JOIN_NAME_RE = /^\p{L}[\p{L}'’.-]*(?: \p{L}[\p{L}'’.-]*)+$/u;
  * it is most likely the same person with a second email.
  */
 export async function joinMember(
-  nameRaw: unknown, emailRaw: unknown, ref?: unknown, ip = "local", operatorSecret?: string | null, promoRaw?: unknown,
+  nameRaw: unknown, emailRaw: unknown, ref?: unknown, ip = "local", operatorSecret?: string | null, promoRaw?: unknown, betaRaw?: unknown,
 ): Promise<Member & { existing?: boolean }> {
   const ipHash = createHash("sha256").update("rn-ip:" + ip).digest("hex").slice(0, 16);
   return mutate((s, seed) => {
@@ -3333,6 +3350,8 @@ export async function joinMember(
       ...(referrer && !sameNetwork ? { referredBy: referrer.id } : {}),
       // The discount code from the landing page (?code=), kept so checkout applies it later.
       ...(cleanPromo(promoRaw) ? { promo: cleanPromo(promoRaw) } : {}),
+      // Through the beta link (/beta?src=...): a beta member, for the beta price at checkout. A join without it is a normal one.
+      ...((b) => (b ? { beta: { at: new Date().toISOString(), ...(b.src ? { src: b.src } : {}) } } : {}))(cleanBeta(betaRaw)),
       // With email on, the one-time link to finish joining goes only to this address: using it
       // proves the address and sets `proven` (lib/signin.ts, see trustOf).
     };
@@ -5064,6 +5083,10 @@ async function fullView(
       ...(signalsFor(me.email) ? { signals: true as const } : {}),
       // The one-screen Proposals (RN_PROPOSALS2): left out while it is off.
       ...(proposals2On() ? { proposals2: true as const } : {}),
+      // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
+      ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length } } } : {}))(soonOf(me.email)),
+      // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
+      ...(closeHiddenFor(me.email) ? { closeHidden: true as const } : {}),
       // Their plan, only while billing is live (lib/billing). Without it nothing is gated.
       ...(billingLive() ? { plan: planView(s, me.id, nowMs, { tracks, fnOfEng: (engId) => { const e = g.engagements.get(engId); return e ? fnOf(e, s) : null; } }) } : {}),
       // Only the viewer's own. Nobody else's private rate ever leaves the server.
@@ -9772,6 +9795,8 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
       : null;
   return {
     code: promoView(promoOf(s, memberId)),
+    // A beta member who hasn't paid yet: the beta price shows on the plans, the banner and the emails, and checkout applies it (monthly).
+    ...(betaOffer(s, memberId) ? { beta: true as const } : {}),
     ...(receipt ? { receipt } : {}),
     ...(summary ? { summary } : {}),
     name,

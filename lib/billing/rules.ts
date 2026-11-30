@@ -14,7 +14,7 @@
  *          the pipeline moving to Won on a signature). The same 100 credits a month. canClose() is
  *          the one gate. Pro and Close move into each other on the same subscription (prorated).
  *   Top-up $19 for 50 credits, once, on any plan.
- *   Trial  the 21-day Close trial (TRIAL_LABEL, the top tier), no card, from the end of onboarding. Extended once by 7 days when, in its
+ *   Trial  the 14-day Close trial (TRIAL_LABEL, the top tier; 21 days before 2026-11-30, and a trial already running keeps its end date), no card, from the end of onboarding. Extended once by 7 days when, in its
  *          last 4 days, the member opens a conversation, unlocks a warm path or sends an invite.
  *          It ends quietly into Free. Pro can be bought at any point in it: with more than 48 hours
  *          left, the subscription starts in Stripe's trialing status with trial_end at the trial's
@@ -22,6 +22,7 @@
  *          its 100 credits, lands when the trial ends. With less left it is charged at once.
  */
 import { billingLive, planOf, pausedAt, type PlanRecord } from "../plan";
+import { closeHiddenOn, planShow, setPlanShow, type PlanShow } from "../soon";
 
 export const PRICES = { month: 59, year: 590, closeMonth: 79, closeYear: 790, topup: 19, aiPack: 10 } as const;
 /** The plans page's lines under Close: what it does, then (smaller) the AI usage pack, once, on Close or the trial. No amount or limit is stated. */
@@ -39,15 +40,76 @@ export const TIER_NAME: Record<Tier, string> = { pro: "Pro", close: "Close" };
 export const tierPrice = (tier: Tier, interval: "month" | "year") => (tier === "close" ? (interval === "year" ? PRICES.closeYear : PRICES.closeMonth) : interval === "year" ? PRICES.year : PRICES.month);
 /** Pro sold as winning clients: the plans, the Pro welcome, the trial-ended card and the trial emails say it the same way. */
 export const PRO_STORY = "Find the company before it posts and get in through the person who held the seat. Close adds the proposal they sign.";
+/** The same while Close is hidden (lib/soon.ts closeHiddenOn): Pro is the one paid plan, and it gets the contract signed. */
+export const PRO_STORY_PRO = "Find the company before it posts and get in through the person who held the seat. Then send your contract and get it signed.";
+/** The same, while Proposals is "Coming soon" (lib/soon.ts): Close adds the contract they sign. */
+export const PRO_STORY_SOON = "Find the company before it posts and get in through the person who held the seat. Close adds the contract they sign.";
+/** Pro's story as shown now: Close hidden, Proposals coming soon, or as it always was. */
+export const proStory = () => (planShow().closeHidden ? PRO_STORY_PRO : planShow().soon.includes("proposals") ? PRO_STORY_SOON : PRO_STORY);
 /** The trial summary (what was used, what locks) shows in the trial's last this-many days: Home's banner and the billing page. */
 export const SUMMARY_DAYS = 4;
 export const TOPUP_CREDITS = 50;
 export const PRO_CREDITS = 100;
-export const TRIAL_DAYS = 21;
-/** The trial is the Close plan: what every screen, email and page calls it ("Your Close trial ends ..."). */
-export const TRIAL_NAME = `${TIER_NAME.close} trial`;
-/** With its length: "21-day Close trial". */
-export const TRIAL_LABEL = `${TRIAL_DAYS}-day ${TRIAL_NAME}`;
+/** The trial's length (owner decision 2026-11-30: 14 days, was 21). Only new trials: trialEndsAt is stored, so a running one keeps its end date. */
+export const TRIAL_DAYS = 14;
+/** The trial's name: the Close trial, or named after Pro while Close is hidden (lib/soon.ts closeHiddenOn). */
+const trialNameOf = (closeHidden: boolean) => `${closeHidden ? TIER_NAME.pro : TIER_NAME.close} trial`;
+/**
+ * The trial is the Close plan: what every screen, email and page calls it ("Your Close trial ends ...").
+ * While Close is hidden it is named after Pro. Live: showPlans changes it (the app does, from Me, before it draws).
+ */
+export let TRIAL_NAME = trialNameOf(planShow().closeHidden);
+/** With its length: "14-day Close trial". */
+export let TRIAL_LABEL = `${TRIAL_DAYS}-day ${TRIAL_NAME}`;
+/**
+ * What the plan words follow from here on (lib/soon.ts planShow): Close hidden, and the features
+ * "Coming soon". The app calls it with Me's (or, signed out, View.live's) before it draws.
+ */
+export function showPlans(x: PlanShow): void {
+  setPlanShow(x);
+  TRIAL_NAME = trialNameOf(x.closeHidden);
+  TRIAL_LABEL = `${TRIAL_DAYS}-day ${TRIAL_NAME}`;
+}
+/** Close is hidden in what is shown now (lib/soon.ts planShow). */
+export const closeHidden = () => planShow().closeHidden;
+/**
+ * The beta (owner decisions 2026-11-30): someone who joins through the beta link (/beta, with an
+ * optional ?src= tag) is a beta member (lib/table.ts, the joined member's `beta`): the same trial, and
+ * when they first choose a paid plan it is BETA_OFF% off: billed monthly, the first BETA_MONTHS months;
+ * billed yearly, the first year. A Stripe coupon for each, applied at checkout (lib/billing/stripe.ts
+ * betaCoupon). Once: never on a second subscription, and it changes no credits.
+ */
+export const BETA_OFF = 50;
+export const BETA_MONTHS = 3;
+/** The coupons' fixed ids when STRIPE_COUPON_BETA / STRIPE_COUPON_BETA_YEAR aren't set: looked up first, made only when missing. */
+export const BETA_COUPON_ID = "merlin-beta-50-3m";
+export const BETA_COUPON_YEAR_ID = "merlin-beta-50-1y";
+/** Dollars as a price: "$59", "$29.50". */
+export const usdPrice = (n: number) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
+/** A tier's monthly price in the beta's first months. */
+export const betaMonth = (tier: Tier) => (tierPrice(tier, "month") * (100 - BETA_OFF)) / 100;
+/** A tier's yearly price in the beta's first year. */
+export const betaYear = (tier: Tier) => (tierPrice(tier, "year") * (100 - BETA_OFF)) / 100;
+/** "50% off your first 3 months: $29.50 a month, then $59", or yearly "50% off your first year: $295, then $590 a year". */
+export const betaLine = (tier: Tier, interval: "month" | "year" = "month") =>
+  interval === "year"
+    ? `${BETA_OFF}% off your first year: ${usdPrice(betaYear(tier))}, then ${usdPrice(tierPrice(tier, "year"))} a year`
+    : `${BETA_OFF}% off your first ${BETA_MONTHS} months: ${usdPrice(betaMonth(tier))} a month, then ${usdPrice(tierPrice(tier, "month"))}`;
+/** The beta offer in a sentence, for the banner, the plans and the trial emails. Monthly first. Close is named only while it is shown. */
+export const betaSay = (hidden = closeHidden()) =>
+  hidden
+    ? `As a beta member, Pro is ${BETA_OFF}% off: ${usdPrice(betaMonth("pro"))} a month for your first ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)}. Or billed yearly, ${usdPrice(betaYear("pro"))} for your first year, then ${usdPrice(PRICES.year)}.`
+    : `As a beta member, your first plan is ${BETA_OFF}% off: Pro is ${usdPrice(betaMonth("pro"))} a month for your first ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)}, and Close is ${usdPrice(betaMonth("close"))} a month, then ${usdPrice(PRICES.closeMonth)}. Billed yearly, your first year is half price.`;
+/** The beta offer in one line, for the landing page's beta panel: "14 days free, then 50% off Pro for your first 3 months." */
+export const betaHead = (hidden = closeHidden()) =>
+  hidden ? `${TRIAL_DAYS} days free, then ${BETA_OFF}% off Pro for your first ${BETA_MONTHS} months.` : `${TRIAL_DAYS} days free, then ${BETA_OFF}% off your first ${BETA_MONTHS} months on a paid plan.`;
+/** What the landing page tells someone who came through the beta link. */
+export const betaGets = (hidden = closeHidden()): string[] => [
+  `The ${TRIAL_LABEL}, no card. It ends into Free on its own.`,
+  hidden
+    ? `Then ${BETA_OFF}% off Pro: ${usdPrice(betaMonth("pro"))} a month for your first ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)}. Or ${usdPrice(betaYear("pro"))} for your first year, then ${usdPrice(PRICES.year)} a year.`
+    : `Then ${BETA_OFF}% off your first plan: Pro is ${usdPrice(betaMonth("pro"))} a month for your first ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)}, and Close is ${usdPrice(betaMonth("close"))} a month, then ${usdPrice(PRICES.closeMonth)}. Billed yearly, your first year is half price.`,
+];
 export const EXTEND_DAYS = 7;
 /** The trial is extended when value happens in its last this-many days. */
 export const EXTEND_WINDOW_DAYS = 4;
@@ -189,6 +251,8 @@ export function canClose(rec: PlanRecord | undefined, nowMs: number): boolean {
   const plan = planOf(rec, nowMs);
   if (plan === "trial") return true;
   if (plan !== "pro") return false;
+  // Close hidden (RN_CLOSE_HIDDEN, lib/soon.ts): every Close gate still live (Contracts first) opens on Pro too.
+  if (closeHiddenOn()) return true;
   if (rec!.tier === "close") return true;
   // Pro bought during the Close trial: the trial's Close features stay to the trial's end, as the plans promised.
   if (closeTrialLeft(rec, nowMs)) return true;
@@ -203,6 +267,8 @@ export const CLOSE_STOPS = "your proposals go read-only, and Evidence Bank, send
  * Whole days left (1 on the last day), or null.
  */
 export function closeEndingDays(rec: PlanRecord | undefined, nowMs: number, usedClose: boolean): number | null {
+  // Close hidden: Pro keeps what the trial used, so nothing stops and there is no prompt to keep Close.
+  if (closeHiddenOn()) return null;
   const end = closeTrialLeft(rec, nowMs);
   if (!end || !usedClose) return null;
   const left = ms(end) - nowMs;
@@ -236,7 +302,7 @@ export interface CloseUse {
 export const CLOSE_ACTIVE_MIN = 2;
 export const closeActive = (u: CloseUse): boolean => u.sent > 0 || u.made + u.drafted >= CLOSE_ACTIVE_MIN;
 /** The plan the trial nudges toward: Pro, or Close for an active Close user. */
-export const keepTier = (u: CloseUse): Tier => (closeActive(u) ? "close" : "pro");
+export const keepTier = (u: CloseUse): Tier => (closeActive(u) && !closeHidden() ? "close" : "pro");
 /**
  * The trial's button for the plan it nudges toward: "Keep Close" (the trial is Close, so it carries
  * on), or "Choose Pro" (a plan the member isn't on yet, so nothing reads as if they had it).

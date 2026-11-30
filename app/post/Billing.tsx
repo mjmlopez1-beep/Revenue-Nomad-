@@ -8,7 +8,7 @@
  *                 cancel, pause, the top-up, and invoices and the card in Stripe's portal.
  *   PlansHost     the plans sheet, opened with openPlans(from): the top bar's Upgrade, the account
  *                 menu, the trial, a second saved view, the full benchmarks, Slack and Claude limits,
- *                 out of credits. Free against Pro in plain words, yearly first.
+ *                 out of credits. Free against Pro in plain words, monthly first (owner decision 2026-11-30).
  *   PlanPill      the top bar's way in: "Close trial · 12 days left" with Upgrade, or Upgrade to Pro.
  *   TrialBanner   the trial's last 3 days, over the table.
  *   UpgradeNote   one calm line where Free stops (with a lock), or, in the trial, where Pro is in use.
@@ -26,9 +26,10 @@ import { IconCheck, IconLock, IconX, useToast, errorText } from "../ui/shared";
 import { Sheet, useUi } from "./ui";
 import { sendSignal } from "./ProOffer";
 import { FEATURE_NAME } from "@/lib/radar/types";
-import { PLANS, PLAN_ROWS, PRO_LEAVES_OUT, TRIAL_SAY, landingMoreRows } from "@/lib/billing/compare";
+import { PLAN_ROWS, TRIAL_SAY, landingMoreRows, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
+import { planShow } from "@/lib/soon";
 import { OPEN_LINE } from "@/lib/tableFields";
-import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_STOPS, PRICES, PRO_STORY, TIER_NAME, TRIAL_NAME, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
+import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_STOPS, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
 
 /**
  * The plan the trial nudges toward (PlanView.keep, lib/billing/rules.ts keepTier): Pro by default,
@@ -134,31 +135,33 @@ export const ROWS = [
 ];
 
 export function CompareTable({ current }: { current?: "free" | "pro" | "close" }) {
+  // What is shown now (lib/soon.ts planShow): Free, Pro and Close, or Free and Pro while Close is hidden; "Coming soon" said in its rows.
+  const plans = plansShown();
+  // The trial (and a Close plan kept from before) reads as Pro while Close is hidden.
+  const on = closeHidden() && current === "close" ? "pro" : current;
   return (
-    <table className="bl-compare bl-compare-3">
+    <table className={`bl-compare bl-compare-${plans.length}`}>
       <thead>
         <tr>
           <th scope="col">
             <span className="sr-only">What you get</span>
           </th>
-          {PLANS.map((p) => (
-            <th key={p.key} scope="col" className={current === p.key ? "on" : ""}>
+          {plans.map((p) => (
+            <th key={p.key} scope="col" className={on === p.key ? "on" : ""}>
               {p.name}
             </th>
           ))}
         </tr>
       </thead>
       <tbody>
-        {ROWS.map(([what, free, pro, close]) => (
+        {rowsShown(ROWS).map(([what, ...cells]) => (
           <tr key={what}>
             <th scope="row">{what}</th>
-            <td data-cap="Free">{free}</td>
-            <td data-cap="Pro" className="bl-pro">
-              {pro}
-            </td>
-            <td data-cap="Close" className="bl-pro bl-close">
-              {close}
-            </td>
+            {cells.map((c, i) => (
+              <td key={plans[i]?.key ?? i} data-cap={plans[i]?.name} className={i === 0 ? undefined : i === 1 ? "bl-pro" : "bl-pro bl-close"}>
+                {c}
+              </td>
+            ))}
           </tr>
         ))}
       </tbody>
@@ -176,8 +179,11 @@ export function CompareTable({ current }: { current?: "free" | "pro" | "close" }
  */
 export function ProWelcome({ plan, onSeen }: { plan: PlanView; onSeen: () => void }) {
   // What their tier adds over Free, from the comparison's own rows (the ones that differ). Close: its own column.
-  const close = plan.tier === "close";
-  const opened = ROWS.map(([what, free, pro, cl]) => [what, free, close ? cl : pro] as const).filter(([, free, got]) => free !== got);
+  // Close hidden: Pro has what Close had that is live. "Coming soon" rows are left out (nothing opened there).
+  const close = plan.tier === "close" || closeHidden();
+  const opened = rowsSoon(ROWS)
+    .map(([what, free, pro, cl]) => [what, free, close ? cl : pro] as const)
+    .filter(([, free, got]) => free !== got && got !== "Coming soon");
   return (
     <section className="bl-hello" aria-labelledby="bl-hello-h">
       <Scene kind="castle" pro on="white" className="bl-hello-art" />
@@ -188,7 +194,7 @@ export function ProWelcome({ plan, onSeen }: { plan: PlanView; onSeen: () => voi
             : `You're on ${planName(plan)}. Everything here is yours.`}
         </p>
         {/* Pro sold as winning clients, in the plans' own words. */}
-        <p className="bl-hello-story">{PRO_STORY}</p>
+        <p className="bl-hello-story">{proStory()}</p>
         <ul className="bl-hello-list">
           {opened.map(([what, , pro]) => (
             <li key={what}>
@@ -220,12 +226,17 @@ const TITLE: Record<PlansFrom, string> = {
   proposals: "Send it and get it signed",
   billing: "Plans",
 };
+/** Pro sold as winning clients (rules.ts PRO_STORY), with nothing hidden or coming soon. */
 export const VALUE_LINE = PRO_STORY;
+/** The same as shown now (rules.ts proStory: Close hidden, Proposals coming soon). Every screen draws this one. */
+export const valueLine = () => proStory();
 
 function leadFor(plan: PlanView, a: Ask): string {
   if (plan.name === "trial") {
     const when = plan.trialDaysLeft === 1 ? "tomorrow" : `on ${day(plan.trialEndsAt)}`;
     if (plan.notLooking) return `Your ${TRIAL_NAME} ends ${when}. Nothing to do: you stay on Free, with no charge. Pro is here for when you want it, and it pauses any month your book is full.`;
+    if ((a.from === "trial" || a.from === "billing") && closeHidden())
+      return `Your ${TRIAL_NAME} ends ${when}. Choose Pro now and it starts straight after, with nothing to do that day.${plan.beta ? ` ${betaSay()}` : ""}`;
     if (a.from === "trial" || a.from === "billing")
       return keepOf(plan) === "close"
         ? `All of Close is yours until your trial ends ${when}. You've been building proposals in Merlin: keep Close now and it carries straight on after, with nothing to do that day.`
@@ -244,11 +255,13 @@ function leadFor(plan: PlanView, a: Ask): string {
   if (a.from === "claude") return "Free gives Claude 20 requests a day. Pro has no daily cap.";
   if (a.from === "radar") return `Everyone gets every ${FEATURE_NAME} signal each morning, and Free opens one of its companies a day, fully. ${OPEN_LINE} Pro also posts signals to Slack as they happen.`;
   if (a.from === "crystal") return `Free opens one ${FEATURE_NAME} company a day, with everything on it. ${OPEN_LINE}`;
+  if (a.from === "proposals" && closeHidden()) return `Pro sends your own contracts for e-signature, and gets them signed. ${OPEN_LINE}`;
+  if (a.from === "proposals" && planShow().soon.includes("proposals")) return "Sending your own contracts for e-signature is on Close: Merlin places where everyone signs, sends it, and tells you when they open it.";
   if (a.from === "proposals")
     return plan.hadTrial || plan.name !== "free"
       ? "Building proposals in Merlin is on Close: new ones, from Merlin's templates or your own. It drafts them from your call, opens your own templates and contracts, and sends them for e-signature. Your proposals and saved templates are kept, and come back when you upgrade."
-      : "Your 21-day trial is Close: build proposals, save your own templates, draft from your call, send, and get it signed. After it, building proposals is on Close.";
-  return VALUE_LINE;
+      : `Your ${TRIAL_DAYS}-day trial is Close: build proposals, save your own templates, draft from your call, send, and get it signed. After it, building proposals is on Close.`;
+  return valueLine();
 }
 
 /**
@@ -262,7 +275,8 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
   const { busy, run } = useBilling();
   const [code, setCode] = useState("");
   const [codeOpen, setCodeOpen] = useState(false);
-  const [interval, setBilled] = useState<"year" | "month">(plan.interval ?? "year");
+  // Monthly first, for everyone (owner decision 2026-11-30): never a remembered yearly default. Checkout takes what is selected.
+  const [interval, setBilled] = useState<"year" | "month">("month");
   // The code they arrived with: the one the server kept for them (PlanView.code), else this browser's.
   useEffect(() => setCode(plan.code?.code ?? codeNow()), [plan.code?.code]);
   const buy = (tier: "pro" | "close") => run("checkout", { interval, tier, code: code.trim() || undefined, from }, onDone);
@@ -278,20 +292,29 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
   // Paying now (not in the trial): the other paid tier is a move on the same subscription.
   const paying = plan.subscribed && plan.name === "pro";
   // In the trial the lead plan (its tag, the highlight and the primary button) is the one the trial nudges toward: Pro, or Close for an active Close user.
-  const lead: "pro" | "close" = from === "proposals" ? "close" : plan.name === "trial" ? keepOf(plan) : plan.tier === "pro" ? "close" : "pro";
+  const lead: "pro" | "close" = closeHidden() ? "pro" : from === "proposals" ? "close" : plan.name === "trial" ? keepOf(plan) : plan.tier === "pro" ? "close" : "pro";
   const yearly = interval === "year";
-  const priceOf = (p: (typeof PLANS)[number]) => (yearly ? p.year : p.month);
+  // Free and Pro while Close is hidden (lib/soon.ts); Free, Pro and Close otherwise.
+  const plans = plansShown();
+  const priceOf = (p: (typeof plans)[number]) => (yearly ? p.year : p.month);
+  // A beta member's first plan, billed monthly: half price for the first 3 months, shown before they pay (checkout applies it).
+  const beta = !!plan.beta && !paying;
   return (
     <>
       <div className="bl-interval" role="radiogroup" aria-label="Billed" onKeyDown={radioKeys}>
-        {(["year", "month"] as const).map((k, i) => (
-          <button key={k} type="button" role="radio" aria-checked={interval === k} tabIndex={radioTab(i, interval === "year" ? 0 : 1)} className={`chip${interval === k ? " chip-on" : ""}`} onClick={() => setBilled(k)}>
+        {(["month", "year"] as const).map((k, i) => (
+          <button key={k} type="button" role="radio" aria-checked={interval === k} tabIndex={radioTab(i, interval === "month" ? 0 : 1)} className={`chip${interval === k ? " chip-on" : ""}`} onClick={() => setBilled(k)}>
             {k === "year" ? "Yearly, 2 months free" : "Monthly"}
           </button>
         ))}
       </div>
-      <div className="bl-plans bl-plans-3">
-        {PLANS.map((p) => {
+      {beta && (
+        <p className="bl-beta" role="note" data-beta-offer>
+          <IconCheck size={14} /> {betaSay()}
+        </p>
+      )}
+      <div className={`bl-plans bl-plans-${plans.length}`}>
+        {plans.map((p) => {
           const mine = p.key === "free" ? plan.name === "free" : paying && (plan.tier === p.key || (p.key === "pro" && plan.tier !== "close"));
           const paid = p.key !== "free";
           const offered = p.key !== "close" || plan.closeOpen;
@@ -314,18 +337,23 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
                 {usd(priceOf(p))}
                 {p.key !== "free" && <span> {yearly ? "a year" : "a month"}</span>}
               </p>
+              {beta && p.key !== "free" && (
+                <p className="bl-plan-beta" data-beta-price={p.key}>
+                  {betaLine(p.key, interval)}
+                </p>
+              )}
               <p className="bl-plan-sub">{p.line}</p>
-              {p.key === "pro" && plan.name === "trial" && (
+              {p.key === "pro" && plan.name === "trial" && proLeavesOut().length > 0 && (
                 <div className="bl-plan-out" data-pro-leaves-out>
                   <p className="bl-plan-out-h">Not in {TIER_NAME.pro}, only in {TIER_NAME.close}:</p>
                   <ul>
-                    {PRO_LEAVES_OUT.map((x) => (
+                    {proLeavesOut().map((x) => (
                       <li key={x}>{x}</li>
                     ))}
                   </ul>
                 </div>
               )}
-              {p.key === "close" && (
+              {p.key === "close" && !planShow().soon.includes("proposals") && (
                 <>
                   <p className="bl-plan-ai" data-close-ai>
                     {CLOSE_AI_LINE}
@@ -375,7 +403,7 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
         <p className="bl-charge" role="note">
           <IconCheck size={14} />
           {plan.firstChargeAt
-            ? `Your trial is Close. You won't be charged until it ends on ${day(plan.firstChargeAt)}, and you keep every day of it.`
+            ? `${closeHidden() ? "" : "Your trial is Close. "}You won't be charged until it ends on ${day(plan.firstChargeAt)}, and you keep every day of it.`
             : "Your trial ends within two days, so the first charge is today. Your plan carries on without a break."}
         </p>
       )}
@@ -407,7 +435,8 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
 export function AiPackLine({ plan }: { plan: PlanView }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  if (!plan.aiPack) return null;
+  // The pack is for Merlin drafting proposals: nothing while Proposals is coming soon (lib/soon.ts).
+  if (!plan.aiPack || planShow().soon.includes("proposals")) return null;
   const buy = async () => {
     setBusy(true);
     try {
@@ -461,7 +490,7 @@ function PricingSheet({ plan, a, onClose }: { plan: PlanView; a: Ask; onClose: (
   const onPro = plan.name === "pro";
   // On Pro (not Close): Close is still there to move to.
   // Bought during the Close trial (not charged yet): Close is a move on the same subscription too, so its Close carries on.
-  const canMove = onPro && plan.tier === "pro" && (!plan.proStartsAt || !!plan.closeFromTrial);
+  const canMove = onPro && plan.tier === "pro" && (!plan.proStartsAt || !!plan.closeFromTrial) && !closeHidden();
   const trial = plan.name === "trial";
   // "Your trial ends soon" only in the trial's last 3 days: on day 1 it would read as a countdown.
   const title = plan.notLooking && a.from === "trial" ? (plan.ending ? "Your trial ends soon" : "Plans") : trial && (a.from === "billing" || a.from === "trial") ? keepCta(plan) : TITLE[a.from];
@@ -474,12 +503,12 @@ function PricingSheet({ plan, a, onClose }: { plan: PlanView; a: Ask; onClose: (
           {onPro
             ? plan.proStartsAt
               ? `You're on ${planName(plan)}. It starts with its first charge on ${day(plan.proStartsAt)}, when your trial ends.`
-              : plan.tier === "close"
-                ? "You're on Close. Everything here is yours."
+              : plan.tier === "close" || closeHidden()
+                ? `You're on ${planName(plan)}. Everything here is yours.`
                 : `You're on Pro. Close adds proposals drafted from your call, sent and signed${plan.closeUntil ? `, and it's yours until ${day(plan.closeUntil)}` : ""}.`
             : leadFor(plan, a)}
         </p>
-        {!plan.notLooking && !onPro && a.from !== "billing" && a.from !== "trial" && <p className="bl-value">{VALUE_LINE}</p>}
+        {!plan.notLooking && !onPro && a.from !== "billing" && a.from !== "trial" && <p className="bl-value">{valueLine()}</p>}
         {/* Open data on paid plans: the one line, on every plans sheet. */}
         <p className="bl-value">{plan.name === "trial" ? `${OPEN_LINE} ${TRIAL_SAY}` : OPEN_LINE}</p>
         {!onPro && a.from === "credits" && <TopupLine plan={plan} emphasis />}
@@ -489,10 +518,10 @@ function PricingSheet({ plan, a, onClose }: { plan: PlanView; a: Ask; onClose: (
         <div className="bl-sheet-foot">
           <p className="tp-small muted">
             {trial && plan.firstChargeAt
-              ? `Cancel before ${day(plan.firstChargeAt)} and nothing is charged. After that, Pro and Close cancel or pause any month.`
+              ? `Cancel before ${day(plan.firstChargeAt)} and nothing is charged. After that, ${closeHidden() ? "Pro cancels or pauses" : "Pro and Close cancel or pause"} any month.`
               : onPro
                 ? `${planName(plan)} cancels or pauses any month, and Free stays free.`
-                : "Pro and Close cancel or pause any month, and Free stays free."}
+                : `${closeHidden() ? "Pro cancels or pauses" : "Pro and Close cancel or pause"} any month, and Free stays free.`}
           </p>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             {plan.name === "free" ? "Stay on Free" : "Done"}
@@ -635,7 +664,7 @@ const BANNER_KEY = "tp_trial_banner";
 /** "12 unlocks used and 3 conversations opened": the receipt's lines in one sentence. */
 const receiptWords = (lines: string[]) => (lines.length > 1 ? `${lines.slice(0, -1).join(", ")} and ${lines[lines.length - 1]}` : lines[0] ?? "");
 /**
- * The trial's last 3 days (from day 18 of 21), over the table: the value receipt, what the trial
+ * The trial's last 3 days (from day 11 of 14), over the table: the value receipt, what the trial
  * gave them so far, with Keep Pro. Closed with the X, it stays closed for that trial (one time).
  */
 export function TrialBanner({ plan }: { plan?: PlanView }) {
@@ -674,6 +703,7 @@ export function TrialBanner({ plan }: { plan?: PlanView }) {
             Your {TRIAL_NAME} {when}.{got} Then you&apos;re on Free, unless you {keepSay(plan)}.
           </>
         )}
+        {plan.beta && !plan.notLooking ? <span data-beta-offer> {betaSay()}</span> : null}
       </span>
       <span className="tp-strip-acts">
         <button type="button" className={`btn btn-sm${plan.notLooking ? "" : " btn-pine"}`} onClick={() => openPlans("trial")}>
@@ -709,6 +739,12 @@ export function TrialSummaryCard({ plan }: { plan?: PlanView }) {
           </p>
         )}
         <p className="bl-sum-p">{plan.summary.locks}</p>
+        {/* A beta member who hasn't paid: the beta price, before they choose (lib/billing/rules.ts betaSay). */}
+        {plan.beta && (
+          <p className="bl-sum-p" data-beta-offer>
+            <strong>{betaSay()}</strong>
+          </p>
+        )}
       </div>
       <button type="button" className="btn btn-sm btn-pine" onClick={() => openPlans("trial")} data-keep={keepOf(plan)}>
         {keepCta(plan)}
@@ -942,7 +978,7 @@ export function Status({ plan }: { plan: PlanView }) {
           {TRIAL_NAME} <span className="bl-days num">{plan.trialDaysLeft === 1 ? "last day" : `${plan.trialDaysLeft} days left`}</span>
         </p>
         <p className="bl-status-p">
-          Your trial is Close, proposals included. It ends on {day(plan.trialEndsAt)}. Nothing to do: when it ends you&apos;re on Free, and no card is asked.
+          {closeHidden() ? "Your trial is Pro, Contracts included." : planShow().soon.includes("proposals") ? "Your trial is Close, Contracts included." : "Your trial is Close, proposals included."} It ends on {day(plan.trialEndsAt)}. Nothing to do: when it ends you&apos;re on Free, and no card is asked.
           {plan.trialExtended ? " We added a week because you were in the middle of something." : ""}
           {plan.firstChargeAt && !plan.notLooking ? ` ${keepCta(plan)} now and nothing is charged until ${day(plan.firstChargeAt)}.` : ""}
         </p>
@@ -1217,11 +1253,12 @@ export function BillingPage({ view, refresh }: { view: View; refresh: () => Prom
 
       <section className="tp-card bl-what" aria-labelledby="bl-what-h">
         <h2 className="tp-card-h" id="bl-what-h">
-          Free, Pro and Close
+          {closeHidden() ? "Free and Pro" : "Free, Pro and Close"}
         </h2>
-        {!plan.notLooking && <p className="cr-note">{VALUE_LINE}</p>}
+        {!plan.notLooking && <p className="cr-note">{valueLine()}</p>}
+        {plan.beta && !plan.notLooking && <p className="cr-note" data-beta-offer>{betaSay()}</p>}
         {/* Paying now: move between Pro and Close here, on the same subscription. */}
-        {plan.subscribed && plan.name === "pro" && !plan.proStartsAt && !plan.cancelAt && <PlanCards plan={plan} from="billing" onDone={refresh} />}
+        {plan.subscribed && plan.name === "pro" && !plan.proStartsAt && !plan.cancelAt && !closeHidden() && <PlanCards plan={plan} from="billing" onDone={refresh} />}
         <CompareTable current={plan.tier} />
         {plan.name === "pro" && (
           <p className="tp-small muted bl-check">

@@ -498,6 +498,14 @@ export interface Me {
   /** Their plan, only while billing is live (RN_BILLING=1 with Stripe set up). Left out otherwise: nothing is gated. */
   plan?: PlanView;
   /**
+   * Features that are "Coming soon" for this member (lib/soon.ts, RN_SOON): their nav entries carry
+   * the tag and open the Coming soon page, and the app stops selling them. Left out when none (and
+   * always for an admin). `kept`: what the member already made there, kept as it was.
+   */
+  soon?: { keys: import("./soon").SoonKey[]; kept: { proposals: number; evidence: number } };
+  /** Close is hidden for this member (RN_CLOSE_HIDDEN, lib/soon.ts; never for an admin): Pro is the one paid plan. Left out otherwise. */
+  closeHidden?: true;
+  /**
    * Their writing voice (lib/voice.ts): style conclusions their own Claude saved from their sent
    * mail, or that they typed in Your profile. The notes Merlin drafts are written in it. Only ever
    * their own; left out when none is saved.
@@ -577,7 +585,13 @@ export interface PlanView {
    */
   code: { code: string; off: string } | null;
   /**
-   * The value receipt before the trial ends (its last 3 days, from day 18 of 21): what the trial
+   * A beta member (joined through the beta link) who hasn't paid for a plan yet: the plans sheet, the
+   * trial banner and the trial emails show the beta price (lib/billing/rules.ts betaLine), and checkout
+   * applies it to a monthly plan. Left out otherwise.
+   */
+  beta?: true;
+  /**
+   * The value receipt before the trial ends (its last 3 days, from day 11 of 14): what the trial
    * gave them, as lines ("12 unlocks used"), counts only. Empty when nothing happened yet. Left out
    * outside those days.
    */
@@ -906,7 +920,7 @@ export interface View {
    * names only those. Workflows (RN_WORKFLOWS, Beta), Google (RN_GOOGLE with a Google client) and
    * Granola (RN_GRANOLA=1). Older servers leave `granola` out.
    */
-  live?: { workflows: boolean; google: boolean; granola?: boolean; /** Approve and send (lib/send, RN_SEND). */ send?: boolean };
+  live?: { workflows: boolean; google: boolean; granola?: boolean; /** Approve and send (lib/send, RN_SEND). */ send?: boolean; /** "Coming soon" features (lib/soon.ts, RN_SOON): the landing page names them with the tag and does not sell them. */ soon?: import("./soon").SoonKey[]; /** Close hidden (RN_CLOSE_HIDDEN): Free and Pro only. */ closeHidden?: true };
   /** The view is drawn in the new look (Me.ui2, lib/ui2.ts). Left out with the flag off. */
   ui2?: boolean;
   me: Me | null;

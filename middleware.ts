@@ -27,5 +27,5 @@ export function middleware(req: NextRequest) {
   return res;
 }
 
-/** The root address only: the app lives there (app/page.tsx). In the Node.js server, as everything else. */
-export const config = { matcher: "/", runtime: "nodejs" };
+/** The root address, and the beta link that draws the same page (app/beta/page.tsx). In the Node.js server, as everything else. */
+export const config = { matcher: ["/", "/beta"], runtime: "nodejs" };

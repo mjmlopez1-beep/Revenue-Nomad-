@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { ProposalProblem } from "@/lib/proposals/store";
@@ -57,6 +58,8 @@ export const GET = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
   if (!me) return err("You're signed out. Sign in again.", 401);
+  // Proposals "Coming soon" for this member (RN_SOON, lib/soon.ts): the rebuilt Proposals answer nothing. Their proposals are kept.
+  if (soonFor("proposals", me.email)) return err(soonRefusal("proposals"), SOON_STATUS);
   if (!p3For(me.email)) return err(P3_OFF, 404);
   return answer(() => get3(token, req.nextUrl.searchParams.get("id") ?? "", origin(req)));
 });
@@ -65,6 +68,8 @@ export const POST = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
   if (!me) return err("You're signed out. Sign in again.", 401);
+  // Proposals "Coming soon" for this member (RN_SOON, lib/soon.ts): the rebuilt Proposals answer nothing. Their proposals are kept.
+  if (soonFor("proposals", me.email)) return err(soonRefusal("proposals"), SOON_STATUS);
   if (!p3For(me.email)) return err(P3_OFF, 404);
   if (limited(`p3:${me.id}`, 240, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
   const o = origin(req);

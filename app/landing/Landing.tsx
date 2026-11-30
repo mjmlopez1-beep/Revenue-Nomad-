@@ -26,7 +26,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "./landing.css";
 import { Brand, IconLock, Num, type View } from "../ui/shared";
 import { EARN_CAP, FUNCTIONS, REFERRAL_BONUS } from "@/lib/tableFields";
-import { TRIAL_LABEL } from "@/lib/billing/rules";
+import { TRIAL_LABEL, betaGets, betaHead } from "@/lib/billing/rules";
+import { betaNow } from "./beta";
 import JoinForm from "./JoinForm";
 import SignIn from "./SignIn";
 import { Questions } from "./Questions";
@@ -185,6 +186,9 @@ export default function Landing({ view, onSignedIn, signInError = null, signInNo
   ];
 
   const supportHref = support ? mailto(support, "Merlin question") : null;
+  // Came through the beta link (/beta): what beta members get, over the join form. Read after the first paint (it is this browser's).
+  const [beta, setBeta] = useState(false);
+  useEffect(() => setBeta(!!betaNow() || window.location.pathname.replace(/\/+$/, "") === "/beta"), []);
   // Which switchable features the server has on (signed out only). Until it says, neither is named.
   const live = { workflows: !!view?.live?.workflows, google: !!view?.live?.google, granola: !!view?.live?.granola, send: !!view?.live?.send };
 
@@ -251,6 +255,18 @@ export default function Landing({ view, onSignedIn, signInError = null, signInNo
                     {inviter} invited you. Add one fact to a company on Merlin and you both get <span className="num">{REFERRAL_BONUS}</span> credits.
                   </p>
                   <p className="lp-invited-small">The bonus doesn&apos;t apply when you join from the same internet connection as {inviter}.</p>
+                </div>
+              ) : null}
+              {beta ? (
+                <div className="lp-invited" data-beta>
+                  <p>
+                    <strong>You&apos;re joining the Merlin beta.</strong> {betaHead()}
+                  </p>
+                  {betaGets().map((x) => (
+                    <p key={x} className="lp-invited-small num">
+                      {x}
+                    </p>
+                  ))}
                 </div>
               ) : null}
               <div className="lp-hero-form" ref={heroForm}>

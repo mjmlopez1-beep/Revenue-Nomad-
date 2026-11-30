@@ -28,6 +28,8 @@ import type { OnboardingProps } from "./onboard/Onboarding";
 import type { Me } from "@/lib/tableTypes";
 import { sigDayOf, yourFeature } from "@/lib/radar/types";
 import { Logo } from "./ui/Logo";
+import { showPlans } from "@/lib/billing/rules";
+import { keepBeta } from "./landing/beta";
 import { Problem } from "./ui/Problem";
 
 /* ---------- loading: the shape of what is coming, not a line of gray text ---------- */
@@ -577,6 +579,11 @@ function App() {
           localStorage.setItem("tp_ref", ref);
         } catch {}
       }
+      // The beta link (/beta, ?src=): kept in this browser until the visitor joins, so joining marks them a beta member.
+      if (keepBeta(url)) {
+        url.searchParams.delete("src");
+        window.history.replaceState(null, "", "/" + url.search + url.hash);
+      }
       // A discount code (?code=RN-SURVEY10) stays from the landing page through joining and the sign-in link, for checkout.
       const code = url.searchParams.get("code");
       if (code) {
@@ -741,6 +748,8 @@ function App() {
     void post<{ message?: string }>({ action: { type: "promoCode", code } }).then((r) => (r.error ? undefined : refresh()));
   }, [needCode, refresh]);
 
+  // What the plan words follow (lib/soon.ts planShow): Close hidden and what is "Coming soon", from Me, or signed out from View.live.
+  if (view) showPlans(view.me ? { closeHidden: !!view.me.closeHidden, soon: view.me.soon?.keys ?? [] } : { closeHidden: !!view.live?.closeHidden, soon: view.live?.soon ?? [] });
   if (!view)
     return failed ? (
       <Skeleton problem={loadProblem(failed, load)} />

@@ -70,7 +70,7 @@ export interface ToolItem {
 
 /** What the panel needs to know about the member and the server's switches. */
 export interface ToolCtx {
-  me: Pick<Me, "proOpens" | "plan" | "credits">;
+  me: Pick<Me, "proOpens" | "plan" | "credits"> & Partial<Pick<Me, "soon">>;
   /** Your network (RN_GOOGLE) is on: Google contacts are a source. */
   network: boolean;
   /** Close features are open (the trial, Close, grandfathered Pro): Start a proposal. */
@@ -198,7 +198,8 @@ export function toolItems(type: RecordType, ctx: ToolCtx): ToolItem[] {
     { id: "act-pipe", tab: "actions", label: "Add to pipeline", sub: "Picked rows wait at To reach out", cost: "Free", tone: "free", do: { kind: "action", action: "pipeline" } },
     { id: "act-notes", tab: "actions", label: "Draft notes", sub: "One note a row, from a template in your voice", cost: "Free", tone: "free", do: { kind: "action", action: "notes" } },
     { id: "act-pass", tab: "actions", label: "Refer it to a peer", sub: "To a fractional who fits. Earn 5 credits when they pick it up", cost: "Earn", tone: "free", do: { kind: "action", action: "pass" } },
-    { id: "act-proposal", tab: "actions", label: "Start a proposal", sub: "From a call or a template", cost: "Close", tone: ctx.close ? "free" : "gate", do: { kind: "page", page: "proposals" } },
+    // Proposals "Coming soon" for the member (Me.soon, lib/soon.ts): not offered.
+    ...(ctx.me.soon?.keys.includes("proposals") ? [] : [{ id: "act-proposal", tab: "actions", label: "Start a proposal", sub: "From a call or a template", cost: "Close", tone: ctx.close ? "free" : "gate", do: { kind: "page", page: "proposals" } } as ToolItem]),
   ];
   return items;
 }
