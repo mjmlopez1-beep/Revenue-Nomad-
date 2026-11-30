@@ -398,10 +398,10 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
 /** A step's settings, by type: the fields the engine reads (graph.ts cleanSettings). */
 function Settings({ n, set }: { n: GNode; set: (s: Record<string, unknown>) => void }) {
   const s = n.settings;
-  const num = (k: string, label: string, min: number, max: number) => (
+  const num = (k: string, label: string, min: number, max: number, d = min) => (
     <label className="w-field" key={k}>
       <span>{label}</span>
-      <input className="w-in" type="number" min={min} max={max} value={Number(s[k] ?? min)} onChange={(e) => set({ ...s, [k]: Number(e.target.value) })} />
+      <input className="w-in" type="number" min={min} max={max} value={Number(s[k] ?? d)} onChange={(e) => set({ ...s, [k]: Number(e.target.value) })} />
     </label>
   );
   const text = (k: string, label: string, area = false) => (
@@ -423,6 +423,15 @@ function Settings({ n, set }: { n: GNode; set: (s: Record<string, unknown>) => v
           {text("body", "Note (empty: the draft's)", true)}
         </>
       );
+    // Deal desk (lib/workflows/desk.ts): each proposal trigger's threshold.
+    case "trig.unopened":
+      return num("n", "Days after you share it, never opened", 1, 30, 3);
+    case "trig.reopened":
+      return num("n", "Times opened, not accepted", 2, 20, 3);
+    case "trig.pricing":
+      return num("n", "Times back on the pricing, not accepted", 1, 20, 2);
+    case "trig.stalled":
+      return num("n", "Hours after the accept form opens, not finished", 1, 168, 24);
     case "logic.wait":
       return (
         <>

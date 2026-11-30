@@ -26,6 +26,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useToast } from "../../../../ui/shared";
 import { pageDef, useApp } from "../../../shell/pages";
+import { DESK_PRESETS, type DeskPreset } from "@/lib/workflows/desk";
 import { compileSimple, kindOf, parseSimple, SIMPLE_CALL, SIMPLE_DEFAULT, SIMPLE_OPENED, STAGE_OF, TRIGGER_SAY, triggerLine, type SimpleCfg, type SimpleTrigger } from "@/lib/workflows/simple";
 import type { GraphVersion, GraphWorkflow, GraphCheck, GraphRun, GNode, NodeType } from "@/lib/workflows/graph";
 import type { StepPrices } from "@/lib/workflows/types";
@@ -83,7 +84,7 @@ interface ListView {
   opens?: { access: "open" | "trial" | "credits"; trialDaily: number; left: number };
   catalog: CatItem[];
   /** Merlin's own switches a template may need, and sending from the member's Gmail (RN_SEND). */
-  switches?: { funding: boolean; calls: boolean; send: boolean };
+  switches?: { funding: boolean; calls: boolean; send: boolean; desk?: boolean };
   gmail?: GmailState;
   workflows: ListItem[];
 }
@@ -154,7 +155,7 @@ const TEMPLATES: { k: string; t: string; say: string; goal: string; cfg: SimpleC
   { k: "quiet-proposal", t: "Follow up on a quiet proposal", say: "When a client opens my proposal and doesn't answer in 3 days, draft a follow-up for my approval.", goal: "Proposals and calls", cfg: SIMPLE_OPENED },
   { k: "call-recap", t: "Recap every pipeline call", say: "When a call with a company in my pipeline ends, draft the recap and the next step for my approval.", goal: "Proposals and calls", cfg: SIMPLE_CALL },
 ];
-const GOALS = ["All", "New clients", "Crystal Ball", "Relationships", "Proposals and calls"] as const;
+const GOALS = ["All", "New clients", "Crystal Ball", "Relationships", "Proposals and calls", "Deal desk"] as const;
 
 /* ---------------- words ---------------- */
 
@@ -382,6 +383,17 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
   };
   const shown = TEMPLATES.filter((t) => goal === "All" || t.goal === goal);
   const gateOf = (t: (typeof TEMPLATES)[number]) => templateGate(t.cfg, list.plan, list.switches);
+  // Deal desk (lib/workflows/desk.ts): with the new Proposals on for this member. Drafts, tells and reminders only: nothing goes to a client without the member's tap.
+  const desk = list.switches?.desk ? DESK_PRESETS : [];
+  const deskShown = goal === "All" || goal === "Deal desk" ? desk : [];
+  const useDesk = async (p: DeskPreset) => {
+    setBusy(p.k);
+    const r = await wf<{ id: string; message: string }>("POST", "", { op: "save", name: p.t, mode: "advanced", cap: null, warn: null, version: p.version() });
+    setBusy(null);
+    if (r.error) return toast(r.error, true);
+    toast(`${p.t} is ready. It's off until you make it live.`);
+    onMade(r.id);
+  };
   return (
     <>
       <p className="w-help wf3-lead">Ready-made business development strategies. Each sets up in under a minute, and nothing runs until you make it live.</p>
@@ -390,7 +402,7 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
           These workflows open the company and who decides, and draft your note: steps that are part of Pro. Your approval stays yours on every plan.
         </Gate>
       )}
-      <Chips items={GOALS.map((g) => ({ k: g, label: g, n: g === "All" ? TEMPLATES.length : TEMPLATES.filter((t) => t.goal === g).length }))} on={goal} set={setGoal} label="Goals" />
+      <Chips items={GOALS.filter((g) => g !== "Deal desk" || desk.length).map((g) => ({ k: g, label: g, n: g === "All" ? TEMPLATES.length + desk.length : g === "Deal desk" ? desk.length : TEMPLATES.filter((t) => t.goal === g).length }))} on={goal} set={setGoal} label="Goals" />
       <h2 className="w-sr">Templates</h2>
       <div className="wf-tgrid">
         {shown.map((t) => (
@@ -412,9 +424,62 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
           </article>
         ))}
       </div>
+      {deskShown.length ? (
+        <section className="wf3-desk" aria-labelledby="wf3-desk-h">
+          <h2 id="wf3-desk-h" className="w-h4">Deal desk</h2>
+          <p className="w-help">After you share a proposal: Merlin watches what the client does on the page and drafts, tells or reminds you. Nothing goes to a client without your tap.</p>
+          <div className="wf-tgrid">
+            {deskShown.map((p) => {
+              const gate = deskGate(p, list);
+              const v = p.version();
+              return (
+                <article key={p.k} className="wf-tcard" data-desk={p.k}>
+                  <h3>{p.t}</h3>
+                  <p>{p.say}</p>
+                  <ol className="wf3-mini">
+                    {v.nodes.map((n, i) => {
+                      const st = deskStage(n.type, i);
+                      return (
+                        <li key={n.id} className={st.cls}>
+                          <span className="wf3-mn">{String(i + 1).padStart(2, "0")}</span>
+                          <span>
+                            <b>{st.kicker}</b>
+                            <small>{n.name}</small>
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  <div className="wf3-tfoot">
+                    <span className="m-small">{gate.kind === "ok" ? "Free: no credits. Drafts and reminders only." : gate.why}</span>
+                    <div className="w-row">
+                      <span className="w-sp" />
+                      <TemplateUse gate={gate} busy={!!busy} sm onUse={() => void useDesk(p)} />
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
       {prev && <TemplatePreview t={prev} paid={list.plan.paid} gate={gateOf(prev)} prices={list.prices} busy={!!busy} onUse={() => void use(prev)} onClose={() => setPrev(null)} />}
     </>
   );
+}
+
+/** A Deal desk template's gate: the plan (proposals are Close) and the call triggers for the success stories one. */
+function deskGate(p: DeskPreset, list: ListView): TemplateGate {
+  if (p.needs === "calls" && list.switches && !list.switches.calls) return { kind: "off", label: "Not available yet", why: "Call triggers aren't switched on for Merlin yet, so nothing would set this off." };
+  if (!list.plan.proposals) return { kind: "close", label: "On Close", why: "Proposals, and what a client does with one, are part of Close." };
+  return { kind: "ok", label: "Use template", why: "" };
+}
+/** Which of the four stages a Deal desk step reads as on its card (the same colours as the templates above). */
+function deskStage(type: string, i: number): { cls: string; kicker: string } {
+  if (i === 0 || type.startsWith("trig.")) return { cls: "g1", kicker: "When this happens" };
+  if (type === "logic.ask" || type === "act.send") return { cls: "g3", kicker: "I approve" };
+  if (type.startsWith("ai.") || type === "logic.wait") return { cls: "g2", kicker: "Merlin does this" };
+  return { cls: "g4", kicker: "Merlin tells me" };
 }
 
 function Mine({ list, reload, open, onTemplates }: { list: ListView; reload: () => Promise<unknown>; open: (id: string, t: Tab) => void; onTemplates: () => void }) {

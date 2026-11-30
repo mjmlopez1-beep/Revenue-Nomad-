@@ -23,6 +23,7 @@ import { hasKnownSources } from "../notify/knownView";
 import { watchingOf } from "./graph";
 import { emailsFrom, runnerOf, v2Any, v2Of } from "./v2mode";
 import { callTriggersOn, callsInfo } from "../calls";
+import { p3For } from "../proposals/p3/flag";
 
 export { workflowsOn, runEvents, approveRun, remindersDue, type WfEvent };
 
@@ -68,6 +69,7 @@ export function viewOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Wor
       cap: f.cap,
       warn: f.warn,
       ...(f.call ? { call: f.call } : {}),
+      ...(f.n ? { n: f.n } : {}),
       runs30: recent.length,
       spent30: recent.reduce((n, r) => n + r.spent, 0),
       spentMonth: monthSpent(w, f.id, nowMs),
@@ -93,6 +95,8 @@ export function viewOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Wor
     drafts: w?.drafts.length ?? 0,
     credits: T.balance(s, m.id),
     ...(callTriggersOn() ? { calls: callsInfo(s, m, nowMs) } : {}),
+    // Deal desk's proposal triggers: offered with the new Proposals (RN_PROPOSALS3) on for this member.
+    ...(p3For(m.email) ? { desk: true } : {}),
     ...(runnerOf(v2Of(s, emailsFrom(seed, s))(m.id), w) === "paused" ? { paused: (w?.graphs ?? []).map((g) => g.name).slice(0, 20) } : {}),
   };
 }
@@ -156,6 +160,7 @@ export async function performWorkflow(token: string | null, a: { type: string } 
           if (cur) {
             Object.assign(cur, { ...c, name, on, updatedAt: at });
             if (c.trigger !== "call") delete cur.call;
+            if (c.n === undefined) delete cur.n;
             if (cur.warn !== c.warn) delete cur.warned;
             return `Saved. ${on ? "It is on." : "It is off."}`;
           }

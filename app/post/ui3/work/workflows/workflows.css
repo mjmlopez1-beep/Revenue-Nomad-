@@ -152,3 +152,6 @@
 @media (max-width: 760px) { .ui3 .w3 .m-sheet:has(.wf3-tl) { max-height: 88vh; } .ui3 .w3 .wf3-tl-top time { margin-left: 0; flex-basis: 100%; } .ui3 .w3 .wf3-ap-acts .w-sp { display: none; } }
 .ui3 .w3 .wf3-notsent { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--w-hot-wash); color: var(--w-hot); font-size: 13.5px; line-height: 1.45; }
 .ui3 .w3 .wf3-notsent b { font-weight: 700; }
+/* Deal desk's five templates, under the others. */
+.ui3 .w3 .wf3-desk { margin-top: 28px; }
+.ui3 .w3 .wf3-desk > .w-help { margin: 4px 0 0; max-width: 680px; }

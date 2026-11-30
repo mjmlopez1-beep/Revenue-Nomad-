@@ -100,7 +100,7 @@ export function fires(g: G.GraphWorkflow, ver: G.GraphVersion, ev: V2Event): boo
   const tr = G.info(t.type).trigger!;
   if (tr !== ev.trigger) return false;
   if (tr === "schedule" || tr === "manual" || tr === "webhook" || tr === "visitor" || tr === "chat") return ev.wf === g.id;
-  return matches({ trigger: tr as WfTrigger, scope: t.settings.scope as Workflow["scope"] }, ev as WfEvent);
+  return matches({ trigger: tr as WfTrigger, scope: t.settings.scope as Workflow["scope"], n: t.settings.n }, ev as WfEvent);
 }
 
 /* ---------- one run ---------- */
@@ -153,7 +153,7 @@ function put(cx: Cx, n: G.GNode, status: G.NodeStatus, note: string, credits = 0
   r.note = oneLineWf(note, WF_LIMITS.note);
   r.credits = credits;
   if (more.out !== undefined) r.out = more.out;
-  if (more.output) r.output = trimFields(more.output, n.type === "ai.draft" || n.type === "ai.write" || n.type === "ai.nudge" || n.type === "ai.followup" || n.type === "act.send");
+  if (more.output) r.output = trimFields(more.output, n.type === "ai.draft" || n.type === "ai.write" || n.type === "ai.nudge" || n.type === "ai.followup" || n.type === "act.send" || n.type === "ai.stories");
   if (more.ms !== undefined) r.ms = more.ms;
   return r;
 }
@@ -185,6 +185,8 @@ async function fieldsFor(seed: Seed, s: State, m: Member, ev: V2Event, trigName:
     "On my list": !!ev.lists?.length,
     "I follow": !!ev.follows,
     Title: ev.title ?? null,
+    // Deal desk's success stories email: who was on the call (never the member), kept for after a wait.
+    ...(ev.call ? { "People on the call": ev.call.names.filter((x) => x && x.trim().toLowerCase() !== m.name.trim().toLowerCase()).slice(0, 6).join(", ") || null, "Call kind": ev.call.ruled } : {}),
     ...(ev.fields ?? {}),
   };
 }
@@ -861,7 +863,7 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
         Object.assign(run.item, out);
         return void put(cx, n, "done", "Test: a sample proposal, opened and still unanswered. A live run reads your own proposal.", 0, { output: out });
       }
-      const item = /^(?:opened|signed):(.+)$/.exec(run.event.key)?.[1] ?? "";
+      const item = /^(?:opened|signed|unopened|reopened|pricing|newreader|addonoff|stalled):(.+)$/.exec(run.event.key)?.[1] ?? "";
       const p = ((await loadState()).proposals ?? []).find((x) => x.memberId === m.id && (x.id === item || x.sends.some((y) => y.id === item)));
       const x = p ? (p.sends.find((y) => y.id === item) ?? p.sends[p.sends.length - 1]) : null;
       if (!p || !x) {
@@ -877,24 +879,24 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
       return void put(cx, n, "done", status === "Unanswered" ? "Still unanswered: not signed, not declined." : `${status}, so there is nothing to follow up.`, 0, { output: { "Proposal status": status, "Proposal title": out["Proposal title"] } });
     }
     case "ai.nudge": {
-      // Merlin's rules, in the member's voice: a short follow-up on their own proposal. No fact is added that the proposal doesn't hold.
+      // Merlin's rules, in the member's voice: a short follow-up on their own proposal, pointed at what the client did
+      // (lib/workflows/deskSteps.ts). No fact is added that the proposal doesn't hold. Someone new: a note for the member, never an email.
       const title = oneLineWf(run.item["Proposal title"], 120);
       if (!title) return void put(cx, n, "skipped", "Nothing to follow up: put Check the proposal before it.");
-      const { styleOf } = await import("../voice");
-      const { firstOf } = await import("../send/types");
-      const v = styleOf((await loadState()).voice?.[m.id]);
-      const first = cx.test ? "" : firstOf(String(run.item["To name"] ?? ""), null);
-      const c = (t: string) => (v.contractions ? t : t.replace(/\bI'd\b/g, "I would").replace(/\bI'm\b/g, "I am"));
-      const lines: string[] = [];
-      if (v.greeting !== "none") lines.push(first ? v.greeting.replace("{first}", first) : v.greeting.replace(/\s*\{first\}/, " there"));
-      lines.push(`I wanted to follow up on the proposal I sent: ${title}.`);
-      lines.push(c("I'm glad to walk through any part of it, or to adjust it if something has changed on your side."));
-      lines.push("Is there a good time this week for a short call?");
-      const sign = [v.signoff === "none" ? "" : v.signoff, v.name === "none" ? "" : v.name === "full" ? m.name : T.firstName(m.name)].filter(Boolean).join("\n");
-      if (sign) lines.push(sign);
-      const out: G.Fields = { "Draft subject": oneLineWf(`Following up: ${title}`, 160), "Draft body": lines.join("\n\n") };
+      const D = await import("./deskSteps");
+      const r = await D.nudgeFor(m, String(run.event.trigger), run.item, cx.test);
+      if (!r.draft) {
+        if (!cx.test && r.note) cx.bells.push({ id: `wf2-note:${run.id}:${n.id}:${run.visits[n.id]}`, at: iso(cx.nowMs), kind: "workflow", line: r.note, sub: cx.g.name, href: ev.href, alert: `wf:${cx.g.id}` });
+        return void put(cx, n, "skipped", r.note ?? "Nothing to draft.", 0, { output: { Note: r.note } });
+      }
+      const out: G.Fields = { "Draft subject": r.draft.subject, "Draft body": r.draft.body };
+      // A Deal desk event: the draft waits in Messages for the member's tap (Approve, then send after it doesn't draft it twice).
+      if (!cx.test && D.keepsDraft(String(run.event.trigger))) {
+        const kept = await D.keepDraft(m.id, cx.g.id, `wf:nudge:${run.id}:${n.id}:${run.visits[n.id]}`, { ...r.draft, company: run.event.company ?? "", companyName: String(run.item.Company ?? "") }, cx.nowMs);
+        if (kept) out["Draft in Messages"] = true;
+      }
       Object.assign(run.item, out);
-      return void put(cx, n, "done", cx.test ? "Test: a sample follow-up in your voice. Nothing was saved." : "A follow-up is drafted in your voice. It goes nowhere without your tap.", 0, { output: out });
+      return void put(cx, n, "done", cx.test ? "Test: a sample follow-up in your voice. Nothing was saved." : out["Draft in Messages"] ? "A follow-up is drafted in your voice, in Messages. It goes nowhere without your tap." : "A follow-up is drafted in your voice. It goes nowhere without your tap.", 0, { output: out });
     }
     case "find.gcontacts": {
       if (!ev.companyId) return void put(cx, n, "skipped", "Nothing to check: this isn't about a company.");
@@ -1037,6 +1039,30 @@ async function boundary(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
       return decide(cx, n);
     case "act.send":
       return sendNode(cx, n);
+    case "ai.stories": {
+      // Deal desk (lib/workflows/deskSteps.ts): the closest ready cases for the people on the call. A draft in Messages, never sent.
+      const D = await import("./deskSteps");
+      const r = await D.storiesFor(cx.m, run.event.company, String(run.item["People on the call"] ?? ""), cx.nowMs, { kind: String(run.item["Call kind"] ?? ""), stage: String(run.item["Pipeline stage"] ?? "") });
+      if ("stop" in r) {
+        put(cx, n, "stopped", r.stop);
+        run.frontier = [];
+        return [];
+      }
+      if ("empty" in r) {
+        if (!cx.test) cx.bells.push({ id: `wf2-addcase:${run.id}:${n.id}`, at: iso(cx.nowMs), kind: "workflow", line: "Add a case: Merlin had no ready success story to share after your call", sub: cx.g.name, href: "/?p=evidence&add=1", alert: `wf:${cx.g.id}` });
+        put(cx, n, "stopped", "No ready case in your Evidence Bank yet, so no email was drafted. Add a case and the next call gets one.");
+        run.frontier = [];
+        return [];
+      }
+      const out: G.Fields = { "Draft subject": r.draft.subject, "Draft body": r.draft.body, "Evidence cases": r.cases.length };
+      if (!cx.test) {
+        const kept = await D.keepDraft(cx.m.id, cx.g.id, `wf:stories:${run.id}:${n.id}:${run.visits[n.id]}`, { ...r.draft, company: run.event.company ?? "", companyName: String(run.item.Company ?? "") }, cx.nowMs);
+        if (kept) out["Draft in Messages"] = true;
+      }
+      Object.assign(run.item, out);
+      put(cx, n, "done", cx.test ? "Test: a sample success stories email from your ready cases. Nothing was saved." : "The success stories email is a draft in Messages. It goes nowhere without your tap.", 0, { out: "main", output: out });
+      return ["main"];
+    }
   }
   put(cx, n, "skipped", "Nothing to do.");
   return [];
@@ -1108,6 +1134,11 @@ async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
   // (a restart, a retry) finds them and makes none again.
   const visitKey = `${run.id}:${n.id}:${run.visits[n.id]}`;
   if (!sendOn()) {
+    // Deal desk's drafts are in Messages already (the step that wrote them put them there): no second copy.
+    if (run.item["Draft in Messages"] === true) {
+      put(cx, n, "skipped", "Sending from your Gmail isn't switched on yet. The note is a draft in Messages: nothing was sent.", 0, { out: "skipped", output: preview });
+      return ["skipped"];
+    }
     // Sending isn't on for Merlin: the note is a draft in Messages (for a company the member can see), and this path takes Skipped.
     let drafted = false;
     // A call's recap is in Messages already (the step that wrote it put it there): no second copy, and the member was told when it was ready.

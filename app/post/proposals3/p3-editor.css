@@ -190,7 +190,7 @@ span.pe-ed { display: inline-block; min-width: 60px; }
 .pl3-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--m-line); margin-bottom: 4px; overflow-x: auto; }
 .pl3-tabs button { border: 0; background: none; padding: 10px 12px 11px; font: 550 14px/1 var(--m-f-text); color: var(--m-muted); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; cursor: pointer; }
 .pl3-tabs button[aria-selected="true"] { color: var(--m-ink); border-color: var(--m-forest-3); } .pl3-tabs i { font-style: normal; font-size: 12px; margin-left: 4px; padding: 2px 6px; border-radius: 999px; background: var(--m-bg-2); color: var(--m-muted); }
-.pl3-tr { display: grid; grid-template-columns: minmax(230px, 3fr) minmax(100px, 1.1fr) minmax(110px, 1fr) 84px 48px 116px 100px 36px; gap: 12px; align-items: center; padding: 0 8px; min-height: 52px; border-bottom: 1px solid var(--m-line); font-size: 14px; color: var(--m-ink-2); }
+.pl3-tr { display: grid; grid-template-columns: minmax(210px, 3fr) minmax(100px, 1.1fr) minmax(110px, 1fr) 84px 48px 168px 100px 36px; gap: 12px; align-items: center; padding: 0 8px; min-height: 52px; border-bottom: 1px solid var(--m-line); font-size: 14px; color: var(--m-ink-2); }
 .pl3-th { min-height: 38px; font: 600 12px/1 var(--m-f-text); letter-spacing: .04em; text-transform: uppercase; color: var(--m-faint); }
 .pl3-tr:not(.pl3-th):hover { background: color-mix(in srgb, var(--m-panel, #fff) 70%, transparent); }
 .pl3-tr > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pl3-tr .num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -219,3 +219,19 @@ span.pe-ed { display: inline-block; min-width: 60px; }
   .pl3-tr > span[data-l] { font-size: 13px; } .pl3-tr > span[data-l]::before { content: attr(data-l) ": "; color: var(--m-faint); } .pl3-tr .num { text-align: left; }
   .ps-sheet { padding: 24px 20px 20px; }
 }
+
+/* Deal desk: the Activity panel (the details drawer's frame) and the list row's line. */
+.pe-act-head-r { display: flex; align-items: center; gap: 2px; }
+.pe-act-big { margin: 0; font: 500 24px/1.2 var(--m-f-display, Georgia, serif); color: var(--m-ink); }
+.pe-act-line { display: flex; align-items: center; gap: 7px; margin: 0; font-weight: 600; font-size: 14px; color: var(--m-co-ink, var(--m-ink)); } .pe-act-line svg { flex: none; }
+.pe-act-list, .pe-act-rows { list-style: none; margin: 0; padding: 0; display: grid; }
+.pe-act-list li { display: grid; gap: 2px; padding: 9px 0; border-top: 1px solid var(--m-line); font-size: 14px; } .pe-act-list em { font-style: normal; font-size: 13px; color: var(--m-muted); }
+.pe-act-rows li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--m-line); font-size: 14px; } .pe-act-rows li:first-child { border-top: 0; }
+.pe-act-rows span { flex: 1 1 auto; min-width: 0; } .pe-act-rows b { flex: 0 1 auto; max-width: 62%; font-weight: 600; text-align: right; }
+.pe-act-rows b.pe-act-t { white-space: nowrap; }
+.pe-act-tag { margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--m-bg-2); color: var(--m-muted); font: 600 11px/1.4 var(--m-f-text); font-style: normal; white-space: nowrap; }
+.pe-act-strong { margin: 0; font-weight: 600; font-size: 15px; color: var(--m-ink); }
+.pe-act-sub { margin: 4px 0 0; font: 600 12px/1 var(--m-f-text); letter-spacing: .04em; text-transform: uppercase; color: var(--m-faint); }
+.pe-act-foot { margin: 2px 4px 8px; font-size: 12.5px; }
+.pl3-desk { display: block; font-size: 12.5px; color: var(--m-co-ink, var(--m-muted)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.pl3-tr > span.pl3-seen { white-space: normal; line-height: 1.3; }

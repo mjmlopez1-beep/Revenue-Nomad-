@@ -197,3 +197,9 @@
   .c3-present .c3-toc, .c3-present .c3-scrim { top: 98px; inset-block-start: 98px; }
 }
 @media (max-width: 759px) { .c3-embed, .c3-present { padding-bottom: 96px; } }
+
+/* Deal desk: the line on reading activity at the foot of the live link (activity.tsx ActivityNotice), plain and small. */
+.c3-notice { max-width: 720px; margin: 0 auto; padding: 22px 24px 30px; }
+.c3-notice .sg-notice { margin: 0; font: 400 12.5px/1.5 "Geist Variable", system-ui, sans-serif; color: color-mix(in srgb, var(--c-ink, #15211b) 72%, transparent); text-align: center; }
+/* A phone: the closed contents drawer casts no shadow onto the page's left edge. */
+@media (max-width: 899px) { .c3-shell:not(.c3-toc-yes) .c3-toc { box-shadow: none; } }

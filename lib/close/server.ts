@@ -41,6 +41,7 @@ import { alertWords, reminderInbox, type AlertFacts } from "./alerts";
 import { REMINDER_SAY, dueReminders, reminderNote, reminderRows, type LinkInfo } from "./reminders";
 import { daysTo, dayOfText, renewalDue, renewalFields, shortDay, termEndOf, termsLine } from "./renewal";
 import { engagedDue, suggest } from "./rules";
+import { deskEventsOf, deskTickOf, snapOf, type DeskEvent } from "./desk";
 import {
   CAPS, CHANNELS, CLOSE_ALERT_KINDS, DISCLOSURE, READER_COOKIE, deviceOf, emptyClose, linkEnd, linkExpired, prefOn,
   type ActivityView, type AlertPrefs, type Channel, type CloseAlertKind, type CloseInboxView, type CloseState, type InboxItem, type ItemActivity, type ReminderKey,
@@ -152,6 +153,20 @@ function labeller(t: Target) {
       const m = kind === "sec" ? id.match(/^p(\d{1,4})$/) : null;
       return m && +m[1] < t.d.pages.length ? `Page ${+m[1] + 1}` : null;
     }
+    // The new Proposals' page (RN_PROPOSALS3): its own block ids, plan cards and add-ons, with the page's own names.
+    const c3 = t.x.doc.p3;
+    if (c3) {
+      const own =
+        kind === "sec"
+          ? (() => {
+              const b = c3.blocks.find((x) => x.id === id);
+              return b ? (b.heading || b.title).replace(/\s+/g, " ").trim() || b.title : undefined;
+            })()
+          : kind === "opt"
+            ? c3.money.options?.find((o) => o.id === id)?.name
+            : (c3.money.rows.find((r) => r.optional && r.id === id)?.label ?? c3.money.sections?.find((x) => x.optional && x.id === id)?.title);
+      return own ? own.slice(0, CAPS.label) : null;
+    }
     if (kind === "sec") {
       const blocks = t.x.doc.blocks;
       const m = id.match(/^b(\d{1,3})$/);
@@ -243,9 +258,13 @@ export async function recordBeacon(a: { token: unknown; events: unknown; cookie:
     const t = target(s, a.token, nowMs);
     if (!t || !t.open) return null;
     const it = itemOf(s, t.itemId, t.kind, t.memberId);
-    const r = applyBeacon(it, { dev: devOf(cookie), link: t.link, device, label: labeller(t) }, parsed.events, nowMs);
+    const c3 = t.kind === "proposal" ? t.x.doc.p3 : undefined;
+    const before = snapOf(it);
+    const r = applyBeacon(it, { dev: devOf(cookie), link: t.link, device, label: labeller(t), ...(c3 ? { pricing: (sid: string) => c3.blocks.some((b) => b.id === sid && b.kind === "investment") } : {}) }, parsed.events, nowMs);
     it.dropped += parsed.bad;
-    if (!r) return { facts: [] as AlertFacts[] };
+    if (!r) return { facts: [] as AlertFacts[], desk: [] as DeskEvent[] };
+    // Deal desk (lib/close/desk.ts): what this beacon set off for the member's workflows (the new Proposals only).
+    const desk = c3 ? deskEventsOf(before, it, parsed.events, r, defaultOnOf(c3)) : [];
     const facts: AlertFacts[] = [];
     if (r.firstOnLink && !it.alerts.opened.includes(t.link)) {
       it.alerts.opened.push(t.link);
@@ -255,9 +274,10 @@ export async function recordBeacon(a: { token: unknown; events: unknown; cookie:
     }
     const e = engagedFacts(s, t, it, nowMs);
     if (e) facts.push(e);
-    return { facts };
+    return { facts, desk };
   });
   for (const f of out?.facts ?? []) void dispatch(t0.memberId, f, nowMs);
+  if (out?.desk.length && t0.kind === "proposal") void deskFire(t0.memberId, t0.p.id, out.desk, undefined, nowMs);
   return { status: 200, body: { ok: true }, ...(fresh ? { cookie } : {}) };
 }
 
@@ -553,10 +573,11 @@ export async function closeTick(origin?: string, nowMs = Date.now()): Promise<{ 
       const rems: Rem[] = [];
       const facts: { memberId: string; f: AlertFacts }[] = [];
       const c = closeOf(s);
-      const consider = (kind: "proposal" | "document", itemId: string, memberId: string, links: LinkInfo[], live: boolean) => {
+      const consider = (kind: "proposal" | "document", itemId: string, memberId: string, links: LinkInfo[], live: boolean, auto = true) => {
         if (!T.closeNow(s, memberId, nowMs)) return;
         const it = peek(s, itemId);
-        if (live && emailEnabled())
+        // The new Proposals (RN_PROPOSALS3): nothing reaches the client without the member's tap, so no automatic reminder email. Deal desk drafts one instead.
+        if (live && auto && emailEnabled())
           for (const r of dueReminders(links, it, nowMs)) {
             const a = itemOf(s, itemId, kind, memberId);
             const k = `${r.link.link}:${r.key}`;
@@ -583,7 +604,7 @@ export async function closeTick(origin?: string, nowMs = Date.now()): Promise<{ 
       for (const p of s.proposals ?? []) {
         if (!p.sends.length) continue;
         const links = proposalLinks(p, nowMs);
-        consider("proposal", p.id, p.memberId, links, links.some((l) => !l.done));
+        consider("proposal", p.id, p.memberId, links, links.some((l) => !l.done), !currentSend(p)?.doc.p3);
         // The renewal: 30 days before a signed engagement's term ends.
         const signed = p.sends.find((x) => x.signed);
         const from = signedBase(peek(s, p.id), p);
@@ -625,10 +646,81 @@ export async function closeTick(origin?: string, nowMs = Date.now()): Promise<{ 
       if (x.f.kind === "renewal") out.renewals++;
     }
     for (const r of work.rems) if (await sendReminder(seed, r, origin, nowMs)) out.reminders++;
+    await deskTick(origin, nowMs);
   } catch (e) {
     console.error("proposal follow-ups check failed", e instanceof Error ? e.message : "error");
   }
   return out;
+}
+
+/* ---------- Deal desk: the member's workflows on what a client did (lib/close/desk.ts, lib/workflows/desk.ts) ---------- */
+
+/** Add-ons the new Proposals' page shows ticked to begin with. */
+const defaultOnOf = (c3: NonNullable<StoredSend["doc"]["p3"]>) => new Set([...c3.money.rows.filter((r) => r.optional && r.defaultOn).map((r) => r.id), ...(c3.money.sections ?? []).filter((x) => x.optional && x.defaultOn).map((x) => x.id)]);
+
+const deskLine = (e: DeskEvent, title: string): string => {
+  switch (e.trigger) {
+    case "unopened":
+      return `Not opened yet: ${title}, shared ${e.n === 1 ? "1 day" : `${e.n} days`} ago`;
+    case "reopened":
+      return `Opened ${timesWords(e.n)}, not accepted yet: ${title}`;
+    case "pricing":
+      return `Back on the pricing ${timesWords(e.n)}: ${title}`;
+    case "newreader":
+      return `Opened by someone new: ${title}`;
+    case "addonoff":
+      return `${e.label ?? "An add-on"} ticked, then unticked: ${title}`;
+    case "stalled":
+      return `Accept form opened, not finished: ${title}`;
+  }
+};
+
+/**
+ * Deal desk's events to the member's workflows: once per proposal per event (the key), each workflow
+ * past its own threshold. Only a live link of the new Proposals, not accepted. Never throws.
+ */
+export async function deskFire(memberId: string, proposalId: string, evs: DeskEvent[], origin: string | undefined, nowMs = Date.now()): Promise<number> {
+  try {
+    if (!evs.length) return 0;
+    const [{ p3Mode }, W] = await Promise.all([import("../proposals/p3/flag"), import("../workflows")]);
+    if (p3Mode() === "off" || !W.workflowsOn()) return 0;
+    const s = await loadState();
+    const p = (s.proposals ?? []).find((y) => y.id === proposalId && y.memberId === memberId);
+    const x = p ? currentSend(p) : null;
+    if (!p || !p.p3 || p.p3.accepted || !x || !x.doc.p3 || !sendOpen(x, nowMs)) return 0;
+    const title = (x.doc.title || p.title).replace(/\s+/g, " ").trim().slice(0, 80);
+    const at = new Date(nowMs).toISOString();
+    return await W.runEvents(
+      evs.map((e) => {
+        // Someone new: nobody to write to. Merlin never emails a reader it doesn't know, so the signer's address isn't passed on either.
+        const who = e.trigger === "newreader" ? {} : { Email: x.signer.email, "To name": x.signer.name, Link: signLink(origin, x) };
+        const fields = { "Proposal title": title, "Proposal status": "Unanswered", Company: p.companyName || null, ...who, ...(e.label ? { "Add-on": e.label } : {}) };
+        return { memberId, key: `${e.trigger}:${p.id}`, trigger: e.trigger, at, companyId: null, line: deskLine(e, title), href: appPath({ kind: "proposal", itemId: p.id }), title, n: e.n, ...({ fields } as object) };
+      }),
+      origin,
+      nowMs,
+    );
+  } catch (e) {
+    console.error("deal desk: the workflow event failed", e instanceof Error ? e.message : "error");
+    return 0;
+  }
+}
+
+/** The scheduler's tick: a live link never opened since Share, and an accept form left unfinished, for members with a workflow on them. */
+export async function deskTick(origin?: string, nowMs = Date.now()): Promise<number> {
+  const W = await import("../workflows");
+  const s = await loadState();
+  const who = W.workflowWatchers(s);
+  let n = 0;
+  for (const p of s.proposals ?? []) {
+    const t = who.get(p.memberId);
+    if (!p.p3 || p.p3.accepted || !t || !(t.has("unopened") || t.has("stalled"))) continue;
+    const x = currentSend(p);
+    if (!x || !x.doc.p3 || !sendOpen(x, nowMs)) continue;
+    const evs = deskTickOf(peek(s, p.id), { id: x.id, sentAt: x.sentAt, viewedAt: x.viewedAt ?? null }, nowMs).filter((e) => t.has(e.trigger));
+    if (evs.length) n += await deskFire(p.memberId, p.id, evs, origin, nowMs);
+  }
+  return n;
 }
 
 /** One reminder email to the signer, with the proposal's or document's own email. Marked sent before; unmarked if it didn't go. */

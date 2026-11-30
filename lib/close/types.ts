@@ -83,6 +83,8 @@ export interface SectionAgg {
   visits: number;
   /** The visit being counted now ("r1:3") and its time on this section so far. */
   cur?: { v: string; ms: number };
+  /** The proposal's own pricing block (the new Proposals' investment block), whatever its title says. */
+  pricing?: boolean;
 }
 
 export interface OptionAgg extends SectionAgg {
@@ -132,6 +134,8 @@ export interface ItemActivity {
   addons: Record<string, AddonAgg>;
   visits: Visit[];
   downloads: { r: string; at: string }[];
+  /** The accept form opened on the new Proposals' page (Deal desk): by whom, when last, and how often. Finishing it is the signature itself. */
+  form?: { r: string; at: string; n: number };
   raw: RawEvent[];
   /** Events refused by the caps or the checks, counted only. */
   dropped: number;

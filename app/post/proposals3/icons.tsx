@@ -28,6 +28,7 @@ const P: Record<string, string> = {
   tpl: "M4 5h16v4H4zM4 12h7v7H4zM14 12h6M14 16h6",
   box: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
   panel: "M4 5h16v14H4zM9 5v14",
+  pulse: "M3 12h4l3-7 4 14 3-7h4",
 };
 export function Ic({ n, s = 16 }: { n: keyof typeof P | string; s?: number }) {
   return (

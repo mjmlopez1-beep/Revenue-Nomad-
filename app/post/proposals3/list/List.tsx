@@ -102,7 +102,10 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
               <span role="cell" data-l="Status"><i className={`pe-dot ${dotOf(r.state)}`} /> {r.say}{r.stage === "outline" ? " · outline" : ""}</span>
               <span role="cell" data-l="Value" className="num" title={r.value.amount === null ? undefined : `Total scheduled fees ${r.value.words}`}>{r.value.amount === null ? "To confirm" : usd(r.value.amount)}</span>
               <span role="cell" data-l="Views" className="num">{r.views}</span>
-              <span role="cell" data-l="Last viewed">{r.lastViewed ? when(r.lastViewed) : "Not yet"}</span>
+              <span role="cell" data-l="Last viewed" className="pl3-seen">
+                {/* Deal desk: last opened in words, and the strongest fact under it. The member's own visits and previews never count. */}
+                {r.desk ? <>{r.desk.last}{r.desk.line && r.desk.line !== "Opened once" ? <small className="pl3-desk">{r.desk.line}</small> : null}</> : r.lastViewed ? when(r.lastViewed) : "Not yet"}
+              </span>
               <span role="cell" data-l="Last edited">{day(r.updatedAt)}</span>
               <span role="cell" className="pl3-act">
                 <button type="button" className="pl3-dots" aria-label={`Actions for ${r.title}`} aria-expanded={menu === r.id} onClick={() => setMenu(menu === r.id ? null : r.id)}><Ic n="dots" s={18} /></button>

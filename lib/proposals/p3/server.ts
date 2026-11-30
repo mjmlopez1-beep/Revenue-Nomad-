@@ -33,6 +33,8 @@ import { acceptIn, client3, legacyBlocks, legacyPricing, state3, type Step3 } fr
 import { p3For } from "./flag";
 import { cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, numbersIn, scheduleLines, totals, type Money, type MoneyRow } from "./money";
 import { editByRules } from "./rules";
+import { deskLineOf, deskViewOf, type DeskView } from "../../close/desk";
+import { disclosureText } from "../../close/types";
 import { BLOCK_KINDS, BLOCK_LAYOUTS, CODE_KINDS, KIND_TITLE, STATE_SAY, type BlockKind, type BlockLayout, type BlockStyle, type Client3, type OutlineSection, type P3, type P3Block, type P3Library, type P3Proof, type P3State, type SavedBlock, type SavedTemplate } from "./types";
 
 export const P3_OFF = "That isn't switched on.";
@@ -947,6 +949,8 @@ export interface Row3 {
   archived: boolean;
   /** A signed proposal is the record of what was agreed: it can be archived, not deleted. */
   canDelete: boolean;
+  /** Deal desk: when the client last opened it, in words, and the strongest fact ("Back on pricing 3 times"). Null before it is opened. */
+  desk: { last: string; line: string | null } | null;
 }
 /** The member's rebuilt proposals for the list: each with its value (by code), views and when the client last opened it. */
 export async function list3(token: string | null, nowMs = Date.now()): Promise<{ rows: Row3[]; library: P3Library }> {
@@ -954,9 +958,23 @@ export async function list3(token: string | null, nowMs = Date.now()): Promise<{
   const rows = (s.proposals ?? []).filter((p): p is P => p.memberId === me.id && !!p.p3).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((p) => {
     const st = state3(p, nowMs).state;
     const send = [...p.sends].reverse().find((q) => q.version === p.version) ?? p.sends[p.sends.length - 1];
-    return { id: p.id, title: p.title, client: p.companyName, state: st, say: STATE_SAY[st], stage: p.p3.stage, value: valueOf(p.p3), views: send?.views ?? 0, lastViewed: send?.viewedAt ?? null, updatedAt: p.updatedAt, archived: !!p.p3.archivedAt, canDelete: !PI.isSigned(p) && !p.p3.accepted && st !== "live" };
+    return { id: p.id, title: p.title, client: p.companyName, state: st, say: STATE_SAY[st], stage: p.p3.stage, value: valueOf(p.p3), views: send?.views ?? 0, lastViewed: send?.viewedAt ?? null, updatedAt: p.updatedAt, archived: !!p.p3.archivedAt, canDelete: !PI.isSigned(p) && !p.p3.accepted && st !== "live", desk: p.sends.length ? deskLineOf(s.close?.items?.[p.id], { done: doneOf(p), nowMs }) : null };
   });
   return { rows, library: libOf(s, me.id) };
+}
+/** Accepted (here or by hand) or declined: the accept form can't be left unfinished any more. */
+const doneOf = (p: P) => !!p.p3.accepted || p.sends.some((x) => x.signed || x.declined) || !!p.p3.marks.hand;
+
+/**
+ * Deal desk: the member's Activity panel for one proposal (lib/close/desk.ts), from the record the
+ * client's page keeps (lib/close). Facts only, in words. The member's alone: never in a client response.
+ */
+export async function activity3(token: string | null, id: string, nowMs = Date.now()): Promise<DeskView & { shared: boolean; /** What the client's page tells them, word for word. */ disclosure: string }> {
+  const { s, me } = await who(token);
+  const p = mine3(s, me, id);
+  const send = [...p.sends].reverse().find((x) => x.version === p.version) ?? p.sends[p.sends.length - 1];
+  const it = s.close?.items?.[p.id];
+  return { ...deskViewOf(it ? structuredClone(it) : null, { signer: send?.signer.name ?? p.signer?.name ?? "", done: doneOf(p), nowMs }), shared: p.sends.length > 0, disclosure: disclosureText(me.name) };
 }
 /** A copy to work on: the page, fees and look carry over; the acceptance, contract, link, marks and audit trail do not. */
 export async function duplicate3(token: string | null, id: string, origin?: string, nowMs = Date.now()): Promise<View3> {

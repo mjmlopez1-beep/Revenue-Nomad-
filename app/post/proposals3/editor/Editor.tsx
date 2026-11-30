@@ -3,7 +3,7 @@
 /**
  * The editor shell. Top bar: back, the page's title (typed in place), its value with a status dot
  * (the value is the server's, never worked out here), Save as template, Preview as the client, the
- * ready check, Share, and the page's "..." menu. Left: the collapsible panel (Library, Merlin). The
+ * ready check, Share, Activity (Deal desk: what the client did on the shared page), and the page's "..." menu. Left: the collapsible panel (Library, Merlin). The
  * rest is the page itself (Canvas), edited in place.
  */
 import { useEffect, useState } from "react";
@@ -18,6 +18,7 @@ import { Canvas, PRESETS, type Tile } from "./Canvas";
 import { FeeSummary, SignerForm, SiteForm } from "./Fees";
 import { Panel, type LibFilter } from "../library/Library";
 import { SharePanel } from "../share/Share";
+import { ActivityPanel } from "./Activity";
 
 export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3) => void; onBack: () => void; onGone: (next?: View3) => void }) {
   const toast = useToast();
@@ -34,6 +35,8 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
   const [tab, setTab] = useState<"library" | "merlin">("library");
   const [filter, setFilter] = useState<LibFilter>("all");
   const [details, setDetails] = useState(false);
+  const [activity, setActivity] = useState(false);
+  const shared = v.state !== "draft" || v.views > 0;
   const editPricing = () => {
     const b = v.p3.blocks.find((q) => q.kind === "investment");
     setDetails(false), setPreview(false);
@@ -145,6 +148,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
           <button type="button" className="pe-ghost pe-hide-s" disabled={x.stage !== "page"} onClick={() => setTplName("")}><Ic n="tpl" /> Save as template</button>
           <button type="button" className={`pe-icon${preview ? " on" : ""}`} aria-pressed={preview} aria-label="Preview as the client" title="Preview as the client (never counted as a view)" onClick={() => setPreview(!preview)}><Ic n="eye" s={19} /></button>
           {!locked && v.ready.length ? <button type="button" className={`pe-count${hard.length ? "" : " clear"}`} aria-expanded={readyOpen} aria-label={hard.length ? `Ready check: ${hard.length} to settle` : "Ready check: clear"} title="Ready check" onClick={() => (setReadyOpen(!readyOpen), setMore(false))}>{hard.length || <Ic n="check" s={14} />}</button> : null}
+          {shared ? <button type="button" className={`pe-icon${activity ? " on" : ""}`} aria-pressed={activity} aria-label="Activity" title="Activity: what the client did on the page" onClick={() => (setActivity(!activity), setDetails(false), setShare(false))}><Ic n="pulse" s={19} /></button> : null}
           <button type="button" className="pe-share" aria-expanded={share} onClick={() => setShare(!share)}>Share</button>
           <button type="button" className="pe-icon" aria-label="Page options" aria-expanded={more} onClick={() => (setMore(!more), setReadyOpen(false))}><Ic n="vdots" s={20} /></button>
         </span>
@@ -185,6 +189,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
           {canvas(!locked && !preview)}
         </main>
       </div>
+      {activity && !details ? <ActivityPanel id={id} onClose={() => setActivity(false)} /> : null}
       {details ? (
         <aside className="pe-details" aria-label="Signer, dates and look">
           <div className="pe-details-head"><b>Signer, dates and look</b><button type="button" className="pe-icon" aria-label="Close" onClick={() => setDetails(false)}><Ic n="x" s={18} /></button></div>

@@ -31,6 +31,7 @@ import { companyOpen, newWfId, paidPlan, quotePaid, spendPaid, stepDraft, stepEv
 import { workflowPlan } from "../billing/rules";
 import { v2Switch } from "./graph";
 import { emailsFrom, runnerOf, v2Mode, v2Of } from "./v2mode";
+import { DESK_N, deskN, isDesk } from "./desk";
 
 const DAY = 86_400_000;
 
@@ -60,6 +61,8 @@ export interface WfEvent {
   title?: string;
   /** A call that ended (lib/calls): the call, its company and its transcript, in memory for the run only. Never stored. */
   call?: import("../calls").CallCtx;
+  /** Deal desk (lib/close/desk.ts): how far it has got (days, times or hours), read against each workflow's own threshold. */
+  n?: number;
 }
 
 /** The plan's workflow gates for the member now. Everything is open while billing isn't live. */
@@ -69,8 +72,10 @@ export function planFor(s: State, memberId: string, nowMs = Date.now()) {
 }
 
 /** The event is what this workflow watches. */
-export function matches(f: Pick<Workflow, "trigger" | "scope">, ev: WfEvent): boolean {
+export function matches(f: Pick<Workflow, "trigger" | "scope"> & { n?: unknown }, ev: WfEvent): boolean {
   if (f.trigger !== ev.trigger) return false;
+  // Deal desk: the workflow's own threshold (3 days, twice, 24 hours). Once past it, its key runs it once per proposal.
+  if (isDesk(f.trigger) && DESK_N[f.trigger] && (ev.n ?? 0) < deskN(f.trigger, f.n)) return false;
   const sc: WfScope = f.scope;
   if (sc.kind === "list") return !!sc.list && !!ev.lists?.includes(sc.list);
   if (sc.kind === "radar") return !!ev.radar;
