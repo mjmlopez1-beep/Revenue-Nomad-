@@ -334,6 +334,8 @@ run qafix env QAFIX_PORT="$PORT" npx tsx scripts/test-qafix.mts
 run qafixb env QAFIXB_PORT="$PORT" npx tsx scripts/test-qafixb.mts
 # The QA fixes, batch 6U (scripts/test-qa6u.mts): the plan by name everywhere (Free, Pro, Close, Close trial: billing page, thanks, sidebar, renewal and trial emails, the credit history, the month's credits on a yearly plan), Home's trial card, one balance on the table, Unlock and send asks once, where a claimed seat was found, You've messaged, locked sites as dots; then in Chromium: the record modal at 768 with focus back, onboarding's chips by arrow keys, Fractionals at 768, 44px on touch.
 run qa6u env QA6U_PORT="$PORT" npx tsx scripts/test-qa6u.mts
+# The QA fixes, round 3 (scripts/test-qafix3.mts; the billing ones are in test-billing): the person card above its scrim with its own sections and Open the company for a locked person, facts held for a company the member added never counted as credits to earn (the wall, Home, onboarding, Your seats, the weekly email), a locked company's About locked whole and described by its free facts, one count of fits your ideal client everywhere. In process.
+run qafix3 npx tsx scripts/test-qafix3.mts
 # 20 members acting at once on their own server: every answer carries the member's numbers and the table version, no server errors, at most one table a minute each.
 # Journeys end to end in Chromium (scripts/test-journey.mjs), on a made-up seed and a starting state made for them (Free, Pro,
 # Close, Close trial, and Sales, Finance and Marketing personas), with the new design and its work pages on, billing live

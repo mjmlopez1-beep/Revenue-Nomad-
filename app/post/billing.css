@@ -957,3 +957,35 @@ button.tp-plan:hover {
     padding: 0 14px;
   }
 }
+
+/* A payment that didn't go through (PaymentBanner, PlanView.payFailed): one line over every page, and in Plan and billing. */
+.tp-strip.bl-banner-pay {
+  margin: 8px 16px 0;
+  border-color: var(--ember);
+  background: var(--surface);
+}
+.bl-banner-pay .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bl-status-fail {
+  color: var(--ember-ink);
+}
+@media (max-width: 640px) {
+  .tp-strip.bl-banner-pay {
+    flex-wrap: wrap;
+    margin: 8px 12px 0;
+  }
+}
+/* The confirm step before a move between Pro and Close (PlanCards). */
+.bl-tierask {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.bl-tierask p {
+  margin: 0 0 10px;
+}

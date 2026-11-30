@@ -387,9 +387,8 @@ async function main() {
   check("every company is locked for a new member", v0.companies.length === ALL.length && v0.companies.every((c) => c.hidden && c.name === F.HIDDEN_COMPANY && c.iconDomain === null), v0.companies.map((c) => [c.name, c.hidden]));
   check("website and LinkedIn come back locked", v0.companies.every((c) => ["website", "linkedin"].every((k) => !c.cells[k] || c.cells[k].s !== "value")));
   check(
-    "the About is there, as the table's marker without its text (GET ?about= has it)",
-    v0.companies.every((c) => !c.cells.about || c.cells.about.s === "empty" || (c.cells.about.s === "value" && c.cells.about.v === "" && c.cells.about.lazy === true)) &&
-      coOf(v0, CO.acme.id)!.cells.about?.s === "value",
+    "[qafix3 A40] the About is locked with the company: no text and no marker for it in the table",
+    v0.companies.every((c) => !c.cells.about || c.cells.about.s === "empty" || c.cells.about.s === "locked") && coOf(v0, CO.acme.id)!.cells.about?.s === "locked",
     v0.companies.map((c) => c.cells.about),
   );
   const a0 = coOf(v0, CO.acme.id)!;
@@ -414,8 +413,8 @@ async function main() {
   const ab = await T.aboutCells("tok-nora-lock", [pub(CO.acme.id), pub(CO.blue.id)]);
   const abText = (x: typeof ab, id: string) => (x?.about[pub(id)]?.s === "value" ? (x.about[pub(id)] as { v: string }).v : null);
   check(
-    "GET ?about= gives a locked company's About, its name and the leading The and legal suffix read as the company",
-    abText(ab, CO.acme.id) === SCRUBBED.acme && abText(ab, CO.blue.id) === SCRUBBED.blue,
+    "[qafix3 A40] GET ?about= gives no About text for a locked company: it is locked, even with its name cut out (it named products and places)",
+    abText(ab, CO.acme.id) === null && abText(ab, CO.blue.id) === null && ab?.about[pub(CO.acme.id)]?.s === "locked" && !JSON.stringify(ab).includes(SCRUBBED.acme.slice(12, 40)),
     ab,
   );
   check("and it names nothing: no name, no first word of it, no domain, no link, no email", leaks(ab, ALL).length === 0 && !/\.example|@|https?:/i.test(JSON.stringify(ab)), leaks(ab, ALL));
@@ -450,8 +449,8 @@ async function main() {
   const gc = await tools.getCompany(ctx, { company: pub(CO.blue.id) });
   check("the connector's search, open roles and records name no locked company", [sc, scQ, or, gc].every((x) => leaks(x, ALL).length === 0), [sc, or, gc].map((x) => leaks(x, ALL)));
   check(
-    "get_company gives a locked company's About without its name or links, says so, and keeps its website and LinkedIn locked",
-    gc.about === SCRUBBED.blue && typeof gc.about_note === "string" && /left out/.test(gc.about_note as string) && /locked until you unlock/.test(String(gc.website)) && /locked until you unlock/.test(String(gc.linkedin)),
+    "[qafix3 A40] get_company keeps a locked company's About locked with its website and LinkedIn, and says to describe it by its free facts",
+    /locked until you unlock/.test(String(gc.about)) && typeof gc.about_note === "string" && /free facts/.test(gc.about_note as string) && /locked until you unlock/.test(String(gc.website)) && /locked until you unlock/.test(String(gc.linkedin)) && !JSON.stringify(gc).includes("cold freight"),
     { about: gc.about, note: gc.about_note, website: gc.website, linkedin: gc.linkedin },
   );
   check("the connector describes a locked company by its free facts and an id", (sc.companies as { id: string; name: string; hidden?: boolean; industry?: string }[]).some((c) => c.hidden && c.name === F.HIDDEN_COMPANY && c.id === pub(CO.acme.id) && c.industry === "SaaS"), sc.companies);
@@ -595,7 +594,7 @@ async function main() {
   const fab = await T.aboutCells("tok-finn-lock", [pub(CO.acme.id)], { found: true });
   const fabTable = await T.aboutCells("tok-finn-lock", [pub(CO.acme.id)]);
   check("and its whole About (GET ?about=&found=1) while it is open from the search", abText(fab, CO.acme.id) === CO.acme.about, fab);
-  check("while the tables' locked record of it asks without found=1 and reads it without the name", abText(fabTable, CO.acme.id) === SCRUBBED.acme, fabTable);
+  check("[qafix3 A40] while the tables' locked record of it asks without found=1 and gets it locked", abText(fabTable, CO.acme.id) === null && fabTable?.about[pub(CO.acme.id)]?.s === "locked", fabTable);
   // The company is named in this answer, so it is visible: who held its seat shows free (PEERS_FREE).
   check("who held a seat there shows free, the company being named in this answer", fa.engagements.find((e) => e.id === pub("e_acme_sales"))?.cells.operator?.s === "value");
   const finnV1 = await view("tok-finn-lock");

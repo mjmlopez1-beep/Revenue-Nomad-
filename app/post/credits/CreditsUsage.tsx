@@ -62,7 +62,7 @@ import {
 import { useApp, stripGone } from "../shell/pages";
 import { CREDITS_TAB_EVENT, takeCreditsStart, takeLanding } from "../pageStart";
 import { PageStrip } from "../shell/PageStrip";
-import { planName } from "@/lib/billing/rules";
+import { paidName, planName } from "@/lib/billing/rules";
 import {
   CAP_LINE,
   CREDIT_TABS,
@@ -462,7 +462,9 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
             </>
           ) : plan.name === "pro" ? (
             <span className="cnu-s">
-              {plan.cancelAt
+              {plan.payFailed
+                ? "Your payment didn't go through. Update your card in Plan and billing."
+                : plan.cancelAt
                 ? `Cancelled. Yours until ${planDay(plan.proUntil)}.`
                 : plan.proStartsAt
                   ? `Starts ${planDay(plan.proStartsAt)}.`
@@ -474,7 +476,9 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
             <span className="cnu-s">
               {plan.pause === "now"
                 ? `On Free until ${planDay(plan.pausedUntil)}, then your plan comes back.`
-                : `You keep earning up to ${me.earnCap} credits a day, for as long as you are a member.`}
+                : plan.paidEnded
+                  ? `Your ${paidName(plan.paidEnded.tier)} plan ended on ${planDay(plan.paidEnded.at)}. You keep earning up to ${me.earnCap} credits a day.`
+                  : `You keep earning up to ${me.earnCap} credits a day, for as long as you are a member.`}
             </span>
           )}
           <button

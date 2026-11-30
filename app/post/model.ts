@@ -67,6 +67,20 @@ export const RECORD_TYPES: { key: RecordType; label: string }[] = [
 
 export const known = (c: Cell | undefined) => !!c && (c.s === "locked" || c.s === "value");
 export const shown = (c: Cell | undefined): string | null => (c && c.s === "value" ? c.v : null);
+/**
+ * A locked company in words, from its free facts only (industry, size, revenue, HQ region): "A SaaS
+ * company with 51-200 employees and $10M-$50M in revenue, based in TX." Its About stays locked with
+ * its name, so this is all that describes it. Never a guess at more.
+ */
+export function lockedAboutLine(cells: Record<string, Cell | undefined>): string {
+  const ind = shown(cells.industry);
+  const emp = shown(cells.employees);
+  const rev = shown(cells.revenue);
+  const hq = shown(cells.hq);
+  const what = ind ? `${/^[aeiou]/i.test(ind) ? "An" : "A"} ${ind} company` : "A company";
+  const size = [emp ? `${emp} employees` : null, rev ? `${rev} in revenue` : null].filter(Boolean).join(" and ");
+  return `${what}${size ? ` with ${size}` : ""}${hq ? `, based in ${hq}` : ""}.`;
+}
 export const cellKey = (id: string, field: string) => `${id}.${field}`;
 export interface FactRef {
   entity: Entity;
@@ -1691,6 +1705,18 @@ export function icpMatch(icp: Icp | null | undefined, c: CompanyRec): IcpMatch |
   return four.length || all.includes(true) ? "match" : "maybe";
 }
 
+/**
+ * [qafix3 A15, B9, A48] Fits the member's ideal client: the one definition every count of it uses
+ * (onboarding, Set it up for me, Home's market and Find card, the "Your ideal client" list and view,
+ * Settings, Find, Referral partners). It is the list's own: every free fact the ideal client asks
+ * for (industry, size, revenue, country) is on file and matches, and nothing known conflicts
+ * (icpMatch "match"); a fractional firm is not a client. A company with a part not on file is a
+ * "maybe": counted apart, never as a fit.
+ */
+export const fitsIcp = (icp: Icp | null | undefined, c: CompanyRec): boolean => !icpEmpty(icp) && !isFirm(c) && icpMatch(icp, c) === "match";
+/** How many companies fit the ideal client (fitsIcp). Null with no ideal client. */
+export const icpFitCount = (infos: CoInfo[], icp: Icp | null | undefined): number | null => (icpEmpty(icp) ? null : infos.reduce((n, i) => n + (fitsIcp(icp, i.c) ? 1 : 0), 0));
+
 const UNKNOWN_WORD = { industry: "industry", employees: "size", revenue: "revenue", country: "country", sellsTo: "who it sells to", customerSize: "customer size", businessModel: "business model", motion: "sales motion", dealSize: "deal size", salesCycle: "sales cycle" } as const;
 /** What a maybe is missing, as one line: "Size not on file", "Size and revenue not on file". Null when nothing the ideal client asks for is missing. */
 export function icpUnknown(icp: Icp | null | undefined, c: CompanyRec): string | null {
@@ -1988,8 +2014,17 @@ export function mySeats(infos: CoInfo[], me: Me): SeatInfo[] {
   return out;
 }
 
-/** Facts a member can still add across their seats. */
-export const seatsMissing = (seats: SeatInfo[]) => seats.reduce((n, s) => n + s.missing.filter((f) => !PRIVATE_ASK.includes(f)).length + s.coMissing.length, 0);
+const missingOn = (s: SeatInfo) => s.missing.filter((f) => !PRIVATE_ASK.includes(f)).length + s.coMissing.length;
+/**
+ * Facts a member can still add across their seats that earn a credit now. A seat at a company the
+ * member added, not confirmed yet (EngagementRec.pending), holds what is added there at 0 until a
+ * member confirms it: its facts are counted by seatsHeld, never as credits to earn.
+ */
+export const seatsMissing = (seats: SeatInfo[]) => seats.reduce((n, s) => n + (s.e.pending ? 0 : missingOn(s)), 0);
+/** Facts still missing on the member's seats whose credits are held until the company is confirmed. */
+export const seatsHeld = (seats: SeatInfo[]) => seats.reduce((n, s) => n + (s.e.pending ? missingOn(s) : 0), 0);
+/** Said wherever a fact is held as pending: plainly, why it earns nothing yet. */
+export const HELD_WORDS = "Credits for a company you added arrive once a member confirms it.";
 
 /**
  * Open roles in a function new this week (newThisWeek), and how many of their companies are still

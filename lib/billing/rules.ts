@@ -190,7 +190,31 @@ export function canClose(rec: PlanRecord | undefined, nowMs: number): boolean {
   if (plan === "trial") return true;
   if (plan !== "pro") return false;
   if (rec!.tier === "close") return true;
+  // Pro bought during the Close trial: the trial's Close features stay to the trial's end, as the plans promised.
+  if (closeTrialLeft(rec, nowMs)) return true;
   return !!rec!.closeUntil && nowMs < ms(rec!.closeUntil);
+}
+
+/** What stops for a Pro member when the Close trial they bought Pro in ends: the one list the banner and the emails say. */
+export const CLOSE_STOPS = "your proposals go read-only, and Evidence Bank, sending for signature and drafting with Merlin stop";
+/**
+ * The prompt to keep Close (banner, and the emails 3 days before and on the day): Pro bought during
+ * the Close trial, the member used Close features in it, and the trial ends within ENDING_DAYS.
+ * Whole days left (1 on the last day), or null.
+ */
+export function closeEndingDays(rec: PlanRecord | undefined, nowMs: number, usedClose: boolean): number | null {
+  const end = closeTrialLeft(rec, nowMs);
+  if (!end || !usedClose) return null;
+  const left = ms(end) - nowMs;
+  return left <= ENDING_DAYS * DAY ? Math.max(1, Math.ceil(left / DAY)) : null;
+}
+/** Used Close features in the trial: anything made, drafted or sent (lib/table.ts closeUseOf). */
+export const usedClose = (u: CloseUse) => u.made + u.drafted + u.sent > 0;
+
+/** On paid Pro, bought during the Close trial: the trial's end, while it hasn't come (Close features run to it). Null otherwise. */
+export function closeTrialLeft(rec: PlanRecord | undefined, nowMs: number): string | null {
+  if (!rec?.trialEndsAt || rec.tier === "close" || !(ms(rec.trialEndsAt) > nowMs)) return null;
+  return planOf(rec, nowMs) === "pro" ? rec.trialEndsAt : null;
 }
 
 /**
@@ -319,6 +343,8 @@ export interface EventOutcome {
   aiPack?: { memberId: string; ref: string };
   /** A renewal: send the value receipt for the period that just ended. */
   receipt?: { memberId: string; from: string; to: string };
+  /** A payment failed, the first time since one was last paid: send the one "update your card" email. */
+  payFailed?: { memberId: string; invoiceId: string };
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : v && typeof v === "object" && typeof (v as { id?: unknown }).id === "string" ? (v as { id: string }).id : null);
@@ -343,6 +369,20 @@ function invoicePeriod(inv: Record<string, unknown>): { start: string | null; en
     interval: priceInterval === "year" ? "year" : priceInterval === "month" ? "month" : null,
     price: str(obj(line.price).id) ?? str(obj(line.plan).id),
   };
+}
+/** Stripe's reasons for an invoice that pays for a new period (its first, or a renewal). */
+export const PERIOD_REASONS = ["subscription_create", "subscription_cycle"] as const;
+/**
+ * The invoice pays for a period of its own (and so carries the month's credits): Stripe says it is
+ * the subscription's first or a renewal. With no reason given, only the member's first paid invoice,
+ * or one whose period starts at or after the end of the period last paid for, counts. A proration
+ * (subscription_update), a threshold or a manual invoice never does.
+ */
+export function startsPeriod(inv: Record<string, unknown>, rec: PlanRecord, period: { start: string | null }): boolean {
+  const reason = typeof inv.billing_reason === "string" && inv.billing_reason ? inv.billing_reason : null;
+  if (reason) return (PERIOD_REASONS as readonly string[]).includes(reason);
+  if (!rec.invoiceId) return true;
+  return !!period.start && !!rec.proUntil && ms(period.start) >= ms(rec.proUntil) - DAY;
 }
 /** A tier read from metadata we set at checkout ("tier"), on a session or a subscription. */
 const metaTier = (m: unknown): Tier | null => (obj(m).tier === "close" ? "close" : obj(m).tier === "pro" ? "pro" : null);
@@ -456,10 +496,21 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       const prevInvoice = rec.invoiceId;
       rec.subscriptionId = sub;
       if (str(o.customer)) rec.customerId = str(o.customer)!;
+      const cents = num(o.amount_paid) ?? 0;
+      // Paid: a failed payment is behind them, and the subscription is in good standing again.
+      delete rec.payFailedAt;
+      delete rec.payFailedInvoice;
+      if (rec.subStatus === "past_due" || rec.subStatus === "unpaid" || rec.subStatus === "incomplete") rec.subStatus = "active";
+      // Only a period's first invoice pays for a period: the month's credits, the period's start and
+      // the plan's price come from it. A proration (a move between Pro and Close, billing_reason
+      // subscription_update) is money in and nothing more.
+      if (!startsPeriod(o, rec, period)) {
+        if (cents > 0) pay(b, { memberId: id, at: now, cents, kind: rec.interval === "year" ? "year" : "month", ref: str(o.id) ?? ev.id });
+        return done({ handled: true, memberId: id, grants: [] });
+      }
       if (period.interval) rec.interval = period.interval;
       const paidTier = ctx.tierOf?.(period.price) ?? metaTier(invoiceMetas(o).find((m) => metaTier(m)));
       if (paidTier) rec.tier = paidTier;
-      const cents = num(o.amount_paid) ?? 0;
       // The $0 invoice Stripe makes when a subscription starts in its trial: it pays for nothing.
       // No credits, no money in, not the first paid month. Pro holds to the trial's end.
       const trialEnd = metaTrialEnd(...invoiceMetas(o)) ?? (rec.proStartsAt ? Math.floor(ms(rec.proStartsAt) / 1000) : null);
@@ -488,13 +539,36 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
         ...(renewal ? { receipt: { memberId: id, from: prevStart ?? rec.paidSince!, to: rec.periodStart } } : {}),
       });
     }
+    case "invoice.payment_failed": {
+      // A renewal (or a first charge) didn't go through. Stripe retries it; the plan holds while it
+      // does (lib/plan.ts pastDueHold). Kept so the app can say so, and emailed once per invoice.
+      const sub = invoiceSub(o);
+      const id = ctx.memberOf({ ref: invoiceRef(o), customer: str(o.customer), subscription: sub });
+      if (!id) return done(none("unknown member"));
+      if (!sub) return done(none("ignored"));
+      const rec = recOf(id);
+      if (!rec.subscriptionId) rec.subscriptionId = sub;
+      if (str(o.customer)) rec.customerId = str(o.customer)!;
+      const inv = str(o.id) ?? ev.id;
+      // One email for a failure, however many retries (or invoices) fail before one is paid.
+      const first = !rec.payFailedAt;
+      rec.payFailedAt ??= now;
+      rec.payFailedInvoice = inv;
+      if (!rec.subStatus || rec.subStatus === "active") rec.subStatus = "past_due";
+      return done({ handled: true, memberId: id, grants: [], ...(first ? { payFailed: { memberId: id, invoiceId: inv } } : {}) });
+    }
     case "customer.subscription.created":
     case "customer.subscription.updated": {
       const id = ctx.memberOf({ ref: str(obj(o.metadata).ref), customer: str(o.customer), subscription: str(o.id) });
       if (!id) return done(none("unknown member"));
       const rec = recOf(id);
+      // An update about a subscription that is not the member's current one (an old one Stripe is
+      // still retrying, say) doesn't take the place of the one they have.
+      if (rec.subscriptionId && str(o.id) && rec.subscriptionId !== str(o.id) && (o.status === "canceled" || o.status === "incomplete_expired")) return done(none("ignored"));
       if (str(o.id)) rec.subscriptionId = str(o.id)!;
       if (str(o.customer)) rec.customerId = str(o.customer)!;
+      if (typeof o.status === "string" && o.status) rec.subStatus = o.status;
+      if (o.status === "active" || o.status === "trialing") delete rec.payFailedAt, delete rec.payFailedInvoice;
       const interval = subInterval(o);
       if (interval) rec.interval = interval;
       // An upgrade to Close, or back to Pro, changes the subscription's price: its tier follows.
@@ -527,14 +601,21 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       if (rec.proStartsAt && !rec.invoiceId && !rec.paidSince) {
         // Ended before its first charge (bought during the trial, cancelled inside it): nothing was
         // paid for, so nothing runs on. The member's own trial carries on to its end, then Free. Not churn.
-        if (!rec.subscriptionId || rec.subscriptionId === str(o.id)) delete rec.subscriptionId;
+        if (!rec.subscriptionId || rec.subscriptionId === str(o.id)) delete rec.subscriptionId, (rec.subStatus = "canceled");
         delete rec.proStartsAt;
         delete rec.proUntil;
         delete rec.cancelAt;
         return done({ handled: true, memberId: id, grants: [] });
       }
-      // Pro runs to the end of what was paid for (proUntil), then Free. No new charge comes.
-      if (!rec.subscriptionId || rec.subscriptionId === str(o.id)) delete rec.subscriptionId;
+      // An old subscription ending while the member has another one now: nothing changes for them.
+      if (rec.subscriptionId && str(o.id) && rec.subscriptionId !== str(o.id)) return done({ handled: true, memberId: id, grants: [] });
+      // Pro runs to the end of what was paid for (proUntil), then Free. No new charge comes. Ended
+      // after failed payments (held through the retries): it ends now.
+      delete rec.subscriptionId;
+      rec.subStatus = "canceled";
+      rec.endedAt = rec.proUntil && ms(rec.proUntil) > ctx.nowMs ? rec.proUntil : now;
+      delete rec.payFailedAt;
+      delete rec.payFailedInvoice;
       rec.cancelAt ??= rec.proUntil ?? now;
       delete rec.pausedUntil;
       delete rec.pausedFrom;

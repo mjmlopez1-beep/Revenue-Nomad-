@@ -465,12 +465,12 @@ function companyOut(i: CoInfo, mv: MemberView, base = publicBase() ?? "", about?
   const c = i.c;
   const ball = inBall(i, mv);
   const most = purchaseCredits(i) - (ball ? COMPANY_PRICE : 0);
-  const facts = readAll(about ? { ...c.cells, about } : c.cells, COMPANY_KEYS, (f) => (c.hidden && ["website", "linkedin"].includes(f) ? `locked until you unlock the company (${COMPANY_PRICE_SAY})` : LOCKED));
+  const facts = readAll(about ? { ...c.cells, about } : c.cells, COMPANY_KEYS, (f) => (c.hidden && ["website", "linkedin", "about"].includes(f) ? `locked until you unlock the company (${COMPANY_PRICE_SAY})` : LOCKED));
   return {
     ...companySummary(i, mv),
     ...facts,
-    // A locked company's About reads without its name, web address, links and emails (lib/scan/clean.ts aboutWithout).
-    ...(c.hidden && facts.about ? { about_note: `The company's name, web address, links and emails are left out of this About until the member unlocks the company (${COMPANY_PRICE_SAY}).` } : {}),
+    // A locked company's About stays locked with it: describe the company by its free facts (industry, size, revenue, HQ region, its seats and open roles), never by guessing.
+    ...(c.hidden ? { about_note: `The About opens with the company (${COMPANY_PRICE_SAY}). Describe it by its free facts only.` } : {}),
     ...(c.hidden ? {} : { you_can_add: missingOf(c.cells, COMPANY_KEYS, ["about"]) }),
     seats: i.engs.map((e) => seatOut(e, i, mv, base)),
     ...(c.people.length ? { people: c.people.map((p) => personOut(p, null, !!c.hidden)) } : {}),

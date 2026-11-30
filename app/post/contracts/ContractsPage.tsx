@@ -612,7 +612,9 @@ export function ContractsPage() {
         : `Close plan · in your trial, ${plan.trialDaysLeft ?? 0} ${plan.trialDaysLeft === 1 ? "day" : "days"} left`
       : plan.tier === "close"
         ? "Close plan"
-        : null;
+        : plan.closeFromTrial && plan.closeUntil
+          ? "Close plan · in your trial"
+          : null;
   const savedTiles = saved ?? [];
   const quick = first ? null : savedTiles.slice(0, 3);
   const nYou = count("you");

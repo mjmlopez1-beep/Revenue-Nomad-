@@ -428,7 +428,8 @@ function IcpBox({ me, infos, f, setF, first, onProfile }: { me: Me; infos: CoInf
   return (
     <div role="group" aria-label="Your ideal client" className="fd-icp">
       <span>
-        <strong>Your ideal client:</strong> {icpLabel(me.icp)}. {word(line.match + line.maybe, "company fits", "companies fit")}: {line.match.toLocaleString("en-US")} confirmed, {line.maybe.toLocaleString("en-US")} where a part is not on file.
+        <strong>Your ideal client:</strong> {icpLabel(me.icp)}. {word(line.match, "company fits", "companies fit")}
+        {line.maybe ? `, and ${line.maybe.toLocaleString("en-US")} more might, where a part is not on file.` : "."}
       </span>
       <div className="fd-icp-acts">
         <button type="button" aria-pressed={f.icp} className={`fd-icp-btn${f.icp ? " on" : ""}`} onClick={() => setF({ ...f, icp: !f.icp })}>

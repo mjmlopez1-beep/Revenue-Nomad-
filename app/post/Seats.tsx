@@ -19,7 +19,7 @@ import type { Cell, EngagementRec } from "@/lib/tableTypes";
 import { cleanValue, fieldDef, type FieldDef } from "@/lib/tableFields";
 import { benchRead } from "@/lib/rates";
 import { CompanyLogo, IconCheck, LockedName, IconChevron, IconPencil, IconPlus, fmtValue } from "../ui/shared";
-import { PRIVATE_ASK, SEAT_ASK, SEAT_CO_ASK, cellKey, shown, type CoInfo, type FactRef, type SeatInfo } from "./model";
+import { HELD_WORDS, PRIVATE_ASK, SEAT_ASK, SEAT_CO_ASK, cellKey, shown, type CoInfo, type FactRef, type SeatInfo } from "./model";
 import { atTime, plural, store } from "./hooks";
 import { earnRoom } from "./NextMove";
 import { MonthYear } from "./MonthYear";
@@ -508,7 +508,9 @@ export function SeatCard({
     setSkipped((x) => [...x.filter((k) => k !== active.key), active.key]);
     setPicked(null);
   };
-  const earns = earnRoom(ui.me) > 0;
+  // A seat at a company the member added, not confirmed yet: answers save, and their credits arrive once a member confirms it.
+  const held = !!e.pending;
+  const earns = earnRoom(ui.me) > 0 && !held;
   const filled = total - left;
   const knownEl = (
     <>
@@ -525,7 +527,7 @@ export function SeatCard({
                           <span className="ys-check" role="img" aria-label="Saved">
                             <IconCheck size={10} />
                           </span>
-                          {sv.earned && <span className="ys-plus num">+1</span>}
+                          {sv.earned && !held && <span className="ys-plus num">+1</span>}
                         </span>
                       )}
                     </>
@@ -627,9 +629,14 @@ export function SeatCard({
                 {PRIVATE_ASK.includes(active.t.field) ? (
                   <span className="ys-q-earn num none">Only you see this</span>
                 ) : (
-                  <span className={`ys-q-earn num${earns && !editing ? "" : " none"}`}>{editing ? "Changes earn no credit" : earns ? "+1 credit" : "No credit today"}</span>
+                  <span className={`ys-q-earn num${earns && !editing ? "" : " none"}`}>{editing ? "Changes earn no credit" : earns ? "+1 credit" : held ? "Credit held" : "No credit today"}</span>
                 )}
               </div>
+              {held && !editing && !PRIVATE_ASK.includes(active.t.field) && (
+                <p className="ys-q-hint" data-held>
+                  {HELD_WORDS}
+                </p>
+              )}
               {active.hint && !editing && <p className="ys-q-hint">{active.hint}</p>}
               <div className="ys-q-c">
                 {active.t.field === "rate" && active.t.entity === "engagement" ? (
@@ -1073,7 +1080,7 @@ export function Seats({
         <>
           <p className="ys-lead">
             We have {plural(list.length, "seat")} under your name.{matchedLine} Each answer earns 1 credit and goes on the seat for other members. Your rate is the one thing you can
-            keep private.
+            keep private.{list.some((x) => x.e.pending) ? ` ${HELD_WORDS}` : ""}
           </p>
           <p className="ys-lead-sub">
             {me.nameHidden ? `Your name is hidden: other members see "${NAME_HIDDEN}" on your seats.` : seatNameWho(me.fractionals ?? null)} How you were found, the rate and the month a past seat ended are 1 credit each. Everything else here is free for every member to see.

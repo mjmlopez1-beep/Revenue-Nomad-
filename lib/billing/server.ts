@@ -7,11 +7,11 @@
  * Stripe ids stay on the server; the browser only ever gets a Checkout or Portal address.
  */
 import { ActionError, cleanPromo, loadSeed, loadState, memberByToken, promoOf, tableInternals as T, type State } from "../table";
-import { billingLive, planOf, upgradeUrl } from "../plan";
+import { billingLive, liveSubStatus, planOf, upgradeUrl } from "../plan";
 import { onAiPackPaid } from "./aiPack";
-import { applyEvent, canClose, emptyBilling, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, type StripeEvent, type Tier } from "./rules";
+import { applyEvent, canClose, closeEndingDays, closeTrialLeft, emptyBilling, usedClose, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, type StripeEvent, type Tier } from "./rules";
 import * as stripe from "./stripe";
-import { renewalEmail, trialEndedEmail, trialEndingEmail, trialReceiptEmail, valueCounts, type ValueCounts } from "./emails";
+import { closeEndingEmail, paymentFailedEmail, renewalEmail, trialEndedEmail, trialEndingEmail, trialReceiptEmail, valueCounts, type ValueCounts } from "./emails";
 import { emailEnabled, sendEmail } from "../email";
 import { publicBase } from "../links";
 import { addSignIn } from "../signin";
@@ -72,7 +72,24 @@ function rateLineOf(s: State, memberId: string): string | null {
 
 /* ---------- the member's actions ---------- */
 
-export type BillingOp = "checkout" | "topup" | "portal" | "cancel" | "keep" | "pause" | "resume" | "tier" | "aipack";
+export type BillingOp = "checkout" | "topup" | "portal" | "cancel" | "keep" | "pause" | "resume" | "tier" | "tierPreview" | "aipack";
+/** Said (with the portal opening) when a new checkout would make a second subscription. */
+export const LIVE_SUB_PORTAL = "You still have a plan at Stripe. Update your card or end that plan in billing first, so nothing is charged twice.";
+
+/**
+ * The confirm step before a move between Pro and Close: what is charged today and after. `cents` from
+ * Stripe's preview, else (null) the plain difference in price for the rest of the period.
+ */
+export function tierChangeWords(tier: Tier, interval: "month" | "year", cents: number | null, proUntil: string | null, trialCloseUntil: string | null = null): string {
+  const per = `$${tierPrice(tier, interval)} a ${interval}`;
+  const renews = proUntil ? ` from ${dayWords(proUntil)}` : " from your next renewal";
+  const ends = trialCloseUntil ? `stop when your trial ends on ${dayWords(trialCloseUntil)}` : "stop now";
+  if (tier === "pro") return `Switch to Pro: nothing is charged today. What you paid over for Close goes toward your next invoice. Then ${per}${renews}. Proposals, sending for signature and the rest of Close ${ends}.`;
+  const diff = tierPrice("close", interval) - tierPrice("pro", interval);
+  if (cents !== null && cents > 0) return `Upgrade to Close: $${(cents / 100).toFixed(2).replace(/\.00$/, "")} is charged today to your card on file, the difference for the rest of this ${interval}. Then ${per}${renews}.`;
+  if (cents !== null) return `Upgrade to Close: nothing is charged today. Then ${per}${renews}.`;
+  return `Upgrade to Close: Close is $${diff} a ${interval} more than Pro. Today your card on file is charged the difference for the rest of this ${interval}. Then ${per}${renews}.`;
+}
 /** Said when someone not on Close (or the trial) asks for the AI usage pack. */
 export const AI_PACK_CLOSE = "The AI usage pack is for Close, where Merlin drafts your proposals from your calls. Move to Close first.";
 
@@ -81,7 +98,7 @@ export const AI_PACK_CLOSE = "The AI usage pack is for Close, where Merlin draft
  * address to open; the rest change the subscription at Stripe first, then here (the webhook that
  * follows agrees).
  */
-export async function billingAction(token: string | null, op: BillingOp, body: { interval?: unknown; code?: unknown; tier?: unknown }, origin?: string): Promise<{ url?: string; message?: string }> {
+export async function billingAction(token: string | null, op: BillingOp, body: { interval?: unknown; code?: unknown; tier?: unknown }, origin?: string): Promise<{ url?: string; message?: string; todayCents?: number }> {
   if (!billingLive()) throw new ActionError(NOT_LIVE);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
@@ -96,7 +113,14 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         const tier: Tier = body.tier === "close" ? "close" : "pro";
         if (tier === "close" && !stripe.closeReady()) throw new ActionError(CLOSE_NOT_LIVE);
         // Already paying: Pro and Close move on the same subscription (the tier op), not a second one.
-        if (planOf(rec, nowMs) === "pro" && rec?.subscriptionId) throw new ActionError(`You're on ${TIER_NAME[rec.tier ?? "pro"]} already. Change your plan on Plan and billing.`);
+        if (planOf(rec, nowMs) === "pro" && rec?.subscriptionId && !rec.payFailedAt) throw new ActionError(`You're on ${TIER_NAME[rec.tier ?? "pro"]} already. Change your plan on Plan and billing.`);
+        // A subscription still alive at Stripe (trialing, active, past due, unpaid, incomplete): a second
+        // checkout would charge twice. The member goes to Stripe's portal to update the card or end it.
+        const live = rec?.subscriptionId && liveSubStatus(rec.subStatus) ? [{ id: rec.subscriptionId }] : rec?.customerId ? await stripe.liveSubscriptions(rec.customerId) : null;
+        if (live?.length) {
+          if (rec?.customerId) return { url: await stripe.portal(rec.customerId, base), message: LIVE_SUB_PORTAL };
+          throw new ActionError(LIVE_SUB_PORTAL);
+        }
         // During the trial with more than 48 hours left, the first charge waits for its end (keepTrialEnd).
         // The code they typed, else the one they arrived with (?code=, kept from the landing page through joining).
         return { url: await stripe.checkoutPro(who, body.interval === "year" ? "year" : "month", base, cleanPromo(body.code) || promoOf(s, me.id), keepTrialEnd(rec, nowMs), tier) };
@@ -122,6 +146,17 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
               ? `You're on Close now: $${tierPrice("close", interval)} a ${interval}, with the difference for this ${interval} charged today.`
               : `You're on Pro now: $${tierPrice("pro", interval)} a ${interval}. What you paid over goes toward your next invoice.`,
         };
+      }
+      case "tierPreview": {
+        // What moving between Pro and Close charges today, before the member says yes (the confirm step).
+        const tier: Tier = body.tier === "close" ? "close" : "pro";
+        if (!rec?.subscriptionId || planOf(rec, nowMs) !== "pro") throw new ActionError("There's no paid plan to change. Choose a plan first.");
+        if ((rec.tier ?? "pro") === tier) throw new ActionError(`You're on ${TIER_NAME[tier]} already.`);
+        const interval = rec.interval ?? "month";
+        const cents = rec.customerId ? await stripe.previewTierCharge(rec.customerId, rec.subscriptionId, tier, interval) : null;
+        // Moving down to Pro while the Close trial still runs: its Close features carry on to the trial's end (closeTrialLeft).
+        const trialClose = tier === "pro" ? closeTrialLeft({ ...rec, tier: "pro" }, nowMs) : null;
+        return { message: tierChangeWords(tier, interval, cents, rec.proUntil ?? null, trialClose), ...(cents !== null ? { todayCents: Math.max(0, cents) } : {}) };
       }
       case "topup":
         if (!stripe.topupReady()) throw new ActionError("Top-ups aren't open yet.");
@@ -227,8 +262,25 @@ export async function handleWebhook(raw: string, signature: string | null, origi
       const m = idx.byId.get(o.receipt.memberId);
       if (m?.email) mail = { to: m.email, first: T.firstName(m.name), link: planLink(s, m.id, base, nowMs).replace("&plans=1", ""), interval: s.billing.members[m.id]?.interval ?? "month", tier: s.billing.members[m.id]?.tier ?? "pro", from: o.receipt.from, till: o.receipt.to };
     }
-    return { o, mail };
+    // A payment failed (first time for this invoice): one email, "update your card", with a link to Plan and billing.
+    let failMail: { to: string; first: string; link: string; tier: Tier } | null = null;
+    if (o.payFailed && emailEnabled() && base) {
+      const m = idx.byId.get(o.payFailed.memberId);
+      const rec = s.billing.members[o.payFailed.memberId];
+      const notices = rec ? (rec.notices ??= {}) : null;
+      // Once a failure (PlanRecord.payFailedAt): a repeat of the event never sends it twice.
+      if (m?.email && notices && rec?.payFailedAt && notices.payFailed !== rec.payFailedAt) {
+        notices.payFailed = rec.payFailedAt;
+        failMail = { to: m.email, first: T.firstName(m.name), link: planLink(s, m.id, base, nowMs).replace("&plans=1", ""), tier: rec?.tier ?? "pro" };
+      }
+    }
+    return { o, mail, failMail };
   });
+  if (out.failMail) {
+    const f = out.failMail;
+    const e = paymentFailedEmail({ first: f.first, link: f.link, tier: f.tier });
+    void sendEmail(f.to, e.subject, e.text, e.html).catch((err) => console.error("payment failed email failed", err));
+  }
   if (out.mail) {
     const m = out.mail;
     void countsFor(out.o.receipt!.memberId, m.from, m.till)
@@ -257,7 +309,7 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
     const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
     const base = baseOf(origin);
     const mailOn = emailEnabled() && !!base;
-    type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close" };
+    type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd" | "close3" | "closeLast"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close" };
     const { due, granted } = await T.mutate((s, seed) => {
       const idx = T.memberIndex(seed, s);
       const list: Due[] = [];
@@ -278,10 +330,17 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
         // Not looking: one soft note on the last day, never a countdown.
         else if (plan === "trial" && left <= ENDING_DAYS * DAY && left > DAY && !notices.trial3 && !notLooking) kind = "trial3";
         else if (plan === "free" && left <= 0 && -left < 7 * DAY && !notices.trialEnd && !rec.paidSince) kind = "trialEnd";
+        else if (plan === "pro") {
+          // Pro bought during the Close trial, Close used in it: what stops at the trial's end, 3 days before and on the day.
+          const days = closeEndingDays(rec, nowMs, usedClose(T.closeUseOf(s, id, rec.trialStartedAt ?? rec.trialEndsAt)));
+          if (days !== null && days <= 1 && !notices.closeLast) kind = "closeLast";
+          else if (days !== null && days > 1 && !notices.close3) kind = "close3";
+        }
         if (!kind) continue;
         notices[kind] = new Date(nowMs).toISOString();
         // Their last-day note also stands for the 3-day one: no second countdown after it.
         if (kind === "trialLast") notices.trial3 ??= notices.trialLast;
+        if (kind === "closeLast") notices.close3 ??= notices.closeLast;
         list.push({
           memberId: id,
           kind,
@@ -304,7 +363,9 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
       try {
         // 3 days before the end (day 18 of 21): the value receipt, with Keep Pro, in place of a countdown. The last day keeps its short note.
         const e =
-          d.kind === "trialEnd"
+          d.kind === "close3" || d.kind === "closeLast"
+            ? closeEndingEmail({ first: d.first, days: d.kind === "closeLast" ? 1 : d.days, endsOn: dayWords(d.till), link: d.link.replace("&plans=1", "&plans=1&from=proposals") })
+            : d.kind === "trialEnd"
             ? trialEndedEmail({ first: d.first, counts: await countsFor(d.memberId, d.from, d.till), notLooking: d.notLooking, rateLine: d.rateLine, link: d.link })
             : d.kind === "trial3"
               ? trialReceiptEmail({ first: d.first, days: d.days, counts: await countsFor(d.memberId, d.from, new Date(nowMs).toISOString()), rateLine: d.rateLine, link: d.link, keep: d.keep })

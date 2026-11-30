@@ -11,7 +11,8 @@
 import type { FractionalRec, Me } from "@/lib/tableTypes";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import {
-  EMPTY_FILTERS, ENDED_WINDOWS, FIT_STEPS, LIST_OPTIONS, SIGNAL_LABEL, TOGGLE_LABEL, applyFilters, endedLabel, endedTest, icpEmpty, icpMatch, isOpenRole, known, listedDays,
+  EMPTY_FILTERS, ENDED_WINDOWS, FIT_STEPS, LIST_OPTIONS, SIGNAL_LABEL, TOGGLE_LABEL, applyFilters, endedLabel, endedTest, icpEmpty, icpMatch,
+  isFirm, isOpenRole, known, listedDays,
   notMineLabel, RAISED_WINDOWS, raisedLabel, rowsFor, shown, signalTest, sortRows, sortsFor,
   type CoInfo, type Facets, type Filters, type ListKey, type RecordType, type Row, type SignalKey, type SortKey, type ToggleKey,
 } from "../model";
@@ -308,7 +309,9 @@ export function icpLine(infos: CoInfo[], me: Me): { match: number; maybe: number
   let match = 0;
   let maybe = 0;
   if (icpEmpty(me.icp)) return { match, maybe };
+  // match is the one fit (fitsIcp); a maybe has a part not on file. A fractional firm is neither.
   for (const i of infos) {
+    if (isFirm(i.c)) continue;
     const m = icpMatch(me.icp, i.c);
     if (m === "match") match++;
     else if (m === "maybe") maybe++;

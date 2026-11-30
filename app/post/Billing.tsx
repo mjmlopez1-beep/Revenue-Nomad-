@@ -28,7 +28,7 @@ import { sendSignal } from "./ProOffer";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { PLANS, PLAN_ROWS, PRO_LEAVES_OUT, TRIAL_SAY, landingMoreRows } from "@/lib/billing/compare";
 import { OPEN_LINE } from "@/lib/tableFields";
-import { AI_PACK_LINE, CLOSE_AI_LINE, PRICES, PRO_STORY, TIER_NAME, TRIAL_NAME, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
+import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_STOPS, PRICES, PRO_STORY, TIER_NAME, TRIAL_NAME, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
 
 /**
  * The plan the trial nudges toward (PlanView.keep, lib/billing/rules.ts keepTier): Pro by default,
@@ -266,7 +266,14 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
   // The code they arrived with: the one the server kept for them (PlanView.code), else this browser's.
   useEffect(() => setCode(plan.code?.code ?? codeNow()), [plan.code?.code]);
   const buy = (tier: "pro" | "close") => run("checkout", { interval, tier, code: code.trim() || undefined, from }, onDone);
-  const move = (tier: "pro" | "close") => run("tier", { tier }, onDone);
+  // A move between Pro and Close charges (or credits) the card at once: first the confirm step, with what today costs (Stripe's preview, else the plain difference).
+  const [moveAsk, setMoveAsk] = useState<{ tier: "pro" | "close"; words: string | null } | null>(null);
+  const move = (tier: "pro" | "close") => run("tier", { tier }, async () => (setMoveAsk(null), await onDone?.()));
+  const askMove = async (tier: "pro" | "close") => {
+    setMoveAsk({ tier, words: null });
+    const r = await billing("tierPreview", { tier });
+    setMoveAsk((a) => (a && a.tier === tier ? { tier, words: r.message ?? r.error ?? null } : a));
+  };
   const applied = !!plan.code && code.trim().toUpperCase() === plan.code.code;
   // Paying now (not in the trial): the other paid tier is a move on the same subscription.
   const paying = plan.subscribed && plan.name === "pro";
@@ -335,7 +342,7 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
                   disabled={!!busy || mine}
                   aria-busy={busy === op}
                   aria-label={mine ? `${p.name} is your plan` : `${label}: ${p.line}`}
-                  onClick={() => (paying ? move(p.key as "pro" | "close") : buy(p.key as "pro" | "close"))}
+                  onClick={() => (paying ? void askMove(p.key as "pro" | "close") : buy(p.key as "pro" | "close"))}
                 >
                   {busy === op ? (paying ? "Changing" : "Opening checkout") : label}
                 </button>
@@ -348,6 +355,21 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
           );
         })}
       </div>
+      {moveAsk && paying && (
+        <div className="bl-tierask" role="dialog" aria-label={moveAsk.tier === "close" ? "Upgrade to Close" : "Switch to Pro"} data-tier-confirm={moveAsk.tier}>
+          <p className="cr-note" role="status">
+            {moveAsk.words ?? "Checking what this costs today."}
+          </p>
+          <div className="bl-acts">
+            <button type="button" className="btn btn-pine" disabled={!!busy || !moveAsk.words} aria-busy={busy === "tier"} onClick={() => move(moveAsk.tier)}>
+              {busy === "tier" ? "Changing" : moveAsk.tier === "close" ? "Upgrade to Close" : "Switch to Pro"}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setMoveAsk(null)}>
+              Keep {paidOf(plan)}
+            </button>
+          </div>
+        </div>
+      )}
       {yearly && plan.annualLine ? <p className="bl-charge">{plan.annualLine}</p> : null}
       {plan.name === "trial" && (
         <p className="bl-charge" role="note">
@@ -438,7 +460,8 @@ function PricingSheet({ plan, a, onClose }: { plan: PlanView; a: Ask; onClose: (
   // The plans show on the trial too, any day of it: bought then, nothing is charged until it ends (PlanView.firstChargeAt).
   const onPro = plan.name === "pro";
   // On Pro (not Close): Close is still there to move to.
-  const canMove = onPro && plan.tier === "pro" && !plan.proStartsAt;
+  // Bought during the Close trial (not charged yet): Close is a move on the same subscription too, so its Close carries on.
+  const canMove = onPro && plan.tier === "pro" && (!plan.proStartsAt || !!plan.closeFromTrial);
   const trial = plan.name === "trial";
   // "Your trial ends soon" only in the trial's last 3 days: on day 1 it would read as a countdown.
   const title = plan.notLooking && a.from === "trial" ? (plan.ending ? "Your trial ends soon" : "Plans") : trial && (a.from === "billing" || a.from === "trial") ? keepCta(plan) : TITLE[a.from];
@@ -553,6 +576,58 @@ const PhoneWords = () => (
     <span className="tp-plan-short">Go Pro</span>
   </>
 );
+
+/* ---------- a payment that didn't go through ---------- */
+
+/** Stripe's portal, where the card is updated. Words back on a refusal. */
+function usePortal() {
+  const { busy, run } = useBilling();
+  return { busy: busy === "portal", open: () => run("portal") };
+}
+
+/**
+ * PlanView.payFailed: "Your payment didn't go through. Update your card", over every page, until the
+ * payment goes through (or the plan ends). The button opens Stripe's portal.
+ */
+export function PaymentBanner({ plan }: { plan?: PlanView }) {
+  const portal = usePortal();
+  if (!plan?.payFailed) return null;
+  const name = paidOf(plan);
+  return (
+    <div className="tp-strip bl-banner bl-banner-pay" role="alert" data-pay-failed>
+      <span className="tp-strip-t">
+        <strong>Your payment didn&apos;t go through. Update your card</strong>
+        {plan.payFailed.retrying ? ` to keep ${name}. It's tried again over the next few days, and ${name} carries on meanwhile.` : ` to keep ${name}.`}
+      </span>
+      <span className="tp-strip-acts">
+        <button type="button" className="btn btn-sm btn-pine" disabled={portal.busy} aria-busy={portal.busy} onClick={portal.open}>
+          {portal.busy ? "Opening" : "Update your card"}
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * PlanView.closeEnding: Pro bought during the Close trial, Close used in it, the trial's last 3 days.
+ * What stops when it ends, by name, and Upgrade to Close (the plans, with the confirm step).
+ */
+export function CloseEndingBanner({ plan }: { plan?: PlanView }) {
+  if (!plan?.closeEnding) return null;
+  const when = plan.closeEnding.days <= 1 ? "tomorrow" : `on ${day(plan.closeEnding.at)}`;
+  return (
+    <div className="tp-strip bl-banner bl-banner-pay" role="status" data-close-ending>
+      <span className="tp-strip-t">
+        <strong>Your {TRIAL_NAME} ends {when}.</strong> You&apos;re on Pro, so then {CLOSE_STOPS}. Upgrade to Close to keep them.
+      </span>
+      <span className="tp-strip-acts">
+        <button type="button" className="btn btn-sm btn-pine" onClick={() => openPlans("proposals")}>
+          Upgrade to Close
+        </button>
+      </span>
+    </div>
+  );
+}
 
 /* ---------- the trial banner ---------- */
 
@@ -802,6 +877,9 @@ export function CreditsWall({ plan }: { plan: PlanView }) {
 
 /* ---------- Plan and billing ---------- */
 
+/** What a paid plan's end takes away, said before it ends (the cancel confirm): the companies it opened lock again, but not a client you won. */
+export const LOCKS_AGAIN = "On Free, the companies you opened on your plan lock again: their names, people and rates cost credits once more. A company you won in your pipeline, or where a proposal or contract was signed, stays open.";
+
 /** Where "Add an AI usage pack, $10" posts (the billing branch builds it: lib/proposals/aiUsage.ts AI_PACK_ROUTE). */
 const AI_PACK_ROUTE = "/api/billing/ai-pack";
 
@@ -897,9 +975,22 @@ export function Status({ plan }: { plan: PlanView }) {
     return (
       <>
         <p className="bl-status-h">{plan.proStartsAt ? `${name} starts ${day(plan.proStartsAt)}, ${kind}` : `${name}, ${kind}`}</p>
-        {plan.closeUntil && <p className="bl-status-p">Close is yours until {day(plan.closeUntil)}, your next renewal. Then you&apos;re on Pro, unless you move to Close.</p>}
+        {plan.closeUntil && (
+          <p className="bl-status-p">
+            {plan.closeFromTrial
+              ? `Close is yours until ${day(plan.closeUntil)}, when your trial ends. Then you're on Pro, unless you move to Close.`
+              : `Close is yours until ${day(plan.closeUntil)}, your next renewal. Then you're on Pro, unless you move to Close.`}
+          </p>
+        )}
+        {plan.payFailed && (
+          <p className="bl-status-p bl-status-fail" data-pay-failed>
+            <strong>Your payment didn&apos;t go through. Update your card</strong> to keep {name}. It&apos;s tried again over the next few days, and {name} carries on meanwhile.
+          </p>
+        )}
         <p className="bl-status-p">
-          {plan.proStartsAt
+          {plan.payFailed
+            ? `${name} renews once the payment goes through, with ${plan.prices.proCredits} credits.`
+            : plan.proStartsAt
             ? plan.cancelAt
               ? `Cancelled before it started. Nothing is charged. You keep ${name} until ${day(plan.proStartsAt)}, then you're on Free.`
               : `Your trial runs to ${day(plan.proStartsAt)}, and ${name} carries straight on. The first charge comes that day, with your first ${plan.prices.proCredits} credits.`
@@ -922,8 +1013,13 @@ export function Status({ plan }: { plan: PlanView }) {
   return (
     <>
       <p className="bl-status-h">Free</p>
+      {plan.payFailed && (
+        <p className="bl-status-p bl-status-fail" data-pay-failed>
+          <strong>Your payment didn&apos;t go through. Update your card</strong> to keep {paidOf(plan)}.
+        </p>
+      )}
       <p className="bl-status-p">
-        {plan.hadTrial ? "Your trial is over. " : ""}You earn a credit for each fact you add, keep 1 saved view with the weekly email, see the median rates, and open one {FEATURE_NAME} company a day, fully.
+        {plan.paidEnded ? `Your ${paidName(plan.paidEnded.tier)} plan ended on ${day(plan.paidEnded.at)}. ` : plan.hadTrial ? "Your trial is over. " : ""}You earn a credit for each fact you add, keep 1 saved view with the weekly email, see the median rates, and open one {FEATURE_NAME} company a day, fully.
       </p>
     </>
   );
@@ -962,9 +1058,14 @@ export function PlanStatusCard({ plan, refresh, art = true, className }: { plan:
       <div className="bl-status-acts">
         {/* The trial's last days: the Nomad knocks. It holds the page's ember, so the calendar above is drawn calm. */}
         {art && plan.name === "trial" && plan.ending ? <NomadArt pose="knock" height={52} className="bl-status-art" /> : null}
-        {plan.name === "free" && plan.pause !== "now" && (
+        {plan.payFailed && plan.portal && (
+          <button type="button" className="btn btn-pine" disabled={!!busy} aria-busy={busy === "portal"} onClick={() => run("portal")} data-update-card>
+            {busy === "portal" ? "Opening" : "Update your card"}
+          </button>
+        )}
+        {plan.name === "free" && plan.pause !== "now" && !plan.payFailed && (
           <button type="button" className={`btn${plan.notLooking ? "" : " btn-pine"}`} onClick={() => openPlans("billing")}>
-            See Pro
+            {plan.paidEnded ? `Back to ${paidName(plan.paidEnded.tier)}` : "See Pro"}
           </button>
         )}
         {plan.name === "trial" && (
@@ -1032,6 +1133,9 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
               <p className="cr-note">
                 Pause instead of cancelling: you keep {paidOf(plan)} until {day(plan.proUntil)}, then a month on Free with no charge, then {paidOf(plan)} comes back. Or cancel: {paidOf(plan)} runs to{" "}
                 {day(plan.proUntil)}, then Free.
+              </p>
+              <p className="cr-note" data-cancel-locks>
+                {LOCKS_AGAIN}
               </p>
               <div className="bl-acts">
                 <button type="button" className="btn btn-pine" disabled={!!busy} aria-busy={busy === "pause"} onClick={() => run("pause", {}, async () => (setConfirm(false), await refresh()))}>

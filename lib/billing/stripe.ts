@@ -175,6 +175,51 @@ export async function changeTier(subscriptionId: string, tier: "pro" | "close", 
   });
 }
 
+/**
+ * What moving to `tier` would charge today, from Stripe's invoice preview (POST /v1/invoices/create_preview)
+ * with the same proration the move uses: the sum of the preview's proration lines, in cents (0 or
+ * less: nothing today). Null when Stripe can't say (the caller then words it without an amount).
+ */
+export async function previewTierCharge(customerId: string, subscriptionId: string, tier: "pro" | "close", interval: "month" | "year"): Promise<number | null> {
+  try {
+    const sub = await call("GET", `subscriptions/${encodeURIComponent(subscriptionId)}`);
+    const item = ((sub.items as { data?: { id?: string }[] } | undefined)?.data ?? [])[0]?.id;
+    if (!item) return null;
+    const inv = await call("POST", "invoices/create_preview", {
+      customer: customerId,
+      subscription: subscriptionId,
+      "subscription_details[items][0][id]": item,
+      "subscription_details[items][0][price]": priceFor(tier, interval),
+      "subscription_details[proration_behavior]": tier === "close" ? "always_invoice" : "create_prorations",
+      "subscription_details[proration_date]": Math.floor(Date.now() / 1000),
+    });
+    const lines = ((inv.lines as { data?: Record<string, unknown>[] } | undefined)?.data ?? []).filter((l) => {
+      const parent = (l.parent ?? {}) as Record<string, unknown>;
+      const det = (parent.subscription_item_details ?? parent.invoice_item_details ?? {}) as Record<string, unknown>;
+      return l.proration === true || det.proration === true;
+    });
+    const sum = lines.reduce((n, l) => n + (typeof l.amount === "number" ? l.amount : 0), 0);
+    if (lines.length) return sum;
+    return typeof inv.amount_due === "number" ? inv.amount_due : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The customer's subscriptions at Stripe still alive (trialing, active, past_due, unpaid,
+ * incomplete), newest first. Null when Stripe can't be asked (the caller falls back to what it kept).
+ */
+export async function liveSubscriptions(customerId: string): Promise<{ id: string; status: string }[] | null> {
+  try {
+    const r = await call("GET", "subscriptions", { customer: customerId, status: "all", limit: 20 });
+    const rows = ((r.data as { id?: unknown; status?: unknown }[] | undefined) ?? []).filter((x) => typeof x.id === "string" && typeof x.status === "string");
+    return rows.map((x) => ({ id: x.id as string, status: x.status as string })).filter((x) => ["trialing", "active", "past_due", "unpaid", "incomplete"].includes(x.status));
+  } catch {
+    return null;
+  }
+}
+
 /** Cancel at the end of the paid period, or take that back. */
 export const setCancel = (subscriptionId: string, on: boolean) => call("POST", `subscriptions/${encodeURIComponent(subscriptionId)}`, { cancel_at_period_end: on });
 

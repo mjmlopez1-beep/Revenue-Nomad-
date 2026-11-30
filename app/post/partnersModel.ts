@@ -10,7 +10,7 @@
  * "Fractional <function> leader" when neither is on file.
  */
 import type { EngagementRec, Me } from "@/lib/tableTypes";
-import { icpEmpty, icpTest, isOpenRole, namedFn, shown, type CoInfo } from "./model";
+import { fitsIcp, icpEmpty, isOpenRole, namedFn, shown, type CoInfo } from "./model";
 
 export interface PartnerSeat {
   i: CoInfo;
@@ -46,7 +46,7 @@ const isHireSeat = (e: EngagementRec) => !isOpenRole(e) && shown(e.cells.type) !
  */
 export function partnerGroups(infos: CoInfo[], me: Pick<Me, "icp" | "function">, titles?: Record<string, string> | null): { groups: PartnerGroup[]; fits: number } {
   if (icpEmpty(me.icp)) return { groups: [], fits: 0 };
-  const fits = icpTest(me.icp!);
+  const fits = (c: CoInfo["c"]) => fitsIcp(me.icp, c);
   const mine = namedFn(me.function);
   const by = new Map<string, PartnerGroup>();
   let n = 0;

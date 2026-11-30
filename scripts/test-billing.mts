@@ -115,6 +115,9 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
     if (p === "/v1/checkout/sessions") return Response.json({ id: "cs_test_1", url: "https://checkout.stripe.test/c/cs_test_1" });
     if (p === "/v1/billing_portal/sessions") return Response.json({ id: "bps_1", url: "https://billing.stripe.test/p/bps_1" });
     if (p.startsWith("/v1/subscriptions/")) return Response.json({ id: p.split("/").pop(), items: { data: [{ id: "si_test_1" }] } });
+    // [qafix3] The customer's subscriptions (a live one for cus_live only), and the invoice preview (a $20 proration when previewCents is set).
+    if (p === "/v1/subscriptions") return Response.json({ data: new URL(url).searchParams.get("customer") === "cus_live" ? [{ id: "sub_live", status: "past_due" }] : [] });
+    if (p === "/v1/invoices/create_preview" && previewCents !== null) return Response.json({ amount_due: 99999, lines: { data: [{ amount: -5000, proration: true }, { amount: previewCents + 5000, proration: true }, { amount: 7900, proration: false }] } });
     return Response.json({ error: { message: "nope" } }, { status: 404 });
   }
   if (url.startsWith("http://mail.test/")) {
@@ -126,6 +129,8 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
 }) as typeof fetch;
 
 const iso = (ms: number) => new Date(ms).toISOString();
+/** [qafix3] What the fake invoice preview charges today (cents), or null: Stripe can't say. */
+let previewCents: number | null = null;
 
 async function main() {
   const plan = await import("../lib/plan.ts");
@@ -790,6 +795,245 @@ async function main() {
       for (const [k, v] of [["RN_AI_DRAFTS", env0.d], ["ANTHROPIC_API_KEY", env0.k], ["RN_AI_MODEL", env0.m]] as const) if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
+  }
+
+  /* ---------- [qafix3] the QA fixes: prorations, failed payments, the trial's Close, moving tiers, won clients ---------- */
+  console.log("\n[qafix3] A proration grants no credits (B13)");
+  {
+    const N = Date.parse("2026-11-02T12:00:00Z");
+    const NS = Math.floor(N / 1000);
+    const qb = R.emptyBilling();
+    const qctx = (nowMs: number) => ({ nowMs, memberOf: () => "mem_q", tierOf: S.tierOfPrice });
+    const qinv = (id: string, reason: string | undefined, cents: number, start: number, end: number, price = "price_month_test") => ({
+      id,
+      customer: "cus_q",
+      subscription: "sub_q",
+      ...(reason ? { billing_reason: reason } : {}),
+      amount_paid: cents,
+      lines: { data: [{ period: { start, end }, price: { id: price, recurring: { interval: "month" } } }] },
+    });
+    const endS = NS + 30 * 86_400;
+    const g1 = R.applyEvent(qb, ev("evt_q1", "invoice.paid", qinv("in_q1", "subscription_create", 5900, NS, endS)), qctx(N));
+    check("the first invoice of a period: 100 credits", g1.grants.length === 1 && g1.grants[0].ref === "plan.in_q1.0" && qb.members.mem_q.cents === 5900);
+    const before = { ...qb.members.mem_q };
+    const up1 = R.applyEvent(qb, ev("evt_q2", "invoice.paid", qinv("in_q2", "subscription_update", 2000, NS + 86_400, endS, "price_close_month_test")), qctx(N + DAY));
+    const q = qb.members.mem_q;
+    check(
+      "an upgrade's proration invoice (subscription_update): no credits, the period start, the invoice and the monthly price kept, the money counted",
+      up1.handled && up1.grants.length === 0 && q.periodStart === before.periodStart && q.invoiceId === "in_q1" && q.cents === 5900 && q.proUntil === before.proUntil && qb.payments.some((x) => x.ref === "in_q2" && x.cents === 2000),
+      { up1, q },
+    );
+    const up2 = R.applyEvent(qb, ev("evt_q3", "invoice.paid", qinv("in_q3", "subscription_update", 2000, NS + 2 * 86_400, endS)), qctx(N + 2 * DAY));
+    const up3 = R.applyEvent(qb, ev("evt_q4", "invoice.paid", qinv("in_q4", undefined, 2000, NS + 3 * 86_400, endS)), qctx(N + 3 * DAY));
+    check("Pro to Close and back, again and again: still no credits; a proration with no reason mid-period: none", up2.grants.length === 0 && up3.grants.length === 0 && q.invoiceId === "in_q1" && q.periodStart === before.periodStart, { up2, up3, q });
+    const thr = R.applyEvent(qb, ev("evt_q5", "invoice.paid", qinv("in_q5", "manual", 3000, NS + 4 * 86_400, endS)), qctx(N + 4 * DAY));
+    check("a manual or threshold invoice: none", thr.grants.length === 0);
+    const cyc = R.applyEvent(qb, ev("evt_q6", "invoice.paid", qinv("in_q6", "subscription_cycle", 7900, endS, endS + 30 * 86_400, "price_close_month_test")), qctx(endS * 1000 + 1000));
+    check("the next period's invoice (subscription_cycle): the month's credits, the new start and price", cyc.grants[0]?.ref === "plan.in_q6.0" && q.cents === 7900 && q.periodStart === iso(endS * 1000) && q.tier === "close" && !!cyc.receipt, { cyc, q });
+    const noReason = R.applyEvent(qb, ev("evt_q7", "invoice.paid", qinv("in_q7", undefined, 7900, endS + 30 * 86_400, endS + 60 * 86_400, "price_close_month_test")), qctx((endS + 30 * 86_400) * 1000 + 1000));
+    check("no reason, a period starting where the last one ended: counted as the new period", noReason.grants[0]?.ref === "plan.in_q7.0", noReason);
+    check("startsPeriod: the reasons", R.startsPeriod({ billing_reason: "subscription_create" }, {}, { start: null }) && R.startsPeriod({ billing_reason: "subscription_cycle" }, { invoiceId: "x" }, { start: null }) && !R.startsPeriod({ billing_reason: "subscription_update" }, {}, { start: null }) && R.startsPeriod({}, {}, { start: null }));
+  }
+
+  console.log("\n[qafix3] A failed payment (B14, B17)");
+  {
+    const N = Date.parse("2026-11-02T12:00:00Z");
+    const NS = Math.floor(N / 1000);
+    const fb = R.emptyBilling();
+    const fctx = (nowMs: number) => ({ nowMs, memberOf: () => "mem_f", tierOf: S.tierOfPrice });
+    const endS = NS + 30 * 86_400;
+    R.applyEvent(fb, ev("evt_f0", "checkout.session.completed", { id: "cs_f", mode: "subscription", client_reference_id: "rn_f", customer: "cus_f", subscription: "sub_f", payment_status: "paid", metadata: { interval: "month", tier: "close" } }), fctx(N));
+    R.applyEvent(fb, ev("evt_f1", "invoice.paid", { id: "in_f1", customer: "cus_f", subscription: "sub_f", billing_reason: "subscription_create", amount_paid: 7900, lines: { data: [{ period: { start: NS, end: endS }, price: { id: "price_close_month_test", recurring: { interval: "month" } } }] } }), fctx(N));
+    const f = fb.members.mem_f;
+    const failInv = { id: "in_f2", customer: "cus_f", subscription: "sub_f", billing_reason: "subscription_cycle", amount_paid: 0, amount_due: 7900, attempt_count: 1 };
+    const pf1 = R.applyEvent(fb, ev("evt_f2", "invoice.payment_failed", failInv), fctx(endS * 1000 + 3_600_000));
+    check("invoice.payment_failed: handled (not ignored), recorded, one email asked for", pf1.handled && !!pf1.payFailed && f.payFailedInvoice === "in_f2" && f.payFailedAt === iso(endS * 1000 + 3_600_000) && f.subStatus === "past_due", { pf1, f });
+    const pf2 = R.applyEvent(fb, ev("evt_f3", "invoice.payment_failed", { ...failInv, attempt_count: 2 }), fctx(endS * 1000 + 3 * DAY));
+    check("the retry failing again: no second email, the first failure's time kept", pf2.handled && !pf2.payFailed && f.payFailedAt === iso(endS * 1000 + 3_600_000));
+    const pf3 = R.applyEvent(fb, ev("evt_f3b", "invoice.payment_failed", { ...failInv, id: "in_f2b" }), fctx(endS * 1000 + 4 * DAY));
+    check("another invoice failing before one is paid: still no second email", pf3.handled && !pf3.payFailed);
+    R.applyEvent(fb, ev("evt_f4", "customer.subscription.updated", { id: "sub_f", customer: "cus_f", status: "past_due", items: { data: [{ current_period_end: endS + 30 * 86_400, price: { id: "price_close_month_test", recurring: { interval: "month" } } }] } }), fctx(endS * 1000 + 3 * DAY));
+    check("past_due: the paid plan holds through Stripe's retries, Close features too", f.subStatus === "past_due" && plan.planOf(f, endS * 1000 + 10 * DAY) === "pro" && R.canClose(f, endS * 1000 + 10 * DAY) && plan.pastDueHold(f, endS * 1000 + 10 * DAY));
+    check("but not for ever (past the hold)", plan.planOf(f, endS * 1000 + plan.PAST_DUE_HOLD_MS + DAY) === "free");
+    check("no new credits while it is unpaid", R.dueGrantRef(f, endS * 1000 + 10 * DAY) === "plan.in_f1.0");
+    check("checkout counts every live status as a subscription", ["trialing", "active", "past_due", "unpaid", "incomplete", undefined].every((x) => plan.liveSubStatus(x)) && !plan.liveSubStatus("canceled") && !plan.liveSubStatus("incomplete_expired"));
+    // A retry that goes through clears it.
+    const fb2 = JSON.parse(JSON.stringify(fb)) as typeof fb;
+    R.applyEvent(fb2, ev("evt_f5", "invoice.paid", { id: "in_f2", customer: "cus_f", subscription: "sub_f", billing_reason: "subscription_cycle", amount_paid: 7900, lines: { data: [{ period: { start: endS, end: endS + 30 * 86_400 }, price: { id: "price_close_month_test", recurring: { interval: "month" } } }] } }), fctx(endS * 1000 + 4 * DAY));
+    const f2 = fb2.members.mem_f;
+    check("the retry paid: the failure cleared, active again, the month's credits", !f2.payFailedAt && !f2.payFailedInvoice && f2.subStatus === "active" && R.dueGrantRef(f2, endS * 1000 + 4 * DAY) === "plan.in_f2.0", f2);
+    // Retries run out: Stripe ends the subscription.
+    const del = R.applyEvent(fb, ev("evt_f6", "customer.subscription.deleted", { id: "sub_f", customer: "cus_f", status: "canceled" }), fctx(endS * 1000 + 20 * DAY));
+    check("retries ran out (deleted): Free now, the day it ended kept, the failure cleared", del.handled && plan.planOf(f, endS * 1000 + 20 * DAY + 1) === "free" && f.endedAt === iso(endS * 1000 + 20 * DAY) && !f.payFailedAt && f.subStatus === "canceled" && !f.subscriptionId, f);
+    // An old subscription's events don't touch the one the member has now.
+    const ob = R.emptyBilling();
+    ob.members.mem_o = { subscriptionId: "sub_new", customerId: "cus_o", proUntil: iso(N + 20 * DAY), subStatus: "active", tier: "pro" };
+    R.applyEvent(ob, ev("evt_o1", "customer.subscription.deleted", { id: "sub_old", customer: "cus_o", status: "canceled" }), { nowMs: N, memberOf: () => "mem_o" });
+    check("an old subscription ending leaves the current one alone", ob.members.mem_o.subscriptionId === "sub_new" && !ob.members.mem_o.endedAt && plan.planOf(ob.members.mem_o, N) === "pro", ob.members.mem_o);
+  }
+
+  console.log("\n[qafix3] Pro bought in the Close trial keeps Close to the trial's end (B1)");
+  {
+    const N = Date.parse("2026-11-02T12:00:00Z");
+    const tr = R.startTrial(undefined, N)!;
+    const endMs = Date.parse(tr.trialEndsAt!);
+    const tb = R.emptyBilling();
+    tb.members.mem_t = { ...tr };
+    const tctx = (nowMs: number) => ({ nowMs, memberOf: () => "mem_t", tierOf: S.tierOfPrice });
+    R.applyEvent(tb, ev("evt_t1", "checkout.session.completed", { id: "cs_t", mode: "subscription", client_reference_id: "rn_t", customer: "cus_t", subscription: "sub_t", payment_status: "no_payment_required", metadata: { interval: "month", tier: "pro", trial_end: String(Math.floor(endMs / 1000)) } }), tctx(N + 3 * DAY));
+    const t1 = tb.members.mem_t;
+    check("bought Pro on day 4: on Pro, and Close features still open", plan.planOf(t1, N + 3 * DAY) === "pro" && t1.tier === "pro" && R.canClose(t1, N + 3 * DAY) && R.closeTrialLeft(t1, N + 3 * DAY) === tr.trialEndsAt, t1);
+    check("to the trial's last minute, then plain Pro", R.canClose(t1, endMs - 60_000) && !R.canClose(t1, endMs + 60_000) && plan.planOf(t1, endMs + 60_000) === "pro");
+    check("bought Close: Close all the way, no trial date needed", R.closeTrialLeft({ ...t1, tier: "close" }, N + 3 * DAY) === null && R.canClose({ ...t1, tier: "close" }, endMs + DAY / 2));
+    // Bought Pro late in the trial (charged at once): the trial's Close still runs to its end.
+    const late = { ...tr, proUntil: iso(N + 50 * DAY), paidSince: iso(N + 20 * DAY), tier: "pro" as const };
+    check("bought with under 48 hours left: Close to the trial's end too", R.canClose(late, N + 20.5 * DAY) && !R.canClose(late, endMs + 1));
+    check("the prompt to keep Close: only with Close used, only in the trial's last 3 days", R.closeEndingDays(t1, N + 3 * DAY, true) === null && R.closeEndingDays(t1, endMs - 2.5 * DAY, true) === 3 && R.closeEndingDays(t1, endMs - 3_600_000, true) === 1 && R.closeEndingDays(t1, endMs - DAY, false) === null && R.closeEndingDays(t1, endMs + 60_000, true) === null);
+    check("used Close: anything made, drafted or sent", R.usedClose({ made: 1, drafted: 0, sent: 0 }) && !R.usedClose({ made: 0, drafted: 0, sent: 0 }));
+    const E = await import("../lib/billing/emails.ts");
+    const ce = E.closeEndingEmail({ first: "Tess", days: 3, endsOn: "December 21", link: "https://post.example.com/?p=billing" });
+    check("its email names what stops and how to keep it, plainly", /Close stops in 3 days/.test(ce.subject) && /proposals go read-only/.test(ce.text) && /Evidence Bank, sending for signature and drafting with Merlin stop/.test(ce.text) && /upgrade to Close/.test(ce.text) && !/—/.test(ce.text), ce.text);
+  }
+
+  console.log("\n[qafix3] Through the server: checkout refused while a subscription lives, the move's confirm, the failed-payment email, the plan that ended, won clients (B14, B15, B16, B17)");
+  {
+    // Di: yearly Pro on sub_w2 (above). A checkout now is refused: the portal opens instead.
+    calls.length = 0;
+    const again = await server.billingAction(DI, "checkout", { interval: "month", tier: "pro" }, "https://post.example.com").catch((e: Error) => ({ error: e.message }));
+    check("paying already: checkout refused with words", "error" in again && /already/.test(again.error), again);
+    // Past due (failed renewal): the portal, never a second subscription.
+    await t.tableInternals.mutate((st) => {
+      const r = st.billing!.members.mem_di;
+      r.subStatus = "past_due";
+      r.payFailedAt = new Date().toISOString();
+      r.payFailedInvoice = "in_seen";
+      r.proUntil = iso(Date.now() - 2 * DAY);
+      return null;
+    });
+    calls.length = 0;
+    const pd = await server.billingAction(DI, "checkout", { interval: "month", tier: "pro" }, "https://post.example.com");
+    check("past due (held through the retries): checkout sends them to the portal, no Checkout session made", pd.url === "https://billing.stripe.test/p/bps_1" && pd.message === server.LIVE_SUB_PORTAL && !calls.some((c) => c.url.endsWith("/v1/checkout/sessions")), { pd, calls: calls.map((c) => c.url) });
+    const diPd = (await meOf(DI)).plan!;
+    check("the plan holds and says the payment failed", diPd.name === "pro" && !!diPd.payFailed && diPd.payFailed.retrying, diPd);
+    // A customer with no subscription on file but one alive at Stripe: the portal too.
+    await t.tableInternals.mutate((st) => {
+      st.billing!.members.mem_cy = { ...(st.billing!.members.mem_cy ?? {}), customerId: "cus_live" };
+      delete st.billing!.members.mem_cy.subscriptionId;
+      return null;
+    });
+    calls.length = 0;
+    const cyLive = await server.billingAction(CY, "checkout", { interval: "month" }, "https://post.example.com");
+    check("a subscription alive at Stripe that we don't track: the portal, not a second one", cyLive.url === "https://billing.stripe.test/p/bps_1" && calls.some((c) => c.method === "GET" && /\/v1\/subscriptions\?customer=cus_live/.test(c.url)) && !calls.some((c) => c.url.endsWith("/v1/checkout/sessions")), calls.map((c) => c.url));
+    await t.tableInternals.mutate((st) => {
+      delete st.billing!.members.mem_cy.customerId;
+      return null;
+    });
+    // The failed-payment email, once per failure, through the webhook (the set-up above marked one by hand: cleared first).
+    await t.tableInternals.mutate((st) => {
+      const r = st.billing!.members.mem_di;
+      delete r.payFailedAt;
+      delete r.payFailedInvoice;
+      return null;
+    });
+    Object.assign(process.env, { RESEND_API_KEY: "re_madeup", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: "http://mail.test/emails" });
+    mails.length = 0;
+    const failEv = (id: string, attempt: number) => ({ id, type: "invoice.payment_failed", data: { object: { id: "in_w_fail", customer: "cus_w", subscription: "sub_w2", billing_reason: "subscription_cycle", amount_due: 59000, attempt_count: attempt } } });
+    const wf1 = await hook(failEv("evt_qf1", 1));
+    await new Promise((r) => setTimeout(r, 50));
+    await hook(failEv("evt_qf2", 2));
+    await new Promise((r) => setTimeout(r, 50));
+    const diMails = mails.filter((m) => m.to === "di.payer@example.com");
+    check("payment_failed through the webhook: handled, one email whatever the retries, update your card", wf1.status === 200 && !wf1.body.why && diMails.length === 1 && /didn't go through/.test(diMails[0].subject) && /Update your card/.test(diMails[0].text) && !/—/.test(diMails[0].text), { wf1, diMails });
+    delete process.env.RESEND_API_KEY;
+    // The move between tiers: a confirm with what today costs.
+    await t.tableInternals.mutate((st) => {
+      const r = st.billing!.members.mem_di;
+      r.subStatus = "active";
+      delete r.payFailedAt;
+      delete r.payFailedInvoice;
+      r.proUntil = iso(Date.now() + 30 * DAY);
+      r.interval = "month";
+      r.tier = "pro";
+      r.customerId = "cus_w";
+      return null;
+    });
+    previewCents = 2000;
+    calls.length = 0;
+    const pv = await server.billingAction(DI, "tierPreview", { tier: "close" });
+    check("Upgrade to Close asks first: Stripe's preview of today's charge, nothing changed yet", /\$20 is charged today/.test(pv.message ?? "") && pv.todayCents === 2000 && !calls.some((c) => c.method === "POST" && /\/v1\/subscriptions\//.test(c.url)) && calls.some((c) => c.url.endsWith("/v1/invoices/create_preview")), { pv, calls: calls.map((c) => c.url) });
+    const pvBody = new URLSearchParams(calls.find((c) => c.url.endsWith("/v1/invoices/create_preview"))?.body ?? "");
+    check("  the preview asks for the same move (Close's price, invoiced now)", pvBody.get("subscription_details[items][0][price]") === "price_close_month_test" && pvBody.get("subscription_details[proration_behavior]") === "always_invoice" && pvBody.get("customer") === "cus_w", pvBody.toString());
+    previewCents = null;
+    const pv2 = await server.billingAction(DI, "tierPreview", { tier: "close" });
+    check("  Stripe can't say: the plain difference, for the rest of this month", /Close is \$20 a month more than Pro/.test(pv2.message ?? "") && /difference for the rest of this month/.test(pv2.message ?? "") && pv2.todayCents === undefined, pv2);
+    check("  the words: no em dash", ![pv.message, pv2.message, server.tierChangeWords("pro", "month", null, null)].some((x) => /—/.test(x ?? "")));
+    check("  Switch to Pro during the Close trial says Close stops when the trial ends, not now", /stop when your trial ends on/.test(server.tierChangeWords("pro", "month", null, null, iso(Date.now() + 9 * DAY))) && /stop now/.test(server.tierChangeWords("pro", "month", null, null)));
+    const billingSrc = readFileSync(path.join(process.cwd(), "app/post/Billing.tsx"), "utf8");
+    check("  the plans' Upgrade to Close and Switch to Pro open the confirm (askMove), not the move", billingSrc.includes("void askMove(p.key") && !billingSrc.includes("paying ? move(p.key") && billingSrc.includes("data-tier-confirm"));
+    check("  the cancel confirm says the opened companies lock again, but not a client you won", billingSrc.includes("data-cancel-locks") && /lock again/.test(billingSrc) && /won in your pipeline/.test(billingSrc));
+    const wrongTier = await server.billingAction(DI, "tierPreview", { tier: "pro" }).then(() => null, (e: Error) => e.message);
+    check("  asking for the plan they're on says so", /already/.test(wrongTier ?? ""), wrongTier);
+    // The plan ends: "Your Pro plan ended on ...", never "Your trial is over".
+    const endedAt = Date.now() - DAY;
+    await t.tableInternals.mutate((st) => {
+      const r = st.billing!.members.mem_di;
+      r.proUntil = iso(endedAt);
+      // Paying for two months before it ended.
+      r.paidSince = iso(endedAt - 60 * DAY);
+      return null;
+    });
+    await hook({ id: "evt_qf_del", type: "customer.subscription.deleted", data: { object: { id: "sub_w2", customer: "cus_w", status: "canceled" } } });
+    const diEnd = (await meOf(DI)).plan!;
+    check("the paid plan ended: Free, with the plan and the day it ended (not 'trial is over')", diEnd.name === "free" && diEnd.paidEnded?.tier === "pro" && !diEnd.payFailed && !!diEnd.paidEnded?.at, diEnd);
+    check("  Plan and billing words it so", billingSrc.includes("plan.paidEnded ? `Your ${paidName(plan.paidEnded.tier)} plan ended on"));
+    // [owner, B1] Pro bought during the Close trial and Close used in it: the banner and the emails 3 days before and on the day.
+    {
+      const nowMs = Date.now();
+      await t.tableInternals.mutate((st) => {
+        st.billing!.members.mem_cy = { trialStartedAt: iso(nowMs - 19 * DAY), trialEndsAt: iso(nowMs + 2 * DAY), proStartsAt: iso(nowMs + 2 * DAY), proUntil: iso(nowMs + 3 * DAY), subscriptionId: "sub_cy_trial", customerId: "cus_cy", subStatus: "trialing", tier: "pro", interval: "month" };
+        (st.proposals ??= []).push({ id: "pp_cy", memberId: "mem_cy", createdAt: iso(nowMs - 5 * DAY), sends: [] } as never);
+        return null;
+      });
+      const cyP = (await meOf(CY)).plan!;
+      check("the plan carries the prompt to keep Close (2 days left), and Close is still on", cyP.name === "pro" && cyP.canClose && cyP.closeEnding?.days === 2, cyP);
+      Object.assign(process.env, { RESEND_API_KEY: "re_madeup", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: "http://mail.test/emails" });
+      mails.length = 0;
+      await server.sweep(iso(nowMs));
+      await server.sweep(iso(nowMs + 3_600_000));
+      const cyM = () => mails.filter((m) => m.to === "cy.freeman@example.com");
+      check("the 3-day email, once", cyM().length === 1 && /Close stops in 2 days/.test(cyM()[0].subject) && /read-only/.test(cyM()[0].text), cyM().map((m) => m.subject));
+      await server.sweep(iso(nowMs + 1.5 * DAY));
+      check("and the email on the day, once", cyM().length === 2 && /Close stops tomorrow/.test(cyM()[1].subject), cyM().map((m) => m.subject));
+      delete process.env.RESEND_API_KEY;
+      const banner = readFileSync(path.join(process.cwd(), "app/post/Billing.tsx"), "utf8");
+      check("the banner is in the app, with Upgrade to Close", banner.includes("export function CloseEndingBanner") && readFileSync(path.join(process.cwd(), "app/post/TradingPost.tsx"), "utf8").includes("<CloseEndingBanner plan={me.plan} />"));
+      await t.tableInternals.mutate((st) => {
+        delete st.billing!.members.mem_cy;
+        st.proposals = (st.proposals ?? []).filter((p) => p.id !== "pp_cy");
+        return null;
+      });
+    }
+    // Won clients stay open after the plan ended; other companies lock again.
+    const seed0 = await t.loadSeed();
+    const st0 = await state();
+    const g0 = t.tableInternals.graph(seed0, st0);
+    const idx0 = t.tableInternals.memberIndex(seed0, st0);
+    const di = idx0.byId.get("mem_di")!;
+    check("set-up: on Free the unopened company is locked to Di", t.tableInternals.identityHidden(g0, st0, idx0, t.tableInternals.tracksOf(seed0, st0), di, "c_bill2"));
+    const wonAt = iso(endedAt - 5 * DAY);
+    await t.tableInternals.mutate((st) => {
+      st.pipeline ??= {};
+      const log = (st.pipeline.mem_di ??= { entries: [], intros: [] });
+      log.entries.push({ id: "pe_won", companyId: "c_bill2", stage: "won", channel: "email", to: {}, source: "manual", dates: { reach: wonAt, won: wonAt }, via: {}, due: null, follow: 0, lastOut: wonAt, seen: {}, notes: [], log: [] } as unknown as (typeof log.entries)[number]);
+      return null;
+    });
+    const st1 = await state();
+    const g1 = t.tableInternals.graph(seed0, st1);
+    check("a client won while the plan was on stays open on Free", !t.tableInternals.identityHidden(g1, st1, idx0, t.tableInternals.tracksOf(seed0, st1), di, "c_bill2") && t.wonCompanyIds(st1, "mem_di").has("c_bill2"));
+    const lateWon = t.wonCompanyIds({ ...st1, pipeline: { mem_di: { entries: [{ ...st1.pipeline!.mem_di.entries.at(-1)!, dates: { won: iso(Date.now()) } }], intros: [] } } }, "mem_di");
+    check("  Won on Free, after the plan ended, opens nothing", !lateWon.has("c_bill2"));
+    const signed = t.wonCompanyIds({ pipeline: {}, billing: st1.billing, proposals: [{ memberId: "mem_di", companyId: "c_x", sends: [{ signed: { at: wonAt } }] }] as never, documents: [{ memberId: "mem_di", companyId: "c_y", completed: { at: wonAt } }, { memberId: "mem_di", companyId: "c_z", saved: { at: wonAt, uses: 0 }, completed: { at: wonAt } }] as never }, "mem_di");
+    check("  a signed proposal or a completed contract counts; a saved contract doesn't", signed.has("c_x") && signed.has("c_y") && !signed.has("c_z"));
   }
 
   console.log("\nSwitched off again: everything as before");

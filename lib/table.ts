@@ -24,8 +24,8 @@
  * there, or paid for anything there); see identityHidden() and knownCompanies(). The free facts
  * (industry, size, revenue, HQ region, which functions it hired and when, open roles' titles and
  * hours) show on every row. Its logo shows through GET /api/logo/<id> (logoDomain, lib/logo.ts),
- * never with its domain in the page, and its About without its name, web address, links and
- * emails (hideIdentity, aboutWithout). The same purchase opens the posting and the posted rate of
+ * never with its domain in the page, and its About stays locked with it (hideIdentity): a locked
+ * company is described by its free facts only. The same purchase opens the posting and the posted rate of
  * each open role there, whichever of them was asked for. Where the company is not locked, the
  * posting and the rate of an open role are still one purchase (BUNDLE_FIELDS). The people and seat
  * holders of a locked company open only after the company does (COMPANY_FIRST).
@@ -71,7 +71,7 @@ import { renderDigest } from "./digest";
 import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./scan/collect";
 import { removeScreenedOut } from "./scan/remove";
 import { isBelowLead, keepsNonGtm } from "./seniority";
-import { aboutWithout, bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
+import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import {
@@ -102,11 +102,11 @@ import { cleanNote, connectText, notePitch } from "./partners";
 import type { ClientMark, Icp, IcpDropped, IcpKey, IcpLearned } from "./tableTypes";
 import { ICP_KEYS, ICP_NEW_KEYS, SALES_LED, clientWords, dropValue, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
 import { integrationStats, type IntegrationsState } from "./notify/types";
-import { billingLive, gated, hasPro, planOf, trialDaysLeft, type PlanRecord } from "./plan";
+import { billingLive, gated, hasPro, pastDueHold, planOf, trialDaysLeft, type PlanRecord } from "./plan";
 import { usageStats } from "./usageGuard";
 import { healthStats } from "./health";
 import {
-  ENDING_DAYS, SUMMARY_DAYS, canClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_MCP_PER_DAY, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
+  ENDING_DAYS, SUMMARY_DAYS, canClose, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_MCP_PER_DAY, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
   type BillingState,
 } from "./billing/rules";
 import { aiPackReady, closeReady, surveyCode } from "./billing/stripe";
@@ -3524,26 +3524,27 @@ function holdsOpenRole(s: State, me: Member, e: Node): boolean {
  */
 const ABOUT_LATER = (): Cell => ({ s: "value", v: "", ver: 0, system: true, lazy: true });
 /**
- * Company facts that would give a hidden company away. HQ is cut to its region instead, and the
- * About shows without the company's name, web address, links and emails (aboutWithout).
+ * Company facts that would give a hidden company away: website, LinkedIn and the About, locked with
+ * the company (an About names its products, its people, its places: one search finds the company,
+ * however its name is cut out of it). HQ is cut to its region instead. A locked company is
+ * described by its free facts only.
  */
 const IDENTITY_FIELDS = new Set(["website", "linkedin", "about"]);
 /** The last part of an HQ ("Austin, TX" -> "TX"), so a hidden company keeps a region. */
 const hqRegion = (hq: string) => hq.split(",").map((x) => x.trim()).filter(Boolean).pop() ?? "";
-/** An About that was only a link (nothing left once it goes) is no About. */
-const aboutOrEmpty = (c: Cell & { s: "value" }, v: string): Cell => (/[\p{L}\p{N}]/u.test(v) ? { ...c, v } : { s: "empty" });
 /**
  * One company cell as a member sees it while the company is hidden: website and LinkedIn locked,
  * HQ cut to its region, the About's text without the giveaways in it. `co`: the company's name, its
  * website and its logo's domain, which the About is read without, and the names of its people and
  * seat holders (paid facts: a sentence with one goes).
  */
-const hideIdentity = (key: string, c: Cell, co: { name: string; sites: (string | null | undefined)[]; people?: (string | null | undefined)[] }): Cell =>
+const hideIdentity = (key: string, c: Cell, _co?: { name: string; sites: (string | null | undefined)[]; people?: (string | null | undefined)[] }): Cell =>
   c.s !== "value"
     ? c
     : key === "about"
-      ? c.v
-        ? aboutOrEmpty(c, aboutWithout(c.v, co.name, co.sites, co.people))
+      ? // [qafix3 A40] The About stays behind the company lock, whole: no text of it goes out (page, API, connector, emails).
+        c.v || c.lazy
+        ? { s: "locked", ver: 0 }
         : c
       : IDENTITY_FIELDS.has(key)
         ? { s: "locked", ver: 0 }
@@ -3695,6 +3696,29 @@ let knownCache: { s: State; byMember: Map<string, Set<string>> } | null = null;
  * facts, so it would open the company for nothing), and nor does following: neither was a purchase. Onboarding's typed clients are not either:
  * they are the page's word, so a company there is known once the member adds their seat at it.
  */
+/**
+ * The companies a member won: a deal at Won in their pipeline, a proposal of theirs the client
+ * signed, or a contract of theirs that was signed by everyone. A client stays theirs on every plan:
+ * after a paid plan ends it does not lock again with the companies the plan opened.
+ */
+export function wonCompanyIds(s: Pick<State, "pipeline" | "proposals" | "documents" | "billing">, memberId: string): Set<string> {
+  const out = new Set<string>();
+  // A deal moved to Won counts only when it was won on a plan that had the company open (the trial or
+  // a paid plan): on Free, Won on a locked company would open it for nothing.
+  const rec = s.billing?.members[memberId];
+  const ends = [rec?.endedAt, rec?.proUntil, rec?.trialEndsAt].map((x) => (x ? Date.parse(x) : NaN)).filter(Number.isFinite);
+  const from = [rec?.trialStartedAt, rec?.paidSince, rec?.proStartsAt].map((x) => (x ? Date.parse(x) : NaN)).filter(Number.isFinite);
+  const openTill = ends.length ? Math.max(...ends) : NaN;
+  const openFrom = from.length ? Math.min(...from) : NaN;
+  for (const e of s.pipeline?.[memberId]?.entries ?? []) {
+    const at = e.dates?.won ? Date.parse(e.dates.won) : NaN;
+    if (e.companyId && (e.stage === "won" || !!e.dates?.won) && Number.isFinite(at) && at >= openFrom - 86_400_000 && at <= openTill) out.add(e.companyId);
+  }
+  for (const p of s.proposals ?? []) if (p.memberId === memberId && p.companyId && p.sends.some((x) => !!x.signed)) out.add(p.companyId);
+  for (const d of s.documents ?? []) if (d.memberId === memberId && d.companyId && !d.saved && !!d.completed) out.add(d.companyId);
+  return out;
+}
+
 function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<string> {
   if (s === stateCache && knownCache?.s === s) {
     const hit = knownCache.byMember.get(me.id);
@@ -3717,6 +3741,8 @@ function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<s
   for (const e of g.engagements.values()) if (!out.has(e.companyId) && seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id) out.add(e.companyId);
   // [google network] someone they really know there (Calendar, Contacts, Gmail, or saved from their own Claude). RN_GOOGLE=1 only.
   for (const id of networkKnown(s, me.id)) if (g.companies.has(id)) out.add(id);
+  // A client they won (pipeline Won, a signed proposal or contract) stays open after a paid plan ends.
+  for (const id of wonCompanyIds(s, me.id)) if (g.companies.has(id)) out.add(id);
   if (s === stateCache) {
     if (knownCache?.s !== s) knownCache = { s, byMember: new Map() };
     if (knownCache.byMember.size > 5000) knownCache.byMember.clear();
@@ -3746,6 +3772,7 @@ function knowsCompany(g: Graph, s: State, idx: MemberIndex, me: Member, companyI
   if (s.companies.some((c) => c.id === companyId && c.by === me.id)) return true;
   if (s.engagements.some((e) => e.companyId === companyId && e.by === me.id)) return true;
   if (networkKnown(s, me.id).has(companyId)) return true; // [google network]
+  if (wonCompanyIds(s, me.id).has(companyId)) return true;
   const engs = [...g.engagements.values()].filter((e) => e.companyId === companyId);
   const ids = new Set<string>([companyId, ...engs.map((e) => e.id)]);
   for (const p of g.contacts.values()) if (p.companyId === companyId) ids.add(p.id);
@@ -4598,6 +4625,8 @@ async function fullView(
         ...(unclaimedSeat(e, s) ? { claimable: true } : {}),
         // The viewer's own "This is me" on it waits for an admin.
         ...(me && pendingClaimers(s, e.id).includes(me.id) ? { claimWaiting: true } : {}),
+        // The viewer's own seat at a company they added, still to be confirmed: what they add here earns once it is (ledger why "pending").
+        ...(yours && me && (s.pendingSeats ?? []).some((x) => x.memberId === me.id && x.companyId === c.id) ? { pending: true as const } : {}),
         // Recently hired counts leadership seats only. The stored title decides, whether or not this
         // viewer can see it (SEAT_BUNDLE locks the role of a seat whose holder is on file), and only
         // the flag goes out, never the title.
@@ -4646,8 +4675,8 @@ async function fullView(
         const fn = er.cells.function?.s === "value" ? er.cells.function.v : null;
         er.cells.role = { ...rc, v: titleWithout(rc.v, c.name, site, fn ? `Fractional ${fn} role` : "Fractional role") };
       }
-      // The About is read without the giveaways only where its text goes out (withAbout); the table carries a marker for it (ABOUT_LATER).
-      for (const k of [...IDENTITY_FIELDS, "hq"]) if (cells[k] && (k !== "about" || withAbout)) cells[k] = hideIdentity(k, cells[k], { name: c.name, sites: [live(c, s, "website"), icons[c.id]], people: k === "about" ? [...people.map((p) => live(p, s, "name")), ...engs.map((e) => live(e, s, "operator"))] : [] });
+      // Website, LinkedIn and the About lock with the company; HQ keeps its region.
+      for (const k of [...IDENTITY_FIELDS, "hq"]) if (cells[k]) cells[k] = hideIdentity(k, cells[k]);
     } else {
       for (const x of closedPostings) {
         x.cells.posting = cell(x.e, "engagement", "posting", true);
@@ -9647,9 +9676,17 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     keep: keepOf(s, memberId),
     canClose: canClose(rec, nowMs),
     ...(rec?.closeUntil && Date.parse(rec.closeUntil) > nowMs && rec.tier !== "close" ? { closeUntil: rec.closeUntil } : {}),
+    // Pro bought during the Close trial and Close used in it: in the trial's last days, the prompt to keep Close (banner, emails).
+    ...((d) => (d !== null && rec?.trialEndsAt ? { closeEnding: { at: rec.trialEndsAt, days: d } } : {}))(closeEndingDays(rec, nowMs, usedClose(closeUseOf(s, memberId, rec?.trialStartedAt ?? rec?.trialEndsAt ?? "1970-01-01T00:00:00.000Z")))),
+    // Pro bought during the Close trial: Close stays to the trial's end (it outlasts a grandfathered date only when later).
+    ...(closeTrialLeft(rec, nowMs) && !(rec?.closeUntil && Date.parse(rec.closeUntil) > Date.parse(closeTrialLeft(rec, nowMs)!)) ? { closeUntil: closeTrialLeft(rec, nowMs)!, closeFromTrial: true as const } : {}),
     closeOpen: closeReady(),
     aiPack: aiPackReady(),
     limits: { savedViews: free ? FREE_SAVED_VIEWS : null, claudePerDay: free ? FREE_MCP_PER_DAY : null },
+    // A payment that didn't go through and hasn't been paid since: the banner and Plan and billing say so, with Update your card.
+    ...(rec?.payFailedAt && rec.subscriptionId ? { payFailed: { at: rec.payFailedAt, retrying: pastDueHold(rec, nowMs) || name === "pro" } } : {}),
+    // A paid plan that ended (not paused): "Your Close plan ended on ...", never "Your trial is over".
+    ...(free && pause !== "now" && rec?.paidSince && !rec.subscriptionId && (rec.endedAt || rec.proUntil) ? { paidEnded: { tier: rec.tier === "close" ? ("close" as const) : ("pro" as const), at: (rec.endedAt ?? rec.proUntil)! } } : {}),
     ...(free && rec?.trialStartedAt && !rec.paidSince && !rec.notices?.trialEndedSeen ? { trialEnded: true } : {}), // [ux ws1] Today's one-time trial-ended card
     ...(proWelcomeDue(rec, name, nowMs) ? { proWelcome: true } : {}),
     ...(trialCardDue(rec, name, nowMs) ? { trialStarted: true } : {}),
@@ -10816,7 +10853,8 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
   const missing = new Map<string, number>();
   for (const e of g.engagements.values()) {
     const holder = seatHolder(s, idx, e.id, valueOf(e, s, "operator"));
-    if (holder) missing.set(holder.id, (missing.get(holder.id) ?? 0) + missingOnSeat(e, s));
+    // Only what earns now: a seat at a company the member added, not confirmed yet, holds its credits (State.pendingSeats).
+    if (holder && !(s.pendingSeats ?? []).some((x) => x.memberId === holder.id && x.companyId === e.companyId)) missing.set(holder.id, (missing.get(holder.id) ?? 0) + missingOnSeat(e, s));
     const t = tracks.get(e.id);
     if (!t) continue;
     if (t.closedAt) {

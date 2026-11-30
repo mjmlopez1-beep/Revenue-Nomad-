@@ -11,7 +11,7 @@
  */
 import { useState, type ReactNode } from "react";
 import type { CoInfo } from "../../model";
-import { COMPANY_GTM, fnGap, namedFn, shown } from "../../model";
+import { COMPANY_GTM, fnGap, lockedAboutLine, namedFn, shown } from "../../model";
 import { FieldList } from "./Facts";
 import { EngagementCard } from "./Seats";
 import { AddPersonForm, PersonCard } from "./People";
@@ -122,10 +122,16 @@ export function CapLine({ i, plan, phone }: { i: CoInfo; plan: Plan; phone?: boo
   );
 }
 
-/** About: a hidden company's About shows too, without its name, web address and links (the server cuts them). */
+/** About. A locked company's About stays locked with its name (it would give the company away): it is described by its free facts only. */
 export function AboutSection({ i, title = "About" }: { i: CoInfo; title?: string }) {
   const c = i.c;
-  if (c.hidden && c.cells.about?.s !== "value") return null;
+  if (c.hidden)
+    return (
+      <section className="tp-dsec" data-about-locked>
+        <h3 className="tp-dsec-h">{title}</h3>
+        <p className="tp-dsec-note">{lockedAboutLine(c.cells)} Its About opens with the company.</p>
+      </section>
+    );
   return (
     <section className="tp-dsec">
       <h3 className="tp-dsec-h">{title}</h3>

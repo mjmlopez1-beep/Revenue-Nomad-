@@ -126,6 +126,11 @@ export interface EngagementRec {
   /** The viewer said this seat is theirs ("This is me") and the name on it isn't theirs: an admin is checking. */
   claimWaiting?: boolean;
   /**
+   * The viewer's own seat at a company they added, not confirmed yet (State.pendingSeats): what they
+   * add at that company is held and earns 0 until a member (or an admin) confirms it. Left out otherwise.
+   */
+  pending?: true;
+  /**
    * The seat's title reads below Lead: a Manager or Staff title ("Fractional Finance Manager",
    * "Fractional Content Engineer", isBelowLead in lib/seniority.ts). The server reads the stored
    * title, whether or not the viewer can see it, and sends only this flag, never the title.
@@ -213,9 +218,8 @@ export interface CompanyRec {
   name: string;
   /**
    * The company has an active open role and the viewer hasn't unlocked it: `name` is
-   * HIDDEN_COMPANY, website and LinkedIn come back locked, the About's text (GET ?about=) comes
-   * without the company's name, web address, links and emails (lib/scan/clean.ts aboutWithout),
-   * HQ is cut to its region and `iconDomain` is null: the page draws the logo from GET
+   * HIDDEN_COMPANY, website, LinkedIn and the About come back locked (no About text goes out
+   * while the name is hidden: the page describes it by its free facts), HQ is cut to its region and `iconDomain` is null: the page draws the logo from GET
    * /api/logo/<id> (lib/logo.ts), which never names the domain. Unlock with { type: "unlock", entity: "company", id, field: "identity" }.
    * That one credit also opens the role, the posting and the posted rate of each open role there.
    */
@@ -550,6 +554,10 @@ export interface PlanView {
   canClose: boolean;
   /** On Pro from before Close: Close features until this date (the next renewal). Left out otherwise. */
   closeUntil?: string;
+  /** closeUntil is the end of the Close trial: Pro was bought during it, and the trial's Close features run to its end. */
+  closeFromTrial?: true;
+  /** Pro bought during the Close trial, Close features used in it, and the trial ends within 3 days: the banner to keep Close (lib/billing/rules.ts closeEndingDays). */
+  closeEnding?: { at: string; days: number };
   /** Close can be bought (its prices are set up). */
   closeOpen: boolean;
   /** The AI usage pack can be bought (its price is set up). Only on Close or the trial (canClose). */
@@ -571,6 +579,14 @@ export interface PlanView {
    * nothing yet) and what locks ("Tomorrow companies cost 2 credits again ..."). Left out otherwise.
    */
   summary?: { used: string | null; locks: string };
+  /**
+   * A payment didn't go through (Stripe's invoice.payment_failed) and hasn't been paid since: when it
+   * first failed, and whether the plan is holding while Stripe tries again. The banner and Plan and
+   * billing say "Your payment didn't go through. Update your card" with the Stripe portal.
+   */
+  payFailed?: { at: string; retrying: boolean };
+  /** A paid plan ended (cancelled, or its payments failed) and the member is on Free: which plan, and the day it ended. */
+  paidEnded?: { tier: "pro" | "close"; at: string };
   /** What Free allows now (null: no limit, on Pro). */
   limits: { savedViews: number | null; claudePerDay: number | null };
   /** The trial ended without a paid plan and the member hasn't closed Today's trial-ended card yet (PlanRecord.notices.trialEndedSeen). */ // [ux ws1]

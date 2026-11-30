@@ -927,8 +927,8 @@ section("about", async () => {
     shownAbout.every((c) => c.cells.about.v === "" && c.cells.about.lazy === true && c.cells.about.system === true),
     shownAbout.find((c) => c.cells.about.v !== "" || !c.cells.about.lazy)?.cells.about,
   );
-  // A locked company's About shows too, without its name and links (lib/scan/clean.ts aboutWithout): the same marker in the table.
-  check("  a locked company's About is the same marker, or empty", v.companies.filter((c) => c.hidden).every((c) => !c.cells.about || c.cells.about.s === "empty" || (c.cells.about.s === "value" && c.cells.about.v === "" && c.cells.about.lazy === true)));
+  // [qafix3 A40] A locked company's About is locked with the company: no text and no marker in the table.
+  check("  a locked company's About is locked, or empty", v.companies.filter((c) => c.hidden).every((c) => !c.cells.about || c.cells.about.s === "empty" || c.cells.about.s === "locked"));
   if (!shownAbout.length) return skip("About reads", "no company with an About on this seed");
   const batch = shownAbout.slice(0, 50);
   const r = await aboutOf(A, batch.map((c) => c.id));
@@ -968,7 +968,7 @@ section("about", async () => {
   const refusedFor = (t, n) => t.status === 400 && (t.json?.error === "Members can't change that field." || (n === 0 && !!one.hidden && /^This company is locked\. Unlock it/.test(t.json?.error ?? "")));
   check("adding, confirming or reporting an About is refused, as before", tries.every(refusedFor), tries.map((t) => t.json));
   check("  and it reads the same after", JSON.stringify((await aboutOf(A, [one.id])).json?.about?.[one.id]) === JSON.stringify(got[one.id]));
-  // A locked company: its About comes through ?about= without its name, web address, links and emails until the company is unlocked, then whole.
+  // [qafix3 A40] A locked company: its About is locked through ?about= until the company is unlocked, then whole.
   const adm = await admin();
   if (!adm) return skip("About at a locked company", "no admin account (set ADMIN_TOKEN)");
   const av = await adm.view();
@@ -983,9 +983,9 @@ section("about", async () => {
   const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const namesIt = (t) => !!real && real.name.length >= 3 && new RegExp(`(^|[^\\p{L}\\p{N}])${esc(real.name)}($|[^\\p{L}\\p{N}])`, "iu").test(t);
   check(
-    "a locked company's About comes through ?about= without its name or web address",
-    (locked?.s === "value" && locked.v.length > 0 && !namesIt(locked.v) && (!ownHost || !locked.v.toLowerCase().includes(ownHost))) || locked?.s === "empty",
-    { s: locked?.s, names: locked?.v ? namesIt(locked.v) : null },
+    "a locked company's About is locked through ?about=: no text of it at all",
+    locked?.s === "locked" && !("v" in locked) && !(locked.v && (namesIt(locked.v) || (ownHost && locked.v.toLowerCase().includes(ownHost)))),
+    { s: locked?.s },
   );
   const admCell = (await aboutOf(adm, [hid.id])).json?.about?.[hid.id];
   const asMember = (await aboutOf(adm, [hid.id], "&as=member")).json?.about?.[hid.id];
