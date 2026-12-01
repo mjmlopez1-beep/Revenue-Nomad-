@@ -1217,7 +1217,9 @@ section("seats", async () => {
   check("a seat holder earns for filling a missing fact on their seat", miss.status === 200 && miss.json?.me?.credits === vy.me.credits + 1, miss.json);
 
   // "me": the seat holder name is the viewer's own, whatever was typed.
-  const host2 = hosts[41];
+  // A company with no Sales seat already on it: adding one there would claim that seat (integrity (a)) instead of making a new one.
+  // The list moves with the date (open roles age out), so pick by that rather than a fixed index.
+  const host2 = hosts.slice(41).find((c) => c.id !== host.id && !c.engagements.some((e) => e.cells?.function?.v === "Sales"));
   const mine = await Y.act({ type: "add", company: host2.name, newEngagement: true, operatorMemberId: "me", engagementFields: { function: "Sales", type: "Interim", operator: "typed over" } });
   const em = engOf(await Y.view(), mine.json?.id);
   check('add with operatorMemberId "me" links the seat to the viewer', mine.status === 200 && em?.yours === true && em.cells.operator?.v === "Yara Yours" && em.cells.operator.member?.you === true, { add: mine.json, yours: em?.yours });
