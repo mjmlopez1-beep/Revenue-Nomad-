@@ -14,7 +14,7 @@
  * Kept from Landing.tsx: the join form and sign-in dialog, the beta link's panel (beta.ts), the
  * inviter's note, the account note (?closed=1, ?restore=gone), and the counts filling in when the
  * view lands. One lime button in view at a time: the join form's when a form is on screen, the
- * header's when none is. Sample cards are marked as samples and carry no figures.
+ * header's when none is. The story (StoryStage) is the owner's 3D story as built, its samples marked Sample.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
@@ -35,7 +35,8 @@ import { Questions } from "../Questions";
 import WorksWith from "../WorksWith";
 import { accountNoteOf, contactOf, mailto, signInFailText } from "../contact";
 import type { LandingProps } from "../Landing";
-import { storyChapters, type Chapter } from "./story";
+import StoryStage from "./StoryStage";
+import type { PublicBench } from "@/lib/tableTypes";
 
 /** The server's default starter balance, until the view arrives. */
 const STARTER_FALLBACK = 25;
@@ -104,79 +105,69 @@ function Count({ n }: { n: number | undefined }) {
   return typeof n === "number" ? <>{fmt(n)}</> : <span className="mk-skel" aria-label="Loading" />;
 }
 
-/* ---------- the chapters' pictures: drawn here, no figures in them ---------- */
+/** "What it pays": a function's word in the bench ("sales" for Sales, "RevOps" kept). */
+const fnWord = (fn: string) => (/[A-Z].*[A-Z]/.test(fn) ? fn : fn.toLowerCase());
+const monthName = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
-/** A field of dots: the noise (none lit), the companies about to hire (gold), or your network (joined to you). */
-function DotField({ kind }: { kind: "noise" | "find" | "network" }) {
-  const cols = 11;
-  const rows = 6;
-  const lit = new Set(kind === "noise" ? [] : [14, 26, 37, 51]);
-  const dots: { x: number; y: number; i: number }[] = [];
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) dots.push({ x: 24 + c * 36 + (r % 2 ? 18 : 0), y: 24 + r * 36, i: r * cols + c });
-  const you = dots[34];
+/** The live benchmark, as story.html draws it, from the server's aggregates (View.live.bench). */
+export function BenchFigure({ b }: { b: PublicBench }) {
+  const top = Math.max(20000, Math.ceil((b.p75 * 1.4) / 5000) * 5000);
+  const at = (x: number) => `${Math.min(100, Math.max(0, (x / top) * 100))}%`;
+  const ticks = [0, 1, 2, 3, 4].map((i) => Math.round((top * i) / 4));
+  const who = `fractional ${fnWord(b.function)} leaders`;
   return (
-    <svg className="mk-field" viewBox="0 0 420 228" role="img" aria-label={kind === "noise" ? "Many companies, none of them marked" : kind === "find" ? "A few companies marked in gold" : "Marked companies joined to you"}>
-      {kind === "network"
-        ? dots
-            .filter((d) => lit.has(d.i))
-            .map((d) => <path key={`l${d.i}`} d={`M${you.x} ${you.y} L${d.x} ${d.y}`} className="mk-field-line" />)
-        : null}
-      {dots.map((d) =>
-        kind === "network" && d.i === you.i ? null : <circle key={d.i} cx={d.x} cy={d.y} r={lit.has(d.i) ? 7 : 4} className={lit.has(d.i) ? "mk-dot-gold" : "mk-dot"} />,
-      )}
-      {kind === "network" ? (
-        <g>
-          <circle cx={you.x} cy={you.y} r={10} className="mk-dot-you" />
-          <text x={you.x} y={you.y + 30} textAnchor="middle" className="mk-field-label">
-            You
-          </text>
-        </g>
-      ) : null}
-    </svg>
-  );
-}
-
-function ChapterArt({ c }: { c: Chapter }) {
-  if (c.art === "noise" || c.art === "find" || c.art === "network") return <DotField kind={c.art} />;
-  if (c.art === "note")
-    return (
-      <div className="mk-card mk-card-note">
-        <span className="mk-label">Sample · Drafted for you</span>
-        <p>{c.sample}</p>
-        <span className="mk-tag-gold">Introduced</span>
+    <figure className="mk-bench" aria-labelledby="bench-cap" data-bench>
+      <div className="mk-bench-top">
+        <span className="mk-label mk-gold">Live benchmark</span>
+        <span className="mk-label">From the exchange, {monthName(b.at)}</span>
       </div>
-    );
-  if (c.art === "workflow")
-    return (
-      <div className="mk-card">
-        <span className="mk-label">Workflow · Sample · Beta</span>
-        <ul className="mk-steps">
-          {(c.steps ?? []).map(([when, what]) => (
-            <li key={what}>
-              <em>{when}</em>
-              {what}
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
-  return (
-    <div className="mk-card">
-      <span className="mk-label">{c.art === "proposal" ? "Proposal · Sample" : "Contract · Sample"}</span>
-      <ul className="mk-checks">
-        {(c.checks ?? []).map((x) => (
-          <li key={x}>{x}</li>
-        ))}
-      </ul>
-      {c.art === "signed" ? (
-        <div className="mk-sigrow">
-          <svg className="mk-sig" viewBox="0 0 200 56" width="160" height="45" aria-hidden>
-            <path d="M6 44 c 14 -30, 26 -30, 22 -6 c -3 16, 14 -22, 26 -18 c 10 3, -6 22, 8 16 c 12 -5, 16 -22, 26 -20 c 9 2, -2 20, 10 18 c 14 -3, 30 -14, 62 -12" />
-          </svg>
-          <span className="mk-signed">Signed by both</span>
+      <dl className="mk-bench-meta">
+        <div>
+          <dt className="mk-label">Function</dt>
+          <dd>Fractional {fnWord(b.function)} leader</dd>
         </div>
-      ) : null}
-    </div>
+        <div>
+          <dt className="mk-label">Client size</dt>
+          <dd>All client sizes</dd>
+        </div>
+        <div>
+          <dt className="mk-label">Pricing</dt>
+          <dd>{b.pricing}</dd>
+        </div>
+        <div>
+          <dt className="mk-label">Cohort</dt>
+          <dd className="num">{fmt(b.n)} operators</dd>
+        </div>
+      </dl>
+      <div className="mk-bench-scale" aria-hidden>
+        <div className="mk-bench-track">
+          <i className="mk-bench-band" style={{ left: at(b.p25), width: `calc(${at(b.p75)} - ${at(b.p25)})` }} />
+          <i className="mk-bench-med" style={{ left: at(b.median) }} />
+        </div>
+        <div className="mk-bench-ticks num">
+          {ticks.map((t) => (
+            <span key={t}>{usd(t)}</span>
+          ))}
+        </div>
+        <span className="mk-bench-lab lo num" style={{ left: at(b.p25) }}>
+          {usd(b.p25)}
+        </span>
+        <span className="mk-bench-lab md num" style={{ left: at(b.median) }}>
+          Median {usd(b.median)}
+        </span>
+        <span className="mk-bench-lab hi num" style={{ left: at(b.p75) }}>
+          {usd(b.p75)}
+        </span>
+      </div>
+      <figcaption id="bench-cap" className="mk-bench-cap num">
+        The middle half of {who} charge {usd(b.p25)} to {usd(b.p75)} a month, with a median of {usd(b.median)}, across {fmt(b.n)} operators.
+        {b.hourly ? ` Hourly, the median is ${usd(b.hourly.median)} across ${fmt(b.hourly.n)} operators.` : ""}
+      </figcaption>
+      <p className="mk-bench-foot num">
+        Ranges by client size show once {b.min} operators have added a rate.
+        {b.nextBand ? ` The ${b.nextBand.revenue.replace("–", " to ")} band has ${fmt(b.nextBand.n)} so far.` : ""}
+      </p>
+    </figure>
   );
 }
 
@@ -207,7 +198,6 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
   const show = planShow();
   const plans = plansShown(show);
   const rows = rowsShown([...LANDING_ROWS, ...landingMoreRows(live.workflows)], show);
-  const chapters = storyChapters({ workflows: live.workflows, soon: show.soon });
   // The browser tab's icon: the mark alone (brand guideline 27), only while this page is up.
   useEffect(() => {
     const link = document.createElement("link");
@@ -254,7 +244,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
           </a>
           <nav className="mk-nav" aria-label="Sections">
             <a href="#story">How it works</a>
-            <a href="#numbers">The exchange</a>
+            <a href="#rates">Rates</a>
             <a href="#plans">Plans</a>
             <a href="#faq">Questions</a>
             <button type="button" className="mk-nav-signin" onClick={() => openSignIn()}>
@@ -331,39 +321,9 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
           <WorksWith live={{ google: live.google, granola: live.granola }} />
         </div>
 
-        <section className="mk-story mk-light" id="story" aria-labelledby="story-h">
-          <div className="mk-wrap">
-            <div className="mk-head">
-              <div>
-                <p className="mk-label">How Merlin gets you to your next client</p>
-                <h2 className="mk-h1" id="story-h">
-                  A familiar way in.
-                </h2>
-              </div>
-              <p className="mk-lead">Each step below is a sample. Your own companies, people and notes come from the exchange once you join.</p>
-            </div>
-            <ol className="mk-chapters">
-              {chapters.map((c, i) => (
-                <li key={c.key} className="mk-chapter" id={`ch-${c.key}`}>
-                  <div className="mk-chapter-copy">
-                    <p className="mk-label">
-                      <span className="mk-num">{String(i + 1).padStart(2, "0")}</span>
-                      {"  "}
-                      {c.label}
-                    </p>
-                    <h3 className="mk-h2">{c.title}</h3>
-                    <p className="mk-body">{c.lead}</p>
-                  </div>
-                  <div className="mk-chapter-art">
-                    <ChapterArt c={c} />
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
+        <StoryStage />
 
-        <section className="mk-numbers mk-dark" id="numbers" aria-labelledby="numbers-h" aria-busy={!s}>
+        <section className="mk-numbers mk-dark" id="rates" aria-labelledby="numbers-h" aria-busy={!s}>
           <div className="mk-wrap">
             <div className="mk-head">
               <div>
@@ -377,25 +337,29 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                 Merlin rolls them into ranges by function.
               </p>
             </div>
+            {view?.live?.bench ? (
+              <BenchFigure b={view.live.bench} />
+            ) : (
             <figure className="mk-bench">
-              <div className="mk-bench-top">
-                <span className="mk-label mk-gold">From the exchange, live</span>
-                <span className="mk-label">Counted across every function</span>
-              </div>
-              <dl className="mk-figures">
-                {figures.map(([n, label]) => (
-                  <div key={label}>
-                    <dd className="mk-figure num">
-                      <Count n={n} />
-                    </dd>
-                    <dt className="mk-label">{label}</dt>
-                  </div>
-                ))}
-              </dl>
-              <figcaption className="mk-bench-cap">
-                It starts from fractional work members published on Revenue Nomad, member success stories and a weekly check for open roles. Members add the rest.
-              </figcaption>
-            </figure>
+                <div className="mk-bench-top">
+                  <span className="mk-label mk-gold">From the exchange, live</span>
+                  <span className="mk-label">Counted across every function</span>
+                </div>
+                <dl className="mk-figures">
+                  {figures.map(([n, label]) => (
+                    <div key={label}>
+                      <dd className="mk-figure num">
+                        <Count n={n} />
+                      </dd>
+                      <dt className="mk-label">{label}</dt>
+                    </div>
+                  ))}
+                </dl>
+                <figcaption className="mk-bench-cap">
+                  It starts from fractional work members published on Revenue Nomad, member success stories and a weekly check for open roles. Members add the rest.
+                </figcaption>
+              </figure>
+            )}
           </div>
         </section>
 

@@ -83,7 +83,7 @@ import { normalizeHq, type Geo } from "./geo";
 import { STANDARD_FIELDS, toStandard } from "./industryMap";
 import { companyFirm, memberHoldsSeat, purgeFirms, seedFirmIds, type FirmReview, type RemovedFirms } from "./firmRemoval";
 import type {
-  Action, ActionResult, AdminStats, BenchRate, BenchmarkRow, Benchmarks, Cell, RateStat, CompanyRec, EngagementRec, Friendly, LedgerRow, Me, OnboardDraft, PartnersView, PersonRec,
+  Action, ActionResult, AdminStats, BenchRate, BenchmarkRow, Benchmarks, PublicBench, Cell, RateStat, CompanyRec, EngagementRec, Friendly, LedgerRow, Me, OnboardDraft, PartnersView, PersonRec,
   ScanSummary, View,
 } from "./tableTypes";
 import { BEFORE_MAX, CLIENT_COUNTS, type PlanView } from "./tableTypes";
@@ -5661,6 +5661,53 @@ function benchmarks(seed: Seed, g: Graph, s: State, viewerId?: string): Benchmar
   const b = { minN: BENCHMARK_MIN_N, rangeN: BENCHMARK_RANGE_N, total, rows };
   if (!mine.length && s === stateCache) benchCache = { seed, s, b };
   return b;
+}
+
+/* ---------- the landing page's live benchmark (signed out) ---------- */
+
+/** A band on the public page needs this many contributors (stricter than the app's floors). */
+export const PUBLIC_BENCH_MIN = RATE_INDEX_FLOOR;
+const roundTo = (x: number, unit: number) => Math.round(x / unit) * unit;
+
+/**
+ * The live benchmark for the landing page, from the figures members see (benchmarks, no viewer, the
+ * same rateStat maths): the function whose monthly figure has the most contributors and a middle half,
+ * at PUBLIC_BENCH_MIN or more; dollars a month to the nearest $500, an hour to the nearest $5. Null
+ * when no function has enough. Only these aggregates leave: no rate, company or name of anyone.
+ */
+export function publicBenchFrom(b: Benchmarks, at: string, min = PUBLIC_BENCH_MIN): PublicBench | null {
+  const all = b.rows.filter((r) => r.revenue === "All" && r.monthly.median != null && r.monthly.p25 != null && r.monthly.p75 != null && r.monthly.n >= min);
+  if (!all.length) return null;
+  const best = [...all].sort((x, y) => y.monthly.n - x.monthly.n || x.function.localeCompare(y.function))[0];
+  const h = best.hourly;
+  const bands = b.rows.filter((r) => r.function === best.function && r.revenue !== "All" && r.monthly.n > 0 && r.monthly.n < min).sort((x, y) => y.monthly.n - x.monthly.n);
+  return {
+    function: best.function,
+    pricing: "Monthly retainer",
+    n: best.monthly.n,
+    p25: roundTo(best.monthly.p25!, 500),
+    median: roundTo(best.monthly.median!, 500),
+    p75: roundTo(best.monthly.p75!, 500),
+    hourly: h.median != null && h.n >= min ? { median: roundTo(h.median, 5), n: h.n } : null,
+    nextBand: bands[0] ? { revenue: bands[0].revenue, n: bands[0].monthly.n } : null,
+    min,
+    at,
+  };
+}
+
+let publicBenchCache: { s: State; seed: Seed; at: number; v: PublicBench | null } | null = null;
+/** publicBenchFrom on the live state, kept for 10 minutes (and until the state changes). */
+export async function publicBenchmark(): Promise<PublicBench | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  if (publicBenchCache && publicBenchCache.s === s && publicBenchCache.seed === seed && Date.now() - publicBenchCache.at < 10 * 60_000) return publicBenchCache.v;
+  const v = publicBenchFrom(benchmarks(seed, graph(seed, s), s), new Date().toISOString());
+  publicBenchCache = { s, seed, at: Date.now(), v };
+  return v;
+}
+/** The in-app figures as a member with no rate of their own sees them (for the checks). */
+export async function benchmarksNow(): Promise<Benchmarks> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  return benchmarks(seed, graph(seed, s), s);
 }
 
 /* ---------- actions ---------- */

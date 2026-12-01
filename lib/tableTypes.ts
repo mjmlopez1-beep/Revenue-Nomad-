@@ -903,6 +903,31 @@ export interface BenchmarkRow {
   /** Hourly rates, in dollars an hour. */
   hourly: RateStat;
 }
+/**
+ * The landing page's live rate benchmark (signed out, lib/table.ts publicBenchmark): aggregates only,
+ * from the same figures members see (benchmarks, no viewer), shown only where a band has at least
+ * PUBLIC_BENCH_MIN contributors. Never a member's rate, company or name.
+ */
+export interface PublicBench {
+  /** The function shown (the one with the most contributors whose band can show). */
+  function: string;
+  /** "Monthly retainer". */
+  pricing: string;
+  /** Contributors in the monthly figure. */
+  n: number;
+  /** Dollars a month, rounded to the nearest $500. */
+  p25: number;
+  median: number;
+  p75: number;
+  /** The hourly median for the same function (rounded to $5) and its contributors, when it reaches the floor. */
+  hourly: { median: number; n: number } | null;
+  /** The client-size band closest to showing: its name and contributors so far (below the floor). */
+  nextBand: { revenue: string; n: number } | null;
+  /** The floor used. */
+  min: number;
+  /** When it was computed (ISO), shown as the month. */
+  at: string;
+}
 export interface Benchmarks {
   /** The floor for a group with no Rate Index data (5). Each RateStat carries its own `min`. */
   minN: number;
@@ -922,7 +947,7 @@ export interface View {
    * names only those. Workflows (RN_WORKFLOWS, Beta), Google (RN_GOOGLE with a Google client) and
    * Granola (RN_GRANOLA=1). Older servers leave `granola` out.
    */
-  live?: { workflows: boolean; google: boolean; granola?: boolean; /** Approve and send (lib/send, RN_SEND). */ send?: boolean; /** "Coming soon" features (lib/soon.ts, RN_SOON): the landing page names them with the tag and does not sell them. */ soon?: import("./soon").SoonKey[]; /** Close hidden (RN_CLOSE_HIDDEN): Free and Pro only. */ closeHidden?: true; /** The new brand's landing page (RN_SKIN on, lib/skin.ts). Left out otherwise. */ skin?: true };
+  live?: { workflows: boolean; google: boolean; granola?: boolean; /** Approve and send (lib/send, RN_SEND). */ send?: boolean; /** "Coming soon" features (lib/soon.ts, RN_SOON): the landing page names them with the tag and does not sell them. */ soon?: import("./soon").SoonKey[]; /** Close hidden (RN_CLOSE_HIDDEN): Free and Pro only. */ closeHidden?: true; /** The new brand's landing page (RN_SKIN on, lib/skin.ts). Left out otherwise. */ skin?: true; /** With it, the live rate benchmark (aggregates only), when a function reaches the floor. */ bench?: PublicBench };
   /** The view is drawn in the new look (Me.ui2, lib/ui2.ts). Left out with the flag off. */
   ui2?: boolean;
   me: Me | null;

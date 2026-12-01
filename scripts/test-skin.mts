@@ -178,8 +178,12 @@ async function main() {
   check("Close hidden: Free and Pro only, no Close anywhere", /data-plan="free"/.test(h1) && /data-plan="pro"/.test(h1) && !/data-plan="close"/.test(h1) && !/\bClose\b/.test(w1), w1.match(/.{40}\bClose\b.{40}/g));
   check("Pro's price, monthly first", w1.includes(`$${PRICES.month} a month, or $${PRICES.year} a year`));
   check("no beta price without the beta link", !/data-beta/.test(h1) && !w1.includes(betaLine("pro", "month")));
-  check("Proposals soon: no proposal chapter, Evidence Bank not sold", !/id="ch-propose"/.test(h1) && !/Proof from your Evidence Bank/.test(w1));
-  check("Workflows off on the server: no workflow chapter", !/id="ch-workflows"/.test(h1));
+  // The 3D story as built (owner: always all seven chapters, the Propose chapter included while Proposals is "Coming soon").
+  check("the story's stage: one canvas.stage in the pinned story", (h1.match(/<canvas class="stage"/g) ?? []).length === 1 && /class="story-wrap"/.test(h1) && /class="story-pin"/.test(h1));
+  check("seven chapters, ch-1 to ch-7, Propose kept while Proposals is soon", [1, 2, 3, 4, 5, 6, 7].every((n) => h1.includes(`id="ch-${n}"`)) && (h1.match(/class="chapter"/g) ?? []).length === 7 && /Send a proposal that earns the yes\./.test(w1));
+  check("the sample cards and the rail, as built", ["card-note", "tag-intro", "card-wf", "card-doc", "rail-fill", "class=\"sig\""].every((c) => h1.includes(c)));
+  check("the story's sample copy, as built", ["draw hundreds of replies", "ready in five minutes", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times. Most time spent on pricing."].every((x) => w1.includes(x)), ["draw hundreds of replies", "ready in five minutes", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times"].filter((x) => !w1.includes(x)));
+  check("the sample company is made up (Larkspur), never the real one", !/upserve/i.test(h1) && /Larkspur/.test(w1));
   check("the counts are the view's own", w1.includes("1,234") && w1.includes("567") && w1.includes("42"));
   check("the questions are there", /lp-faq/.test(h1) && /What does it cost\?/.test(w1));
   check("Works with is there (the logos line)", /lp-works/.test(h1) && /Slack/.test(w1));
@@ -190,7 +194,6 @@ async function main() {
   const w2 = text(h2);
   check("the beta link: the panel says what beta members get", /data-beta/.test(h2) && w2.includes(betaHead(true)));
   check("the beta link: Pro's beta prices, monthly then yearly, from betaLine", w2.includes(`${betaLine("pro", "month")}. ${betaLine("pro", "year")}.`), w2.match(/50% off[^.]*\./g));
-  check("Workflows on: its chapter shows", /id="ch-workflows"/.test(h2));
   check("joining from the beta page still uses the shared form (it sends the beta mark)", /betaNow\(\)/.test(read("app/landing/JoinForm.tsx")));
 
   // Close shown (RN_CLOSE_HIDDEN unset), nothing soon.
@@ -199,7 +202,6 @@ async function main() {
   check("Close shown: Free, Pro and Close", /data-plan="close"/.test(h3) && w3.includes(`$${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year`));
   check("Close shown: the trial is the Close trial", w3.includes(`${TRIAL_DAYS}-day Close trial`));
   check("Close shown: Close's beta price too", w3.includes(betaLine("close", "month")));
-  check("nothing soon: the proposal chapter shows", /id="ch-propose"/.test(h3));
   check("Google on: Works with names it", /Google/.test(w3));
   showPlans({ closeHidden: false, soon: [] });
   void rules;
@@ -246,7 +248,7 @@ async function main() {
   check("the brand assets are there", ["garden.webp", "mark.svg", "mark-on-dark.svg", "icon.svg"].every((f) => { try { return readFileSync(path.join(root, "public/brand/skin", f)).length > 100; } catch { return false; } }));
 
   /* ---------- 6. the copy ---------- */
-  const own = [read("app/landing/skin/SkinLanding.tsx"), read("app/landing/skin/story.ts")].join("\n");
+  const own = read("app/landing/skin/SkinLanding.tsx");
   const words = [w1, w2, w3].join(" ");
   check("no em dashes in the page", !/—/.test(own + words));
   const ai = (own + words).match(/\b(insights?|leverag\w*|seamless\w*|empower\w*|actionable|game.?chang\w*|revolutioni[sz]\w*|supercharg\w*|unlock(s|ed|ing)? (your|the power|potential)|AI-powered)\b/gi);
@@ -254,7 +256,52 @@ async function main() {
   check("LinkedIn is never named on the page", !/linkedin/i.test(own + words));
   const pct = words.match(/\d+%[^.]*/g) ?? [];
   check("no percentage but the beta's own (lib/billing/rules.ts BETA_OFF)", pct.every((x) => x.startsWith(`${rules.BETA_OFF}% off`)), pct);
-  check("the samples carry no figures", !/\$\d|\b\d+ operators\b|\bOpened \d/.test(read("app/landing/skin/story.ts")));
+
+  /* ---------- 7. the 3D story's scripts ---------- */
+  const stage = read("public/brand/skin/stage3d.js");
+  const anime = readFileSync(path.join(root, "public/vendor/anime-4.5.0.min.js"), "utf8");
+  check("anime.js is the pinned npm package's bundle, byte for byte, with its MIT header", anime === readFileSync(path.join(root, "node_modules/animejs/dist/bundles/anime.umd.min.js"), "utf8") && /@version v4\.5\.0/.test(anime) && /@license MIT/.test(anime) && JSON.parse(read("package.json")).dependencies.animejs === "4.5.0");
+  check("the renderer is the one built: anime v4 timeline, stacked phones, reduced motion, window.__story", /A\.createTimeline\(/.test(stage) && /innerWidth < 900/.test(stage) && /prefers-reduced-motion: reduce/.test(stage) && /window\.__story = /.test(stage));
+  check("the renderer's assets are ours: illustrated portraits and a drawn mark, no real company", /\/brand\/skin\/people\/tess\.svg/.test(stage) && /\/brand\/skin\/larkspur\.svg/.test(stage) && !/upserve/i.test(stage) && !/\/assets\//.test(stage));
+  check("the portraits are drawings (SVG, no embedded pictures)", ["tess", "lee", "jamie"].every((n) => { const x = read(`public/brand/skin/people/${n}.svg`); return /^<svg/.test(x) && !/<image|data:image/.test(x); }));
+  const ss = read("app/landing/skin/StoryStage.tsx");
+  check("the scripts load once the markup is in, once a mount, and go with the page", /useEffect\(/.test(ss) && /if \(!w\.anime\) await load\(ANIME_SRC\)/.test(ss) && /removeEventListener/.test(ss) && /export default memo\(StoryStage\)/.test(ss));
+
+  /* ---------- 8. the live benchmark (aggregates only) ---------- */
+  const T = await import("../lib/table");
+  const stat = (n: number, median?: number, p25?: number, p75?: number) => ({ n, min: 5, indexed: false, ...(median != null ? { median } : {}), ...(p25 != null ? { p25, p75 } : {}) });
+  const row = (fn: string, revenue: string, m: ReturnType<typeof stat>, h: ReturnType<typeof stat>) => ({ function: fn, revenue, indexed: false, monthly: m, hourly: h });
+  const B = { minN: 5, rangeN: 10, total: 99, rows: [
+    row("Sales", "All", stat(76, 7600, 3875, 12125), stat(79, 207)),
+    row("Sales", "$5M–$20M", stat(19, 8000, 4000, 12000), stat(3)),
+    row("Marketing", "All", stat(19, 9000, 6000, 12000), stat(19, 180)),
+    row("Finance", "All", stat(40, 9000), stat(4)),
+  ] };
+  const pb = T.publicBenchFrom(B as never, "2026-11-15T00:00:00.000Z");
+  check("the function with the most contributors and a band is shown", pb?.function === "Sales" && pb.n === 76);
+  check("rounded to the nearest $500 a month and $5 an hour", pb?.p25 === 4000 && pb?.median === 7500 && pb?.p75 === 12000 && pb?.hourly?.median === 205, pb);
+  check("a cohort under the floor never shows (Marketing 19, Finance with no band)", T.publicBenchFrom({ ...B, rows: B.rows.filter((r) => r.function !== "Sales") } as never, "2026-11-15T00:00:00.000Z") === null);
+  check("the floor is at least 20 operators", T.PUBLIC_BENCH_MIN >= 20 && pb?.min === T.PUBLIC_BENCH_MIN);
+  check("the band nearest to showing says how many it has so far", pb?.nextBand?.revenue === "$5M–$20M" && pb.nextBand.n === 19);
+  const keys = (o: unknown): string[] => (o && typeof o === "object" ? Object.entries(o as Record<string, unknown>).flatMap(([k, v]) => [k, ...keys(v)]) : []);
+  check("only aggregates leave: no member, company, name, email or single rate", pb !== null && keys(pb).every((k) => ["function", "pricing", "n", "p25", "median", "p75", "hourly", "nextBand", "revenue", "min", "at"].includes(k)), keys(pb));
+  // On the made-up seed: the public figure is the in-app one (same benchmarks, no viewer), rounded.
+  const live = await T.publicBenchmark();
+  const app = await T.benchmarksNow();
+  const appRow = live ? app.rows.find((r) => r.function === live.function && r.revenue === "All") : null;
+  check("the live figure equals the in-app benchmark, rounded to $500 (or none when no cohort reaches the floor)", live === null ? app.rows.every((r) => r.revenue !== "All" || r.monthly.p25 == null || r.monthly.n < T.PUBLIC_BENCH_MIN) : !!appRow && live.median === Math.round(appRow.monthly.median! / 500) * 500 && live.n === appRow.monthly.n, { live, appRow });
+  // Rendered as story.html's block.
+  win("/");
+  showPlans({ closeHidden: true, soon: [] });
+  const bh = text(renderToStaticMarkup(React.createElement(SkinLanding, { view: view({ skin: true, bench: pb }), onSignedIn: () => {} })));
+  delete (globalThis as Record<string, unknown>).window;
+  delete (globalThis as Record<string, unknown>).localStorage;
+  check("the live benchmark block reads as built", bh.includes("Live benchmark") && bh.includes("From the exchange, November 2026") && bh.includes("Fractional sales leader") && bh.includes("76 operators") && bh.includes("Median $7,500") && bh.includes("The middle half of fractional sales leaders charge $4,000 to $12,000 a month, with a median of $7,500, across 76 operators.") && bh.includes("Hourly, the median is $205 across 79 operators.") && bh.includes("Ranges by client size show once 20 operators have added a rate. The $5M to $20M band has 19 so far."), bh.slice(bh.indexOf("Live benchmark"), bh.indexOf("Live benchmark") + 700));
+  const nb = text(renderToStaticMarkup(React.createElement(SkinLanding, { view: view({ skin: true }), onSignedIn: () => {} })));
+  check("no benchmark when no function reaches the floor (the counts show instead)", !nb.includes("Live benchmark") && nb.includes("companies on file"));
+  showPlans({ closeHidden: false, soon: [] });
+  const routeSrc = read("app/api/table/route.ts");
+  check("the signed-out view carries the benchmark only with the switch on (on or optin)", /skinMode\(\) !== "off" \? await publicBenchLive\(\) : \{\}/.test(routeSrc));
 }
 
 main()
@@ -273,6 +320,38 @@ main()
         check("server: the beta link answers and sets it too", beta.status === 200 && /rn_skin=1/.test(beta.headers.get("set-cookie") ?? ""));
         const v = (await (await fetch(`${BASE}/api/table`)).json()) as { live?: { skin?: boolean } };
         check("server: the signed-out view says live.skin", v.live?.skin === true, v.live);
+        // In a browser, when Playwright is installed (globally or here): the story runs once, desktop and phone.
+        let pw: { chromium: { launch: () => Promise<any> } } | null = null;
+        try {
+          const { createRequire } = await import("node:module");
+          const { execSync } = await import("node:child_process");
+          const req = createRequire(import.meta.url);
+          try {
+            pw = req("playwright");
+          } catch {
+            pw = req(path.join(execSync("npm root -g", { encoding: "utf8" }).trim(), "playwright"));
+          }
+        } catch {
+          pw = null;
+        }
+        if (!pw) console.log("SKIP the story in a browser: Playwright is not installed");
+        else {
+          const br = await pw.chromium.launch();
+          for (const [tag, vp] of [["desktop", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]] as const) {
+            const ctx = await br.newContext({ viewport: vp });
+            const pg = await ctx.newPage();
+            const errs: string[] = [];
+            pg.on("pageerror", (e: Error) => errs.push(String(e)));
+            await pg.goto(`${BASE}/`, { waitUntil: "networkidle" });
+            const ok = await pg.waitForFunction(() => !!(window as unknown as { __story?: unknown }).__story, null, { timeout: 20000 }).then(() => true, () => false);
+            const info = await pg.evaluate(() => ({ stage: document.querySelectorAll('script[src^="/brand/skin/stage3d.js"]').length, anime: document.querySelectorAll('script[src="/vendor/anime-4.5.0.min.js"]').length, chapters: document.querySelectorAll(".story-pin .chapter").length, stacked: !!(window as unknown as { __story?: { stacked?: boolean } }).__story?.stacked, arts: document.querySelectorAll(".chapter .art canvas").length }));
+            check(`browser ${tag}: window.__story is set, the scripts loaded once, seven chapters`, ok && info.stage === 1 && info.anime === 1 && info.chapters === 7, info);
+            check(`browser ${tag}: ${tag === "phone" ? "stacked, a drawing per chapter" : "the pinned stage"}`, tag === "phone" ? info.stacked && info.arts === 7 : !info.stacked, info);
+            check(`browser ${tag}: no page errors`, errs.length === 0, errs);
+            await ctx.close();
+          }
+          await br.close();
+        }
       } catch (e) {
         check("server reachable", false, String(e));
       }
