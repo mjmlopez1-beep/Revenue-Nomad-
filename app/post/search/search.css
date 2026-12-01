@@ -27,9 +27,9 @@
   color: var(--m-ink, var(--ink));
   text-align: left;
 }
-.ui3 .u3-search .gs-panel { left: -17px; }
+.ui3 .u3-search .gs-panel { left: -1px; }
 /* The new design's top bar has the search at its right: the list opens toward the page, never past the window. */
-.ui3 .m-top .u3-search .gs-panel { left: auto; right: -11px; }
+.ui3 .m-top .u3-search .gs-panel { left: auto; right: -1px; }
 .gs-list,
 .gs-list ul {
   list-style: none;
@@ -175,5 +175,5 @@
 @media (max-width: 767px) {
   .sr-h { font-size: 22px; }
   .gs-panel { width: calc(100vw - 32px); max-height: 65vh; }
-  .ui3 .u3-search .gs-panel { left: -13px; }
+  .ui3 .u3-search .gs-panel { left: -1px; }
 }

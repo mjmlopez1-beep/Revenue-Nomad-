@@ -21,7 +21,12 @@
  *  - unlocks join (whoever opened either copy holds the survivor's), purchases of the copy count
  *    as purchases of the survivor, and a member who paid for the same fact on both gets the
  *    copy's credits back once (a "duplicate" refund, as mergeDuplicateRoles does).
- * Runs on every load of the state and changes nothing the second time.
+ * Deals: a member with a deal at both copies keeps one deal (joinDeals), the furthest along, with
+ * every note of both.
+ *
+ * Runs on every load of the state (lib/table.ts loadState). By default it is a dry run that only
+ * logs what it would do; RN_MERGE_DUPES=1 applies it (mergeDupesOn). Applied, it changes nothing
+ * the second time.
  */
 import { companyKey } from "./scan/clean";
 import { siteKey } from "./tableFields";
@@ -59,6 +64,34 @@ export interface MergeCounts {
   facts: number;
   kept: number;
   refunds: number;
+  /** Deals (pipeline entries) at the copy joined to the member's deal at the survivor. */
+  deals: number;
+}
+
+/**
+ * RN_MERGE_DUPES=1: fold the copies in on load. Anything else: a dry run that only counts what it
+ * would do (lib/table.ts loadState logs the counts) and changes nothing. Add's own matching (the
+ * website, then the cleaned name) is always on, so no new copy is made either way.
+ */
+export const mergeDupesOn = () => (process.env.RN_MERGE_DUPES ?? "").trim() === "1";
+
+/** Account closure (lib/table.ts purgeMember): the merge records keep the copy and its facts, attributed to nobody. */
+export function forgetMergeMember(list: CompanyMergeRecord[] | undefined, id: string, former: string): void {
+  for (const m of list ?? []) {
+    if (m.record.by === id) m.record.by = former;
+    for (const k of Object.keys(m.kept)) {
+      const x = m.kept[k] as { value?: { by?: string; memberId?: string; reporters?: string[]; kept?: string[]; reportedBy?: string }; verifications?: string[] };
+      const v = x.value;
+      if (v) {
+        if (v.by === id) v.by = former;
+        if (v.memberId === id) delete v.memberId;
+        if (v.reportedBy === id) delete v.reportedBy;
+        if (v.reporters) v.reporters = v.reporters.filter((r) => r !== id);
+        if (v.kept) v.kept = v.kept.filter((r) => r !== id);
+      }
+      if (x.verifications) x.verifications = x.verifications.filter((r) => r !== id);
+    }
+  }
 }
 
 const SYSTEM_BY = new Set(["seed", "scan", "review", "website", "found"]);
@@ -97,12 +130,98 @@ export function duplicateCompanies(s: MergeState, seed: MergeSeed): Map<string, 
   return out;
 }
 
-/** Fold every member-added copy into its survivor (see the top of this file). */
-export function mergeDuplicateCompanies(s: MergeState, seed: MergeSeed, now: string, pubId: (id: string) => string): MergeCounts {
-  const counts: MergeCounts = { merged: 0, seats: 0, people: 0, facts: 0, kept: 0, refunds: 0 };
+/**
+ * Fold every member-added copy into its survivor (see the top of this file). `dryRun`: work it out
+ * on a copy of the state and return the counts, leaving `s` exactly as it was.
+ */
+export function mergeDuplicateCompanies(s: MergeState, seed: MergeSeed, now: string, pubId: (id: string) => string, opts: { dryRun?: boolean } = {}): MergeCounts {
+  const counts: MergeCounts = { merged: 0, seats: 0, people: 0, facts: 0, kept: 0, refunds: 0, deals: 0 };
   const pairs = duplicateCompanies(s, seed);
-  for (const [from, to] of pairs) mergeOne(s, seed, from, to, now, pubId, counts);
+  if (!pairs.size) return counts;
+  const target = opts.dryRun ? structuredClone(s) : s;
+  for (const [from, to] of pairs) mergeOne(target, seed, from, to, now, pubId, counts);
   return counts;
+}
+
+type Deal = { id: string; companyId: string; stage: string; dates?: Record<string, string>; via?: Record<string, unknown>; notes?: { at: string; text: string }[]; log?: { at: string; text: string }[]; follow?: number; updatedAt?: string; createdAt?: string } & Record<string, unknown>;
+/** How far a deal got: Won, then the open stages in order, then one that closed without a win, then To reach out. */
+const STAGE_RANK: Record<string, number> = { won: 9, proposal: 6, meeting: 5, replied: 4, sent: 3, quiet: 2, notnow: 2, lost: 2, reach: 1 };
+const byAt = (a: { at: string }, b: { at: string }) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
+const joinNotes = (a: { at: string; text: string }[] = [], b: { at: string; text: string }[] = []) => {
+  const seen = new Set<string>();
+  return [...a, ...b].filter((x) => (seen.has(`${x.at}|${x.text}`) ? false : (seen.add(`${x.at}|${x.text}`), true))).sort(byAt);
+};
+/**
+ * A member with a deal at both copies has two deals at one company once the copy names the
+ * survivor: one deal stays, the one furthest along (the latest touched on a tie), with every note
+ * and log line of both, each stage at the earliest date either reached it, and anything only the
+ * other had. Whatever pointed at the other deal (an intro, a lead a peer passed) points at it.
+ * Returns the other deal ids -> the deal kept.
+ */
+function joinDeals(s: MergeState, to: string, n: MergeCounts): Map<string, string> {
+  const swap = new Map<string, string>();
+  const logs = (s as unknown as { pipeline?: Record<string, { entries: Deal[] }> }).pipeline ?? {};
+  for (const log of Object.values(logs)) {
+    const at = (log?.entries ?? []).filter((e) => e.companyId === to);
+    if (at.length < 2) continue;
+    at.sort((a, b) => (STAGE_RANK[b.stage] ?? 0) - (STAGE_RANK[a.stage] ?? 0) || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")));
+    const keep = at[0];
+    for (const other of at.slice(1)) {
+      keep.notes = joinNotes(keep.notes, other.notes);
+      keep.log = joinNotes(keep.log, other.log);
+      const dates = { ...(keep.dates ?? {}) };
+      for (const [st, d] of Object.entries(other.dates ?? {})) if (!dates[st] || d < dates[st]) dates[st] = d;
+      keep.dates = dates;
+      keep.via = { ...(other.via ?? {}), ...(keep.via ?? {}) };
+      keep.follow = Math.max(keep.follow ?? 0, other.follow ?? 0);
+      if (other.createdAt && (!keep.createdAt || other.createdAt < keep.createdAt)) keep.createdAt = other.createdAt;
+      for (const [k, v] of Object.entries(other)) if (!(k in keep) && v !== undefined) keep[k] = v;
+      swap.set(other.id, keep.id);
+      n.deals++;
+    }
+    log.entries = log.entries.filter((e) => !swap.has(e.id));
+  }
+  return swap;
+}
+
+/** Every string naming an id in `swap` (or a key made from one: "<id>.field") names its replacement, across the state but the parts handled one by one. */
+function rewrite(s: MergeState, swap: Map<string, string>) {
+  const re = (x: string): string => {
+    const hit = swap.get(x);
+    if (hit !== undefined) return hit;
+    for (const [a, b] of swap) if (x.startsWith(`${a}.`) || x.startsWith(`${a}:`) || x.startsWith(`${a}|`)) return b + x.slice(a.length);
+    return x;
+  };
+  const walk = (x: unknown): unknown => {
+    if (typeof x === "string") return re(x);
+    if (Array.isArray(x)) {
+      let changed = false;
+      const arr = x.map((v) => {
+        const w = walk(v);
+        if (w !== v) changed = true;
+        return w;
+      });
+      // A list of ids that named both copies names the survivor once.
+      return changed && arr.every((v) => typeof v === "string") ? [...new Set(arr)] : arr;
+    }
+    if (x && typeof x === "object") {
+      const o = x as Record<string, unknown>;
+      for (const k of Object.keys(o)) {
+        const v = walk(o[k]);
+        const nk = re(k);
+        if (nk === k) {
+          o[k] = v;
+          continue;
+        }
+        delete o[k];
+        o[nk] = nk in o ? joined(o[nk], v) : v;
+      }
+      return o;
+    }
+    return x;
+  };
+  const top = s as unknown as Record<string, unknown>;
+  for (const k of Object.keys(top)) if (!OWN_KEYS.has(k)) top[k] = walk(top[k]);
 }
 
 function mergeOne(s: MergeState, seed: MergeSeed, from: string, to: string, now: string, pubId: (id: string) => string, n: MergeCounts) {
@@ -162,46 +281,16 @@ function mergeOne(s: MergeState, seed: MergeSeed, from: string, to: string, now:
   n.people += s.contacts.filter((p) => p.companyId === from).length;
 
   // Everything else that names the copy names the survivor: its id, its public id, and keys made from them.
-  const swap = new Map<string, string>([
-    [from, to],
-    [pubId(from), pubId(to)],
-  ]);
-  const re = (x: string): string => {
-    const hit = swap.get(x);
-    if (hit !== undefined) return hit;
-    for (const [a, b] of swap) if (x.startsWith(`${a}.`) || x.startsWith(`${a}:`) || x.startsWith(`${a}|`)) return b + x.slice(a.length);
-    return x;
-  };
-  const walk = (x: unknown): unknown => {
-    if (typeof x === "string") return re(x);
-    if (Array.isArray(x)) {
-      let changed = false;
-      const arr = x.map((v) => {
-        const w = walk(v);
-        if (w !== v) changed = true;
-        return w;
-      });
-      // A list of ids that named both copies names the survivor once.
-      return changed && arr.every((v) => typeof v === "string") ? [...new Set(arr)] : arr;
-    }
-    if (x && typeof x === "object") {
-      const o = x as Record<string, unknown>;
-      for (const k of Object.keys(o)) {
-        const v = walk(o[k]);
-        const nk = re(k);
-        if (nk === k) {
-          o[k] = v;
-          continue;
-        }
-        delete o[k];
-        o[nk] = nk in o ? joined(o[nk], v) : v;
-      }
-      return o;
-    }
-    return x;
-  };
-  const top = s as unknown as Record<string, unknown>;
-  for (const k of Object.keys(top)) if (!OWN_KEYS.has(k)) top[k] = walk(top[k]);
+  rewrite(
+    s,
+    new Map<string, string>([
+      [from, to],
+      [pubId(from), pubId(to)],
+    ]),
+  );
+  // Two deals at one company now: one deal, with everything both had.
+  const deals = joinDeals(s, to, n);
+  if (deals.size) rewrite(s, deals);
 
   s.companies = s.companies.filter((c) => c.id !== from);
   (s.companyMerges ??= []).push({ from, to, at: now, record: { ...rec }, kept });

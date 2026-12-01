@@ -45,6 +45,8 @@ writeFileSync(
     ledger: [{ memberId: "mem_ana", delta: 1, reason: "fill", ref: "c_birch.linkedin", at: ago(2 * DAY) }],
     // Ana added Birchway's LinkedIn: a fact that stays after her data goes.
     values: { "c_birch.linkedin": { value: "https://www.linkedin.com/company/birchway-health", by: "mem_ana", at: ago(2 * DAY), status: "live" } },
+    // A company record she added, folded into the one on file (lib/companyMerge.ts), with a fact of hers it kept apart.
+    companyMerges: [{ from: "c_ana_copy", to: "c_birch", at: ago(3 * DAY), record: { id: "c_ana_copy", name: "Birchway Health Inc", by: "mem_ana", at: ago(9 * DAY) }, kept: { employees: { value: { value: "11–50", by: "mem_ana", at: ago(9 * DAY), status: "live" }, verifications: ["mem_ana", "mem_theo"] } } }],
     unlocks: { "c_acme.identity": ["mem_ana", "mem_theo"], "c_birch.identity": ["mem_ana", "mem_theo"], "c_birch.linkedin": ["mem_theo"] },
     seen: { mem_ana: ago(HOUR), mem_theo: ago(HOUR), mem_admin: ago(HOUR) },
     profiles: { mem_ana: prof("Sales", "Fractional VP Sales"), mem_theo: prof("Marketing", "Fractional CMO"), mem_admin: { onboarded: true } },
@@ -190,6 +192,9 @@ async function main() {
   check("her credits history and unlocks: gone", !s2.ledger.some((l) => l.memberId === "mem_ana") && !Object.values(s2.unlocks).some((l) => l.includes("mem_ana")));
   const v = s2.values["c_birch.linkedin"];
   check("the fact she added stays, attributed to nobody", v?.status === "live" && v.value.includes("birchway-health") && v.by === t.FORMER_MEMBER);
+  const cm = s2.companyMerges?.[0];
+  const ck = cm?.kept.employees as { value: { by: string }; verifications: string[] } | undefined;
+  check("a company record she added that was merged into the one on file: kept, attributed to nobody", cm?.record.by === t.FORMER_MEMBER && ck?.value.by === t.FORMER_MEMBER && JSON.stringify(ck?.verifications) === JSON.stringify(["mem_theo"]) && !JSON.stringify(s2.companyMerges).includes("mem_ana"), s2.companyMerges);
   check("  and Theo still sees it", JSON.stringify((await t.buildView(theoTok, { fresh: true })).companies.find((x) => x.name === "Birchway Health")).includes("birchway-health"));
   check("Theo's own data untouched", !!s2.profiles.mem_theo && !!s2.connector!.alerts.mem_theo && !!(s2 as { paths?: Record<string, unknown> }).paths?.mem_theo);
   check("no trace of her address or her name in the state", !JSON.stringify(s2).includes("mem_ana@example.com") && !JSON.stringify(s2.closures).includes("Ana"));

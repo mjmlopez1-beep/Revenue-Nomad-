@@ -560,7 +560,7 @@ async function searchUi3() {
         await shot("search-focus");
         const ring = await page.evaluate(() => {
           const lab = document.querySelector("input[role='combobox']")!.closest(".tp-search") as HTMLElement;
-          const wrap = lab.closest(".m-search") as HTMLElement | null;
+          const wrap = lab.closest(".gs") as HTMLElement | null;
           const cs = getComputedStyle(lab);
           return { labelOutline: cs.outlineStyle, wrapShadow: wrap ? getComputedStyle(wrap).boxShadow : "", wrapBorder: wrap ? getComputedStyle(wrap).borderTopColor : "" };
         });

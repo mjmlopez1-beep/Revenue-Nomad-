@@ -22,12 +22,14 @@
  *   - Home with nothing new this week but companies in Crystal Ball (lib/today.ts radar.total):
  *     "Your Crystal Ball has 1 company. Open one to start.";
  *   - ?sig= clamped to a day that happened (lib/radar/types.ts sigDayOf, app/post/place.ts);
- *   - one company, one record (lib/companyMerge.ts): a company members added that is already on file
- *     (the same website domain, or the same cleaned name where one has no website) folds into it on
- *     load, with its seats, follows, facts and purchases (a fact bought on both paid back once), the
- *     differing fact kept apart, one with a different website left alone, a second load changing
- *     nothing; and a seat added at a company on file by its website (another spelling of its name)
- *     makes no second company.
+ *   - one company, one record (lib/companyMerge.ts): by default only a dry run (counts, nothing
+ *     changed); with RN_MERGE_DUPES=1 a company members added that is already on file (the same
+ *     website domain, or the same cleaned name where one has no website) folds into it on load, with
+ *     its seats, follows, facts and purchases (a fact bought on both paid back once), a member's two
+ *     deals there joined into one (the furthest stage, every note, the intro pointing at it), the
+ *     differing fact kept apart, one with a different website left alone, a second pass changing
+ *     nothing, account closure attributing the merge record to nobody; and a seat added at a company
+ *     on file by its website (another spelling of its name) makes no second company.
  *
  * In a browser (Playwright, Chromium as a Pixel 7; skipped with a note when Playwright isn't there),
  * against `next start` on QAFIX_PORT:
@@ -140,6 +142,16 @@ const dupState = {
     { memberId: "mem_dear", delta: -2, reason: "unlock", ref: "c_m_bright1.identity", at: iso(-9 * DAY) },
   ],
   follows: { mem_uma: ["c_m_bright1"], mem_rae: ["c_m_bright2", "c_bright"] },
+  // Uma has a deal at the copy (a meeting) and at the company on file (sent): one deal once merged.
+  pipeline: {
+    mem_uma: {
+      entries: [
+        { id: "pe_copy", companyId: "c_m_bright1", stage: "meeting", channel: "email", to: { name: null }, source: "manual", dates: { sent: iso(-15 * DAY), meeting: iso(-8 * DAY) }, via: { sent: "manual", meeting: "manual" }, due: null, follow: 1, lastOut: iso(-15 * DAY), seen: {}, notes: [{ at: iso(-8 * DAY), text: "Met the COO" }], log: [], createdAt: iso(-15 * DAY), updatedAt: iso(-8 * DAY) },
+        { id: "pe_file", companyId: "c_bright", stage: "sent", channel: "email", to: { name: null }, source: "manual", dates: { sent: iso(-12 * DAY) }, via: { sent: "manual" }, due: null, follow: 0, lastOut: iso(-12 * DAY), seen: {}, notes: [{ at: iso(-12 * DAY), text: "Wrote to the CEO" }], log: [], createdAt: iso(-12 * DAY), updatedAt: iso(-12 * DAY) },
+      ],
+      intros: [{ id: "in_1", companyId: "c_m_bright1", introducer: { name: "A friend" }, status: "made", askedAt: iso(-14 * DAY), entryId: "pe_file" }],
+    },
+  },
 };
 writeFileSync(
   path.join(dir, "intel.json"),
@@ -170,6 +182,8 @@ Object.assign(process.env, {
   RN_SCAN_TEST: "1",
   RN_DIGEST: "0",
   RN_FREE_COMPANY: "off",
+  // Duplicate companies fold in on load only with this set (lib/companyMerge.ts); the dry run is checked on a copy.
+  RN_MERGE_DUPES: "1",
   // The old look's sheets and top bar are what the browser checks drive: since Stage 9 the new look is the default, so the rollback is asked for by name.
   RN_UI2: "off",
 });
@@ -297,6 +311,21 @@ async function inProcess() {
 
   console.log("\none company, one record");
   {
+    const CM = await import("../lib/companyMerge");
+    const seedNow = JSON.parse(readFileSync(seedFile, "utf8"));
+    // The gate: off unless RN_MERGE_DUPES=1. Off, it only counts, on a copy of what is on disk.
+    const was = process.env.RN_MERGE_DUPES;
+    delete process.env.RN_MERGE_DUPES;
+    const off = !CM.mergeDupesOn();
+    process.env.RN_MERGE_DUPES = "0";
+    const zero = !CM.mergeDupesOn();
+    process.env.RN_MERGE_DUPES = was;
+    check("the merge is a dry run unless RN_MERGE_DUPES=1", off && zero && CM.mergeDupesOn());
+    // What the members' data held before this load merged it (the file on disk has been written since).
+    const disk = { ...structuredClone(dupState), contacts: [], verifications: {} };
+    const before0 = JSON.stringify(disk);
+    const dry = CM.mergeDuplicateCompanies(disk, seedNow, new Date().toISOString(), (x) => x, { dryRun: true });
+    check("the dry run counts what it would do and changes nothing", dry.merged === 2 && dry.seats === 2 && dry.deals === 1 && dry.refunds === 1 && dry.kept >= 1 && JSON.stringify(disk) === before0, dry);
     const s = await t.loadState();
     const ids = s.companies.map((c) => c.id);
     check("the two copies of a company on file fold into it on load; one with another website stays", !ids.includes("c_m_bright1") && !ids.includes("c_m_bright2") && ids.includes("c_m_other"), ids);
@@ -308,9 +337,12 @@ async function inProcess() {
     const refunds = s.ledger.filter((l) => l.memberId === "mem_dear" && l.reason === "refund" && l.why === "duplicate");
     check("a company bought on both records: its credits back once, and both purchases now name the one record", refunds.length === 1 && refunds[0].delta === 2 && s.ledger.filter((l) => l.reason === "unlock" && l.ref === "c_bright.identity").length === 2, s.ledger);
     check("each copy's own record is kept with the merge (who added it, when, its name)", (s.companyMerges ?? []).length === 2 && s.companyMerges!.every((m) => m.to === "c_bright" && !!m.record.by && !!m.record.name));
-    const CM = await import("../lib/companyMerge");
+    const deals = s.pipeline?.mem_uma?.entries ?? [];
+    const kept = deals.find((e) => e.companyId === "c_bright");
+    check("a member's two deals at the one company are one: the furthest stage, every note, each stage's earliest date", deals.length === 1 && kept?.id === "pe_copy" && kept.stage === "meeting" && kept.notes.map((x) => x.text).join("|") === "Wrote to the CEO|Met the COO" && !!kept.dates.sent && kept.dates.sent < kept.dates.meeting!, deals);
+    check("the intro that pointed at the other deal points at the one kept, and at the one company", s.pipeline?.mem_uma?.intros[0]?.entryId === "pe_copy" && s.pipeline?.mem_uma?.intros[0]?.companyId === "c_bright", s.pipeline?.mem_uma?.intros);
     const before = JSON.stringify(s);
-    const again = CM.mergeDuplicateCompanies(s, JSON.parse(readFileSync(seedFile, "utf8")), new Date().toISOString(), (x) => x);
+    const again = CM.mergeDuplicateCompanies(s, seedNow, new Date().toISOString(), (x) => x);
     check("a second pass changes nothing", again.merged === 0 && JSON.stringify(s) === before, again);
     const uma = await t.buildView("tok-uma-qafix");
     const bw = uma.companies.filter((c) => !c.hidden && /brightwater clinics/i.test(c.name));

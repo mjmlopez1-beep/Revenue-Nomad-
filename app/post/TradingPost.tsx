@@ -3560,7 +3560,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
             {/* The help sheet, the Undo toast and the spend question, hosted once whatever the header draws. */}
             <TopHosts me={me} contact={contact} emailOn={view.email} starter={view.stats?.starter} />
             {/* No "What's new in Merlin" notes (owner, 2026-11-24: no members used the old look yet). shell/WhatsNew.tsx is kept for later. */}
-            {stripKey && !defShown?.ownStrip && !(onScreen === "table" && recordOpen && phone) && <PageStrip page={stripKey} own={stripOwn} />}
+            {stripKey && !resultsShown && !defShown?.ownStrip && !(onScreen === "table" && recordOpen && phone) && <PageStrip page={stripKey} own={stripOwn} />}
           </>
         ) : (
         <TopBar
