@@ -3,14 +3,18 @@
 /**
  * The company intelligence view in the new design (find-design/v5, Company): the name and its free
  * facts, one primary action, and four answers at a glance (fit, need, who you know, how you get in),
- * then Fits your practice (the criteria on file, the buying signals apart, the closest past client), Need over time
- * (the open role and every dated signal in the last six months), Who you know there (with the
- * relationship band only where Merlin derives one) and How you get in (Merlin's best routes, drawn).
+ * then who decides and everyone on file (the same people as the full record's People, each with
+ * their card, email, phone and public profile, Enrich and Draft a note: CompanyPeople.tsx), Fits
+ * your ideal client (the criteria on file, the buying signals apart, the closest past client), Need
+ * over time (the open role and every dated signal in the last six months), Who you know there (with
+ * the relationship band only where Merlin derives one), How you get in (Merlin's best routes, drawn,
+ * and the fractionals who held seats there; with no path, three next steps), and the fractional
+ * seats on file, current and past.
  *
  * Everything the record does today (unlocking with its quote, seats, people, ways in, open roles,
- * notes and activity, the deal) is the "Full record" tab: today's record page, unchanged.
+ * notes and activity, the deal) is the "Full record" tab.
  */
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import type { RadarRow } from "@/lib/radar/types";
 import type { RouteView } from "@/lib/paths/types";
@@ -23,16 +27,24 @@ import { defaultSeeds, profileOf } from "../find/lookalikes";
 import { kindLabel } from "../crystal/crystalModel";
 import { Ui3HeaderCtx, useUi3Head, useUi3Header } from "./head";
 import { isWarm, setWarmFocus, useCoActs, useTargets } from "./data";
-import { Art } from "./illustrations";
 import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, Traits, Wait } from "./parts";
-import { ADD_WHAT_YOU_KNOW, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCount, fitSentence, initialsOf, numWord, plural, relOfWarmth } from "./model";
+import { FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCount, fitSentence, initialsOf, numWord, plural, relOfWarmth } from "./model";
 import { Graph, GraphLegend } from "./Graph";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
 import { clayTapWaiting } from "../clayClient";
-import { GiveChips, PersonBtn, PersonContacts, cardCo, useClayBack, type PersonRef } from "./PersonCard";
-import { personGives } from "./personModel";
+import { PersonBtn, cardCo, useClayBack } from "./PersonCard";
+import { EARN_WORDS, earnOf } from "./personModel";
+import { useUi } from "../ui";
+import { coPeople, leadersFirst, nameKey, noPathSteps, reportLine, seatWays, seatsOf } from "./coIntel";
+import { NoPath, PeoplePanel, SeatWayList, SeatsPanel } from "./CompanyPeople";
+import "./company.css";
+
+/** The words for this page's fit (the same as Crystal Ball's): what the count is, and a fact not on file. */
+const FIT_HEAD = "Fits your ideal client";
+const NOT_SCORED = "Not in the fit score";
+const ENRICH_TIP = "Add what you know to earn 1 credit";
 
 const Record = dynamic(() => import("../company/CompanyPage").then((m) => m.CompanyPage), { ssr: false, loading: () => <Wait /> });
 const SRC_WORDS: Record<string, string> = { google: "your mail and calendar", messages: "your messages on Merlin", linkedin: "your LinkedIn file", csv: "your contacts file" };
@@ -107,8 +119,13 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
   const [alt, setAlt] = useState(0);
   const [traitsOpen, setTraitsOpen] = useState(false);
   const known = useKnown().known;
-  const people = useMemo(() => (known?.people ?? []).filter((p) => p.company === id && !p.away), [known, id]);
+  // One list of the people here, the same as the full record's People (coIntel.ts coPeople).
+  const all = useMemo(() => coPeople(i, known?.people), [i, known]);
+  const people = useMemo(() => all.flatMap((x) => (x.k ? [x.k] : [])), [all]);
   const fn = me.function && me.function !== "Other" ? me.function : null;
+  const ordered = useMemo(() => leadersFirst(all), [all]);
+  const report = useMemo(() => reportLine(all, fn, me.title ?? null, shown(i.c.cells.employees)), [all, fn, me.title, i.c.cells.employees]);
+  const seats = useMemo(() => seatsOf(i, fn), [i, fn]);
   const radar: RadarRow | null = useMemo(() => [...(c.shell.radar.data?.rows ?? []), ...(c.legacy.homeProps.data?.rows ?? [])].find((r) => r.id === id) ?? null, [c.shell.radar.data, c.legacy.homeProps.data, id]);
 
   // The closest past client: the member's own seats' companies, by traits shared.
@@ -167,24 +184,15 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
   }, [radar, i, fn, now]);
 
   const fund = fundingOf(i.c);
-  // The people Merlin holds here (decision makers first), each with their card: their name as the plan allows, else what they are.
-  const onFile = useMemo(
-    () =>
-      [...i.people]
-        .sort((a, b) => Number(/decision maker|hiring/i.test(cellOf(b.p.cells.relationship) ?? "")) - Number(/decision maker|hiring/i.test(cellOf(a.p.cells.relationship) ?? "")))
-        .slice(0, 12)
-        .map(({ p }) => {
-          const nm = cellOf(p.cells.name);
-          const ref: PersonRef = { companyId: id, recordId: p.id, label: nm ?? `${cellOf(p.cells.relationship) ?? "Someone"} at ${coName(i)}`, named: !!nm };
-          return { p, ref };
-        }),
-    [i, id],
-  );
   const need = role?.mine ? "Hiring now" : role ? "Hiring" : radar ? "An early signal" : i.c.friendly.fractional ? "Hired fractionals before" : "Quiet for now";
   const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal on file";
   const via = best?.nodes.find((n) => n.role === "person");
   /** The route's first person is a fellow fractional on Merlin (not someone the member knows). */
   const viaFellow = !!via && best?.src === "fellow";
+  // The fractionals who held seats here, as ways in: not one already on the route drawn.
+  const onRoute = new Set((best?.nodes ?? []).map((n) => nameKey(n.label)));
+  const sways = seatWays(seats).filter((w) => !w.s.name || !onRoute.has(nameKey(w.s.name)));
+  const steps = noPathSteps(i, report);
 
   const addPipe = async () => {
     const res = await acts.addPipe(id);
@@ -282,9 +290,9 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               <>
                 <FitRing fit={fit} lg />
                 <div>
-                  <p className="m-eyebrow forest">Fits your practice</p>
+                  <p className="m-eyebrow forest">{FIT_HEAD}</p>
                   <b>{fitCount(fit)}</b>
-                  <span className="m-small">{fit.of ? fit.band : fit.asked ? "Add what you know to see it" : "No ideal client yet"}</span>
+                  <span className="m-small">{fit.of ? fit.band : fit.asked ? "Enrich what is missing to see it" : "No ideal client yet"}</span>
                 </div>
               </>
             )}
@@ -315,17 +323,19 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             </span>
             <div>
               <p className="m-eyebrow cobalt">How you get in</p>
-              <b>{best ? (best.between === 0 ? (best.src === "direct" ? "Write to them yourself" : "Who decides, in your network") : best.between === 1 ? "1 introduction" : `${best.between} introductions`) : "Direct note"}</b>
-              <span className="m-small">{best ? best.short : "No warm path yet"}</span>
+              <b>{best ? (best.between === 0 ? (best.src === "direct" ? "Write to them yourself" : "Who decides, in your network") : best.between === 1 ? "1 introduction" : `${best.between} introductions`) : sways.length ? "Through a fractional" : "Three next steps"}</b>
+              <span className="m-small">{best ? best.short : sways.length ? (sways[0].s.name ? `${sways[0].s.name.split(" ")[0]} held a seat there` : "A fractional who held a seat there") : "No warm path yet"}</span>
             </div>
           </div>
         </div>
+
+        <PeoplePanel i={i} list={ordered} line={report} fn={fn} onRecord={onRecord} />
 
         <div className="cv-grid">
           <section className="m-panel">
             <div className="m-panel-h">
               <div>
-                <p className="m-eyebrow forest">{fit.client ? "Your client" : "Fits your practice"}</p>
+                <p className="m-eyebrow forest">{fit.client ? "Your client" : FIT_HEAD}</p>
                 <h2 className="m-h3" style={{ marginTop: 8 }}>
                   {fit.client ? `${fit.client.words}.` : fitSentence(fit)}
                 </h2>
@@ -393,10 +403,8 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                             <td>
                               {tr.unknown ? (
                                 <>
-                                  {NOT_ON_FILE} ·{" "}
-                                  <button type="button" className="m-link" onClick={onRecord}>
-                                    {ADD_WHAT_YOU_KNOW}
-                                  </button>
+                                  {NOT_ON_FILE}{" "}
+                                  <EnrichBtn i={i} field={tr.fact ?? null} onRecord={onRecord} />
                                 </>
                               ) : (
                                 tr.value
@@ -404,7 +412,9 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                             </td>
                             <td>
                               {tr.unknown ? (
-                                <span className="m-small">Not counted</span>
+                                <span className="m-small" title="A fact not on file is left out of the fit score, never counted against it.">
+                                  {NOT_SCORED}
+                                </span>
                               ) : (
                                 <span className={`m-check${tr.on ? "" : " no"}`} role="img" aria-label={tr.on ? "Matches" : "Doesn't match"}>
                                   <Ic n={tr.on ? "check" : "x"} />
@@ -503,7 +513,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                 const from = p.src.map((s) => SRC_WORDS[s]).filter(Boolean).join(" and ");
                 return (
                   <li key={p.key} style={{ "--cols": "minmax(0,1fr) auto" } as CSSProperties}>
-                    <PersonBtn r={{ companyId: id, knownKey: p.key, recordId: p.record, label: p.name, named: true }} className="m-person">
+                    <PersonBtn r={{ companyId: id, knownKey: p.key, recordId: all.find((x) => x.k?.key === p.key)?.p?.id ?? p.record, label: p.name, named: true }} className="m-person">
                       <Av name={p.name} s={42} />
                       <span>
                         <b>{p.name}</b>
@@ -514,23 +524,13 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                   </li>
                 );
               })}
-              {best?.nodes
-                .filter((n) => n.role === "person" && !people.some((p) => p.name === n.label))
-                .map((n) => (
-                  <li key={n.label} style={{ "--cols": "minmax(0,1fr) auto" } as CSSProperties}>
-                    <PersonBtn r={{ companyId: n.role === "target" ? id : null, label: n.label, named: !n.locked, sub: n.sub, how: best ? [best.chain] : [] }} className="m-person">
-                      <Av name={n.label} s={42} hid={n.locked} />
-                      <span>
-                        <b>{n.label}</b>
-                        <small>{n.sub ?? ""}</small>
-                      </span>
-                    </PersonBtn>
-                    <Chip kind="cobalt" sm>
-                      {viaFellow && n === via ? "Fellow fractional" : "On your path"}
-                    </Chip>
-                  </li>
-                ))}
-              {!people.length && !best && (
+              {/* Someone on a route who works elsewhere (a fellow fractional, an introducer) is on the route, under How you get in: this list is the people here. */}
+              {!people.length && (best || sways.length > 0) && (
+                <li style={{ "--cols": "1fr" } as CSSProperties}>
+                  <span className="m-sub">{viaFellow || sways.length ? "Fractionals who worked here can help. See How you get in." : "Someone you know can introduce you. See How you get in."}</span>
+                </li>
+              )}
+              {!people.length && !best && !sways.length && (
                 <li style={{ "--cols": "1fr" } as CSSProperties}>
                   <span className="m-sub">Bring in your contacts to see who you know here.</span>
                 </li>
@@ -543,7 +543,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               <div>
                 <p className="m-eyebrow cobalt">How you get in</p>
                 <h2 className="m-h3" style={{ marginTop: 8 }}>
-                  {best ? (best.between === 0 ? (best.src === "direct" ? "You can write to them yourself." : "Who decides is in your network.") : best.between === 1 ? "One introduction gets you in." : `${numWord(best.between)} introductions get you in.`) : "Start with a direct note."}
+                  {best ? (best.between === 0 ? (best.src === "direct" ? "You can write to them yourself." : "Who decides is in your network.") : best.between === 1 ? "One introduction gets you in." : `${numWord(best.between)} introductions get you in.`) : sways.length ? (sways.length === 1 ? "A fractional who worked there is your way in." : "Fractionals who worked there are your way in.") : i.c.hidden ? "Ways in open with the company." : "No warm path yet. Three steps get you in."}
                 </h2>
               </div>
               {best && (
@@ -560,54 +560,47 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                 <Graph routes={routes} act={alt} onPick={setAlt} compact youInitials={initialsOf(me.name)} youSub={me.title || "You"} />
                 <div className="m-panel-b">
                   <p className="m-sub">{routes[Math.min(alt, routes.length - 1)].because || routes[Math.min(alt, routes.length - 1)].why}</p>
+                  <SeatWayList i={i} ways={sways} onRecord={onRecord} max={2} />
                 </div>
               </>
-            ) : (
-              <div className="m-panel-b nopath">
-                <div className="np-art">
-                  <Art name="trailhead" />
-                </div>
-                <p className="m-sub">{i.c.hidden ? "Ways in show once the company is open." : "No warm path on file. Bring in who you know, or write to them directly from the full record."}</p>
+            ) : sways.length ? (
+              <div className="m-panel-b">
+                <SeatWayList i={i} ways={sways} onRecord={onRecord} />
               </div>
+            ) : i.c.hidden ? (
+              <div className="m-panel-b nopath">
+                <p className="m-sub">Ways in show once the company is open.</p>
+              </div>
+            ) : (
+              <NoPath i={i} steps={steps} line={report} fn={fn} radar={radar} />
             )}
           </section>
         </div>
-        {!i.c.hidden && onFile.length > 0 && (
-          <section className="m-panel cv-onfile">
-            <div className="m-panel-h">
-              <div>
-                <p className="m-eyebrow forest">People on file</p>
-                <h2 className="m-h3" style={{ marginTop: 8 }}>
-                  {onFile.length === 1 ? "One person here is on Merlin." : `${numWord(onFile.length)} people here are on Merlin.`}
-                </h2>
-                <p className="m-sub" style={{ marginTop: 6 }}>
-                  Tap a name for their card. Missing an email or phone? Find it with your own Clay, or add what you know for a credit.
-                </p>
-              </div>
-            </div>
-            <ul className="m-list cv-of">
-              {onFile.map(({ p, ref }) => (
-                <li key={p.id}>
-                  <PersonBtn r={ref} className="m-person">
-                    <Av name={ref.named ? ref.label! : ""} s={40} hid={!ref.named} />
-                    <span>
-                      <b>{ref.label}</b>
-                      <small>{ref.named ? [cellOf(p.cells.title), cellOf(p.cells.relationship)].filter(Boolean).join(" · ") || "On file" : "Name and title: 1 credit opens both"}</small>
-                    </span>
-                  </PersonBtn>
-                  <PersonContacts r={ref} />
-                  <GiveChips gives={personGives(me, cardCo(i), p, 1).filter((g) => g.t.field !== "email" && g.t.field !== "phone")} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <SeatsPanel i={i} seats={seats} ways={sways} onRecord={onRecord} />
       </div>
     </main>
   );
 }
 
-const cellOf = (c: import("@/lib/tableTypes").Cell | undefined) => (c?.s === "value" ? c.v : null);
+/** A fit criterion not on file: Enrich in place (the fact editor), and what adding it earns now. */
+function EnrichBtn({ i, field, onRecord }: { i: CoInfo; field: string | null; onRecord: () => void }) {
+  const c = useApp();
+  const ui = useUi();
+  const ref = useRef<HTMLButtonElement>(null);
+  const earn = !i.c.hidden && field ? earnOf(c.me, { entity: "company", field, companyId: i.c.id, own: cardCo(i).own }) : null;
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className="m-give sm"
+      title={earn === "later" ? `Add what you know: ${EARN_WORDS.later}` : earn ? ENRICH_TIP : "Add what you know. It earns no credit today."}
+      onClick={() => (field && !i.c.hidden && ref.current ? ui.edit(ref.current, { entity: "company", id: i.c.id, field }) : onRecord())}
+    >
+      <Ic n="plus" />
+      {earn === "credit" ? "Enrich +1" : "Enrich"}
+    </button>
+  );
+}
 
 function Timeline({ events }: { events: { at: string; t: string; s: string; hot: boolean }[] }) {
   const W = 520;

@@ -21,7 +21,7 @@ import type { KnownPersonView } from "@/lib/paths/types";
 import type { RadarRow } from "@/lib/radar/types";
 import type { KnowPerson, Move } from "@/lib/moves";
 import { fromGoogle } from "@/lib/moves";
-import { gmailLink } from "@/lib/moveNote";
+import { gmailLink, type NoteFacts } from "@/lib/moveNote";
 import { normalizeHq } from "@/lib/geo";
 import { verifiedWords } from "@/lib/confirmWords";
 import { useToast } from "../../ui/shared";
@@ -345,21 +345,26 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
   );
 }
 
-/** The drafted note (MoveNote's NoteSheet): in the member's voice, opened in their mail or copied; nothing is sent without their tap. */
-function DraftSheet({ draft, to, hideWarmth, onClose, onAgent }: { draft: { m: Move; row: RadarRow }; to: { name: string; role: string | null }; hideWarmth: boolean; onClose: () => void; onAgent: () => void }) {
+/**
+ * The drafted note (MoveNote's NoteSheet): in the member's voice, opened in their mail or copied; nothing is sent without their tap.
+ * `facts`: the note's facts as the page has them (a note to whoever decides, with nobody named yet). `to` null: nobody named.
+ */
+export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts }: { draft: { m: Move; row: RadarRow }; to: { name: string; role: string | null } | null; hideWarmth: boolean; onClose: () => void; onAgent: () => void; facts?: NoteFacts | null }) {
   const c = useApp();
   const google = draft.m.way.kind === "know" ? draft.m.way.person.google : false;
+  const who = to ? { to: { ...to, google } } : {};
   return (
     <NoteSheet
-      key={draft.m.id + to.name}
+      key={draft.m.id + (to?.name ?? "")}
       m={draft.m}
       row={draft.row}
       me={c.me}
+      facts={facts}
       hideWarmth={hideWarmth}
       sentLabel="Mark as sent"
       onClose={onClose}
-      sendAs={{ effect: { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: false, channel: "email", to: { ...to, google } }, kind: "network", onGmailSent: () => void loadPipeline(true) }}
-      onUsed={() => void pipelineAct({ type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: false, to: { ...to, google } })}
+      sendAs={{ effect: { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: false, channel: "email", ...who }, kind: "network", onGmailSent: () => void loadPipeline(true) }}
+      onUsed={() => void pipelineAct({ type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: false, ...who })}
       onSent={onClose}
       onClaude={onAgent}
     />
@@ -469,7 +474,7 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
 }
 
 /** A person's email and phone as lines of their own (the company page's people): the same rules and actions as the card. */
-export function PersonContacts({ r }: { r: PersonRef }) {
+export function PersonContacts({ r, profile = false }: { r: PersonRef; /** Their public profile too (the company page's people). */ profile?: boolean }) {
   const c = useApp();
   const clay = useClay();
   const { i, p, k } = useResolved(r);
@@ -479,6 +484,7 @@ export function PersonContacts({ r }: { r: PersonRef }) {
     <dl className="pc-dl pc-inline">
       <ContactRow label="Email" field="email" v={card.email} card={card} p={p} who={first} />
       <ContactRow label="Phone" field="phone" v={card.phone} card={card} p={p} who={first} />
+      {profile && <ContactRow label="LinkedIn" field="linkedin" v={card.linkedin} card={card} p={p} who={first} />}
     </dl>
   );
 }
