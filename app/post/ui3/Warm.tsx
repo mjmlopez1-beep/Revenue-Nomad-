@@ -13,6 +13,7 @@
  * sources, the step-by-step plan with No reply yet and Can't help) is one click away.
  */
 import { useSkinArt } from "./skinArt";
+import { TerraceDoor } from "./terrace";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import type { RouteStepView, RouteView } from "@/lib/paths/types";
@@ -34,6 +35,9 @@ const LegacyWarm = dynamic(() => import("../network/WarmPaths").then((m) => m.Wa
 const LegacyWay = dynamic(() => import("../network/Ways").then((m) => m.WayInPage), { ssr: false, loading: () => <Wait /> });
 
 let lastCo: string | null = null;
+
+/** Warm Paths' terrace band (RN_SKIN): never lit, the page shows paths, not what Merlin found. */
+const TERRACE = { lit: false, arches: 4 };
 
 export function Ui3Warm() {
   const c = useApp();
@@ -140,6 +144,7 @@ export function Ui3Warm() {
           ec="cobalt"
           title={title}
           lede={lede}
+          terrace={TERRACE}
         />
 
         {!rows.length && !id && skinArt && !lockedN ? (
@@ -151,6 +156,10 @@ export function Ui3Warm() {
               <span className="wp-g-lab mid">Mutual contact</span>
               <span className="wp-g-lab top">Introduction</span>
             </div>
+            {/* "Terraces in daylight" (the default): flat terraces up to a door not open yet, then the story as chips. */}
+            <span className="wp-g-door" aria-hidden="true">
+              <TerraceDoor />
+            </span>
             {/* The story as UI: shown by default and in most treatments (?art=a and c label the picture instead). */}
             <ol className="wp-g-steps" aria-label="How a warm introduction works">
               <li className="you">You</li>

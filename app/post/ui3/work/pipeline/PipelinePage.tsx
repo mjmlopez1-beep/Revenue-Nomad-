@@ -37,6 +37,8 @@ import { AddDeal, AddFromList } from "../../../pipeline/AddDeal";
 import { Band, Chips, CoMark, Failed, MatchCount, More, NoMatch, Skel, St, Tabs, WorkMain, money, type MenuItem, type Tone } from "../parts";
 import { kMoney, moneyHead, moneyOf } from "./money";
 import { WIc } from "../icons";
+import { useSkinArt } from "../../skinArt";
+import { TerraceSteps } from "../../terrace";
 import "../../../workbench/workbench.css";
 import "../../../pipeline/board.css";
 import "./pipeline.css";
@@ -46,6 +48,8 @@ const WonSheet = dynamic(() => import("../../../WonSheet").then((m) => m.WonShee
 type View = "board" | "table" | "intros";
 type Panel = { kind: "deal"; id: string } | { kind: "add" } | { kind: "pick" } | null;
 const DEAL_NOUN = ["deal", "deals"] as const;
+/** Pipeline's terrace band (RN_SKIN): three arches, never lit. */
+const TERRACE = { lit: false, arches: 3 };
 const OPEN: readonly ColKey[] = ["reach", "sent", "replied", "meeting", "proposal"];
 const STAGE_TONE: Record<string, Tone> = { reach: "", sent: "co", replied: "co", meeting: "am", proposal: "gold", won: "forest", lost: "", notnow: "", quiet: "" };
 const VIEW_KEY = "rn-ui3-pl-view";
@@ -68,6 +72,7 @@ const keep = {
 };
 
 export function Ui3Pipeline() {
+  const skin = useSkinArt();
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -161,7 +166,7 @@ export function Ui3Pipeline() {
   if (!view)
     return (
       <WorkMain group="Work" title="Pipeline" cls="w3-pl">
-        <Band art="pipeline" density="minimal" title="Your pipeline." cls="pl-band" />
+        <Band art="pipeline" density="minimal" title="Your pipeline." cls="pl-band" terrace={TERRACE} />
         {failed ? <Failed what="Your pipeline" error="Reload the page to try again." retry={() => void loadPipeline(true)} /> : <Skel rows={3} />}
       </WorkMain>
     );
@@ -470,13 +475,13 @@ export function Ui3Pipeline() {
     <WorkMain group="Work" title="Pipeline" cls="w3-pl w3-plpage">
       {noMoney ? (
         <div className="pl-head">
-          <Band art="pipeline" density="minimal" title="Your pipeline." sub={sub} cls="pl-band" />
+          <Band art="pipeline" density="minimal" title="Your pipeline." sub={sub} cls="pl-band" terrace={TERRACE} />
           <button type="button" className="m-btn m-btn-primary pl-head-add" onClick={() => setPanel({ kind: "add" })}>
             <WIc n="plus" /> Add a deal
           </button>
         </div>
       ) : (
-        <Band art="pipeline" density="minimal" title="Your pipeline." sub={sub} cls="pl-band" />
+        <Band art="pipeline" density="minimal" title="Your pipeline." sub={sub} cls="pl-band" terrace={TERRACE} />
       )}
       {noMoney ? (
         // Nothing priced or won yet (owner review, 2026-12-01): the first step right under the title, and the money in one quiet row.
@@ -580,6 +585,12 @@ export function Ui3Pipeline() {
       {mode !== "intros" && !first && <MatchCount shown={shown.length} total={deals.length} noun={DEAL_NOUN} filter={filter === "all" ? null : filterLabel} />}
       {first && mode !== "intros" && (
         <div className="pr3-empty pl3-first">
+          {/* The brand (RN_SKIN): small steps up, nothing lit while there is nothing yet (skin.css shows it with the terrace band). */}
+          {skin && (
+            <span className="pl3-first-art" aria-hidden="true">
+              <TerraceSteps />
+            </span>
+          )}
           <b className="w-h4">No deals yet</b>
           <p className="w-help">Add a company you want to win, or pick from your lists. Merlin moves the card when it sees your note go out, a reply or a meeting, and the money above adds up from the values you type.</p>
           <button type="button" className="m-btn m-btn-primary pl3-first-add" onClick={() => setPanel({ kind: "add" })}>

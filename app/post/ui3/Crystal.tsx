@@ -144,6 +144,8 @@ export function Ui3Crystal() {
             </>
           }
           lede="Emerging opportunities for your fractional practice."
+          // The terrace band (RN_SKIN): a door lit while there are signals.
+          terrace={{ lit: rows.length > 0, arches: 4 }}
           extra={
             <div className="cb-meta">
               <span className="m-bignum">{rows.length}</span>

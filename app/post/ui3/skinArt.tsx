@@ -67,24 +67,29 @@ export function skinArt(name: string): string {
   return f ? f() : "";
 }
 /**
- * Decorative art waits for a Figma direction the owner approves (2026-12-01): by default the brand
- * draws none (skin.css, html:not([data-art])), and the pieces below stay in the markup, hidden.
- * The treatments the owner compared stay available in this browser only: ?art=a (the painted
- * scenes), b to e, p1 to p3 (Fractions patterns); ?art=none goes back to the default.
+ * The owner chose "03 · Terraces in daylight" in Figma (2026-12-01): by default the brand draws it
+ * (terrace.tsx: the bone band with arches behind Home, Crystal Ball, Warm Paths and Pipeline, and
+ * their empty states; skin.css, html:not([data-art])), and the older pieces below stay hidden.
+ * In this browser only: ?art=none draws no decoration at all (html[data-art="none"]), and the
+ * treatments compared before stay for review: ?art=a (the painted scenes), b to e, p1 to p3.
+ * The choice is kept under rn_art3, so a choice made before the terraces (rn_art) is not carried over.
  */
 export const ART_VARIANTS = ["none", "a", "b", "c", "d", "e", "p1", "p2", "p3"] as const;
+export const ART_KEY = "rn_art3";
 export function ArtVariantFlag(): null {
   const eff = (React as unknown as { useEffect?: (f: () => void, d: unknown[]) => void }).useEffect;
   eff?.(() => {
+    const ok = (x: string | null): x is string => !!x && (ART_VARIANTS as readonly string[]).includes(x);
+    const q = new URLSearchParams(window.location.search).get("art");
+    let v: string | null = ok(q) ? q : null;
     try {
-      const q = new URLSearchParams(window.location.search).get("art");
-      if (q && (ART_VARIANTS as readonly string[]).includes(q)) window.localStorage.setItem("rn_art", q);
-      const v = window.localStorage.getItem("rn_art");
-      if (v && v !== "none" && (ART_VARIANTS as readonly string[]).includes(v)) document.documentElement.dataset.art = v;
-      else delete document.documentElement.dataset.art;
+      if (v) window.localStorage.setItem(ART_KEY, v);
+      else v = window.localStorage.getItem(ART_KEY);
     } catch {
-      /* no storage: the default */
+      /* no storage: the address alone, else the default */
     }
+    if (ok(v)) document.documentElement.dataset.art = v;
+    else delete document.documentElement.dataset.art;
   }, []);
   return null;
 }

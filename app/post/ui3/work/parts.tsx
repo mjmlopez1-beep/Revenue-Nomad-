@@ -15,7 +15,8 @@
  *
  * Nothing here holds data: each page reads and acts through the app's own APIs.
  */
-import { Wait } from "../parts";
+import { TerraceHead, Wait, type TerraceOpt } from "../parts";
+import { useSkinArt } from "../skinArt";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CompanyLogo } from "../../../ui/shared";
 import type { CoInfo } from "../../model";
@@ -47,13 +48,19 @@ export function WorkMain({ group, title, crumbs, cls, children }: { group: "Work
  * owner set (round 9: the deeper into productive work, the less decoration). "minimal" is a small
  * scene (Pipeline, Proposals); "none" is no scene at all (Contracts, the workflow builder).
  */
-export function Band({ art, density = "moderate", title, sub, eyebrow, extra, cls }: { art?: WorkArt; density?: "moderate" | "minimal" | "none"; title: ReactNode; sub?: ReactNode; eyebrow?: ReactNode; extra?: ReactNode; cls?: string }) {
-  return (
-    <section className={`m-band tight ${cls ?? "ex-band"} w3-band-${density}`}>
-      {art && density !== "none" && <WArt name={art} className="m-band-art" />}
+export function Band({ art, density = "moderate", title, sub, eyebrow, extra, cls, terrace }: { art?: WorkArt; density?: "moderate" | "minimal" | "none"; title: ReactNode; sub?: ReactNode; eyebrow?: ReactNode; extra?: ReactNode; cls?: string; terrace?: TerraceOpt }) {
+  const skin = useSkinArt();
+  const head = (
+    <>
       {eyebrow}
       <h1 className="m-display m-h1">{title}</h1>
       {sub && <p className="m-sub">{sub}</p>}
+    </>
+  );
+  return (
+    <section className={`m-band tight ${cls ?? "ex-band"} w3-band-${density}`}>
+      {art && density !== "none" && <WArt name={art} className="m-band-art" />}
+      {terrace && skin ? <TerraceHead t={terrace}>{head}</TerraceHead> : head}
       {extra}
     </section>
   );

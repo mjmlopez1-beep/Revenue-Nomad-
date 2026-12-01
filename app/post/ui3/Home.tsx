@@ -137,7 +137,8 @@ export function Ui3Home() {
   return (
     <main className="tp-main tp-main-page u3 u3p" id="tp-page">
       <div className="u3-wrap">
-        <Band art="titleHome" eyebrow={today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={ledeText} />
+        {/* The terrace band (RN_SKIN): a door lit while Crystal Ball shows companies below. */}
+        <Band art="titleHome" eyebrow={today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={ledeText} terrace={{ lit: ball.length > 0, arches: 3 }} />
 
         <TrialSummaryCard plan={me.plan} />
         {hp.trialStarted && me.plan?.name === "trial" ? <TrialStarted days={me.plan.trialDaysLeft} opens={me.proOpens} crystal={newN} radar={hp.radar} onSeen={hp.onTrialStartSeen} /> : null}

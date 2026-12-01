@@ -8,21 +8,46 @@ import { createPortal } from "react-dom";
 import { CompanyLogo } from "../../ui/shared";
 import type { CoInfo } from "../model";
 import { Art, type ArtName } from "./illustrations";
+import { useSkinArt } from "./skinArt";
+import { TerraceBand, archesWidth } from "./terrace";
 import { Ic, type IconName } from "./icons";
 import { fitCls, initialsOf, relCls, tintOf, type RelBand } from "./model";
 
 export const ownClick = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
-/** The compact title band: eyebrow, the display heading, a line, and a small scene at the right. */
-export function Band({ art, eyebrow, ec, title, lede, extra, tight }: { art?: ArtName; eyebrow?: ReactNode; ec?: string; title: ReactNode; lede?: ReactNode; extra?: ReactNode; tight?: boolean }) {
-  return (
-    <header className={`m-band${tight ? " tight" : ""}`}>
-      {art && <Art name={art} className="m-band-art" />}
+/** The bone terrace band's settings for a page header (terrace.tsx): lit when the page has a finding, and how many arches. */
+export type TerraceOpt = { lit: boolean; arches: number };
+
+/**
+ * The compact title band: eyebrow, the display heading, a line, and a small scene at the right.
+ * `terrace` (the brand's "Terraces in daylight", RN_SKIN only): the eyebrow, heading and line stand on
+ * a bone band with arches cut into its lower edge; anything in `extra` sits below it, on the page.
+ */
+export function Band({ art, eyebrow, ec, title, lede, extra, tight, terrace }: { art?: ArtName; eyebrow?: ReactNode; ec?: string; title: ReactNode; lede?: ReactNode; extra?: ReactNode; tight?: boolean; terrace?: TerraceOpt }) {
+  const skin = useSkinArt();
+  const head = (
+    <>
       {eyebrow && <p className={`m-eyebrow${ec ? ` ${ec}` : ""}`}>{eyebrow}</p>}
       <h1 className="m-display m-h1">{title}</h1>
       {lede && <p className="m-lede">{lede}</p>}
+    </>
+  );
+  return (
+    <header className={`m-band${tight ? " tight" : ""}`}>
+      {art && <Art name={art} className="m-band-art" />}
+      {terrace && skin ? <TerraceHead t={terrace}>{head}</TerraceHead> : head}
       {extra}
     </header>
+  );
+}
+
+/** A header's words on the terrace band (Band here and in work/parts.tsx): the band's width beside them is the arches'. */
+export function TerraceHead({ t, children }: { t: TerraceOpt; children: ReactNode }) {
+  return (
+    <div className="m-band-head m-terraced" style={{ "--t-w": `${archesWidth(t.arches)}px` } as CSSProperties}>
+      <TerraceBand lit={t.lit} arches={t.arches} />
+      {children}
+    </div>
   );
 }
 

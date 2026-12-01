@@ -3229,6 +3229,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (k === "icp") return setIcpOpen(true);
     if (k === "seat") return seatStats.n > 0 ? openSeats() : openSeatSearch();
     if (k === "network") {
+      // The new design: straight to the contact import, Settings / Connections, at Google (at the LinkedIn file while Google is off).
+      if (ui3) return openSettings(openShellPage, "conn", me.started?.networkOff ? "linkedin" : "google");
       // The new look: People, at People I know, with "Bring in who you know" beside the table (each source works without Google).
       if (ui2) {
         setPeopleStart({ view: "known", step: true });

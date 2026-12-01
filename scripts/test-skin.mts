@@ -307,11 +307,51 @@ async function main() {
   const lcss = read("app/post/ui3/loader.css");
   check("the loader animates in CSS only, and stands still for reduced motion with the path shown", /@keyframes u3-ld-draw/.test(lcss) && /prefers-reduced-motion: reduce[\s\S]*u3-ld-path \{ animation: none; stroke-dashoffset: 0; \}/.test(lcss) && !/setInterval|setTimeout/.test(read("app/post/ui3/parts.tsx")));
   check("the art system is on for the brand (owner's pick), switched by Me.skin in the new design", SA.SKIN_NEW_ART === true && /value=\{ui3 && !!me\.skin && SKIN_NEW_ART\}/.test(read("app/post/TradingPost.tsx")));
-  // Decorative art waits for a Figma direction (owner, 2026-12-01): none by default, the compared treatments behind ?art= only.
-  const noArt = 'html:not([data-art]) .ui3[data-skin="merlin"]';
-  check("by default the brand draws no decorative art: header art, Home's card art, Warm Paths' picture and Network's tree are hidden", [".m-band-art { display: none !important; }", ".u3p .nextmove .nm-art { display: none; }", ".u3p .wp-g-art { display: none; }", ".nw-empty-art:has(.u3-gart-tree) { display: none; }"].every((r) => skcss.includes(`${noArt} ${r}`)));
-  check("by default Warm Paths' empty state tells its story as chips: You, Mutual contact, Introduction", skcss.includes(`${noArt} .u3p .wp-g-steps { display: flex;`) && /<ol className="wp-g-steps"[\s\S]*>You<[\s\S]*>Mutual contact<[\s\S]*>Introduction</.test(read("app/post/ui3/Warm.tsx")));
+  // The older pieces stay hidden by default (the terraces) and with ?art=none; the compared treatments behind ?art= only.
+  const noArt = 'html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"]';
+  check("by default and with ?art=none no older art: header art, Home's card art, Warm Paths' picture and Network's tree are hidden", [".m-band-art { display: none !important; }", ".u3p .nextmove .nm-art { display: none; }", ".u3p .wp-g-art { display: none; }", ".nw-empty-art:has(.u3-gart-tree) { display: none; }"].every((r) => skcss.includes(`${noArt} ${r}`)));
+  check("by default and with ?art=none Warm Paths' empty state tells its story as chips: You, Mutual contact, Introduction", skcss.includes(`${noArt} .u3p .wp-g-steps { display: flex;`) && /<ol className="wp-g-steps"[\s\S]*>You<[\s\S]*>Mutual contact<[\s\S]*>Introduction</.test(read("app/post/ui3/Warm.tsx")));
   check("the compared treatments stay behind ?art= in this browser only (none, a to e, p1 to p3)", JSON.stringify(SA.ART_VARIANTS) === JSON.stringify(["none", "a", "b", "c", "d", "e", "p1", "p2", "p3"]) && /\{ui3 && me\.skin \? <ArtVariantFlag \/> : null\}/.test(read("app/post/TradingPost.tsx")) && ["p1", "p2", "p3"].every((k) => skcss.includes(`html[data-art="${k}"]`)));
+
+  /* ---------- 9b. "03 · Terraces in daylight", the default decoration (owner's Figma pick) ---------- */
+  const TR = await import("../app/post/ui3/terrace");
+  const WP = await import("../app/post/ui3/work/parts");
+  const terr = 'html:not([data-art]) .ui3[data-skin="merlin"]';
+  const sa = read("app/post/ui3/skinArt.tsx");
+  check("terraces: the default (no ?art), ?art=none sets data-art=\"none\", kept under rn_art3 (an earlier choice is not carried over)", SA.ART_KEY === "rn_art3" && /if \(ok\(v\)\) document\.documentElement\.dataset\.art = v;/.test(sa) && !/v !== "none"/.test(sa));
+  const bandOf = (skin: boolean, el: unknown) => renderToStaticMarkup(React.createElement(SA.SkinArtCtx.Provider, { value: skin }, el as never));
+  const lit = { lit: true, arches: 4 };
+  const unlit = { lit: false, arches: 3 };
+  const onB = bandOf(true, React.createElement(P3.Band, { title: "Crystal Ball", lede: "A line.", terrace: lit }));
+  const onW = bandOf(true, React.createElement(WP.Band, { title: "Your pipeline.", sub: "A line.", terrace: unlit }));
+  const offB = bandOf(false, React.createElement(P3.Band, { title: "Crystal Ball", lede: "A line.", terrace: lit }));
+  const offW = bandOf(false, React.createElement(WP.Band, { title: "Your pipeline.", sub: "A line.", terrace: unlit }));
+  check("terraces: the band renders in both page headers with the brand on, aria-hidden, inline SVG only", /<span class="m-terrace" aria-hidden="true"/.test(onB) && /<span class="m-terrace" aria-hidden="true"/.test(onW) && /<svg class="m-terrace-arches"/.test(onB) && !/<img|<image|url\(|\.png|\.webp|<animate|<text/.test(onB + onW));
+  check("terraces: switch off (no Me.skin), no band and the header as before", !/m-terrace/.test(offB + offW) && /<h1 class="m-display m-h1">Crystal Ball<\/h1>/.test(offB) && /<header class="m-band"><h1/.test(offB));
+  const gold = (h: string) => (h.match(/#f8d584/gi) ?? []).length;
+  check("terraces: lit means exactly one door in gold-light, unlit none; 4 arches and 3 as asked", gold(onB) === 1 && gold(onW) === 0 && (onB.match(/class="m-terrace-arch( lit)?"/g) ?? []).length === 4 && (onW.match(/class="m-terrace-arch"/g) ?? []).length === 3 && /m-terrace-arch lit/.test(onB) && !/ lit"/.test(onW));
+  check("terraces: the Figma colours only (bone, line, paper, gold-light), flat planes, no outlines or gradients", [onB, onW].every((h) => (h.match(/#[0-9a-f]{6}/gi) ?? []).every((x) => ["#f3efe6", "#dfd9ca", "#fbf9f4", "#f8d584"].includes(x.toLowerCase()))) && !/Gradient|stroke="#0b1d18"/.test(onB + onW) && TR.T_BONE === "#f3efe6" && TR.T_GOLD_LIGHT === "#f8d584");
+  // Where: the four pages, lit by the rule (Home while it shows companies, Crystal Ball while it has signals).
+  check("terraces: Home's header, lit while Crystal Ball shows companies there", /<Band art="titleHome"[^\n]*terrace=\{\{ lit: ball\.length > 0, arches: 3 \}\}/.test(read("app/post/ui3/Home.tsx")));
+  check("terraces: Crystal Ball's header, lit while there are signals", /terrace=\{\{ lit: rows\.length > 0, arches: 4 \}\}/.test(cb));
+  const warmSrc = read("app/post/ui3/Warm.tsx");
+  check("terraces: Warm Paths' header, never lit", /const TERRACE = \{ lit: false, arches: 4 \};/.test(warmSrc) && /lede=\{lede\}\s*terrace=\{TERRACE\}/.test(warmSrc));
+  check("terraces: Pipeline's header in every state, never lit", /const TERRACE = \{ lit: false, arches: 3 \};/.test(pp) && (pp.match(/cls="pl-band" terrace=\{TERRACE\}/g) ?? []).length === 3);
+  const others = ["app/post/ui3/Targets.tsx", "app/post/ui3/Network.tsx", "app/post/ui3/Lookalikes.tsx", "app/post/ui3/work/community/CommunityPage.tsx", "app/post/ui3/work/proposals/ProposalsHome.tsx", "app/post/ui3/work/contracts/ContractsPage.tsx", "app/post/ui3/work/evidence/EvidencePage.tsx"];
+  check("terraces: only those four pages (no band on the other headers)", others.every((f) => !/terrace=/.test(read(f))));
+  check("terraces: shown only with no ?art (any ?art hides it), hidden otherwise; the page ground paper under the bone band", skcss.includes('.ui3[data-skin="merlin"] .m-terrace, .ui3[data-skin="merlin"] .u3p .wp-g-door, .ui3[data-skin="merlin"] .w3 .pl3-first-art { display: none; }') && skcss.includes(`${terr} .m-terrace { display: block;`) && skcss.includes(`html:not([data-art]) .ui3.ui3[data-skin="merlin"] { --m-bg: #fbf9f4; --m-bg-2: #f3efe6; }`) && /\.m-terrace::before \{[^}]*background: #f3efe6;/.test(skcss));
+  check("terraces: the top bar stands on the band too (desktop)", skcss.includes(`${terr}:has(.m-terrace) .m-top { z-index: 2; background: #f3efe6; }`));
+  check("terraces: the words keep clear of the arches; on phones the band grows and the arches sit below the words; no sideways scroll", skcss.includes(`${terr} .m-terraced > :not(.m-terrace) { position: relative; z-index: 1; max-width: min(720px, calc(100% - var(--t-w) - 62px)); }`) && /@media \(max-width: 760px\) \{[^@]*\.m-band > \.m-terraced \{ gap: 6px; padding-bottom: 54px; \}[^@]*\.m-terraced > :not\(\.m-terrace\) \{ max-width: 100%; \}[^@]*\.m-terrace-arches \{ right: -16px; width: calc\(var\(--t-w\) \* 40 \/ 96\); height: 40px; \}/.test(skcss) && skcss.includes(`${terr} .tp-main-page.u3p:has(.m-terrace) { overflow-x: clip; }`));
+  const door = renderToStaticMarkup(React.createElement(TR.TerraceDoor));
+  const steps = renderToStaticMarkup(React.createElement(TR.TerraceSteps));
+  check("terraces: the empty states: Warm Paths' terraces to a door not open yet, Pipeline's small steps; never lit, aria-hidden", gold(door + steps) === 0 && /aria-hidden="true"/.test(door) && /aria-hidden="true"/.test(steps) && /<TerraceDoor \/>/.test(warmSrc) && /className="wp-g-door" aria-hidden="true"/.test(warmSrc) && /<TerraceSteps \/>/.test(pp) && /\{skin && \(\s*<span className="pl3-first-art" aria-hidden="true">/.test(pp) && skcss.includes(`${terr} .u3p .wp-g-door { display: block;`) && /pl3-first-art \{ display: block;/.test(skcss));
+  check("terraces: empty-state art under 220px tall (Figma principles), no motion", /viewBox="0 36 440 134"/.test(door) && /viewBox="0 0 96 64"/.test(steps) && !/@keyframes|animation/.test(skcss.slice(skcss.indexOf("03 · Terraces in daylight"))));
+  // Getting started's step 3 on Home (both looks): "Map your warm paths", straight to the contact import.
+  const GS = await import("../app/post/getStarted");
+  const six = GS.sixSteps({ me: { icp: null, holdersUnlocked: 0, companiesUnlocked: 0, savedViews: [], started: { note: false, network: false } } as never, seatsHeld: 0 });
+  const tpSrc = read("app/post/TradingPost.tsx");
+  check("Getting started: the button says \"Map your warm paths\" (not \"Bring them in\")", six.steps.find((x) => x.key === "network")?.go === "Map your warm paths" && !/Bring them in/.test(read("app/post/getStarted.ts")));
+  check("Getting started: in the new design it opens the contact import (Settings / Connections, at Google or the LinkedIn file)", /if \(k === "network"\) \{[^}]*if \(ui3\) return openSettings\(openShellPage, "conn", me\.started\?\.networkOff \? "linkedin" : "google"\);/.test(tpSrc) && /\{six\.next\.go\}/.test(read("app/post/ui3/Home.tsx")) && /onClick=\{\(\) => c\.start\.run\(six\.next!\.key\)\}/.test(read("app/post/ui3/Home.tsx")));
   check("the work pages load with the same loader", /export const Skel = [^\n]*<Wait /.test(read("app/post/ui3/work/parts.tsx")));
 
   /* ---------- 10. email headers degrade cleanly (with the switch off too) ---------- */

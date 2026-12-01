@@ -300,26 +300,82 @@ html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art .u3-hart-hom
   html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-g-art::after { right: 280px; top: 0px; }
 }
 
-/* ===== Default: no decorative art until the owner approves a Figma direction (2026-12-01) =====
+/* ===== No older decoration: by default (the terraces below) and with ?art=none =====
    Clean headers and cards. Warm Paths keeps its story as UI: the You, Mutual contact, Introduction chips. */
-html:not([data-art]) .ui3[data-skin="merlin"] .m-band-art { display: none !important; }
-html:not([data-art]) .ui3[data-skin="merlin"] .m-band:has(.u3-gart, .u3-hart) { min-height: 0; }
-html:not([data-art]) .ui3[data-skin="merlin"] .u3p .nextmove .nm-art { display: none; }
-html:not([data-art]) .ui3[data-skin="merlin"] .u3p .nextmove { min-height: 0; }
-html:not([data-art]) .ui3[data-skin="merlin"] .u3p .nextmove .nm-b { max-width: none; }
-html:not([data-art]) .ui3[data-skin="merlin"] .nw-empty-art:has(.u3-gart-tree) { display: none; }
-html:not([data-art]) .ui3[data-skin="merlin"] .u3p .nw-empty-p:has(.u3-gart-tree) { grid-template-columns: minmax(0, 1fr); }
-html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-art { display: none; }
-html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-garden { padding-top: 36px; }
-html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; list-style: none; padding: 0; margin: 0 16px 22px; row-gap: 8px; }
-html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li { position: relative; padding: 7px 14px 7px 30px; border-radius: 999px; font: 600 13.5px/1.2 var(--m-f-text); color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line-2);
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .m-band-art { display: none !important; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .m-band:has(.u3-gart, .u3-hart) { min-height: 0; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .nextmove .nm-art { display: none; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .nextmove { min-height: 0; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .nextmove .nm-b { max-width: none; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .nw-empty-art:has(.u3-gart-tree) { display: none; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .nw-empty-p:has(.u3-gart-tree) { grid-template-columns: minmax(0, 1fr); }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-art { display: none; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-garden { padding-top: 36px; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; list-style: none; padding: 0; margin: 0 16px 22px; row-gap: 8px; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li { position: relative; padding: 7px 14px 7px 30px; border-radius: 999px; font: 600 13.5px/1.2 var(--m-f-text); color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line-2);
   background: radial-gradient(circle at 15px 50%, #f2b63a 5px, #0b1d18 5.5px 6.5px, transparent 7px), var(--m-panel); }
-html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li.you { background: radial-gradient(circle at 15px 50%, #c9f24d 5px, #0b1d18 5.5px 6.5px, transparent 7px), var(--m-panel); }
-html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li { margin-left: 34px; }
-html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before { content: ""; position: absolute; left: -35px; top: 50%; width: 34px; height: 3px; margin-top: -1.5px; border-radius: 2px; background: #f2b63a; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li.you { background: radial-gradient(circle at 15px 50%, #c9f24d 5px, #0b1d18 5.5px 6.5px, transparent 7px), var(--m-panel); }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li { margin-left: 34px; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before { content: ""; position: absolute; left: -35px; top: 50%; width: 34px; height: 3px; margin-top: -1.5px; border-radius: 2px; background: #f2b63a; }
 @media (max-width: 480px) {
-  html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps { flex-wrap: nowrap; margin-inline: 8px; }
-  html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li { font-size: 12px; padding: 6px 9px 6px 23px; white-space: nowrap; background-position: -3px 50%, 0 0; }
+  html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps { flex-wrap: nowrap; margin-inline: 8px; }
+  html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li { font-size: 12px; padding: 6px 9px 6px 23px; white-space: nowrap; background-position: -3px 50%, 0 0; }
+  html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li { margin-left: 14px; }
+  html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before { left: -15px; width: 14px; }
+}
+
+/* ===== 03 · Terraces in daylight: the default decoration (owner's Figma pick, 2026-12-01; terrace.tsx) =====
+   Off with any ?art= (none included). The ground is paper (Figma ground/paper); a page header of Home,
+   Crystal Ball, Warm Paths and Pipeline stands on a bone band (ground/bone) one tone above it, with
+   arches cut into the band's lower edge to the right of the words, never behind them. Flat planes, no
+   outlines, no gradients, no motion. Phones: the band grows so the arches sit below the words. */
+.ui3[data-skin="merlin"] .m-terrace, .ui3[data-skin="merlin"] .u3p .wp-g-door, .ui3[data-skin="merlin"] .w3 .pl3-first-art { display: none; }
+.ui3[data-skin="merlin"] .m-band > .m-band-head { display: flex; flex-direction: column; gap: 10px; }
+@media (max-width: 760px) { .ui3[data-skin="merlin"] .m-band > .m-band-head { gap: 6px; } }
+html:not([data-art]) .ui3.ui3[data-skin="merlin"] { --m-bg: #fbf9f4; --m-bg-2: #f3efe6; }
+html:not([data-art]) .ui3[data-skin="merlin"] .tp-main-page.u3p:has(.m-terrace) { overflow-x: clip; }
+html:not([data-art]) .ui3[data-skin="merlin"]:has(.m-terrace) .m-top { z-index: 2; background: #f3efe6; }
+html:not([data-art]) .ui3[data-skin="merlin"] .m-band:has(> .m-terraced) { min-height: 0; justify-content: flex-start; padding: 20px 0 14px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .m-band > .m-terraced { display: flex; flex-direction: column; gap: 10px; max-width: none; padding-bottom: 14px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .m-terraced > :not(.m-terrace) { position: relative; z-index: 1; max-width: min(720px, calc(100% - var(--t-w) - 62px)); }
+html:not([data-art]) .ui3[data-skin="merlin"] .m-terraced + * { margin-top: 12px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .m-terrace { display: block; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+html:not([data-art]) .ui3[data-skin="merlin"] .m-terrace::before { content: ""; position: absolute; top: -100vh; bottom: 0; left: -100vw; right: -100vw; background: #f3efe6; }
+html:not([data-art]) .ui3[data-skin="merlin"] .m-terrace-arches { position: absolute; right: 22px; bottom: 0; width: var(--t-w); height: 96px; display: block; }
+/* Pipeline, nothing priced yet: Add a deal stands on the band, to the right of the arches. */
+html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl-head:has(.m-terraced) .pl-head-add { position: relative; z-index: 1; margin-bottom: 30px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl-head:has(.m-terraced) + * { margin-top: 14px; }
+@media (max-width: 760px) {
+  html:not([data-art]) .ui3[data-skin="merlin"] .m-band:has(> .m-terraced) { padding: 18px 0 12px; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .m-band > .m-terraced { gap: 6px; padding-bottom: 54px; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .m-terraced > :not(.m-terrace) { max-width: 100%; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .m-terrace-arches { right: -16px; width: calc(var(--t-w) * 40 / 96); height: 40px; }
+  /* Three arches on a phone: a fourth steps aside. */
+  html:not([data-art]) .ui3[data-skin="merlin"] .m-terrace-arches[data-n="4"] .m-terrace-arch:first-child { display: none; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl-head:has(.m-terraced) .pl-head-add { margin: 0 0 14px; }
+}
+/* Warm Paths, empty: terraces climbing to a door not open yet, then the story as quiet chips (nothing lit, no lime). */
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-garden { padding-top: 40px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-door { display: block; width: min(440px, 100% - 32px); margin: 0 0 18px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-door svg { display: block; width: 100%; height: auto; }
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li { padding: 6px 14px 6px 28px; font: 500 13px/1.25 var(--m-f-text); color: #3c4b43; box-shadow: none;
+  background: radial-gradient(circle at 16px 50%, transparent 2.6px, #b9b2a0 3px 4px, transparent 4.4px), #f3efe6; }
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li.you { background: radial-gradient(circle at 16px 50%, #0b1d18 4px, transparent 4.4px), #f3efe6; }
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li { margin-left: 40px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before { left: -40px; width: 40px; height: 1.5px; margin-top: -.75px; border-radius: 0; background: #b9b2a0; }
+@media (max-width: 480px) {
+  html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li { font-size: 12px; padding: 6px 9px 6px 22px; background-position: -4px 50%, 0 0; }
   html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li { margin-left: 14px; }
-  html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before { left: -15px; width: 14px; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before { left: -14px; width: 14px; }
+}
+/* Pipeline, no deals yet: a bone panel, small steps at its left, the words beside them. */
+html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first:has(.pl3-first-art) { display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 24px; row-gap: 6px; align-items: center; padding: 22px 28px; border: 0; border-radius: 16px; background: #f3efe6; }
+html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first-art { display: block; grid-column: 1; grid-row: 1 / span 3; align-self: center; }
+html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first-art svg { display: block; width: 96px; height: 64px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first:has(.pl3-first-art) > :not(.pl3-first-art) { grid-column: 2; }
+@media (max-width: 760px) {
+  html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first:has(.pl3-first-art) { grid-template-columns: 84px minmax(0, 1fr); column-gap: 16px; padding: 20px; align-items: start; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first-art { grid-row: 1 / span 2; align-self: start; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first-art svg { width: 84px; height: 56px; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first:has(.pl3-first-art) > .pl3-first-add { grid-column: 1 / -1; }
 }
