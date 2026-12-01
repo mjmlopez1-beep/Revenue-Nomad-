@@ -20,6 +20,7 @@ import "./verify.css";
 import { NetworkMetrics } from "./network/Network"; // [google network]
 import { AutoJobs } from "./AdminJobs";
 import { Health } from "./AdminHealth";
+import { TestMembers } from "./AdminTestMembers";
 import { PageHead, Stat } from "../ui/system";
 import { SortHeader, useSort, type SortCol } from "../ui/sortable";
 
@@ -950,6 +951,10 @@ export function Admin({ view, refresh }: { view: View; refresh: () => Promise<vo
       {/* Then the background jobs: what runs on its own, how often, and Run now. */}
       <div className="tp-pm-grid tp-pm-jobs-top">
         <AutoJobs refresh={refresh} />
+      </div>
+      {/* Test members: try Merlin as a brand-new member, with a one-time sign-in link (lib/testMembers.ts). */}
+      <div className="tp-pm-grid tp-pm-jobs-top">
+        <TestMembers />
       </div>
 
       <div className="tp-stats">

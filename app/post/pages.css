@@ -881,3 +881,51 @@ details.tp-bm-note > summary {
 .tp-hl-wait li + li {
   margin-top: 4px;
 }
+
+/* Test members (AdminTestMembers.tsx) */
+.tp-tm-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 12px 0;
+}
+.tp-tm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+.tp-tm-link {
+  margin: 4px 0 12px;
+  padding: 12px;
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
+  border-radius: 8px;
+}
+.tp-tm-linkrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.tp-tm-linkrow .input {
+  flex: 1 1 260px;
+  min-width: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+.tp-tm-table th[scope="row"] {
+  overflow-wrap: anywhere;
+}
+.tp-tm-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .tp-tm-actions {
+    white-space: normal;
+  }
+}

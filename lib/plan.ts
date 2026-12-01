@@ -68,6 +68,8 @@ export interface PlanRecord {
   payFailedInvoice?: string;
   /** The paid subscription ended (Stripe deleted it): when the paid plan stopped. The billing page says "Your Close plan ended on ...". */
   endedAt?: string;
+  /** "test": Pro given to a test member an admin made (lib/testMembers.ts). No subscription, no payment; never counted in the metrics. */
+  comp?: "test";
 }
 
 export const billingOn = (): boolean => process.env.RN_BILLING === "1";

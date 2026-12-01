@@ -517,7 +517,12 @@ export interface State extends MessagingState {
    * `beta`: joined through the beta link (/beta, lib/billing/rules.ts BETA_OFF): when, and the link's ?src= tag. Their
    * first paid plan, monthly, gets the beta coupon at checkout (lib/billing/server.ts). Counted in Health; never shown to others.
    */
-  members: (Member & { at: string; referredBy?: string; ipHash?: string; proven?: boolean; promo?: string; beta?: { at: string; src?: string } })[];
+  /**
+   * `test`: a test member an admin made in Pilot metrics (lib/testMembers.ts) to try Merlin as a new member. Its address
+   * ends in .invalid, so no email can reach it (lib/email.ts refuses them too). Left out of every list, the metrics, the
+   * weekly email, Peers, the Fractionals directory and invite credit (memberIndex, metricsState); it signs in as normal.
+   */
+  members: (Member & { at: string; referredBy?: string; ipHash?: string; proven?: boolean; promo?: string; beta?: { at: string; src?: string }; test?: TestMark })[];
   /**
    * Each member's recent networks as hashes (never the address), newest last, at most IP_KEEP.
    * Seed members too. Written at sign-in and on visits. An invite that joins from one of the
@@ -2939,17 +2944,23 @@ interface MemberIndex {
   joinedAt: Map<string, string>;
   /** The name each member joined with, where they show by another one now (claimNameOf). */
   joinName: Map<string, string>;
+  /** Test members (State.members[].test): in byId, so they work for themselves, but never in `all` or `byName`. */
+  test: Set<string>;
 }
 let memberIndexCache: { seed: Seed; s: State; idx: MemberIndex } | null = null;
 /** Every member (seed and joined), by id and by normalized name. Rebuilt when the state changes. */
 function memberIndex(seed: Seed, s: State): MemberIndex {
   if (memberIndexCache && memberIndexCache.seed === seed && memberIndexCache.s === s) return memberIndexCache.idx;
   // A closed account is nobody on Merlin while it is closed: out of Peers, the directory, every list and every email (State.closures).
-  const raw = [...seed.members, ...s.members].filter((m) => m.name?.trim() && !s.closures?.[m.id]);
+  const every = [...seed.members, ...s.members].filter((m) => m.name?.trim() && !s.closures?.[m.id]);
+  // A test member (State.members[].test) works for itself (byId) but is on no list: not in `all`, never matched to a seat by name.
+  const test = testIdsOf(s);
+  const raw = test.size ? every.filter((m) => !test.has(m.id)) : every;
   // Each member as they show (their display name), matched to seats by the name they joined with:
   // a name changed in Settings never takes the seats of someone who goes by it.
   const all = raw.map((m) => withDisplayName(m, s));
   const byId = new Map(all.map((m) => [m.id, m]));
+  for (const m of every) if (test.has(m.id)) byId.set(m.id, withDisplayName(m, s));
   const byName = new Map<string, Member[]>();
   const joinName = new Map<string, string>();
   raw.forEach((r, i) => {
@@ -2958,7 +2969,7 @@ function memberIndex(seed: Seed, s: State): MemberIndex {
     const k = normName(r.name);
     byName.set(k, [...(byName.get(k) ?? []), m]);
   });
-  const idx = { byId, byName, all, seedIds: new Set(seed.members.map((m) => m.id)), joinedAt: new Map(s.members.map((m) => [m.id, m.at])), joinName };
+  const idx = { byId, byName, all, seedIds: new Set(seed.members.map((m) => m.id)), joinedAt: new Map(s.members.map((m) => [m.id, m.at])), joinName, test };
   memberIndexCache = { seed, s, idx };
   return idx;
 }
@@ -3283,6 +3294,46 @@ export const betaOf = (s: State, memberId: string): { at: string; src?: string }
 /** The beta price applies to this member's checkout now: a beta member who has never paid for a plan (once, the first plan only). */
 export const betaOffer = (s: State, memberId: string): boolean => !!betaOf(s, memberId) && !s.billing?.members[memberId]?.paidSince;
 
+/** A test member's mark (State.members[].test): the plan it was made on, and the admin who made it. */
+export interface TestMark {
+  plan: "free" | "trial" | "pro";
+  by: string;
+}
+/** The ids of every test member (State.members[].test). */
+export const testIdsOf = (s: Pick<State, "members">): Set<string> => new Set(s.members.filter((m) => m.test).map((m) => m.id));
+
+/**
+ * The state as the admin metrics read it: test members (State.members[].test) left out of the
+ * members, profiles, visits, ledger, billing and the other per-member counts. Read only; the same
+ * state back when there are none.
+ */
+export function metricsState(s: State): State {
+  const ids = testIdsOf(s);
+  if (!ids.size) return s;
+  const omit = <T>(rec: Record<string, T> | undefined) => (rec ? Object.fromEntries(Object.entries(rec).filter(([k]) => !ids.has(k))) : rec);
+  const keep = <T extends { memberId?: string }>(list: T[] | undefined) => (list ? list.filter((x) => !x.memberId || !ids.has(x.memberId)) : list);
+  return {
+    ...s,
+    members: s.members.filter((m) => !ids.has(m.id)),
+    profiles: omit(s.profiles)!,
+    seen: omit(s.seen)!,
+    ledger: keep(s.ledger)!,
+    held: keep(s.held)!,
+    signals: keep(s.signals)!,
+    reportLog: keep(s.reportLog)!,
+    unlocks: Object.fromEntries(Object.entries(s.unlocks).map(([k, v]) => [k, v.filter((x) => !ids.has(x))])),
+    found: omit(s.found),
+    findMisses: omit(s.findMisses),
+    lockedViews: keep(s.lockedViews),
+    roleClaims: keep(s.roleClaims),
+    seatClaims: keep(s.seatClaims),
+    pendingSeats: keep(s.pendingSeats),
+    conversations: s.conversations?.filter((c) => !ids.has(c.a) && !ids.has(c.b)),
+    ...(s.billing ? { billing: { ...s.billing, members: omit(s.billing.members)! } } : {}),
+    ...(s.integrations ? { integrations: { ...s.integrations, members: omit(s.integrations.members)! } } : {}),
+  };
+}
+
 export function isAdmin(m: Member | null): boolean {
   const admins = (process.env.RN_ADMIN_EMAILS || "").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
   return !!m?.email && admins.includes(m.email.toLowerCase());
@@ -3343,11 +3394,11 @@ export async function joinMember(
       if (!want.length || got.length !== want.length || !timingSafeEqual(got, want)) throw new ActionError("That email already belongs to a member. Sign in with your personal link.");
     }
     const code = String(ref ?? "").trim();
-    const referrer = code ? seed.members.find((m) => inviteCode(m.id) === code) ?? s.members.find((m) => inviteCode(m.id) === code) : undefined;
+    // A test member's invite code earns nobody anything (State.members[].test).
+    const referrer = code ? seed.members.find((m) => inviteCode(m.id) === code) ?? s.members.find((m) => !m.test && inviteCode(m.id) === code) : undefined;
     const sameNetwork = !!referrer && networksOf(s, referrer.id).has(ipHash);
     const m = {
-      // No title until they give one: "Member" is only a display fallback, never a stored title.
-      id: newId("j", name), name, email, title: "", token: randomBytes(12).toString("base64url"), at: new Date().toISOString(), ipHash,
+      ...joinRecord(name, email, ipHash),
       ...(referrer && !sameNetwork ? { referredBy: referrer.id } : {}),
       // The discount code from the landing page (?code=), kept so checkout applies it later.
       ...(cleanPromo(promoRaw) ? { promo: cleanPromo(promoRaw) } : {}),
@@ -3363,6 +3414,28 @@ export async function joinMember(
     memberIndexCache = null; // the draft changed in place: later jobs in this batch must see the new member
     return m;
   });
+}
+
+/** A new account's record, as every join makes it. No title until they give one: "Member" is only a display fallback, never a stored title. */
+function joinRecord(name: string, email: string, ipHash: string): State["members"][number] {
+  return { id: newId("j", name), name, email, title: "", token: randomBytes(12).toString("base64url"), at: new Date().toISOString(), ipHash };
+}
+
+/**
+ * A test member (lib/testMembers.ts), joined as a new sign-up is: the same record, nothing proven,
+ * no invite, no network kept. Changes the draft. `email` is a .invalid address nothing can reach.
+ * On "pro" it gets a year of Pro as a test comp (PlanRecord.comp), with no subscription; on "trial"
+ * the reverse trial starts when it finishes onboarding, as a real new member's does; on "free" it never starts.
+ */
+function addTestMember(s: State, name: string, email: string, mark: TestMark, nowMs: number): State["members"][number] {
+  const m = { ...joinRecord(name, email, "test"), test: mark };
+  s.members.push(m);
+  if (mark.plan === "pro") {
+    s.billing ??= emptyBilling();
+    s.billing.members[m.id] = { proUntil: new Date(nowMs + 365 * DAY_MS).toISOString(), tier: "pro", comp: "test" };
+  }
+  memberIndexCache = null;
+  return m;
 }
 
 /* ---------- read model ---------- */
@@ -5108,7 +5181,7 @@ async function fullView(
     fractionalFriendly: companies.filter((c) => c.friendly.tier === "High" || c.friendly.tier === "Medium").length,
     openRoles: companies.reduce((n, c) => n + c.friendly.open, 0),
     openedWeek: 0,
-    members: seed.members.length + s.members.length,
+    members: seed.members.length + s.members.filter((m) => !m.test).length,
     facts,
     starter: STARTER_CREDITS,
   };
@@ -5133,13 +5206,14 @@ async function fullView(
     ...(me && scan ? { ...(bench ? { benchmarks: freeNow(s, me.id, nowMs) ? freeBenchmarks(benchmarks(seed, g, s, me.id)) : benchmarks(seed, g, s, me.id) } : {}), scan } : {}),
     ...(me && scan && admin && !only
       ? {
-          admin: {
-            ...adminStats(seed, s, g, idx, nowMs, scan, entityOf),
-            messages: messageStats(s),
-            integrations: integrationStats(s.integrations),
-            finds: findStats(s, nowMs),
-            ...(billingLive() ? { billing: billingStats(s, idx, nowMs) } : {}),
-          },
+          // Test members (State.members[].test) are left out of every number here (metricsState).
+          admin: ((ms: State) => ({
+            ...adminStats(seed, ms, g, idx, nowMs, scan, entityOf),
+            messages: messageStats(ms),
+            integrations: integrationStats(ms.integrations),
+            finds: findStats(ms, nowMs),
+            ...(billingLive() ? { billing: billingStats(ms, idx, nowMs) } : {}),
+          }))(metricsState(s)),
           reportedMessages: reportedMessages(s, memberName),
         }
       : {}),
@@ -7646,7 +7720,8 @@ export async function perform(
           // An admin takes everything one member added off the table, with the credits it earned.
           if (!isAdmin(me)) throw new ActionError("Only admins can remove a member's facts.");
           const wanted = String(a.memberId ?? "");
-          const target = memberIndex(seed, s).all.find((m) => pubId(m.id) === wanted);
+          // byId: a test member (lib/testMembers.ts) is on no list, and its facts go before it is deleted.
+          const target = [...memberIndex(seed, s).byId.values()].find((m) => pubId(m.id) === wanted);
           if (!target) throw new ActionError("We couldn't find that member. Refresh the page and try again.");
           let facts = 0;
           for (const k of Object.keys(s.values)) {
@@ -9061,6 +9136,7 @@ export const tableInternals = {
   accessFor, openPlan, planSees, trialOpensLeft,
   // Closing an account (lib/account.ts): its personal data deleted after CLOSURE_DAYS; the member index rebuilt after a restore.
   purgeMember,
+  addTestMember,
   memberIndexReset: () => void (memberIndexCache = null),
   // "Hide my name on my seats": who held a seat is never named where it applies.
   holderNameHidden,
@@ -9755,6 +9831,8 @@ function closeNow(s: State, memberId: string, nowMs = Date.now()): boolean {
 /** Start the reverse trial for an onboarded member who has had none (and never paid). Changes the draft; true when it started. */
 function startTrialIn(s: State, memberId: string, nowMs: number): boolean {
   if (!billingLive() || !s.profiles[memberId]?.onboarded) return false;
+  // A test member made on Free stays on Free (lib/testMembers.ts).
+  if (s.members.find((m) => m.id === memberId)?.test?.plan === "free") return false;
   const t = startTrial(planRec(s, memberId), nowMs);
   if (!t) return false;
   s.billing ??= emptyBilling();

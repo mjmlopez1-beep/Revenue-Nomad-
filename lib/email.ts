@@ -41,6 +41,8 @@ export function setMailBlock(fn: ((to: string) => boolean) | null) {
   mailGuard.__merlinMailBlocked = fn ?? undefined;
 }
 export const mailBlocked = (to: string) => !!mailGuard.__merlinMailBlocked?.(to);
+/** An address in the reserved .invalid domain (RFC 2606), as test members have. */
+export const isInvalidAddress = (to: string) => /\.invalid\s*>?\s*$/i.test(String(to ?? ""));
 
 export async function sendEmail(
   to: string,
@@ -51,6 +53,8 @@ export async function sendEmail(
 ): Promise<boolean> {
   if (!emailEnabled()) return false;
   if (!opts.evenClosed && mailBlocked(to)) return false;
+  // A reserved .invalid address (a test member's, lib/testMembers.ts) can never receive mail: nothing is sent to one.
+  if (isInvalidAddress(to)) return false;
   const unsub = /^https?:\/\/[^\s<>]+$/.test(opts.unsubscribeUrl ?? "") ? opts.unsubscribeUrl : undefined;
   const headers = unsub ? { headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {};
   const reply = opts.replyTo && /^[^\s@<>,]+@[^\s@<>,]+\.[a-z]{2,}$/i.test(opts.replyTo) ? opts.replyTo : replyTo();

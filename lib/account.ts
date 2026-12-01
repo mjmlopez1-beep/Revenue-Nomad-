@@ -223,6 +223,18 @@ export async function purgeDue(nowMs = Date.now()): Promise<number> {
       }
       return out;
     });
+    await afterPurge(done);
+    if (done.length) console.log(`Deleted the personal data of ${done.length} account${done.length === 1 ? "" : "s"} closed ${CLOSURE_DAYS} days ago.`);
+    return done.length;
+  } catch (e) {
+    console.error("account purge failed", e instanceof Error ? e.message : "error");
+    return 0;
+  }
+}
+
+/** After purgeMember, outside the state: Google grants revoked, document files, sealed PDFs and saved signatures removed. */
+export async function afterPurge(done: ReturnType<typeof T.purgeMember>[]): Promise<void> {
+  {
     const tokens = done.flatMap((d) => d.googleTokens);
     if (tokens.length) {
       const [{ unseal }, G] = await Promise.all([import("./google/crypto"), import("./google/api")]);
@@ -242,10 +254,5 @@ export async function purgeDue(nowMs = Date.now()): Promise<number> {
       const { removeSavedSignature } = await import("./proposals/files");
       await Promise.all(done.map((d) => removeSavedSignature(d.memberId)));
     }
-    if (done.length) console.log(`Deleted the personal data of ${done.length} account${done.length === 1 ? "" : "s"} closed ${CLOSURE_DAYS} days ago.`);
-    return done.length;
-  } catch (e) {
-    console.error("account purge failed", e instanceof Error ? e.message : "error");
-    return 0;
   }
 }
