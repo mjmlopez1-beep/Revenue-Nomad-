@@ -268,7 +268,7 @@ async function main() {
   {
     // A seat that ended is no recent hire, whenever it started: the filter, a seat row and the hire alerts' reader leave it out.
     const ended = co("Endedfixture Co", [hire("Finance", "2026", { status: val("Ended"), end: val("2026") })]);
-    const both = co("Bothfixture Co", [hire("Finance", "2025", { status: val("Ended"), end: val("2026") }), hire("Finance", "2026-05")]);
+    const both = co("Bothfixture Co", [hire("Finance", "2025", { status: val("Ended"), end: val("2026") }), hire("Finance", (() => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })())]); // last month: always inside a 6-month window
     const [ie, ib] = M.deriveAll([ended, both]);
     check(
       "an ended seat is no recent hire (any window), and a current one next to it still is",
