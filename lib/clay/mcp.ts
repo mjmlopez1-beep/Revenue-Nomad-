@@ -12,6 +12,8 @@ import { ClayError } from "./oauth";
 
 const PROTOCOL = "2025-06-18";
 const TIMEOUT_MS = 25_000;
+/** A tool call may take longer: Clay looks a person up live before it answers a search. */
+const TOOL_TIMEOUT_MS = 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Tests: the wait before a retry. */
 export const _mcpPace = { backoffMs: 600 };
@@ -87,7 +89,7 @@ export class ClayMcp {
           body: JSON.stringify(msg),
           redirect: "manual",
           cache: "no-store",
-          signal: AbortSignal.timeout(TIMEOUT_MS),
+          signal: AbortSignal.timeout(msg.method === "tools/call" ? TOOL_TIMEOUT_MS : TIMEOUT_MS),
         });
       } catch (e) {
         const timeout = (e as { name?: string })?.name === "TimeoutError";
