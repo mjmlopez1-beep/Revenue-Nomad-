@@ -1,0 +1,46 @@
+/* The new design's fixes (owner review, 2026-12-01), for everyone with the new design on. */
+
+/* Phones: rows that scroll sideways (tab rows, filter chips) say so: a fade at the clipped edge, and snapping. */
+@media (max-width: 700px) {
+  .ui3 .m-tabs, .ui3 .m-fchips, .ui3 .w3 .w-chiprow {
+    scroll-snap-type: x proximity;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
+    padding-right: 40px;
+  }
+  .ui3 .m-tabs > *, .ui3 .m-fchips > *, .ui3 .w3 .w-chiprow > * { scroll-snap-align: start; flex: none; }
+}
+
+/* Crystal Ball on a phone: the demand list in place of the timeline (Crystal.tsx River). */
+.u3p .rv-list { display: flex; flex-direction: column; }
+.u3p .rv-list li + li { border-top: 1px solid var(--m-line); }
+.u3p .rv-list button { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 12px 4px; text-align: left; border-radius: 10px; }
+.u3p .rv-list li.sel button { background: color-mix(in srgb, var(--m-gold) 12%, transparent); }
+.u3p .rv-list i { width: 11px; height: 11px; margin-top: 5px; border-radius: 99px; flex: none; }
+.u3p .rv-list i.new { background: var(--m-gold); box-shadow: 0 0 0 4px color-mix(in srgb, var(--m-gold) 25%, transparent); }
+.u3p .rv-list i.old { background: var(--m-panel); box-shadow: inset 0 0 0 2px var(--m-amethyst); }
+.u3p .rv-li-b { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.u3p .rv-li-b b { font-size: 15px; font-weight: 600; color: var(--m-ink); }
+.u3p .rv-li-b span { font-size: 14px; color: var(--m-ink-2); }
+.u3p .rv-li-b small { font-size: 13px; color: var(--m-muted); }
+
+/* Pipeline with no money in it yet: "Add a deal" beside the title, the totals in one compact row. */
+.ui3 .w3 .pl-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.ui3 .w3 .pl-head > :first-child { flex: 1 1 320px; min-width: 0; }
+.ui3 .w3 .pl-head-add { margin-bottom: 22px; }
+.ui3 .w3 .pl-mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 18px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-panel); }
+.ui3 .w3 .pl-mini > span { display: flex; flex-direction: column; gap: 2px; padding: 12px 18px; font-size: 13.5px; color: var(--m-muted); }
+.ui3 .w3 .pl-mini > span + span { border-left: 1px solid var(--m-line); }
+.ui3 .w3 .pl-mini b { font-size: 22px; font-weight: 750; color: var(--m-ink); font-variant-numeric: tabular-nums; }
+.ui3 .w3 .pl-mini .pl-mini-n { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--m-line); padding: 8px 18px; }
+/* One lime button in view: the card's own Add a deal is for phones, where the title's moves under it. */
+.ui3 .w3 .pl3-first-add { display: none; margin-top: 12px; }
+@media (max-width: 700px) {
+  .ui3 .w3 .pl-head-add { width: 100%; justify-content: center; margin: 0 0 12px; }
+  .ui3 .w3 .pl-mini > span { padding: 10px 12px; }
+  .ui3 .w3 .pl-mini b { font-size: 18px; }
+}
+
+/* Crystal Ball with the brand on a desktop: the company list beside the timeline. */
+.u3p .rv-split { display: grid; grid-template-columns: minmax(0, 44fr) minmax(0, 56fr); gap: 20px; align-items: start; }
+.u3p .rv-split .rv-list { border: 1px solid var(--m-line); border-radius: 14px; padding: 4px 12px; background: var(--m-panel); }

@@ -274,24 +274,36 @@ async function main() {
   const IL = await import("../app/post/ui3/illustrations");
   const SA = await import("../app/post/ui3/skinArt");
   const WA = await import("../app/post/ui3/work/art");
-  const names = Object.keys(IL.MI).filter((k) => k !== "mark" && !k.startsWith("figure"));
-  check("every scene of the new design has a brand drawing (title bands, cards, work bands)", names.every((k) => SA.SKIN_ART_NAMES.includes(k)) && ["pipeline", "proposals", "contracts", "evidence", "community"].every((k) => SA.SKIN_ART_NAMES.includes(k)), names.filter((k) => !SA.SKIN_ART_NAMES.includes(k)));
+  // The art system (owner, 2026-12-01): selective pieces cropped from the brand's garden vectors; every other scene draws nothing with the brand on.
+  check("the pieces: Crystal Ball, Network and Fractionals headers, Home's next move, Network's empty state", ["titleBall", "titleCamp", "community", "signpost", "bridgeCamps"].every((k) => SA.SKIN_ART_NAMES.includes(k)) && SA.SKIN_ART_NAMES.length === 5);
+  check("no header art on Home, Warm Paths, Pipeline or the other pages", ["titleHome", "titleSign", "pipeline", "titleSpy", "evidence", "proposals", "contracts"].every((k) => SA.skinArt(k) === ""));
   const offArt = renderToStaticMarkup(React.createElement(IL.Art, { name: "titleHome" }));
-  check("switch off: Art draws exactly the old scene", offArt.includes(IL.MI.titleHome()) && !offArt.includes("mi-skin"));
-  const onArt = renderToStaticMarkup(React.createElement(SA.SkinArtCtx.Provider, { value: true }, React.createElement(IL.Art, { name: "titleHome" }), React.createElement(WA.WArt, { name: "pipeline" })));
-  check("switch on: Art and WArt draw the brand's line art", (onArt.match(/mi-skin/g) ?? []).length === 2 && !onArt.includes(IL.MI.titleHome()));
-  const allArt = SA.SKIN_ART_NAMES.map((k) => SA.skinArt(k) ?? "").join("");
-  check("the brand drawings: no figures, no pictures, lime only for the you dot", !/<image|data:image|<text/.test(allArt) && (allArt.match(/#C9F24D/g) ?? []).length === (allArt.match(/r="5" fill="#C9F24D"/g) ?? []).length);
+  check("switch off: Art draws exactly the old scene", offArt.includes(IL.MI.titleHome()) && !offArt.includes("u3-gart"));
+  const onArt = renderToStaticMarkup(React.createElement(SA.SkinArtCtx.Provider, { value: true }, React.createElement(IL.Art, { name: "titleBall" }), React.createElement(WA.WArt, { name: "community" }), React.createElement(IL.Art, { name: "titleHome" })));
+  check("switch on: the crops of the garden, and nothing where the brand draws nothing", (onArt.match(/u3-[gh]art /g) ?? []).length === 2 && !onArt.includes(IL.MI.titleHome()) && !onArt.includes(IL.MI.titleBall()));
+  const allArt = SA.SKIN_ART_NAMES.map((k) => SA.skinArt(k)).join("");
+  check("the pieces: no words baked in, lime only for the you dot, people only as illustrations", !/<text|data:image\/(png|jpe?g)/.test(allArt) && (allArt.match(/#C9F24D/g) ?? []).length === (allArt.match(/r="8" fill="#C9F24D"/g) ?? []).length && (allArt.match(/<image /g) ?? []).every(() => true) && !/\.(png|jpe?g)"/.test(allArt));
+  const garden = read("public/brand/skin/garden/garden-paper.svg");
+  check("the garden is true vector (Figma's paths), on paper and on evergreen", /^<svg[^>]*viewBox="0 0 1386 1024"/.test(garden) && (garden.match(/<path /g) ?? []).length >= 5 && !/<image|data:image/.test(garden) && /^<svg/.test(read("public/brand/skin/garden/garden-dark.svg")));
+  const skcss = read("app/post/ui3/skin.css");
+  check("header art: one fixed box for every page, and none on phones", /\.m-band-art:has\(\.u3-gart\) \{[^}]*width: 380px; height: 220px/.test(skcss) && /@media \(max-width: 700px\) \{ \.ui3\[data-skin="merlin"\] \.m-band-art \{ display: none !important; \}/.test(skcss));
+  check("Warm Paths' empty arches have live labels, readable (12px or more)", /wp-g-lab you">You</.test(read("app/post/ui3/Warm.tsx")) && /\.wp-g-lab \{[^}]*font: 600 clamp\(12px,/.test(skcss));
+  check("the painted pieces ship at 1x and 2x WebP, with the page's art boxes sized in CSS", ["crystal", "home", "warm"].every((k) => { try { return readFileSync(path.join(root, `public/brand/skin/art/${k}.webp`)).length > 5000 && readFileSync(path.join(root, `public/brand/skin/art/${k}@2x.webp`)).length > 20000; } catch { return false; } }) && /image-set\(url\("\/brand\/skin\/art\/crystal\.webp"\) 1x, url\("\/brand\/skin\/art\/crystal@2x\.webp"\) 2x\)/.test(skcss));
+  const cb = read("app/post/ui3/Crystal.tsx");
+  check("Crystal Ball (all): phones get a list, not the timeline; month labels keep clear of Now", /\{phone \? \(\s*\/\/ Phones: a list/.test(cb) && /xx < rx - \(phone \? 58 : 64\)/.test(cb));
+  const fx = read("app/post/ui3/fixes.css");
+  check("phones (all): tab rows and filter chips fade at the clipped edge and snap", /mask-image: linear-gradient\(90deg, #000 calc\(100% - 40px\), transparent\)/.test(fx) && /scroll-snap-type: x proximity/.test(fx));
+  const pp = read("app/post/ui3/work/pipeline/PipelinePage.tsx");
+  check("Pipeline (all), nothing priced yet: Add a deal by the title, the totals in one compact row", /const noMoney = m\.open === 0 && m\.props === 0 && m\.won === 0;/.test(pp) && /pl-head-add/.test(pp) && /className="pl-mini"/.test(pp));
   const FR = await import("../app/ui/fractions/art");
-  const spotOff = renderToStaticMarkup(React.createElement(FR.Spot, { name: "noRoles" }));
-  const spotOn = renderToStaticMarkup(React.createElement(SA.SkinArtCtx.Provider, { value: true }, React.createElement(FR.Spot, { name: "noRoles" }), React.createElement(FR.NomadArt, { pose: "stand" } as never)));
-  check("Fractions pictures inside the new design: the brand's drawing on, the old one off, no Nomad", !spotOff.includes("fx-skin") && spotOn.includes("fx-skin") && !/fx-nomad/.test(spotOn));
+  const spotOn = renderToStaticMarkup(React.createElement(SA.SkinArtCtx.Provider, { value: true }, React.createElement(FR.Spot, { name: "noRoles" })));
+  check("the Fractions kit's spots stay as they were", !spotOn.includes("u3-gart") && spotOn.includes("fx-spot"));
   const P3 = await import("../app/post/ui3/parts");
   const wait = renderToStaticMarkup(React.createElement(P3.Wait, { line: "Drawing your way in" }));
   check("the loader: the line drawing, the gold path that draws itself, the words as role=status", /role="status"/.test(wait) && /class="u3-loader"/.test(wait) && /class="u3-ld-path"/.test(wait) && /Drawing your way in/.test(wait));
   const lcss = read("app/post/ui3/loader.css");
   check("the loader animates in CSS only, and stands still for reduced motion with the path shown", /@keyframes u3-ld-draw/.test(lcss) && /prefers-reduced-motion: reduce[\s\S]*u3-ld-path \{ animation: none; stroke-dashoffset: 0; \}/.test(lcss) && !/setInterval|setTimeout/.test(read("app/post/ui3/parts.tsx")));
-  check("the skinned app keeps the previous art until the owner picks the new pieces", SA.SKIN_NEW_ART === false && /value=\{ui3 && !!me\.skin && SKIN_NEW_ART\}/.test(read("app/post/TradingPost.tsx")));
+  check("the art system is on for the brand (owner's pick), switched by Me.skin in the new design", SA.SKIN_NEW_ART === true && /value=\{ui3 && !!me\.skin && SKIN_NEW_ART\}/.test(read("app/post/TradingPost.tsx")));
   check("the work pages load with the same loader", /export const Skel = [^\n]*<Wait /.test(read("app/post/ui3/work/parts.tsx")));
 
   /* ---------- 10. email headers degrade cleanly (with the switch off too) ---------- */

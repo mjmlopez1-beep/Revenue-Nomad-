@@ -21,8 +21,6 @@
  * Bleeds, dividers, bullets, glyphs, frames and textures repeat freely: they are the thread
  * between screens.
  */
-// The brand (RN_SKIN) inside the new design: its line drawings in place of these pictures (app/post/ui3/skinArt.tsx). Off, nothing changes.
-import { skinFx, useSkinArt } from "../../post/ui3/skinArt";
 import { useId, type CSSProperties, type ReactNode } from "react";
 import { g, s, U } from "./lib";
 import { LOUD, QUIET, calm, proDoor, type Surface, type Way } from "./ways";
@@ -97,8 +95,6 @@ const SPOTS = {
 export type SpotKind = keyof typeof SPOTS;
 /** A spot illustration, `size` px square (160 at most), centred above an empty state's heading. */
 export function Spot({ name, size = 128, on = "white", ember, className, title }: Common & { name: SpotKind; size?: number }) {
-  const skin = useSkinArt();
-  if (skin) { const k = skinFx("spot"); return <Fx html={k.html} box={k.box} width={size} height={size} className={cx("fx-spot fx-skin", className)} title={title} />; }
   return <Fx html={once(`spot:${name}:${!!ember}`, () => SPOTS[name](way(ember)))} box={`0 0 ${spots.SPOT} ${spots.SPOT}`} width={size} height={size} on={on} className={cx("fx-spot", className)} title={title} />;
 }
 
@@ -139,8 +135,6 @@ export type PropKind = keyof typeof PROPS;
  * set. `pro`: a door drawn with Pro's saffron lining.
  */
 export function Prop({ name, height = 72, on = "white", ember, className, title, ground, pro }: Common & { name: PropKind; height?: number; ground?: boolean; pro?: boolean }) {
-  const skin = useSkinArt();
-  if (skin) { const k = skinFx("prop"); return <Fx html={k.html} box={k.box} height={height} width={height} className={cx("fx-prop fx-skin", className)} title={title} />; }
   const b = props.PROP_BOX[name];
   const pad = 10;
   const w = b.w * U + 2 * pad;
@@ -156,8 +150,6 @@ export function Prop({ name, height = 72, on = "white", ember, className, title,
 /* ---------- the Nomad: at most one a screen ---------- */
 /** The Nomad on its own, `height` px tall (72 at most in the app). The screen's ember: draw nothing else in ember beside it. */
 export function NomadArt({ pose, height = 56, on = "white", flip, className, title, opt }: Common & { pose: Pose; height?: number; flip?: boolean; opt?: NomadOpt }) {
-  // The brand draws no figures: people are dots on the path, or their initials.
-  if (useSkinArt()) return null;
   const b = POSE_BOX[pose];
   const pad = 6;
   const w = (b.r - b.l) * U + 2 * pad;
@@ -175,8 +167,6 @@ export function NomadArt({ pose, height = 56, on = "white", flip, className, tit
  * or sand field. `square` is the 1:1 crop. CSS sizes it (240px tall at most when quiet).
  */
 export function Scene({ kind, on = "white", loud, square, ember = true, pro, className, title, fit, style }: Common & { kind: SceneKind; loud?: "pine" | "mint" | "sand" | "dusk"; square?: boolean; pro?: boolean; fit?: string; style?: CSSProperties }) {
-  const skin = useSkinArt();
-  if (skin) { const k = skinFx(square ? "spot" : "scene"); return <Fx html={k.html} box={k.box} className={cx("fx-scene fx-skin", className)} title={title} fit={fit ?? "xMidYMax meet"} style={style} />; }
   const html = once(`scene:${kind}:${loud ?? "q"}:${!!square}:${!!ember}:${!!pro}`, () => {
     const base = loud ? LOUD[loud] : way(ember);
     return scene(kind, pro ? proDoor(base) : base, !!square, !!loud);
@@ -191,8 +181,6 @@ export function WelcomeBanner({ className }: { className?: string }) {
 
 /** The win (360 by 200): the keep with your trail at its door, quiet, `height` px tall (160 by default). Its one home is WonMoment. */
 export function WonArt({ on = "white", height = 160, className }: Common & { height?: number }) {
-  const skin = useSkinArt();
-  if (skin) { const k = skinFx("won"); return <Fx html={k.html} box={k.box} height={height} width={Math.round((height * 360) / 200)} className={cx("fx-scene fx-won fx-skin", className)} />; }
   return <Fx html={once("won", () => wonKeep(calm(QUIET)))} box={`0 0 ${WON_BOX.w} ${WON_BOX.h}`} height={height} width={Math.round((height * WON_BOX.w) / WON_BOX.h)} on={on} className={cx("fx-scene fx-won", className)} />;
 }
 
@@ -203,8 +191,6 @@ export function Doorway({ on = "mint", className }: Common) {
 
 /** A header strip (480 by 160, standing on its bottom edge). No Nomad, no ember. */
 export function Strip({ kind, on = "white", className, fit = "xMaxYMax meet" }: Common & { kind: StripKind; fit?: string }) {
-  const skin = useSkinArt();
-  if (skin) { const k = skinFx("strip"); return <Fx html={k.html} box={k.box} className={cx("fx-strip fx-skin", className)} fit={fit} />; }
   return <Fx html={once(`strip:${kind}`, () => STRIPS[kind](calm(QUIET)))} box="0 0 480 160" on={on} className={cx("fx-strip", className)} fit={fit} />;
 }
 
@@ -222,8 +208,6 @@ export function Trail({ done, total, walker, on = "white", height = 40, classNam
  * the text, never behind a table.
  */
 export function Bleed({ kind, on = "white", className }: Common & { kind: BleedKind }) {
-  // The brand keeps cards plain: no bleed.
-  if (useSkinArt()) return null;
   const html = once(`bleed:${kind}`, () => BLEEDS[kind](QUIET, 720, 180));
   const left = kind === "BL" || kind === "Arch";
   return (
@@ -237,14 +221,12 @@ export function Bleed({ kind, on = "white", className }: Common & { kind: BleedK
 const DIVIDERS = { steps: dividerSteps, spark: dividerSpark, scallop: dividerScallop, camp: dividerCamp };
 /** A divider, 24px tall and as wide as its box: steps and scallop run from the left, spark and camp sit in the middle. */
 export function Divider({ kind, on = "white", className }: Common & { kind: keyof typeof DIVIDERS }) {
-  if (useSkinArt()) return <hr className={cx("fx-divider fx-skin", className)} />;
   const mid = kind === "spark" || kind === "camp";
   return <Fx html={once(`div:${kind}`, () => DIVIDERS[kind](QUIET, 2400))} box="0 0 2400 24" on={on} className={cx("fx-divider", className)} fit={mid ? "xMidYMid slice" : "xMinYMid slice"} width="100%" height={24} />;
 }
 
 /** A quiet texture: `border` is one 40px row, `sparse` the open band (160px), `corner` a 320px cluster anchored bottom right. */
 export function Texture({ kind, on = "white", className, off = 0 }: Common & { kind: "border" | "sparse" | "corner"; off?: number }) {
-  if (useSkinArt()) return null;
   if (kind === "corner") return <Fx html={once("tex:corner", () => cornerCluster(QUIET))} box="0 0 320 320" on={on} className={cx("fx-corner", className)} fit="xMaxYMax meet" />;
   const tall = kind === "border" ? 40 : 160;
   return <Fx html={once(`tex:${kind}:${off}`, () => (kind === "border" ? textureBorder : textureSparse)(QUIET, 2400, off))} box={`0 0 2400 ${tall}`} on={on} className={cx("fx-texture", className)} fit="xMinYMid slice" width="100%" height={tall} />;

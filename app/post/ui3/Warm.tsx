@@ -12,6 +12,7 @@
  * Everything Warm paths does today (the map and list of every company's way in, its filters and
  * sources, the step-by-step plan with No reply yet and Can't help) is one click away.
  */
+import { useSkinArt } from "./skinArt";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import type { RouteStepView, RouteView } from "@/lib/paths/types";
@@ -123,6 +124,7 @@ export function Ui3Warm() {
   const fromTail = fromWords && !/^from /i.test(l0?.words ?? "") && !(/Merlin/.test(l0?.words ?? "") && /Merlin/.test(fromWords)) ? fromWords : null;
   const firstLine = l0 ? (l0.rel ? `${l0.rel} relationship: ${l0.words.charAt(0).toLowerCase()}${l0.words.slice(1)}${fromTail ? `, from ${fromTail}` : ""}.` : `${l0.words}${fromTail ? `. From ${fromTail}` : ""}.`) : route?.why;
 
+  const skinArt = useSkinArt();
   return (
     <main className="tp-main tp-main-page u3 u3p" id="tp-page">
       <div className="u3-wrap">
@@ -140,7 +142,27 @@ export function Ui3Warm() {
           lede={lede}
         />
 
-        {!rows.length && !id ? (
+        {!rows.length && !id && skinArt && !lockedN ? (
+          // The brand (RN_SKIN): three painted arches, You, Mutual contact and Introduction on the gold path (live
+          // labels, never baked into the picture), then the one way to start.
+          <section className="m-panel wp-garden" aria-labelledby="wp-g-h">
+            <div className="wp-g-art" aria-hidden="true">
+              <span className="wp-g-lab you">You</span>
+              <span className="wp-g-lab mid">Mutual contact</span>
+              <span className="wp-g-lab top">Introduction</span>
+            </div>
+            <div className="wp-g-b">
+              <h2 className="m-h2" id="wp-g-h">
+                Find your first warm introduction.
+              </h2>
+              <p className="m-sub">Import your contacts so Merlin can surface the best mutual connections. Only you see them.</p>
+              <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("settings")}>
+                <Ic n="plus" />
+                Import contacts
+              </button>
+            </div>
+          </section>
+        ) : !rows.length && !id ? (
           <section className="m-panel">
             <div className="empty">
               <b>{lockedN ? `${lockedN === 1 ? "A warm path waits" : `${numWord(lockedN)} warm paths wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.` : "No warm paths yet."}</b>

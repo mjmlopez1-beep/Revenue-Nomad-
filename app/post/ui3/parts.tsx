@@ -2,6 +2,7 @@
 
 /** The new design's small parts, shared by its pages: the title band, a company's logo, the fit ring, chips, the row menu. */
 import "./loader.css";
+import "./fixes.css";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CompanyLogo } from "../../ui/shared";

@@ -174,6 +174,8 @@ export function Ui3Pipeline() {
   const openCount = deals.filter((r) => (OPEN as readonly string[]).includes(r.stage)).length;
   const sub = !deals.length ? "Every company you are trying to win, from the first note to signed." : hot.length ? `${hot.length} next ${hot.length === 1 ? "move is" : "moves are"} due today.` : "Nothing is due today. Every next move is on its way.";
   const first = deals.length === 0;
+  /** No money in the pipeline yet: nothing open with a value, nothing proposed, nothing won. The full cards wait for it. */
+  const noMoney = m.open === 0 && m.props === 0 && m.won === 0;
   // A filter that matches none of the member's deals (owner review L1): said by name, with Show all, in place of an empty board or table.
   const filterLabel = FILTERS.find((f) => f.key === filter)?.label ?? "All deals";
   const noMatch = mode !== "intros" && !first && filter !== "all" && !shown.length;
@@ -466,7 +468,33 @@ export function Ui3Pipeline() {
 
   return (
     <WorkMain group="Work" title="Pipeline" cls="w3-pl w3-plpage">
-      <Band art="pipeline" density="minimal" title="Your pipeline." sub={sub} cls="pl-band" />
+      {noMoney ? (
+        <div className="pl-head">
+          <Band art="pipeline" density="minimal" title="Your pipeline." sub={sub} cls="pl-band" />
+          <button type="button" className="m-btn m-btn-primary pl-head-add" onClick={() => setPanel({ kind: "add" })}>
+            <WIc n="plus" /> Add a deal
+          </button>
+        </div>
+      ) : (
+        <Band art="pipeline" density="minimal" title="Your pipeline." sub={sub} cls="pl-band" />
+      )}
+      {noMoney ? (
+        // Nothing priced or won yet (owner review, 2026-12-01): the first step right under the title, and the money in one quiet row.
+        <>
+          <p className="pl-mini" aria-label="Money in your pipeline">
+            <span>
+              Open <b>{kMoney(0)}</b>
+            </span>
+            <span>
+              Proposed <b>{kMoney(0)}</b>
+            </span>
+            <span>
+              Won <b>{kMoney(0)}</b>
+            </span>
+            {m.openN > 0 && <span className="pl-mini-n">{m.openN === 1 ? "1 deal with no value yet" : `${m.openN} deals with no value yet`}</span>}
+          </p>
+        </>
+      ) : (
       <div className="pl-metrics" aria-label="Money in your pipeline">
         <div className="pl-metric">
           <span className="w-kicker">Open pipeline</span>
@@ -497,6 +525,7 @@ export function Ui3Pipeline() {
           )}
         </div>
       </div>
+      )}
       {hot.length > 0 && (
         <div className="pl-today" role="group" aria-label="Your next moves">
           {hot.slice(0, 3).map((r) => {
@@ -541,9 +570,11 @@ export function Ui3Pipeline() {
         <button type="button" className="m-btn m-btn-sm m-btn-secondary w-hide-ph" onClick={() => setPanel({ kind: "pick" })}>
           <WIc n="list" /> Add from a list
         </button>
-        <button type="button" className="m-btn m-btn-sm m-btn-primary" onClick={() => setPanel({ kind: "add" })}>
-          <WIc n="plus" /> Add a deal
-        </button>
+        {!noMoney && (
+          <button type="button" className="m-btn m-btn-sm m-btn-primary" onClick={() => setPanel({ kind: "add" })}>
+            <WIc n="plus" /> Add a deal
+          </button>
+        )}
       </div>
       {mode !== "intros" && <Chips items={FILTERS.map((f) => ({ k: f.key, label: f.label, n: nFilter(f.key) }))} on={filter} set={setFilter} label="Filter deals" cls="pl3-chips" />}
       {mode !== "intros" && !first && <MatchCount shown={shown.length} total={deals.length} noun={DEAL_NOUN} filter={filter === "all" ? null : filterLabel} />}
@@ -551,6 +582,9 @@ export function Ui3Pipeline() {
         <div className="pr3-empty pl3-first">
           <b className="w-h4">No deals yet</b>
           <p className="w-help">Add a company you want to win, or pick from your lists. Merlin moves the card when it sees your note go out, a reply or a meeting, and the money above adds up from the values you type.</p>
+          <button type="button" className="m-btn m-btn-primary pl3-first-add" onClick={() => setPanel({ kind: "add" })}>
+            <WIc n="plus" /> Add a deal
+          </button>
         </div>
       )}
       <div id="pl-body">{noMatch ? <NoMatch noun={DEAL_NOUN} filter={filterLabel} total={deals.length} onShowAll={() => setFilter("all")} /> : mode === "board" ? board : mode === "table" ? table : intros}</div>

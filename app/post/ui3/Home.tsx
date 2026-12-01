@@ -22,6 +22,7 @@ import { useCrystalClick } from "../CrystalOpen";
 import { useUi3Head } from "./head";
 import { askOf, goTargets, useTargets, useWarmShared, setWarmFocus, warmList } from "./data";
 import { Art } from "./illustrations";
+import { useSkinArt } from "./skinArt";
 import { Ic } from "./icons";
 import { Band, Chip, CoLogo, FitRing, ownClick } from "./parts";
 import { coFacts, coTitle, fit7, numWord, plural, predicted } from "./model";
@@ -60,6 +61,7 @@ export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null): strin
 }
 
 export function Ui3Home() {
+  const skin = useSkinArt();
   const c = useApp();
   const hp = c.legacy.homeProps;
   const me = c.me;
@@ -226,7 +228,7 @@ export function Ui3Home() {
                 <Art name="signpost" />
               </div>
               <div className="nm-b">
-                <p className="m-eyebrow forest">Your next move</p>
+                <p className="m-eyebrow forest">{skin ? "Warm Paths" : "Your next move"}</p>
                 {next ? (
                   <>
                     <h2 className="m-h2" id="h-nm">
@@ -249,13 +251,14 @@ export function Ui3Home() {
                 ) : (
                   <>
                     <h2 className="m-h2" id="h-nm">
-                      Find your warmest way in.
+                      {skin ? "Turn your network into opportunity." : "Find your warmest way in."}
                     </h2>
-                    <p className="m-sub">Bring in who you know and Merlin shows who can introduce you at the companies you want.</p>
+                    <p className="m-sub">{skin ? "Find the right mutual connections and get introduced." : "Bring in who you know and Merlin shows who can introduce you at the companies you want."}</p>
                     <div className="nm-acts">
                       <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("warm")}>
-                        <Ic n="route" />
-                        Open Warm Paths
+                        {skin ? null : <Ic n="route" />}
+                        {skin ? "Find warm paths" : "Open Warm Paths"}
+                        {skin ? <Ic n="arrow" /> : null}
                       </button>
                     </div>
                   </>

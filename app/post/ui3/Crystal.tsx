@@ -12,6 +12,7 @@
  * Everything else Crystal Ball does today (the ranges' table with its columns, picking rows, What
  * counts most, Not for me, delivery) is one click away in "Table and tuning": today's page, in the shell.
  */
+import { useSkinArt } from "./skinArt";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { RADAR_RANGES, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
@@ -280,7 +281,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   const mine = (known?.people ?? []).filter((p) => p.company === i.c.id && !p.away).slice(0, 2);
   const dec = i.c.hidden || mine.length ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring/i.test(x.p.cells.relationship?.s === "value" ? x.p.cells.relationship.v : "")) ?? null;
   return (
-    <article className={`op${open ? " open" : ""}`}>
+    <article className={`op${open ? " open" : ""}${r.fresh ? " fresh" : ""}`}>
       <div className="op-main">
         <button type="button" className="m-co" onClick={onExplore}>
           <CoLogo i={i} s={48} />
@@ -396,14 +397,27 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
 
 /* ---------- Demand over six months ---------- */
 
+/** A company's name on up to two lines of about 22 characters (the timeline beside the list). */
+function twoLines(name: string, max = 22): [string, string] {
+  if (name.length <= max) return [name, ""];
+  const words = name.split(" ");
+  let a = "";
+  while (words.length && (a ? `${a} ${words[0]}` : words[0]).length <= max) a = a ? `${a} ${words.shift()}` : words.shift()!;
+  if (!a) a = words.shift()!;
+  const b = words.join(" ");
+  return [a, b.length > max ? `${b.slice(0, max - 1)}…` : b];
+}
+
 const LANES = 8;
 function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; only: string | null; setOnly: (id: string | null) => void }) {
   const c = useApp();
+  // The brand (RN_SKIN, the owner's reference): on a desktop, the companies as a list beside a narrower timeline.
+  const skin = useSkinArt();
   const box = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<{ x: number; y: number; t: string; s: string } | null>(null);
   const lanes = rows.slice(0, LANES);
   // Drawn at the width it has, so its words stay their size on a phone.
-  const [W, setW] = useState(1000);
+  const [BW, setW] = useState(1000);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -413,11 +427,13 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const phone = W < 620;
+  const phone = BW < 620;
+  const split = skin && !phone;
+  const W = split ? Math.max(360, Math.round(BW * 0.56)) : BW;
   const LH = phone ? 44 : 50;
   const top = 28;
   const H = top + lanes.length * LH + 6;
-  const lx = phone ? 46 : 270;
+  const lx = phone ? 46 : split ? 214 : 270;
   const rx = W - 20;
   const span = 182 * DAY;
   const now = dayMs(today);
@@ -429,8 +445,32 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
     d.setUTCMonth(d.getUTCMonth() - k);
     const iso = d.toISOString().slice(0, 10);
     const xx = x(iso);
-    if (xx > lx + 20 && xx < rx - (phone ? 30 : 40)) months.push({ m: d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }), x: xx });
+    // Clear of "Now" (anchored at the right edge): a month label never meets it at any width.
+    if (xx > lx + 20 && xx < rx - (phone ? 58 : 64)) months.push({ m: d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }), x: xx });
   }
+  const list = (
+    <ul className="rv-list">
+      {lanes.map((r) => {
+        const sigs = (r.row.sigs ?? []).filter((g) => g.at && dayMs(g.at) <= now).sort((a, b) => dayMs(b.at!) - dayMs(a.at!));
+        const last = sigs[0];
+        const ongoing = !sigs.length && (r.row.sigs ?? []).some((g) => g.ongoing);
+        const name = r.row.name ?? coTitle(r.i);
+        const hot = !!last && now - dayMs(last.at!) < 7 * DAY;
+        return (
+          <li key={r.row.id} className={`${hot ? "hot" : ""}${only === r.row.id ? " sel" : ""}`}>
+            <button type="button" aria-pressed={only === r.row.id} onClick={() => setOnly(only === r.row.id ? null : r.row.id)}>
+              <i className={hot ? "new" : "old"} aria-hidden="true" />
+              <span className="rv-li-b">
+                <b>{name}</b>
+                <span>{last ? last.line : ongoing ? "Ongoing" : GROUP_WORD[r.group]}</span>
+                <small>{last ? dateWords(last.at, today) : ongoing ? "No date: still the case" : ""}</small>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
   const show = (e: React.MouseEvent | React.FocusEvent, t: string, s: string) => {
     const b = box.current!.getBoundingClientRect();
     const r = (e.target as Element).getBoundingClientRect();
@@ -460,6 +500,12 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
         </ul>
       </div>
       <div className="rv" ref={box} style={{ position: "relative" }}>
+        {phone ? (
+          // Phones: a list, not the timeline (owner, 2026-12-01): each company as described, what changed, and when in words.
+          list
+        ) : (
+        <div className={split ? "rv-split" : undefined}>
+        {split ? list : null}
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Signals for each company over six months">
           {months.map((m) => (
             <text key={m.m} className="rv-m" x={m.x.toFixed(1)} y="14" textAnchor="middle">
@@ -520,7 +566,19 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
                 <text x={phone ? 20 : 16} y={y + 5} textAnchor="middle" className="rv-ini">
                   {r.i.c.hidden ? "" : name.slice(0, 1)}
                 </text>
-                {!phone && (
+                {!phone && split && (
+                  // The described name in full, on up to two lines (the list beside it carries the detail).
+                  <text className="rv-t" x="42" y={y - (twoLines(name)[1] ? 3 : -5)}>
+                    {twoLines(name).map((ln, k) =>
+                      ln ? (
+                        <tspan key={k} x="42" dy={k ? 16 : 0}>
+                          {ln}
+                        </tspan>
+                      ) : null,
+                    )}
+                  </text>
+                )}
+                {!phone && !split && (
                   <>
                     <text className="rv-t" x="42" y={y - 1}>
                       {name.length > 28 ? `${name.slice(0, 27)}…` : name}
@@ -535,6 +593,8 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
             );
           })}
         </svg>
+        </div>
+        )}
         {tip && (
           <div className="m-tip" style={{ left: tip.x, top: tip.y, transform: "translate(-50%, calc(-100% - 10px))" }}>
             <b>{tip.t}</b>
