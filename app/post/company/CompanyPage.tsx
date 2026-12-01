@@ -56,6 +56,8 @@ import { PersonBubble, PersonNameButton, useKnownByRecord } from "../PersonBubbl
 import { TAB_NAME, TABS, dealOf, filledOf, isListedRole, isOpenRole, nextMoveOf, primaryFor, stageWord, tabFor, type TabKey } from "./companyModel";
 import "./company.css";
 import { clayTapWaiting } from "../clayClient";
+import { useKnown } from "../network/usePaths";
+import { coPeople } from "../ui3/coIntel";
 
 /** What the page hands the person bubble when a name in Who decides here is chosen. */
 export interface BubbleProps {
@@ -97,6 +99,12 @@ export interface CompanyRecordProps {
   bubble?: (o: BubbleProps) => ReactNode;
   /** How the member knows a person on file (their own sources), for Who decides here. */
   knownOf?: (p: PersonRec) => KnownPersonView | null;
+  /**
+   * The member's own contacts who work here and have no record on Merlin yet (app/post/ui3/coIntel.ts
+   * coPeople): listed under Who decides here, so the people here are the same list the Intelligence
+   * view shows. Theirs alone.
+   */
+  alsoKnown?: KnownPersonView[];
   /** The tab to open at, in place of the one `focus` picks. */
   startTab?: TabKey;
   /** The "what this page is for" strip is dismissed, and dismissing it. */
@@ -115,7 +123,7 @@ function whyFits(i: CoInfo, mine: string | null): string {
 }
 
 export function CompanyRecord(props: CompanyRecordProps) {
-  const { i, focus, pos, onClose, onStep, crystal, crumbs, first = false, benchmarks, mySeats, contact, actions, bubble, knownOf, startTab, stripOff, onStripOff } = props;
+  const { i, focus, pos, onClose, onStep, crystal, crumbs, first = false, benchmarks, mySeats, contact, actions, bubble, knownOf, alsoKnown = [], startTab, stripOff, onStripOff } = props;
   const ui = useUi();
   const app = useAppMaybe();
   // The new design's shell (RN_UI3): it draws the one header; this record leaves its own out.
@@ -213,7 +221,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
 
   // The tabs' counts: seats, people, ways in, open roles, notes, and the deal's stage.
   const seatsN = i.engs.length;
-  const peopleN = i.people.length;
+  const peopleN = i.people.length + alsoKnown.length;
   const rolesOpen = i.engs.filter(isOpenRole).length;
   const rolesN = i.engs.filter(isListedRole).length;
   const wayN = wayInSeatsOf(i, mine).length;
@@ -399,6 +407,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
               </div>
               {peopleN === 0 && <p className="co-sub">Nobody is on file here yet.{c.hidden ? "" : " Add someone you know and earn a credit for each fact."}</p>}
               <PeopleTable i={i} knownOf={knownOf} open={peek?.p.id ?? null} onPerson={(p, e, el) => setPeek((x) => (x?.p.id === p.id ? null : { p, e, el }))} />
+              {alsoKnown.length > 0 && <AlsoKnown companyId={c.id} people={alsoKnown} />}
               {peek &&
                 bubble?.({
                   i,
@@ -663,11 +672,37 @@ export function CompanyRecord(props: CompanyRecordProps) {
  * The page as the registry mounts it (shell/pages.tsx "company"): the record TradingPost has open
  * (AppCtx.record), the breadcrumb back to where it was opened from, and the header's actions.
  */
+/** The member's own contacts who work here with no record on Merlin yet: one row each, and Add them for a credit. */
+function AlsoKnown({ companyId, people }: { companyId: string; people: KnownPersonView[] }) {
+  const ui = useUi();
+  return (
+    <div className="co-also" aria-label="In your contacts, not on Merlin yet">
+      <p className="co-sub">In your own contacts and not on Merlin yet. Only you see them. Add one and earn a credit.</p>
+      <ul className="co-also-list">
+        {people.map((k) => (
+          <li key={k.key}>
+            <span className="co-stack">
+              <strong>{k.name}</strong>
+              <span className="co-sub">{[k.title, k.why].filter(Boolean).join(" · ")}</span>
+            </span>
+            <button type="button" className="btn btn-sm" onClick={() => ui.openAdd({ companyId, mode: "person" })}>
+              Add them <span className="plus1">+1</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function CompanyPage() {
   const app = useAppMaybe();
   const r = app?.record;
   // How the member knows each person on file (their own sources only), for the bubble.
   const byRecord = useKnownByRecord();
+  // The same people the Intelligence view lists: the member's own contacts here with no record yet.
+  const { known } = useKnown();
+  const alsoKnown = useMemo(() => (r ? coPeople(r.info, known?.people).flatMap((x) => (!x.p && x.k ? [x.k] : [])) : []), [r, known]);
   const first = useMemo(() => (r ? !(r.me.companiesUnlocked ?? 0) && !r.me.unlocked : false), [r?.info.c.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!app || !r) return null;
   return (
@@ -687,6 +722,7 @@ export function CompanyPage() {
       stripOff={app.start.stripOff("company") || (app.me.stripsOff ?? []).includes("company")}
       onStripOff={() => app.start.dismissStrip("company")}
       knownOf={(p) => byRecord.get(p.id) ?? null}
+      alsoKnown={alsoKnown}
       bubble={(o) => (
         <PersonBubble
           anchor={o.anchor}

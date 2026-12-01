@@ -911,3 +911,10 @@
 .co-ev-step {
   font-size: 12px;
 }
+
+/* The member's own contacts here with no record yet, under Who decides here (the Intelligence view lists the same people). */
+.co-also { margin-top: 14px; border-top: 1px solid var(--line, #e5e1d8); padding-top: 12px; }
+.co-also-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.co-also-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.co-also-list .co-stack { display: flex; flex-direction: column; min-width: 0; }
+.co-also .plus1 { font-weight: 700; margin-left: 4px; }

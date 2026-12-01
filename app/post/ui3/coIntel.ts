@@ -1,0 +1,354 @@
+/**
+ * The company page's people, fractional seats and ways in, as data (pure, so the checks read them).
+ * Both views of a company read these, so what one shows the other shows too:
+ *
+ *   coPeople      one list of the people at the company: Merlin's record of them (CoInfo.people, by
+ *                 the server's plan, lock and California rules), and the member's own contacts who
+ *                 work there and have no record yet (theirs alone, never anyone else's). The full
+ *                 record's People tab and the Intelligence view's People list are both this list.
+ *   reportLine    who decides there, and who a fractional in the member's function would report to:
+ *                 from leadership titles already on file, the CEO for a small company or a C-level
+ *                 seat, else the head of the member's function when one is on file. Null when
+ *                 nobody with a leadership title is on file (the page says so, never a guess).
+ *   seatsOf       the fractional seats on file, current and past: role, dates, and who held each as
+ *                 the server lets the member see it (a name only where the cell holds one: public
+ *                 names on United States seats only, never California, a locked company's holders
+ *                 open with it, a fractional who hides their name stays hidden).
+ *   seatWays      those seat holders as ways in: "Talk to <name>, who was their fractional CTO until
+ *                 2026", with Message on Merlin for a member, Invite to connect where the seat has a
+ *                 claim link, else their public profile. Never the member's own seat, and never a
+ *                 current fractional in the member's own function (their client, owner rule F4).
+ *   noPathSteps   no warm path: the three next steps (the leader, the company's own pages, a note).
+ */
+import type { Cell, CompanyRec, EngagementRec, PersonRec } from "@/lib/tableTypes";
+import type { KnownPersonView } from "@/lib/paths/types";
+
+/** What these read of a company (CoInfo's own fields). */
+export interface CoLike {
+  c: Pick<CompanyRec, "id" | "hidden" | "cells" | "name"> & { leads?: CompanyRec["leads"] };
+  people: { p: PersonRec; e: EngagementRec | null }[];
+  engs: EngagementRec[];
+}
+
+const val = (c: Cell | undefined): string | null => (c?.s === "value" && c.v ? c.v : null);
+/** A name compared loosely: case, accents and spacing aside. */
+export const nameKey = (s: string | null | undefined) =>
+  String(s ?? "")
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/* ---------- one list of the people there ---------- */
+
+export interface CoPerson {
+  /** "r:<record id>" or "k:<the member's own key>". */
+  key: string;
+  /** Merlin's record of them, when there is one. */
+  p: PersonRec | null;
+  e: EngagementRec | null;
+  /** The member's own contact, when they know them. */
+  k: KnownPersonView | null;
+  /** Their name where the member may see it, else null. */
+  name: string | null;
+  title: string | null;
+  rel: string | null;
+  /** A decision maker, the hiring exec, or a leadership title. */
+  leader: boolean;
+}
+
+/** Relationships that make someone on file a decider. */
+const DECIDES = /^(decision maker|hiring for the seat)$/i;
+/** Leadership titles (lib/google/types isDecisionMaker, kept the same). */
+const LEAD_TITLE = /\b(ceo|cfo|coo|cro|cmo|cto|cpo|cio|cco|chro|chief|founder|co-?founder|owner|president|managing (director|partner)|general manager|gm|vp|svp|evp|vice president|head of|partner|principal)\b/i;
+const NOT_LEAD = /\bassistant|\bexecutive assistant|\bea to\b|\bintern\b/i;
+export const isLeaderTitle = (t: string | null | undefined) => !!t && LEAD_TITLE.test(t) && !NOT_LEAD.test(t);
+
+/**
+ * Everyone at the company the member can see a row for: each record on file (in the record's order),
+ * then each of the member's own contacts who works there with no record (not one they set aside).
+ * A contact matches a record by the record's id, else by the name the record shows.
+ */
+export function coPeople(i: CoLike, known: readonly KnownPersonView[] | null | undefined): CoPerson[] {
+  const mine = (known ?? []).filter((k) => k.company === i.c.id && !k.away);
+  const used = new Set<string>();
+  const out: CoPerson[] = i.people.map(({ p, e }) => {
+    const name = val(p.cells.name);
+    const k = mine.find((x) => !used.has(x.key) && (x.record === p.id || (!!name && nameKey(x.name) === nameKey(name)))) ?? null;
+    if (k) used.add(k.key);
+    const title = val(p.cells.title) ?? (name ? k?.title ?? null : null);
+    const rel = val(p.cells.relationship);
+    return { key: `r:${p.id}`, p, e, k, name, title, rel, leader: (!!rel && DECIDES.test(rel)) || isLeaderTitle(title) };
+  });
+  if (i.c.hidden) return out;
+  for (const k of mine) {
+    if (used.has(k.key) || out.some((x) => x.name && nameKey(x.name) === nameKey(k.name))) continue;
+    used.add(k.key);
+    out.push({ key: `k:${k.key}`, p: null, e: null, k, name: k.name, title: k.title, rel: null, leader: isLeaderTitle(k.title) });
+  }
+  return out;
+}
+
+/** Leaders first (the top of the company first), then people the member knows, then the rest; otherwise as listed. */
+export function leadersFirst(list: CoPerson[]): CoPerson[] {
+  const rank = (x: CoPerson) => (x.leader ? (TOP.test(x.title ?? "") ? 0 : 1) : x.k ? 2 : 3) * 10 + (x.name ? 0 : 1);
+  return list
+    .map((x, n) => ({ x, n }))
+    .sort((a, b) => rank(a.x) - rank(b.x) || a.n - b.n)
+    .map((y) => y.x);
+}
+
+/* ---------- who decides, and who the role reports to ---------- */
+
+/** The top of the company: CEO first, then president, then a founder or owner. */
+const TOP = /\b(ceo|chief executive|president|founder|co-?founder|owner|managing director)\b/i;
+const TOP_RANK = [/\b(ceo|chief executive)\b/i, /\bpresident\b/i, /\b(co-?founder|founder)\b/i, /\b(owner|managing director)\b/i];
+/** The head of each function, by title. */
+const HEAD: Record<string, RegExp> = {
+  Sales: /\b(cro|chief revenue|chief sales|vp,? (of )?sales|head of sales)\b/i,
+  Marketing: /\b(cmo|chief marketing|vp,? (of )?marketing|head of marketing)\b/i,
+  RevOps: /\b(cro|chief revenue|coo|chief operating)\b/i,
+  "Customer Success": /\b(cco|chief customer|cro|chief revenue)\b/i,
+  Partnerships: /\b(cro|chief revenue|chief partner|vp,? (of )?partnerships)\b/i,
+  Growth: /\b(cmo|cgo|chief growth|chief marketing)\b/i,
+  "Product Marketing": /\b(cmo|chief marketing|cpo|chief product)\b/i,
+  Enablement: /\b(cro|chief revenue|vp,? (of )?sales)\b/i,
+  "AI GTM": /\b(cro|chief revenue)\b/i,
+  Technology: /\b(cto|chief technology|vp,? (of )?engineering)\b/i,
+  Finance: /\b(cfo|chief financial|vp,? (of )?finance)\b/i,
+  Operations: /\b(coo|chief operating|vp,? (of )?operations)\b/i,
+  People: /\b(chro|chief people|chief human|vp,? (of )?people)\b/i,
+  Product: /\b(cpo|chief product|vp,? (of )?product)\b/i,
+  Legal: /\b(general counsel|clo|chief legal)\b/i,
+};
+/** A C-level or top title: someone in it reports to the CEO. */
+const C_LEVEL = /\b(c[a-z]{1,2}o|chief)\b/i;
+/** Sizes where the CEO hires and manages a fractional directly: up to 50 people. */
+const smallCo = (size: string | null) => {
+  const m = /(\d[\d,]*)\s*[–-]\s*(\d[\d,]*)/.exec(size ?? "");
+  return !!m && Number(m[2].replace(/,/g, "")) <= 50;
+};
+
+export interface ReportLine {
+  /** Who decides there: the top of the company where it is on file, else the first leader. */
+  top: CoPerson | null;
+  /** Who a fractional in the member's function would report to, when it can be told from what is on file. */
+  to: CoPerson | null;
+  /** Why that person, in words: "the CEO, at a company of 11–50", "the head of Sales". */
+  why: string | null;
+}
+
+/**
+ * Who decides, and who the member's role would report to, from leaders on file only. `fn` is the
+ * member's function, `title` their own title ("Fractional CTO"), `size` the company's employees.
+ */
+export function reportLine(list: CoPerson[], fn: string | null, title: string | null, size: string | null): ReportLine | null {
+  const leaders = list.filter((x) => x.leader);
+  if (!leaders.length) return null;
+  const tops = leaders.filter((x) => TOP.test(x.title ?? ""));
+  const topOf = (re: RegExp) => tops.find((x) => re.test(x.title ?? "")) ?? null;
+  const top = TOP_RANK.map(topOf).find(Boolean) ?? tops[0] ?? null;
+  const head = fn && HEAD[fn] ? leaders.find((x) => HEAD[fn].test(x.title ?? "") && !TOP.test(x.title ?? "")) ?? null : null;
+  const cLevel = !!title && C_LEVEL.test(title.replace(/\bfractional\b|\binterim\b/gi, ""));
+  const small = smallCo(size);
+  let to: CoPerson | null = null;
+  let why: string | null = null;
+  if (cLevel || small) {
+    to = top;
+    why = top ? (small ? `the top of the company, at ${size!.trim()} people` : "a C-level seat reports to the top of the company") : null;
+  } else if (head) {
+    to = head;
+    why = `the head of ${fn} on file`;
+  } else if (top) {
+    to = top;
+    why = `the top of the company, with no head of ${fn ?? "your function"} on file`;
+  }
+  return { top: top ?? leaders.find((x) => !!x.name) ?? leaders[0], to, why };
+}
+
+/* ---------- the fractional seats on file ---------- */
+
+/** "A fractional (name hidden)" (lib/tableFields NAME_HIDDEN): a fractional who keeps their name off their seats. */
+export const NAME_HIDDEN_WORDS = "A fractional (name hidden)";
+
+export interface SeatLine {
+  id: string;
+  e: EngagementRec;
+  fn: string | null;
+  role: string | null;
+  /** "fractional CTO", "fractional Sales lead". */
+  what: string;
+  /**
+   * Who held it as the member may see it. named: the name shows. locked: who held it is a fact they
+   * can open (Merlin quotes it first). company: it opens with the company. hidden: the fractional
+   * keeps their name off their seats. nobody: no name on file.
+   */
+  holder: "named" | "locked" | "company" | "hidden" | "nobody";
+  name: string | null;
+  active: boolean;
+  start: string | null;
+  end: string | null;
+  endYear: string | null;
+  /** A member on Merlin now (Message on Merlin). */
+  member: boolean;
+  /** The member's own seat. */
+  you: boolean;
+  /** Invite to connect: the seat's claim link with the member's code. */
+  invite: { path: string; at?: string } | null;
+  /** A current fractional in the member's own function: their client, never a way in. */
+  rival: boolean;
+}
+
+const isOpenRole = (e: EngagementRec) => (e.opened ? !e.closed : !e.closed && (e.source === "Demand scan" || val(e.cells.status) === "Open role"));
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2024-03" as "Mar 2024", "2024" as "2024". */
+export const monthWords = (v: string | null) => {
+  if (!v) return null;
+  const m = /^(\d{4})(?:-(\d{2}))?/.exec(v);
+  if (!m) return v;
+  return m[2] && +m[2] >= 1 && +m[2] <= 12 ? `${MON[+m[2] - 1]} ${m[1]}` : m[1];
+};
+/** "their fractional CTO", from the role the member can see, else the function. */
+export function seatWhat(role: string | null, fn: string | null): string {
+  const r = (role ?? "").replace(/\s*[([{].*$/, "").trim();
+  if (r && r.length <= 40 && !/\d{2,}/.test(r)) return `fractional ${r.replace(/^(fractional|interim|part-time)\s+/i, "")}`;
+  return fn && fn !== "Other" ? `fractional ${fn} lead` : "fractional";
+}
+
+/** Every fractional seat on file there (open roles and firms' services left out), current first, then by when it ended. */
+export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
+  const out: SeatLine[] = [];
+  for (const e of i.engs) {
+    if (isOpenRole(e) || e.service) continue;
+    const op = e.cells.operator;
+    const fn = val(e.cells.function);
+    const role = val(e.cells.role);
+    const status = val(e.cells.status);
+    const endRaw = val(e.cells.end);
+    const active = status === "Active" || endRaw === "Ongoing" || (!endRaw && status !== "Ended" && !!val(e.cells.start));
+    const end = endRaw && endRaw !== "Ongoing" ? endRaw : null;
+    const opV = op?.s === "value" ? op.v.trim() : "";
+    const you = !!e.yours || (op?.s === "value" && !!op.member?.you);
+    const holder: SeatLine["holder"] =
+      op?.s === "value" && opV && opV !== NAME_HIDDEN_WORDS ? "named" : op?.s === "value" && opV === NAME_HIDDEN_WORDS ? "hidden" : op?.s === "locked" ? (i.c.hidden ? "company" : "locked") : i.c.hidden && !op ? "company" : "nobody";
+    const name = holder === "named" && !i.c.hidden ? opV : null;
+    out.push({
+      id: e.id,
+      e,
+      fn,
+      role,
+      what: seatWhat(role, fn),
+      holder: holder === "named" && !name ? "company" : holder,
+      name,
+      active,
+      start: val(e.cells.start),
+      end,
+      endYear: end ? (/^(\d{4})/.exec(end)?.[1] ?? null) : null,
+      member: !!name && op?.s === "value" && !!op.member && !op.member.you,
+      you,
+      invite: name && !(op?.s === "value" && op.member) && e.invite ? e.invite : null,
+      rival: active && !!myFn && fn === myFn,
+    });
+  }
+  const key = (x: SeatLine) => (x.active ? "9999" : (x.end ?? x.start ?? "0000"));
+  return out.sort((a, b) => key(b).localeCompare(key(a)));
+}
+
+/** "Mar 2024 to Jun 2026", "since Mar 2024", "until 2026". */
+export function seatDates(x: Pick<SeatLine, "start" | "end" | "active">): string | null {
+  const s = monthWords(x.start);
+  const e = monthWords(x.end);
+  if (x.active) return s ? `since ${s}` : "now";
+  if (s && e) return `${s} to ${e}`;
+  if (e) return `until ${e}`;
+  if (s) return `from ${s}`;
+  return null;
+}
+
+export type SeatAct = "merlin" | "invite" | "profile" | "see" | "company";
+export interface SeatWay {
+  s: SeatLine;
+  /** "Talk to Ana Ruiz, who was their fractional CTO until 2026." */
+  line: string;
+  act: SeatAct;
+}
+
+/**
+ * The fractionals who held seats there, as ways in: one a person, a named one first (a member on
+ * Merlin, then one with a claim link, then a public profile), then the most recent. Never the
+ * member's own seat, never a current fractional in their own function, never a seat with nobody
+ * on file, and never a name the record doesn't show.
+ */
+export function seatWays(seats: SeatLine[]): SeatWay[] {
+  const out: SeatWay[] = [];
+  const seen = new Set<string>();
+  for (const s of seats) {
+    if (s.you || s.rival || s.holder === "nobody" || s.holder === "hidden") continue;
+    if (s.name) {
+      const k = nameKey(s.name);
+      if (seen.has(k)) continue;
+      seen.add(k);
+    }
+    const when = s.active ? "now" : s.endYear ? `until ${s.endYear}` : "before";
+    const line = s.name
+      ? s.active
+        ? `Talk to ${s.name}, who is their ${s.what} now.`
+        : `Talk to ${s.name}, who was their ${s.what} ${when === "before" ? "before" : when}.`
+      : s.active
+        ? `Their current ${s.what} could open the door.`
+        : `Their former ${s.what}${s.endYear ? ` (until ${s.endYear})` : ""} could open the door.`;
+    const act: SeatAct = s.name ? (s.member ? "merlin" : s.invite ? "invite" : "profile") : s.holder === "locked" ? "see" : "company";
+    out.push({ s, line, act });
+  }
+  const rank = (w: SeatWay) => ({ merlin: 0, invite: 1, profile: 2, see: 3, company: 4 })[w.act] * 2 + (w.s.active ? 0 : 1);
+  return out.map((w, n) => ({ w, n })).sort((a, b) => rank(a.w) - rank(b.w) || a.n - b.n).map((x) => x.w);
+}
+
+/** A LinkedIn people search for a name (Find them on LinkedIn, as the record's seat rows have it). A link out; nothing is read back. */
+export const profileSearch = (name: string, company?: string | null) =>
+  `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent([name, company].filter(Boolean).join(" "))}`;
+
+/* ---------- no warm path: three next steps ---------- */
+
+export interface NoPathSteps {
+  /** Step 1: the leader the role would report to (or who decides), or null when nobody with a leadership title is on file. */
+  leader: CoPerson | null;
+  leaderWhy: string | null;
+  /** Step 2: the company's own pages to look on. */
+  team: { href: string; label: string } | null;
+  site: { href: string; label: string } | null;
+  page: { href: string; label: string } | null;
+  /** Step 3: a note to the leader by name, else to whoever decides. */
+  draftTo: CoPerson | null;
+}
+
+/** A plain web address as an https link, else null. */
+export function webLink(raw: string | null | undefined): string | null {
+  const v = String(raw ?? "").trim();
+  if (!v || /[\s<>"'`\\]/.test(v)) return null;
+  const full = /^https?:\/\//i.test(v) ? v : `https://${v.replace(/^\/\//, "")}`;
+  try {
+    const u = new URL(full);
+    return (u.protocol === "https:" || u.protocol === "http:") && /\.[a-z]{2,}$/i.test(u.hostname) && !u.username && !u.password ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The three steps when there is no warm path, from what is on file only. */
+export function noPathSteps(i: CoLike, line: ReportLine | null): NoPathSteps {
+  const leader = line?.to ?? line?.top ?? null;
+  const teamUrl = webLink(i.c.leads?.fns.find((l) => l.how === "team page" && l.url)?.url);
+  const site = webLink(val(i.c.cells.website));
+  const li = webLink(val(i.c.cells.linkedin));
+  const liPeople = li && /linkedin\.com\/company\/[^/]+/i.test(li) ? li.replace(/(linkedin\.com\/company\/[^/?#]+).*$/i, "$1/people/") : li;
+  return {
+    leader,
+    leaderWhy: line?.to && line.why ? line.why : null,
+    team: teamUrl ? { href: teamUrl, label: "Their team page" } : null,
+    site: site ? { href: site, label: "Their website" } : null,
+    page: liPeople ? { href: liPeople, label: "Their company page" } : null,
+    draftTo: leader?.name ? leader : null,
+  };
+}
