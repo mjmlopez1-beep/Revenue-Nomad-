@@ -173,6 +173,8 @@ run same-person npx tsx scripts/test-same-person.mts
 run crystal npx tsx scripts/test-crystal.mts
 # Crystal Ball in the new look (lib/radar/tune.ts, out.ts, app/post/crystal): tuning by signal group (Profile.radarTune) and that nobody untuned changes, Why not (left out by you, kept off the email by Merlin), each signal's date, window and weight, the page's words. In process.
 run crystal-ball npx tsx scripts/test-crystal-ball.mts
+# The owner's Crystal Ball beta notes (scripts/test-crystal-icp.mts): every ideal client and function has its own companies at once (kept deliveries judged again), Act now a part of All, nothing locked on the trial (the daily cap said plainly), Act now's buttons answer at once, the plain words (Fits your ideal client, Enrich +1, Still true as of, Strong / Building / Early, the tabs), Home's trial card, and one logo component on every surface (a busy logo server asked again). In process, on a made-up seed.
+run crystal-icp npx tsx scripts/test-crystal-icp.mts
 # The shared table (lib/table.ts memberView): every member's table, admins' included, the same JSON as the table built whole after each kind of action; nothing one member did in another's; a change in everyone's next table; built once per state. In process.
 run viewcache npx tsx scripts/test-viewcache.mts
 # Automatic jobs (lib/schedule.ts, lib/scheduler.ts, lib/jobs.ts, app/api/table/jobs, instrumentation.ts): each cadence's due and next run across day and week boundaries, env switches that keep a job off, a running job never started twice, cadence changes admin-only and checked, the timer never during a build or on a test server. In process, homepage reads replaced.

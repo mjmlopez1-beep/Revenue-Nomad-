@@ -566,7 +566,7 @@ const BOOL_KEYS = ["notMine", "icp", "repeatHirer", "hiringNow", "newLeader", "f
 
 const BOOL_LABEL: Record<(typeof BOOL_KEYS)[number], (v: AskVocab) => string> = {
   notMine: (v) => (v.myFn ? `No fractional ${v.myFn} yet` : "No fractional in your function yet"),
-  icp: () => "Fits your practice",
+  icp: () => "Fits your ideal client",
   repeatHirer: () => "Repeat hirer",
   hiringNow: () => "Hiring a fractional now",
   newLeader: () => "New leader this year",

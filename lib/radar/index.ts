@@ -72,13 +72,14 @@ import { billingLive, gated, hasPro, type PlanRecord } from "../plan";
 import { deliver, functionFor } from "../notify";
 import { logAlert, pushInbox } from "../inbox";
 import { radarAlert } from "./format";
-import { detectSignals, fundingCompanies, observedTransitions, recordHeadcount, signalDates, standingSignals, type RawSignal } from "./signals";
-import { deliverable, icpMisses, inIcp, pickDaily, profileOf, signalsFor, icpIsEmpty, type RadarProfile, type Scored } from "./match";
+import { companyFacts, detectSignals, fundingCompanies, observedTransitions, recordHeadcount, signalDates, standingSignals, type RawSignal } from "./signals";
+import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, profileOf, signalsFor, icpIsEmpty, type RadarProfile, type Scored } from "./match";
 import { isOut, type RadarOutRow } from "./out";
 import { isTuned } from "./tune";
 import { bandOf, noWindow } from "./predict";
 import { isCalendar } from "./signals";
 import { networkWarmth } from "../google/types"; // [google network]
+import { teamReadAt } from "../leaders/types";
 import { dayOf, rowsOf, viewLine, type CardContext, type MemberSignal } from "./present";
 import { EMAIL_FOLLOW_UPS, renderRadarEmail, type EmailFollowUp } from "./format";
 import { followUpsOf } from "../pipelineActions";
@@ -106,6 +107,18 @@ const planRecord = (s: State, memberId: string): PlanRecord | undefined =>
   s.billing?.members?.[memberId] as PlanRecord | undefined;
 /** Pro or the trial right now. False for everyone while billing is off. */
 export const isPro = (s: State, memberId: string, nowMs: number) => hasPro(planRecord(s, memberId), nowMs);
+
+/**
+ * What Crystal Ball (and Act now, lib/signals) names for the member: "all" on Pro and Close, and on the trial while it
+ * still opens companies today (TRIAL_OPENS_DAILY a UTC day); "capped" on the trial once today's are opened (the rest are
+ * described, and the page says so plainly); "none" on Free (a locked company is described, never named) or billing off.
+ */
+export function crystalNames(s: State, memberId: string, nowMs: number): "all" | "capped" | "none" {
+  if (!isPro(s, memberId, nowMs)) return "none";
+  if (T.openPlan(s, memberId, nowMs)) return "all";
+  if (T.accessFor(s, memberId, nowMs) !== "trial") return "none";
+  return T.trialOpensLeft(s, memberId, nowMs) > 0 ? "all" : "capped";
+}
 
 /** The signature on the radar's links for one member: unsubscribe, the open pixel and tracked clicks. */
 export const radarSig = (memberId: string) => createHmac("sha256", T.ID_KEY).update(`radar:${memberId}`).digest("base64url").slice(0, 22);
@@ -380,8 +393,38 @@ function dayRows(c: Ctx, m: Member, wanted: string[]): { p: RadarProfile; ready:
     const { a: _a, o: _o, ...rest } = x; // eslint-disable-line @typescript-eslint/no-unused-vars
     return { ...rest, ...d };
   };
+  // A kept row is judged again against the member's profile as it is NOW (owner, 2026-12-01: "every ideal client profile
+  // should have different signals"): a delivery was picked for the function and ideal client of its day, so once the
+  // member changes either, a row whose signal no longer matches them leaves the page (and Act now, which reads these
+  // companies). A signal Merlin can still read (or the event a standing state stands for) is judged as the morning would
+  // judge it (match.ts matchWhy: the function and the ideal client); one it can't read any more (an older or a funding
+  // event) is judged by its company's free facts against the ideal client. A day that lost rows this way lists the
+  // signals that happened that day for the new profile too, so a change shows at once, not after the next delivery.
+  const rawBy = new Map(raw.map((x) => [x.key, x]));
+  const facts = new Map<string, ReturnType<typeof companyFacts>>();
+  const factsOf = (co: string) => (facts.has(co) ? facts.get(co)! : (facts.set(co, companyFacts(c.g, s, co)), facts.get(co)!));
+  const stillYours = (x: RadarSentRow): boolean => {
+    const sig = rawBy.get(x.k) ?? rawBy.get(x.k.replace(/^still:/, ""));
+    if (sig) return !!matchWhy(sig, p);
+    if (icpIsEmpty(p.icp)) return true;
+    const co = factsOf(x.c);
+    return !co || inIcp(p.icp, co);
+  };
+  // Only a day kept before the member last changed their profile (Profile.icpAt) is judged again: what went out under
+  // the profile they have now stands as it went out.
+  const changed = s.profiles[m.id]?.icpAt?.slice(0, 10) ?? null;
+  const judged = new Map<string, { rows: RadarSentRow[]; dropped: boolean }>();
+  for (const [d, rows] of Object.entries(kept)) {
+    const mine = changed && d <= changed ? rows.filter(stillYours) : rows;
+    judged.set(d, { rows: mine, dropped: mine.length < rows.length });
+  }
+  const keptMine = new Set([...judged.values()].flatMap((x) => x.rows.map((y) => y.k)));
+  const liveAll = scored.filter((x) => !keptMine.has(x.key));
   for (const d of wanted) {
-    const rows = (kept[d]?.length ? kept[d].map(retuned) : live.filter((x) => x.at.slice(0, 10) === d).map(sentRow)).map(redated);
+    const j = judged.get(d);
+    const dayLive = () => liveAll.filter((x) => x.at.slice(0, 10) === d).map(sentRow);
+    const listed = j?.dropped ? [...j.rows.map(retuned), ...dayLive()] : j?.rows.length ? j.rows.map(retuned) : live.filter((x) => x.at.slice(0, 10) === d).map(sentRow);
+    const rows = listed.map(redated);
     // A company merged away or taken out since is no row.
     const onFile = rows.filter((x) => c.g.companies.has(x.c));
     // [ux ws3] Any company (no profile yet): the day's most likely companies, not every one (the rows come most likely first).
@@ -465,7 +508,6 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   const nowMs = Date.parse(nowIso ?? "") || Date.now();
   const today = dayOfMs(nowMs);
   const c = ctxOf(seed, s, nowMs);
-  const pro = isPro(s, m.id, nowMs);
   const ranged = rangeAsked != null;
   const list = Array.from({ length: RADAR_VIEW_DAYS }, (_, i) => dayOfMs(nowMs - i * DAY));
   const asked = typeof dayAsked === "string" && SIG_DAY_RE.test(dayAsked) && Number.isFinite(dayStart(dayAsked)) ? dayAsked : null;
@@ -483,8 +525,11 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   const since = ranged ? [...kept].reverse().find((d) => (byDay.get(d) ?? []).length > 0) ?? null : null;
   const range: RadarRange | null = !ranged || inKeep ? null : (radarRangeOf(rangeAsked) ?? ranges.find((r) => r.companies > 0)?.range ?? "30d");
   const shown = range ? cut(RADAR_RANGES.find((r) => r.range === range)!.days) : { rows: byDay.get(day) ?? [], dayOf: null };
-  // Pro and Close see every company (identityHidden is false for them), so nothing is named here apart; the trial names only what it opened.
-  const proName = (co: string) => (pro && T.openPlan(c.s, m.id, nowMs) && T.identityHidden(c.g, c.s, c.idx, c.tracks, m, co, true) ? { name: c.g.companies.get(co)?.name ?? undefined } : {});
+  // Nothing in Crystal Ball is locked on the trial, Pro or Close (owner, 2026-12-01): every company is named here, the
+  // table keeps it as the plan has it, and opening it is free (the trial's up to TRIAL_OPENS_DAILY a day). Once the trial
+  // has opened today's companies, the rest are described again and the page says why (trialCap). Free names none.
+  const names = crystalNames(s, m.id, nowMs);
+  const proName = (co: string) => (names === "all" && T.identityHidden(c.g, c.s, c.idx, c.tracks, m, co, true) ? { name: c.g.companies.get(co)?.name ?? undefined } : {});
   // "Why not" (lib/radar/out.ts): a range, and the latest day Home and the rail read, leave out the companies the member
   // left out (a day's link from an email or Slack lists what it listed).
   const outs = s.radar?.members?.[m.id]?.out ?? {};
@@ -492,6 +537,8 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   const newest = new Map<string, number>();
   if (outsOn) for (const [d, rs] of byDay) for (const x of rs) newest.set(x.c, Math.max(newest.get(x.c) ?? 0, Date.parse(`${d}T12:00:00Z`) || 0));
   const leftOut = (co: string) => outsOn && isOut(outs[co], newest.get(co) ?? null);
+  // When an ongoing state (a leadership gap) was last seen true: its team page's last read.
+  const checkedOn = (co: string) => teamReadAt(s.leaders?.[co] ?? null, nowMs)?.slice(0, 10) ?? null;
   const score = new Map<string, number>();
   for (const x of shown.rows) score.set(x.c, Math.max(score.get(x.c) ?? 0, x.s ?? 0));
   const rows = rowsOf(shown.rows.filter((x) => !leftOut(x.c)), T.pubId).map(({ id, c: co, kinds, lines, notes, band, sigs, h }) => ({
@@ -503,7 +550,7 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
     ...(band ? { band } : {}),
     // Trial and Pro see each company named here, free (the table still keeps it locked and theirs to unlock).
     ...proName(co),
-    ...(range ? { sigs, ...(h ? { h } : {}) } : {}),
+    ...(range ? { sigs: sigs.map((g) => (g.ongoing ? { ...g, checked: checkedOn(co) ?? shown.dayOf?.get(co) ?? today } : g)), ...(h ? { h } : {}) } : {}),
     co,
   }));
   // A range reads most likely first, then newest (rows come newest day first; the sort keeps that order within a band).
@@ -528,6 +575,7 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
     slack: hasDest(s, m.id),
     ...(range ? { out } : {}),
     ...(tuned ? { tune: p.tune } : {}),
+    ...(names === "capped" ? { trialCap: true as const } : {}),
   };
 }
 

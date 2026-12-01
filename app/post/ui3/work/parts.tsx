@@ -261,8 +261,9 @@ export function St({ tone, children }: { tone: Tone; children: ReactNode }) {
 
 /** A company's logo: its own (through /api/logo), a lettered tile, or a lock while it is locked. */
 export function CoMark({ i, name, s = 40 }: { i?: CoInfo | null; name?: string; s?: number }) {
-  const hidden = !!i?.c.hidden;
-  const nm = hidden ? "Locked company" : i?.c.name ?? name ?? "";
+  // A company the table keeps locked that this page can name (Crystal Ball's trial and Pro names) shows its logo too.
+  const hidden = !!i?.c.hidden && !i.c.shownName;
+  const nm = hidden ? "Locked company" : (i?.c.hidden ? i.c.shownName : i?.c.name) ?? name ?? "";
   return (
     <span className={`m-logo${hidden ? " locked" : ""}`} style={{ "--s": `${s}px` } as CSSProperties} aria-hidden="true">
       <CompanyLogo name={nm || "?"} domain={i?.domain ?? null} hidden={hidden} seed={i?.c.id ?? nm} />

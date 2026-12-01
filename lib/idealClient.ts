@@ -6,7 +6,7 @@
  *   as of when the member worked there, else today's). A learned value says which clients it came
  *   from, and one the member dropped stays dropped (IcpDropped) however often it is learned again.
  *
- *   Fit against it ("Fits your practice") counts only what is known: a criterion the ideal client
+ *   Fit against it ("Fits your ideal client") counts only what is known: a criterion the ideal client
  *   has and the company's record answers is matched or not; one the record doesn't answer is "Not on
  *   file", left out of the count and never a miss. The band is a word from the share of known
  *   criteria matched. No percentage is ever shown.

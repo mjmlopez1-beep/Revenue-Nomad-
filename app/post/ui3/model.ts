@@ -2,7 +2,7 @@
  * What the new design's pages say about a company, from facts the app already has. Nothing here is
  * invented: no odds, no percentages, no timelines.
  *
- *   fitFor       how a company stands for the member, in two separate things. Fits your practice:
+ *   fitFor       how a company stands for the member, in two separate things. Fits your ideal client:
  *                the criteria of their ideal client it matches, out of the ones its record answers
  *                (a fact not on file is left out, never a miss), with a band in words. Buying
  *                signals: past fractional hires, a hire in their function, a repeat hirer, hiring
@@ -46,7 +46,7 @@ export interface Signal {
 export type { FitBand } from "@/lib/idealClient";
 /**
  * How a company stands for the member, in two separate things:
- *   Fits your practice   `n` of `of`: criteria of their ideal client matched, out of the ones this
+ *   Fits your ideal client   `n` of `of`: criteria of their ideal client matched, out of the ones this
  *                        company's record answers. `traits` lists every criterion the ideal client
  *                        has (matched, not matched, or not on file).
  *   Buying signals       `signals`: hires fractionals, hired your function, repeat hirer, hiring now,
@@ -71,9 +71,15 @@ export type Fit7 = Fit;
 export const TRAIT_WORDS: Record<TraitKey, string> = Object.fromEntries(ICP_KEYS.map((k) => [k, ICP_WORDS[k].label])) as Record<TraitKey, string>;
 export const SIGNAL_WORDS: Record<SignalKey, string> = { fractional: "Hires fractionals", yourFn: "Hired your function", repeat: "Repeat hirer", hiringNow: "Hiring now", raised: "Raised in the last 12 months" };
 export const NOT_ON_FILE = "Not on file";
-export const ADD_WHAT_YOU_KNOW = "Add what you know";
+/** The chip on a fact not on file (owner, 2026-12-01: "Enrich +1", with what it does in its tooltip). */
+export const ADD_WHAT_YOU_KNOW = "Enrich +1";
+export const ENRICH_TIP = "Add what you know to earn 1 credit";
+/** A fact not on file is left out of the fit count: said plainly where a check mark would be. */
+export const NOT_IN_FIT = "Not in the fit score";
+/** The fit list's heading: the member's ideal client (they are solo operators, not practices). */
+export const FITS_IDEAL = "Fits your ideal client";
 /** The Fit header's tooltip: what the count is, what it leaves out, and what it is not. */
-export const FIT_TIP = "Fits your practice: how many criteria of your ideal client this company matches, out of the ones on file for it (industry, who it sells to, customer size, business model, sales motion, revenue, size, deal size, sales cycle, country). A fact not on file is left out, never counted against it. Buying signals such as past fractional hires are shown apart. It is not a chance of winning.";
+export const FIT_TIP = "Fits your ideal client: how many criteria of your ideal client this company matches, out of the ones on file for it (industry, who it sells to, customer size, business model, sales motion, revenue, size, deal size, sales cycle, country). A fact not on file is left out, never counted against it. Buying signals such as past fractional hires are shown apart. It is not a chance of winning.";
 /** The one line under a fit list. */
 export const FIT_FOOT = "Counts criteria of your ideal client matched, from facts on file. A fact not on file is left out. It is not a chance of winning.";
 
@@ -84,8 +90,8 @@ export const fitCls = (band: FitBand | string | undefined) => (band === "Strong 
 export const isStrong = (f: Pick<Fit, "band" | "client">) => !f.client && f.band === "Strong opportunity";
 /** Good or better: the bar a company clears to count as a fit. */
 export const isGoodFit = (f: Pick<Fit, "band" | "client">) => !f.client && f.band !== "Worth watching";
-/** "It fits your practice.", by band. */
-export const fitSentence = (f: Pick<Fit, "band" | "of">) => (!f.of ? "Not enough is on file to say how it fits your practice." : f.band === "Strong opportunity" ? "It fits your practice." : f.band === "Good opportunity" ? "It mostly fits your practice." : "It sits outside your sweet spot.");
+/** "It fits your ideal client.", by band. */
+export const fitSentence = (f: Pick<Fit, "band" | "of">) => (!f.of ? "Not enough is on file to say how it fits your ideal client." : f.band === "Strong opportunity" ? "It fits your ideal client." : f.band === "Good opportunity" ? "It mostly fits your ideal client." : "It sits outside your sweet spot.");
 /** "4 of 5 on file match", or what to say with nothing to count. */
 export const fitCount = (f: Pick<Fit, "n" | "of" | "asked">) => (f.of ? `${f.n} of ${f.of} on file match` : f.asked ? "Nothing on file to compare yet" : "Set your ideal client to see fit");
 

@@ -397,7 +397,7 @@ async function main() {
     return !!at && Date.parse(`${vn!.today}T12:00:00Z`) - Date.parse(`${at}T12:00:00Z`) < 7 * DAY;
   };
   check("none of the three is new this week (the page's own count)", !isNew("c") && !isNew("l") && !isNew("h"));
-  check("the table's When column says Ongoing for a gap, and the old hire's month for the hire", CM.whenWords(null, rowOf("h")?.sigs ?? [], vn!.today) === "Ongoing" && CM.whenWords(null, [sigOf("c", "adjacent")!], vn!.today) === "Signal Feb 2023");
+  check("the table's When column says Still true (as of the day Merlin checked) for a gap, and the old hire's month for the hire", /^Still true( as of .+)?$/.test(CM.whenWords(null, rowOf("h")?.sigs ?? [], vn!.today) ?? "") && CM.whenWords(null, [sigOf("c", "adjacent")!], vn!.today) === "Signal Feb 2023");
   const ui3Src = readFileSync(new URL("../app/post/ui3/Crystal.tsx", import.meta.url), "utf8");
   check("the timeline never puts an undated signal at Now (it reads Ongoing) and keeps an old one at its left edge", /ongoing && \(/.test(ui3Src) && /Math\.max\(lx \+ 8, Math\.min\(rx - 8, x\(g\.at!\)\)\)/.test(ui3Src));
 }

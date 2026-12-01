@@ -3,7 +3,7 @@
 /**
  * The company intelligence view in the new design (find-design/v5, Company): the name and its free
  * facts, one primary action, and four answers at a glance (fit, need, who you know, how you get in),
- * then Fits your practice (the criteria on file, the buying signals apart, the closest past client), Need over time
+ * then Fits your ideal client (the criteria on file, the buying signals apart, the closest past client), Need over time
  * (the open role and every dated signal in the last six months), Who you know there (with the
  * relationship band only where Merlin derives one) and How you get in (Merlin's best routes, drawn).
  *
@@ -26,7 +26,7 @@ import { isWarm, setWarmFocus, useCoActs, useTargets } from "./data";
 import { Art } from "./illustrations";
 import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, Traits, Wait } from "./parts";
-import { ADD_WHAT_YOU_KNOW, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCount, fitSentence, initialsOf, numWord, plural, relOfWarmth } from "./model";
+import { ADD_WHAT_YOU_KNOW, ENRICH_TIP, FITS_IDEAL, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCount, fitSentence, initialsOf, numWord, plural, relOfWarmth } from "./model";
 import { Graph, GraphLegend } from "./Graph";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
@@ -282,9 +282,9 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               <>
                 <FitRing fit={fit} lg />
                 <div>
-                  <p className="m-eyebrow forest">Fits your practice</p>
+                  <p className="m-eyebrow forest">{FITS_IDEAL}</p>
                   <b>{fitCount(fit)}</b>
-                  <span className="m-small">{fit.of ? fit.band : fit.asked ? "Add what you know to see it" : "No ideal client yet"}</span>
+                  <span className="m-small">{fit.of ? fit.band : fit.asked ? "Enrich to see it" : "No ideal client yet"}</span>
                 </div>
               </>
             )}
@@ -325,7 +325,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
           <section className="m-panel">
             <div className="m-panel-h">
               <div>
-                <p className="m-eyebrow forest">{fit.client ? "Your client" : "Fits your practice"}</p>
+                <p className="m-eyebrow forest">{fit.client ? "Your client" : FITS_IDEAL}</p>
                 <h2 className="m-h3" style={{ marginTop: 8 }}>
                   {fit.client ? `${fit.client.words}.` : fitSentence(fit)}
                 </h2>
@@ -394,7 +394,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                               {tr.unknown ? (
                                 <>
                                   {NOT_ON_FILE} ·{" "}
-                                  <button type="button" className="m-link" onClick={onRecord}>
+                                  <button type="button" className="m-link" onClick={onRecord} title={ENRICH_TIP}>
                                     {ADD_WHAT_YOU_KNOW}
                                   </button>
                                 </>
@@ -404,7 +404,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                             </td>
                             <td>
                               {tr.unknown ? (
-                                <span className="m-small">Not counted</span>
+                                <span className="m-small">{NOT_IN_FIT}</span>
                               ) : (
                                 <span className={`m-check${tr.on ? "" : " no"}`} role="img" aria-label={tr.on ? "Matches" : "Doesn't match"}>
                                   <Ic n={tr.on ? "check" : "x"} />

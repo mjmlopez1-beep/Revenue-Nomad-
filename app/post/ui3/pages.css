@@ -876,3 +876,39 @@
 .ui3 .pc-inline > div { grid-template-columns: 52px minmax(0, 1fr); }
 @media (max-width: 760px) { .u3p .cv-of > li { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; } }
 .ui3 .pc-vat { flex-basis: auto !important; color: var(--m-forest-ink) !important; }
+
+/* ---------- Crystal Ball (owner's beta notes, 2026-12-01) ---------- */
+/* Strength, said plainly: Strong, Building, Early, with why. */
+.u3p .cb-st { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 12.5px; line-height: 1.3; }
+.u3p .cb-st b { font: 600 11.5px/1 var(--m-f-mono, var(--m-f-text)); letter-spacing: .06em; text-transform: uppercase; padding: 4px 8px; border-radius: 99px; background: var(--m-bg-2); color: var(--m-ink-2); }
+.u3p .cb-st.strong b { background: var(--m-gold-soft, var(--m-am-soft)); color: var(--m-gold-ink, var(--m-am-ink)); }
+.u3p .cb-st.building b { background: var(--m-gold-wash, var(--m-am-wash)); color: var(--m-gold-ink, var(--m-am-ink)); }
+.u3p .cb-st small { color: var(--m-muted); font-size: 12.5px; }
+.u3p .rv-how { margin-top: 6px; max-width: 70ch; }
+.u3p .rv-li-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.u3p .rv-list button > .m-logo { margin-top: 2px; }
+.u3p .rv-list small { display: inline-flex; align-items: center; gap: 6px; }
+.u3p .cb-cap { margin: 4px 0 14px; padding: 10px 14px; border-radius: 12px; background: var(--m-bg-2); color: var(--m-ink-2); }
+/* The live accent: the brand volt, lime under the skin (RN_SKIN). */
+.ui3 { --m-live: var(--volt, #2ee59d); }
+.ui3[data-skin="merlin"] { --m-live: #c9f24d; }
+/* Live: the one lime accent on the page, a pulse on signals from this week (gold stays what Merlin found). */
+.u3p .rv-live { width: 8px; height: 8px; border-radius: 99px; background: var(--m-live); box-shadow: 0 0 0 0 color-mix(in srgb, var(--m-live) 70%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--m-ink) 35%, transparent); animation: cb-live 1.8s ease-out infinite; display: inline-block; flex: none; }
+.u3p .rv-leg .rv-live { margin-left: -4px; }
+.u3p .rv-pulse { fill: none; stroke: var(--m-live); stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: cb-pulse 1.8s ease-out infinite; pointer-events: none; }
+@keyframes cb-live { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--m-live) 75%, transparent), inset 0 0 0 1px rgba(11, 29, 24, .35); } 100% { box-shadow: 0 0 0 9px transparent, inset 0 0 0 1px rgba(11, 29, 24, .35); } }
+@keyframes cb-pulse { 0% { transform: scale(1); opacity: .95; } 100% { transform: scale(2.1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .u3p .rv-live, .u3p .rv-pulse { animation: none; } .u3p .rv-pulse { opacity: .8; } }
+.u3p .rv-logo { pointer-events: none; }
+/* Under a short list: what Merlin watches, kind by kind, across the page's width. */
+.u3p .cb-watch { margin-top: 22px; }
+.u3p .cb-watch .m-panel-h { align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+.u3p .cb-watch-l { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; padding: 0 20px 20px; }
+.u3p .cb-watch-l button { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--m-line); background: var(--m-panel); transition: border-color .15s, background .15s; }
+.u3p .cb-watch-l button:not(:disabled):hover { border-color: var(--m-gold, var(--m-amethyst)); background: var(--m-panel-2); }
+.u3p .cb-watch-l button:disabled { cursor: default; }
+.u3p .cb-watch-l b { font-size: 15px; color: var(--m-ink); }
+.u3p .cb-watch-l span { font-size: 14px; color: var(--m-ink-2); }
+.u3p .cb-watch-l small { margin-top: auto; padding-top: 6px; font-size: 13px; color: var(--m-muted); }
+@media (max-width: 760px) { .u3p .cb-watch-l { grid-template-columns: minmax(0, 1fr); padding: 0 16px 16px; } }
+.u3p .rv-list i.rv-live { width: 8px; height: 8px; margin-top: 0; }

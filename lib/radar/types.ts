@@ -261,6 +261,8 @@ export interface RadarSigView {
   at?: string;
   /** A state with no event date (a leadership gap a team page shows): "Ongoing", never new this week, never at Now. */
   ongoing?: true;
+  /** An ongoing state: the day Merlin last saw it still true (its team page's last read, else the day it was listed), so the page says "Still true as of Nov 28", never a bare "Ongoing". */
+  checked?: string;
   h?: [number, number];
   /** Strong (High on its own), Some (Medium), Light (Low). */
   weight?: "Strong" | "Some" | "Light";
@@ -307,6 +309,8 @@ export interface RadarView {
   out?: RadarOutRow[];
   /** With &range= only: the member's tuning (lib/radar/tune.ts), absent when every group is Normal. */
   tune?: RadarTune;
+  /** The trial has opened today's companies (TRIAL_OPENS_DAILY): the rest are described, not named, until tomorrow. Absent otherwise. */
+  trialCap?: true;
 }
 
 /** A company in one delivery, kept for that day's view: the signal's key, the internal company id, its kind and line. */

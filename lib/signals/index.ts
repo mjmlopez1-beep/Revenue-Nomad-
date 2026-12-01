@@ -103,6 +103,8 @@ export interface Computed {
   ready: boolean;
   icp: boolean;
   prefs: SignalPrefs;
+  /** The trial has opened today's companies: the rest are described until tomorrow (lib/radar crystalNames "capped"). */
+  trialCap?: boolean;
 }
 
 export const prefsOf = (s: State, memberId: string): SignalPrefs => {
@@ -154,6 +156,7 @@ export async function computeActNow(c: Ctx, raw: RawSignal[], prefsIn?: SignalPr
     by.set(x.companyId, l);
   }
   if (!by.size) return empty;
+  const { crystalNames } = await import("../radar");
   const g = T.graph(seed, s);
   const idx = T.memberIndex(seed, s);
   const tracks = T.tracksOf(seed, s);
@@ -162,8 +165,9 @@ export async function computeActNow(c: Ctx, raw: RawSignal[], prefsIn?: SignalPr
   const hidden = new Set(s.profiles[m.id]?.ui3Hidden ?? []);
   const hides = s.actnow?.members?.[m.id]?.hide ?? {};
   const ways = await waysOf(c);
-  const { isPro } = await import("../radar");
-  const proNames = isPro(s, m.id, nowMs) && T.openPlan(s, m.id, nowMs);
+  // As Crystal Ball names them (lib/radar crystalNames): every company on the trial, Pro and Close; none on Free.
+  const names = crystalNames(s, m.id, nowMs);
+  const proNames = names === "all";
   const rows: (ActNowRow & { order: number })[] = [];
   const keys = new Map<string, string[]>();
   const byId = new Map<string, ActNowRow>();
@@ -209,7 +213,7 @@ export async function computeActNow(c: Ctx, raw: RawSignal[], prefsIn?: SignalPr
   }
   // Newest signal first; then more signals at once, then the better fit.
   rows.sort((a, b) => b.newest.localeCompare(a.newest) || b.chips.length - a.chips.length || b.order - a.order || a.id.localeCompare(b.id));
-  return { rows: rows.map(({ order: _o, ...r }) => r), keys, byId, ready: true, icp, prefs }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { rows: rows.map(({ order: _o, ...r }) => r), keys, byId, ready: true, icp, prefs, ...(names === "capped" ? { trialCap: true } : {}) }; // eslint-disable-line @typescript-eslint/no-unused-vars
 }
 
 /* ---------- the API ---------- */
@@ -231,6 +235,7 @@ function viewOf(seed: Seed, s: State, m: Member, nowMs: number, got: Computed): 
     ready: got.ready,
     icp: got.icp,
     rows: got.rows,
+    ...(got.trialCap ? { trialCap: true as const } : {}),
     counts: {
       companies: got.rows.length,
       signals: got.rows.reduce((n, r) => n + r.chips.length, 0),

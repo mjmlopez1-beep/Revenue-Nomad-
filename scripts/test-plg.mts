@@ -356,7 +356,7 @@ async function main() {
   check("worded for the last day too", emails.trialSummary({ conversations: 0, invites: 0, unlocks: 0, roles: 0, function: null, companiesFree: 16, notes: 3, proposalsOut: 1, savedViews: 2 }, 1).locks === "Tomorrow companies cost 2 credits again and your second saved view stops emailing." && emails.trialSummary({ conversations: 0, invites: 0, unlocks: 0, roles: 0, function: null, companiesFree: 16, notes: 3, proposalsOut: 1, savedViews: 2 }, 1).used === "You opened 16 companies free and sent 3 notes; 1 proposal is out.");
   check("not before the last 4 days, and not on Free or Pro", !(await view(PRO)).me!.plan!.summary && !(await view(FREE)).me!.plan!.summary);
   const card = text(renderToStaticMarkup(React.createElement(B.TrialSummaryCard, { plan: triV.me!.plan })));
-  check("Home's card: So far, and what locks, with Keep Close (Tia sent a proposal in her trial)", card.includes(`So far: ${sum!.used}`) && card.includes(sum!.locks) && /Keep Close$/.test(card), card);
+  check("Home's card: So far, then one plain line on what Pro keeps (no vague 'cost 2 credits again'), with Keep Close (Tia sent a proposal in her trial)", card.includes(`So far: ${sum!.used}`) && card.includes(B.TRIAL_KEEP_LINE) && !card.includes(sum!.locks) && /My Network, Target Companies and Warm Paths/.test(card) && /Keep Close$/.test(card), card);
   const billingPage = text(renderToStaticMarkup(React.createElement(ui.UiCtx.Provider, { value: { me: triV.me } as never }, React.createElement(B.BillingPage, { view: triV, refresh: async () => {}, onBack: () => {} }))));
   check("Plan and billing says the same", billingPage.includes(sum!.used!) && billingPage.includes(sum!.locks), billingPage.slice(0, 400));
   const st = await t.loadState();
