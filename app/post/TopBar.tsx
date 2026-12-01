@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type
 import type { LedgerRow, Me, View } from "@/lib/tableTypes";
 import { Brand, IconPlus, IconSearch, IconX, timeAgo, useToast } from "../ui/shared";
 import { atTime, copyText, plural } from "./hooks";
+import { shortcutKey } from "./keys";
 import { ledgerLine, owedLine, unlockLimitLine } from "./ledger";
 import { Anchored, Sheet, SpendHost, UndoHost, owedText } from "./ui";
 import { PlanPill } from "./Billing";
@@ -399,10 +400,10 @@ function HelpHost({ me, contact, emailOn, starter }: { me: Me; contact?: Contact
   );
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key !== "?" || !shortcutKey(e)) return;
       const el = e.target as HTMLElement | null;
-      // Not while typing, and not over another overlay of ours (the record is fine).
-      if (el?.closest("input, textarea, select, [contenteditable='true'], .tp-pop, .tp-sheet-wrap, .tp-modal-wrap")) return;
+      // Not while typing (keys.ts), and not over another overlay of ours (the record is fine).
+      if (el?.closest(".tp-pop, .tp-sheet-wrap, .tp-modal-wrap")) return;
       e.preventDefault();
       openHelp();
     };
@@ -648,7 +649,7 @@ export function TopBar({
   me,
   query,
   setQuery,
-  onSearchEnter,
+  searchBox,
   searchRef,
   phone,
   brand,
@@ -670,8 +671,8 @@ export function TopBar({
   me: Me;
   query: string;
   setQuery: (q: string) => void;
-  /** Enter in the search: look the text up as a company's exact name or website. */
-  onSearchEnter?: () => void;
+  /** The search box itself (search/GlobalSearch.tsx: a list of matches while typing, every match on Enter), given the bar's own parts. */
+  searchBox: (o: { inputRef?: RefObject<HTMLInputElement | null>; className?: string; placeholder?: string; autoFocus?: boolean; after?: ReactNode; onEscapeEmpty?: () => void }) => ReactNode;
   searchRef: RefObject<HTMLInputElement | null>;
   phone: boolean;
   /** No sidebar on this screen: the bar carries the brand (a link Home). */
@@ -708,40 +709,18 @@ export function TopBar({
       <SpendHost />
     </>
   );
-  const search = (
-    <label className={`tp-search${phone ? " tp-search-phone" : ""}`}>
-      <IconSearch size={16} />
-      <input
-        ref={searchRef}
-        className="tp-bare"
-        type="search"
-        placeholder={phone ? "Search" : "Search companies, seats and people"}
-        aria-label="Search companies, seats and people"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") onSearchEnter?.();
-          if (e.key === "Escape") {
-            setQuery("");
-            e.currentTarget.blur();
-            setSearchOpen(false);
-          }
-        }}
-        autoFocus={phone && searchOpen}
-      />
-      {/* Phones close (and clear) search with the button next to the field. */}
-      {!phone &&
-        (query ? (
-          <button type="button" className="tp-search-x" aria-label="Clear search" onClick={() => setQuery("")}>
-            <IconX size={14} />
-          </button>
-        ) : (
-          <kbd className="tp-kbd" title="Press / or Ctrl K to search">
-            /
-          </kbd>
-        ))}
-    </label>
-  );
+  const search = searchBox({
+    inputRef: searchRef,
+    className: `tp-search${phone ? " tp-search-phone" : ""}`,
+    placeholder: phone ? "Search" : "Search companies, seats and people",
+    autoFocus: phone && searchOpen,
+    after: phone ? null : (
+      <kbd className="tp-kbd" title="Press / or Ctrl K to search">
+        /
+      </kbd>
+    ),
+    onEscapeEmpty: () => setSearchOpen(false),
+  });
   const home = (cls: string, children: ReactNode) => (
     <a
       href="/"

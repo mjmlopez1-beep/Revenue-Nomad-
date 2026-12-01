@@ -25,6 +25,15 @@
  * there), against `next start` on QAFIXB_PORT:
  *   - typing "Larkspur Learning" quickly into the top bar's search on Home, and into Home's own search
  *     (then Enter and more letters): every letter is kept, the cursor stays in a search, Add never opens;
+ *     typing never moves the page (the matches list under the box), Enter opens every match with the
+ *     ideal client off;
+ *   - the global search in the new design (RN_UI3=on, a second server, searchUi3): typing "IB" stays on
+ *     Home with the list open; IBM, a company outside the ideal client, is found; arrows and Escape
+ *     work the list; Enter opens the results page with the ideal client off and "Only my ideal client"
+ *     turns it on and off; typing "clarus", "ibm" and the shortcut letters ("a", "f", "j", "k", "/",
+ *     "?") in the box opens no dialog and changes no page; nothing found says so and offers Add this
+ *     company (the Add form opens); the focus state is one ring, flush with the box. Screenshots at
+ *     1440 and 390 when SHOTS=<dir>.
  *   - the price shows on a lock at rest; a spend of 2 credits asks first (what it opens, the balance
  *     after), Not now spends nothing, Unlock spends, its toast has Undo, and Undo gives the credits back;
  *   - the full table failing after the first screen: tried again, then Try again (never "Loading all
@@ -358,7 +367,11 @@ async function inBrowser() {
         const s1 = await searchState(page);
         check(`the top bar's search keeps "Larkspur Learning" with the cursor in it (${dev})`, s1.focused && s1.value === "Larkspur Learning", s1);
         check(`Add what you know never opened (${dev})`, !(await addOpen(page)));
-        check(`the table lists the search once the typing paused (${dev})`, new URL(page.url()).searchParams.get("q") === "Larkspur Learning" || (await page.locator(".tp-q, .tp-searchline, .tp-table, .tp-pcard").count()) > 0, page.url());
+        // Typing never moves the page: the matches list under the box until Enter or a pick (search/GlobalSearch.tsx).
+        check(`typing doesn't move the page; the matches list under the box (${dev})`, new URL(page.url()).searchParams.get("q") === null && (await page.locator(".gs-panel").count()) === 1, page.url());
+        await page.keyboard.press("Enter");
+        await page.waitForTimeout(800);
+        check(`Enter lists every match, with the ideal client off (${dev})`, new URL(page.url()).searchParams.get("q") === "Larkspur Learning" && (await page.locator(".sr-h").count()) === 1 && /ideal client filter is off/.test((await page.locator(".sr-scope").textContent()) ?? ""), page.url());
         // Home's own search: Enter moves to the table, and the next letters land in the table's search.
         await page.goto(`${BASE}/`);
         await settle(page);
@@ -475,9 +488,155 @@ async function inBrowser() {
   }
 }
 
+/* ---------- the global search, in the new design ---------- */
+
+async function searchUi3() {
+  const pw = findPlaywright();
+  if (!pw) return console.log("\nSKIP the new design's search checks: Playwright isn't installed here.");
+  const PORT = Number(process.env.QAFIXB_PORT || 7451) + 7;
+  const BASE = `http://127.0.0.1:${PORT}`;
+  const sdir = mkdtempSync(path.join(tmpdir(), "rn-qafixb-search-"));
+  const shots = process.env.SHOTS || "";
+  const inIcp = (k: number) => ({ industry: "SaaS", employees: "51–200", revenue: "$5M–$20M", hq: "Austin, TX", website: `searchco${k}.example` });
+  const names = ["Clarus", "Harbor Analytics", "Pinecrest Health", "Quarry Logistics", "Ridgeway Software", "Saltbox Learning", "Tamarack Robotics", "Umber Commerce"];
+  const companies = [
+    // Outside the ideal client (1,001+ people, not in the United States): found all the same.
+    { id: "c_sr_ibm", fields: { name: "IBM", website: "ibm-search.example", industry: "IT Services", employees: "1,001+", revenue: "$50M+", hq: "London, UK" } },
+    ...names.map((n, k) => ({ id: `c_sr_${k}`, fields: { name: n, ...inIcp(k) } })),
+  ];
+  const engagements = [
+    { id: "e_sr_ibm", companyId: "c_sr_ibm", verified: false, fields: { source: "Seat scan", role: "Fractional CRO", function: "Sales", type: "Fractional", start: "2025-02", status: "Active", end: "Ongoing" } },
+    ...names.map((_, k) => ({ id: `e_sr_${k}`, companyId: `c_sr_${k}`, verified: false, fields: { source: "Seat scan", role: k % 2 ? "Fractional CMO" : "Fractional VP Sales", function: k % 2 ? "Marketing" : "Sales", type: "Fractional", start: "2024-06", status: "Active", end: "Ongoing" } })),
+  ];
+  const contacts = [{ id: "p_sr_ibm", companyId: "c_sr_ibm", fields: { name: "Casey Ibsen", title: "Chief Revenue Officer", relationship: "Decision maker" } }];
+  const members = [{ id: "mem_sr", name: "Morgan Search", email: "morgan.search@example.com", title: "Fractional VP Sales", token: "tok-qafixb-search-0001" }];
+  const icp = { industries: ["SaaS"], employees: ["11–50", "51–200", "201–500"], revenue: [], countries: ["United States"] };
+  writeFileSync(path.join(sdir, "intel-seed.json"), JSON.stringify({ builtAt: iso(-30 * DAY), members, companies, engagements, contacts }));
+  // The member opened every company (so the made-up names show): IBM among them.
+  const unlocks = Object.fromEntries(companies.map((c) => [`${c.id}.identity`, ["mem_sr"]]));
+  writeFileSync(path.join(sdir, "intel.json"), JSON.stringify({ ledger: [], values: {}, unlocks, seen: { mem_sr: iso(-3 * DAY) }, profiles: { mem_sr: { function: "Sales", onboarded: true, icp, before: ["Marketing"], fractionals: true } } }));
+  const env: NodeJS.ProcessEnv = { ...process.env, RN_DATA_DIR: sdir, RN_INTEL_SEED: path.join(sdir, "intel-seed.json"), RN_STARTER_CREDITS: "25", RN_ADMIN_EMAILS: "admin-qafixb-search@example.com", RN_SCAN_TEST: "1", RN_LOGO_LOOKUP: "off", RN_DIGEST: "0", RN_FREE_COMPANY: "off", RN_UI3: "on", RN_UI2: "on" };
+  for (const k of ["RN_INTEL_SEED_KEY", "RESEND_API_KEY", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_GOOGLE", "RN_BILLING", "STRIPE_SECRET_KEY", "RN_SKIN"]) delete env[k];
+  const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { env, stdio: ["ignore", "pipe", "pipe"] });
+  let log = "";
+  server.stdout.on("data", (d) => (log += d));
+  server.stderr.on("data", (d) => (log += d));
+  try {
+    let up = false;
+    for (let k = 0; k < 120 && !up; k++) {
+      try {
+        up = (await realFetch(`${BASE}/api/health`)).ok;
+      } catch {}
+      if (!up) await new Promise((r) => setTimeout(r, 500));
+    }
+    check("the new design's server is up", up, log.slice(-400));
+    if (!up) return;
+    const browser = await pw.chromium.launch({ args: ["--no-proxy-server"] });
+    try {
+      for (const [dev, viewport] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
+        console.log(`\nthe global search, new design (${dev})`);
+        const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, ...(dev === "390" ? { isMobile: true, hasTouch: true } : {}) });
+        await ctx.addCookies([{ name: "rn_table", value: members[0].token, url: BASE }]);
+        const page = await ctx.newPage();
+        const shot = async (name: string) => {
+          if (shots) await page.screenshot({ path: path.join(shots, `${name}-${dev}.png`) });
+        };
+        const dialogs = () => page.evaluate(() => [...document.querySelectorAll("[role='dialog'], .tp-modal, .tp-sheet")].filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === "fixed").length);
+        const where = () => page.evaluate(() => location.pathname + location.search);
+        const box = page.locator("input[role='combobox']:visible").first();
+        const home = async () => {
+          await page.goto(`${BASE}/`);
+          await page.waitForFunction(() => !!document.querySelector(".m-top, .m-mtop, header") && !document.querySelector(".tp-allwait, .mv-skel"), null, { timeout: 30_000 }).catch(() => {});
+          await page.waitForTimeout(600);
+          // A phone opens the search from its button in the top bar.
+          if (!(await page.locator("input[role='combobox']:visible").count())) await page.locator("button[aria-label='Search']:visible").first().click().catch(() => {});
+          await page.waitForTimeout(200);
+        };
+        await home();
+        check(`the search box is in the top bar (${dev})`, (await box.count()) === 1);
+        const at0 = await where();
+        await box.click();
+        await page.waitForTimeout(200);
+        await shot("search-focus");
+        const ring = await page.evaluate(() => {
+          const lab = document.querySelector("input[role='combobox']")!.closest(".tp-search") as HTMLElement;
+          const wrap = lab.closest(".m-search") as HTMLElement | null;
+          const cs = getComputedStyle(lab);
+          return { labelOutline: cs.outlineStyle, wrapShadow: wrap ? getComputedStyle(wrap).boxShadow : "", wrapBorder: wrap ? getComputedStyle(wrap).borderTopColor : "" };
+        });
+        check(`one focus state, flush with the box: no outline standing off it (${dev})`, ring.labelOutline === "none" && /rgb/.test(ring.wrapShadow), ring);
+        await page.keyboard.type("IB", { delay: 90 });
+        await page.waitForTimeout(900);
+        check(`typing "IB" doesn't move the page (${dev})`, (await where()) === at0 && (await page.locator(".sr-h").count()) === 0, await where());
+        check(`the matches list opens under the box (${dev})`, await page.locator(".gs-panel").isVisible());
+        await page.keyboard.type("M", { delay: 90 });
+        await page.waitForTimeout(700);
+        const opts = await page.locator(".gs-panel [role='option'] .gs-n").allTextContents();
+        const groups = await page.locator(".gs-panel .gs-gh").allTextContents();
+        check(`IBM, a company outside the ideal client, is found (${dev})`, opts[0] === "IBM", opts);
+        check(`its seat and its person are listed too, grouped Companies, People, Seats (${dev})`, groups.join() === "Companies,People,Seats" && opts.includes("Fractional CRO at IBM"), { groups, opts });
+        await shot("search-dropdown");
+        await page.keyboard.press("ArrowDown");
+        check(`Down highlights the first match (${dev})`, (await page.locator(".gs-panel [role='option'][aria-selected='true']").count()) === 1 && (await page.locator(".gs-panel [role='option'][aria-selected='true'] .gs-n").textContent()) === "IBM");
+        await page.keyboard.press("Escape");
+        check(`Escape closes the list and keeps the text (${dev})`, (await page.locator(".gs-panel").count()) === 0 && (await box.inputValue()) === "IBM" && (await where()) === at0);
+        await page.keyboard.press("Enter");
+        await page.waitForTimeout(900);
+        const url = new URL(page.url());
+        const scope = (await page.locator(".sr-scope").textContent()) ?? "";
+        check(`Enter opens every match with the ideal client off (${dev})`, url.searchParams.get("q") === "IBM" && /Results for/.test((await page.locator(".sr-h").textContent()) ?? "") && /ideal client filter is off/.test(scope), { url: page.url(), scope });
+        check(`IBM is on the results page, never "Nothing matches these filters" (${dev})`, (await page.locator(".sr-sec .gs-n", { hasText: /^IBM$/ }).count()) === 1 && !(await page.locator("text=Nothing matches these filters").count()));
+        await shot("search-results");
+        await page.locator(".sr-icp").click();
+        await page.waitForTimeout(300);
+        check(`"Only my ideal client" turns it on: IBM is outside it (${dev})`, (await page.locator(".sr-sec .gs-n", { hasText: /^IBM$/ }).count()) === 0 && /fit your ideal client: 0 of 3/.test((await page.locator(".sr-scope").textContent()) ?? ""));
+        await page.locator(".sr-icp, .sr-none .btn-pine").first().click();
+        await page.waitForTimeout(300);
+        check(`and back off (${dev})`, (await page.locator(".sr-sec .gs-n", { hasText: /^IBM$/ }).count()) === 1);
+
+        // Typing in the box never fires a page shortcut ("a" is Add what you know, "f" the filters, "/" and "?" the search and help).
+        for (const word of ["clarus", "ibm", "a/f?jk"]) {
+          await home();
+          const at = await where();
+          await box.click();
+          await page.keyboard.type(word, { delay: 70 });
+          await page.waitForTimeout(900);
+          check(`typing "${word}" in the search opens no dialog and changes no page (${dev})`, (await dialogs()) === 0 && (await where()) === at && (await box.inputValue()) === word, { dialogs: await dialogs(), at, now: await where(), value: await box.inputValue() });
+        }
+
+        // Nothing found: said plainly, with Add this company.
+        await home();
+        await box.click();
+        await page.keyboard.type("Zzqx Holdings", { delay: 40 });
+        await page.waitForTimeout(1800);
+        const none = (await page.locator(".gs-panel").textContent()) ?? "";
+        check(`nothing found says so and offers Add this company (${dev})`, /Nothing on Merlin matches/.test(none) && /Add this company/.test(none), none);
+        await page.keyboard.press("Enter");
+        await page.waitForTimeout(900);
+        check(`and the results page says it plainly too (${dev})`, /Nothing on Merlin matches/.test((await page.locator(".sr-none").textContent()) ?? ""));
+        await page.locator(".sr-none button", { hasText: "Add this company" }).click();
+        await page.waitForTimeout(800);
+        check(`Add this company opens the Add form (${dev})`, (await dialogs()) > 0);
+        await ctx.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  } catch (e) {
+    console.log(`server log: ${log.slice(-1500)}`);
+    throw e;
+  } finally {
+    try {
+      server.kill();
+    } catch {}
+    rmSync(sdir, { recursive: true, force: true });
+  }
+}
+
 try {
   await inProcess();
   if (!process.env.QAFIXB_NOBROWSER) await inBrowser();
+  if (!process.env.QAFIXB_NOBROWSER) await searchUi3();
 } catch (e) {
   failures++;
   console.log(`FAIL crashed: ${(e as Error).stack}`);

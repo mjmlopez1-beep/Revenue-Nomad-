@@ -560,7 +560,9 @@ body:has(.tp-tabbar):has(.tp-fab) .toasts {
 }
 .tp-app .tp-top .tp-search:focus-within {
   background: var(--surface);
-  border-color: var(--line-strong);
+  border-color: var(--pine);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pine) 16%, transparent);
 }
 .tp-app .tp-top .tp-search input {
   color: var(--ink);

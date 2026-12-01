@@ -138,6 +138,7 @@ import { SNOOZE_DAYS, emptyMoveLog, logMove, movesHidden, movesThisMonth, type M
 import { addIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pipelineHidden, type PipelineLog } from "./pipeline";
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
+import { mergeDuplicateCompanies, type CompanyMergeRecord } from "./companyMerge";
 import { NoteProblem, addNote, editNote, forgetCompany as forgetCompanyNotes, mergeCompany as mergeCompanyNotes, notesOf, removeNote, type CompanyNote, type CompanyNotesState } from "./companyNotes";
 import { forgetMember as forgetRoutes, type RouteStats, type RoutesState } from "./paths/plan";
 import { forgetCompanyEvidence, forgetMemberEvidence, mergeCompanyEvidence, type EvidenceState } from "./evidence/types";
@@ -778,6 +779,8 @@ export interface State extends MessagingState {
    * summary). The member's alone: never in the export, and purge deletes it.
    */
   actnow?: import("./signals/types").ActNowState;
+  /** Member-added companies folded into the same company on file (lib/companyMerge.ts): the copy's record and any fact the survivor already had. */
+  companyMerges?: CompanyMergeRecord[];
 }
 
 /** State.closures[memberId]. */
@@ -1259,6 +1262,10 @@ export async function loadState(): Promise<State> {
       // The same role listed on two boards, filed twice before the scan matched them: one role, with both links.
       const m = mergeDuplicateRoles(s, seedNow, new Date().toISOString());
       if (m.merged) console.log(`Open roles listed twice, merged into one: ${m.merged} (credits paid back for a role bought twice: ${m.refunded}).`);
+      // A company a member added that is the same company as one on file (an import brought it in later): one record (lib/companyMerge.ts).
+      const cm = mergeDuplicateCompanies(s, seedNow, new Date().toISOString(), pubId);
+      if (cm.merged)
+        console.log(`Companies on file twice, merged into one: ${cm.merged} (seats moved ${cm.seats}, people moved ${cm.people}, facts moved ${cm.facts}, facts kept apart ${cm.kept}, credits paid back ${cm.refunds}).`);
     }
     stateCache = s;
     stateDown = null;
