@@ -26,7 +26,6 @@
     "@fontsource/young-serif": "^5.3.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@pdf-lib/fontkit": "1.1.1",
-    "animejs": "4.5.0",
     "next": "^15.4.6",
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "6.4.299",

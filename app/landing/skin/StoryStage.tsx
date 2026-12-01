@@ -6,7 +6,8 @@
  * on phones (under 900px) the chapters stacked, each with its own drawing. The markup is the page's
  * own; the renderer is public/brand/skin/stage3d.js, as written there (only asset paths and the sample
  * company's name changed: Larkspur is made up). anime.js 4.5.0 (MIT) is vendored at
- * public/vendor/anime-4.5.0.min.js, the same bytes as the pinned npm package.
+ * public/vendor/anime-4.5.0.min.js, the same bytes as the npm release bundle (not a dependency: the app
+ * has no animation library; scripts/test-skin.mts pins its SHA-256).
  *
  * The scripts are loaded once the markup is in the page, and the stage runs once per mount. The
  * renderer adds its own scroll and resize listeners; those are taken off again when the page goes

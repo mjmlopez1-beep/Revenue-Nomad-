@@ -18,6 +18,7 @@
  *
  * No private data and no network: a made-up seed in a temporary folder, fetch replaced. Every person is made up.
  */
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import Module, { register } from "node:module";
 import { tmpdir } from "node:os";
@@ -263,7 +264,9 @@ async function main() {
   /* ---------- 7. the 3D story's scripts ---------- */
   const stage = read("public/brand/skin/stage3d.js");
   const anime = readFileSync(path.join(root, "public/vendor/anime-4.5.0.min.js"), "utf8");
-  check("anime.js is the pinned npm package's bundle, byte for byte, with its MIT header", anime === readFileSync(path.join(root, "node_modules/animejs/dist/bundles/anime.umd.min.js"), "utf8") && /@version v4\.5\.0/.test(anime) && /@license MIT/.test(anime) && JSON.parse(read("package.json")).dependencies.animejs === "4.5.0");
+  // Vendored, not a dependency (scripts/test-paths3.mts: no animation library in package.json): the npm package
+  // animejs@4.5.0's dist/bundles/anime.umd.min.js, byte for byte (its SHA-256 below).
+  check("anime.js is the 4.5.0 release bundle, byte for byte, with its MIT header, and not an npm dependency", createHash("sha256").update(readFileSync(path.join(root, "public/vendor/anime-4.5.0.min.js"))).digest("hex") === "8d5b3a58a1f64023a04a4cedeef135a2263b18da04b35177ac13438a0bad033b" && /@version v4\.5\.0/.test(anime) && /@license MIT/.test(anime) && !JSON.stringify(JSON.parse(read("package.json"))).includes("animejs"));
   check("the renderer is the one built: anime v4 timeline, stacked phones, reduced motion, window.__story", /A\.createTimeline\(/.test(stage) && /innerWidth < 900/.test(stage) && /prefers-reduced-motion: reduce/.test(stage) && /window\.__story = /.test(stage));
   check("the renderer's assets are ours: illustrated portraits and a drawn mark, no real company", /\/brand\/skin\/people\/tess\.svg/.test(stage) && /\/brand\/skin\/larkspur\.svg/.test(stage) && !/upserve/i.test(stage) && !/\/assets\//.test(stage));
   check("the portraits are drawings (SVG, no embedded pictures)", ["tess", "lee", "jamie"].every((n) => { const x = read(`public/brand/skin/people/${n}.svg`); return /^<svg/.test(x) && !/<image|data:image/.test(x); }));
