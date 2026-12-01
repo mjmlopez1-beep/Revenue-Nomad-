@@ -30,6 +30,7 @@ import { Chip, CoLogo, FitRing, RowMenu, Wait, type FitLike } from "./parts";
 import { coLine, fit7, plural } from "./model";
 import { Sheet, Switch } from "./work/parts";
 import { gmailComposeUrl } from "./work/workflows/plan";
+import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 
 /* ---------- the list, fetched once a visit and shared ---------- */
 
@@ -83,7 +84,13 @@ const setView = (v: ActNowView | undefined) => {
 
 const presetName = (k: PresetKey | null) => (k ? PRESETS.find((p) => p.key === k)?.name ?? null : null);
 
-export function ActNowPanel({ onSettings }: { onSettings: () => void }) {
+/**
+ * Act now's rows that are in Crystal Ball's list (`inBall`, the public ids All shows): Act now is a part of All, never
+ * more, so its count and list always read as a subset of the tab beside it. No list given: every row.
+ */
+export const actNowRows = (v: ActNowView | null, inBall?: Set<string> | null): ActNowRow[] => (v ? (inBall ? v.rows.filter((r) => inBall.has(r.id)) : v.rows) : []);
+
+export function ActNowPanel({ onSettings, inBall }: { onSettings: () => void; inBall?: Set<string> | null }) {
   const c = useApp();
   const a = useActNow(true);
   const v = a.data;
@@ -100,11 +107,13 @@ export function ActNowPanel({ onSettings }: { onSettings: () => void }) {
     );
   const pre = presetName(v.prefs.preset);
   const on = SIGNAL_KINDS.filter((k) => v.prefs.kinds[k].on).length;
+  const rows = actNowRows(v, inBall);
+  const sigN = rows.reduce((n, r) => n + r.chips.length, 0);
   return (
     <>
       <div className="an-head">
         <p className="m-small">
-          <b>{plural(v.counts.companies, "company", "companies")}</b> to approach now, from {plural(v.counts.signals, "fresh signal", "fresh signals")}.{" "}
+          <b>{plural(rows.length, "company", "companies")}</b> from All to approach now, with {plural(sigN, "fresh signal", "fresh signals")} between them.{" "}
           {pre ? `Signals: ${pre}.` : `${plural(on, "signal", "signals")} on.`} Fit: {FIT_RULE_WORDS[v.prefs.fit].toLowerCase()}.
           {v.prefs.min > 1 ? ` At least ${v.prefs.min} signals at once.` : ""}
           {v.prefs.wayIn ? " Only where you have a way in." : ""}
@@ -123,9 +132,14 @@ export function ActNowPanel({ onSettings }: { onSettings: () => void }) {
           or pick Any fit in My signals.
         </p>
       )}
+      {v.trialCap && (
+        <p className="m-small an-note" data-trial-cap>
+          You&apos;ve opened today&apos;s {TRIAL_OPENS_DAILY} companies in your trial, so the rest are described until tomorrow, when they open again.
+        </p>
+      )}
       <div className="m-table opps an-list">
-        {v.rows.length ? (
-          v.rows.map((r) => <ActRow key={r.id} r={r} today={v.today} />)
+        {rows.length ? (
+          rows.map((r) => <ActRow key={r.id} r={r} today={v.today} />)
         ) : (
           <div className="empty">
             <b>Nobody to approach right now.</b>
@@ -144,6 +158,8 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
   const acts = useCoActs();
   const i = c.byId.get(r.id);
   const [busy, setBusy] = useState<string | null>(null);
+  // Added to the pipeline: shown at once, before the list reads again (owner, 2026-12-01: a click must answer right away).
+  const [added, setAdded] = useState(false);
   const [draft, setDraft] = useState<{ subject: string; body: string; company: string } | null>(null);
   const parts = r.about.split(" · ");
   const title = r.name ?? parts[0];
@@ -160,12 +176,19 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
   };
   const pipe = async () => {
     setBusy("pipe");
+    setAdded(true);
     const x = await acts.addPipe(r.id);
     setBusy(null);
+    if (!x.ok) setAdded(false);
     toast(x.message || (x.ok ? "Added to your pipeline, under To reach out." : "That didn't go through. Try again."), !x.ok);
     if (x.ok) void loadActNow(true);
   };
   const write = async () => {
+    // Free: a locked company is described, so a note can't name it yet. Open it (Crystal Ball's own open) and say why.
+    if (r.locked) {
+      toast("Open the company first: a note names it.");
+      return open();
+    }
     setBusy("draft");
     const x = await post<{ subject: string; body: string; company: string }>({ op: "draft", id: r.id });
     setBusy(null);
@@ -177,7 +200,7 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
       <div className="op-main an-main">
         <button type="button" className="m-co" onClick={open}>
           {i ? (
-            <CoLogo i={i} s={48} />
+            <CoLogo i={i} s={48} name={r.name} />
           ) : (
             <span className="m-logo locked" style={{ "--s": "48px" } as React.CSSProperties} aria-hidden="true">
               <Ic n="lock" />
@@ -219,9 +242,9 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
         </div>
         <FitRing fit={fit} />
         <div className="op-acts an-acts">
-          {r.inPipe ? (
+          {r.inPipe || added ? (
             <Chip kind="forest" sm icon="check">
-              In your pipeline
+              {busy === "pipe" ? "Adding to your pipeline" : "In your pipeline"}
             </Chip>
           ) : (
             <button type="button" className="m-btn m-btn-primary m-btn-sm" disabled={!!busy} aria-busy={busy === "pipe" || undefined} onClick={() => void pipe()}>
@@ -231,12 +254,12 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
           <button
             type="button"
             className="m-btn m-btn-secondary m-btn-sm"
-            disabled={!!busy || r.locked}
+            disabled={!!busy}
             aria-busy={busy === "draft" || undefined}
             title={r.locked ? "Open the company first: a note names it." : "A draft in your voice, for you to send yourself"}
             onClick={() => void write()}
           >
-            Draft a note
+            {busy === "draft" ? "Drafting your note" : "Draft a note"}
           </button>
           <RowMenu
             label={`More for ${title}`}

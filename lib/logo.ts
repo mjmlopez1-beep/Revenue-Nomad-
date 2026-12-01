@@ -25,7 +25,7 @@
  * The answer is kept on the data volume (RN_DATA_DIR/icons, one small JSON file a domain, the image
  * base64) and in memory: a found icon for HIT_MS, a miss for MISS_MS, then the site is asked again.
  * At most FETCH_AT_ONCE companies' sites are read at a time; past QUEUE_MAX waiting, the answer is a
- * 204 (no logo) that is not kept, so the next page load tries again.
+ * 503 (busy, not kept), which the page asks again a moment later (app/ui/shared.tsx logoFailed).
  *
  * RN_LOGO_LOOKUP=off: nothing is fetched. Icons already on the volume still show; everything else
  * is a 204 (no logo) and the page draws its lettered tile (the test servers run this way).
@@ -489,7 +489,8 @@ export async function logoResponse(req: Request, publicId: string): Promise<Resp
   if (limited(`logo:${clientIp(req)}`, LOGO_PER_MINUTE, 60_000)) return new Response(null, { status: 429, headers: { "retry-after": "60", "cache-control": "no-store" } });
   const domain = publicId.startsWith(PREVIEW_LOGO_PREFIX) ? await (await import("./preview")).previewLogoDomain(publicId) : await logoDomain(publicId);
   const img = domain ? await logoImage(domain) : null;
-  if (img === BUSY) return NO_LOGO(false);
+  // Busy is not "no logo": a 503 the page asks again shortly (app/ui/shared.tsx logoFailed), never cached.
+  if (img === BUSY) return new Response(null, { status: 503, headers: { "retry-after": "2", "cache-control": "no-store" } });
   if (!img) return NO_LOGO(true);
   return iconResponse(img);
 }

@@ -356,8 +356,8 @@ async function main() {
   check("Tess (Trial, no Google): the High companies with a way in on file, in Crystal Ball's order", same(tes0.moves.map((m) => m.id), [P.tall, P.salt, P.copp]), tes0.moves.map((m) => nameOf(m.id)));
   check("her ways in: an open role, then a seat holder on file twice", same(tes0.moves.map((m) => m.way.kind), ["role", "holder", "holder"]));
   check("a Low company with a seat holder on file doesn't jump the queue, and one with nothing waits", !tes0.moves.some((m) => m.id === P.blue || m.id === P.nort));
-  // Open data on paid plans: the trial names only the companies it opened (up to 40 a day, each in full); the rest stay locked and unnamed.
-  check("Trial keeps each company locked and unnamed until she opens it", tes0.moves.every((m) => m.hidden && m.name === null && m.do === "open" && m.title === "Open the company"), tes0.moves);
+  // Owner, 2026-12-01: nothing from Crystal Ball is locked on the trial. Its companies read by name (her table keeps each as the plan has it until she opens it, free).
+  check("Trial names each Crystal Ball company; it stays to open (free) in her table", tes0.moves.every((m) => m.hidden && !!m.name && m.do === "open" && m.title === "Open the company"), tes0.moves);
   check("the seat holder isn't named while locked", tes0.moves.every((m) => m.way.kind !== "holder" || m.way.name === null) && M.holderOnFile("Sales") === "The fractional who held their Sales seat is on file");
   check("no person from anyone's network in her moves", !found(tes0.today, NETWORK_WORDS).length && tes0.today.moves!.list.every((w) => !w.know), found(tes0.today, NETWORK_WORDS));
   check("the connector is on and she hasn't connected: one line offers it", tes0.today.moves!.google === "connect");

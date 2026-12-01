@@ -13,3 +13,8 @@
   .ui3 .u3-ld-path { animation: none; stroke-dashoffset: 0; }
   .ui3 .u3-ld-end { animation: none; opacity: 1; }
 }
+/* A page's own first load (Crystal Ball): centered in the page, about twice the size, the line under it larger. */
+.ui3 .u3-wait.big { min-height: calc(100vh - 160px); min-height: calc(100dvh - 160px); justify-content: center; gap: 18px; padding: 0 16px; }
+.ui3 .u3-wait.big .u3-loader { width: 280px; height: 240px; }
+.ui3 .u3-wait.big .m-small { font-size: 17px; color: var(--m-ink-2); }
+@media (max-width: 760px) { .ui3 .u3-wait.big { min-height: calc(100dvh - 140px); } .ui3 .u3-wait.big .u3-loader { width: 220px; height: 188px; } }

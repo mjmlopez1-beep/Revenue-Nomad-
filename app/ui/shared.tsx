@@ -509,6 +509,29 @@ const NO_LOGO = new Set<string>();
 const noLogoAt = (src: string | undefined) => {
   if (src) NO_LOGO.add(src);
 };
+/** How many times a logo that failed for a passing reason has been asked again, by address. */
+const LOGO_TRIES = new Map<string, number>();
+/**
+ * A logo didn't load. The browser can't tell "no logo" (a 204, final) from "busy" (the server's queue was full, or the
+ * address asked too fast: a 503 or 429 that is never cached), and a page that shows many new companies at once (Crystal
+ * Ball) used to keep every busy answer as "no logo" for as long as it was open (owner, 2026-12-01: logos missing there).
+ * So ask once what it was (the browser answers a 204 from its cache): no logo, keep the tile; busy, try again shortly,
+ * up to 3 times. `again(n)` redraws with a fresh address.
+ */
+function logoFailed(src: string, again: (n: number) => void) {
+  const n = LOGO_TRIES.get(src) ?? 0;
+  if (n >= 3 || typeof fetch === "undefined") return noLogoAt(src);
+  fetch(src, { cache: "force-cache" })
+    .then((r) => {
+      if (r.status === 503 || r.status === 429) {
+        LOGO_TRIES.set(src, n + 1);
+        setTimeout(() => again(n + 1), 1500 + n * 2500 + Math.round(Math.random() * 1500));
+      } else if (!r.ok || r.status === 204) noLogoAt(src);
+    })
+    .catch(() => noLogoAt(src));
+}
+/** The address of a logo on its `n`th try: the same address first, then one the browser hasn't cached a busy answer for. */
+const logoSrc = (src: string, n: number) => (n ? `${src}?t=${n}` : src);
 
 /**
  * Every logo comes from our own GET /api/logo/<public id> (lib/logo.ts): the server reads the
@@ -530,19 +553,21 @@ const noLogoAt = (src: string | undefined) => {
 export function TileLogo({ seed, locked }: { seed?: string | null; locked?: boolean }) {
   const src = !locked && seed && COMPANY_ID.test(seed) ? `/api/logo/${encodeURIComponent(seed)}` : null;
   const [bad, setBad] = useState(false);
-  useEffect(() => setBad(false), [src]);
+  const [n, setN] = useState(0);
+  useEffect(() => (setBad(false), setN(0)), [src]);
   if (!src || bad || NO_LOGO.has(src)) return null;
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
+      key={n}
       className="tile-logo"
-      src={src}
+      src={logoSrc(src, n)}
       alt=""
       aria-hidden
       loading="lazy"
       decoding="async"
       onLoad={(e) => e.currentTarget.naturalWidth < 16 && (noLogoAt(src), setBad(true))}
-      onError={() => (noLogoAt(src), setBad(true))}
+      onError={() => (setBad(true), logoFailed(src, (k) => (setN(k), setBad(false))))}
     />
   );
 }
@@ -569,22 +594,29 @@ export function CompanyLogo({
     return src && !NO_LOGO.has(src) ? [src] : [];
   }, [domain, hidden, seed, noLogo]);
   const [idx, setIdx] = useState(0);
-  useEffect(() => setIdx(0), [domain, hidden, seed]);
+  const [tries, setTries] = useState(0);
+  useEffect(() => (setIdx(0), setTries(0)), [domain, hidden, seed]);
   const cls = `logo${size === "lg" ? " logo-lg" : ""}`;
+  const failed = () => {
+    const src = sources[idx];
+    setIdx(sources.length);
+    if (src) logoFailed(src, (k) => (setTries(k), setIdx(0)));
+  };
   if (hidden) {
     if (idx < sources.length)
       return (
         // eslint-disable-next-line @next/next/no-img-element
         <img
+          key={tries}
           className={cls}
-          src={sources[idx]}
+          src={logoSrc(sources[idx], tries)}
           alt=""
           aria-hidden
           loading="lazy"
           decoding="async"
-          // A blank or tiny icon is no logo: the tile instead. So is no logo at all (a 204).
+          // A blank or tiny icon is no logo: the tile instead. So is no logo at all (a 204); a busy answer is asked again.
           onLoad={(e) => e.currentTarget.naturalWidth < 16 && (noLogoAt(sources[idx]), setIdx(sources.length))}
-          onError={() => (noLogoAt(sources[idx]), setIdx(sources.length))}
+          onError={failed}
         />
       );
     return (
@@ -604,13 +636,14 @@ export function CompanyLogo({
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
+      key={tries}
       className={cls}
-      src={sources[idx]}
+      src={logoSrc(sources[idx], tries)}
       alt=""
       loading="lazy"
       decoding="async"
       onLoad={(e) => e.currentTarget.naturalWidth < 16 && (noLogoAt(sources[idx]), setIdx(sources.length))}
-      onError={() => (noLogoAt(sources[idx]), setIdx(sources.length))}
+      onError={failed}
     />
   );
 }

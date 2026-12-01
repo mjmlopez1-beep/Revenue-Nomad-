@@ -28,7 +28,7 @@ import { sendSignal } from "./ProOffer";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { PLAN_ROWS, TRIAL_SAY, landingMoreRows, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
-import { OPEN_LINE } from "@/lib/tableFields";
+import { COMPANY_PRICE, OPEN_LINE } from "@/lib/tableFields";
 import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_STOPS, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
 
 /**
@@ -722,6 +722,12 @@ export function TrialBanner({ plan }: { plan?: PlanView }) {
  * "So far: You opened 16 companies free and sent 3 notes; 1 proposal is out." then what locks,
  * and Keep Pro. A member who said they aren't looking gets nothing here (the soft form elsewhere).
  */
+/**
+ * The trial card's one line on what Pro keeps, true to the plan rules (lib/billing/compare.ts PLAN_ROWS): on Pro every
+ * company opens with no credits and no daily cap; on Free each one in these lists costs COMPANY_PRICE credits to open.
+ */
+export const TRIAL_KEEP_LINE = `Upgrade to Pro to keep unlimited access to My Network, Target Companies and Warm Paths: every company there open, no credits, no daily cap. On Free, each company costs ${COMPANY_PRICE} credits to open.`;
+
 export function TrialSummaryCard({ plan }: { plan?: PlanView }) {
   const on = !!plan && plan.name === "trial" && !!plan.summary && !plan.notLooking;
   useMarkTrialShowing(on);
@@ -738,7 +744,10 @@ export function TrialSummaryCard({ plan }: { plan?: PlanView }) {
             <strong>So far:</strong> {plan.summary.used}
           </p>
         )}
-        <p className="bl-sum-p">{plan.summary.locks}</p>
+        {/* One clear line on what choosing Pro keeps (owner, 2026-12-01: "be more specific"), from the plan rules: Pro opens every company, no credits, no daily cap. */}
+        <p className="bl-sum-p" data-trial-keep>
+          {TRIAL_KEEP_LINE}
+        </p>
         {/* A beta member who hasn't paid: the beta price, before they choose (lib/billing/rules.ts betaSay). */}
         {plan.beta && (
           <p className="bl-sum-p" data-beta-offer>

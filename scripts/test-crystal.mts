@@ -233,7 +233,8 @@ async function main() {
   /* ---------- Trial ---------- */
   console.log("\nTrial: a Crystal Ball company opens in full, as any company does in the trial");
   const triRadar = await radar.radarView(TRI);
-  check("Tia's Crystal Ball keeps Orbweaver locked until she opens it (the trial names only what it opened)", !!triRadar?.rows.find((r) => r.id === B1) && !triRadar?.rows.find((r) => r.id === B1)?.name && company(await view(TRI), B1).hidden === true, triRadar?.rows);
+  // Owner, 2026-12-01: nothing in Crystal Ball is locked on the trial, Pro or Close. Crystal Ball names it; her table keeps it as the plan has it until she opens it.
+  check("Tia's Crystal Ball names Orbweaver on the trial (nothing there is locked), while her table keeps it until she opens it", triRadar?.rows.find((r) => r.id === B1)?.name === "Orbweaver Analytics" && !triRadar?.trialCap && company(await view(TRI), B1).hidden === true, triRadar?.rows);
   const c0 = await credits(TRI);
   const r1 = await open(TRI, B1);
   let tri = await view(TRI);

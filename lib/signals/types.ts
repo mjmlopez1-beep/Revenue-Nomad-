@@ -221,6 +221,8 @@ export interface ActNowView {
   rows: ActNowRow[];
   /** Counts only. */
   counts: { companies: number; signals: number; notFit: number; notNow: number };
+  /** The trial has opened today's companies (TRIAL_OPENS_DAILY): the rest are described, not named, until tomorrow. */
+  trialCap?: true;
   today: string;
 }
 

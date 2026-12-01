@@ -11,7 +11,7 @@ import { Art, type ArtName } from "./illustrations";
 import { useSkinArt } from "./skinArt";
 import { TerraceBand, archesWidth } from "./terrace";
 import { Ic, type IconName } from "./icons";
-import { fitCls, initialsOf, relCls, tintOf, type RelBand } from "./model";
+import { ADD_WHAT_YOU_KNOW, FITS_IDEAL, NOT_ON_FILE, fitCls, initialsOf, relCls, tintOf, type RelBand } from "./model";
 
 export const ownClick = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
@@ -52,10 +52,17 @@ export function TerraceHead({ t, children }: { t: TerraceOpt; children: ReactNod
 }
 
 /** A company's logo at a size: its own (through /api/logo), a lettered tile, or a lock while it is locked. */
-export function CoLogo({ i, s = 40 }: { i: CoInfo; s?: number }) {
+/**
+ * A company's logo at a size: its own (through /api/logo), else a lettered tile; a lock only while the member can't name
+ * it. `name`: the name a page shows for a company the table keeps locked (Crystal Ball on the trial, Pro and Close names
+ * every company), so it reads with its logo like any named one (owner, 2026-12-01: logos everywhere a company shows).
+ */
+export function CoLogo({ i, s = 40, name }: { i: CoInfo; s?: number; name?: string | null }) {
+  const shown = i.c.hidden ? (name ?? i.c.shownName ?? null) : i.c.name;
+  const locked = i.c.hidden && !shown;
   return (
-    <span className={`m-logo${i.c.hidden ? " locked" : ""}`} style={{ "--s": `${s}px` } as CSSProperties} aria-hidden="true">
-      <CompanyLogo name={i.c.hidden ? "Locked company" : i.c.name} domain={i.domain} hidden={i.c.hidden} seed={i.c.id} />
+    <span className={`m-logo${locked ? " locked" : ""}`} style={{ "--s": `${s}px` } as CSSProperties} aria-hidden="true">
+      <CompanyLogo name={locked ? "Locked company" : shown!} domain={i.domain} hidden={locked} seed={i.c.id} />
     </span>
   );
 }
@@ -72,7 +79,7 @@ export interface FitLike {
   signals?: { label: string; on: boolean; value?: string }[];
   band?: string;
   client?: { words: string; current: boolean } | null;
-  /** What is counted, in the list's heading ("Fits your practice"; a lookalike says "traits match"). */
+  /** What is counted, in the list's heading ("Fits your ideal client"; a lookalike says "traits match"). */
   what?: "practice" | "traits";
 }
 const fitWords = (f: FitLike) => {
@@ -83,7 +90,7 @@ const fitWords = (f: FitLike) => {
   const none = f.traits.filter((t) => t.unknown).map((t) => t.label);
   const sig = (f.signals ?? []).filter((t) => t.on).map((t) => t.label);
   const count = practice ? (of ? `${f.n} of ${of} on file match` : "nothing on file to compare yet") : `${f.n} of ${of} traits match`;
-  const head = `${practice ? "Fits your practice" : "Fit"}: ${count}${f.band && of ? `, ${f.band.toLowerCase()}` : ""}.`;
+  const head = `${practice ? FITS_IDEAL : "Fit"}: ${count}${f.band && of ? `, ${f.band.toLowerCase()}` : ""}.`;
   const list = [on.length ? `Matched: ${on.join(", ")}.` : "", off.length ? `Not matched: ${off.join(", ")}.` : "", none.length ? `Not on file: ${none.join(", ")}.` : "", sig.length ? `Buying signals: ${sig.join(", ")}.` : ""].filter(Boolean).join(" ");
   return { of, head, list, practice, count };
 };
@@ -167,7 +174,7 @@ export function FitRing({ fit, lg, am, inside, cap = !lg }: { fit: FitLike; lg?:
       ? createPortal(
           <div className="m-fitpop" style={pos} aria-hidden="true">
             <p className="m-fitpop-h">
-              <b>{practice ? "Fits your practice" : `${fit.n} of ${of} traits match`}</b>
+              <b>{practice ? FITS_IDEAL : `${fit.n} of ${of} traits match`}</b>
               {fit.band && of > 0 && <small>{fit.band}</small>}
             </p>
             {practice && <p className="m-fitpop-n">{count.charAt(0).toUpperCase() + count.slice(1)}</p>}
@@ -177,7 +184,7 @@ export function FitRing({ fit, lg, am, inside, cap = !lg }: { fit: FitLike; lg?:
                   <Ic n={t.on ? "check" : t.unknown ? "plus" : "x"} />
                   <span>
                     <b>{t.label}</b>
-                    <small>{t.unknown ? "Not on file · Add what you know" : t.value}</small>
+                    <small>{t.unknown ? `${NOT_ON_FILE}, not in the fit score · ${ADD_WHAT_YOU_KNOW}` : t.value}</small>
                   </span>
                 </li>
               ))}
@@ -356,9 +363,10 @@ export function RowMenu({ label, items, title }: { label: string; items: MenuIte
  * (--m-ink lines, --m-gold path, --m-action dot), so it reads in today's new design and in the brand.
  * Reduced motion: the drawing, still, with the path shown.
  */
-export function Wait({ line = "Loading" }: { line?: string }) {
+/** `big`: a page's own first load (Crystal Ball): centered in the page and about twice the size (owner, 2026-12-01). */
+export function Wait({ line = "Loading", big }: { line?: string; big?: boolean }) {
   return (
-    <div className="u3-wait" role="status" aria-busy>
+    <div className={`u3-wait${big ? " big" : ""}`} role="status" aria-busy>
       <svg className="u3-loader" viewBox="0 0 140 120" width="140" height="120" aria-hidden="true" focusable="false">
         <path className="u3-ld-ground" d="M8 112H132" />
         <path className="u3-ld-line" d="M70 112V96A30 8 0 0 0 130 96V112M70 96A30 8 0 0 1 130 96" />

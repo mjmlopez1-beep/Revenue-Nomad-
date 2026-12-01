@@ -369,6 +369,8 @@ interface Profile {
   icp?: Icp | null;
   /** Learned values of the ideal client the member dropped (lib/idealClient.ts): they stay dropped. */
   icpDropped?: IcpDropped;
+  /** When the member last changed their function, ideal client or who comes before them (ISO): Crystal Ball judges the deliveries kept before it again (lib/radar dayRows). */
+  icpAt?: string;
   /** Turned off "Show me in Referral partners" (Your profile): other members don't see them listed there. Fractionals reads it as hidden too. */
   partnersOff?: boolean;
   /** "Hide my name on my seats": who held their seats reads NAME_HIDDEN to everyone else, the connector included (State.namesHidden lists them). */
@@ -7456,11 +7458,13 @@ export async function perform(
           const next = dropValue(p.icpDropped, key as IcpKey, value, a.on !== false);
           if (Object.keys(next).length) p.icpDropped = next;
           else delete p.icpDropped;
+          p.icpAt = new Date().toISOString();
           s.profiles[me.id] = p;
           return { message: a.on !== false ? `Removed ${value} from your ideal client.` : `${value} is back in your ideal client.` };
         }
         case "profile": {
           const p = { ...(s.profiles[me.id] ?? {}) };
+          const profileWas = JSON.stringify([p.function ?? null, p.icp ?? null, p.before ?? null]);
           if (a.function !== undefined) {
             if (a.function && !FUNCTIONS.includes(a.function)) throw new ActionError("Pick a function from the list.");
             p.function = a.function || undefined;
@@ -7481,6 +7485,8 @@ export async function perform(
           }
           // "Which fractional usually gets hired before you?": up to BEFORE_MAX functions, [] for Not sure.
           if (a.before !== undefined) p.before = cleanBefore(a.before, { strict: true });
+          // What Crystal Ball matches on changed: the deliveries kept before now are judged again for it (lib/radar dayRows).
+          if (JSON.stringify([p.function ?? null, p.icp ?? null, p.before ?? null]) !== profileWas) p.icpAt = new Date().toISOString();
           // The first view: a saved view of this member's own, with a place in the table.
           if (a.firstView !== undefined) {
             if (a.firstView === null) delete p.firstView;

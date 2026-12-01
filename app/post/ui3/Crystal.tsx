@@ -19,23 +19,26 @@ import { RADAR_RANGES, type RadarRange, type RadarRow, type RadarSigView } from 
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
 import { takeOpenedActNow, useApp } from "../shell/pages";
 import { useCrystalClick } from "../CrystalOpen";
-import { dateWords, kindLabel, latestAt, sourcesLine } from "../crystal/crystalModel";
+import { dateWords, kindLabel, latestAt, sigParts, sigWhen, sourcesLine, stillWords, strengthOf } from "../crystal/crystalModel";
 import { crystalButton } from "../todayModel";
 import type { CoInfo } from "../model";
 import { useUi3Head } from "./head";
 import { goTargets, useCoActs } from "./data";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, Traits, Wait } from "./parts";
-import { coFacts, coLine, coTitle, fit7, fitCount, plural, predicted } from "./model";
+import { FITS_IDEAL, NOT_IN_FIT, coFacts, coLine, coTitle, fit7, fitCount, plural, predicted } from "./model";
 import { oppTitle } from "./Home";
-import { ActNowPanel, MySignalsSheet, useActNow } from "./ActNow";
+import { ActNowPanel, MySignalsSheet, actNowRows, loadActNow, useActNow } from "./ActNow";
+import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { PersonBtn, useClayBack } from "./PersonCard";
 import { useKnown } from "../network/usePaths";
 
 const Legacy = dynamic(() => import("../crystal/CrystalBall").then((m) => m.CrystalBallPage), { ssr: false, loading: () => <Wait /> });
 
 /** The tabs' short words for each kind of signal. */
-const GROUP_WORD: Record<TuneGroup, string> = { role: "Role posted", seat: "Seat ending", lead: "Leadership change", adj: "Fractional hires", rep: "History", grow: "Growth", gap: "Leadership gap" };
+const GROUP_WORD: Record<TuneGroup, string> = { role: "Role posted", seat: "Seat ending", lead: "Leadership change", adj: "Hired a fractional recently", rep: "Hired fractionals before", grow: "Growth", gap: "Leadership gap" };
+/** Each tab in a sentence, for its tooltip: what puts a company under it. */
+const GROUP_TIP: Record<TuneGroup, string> = Object.fromEntries(TUNE_GROUPS.map((g) => [g.key, `${g.label}.`])) as Record<TuneGroup, string>;
 const DAY = 86_400_000;
 const dayMs = (d: string) => Date.parse(`${d}T12:00:00Z`);
 let tableMode = false;
@@ -78,6 +81,15 @@ export function Ui3Crystal() {
   // My signal engine (RN_SIGNALS): Act now, its own tab, and My signals. Nothing of it while it is off for the member.
   const signals = !!me.signals;
   const act = useActNow(signals);
+  // A new function or ideal client reads Act now again at once (Crystal Ball's own list reloads with them, TradingPost
+  // useRadarDay): every ideal client has its own signals (owner, 2026-12-01).
+  const icpKey = JSON.stringify([me.function ?? null, me.icp ?? null, me.before ?? null]);
+  const icpWas = useRef(icpKey);
+  useEffect(() => {
+    if (icpWas.current === icpKey) return;
+    icpWas.current = icpKey;
+    if (signals) void loadActNow(true);
+  }, [icpKey, signals]);
   const [mySignals, setMySignals] = useState(false);
   const [kind, setKind] = useState<"all" | "new" | "actnow" | TuneGroup>("all");
   // An Act now link (the Monday summary's, ?p=radar&actnow=1) opens on Act now, once.
@@ -88,6 +100,9 @@ export function Ui3Crystal() {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const list = rows.filter((r) => (!only || r.row.id === only) && (kind === "all" || (kind === "new" ? r.fresh : r.group === kind)));
   const groups = TUNE_GROUPS.map((g) => ({ k: g.key, n: rows.filter((r) => r.group === g.key).length })).filter((g) => g.n > 0);
+  // Act now is the part of All that passes the member's signal rules: counted from the same companies All lists.
+  const inBall = useMemo(() => new Set(rows.map((r) => r.row.id)), [rows]);
+  const actN = actNowRows(act.data, inBall).length;
 
   const crystalClick = useCrystalClick();
   const explore = useCallback((r: CRow) => void crystalClick(r.row.id, !!r.i.c.hidden, () => c.openCompany(r.row.id)), [crystalClick, c]);
@@ -119,7 +134,7 @@ export function Ui3Crystal() {
             </button>
           </div>
         ) : (
-          <Wait line="Reading your Crystal Ball" />
+          <Wait big line="Reading your Crystal Ball" />
         )}
       </main>
     );
@@ -143,7 +158,7 @@ export function Ui3Crystal() {
               See demand before it becomes a <em>job posting.</em>
             </>
           }
-          lede="Emerging opportunities for your fractional practice."
+          lede="Companies that fit your ideal client, where something just happened that usually comes before a fractional hire."
           // The terrace band (RN_SKIN): a door lit while there are signals.
           terrace={{ lit: rows.length > 0, arches: 4 }}
           extra={
@@ -184,23 +199,28 @@ export function Ui3Crystal() {
           </section>
         ) : (
           <>
-            {rows.length > 0 && <River rows={rows} today={today} only={only} setOnly={setOnly} />}
+            {view.trialCap && (
+              <p className="m-small cb-cap" data-trial-cap>
+                You&apos;ve opened today&apos;s {TRIAL_OPENS_DAILY} companies in your trial, so the ones you haven&apos;t opened are described until tomorrow, when they open again.
+              </p>
+            )}
+            {rows.length > 0 && <River rows={rows} today={today} fn={fn} only={only} setOnly={setOnly} />}
 
             <div className="cb-tabs">
               <div className="m-tabs" role="tablist" aria-label="Kind of signal">
+                <Tab on={kind === "all"} n={rows.length} onClick={() => setKind("all")} tip="Every company in your Crystal Ball. The other tabs are parts of this list.">
+                  All
+                </Tab>
                 {signals && (
-                  <Tab on={kind === "actnow"} n={act.data?.counts.companies ?? 0} onClick={() => setKind("actnow")}>
+                  <Tab on={kind === "actnow"} n={actN} onClick={() => setKind("actnow")} tip="The companies in All that pass your signal rules (My signals): the ones to approach now.">
                     Act now
                   </Tab>
                 )}
-                <Tab on={kind === "all"} n={rows.length} onClick={() => setKind("all")}>
-                  All
-                </Tab>
-                <Tab on={kind === "new"} n={newN} onClick={() => setKind("new")}>
+                <Tab on={kind === "new"} n={newN} onClick={() => setKind("new")} tip="Companies in All where a signal happened in the last 7 days.">
                   New this week
                 </Tab>
                 {groups.map((g) => (
-                  <Tab key={g.k} on={kind === g.k} n={g.n} onClick={() => setKind(g.k)}>
+                  <Tab key={g.k} on={kind === g.k} n={g.n} onClick={() => setKind(g.k)} tip={GROUP_TIP[g.k]}>
                     {GROUP_WORD[g.k]}
                   </Tab>
                 ))}
@@ -219,7 +239,7 @@ export function Ui3Crystal() {
                 )}
               </div>
             </div>
-            {kind === "actnow" && <ActNowPanel onSettings={() => setMySignals(true)} />}
+            {kind === "actnow" && <ActNowPanel inBall={inBall} onSettings={() => setMySignals(true)} />}
             {mySignals && <MySignalsSheet onClose={() => setMySignals(false)} />}
             {kind !== "actnow" && posted > 0 && (
               <p className="m-small cb-posted">
@@ -252,6 +272,7 @@ export function Ui3Crystal() {
                 </div>
               )}
             </div>}
+            {kind !== "actnow" && list.length < 6 && <Watching rows={rows} fn={fn} onProfile={c.openProfile} onKind={(k) => setKind(k)} />}
           </>
         )}
       </div>
@@ -259,9 +280,9 @@ export function Ui3Crystal() {
   );
 }
 
-function Tab({ on, n, onClick, children }: { on: boolean; n: number; onClick: () => void; children: ReactNode }) {
+function Tab({ on, n, onClick, children, tip }: { on: boolean; n: number; onClick: () => void; children: ReactNode; tip?: string }) {
   return (
-    <button type="button" className="m-tab" role="tab" aria-selected={on} onClick={onClick}>
+    <button type="button" className="m-tab" role="tab" aria-selected={on} onClick={onClick} title={tip}>
       {children} <span className="m-tc">{n}</span>
     </button>
   );
@@ -286,7 +307,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
     <article className={`op${open ? " open" : ""}${r.fresh ? " fresh" : ""}`}>
       <div className="op-main">
         <button type="button" className="m-co" onClick={onExplore}>
-          <CoLogo i={i} s={48} />
+          <CoLogo i={i} s={48} name={row.name} />
           <div>
             <span className="m-name">
               <span>{name}</span>
@@ -296,7 +317,10 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
         </button>
         <div className="op-opp">
           <b>{oppTitle(row, fn)}</b>
-          <span>{row.lines[0]?.split(" · ")[0]}</span>
+          <span>{sigParts(first.line).what}{(() => {
+            const w = sigWhen(first, today);
+            return w ? `, ${w.charAt(0).toLowerCase()}${w.slice(1)}` : "";
+          })()}</span>
           {(mine.length > 0 || dec) && (
             <span className="op-who">
               {mine.length ? "You know" : "Who decides"}
@@ -316,9 +340,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           )}
         </div>
         <div className="op-sig m-ph-hide">
-          <Chip kind={r.fresh ? "am" : "soft"} sm dot>
-            {kindLabel(first.kind, fn)}
-          </Chip>
+          <Strength row={row} today={today} />
           <small>{GROUP_WORD[r.group]}</small>
         </div>
         <FitRing fit={fit} />
@@ -342,13 +364,14 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
               {sigs.map((g, k) => {
                 const at = g.at;
                 const fresh = !!at && dayMs(today) - dayMs(at) < 7 * DAY;
+                const { what, more } = sigParts(g.line);
                 return (
                   <li key={k} className={fresh ? "new" : ""}>
                     <i />
                     <span>
-                      <b>{g.line.split(" · ")[0]}</b>
-                      {g.line.includes(" · ") && <small className="sig-more">{g.line.split(" · ").slice(1).join(" · ")}</small>}
-                      <small>{[kindLabel(g.kind, fn), at ? dateWords(at, today) : g.ongoing ? "Ongoing" : null].filter(Boolean).join(" · ")}</small>
+                      <b>{what}</b>
+                      {more && <small className="sig-more">{more}</small>}
+                      <small>{[kindLabel(g.kind, fn), sigWhen(g, today) || null].filter(Boolean).join(" · ")}</small>
                     </span>
                   </li>
                 );
@@ -368,7 +391,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           </div>
           <figure className="spark fitfig">
             <figcaption>
-              <span className="m-small">{fit.client ? "Your client" : "Fits your practice"}</span>
+              <span className="m-small">{fit.client ? "Your client" : FITS_IDEAL}</span>
               <b>{fit.client ? fit.client.words : fitCount(fit)}</b>
             </figcaption>
             {!fit.client && fit.of > 0 && <Traits n={fit.n} of={fit.of} />}
@@ -377,7 +400,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
                 <li key={t.key} className={t.on ? "on" : t.unknown ? "none" : ""}>
                   <Ic n={t.on ? "check" : t.unknown ? "plus" : "x"} />
                   {t.label}
-                  {t.unknown ? " · Not on file" : ""}
+                  {t.unknown ? ` · Not on file, ${NOT_IN_FIT.toLowerCase()}` : ""}
                 </li>
               ))}
             </ul>
@@ -411,7 +434,7 @@ function twoLines(name: string, max = 22): [string, string] {
 }
 
 const LANES = 8;
-function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; only: string | null; setOnly: (id: string | null) => void }) {
+function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string; fn: string | null; only: string | null; setOnly: (id: string | null) => void }) {
   const c = useApp();
   // The brand (RN_SKIN, the owner's reference): on a desktop, the companies as a list beside a narrower timeline.
   const skin = useSkinArt();
@@ -454,18 +477,24 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
     <ul className="rv-list">
       {lanes.map((r) => {
         const sigs = (r.row.sigs ?? []).filter((g) => g.at && dayMs(g.at) <= now).sort((a, b) => dayMs(b.at!) - dayMs(a.at!));
-        const last = sigs[0];
-        const ongoing = !sigs.length && (r.row.sigs ?? []).some((g) => g.ongoing);
+        // The newest dated signal, else a state still true (a leadership gap): said as what it is and when Merlin last saw it.
+        const last = sigs[0] ?? (r.row.sigs ?? []).find((g) => g.ongoing) ?? null;
         const name = r.row.name ?? coTitle(r.i);
-        const hot = !!last && now - dayMs(last.at!) < 7 * DAY;
+        const hot = !!last?.at && now - dayMs(last.at) < 7 * DAY;
         return (
           <li key={r.row.id} className={`${hot ? "hot" : ""}${only === r.row.id ? " sel" : ""}`}>
             <button type="button" aria-pressed={only === r.row.id} onClick={() => setOnly(only === r.row.id ? null : r.row.id)}>
-              <i className={hot ? "new" : "old"} aria-hidden="true" />
+              <CoLogo i={r.i} s={32} name={r.row.name} />
               <span className="rv-li-b">
-                <b>{name}</b>
-                <span>{last ? last.line : ongoing ? "Ongoing" : GROUP_WORD[r.group]}</span>
-                <small>{last ? dateWords(last.at, today) : ongoing ? "No date: still the case" : ""}</small>
+                <span className="rv-li-h">
+                  <b>{name}</b>
+                  <Strength row={r.row} today={today} />
+                </span>
+                <span>{last ? sigParts(last.line).what : GROUP_WORD[r.group]}</span>
+                <small>
+                  {hot && <i className="rv-live" aria-hidden="true" />}
+                  {last ? sigWhen(last, today) : ""}
+                </small>
               </span>
             </button>
           </li>
@@ -482,14 +511,16 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
     <section className="m-panel river" aria-labelledby="rv-h">
       <div className="m-panel-h">
         <div>
-          <p className="m-eyebrow">Demand over six months</p>
+          <p className="m-eyebrow">Your strongest companies right now</p>
           <h2 className="m-h3" id="rv-h" style={{ marginTop: 8 }}>
-            Signals pile up before a role is posted.
+            {topLine(fn)}
           </h2>
+          <p className="m-small rv-how">Strong: Merlin scored it high on its own. Building: more than one signal is adding up. Early: one quiet signal so far. Each dot is a signal, placed on the day it happened.</p>
         </div>
         <ul className="rv-leg">
           <li>
             <i className="new" />
+            <span className="rv-live" aria-hidden="true" />
             New this week
           </li>
           <li>
@@ -521,7 +552,7 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
           {lanes.map((r, li) => {
             const y = top + li * LH + LH / 2;
             // Every dated signal: one from before the six months sits at the left edge (its tip says when). A state with no
-            // date (a leadership gap) is no dot: the lane reads "Ongoing", never a dot at Now.
+            // date (a leadership gap) is no dot: the lane reads Still true as of its last check, never a dot at Now.
             const sigs = (r.row.sigs ?? []).filter((g) => g.at && dayMs(g.at) <= now);
             const ongoing = !sigs.length && (r.row.sigs ?? []).some((g) => g.ongoing);
             const name = r.row.name ?? coTitle(r.i);
@@ -541,7 +572,7 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
                 <line x1={lx} x2={rx} y1={y} y2={y} className="rv-base" />
                 {ongoing && (
                   <text className="rv-on" x={lx + 8} y={y - 8}>
-                    Ongoing
+                    {stillWords((r.row.sigs ?? []).find((g) => g.ongoing)?.checked, today)}
                   </text>
                 )}
                 {sigs.map((g, k) => {
@@ -551,6 +582,8 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
                   return (
                     <g key={k}>
                       {fresh && <circle cx={cx.toFixed(1)} cy={y} r="17" className="rv-glow" />}
+                      {/* Live: a lime pulse around a signal from this week (the brand's one lime accent here; gold stays what Merlin found). */}
+                      {fresh && <circle cx={cx.toFixed(1)} cy={y} r="12" className="rv-pulse" />}
                       <circle
                         cx={cx.toFixed(1)}
                         cy={y}
@@ -564,10 +597,12 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
                     </g>
                   );
                 })}
-                <rect x={phone ? 6 : 2} y={y - 14} width="28" height="28" rx="7" fill={r.i.c.hidden ? "var(--m-line-2)" : "var(--m-am-soft)"} />
+                {/* The company's own logo (the same one as every list), its lettered tile under it. */}
+                <rect x={phone ? 6 : 2} y={y - 14} width="28" height="28" rx="7" fill={r.i.c.hidden && !r.row.name ? "var(--m-line-2)" : "var(--m-am-soft)"} />
                 <text x={phone ? 20 : 16} y={y + 5} textAnchor="middle" className="rv-ini">
-                  {r.i.c.hidden ? "" : name.slice(0, 1)}
+                  {r.i.c.hidden && !r.row.name ? "" : name.slice(0, 1)}
                 </text>
+                {(!r.i.c.hidden || r.row.name) && <SvgLogo id={r.i.c.id} x={phone ? 6 : 2} y={y - 14} />}
                 {!phone && split && (
                   // The described name in full, on up to two lines (the list beside it carries the detail).
                   <text className="rv-t" x="42" y={y - (twoLines(name)[1] ? 3 : -5)}>
@@ -587,7 +622,7 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
                     </text>
                     <text className="rv-s" x="42" y={y + 15}>
                       {facts ? `${facts.length > 30 ? `${facts.slice(0, 29)}…` : facts}` : GROUP_WORD[r.group]}
-                      {hot ? " · new" : ongoing ? " · ongoing" : ""}
+                      {hot ? " · new this week" : ongoing ? " · still true" : ""}
                     </text>
                   </>
                 )}
@@ -605,6 +640,82 @@ function River({ rows, today, only, setOnly }: { rows: CRow[]; today: string; on
         )}
       </div>
       {rows.length > LANES && <p className="m-small rv-more">The first {LANES} of {rows.length} here. Every company is in the list below.</p>}
+    </section>
+  );
+}
+
+/** "Strong", "Building" or "Early", with why (how many signals, the newest one's day), as a chip. */
+function Strength({ row, today }: { row: RadarRow; today: string }) {
+  const st = strengthOf(row, today);
+  return (
+    <span className={`cb-st ${st.word.toLowerCase()}`} title={`${st.word}${st.reason ? `: ${st.reason}` : ""}`}>
+      <b>{st.word}</b>
+      {st.reason && <small>{st.reason}</small>}
+    </span>
+  );
+}
+
+/** The top section's purpose in one plain sentence. */
+const topLine = (fn: string | null) =>
+  `These fit your ideal client and show the most signs of needing a fractional${fn && fn !== "Other" && fn !== "Executive" ? ` ${fn} leader` : ""} soon, strongest first.`;
+
+/** A company's logo inside the timeline's SVG: /api/logo/<public id>, over the lettered tile; a company with no logo keeps its tile. */
+function SvgLogo({ id, x, y }: { id: string; x: number; y: number }) {
+  const [bad, setBad] = useState(false);
+  if (bad || !/^c_[\w-]{6,40}$/.test(id)) return null;
+  return (
+    <g>
+      <clipPath id={`rvc-${id}`}>
+        <rect x={x} y={y} width="28" height="28" rx="7" />
+      </clipPath>
+      <image
+        href={`/api/logo/${encodeURIComponent(id)}`}
+        x={x}
+        y={y}
+        width="28"
+        height="28"
+        clipPath={`url(#rvc-${id})`}
+        preserveAspectRatio="xMidYMid slice"
+        className="rv-logo"
+        onError={() => setBad(true)}
+      />
+    </g>
+  );
+}
+
+/**
+ * Under a short list, what Crystal Ball watches for the member, kind by kind, with how many companies in All each has
+ * now: the page uses its width to say what will show up here, rather than leave it blank (owner, 2026-12-01).
+ */
+function Watching({ rows, fn, onProfile, onKind }: { rows: CRow[]; fn: string | null; onProfile: () => void; onKind: (k: TuneGroup) => void }) {
+  return (
+    <section className="m-panel cb-watch" aria-labelledby="cb-watch-h">
+      <div className="m-panel-h">
+        <div>
+          <p className="m-eyebrow">What Merlin watches for you</p>
+          <h2 className="m-h3" id="cb-watch-h" style={{ marginTop: 8 }}>
+            {`Every day Merlin checks companies that fit your ideal client for these signs${fn && fn !== "Other" ? ` that a fractional ${fn} leader may be needed` : ""}.`}
+          </h2>
+        </div>
+        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onProfile}>
+          <Ic n="sliders" />
+          Change your ideal client
+        </button>
+      </div>
+      <ul className="cb-watch-l">
+        {TUNE_GROUPS.map((g) => {
+          const n = rows.filter((r) => r.group === g.key).length;
+          return (
+            <li key={g.key}>
+              <button type="button" disabled={!n} onClick={() => onKind(g.key)}>
+                <b>{GROUP_WORD[g.key]}</b>
+                <span>{g.label}.</span>
+                <small>{n ? `${plural(n, "company", "companies")} now` : "None right now"}</small>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

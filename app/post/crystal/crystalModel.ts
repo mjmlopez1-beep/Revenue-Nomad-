@@ -68,11 +68,49 @@ export function sourcesLine(sigs: readonly Pick<RadarSigView, "kind">[]): string
  * no validated outcome data, so "within 3 months" would be false precision). "Open now" for an open
  * role, else the newest signal's day ("Nov 20"), else null.
  */
-export function whenWords(h: readonly [number, number] | null | undefined, sigs: readonly Pick<RadarSigView, "at" | "ongoing">[] = [], today = ""): string | null {
+export function whenWords(h: readonly [number, number] | null | undefined, sigs: readonly Pick<RadarSigView, "at" | "ongoing" | "checked">[] = [], today = ""): string | null {
   if (h && h[1] <= 1) return "Open now";
   const at = latestAt(sigs);
-  // A state with no date (a leadership gap): "Ongoing", never a day it was noticed.
-  return at && today ? `Signal ${dateWords(at, today)}` : sigs.some((x) => x.ongoing) ? "Ongoing" : null;
+  // A state with no event date (a leadership gap): when Merlin last saw it still true, never a bare "Ongoing".
+  const on = sigs.find((x) => x.ongoing);
+  return at && today ? `Signal ${dateWords(at, today)}` : on ? stillWords(on.checked, today) : null;
+}
+
+/**
+ * A state with no event date (a leadership gap a team page shows), in plain words (owner, 2026-12-01: never "Ongoing",
+ * "No date" or "still the case"): "Still true as of Nov 28", from the day Merlin last checked it; "Still true" alone
+ * only when no check day is on file.
+ */
+export function stillWords(checked: string | null | undefined, today: string): string {
+  const d = checked && today ? dateWords(checked, today) : "";
+  return d ? `Still true as of ${d === "Today" ? "today" : d === "Yesterday" ? "yesterday" : d}` : "Still true";
+}
+
+/** When a signal happened, in words: its day ("Nov 20"), or when a state was last seen true ("Still true as of Nov 28"). */
+export const sigWhen = (g: Pick<RadarSigView, "at" | "ongoing" | "checked">, today: string): string => (g.at ? dateWords(g.at, today) : g.ongoing ? stillWords(g.checked, today) : "");
+
+/** A signal's line in two parts: what happened, then (when it has one) why it matters to the member. No empty or filler parts. */
+export function sigParts(line: string): { what: string; more: string | null } {
+  const parts = line
+    .split(" · ")
+    .map((x) => x.trim())
+    .filter((x) => x && !/^(ongoing|no date|still the case|still a good time)\.?$/i.test(x));
+  return { what: parts[0] ?? line, more: parts.length > 1 ? parts.slice(1).join(". ").replace(/\.\./g, ".") : null };
+}
+
+/**
+ * How strong a company's case is, said plainly (the band Merlin scored, never odds): Strong (High), Building (Medium),
+ * Early (Low or not scored), with the reason: how many signals, and the newest one's day.
+ */
+export function strengthOf(row: Pick<RadarRow, "band" | "sigs">, today: string): { word: "Strong" | "Building" | "Early"; reason: string } {
+  const word = row.band === "High" ? "Strong" : row.band === "Medium" ? "Building" : "Early";
+  const sigs = row.sigs ?? [];
+  const n = sigs.length;
+  const at = latestAt(sigs);
+  const on = sigs.find((x) => x.ongoing);
+  const when = at ? `newest ${dateWords(at, today) === "Today" ? "today" : dateWords(at, today) === "Yesterday" ? "yesterday" : dateWords(at, today)}` : on ? stillWords(on.checked, today).toLowerCase() : "";
+  const count = n === 1 ? "1 signal" : `${n} signals`;
+  return { word, reason: [n ? count : null, when || null].filter(Boolean).join(", ") };
 }
 /** The side panel's line: "Hiring now" for an open role, else nothing (Merlin doesn't guess when). */
 export const whenLong = (h: readonly [number, number] | null | undefined) => (h && h[1] <= 1 ? "Hiring now" : null);

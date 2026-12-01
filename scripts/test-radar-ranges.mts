@@ -16,7 +16,7 @@
  *     kept opens the default range and says so; without &range= the view is the one Home, Today's
  *     moves and the connect moment read, unchanged (the latest day, no ranges);
  *   - what counts "new" (RadarView.days, ?today=1's newCount and since) means what it meant;
- *   - plans: the trial names only what it opened (lists keep the rest locked), Free names none; everything a range
+ *   - plans: the trial names every company in Crystal Ball while today's opens last (trialCap past them), Free names none; everything a range
  *     lists is in crystalCompanyIds (the server's check); Free opens one a UTC day in full from
  *     anywhere in Last 30 days, a second is refused; on the trial one older than what is kept opens as a trial company;
  *   - the keep window: RADAR_KEEP_VIEW_DAYS is at least 31, and a delivery forgets older days;
@@ -252,11 +252,28 @@ async function main() {
   check("the page's own since count (todayModel radarSince) is unchanged", radarSince(home!, `${ago(2)}T12:00:00.000Z`) === 4 && radarSince(home!, null) === 2);
 
   /* ---------- plans ---------- */
-  // Open data on paid plans (owner, 2026-11-24): the trial opens up to 40 companies a day in full, and lists show the rest
-  // locked until opened. So Crystal Ball names only what the trial opened: a locked company is described, never named.
-  console.log("\nTrial: every range keeps its locked companies unnamed until she opens them");
+  // Owner, 2026-12-01: nothing in Crystal Ball is locked on the trial, Pro or Close. The trial opens up to 40 companies a
+  // day in full; Crystal Ball names every company while today's opens last, and her table keeps each as the plan has it.
+  console.log("\nTrial: Crystal Ball names every company; once today's 40 are opened it says so plainly");
   check("Rae is on the trial", radar.isPro(await t.loadState(), "mem_rae", Date.now()));
-  check("no locked company in Last 30 days is named for her, and each stays locked in her table", (month?.rows ?? []).length > 0 && (month?.rows ?? []).every((r) => !r.name) && !JSON.stringify(month).includes(NAMES[Object.keys(NAMES)[0]]) && (await t.buildView(RAE)).companies.filter((c) => ids(month).includes(c.id)).every((c) => c.hidden));
+  check("every company in Last 30 days is named for her (nothing locked in Crystal Ball on the trial), and each stays as the plan has it in her table", (month?.rows ?? []).length > 0 && (month?.rows ?? []).every((r) => !!r.name) && !month?.trialCap && (await t.buildView(RAE)).companies.filter((c) => ids(month).includes(c.id)).every((c) => c.hidden));
+  {
+    // Today's 40 opened: the rest are described again until tomorrow, and the view says why (trialCap), never a silent lock.
+    const T0 = t.tableInternals;
+    const was = JSON.stringify((await t.loadState()).planOpens?.mem_rae ?? null);
+    const nowIso0 = new Date().toISOString();
+    await T0.mutate((d) => {
+      d.planOpens ??= {};
+      d.planOpens.mem_rae = Object.fromEntries(Array.from({ length: 40 }, (_, k) => [`c_capfill${k}`, nowIso0]));
+    });
+    const capped = await radar.radarView(RAE, null, new Date().toISOString(), "30d");
+    check("at the trial's daily cap the view says so (trialCap) and names none it hasn't opened", capped?.trialCap === true && (capped?.rows ?? []).every((r) => !r.name), { cap: capped?.trialCap, named: capped?.rows.filter((r) => r.name).length });
+    await T0.mutate((d) => {
+      const back = JSON.parse(was);
+      if (back) (d.planOpens ??= {}).mem_rae = back;
+      else if (d.planOpens) delete d.planOpens.mem_rae;
+    });
+  }
   const ballRae = await radar.crystalPublicIds(RAE);
   check("everything any range lists is in her Crystal Ball, so it opens free", [today, week, month].every((v) => ids(v).every((id) => ballRae.has(id))), [...ballRae]);
   check("a kept day outside the range is too (its link opens free), and nothing older", ballRae.has(P.i) && !ballRae.has(P.j));
