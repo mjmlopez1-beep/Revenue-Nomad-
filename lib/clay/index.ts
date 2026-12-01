@@ -109,13 +109,17 @@ export async function clayValue(who: string | Pick<Member, "id" | "email">, kind
 
 async function count(k: keyof Omit<Counts, "day">, nowMs = Date.now()): Promise<void> {
   const day = new Date(nowMs).toISOString().slice(0, 10);
-  const c = await T.mutate((s) => {
+  await T.mutate((s) => {
     const cs = s as CState;
     if (cs.clayCounts?.day !== day) cs.clayCounts = { day, finds: 0, found: 0, none: 0, failed: 0, never: 0 };
     cs.clayCounts[k]++;
     return { ...cs.clayCounts };
   });
-  console.log(`Clay lookups today: ${c.finds} asked, ${c.found} found, ${c.none} nothing found, ${c.failed} failed, ${c.never} never sent`);
+}
+/** The one log line a lookup leaves: how it ended, and Clay's error code. Never a name, an address or a domain. */
+function logOutcome(outcome: "found" | "none" | "several" | "pending" | "error" | "never", e?: unknown) {
+  const code = e instanceof O.ClayError ? `${e.code}${e.status ? ` ${e.status}` : ""}` : e ? "unexpected" : "";
+  console.log(`Clay lookup: ${outcome}${code ? ` (${code})` : ""}`);
 }
 
 /* ---------- the tokens, renewed as they run out ---------- */
@@ -152,10 +156,13 @@ function renewFor(memberId: string, connectedAt: string): Promise<string> {
 const MCP_KEEP_MS = 4 * 60_000;
 const TOOLS_KEEP_MS = 10 * 60_000;
 type Session = { c: ClayMcp; connectedAt: string; url: string; access: string; used: number; tools?: { at: number; map: ToolMap | { missing: string } } };
-const g = globalThis as typeof globalThis & { __rnClay?: { sessions: Map<string, Session>; jobs: Map<string, Promise<ClayFindAnswer>>; last: Map<string, { at: number; a: ClayFindAnswer }> } };
-const mem = (g.__rnClay ??= { sessions: new Map(), jobs: new Map(), last: new Map() });
+const g = globalThis as typeof globalThis & { __rnClay?: { sessions: Map<string, Session>; jobs: Map<string, Promise<ClayFindAnswer>>; last: Map<string, { at: number; a: ClayFindAnswer }>; waiting?: Map<string, { at: number; job: Job; connectedAt: string }> } };
+const mem: NonNullable<typeof g.__rnClay> = (g.__rnClay ??= { sessions: new Map(), jobs: new Map(), last: new Map() });
+/** Lookups Clay was still working on at their deadline: the next tap reads the same task again (no new search, no new credits). */
+const waiting = (mem.waiting ??= new Map());
+const WAITING_MS = 60 * 60_000;
 /** Tests: forget sessions, running lookups and last answers. */
-export const _clay = { reset: () => (mem.sessions.clear(), mem.jobs.clear(), mem.last.clear()), mem };
+export const _clay = { reset: () => (mem.sessions.clear(), mem.jobs.clear(), mem.last.clear(), waiting.clear()), mem, waiting };
 
 async function sessionFor(memberId: string, l: ClayLink): Promise<Session> {
   const p = await O.prepared().catch(() => {
@@ -348,7 +355,7 @@ export function forgetClayIn(s: State, memberId: string): void {
 }
 function forgetInMemory(memberId: string): void {
   mem.sessions.delete(memberId);
-  for (const k of [...mem.jobs.keys(), ...mem.last.keys()]) if (k.startsWith(`${memberId}|`)) (mem.jobs.delete(k), mem.last.delete(k));
+  for (const k of [...mem.jobs.keys(), ...mem.last.keys(), ...waiting.keys()]) if (k.startsWith(`${memberId}|`)) (mem.jobs.delete(k), mem.last.delete(k), waiting.delete(k));
 }
 
 /* ---------- who a lookup is for ---------- */
@@ -444,19 +451,28 @@ async function save(memberId: string, key: string, field: ClayField, value: stri
   });
 }
 
-/** The lookup at Clay, start to end (or JOB_MS): saved for the member, counted, never logged by name. */
-async function runJob(m: Member, l: ClayLink, key: string, field: ClayField, t: Target): Promise<ClayFindAnswer> {
+/**
+ * The lookup at Clay, start to end (or JOB_MS): saved for the member, counted, logged by outcome
+ * only. A lookup Clay is still working on at the deadline is kept (an hour) and read again at the
+ * next tap: "Clay is busy", never "nothing found".
+ */
+async function runJob(m: Member, l: ClayLink, key: string, field: ClayField, t: Target, jk: string): Promise<ClayFindAnswer> {
   const started = Date.now();
   try {
     const s = await sessionFor(m.id, l);
     const tools = await toolsOf(s);
-    let out = await startLookup(s.c, tools, t, field);
+    const held = waiting.get(jk);
+    waiting.delete(jk);
+    let out = held && held.connectedAt === l.connectedAt && Date.now() - held.at < WAITING_MS ? ({ kind: "pending", job: held.job } as const) : await startLookup(s.c, tools, t, field);
     if (out.kind === "pending") out = await poll(s.c, out.job as Job, field, started + _clayWait.jobMs);
     await noteOutcome(m.id, null, l.connectedAt).catch(() => {});
     if (out.kind === "pending") {
-      await count("failed");
-      return answerOf("error", field, key);
+      waiting.set(jk, { at: held?.at ?? Date.now(), job: out.job, connectedAt: l.connectedAt });
+      if (waiting.size > 2000) for (const [k, v] of waiting) if (Date.now() - v.at > WAITING_MS) waiting.delete(k);
+      logOutcome("pending");
+      return answerOf("busy", field, key);
     }
+    logOutcome(out.kind);
     if (out.kind === "several") {
       await count("none");
       return answerOf("several", field, key);
@@ -467,7 +483,7 @@ async function runJob(m: Member, l: ClayLink, key: string, field: ClayField, t: 
   } catch (e) {
     mem.sessions.delete(m.id);
     await noteOutcome(m.id, e, l.connectedAt).catch(() => {});
-    console.error(`Clay: a lookup failed (${e instanceof O.ClayError ? e.code : "error"})`);
+    logOutcome("error", e ?? "unexpected");
     const st = outcomeOfError(e);
     if (st !== "no_credits") await count("failed");
     return answerOf(st, field, key);
@@ -502,6 +518,7 @@ export async function findWithClay(m: Member, raw: FindInput, o: { waitMs?: numb
   if ("problem" in t) throw new ClayProblem(t.problem, 409, t.code);
   if ("never" in t) {
     await count("never");
+    logOutcome("never");
     return { state: "never", field, key, message: W.never[t.never] };
   }
   // One person per request; a few a minute, and a day's ceiling (counted only when something would go to Clay).
@@ -509,7 +526,7 @@ export async function findWithClay(m: Member, raw: FindInput, o: { waitMs?: numb
   if (limited(`clay-find:${m.id}`, CLAY_PER_MINUTE, 60_000)) return answerOf("slow", field, key);
   if (limited(`clay-day:${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}`, CLAY_PER_DAY, DAY)) return { state: "slow", field, key, message: W.daily };
   await count("finds");
-  const job = runJob(m, l, key, field, t.ok)
+  const job = runJob(m, l, key, field, t.ok, jk)
     .then((a) => (mem.last.set(jk, { at: Date.now(), a }), a))
     .finally(() => mem.jobs.delete(jk));
   mem.jobs.set(jk, job);
