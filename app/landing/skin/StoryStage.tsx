@@ -81,7 +81,7 @@ function StoryStage() {
             <p className="label">
               <span>01</span>&nbsp;&nbsp;The noise
             </p>
-            <h2 className="h1">Your next perfect Fractional client is looking for you too.</h2>
+            <h2 className="h1">Your next Fractional client is looking for you.</h2>
             <p className="lead">More operators move into fractional work every year. Cut through noise and stand out.</p>
           </article>
           <article className="chapter" id="ch-2">

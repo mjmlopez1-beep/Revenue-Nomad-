@@ -30,7 +30,7 @@
  * types into the page by accident.
  */
 import { SKIN_ATTR } from "@/lib/skin";
-import { SkinArtCtx } from "./ui3/skinArt";
+import { SKIN_NEW_ART, SkinArtCtx } from "./ui3/skinArt";
 import { useClosest } from "./useClosest";
 import { okToLeave } from "./leaveGuard";
 import dynamic from "next/dynamic";
@@ -3492,7 +3492,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       <FitWhyCtx.Provider value={fitWhy}>
       <AppCtxProvider value={ctx}>
       <Ui3HeaderCtx.Provider value={ui3Api}>
-      <SkinArtCtx.Provider value={ui3 && !!me.skin}>
+      <SkinArtCtx.Provider value={ui3 && !!me.skin && SKIN_NEW_ART}>
       <div className={`tp-app tp-${layout}${ui2 ? " tp-ui2" : ""}${ui3 ? " ui3" : ""}${emberTaken >= 2 ? " tp-ember-full" : ""}${navSide ? ` tp-navside${navCollapsed ? " tp-nav-folded" : ""}` : " tp-navbar"}${onScreen === "today" ? " tp-on-home" : ""}`} data-skin={ui3 && me.skin ? SKIN_ATTR : undefined}>
         {/* The first Tab stop: past the sidebar, to the list or the page. */}
         <a href={page === "table" && !RecordPage && !ui3Page ? "#tp-results" : "#tp-page"} className="tp-skip" onClick={skip}>

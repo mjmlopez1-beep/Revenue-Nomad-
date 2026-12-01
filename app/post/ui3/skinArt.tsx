@@ -18,6 +18,11 @@ import * as React from "react";
  */
 type Ctx = React.Context<boolean>;
 const R = React as unknown as { createContext?: (v: boolean) => Ctx; useContext?: (c: Ctx) => boolean };
+/**
+ * Off until the owner picks the new pieces page by page (owner, 2026-12-01): the skinned app keeps the
+ * previous Fractions art meanwhile. Turning this on draws the brand art wherever SkinArtCtx is on.
+ */
+export const SKIN_NEW_ART = false;
 const ctx: Ctx | null = R.createContext ? R.createContext(false) : null;
 /** On while the brand is on for this member in the new design (TradingPost provides it, in the browser). */
 export const SkinArtCtx = ctx as Ctx;

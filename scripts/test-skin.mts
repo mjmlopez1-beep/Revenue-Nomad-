@@ -183,7 +183,7 @@ async function main() {
   // The 3D story as built (owner: always all seven chapters, the Propose chapter included while Proposals is "Coming soon").
   check("the story's stage: one canvas.stage in the pinned story", (h1.match(/<canvas class="stage"/g) ?? []).length === 1 && /class="story-wrap"/.test(h1) && /class="story-pin"/.test(h1));
   check("seven chapters, ch-1 to ch-7, Propose kept while Proposals is soon", [1, 2, 3, 4, 5, 6, 7].every((n) => h1.includes(`id="ch-${n}"`)) && (h1.match(/class="chapter"/g) ?? []).length === 7 && /Send a proposal that earns the yes\./.test(w1));
-  check("chapter 01's headline and lead are the owner's (2026-12-01)", w1.includes("Your next perfect Fractional client is looking for you too.") && w1.includes("More operators move into fractional work every year. Cut through noise and stand out.") && !w1.includes("you can’t see it") && !w1.includes("hundreds of replies"));
+  check("chapter 01's headline and lead are the owner's (2026-12-01)", w1.includes("Your next Fractional client is looking for you.") && w1.includes("More operators move into fractional work every year. Cut through noise and stand out.") && !w1.includes("you can’t see it") && !w1.includes("hundreds of replies"));
   check("the sample cards and the rail, as built", ["card-note", "tag-intro", "card-wf", "card-doc", "rail-fill", "class=\"sig\""].every((c) => h1.includes(c)));
   check("the story's sample copy, as built", ["Cut through noise and stand out.", "ready in five minutes", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times. Most time spent on pricing."].every((x) => w1.includes(x)), ["Cut through noise and stand out.", "ready in five minutes", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times"].filter((x) => !w1.includes(x)));
   check("the sample company is made up (Larkspur), never the real one", !/upserve/i.test(h1) && /Larkspur/.test(w1));
@@ -291,6 +291,7 @@ async function main() {
   check("the loader: the line drawing, the gold path that draws itself, the words as role=status", /role="status"/.test(wait) && /class="u3-loader"/.test(wait) && /class="u3-ld-path"/.test(wait) && /Drawing your way in/.test(wait));
   const lcss = read("app/post/ui3/loader.css");
   check("the loader animates in CSS only, and stands still for reduced motion with the path shown", /@keyframes u3-ld-draw/.test(lcss) && /prefers-reduced-motion: reduce[\s\S]*u3-ld-path \{ animation: none; stroke-dashoffset: 0; \}/.test(lcss) && !/setInterval|setTimeout/.test(read("app/post/ui3/parts.tsx")));
+  check("the skinned app keeps the previous art until the owner picks the new pieces", SA.SKIN_NEW_ART === false && /value=\{ui3 && !!me\.skin && SKIN_NEW_ART\}/.test(read("app/post/TradingPost.tsx")));
   check("the work pages load with the same loader", /export const Skel = [^\n]*<Wait /.test(read("app/post/ui3/work/parts.tsx")));
 
   /* ---------- 10. email headers degrade cleanly (with the switch off too) ---------- */
