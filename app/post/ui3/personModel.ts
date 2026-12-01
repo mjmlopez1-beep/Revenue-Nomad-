@@ -21,7 +21,6 @@
 import type { Cell, Me, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { fieldDef } from "@/lib/tableFields";
-import { neverWhy } from "@/lib/clay/rules";
 
 /** The company pick-list answers that earn 5 a day (lib/table.ts SELL_FIELDS, app/post/ui.tsx PICK_LIMITED). */
 export const PICK_FIELDS = ["sellsTo", "customerSize", "industry", "employees", "revenue", "businessModel", "motion", "dealSize", "salesCycle", "ownership"];
@@ -104,7 +103,7 @@ export interface Card {
   email: Contact;
   phone: Contact;
   linkedin: Contact;
-  /** Find with Clay is offered for this field (Clay on for the member, name seen, company open, not on file, not a person Clay is never sent). */
+  /** Find with Clay is offered for this field (Clay on for the member, name seen, company open, not on file). Who is never sent, the server says on the tap. */
   clay: { email: boolean; phone: boolean };
   /** A fellow member on Merlin (their public id): Message on Merlin. */
   member: string | null;
@@ -173,8 +172,10 @@ export function cardOf(x: CardIn): Card {
   const email = p ? contactOf(p.cells.email, recNamed, coLocked, earn("email"), ownEmail, conf("email")) : ownEmail ? { k: "yours" as const, v: ownEmail } : { k: "none" as const };
   const phone = p ? contactOf(p.cells.phone, recNamed, coLocked, earn("phone"), null, conf("phone")) : { k: "none" as const };
   const linkedin = p ? contactOf(p.cells.linkedin, recNamed, coLocked, earn("linkedin"), ownProfile, conf("linkedin")) : ownProfile ? { k: "yours" as const, v: ownProfile } : { k: "none" as const };
-  // Clay: one person, by the name the member sees, at a company they see; never a person Clay is never sent (by what the page knows: the company's HQ).
-  const clayOk = !!x.clay?.on && !!p && recNamed && !!co && !coLocked && neverWhy({ companyCountry: co.country ?? null, companyRegion: co.region ?? null }) === null;
+  // Clay: one person, by the name the member sees, at a company they see: the same rule as the full record's.
+  // Who is never sent (California, outside the US, opted out) is the server's to say, from the person's own
+  // location before the company's HQ (lib/clay/rules.ts): the tap answers in words and nothing goes to Clay.
+  const clayOk = !!x.clay?.on && !!p && recNamed && !!co && !coLocked;
   const clay = { email: clayOk && p?.cells.email?.s === "empty" && !ownEmail, phone: clayOk && p?.cells.phone?.s === "empty" };
   const how = [...(x.how ?? []), ...(k ? [k.why].filter(Boolean) : [])].filter((s, n, a) => !!s && a.indexOf(s) === n);
   const seenEmail = email.k === "value" || email.k === "yours" ? email.v : null;

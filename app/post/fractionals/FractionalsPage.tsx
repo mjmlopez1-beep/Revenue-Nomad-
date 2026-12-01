@@ -77,7 +77,7 @@ import {
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
 import "../workbench/workbench.css";
 import "./fractionals2.css";
-import { ClayInline } from "../clay/Clay";
+import { ClayFill } from "../clay/Clay";
 import { clayValueOf, useClay } from "../clayClient";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
 
@@ -793,7 +793,7 @@ function whyLine(r: FractionalRec, p: PeerRec | undefined): string {
 
 /**
  * Enrich with Clay (RN_CLAY) on a fractional who isn't on Merlin: their email and phone, each with
- * the Clay mark. Merlin holds no contact for them, so each is "Not on file" until the member's own
+ * Find with Clay. Merlin holds no contact for them, so each is "Not on file" until the member's own
  * Clay finds it (private to the member). Once an email is there: Invite to Merlin, the same invite
  * (the seat's claim link with the member's code, sent by the member), now addressed to them.
  */
@@ -809,15 +809,15 @@ export function FractionalContact({ r, reload }: { r: FractionalRec; reload: () 
     <div className="fy-clay" aria-label={`How to reach ${who}`}>
       <div className="fy-clay-row">
         <span className="fy-clay-l">Email</span>
-        <ClayInline kind="f" id={r.id} field="email" label="Email" who={who}>
+        <ClayFill kind="f" id={r.id} field="email" label="Email" who={who}>
           {none}
-        </ClayInline>
+        </ClayFill>
       </div>
       <div className="fy-clay-row">
         <span className="fy-clay-l">Phone</span>
-        <ClayInline kind="f" id={r.id} field="phone" label="Phone" who={who}>
+        <ClayFill kind="f" id={r.id} field="phone" label="Phone" who={who}>
           {none}
-        </ClayInline>
+        </ClayFill>
       </div>
       {email && (
         <div className="fy-clay-inv">

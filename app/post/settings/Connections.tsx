@@ -41,6 +41,7 @@ import type { ConnKey } from "./at";
 import { REMOVE, connectStep, dayWords, staysOff, type ConnRow, type Feed } from "./model";
 import { runRemove, send } from "./calls";
 import { FathomRow } from "./FathomRow";
+import { ClayConnRow } from "./ClayConnRow";
 
 export interface ConnData {
   net: { view: NetworkView | null; off: boolean };
@@ -207,6 +208,8 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash }: { row
             </div>
           );
         })}
+        {/* Enrich with Clay (RN_CLAY, optin: admins): a row like the others, never a banner of its own. */}
+        <ClayConnRow />
         {/* Fathom, a call recorder for the call workflows (RN_FATHOM): its own small row, beside Granola's. */}
         <FathomRow flash={flash} />
       </div>

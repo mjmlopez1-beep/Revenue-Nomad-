@@ -98,7 +98,9 @@ export const POST = guarded(async (req: NextRequest, ctx: Ctx) => {
   // One person per request: a list is refused outright.
   if (op === "find") {
     if (Array.isArray(body.id) || Array.isArray(body.ids)) return fail("Clay looks up one person at a time.", 400, "one_person");
-    return answer(() => findForToken(token, { kind: body.kind, id: body.id, field: body.field }));
+    // An admin seeing the table as a member ("See what members see"): Clay reads it the same way.
+    const asMember = req.cookies.get("rn_as_member")?.value === "1";
+    return answer(() => findForToken(token, { kind: body.kind, id: body.id, field: body.field }, { asMember }));
   }
   if (op === "disconnect") return answer(() => disconnectClay(token));
   return fail("Nothing here.", 404);

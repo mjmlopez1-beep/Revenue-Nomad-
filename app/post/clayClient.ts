@@ -2,11 +2,11 @@
 
 /**
  * Enrich with Clay from the browser (/api/integrations/clay/*): the status and the member's own
- * results, read once per page load and shared by Integrations and every Clay mark; Connect Clay (a
+ * results, read once per page load and shared by Integrations and every Clay button; Connect Clay (a
  * page load to Clay and back), Disconnect, and one lookup (POST find, then GET result while Clay is
  * still looking). Tokens never reach the browser; values are the member's own, shown only to them.
  *
- * A Clay mark tapped while Clay isn't connected keeps what it was for (sessionStorage, 20 minutes):
+ * A Clay button tapped while Clay isn't connected keeps what it was for (sessionStorage, 20 minutes):
  * Connect Clay on Integrations comes back to that page, and that same mark runs once, by itself.
  */
 import { useEffect, useState } from "react";

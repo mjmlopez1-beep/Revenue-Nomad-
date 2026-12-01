@@ -124,7 +124,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
   const coarse = useMedia("(hover: none) and (pointer: coarse)");
   const env = recordEnv(i, { touch: coarse, phone: false, contact: contact ?? ui.contact ?? null });
   const fromBall = !!crystal && (ui.me.crystal === "all" || ui.me.crystal === "one");
-  // Back from connecting Clay with a Clay mark waiting: People, where that mark is, so it runs by itself.
+  // Back from connecting Clay with a Clay tap waiting: People, where that button is, so it runs by itself.
   const [tab, setTab] = useState<TabKey>(() => startTab ?? (clayTapWaiting() ? "people" : tabFor(i, focus)));
   const [peek, setPeek] = useState<{ p: PersonRec; e: EngagementRec | null; el: HTMLElement } | null>(null);
   const [details, setDetails] = useState<string | null>(null);

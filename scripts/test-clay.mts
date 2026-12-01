@@ -29,6 +29,13 @@
  * 10. Workflows: Find their email from My Clay compiles and reads back, is never counted in Merlin's
  *     ceiling, a test run sends nobody to Clay, a live run fills the approval's To.
  * 11. The routes over a NextRequest.
+ * 12. The one Clay button: right beside the empty email or phone it fills, labelled Find with Clay,
+ *     Connect Clay when not connected, none where a value is on file or Clay is off; and the same
+ *     component on every page that shows a person's email or phone (the person card and drawer behind
+ *     Crystal Ball, Target Companies, Warm Paths, My Network and the Intelligence view, the full
+ *     record, the old look's person bubble, Fractionals). Settings, Connections: Clay is a row in the
+ *     same list as the other connections, not a banner. Also in 5: a visible person at a visible
+ *     company resolves to it (an admin's whole table included), a locked company says to open it first.
  */
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -394,7 +401,7 @@ async function main() {
   check("a workflow's My Clay finds nothing and sends nothing", "why" in (await C.clayEmailForWorkflow(jordan, OWEN, { test: false })) && fake.calls.length === 0);
   const clayTsx = readFileSync(new URL("../app/post/clay/Clay.tsx", import.meta.url), "utf8");
   const factsTsx = readFileSync(new URL("../app/post/company/sections/Facts.tsx", import.meta.url), "utf8");
-  check("off, the page draws nothing of Clay: the card, the mark and the rows wait for status.on", /if \(!status\?\.on\) return null;/.test(clayTsx) && /if \(!on\) return \{ on: false, value: null, mark: null/.test(clayTsx) && /const clayOn = !!useClay\(\)\.status\?\.on/.test(factsTsx));
+  check("off, the page draws nothing of Clay: the card, the mark and the rows wait for status.on", /if \(!status\?\.on\) return null;/.test(clayTsx) && /if \(!on\) return \{ on: false, value: null, line: null/.test(clayTsx) && /const clayOn = !!useClay\(\)\.status\?\.on/.test(factsTsx));
   check("signed out, no status", (await C.clayStatus("nobody")) === null);
 
   process.env.RN_CLAY = "1";
@@ -545,7 +552,37 @@ async function main() {
   const nlock = await problem(never("p_kestrel_locked"));
   check("a name the member can't see: refused, open their name first", nlock?.code === "name_first" && nlock.message === W.nameFirst, nlock);
   const nh = await problem(never("p_hidden_hal"));
-  check("a person at a locked company: refused", nh?.code === "name_first" || nh?.code === "no_company", nh);
+  check("a person at a company still locked to the member: refused with 'open this company first' (never 'doesn't know where this person works')", nh?.code === "company_locked" && nh.message === W.companyLocked && !/doesn't know where/.test(nh.message), nh);
+  check("the locked words say to open the company, and spend nothing until yes", /^Open this company first\./.test(W.companyLocked) && /nothing is spent until you say yes/.test(W.companyLocked) && !/—/.test(W.companyLocked));
+  // A visible person at a visible company resolves to that company and its website (the owner's report: "doesn't know where this person works").
+  const kj = await C.resolveTarget(jordan, "p", pub("p_kestrel_bea"));
+  check("a person Jordan sees at a company Jordan sees: resolves to it and its website (not no_company)", "ok" in kj && kj.ok.company === "Kestrel Labs" && EN.companyIdentifier(kj.ok) === "kestrellabs.example", kj);
+  // An admin (RN_CLAY=optin is the admins' only) sees every company in the app: Clay reads the same table, not the member's.
+  const sam = await memberOf(SAM);
+  const { forgetView: forgetSeen } = await import("../lib/mcp/view.ts");
+  process.env.RN_ADMIN_EMAILS = "sam.tester@example.org";
+  forgetSeen(sam.id);
+  // The owner's case: the app shows an admin every company, but Clay read the table "as a member" (the connector's view), where a company the admin never opened is locked.
+  const { memberView } = await import("../lib/mcp/view.ts");
+  const hidPub = pub("c_hidden");
+  check("an admin's table as the app shows it has Hidden Mill open; seen as a member it is locked (the cause of 'doesn't know where this person works')", (await memberView(sam, { asSeen: true })).byId.get(hidPub)?.c.hidden === false && (await memberView(sam)).byId.get(hidPub)?.c.hidden === true);
+  const shm = await C.resolveTarget(sam, "p", pub("p_hidden_hal"), { asMember: true });
+  check("the same admin seeing the table as a member (See what members see): the company is locked, so 'open this company first'", "problem" in shm && shm.code === "company_locked" && shm.problem === W.companyLocked, shm);
+  const sh0 = await C.resolveTarget(sam, "p", pub("p_hidden_hal"));
+  check("the admin, the table as the app shows it: the company resolves (only their name is left to open)", "problem" in sh0 && sh0.code === "name_first", sh0);
+  await T.tableInternals.mutate((x) => {
+    for (const k of ["p_hidden_hal", "p_bay_bo", "p_london_lee"].flatMap((p) => [`${p}.name`, `${p}.title`])) (x.unlocks[k] ??= []).push("mem_sam");
+  });
+  const sh = await C.resolveTarget(sam, "p", pub("p_hidden_hal"));
+  check("an admin, a name they see at a company the app shows them: resolves to that company and its website", "ok" in sh && sh.ok.company === "Hidden Mill" && EN.companyIdentifier(sh.ok) === "hiddenmill.example", sh);
+  const shc = await C.resolveTarget(sam, "p", pub("p_bay_bo"));
+  check("an admin's view still keeps the rules: a person at a California HQ is never sent", "never" in shc && shc.never === "california", shc);
+  const shl = await C.resolveTarget(sam, "p", pub("p_london_lee"));
+  check("and a person outside the US is never sent", "never" in shl && shl.never === "abroad", shl);
+  const jh = await C.resolveTarget(jordan, "p", pub("p_hidden_hal"));
+  check("Jordan (not an admin) still gets the company locked: the admin's view is the admin's alone", "problem" in jh && jh.code === "company_locked", jh);
+  delete process.env.RN_ADMIN_EMAILS;
+  forgetSeen(sam.id);
   check("none of these sent anything to Clay", reqs().length === n0, reqs().slice(n0));
   check("the rules: own location wins, then the HQ", (await import("../lib/clay/rules.ts")).neverWhy({ location: "Austin, Texas", companyCountry: "United Kingdom" }) === null);
 
@@ -724,6 +761,58 @@ async function main() {
     const md = readFileSync(new URL("../docs/data-flows.md", import.meta.url), "utf8");
     return md.includes("`RN_CLAY=1`") && md.includes("`State.clayFound[memberId]`") && md.includes("To confirm on a real Clay account");
   })());
+
+  /* ---------- 12. the one Clay button, on every page that shows a person's email or phone ---------- */
+  console.log("\nThe Clay button on every page");
+  const React = await import("react");
+  (globalThis as { React?: unknown }).React = React;
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const CC = await import("../app/post/clayClient.ts");
+  const CL = await import("../app/post/clay/Clay.tsx");
+  const realFetch = globalThis.fetch;
+  const statusAs = async (status: Record<string, unknown>, mine: Record<string, unknown> = {}) => {
+    globalThis.fetch = (async () => new Response(JSON.stringify({ status, mine }), { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch;
+    await CC.loadClay(true);
+    globalThis.fetch = realFetch;
+  };
+  const add = React.createElement("span", { className: "add-it" }, "+ Add");
+  const fill = (cell: unknown, extra: Record<string, unknown> = {}) => renderToStaticMarkup(React.createElement(CL.ClayFill, { kind: "p", id: OWEN, field: "email", label: "Email", who: "Owen", cell, ...extra } as never, add));
+  await statusAs({ on: true, connected: true, connectedAt: iso(NOW) });
+  const empty = fill({ s: "empty" });
+  check("connected, an empty email: '+ Add' then Find with Clay right beside it, in one line (cy-fill-a), with a clear label", /<span class="cy-fill-a"><span class="add-it">\+ Add<\/span><button[^>]*class="cy-btn"/.test(empty) && /aria-label="Find Owen&#x27;s email with Clay"/.test(empty) && /title="Find with your Clay \(uses your Clay credits\)"/.test(empty) && />Find with Clay</.test(empty), empty);
+  check("a value on file, or one to open for a credit: no Clay (Clay fills only what is missing)", !/cy-btn/.test(fill({ s: "value", v: "x@y.example", ver: 0 })) && !/cy-btn/.test(fill({ s: "locked" })));
+  check("a fractional with no record cell: the button too", /cy-btn/.test(renderToStaticMarkup(React.createElement(CL.ClayFill, { kind: "f", id: "abc", field: "phone", label: "Phone", who: "Ruth" } as never, add))));
+  await statusAs({ on: true, connected: false, ready: true });
+  check("not connected: Connect Clay in the same place (the tap is remembered and runs once on the way back)", />Connect Clay</.test(fill({ s: "empty" })) && /class="cy-btn off"/.test(fill({ s: "empty" })));
+  await statusAs({ on: true, connected: true, connectedAt: iso(NOW) }, { [`p:${OWEN}`]: { at: iso(NOW), email: "found@kestrellabs.example" } });
+  const got = fill({ s: "empty" });
+  check("a value the member's Clay found: shown with where it came from, no button", got.includes("found@kestrellabs.example") && /Private to you/.test(got) && !/cy-btn/.test(got), got);
+  await statusAs({ on: false, connected: false });
+  check("Clay off for the member (RN_CLAY off, or optin and not an admin): the slot as it is, nothing of Clay", fill({ s: "empty" }) === renderToStaticMarkup(add));
+  const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  const card = src("app/post/ui3/PersonCard.tsx");
+  check("the person card and drawer (every new-design list opens it: Crystal Ball, Target Companies, Warm Paths, My Network, the company's Intelligence view) use the shared ClayFill", /<ClayFill kind="p"/.test(card) && /export function PersonContacts/.test(card) && !/function ClayFind\b/.test(card));
+  check("Crystal Ball, Target Companies, Warm Paths and My Network open that card from their people", ["Crystal", "Targets", "Warm", "Network"].every((f) => /<PersonBtn /.test(src(`app/post/ui3/${f}.tsx`))));
+  check("the company's Intelligence view lists its people with their email and phone (PersonContacts)", /<PersonContacts r=\{ref\} \/>/.test(src("app/post/ui3/Company.tsx")));
+  check("the full record's table, the old look's person bubble and Fractionals use the same ClayFill; Each person uses the same ClayButton", /<ClayFill kind="p" id=\{p\.id\} field="email"[^>]*cell=\{p\.cells\.email\}/.test(src("app/post/company/parts.tsx")) && /<ClayFill kind="p"/.test(src("app/post/PersonBubble.tsx")) && /<ClayFill kind="f"/.test(src("app/post/fractionals/FractionalsPage.tsx")) && /<ClayButton f=\{k\}/.test(src("app/post/company/sections/Facts.tsx")));
+  check("no Clay mark pinned to the far end of a row any more", !/cy-markwrap|tp-frow-clay"|tail=\{k\.mark\}/.test(src("app/post/company/sections/Facts.tsx") + src("app/post/clay/clay.css") + src("app/post/clay/Clay.tsx")));
+  // Settings, Connections: Clay is a row in the same list as Google, Slack, Granola and the others, never a banner of its own.
+  const conn = src("app/post/settings/Connections.tsx");
+  const tableAt = conn.indexOf('<div className="st-conn" role="table" aria-label="Connections">');
+  const clayAt = conn.indexOf("<ClayConnRow />");
+  check("Settings, Connections: Clay renders inside the connections list (the st-conn table), not as a standalone banner", tableAt > 0 && clayAt > tableAt && clayAt < conn.indexOf("</div>\n      <p className=\"st-note\">") && !/ClayCard/.test(src("app/post/settings/SettingsPage.tsx")));
+  const CR = await import("../app/post/settings/ClayConnRow.tsx");
+  await statusAs({ on: true, connected: false, ready: true });
+  const rowOff = renderToStaticMarkup(React.createElement(CR.ClayConnRow));
+  check("not connected: a row like the others (logo, one line on what it does, status, Connect)", /class="st-conn-row" role="row" data-conn="clay"/.test(rowOff) && /cy-icon/.test(rowOff) && /<strong>Clay<\/strong>/.test(rowOff) && />Not connected</.test(rowOff) && />Connect</.test(rowOff) && !/cy-card|cy-section/.test(rowOff), rowOff);
+  await statusAs({ on: true, connected: true, connectedAt: iso(NOW), account: "H••••• RevOps" });
+  const rowOn = renderToStaticMarkup(React.createElement(CR.ClayConnRow));
+  check("connected: Connected, the masked workspace, and Disconnect", />Connected</.test(rowOn) && rowOn.includes("H••••• RevOps") && />Disconnect</.test(rowOn), rowOn);
+  await statusAs({ on: false, connected: false });
+  check("Clay off for the member (RN_CLAY off, or optin and not an admin): no row at all", renderToStaticMarkup(React.createElement(CR.ClayConnRow)) === "");
+  const PM = await import("../app/post/ui3/personModel.ts");
+  const caCard = PM.cardOf({ me: { credits: 0 } as never, co: { id: "c1", words: "Bayline Robotics", locked: false, country: "United States", region: "California" }, p: { id: pub("p_bay_bo"), cells: { name: { s: "value", v: "Bo Bayside", ver: 0 }, email: { s: "empty" }, phone: { s: "empty" } } } as never, clay: { on: true } });
+  check("the card offers the same button as the full record at a company in California; the tap is refused there before anything is sent (never sent, above)", caCard.clay.email && caCard.clay.phone);
 }
 
 /** A fresh minute for the per-member lookup cap (the limiter is in memory): the clock is moved on by a minute. */

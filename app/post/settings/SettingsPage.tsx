@@ -50,7 +50,6 @@ import { alertGroups, type ChanKey, type Row } from "../alerts/model";
 import { onSettingsAt, takeSettingsAt, takeSlackNotice, atOf, type ConnKey } from "./at";
 import { RADAR_FREQ, SECTIONS, SEC_LEAD, chipCall, connRows, listsLine, notifRows, sampleNote, secName, setupMeter, type SecKey, type NotifCall } from "./model";
 import { Connections, googleNoticeWords, type ConnData } from "./Connections";
-import { ClayCard } from "../clay/Clay";
 import { useClay } from "../clayClient";
 import { closePref, send } from "./calls";
 import "../hunt.css";
@@ -338,8 +337,6 @@ export function SettingsPage() {
       {sec === "profile" && <ProfileSec draft={drafts.profile} setDraft={(d) => setDrafts((x) => ({ ...x, profile: d }))} say={say} onPrivacy={() => go("priv")} />}
       {sec === "ideal" && <IdealSec draft={drafts.ideal} setDraft={(d) => setDrafts((x) => ({ ...x, ideal: d }))} say={say} />}
       {sec === "voice" && <VoiceSec draft={drafts.voice} setDraft={(d) => setDrafts((x) => ({ ...x, voice: d }))} say={say} />}
-      {/* Enrich with Clay (RN_CLAY): connected here only, on Integrations, above the sources Merlin reads. */}
-      {sec === "conn" && <ClayCard />}
       {sec === "conn" && (
         <Connections
           rows={rows}

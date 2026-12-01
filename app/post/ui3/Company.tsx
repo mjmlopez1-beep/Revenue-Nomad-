@@ -42,7 +42,7 @@ export function Ui3Company() {
   const c = useApp();
   const rec = c.record!;
   const i = rec.info;
-  // Back from connecting Clay with a Clay mark waiting: the full record, where that mark is.
+  // Back from connecting Clay with a Clay tap waiting: the full record, where every person's email and phone are.
   const [tab, setTab] = useState<"intel" | "record">(() => (clayTapWaiting() ? "record" : "intel"));
   // Opened from a list of companies: it sits under Target Companies. From another page (Crystal Ball, Warm Paths, Pipeline...): under that page.
   const from = rec.crumbs.filter((x) => x.label !== "Home");

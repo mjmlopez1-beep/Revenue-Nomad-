@@ -14,7 +14,7 @@
  * Only a person's full name and their company's website domain ever leave Merlin, and never for a
  * person in California, outside the United States, or who opted out (lib/clay/rules.ts).
  *
- * Off unless RN_CLAY says so: no card, no Clay mark, no route answers but status ({ on: false }), no call to Clay.
+ * Off unless RN_CLAY says so: no card, no Clay button, no route answers but status ({ on: false }), no call to Clay.
  *
  *   RN_CLAY=1       on for every member
  *   RN_CLAY=optin   on for admins only (RN_ADMIN_EMAILS), while it is tried out (as RN_PROPOSALS3 does)
@@ -153,7 +153,7 @@ export type NeverWhy = "california" | "abroad" | "opted_out";
 /** The words members read. */
 export const CLAY_WORDS = {
   off: "Clay isn't switched on for Merlin yet.",
-  tip: "Find with your Clay",
+  tip: "Find with Clay",
   tipLong: "Find with your Clay (uses your Clay credits)",
   tipConnect: "Connect Clay on Integrations first",
   finding: "Finding in your Clay…",
@@ -182,11 +182,12 @@ export const CLAY_WORDS = {
   nameFirst: "Open their name first. Clay looks people up by name.",
   noPerson: "We couldn't find that person. Refresh the page and try again.",
   noCompany: "Merlin doesn't know where this person works yet, so Clay can't look them up.",
+  companyLocked: "Open this company first. Clay looks people up at a company you can see, and nothing is spent until you say yes.",
   uses: "Uses your Clay credits",
   sends: "Only their full name and their company's website go to Clay. Never people in California, outside the US, or who opted out.",
   keeps: "What your Clay finds is private to you: your drafts, workflows and invites. It never goes into the exchange.",
-  tapOnly: "Runs only when you tap the Clay mark on a person, or in a workflow you made live. One person at a time.",
-  connected: "Clay connected. Look for the Clay mark on any email or phone.",
+  tapOnly: "Runs only when you tap Find with Clay beside a person's email or phone, or in a workflow you made live. One person at a time.",
+  connected: "Clay connected. Look for Find with Clay beside any missing email or phone.",
   denied: "Nothing was connected. You said no at Clay. Connect whenever you like.",
   failed: "We couldn't connect Clay, so nothing was saved. Try again in a moment.",
   unavailable: "Connecting Clay isn't available right now. Try again later.",

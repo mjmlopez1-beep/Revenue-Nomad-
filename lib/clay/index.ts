@@ -88,7 +88,7 @@ function mineOf(s: State, memberId: string): ClayMine {
   return out;
 }
 
-/** GET status: what Integrations and the Clay mark need, and the member's own results. Null when signed out. */
+/** GET status: what Integrations and the Clay button need, and the member's own results. Null when signed out. */
 export async function clayStatus(token: string | null | undefined): Promise<{ status: ClayStatus; mine: ClayMine } | null> {
   const w = await who(token);
   if (!w) return null;
@@ -360,17 +360,23 @@ const cellV = (c: unknown): string | null => {
 
 type Resolved = { ok: Target } | { problem: string; code: string } | { never: ReturnType<typeof neverWhy> & string };
 
-/** The person as the member sees them: their name (which the member must see), title, company and website; or why not. */
-export async function resolveTarget(m: Member, kind: ClayKind, id: string): Promise<Resolved> {
+/**
+ * The person as the member sees them: their name (which the member must see), title, company and website; or why not.
+ * `asMember`: an admin switched on "See what members see" (the app's rn_as_member cookie). Otherwise the
+ * table is read exactly as the app shows this member (memberView asSeen): an admin sees every company,
+ * Pro every company, the trial the companies it opened, Free the ones they unlocked or already know.
+ */
+export async function resolveTarget(m: Member, kind: ClayKind, id: string, o: { asMember?: boolean } = {}): Promise<Resolved> {
   const { memberView } = await import("../mcp/view");
-  const mv = await memberView(m);
+  const mv = await memberView(m, { asSeen: !o.asMember });
   if (kind === "p") {
     const info = mv.byPerson.get(id);
     const p = info?.people.find((x) => x.p.id === id)?.p;
     if (!info || !p) return { problem: W.noPerson, code: "no_person" };
+    // A company still locked to the member: say so (open it first), before anything about the person.
+    if (info.c.hidden) return { problem: W.companyLocked, code: "company_locked" };
     const name = cellV(p.cells.name);
     if (!name) return { problem: W.nameFirst, code: "name_first" };
-    if (info.c.hidden) return { problem: W.noCompany, code: "no_company" };
     const place = await clayPersonPlace(id, name);
     const never = neverWhy({ location: place?.location, california: place?.california, companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, optedOut: place?.optedOut });
     if (never) return { never };
@@ -387,7 +393,7 @@ export async function resolveTarget(m: Member, kind: ClayKind, id: string): Prom
   // Their newest current seat's company, else their newest: the company they work with that the member can see.
   const seat = [...r.seats.filter((x) => x.now), ...r.seats].find((x) => mv.byId.get(x.co) && !mv.byId.get(x.co)!.c.hidden);
   const info = seat ? mv.byId.get(seat.co) : undefined;
-  if (!info) return { problem: W.noCompany, code: "no_company" };
+  if (!info) return r.seats.some((x) => mv.byId.has(x.co)) ? { problem: W.companyLocked, code: "company_locked" } : { problem: W.noCompany, code: "no_company" };
   const never = neverWhy({ companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, optedOut: await clayOptedOutAt(seat!.co, r.name) });
   if (never) return { never };
   const site = { website: cellV(info.c.cells.website) };
@@ -478,7 +484,7 @@ export interface FindInput {
  * Find one person's email or phone with the member's own Clay. Waits up to `waitMs` (the tap's
  * request), then answers "finding" while the lookup goes on; the page asks again (clayResult).
  */
-export async function findWithClay(m: Member, raw: FindInput, o: { waitMs?: number; nowMs?: number } = {}): Promise<ClayFindAnswer> {
+export async function findWithClay(m: Member, raw: FindInput, o: { waitMs?: number; nowMs?: number; asMember?: boolean } = {}): Promise<ClayFindAnswer> {
   if (!clayOn(m.email)) throw new ClayProblem(W.off, 404, "off");
   const kind = raw.kind === "f" ? "f" : raw.kind === "p" ? "p" : null;
   const field = CLAY_FIELDS.includes(raw.field as ClayField) ? (raw.field as ClayField) : null;
@@ -492,7 +498,7 @@ export async function findWithClay(m: Member, raw: FindInput, o: { waitMs?: numb
   const l = linkOf(s, m.id);
   if (!l) return answerOf("not_connected", field, key);
   if (l.badAt) return answerOf("reconnect", field, key);
-  const t = await resolveTarget(m, kind, id);
+  const t = await resolveTarget(m, kind, id, { asMember: o.asMember });
   if ("problem" in t) throw new ClayProblem(t.problem, 409, t.code);
   if ("never" in t) {
     await count("never");
@@ -539,9 +545,9 @@ export async function clayResult(m: Member, raw: { key: unknown; field: unknown 
 }
 
 /** The route's tap: signed in, then findWithClay. */
-export async function findForToken(token: string | null | undefined, raw: FindInput): Promise<ClayFindAnswer> {
+export async function findForToken(token: string | null | undefined, raw: FindInput, o: { asMember?: boolean } = {}): Promise<ClayFindAnswer> {
   const w = await signedIn(token);
-  return findWithClay(w.m, raw);
+  return findWithClay(w.m, raw, { asMember: o.asMember });
 }
 export async function resultForToken(token: string | null | undefined, raw: { key: unknown; field: unknown }): Promise<ClayFindAnswer> {
   const w = await signedIn(token);

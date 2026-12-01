@@ -28,7 +28,7 @@ import type { KnownPersonView, PathSource } from "@/lib/paths/types";
 import { IconExternal, initials, useToast } from "../ui/shared";
 import type { CoInfo } from "./model";
 import { personCoverOf } from "./model";
-import { ClayInline } from "./clay/Clay";
+import { ClayFill } from "./clay/Clay";
 import { NameAndTitle, RowFact } from "./Tables";
 import { Anchored, useUi } from "./ui";
 import { awayAct, useKnown } from "./network/usePaths";
@@ -170,12 +170,12 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
   const t = (field: string) => ({ entity: "contact" as const, id: p!.id, field });
   const cell = (field: string, render?: (v: string) => ReactNode) =>
     p ? <RowFact t={t(field)} cell={p.cells[field]} cover={personCoverOf(i, e, p, field)} render={render} noAdd={!shown ? "Opens after the name" : null} /> : <span className="pb-muted">Not on file</span>;
-  // Enrich with Clay (RN_CLAY): the mark at the end of the email and phone, for a person whose name shows at a company the member sees.
+  // Enrich with Clay (RN_CLAY): Find with Clay beside an empty email or phone, for a person whose name shows at a company the member sees.
   const clayCell = (field: "email" | "phone") =>
     p && shown && !coLocked ? (
-      <ClayInline kind="p" id={p.id} field={field} label={field === "email" ? "Email" : "Phone"} who={shown.name.split(/\s+/)[0]}>
+      <ClayFill kind="p" id={p.id} field={field} label={field === "email" ? "Email" : "Phone"} who={shown.name.split(/\s+/)[0]} cell={p.cells[field]}>
         {cell(field)}
-      </ClayInline>
+      </ClayFill>
     ) : (
       cell(field)
     );

@@ -1,18 +1,19 @@
 "use client";
 
 /**
- * Enrich with Clay on the page (find-design/v5/clay.html): the Clay mark at the end of every email
- * and phone row on a person (icon only; "Find with your Clay"), the line under the value while Clay
- * looks and after, a value found with the member's Clay ("Found with your Clay · Private to you"),
- * and the Clay card on Integrations. Nothing renders with RN_CLAY off (status.on false).
+ * Enrich with Clay on the page (find-design/v5/clay.html): one Clay button ("Find with Clay", ClayFill
+ * and ClayButton) right beside every empty email and phone slot on a person, on every page that shows
+ * one, the line under the slot while Clay looks and after, a value found with the member's Clay
+ * ("Found with your Clay · Private to you"), and the Clay card on Integrations. Nothing renders with
+ * RN_CLAY off (status.on false).
  *
- * The mark: connected, one tap looks the person up with the member's own Clay. Not connected, it
- * says "Connect Clay to find this" with a link to Integrations, and remembers the tap: back from
- * connecting, that same mark runs once by itself. Nothing found, out of Clay credits, never sent
+ * The button: connected, one tap looks the person up with the member's own Clay. Not connected, it
+ * says "Connect Clay" and remembers the tap: back from connecting, that same slot runs once by itself. Nothing found, out of Clay credits, never sent
  * (California, outside the US, opted out), Clay's error: each in plain words under the value. No
  * Share button: what Clay finds stays the member's own.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Cell } from "@/lib/tableTypes";
 import type { ClayField, ClayKind } from "@/lib/clay/types";
 import { CLAY_WORDS as W } from "@/lib/clay/types";
 import { useToast } from "../../ui/shared";
@@ -81,26 +82,22 @@ export interface ClayFind {
   on: boolean;
   /** The member's own value from their Clay, when it found one. */
   value: string | null;
-  /** The mark, for the end of the row. */
-  mark: ReactNode;
   /** The line under the value (finding, connect first, nothing found...), or null. */
   line: ReactNode;
   finding: boolean;
-  /** The same as tapping the mark (the new design's "Find with Clay" button). */
+  /** Tap "Find with Clay": look the person up with the member's own Clay. */
   run: () => void;
 }
 
 /**
- * One row's Clay: its mark and its line. `who`: the person's first name, for the toast after an
- * automatic run ("Clay connected. Finding Owen's email.").
+ * One slot's Clay state. `who`: the person's first name, for the toast after an automatic run
+ * ("Clay connected. Finding Owen's email.").
  */
 export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: string): ClayFind {
   const { status, mine } = useClay();
   const toast = useToast();
   const [line, setLine] = useState<Line>(null);
   const [finding, setFinding] = useState(false);
-  const [tipAt, setTipAt] = useState<{ top: number; left: number } | null>(null);
-  const tipId = useId();
   const on = !!status?.on;
   const value = on ? clayValueOf(mine, kind, id, field) : null;
   const what = field === "email" ? "email" : "phone number";
@@ -126,7 +123,7 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
       setLine({ kind: "connect", text: W.connect });
     } else setLine({ kind: a.state === "reconnect" ? "reconnect" : a.state === "no_credits" ? "credits" : a.state === "never" ? "never" : "msg", text: a.message });
   };
-  // Back from connecting Clay: the mark that was tapped runs once, by itself.
+  // Back from connecting Clay: the slot that was tapped runs once, by itself.
   const auto = useRef(false);
   useEffect(() => {
     if (auto.current || !status?.connected || value) return;
@@ -138,37 +135,48 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status?.connected]);
   const tap = () => void run();
-  if (!on) return { on: false, value: null, mark: null, line: null, finding: false, run: tap };
-  const tip = status?.connected ? (finding ? `${W.finding} ${W.uses}` : W.tipLong) : `${W.tip}. ${W.tipConnect}`;
-  // The tooltip is fixed to the window (a table or a popover around the mark would clip it), placed over the mark's right edge.
-  const show = (el: HTMLElement) => {
-    const r = el.getBoundingClientRect();
-    setTipAt({ top: r.top - 8, left: Math.max(r.right, 230) });
-  };
-  const mark = (
-    <span className="cy-markwrap" onPointerEnter={(e) => e.pointerType === "mouse" && show(e.currentTarget)} onPointerLeave={() => setTipAt(null)}>
-      <button
-        type="button"
-        className={`cy-mark${finding ? " busy" : ""}${status?.connected ? "" : " off"}`}
-        aria-label={W.tip}
-        aria-describedby={tipId}
-        aria-busy={finding}
-        onFocus={(e) => e.currentTarget.matches(":focus-visible") && show(e.currentTarget)}
-        onBlur={() => setTipAt(null)}
-        onClick={() => (setTipAt(null), void run())}
-      >
-        {finding ? <span className="cy-spin" aria-hidden /> : <ClayIcon size={20} />}
-      </button>
-      <span className={`cy-tip${tipAt ? " on" : ""}`} role="tooltip" id={tipId} style={tipAt ? { top: tipAt.top, left: tipAt.left } : undefined}>
-        <b>{finding ? W.finding : W.tip}</b>
-        <small>{finding ? W.uses : status?.connected ? "Uses your Clay credits" : W.tipConnect}</small>
-      </span>
-      <span className="cy-sr">{tip}</span>
-    </span>
-  );
+  if (!on) return { on: false, value: null, line: null, finding: false, run: tap };
   // A value Clay found later (a background answer) replaces "still finding".
   const lineNode = line && !(value && (line.kind === "still" || line.kind === "finding")) ? <ClayLine line={line} /> : null;
-  return { on, value, mark, line: lineNode, finding, run: tap };
+  return { on, value, line: lineNode, finding, run: tap };
+}
+
+/**
+ * The one Clay button, the same on every page: "Find with Clay" beside the empty email or phone it
+ * fills (connected), "Connect Clay" or "Reconnect Clay" otherwise (the tap is remembered and runs
+ * once by itself on the way back). Nothing is sent to Clay until the member taps it.
+ */
+export function ClayButton({ f, kind, id, field, who }: { f: ClayFind; kind: ClayKind; id: string; field: ClayField; who?: string | null }) {
+  const { status } = useClay();
+  const what = field === "email" ? "email" : "phone number";
+  const whose = who ? `${who}'s` : "their";
+  const connected = !!status?.connected && !status.broken;
+  if (connected)
+    return (
+      <button type="button" className="cy-btn" disabled={f.finding} aria-busy={f.finding} aria-label={f.finding ? W.finding : `Find ${whose} ${what} with Clay`} title={W.tipLong} onClick={f.run} data-clay={field}>
+        {f.finding ? <span className="cy-spin" aria-hidden /> : <ClayIcon size={14} />}
+        <span>{f.finding ? "Finding" : W.tip}</span>
+      </button>
+    );
+  // Not connected (or Clay stopped answering): connect, then this same slot runs once by itself.
+  const canStart = !!status?.broken || status?.ready !== false;
+  return (
+    <button
+      type="button"
+      className="cy-btn off"
+      aria-label={`${status?.broken ? "Reconnect Clay" : "Connect Clay"} to find ${whose} ${what}`}
+      title={status?.broken ? W.reconnect : `${W.tipConnect}. Uses your Clay credits, never Merlin's.`}
+      data-clay={field}
+      onClick={() => {
+        rememberTap(kind, id, field);
+        if (canStart) startClay();
+        else f.run();
+      }}
+    >
+      <ClayIcon size={14} />
+      <span>{status?.broken ? "Reconnect Clay" : "Connect Clay"}</span>
+    </button>
+  );
 }
 
 function ClayLine({ line }: { line: NonNullable<Line> }) {
@@ -212,21 +220,37 @@ export function ClayValue({ value, label }: { value: string; label: string }) {
   );
 }
 
+/** Clay fills only a missing email or phone: never one on file (shown, or opened for a credit). */
+export const clayFills = (cell: Cell | undefined): boolean => !cell || cell.s === "empty";
+
 /**
- * A value cell with its Clay: the member's Clay value when there is one, else the cell as it is
- * (Unlock · 1 credit, or Not on file), with the mark at the end and the line under it. For the
- * person bubble and the fractional's card, where a value sits in a line of its own.
+ * A person's email or phone slot with Clay, on every page that shows one (the full record's table and
+ * its "Each person" card, the person card and drawer, the company's Intelligence view, the old look's
+ * person bubble, Fractionals): the member's Clay value when their Clay found one; else the slot as it
+ * is (Not on file, Add it) with the one Clay button right beside it, and Clay's line under both.
+ * `cell`: the slot's cell, when Merlin holds a record; Clay shows only while it is empty. `note`: say
+ * once what Clay uses and who sees it.
  */
-export function ClayInline({ kind, id, field, label, who, children }: { kind: ClayKind; id: string; field: ClayField; label: string; who?: string; children: ReactNode }) {
-  const k = useClayFind(kind, id, field, who);
-  if (!k.on) return <>{children}</>;
-  return (
-    <span className="cy-inline">
-      <span className="cy-inline-v">
-        {k.value ? <ClayValue value={k.value} label={label} /> : children}
-        {k.line}
+export function ClayFill({ kind, id, field, label, who, cell, note = false, children }: { kind: ClayKind; id: string; field: ClayField; label: string; who?: string | null; cell?: Cell; note?: boolean; children: ReactNode }) {
+  const { status } = useClay();
+  const f = useClayFind(kind, id, field, who ?? undefined);
+  if (!f.on) return <>{children}</>;
+  if (f.value)
+    return (
+      <span className="cy-fill">
+        <ClayValue value={f.value} label={label} />
+        {f.line}
       </span>
-      {k.mark}
+    );
+  if (!clayFills(cell)) return <>{children}</>;
+  return (
+    <span className="cy-fill">
+      <span className="cy-fill-a">
+        {children}
+        <ClayButton f={f} kind={kind} id={id} field={field} who={who} />
+      </span>
+      {f.line}
+      {note && !f.line && status?.connected && !status.broken && <small className="cy-fill-note">{W.uses}. Only you see what it finds.</small>}
     </span>
   );
 }

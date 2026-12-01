@@ -13,8 +13,8 @@
  *   2. The person card's payload (app/post/ui3/personModel.ts cardOf) by the plan and the rules: a
  *      locked company is described, never named, and its people open with it; a name and title are
  *      one purchase; email and phone show, or cost 1 credit after the name; Pro's open names; Find
- *      with Clay only for a name the member sees at a company they see, not on file, Clay on for them,
- *      never at a company in California, outside the US or that Merlin can't place; Message on Merlin
+ *      with Clay only for a name the member sees at a company they see, not on file, Clay on for them
+ *      (who is never sent, California, outside the US or unplaced, the server answers on the tap); Message on Merlin
  *      for a fellow member, a drafted note otherwise; the member's own contacts are theirs. And on a
  *      real view (buildView), a Free member's card at a locked company carries no name.
  *   3. Give to get (earnOf, rowGives, personGives) against what the server really pays: +1 where a
@@ -193,6 +193,7 @@ async function main() {
   /* ---------- 2. the person card's payload ---------- */
   console.log("\nThe person card");
   const PM = await import("../app/post/ui3/personModel.ts");
+  const RULES = await import("../lib/clay/rules.ts");
   type Cell = import("../lib/tableTypes.ts").Cell;
   const v = (x: string): Cell => ({ s: "value", v: x, ver: 1 });
   const L: Cell = { s: "locked", ver: 1 };
@@ -229,9 +230,14 @@ async function main() {
   const people = { name: v("Dee Decider"), title: v("CEO"), email: E, phone: E };
   const at = (country: string | null, region: string | null) => PM.cardOf({ me, co: { ...coOpen, country, region }, p: rec(people), clay: clayOn });
   check("Clay: offered at a US company outside California", at("United States", "Texas").clay.email && at("United States", "Texas").clay.phone);
-  check("Clay: never at a company in California", !at("United States", "California").clay.email && !at("United States", "California").clay.phone);
-  check("Clay: never at a company outside the US", !at("United Kingdom", null).clay.email);
-  check("Clay: never at a company Merlin can't place", !at(null, null).clay.email);
+  // The button is the same as the full record's wherever the person is named at an open company: who is never sent
+  // (California, outside the US, can't be placed, opted out) is the server's answer on the tap, from the person's own
+  // location before the HQ, and nothing goes to Clay (scripts/test-clay.mts, "Never sent").
+  check("Clay: the same button at a company in California, outside the US or unplaced (the tap is refused on the server)", at("United States", "California").clay.email && at("United Kingdom", null).clay.email && at(null, null).clay.email);
+  check("Clay: the server's rule refuses them (lib/clay/rules.ts neverWhy)", (() => {
+    const R = RULES;
+    return R.neverWhy({ companyCountry: "United States", companyRegion: "California" }) === "california" && R.neverWhy({ companyCountry: "United Kingdom" }) === "abroad" && R.neverWhy({ companyCountry: null }) === "abroad";
+  })());
   check("Clay: not when Clay is off for the member (RN_CLAY off, or optin and not an admin)", !PM.cardOf({ me, co: coOpen, p: rec(people), clay: { on: false } }).clay.email && !PM.cardOf({ me, co: coOpen, p: rec(people), clay: null }).clay.email);
   check("Clay: not for a name the member can't see", !PM.cardOf({ me, co: coOpen, p: rec({ ...people, name: L, title: L }), clay: clayOn }).clay.email);
   check("Clay: not at a locked company", !PM.cardOf({ me, co: coLocked, p: rec(people), clay: clayOn }).clay.email);

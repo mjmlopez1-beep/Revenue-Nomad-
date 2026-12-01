@@ -23,15 +23,14 @@ import type { KnowPerson, Move } from "@/lib/moves";
 import { fromGoogle } from "@/lib/moves";
 import { gmailLink } from "@/lib/moveNote";
 import { normalizeHq } from "@/lib/geo";
-import { CLAY_WORDS } from "@/lib/clay/types";
 import { verifiedWords } from "@/lib/confirmWords";
 import { useToast } from "../../ui/shared";
 import { useApp } from "../shell/pages";
 import { useLayer, useUi } from "../ui";
 import { useKnown } from "../network/usePaths";
 import { loadPipeline, pipelineAct, usePipeline } from "../pipelineStore";
-import { rememberTap, startClay, useClay } from "../clayClient";
-import { ClayIcon, ClayValue, useClayFind } from "../clay/Clay";
+import { useClay } from "../clayClient";
+import { ClayFill } from "../clay/Clay";
 import { shown, type CoInfo } from "../model";
 import { Ic } from "./icons";
 import { Av } from "./parts";
@@ -457,7 +456,13 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
     <div>
       <dt>{label}</dt>
       <dd>
-        {clayFor && p ? <ClayFind id={p.id} field={clayFor} who={who} fallback={body} note={field === "email" || !card.clay.email} /> : body}
+        {clayFor && p ? (
+          <ClayFill kind="p" id={p.id} field={clayFor} label={label} who={who} cell={p.cells[clayFor]} note={field === "email" || !card.clay.email}>
+            {body}
+          </ClayFill>
+        ) : (
+          body
+        )}
       </dd>
     </div>
   );
@@ -475,43 +480,6 @@ export function PersonContacts({ r }: { r: PersonRef }) {
       <ContactRow label="Email" field="email" v={card.email} card={card} p={p} who={first} />
       <ContactRow label="Phone" field="phone" v={card.phone} card={card} p={p} who={first} />
     </dl>
-  );
-}
-
-/** Find with Clay (or Connect Clay first) beside a missing email or phone; a value Clay found shows for the member alone. */
-function ClayFind({ id, field, who, fallback, note = true }: { id: string; field: "email" | "phone"; who: string | null; fallback: ReactNode; /** Say once a card what Clay uses and who sees it. */ note?: boolean }) {
-  const { status } = useClay();
-  const f = useClayFind("p", id, field, who ?? undefined);
-  if (!f.on) return <>{fallback}</>;
-  if (f.value) return <ClayValue value={f.value} label={field === "email" ? "Email" : "Phone"} />;
-  const connected = !!status?.connected && !status.broken;
-  return (
-    <span className="pc-clay">
-      <span className="pc-clay-a">
-        {fallback}
-        {connected ? (
-          <button type="button" className="m-btn m-btn-secondary m-btn-sm pc-claybtn" disabled={f.finding} aria-busy={f.finding} onClick={f.run} title={CLAY_WORDS.tipLong}>
-            <ClayIcon size={16} />
-            {f.finding ? "Finding…" : "Find with Clay"}
-          </button>
-        ) : status?.ready || status?.broken ? (
-          <button
-            type="button"
-            className="m-btn m-btn-secondary m-btn-sm pc-claybtn"
-            title={status.broken ? CLAY_WORDS.reconnect : "Connect your own Clay account, then find this with one tap. Uses your Clay credits, never Merlin's."}
-            onClick={() => {
-              rememberTap("p", id, field);
-              startClay();
-            }}
-          >
-            <ClayIcon size={16} />
-            {status.broken ? "Reconnect Clay" : "Connect Clay"}
-          </button>
-        ) : null}
-      </span>
-      {f.line}
-      {connected && !f.line && note && <small>{CLAY_WORDS.uses}. Only you see what it finds.</small>}
-    </span>
   );
 }
 
