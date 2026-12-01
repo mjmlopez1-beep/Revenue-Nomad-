@@ -18,7 +18,7 @@ import {
 } from "@/lib/table";
 import { stateVersion } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
-import { emailEnabled, sendEmail } from "@/lib/email";
+import { emailEnabled, mailTag, sendEmailResult, type SendOutcome } from "@/lib/email";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { OWN_READS, memberRead } from "@/lib/usageGuard";
 import { guarded } from "@/lib/apiGuard";
@@ -36,7 +36,7 @@ import { googleConfigured } from "@/lib/google/config";
 import { granolaOn } from "@/lib/granola/types";
 import { sendOn } from "@/lib/send";
 import { tidy, wellFormed } from "@/lib/tableFields";
-import { createSignIn, isOneTimeToken, oneTimeEmail, redeemCode, redeemLink, rotateToken } from "@/lib/signin";
+import { createSignIn, isOneTimeToken, noAccountEmail, oneTimeEmail, redeemCode, redeemLink, rotateToken } from "@/lib/signin";
 import { listConversations, unreadFor } from "@/lib/messages";
 import { PreviewError, preview } from "@/lib/preview";
 import { radarView, returnQuery } from "@/lib/radar";
@@ -90,16 +90,40 @@ const CODE_FAILED = "That code didn't work. A code works once, for 20 minutes, a
 const mailKey = (raw: unknown) => String(raw ?? "").trim().toLowerCase().slice(0, 120);
 
 /**
- * Email a one-time link and code to a member, in the background: the answer doesn't wait for
- * it, so it takes as long for an address that is nobody's. `back`: returnQuery, so the link opens
- * where the visitor asked from.
+ * One log line per sign-in, join or no-account email: what happened, Resend's id when it gave
+ * one, and a short hash of the address. Never the address, a token or a code.
  */
-function sendOneTime(req: NextRequest, m: { id: string; name: string; email: string }, purpose: "signin" | "join", back = "") {
-  void (async () => {
+function logMail(kind: string, to: string, r: SendOutcome | { outcome: "error"; why: string }) {
+  const parts = [`mail ${kind}`, `to=${mailTag(to)}`, `outcome=${r.outcome}`];
+  if ("status" in r && r.status) parts.push(`status=${r.status}`);
+  if ("id" in r && r.id) parts.push(`id=${r.id}`);
+  if ("why" in r) parts.push(`why=${r.why}`);
+  console.log(parts.join(" "));
+}
+
+/**
+ * Email a one-time link and code to a member, awaited inside the request: the link is stored and
+ * Resend has answered before the route does, so nothing is left to a promise nobody waits for.
+ * `back`: returnQuery, so the link opens where the visitor asked from.
+ */
+async function sendOneTime(req: NextRequest, m: { id: string; name: string; email: string }, purpose: "signin" | "join", back = ""): Promise<void> {
+  try {
     const { token, code } = await createSignIn(m.id, purpose);
     const e = oneTimeEmail(m.name, `${origin(req)}/?k=${encodeURIComponent(token)}${back}`, code, purpose);
-    await sendEmail(m.email, e.subject, e.text, e.html);
-  })().catch((e) => console.error("sign-in email failed", e));
+    logMail(purpose, m.email, await sendEmailResult(m.email, e.subject, e.text, e.html));
+  } catch (e) {
+    logMail(purpose, m.email, { outcome: "error", why: String((e as Error)?.message ?? e).replace(/\s+/g, " ").slice(0, 120) });
+  }
+}
+
+/** Sign in with an address that has no account: that inbox hears so, with a link to join. Same answer on the page. */
+async function sendNoAccount(req: NextRequest, to: string): Promise<void> {
+  try {
+    const e = noAccountEmail(`${origin(req)}/`);
+    logMail("noaccount", to, await sendEmailResult(to, e.subject, e.text, e.html));
+  } catch (e) {
+    logMail("noaccount", to, { outcome: "error", why: String((e as Error)?.message ?? e).replace(/\s+/g, " ").slice(0, 120) });
+  }
 }
 
 const JSON_HEADERS = { "content-type": "application/json", "cache-control": "no-store", vary: "Accept-Encoding" };
@@ -566,8 +590,10 @@ export const POST = guarded(async (req: NextRequest) => {
     if (limited(`email:${mailKey(body.emailLink)}`, 3, 20 * 60_000))
       return err("We've sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again later.", 429);
     const m = await memberByEmail(body.emailLink);
-    // A one-time link and code (lib/signin.ts), in the background. Same answer either way.
-    if (m?.email) sendOneTime(req, m, "signin", returnQuery(body.to));
+    // A member gets a one-time link and code (lib/signin.ts); an address with no account hears that it has none,
+    // with a link to join. Either way the inbox's owner is the only one told, and the answer here is the same.
+    if (m?.email) await sendOneTime(req, m, "signin", returnQuery(body.to));
+    else if (/^[^\s@<>,]+@[^\s@<>,]+\.[a-z]{2,}$/i.test(String(body.emailLink).trim())) await sendNoAccount(req, String(body.emailLink).trim().slice(0, 120));
     return NextResponse.json({ ok: true, sent: true, message: LINK_ON_ITS_WAY });
   }
 
@@ -577,7 +603,7 @@ export const POST = guarded(async (req: NextRequest) => {
     if (!me) return err(SIGNED_OUT, 401);
     if (!emailEnabled() || !me.email) return err("Email sign-in isn't on yet. Copy your personal link instead.");
     if (limited(`email:${mailKey(me.email)}`, 3, 20 * 60_000)) return err("We've sent 3 links in the last 20 minutes. Check your inbox and spam, or try again later.", 429);
-    sendOneTime(req, me, "signin");
+    await sendOneTime(req, me, "signin");
     return NextResponse.json({ ok: true, sent: true, message: "Sent. Check your email for a link that works once, for 20 minutes." });
   }
 
@@ -601,7 +627,7 @@ export const POST = guarded(async (req: NextRequest) => {
       const m = await joinMember(body.join.name, body.join.email, body.join.ref, ip, req.headers.get("x-cron-secret"), body.join.code, body.join.beta);
       if (emailEnabled()) {
         // A one-time link to finish joining (using it proves the address), or for a member, to sign in. Same answer either way.
-        sendOneTime(req, m, m.existing ? "signin" : "join");
+        await sendOneTime(req, m, m.existing ? "signin" : "join");
         return NextResponse.json({ ok: true, sent: true });
       }
       // The member's Me with it (viewPatch of no records, a few milliseconds), so onboarding opens at once and the table follows in the background.

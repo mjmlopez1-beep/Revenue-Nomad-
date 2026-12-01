@@ -218,3 +218,29 @@ export function oneTimeEmail(name: string, link: string, code: string, purpose: 
   const html = mailShell({ title: subject, preheader: lead, body, link: url, art: "door", footer: [escHtml(why), escHtml(from), note ? escHtml(note) : ""] });
   return { subject, text, html };
 }
+
+/**
+ * Sent when someone asks for a sign-in link with an address that has no Merlin account. Only the
+ * inbox's owner reads it, so the sign-in form's answer stays the same for every address.
+ */
+export function noAccountEmail(joinLink: string) {
+  const url = oneLine(joinLink);
+  const subject = "You don't have a Merlin account yet";
+  const lead = "Someone asked for a Merlin sign-in link with this email address, but no account uses it.";
+  const join = "If you'd like one, joining is free and takes a minute.";
+  const why = "If it wasn't you, ignore this email. Nothing was created and nothing else happens.";
+  const from = "Merlin is a data exchange for fractional operators, from Revenue Nomad.";
+  const note = footerNote();
+  const text = ["Hi there,", "", lead, "", join, "", url, "", "--", why, from, ...(note ? [note] : [])].join("\n");
+  const body = [
+    mailP("Hi there,"),
+    mailH(escHtml(subject)),
+    mailP(escHtml(lead)),
+    mailP(escHtml(join), "margin-bottom:24px;"),
+    mailButton(url, "Join Merlin", "margin:0 0 24px"),
+    mailSmall("If the button doesn&#39;t work, paste this link into your browser."),
+    mailLinkLine(url, "margin:0"),
+  ].join("\n");
+  const html = mailShell({ title: subject, preheader: lead, body, link: url, art: "door", footer: [escHtml(why), escHtml(from), note ? escHtml(note) : ""] });
+  return { subject, text, html };
+}
