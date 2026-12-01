@@ -730,7 +730,8 @@ async function main() {
   const imgs = full.html.match(/<img [^>]*>/g) ?? [];
   const attr = (tag: string, k: string) => new RegExp(`\\s${k}="([^"]*)"`).exec(tag)?.[1];
   check("the unsubscribe link and the open pixel are there, as they were", full.html.includes('href="https://post.example.com/api/table/unsubscribe?m=x&amp;s=y&amp;r=radar"') && full.html.includes('<img src="https://post.example.com/api/radar/open?m=x&amp;s=y" width="1" height="1" alt=""'), imgs.slice(-1));
-  check("every picture has alt text (empty only for the pixel and the icons beside their labels)", imgs.length > 3 && imgs.every((x) => attr(x, "alt") !== undefined) && imgs.filter((x) => /hero-|merlin@2x/.test(x)).every((x) => (attr(x, "alt") ?? "").length > 3), imgs.map((x) => attr(x, "alt")));
+  check("every picture has alt text (empty: the pixel and the icons beside their labels)", imgs.length > 3 && imgs.every((x) => attr(x, "alt") !== undefined), imgs.map((x) => attr(x, "alt")));
+  check("no logo or hero image: the wordmark is live text, the hero a pine cell's background (nothing shows broken while it loads)", !imgs.some((x) => /hero-|merlin@2x/.test(x)) && />Merlin<\/span>/.test(full.html) && /<td height="200" bgcolor="#073F2F" background="https:\/\/post\.example\.com\/email\/crystal-ball\/hero-morning@2x\.png\?v=\d+"/.test(full.html));
   check("every picture has an absolute https address, a width and a height", imgs.every((x) => /^https:\/\//.test(attr(x, "src") ?? "") && /^\d+$/.test(attr(x, "width") ?? "") && /^\d+$/.test(attr(x, "height") ?? "")), imgs);
   check("the pictures are PNGs on the site's own /email/ path", imgs.filter((x) => !x.includes("/api/radar/open")).every((x) => /^https:\/\/post\.example\.com\/email\/crystal-ball\/[a-z-]+@2x\.png\?v=\d+$/.test(attr(x, "src")!.replace(/&amp;/g, "&"))), imgs.map((x) => attr(x, "src")));
   check("600 wide, fluid down to a phone", /<table role="presentation" width="600"[^>]*style="width:100%;max-width:600px/.test(full.html) && /<meta name="viewport" content="width=device-width,initial-scale=1">/.test(full.html));
@@ -741,7 +742,7 @@ async function main() {
   check("each card: a label, a likelihood chip (never a percentage), the company, one short why-now and one button", (full.html.match(/class="cb-btn"/g) ?? []).length === 10 && (full.html.match(/<span class="cb-wide"> likelihood<\/span>/g) ?? []).length === 10 && !/\d+\s*%/.test(full.text) && /A SaaS company in Texas/.test(full.text) && /\nSignal 1\nThe reason 1\.\n/.test(full.text), full.text.slice(0, 600));
   check("no exclamation marks, and never LinkedIn or Sales Navigator", !/!(?!important)/.test(full.html.replace(/<!doctype html>|<!--[\s\S]*?-->/gi, "")) && !/!/.test(full.text + full.subject) && !/linkedin|sales navigator/i.test(full.text + full.html));
   const { statSync } = await import("node:fs");
-  const used = [...new Set(imgs.map((x) => attr(x, "src")!).filter((s) => s.includes("/email/")).map((s) => new URL(s.replace(/&amp;/g, "&")).pathname))];
+  const used = [...new Set([...imgs.map((x) => attr(x, "src")!), ...(full.html.match(/ background="[^"]*"/g) ?? []).map((x) => x.slice(13, -1))].filter((s) => s.includes("/email/")).map((s) => new URL(s.replace(/&amp;/g, "&")).pathname))];
   const kb = (f: string) => statSync(path.join(process.cwd(), "public", f)).size / 1024;
   const weight = used.reduce((n, f) => n + kb(f), 0);
   const heroes = ["/email/crystal-ball/hero-morning@2x.png", "/email/crystal-ball/hero-quiet@2x.png"];
@@ -750,7 +751,7 @@ async function main() {
   delete process.env.RN_PUBLIC_URL;
   const bare = fmt.renderRadarEmail({ name: "Sal", day: dayOf([card(1)]), unsubscribeUrl: "u", appUrl: "" });
   if (pubUrl !== undefined) process.env.RN_PUBLIC_URL = pubUrl;
-  check("with no site to load them from, the email leaves the pictures out (no broken images) and names Merlin in text", !/<img /.test(bare.html) && bare.html.includes(">Merlin</td>"), bare.html.match(/<img [^>]*>/g));
+  check("with no site to load them from, the email leaves the pictures out (no broken images) and names Merlin in text", !/<img /.test(bare.html) && bare.html.includes(">Merlin</span></td>") && !/ background="/.test(bare.html), bare.html.match(/<img [^>]*>/g));
   const quietDay = fmt.renderRadarEmail({ name: "Sal", day: dayOf([card(70, { kind: "tenure", whyNow: STILL, band: "Medium" })]), unsubscribeUrl: "u", appUrl: "https://post.example.com" });
   check("a day with only Still a good time: its own subject, headline and the night hero", quietDay.subject === `${types.YOUR_FEATURE}: 1 company still worth a look` && quietDay.html.includes(">1 company is still worth a look</h1>") && quietDay.html.includes("hero-quiet@2x.png") && !quietDay.html.includes("hero-morning"), quietDay.subject);
 

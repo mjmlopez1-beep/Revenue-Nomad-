@@ -15,6 +15,7 @@
  *
  * Nothing here holds data: each page reads and acts through the app's own APIs.
  */
+import { Wait } from "../parts";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CompanyLogo } from "../../../ui/shared";
 import type { CoInfo } from "../../model";
@@ -336,13 +337,8 @@ export function Gate({ title, children, onPlans, cta = "See plans" }: { title: s
   );
 }
 
-export const Skel = ({ rows = 4 }: { rows?: number }) => (
-  <div className="w3-skel" role="status" aria-busy="true" aria-label="Loading">
-    {Array.from({ length: rows }, (_, i) => (
-      <i key={i} />
-    ))}
-  </div>
-);
+/** Loading a work page: the new design's loader (../parts.tsx Wait). `rows` is kept for the callers. */
+export const Skel = ({ rows: _rows = 4 }: { rows?: number }) => <Wait line="Loading" />;
 
 /**
  * A filter (or a search) that matches nothing in a list that has rows (owner review L1): a heading

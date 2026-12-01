@@ -13,6 +13,7 @@
  * bridgeCamps, trailhead. navLand sits behind the navigation's account row.
  */
 import type { CSSProperties } from "react";
+import { skinArt, useSkinArt } from "./skinArt";
 
 type Pt = [number, number];
 type Corner = "tl" | "tr" | "br" | "bl";
@@ -241,8 +242,10 @@ export type ArtName = Exclude<keyof typeof MI, "mark">;
 
 /** One scene, inline. Decorative: hidden from assistive tech. */
 export function Art({ name, opts, className, style }: { name: ArtName; opts?: ArtOpts; className?: string; style?: CSSProperties }) {
+  // The brand's line drawing while it is on (RN_SKIN, skinArt.tsx); otherwise exactly the scene as before.
+  const skin = useSkinArt() ? skinArt(name) : null;
   // Our own static drawing (no member text in it), so inlining the markup is safe.
-  return <span className={className} style={style} aria-hidden="true" dangerouslySetInnerHTML={{ __html: MI[name](opts) }} />;
+  return <span className={className} style={style} aria-hidden="true" dangerouslySetInnerHTML={{ __html: skin ?? MI[name](opts) }} />;
 }
 
 /** The Merlin mark (the logo's A and its dot). */

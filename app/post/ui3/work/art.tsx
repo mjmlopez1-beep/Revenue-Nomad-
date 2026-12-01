@@ -10,6 +10,7 @@
  *   community   peers around one fire
  */
 import { MI } from "../illustrations";
+import { skinArt, useSkinArt } from "../skinArt";
 
 type Pt = [number, number];
 type Corner = "tl" | "tr" | "br" | "bl";
@@ -77,5 +78,7 @@ export type WorkArt = keyof typeof SCENES;
 
 /** One scene, inline (our own static drawing, no member text in it). Decorative. */
 export function WArt({ name, className }: { name: WorkArt; className?: string }) {
-  return <div className={className} aria-hidden="true" dangerouslySetInnerHTML={{ __html: SCENES[name]() }} />;
+  // The brand's line drawing while it is on (RN_SKIN, ../skinArt.tsx); otherwise exactly the scene as before.
+  const skin = useSkinArt() ? skinArt(name) : null;
+  return <div className={className} aria-hidden="true" dangerouslySetInnerHTML={{ __html: skin ?? SCENES[name]() }} />;
 }

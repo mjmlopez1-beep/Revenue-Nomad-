@@ -5678,7 +5678,9 @@ const roundTo = (x: number, unit: number) => Math.round(x / unit) * unit;
 export function publicBenchFrom(b: Benchmarks, at: string, min = PUBLIC_BENCH_MIN): PublicBench | null {
   const all = b.rows.filter((r) => r.revenue === "All" && r.monthly.median != null && r.monthly.p25 != null && r.monthly.p75 != null && r.monthly.n >= min);
   if (!all.length) return null;
-  const best = [...all].sort((x, y) => y.monthly.n - x.monthly.n || x.function.localeCompare(y.function))[0];
+  // The widest cohort, preferring one whose middle half has a spread once rounded (a band, not one price).
+  const spread = (r: BenchmarkRow) => (roundTo(r.monthly.p75!, 500) > roundTo(r.monthly.p25!, 500) ? 1 : 0);
+  const best = [...all].sort((x, y) => spread(y) - spread(x) || y.monthly.n - x.monthly.n || x.function.localeCompare(y.function))[0];
   const h = best.hourly;
   const bands = b.rows.filter((r) => r.function === best.function && r.revenue !== "All" && r.monthly.n > 0 && r.monthly.n < min).sort((x, y) => y.monthly.n - x.monthly.n);
   return {

@@ -1,0 +1,15 @@
+/* The new design's loading state (parts.tsx Wait): the garden's gold path drawing itself, on a loop. */
+.ui3 .u3-wait { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.ui3 .u3-loader { width: 140px; height: 120px; overflow: visible; }
+.ui3 .u3-loader path, .ui3 .u3-loader circle { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.ui3 .u3-ld-ground { stroke: var(--m-line-2); stroke-width: 1; }
+.ui3 .u3-ld-line { stroke: var(--m-ink); stroke-opacity: .55; stroke-width: 1.1; fill: var(--m-bg) !important; }
+.ui3 .u3-ld-path { stroke: var(--m-gold); stroke-width: 3; stroke-dasharray: 100; stroke-dashoffset: 100; animation: u3-ld-draw 2.4s cubic-bezier(.4, 0, .2, 1) infinite; }
+.ui3 .u3-ld-you { fill: var(--m-action) !important; stroke: var(--m-ink); stroke-width: 1.2; }
+.ui3 .u3-ld-end { fill: var(--m-gold) !important; opacity: 0; animation: u3-ld-end 2.4s ease infinite; }
+@keyframes u3-ld-draw { 0% { stroke-dashoffset: 100; } 62% { stroke-dashoffset: 0; } 88% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes u3-ld-end { 0%, 55% { opacity: 0; } 65%, 88% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ui3 .u3-ld-path { animation: none; stroke-dashoffset: 0; }
+  .ui3 .u3-ld-end { animation: none; opacity: 1; }
+}

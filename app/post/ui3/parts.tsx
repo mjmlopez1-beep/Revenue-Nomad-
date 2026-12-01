@@ -1,6 +1,7 @@
 "use client";
 
 /** The new design's small parts, shared by its pages: the title band, a company's logo, the fit ring, chips, the row menu. */
+import "./loader.css";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CompanyLogo } from "../../ui/shared";
@@ -322,9 +323,29 @@ export function RowMenu({ label, items, title }: { label: string; items: MenuIte
 }
 
 /** A quiet "loading" panel (counted as busy by the screenshot harness). */
+/**
+ * The new design's loading state: a small line-drawn terraced garden whose gold path draws itself
+ * from the "you" dot up to the arch, over and over (SVG and CSS only, loader.css), with the words
+ * under it for everyone and for screen readers (role="status"). Drawn in the page's own tokens
+ * (--m-ink lines, --m-gold path, --m-action dot), so it reads in today's new design and in the brand.
+ * Reduced motion: the drawing, still, with the path shown.
+ */
 export function Wait({ line = "Loading" }: { line?: string }) {
   return (
     <div className="u3-wait" role="status" aria-busy>
+      <svg className="u3-loader" viewBox="0 0 140 120" width="140" height="120" aria-hidden="true" focusable="false">
+        <path className="u3-ld-ground" d="M8 112H132" />
+        <path className="u3-ld-line" d="M70 112V96A30 8 0 0 0 130 96V112M70 96A30 8 0 0 1 130 96" />
+        <path className="u3-ld-line" d="M78 92V80A22 6 0 0 0 122 80V92" />
+        <path className="u3-ld-line" d="M78 80A22 6 0 0 1 122 80" />
+        <path className="u3-ld-line" d="M88 76V54A12 12 0 0 1 112 54V76" />
+        <path className="u3-ld-line" d="M94 76V58A6 6 0 0 1 106 58V76" />
+        <path className="u3-ld-line" d="M28 112C26 98 28 86 32 78C36 86 38 98 36 112Z" />
+        <path className="u3-ld-line" d="M44 112C43 102 44 94 47 88C50 94 51 102 50 112Z" />
+        <path className="u3-ld-path" pathLength="100" d="M16 110C34 110 48 106 64 104S84 98 86 92S92 86 100 84L100 70" />
+        <circle className="u3-ld-you" cx="16" cy="110" r="4" />
+        <circle className="u3-ld-end" cx="100" cy="68" r="3" />
+      </svg>
       <span className="m-small">{line}</span>
     </div>
   );

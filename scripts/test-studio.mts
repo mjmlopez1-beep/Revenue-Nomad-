@@ -145,8 +145,10 @@ const LOCKUP = `${ORIGIN}/email/crystal-ball/merlin@2x.png?v=${ART_VERSION}`;
 for (const [name, art, m] of MAILS) {
   const html = m.html;
   const imgs = html.match(/<img [^>]*>/g) ?? [];
-  check(`${name}: opens with the white lockup on pine`, imgs[0]?.includes(`src="${LOCKUP}"`) && /<td bgcolor="#073F2F"[^>]*>[\s\S]*?<img src="[^"]*merlin@2x\.png/.test(html), imgs[0]);
-  check(`${name}: its Fractions strip is the "${art}" header`, imgs[1]?.includes(`src="${ORIGIN}/email/header/${art}@2x.png?v=${ART_VERSION}"`) && /width="600" height="120"/.test(imgs[1] ?? ""), imgs[1]);
+  // The wordmark is live text and the strip a cell background: nothing in the header can show as a broken image while it loads.
+  check(`${name}: opens with the wordmark in live text on pine, no logo image`, !html.includes(LOCKUP) && !/merlin@2x\.png/.test(html) && /<td bgcolor="#073F2F"[^>]*>[\s\S]*?>Merlin<\/span>/.test(html));
+  check(`${name}: its Fractions strip is the "${art}" header, as a pine cell's background (just pine until it loads)`, html.includes(`background="${ORIGIN}/email/header/${art}@2x.png?v=${ART_VERSION}"`) && /<td height="120" bgcolor="#073F2F" background="[^"]*\/email\/header\//.test(html) && !imgs.some((x) => x.includes("/email/header/")));
+  check(`${name}: every <img> has alt, width and height, and no border`, imgs.every((x) => / alt="[^"]*"/.test(x) && / width="\d+"/.test(x) && / height="\d+"/.test(x) && /border:0/.test(x)), imgs);
   check(`${name}: no photo banner, no old frame`, !/merlin-banner|max-width:560px|\.webp|\.jpe?g/i.test(html));
   check(`${name}: the white sheet, dark mode, a phone's gutters`, html.includes('class="cb-sheet"') && /prefers-color-scheme:dark/.test(html) && html.includes("[data-ogsc]") && html.includes("cb-sheet-pad"));
   const filled = (html.match(/class="cb-cta"/g) ?? []).length;
@@ -162,7 +164,8 @@ for (const [name, art, m] of MAILS) {
 }
 {
   const imgs = cb.html.match(/<img [^>]*>/g) ?? [];
-  check("Crystal Ball: the same lockup, its own hero, untouched", imgs[0]?.includes(`src="${LOCKUP}"`) && cb.html.includes("/email/crystal-ball/hero-morning@2x.png") && !cb.html.includes("/email/header/"), imgs.slice(0, 2));
+  check("Crystal Ball: the same wordmark in text, its own hero as a background, no header strip", !cb.html.includes(LOCKUP) && />Merlin<\/span>/.test(cb.html) && /background="[^"]*\/email\/crystal-ball\/hero-morning@2x\.png/.test(cb.html) && !imgs.some((x) => /hero-|merlin@2x/.test(x)) && !cb.html.includes("/email/header/"), imgs.slice(0, 2));
+  check("Crystal Ball: every <img> has alt, width and height", imgs.every((x) => / alt="[^"]*"/.test(x) && / width="\d+"/.test(x) && / height="\d+"/.test(x)), imgs);
   check("Crystal Ball: its big button is pine now, its card buttons too", /<td bgcolor="#073F2F" class="cb-cta" style="border-radius:8px;background-color:#073F2F"><a [^>]*>See all 3 companies</.test(cb.html), cb.html.match(/See all[^<]*/)?.[0]);
   if (OUT) writeFileSync(join(OUT, "email-crystalball.html"), cb.html);
 }
@@ -172,10 +175,10 @@ for (const [name, art, m] of MAILS) {
   delete process.env.RN_PUBLIC_URL;
   const bare = P.codeEmail({ member: "Jordan Avery", title: "A plan", code: "111222" });
   process.env.RN_PUBLIC_URL = was;
-  check("no site: the pine header says Merlin in text, and no image is left broken", !/<img /.test(bare.html) && /font-weight:800;color:#FFFFFF">Merlin<\/td>/.test(bare.html), bare.html.match(/<img [^>]*>/g));
+  check("no site: the pine header says Merlin in text, and no image is left broken", !/<img /.test(bare.html) && />Merlin<\/span><\/td>/.test(bare.html) && !/background="/.test(bare.html), bare.html.match(/<img [^>]*>/g));
   // The pictures come from the email's own link, never another site.
   const own = signInEmail("Jordan", "https://other.example.org/in/x");
-  check("pictures come from the site the email links to", own.html.includes('src="https://other.example.org/email/header/door@2x.png?v=') && !own.html.includes(ORIGIN));
+  check("pictures come from the site the email links to", own.html.includes('background="https://other.example.org/email/header/door@2x.png?v=') && !own.html.includes(ORIGIN));
 }
 
 /* ---------- the pictures ---------- */

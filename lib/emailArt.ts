@@ -90,6 +90,25 @@ export function mailImg(origin: string, a: MailArt, o: { fluid?: boolean; altCol
   return `<img src="${escHtml(src)}" width="${a.width}" height="${a.height}" alt="${escHtml(a.alt)}"${o.cls ? ` class="${o.cls}"` : ""} style="display:block;${size};border:0;outline:none;text-decoration:none;background-color:${a.bg};font-family:${MAIL.font};font-size:${o.altSize ?? 14}px;line-height:20px;font-weight:700;color:${o.altColor ?? "#FFFFFF"};${o.style ?? ""}">`;
 }
 
+/**
+ * The wordmark as live text: never a picture, so the header reads finished with images off, still
+ * loading or blocked (Gmail's apps showed a broken-image box beside the word while the lockup loaded).
+ */
+export const mailWordmark = () =>
+  `<span style="font-family:${MAIL.font};font-size:20px;line-height:24px;font-weight:800;letter-spacing:-0.01em;color:#FFFFFF;text-decoration:none">Merlin</span>`;
+
+/**
+ * A banner (a header strip or a hero) as the background of a cell of its own height, not an <img>:
+ * until it loads, or with images off, the cell is its solid colour, never a broken-image box with a
+ * border. Decorative, so there is nothing to read. "" when there is no site to load it from.
+ */
+export function mailBanner(origin: string, a: MailArt, radius = ""): string {
+  const src = artUrl(origin, a);
+  if (!src) return "";
+  const url = escHtml(src);
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td height="${a.height}" bgcolor="${a.bg}" background="${url}" style="height:${a.height}px;background-color:${a.bg};background-image:url('${url}');background-repeat:no-repeat;background-position:center bottom;background-size:cover;line-height:0;font-size:0;mso-line-height-rule:exactly;${radius ? `border-radius:${radius};` : ""}">&nbsp;</td></tr></table>`;
+}
+
 /** The site an email's pictures load from: the email's own link, else RN_PUBLIC_URL. */
 export const artOrigin = (link?: string) => mailOrigin(link, typeof process !== "undefined" ? process.env.RN_PUBLIC_URL : undefined);
 
@@ -200,15 +219,15 @@ const F = MAIL.font;
 export const PINE_BG = `background-color:${MAIL.pine};background-image:linear-gradient(${MAIL.pine},${MAIL.pine})`;
 
 /**
- * The pine header: the white lockup (or "Merlin" in text with no site to load it from), an
- * optional line on the right (Crystal Ball's date), then the email's Fractions strip.
+ * The pine header: the wordmark in live text, an optional line on the right (Crystal Ball's date),
+ * then the email's Fractions strip as a cell background (it is just pine until it loads).
  */
 export function mailHeader(origin: string, art: HeaderArt, right = ""): string {
-  const lockup = mailImg(origin, LOCKUP_ART, { altSize: 17 });
-  const strip = mailImg(origin, headerArt(art), { fluid: true, style: "border-radius:0 0 14px 14px" });
+  const lockup = mailWordmark();
+  const strip = mailBanner(origin, headerArt(art), "0 0 14px 14px");
   return `<tr><td bgcolor="${MAIL.pine}" class="cb-gut" style="padding:20px 24px 0;${PINE_BG};border-radius:14px 14px 0 0">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td valign="middle" style="font-family:${F};font-size:17px;line-height:24px;font-weight:800;color:#FFFFFF">${lockup || "Merlin"}</td>
+<td valign="middle" style="font-family:${F};font-size:17px;line-height:24px;font-weight:800;color:#FFFFFF">${lockup}</td>
 ${right ? `<td valign="middle" align="right" style="font-family:${F};font-size:13px;line-height:18px;color:${MAIL.onPine}">${right}</td>` : ""}
 </tr></table>
 </td></tr>

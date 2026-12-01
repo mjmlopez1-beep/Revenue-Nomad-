@@ -115,6 +115,8 @@ export function BenchFigure({ b }: { b: PublicBench }) {
   const at = (x: number) => `${Math.min(100, Math.max(0, (x / top) * 100))}%`;
   const ticks = [0, 1, 2, 3, 4].map((i) => Math.round((top * i) / 4));
   const who = `fractional ${fnWord(b.function)} leaders`;
+  // No spread once rounded: one price, so no band and no "$X to $X".
+  const flat = b.p75 <= b.p25;
   return (
     <figure className="mk-bench" aria-labelledby="bench-cap" data-bench>
       <div className="mk-bench-top">
@@ -141,7 +143,7 @@ export function BenchFigure({ b }: { b: PublicBench }) {
       </dl>
       <div className="mk-bench-scale" aria-hidden>
         <div className="mk-bench-track">
-          <i className="mk-bench-band" style={{ left: at(b.p25), width: `calc(${at(b.p75)} - ${at(b.p25)})` }} />
+          {flat ? null : <i className="mk-bench-band" style={{ left: at(b.p25), width: `calc(${at(b.p75)} - ${at(b.p25)})` }} />}
           <i className="mk-bench-med" style={{ left: at(b.median) }} />
         </div>
         <div className="mk-bench-ticks num">
@@ -149,18 +151,24 @@ export function BenchFigure({ b }: { b: PublicBench }) {
             <span key={t}>{usd(t)}</span>
           ))}
         </div>
-        <span className="mk-bench-lab lo num" style={{ left: at(b.p25) }}>
-          {usd(b.p25)}
-        </span>
+        {flat ? null : (
+          <span className="mk-bench-lab lo num" style={{ left: at(b.p25) }}>
+            {usd(b.p25)}
+          </span>
+        )}
         <span className="mk-bench-lab md num" style={{ left: at(b.median) }}>
           Median {usd(b.median)}
         </span>
-        <span className="mk-bench-lab hi num" style={{ left: at(b.p75) }}>
-          {usd(b.p75)}
-        </span>
+        {flat ? null : (
+          <span className="mk-bench-lab hi num" style={{ left: at(b.p75) }}>
+            {usd(b.p75)}
+          </span>
+        )}
       </div>
       <figcaption id="bench-cap" className="mk-bench-cap num">
-        The middle half of {who} charge {usd(b.p25)} to {usd(b.p75)} a month, with a median of {usd(b.median)}, across {fmt(b.n)} operators.
+        {flat
+          ? `Most ${who} charge ${usd(b.median)} a month, across ${fmt(b.n)} operators.`
+          : `The middle half of ${who} charge ${usd(b.p25)} to ${usd(b.p75)} a month, with a median of ${usd(b.median)}, across ${fmt(b.n)} operators.`}
         {b.hourly ? ` Hourly, the median is ${usd(b.hourly.median)} across ${fmt(b.hourly.n)} operators.` : ""}
       </figcaption>
       <p className="mk-bench-foot num">

@@ -148,7 +148,9 @@ async function main() {
   (globalThis as { React?: unknown }).React = React;
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { showPlans, TRIAL_LABEL: _t, betaLine, betaHead, PRICES, TRIAL_DAYS } = await import("../lib/billing/rules");
-  const SkinLanding = (await import("../app/landing/skin/SkinLanding")).default;
+  const SkinLandingMod = await import("../app/landing/skin/SkinLanding");
+  const SkinLanding = SkinLandingMod.default;
+  const BenchFig = SkinLandingMod.BenchFigure;
   const rules = await import("../lib/billing/rules");
   const view = (live: Record<string, unknown>) =>
     ({ me: null, companies: [], stats: { companies: 1234, engagements: 567, people: 89, fractionalFriendly: 0, openRoles: 42, openedWeek: 0, members: 10, facts: 0, starter: 25 }, ledger: [], reported: [], email: false, contact: { support: "support-qa@example.com", intro: null }, live }) as never;
@@ -181,8 +183,9 @@ async function main() {
   // The 3D story as built (owner: always all seven chapters, the Propose chapter included while Proposals is "Coming soon").
   check("the story's stage: one canvas.stage in the pinned story", (h1.match(/<canvas class="stage"/g) ?? []).length === 1 && /class="story-wrap"/.test(h1) && /class="story-pin"/.test(h1));
   check("seven chapters, ch-1 to ch-7, Propose kept while Proposals is soon", [1, 2, 3, 4, 5, 6, 7].every((n) => h1.includes(`id="ch-${n}"`)) && (h1.match(/class="chapter"/g) ?? []).length === 7 && /Send a proposal that earns the yes\./.test(w1));
+  check("chapter 01's headline and lead are the owner's (2026-12-01)", w1.includes("Your next perfect Fractional client is looking for you too.") && w1.includes("More operators move into fractional work every year. Cut through noise and stand out.") && !w1.includes("you can’t see it") && !w1.includes("hundreds of replies"));
   check("the sample cards and the rail, as built", ["card-note", "tag-intro", "card-wf", "card-doc", "rail-fill", "class=\"sig\""].every((c) => h1.includes(c)));
-  check("the story's sample copy, as built", ["draw hundreds of replies", "ready in five minutes", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times. Most time spent on pricing."].every((x) => w1.includes(x)), ["draw hundreds of replies", "ready in five minutes", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times"].filter((x) => !w1.includes(x)));
+  check("the story's sample copy, as built", ["Cut through noise and stand out.", "ready in five minutes", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times. Most time spent on pricing."].every((x) => w1.includes(x)), ["Cut through noise and stand out.", "ready in five minutes", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times"].filter((x) => !w1.includes(x)));
   check("the sample company is made up (Larkspur), never the real one", !/upserve/i.test(h1) && /Larkspur/.test(w1));
   check("the counts are the view's own", w1.includes("1,234") && w1.includes("567") && w1.includes("42"));
   check("the questions are there", /lp-faq/.test(h1) && /What does it cost\?/.test(w1));
@@ -267,6 +270,37 @@ async function main() {
   const ss = read("app/landing/skin/StoryStage.tsx");
   check("the scripts load once the markup is in, once a mount, and go with the page", /useEffect\(/.test(ss) && /if \(!w\.anime\) await load\(ANIME_SRC\)/.test(ss) && /removeEventListener/.test(ss) && /export default memo\(StoryStage\)/.test(ss));
 
+  /* ---------- 9. on-brand pictures and the loader ---------- */
+  const IL = await import("../app/post/ui3/illustrations");
+  const SA = await import("../app/post/ui3/skinArt");
+  const WA = await import("../app/post/ui3/work/art");
+  const names = Object.keys(IL.MI).filter((k) => k !== "mark" && !k.startsWith("figure"));
+  check("every scene of the new design has a brand drawing (title bands, cards, work bands)", names.every((k) => SA.SKIN_ART_NAMES.includes(k)) && ["pipeline", "proposals", "contracts", "evidence", "community"].every((k) => SA.SKIN_ART_NAMES.includes(k)), names.filter((k) => !SA.SKIN_ART_NAMES.includes(k)));
+  const offArt = renderToStaticMarkup(React.createElement(IL.Art, { name: "titleHome" }));
+  check("switch off: Art draws exactly the old scene", offArt.includes(IL.MI.titleHome()) && !offArt.includes("mi-skin"));
+  const onArt = renderToStaticMarkup(React.createElement(SA.SkinArtCtx.Provider, { value: true }, React.createElement(IL.Art, { name: "titleHome" }), React.createElement(WA.WArt, { name: "pipeline" })));
+  check("switch on: Art and WArt draw the brand's line art", (onArt.match(/mi-skin/g) ?? []).length === 2 && !onArt.includes(IL.MI.titleHome()));
+  const allArt = SA.SKIN_ART_NAMES.map((k) => SA.skinArt(k) ?? "").join("");
+  check("the brand drawings: no figures, no pictures, lime only for the you dot", !/<image|data:image|<text/.test(allArt) && (allArt.match(/#C9F24D/g) ?? []).length === (allArt.match(/r="5" fill="#C9F24D"/g) ?? []).length);
+  const FR = await import("../app/ui/fractions/art");
+  const spotOff = renderToStaticMarkup(React.createElement(FR.Spot, { name: "noRoles" }));
+  const spotOn = renderToStaticMarkup(React.createElement(SA.SkinArtCtx.Provider, { value: true }, React.createElement(FR.Spot, { name: "noRoles" }), React.createElement(FR.NomadArt, { pose: "stand" } as never)));
+  check("Fractions pictures inside the new design: the brand's drawing on, the old one off, no Nomad", !spotOff.includes("fx-skin") && spotOn.includes("fx-skin") && !/fx-nomad/.test(spotOn));
+  const P3 = await import("../app/post/ui3/parts");
+  const wait = renderToStaticMarkup(React.createElement(P3.Wait, { line: "Drawing your way in" }));
+  check("the loader: the line drawing, the gold path that draws itself, the words as role=status", /role="status"/.test(wait) && /class="u3-loader"/.test(wait) && /class="u3-ld-path"/.test(wait) && /Drawing your way in/.test(wait));
+  const lcss = read("app/post/ui3/loader.css");
+  check("the loader animates in CSS only, and stands still for reduced motion with the path shown", /@keyframes u3-ld-draw/.test(lcss) && /prefers-reduced-motion: reduce[\s\S]*u3-ld-path \{ animation: none; stroke-dashoffset: 0; \}/.test(lcss) && !/setInterval|setTimeout/.test(read("app/post/ui3/parts.tsx")));
+  check("the work pages load with the same loader", /export const Skel = [^\n]*<Wait /.test(read("app/post/ui3/work/parts.tsx")));
+
+  /* ---------- 10. email headers degrade cleanly (with the switch off too) ---------- */
+  const EM = await import("../lib/emailArt");
+  const shell = EM.mailShell({ title: "t", preheader: "p", body: "<p>b</p>", footer: ["f"], link: "https://post.example.com/x", art: "plan" });
+  const eimgs = shell.match(/<img [^>]*>/g) ?? [];
+  check("email: the wordmark is live text, no logo image", />Merlin<\/span>/.test(shell) && !/merlin@2x/.test(shell));
+  check("email: the header strip is a cell background with its height and colour, never an <img>", /<td height="120" bgcolor="#073F2F" background="https:\/\/post\.example\.com\/email\/header\/plan@2x\.png/.test(shell) && !eimgs.some((x) => x.includes("/email/header/")));
+  check("email: every <img> has alt, width and height", eimgs.every((x) => / alt="[^"]*"/.test(x) && / width="\d+"/.test(x) && / height="\d+"/.test(x)), eimgs);
+
   /* ---------- 8. the live benchmark (aggregates only) ---------- */
   const T = await import("../lib/table");
   const stat = (n: number, median?: number, p25?: number, p75?: number) => ({ n, min: 5, indexed: false, ...(median != null ? { median } : {}), ...(p25 != null ? { p25, p75 } : {}) });
@@ -297,6 +331,11 @@ async function main() {
   delete (globalThis as Record<string, unknown>).window;
   delete (globalThis as Record<string, unknown>).localStorage;
   check("the live benchmark block reads as built", bh.includes("Live benchmark") && bh.includes("From the exchange, November 2026") && bh.includes("Fractional sales leader") && bh.includes("76 operators") && bh.includes("Median $7,500") && bh.includes("The middle half of fractional sales leaders charge $4,000 to $12,000 a month, with a median of $7,500, across 76 operators.") && bh.includes("Hourly, the median is $205 across 79 operators.") && bh.includes("Ranges by client size show once 20 operators have added a rate. The $5M to $20M band has 19 so far."), bh.slice(bh.indexOf("Live benchmark"), bh.indexOf("Live benchmark") + 700));
+  const flatB = { ...pb!, function: "Finance", p25: 12000, median: 12000, p75: 12000, hourly: null, nextBand: null };
+  const fh = renderToStaticMarkup(React.createElement(BenchFig, { b: flatB }));
+  check("no spread: no band and no \"$X to $X\", the median alone", !/mk-bench-band/.test(fh) && !/\$12,000 to \$12,000/.test(text(fh)) && text(fh).includes("Most fractional finance leaders charge $12,000 a month, across 76 operators."), text(fh));
+  const pref = T.publicBenchFrom({ ...B, rows: [row("Ops", "All", stat(90, 9000, 9000, 9000), stat(1)), ...B.rows] } as never, "2026-11-15T00:00:00.000Z");
+  check("a cohort with a spread is preferred over a bigger one with none", pref?.function === "Sales");
   const nb = text(renderToStaticMarkup(React.createElement(SkinLanding, { view: view({ skin: true }), onSignedIn: () => {} })));
   check("no benchmark when no function reaches the floor (the counts show instead)", !nb.includes("Live benchmark") && nb.includes("companies on file"));
   showPlans({ closeHidden: false, soon: [] });

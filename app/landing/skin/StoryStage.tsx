@@ -81,8 +81,8 @@ function StoryStage() {
             <p className="label">
               <span>01</span>&nbsp;&nbsp;The noise
             </p>
-            <h2 className="h1">The work is out there and you can’t see it.</h2>
-            <p className="lead">More operators move into fractional work every year. The few roles that get posted draw hundreds of replies.</p>
+            <h2 className="h1">Your next perfect Fractional client is looking for you too.</h2>
+            <p className="lead">More operators move into fractional work every year. Cut through noise and stand out.</p>
           </article>
           <article className="chapter" id="ch-2">
             <p className="label">
