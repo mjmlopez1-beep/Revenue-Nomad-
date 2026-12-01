@@ -304,6 +304,11 @@ async function main() {
   const lcss = read("app/post/ui3/loader.css");
   check("the loader animates in CSS only, and stands still for reduced motion with the path shown", /@keyframes u3-ld-draw/.test(lcss) && /prefers-reduced-motion: reduce[\s\S]*u3-ld-path \{ animation: none; stroke-dashoffset: 0; \}/.test(lcss) && !/setInterval|setTimeout/.test(read("app/post/ui3/parts.tsx")));
   check("the art system is on for the brand (owner's pick), switched by Me.skin in the new design", SA.SKIN_NEW_ART === true && /value=\{ui3 && !!me\.skin && SKIN_NEW_ART\}/.test(read("app/post/TradingPost.tsx")));
+  // Decorative art waits for a Figma direction (owner, 2026-12-01): none by default, the compared treatments behind ?art= only.
+  const noArt = 'html:not([data-art]) .ui3[data-skin="merlin"]';
+  check("by default the brand draws no decorative art: header art, Home's card art, Warm Paths' picture and Network's tree are hidden", [".m-band-art { display: none !important; }", ".u3p .nextmove .nm-art { display: none; }", ".u3p .wp-g-art { display: none; }", ".nw-empty-art:has(.u3-gart-tree) { display: none; }"].every((r) => skcss.includes(`${noArt} ${r}`)));
+  check("by default Warm Paths' empty state tells its story as chips: You, Mutual contact, Introduction", skcss.includes(`${noArt} .u3p .wp-g-steps { display: flex;`) && /<ol className="wp-g-steps"[\s\S]*>You<[\s\S]*>Mutual contact<[\s\S]*>Introduction</.test(read("app/post/ui3/Warm.tsx")));
+  check("the compared treatments stay behind ?art= in this browser only (none, a to e, p1 to p3)", JSON.stringify(SA.ART_VARIANTS) === JSON.stringify(["none", "a", "b", "c", "d", "e", "p1", "p2", "p3"]) && /\{ui3 && me\.skin \? <ArtVariantFlag \/> : null\}/.test(read("app/post/TradingPost.tsx")) && ["p1", "p2", "p3"].every((k) => skcss.includes(`html[data-art="${k}"]`)));
   check("the work pages load with the same loader", /export const Skel = [^\n]*<Wait /.test(read("app/post/ui3/work/parts.tsx")));
 
   /* ---------- 10. email headers degrade cleanly (with the switch off too) ---------- */

@@ -151,6 +151,12 @@ export function Ui3Warm() {
               <span className="wp-g-lab mid">Mutual contact</span>
               <span className="wp-g-lab top">Introduction</span>
             </div>
+            {/* The story as UI: shown by default and in most treatments (?art=a and c label the picture instead). */}
+            <ol className="wp-g-steps" aria-label="How a warm introduction works">
+              <li className="you">You</li>
+              <li className="mid">Mutual contact</li>
+              <li className="top">Introduction</li>
+            </ol>
             <div className="wp-g-b">
               <h2 className="m-h2" id="wp-g-h">
                 Find your first warm introduction.

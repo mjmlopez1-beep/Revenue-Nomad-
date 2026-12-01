@@ -66,5 +66,27 @@ export function skinArt(name: string): string {
   const f = PIECES[name];
   return f ? f() : "";
 }
+/**
+ * Decorative art waits for a Figma direction the owner approves (2026-12-01): by default the brand
+ * draws none (skin.css, html:not([data-art])), and the pieces below stay in the markup, hidden.
+ * The treatments the owner compared stay available in this browser only: ?art=a (the painted
+ * scenes), b to e, p1 to p3 (Fractions patterns); ?art=none goes back to the default.
+ */
+export const ART_VARIANTS = ["none", "a", "b", "c", "d", "e", "p1", "p2", "p3"] as const;
+export function ArtVariantFlag(): null {
+  const eff = (React as unknown as { useEffect?: (f: () => void, d: unknown[]) => void }).useEffect;
+  eff?.(() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get("art");
+      if (q && (ART_VARIANTS as readonly string[]).includes(q)) window.localStorage.setItem("rn_art", q);
+      const v = window.localStorage.getItem("rn_art");
+      if (v && v !== "none" && (ART_VARIANTS as readonly string[]).includes(v)) document.documentElement.dataset.art = v;
+      else delete document.documentElement.dataset.art;
+    } catch {
+      /* no storage: the default */
+    }
+  }, []);
+  return null;
+}
 /** The names that have a piece (scripts/test-skin.mts). */
 export const SKIN_ART_NAMES = Object.keys(PIECES);
