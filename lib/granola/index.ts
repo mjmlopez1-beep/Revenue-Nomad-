@@ -642,7 +642,7 @@ const endOf = (when: string, minutes: number | null) => new Date(Date.parse(when
 export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: number, max: number): Promise<EndedGranolaCall[]> {
   if (!granolaOn()) throw new GranolaProblem(W.off, 404, "off");
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  const m = T.memberIndex(seed, s).all.find((x) => x.id === memberId);
+  const m = T.memberIndex(seed, s).byId.get(memberId);
   if (!m) throw new GranolaProblem("You're signed out. Sign in again.", 401, "signed_out");
   const own = ownOf(m);
   // A meeting started up to 12 hours before the window can end inside it.
@@ -737,7 +737,7 @@ export async function granolaTranscript(memberId: string, noteId: string, o: { t
   const id = String(noteId ?? "").trim();
   if (!MEETING_ID.test(id)) throw new GranolaProblem(W.notFound, 404, "not_found");
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  const m = T.memberIndex(seed, s).all.find((x) => x.id === memberId);
+  const m = T.memberIndex(seed, s).byId.get(memberId);
   if (!m) throw new GranolaProblem("You're signed out. Sign in again.", 401, "signed_out");
   return withLink(
     m.id,

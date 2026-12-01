@@ -314,6 +314,8 @@ export async function performMessage(token: string | null, a: MessageAction, ori
       const side = sideOf(c, me.id)!;
       const otherId = side === "a" ? c.b : c.a;
       if (!idx.byId.has(otherId)) throw new ActionError("This member isn't on Merlin anymore.");
+      // A test member (lib/testMembers.ts) never writes to a real member, nor a real member to one.
+      if (idx.test.has(me.id) !== idx.test.has(otherId)) throw new ActionError("A test member can't write to real members.");
       if ((s.blocks?.[me.id] ?? []).includes(otherId)) throw new ActionError(`You blocked ${first(otherId)}. Unblock them to write again.`);
       if (c.blockedBy && c.blockedBy !== me.id) throw new ActionError(NOT_TAKING);
       if (c.status === "closed") {

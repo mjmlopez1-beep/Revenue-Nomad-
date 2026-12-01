@@ -178,6 +178,8 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
     const b = fmm ? { ...b0, member: fmm, on: T.signedIn(s, idx, fmm.id), joinedAt: s.members.find((m) => m.id === fmm.id)?.at ?? null } : b0;
     if (fmm) ownCard.add(fmm.id);
     const you = b.member?.id === me.id;
+    // A test member (lib/testMembers.ts) is in nobody's directory but their own.
+    if (b.member && idx.test.has(b.member.id) && !you) continue;
     if (!you && closedNames.size && closedNames.has(normName(b.name ?? ""))) continue;
     // Out of the directory (said no, Referral partners off before choosing, Hide my name on my seats) or a block either way:
     // left out entirely, no row, no count. Who held their seats still shows on a company, locked at 1 credit (lib/tableFields.ts seatNameWho).

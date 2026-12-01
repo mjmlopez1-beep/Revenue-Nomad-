@@ -107,7 +107,8 @@ function ctxOf(seed: Seed, s: State, me: Member, nowMs: number) {
    * A member the viewer can see as a peer: signed in, not them, not an admin (Revenue Nomad staff),
    * no block either way, and in the directory unless the two already work together.
    */
-  const peerOk = (id: string) => id !== me.id && idx.byId.has(id) && !isAdmin(idx.byId.get(id)!) && T.signedIn(s, idx, id) && !blocked(id, me.id) && !blocked(me.id, id) && (!hidden(id) || related(id));
+  // A test member (lib/testMembers.ts) is nobody's peer, and sees no real members as peers.
+  const peerOk = (id: string) => id !== me.id && idx.byId.has(id) && idx.test.has(id) === idx.test.has(me.id) && !isAdmin(idx.byId.get(id)!) && T.signedIn(s, idx, id) && !blocked(id, me.id) && !blocked(me.id, id) && (!hidden(id) || related(id));
   /**
    * The name the viewer sees: the way the member chose to show to other members (lib/memberName.ts,
    * one rule with the directory, the seats and Messages): in full only when they show in the
