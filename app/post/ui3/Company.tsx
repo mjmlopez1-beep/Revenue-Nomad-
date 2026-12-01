@@ -29,7 +29,7 @@ import { Ui3HeaderCtx, useUi3Head, useUi3Header } from "./head";
 import { isWarm, setWarmFocus, useCoActs, useTargets } from "./data";
 import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, Traits, Wait } from "./parts";
-import { FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCount, fitSentence, initialsOf, numWord, plural, relOfWarmth } from "./model";
+import { ENRICH_TIP, FITS_IDEAL, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCount, fitSentence, initialsOf, numWord, plural, relOfWarmth } from "./model";
 import { Graph, GraphLegend } from "./Graph";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
@@ -42,9 +42,8 @@ import { NoPath, PeoplePanel, SeatWayList, SeatsPanel } from "./CompanyPeople";
 import "./company.css";
 
 /** The words for this page's fit (the same as Crystal Ball's): what the count is, and a fact not on file. */
-const FIT_HEAD = "Fits your ideal client";
-const NOT_SCORED = "Not in the fit score";
-const ENRICH_TIP = "Add what you know to earn 1 credit";
+const FIT_HEAD = FITS_IDEAL;
+const NOT_SCORED = NOT_IN_FIT;
 
 const Record = dynamic(() => import("../company/CompanyPage").then((m) => m.CompanyPage), { ssr: false, loading: () => <Wait /> });
 const SRC_WORDS: Record<string, string> = { google: "your mail and calendar", messages: "your messages on Merlin", linkedin: "your LinkedIn file", csv: "your contacts file" };
