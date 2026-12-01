@@ -49,8 +49,22 @@ export async function sendEmail(
   html: string,
   opts: { unsubscribeUrl?: string; replyTo?: string; attachments?: { filename: string; content: Uint8Array }[]; evenClosed?: boolean } = {},
 ): Promise<boolean> {
-  if (!emailEnabled()) return false;
-  if (!opts.evenClosed && mailBlocked(to)) return false;
+  return (await sendEmailResult(to, subject, text, html, opts)).ok;
+}
+
+/** What happened to one email: sent (with Resend's id when it gave one), skipped and why, refused with the provider's status, or an error. */
+export type SendOutcome = { ok: boolean; outcome: "sent" | "off" | "blocked" | "refused" | "error"; status?: number; id?: string };
+
+/** sendEmail, saying what happened. Never throws. */
+export async function sendEmailResult(
+  to: string,
+  subject: string,
+  text: string,
+  html: string,
+  opts: { unsubscribeUrl?: string; replyTo?: string; attachments?: { filename: string; content: Uint8Array }[]; evenClosed?: boolean } = {},
+): Promise<SendOutcome> {
+  if (!emailEnabled()) return { ok: false, outcome: "off" };
+  if (!opts.evenClosed && mailBlocked(to)) return { ok: false, outcome: "blocked" };
   const unsub = /^https?:\/\/[^\s<>]+$/.test(opts.unsubscribeUrl ?? "") ? opts.unsubscribeUrl : undefined;
   const headers = unsub ? { headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {};
   const reply = opts.replyTo && /^[^\s@<>,]+@[^\s@<>,]+\.[a-z]{2,}$/i.test(opts.replyTo) ? opts.replyTo : replyTo();
@@ -59,16 +73,30 @@ export async function sendEmail(
   try {
     const r = await fetch(emailApiUrl(), {
       method: "POST",
+      // Sign-in and join emails are awaited inside the request: never longer than this.
+      signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({ from: process.env.RN_EMAIL_FROM, to: [to], subject, text, html, ...(reply ? { reply_to: reply } : {}), ...headers, ...attachments }),
     });
-    if (!r.ok) console.error("email send failed", r.status, (await r.text()).slice(0, 200));
-    return r.ok;
+    const body = await r.text().catch(() => "");
+    if (!r.ok) {
+      console.error("email send failed", r.status, body.slice(0, 200));
+      return { ok: false, outcome: "refused", status: r.status };
+    }
+    let id: string | undefined;
+    try {
+      const j = JSON.parse(body);
+      if (typeof j?.id === "string") id = j.id.slice(0, 80);
+    } catch {}
+    return { ok: true, outcome: "sent", status: r.status, ...(id ? { id } : {}) };
   } catch (e) {
     console.error("email send failed", e);
-    return false;
+    return { ok: false, outcome: "error" };
   }
 }
+
+/** A short, one-way tag for an address in a log line: never the address itself. */
+export const mailTag = (to: string) => createHash("sha256").update(`rn-log-mail:${String(to ?? "").trim().toLowerCase()}`).digest("hex").slice(0, 10);
 
 /* ---------- the look every email shares ---------- */
 
@@ -79,6 +107,7 @@ export async function sendEmail(
  */
 export { MAIL, escHtml, oneLine, footerNote, mailOrigin } from "./mailTokens";
 export { mailShell, mailP, mailH, mailSmall, mailLinkLine, mailButton, mailCallout, mailQuote, mailCode, mailList, mailFootLink, type HeaderArt } from "./emailArt";
+import { createHash } from "crypto";
 import { escHtml, footerNote, oneLine } from "./mailTokens";
 import { mailButton, mailH, mailLinkLine, mailP, mailShell, mailSmall } from "./emailArt";
 

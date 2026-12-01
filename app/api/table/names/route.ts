@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ActionError, activateByToken, claimByToken, claimPage, joinMember, memberByEmail, memberForToken, nameOffByName, nameOffByToken, nameOffSeat, seatNameForJoin } from "@/lib/table";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { guarded } from "@/lib/apiGuard";
-import { emailEnabled, sendEmail } from "@/lib/email";
+import { emailEnabled, mailTag, sendEmailResult } from "@/lib/email";
 import { createSignIn, oneTimeEmail } from "@/lib/signin";
 import { tidy } from "@/lib/tableFields";
 import { isClaimToken } from "@/lib/claimToken";
@@ -61,14 +61,18 @@ const refOf = (raw: unknown) => (typeof raw === "string" && /^[A-Za-z0-9_-]{1,40
 
 /**
  * A one-time link that signs in (or finishes joining) and comes back to this claim page to claim the
- * seat, with the invite code the page came with (so the claim still connects them). In the background.
+ * seat, with the invite code the page came with (so the claim still connects them). Awaited inside the
+ * request, with one log line of the outcome (a short hash of the address, never the address, token or code).
  */
-function sendBack(req: NextRequest, m: { id: string; name: string; email: string }, purpose: "signin" | "join", t: string, ref: string | null = null, more = "") {
-  void (async () => {
+async function sendBack(req: NextRequest, m: { id: string; name: string; email: string }, purpose: "signin" | "join", t: string, ref: string | null = null, more = ""): Promise<void> {
+  try {
     const { token, code } = await createSignIn(m.id, purpose);
     const e = oneTimeEmail(m.name, `${origin(req)}/claim/${t}?k=${encodeURIComponent(token)}&go=1${ref ? `&ref=${encodeURIComponent(ref)}` : ""}${more}`, code, purpose);
-    await sendEmail(m.email, e.subject, e.text, e.html);
-  })().catch((e) => console.error("claim link email failed", e));
+    const r = await sendEmailResult(m.email, e.subject, e.text, e.html);
+    console.log(`mail claim-${purpose} to=${mailTag(m.email)} outcome=${r.outcome}${r.status ? ` status=${r.status}` : ""}${r.id ? ` id=${r.id}` : ""}`);
+  } catch (e) {
+    console.log(`mail claim-${purpose} to=${mailTag(m.email)} outcome=error why=${String((e as Error)?.message ?? e).replace(/\s+/g, " ").slice(0, 120)}`);
+  }
 }
 
 export const GET = guarded(async (req: NextRequest) => {
@@ -173,7 +177,7 @@ export const POST = guarded(async (req: NextRequest) => {
       const m = await joinMember(name, email, ref, ip);
       if (emailEnabled()) {
         const more = `${skip.length ? `&skip=${encodeURIComponent(skip.join(","))}` : ""}${show ? "" : "&show=0"}`;
-        sendBack(req, m, m.existing ? "signin" : "join", t, ref, more);
+        await sendBack(req, m, m.existing ? "signin" : "join", t, ref, more);
         return NextResponse.json({ ok: true, sent: true }, { headers: { "cache-control": "no-store" } });
       }
       let answer: Record<string, unknown>;
@@ -200,7 +204,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
     if (limited(`email:${email}`, 3, 20 * 60_000)) return err("We've sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again later.", 429);
     const m = await memberByEmail(email);
-    if (m?.email) sendBack(req, m, "signin", t, ref);
+    if (m?.email) await sendBack(req, m, "signin", t, ref);
     return NextResponse.json({ ok: true, sent: true, message: "If that email is on Merlin, a link is on its way. Open it and the seat is yours." }, { headers: { "cache-control": "no-store" } });
   }
 
@@ -213,7 +217,7 @@ export const POST = guarded(async (req: NextRequest) => {
       // ?ref= came with the link: the invite counts the way an invite link's does.
       const m = await joinMember(tidy(body.name, 80), email, ref, ip);
       if (emailEnabled()) {
-        sendBack(req, m, m.existing ? "signin" : "join", t, ref);
+        await sendBack(req, m, m.existing ? "signin" : "join", t, ref);
         return NextResponse.json({ ok: true, sent: true }, { headers: { "cache-control": "no-store" } });
       }
       // In at once: the seat is claimed now, or the claim waits for an admin (the name on it isn't theirs). A claim that can't go through still leaves them signed in, with the reason.

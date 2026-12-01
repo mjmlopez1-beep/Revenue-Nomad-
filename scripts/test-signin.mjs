@@ -199,8 +199,11 @@ async function emailOn() {
     const nobody = await call({ emailLink: "not-a-member@example.com" });
     check("the answer is the same for a member and for an address nobody has", member.status === 200 && member.text === nobody.text && member.json?.message === "If that email is on Merlin, a link is on its way.", [member.text, nobody.text]);
     const mail = await mailFor("sal.starter@example.com");
-    await wait(200);
-    check("only the member gets an email", !!mail && !outbox.some((m) => m.to === "not-a-member@example.com"));
+    // The email is sent inside the request now: it is in the outbox when the answer arrives.
+    check("the member's email is out before the answer", outbox.filter((m) => m.to === "sal.starter@example.com").length === 1);
+    const none = outbox.filter((m) => m.to === "not-a-member@example.com");
+    check("an address with no account gets one email saying so, with a join link and no sign-in link", none.length === 1 && none[0].subject === "You don't have a Merlin account yet" && none[0].text.includes(`${BASE}/`) && !linkIn(none[0]) && !codeIn(none[0]), none.map((m) => m.subject));
+    check("it names no member and has no em dash", !!none[0] && !EMAILS.some((e) => (none[0].text + none[0].html).includes(e)) && !/\u2014/.test(none[0].text + none[0].html));
     check("it went through the mail API with the key", mail?.auth === "Bearer test-key");
     check("replies go to RN_EMAIL_REPLY_TO", mail?.replyTo === "hello@example.org", mail?.replyTo);
     const tok = linkIn(mail);
@@ -269,6 +272,51 @@ async function emailOn() {
     const joined = await call({ signIn: linkIn(jmail) });
     check("the link finishes joining", joined.status === 200 && !!joined.cookie && (await view(joined.cookie))?.me?.name === "Jo Joiner");
     check("and proves the address", state().members.find((m) => m.email === "jo.joiner@example.com")?.proven === true);
+
+    console.log("\nJoin emails, one each, to the right inbox");
+    const countTo = (to) => outbox.filter((m) => m.to === to).length;
+    const before = outbox.length;
+    const fresh = await call({ join: { name: "Nia Newcomer", email: "nia.newcomer@example.com" } });
+    check("a join answers only after its email is out", fresh.json?.sent === true && countTo("nia.newcomer@example.com") === 1 && outbox.length === before + 1, outbox.slice(before).map((m) => m.to));
+    const nmail = outbox.find((m) => m.to === "nia.newcomer@example.com");
+    check("exactly one email, to the address typed, to finish joining", nmail?.subject === "Finish joining Merlin" && !!linkIn(nmail) && !!codeIn(nmail));
+    const nIn = await call({ signIn: linkIn(nmail) });
+    check("its link works and signs the new member in", nIn.status === 200 && (await view(nIn.cookie))?.me?.name === "Nia Newcomer");
+    const tag = await call({ join: { name: "Matt Tagger", email: "matt+test@example.com" } });
+    const tmail = outbox.find((m) => m.to === "matt+test@example.com");
+    check("a +tag address gets its own email, to that exact address", tag.json?.sent === true && countTo("matt+test@example.com") === 1 && tmail?.subject === "Finish joining Merlin" && !!linkIn(tmail));
+    check("and its code finishes joining too", (await call({ signInCode: { email: "matt+test@example.com", code: codeIn(tmail) } })).status === 200);
+    const gtag = await call({ join: { name: "Gia Gmail", email: "gia.gmail+merlin@gmail.com" } });
+    check("a Gmail +tag address gets one email at the address typed", gtag.json?.sent === true && countTo("gia.gmail+merlin@gmail.com") === 1);
+    const back = await call({ join: { name: "Nia Newcomer", email: "NIA.newcomer@example.com" } });
+    check("joining again as a member sends one sign-in link instead", back.json?.sent === true && countTo("nia.newcomer@example.com") === 2 && outbox.filter((m) => m.to === "nia.newcomer@example.com")[1].subject === "Your Merlin sign-in link");
+
+    console.log("\nA closed account gets nothing");
+    const cleo = await call({ join: { name: "Cleo Closer", email: "cleo.closer@example.com" } });
+    const cIn = await call({ signIn: linkIn(outbox.find((m) => m.to === "cleo.closer@example.com")) });
+    const closed = await fetch(`${BASE}/api/account`, { method: "POST", headers: { "content-type": "application/json", cookie: `rn_table=${cIn.cookie}`, "x-forwarded-for": ip() }, body: JSON.stringify({ op: "close", confirm: true }) });
+    check("the account closes", cleo.json?.sent === true && closed.status === 200, closed.status);
+    const nAfterClose = countTo("cleo.closer@example.com");
+    const cLink = await call({ emailLink: "cleo.closer@example.com" });
+    const cJoin = await call({ join: { name: "Cleo Closer", email: "cleo.closer@example.com" } });
+    check("asking for a link answers as for anyone, and nothing is sent", cLink.text === member.text && countTo("cleo.closer@example.com") === nAfterClose, [cLink.text, countTo("cleo.closer@example.com"), nAfterClose]);
+    check("joining with it is refused, and nothing is sent", cJoin.status === 400 && countTo("cleo.closer@example.com") === nAfterClose, cJoin.json);
+
+    console.log("\nJoin limits still apply");
+    const lim = [];
+    for (let k = 0; k < 4; k++) lim.push(await call({ join: { name: "Lim Itter", email: "lim.itter@example.com" } }));
+    check("a 4th join email to one address in 20 minutes is refused, and 3 were sent", lim.slice(0, 3).every((r) => r.status === 200) && lim[3].status === 429 && countTo("lim.itter@example.com") === 3, lim.map((r) => r.status));
+    const joinIp = ip();
+    const perJoinIp = [];
+    for (let k = 0; k < 11; k++) perJoinIp.push((await call({ join: { name: "Net Work", email: `net${k}@example.com` } }, { ipAddr: joinIp })).status);
+    check("one network gets 10 joins an hour", perJoinIp.slice(0, 10).every((s) => s === 200) && perJoinIp[10] === 429 && countTo("net10@example.com") === 0, perJoinIp);
+
+    console.log("\nThe log says what happened, never the address");
+    const log = srv.log();
+    const lines = log.split("\n").filter((l) => l.startsWith("mail "));
+    check("one line per email with its outcome and Resend's id", lines.some((l) => /^mail join to=[0-9a-f]{10} outcome=sent status=200 id=x$/.test(l)) && lines.some((l) => /^mail signin /.test(l)) && lines.some((l) => /^mail noaccount /.test(l)), lines.slice(0, 5));
+    check("a closed account's line says blocked", lines.some((l) => /^mail signin to=[0-9a-f]{10} outcome=blocked$/.test(l)));
+    check("no address, token or code in the log", !/@example\.com|@gmail\.com/.test(log) && !outbox.some((m) => (linkIn(m) && log.includes(linkIn(m))) || (codeIn(m) && log.includes(`=${codeIn(m)}`))));
 
     console.log("\nSign out on other devices, and a new link by email");
     const jo1 = joined.cookie;
