@@ -863,6 +863,8 @@ async function main() {
   await t.perform("tok-off-0001", { type: "settings", radarEmail: "daily" }, BASE);
   const vOtto = await t.buildView("tok-off-0001");
   check("a member who turned both off before: turning the email on leaves Slack off", vOtto.me?.radarEmail === "daily" && vOtto.me.radarSlack === false && !(await state()).profiles.mem_off.radarOff, (await state()).profiles.mem_off);
+  // The weekly checks below add hours: started near a UTC midnight they would cross it and misread the day, so move to 10:00 UTC the next day first.
+  if (new Date(Date.now()).getUTCHours() >= 18) { const d = new Date(Date.now()); d.setUTCDate(d.getUTCDate() + 1); d.setUTCHours(10, 0, 0, 0); skew += d.getTime() - Date.now(); }
   // Sal (weekly, Slack off) just had an email: a new open Sales role at Acme waits for the weekly one.
   await T.mutate((d) => void Object.assign(radarMember(d, "mem_sal"), { lastMailAt: nowIso(), lastAt: new Date(Date.now() - 2 * DAY).toISOString() }));
   await t.applyScan(
