@@ -254,5 +254,12 @@ try {
   failures++;
   console.log(`FAIL the checks threw: ${e instanceof Error ? e.stack : String(e)}`);
 }
+// A locked company's way in is promised only when someone is on file for the seat (a locked holder), never for an empty or missing one.
+{
+  const CIx = await import("../app/post/ui3/coIntel");
+  const mk = (op: unknown) => ({ c: { id: "cx", hidden: true }, engs: [{ id: "ex", cells: { operator: op, function: { s: "value", v: "Finance", ver: 1 }, role: { s: "value", v: "Fractional CFO", ver: 1 }, status: { s: "value", v: "Ended", ver: 1 }, end: { s: "value", v: "2025-06", ver: 1 }, start: { s: "value", v: "2024-01", ver: 1 } } }] });
+  const n = (op: unknown) => (CIx as any).beforeImportWays([mk(op)], "Marketing", 5).length;
+  check("a locked company's 'could open the door' only when a holder is on file (locked: yes; empty or missing: never)", n({ s: "locked", ver: 1 }) === 1 && n({ s: "empty" }) === 0 && n(undefined) === 0);
+}
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

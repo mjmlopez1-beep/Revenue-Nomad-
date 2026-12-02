@@ -235,7 +235,7 @@ export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
     const opV = op?.s === "value" ? op.v.trim() : "";
     const you = !!e.yours || (op?.s === "value" && !!op.member?.you);
     const holder: SeatLine["holder"] =
-      op?.s === "value" && opV && opV !== NAME_HIDDEN_WORDS ? "named" : op?.s === "value" && opV === NAME_HIDDEN_WORDS ? "hidden" : op?.s === "locked" ? (i.c.hidden ? "company" : "locked") : i.c.hidden && !op ? "company" : "nobody";
+      op?.s === "value" && opV && opV !== NAME_HIDDEN_WORDS ? "named" : op?.s === "value" && opV === NAME_HIDDEN_WORDS ? "hidden" : op?.s === "locked" ? (i.c.hidden ? "company" : "locked") : "nobody"; // no holder cell at all is nobody on file: a way in is never promised without one
     const name = holder === "named" && !i.c.hidden ? opV : null;
     out.push({
       id: e.id,
