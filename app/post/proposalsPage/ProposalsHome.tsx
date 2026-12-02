@@ -43,7 +43,7 @@ export const StatusPill = ({ status }: { status: ProposalRec["status"] }) => (
   </span>
 );
 
-const NETWORK = "We couldn't reach Merlin. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 async function activity<T>(body?: Record<string, unknown>, id?: string): Promise<T | { error: string }> {
   try {
     const r = await fetch(body ? "/api/activity" : `/api/activity${id ? `?id=${encodeURIComponent(id)}` : ""}`, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" });

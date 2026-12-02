@@ -45,7 +45,7 @@ export async function exportAct(body: Op): Promise<{ message?: string; error?: s
     }
     return r.ok ? { message: j.message } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 

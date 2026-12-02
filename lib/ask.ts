@@ -91,7 +91,7 @@ export interface AskPlan {
   where: string;
   /** What it costs to look: always free here (spending is asked for where it happens). */
   cost: string;
-  /** The text was read by Merlin's AI (RN_AI_DRAFTS), not the rules. */
+  /** The text was read by Merlin (RN_AI_DRAFTS), not the rules. */
   ai?: boolean;
 }
 

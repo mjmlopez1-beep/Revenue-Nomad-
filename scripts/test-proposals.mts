@@ -798,7 +798,7 @@ Pat Rowan: Let's meet Thursday to go through it.`.repeat(3);
   check("allowed just under 100%, and the call may take it past", aiCalls.length === callsB + 1 && u1.trialMicros === 2_999_999 + 400_000, u1.trialMicros);
   const over = await D.draftWithClaude(PAT, { companyId: ACME, transcript: CALL }, BASE).then(() => null, (e: InstanceType<typeof S.ProposalProblem>) => e);
   check("refused at 100%, with the pack, never pointing away from Merlin, and the model isn't called", over?.status === 402 && over.message === AU.usedUpWords(Date.now(), true) && /usage pack/.test(over.message) && !/Claude/.test(over.message) && over.upgrade === AU.AI_PACK_LINK && aiCalls.length === callsB + 1, over?.message);
-  check("the month's words name the day it resets", /^You've used this month's AI usage\. Add a \$10 usage pack to keep drafting\. It resets on December 1\.$/.test(AU.usedUpWords(Date.UTC(2026, 10, 22))));
+  check("the month's words name the day it resets", /^You've used this month's drafting allowance\. Add a \$10 usage pack to keep drafting\. It resets on December 1\.$/.test(AU.usedUpWords(Date.UTC(2026, 10, 22))));
   const lv = await S.listProposals(PAT, BASE);
   check("the page knows: the words and the pack's button, never a number", lv.aiUsedUp?.words === over?.message && lv.aiUsedUp?.button === "Add a $10 usage pack" && lv.aiUsedUp.pack === AU.AI_PACK_LINK && readFileSync("app/post/ProposalStart.tsx", "utf8").includes(`const PACK_WORDS = "${lv.aiUsedUp?.button}"`));
   // A pack: once per payment, used after the budget, never expiring.

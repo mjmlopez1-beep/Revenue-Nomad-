@@ -220,7 +220,7 @@ async function main() {
   const sent = await S.sendDocument(PAT, d.id, { message: "Here's the agreement we discussed." }, BASE);
   d = sent.document;
   const out1 = mails.slice(m0);
-  check("in order: only the first signer gets their link", out1.length === 1 && out1[0].to === "dana@acmerobotics.example" && /sent you Acme consulting agreement to sign/.test(out1[0].subject) && /Here's the agreement we discussed/.test(out1[0].text), out1.map((m) => [m.to, m.subject]));
+  check("in order: only the first signer gets their link", out1.length === 1 && out1[0].to === "dana@acmerobotics.example" && /sent you a document to sign: Acme Consulting Agreement/.test(out1[0].subject) && /Here's the agreement we discussed/.test(out1[0].text), out1.map((m) => [m.to, m.subject]));
   check("status Sent, the others waiting, 30 days", d.status === "sent" && d.signers[0].status === "sent" && d.signers[1].status === "waiting" && Date.parse(d.expiresAt!) - Date.parse(d.sentAt!) === 30 * DAY);
   check("the pipeline moves to Proposal, to the first signer who isn't the sender", pipe.some((x) => x.kind === "proposal_sent" && x.companyId === "c_acme") && (await deals())[0]?.stage === "proposal" && (await deals())[0]?.to.name === "Dana Whitfield", await deals());
   check("once sent it can't change", (await refused(S.updateDocument(PAT, d.id, { title: "Changed" }, BASE)))?.includes("can't change"));

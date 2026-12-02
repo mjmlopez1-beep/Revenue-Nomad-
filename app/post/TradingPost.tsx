@@ -1034,7 +1034,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   useEffect(() => {
     if (!aiNotice || aiSaid.current === aiNotice) return;
     aiSaid.current = aiNotice;
-    toast(aiTrial ? `You've used ${aiNotice}% of your trial's AI usage` : `You've used ${aiNotice}% of this month's AI usage`);
+    toast(aiTrial ? `You've used ${aiNotice}% of your trial's drafting allowance` : `You've used ${aiNotice}% of this month's drafting allowance`);
     void act({ type: "noticeSeen", kind: "aiUsage" }, { quiet: true, silentError: true });
   }, [aiNotice, aiTrial, toast, act]);
   const planNow = useRef(me.plan?.name);
@@ -1556,7 +1556,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // A link to a company opens its record (the landing page showed for anyone signed out). Find its row for "3 of 72".
     if (place0.c && !place0.p && start !== "seats") {
       if (drawer) openCompany(place0.c);
-      else toast("That company link didn't open anything we have on file. Here is the table instead.");
+      else toast("That company link didn't open anything Merlin has on file. Here is the table instead.");
     }
     // An email's card: find the company's row for "3 of 72", keeping Crystal Ball as where it came from.
     if (deepRadar && drawer) openCompany(place0.c!);
@@ -4091,7 +4091,7 @@ function Empty({
     } else {
       // Recently hired's own filters (the hire's function and window) aren't what keeps open roles out here.
       h = `No open ${hiring.fn} roles right now`;
-      p = "We check job boards every week. We'll email you when one opens at a company that fits your ideal client.";
+      p = "Merlin checks job boards every week and emails you when one opens at a company that fits your ideal client.";
       const alert = hiring.onAlert ? [{ label: `Get alerts for new ${hiring.fn} roles`, go: hiring.onAlert }] : [];
       actions = others.length ? [{ ...others[0], kind: "pine" }, ...alert] : alert.length ? [{ ...alert[0], kind: "pine" }, { label: "See all companies", go: onBrowse }] : [{ label: "See all companies", go: onBrowse }];
     }
@@ -4119,7 +4119,7 @@ function Empty({
       actions = [all];
     } else if (tab === "hiring") {
       h = "No open fractional roles right now";
-      p = "We check job boards every week. New roles are listed here as we find them.";
+      p = "Merlin checks job boards every week. New roles are listed here as Merlin finds them.";
       actions = [all];
     } else if (tab === "needs") {
       h = "Nothing is missing here";

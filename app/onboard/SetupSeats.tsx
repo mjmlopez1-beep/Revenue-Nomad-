@@ -46,9 +46,9 @@ function giveUpWords(s: SeatInfo): { q: string; go: string } {
   const op = s.e.cells.operator;
   const own = op?.s === "value" && !!op.mine;
   if (own && s.e.source === "Member added" && !s.e.opened) return { q: "Remove this seat? Everything you added to it comes off, with the credits it earned.", go: "Remove it" };
-  if (own) return { q: "Not your seat? We'll take your name off it, with everything you added to it and the credits it earned.", go: "Take my name off" };
-  if (op?.s === "value" && op.from === "records") return { q: "Take your name off this seat? We matched it by name, so it may be someone else's. Nobody will see your name on it.", go: "Take my name off" };
-  return { q: "Take your name off this seat? Another member put it there, so it may be someone else's. We'll hide it while we check.", go: "Take my name off" };
+  if (own) return { q: "Not your seat? Merlin takes your name off it, with everything you added to it and the credits it earned.", go: "Take my name off" };
+  if (op?.s === "value" && op.from === "records") return { q: "Take your name off this seat? Merlin matched it by name, so it may be someone else's. Nobody will see your name on it.", go: "Take my name off" };
+  return { q: "Take your name off this seat? Another member put it there, so it may be someone else's. Merlin hides it while it checks.", go: "Take my name off" };
 }
 
 function SeatCard({ s, yes, onYes, onUndo, act }: { s: SeatInfo; yes: boolean; onYes: () => void; onUndo: () => void; act: Act }) {
@@ -220,7 +220,7 @@ export function SeatsScreen(p: {
       {p.ready ? <ExportSeats act={p.act} holder={me.name} /> : null}
       <section className="su-hand" aria-label="Add a seat by hand">
         <span className="su-glabel">
-          <strong>Held one we missed? Add it by hand</strong>
+          <strong>Held one Merlin missed? Add it by hand</strong>
           <span>Type a client you worked with. Merlin lists the seats it found there: claim yours, or add the one you held.</span>
         </span>
         {p.ready ? (

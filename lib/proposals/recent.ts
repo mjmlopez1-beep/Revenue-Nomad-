@@ -8,7 +8,7 @@
  * a list comes in, the newest few calls are read once in the background and turned into a short
  * reading by Merlin's own rules (CallPrep: a summary, what was agreed, the terms, who signs, a few
  * of the buyer's lines). The transcript itself is dropped as soon as that is made: only the
- * reading is kept, in memory, for PREP_KEEP_MS, for this member alone. Merlin's AI later writes
+ * reading is kept, in memory, for PREP_KEEP_MS, for this member alone. Merlin later writes
  * "What we heard" and "What I recommend" from the reading, not from the transcript.
  *
  * Privacy: nothing here is written to the state or a log. A company the member hasn't opened is

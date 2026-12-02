@@ -3,7 +3,7 @@
  * the member's three answers by a template (caseText), its before and after numbers read from
  * what they typed (parseOutcomes), the client described by its label (clientLabelOf) while hidden.
  *
- * Merlin's AI writes the case only behind the proposal drafting switch (lib/proposals/aiConfig.ts,
+ * Merlin writes the case only behind the proposal drafting switch (lib/proposals/aiConfig.ts,
  * RN_AI_DRAFTS), on Close, after the member agreed (State.evidenceAi) and while their AI usage
  * lasts (lib/proposals/aiUsage.ts); lib/evidence/store.ts checks all of that before writeWithAi
  * runs. Whatever comes back is checked: every number in it must be one the member typed
@@ -191,9 +191,9 @@ export function numbersOk(out: string, sources: string[]): boolean {
   return numbersIn(out).every((n) => have.has(n));
 }
 
-/* ---------- Merlin's AI (behind the switch; store.ts gates it) ---------- */
+/* ---------- Merlin (behind the switch; store.ts gates it) ---------- */
 
-export const AI_CONSENT_CASE = "Merlin's AI writes the case from your answers. It keeps the case, not what you paste.";
+export const AI_CONSENT_CASE = "Merlin writes the case from your answers. It keeps the case, not what you paste.";
 
 const str = { type: "string" } as const;
 export const CASE_SCHEMA = {

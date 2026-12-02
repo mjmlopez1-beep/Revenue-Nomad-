@@ -73,7 +73,7 @@ export function ReadFailed({ busy, onRetry, onStay }: { busy: boolean; onRetry: 
   return (
     <div className="nf" role="status">
       <span className="nf-status nf-status-quiet">Google connected · read-only · not read yet</span>
-      <h1 className="nf-h">We couldn&apos;t read your Google account yet</h1>
+      <h1 className="nf-h">Merlin couldn&apos;t read your Google account yet</h1>
       <p className="nf-lead">Google is connected, but the first read didn&apos;t finish, so there is nothing to show. Nothing was lost. Merlin also tries again by itself once a day.</p>
       <div className="nf-cta">
         <button type="button" className="btn btn-pine btn-lg" aria-busy={busy} disabled={busy} onClick={onRetry}>

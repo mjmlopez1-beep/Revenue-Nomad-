@@ -311,7 +311,7 @@ async function main() {
   const cardsFree = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: (await view(FREE)).me!.plan!, from: "billing" })));
   // Monthly is selected first, for everyone (owner decision 2026-11-30; it was yearly): the cards open at the monthly prices.
   check("the plans: all three, each upgrade button with what you get, monthly first", /Choose Pro\b/.test(cardsFree) && /Choose Close/.test(cardsFree) && compare.PLANS.every((p) => cardsFree.includes(p.line)) && /\$59 a month/.test(cardsFree) && /\$79 a month/.test(cardsFree) && !/\$590 a year/.test(cardsFree), cardsFree);
-  check("under Close: what Claude does, then the AI pack, with no draft numbers or limit", cardsFree.includes("Merlin drafts your proposals from your calls Need more AI usage? Add a pack anytime for $10.") && !/\d+ Claude drafts|drafts a month|limit/i.test(cardsFree));
+  check("under Close: what Claude does, then the AI pack, with no draft numbers or limit", cardsFree.includes("Merlin drafts your proposals from your calls Need more drafts from Merlin? Add a pack for $10.") && !/\d+ Claude drafts|drafts a month|limit/i.test(cardsFree));
   const payingPro = { ...(await view(PRO)).me!.plan!, subscribed: true, tier: "pro" as const, closeOpen: true, interval: "month" as const };
   const cardsPro = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: payingPro, from: "proposals" })));
   check("paying for Pro: Pro is your plan, Close an upgrade on the same subscription", /Your plan/.test(cardsPro) && /Upgrade to Close/.test(cardsPro) && /\$79 a month/.test(cardsPro), cardsPro);
@@ -319,7 +319,7 @@ async function main() {
   check("paying for Close: a switch back to Pro", /Switch to Pro/.test(cardsClose) && /Your plan/.test(cardsClose), cardsClose);
   const { TrialEnded } = await import("../app/post/Today");
   const ended = text(renderToStaticMarkup(React.createElement(TrialEnded, { onSeePro: () => {}, onSeen: () => {} })));
-  check("the trial-ended card tells it too, with Close", ended.includes(rules.PRO_STORY) && /Close adds the proposal they sign/.test(ended) && ended.includes(F.OPEN_LINE) && /locked again/.test(ended), ended);
+  check("the trial-ended card tells it too, with Close", ended.includes(rules.PRO_STORY) && /Close adds the proposal they sign/.test(ended) && ended.includes(F.OPEN_SHORT) && /locked again/.test(ended), ended);
 
   /* ---------- 6. the landing page's pricing ---------- */
   console.log("\n6. Pricing on the landing page");

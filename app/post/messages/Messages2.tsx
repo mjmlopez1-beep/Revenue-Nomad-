@@ -10,7 +10,7 @@
  * the member and other fractionals).
  *
  * The composer drafts with Merlin in the member's voice: from a template (lib/messagesDraft.ts), or
- * written by Merlin's AI when the drafting switch is on, the member is on Close, agreed once and has
+ * written by Merlin when the drafting switch is on, the member is on Close, agreed once and has
  * AI usage left (lib/messagesAi.ts, as proposals do). Each conversation keeps its own unsent draft
  * in this browser (drafts.ts).
  *
@@ -80,7 +80,7 @@ function useDirectory(): FractionalRec[] | null {
   return d;
 }
 
-/** Whether Merlin's AI can draft here (lib/messagesAi.ts MessageAiView). */
+/** Whether Merlin can draft here (lib/messagesAi.ts MessageAiView). */
 interface AiView {
   ai: "off" | "plan" | "on";
   agreed: boolean;
@@ -107,7 +107,7 @@ async function aiPost(body: Record<string, unknown>): Promise<{ text?: string; a
     const j = await r.json().catch(() => ({}));
     return r.ok ? { ...j, status: r.status } : { error: errorText(r.status, j.error, "The draft didn't come back. Try again."), link: j.link, status: r.status };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again.", status: 0 };
+    return { error: "Merlin couldn't be reached. Check your connection and try again.", status: 0 };
   }
 }
 
@@ -1099,7 +1099,7 @@ function Composer({
   rows: number;
   ai: AiView | null;
   setAi: (v: AiView) => void;
-  /** Merlin's AI drafts only a reply in a conversation. */
+  /** Merlin drafts only a reply in a conversation. */
   conversationId: string | null;
   template: (short: boolean) => string;
   /** null when sent, else the words to show ("" for a quiet stop, such as No to the spend question). */
@@ -1182,7 +1182,7 @@ function Composer({
         aria-describedby={`${id}-n${err ? ` ${id}-e` : ""}`}
       />
       {consent && aiOn && (
-        <div className="ms2-drafted" role="group" aria-label="Draft with Merlin's AI">
+        <div className="ms2-drafted" role="group" aria-label="Draft with Merlin">
           <span className="ms2-drafted-t">{ai?.consent}</span>
           <button type="button" className="ms2-btn ms2-btn-mint" disabled={!!busy} onClick={() => void viaAi(false, true)}>
             Agree and draft

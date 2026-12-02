@@ -90,7 +90,7 @@ export interface MessagingState {
   /** Email links already used to sign in (lib/emailIn.ts): the link's hash, and when it would have expired. */
   emailGrants?: Record<string, string>;
   /**
-   * Member id -> when they agreed that Merlin's AI may draft a reply from a conversation (lib/messagesAi.ts).
+   * Member id -> when they agreed that Merlin may draft a reply from a conversation (lib/messagesAi.ts).
    * Only the time: never a word of a draft or a conversation. Theirs alone: deleted with the account.
    */
   messageAi?: Record<string, string>;

@@ -192,11 +192,11 @@ async function main() {
   check("the cookie's value is never stored: only its HMAC", !JSON.stringify(it).includes(routeCookie) && it!.readers[0].dev.length === 22);
   check("no IP address is kept", !JSON.stringify(it).includes("198.51.100.80"));
   const openMail = mails.slice(m0).find((m) => m.to === "jor.act@example.com");
-  check("first open: an email to the member in the mockup's words", /^Dana Whitfield opened your proposal for Cedar and Pine Software$/.test(openMail?.subject ?? "") && /First open, on a phone/.test(openMail?.text ?? ""), openMail?.subject);
+  check("first open: an email to the member, never naming who opened it (a link can be forwarded)", /^Your proposal for Cedar and Pine Software was opened$/.test(openMail?.subject ?? "") && /First open, on a phone/.test(openMail?.text ?? ""), openMail?.subject);
   const sp = slack.slice(s0)[0];
-  check("first open: Slack, connected, with See activity", !!sp && /Dana Whitfield opened your proposal/.test(sp.text) && JSON.stringify(sp.blocks).includes("See activity"), sp);
+  check("first open: Slack, connected, with See activity", !!sp && /Your proposal for Cedar and Pine Software was opened/.test(sp.text) && JSON.stringify(sp.blocks).includes("See activity"), sp);
   let inbox = await C.inboxView(JOR);
-  check("first open: in Merlin, Opened by Dana Whitfield", inbox.items[0]?.head === "Opened" && inbox.items[0].text === "by Dana Whitfield" && inbox.unread === 1, inbox.items[0]);
+  check("first open: in Merlin, Opened for the company", inbox.items[0]?.head === "Opened" && /^for Cedar/.test(inbox.items[0].text) && inbox.unread === 1, inbox.items[0]);
   // The same browser again: the same reader. A reload is the same visit.
   await post({ token: tok, events: [{ t: "open" }] }, `rn_reader=${routeCookie}`, "198.51.100.80");
   it = await item(p.id);
@@ -318,13 +318,13 @@ async function main() {
   await danaDev(tm, [{ t: "open" }]);
   for (let i = 0; i < 3; i++) await danaDev((tm += 50_000), [{ t: "sec", id: "b3", ms: 50_000 }]);
   await settle();
-  const e1 = slack.find((x) => /is back on pricing/.test(x.text));
-  check("engaged: Dana is back on pricing, with the follow-up and Draft the follow-up", !!e1 && /Dana is back on pricing/.test(e1.text) && JSON.stringify(e1.blocks).includes("Draft the follow-up") && /Follow up tomorrow morning/.test(JSON.stringify(e1.blocks)), e1);
-  const e1mail = mails.find((m) => /^Dana is back on pricing: follow up tomorrow$/.test(m.subject));
+  const e1 = slack.find((x) => /Back on pricing/.test(x.text));
+  check("engaged: back on pricing, with the follow-up and Draft the follow-up", !!e1 && /Back on pricing/.test(e1.text) && JSON.stringify(e1.blocks).includes("Draft the follow-up") && /Follow up tomorrow morning/.test(JSON.stringify(e1.blocks)), e1);
+  const e1mail = mails.find((m) => /^Back on pricing: follow up tomorrow$/.test(m.subject));
   check("engaged by email: the subject, what they looked at, the suggested follow-up, Open in Merlin", !!e1mail && /Suggested follow-up/.test(e1mail.text) && /Open in Merlin/.test(e1mail.text) && /\/api\/go\?m=/.test(e1mail.text), e1mail?.subject);
   inbox = await C.inboxView(JOR);
   check("engaged in Merlin: Back on pricing: follow up tomorrow", inbox.items.some((x) => x.head === "Back on pricing:" && x.text === "follow up tomorrow"));
-  const engagedCount = () => slack.filter((x) => /is back on pricing|gone quiet|hasn't signed/.test(x.text)).length;
+  const engagedCount = () => slack.filter((x) => /Back on pricing|gone quiet|not signed yet/.test(x.text)).length;
   const ec = engagedCount();
   // A new visit within 6 hours: waits.
   tm = sentMs + 3 * DAY + 2 * HOUR;

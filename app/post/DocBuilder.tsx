@@ -31,7 +31,7 @@ import { ProposalStatus } from "./ProposalParts";
 import { ActivityPanel } from "./Activity";
 import "../ui/pdf.css";
 
-const NETWORK = "We couldn't reach Merlin. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 const NAME_OK = (s: string) => s.trim().length > 0;
 

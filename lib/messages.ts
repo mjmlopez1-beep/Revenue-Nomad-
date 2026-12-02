@@ -151,7 +151,7 @@ export async function unreadFor(token: string | null): Promise<number | null> {
 /* ---------- the email ---------- */
 
 /**
- * "Ana sent you a message on Merlin about your seat at Acme": the first 200 characters
+ * "Ana wrote to you on Merlin about your seat at Acme": the first 200 characters
  * and a link. Never either member's email address. `holder`: the reader held the seat.
  */
 export function messageEmail(o: { from: string; company: string; holder: boolean; text: string; link: string; about?: string; settingsUrl?: string }) {
@@ -162,14 +162,14 @@ export function messageEmail(o: { from: string; company: string; holder: boolean
   const flat = oneLine(o.text);
   const snippet = [...flat].length > 200 ? `${[...flat].slice(0, 200).join("").trimEnd()}…` : flat;
   const link = oneLine(o.link);
-  const subject = `${first} sent you a message on Merlin about ${about}`;
+  const subject = about ? `${first} wrote to you on Merlin about ${about}` : `${first} wrote to you on Merlin`;
   const why = "You get at most one of these an hour for each conversation. Turn them off in Notifications on Merlin.";
   const settings = oneLine(o.settingsUrl);
   const noReply = "Replies to this email don't reach them. Reply on Merlin.";
   const from = "Merlin is a data exchange for fractional operators, from Revenue Nomad.";
   const note = footerNote();
   const text = [
-    `${first} sent you a message about ${about}.`,
+    about ? `${first} wrote to you about ${about}.` : `${first} wrote to you on Merlin.`,
     "",
     snippet,
     "",
@@ -185,8 +185,8 @@ export function messageEmail(o: { from: string; company: string; holder: boolean
     ...(note ? [note] : []),
   ].join("\n");
   const body = [
-    mailH(`${escHtml(first)} sent you a message`),
-    mailP(`About ${escHtml(about)}.`, "margin-bottom:24px;"),
+    mailH(`${escHtml(first)} wrote to you`),
+    about ? mailP(`About ${escHtml(about)}.`, "margin-bottom:24px;") : "",
     mailQuote(escHtml(snippet)),
     mailButton(link, "Read and reply", "margin:0 0 16px"),
     mailSmall(escHtml(noReply), "margin:0;"),
@@ -345,7 +345,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
           text,
           link: `${base}/?k=${encodeURIComponent(once)}&p=messages&m=${encodeURIComponent(c.id)}`,
           settingsUrl: emailLinker(seed, s, otherId, base, nowMs)(NOTIFICATIONS_PATH),
-          ...(c.kind === "partners" ? { about: "working together as peers" } : c.kind === "team" ? { about: `teaming up on ${company}` } : {}),
+          ...(c.kind === "partners" ? { about: "" } : c.kind === "team" ? { about: `teaming up on ${company}` } : {}),
         });
         notify = { to: other.email, ...mail };
       }

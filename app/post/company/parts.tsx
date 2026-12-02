@@ -248,7 +248,7 @@ export function PeopleTable({
                     <span className="co-sub">{k.meetings ? `${plural(k.meetings, "meeting")}` : "In your contacts"}</span>
                   </span>
                 ) : (
-                  <span className="co-sub">{!name ? "After the name" : net || knownOf ? "Not in what you brought in" : "Nothing you brought in yet"}</span>
+                  <span className="co-sub">{!name ? "After the name" : net || knownOf ? "Not in your contacts" : "No contacts brought in yet"}</span>
                 )}
               </Cell>
             </div>
@@ -493,7 +493,7 @@ export function Notes({ i, first, deal }: { i: CoInfo; first: boolean; deal: Pip
         <button type="button" className="btn btn-pine btn-sm" disabled={busy} aria-busy={busy} onClick={() => void save()}>
           {busy ? "Saving" : "Save note"}
         </button>
-        <span className="co-sub">Nobody else reads them, not even Revenue Nomad.</span>
+        <span className="co-sub">Only you can read them.</span>
       </div>
       {err && (
         <p className="tp-ed-err" role="alert">
@@ -813,7 +813,7 @@ export function EvidenceCard({ companyId, onOpen }: { companyId: string; onOpen:
           <button type="button" className="btn btn-sm" onClick={onOpen}>
             {summary.drafts ? "Finish your first case" : "Write your first case"}
           </button>
-          <span className="co-sub co-ev-step">Step 6. It fills the Proof part of every proposal.</span>
+          <span className="co-sub co-ev-step">It fills the Proof part of every proposal.</span>
         </>
       ) : r ? (
         <>

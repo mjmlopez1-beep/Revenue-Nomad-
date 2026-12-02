@@ -143,7 +143,7 @@ function PeersOld({ infos, waiting, all, onAll, onProfile, openCompany }: { info
             <h2 className="pe-h2" id="pe-serve-h">
               Peers who serve your kind of clients
             </h2>
-            <p className="pe-sub">{view.fn ? `Fractionals who work beside a ${view.fn} leader, at companies like yours.` : "Tell us your function and Merlin finds the fractionals who work beside you."}</p>
+            <p className="pe-sub">{view.fn ? `Fractionals who work beside a ${view.fn} leader, at companies like yours.` : "Tell Merlin your function and it finds the fractionals who work beside you."}</p>
             {view.serve.length ? (
               <ul className="pe-grid">
                 {view.serve.map((r) => (

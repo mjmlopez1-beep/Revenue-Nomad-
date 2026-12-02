@@ -22,7 +22,7 @@ async function answer(work: () => Promise<unknown>) {
 }
 
 /**
- * Drafting a message with Merlin's AI (lib/messagesAi.ts). Everything else about messages is an
+ * Drafting a message with Merlin (lib/messagesAi.ts). Everything else about messages is an
  * action on /api/table (lib/messages.ts). Signed in only. Nothing here costs a credit; a draft
  * written by the AI counts against the member's AI usage, as a proposal's does.
  *

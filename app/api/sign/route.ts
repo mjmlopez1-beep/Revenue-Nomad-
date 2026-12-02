@@ -64,7 +64,7 @@ export const POST = guarded(async (req: NextRequest) => {
           return NextResponse.json({ ...v, saved: await docSavedSignature(token, req.cookies.get("rn_table")?.value) }, { headers: NO_STORE });
         }
         case "code":
-          if (limited(`sign-code:${ip}`, 10, 60 * 60_000)) return err("That's a lot of codes from here in an hour. Use the newest one, or try again later.", 429);
+          if (limited(`sign-code:${ip}`, 10, 60 * 60_000)) return err("That's a lot of codes from here in an hour. Use the newest one, or try again in an hour.", 429);
           return NextResponse.json(await docRequestCode(token, who), { headers: NO_STORE });
         case "verify":
           if (limited(`sign-verify:${ip}`, 20, 10 * 60_000)) return err("That's a lot of tries. Wait 10 minutes, then try again.", 429);
@@ -81,7 +81,7 @@ export const POST = guarded(async (req: NextRequest) => {
         // The member who wrote it, signed in here and opening their own live link: shown, never counted as the client's view.
         return NextResponse.json(await signerView(token, { ...who, own: await ownLink(token, req.cookies.get("rn_table")?.value) }, o), { headers: NO_STORE });
       case "code":
-        if (limited(`sign-code:${ip}`, 10, 60 * 60_000)) return err("That's a lot of codes from here in an hour. Use the newest one, or try again later.", 429);
+        if (limited(`sign-code:${ip}`, 10, 60 * 60_000)) return err("That's a lot of codes from here in an hour. Use the newest one, or try again in an hour.", 429);
         return NextResponse.json(await requestCode(token, who), { headers: NO_STORE });
       case "verify":
         if (limited(`sign-verify:${ip}`, 20, 10 * 60_000)) return err("That's a lot of tries. Wait 10 minutes, then try again.", 429);

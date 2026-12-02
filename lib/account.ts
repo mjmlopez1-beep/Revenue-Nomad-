@@ -50,8 +50,8 @@ const dayWords = (iso: string) => new Date(iso).toLocaleDateString("en-US", { mo
 export const CLOSE_WORDS = {
   title: "Close your account",
   lead: `Your account closes now: you're signed out everywhere, you leave Peers and the Fractionals directory, and Merlin stops emailing you.`,
-  restore: `For ${CLOSURE_DAYS} days you can bring it back with the link we email you, or by writing to us.`,
-  after: `After ${CLOSURE_DAYS} days Merlin deletes your personal data: your profile, your Google and LinkedIn imports and network, the messages you wrote, your proposals and documents, your Evidence Bank cases, your AI usage log and your saved views. Facts you added to companies stay, with your name taken off.`,
+  restore: `For ${CLOSURE_DAYS} days you can bring it back with the link Merlin emails you, or by writing to support.`,
+  after: `After ${CLOSURE_DAYS} days Merlin deletes your personal data: your profile, your Google and LinkedIn imports and network, the messages you wrote, your proposals and documents, your Evidence Bank cases, your drafting log and your saved views. Facts you added to companies stay, with your name taken off.`,
   plan: "A paid plan stops renewing. You keep nothing of it after the period you paid for.",
   confirm: "Close my account",
 };
@@ -78,11 +78,11 @@ export function closedEmail(o: { first: string; link: string; purgeAt: string })
   const until = dayWords(o.purgeAt);
   const lead = `Your Merlin account is closed. You're signed out, you're out of Peers and the directory, and this is the last email Merlin sends you.`;
   const back = `Changed your mind? This link brings it back until ${until}. After that Merlin deletes your personal data, and facts you added to companies stay with your name taken off.`;
-  const text = [`Hi ${first},`, "", lead, "", back, "", o.link, "", "If you didn't close it, open the link to bring it back, then write to us."].join("\n");
+  const text = [`Hi ${first},`, "", lead, "", back, "", o.link, "", "If you didn't close it, open the link to bring it back, then write to support."].join("\n");
   const html = mailShell({
     title: subject,
     preheader: lead.slice(0, 120),
-    body: [mailP(`Hi ${escHtml(first)},`), mailH(subject), mailP(escHtml(lead)), mailP(escHtml(back), "margin-bottom:24px;"), mailButton(o.link, "Bring my account back", "margin:0 0 8px"), mailSmall("If you didn't close it, open the link to bring it back, then write to us.")].join("\n"),
+    body: [mailP(`Hi ${escHtml(first)},`), mailH(subject), mailP(escHtml(lead)), mailP(escHtml(back), "margin-bottom:24px;"), mailButton(o.link, "Bring my account back", "margin:0 0 8px"), mailSmall("If you didn't close it, open the link to bring it back, then write to support.")].join("\n"),
     link: o.link,
     art: "plan",
     footer: [],
@@ -114,7 +114,7 @@ export async function closeAccount(token: string | null, o: { origin?: string; m
     if (o.memberId && o.memberId !== T.pubId(me.id)) {
       if (!isAdmin(me)) throw new ActionError("Only admins can close another member's account.");
       const target = T.memberIndex(seed, s).all.find((m) => T.pubId(m.id) === o.memberId);
-      if (!target) throw new ActionError("We couldn't find that member.");
+      if (!target) throw new ActionError("Merlin couldn't find that member.");
       id = target.id;
       by = "admin";
     }
@@ -149,7 +149,7 @@ export async function closeAccount(token: string | null, o: { origin?: string; m
     emailed = await sendEmail(out.email, e.subject, e.text, e.html, { evenClosed: true }).catch(() => false);
   }
   return {
-    message: `Your account is closed. ${emailed ? "We emailed you a link that brings it back" : "Write to us to bring it back"} until ${dayWords(purgeAt)}.`,
+    message: `Your account is closed. ${emailed ? "Merlin emailed you a link that brings it back" : "Write to support to bring it back"} until ${dayWords(purgeAt)}.`,
     purgeAt,
     emailed,
   };

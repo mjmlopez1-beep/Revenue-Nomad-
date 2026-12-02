@@ -113,7 +113,7 @@ check("its state reads as held", seatState(h.others[0]) === "A seat holder is on
 const scan = co("Scanned", [seat({ function: v("Sales") }, { claimable: true }), seat({ function: v("RevOps") }, { claimable: true })]);
 const sc = seatsAt(scan, "Sales");
 check("claimable seats in their function come to claim, with no note", sc.claim.length === 1 && val(sc.claim[0].cells.function) === "Sales" && sc.note === null, sc);
-check("nothing on file: the plain line", seatsAt(co("Empty", []), "Sales").note === "We don't have a seat on file there yet." && seatsAt(null, "Sales").note === "We don't have a seat on file there yet.");
+check("nothing on file: the plain line", seatsAt(co("Empty", []), "Sales").note === "Merlin doesn't have a seat on file there yet." && seatsAt(null, "Sales").note === "Merlin doesn't have a seat on file there yet.");
 check("a company card's meta counts its seats", /\b1 (past )?seat\b/.test(metaOf(co("Blueshift", [seat({ function: v("Growth"), type: v("Full-time") })]))), metaOf(co("Blueshift", [seat({ function: v("Growth"), type: v("Full-time") })])));
 
 /* ---------- which fractional usually gets hired before you ---------- */
@@ -187,18 +187,18 @@ const shortInfos = deriveAll(short);
 const fv2 = firstView(shortInfos, ME, { fn: "Sales", icp: US, before: ["Marketing"], suggested: [] });
 check("short: it looks back 24 months, then adds companies with a fractional Sales, and stops at 5", fv2.widened.join() === "window,notMine" && fv2.rows.length === 5 && fv2.first === 2 && fv2.f.hiredWithin === WIDER_WINDOW && !fv2.f.notMine && fv2.f.icp, { w: fv2.widened, n: fv2.rows.length });
 check("the profile stays while the view has enough without dropping it", !fv2.rows.some((r) => r.i.c.name === "Overseas"));
-check("one line says what it widened", widenLine(fv2, "Sales") === "Only 2 matched at first, so we looked back 24 months and added companies with a fractional Sales already.", widenLine(fv2, "Sales"));
+check("one line says what it widened", widenLine(fv2, "Sales") === "Only 2 matched at first, so Merlin looked back 24 months and added companies with a fractional Sales already.", widenLine(fv2, "Sales"));
 check("the sentence follows what it shows", firstViewLine(fv2, "Sales") === "5 companies that fit your ideal client hired a fractional Marketing leader in the last 24 months.", firstViewLine(fv2, "Sales"));
 // The profile goes last: only one company in it, four outside it.
 const outside = [co("In Profile", [hire("Marketing", 2)], { country: "United States" }), ...[0, 1, 2, 3].map((k) => co(`Abroad ${k}`, [hire("Marketing", 2)], { country: "Canada" }))];
 const fv3 = firstView(deriveAll(outside), ME, { fn: "Sales", icp: US, before: ["Marketing"], suggested: [] });
 check("a step that adds nothing is left out, and the profile goes last", fv3.widened.join() === "icp" && fv3.rows.length === 5 && fv3.f.hiredWithin === FIRST_WINDOW && fv3.f.notMine && !fv3.f.icp, { w: fv3.widened, f: fv3.f });
-check("its line and sentence say so", widenLine(fv3, "Sales") === "Only 1 matched at first, so we looked past your profile." && firstViewLine(fv3, "Sales").startsWith("5 companies hired"), [widenLine(fv3, "Sales"), firstViewLine(fv3, "Sales")]);
+check("its line and sentence say so", widenLine(fv3, "Sales") === "Only 1 matched at first, so Merlin looked past your profile." && firstViewLine(fv3, "Sales").startsWith("5 companies hired"), [widenLine(fv3, "Sales"), firstViewLine(fv3, "Sales")]);
 // Never empty: the only hire is five years old, or in another function.
 const old = [co("Long Ago", [hire("Marketing", 60)], { country: "United States" })];
 const fv4 = firstView(deriveAll(old), ME, { fn: "Sales", icp: US, before: ["Marketing"], suggested: [] });
 check("never empty: with nothing in 24 months it looks back as far as our records go", fv4.rows.length === 1 && fv4.widened.join() === "anyTime" && fv4.f.hiredWithin === 0 && fv4.f.hiredFn.join() === "Marketing", { w: fv4.widened, n: fv4.rows.length });
-check("and says so", widenLine(fv4, "Sales") === "Nothing matched at first, so we looked back as far as our records go." && firstViewLine(fv4, "Sales").includes("at any time"), [widenLine(fv4, "Sales"), firstViewLine(fv4, "Sales")]);
+check("and says so", widenLine(fv4, "Sales") === "Nothing matched at first, so Merlin looked back as far as Merlin's records go." && firstViewLine(fv4, "Sales").includes("at any time"), [widenLine(fv4, "Sales"), firstViewLine(fv4, "Sales")]);
 const otherFn = [co("Finance Only", [hire("Finance", 2)], { country: "United States" })];
 const fv5 = firstView(deriveAll(otherFn), ME, { fn: "Sales", icp: US, before: ["Product Marketing"], suggested: [] });
 check("never empty: with no hire in those functions at all, a hire in any function", fv5.rows.length === 1 && fv5.widened.includes("anyFn") && !fv5.f.hiredFn.length && fv5.f.hiredWithin > 0, { w: fv5.widened, f: fv5.f });
@@ -240,7 +240,7 @@ check("and the saved view reopens with the same row", keys(reopen(fvJ.place, jun
 const lateInfos = deriveAll([...juniors, co("Late Leader", [hire("Marketing", 18)], { country: "United States" })]);
 const fvL = firstView(lateInfos, ME, { fn: "Sales", icp: US, before: ["Marketing"], suggested: [] });
 check("short of leaders, it widens past seats below Lead to a leader 18 months back", fvL.first === 0 && fvL.widened.join() === "window" && fvL.rows.length === 1 && fvL.rows[0].i.c.name === "Late Leader", { first: fvL.first, w: fvL.widened, n: fvL.rows.length });
-check("and says so", widenLine(fvL, "Sales") === "Nothing matched at first, so we looked back 24 months.", widenLine(fvL, "Sales"));
+check("and says so", widenLine(fvL, "Sales") === "Nothing matched at first, so Merlin looked back 24 months.", widenLine(fvL, "Sales"));
 
 /* ---------- the open roles view beside it ---------- */
 
@@ -321,7 +321,7 @@ check("the ideal client's count: what fits, inside the table's count", (() => {
   const c = idealCounts(likeInfos, ME2, { fn: "Sales", icp: { ...US, countries: [], industries: ["Software"] }, before: null, suggested: ["Marketing"] });
   return c.total === 5 && c.match === 4 && c.hiring === 0 && c.match <= c.total;
 })(), idealCounts(likeInfos, ME2, { fn: "Sales", icp: { ...US, countries: [], industries: ["Software"] }, before: null, suggested: ["Marketing"] }));
-check("where a seat under their name came from, in their words", seatSource({ source: "Seat scan", cells: { operator: { s: "value" } } }) === "Revenue Nomad's seat scan found it with your name." && seatSource({ source: "Member added", cells: { operator: { s: "value", mine: true } } }) === "You added it." && /published on Revenue Nomad/.test(seatSource({ source: "Published engagement", cells: {} })));
+check("where a seat under their name came from, in their words", seatSource({ source: "Seat scan", cells: { operator: { s: "value" } } }) === "Merlin's seat scan found it with your name." && seatSource({ source: "Member added", cells: { operator: { s: "value", mine: true } } }) === "You added it." && /published on Revenue Nomad/.test(seatSource({ source: "Published engagement", cells: {} })));
 const ll = ledgerLines({ credits: 34 }, [{ delta: 1, reason: "Added a fact" }, { delta: 10, reason: "Invite bonus" }, { delta: -2, reason: "Unlocked a company" }]);
 check("the credits beside every screen: started, earned, the invite bonus, spent, have", ll.start === 25 && ll.earned === 1 && ll.bonus === 10 && ll.spent === 2 && ll.have === 34, ll);
 

@@ -25,43 +25,40 @@ const SERVICES: Service[] = [
     who: "SEC EDGAR (sec.gov)",
     gets: "Requests for the day's Form D filings, with a User-Agent that names Merlin and a contact address. No member data.",
     why: "Funding events for companies already on Merlin.",
-    when: "Only while the funding run is on.",
   },
   {
     who: "Google",
     gets: "Only for a member who connects Google: their sign-in and Merlin's read requests, sent with that member's own token. Merlin asks for calendar events without their title, description, location or attachments, for contacts' names, email addresses, companies and titles, and, if the member adds Gmail, only the From, To, Cc and Date headers. Never a subject, a snippet or an email's text.",
     why: "To show that member their own network inside Merlin.",
-    when: "Only while the Google feature is on, and only for members who connect.",
+    when: "Only for members who connect Google.",
   },
   {
     who: "Granola",
     gets: "Only for a member who connects Granola: with Connect Granola, the member signs in at Granola and says yes there, and Merlin gets an access token for their calls; or, as a fallback, the member pastes their own Granola API key. When the member opens the call picker, Merlin asks Granola for their recent meetings with a company's web address or a person's email on the invite, and reads when each call was and who was on it. Only when the member picks a call does Merlin read its transcript, to draft that one proposal. Merlin never reads a call the member didn't pick. Merlin keeps the access and refresh tokens, or the key, encrypted, and nothing else from Granola: no note, title, summary or transcript.",
     why: "Starting a proposal from a call the member recorded in Granola, and the member's call workflows.",
-    when: "Only while the Granola feature is on, and only for members who connect it.",
+    when: "Only for members who connect Granola.",
   },
   {
     who: "Clay",
     gets: "Only for a member who connects their own Clay account on Integrations (Clay's sign-in, OAuth with PKCE, to Clay's MCP server at api.clay.com), and only when that member taps Find with Clay on one person's email or phone, or a workflow they made live finds their email with My Clay: that person's full name and their company's website domain, one person per request, with the member's own access. Clay looks the person up and answers with the email or phone it found, paid with the member's Clay credits; when Clay finds more than one person by that name, Merlin says so and looks no further. Never sent: a person in California, outside the United States, or who asked to be removed. Merlin keeps the member's tokens encrypted, and what their Clay found as that member's private contact data: shown only to them, used only in their own drafts, workflows and invites, and never in the exchange, any count, an export or another member's view or connector.",
     why: "Finding a missing email or phone for one person with the member's own Clay, without leaving Merlin.",
-    when: "Only while the Clay feature is on, only for members who connect it, and only at the member's tap or in their live workflow.",
+    when: "Only for members who connect their own Clay, and only at the member's tap or in their live workflow.",
   },
   {
     who: "Fathom",
     gets: "Only for a member who pastes their own Fathom API key, sent with each request. For a member with a call workflow on, Merlin asks Fathom every few minutes for the calls that ended since it last looked, when they ended and who was invited, and reads one call's transcript for that run. Merlin keeps the key, encrypted, and nothing else from Fathom: no call, title, invitee or transcript.",
     why: "Building what the member agreed on a call, as drafts for them.",
-    when: "Only while the Fathom feature is on, and only for members who connect it.",
+    when: "Only for members who connect Fathom.",
   },
   {
     who: "Resend (email)",
     gets: "Each email Merlin sends: the address, the subject and the text. Sign-in links and codes, a note that a member wrote to you with the first 200 characters of their message, a lead or a team-up a fellow fractional sent you through Peers with their note, the weekly email, Crystal Ball emails, plan notices, proposals and their reminders to the person who signs, and proposal alerts to the member who sent it.",
     why: "Sending Merlin's email.",
-    when: "Only while email is set up.",
   },
   {
     who: "Stripe (payments)",
     gets: "At checkout: the member's email address, an opaque reference that is not their name or id, and the plan. Card details go to Stripe directly. Merlin never sees them.",
-    why: "Taking payment for Pro and top-ups.",
-    when: "Only while billing is on.",
+    why: "Taking payment for Pro, Close and credit top-ups.",
   },
   {
     who: "Slack, and webhooks a member adds",
@@ -71,9 +68,8 @@ const SERVICES: Service[] = [
   },
   {
     who: "Backup storage",
-    gets: "A daily copy of Merlin's data file, in a storage bucket the owner sets up.",
+    gets: "A daily copy of Merlin's data file, in a private storage bucket Revenue Nomad controls.",
     why: "Restoring Merlin if its server's disk is lost.",
-    when: "Only when a backup bucket is set.",
   },
   {
     who: "Railway (hosting)",
@@ -104,10 +100,10 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
       </header>
       <main className="cl-main df-main">
         <article className="cl-card df-card">
-          <h1 className="cl-h">Where Merlin&apos;s data goes</h1>
+          <h1 className="cl-h">Where your data goes</h1>
           <p className="cl-p">
-            Merlin is run by Revenue Nomad. This page says what leaves Merlin&apos;s server, where it goes and why, and who can switch each part off. It is written from
-            Merlin&apos;s code.
+            Merlin is run by Revenue Nomad. This page says what leaves Merlin&apos;s server, where it goes and why, and who can switch each part off. It describes exactly what
+            Merlin does today.
           </p>
 
           <section className="df-sec" aria-labelledby="df-ai">
@@ -115,21 +111,23 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
               When an AI model is used
             </h2>
             <p className="cl-p">
-              Merlin&apos;s server calls no AI model, with one exception: Merlin drafting or changing a proposal for a member. Then that one request&apos;s inputs (the call&apos;s
-              transcript or notes, pasted or picked from Granola, the template, the company&apos;s facts the member can see, the rate range, their name, title and writing voice) go to Anthropic&apos;s
-              API to write it. Merlin keeps the draft, not the transcript. It is off unless Revenue Nomad switches it on, and each member agrees before their first draft.
+              Merlin uses an AI model only when a member asks it to draft or read something for them, and each use is off until the member agrees: drafting or changing a
+              proposal, reading a call for a proposal or a call workflow, drafting a message reply, writing an Evidence Bank case, reading a resume the member picks while
+              setting up, and a workflow step the member adds that writes or sorts. The text for that one request goes to Anthropic&apos;s API. Merlin keeps what it drafted,
+              never the transcript, file or conversation it was given, and Anthropic does not use it for training.
             </p>
             <p className="cl-p">
-              The same switch lets Merlin draft a reply in Messages, once a member agrees: that one conversation&apos;s messages, what it is about as the member sees it (a company
-              still locked for them is never named) and their writing voice go to Anthropic&apos;s API, and the draft comes back to their message box. Merlin keeps no word of it.
-              Otherwise &quot;Draft with Merlin&quot; fills the box from a template in the member&apos;s voice, with no AI. An unsent draft stays in the member&apos;s own browser.
+              For a proposal, that request holds the call&apos;s transcript or notes (pasted or picked from Granola), the template, the company&apos;s facts the member can see, the
+              rate range, and their name, title and writing voice. For a message reply, it holds that one conversation&apos;s messages, what it is about as the member sees it (a
+              company still locked for them is never named) and their writing voice; the draft comes back to their message box. Otherwise &quot;Draft with Merlin&quot; fills the box
+              from a template in the member&apos;s voice, with no AI model. An unsent draft stays in the member&apos;s own browser.
             </p>
             <p className="cl-p">
-              To meter each member&apos;s monthly AI usage, Merlin keeps for each draft only how much it used, as numbers: never a word of the call or the draft. You see
-              the share of this month&apos;s AI usage you have used in Plan and billing.
+              To meter each member&apos;s monthly drafting allowance, Merlin keeps for each draft only how much it used, as numbers: never a word of the call or the draft. You see
+              the share of this month&apos;s drafting allowance you have used in Plan and billing.
             </p>
             <p className="cl-p">
-              AI comes in only when a member adds Merlin to their own assistant, such as Claude or ChatGPT, with Merlin&apos;s connector. The assistant then asks
+              Otherwise an AI model comes in only when a member adds Merlin to their own assistant, such as Claude or ChatGPT, with Merlin&apos;s connector. The assistant then asks
               Merlin&apos;s tools as that member, and gets only what those tools return to that member: what they would see in the app, with the same locks and credits. That
               happens under the member&apos;s own account with their assistant.
             </p>
@@ -140,7 +138,7 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
             <h2 className="df-h" id="df-train">
               Does any of it train someone&apos;s AI model?
             </h2>
-            <p className="cl-p">Merlin sends no data to model providers, so nothing from Merlin goes into their training.</p>
+            <p className="cl-p">No. Text Merlin sends to Anthropic&apos;s API for a draft is not used to train its models, and Merlin sends nothing to any other model provider.</p>
             <p className="cl-p">
               Google user data is used under the Google API Services User Data Policy, including its Limited Use requirements. It is never sold, never used for ads and
               never used to train AI models. It is used only to show a member their own network, and is never shown to another member or an admin. Merlin never reads
@@ -271,8 +269,8 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
               your Fractionals card only when you put it there.
             </p>
             <p className="cl-p">
-              Merlin writes a case by joining your answers. Only if you switch on writing with Merlin and agree, your answers and anything you paste go to Merlin&apos;s
-              AI service for that one request; what you paste is never kept, and no number goes into a case unless you gave it. Remove a case at any time. When
+              Merlin writes a case by joining your answers. Only if you switch on writing with Merlin and agree, your answers and anything you paste go to Anthropic&apos;s
+              API for that one request; what you paste is never kept, and no number goes into a case unless you gave it. Remove a case at any time. When
               you close your account they stay for the 30 days you can bring it back, then they are deleted with your personal data.
             </p>
           </section>
@@ -314,8 +312,8 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
               A call workflow runs when a call ends in your call recorder (Granola or Fathom). Merlin matches the company by the email of who was on the
               call, reads the transcript for that run and never keeps it, and builds what you agreed to send as drafts for you: a proposal or an SOW in
               Proposals, a follow-up email or a deck outline in Messages, or a summary and a prompt for your own Claude. Nothing goes to your client. Where
-              Merlin&apos;s AI reads the call, the transcript goes to Anthropic for that request alone, as with a proposal draft, and it counts against your
-              AI usage. For Claude, Merlin keeps the call&apos;s summary and what was agreed for 30 days, and the transcript only reaches your Claude if you
+              Merlin reads the call, the transcript goes to Anthropic&apos;s API for that request alone, as with a proposal draft, and it counts against your
+              drafting allowance. For Claude, Merlin keeps the call&apos;s summary and what was agreed for 30 days, and the transcript only reaches your Claude if you
               tick it, read from your recorder at that moment.
             </p>
           </section>
@@ -416,7 +414,7 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
               <li>Proposal alerts: each one on or off for Slack, email and Merlin in Notifications. Reminders to the person who signs: off for each proposal on its activity page.</li>
               <li>Your name on a seat, and an email read from your own website: take them off at Remove my name, no account needed.</li>
               <li>A fact you just added: Undo takes it back, with its credit, until someone unlocks or confirms it.</li>
-              <li>Your account: Close my account, on Your credits. It closes at once (signed out, out of Peers and the directory, no more email) and can be brought back for 30 days. After 30 days Merlin deletes your personal data: your profile, your Google connection, the connections file, connections export and contacts file you brought in, your network, your pipeline and plans for a way in, your notes on companies, your Evidence Bank, your alerts and the bell, the messages you wrote, proposals and documents, AI usage log and saved views. Facts you added to companies stay, with your name taken off.</li>
+              <li>Your account: Close my account, on Your credits. It closes at once (signed out, out of Peers and the directory, no more email) and can be brought back for 30 days. After 30 days Merlin deletes your personal data: your profile, your Google connection, the connections file, connections export and contacts file you brought in, your network, your pipeline and plans for a way in, your notes on companies, your Evidence Bank, your alerts and the bell, the messages you wrote, proposals and documents, drafting log and saved views. Facts you added to companies stay, with your name taken off.</li>
             </ul>
             <h3 className="df-h3">Revenue Nomad</h3>
             <p className="cl-p">Each part that talks to an outside service has its own server switch, and stays off until it is turned on, except where noted:</p>

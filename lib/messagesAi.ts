@@ -1,5 +1,5 @@
 /**
- * "Draft with Merlin" in Messages, written by Merlin's AI. Off unless the drafting switch is on
+ * "Draft with Merlin" in Messages, written by Merlin. Off unless the drafting switch is on
  * (lib/proposals/aiConfig.ts: RN_AI_DRAFTS, its key and model), the member is on Close (the trial
  * counts, as for proposals), they agreed once (State.messageAi, its own agreement: the proposals'
  * one is about transcripts) and their AI usage lasts (lib/proposals/aiUsage.ts, charged only after
@@ -13,7 +13,7 @@
  * phone, a member id, another conversation, or anything the member hasn't seen. Nothing is kept
  * but the usage: the draft goes back to the member's composer and is not stored on the server.
  *
- * In the UI this is Merlin's AI. Never named after the service it runs on.
+ * In the UI this is Merlin. Never named after the service it runs on.
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { aiConfigured, aiModel, aiTestBase } from "./proposals/aiConfig";
@@ -25,9 +25,9 @@ import { sideOf } from "./messageState";
 import { styleOf, voiceSummary, NEUTRAL_VOICE } from "./voice";
 
 export const MESSAGE_AI_CONSENT =
-  "Merlin's AI drafts your reply from this conversation: its messages, what it is about as you see it, and your voice. It keeps nothing but your usage, and Merlin never reads your email.";
-export const MESSAGE_AI_OFF = "Merlin's AI isn't on for messages. Draft with Merlin writes from a template in your voice instead.";
-export const MESSAGE_AI_PLAN = "Drafting with Merlin's AI is part of Close. Draft with Merlin still writes from a template in your voice.";
+  "Merlin drafts your reply from this conversation: its messages, what it is about as you see it, and your voice. It keeps nothing but your usage, and Merlin never reads your email.";
+export const MESSAGE_AI_OFF = "Merlin isn't drafting replies yet. Draft with Merlin writes from a template in your voice instead.";
+export const MESSAGE_AI_PLAN = "Drafting a reply with Merlin is part of Close. Draft with Merlin still writes from a template in your voice.";
 const BUSY = "Merlin is writing your last draft. Give it a moment.";
 const GONE = "That conversation isn't there anymore. Open Messages again.";
 
@@ -65,7 +65,7 @@ export async function messageAiView(token: string | null, nowMs = Date.now()): P
   return viewOf(s, meOf(seed, s, token).id, nowMs);
 }
 
-/** They agree, once, that a conversation may go to Merlin's AI for a draft. */
+/** They agree, once, that a conversation may go to Merlin for a draft. */
 export async function agreeMessageAi(token: string | null, nowMs = Date.now()): Promise<MessageAiView> {
   return T.mutate((s, seed) => {
     const me = meOf(seed, s, token);
@@ -146,7 +146,7 @@ export async function writeReply(i: DraftInput): Promise<{ text: string; usage: 
 const writing = new Set<string>();
 
 /**
- * A reply drafted by Merlin's AI for one of the member's conversations: switch on, Close, agreed
+ * A reply drafted by Merlin for one of the member's conversations: switch on, Close, agreed
  * (or `agree` now), usage left. 409 when off, 403 off Close, 428 to agree first, 402 used up.
  */
 export async function draftReply(token: string | null, a: { conversationId?: unknown; short?: unknown; agree?: unknown }, nowMs = Date.now()): Promise<{ text: string; ai: MessageAiView }> {

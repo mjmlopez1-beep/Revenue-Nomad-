@@ -51,7 +51,7 @@ export async function netAct(op: NetOp, more: Record<string, string> = {}): Prom
     if (j.view) set(j.view);
     return r.ok ? { message: j.message } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 
@@ -97,7 +97,7 @@ export function takeNotice(): GoogleNotice | null {
 }
 /** Google turned the account away (Outcome "blocked"): why, and what works meanwhile. */
 export const GOOGLE_BLOCKED =
-  "Google didn't let Merlin connect. Revenue Nomad is finishing Google's check of Merlin, and until it's done Google turns some accounts away. Meanwhile, bring in who you know with your LinkedIn connections file or a contacts CSV.";
+  "Google didn't let Merlin connect. Google is still reviewing Merlin, and until it's done Google turns some accounts away. Meanwhile, bring in who you know with your LinkedIn connections file or a contacts CSV.";
 /** Said beside Connect Google while Google's check isn't finished (NetworkView.verified false). */
 export const GOOGLE_PENDING =
   "Google is still checking Merlin, so it may turn your account away for now. Your LinkedIn connections file or a contacts CSV works without it.";
@@ -108,7 +108,7 @@ export const NOTICE_WORDS: Record<GoogleNotice, string> = {
   denied: "Nothing was connected. You picked Cancel at Google. Connect whenever you like.",
   blocked: GOOGLE_BLOCKED,
   scopes: "Nothing was connected. Merlin needs Calendar or Contacts ticked on Google's page to find who you know.",
-  failed: "We couldn't connect Google, so nothing was saved. Try again in a moment.",
+  failed: "Merlin couldn't connect Google, so nothing was saved. Try again in a moment.",
 };
 
 /** "9 days ago", "2 months ago", "today", from a YYYY-MM-DD. */

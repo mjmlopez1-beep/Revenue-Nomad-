@@ -7,7 +7,7 @@
  * and kind of client). A company still locked for the member is never named: the template says
  * "a company on my list" instead. Never an email address, a rate or a locked fact.
  *
- * Merlin's AI writes a draft only behind the drafting switch, with the member's agreement and while
+ * Merlin writes a draft only behind the drafting switch, with the member's agreement and while
  * their AI usage lasts (lib/messagesAi.ts). Everything here is pure, relative imports only.
  */
 import { NEUTRAL_VOICE, asSentence, expandContractions, phraseSlot, styleOf, type VoiceProfile, type VoiceStyle } from "./voice";
@@ -122,8 +122,8 @@ export function draftMessage(f: DraftFacts, voice?: VoiceProfile | VoiceStyle | 
 
 /** What the "Drafted by Merlin" line says about how the draft was written. */
 export function draftWords(o: { ai: boolean; voiced: boolean }): string {
-  if (o.ai) return "Merlin's AI wrote it from this conversation, in your voice. Merlin never reads your email.";
+  if (o.ai) return "Merlin wrote it from this conversation, in your voice. Merlin never reads your email.";
   return o.voiced
-    ? "Drafted from a template in your voice. No AI allowance used. Merlin never reads your email."
+    ? "Drafted from a template in your voice. No drafting allowance used. Merlin never reads your email."
     : "Drafted from a template. Describe how you write in Settings, Voice, and every draft follows it. Merlin never reads your email.";
 }

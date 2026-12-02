@@ -79,7 +79,7 @@ import { HEARD_WAIT, problemsInWords, sendProblems } from "@/lib/proposals/sendC
 import { AI_TIMEOUT_MS, aiStartNow, rateMayFill } from "./proposalsPage/progress";
 import "./proposals.css";
 
-const NETWORK = "We couldn't reach Merlin. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 /** The upgrade prompt where building is refused (lib/proposals/mine.ts CLOSE_BUILD says the same). */
 export const CLOSE_BUILD_WORDS = `Building proposals in Merlin is on Close: $${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year. Your proposals and saved templates are kept, and come back when you upgrade.`;
 
@@ -159,7 +159,7 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
   const ui2 = !!app?.ui2;
   // The one-screen Proposals (RN_PROPOSALS2): the server says so in ProposalsView.v2; only with the new look.
   const v2 = ui2 && !!data?.v2;
-  // A proposal opened by a tap on the home: when the tap was, and what Merlin's AI does next.
+  // A proposal opened by a tap on the home: when the tap was, and what Merlin does next.
   const [launch, setLaunch] = useState<(Launch & { id: string }) | null>(null);
   // The editor's right panel opens at this tab (the list's Countersign opens Send).
   const [openTab, setOpenTab] = useState<SideTab | null>(null);
@@ -680,11 +680,11 @@ function unsavedText(body: Record<string, unknown>, now: ProposalRec, base: Prop
   return out.join("\n\n");
 }
 
-/** Why Merlin's AI won't read the call for this member, in their words (the editor's progress line). */
+/** Why Merlin won't read the call for this member, in their words (the editor's progress line). */
 const AI_STATE_WORDS = {
-  off: "Drafting with Merlin's AI is switched off right now, so write the sections yourself. Everything else works as usual.",
-  plan: "Reading a call with Merlin's AI is on Close.",
-  usedup: "You've used this month's AI allowance.",
+  off: "Merlin is off for drafting today. Paste your notes and fill in each section yourself.",
+  plan: "Merlin reads calls on Close.",
+  usedup: "You've used this month's drafting allowance.",
 } as const;
 
 function Editor({
@@ -978,7 +978,7 @@ function Editor({
   const flushRef = useRef(flush);
   flushRef.current = flush;
   const aiStarted = useRef(false);
-  /** Why Merlin's AI didn't read the call (said plainly, with Try again when that can help). */
+  /** Why Merlin didn't read the call (said plainly, with Try again when that can help). */
   const [miss, setMiss] = useState<(BriefMiss & { retry: boolean }) | null>(null);
   /**
    * Merlin reads the call into its brief and writes the sections from it; each goes in where the

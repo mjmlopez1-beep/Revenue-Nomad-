@@ -301,7 +301,7 @@ function FundingFilings({ a, refresh }: { a: AdminStats; refresh: () => Promise<
       setNote(j.message || j.error || null);
       if (res.ok) await sleep(1500);
     } catch {
-      setNote("We couldn't reach Merlin. Check your connection and try again.");
+      setNote("Merlin couldn't be reached. Check your connection and try again.");
     }
     await refresh();
     setBusy(false);

@@ -67,7 +67,7 @@ export const DISPLAY_NAME_MAX = 60;
 export const NAME_CHANGES_MAX = 3;
 export const NAME_CHANGE_DAYS = 30;
 /** Said once the member used them. */
-export const NAME_CHANGES_USED = `You can change your name ${NAME_CHANGES_MAX} times in ${NAME_CHANGE_DAYS} days. Try again later, or write to us.`;
+export const NAME_CHANGES_USED = `You can change your name ${NAME_CHANGES_MAX} times in ${NAME_CHANGE_DAYS} days. Try again later, or write to support.`;
 
 /** A display name as it is kept: one space between words, no spaces at the ends. */
 export const tidyDisplayName = (raw: unknown) => String(raw ?? "").normalize("NFC").replace(/\s+/g, " ").trim();

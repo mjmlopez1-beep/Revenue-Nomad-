@@ -375,7 +375,7 @@ export default function Landing({ view, onSignedIn, signInError = null, signInNo
                 <DemoConfirm />
                 <div className="lp-step-body">
                   <h3>Confirm or report</h3>
-                  <p>Confirm what is right. Report what is wrong and we review it. If we remove something you unlocked, your credit comes back.</p>
+                  <p>Confirm what is right. Report what is wrong and Merlin reviews it. If Merlin removes something you unlocked, your credit comes back.</p>
                 </div>
               </li>
             </ul>

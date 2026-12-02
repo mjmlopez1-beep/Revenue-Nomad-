@@ -58,7 +58,7 @@ export function worksWithTools(live: Live): { name: string; detail?: string; gly
   return [
     ...(live.google ? [{ name: "Google", detail: "Calendar, Contacts, Gmail", glyph: "calendar" as const, service: "google" as const }] : []),
     { name: "Slack", glyph: "chat" as const, service: "slack" as const },
-    { name: "Claude", detail: "and other AI assistants", glyph: "spark" as const, service: "claude" as const },
+    { name: "Claude", detail: "and other assistants", glyph: "spark" as const, service: "claude" as const },
     ...(live.granola ? [{ name: "Granola", glyph: "note" as const, service: "granola" as const }] : []),
   ];
 }

@@ -350,7 +350,7 @@ async function main() {
   const leak6 = all6.filter((x) => (x.body ?? "").includes(PROMPT) || (x.subject ?? "").includes(PROMPT.slice(0, 40)));
   check("no company to write about: the instruction is never queued as a draft", leak6.length === 0 && all6.length === items6, { leak6, run: r6.nodes.map((x) => [x.node, x.status, x.note]) });
   const wn6 = r6.nodes.find((x) => x.node === "w");
-  check("…the write step holds with a plain message, and the send has nothing to approve", !!wn6 && wn6.status === "skipped" && /AI/.test(wn6.note) && !JSON.stringify(wn6.output ?? {}).includes(PROMPT) && r6.nodes.find((x) => x.node === "s")?.status === "skipped" && r6.status !== "waiting", { wn6, s: r6.nodes.find((x) => x.node === "s"), status: r6.status });
+  check("…the write step holds with a plain message, and the send has nothing to approve", !!wn6 && wn6.status === "skipped" && /isn't drafting for you/.test(wn6.note) && !JSON.stringify(wn6.output ?? {}).includes(PROMPT) && r6.nodes.find((x) => x.node === "s")?.status === "skipped" && r6.status !== "waiting", { wn6, s: r6.nodes.find((x) => x.node === "s"), status: r6.status });
   const w6b = await mk("Write and send, at a company", [N("t", "trig.seat", { scope: { kind: "list", list: "al_casey001" } }), N("w", "ai.write", { prompt: PROMPT }), N("s", "act.send", { to: "dana@client.example" }), ...tails("W6b")], [E("t", "w"), E("w", "s"), ...tailEdges()]);
   await W.runEvents([seatEvent("w6b:1", "c_north")]);
   await settle();

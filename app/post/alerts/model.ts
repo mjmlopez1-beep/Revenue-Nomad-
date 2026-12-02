@@ -52,7 +52,7 @@ export interface Row {
   on: boolean;
   /** The switch can move (a Close row without Close can't, nor a list Free doesn't watch). */
   canSwitch: boolean;
-  /** Last fired: when, in words, or "Not fired yet", and the alert log's key. */
+  /** Last sent: when, in words, or "Not sent yet", and the alert log's key. */
   last: string;
   logKey: string;
   /** Why the row is held back, in a word under its name (Free watches one list). */
@@ -96,7 +96,7 @@ const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 /** "2 hours ago", "Yesterday", "Nov 16". */
 export function whenWords(iso: string | null | undefined, nowMs: number): string {
   const ms = Date.parse(iso ?? "");
-  if (!Number.isFinite(ms)) return "Not fired yet";
+  if (!Number.isFinite(ms)) return "Not sent yet";
   const s = Math.max(0, (nowMs - ms) / 1000);
   if (s < 60) return "Just now";
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
@@ -192,7 +192,7 @@ export function alertGroups(x: Inputs): Group[] {
     every: { value: free ? "daily" : "instant", label: free ? EVERY_WORDS.daily : EVERY_WORDS.instant, options: null },
     on: false,
     canSwitch: !starterHeld,
-    last: "Not fired yet",
+    last: "Not sent yet",
     logKey: `starter:${s.key}`,
     held: starterHeld,
     starter: s,

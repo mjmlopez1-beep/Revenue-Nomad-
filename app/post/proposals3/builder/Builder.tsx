@@ -134,7 +134,7 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
   const take = async (f: File) => {
     setErr(null);
     setBusy(`Reading ${f.name}`);
-    const r = await fetch(`/api/proposals3?name=${encodeURIComponent(f.name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: f }).then(async (x) => ({ ok: x.ok, j: await x.json().catch(() => ({})) })).catch(() => ({ ok: false, j: { error: "We couldn't reach the server." } }));
+    const r = await fetch(`/api/proposals3?name=${encodeURIComponent(f.name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: f }).then(async (x) => ({ ok: x.ok, j: await x.json().catch(() => ({})) })).catch(() => ({ ok: false, j: { error: "Merlin couldn't be reached. Check your connection and try again." } }));
     setBusy(null);
     if (!r.ok) return setErr(r.j.error || "Merlin couldn't read that file.");
     setText(r.j.text), setKind("file"), setLabel(r.j.label), void peek(r.j.text);
@@ -190,13 +190,13 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
         {needOk ? (
           <label className="pb-ok">
             <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-            <span>Merlin's AI reads this to write the outline. It keeps the outline, not the transcript.</span>
+            <span>Merlin reads this to write the outline. It keeps the outline, not the transcript.</span>
           </label>
         ) : null}
-        {list.ai !== "on" ? <p className="pb-hint">Merlin's AI is {list.ai === "plan" ? "part of Close" : "switched off right now"}, so this will be a manual outline with the fees read from what you paste.</p> : null}
+        {list.ai !== "on" ? <p className="pb-hint">{list.ai === "plan" ? "Drafting with Merlin is part of Close" : "Merlin is off for drafting today"}, so this will be a manual outline with the fees read from what you paste.</p> : null}
         {busy ? <p className="pb-hint" aria-live="polite">{busy}…</p> : null}
         {err ? <p className="p3-err" role="alert">{err}</p> : null}
-        {list.ai === "on" ? <button type="button" className="pb-self" disabled={!!busy || text.trim().length < 20} onClick={() => void go(true)}>Outline it myself, without Merlin's AI</button> : null}
+        {list.ai === "on" ? <button type="button" className="pb-self" disabled={!!busy || text.trim().length < 20} onClick={() => void go(true)}>Outline it myself</button> : null}
         <p className="pb-small">Merlin writes a short outline first. You correct it, then it builds the page. Nothing is sent to anyone.</p>
       </div>
     </div>
@@ -310,7 +310,7 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
                     <>
                       {x.money.rows.length ? <FeeSummary money={x.money} /> : <ul><li>No fee was stated, so it is to confirm.</li></ul>}
                       <button type="button" className="pb-link" aria-expanded={fees} onClick={() => setFees(!fees)}>{fees ? "Close the pricing" : "Edit the pricing"}</button>
-                      {fees ? <div className="pb-quote"><QuoteBlock money={x.money} role={x.role} locked={false} pick={pick} onPick={setPick} onSave={(m) => void patch({ money: m })} /></div> : <p className="pb-hint">Added up by code, never by AI.</p>}
+                      {fees ? <div className="pb-quote"><QuoteBlock money={x.money} role={x.role} locked={false} pick={pick} onPick={setPick} onSave={(m) => void patch({ money: m })} /></div> : <p className="pb-hint">Added up by Merlin from your numbers.</p>}
                     </>
                   ) : o.kind === "proof" ? (
                     <>

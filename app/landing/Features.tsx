@@ -421,7 +421,7 @@ export function features(live: Live = OFF): Feature[] {
           tone: "pine",
           label: "Alerts",
           head: ["Hear ", "the moment it changes", ", in Slack or email"],
-          body: "Put an alert on any list or company you follow: a new open role, new funding, a new leader, a seat ended. It comes by email, in Slack or in the bell. Each week we also send you the new open roles in your function. You can also use Merlin from your own AI assistant, such as Claude.",
+          body: "Put an alert on any list or company you follow: a new open role, new funding, a new leader, a seat ended. It comes by email, in Slack or in the bell. Each week Merlin also sends you the new open roles in your function. You can also use Merlin from your own assistant, such as Claude.",
           art: <FeatFlow />,
           corner: <Corner c="tr" t="ember" className="lp-feat-corner" />,
           visual: <SlackVisual />,

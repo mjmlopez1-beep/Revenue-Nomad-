@@ -85,9 +85,9 @@ export function factInfo(t: FactRef, cell: Cell, ui: Ui, own: boolean, listed: b
                   ? "Shared by a member"
                   : "Added by a member";
   const confirmHelp = confirmHelpOf(v?.s === "value" ? v : null);
-  const back = gated && !own ? " You get the credit back if we remove it." : "";
+  const back = gated && !own ? " You get the credit back if Merlin removes it." : "";
   const reportHelp = own
-    ? "It hides for everyone until we review it."
+    ? "It hides for everyone until Merlin reviews it."
     : listed && v?.from === "posting"
       ? `It hides for you now. Others still see it while the posting is listed.${back}`
       : `It hides for you now and for everyone after a second report.${back}`;

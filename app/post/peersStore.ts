@@ -37,7 +37,7 @@ export function loadPeers(force = false): Promise<void> {
       if (!r.ok || !j) throw new Error(errorText(r.status, j?.error, "Peers didn't load. Try again."));
       setPeers(j as PeersView);
     } catch (e) {
-      failed = e instanceof Error && e.message ? e.message : "We couldn't reach Merlin. Check your connection and try again.";
+      failed = e instanceof Error && e.message ? e.message : "Merlin couldn't be reached. Check your connection and try again.";
       tell();
     } finally {
       loading = null;
@@ -77,7 +77,7 @@ export async function loadPicks(company: string, role: string | null, forTeam: b
     const j = await r.json().catch(() => null);
     return r.ok && j ? (j as PeerPicks) : { error: errorText(r.status, j?.error, "That didn't load. Try again.") };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 

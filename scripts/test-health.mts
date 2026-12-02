@@ -381,7 +381,7 @@ async function main() {
     ["When an AI model is used", "train someone&#x27;s AI model", "Who receives what", "Who can switch it off"].every((t) => page.includes(t)),
     page.slice(0, 300),
   );
-  check("it says the server calls no AI model, and Google's Limited Use", page.includes("calls no AI model") && page.includes("Limited Use") && page.includes("never used to train AI models"));
+  check("it says when an AI model is used, that each is off until agreed and nothing trains on it, and Google's Limited Use", page.includes("off until the member agrees") && page.includes("Anthropic&#x27;s API") && page.includes("is not used to train its models") && page.includes("Limited Use") && page.includes("never used to train AI models"));
   check(
     "it names every outside service",
     ["Company websites", "Job boards", "SEC EDGAR", "Google", "Resend", "Stripe", "Slack", "Backup storage", "Railway", "AI assistants"].every((t) => page.includes(t)),

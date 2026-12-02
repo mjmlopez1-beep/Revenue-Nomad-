@@ -171,7 +171,7 @@ export function ClaimSeat({ id, seat, company }: { id: string; seat: string; com
     if (info) return;
     setErr(null);
     const r = await post<ActionResult>({ action: { type: "claimSeat", engagementId: id, preview: true } });
-    if (r.error || !r.claim) setErr(r.error || "We couldn't load this seat. Try again.");
+    if (r.error || !r.claim) setErr(r.error || "Merlin couldn't load this seat. Try again.");
     else setInfo(r.claim);
   };
   const claim = async () => {

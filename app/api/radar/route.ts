@@ -22,7 +22,7 @@ const fail = (error: string, status = 400) => NextResponse.json({ error }, { sta
 
 export const POST = guarded(async (req: NextRequest) => {
   const origin = req.headers.get("origin");
-  if (origin && origin !== publicOrigin(req) && origin !== req.nextUrl.origin) return fail("That didn't come from Merlin.", 403);
+  if (origin && origin !== publicOrigin(req) && origin !== req.nextUrl.origin) return fail("That request didn't come from a Merlin page. Reload the page and try again.", 403);
   const me = await memberForToken(req.cookies.get(COOKIE)?.value ?? null);
   if (!me) return fail("You're signed out. Sign in again.", 401);
   if (!isAdmin(me)) return fail(`Only admins can send ${FEATURE_NAME}.`, 403);

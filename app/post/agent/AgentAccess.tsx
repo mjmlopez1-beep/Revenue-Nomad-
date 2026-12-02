@@ -131,7 +131,7 @@ async function load(): Promise<{ view?: AgentView; error?: string }> {
     const j = (await r.json().catch(() => ({}))) as { view?: AgentView; error?: string };
     return r.ok && j.view ? { view: j.view } : { error: errorText(r.status, j.error, "Your agents didn't load. Try again.") };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 async function send(url: string, body: unknown): Promise<{ view?: AgentView; error?: string }> {
@@ -140,7 +140,7 @@ async function send(url: string, body: unknown): Promise<{ view?: AgentView; err
     const j = (await r.json().catch(() => ({}))) as { view?: AgentView; error?: string };
     return r.ok ? { view: j.view } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 

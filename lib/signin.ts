@@ -182,7 +182,7 @@ export function oneTimeEmail(name: string, link: string, code: string, purpose: 
   const digits = String(code).replace(/\D/g, "").slice(0, 6);
   const join = purpose === "join";
   const subject = join ? "Finish joining Merlin" : "Your Merlin sign-in link";
-  const head = join ? "Finish joining Merlin" : "Here's your sign-in link";
+  const head = join ? "You're one tap from Merlin" : "Here's your sign-in link";
   const lead = "The button works once, for the next 20 minutes.";
   const codeLine = "On another device? Type this code in the sign-in box instead.";
   const why = join
@@ -227,14 +227,14 @@ export function noAccountEmail(joinLink: string) {
   const url = oneLine(joinLink);
   const subject = "You don't have a Merlin account yet";
   const lead = "Someone asked for a Merlin sign-in link with this email address, but no account uses it.";
-  const join = "If you'd like one, joining is free and takes a minute.";
+  const join = "If you'd like one, joining is free and takes a minute. The button opens the join form with this email filled in.";
   const why = "If it wasn't you, ignore this email. Nothing was created and nothing else happens.";
   const from = "Merlin is a data exchange for fractional operators, from Revenue Nomad.";
   const note = footerNote();
   const text = ["Hi there,", "", lead, "", join, "", url, "", "--", why, from, ...(note ? [note] : [])].join("\n");
   const body = [
     mailP("Hi there,"),
-    mailH(escHtml(subject)),
+    mailH("No account uses this email"),
     mailP(escHtml(lead)),
     mailP(escHtml(join), "margin-bottom:24px;"),
     mailButton(url, "Join Merlin", "margin:0 0 24px"),

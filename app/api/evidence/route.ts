@@ -31,7 +31,7 @@ async function answer(work: () => Promise<unknown>) {
  * link the page turns into its upgrade screen. Nothing here costs a credit.
  *
  * GET                      EvidenceList: their cases, newest first, the fit tags, problems and motions,
- *                          whether Merlin's AI can write. Without Close: { canUse: false, plan, upgrade, kept }.
+ *                          whether Merlin can write. Without Close: { canUse: false, plan, upgrade, kept }.
  * GET ?reveal=1            The same, with each client's name for the member's own eye (the eye button).
  * GET ?tags=1              The fit tag picker: categories with their groups and tags.
  * POST { op: "list", reveal? }                       As GET.
@@ -44,7 +44,7 @@ async function answer(work: () => Promise<unknown>) {
  * POST { op: "toProof", companyId? | caseIds?, proposalId? }   { items }: hidden-client-safe, for a proposal's Proof part.
  * POST { op: "card", id?, on }                       Show a case on their Fractionals card, or not: { card }.
  * POST { op: "suggestTags", text }                   { tags }: the fit tags the words name (Merlin's rules, no AI).
- * POST { op: "write", id, paste?, agree? }           Merlin's AI writes the case (switch on, Close, agreed, AI usage left):
+ * POST { op: "write", id, paste?, agree? }           Merlin writes the case (switch on, Close, agreed, AI usage left):
  *                          { case, kept }. 409 when off, 428 to agree first, 402 when the usage is used up.
  * POST { op: "agree_ai" }
  */

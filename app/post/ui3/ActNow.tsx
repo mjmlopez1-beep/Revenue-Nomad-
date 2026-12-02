@@ -71,7 +71,7 @@ async function post<T>(body: unknown): Promise<T & { error?: string }> {
     const j = await r.json().catch(() => ({}));
     return r.ok ? j : { ...j, error: j.error || "That didn't go through. Try again." };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." } as T & { error: string };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." } as T & { error: string };
   }
 }
 const setView = (v: ActNowView | undefined) => {

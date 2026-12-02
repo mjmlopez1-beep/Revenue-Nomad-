@@ -30,7 +30,7 @@ export function proposalEmail(o: { signer: string; member: string; memberTitle: 
   const member = oneLine(o.member).slice(0, 80);
   const subject = `${member} sent you a proposal to sign`;
   const lead = `${member}${o.memberTitle ? `, ${oneLine(o.memberTitle).slice(0, 80)},` : ""} sent you ${proposalName(o.title, o.company)}.`;
-  const how = "Read it and sign online. No account needed: we confirm it's you with a code sent to this email.";
+  const how = "Read it and sign online. No account needed: Merlin confirms it's you with a code sent to this email.";
   const until = o.expiresAt ? `The link works until ${day(o.expiresAt)}.` : "The link has no end date.";
   const note = oneLine(o.note ?? "").slice(0, 600);
   const f = foot();
@@ -177,7 +177,7 @@ export function handoffEmail(o: { to: "signer" | "member"; name: string; from: s
   const subject = o.to === "signer" ? `${from} passed you ${title} to sign`.slice(0, 200) : `${from} passed ${title} to ${oneLine(o.newSigner ?? "someone else")} to sign`.slice(0, 200);
   const lead =
     o.to === "signer"
-      ? `${from} passed you ${title}, from ${member}, to read and sign online. No account needed: we confirm it's you with a code sent to this email.`
+      ? `${from} passed you ${title}, from ${member}, to read and sign online. No account needed: Merlin confirms it's you with a code sent to this email.`
       : `${from} passed ${title} to ${oneLine(o.newSigner ?? "someone else")} to sign. Their link is on its way; the one ${from} had is read only now.`;
   const note = oneLine(o.note ?? "").slice(0, 600);
   const until = o.expiresAt ? `The link works until ${day(o.expiresAt)}.` : "The link has no end date.";

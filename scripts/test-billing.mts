@@ -748,7 +748,7 @@ async function main() {
 
     // The AI usage pack: $10, once, on Close or the trial; the top-up's pattern.
     console.log("\nThe AI usage pack");
-    check("its price and the plans' words, with no amount or limit", R.PRICES.aiPack === 10 && R.CLOSE_AI_LINE === "Merlin drafts your proposals from your calls" && R.AI_PACK_LINE === "Need more AI usage? Add a pack anytime for $10." && !/\d+ (drafts|requests|tokens)|limit/i.test(R.AI_PACK_LINE + R.CLOSE_AI_LINE));
+    check("its price and the plans' words, with no amount or limit", R.PRICES.aiPack === 10 && R.CLOSE_AI_LINE === "Merlin drafts your proposals from your calls" && R.AI_PACK_LINE === "Need more drafts from Merlin? Add a pack for $10." && !/\d+ (drafts|requests|tokens)|limit/i.test(R.AI_PACK_LINE + R.CLOSE_AI_LINE));
     const refusedFree = await server.billingAction(CY, "aipack", {}).then(() => null, (e: Error) => e.message);
     const refusedPro = await server.billingAction(DI, "aipack", {}).then(() => null, (e: Error) => e.message);
     check("refused on Free and on plain Pro, with the Close upgrade's words", refusedFree === server.AI_PACK_CLOSE && refusedPro === server.AI_PACK_CLOSE, [refusedFree, refusedPro]);
@@ -790,7 +790,7 @@ async function main() {
       const cyPlan = (await meOf(CY)).plan!;
       check("BI-06: Plan and billing says the pack is kept, with no meter (drafting is Close's)", cyPlan.aiPackKept === true && !cyPlan.ai, cyPlan);
       const billingSrc = readFileSync(path.join(process.cwd(), "app/post/Billing.tsx"), "utf8");
-      check("BI-06: the Plan page's note", /plan\.aiPackKept &&/.test(billingSrc) && billingSrc.includes("Your AI usage pack is kept") && billingSrc.includes("used once you&apos;re on Close"));
+      check("BI-06: the Plan page's note", /plan\.aiPackKept &&/.test(billingSrc) && billingSrc.includes("Your drafting pack is kept") && billingSrc.includes("used once you&apos;re on Close"));
       check("a pack paid on the trial is not marked kept", !((await state()).billing!.aiPacks ?? []).find((x) => x.memberId === "mem_al")?.kept);
     } finally {
       for (const [k, v] of [["RN_AI_DRAFTS", env0.d], ["ANTHROPIC_API_KEY", env0.k], ["RN_AI_MODEL", env0.m]] as const) if (v === undefined) delete process.env[k];

@@ -63,7 +63,7 @@ function ClaimRow({ e, company, act }: { e: EngagementRec; company: string; act:
     setBusy(true);
     const r = await post<ActionResult>({ action: { type: "claimSeat", engagementId: e.id, preview: true } });
     setBusy(false);
-    if (r.error || !r.claim) setErr(r.error || "We couldn't load this seat. Try again.");
+    if (r.error || !r.claim) setErr(r.error || "Merlin couldn't load this seat. Try again.");
     else setAsk(r.claim);
   };
   const claim = async () => {

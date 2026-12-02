@@ -194,7 +194,7 @@ function viewCriteria(c: SavedViewCriteria = {}) {
     hiredFn: c.hiredFn,
     hiredWithin: c.hiredWithin,
   });
-  if (problems.length) throw new HuntError("Some of these filters aren't on our lists any more. Change them and save again.");
+  if (problems.length) throw new HuntError("Some of these filters aren't on Merlin's lists any more. Change them and save again.");
   return criteria;
 }
 
@@ -250,7 +250,7 @@ export function savedViewAction(
     return {
       list: next,
       id: a.id,
-      message: a.on !== false ? "We'll email you new matches each week." : "No more weekly email for this view. It stays saved.",
+      message: a.on !== false ? "Merlin emails you new matches each week." : "No more weekly email for this view. It stays saved.",
     };
   }
   if (a.op === "alert") {

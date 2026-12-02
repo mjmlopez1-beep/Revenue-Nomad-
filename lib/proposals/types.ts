@@ -289,7 +289,7 @@ export interface StoredProposal {
    */
   fromCall?: { recorder: string; id: string };
   /**
-   * The call brief Merlin's AI (or its rules) read from the call (lib/proposals/brief.ts): who was on
+   * The call brief Merlin (or its rules) read from the call (lib/proposals/brief.ts): who was on
    * it and in what role, the insights with their quotes, the alternatives, the shape. The member's
    * alone: never in the document, the client's page, another member's view or the export. Never the transcript.
    */
@@ -407,7 +407,7 @@ export interface MyTemplate {
   kind: "docx" | "pdf" | "md" | "txt";
   blocks: { blockId: string; title: string; body: string }[];
   createdAt: string;
-  /** Learned by Merlin's AI from a proposal the member sent (lib/proposals/learn.ts): their voice and what each section does. Theirs alone. */
+  /** Learned by Merlin from a proposal the member sent (lib/proposals/learn.ts): their voice and what each section does. Theirs alone. */
   learned?: { voice: { tone: string; headings: string; length: string; phrases: string[] }; purposes: string[] };
   /**
    * The client the proposal it came from was for (its company, short name and people), found and taken

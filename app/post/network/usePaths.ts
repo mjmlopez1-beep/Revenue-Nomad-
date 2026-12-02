@@ -47,7 +47,7 @@ export async function pathsAct(op: "import" | "delete" | "importCsv" | "deleteCs
     if (r.ok) void loadKnown(true);
     return r.ok ? { message: j.message } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 
@@ -170,6 +170,6 @@ export async function awayAct(key: string, on: boolean): Promise<{ message?: str
     if (r.ok) void loadPaths(true);
     return r.ok ? { message: j.message } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }

@@ -72,7 +72,7 @@ export const POST = guarded(async (req: NextRequest) => {
   }
   if (req.headers.get("authorization")) return fail("Workflows are in the Merlin app only.", 403);
   const origin = req.headers.get("origin");
-  if (!origin || (origin !== publicOrigin(req) && origin !== req.nextUrl.origin)) return fail("That didn't come from Merlin.", 403);
+  if (!origin || (origin !== publicOrigin(req) && origin !== req.nextUrl.origin)) return fail("That request didn't come from a Merlin page. Reload the page and try again.", 403);
   const token = req.cookies.get(COOKIE)?.value ?? null;
   if (!token) return fail("You're signed out. Sign in again.", 401);
   if (limited(`wf2-post:${token.slice(-16)}`, 60, 60_000)) return fail("That's a lot in one minute. Give it a moment.", 429);

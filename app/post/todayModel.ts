@@ -139,14 +139,16 @@ export function roleTermsLine(cells: Record<string, { s: string; v?: unknown } |
  * companies today, said apart with its own words so the two numbers never read as one.
  */
 /** OPEN_LINE's second half: what credits are for, on every paid plan and the trial. */
-const TRIAL_CREDITS = OPEN_LINE.replace(/^Pro opens everything\.\s*/, "");
+const TRIAL_CREDITS = OPEN_LINE.replace(/^Pro opens everything\.\s*/, "").replace(/, which come from fellow fractionals\.$/, ".");
 export function trialCardLine(daysLeft: number | null, opens: { left: number; of: number } | null | undefined, crystal = 0): string {
   const days = daysLeft && daysLeft > 0 ? daysLeft : TRIAL_DAYS;
   const left = opens ? (opens.left > 0 ? ` ${opens.left} of ${opens.of} companies left to open today.` : ` Today's ${opens.of} companies are open. More open tomorrow.`) : "";
   const ball = crystal > 0 ? ` ${crystal === 1 ? "1 company is" : `${crystal} companies are`} in your ${FEATURE_NAME} today.` : "";
   // The trial is Close: it says what the trial opens, never "Pro opens everything" to a Close trial (acceptance F27). OPENS_RULE is the plans' sentence elsewhere.
   // Close hidden (lib/soon.ts): the trial is named after Pro, and opens everything on Pro.
-  return `Your ${TRIAL_NAME} runs ${days === 1 ? "until tomorrow" : `${days} more days`}, with everything on ${closeHidden() ? "Pro" : "Close"}: up to ${TRIAL_OPENS_DAILY} companies a day open in full. ${TRIAL_CREDITS}${left}${ball}`;
+  // Said once, plainly (the heading says the trial is on): days left only once some have passed.
+  const ends = days >= TRIAL_DAYS ? "" : days === 1 ? "It ends tomorrow. " : `${days} days left. `;
+  return `${ends}Open up to ${TRIAL_OPENS_DAILY} companies a day free. ${TRIAL_CREDITS}${left}${ball}`;
 }
 /** The trial on Home, for a phone (the top bar's pill is in its More sheet there): "Close trial · 18 days left". Null off the trial. */
 export function trialPillWords(plan: Pick<PlanView, "name" | "trialDaysLeft"> | null | undefined): string | null {

@@ -476,7 +476,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               {events.length ? (
                 <>
                   <Timeline events={events} />
-                  <p className="m-small">Hover a signal for where it came from.</p>
+                  <p className="m-small">Point at or tap a signal to see where it came from.</p>
                 </>
               ) : (
                 <p className="m-sub">No dated signals on file in the last six months.</p>

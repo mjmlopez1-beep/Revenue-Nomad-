@@ -21,7 +21,7 @@ export async function send<T>(url: string, body?: unknown): Promise<Answer<T>> {
     const j = (await r.json().catch(() => ({}))) as T & { error?: string; message?: string };
     return r.ok ? { ok: true, message: j.message, data: j } : { ok: false, error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
-    return { ok: false, error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { ok: false, error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 

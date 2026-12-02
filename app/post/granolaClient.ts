@@ -13,7 +13,7 @@ import { errorText } from "../ui/shared";
 import { takeGranolaNotice, type GranolaNotice } from "./granolaNotice";
 
 const BASE = "/api/integrations/granola";
-const NETWORK = "We couldn't reach Merlin. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 
 type Snap = { status: GranolaStatus | null; failed: boolean };
 let snap: Snap = { status: null, failed: false };
@@ -105,7 +105,7 @@ export type { GranolaNotice } from "./granolaNotice";
 export const GRANOLA_NOTICE_WORDS: Record<GranolaNotice, string> = {
   connected: "Granola connected. Pick a call when you start a proposal.",
   denied: "Nothing was connected. You said no at Granola. Connect whenever you like.",
-  failed: "We couldn't connect Granola, so nothing was saved. Try again in a moment.",
+  failed: "Merlin couldn't connect Granola, so nothing was saved. Try again in a moment.",
   unavailable: "Connecting with Granola isn't available right now. Paste a Granola API key instead, or try again later.",
 };
 

@@ -27,7 +27,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (soonFor("proposals", me.email)) return err(soonRefusal("proposals"), SOON_STATUS);
   if (limited(`prop-tpl:${me.id}`, 20, 60 * 60_000)) return err("That's 20 uploads in an hour, which is the limit. Try again later.", 429);
   // ?learn=1 (RN_PROPOSALS2): "Make a template from a proposal I've used". JSON { files: [{ name, data (base64) }], agree? }:
-  // the proposal and an optional agreement, read by Merlin's AI into a preview. Nothing is saved here.
+  // the proposal and an optional agreement, read by Merlin into a preview. Nothing is saved here.
   if (req.nextUrl.searchParams.get("learn") === "1") {
     if (!proposals2On()) return err("That didn't go through. Refresh the page and try again.");
     if (limited(`prop-learn:${me.id}`, 10, 60 * 60_000)) return err("That's a lot of files in an hour. Try again later.", 429);

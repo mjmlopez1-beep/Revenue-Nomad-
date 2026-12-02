@@ -18,7 +18,7 @@
  *
  * Nothing is saved until "Looks right": the proposal lives in the tab (sessionStorage, so a reload
  * comes back to the review). A profile link is read on the device for the name in it and never
- * opened, sent or kept. A file is read on the device (readFile.ts); its text goes to Merlin's AI
+ * opened, sent or kept. A file is read on the device (readFile.ts); its text goes to Merlin
  * only when that is switched on and the member ticks the box (lib/onboardAudit.ts).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -35,13 +35,13 @@ import { findCompany } from "../ui/find";
 import { Logo } from "../ui/Logo";
 import { radioKeys, radioTab } from "../post/radioGroup";
 import { ICP_SKIPPED } from "@/app/post/getStarted";
-import { NAME_HIDDEN, OPENS_RULE, REFERRAL_BONUS } from "@/lib/tableFields";
+import { NAME_HIDDEN, TRIAL_RULE, REFERRAL_BONUS } from "@/lib/tableFields";
 import { TRIAL_LABEL } from "@/lib/billing/rules";
 import { invitedParts } from "@/lib/notify/format";
 import { BEFORE_MAX, beforeOrder, toggleBefore } from "./firstView";
 import { localCountry, type OnboardingProps } from "./Classic";
 import {
-  NAME_RULE, QUICK_CLIENTS, signsWords, auditPreview, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords,
+  NAME_RULE, QUICK_CLIENTS, signsWords, auditPreview, previewLine, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords,
   type AuditPicks, type ClientPick, type RoleRow,
 } from "./audit";
 import { FILE_ACCEPT, readPicked } from "./readFile";
@@ -160,9 +160,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       const r = await readPicked(file);
       found = r.roles;
       if (r.problem && !r.roles.length) setFileNote(r.problem);
-      // Merlin's AI, only when it is on, the file has text and the member ticked the box.
+      // Merlin, only when it is on, the file has text and the member ticked the box.
       if (r.text && ai?.on && (ai.agreed || aiYes)) {
-        setBusy("Merlin's AI is reading your file");
+        setBusy("Merlin is reading your file");
         try {
           const res = await fetch("/api/onboard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "extract", text: r.text.slice(0, 24_000), agree: aiYes || ai.agreed }) });
           const j = await res.json().catch(() => ({}));
@@ -419,10 +419,15 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             <button type="button" className="as-manual" onClick={() => setPhase("start")} disabled={!!busy}>
               Back
             </button>
-            <button type="button" className="m-btn m-btn-primary" onClick={() => void quickGo()} disabled={!fn || !quick.some((q) => q.trim()) || !!busy || !ready} aria-busy={!!busy}>
+            <button type="button" className="m-btn m-btn-primary" onClick={() => void quickGo()} disabled={!fn || !quick.some((q) => q.trim()) || !!busy || !ready} aria-busy={!!busy} aria-describedby={!busy && ready && (!fn || !quick.some((q) => q.trim())) ? "as-quick-why" : undefined}>
               {busy ?? (ready ? "Show me what Merlin worked out" : "Loading Merlin's companies")}
             </button>
           </div>
+          {!busy && ready && (!fn || !quick.some((q) => q.trim())) ? (
+            <p className="m-small as-fine" id="as-quick-why">
+              {!fn && !quick.some((q) => q.trim()) ? "Pick your function and at least one past client." : !fn ? "Pick your function." : "Add at least one past client."}
+            </p>
+          ) : null}
         </main>
       ) : (
         <main className="as-review">
@@ -589,7 +594,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 <section className="as-sec" aria-label="Who is usually hired before you">
                   <div className="as-sec-h">
                     <h2 className="as-h2">Usually hired before you</h2>
-                    <span className="m-small">{pr.before.why}</span>
+                    <span className="m-small">{pr.before.why}. Tap to change. These help Merlin spot companies about to need you.</span>
                   </div>
                   <div className="m-chips">
                     {[...new Set([...pr.before.picks, ...order.suggested, ...(moreBefore ? order.order : [])])].map((f) => {
@@ -617,19 +622,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   Crystal Ball preview
                 </span>
                 <p className="as-big">
-                  <strong className="m-bignum">{pv ? pv.match.toLocaleString("en-US") : "…"}</strong>
-                  <span>{pv ? `${pv.match === 1 ? "company matches" : "companies match"} your ideal client` : "Counting the companies that match"}</span>
+                  <span>{pv ? previewLine(pv, icpParts(icpOfChips(pr.chips))) : "Counting the companies that fit"}</span>
                 </p>
                 {pv ? (
                   <ul className="as-gets">
-                    {pv.hiring ? (
+                    {pv.view && pv.view.n && (pv.hiring > 0 || pv.match > 0) ? (
                       <li>
-                        <strong className="m-num">{pv.hiring.toLocaleString("en-US")}</strong> hiring now
-                      </li>
-                    ) : null}
-                    {pv.view && pv.view.n ? (
-                      <li>
-                        <strong className="m-num">{pv.view.n.toLocaleString("en-US")}</strong> in your first saved view: {signsWords(pr.fn)}
+                        Your first saved view: {signsWords(pr.fn)} (<span className="m-num">{pv.view.n.toLocaleString("en-US")}</span>)
                       </li>
                     ) : null}
                     {pv.like ? (
@@ -653,10 +652,10 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
               <div className="as-fineprint">
                 {trialAhead ? (
                   <p className="m-small">
-                    Your {TRIAL_LABEL} starts when you confirm, no card. {OPENS_RULE}
+                    Your {TRIAL_LABEL} starts when you confirm, no card. {TRIAL_RULE}
                   </p>
                 ) : null}
-                <p className="m-small">Opens Home with your first move. Who you know waits in Getting started on Home. Voice, signature and alerts wait in Your setup, in Settings, where everything here stays editable.</p>
+                <p className="m-small">Next: Home. You can change any of this later in Settings.</p>
                 <button type="button" className="as-manual" onClick={onManual} disabled={!!busy}>
                   Answer step by step instead
                 </button>

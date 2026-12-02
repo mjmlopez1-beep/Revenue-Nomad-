@@ -21,7 +21,7 @@ import { refreshEvidence } from "../useClosest";
 import type { Study, StudyInput, TagCatalogue } from "./types";
 
 const URL = "/api/evidence";
-const NETWORK = "We couldn't reach Merlin. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 
 export type Fail = { error: string; upgrade?: string };
 export const failed = (x: unknown): x is Fail => !!x && typeof x === "object" && typeof (x as Fail).error === "string";

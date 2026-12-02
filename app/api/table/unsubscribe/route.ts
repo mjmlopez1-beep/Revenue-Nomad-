@@ -86,7 +86,7 @@ ${status === 200 ? CHECK : ""}<h1>${title}</h1>
   );
 
 /** While Merlin cannot serve, the link answers 503 with a page, and nothing is changed. */
-const paused = (e: unknown) => (isDown(e) || isBusy(e) ? page("Try this link again in a few minutes", "Merlin is paused while we fix a problem on our side. Your weekly email setting has not changed yet.", 503) : null);
+const paused = (e: unknown) => (isDown(e) || isBusy(e) ? page("Try this link again in a few minutes", "Merlin is paused while a problem is fixed. Your weekly email setting has not changed yet.", 503) : null);
 
 /** A list alert's email carries r=alert and a=<the alerts>: the link turns those alerts off (lib/notify/events.ts alertOffByLink). */
 const isAlert = (q: URLSearchParams) => q.get("r") === "alert";
@@ -130,7 +130,7 @@ ${weekly ? form("off", "Turn it off", false) : `${form("weekly", "Send it weekly
 const radarDone = (choice: "weekly" | "off") =>
   choice === "weekly"
     ? page(`${FEATURE_NAME} comes once a week`, `${RADAR_EVERY_WHEN.weekly} ${FEATURE_NAME} in Slack is unchanged. Change either in Notifications.`, 200, { href: NOTIFICATIONS, label: "Open Notifications" })
-    : page(`${FEATURE_NAME} emails are off`, `We won't email you ${FEATURE_NAME} again. ${FEATURE_NAME} in Slack, if you connected it, is unchanged. Turn the email back on in Notifications.`, 200, { href: NOTIFICATIONS, label: "Open Notifications" });
+    : page(`${FEATURE_NAME} emails are off`, `Merlin won't email you ${FEATURE_NAME} again. ${FEATURE_NAME} in Slack, if you connected it, is unchanged. Turn the email back on in Notifications.`, 200, { href: NOTIFICATIONS, label: "Open Notifications" });
 const radarBad = () =>
   page("That link didn't work", `It may have been cut off in your email. You can choose how often ${FEATURE_NAME} emails come, or turn them off, in Notifications.`, 400, { href: NOTIFICATIONS, label: "Open Notifications" });
 
@@ -147,17 +147,17 @@ export const GET = guarded(async (req: NextRequest) => {
     const names = await alertOff(q);
     if (!names) return page("That link didn't work", "It may have been cut off in your email. You can turn any alert off yourself in Alerts and workflows.", 400, { href: ALERTS, label: "Open your alerts" });
     const what = names.length === 1 ? `“${esc(names[0])}” is off` : names.length ? "Those alerts are off" : "That alert is off";
-    return page(what, "We won't send it again. It stays saved, and you can turn it back on in Alerts and workflows.", 200, { href: ALERTS, label: "Open your alerts" });
+    return page(what, "Merlin won't send it again. It stays saved, and you can turn it back on in Alerts and workflows.", 200, { href: ALERTS, label: "Open your alerts" });
   }
   if (isRadar(q)) {
     const who = await radarLinkMember(q.get("m"), q.get("s"));
     if (!who) return radarBad();
-    if (who.email === "off") return page(`${FEATURE_NAME} emails are off`, `We won't email you ${FEATURE_NAME}. Turn it back on, or choose how often it comes, in Notifications.`, 200, { href: NOTIFICATIONS, label: "Open Notifications" });
+    if (who.email === "off") return page(`${FEATURE_NAME} emails are off`, `Merlin won't email you ${FEATURE_NAME}. Turn it back on, or choose how often it comes, in Notifications.`, 200, { href: NOTIFICATIONS, label: "Open Notifications" });
     return radarChoice(q, who.email);
   }
   if (!(await unsubscribe(q.get("m"), q.get("s"))))
     return page("That link didn't work", "It may have been cut off in your email. You can turn the weekly email off yourself in Notifications.", 400, { href: NOTIFICATIONS, label: "Open Notifications" });
-  return page("You're unsubscribed", "We won't send you the weekly email of new open roles again. If you change your mind, turn it back on in Notifications.", 200, { href: NOTIFICATIONS, label: "Open Notifications" });
+  return page("You're unsubscribed", "Merlin won't send you the weekly email of new open roles again. If you change your mind, turn it back on in Notifications.", 200, { href: NOTIFICATIONS, label: "Open Notifications" });
 }, paused);
 
 /**

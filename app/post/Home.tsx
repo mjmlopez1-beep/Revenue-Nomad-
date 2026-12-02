@@ -47,7 +47,7 @@ import { NavIcon } from "./Sidebar";
 import { navMatches, type NavIcon as NavIconName, type NavItem } from "./navModel";
 import { Bleed, NomadArt, Prop, Scene, Spot, Strip } from "../ui/fractions/lazy";
 import { PageHead } from "../ui/system";
-import { TRIAL_NAME } from "@/lib/billing/rules";
+import { TRIAL_DAYS } from "@/lib/billing/rules";
 import "./home.css";
 
 /* ---------- Fractionals on Home ---------- */
@@ -279,7 +279,7 @@ export function HomePage(p: HomeProps) {
     const n = since && p.sinceAt ? since.radar : 0;
     if (n > 0 && sinceLow) return `${plural(n, "new company", "new companies")} in your ${FEATURE_NAME} ${sinceLow}.`;
     if (dayN > 0) return `${plural(dayN, "company", "companies")} in your ${FEATURE_NAME} today.`;
-    if (!me.function) return "Tell us your function and Merlin finds the companies likely to hire you next.";
+    if (!me.function) return "Tell Merlin your function and it finds the companies likely to hire you next.";
     if (loading) return "Finding your moves for today.";
     if (crystalN > 0) return crystalLine(crystalN);
     return `Nothing new in your ${FEATURE_NAME} today. Your table has every company.`;
@@ -472,7 +472,7 @@ export function TrialStarted({ days, opens, crystal, radar, onSeen }: { days: nu
   return (
     <section className="td-trial hm-trialcard" aria-labelledby="hm-trialcard-h">
       <p className="td-trial-h" id="hm-trialcard-h">
-        Your {TRIAL_NAME} is on.
+        Your {TRIAL_DAYS}-day trial is on.
       </p>
       <p>{trialCardLine(days, opens, crystal)}</p>
       <div className="td-acts">
@@ -536,7 +536,7 @@ function AskBox(p: HomeProps) {
           type="search"
           value={text}
           enterKeyHint="search"
-          placeholder={narrow ? "Search companies, people…" : "Search companies, seats and people"}
+          placeholder={narrow ? "Search companies and people" : "Search companies, seats and people"}
           aria-label="Search companies, seats and people"
           aria-expanded={shown}
           aria-controls="hm-ask-list"

@@ -8,7 +8,7 @@ export async function api<T = View3>(body: Record<string, unknown>): Promise<Res
     const j = await r.json().catch(() => ({}));
     return r.ok ? j : { ...j, error: j.error || "That didn't go through. Try again.", status: r.status };
   } catch {
-    return { error: "We couldn't reach the server. Check your connection and try again." } as Res<T>;
+    return { error: "Merlin couldn't be reached. Check your connection and try again." } as Res<T>;
   }
 }
 /** A streamed job (intake, building the page): each step as it happens, then the result. */
@@ -40,10 +40,10 @@ export async function live(body: Record<string, unknown>, onStep: (label: string
     }
     return { error: "The connection dropped. Open the proposal again to see where it got to." } as Res<View3>;
   } catch {
-    return { error: "We couldn't reach the server. Check your connection and try again." } as Res<View3>;
+    return { error: "Merlin couldn't be reached. Check your connection and try again." } as Res<View3>;
   }
 }
-export const open3 = (id: string): Promise<Res<View3>> => fetch(`/api/proposals3?id=${encodeURIComponent(id)}`).then((r) => r.json()).catch(() => ({ error: "We couldn't reach the server." }));
+export const open3 = (id: string): Promise<Res<View3>> => fetch(`/api/proposals3?id=${encodeURIComponent(id)}`).then((r) => r.json()).catch(() => ({ error: "Merlin couldn't be reached. Check your connection and try again." }));
 /** Shows an amount the server worked out. Never adds anything up. */
 export const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 export const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });

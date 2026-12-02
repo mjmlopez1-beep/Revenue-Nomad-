@@ -756,9 +756,9 @@ export interface State extends MessagingState {
    * account closure's purge deletes them.
    */
   evidence?: EvidenceState;
-  /** When each member agreed that their case answers may go to Merlin's AI to write a case (lib/evidence/store.ts writeCase), by member id. */
+  /** When each member agreed that their case answers may go to Merlin to write a case (lib/evidence/store.ts writeCase), by member id. */
   evidenceAi?: Record<string, string>;
-  /** When each member agreed that the text of a resume or profile PDF they picked may go to Merlin's AI to read their employers, titles and dates (lib/onboardAudit.ts), by member id. */
+  /** When each member agreed that the text of a resume or profile PDF they picked may go to Merlin to read their employers, titles and dates (lib/onboardAudit.ts), by member id. */
   auditAi?: Record<string, string>;
   /**
    * Peers (lib/peersCore.ts, lib/peers.ts): leads passed between members, teams pursuing a company
@@ -2248,7 +2248,7 @@ const say = (entity: Entity, key: string) => {
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** An id that points at nothing (the record was removed, or the page is out of date). */
 const gone = (entity: Entity) =>
-  `We couldn't find that ${entity === "company" ? "company" : entity === "engagement" ? "seat" : "person"}. It may have been removed. Refresh the page and try again.`;
+  `Merlin couldn't find that ${entity === "company" ? "company" : entity === "engagement" ? "seat" : "person"}. It may have been removed. Refresh the page and try again.`;
 /** Ledger reasons that count toward the daily earning cap: everything a member earns. */
 const EARNING = new Set(["fill", "referral", "confirm", "verify", "peer"]);
 
@@ -5289,9 +5289,9 @@ const DUPLICATE_REFUND = "Refund for the same role listed twice";
 /** Credits back for a full-time leader a member told us about, which the company's website then showed (payLeaderBack). */
 const LEADER_REFUND = "You were right: credits back";
 /** A role the scan took off the table: a full-time job an older screen had let in (lib/scan/remove.ts). */
-const REMOVED_REFUND = "Refund for a full-time job we took off the list";
+const REMOVED_REFUND = "Refund for a full-time job Merlin took off the list";
 /** A role the scan took off the table because it is outside GTM and below Director (lib/seniority.ts). */
-const OFFBAR_REFUND = "Refund for a role we took off the list";
+const OFFBAR_REFUND = "Refund for a role Merlin took off the list";
 /** The credit back for an end month that read "Ongoing" (refundOngoingEnds). The owner's words. */
 const ONGOING_REFUND = "Gave back 1 credit: an ongoing seat's end month is free now.";
 /** The credit back for a seat holder's name from public profiles that came off its seat (takeNameOff). The company follows it. */
@@ -5966,7 +5966,7 @@ const endBeforeListed = (firstSeen: string) =>
 const monthBefore = (a: string, b: string) => (a.length === 4 || b.length === 4 ? a.slice(0, 4) < b.slice(0, 4) : a < b);
 
 /** A member's own seat where another member holds an active seat in the same function: it waits for that member to confirm it. */
-export const HELD_BY_OTHER = "Someone else holds this seat. We'll ask them to confirm.";
+export const HELD_BY_OTHER = "Someone else holds this seat. Merlin will ask them to confirm.";
 /** Why a seat's credits wait (pendingSeats): said after "+4 when confirmed". */
 export const PENDING_WHY = "A seat at a company new to Merlin earns once another member confirms a fact on it, or an admin checks it.";
 /** An Add that found everything it sent already on file. */
@@ -5974,7 +5974,7 @@ const NOTHING_NEW = "Nothing new was added.";
 /** A seat needs to say what the work was. A name alone is not a seat. */
 const SEAT_NEEDS_WHAT = "Add the seat's function or its role too, so members can tell what the work was.";
 /** A fact about a seat from anyone but its holder (see holdsSeat in perform). */
-export const SEAT_HOLDER_ONLY = "Only the person who held this seat can add this.";
+export const SEAT_HOLDER_ONLY = "Only the person who held this seat can add it.";
 /** A status edit on an open role the scan still lists. */
 const LISTED_STATUS = "This role is still listed, so its status comes from the posting.";
 /** A seat added, or a seat holder named, for anyone but the member themselves. */
@@ -7151,7 +7151,7 @@ export async function perform(
           const name = tidy(a.company, COMPANY_NAME_MAX);
           if (name.length < 2) throw new ActionError("What's the company called?");
           if (!keyOfCompany(name)) throw new ActionError("That doesn't read as a company name. Type the name the company goes by.");
-          if (name.toLowerCase() === HIDDEN_COMPANY.toLowerCase() || name.toLowerCase() === "hidden company") throw new ActionError("That's our placeholder for a company you haven't unlocked. Type the real name.");
+          if (name.toLowerCase() === HIDDEN_COMPANY.toLowerCase() || name.toLowerCase() === "hidden company") throw new ActionError("That's Merlin's placeholder for a company you haven't unlocked. Type the real name.");
           // Validate everything up front so a bad field never leaves a half-made record.
           const pick = (entity: Entity, raw: Record<string, string> | undefined) =>
             Object.entries(raw ?? {})
@@ -7267,7 +7267,7 @@ export async function perform(
                 ? undefined
                 : (pinned ?? claimableSeats(atCompany, s, { id: me.id, name: claimNameOf(seed, s, me) }, Object.fromEntries(engFields))[0]);
             if (scanSeat && claimsToday(s, me.id, nowMs) >= SEAT_CLAIM_DAILY_MAX)
-              throw new ActionError(`We have this seat on file already, so adding it claims it. You can claim ${SEAT_CLAIM_DAILY_MAX} seats in 24 hours, so add it tomorrow.`);
+              throw new ActionError(`Merlin has this seat on file already, so adding it claims it. You can claim ${SEAT_CLAIM_DAILY_MAX} seats in 24 hours, so add it tomorrow.`);
             const existing = ownMatch ?? scanSeat;
             claimedScan = !!scanSeat;
             // A new seat (or a blank one) has to say what the work was: a name alone is not a seat.
@@ -7351,15 +7351,15 @@ export async function perform(
             : engNew
               ? `Added a seat at ${companyName}`
               : claimedScan
-                ? `Your seat at ${companyName} was already on file, so we put your name on it${earned || capped || answered ? " and added your answers" : ""}`
+                ? `Your seat at ${companyName} was already on file, so Merlin put your name on it${earned || capped || answered ? " and added your answers" : ""}`
                 : savedSome
-                  ? `${companyName} was already on Merlin, so we added what you know to it`
+                  ? `${companyName} was already on Merlin, so Merlin added what you know to it`
                   : seatOnFile
                     ? `That seat at ${companyName} is already on file. ${NOTHING_NEW.slice(0, -1)}`
                     : `${companyName} is already on Merlin. ${NOTHING_NEW.slice(0, -1)}`;
-          const merged = onFile.length ? ` ${onFile.join(" and ")} ${onFile.length === 1 ? "was" : "were"} already on file there, so we added what you know to ${onFile.length === 1 ? "that record" : "those records"}.` : "";
+          const merged = onFile.length ? ` ${onFile.join(" and ")} ${onFile.length === 1 ? "was" : "were"} already on file there, so Merlin added what you know to ${onFile.length === 1 ? "that record" : "those records"}.` : "";
           const skipped =
-            kept && !(nothing && seatOnFile) ? (kept > 1 ? ` ${kept} facts were already there, so we left them as they were.` : " 1 fact was already there, so we left it as it was.") : "";
+            kept && !(nothing && seatOnFile) ? (kept > 1 ? ` ${kept} facts were already there, so Merlin left them as they were.` : " 1 fact was already there, so Merlin left it as it was.") : "";
           const leftOut = picksLeftOut
             ? ` You've added ${SELL_SAVE_MAX} answers today for ${PICKS}, so ${picksLeftOut === 1 ? "one of those wasn't" : `${picksLeftOut} of those weren't`} saved. Add ${picksLeftOut === 1 ? "it" : "them"} tomorrow.`
             : "";
@@ -7388,11 +7388,11 @@ export async function perform(
           const put = putPerson(c.id, e?.id ?? null, clean);
           const earned = put.earned;
           const bonus = earned || capped ? payReferral() : 0;
-          const keptNote = put.kept ? (put.kept === 1 ? " 1 detail was already there, so we left it as it was." : ` ${put.kept} details were already there, so we left them as they were.`) : "";
+          const keptNote = put.kept ? (put.kept === 1 ? " 1 detail was already there, so Merlin left it as it was." : ` ${put.kept} details were already there, so Merlin left them as they were.`) : "";
           return {
             message: put.merged
               ? earned || capped
-                ? `${put.typed} was already on file at ${c.name}, so we added what you know to that record. It counts as a confirmation too.${credits(earned)}${bonusNote(bonus)}${keptNote}${capNote(earned > 0)}`
+                ? `${put.typed} was already on file at ${c.name}, so Merlin added what you know to that record. It counts as a confirmation too.${credits(earned)}${bonusNote(bonus)}${keptNote}${capNote(earned > 0)}`
                 : `${put.typed} is already on file at ${c.name}. ${NOTHING_NEW} It counts as a confirmation of their name.`
               : `Added ${put.typed} at ${c.name}.${credits(earned)}${bonusNote(bonus)}${capNote(earned > 0)}`,
             id: pubId(put.node.id),
@@ -7822,7 +7822,7 @@ export async function perform(
           const k = fkey(node.id, String(a.field));
           const cur = s.values[k];
           if (!f || !cur || cur.status === "removed") throw new ActionError("There's nothing to remove on this one. It may already be gone.");
-          if (isSystem(cur.by)) throw new ActionError("That fact came from our records or the scan. Only a fact a member added can be removed this way.");
+          if (isSystem(cur.by)) throw new ActionError("That fact came from Merlin's records or the scan. Only a fact a member added can be removed this way.");
           removeFact(k, cur);
           return { message: REMOVED, id: outId(a.entity, node.id), cells: [changed(a.entity, node, f.key)] };
         }
@@ -7832,7 +7832,7 @@ export async function perform(
           const wanted = String(a.memberId ?? "");
           // byId: a test member (lib/testMembers.ts) is on no list, and its facts go before it is deleted.
           const target = [...memberIndex(seed, s).byId.values()].find((m) => pubId(m.id) === wanted);
-          if (!target) throw new ActionError("We couldn't find that member. Refresh the page and try again.");
+          if (!target) throw new ActionError("Merlin couldn't find that member. Refresh the page and try again.");
           let facts = 0;
           for (const k of Object.keys(s.values)) {
             const v = s.values[k]; // read now: removing a seat holder can rewrite the status beside it
@@ -8027,7 +8027,7 @@ export async function perform(
         }
         case "benchRateRemove": {
           const i = s.benchRates.findIndex((b) => b.id === String(a.id) && b.by === me.id);
-          if (i < 0) throw new ActionError("We couldn't find that rate. It may already be removed.");
+          if (i < 0) throw new ActionError("Merlin couldn't find that rate. It may already be removed.");
           const ref = `bench.${s.benchRates[i].id}`;
           s.benchRates.splice(i, 1);
           // Take back the credit it earned.
@@ -8124,13 +8124,13 @@ export async function perform(
           }
           personIdxs.delete(g);
           const cells = [...yes, ...no].map((e) => changed("engagement", e, "operator"));
-          if (a.answer === "notMine") return { message: "Got it. Those seats aren't yours, so we'll leave them for whoever held them.", cells };
+          if (a.answer === "notMine") return { message: "Got it. Those seats aren't yours, so Merlin leaves them for whoever held them.", cells };
           const plural = (n: number, one: string, many: string) => (n === 1 ? one : `${n.toLocaleString("en-US")} ${many}`);
           return {
             message:
               `${claimed === 1 ? "That seat is" : `${claimed.toLocaleString("en-US")} seats are`} on your profile now. Members see one card for you, with your name the way you chose. Fill in what you know on Your seats.` +
               (later ? ` You can claim ${SEAT_CLAIM_DAILY_MAX} seats in 24 hours, so ${plural(later, "the last one waits", "more wait")} here for tomorrow.` : "") +
-              (no.length ? ` We left the other ${no.length === 1 ? "one" : no.length.toLocaleString("en-US")} for whoever held ${no.length === 1 ? "it" : "them"}.` : ""),
+              (no.length ? ` Merlin left the other ${no.length === 1 ? "one" : no.length.toLocaleString("en-US")} for whoever held ${no.length === 1 ? "it" : "them"}.` : ""),
             cells,
           };
         }
@@ -8145,7 +8145,7 @@ export async function perform(
           const ix = memberIndex(seed, s);
           const mine = normName(name);
           if (mine && ix.all.some((m) => m.id !== me.id && (normName(m.name) === mine || normName(ix.joinName.get(m.id) ?? "") === mine)))
-            throw new ActionError("Another member goes by that name. If it's yours, write to us and we'll sort it out.");
+            throw new ActionError("Another member goes by that name. If it's yours, write to support to sort it out.");
           const p = { ...(s.profiles[me.id] ?? {}) };
           // Anti-impersonation: a few changes a month, each logged. Claims keep going by the name they joined with (claimNameOf).
           if (recentNameChanges(p.nameLog, nowMs) >= NAME_CHANGES_MAX) throw new ActionError(NAME_CHANGES_USED);
@@ -8173,7 +8173,7 @@ export async function perform(
           if (e && e.source === SEAT_SCAN && (!valueOf(e, s, "operator") || publicName(e, s))) {
             if (!(s.notMine[me.id] ?? []).includes(e.id)) s.notMine[me.id] = [...(s.notMine[me.id] ?? []), e.id];
             if (s.names) s.names.claims = s.names.claims.filter((c) => !(c.memberId === me.id && c.engagementId === e.id && c.status === "pending"));
-            return { message: "Got it. That seat isn't yours, so we'll leave it for whoever held it.", id: pubId(e.id) };
+            return { message: "Got it. That seat isn't yours, so Merlin leaves it for whoever held it.", id: pubId(e.id) };
           }
           if (!e || !linkedSeat(e.id)) throw new ActionError("That seat isn't linked to you.");
           // A name a member put on the seat is hidden for everyone until an admin decides. So is a
@@ -8282,7 +8282,7 @@ export async function perform(
           }
           return {
             message: fromRecords
-              ? `Got it. Your name is off that seat. We'll check our records.${reopened ? " The role is open again." : ""}`
+              ? `Got it. Your name is off that seat. Merlin will check its records.${reopened ? " The role is open again." : ""}`
               : `Got it. That seat is no longer linked to you.${hide ? " Members won't see the name on that seat until an admin reviews it." : ""}${reopened ? " The role is open again." : ""}`,
             id: pubId(e.id),
             cells: [...ENG_GATED, "status"].map((f) => changed("engagement", e, f)),
@@ -8363,21 +8363,21 @@ export async function perform(
             if (a.digest) delete p.digestOff;
             else p.digestOff = true;
             s.profiles[me.id] = p;
-            return { message: a.digest ? "The weekly email is on. It goes out when new roles open." : "The weekly email is off. We won't send another one." };
+            return { message: a.digest ? "The weekly email is on. It goes out when new roles open." : "The weekly email is off. Merlin won't send another one." };
           }
           if (typeof a.peerEmail === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
             if (a.peerEmail) delete p.peerEmailOff;
             else p.peerEmailOff = true;
             s.profiles[me.id] = p;
-            return { message: a.peerEmail ? "We'll email you when a peer refers a company to you or asks you to team up." : "Peer emails are off. Referrals and team-ups still show on Home and in Peers." };
+            return { message: a.peerEmail ? "Merlin emails you when a peer refers a company to you or asks you to team up." : "Peer emails are off. Referrals and team-ups still show on Home and in Peers." };
           }
           if (typeof a.messageEmail === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
             if (a.messageEmail) delete p.messageEmailOff;
             else p.messageEmailOff = true;
             s.profiles[me.id] = p;
-            return { message: a.messageEmail ? "We'll email you when a member messages you." : "Message emails are off. New messages still show in Messages." };
+            return { message: a.messageEmail ? "Merlin emails you when a member messages you." : "Message emails are off. New messages still show in Messages." };
           }
           // Notifications: Crystal Ball's email (how often, or off) and its Slack posts, each on its own.
           if (typeof a.radarEmail === "string" || typeof a.radarSlack === "boolean") {
@@ -8422,7 +8422,7 @@ export async function perform(
             return {
               message: a.radar
                 ? `${YOUR_FEATURE} is on. When a company like your clients moves, you hear about it the next morning.`
-                : `${YOUR_FEATURE} is off. We won't send it by email or Slack. ${FEATURE_NAME} in the app still lists what's new.`,
+                : `${YOUR_FEATURE} is off. Merlin won't send it by email or Slack. ${FEATURE_NAME} in the app still lists what's new.`,
             };
           }
           // "Hide my name on my seats": NAME_HIDDEN on every seat of theirs, to everyone else, the connector included.
@@ -8737,7 +8737,7 @@ export async function perform(
            */
           const p = personIndex(g, s);
           const gi = p.byRid.get(String(a.id ?? ""));
-          if (gi === undefined) throw new ActionError("We couldn't find that fractional. Refresh the page and try again.");
+          if (gi === undefined) throw new ActionError("Merlin couldn't find that fractional. Refresh the page and try again.");
           const gr = p.groups[gi];
           if (gr.member === me.id) throw new ActionError("That's you, so there's nothing to unlock.");
           // Fellow fractionals are free (PEERS_FREE): the directory shows their name and seats to every member, so nothing is spent.
@@ -8963,7 +8963,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
 /* ---------- a closed account's personal data, deleted (lib/account.ts) ---------- */
 
 /** Said to someone who joins or signs in with a closed account's address. */
-export const ACCOUNT_CLOSED_JOIN = "This account was closed. Use the restore link we emailed when it closed, or write to us to restore it within 30 days.";
+export const ACCOUNT_CLOSED_JOIN = "This account was closed. Use the restore link Merlin emailed when it closed, or write to support to restore it within 30 days.";
 
 /**
  * CLOSURE_DAYS after an account closed (lib/account.ts purgeDue, on the job scheduler's tick):
@@ -8971,7 +8971,7 @@ export const ACCOUNT_CLOSED_JOIN = "This account was closed. Use the restore lin
  * record, their Google connection and what it read (Your network), their LinkedIn connections
  * import (State.paths), their messages (what they wrote; a conversation left with nothing goes),
  * their peers' notes, posts, teams and circle places, proposals and documents (with the documents'
- * files: their ids are returned for the caller to remove), My templates, the AI usage log and
+ * files: their ids are returned for the caller to remove), My templates, the drafting log and
  * agreement, saved views and connected apps, their pipeline, moves, voice, Slack and webhooks,
  * Crystal Ball, credits and unlock history, sign-in links and networks. Facts and records they
  * added to companies stay, attributed to nobody (FORMER_MEMBER), and so do benchmark rates.
@@ -9024,12 +9024,12 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   del(s.companyNotes);
   del(s.myTemplates);
   del(s.aiDrafts);
-  // Their Evidence Bank (lib/evidence): every case, and their agreement for Merlin's AI to write them.
+  // Their Evidence Bank (lib/evidence): every case, and their agreement for Merlin to write them.
   forgetMemberEvidence(s.evidence, id);
   del(s.evidenceAi);
-  // Their agreement for Merlin's AI to read a resume during set-up (lib/onboardAudit.ts).
+  // Their agreement for Merlin to read a resume during set-up (lib/onboardAudit.ts).
   del(s.auditAi);
-  // Their agreement for Merlin's AI to draft a reply in Messages (lib/messagesAi.ts).
+  // Their agreement for Merlin to draft a reply in Messages (lib/messagesAi.ts).
   del(s.messageAi);
   del(s.aiUsage);
   // Their proposals' reading activity, notifications and alert switches (lib/close).

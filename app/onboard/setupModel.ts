@@ -199,8 +199,8 @@ export function seatSource(e: { source: string; cells: Record<string, { s: strin
   if (e.source === "Member added" && op?.mine) return "You added it.";
   if (op?.mine) return "You claimed it.";
   if (e.source === "Published engagement" || e.source === "Member success story") return "From the fractional work you published on Revenue Nomad.";
-  if (e.source === SEAT_SCAN) return "Revenue Nomad's seat scan found it with your name.";
-  if (op?.from === "records") return "Revenue Nomad's records name you here. Nobody has checked it yet.";
+  if (e.source === SEAT_SCAN) return "Merlin's seat scan found it with your name.";
+  if (op?.from === "records") return "Merlin's records name you here. Nobody has checked it yet.";
   return "Another member put your name on this seat.";
 }
 

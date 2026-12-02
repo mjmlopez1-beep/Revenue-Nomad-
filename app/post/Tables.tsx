@@ -139,7 +139,7 @@ export function NoSeatYet({ fn, led, teamAt }: { fn: string; led?: LeadLine | nu
       </span>
     );
   // Never "no Sales leader" unless their team page was read: only what we know.
-  const checked = teamAt ? ` Their team page names no ${named ?? fn} leader (checked ${monthYear(teamAt)}).` : " We haven't checked their team page yet.";
+  const checked = teamAt ? ` Their team page names no ${named ?? fn} leader (checked ${monthYear(teamAt)}).` : " Merlin hasn't checked their team page yet.";
   return (
     <span className="chip chip-outline tp-fn-gap" title={`They hired fractionals in other functions. ${named ? `No fractional ${named} seat` : "No fractional seat in your function"} is on file yet.${checked}`}>
       {named ? `No fractional ${named} yet` : "No fractional in your function yet"}
@@ -798,7 +798,7 @@ const HEAD: Record<string, { id: string; label: string; cls?: string; tip?: stri
   ],
   hiringCompanies: [
     { id: "company", label: "Company", cls: "tp-sticky w-co", sort: "name" },
-    { id: "openRole", label: "Open role", cls: "w-seat", tip: "The role, and when we first saw it listed" },
+    { id: "openRole", label: "Open role", cls: "w-seat", tip: "The role, and when Merlin first saw it listed" },
     { id: "openFn", label: "Function", cls: "w-fn" },
     { id: "openType", label: "Type", cls: "w-type" },
     { id: "postedHours", label: "Posted hours", cls: "w-hrs num", tip: "Hours a week, as the job posting gives them" },
@@ -827,7 +827,7 @@ const HEAD: Record<string, { id: string; label: string; cls?: string; tip?: stri
     { id: "function", label: "Function", cls: "w-fn", sort: "fn" },
     { id: "role", label: "Role", cls: "w-role" },
     { id: "type", label: "Type", cls: "w-type" },
-    { id: "listed", label: "Listed", cls: "w-listed", tip: "When we first saw the job posting, or the day it was posted" },
+    { id: "listed", label: "Listed", cls: "w-listed", tip: "When Merlin first saw the job posting, or the day it was posted" },
     { id: "hours", label: "Posted hours", cls: "w-hrs num", tip: "Hours a week, as the job posting gives them" },
     { id: "rate", label: "Posted rate", cls: "w-rate num", tip: "The rate the job posting gives" },
     { id: "posting", label: "Job posting", cls: "w-post" },

@@ -28,7 +28,7 @@ import { sendSignal } from "./ProOffer";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { PLAN_ROWS, PRO_NO, TRIAL_SAY, landingMoreRows, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
-import { COMPANY_PRICE, OPEN_LINE } from "@/lib/tableFields";
+import { COMPANY_PRICE, OPEN_LINE, OPEN_SHORT } from "@/lib/tableFields";
 import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_STOPS, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
 
 /**
@@ -97,7 +97,7 @@ async function billing(op: string, extra: Record<string, unknown> = {}): Promise
     const r = await fetch("/api/billing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op, ...extra }) });
     return (await r.json().catch(() => ({ error: "That didn't go through. Try again in a moment." }))) as { url?: string; message?: string; error?: string };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 function useBilling() {
@@ -241,7 +241,7 @@ function leadFor(plan: PlanView, a: Ask): string {
       return keepOf(plan) === "close"
         ? `All of Close is yours until your trial ends ${when}. You've been building proposals in Merlin: keep Close now and it carries straight on after, with nothing to do that day.`
         : `Your ${TRIAL_NAME} ends ${when}. Choose Pro now and it starts straight after, with nothing to do that day. Sending for signature and the rest of Close stop then, unless you keep Close.`;
-    if (a.from === "credits") return `${OPEN_LINE} Pro adds ${plan.prices.proCredits} credits each paid month for them, on top of what you earn. They start with your first paid month.`;
+    if (a.from === "credits") return `${OPEN_SHORT} Pro adds ${plan.prices.proCredits} credits each paid month for them, on top of what you earn. They start with your first paid month.`;
     return `${leadFor({ ...plan, name: "free", notLooking: false }, a)} It's yours in the trial until ${day(plan.trialEndsAt)}.`;
   }
   if (plan.notLooking) return "Not looking for a client right now? Free is a fine plan. Pro is here for when you are, and it pauses any month your book is full.";
@@ -250,12 +250,12 @@ function leadFor(plan: PlanView, a: Ask): string {
       ? `A second view here would have caught ${a.caught} new ${a.caught === 1 ? "role" : "roles"} in the last 30 days. Free keeps one view; Pro keeps one for every market you work, with alerts as roles open.`
       : "Free keeps one saved view. Pro keeps one for every market you work, with alerts as roles open.";
   if (a.from === "bench") return "Free shows the median for each function. Pro shows the range, by function and by client size.";
-  if (a.from === "credits") return `Buy ${plan.prices.topupCredits} credits once, or get Pro. ${OPEN_LINE}`;
+  if (a.from === "credits") return `Buy ${plan.prices.topupCredits} credits once, or get Pro. ${OPEN_SHORT}`;
   if (a.from === "slack") return "Free posts the weekly roles to Slack. Pro posts every alert: messages, your seats, and new roles as they open.";
   if (a.from === "claude") return "Free gives Claude 20 requests a day. Pro has no daily cap.";
-  if (a.from === "radar") return `Everyone gets every ${FEATURE_NAME} signal each morning, and Free opens one of its companies a day, fully. ${OPEN_LINE} Pro also posts signals to Slack as they happen.`;
-  if (a.from === "crystal") return `Free opens one ${FEATURE_NAME} company a day, with everything on it. ${OPEN_LINE}`;
-  if (a.from === "proposals" && closeHidden()) return `Pro sends your own contracts for e-signature, and gets them signed. ${OPEN_LINE}`;
+  if (a.from === "radar") return `Everyone gets every ${FEATURE_NAME} signal each morning, and Free opens one of its companies a day, fully. ${OPEN_SHORT} Pro also posts signals to Slack as they happen.`;
+  if (a.from === "crystal") return `Free opens one ${FEATURE_NAME} company a day, with everything on it. ${OPEN_SHORT}`;
+  if (a.from === "proposals" && closeHidden()) return `Pro sends your own contracts for e-signature, and gets them signed. ${OPEN_SHORT}`;
   if (a.from === "proposals" && planShow().soon.includes("proposals")) return "Sending your own contracts for e-signature is on Close: Merlin places where everyone signs, sends it, and tells you when they open it.";
   if (a.from === "proposals")
     return plan.hadTrial || plan.name !== "free"
@@ -429,7 +429,7 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
 }
 
 /**
- * The AI usage pack: $10, once (POST /api/billing/ai-pack). On Close and the trial a button;
+ * The drafting pack: $10, once (POST /api/billing/ai-pack). On Close and the trial a button;
  * anyone else is shown the Close upgrade instead. Nothing until its price is set up. No amount or limit is said.
  */
 export function AiPackLine({ plan }: { plan: PlanView }) {
@@ -445,7 +445,7 @@ export function AiPackLine({ plan }: { plan: PlanView }) {
       if (j.url) return window.location.assign(j.url);
       toast(errorText(r.status, j.error, "That didn't go through. Try again in a moment."), true);
     } catch {
-      toast("We couldn't reach Merlin. Check your connection and try again.", true);
+      toast("Merlin couldn't be reached. Check your connection and try again.", true);
     }
     setBusy(false);
   };
@@ -925,7 +925,7 @@ export function CreditsWall({ plan }: { plan: PlanView }) {
 /** What a paid plan's end takes away, said before it ends (the cancel confirm): the companies it opened lock again, but not a client you won. */
 export const LOCKS_AGAIN = "On Free, the companies you opened on your plan lock again: their names, people and rates cost credits once more. A company you won in your pipeline, or where a proposal or contract was signed, stays open.";
 
-/** Where "Add an AI usage pack, $10" posts (the billing branch builds it: lib/proposals/aiUsage.ts AI_PACK_ROUTE). */
+/** Where "Add a drafting pack, $10" posts (the billing branch builds it: lib/proposals/aiUsage.ts AI_PACK_ROUTE). */
 const AI_PACK_ROUTE = "/api/billing/ai-pack";
 
 /**
@@ -936,7 +936,7 @@ export function AiUsageCard({ ai }: { ai: NonNullable<PlanView["ai"]> }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const reset = ai.resetsOn ? new Date(`${ai.resetsOn}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : null;
-  const line = ai.trial ? `${ai.percent}% of your trial's AI usage used` : `${ai.percent}% used${reset ? `, resets ${reset}` : ""}`;
+  const line = ai.trial ? `${ai.percent}% of your trial's drafting allowance used` : `${ai.percent}% used${reset ? `, resets ${reset}` : ""}`;
   const buy = async () => {
     setBusy(true);
     setSaid(null);
@@ -954,7 +954,7 @@ export function AiUsageCard({ ai }: { ai: NonNullable<PlanView["ai"]> }) {
   return (
     <section className="tp-card bl-ai" aria-labelledby="bl-ai-h">
       <h2 className="tp-card-h" id="bl-ai-h">
-        {ai.trial ? "AI usage on your trial" : "AI usage this month"}
+        {ai.trial ? "Drafting on your trial" : "Drafting this month"}
       </h2>
       <div className="bl-ai-meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={ai.percent} aria-label={line}>
         <span style={{ width: `${ai.percent}%` }} />
@@ -968,7 +968,7 @@ export function AiUsageCard({ ai }: { ai: NonNullable<PlanView["ai"]> }) {
       {ai.canAddPack && (
         <div className="bl-acts">
           <button type="button" className="btn" disabled={busy} aria-busy={busy} onClick={() => void buy()}>
-            Add an AI usage pack, $10
+            Add a drafting pack, $10
           </button>
           <span className="tp-small muted" role="status">
             {said}
@@ -988,7 +988,7 @@ export function Status({ plan }: { plan: PlanView }) {
         </p>
         <p className="bl-status-p">
           {closeHidden() ? "Your trial is Pro, Contracts included." : planShow().soon.includes("proposals") ? "Your trial is Close, Contracts included." : "Your trial is Close, proposals included."} It ends on {day(plan.trialEndsAt)}. Nothing to do: when it ends you&apos;re on Free, and no card is asked.
-          {plan.trialExtended ? " We added a week because you were in the middle of something." : ""}
+          {plan.trialExtended ? " Merlin added a week because you were in the middle of something." : ""}
           {plan.firstChargeAt && !plan.notLooking ? ` ${keepCta(plan)} now and nothing is charged until ${day(plan.firstChargeAt)}.` : ""}
         </p>
         {/* The value receipt before the decision (the trial's last 3 days): what it gave them so far. */}
@@ -1135,7 +1135,7 @@ export function PlanStatusCard({ plan, refresh, art = true, className }: { plan:
 
 /**
  * What a member does with a plan they pay for: cancel before it starts, pause or cancel ("Book
- * full?"), the AI usage pack, the top-up, and the card and invoices in Stripe's portal. `ai`: the
+ * full?"), the drafting pack, the top-up, and the card and invoices in Stripe's portal. `ai`: the
  * AI usage card too (Credits and usage draws the allowance on its Overview instead).
  */
 export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; refresh: () => Promise<void>; ai?: boolean }) {
@@ -1148,7 +1148,7 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
       {plan.aiPackKept && (
         <section className="tp-card bl-ai" aria-labelledby="bl-ai-kept-h" data-ai-kept>
           <h2 className="tp-card-h" id="bl-ai-kept-h">
-            Your AI usage pack is kept
+            Your drafting pack is kept
           </h2>
           <p className="cr-note">Drafting with Merlin is on Close. Your pack never expires: it&apos;s used once you&apos;re on Close.</p>
         </section>
@@ -1213,7 +1213,7 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
       {plan.aiPack && (
         <section className="tp-card" aria-labelledby="bl-aipack-h">
           <h2 className="tp-card-h" id="bl-aipack-h">
-            AI usage
+            Drafts from Merlin
           </h2>
           <AiPackLine plan={plan} />
         </section>

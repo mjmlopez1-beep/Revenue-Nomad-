@@ -7,7 +7,7 @@
  */
 import { NextResponse } from "next/server";
 
-export const DOWN_MESSAGE = "Merlin is paused while we fix a problem on our side. Try again in a few minutes.";
+export const DOWN_MESSAGE = "Merlin is paused while a problem is fixed. Try again in a few minutes.";
 export const BUSY_MESSAGE = "Merlin is busy right now. Try again in a moment.";
 
 const flagged = (e: unknown, flag: "unavailable" | "busy") => !!e && typeof e === "object" && (e as Record<string, unknown>)[flag] === true;

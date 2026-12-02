@@ -120,8 +120,8 @@ export function refusedWords(field: Field, r: PostResult): string {
   // A network failure is not the URL's fault: say so, and don't send them back to copy it.
   if (r.error === "timeout" || r.error === "unreachable")
     return field === "slack"
-      ? "We couldn't reach Slack right now, so nothing was saved. Try again in a minute."
-      : "We couldn't reach that address right now, so nothing was saved. Check the URL, or try again in a minute.";
+      ? "Merlin couldn't reach Slack right now, so nothing was saved. Try again in a minute."
+      : "Merlin couldn't reach that address right now, so nothing was saved. Check the URL, or try again in a minute.";
   if (field === "slack" && r.gone) return "Slack says this webhook doesn't exist, so nothing was saved. Copy the webhook URL again from Incoming Webhooks.";
   const why = problemWords(r.error, field === "slack" ? "slack" : "webhook");
   return field === "slack"
@@ -145,7 +145,7 @@ export async function connect(token: string | null, field: Field, raw: unknown):
   }
   const view = await saveTested(token, field, dest, testAlert(baseOf(s)));
   const where = field === "slack" ? (dest.kind === "workflow" ? "your Slack workflow" : "Slack") : "your webhook";
-  return { message: `Connected. We sent a test message to ${where}.`, view };
+  return { message: `Connected. Merlin sent a test message to ${where}.`, view };
 }
 
 /** Post the test message to a checked URL and, once it went through, save it in the field. */

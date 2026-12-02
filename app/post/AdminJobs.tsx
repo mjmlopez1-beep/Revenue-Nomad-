@@ -57,7 +57,7 @@ async function runNow(job: JobId, act: (a: Action) => Promise<{ ok: boolean }>, 
     toast(j.message || j.error || (res.ok ? "Started." : "That didn't go through. Try again."), !res.ok);
     return res.ok;
   } catch {
-    toast("We couldn't reach Merlin. Check your connection and try again.", true);
+    toast("Merlin couldn't be reached. Check your connection and try again.", true);
     return false;
   }
 }
@@ -176,7 +176,7 @@ function WebsiteFinds({ stamp }: { stamp: string }) {
       toast(j.message || j.error || (res.ok ? "Taken back." : "That didn't go through. Try again."), !res.ok);
       await load();
     } catch {
-      toast("We couldn't reach Merlin. Check your connection and try again.", true);
+      toast("Merlin couldn't be reached. Check your connection and try again.", true);
     } finally {
       setBusy(null);
     }
@@ -282,7 +282,7 @@ function OwnSiteFinds({ stamp }: { stamp: string }) {
       setAsk(false);
       await load();
     } catch {
-      toast("We couldn't reach Merlin. Check your connection and try again.", true);
+      toast("Merlin couldn't be reached. Check your connection and try again.", true);
     } finally {
       setBusy(false);
     }
@@ -413,7 +413,7 @@ export function AutoJobs({ refresh }: { refresh: () => Promise<void> }) {
         toast(every === "off" ? `${r.name} won't run on its own now. Run now still works.` : `${r.name} now runs ${CADENCE_PHRASE[every]} at ${hourLabel(hourUtc)}.`);
       }
     } catch {
-      toast("We couldn't reach Merlin. Check your connection and try again.", true);
+      toast("Merlin couldn't be reached. Check your connection and try again.", true);
     } finally {
       setBusy(null);
     }

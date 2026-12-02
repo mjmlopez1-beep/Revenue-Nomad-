@@ -15,7 +15,7 @@ async function call(op: string, body?: unknown): Promise<{ status?: FathomStatus
     const j = (await r.json().catch(() => ({}))) as { status?: FathomStatus; message?: string; error?: string };
     return r.ok ? j : { error: j.error ?? "That didn't go through. Try again." };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });

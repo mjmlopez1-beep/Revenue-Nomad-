@@ -63,9 +63,9 @@ let slackNotice: SlackNotice | null = (() => {
   return v === "connected" || v === "denied" || v === "failed" ? v : null;
 })();
 const NOTICE_WORDS: Record<SlackNotice, string> = {
-  connected: "Slack is connected. We sent a test message to the channel you picked.",
+  connected: "Slack is connected. Merlin sent a test message to the channel you picked.",
   denied: "Nothing was connected. You picked Cancel in Slack. Try again whenever you like.",
-  failed: "We couldn't connect Slack, so nothing was saved. Try Add to Slack again, or connect a webhook URL yourself.",
+  failed: "Merlin couldn't connect Slack, so nothing was saved. Try Add to Slack again, or connect a webhook URL yourself.",
 };
 
 async function call(body: Record<string, unknown>): Promise<Answer> {
@@ -74,7 +74,7 @@ async function call(body: Record<string, unknown>): Promise<Answer> {
     const j = (await r.json().catch(() => ({}))) as Answer;
     return r.ok ? j : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 
@@ -143,7 +143,7 @@ function Connected({ d, label, onTest, onRemove, busy }: { d: DestView; label: s
     <div className="in-conn">
       <div className="in-conn-top">
         <Chip tone={trouble ? "outline" : "mint"}>{d.broken ? "Stopped" : trouble ? "Last try failed" : "Connected"}</Chip>
-        <code className="mono in-masked" title="Only the end of the URL is shown. The rest stays on our side.">
+        <code className="mono in-masked" title="Only the end of the URL is shown. The rest stays on Merlin's side.">
           {d.masked}
         </code>
       </div>
@@ -457,7 +457,7 @@ export function Integrations({
           </div>
         )}
         {failed ? (
-          <p className="in-problem">We couldn&apos;t load your alerts. Refresh the page to try again.</p>
+          <p className="in-problem">Merlin couldn&apos;t load your alerts. Refresh the page to try again.</p>
         ) : !view ? (
           <p className="cr-note">Loading your alerts…</p>
         ) : !view.allowed ? (
@@ -495,7 +495,7 @@ export function Integrations({
                     </div>
                   )}
                   <ManualSlack open={!view.slackApp}>
-                  <p className="cr-note">It takes about three minutes. You make a small app in your own Slack, so the alerts go to the channel or DM you pick, and nobody at Revenue Nomad can read your Slack.</p>
+                  <p className="cr-note">It takes about three minutes. You make a small app in your own Slack, so the alerts go to the channel or DM you pick, and nobody at Merlin can read your Slack.</p>
                   <ol className="uc-steps in-steps">
                     <li>
                       Open{" "}
@@ -512,7 +512,7 @@ export function Integrations({
                     <li>Ignore the agent prompt and credentials Slack shows next. Pick Go to App Settings, then Incoming Webhooks in the left menu, and check it&apos;s On.</li>
                     <li>At the bottom, pick Add New Webhook to Workspace. Choose the channel for alerts, or your own name for a DM, then pick Allow.</li>
                     <li>Copy the new URL under Webhook URLs (it starts with https://hooks.slack.com/services/). The app can only post to that one channel, and it can&apos;t read anything in your Slack. Keep the URL private: anyone with it can post there.</li>
-                    <li>Paste it below and pick Connect Slack. We send a test message first.</li>
+                    <li>Paste it below and pick Connect Slack. Merlin sends a test message first.</li>
                   </ol>
                   <ConnectForm
                     id="in-slack-url"
@@ -577,13 +577,13 @@ export function Integrations({
                     busy={busy === "webhook:connect"}
                     field="webhook"
                     onConnect={(url) => connect("webhook:connect", { op: "connect", field: "webhook", url })}
-                    hint="It has to start with https://. We send a test post first."
+                    hint="It has to start with https://. Merlin sends a test post first."
                   />
                 </>
               )}
               <details className="in-details">
-                <summary>What we send</summary>
-                <p className="in-hint">One JSON post for each alert, with content-type application/json. A 2xx answer counts as delivered. We don&apos;t follow redirects and wait at most 5 seconds.</p>
+                <summary>What Merlin sends</summary>
+                <p className="in-hint">One JSON post for each alert, with content-type application/json. A 2xx answer counts as delivered. Merlin doesn&apos;t follow redirects and wait at most 5 seconds.</p>
                 <pre className="uc-code uc-block mono">{WEBHOOK_EXAMPLE}</pre>
                 <dl className="in-fields">
                   <div>
@@ -608,12 +608,12 @@ export function Integrations({
                   </div>
                   <div>
                     <dt className="mono">sentAt</dt>
-                    <dd>When we sent it, in UTC</dd>
+                    <dd>When Merlin sent it, in UTC</dd>
                   </div>
                 </dl>
               </details>
             </section>
-            <p className="in-hint in-secret">A webhook URL works like a password for its channel. We keep it on our side and only show its last four characters.</p>
+            <p className="in-hint in-secret">A webhook URL works like a password for its channel. Merlin keeps it on its side and only shows its last four characters.</p>
           </>
         )}
       </section>

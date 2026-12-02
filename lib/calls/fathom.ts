@@ -49,7 +49,7 @@ export const FATHOM_WORDS = {
   revoked: "Fathom stopped accepting your key. Make a new key in Fathom and connect it again in Settings, Connections.",
   notConnected: "Connect Fathom first, in Settings, Connections.",
   busy: "Fathom is busy right now. Try again in a minute.",
-  down: "We couldn't reach Fathom. Try again in a minute.",
+  down: "Merlin couldn't reach Fathom. Try again in a minute.",
   noTranscript: "Fathom has no transcript for this call yet.",
 } as const;
 

@@ -94,7 +94,7 @@ export function landingMoreRows(workflows: boolean): [string, string, string, st
         ] as [string, string, string, string][])
       : []),
     ["Evidence Bank", "In your trial only", PRO_NO, "Your past results, matched to a proposal"],
-    ["Your AI assistant (Agent access)", `${FREE_MCP_PER_DAY} requests a day`, "No daily cap", "No daily cap"],
+    ["Your own assistant, such as Claude (Agent access)", `${FREE_MCP_PER_DAY} requests a day`, "No daily cap", "No daily cap"],
     ...(rates ? [rates] : []),
   ];
 }

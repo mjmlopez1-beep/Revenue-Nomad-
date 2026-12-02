@@ -41,7 +41,7 @@ export const GET = guarded(async (req: NextRequest) => {
 
 export const POST = guarded(async (req: NextRequest) => {
   const origin = req.headers.get("origin");
-  if (origin && origin !== publicOrigin(req) && origin !== req.nextUrl.origin) return fail("That didn't come from Merlin.", 403);
+  if (origin && origin !== publicOrigin(req) && origin !== req.nextUrl.origin) return fail("That request didn't come from a Merlin page. Reload the page and try again.", 403);
   const token = req.cookies.get(COOKIE)?.value ?? null;
   if (!token) return fail(SIGNED_OUT, 401);
   const raw = await req.text();
@@ -67,7 +67,7 @@ export const POST = guarded(async (req: NextRequest) => {
       case "seen-found":
         return NextResponse.json({ view: await sawFound(token) }, { headers: noStore });
       case "not-a-seat":
-        return NextResponse.json({ view: await notASeat(token, body.company), message: "Got it. We won't suggest that one again." }, { headers: noStore });
+        return NextResponse.json({ view: await notASeat(token, body.company), message: "Got it. Merlin won't suggest that one again." }, { headers: noStore });
       case "mark": {
         if (limited(`google-mark:${key}`, 120, 60 * 60_000)) return fail("That's a lot of changes at once. Give it a few minutes.", 429);
         const as = String(body.as ?? "");

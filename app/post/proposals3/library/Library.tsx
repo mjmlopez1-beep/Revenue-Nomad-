@@ -114,7 +114,7 @@ export function Panel({ v, tab, setTab, filter, setFilter, saved, block, locked,
             <h3>Ask Merlin</h3>
             {block && !CODE.includes(block.kind) && !locked ? (
               v.ai === "off" || v.ai === "plan" ? (
-                <p className="pl-none">Merlin's AI is {v.ai === "plan" ? "part of Close" : "switched off right now"}. Type in the block itself.</p>
+                <p className="pl-none">{v.ai === "plan" ? "Drafting with Merlin is part of Close" : "Merlin is off for drafting today"}. Type in the block itself.</p>
               ) : (
                 <>
                   <p className="pl-for">For the block: <b>{block.title}</b></p>
@@ -124,7 +124,7 @@ export function Panel({ v, tab, setTab, filter, setFilter, saved, block, locked,
                 </>
               )
             ) : (
-              <p className="pl-none">{locked ? "The page is fixed while it is live or accepted." : "Click a block on the page, then tell Merlin what to change in it. The fees, the success stories and Accept are built from your fee rows and cases, never by AI."}</p>
+              <p className="pl-none">{locked ? "The page is fixed while it is live or accepted." : "Click a block on the page, then tell Merlin what to change in it. The fees, the success stories and Accept are built from your fee rows and cases, word for word."}</p>
             )}
           </section>
           <section>

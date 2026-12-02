@@ -603,7 +603,7 @@ export interface WorkflowsView {
   waiting: number;
   drafts: number;
   credits: number;
-  /** A call ends (RN_CALL_TRIGGERS): offered, the member's call recorders, the templates to pick from, and whether Merlin's AI reads the call. */
+  /** A call ends (RN_CALL_TRIGGERS): offered, the member's call recorders, the templates to pick from, and whether Merlin reads the call. */
   calls?: CallsInfo;
   /** Deal desk's triggers are offered: the new Proposals (RN_PROPOSALS3) are on for this member. */
   desk?: boolean;
@@ -615,7 +615,7 @@ export interface WorkflowsView {
 export interface CallsInfo {
   recorders: { key: string; name: string; connected: boolean }[];
   templates: { id: string; title: string; mine: boolean }[];
-  /** Merlin's AI reads the call (on, Close, agreed, AI usage left); else Merlin's own rules do. */
+  /** Merlin reads the call (on, Close, agreed, AI usage left); else Merlin's own rules do. */
   ai: boolean;
 }
 export type WorkflowsAnswer = WorkflowsView | { on: false };

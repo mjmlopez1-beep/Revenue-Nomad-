@@ -699,7 +699,7 @@ async function ratesFor(cx: Cx, fnWanted: string): Promise<G.Fields> {
   const row = b?.rows.find((r) => r.function === fn && r.revenue === "All");
   return { "Rate function": fn || null, "Rate monthly median": row?.monthly.median ?? null, "Rate hourly median": row?.hourly.median ?? null, "Rate people": row ? Math.max(row.monthly.n, row.hourly.n) : 0 };
 }
-/** Merlin AI with tools: the fixed, free tools run first and their answers go in as context. The AI never picks a tool, and never a paid one. */
+/** Merlin with tools: the fixed, free tools run first and their answers go in as context. The AI never picks a tool, and never a paid one. */
 async function fixedTools(cx: Cx): Promise<Record<string, unknown>> {
   const out: Record<string, unknown> = { rates: await ratesFor(cx, "") };
   if (cx.ev.companyId) {
@@ -763,14 +763,14 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
           subject = d.subject;
           body = d.body;
         } else if (cx.test) {
-          return void put(cx, n, "skipped", "Test: a test uses no AI, and Merlin's rules write a note only about a company you can see. Nothing was drafted.");
+          return void put(cx, n, "skipped", "Test: a test never drafts with Merlin, and Merlin's rules write a note only about a company you can see. Nothing was drafted.");
         } else {
-          return void put(cx, n, "skipped", "Merlin's AI isn't on for you, and Merlin's rules write a note only about a company you can see, so nothing was drafted. Your prompt is never sent as the note.");
+          return void put(cx, n, "skipped", "Merlin isn't drafting for you yet, and Merlin's rules write a note only about a company you can see, so nothing was drafted. Your prompt is never sent as the note.");
         }
       }
       const out: G.Fields = { [outKey]: body, "Draft subject": subject, "Draft body": body };
       Object.assign(run.item, out);
-      return void put(cx, n, "done", via === "merlin" ? "Merlin's AI wrote it from your prompt and what you attached." : cx.test ? "Test: Merlin's rules wrote it (a test uses no AI)." : "Merlin's rules wrote it: Merlin's AI isn't on for you.", 0, { output: out });
+      return void put(cx, n, "done", via === "merlin" ? "Merlin wrote it from your prompt and what you attached." : cx.test ? "Test: Merlin's rules wrote it (a test never drafts with Merlin)." : "Merlin's rules wrote it: Merlin isn't on for you.", 0, { output: out });
     }
     case "ai.extract": {
       const fields = (s0.fields as { name: string; hint: string }[]) ?? [];
@@ -800,7 +800,7 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
         }
       }
       Object.assign(run.item, out);
-      return void put(cx, n, "done", via === "merlin" ? `Merlin's AI filled ${fields.length === 1 ? "1 field" : `${fields.length} fields`}.` : "Merlin's rules filled what they could find.", 0, { output: out });
+      return void put(cx, n, "done", via === "merlin" ? `Merlin filled ${fields.length === 1 ? "1 field" : `${fields.length} fields`}.` : "Merlin's rules filled what they could find.", 0, { output: out });
     }
     case "act.move": {
       if (!ev.companyId) return void put(cx, n, "skipped", "Nothing to move: this isn't about a company.");
@@ -1096,7 +1096,7 @@ async function decide(cx: Cx, n: G.GNode): Promise<string[]> {
   }
   cx.run.item.Decision = pick ?? "Unsure";
   const out = pick ? `label:${G.slug(pick)}` : "unsure";
-  put(cx, n, "done", `${pick ?? "Unsure"}${via === "merlin" ? ", by Merlin's AI" : ", by Merlin's rules"}.`, 0, { out, output: { Decision: pick ?? "Unsure" } });
+  put(cx, n, "done", `${pick ?? "Unsure"}${via === "merlin" ? ", by Merlin" : ", by Merlin's rules"}.`, 0, { out, output: { Decision: pick ?? "Unsure" } });
   return [out];
 }
 
@@ -1123,7 +1123,7 @@ async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
       put(cx, n, "skipped", "Nothing to approve: the draft before it was skipped on this run. Nothing was sent.", 0, { out: "skipped" });
       return ["skipped"];
     }
-    throw new Error("There is no note to send: put Draft a note or Merlin AI: write before it, or write the note in its settings.");
+    throw new Error("There is no note to send: put Draft a note or Merlin: write before it, or write the note in its settings.");
   }
   if (cx.test) {
     put(cx, n, "waiting", "Test: waits for your tap. Approving a test sends nothing.", 0, { output: preview });

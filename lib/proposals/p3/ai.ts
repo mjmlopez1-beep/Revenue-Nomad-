@@ -1,5 +1,5 @@
 /**
- * Merlin's AI for the rebuilt Proposals (RN_PROPOSALS3): the same Anthropic Messages API, key,
+ * Merlin for the rebuilt Proposals (RN_PROPOSALS3): the same Anthropic Messages API, key,
  * model (RN_AI_MODEL), consent and metering as lib/proposals/draft.ts, with a JSON schema for each
  * answer. Four requests: the short outline from a call, a correction to the outline, the block page
  * (streamed), and "Ask Merlin" on one block.
@@ -103,7 +103,7 @@ ${RULES}
 - Do not write prices, fees or totals.`;
 
 export type AiState = "on" | "off" | "plan" | "consent" | "used";
-/** Can Merlin's AI write for this member now, and if not, why. */
+/** Can Merlin write for this member now, and if not, why. */
 export function aiStateOf(s: State, memberId: string, nowMs: number): AiState {
   if (!aiConfigured()) return "off";
   if (!T.closeNow(s, memberId, nowMs)) return "plan";
@@ -150,18 +150,18 @@ export async function ask<TOut>(memberId: string, system: string, user: string, 
     } else msg = await client.messages.create(params as Anthropic.MessageCreateParamsNonStreaming);
   } catch (e) {
     if (o.progress?.signal.aborted) throw new ProposalProblem("Stopped. Nothing was changed.", 499);
-    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new ProposalProblem("Merlin's AI isn't set up right yet.", 503);
-    if (e instanceof Anthropic.RateLimitError) throw new ProposalProblem("Merlin's AI is busy right now. Try again in a minute.", 503);
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new ProposalProblem("Merlin isn't set up right yet.", 503);
+    if (e instanceof Anthropic.RateLimitError) throw new ProposalProblem("Merlin is busy right now. Try again in a minute.", 503);
     console.error("p3 ai failed", e instanceof Anthropic.APIError ? e.status : (e as Error)?.name);
-    throw new ProposalProblem("Merlin's AI didn't answer. Try again in a moment.", 502);
+    throw new ProposalProblem("Merlin didn't answer. Try again in a moment.", 502);
   }
-  if (msg.stop_reason === "refusal") throw new ProposalProblem("Merlin's AI wouldn't write that one. Write it yourself, or try other words.", 502);
+  if (msg.stop_reason === "refusal") throw new ProposalProblem("Merlin wouldn't write that one. Write it yourself, or try other words.", 502);
   const text = msg.content.filter((b): b is Anthropic.TextBlock => b.type === "text").map((b) => b.text).join("");
   let out: TOut;
   try {
     out = JSON.parse(text) as TOut;
   } catch {
-    throw new ProposalProblem("Merlin's AI answered in a shape Merlin couldn't read. Try again.", 502);
+    throw new ProposalProblem("Merlin's answer came back in a shape it couldn't read. Try again.", 502);
   }
   await T.mutate((s) => void chargeIn(s, memberId, nowMs, { inTok: msg.usage?.input_tokens ?? 0, outTok: msg.usage?.output_tokens ?? 0 }));
   return out;

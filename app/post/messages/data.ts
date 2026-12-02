@@ -142,7 +142,7 @@ export function useConversations() {
       remember(j.conversations ?? []);
       if (typeof j.unread === "number") tellUnread(j.unread);
     } catch {
-      setFailed("We couldn't reach Merlin. Check your connection and try again.");
+      setFailed("Merlin couldn't be reached. Check your connection and try again.");
     }
   }, []);
   useEffect(() => {

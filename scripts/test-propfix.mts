@@ -172,7 +172,7 @@ console.log("1. Merlin's AI starts by itself for a member who said yes, once");
   const ed = src("app/post/Proposals.tsx");
   check("the editor's open runs it (useEffect -> aiStartNow -> runSections)", /useEffect\(\(\) => \{\s*if \(!aiStartNow\(\{[\s\S]{0,400}void runSections\(\);/.test(ed));
   check("a timeout with Retry: the job stopped after AI_TIMEOUT_MS, said plainly, Try again", PG.AI_TIMEOUT_MS >= 60_000 && /setTimeout\(\(\) => \{[\s\S]{0,200}live\.cancel\(\)[\s\S]{0,200}taking too long[\s\S]{0,80}retry: true[\s\S]{0,40}AI_TIMEOUT_MS/.test(ed));
-  check("AI drafting off: said so, and writing the sections yourself works", /switched off right now, so write the sections yourself/.test(ed));
+  check("AI drafting off: said so, and writing the sections yourself works", /Merlin is off for drafting today\. Paste your notes and fill in each section yourself\./.test(ed));
 
   const r = await Q.quickProposal(JOR, { transcript: CALL, companyName: "Halcyon Freight" });
   check("a member who said yes: the tap's state is ready, What I heard waits for the reading", r.ai.state === "ready" && r.proposal.blocks.some((b) => b.body === SC.HEARD_WAIT));

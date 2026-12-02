@@ -449,7 +449,7 @@ async function notfractional() {
   eq("Sal has his credit back: the AE job was the Gongish company's only open role", await credits("tok-sal"), 25);
   eq("Halfway still has an open role, so Mo's company unlock stands, and Cy's Keepwell one too", [await credits("tok-mo"), await credits("tok-cy")], [23, 23]);
   const rows = (await t.buildView("tok-sal")).ledger.filter((l) => l.reason === "refund");
-  check("the refund is a line in his ledger that says why", rows.length === 0 && (await t.buildView("tok-sal")).ledger.filter((l) => l.reason === "Refund for a full-time job we took off the list" && l.delta === 2).length === 1, (await t.buildView("tok-sal")).ledger);
+  check("the refund is a line in his ledger that says why", rows.length === 0 && (await t.buildView("tok-sal")).ledger.filter((l) => l.reason === "Refund for a full-time job Merlin took off the list" && l.delta === 2).length === 1, (await t.buildView("tok-sal")).ledger);
 
   const again = await t.runScan(undefined, { collect: () => collectOpenRoles({ sources: [{ name: wwr, fetchJobs: async () => listing }], now: now + HOUR }), now: iso(now + HOUR) });
   eq("the same scan again removes nothing and pays nothing twice", [again.result.removed, again.result.refunded, await credits("tok-sal")], [0, 0, 25]);
@@ -546,7 +546,7 @@ async function seniority() {
   const seedRole = roleOf(v1, "Seedrole Systems");
   eq("the role from our records is still there", !!seedRole, true);
   eq("Sal has his credit back", await credits("tok-sal"), 25);
-  check("his ledger says why", (await t.buildView("tok-sal")).ledger.some((l) => l.reason === "Refund for a role we took off the list" && l.delta === 1), (await t.buildView("tok-sal")).ledger);
+  check("his ledger says why", (await t.buildView("tok-sal")).ledger.some((l) => l.reason === "Refund for a role Merlin took off the list" && l.delta === 1), (await t.buildView("tok-sal")).ledger);
   const again = await t.runScan(undefined, { now: iso(now + HOUR) });
   eq("the next scan removes nothing and pays nothing twice", [again.result.removed, again.result.refunded, await credits("tok-sal")], [0, 0, 25]);
 

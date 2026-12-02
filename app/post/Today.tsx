@@ -26,7 +26,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Me } from "@/lib/tableTypes";
 import type { RadarRow, RadarView } from "@/lib/radar/types";
 import { FEATURE_NAME } from "@/lib/radar/types";
-import { COMPANY_PRICE, COMPANY_PRICE_SAY, OPENS_RULE } from "@/lib/tableFields";
+import { COMPANY_PRICE, COMPANY_PRICE_SAY, OPEN_SHORT } from "@/lib/tableFields";
 import { TRIAL_NAME, proStory } from "@/lib/billing/rules";
 import { CompanyLogo, IconLock, LockedName, val } from "../ui/shared";
 import { countryOf, hireLine, isOpenRole, shown, type CoInfo } from "./model";
@@ -223,7 +223,7 @@ export function LeadCard({ i, row, me, onOpen, title = "Your best lead today" }:
                 <IconLock size={12} /> The fractional who held their {seatFn ?? "last"} seat is on file: your warm way in.
               </>
             ) : (
-              `No seat holder on file yet. ${crystal && crystal !== "used" ? "Open" : "Unlock"} it to see what we have.`
+              `No seat holder on file yet. ${crystal && crystal !== "used" ? "Open" : "Unlock"} it to see what Merlin has.`
             )}
           </p>
           {crystal === "used" ? <p className="td-used">{CRYSTAL_USED_UNLOCK}</p> : null}
@@ -292,7 +292,7 @@ export function TrialEnded({ onSeePro, onSeen, art }: { onSeePro: () => void; on
         <strong>You kept:</strong> your credits, fellow fractionals free, 1 saved view with the weekly email, {FEATURE_NAME} each morning with one company a day fully open, and every company you paid credits for, added to or held a seat at. The others your trial opened are locked again.
       </p>
       <p>
-        <strong>Pro wins clients:</strong> {proStory()} {OPENS_RULE} Open roles reach you the moment they post.
+        <strong>Pro wins clients:</strong> {proStory()} {OPEN_SHORT} Open roles reach you the moment they post.
       </p>
       <div className="td-acts">
         <button type="button" className="btn btn-pine" onClick={onSeePro}>

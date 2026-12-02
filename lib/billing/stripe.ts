@@ -10,7 +10,7 @@
  *   STRIPE_PRICE_CLOSE_MONTH  the price id of Close monthly ($79)
  *   STRIPE_PRICE_CLOSE_YEAR   the price id of Close yearly ($790). Without both there is no Close checkout.
  *   STRIPE_PRICE_TOPUP      the price id of the one-time top-up ($19 for 50 credits). Without it there is no top-up.
- *   STRIPE_PRICE_AIPACK     the price id of the one-time AI usage pack ($10). Without it there is none.
+ *   STRIPE_PRICE_AIPACK     the price id of the one-time drafting pack ($10). Without it there is none.
  *   RN_SURVEY_CODE          the code survey respondents type (e.g. RN-SURVEY10). Members can type any promotion code at checkout.
  *   STRIPE_PROMO_SURVEY     optional: that code's promotion code id (promo_...), so a member who arrives with
  *                           ?code=RN-SURVEY10 gets it applied without typing it.
@@ -48,7 +48,7 @@ async function call(method: "GET" | "POST", path: string, params: Record<string,
       body,
     });
   } catch {
-    throw new StripeError("We couldn't reach the payment service. Try again in a moment.");
+    throw new StripeError("Merlin couldn't reach the payment service. Try again in a moment.");
   }
   const data = (await r.json().catch(() => ({}))) as Record<string, unknown>;
   if (!r.ok) {
@@ -141,7 +141,7 @@ async function callMaybe(method: "GET", path: string): Promise<Record<string, un
   try {
     r = await fetch(`${apiBase()}/v1/${path}`, { method, headers: { Authorization: `Bearer ${key()}` } });
   } catch {
-    throw new StripeError("We couldn't reach the payment service. Try again in a moment.");
+    throw new StripeError("Merlin couldn't reach the payment service. Try again in a moment.");
   }
   if (r.status === 404) return null;
   const data = (await r.json().catch(() => ({}))) as Record<string, unknown>;
@@ -209,7 +209,7 @@ export async function checkoutTopup(who: Who, base: string): Promise<string> {
   return s.url;
 }
 
-/** Checkout for the one-time AI usage pack. The same pattern as the top-up. */
+/** Checkout for the one-time drafting pack. The same pattern as the top-up. */
 export async function checkoutAiPack(who: Who, base: string): Promise<string> {
   const s = await call("POST", "checkout/sessions", {
     mode: "payment",
@@ -242,7 +242,7 @@ export async function portal(customerId: string, base: string): Promise<string> 
 export async function changeTier(subscriptionId: string, tier: "pro" | "close", interval: "month" | "year"): Promise<void> {
   const sub = await call("GET", `subscriptions/${encodeURIComponent(subscriptionId)}`);
   const item = ((sub.items as { data?: { id?: string }[] } | undefined)?.data ?? [])[0]?.id;
-  if (!item) throw new StripeError("We couldn't find your plan at the payment service. Try again in a moment.");
+  if (!item) throw new StripeError("Merlin couldn't find your plan at the payment service. Try again in a moment.");
   await call("POST", `subscriptions/${encodeURIComponent(subscriptionId)}`, {
     "items[0][id]": item,
     "items[0][price]": priceFor(tier, interval),

@@ -420,7 +420,7 @@ function ClaimFirst({ i, seats: all, onClaimed }: { i: CoInfo; seats: Engagement
     setErr(null);
     const r = await post<ActionResult>({ action: { type: "claimSeat", engagementId: id, preview: true } });
     if (current.current !== id) return;
-    if (r.error || !r.claim) setErr(r.error || "We couldn't load this seat. Try again.");
+    if (r.error || !r.claim) setErr(r.error || "Merlin couldn't load this seat. Try again.");
     else setInfo(r.claim);
   };
   const claim = async (id: string) => {
@@ -1265,7 +1265,7 @@ function AddAside() {
           <strong>One report takes a name off.</strong> If a member says a name is wrong it comes off for everyone at once, and whoever paid to see it gets the credit back.
         </p>
         <p>
-          <strong>A new company waits.</strong> At a company new to Merlin with your seat in it, your credits are paid when a second member or Revenue Nomad confirms it.
+          <strong>A new company waits.</strong> At a company new to Merlin with your seat in it, your credits are paid when a second member or Merlin confirms it.
         </p>
       </section>
       <section aria-labelledby="am2-who">
@@ -1317,7 +1317,7 @@ interface Done extends Sent {
 /** The server's first sentence repeats the heading ("Added a seat at Acme."), so the panel leaves it out. */
 const restOf = (message: string, company: string) => {
   const n = company.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const head = new RegExp(`^(Added (a seat at |.*? at )?${n}\\.|${n} was already on Merlin, so we added what you know to it\\.|That seat (at ${n} )?is already on file\\.)\\s*`);
+  const head = new RegExp(`^(Added (a seat at |.*? at )?${n}\\.|${n} was already on Merlin, so Merlin added what you know to it\\.|That seat (at ${n} )?is already on file\\.)\\s*`);
   return message.replace(head, "").trim();
 };
 
@@ -1584,7 +1584,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
   );
   const earnLine = capped
     ? `You've earned today's ${me.earnCap} credits. What you add still saves, and you can earn again ${atTime(me.earnResetsAt)}.`
-    : "You earn 1 credit for each thing you add that we don't have yet.";
+    : "You earn 1 credit for each thing you add that Merlin doesn't have yet.";
 
   const gained = done ? me.credits - done.before : 0;
   // The seat was on file from our research, so the server claimed it for the member instead of adding it again.
@@ -1636,8 +1636,8 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
               {kind === "newco"
                 ? "Paste the website and Merlin fills in the basics. If Merlin already has the company you are sent to it instead, so everything about it stays in one place. Use the real company, never an example name."
                 : kind === "mine"
-                  ? "Which company was the seat at? Type its name. If we don't have it, paste its website and we'll fill in the basics."
-                  : "Start with the company. Type its name, or paste its website to add one we don't have."}{" "}
+                  ? "Which company was the seat at? Type its name. If Merlin doesn't have it, paste its website and Merlin fills in the basics."
+                  : "Start with the company. Type its name, or paste its website to add one Merlin doesn't have."}{" "}
               {earnLine}
             </p>
           )}
@@ -1690,7 +1690,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
               </span>
               <span className="tp-match-t">
                 <span className="tp-match-n">Add {q.trim()} as a new company</span>
-                <span className="tp-small muted">Or paste its website and we&apos;ll fill in the name and industry.</span>
+                <span className="tp-small muted">Or paste its website and Merlin fills in the name and industry.</span>
               </span>
             </button>
           )}

@@ -39,7 +39,7 @@ import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
 import "../proposals.css";
 import "./contracts.css";
 
-const NETWORK = "We couldn't reach Merlin. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 const STRIP = "Contracts you wrote anywhere, signed here. Drop a PDF and Merlin places the signature, name and date fields. You check who signs and send. You get an alert when it is opened, and a sealed copy when it is signed.";
 const DAY = 86_400_000;
 const firstOf = (s: string) => s.trim().split(/\s+/)[0] || s;

@@ -164,7 +164,7 @@ export const CLAY_WORDS = {
   connect: "Connect Clay to find this.",
   goIntegrations: "Go to Integrations",
   several: "Clay found more than one person by that name there, so it didn't guess. Nothing more was looked up.",
-  stillFinding: "Still finding in your Clay. We'll fill it in when Clay answers.",
+  stillFinding: "Still finding in your Clay. Merlin fills it in when Clay answers.",
   noSite: "Merlin doesn't have this company's website, so Clay can't look them up.",
   none: { email: "Clay found no email for this person.", phone: "Clay found no phone number for this person." } as Record<ClayField, string>,
   noCredits: "Your Clay account is out of credits, so Clay couldn't look this up. Add credits in Clay, then try again. Merlin charged nothing.",
@@ -180,7 +180,7 @@ export const CLAY_WORDS = {
     opted_out: "This person asked not to be on Merlin, so they are never sent to Clay.",
   } as Record<NeverWhy, string>,
   nameFirst: "Open their name first. Clay looks people up by name.",
-  noPerson: "We couldn't find that person. Refresh the page and try again.",
+  noPerson: "Merlin couldn't find that person. Refresh the page and try again.",
   noCompany: "Merlin doesn't know where this person works yet, so Clay can't look them up.",
   companyLocked: "Open this company first. Clay looks people up at a company you can see, and nothing is spent until you say yes.",
   uses: "Uses your Clay credits",
@@ -189,7 +189,7 @@ export const CLAY_WORDS = {
   tapOnly: "Runs only when you tap Find with Clay beside a person's email or phone, or in a workflow you made live. One person at a time.",
   connected: "Clay connected. Look for Find with Clay beside any missing email or phone.",
   denied: "Nothing was connected. You said no at Clay. Connect whenever you like.",
-  failed: "We couldn't connect Clay, so nothing was saved. Try again in a moment.",
+  failed: "Merlin couldn't connect Clay, so nothing was saved. Try again in a moment.",
   unavailable: "Connecting Clay isn't available right now. Try again later.",
 } as const;
 

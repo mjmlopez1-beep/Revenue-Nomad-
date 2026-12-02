@@ -458,7 +458,7 @@ export function CrystalBallPage() {
       )}
       {view.expired && (
         <p className="cb-note" role="status">
-          That day is older than we keep. Here is what moved {range ? `in the ${rangeLabel(range).toLowerCase()}` : "lately"} instead.
+          That day is older than Merlin keeps. Here is what moved {range ? `in the ${rangeLabel(range).toLowerCase()}` : "lately"} instead.
         </p>
       )}
 

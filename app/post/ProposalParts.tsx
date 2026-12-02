@@ -30,7 +30,7 @@ export function ProposalStatus({ status }: { status: ProposalRec["status"] }) {
   return w in STATUS_TONE ? <StatusChip status={w as Status} /> : <Chip>{w}</Chip>;
 }
 
-const NETWORK = "We couldn't reach Merlin. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 const PRO_SEND_CLOSE = `Sending for signature is on Close: $${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year.`;
 /** Where sending for signature is: Pro while Close is hidden (lib/soon.ts), else Close. */
 const proSend = () => (closeHidden() ? `Sending for signature is on Pro: $${PRICES.month} a month, or $${PRICES.year} a year.` : PRO_SEND_CLOSE);

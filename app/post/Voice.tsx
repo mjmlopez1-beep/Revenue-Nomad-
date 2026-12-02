@@ -74,7 +74,7 @@ export function VoiceLine({ me, onClaude }: { me: Me; onClaude?: () => void }) {
       ) : (
         <p className="vo-line vo-muted">
           <span>
-            Want these in your voice? Your own Claude can learn it from your sent mail. {NEVER} {how}
+            Want these in your voice? Show Merlin a few emails you've sent. It never reads your inbox. {how}
             {" · "}
             <button type="button" className="mv-link" onClick={() => setEdit(true)}>
               Set it by hand

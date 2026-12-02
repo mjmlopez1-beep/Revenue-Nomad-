@@ -59,7 +59,7 @@ export function readRate(raw: string, pricing?: string | null): { kind: "monthly
 /** The forms a rate can be typed in, said wherever one can't be read. */
 export const RATE_FORMS = "5000, $5k/mo, 5000/month or $150/hr";
 /** A typed rate that can't be read. */
-export const RATE_HELP = `We couldn't read that rate. Try ${RATE_FORMS}.`;
+export const RATE_HELP = `Merlin couldn't read that rate. Try ${RATE_FORMS}.`;
 /** The same for the benchmarks, which need a monthly or an hourly figure. */
 export const BENCH_RATE_HELP = `Use a monthly or hourly rate. These work: ${RATE_FORMS}.`;
 

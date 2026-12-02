@@ -399,7 +399,7 @@ section("ids", async () => {
   check("person engagement ids are public", people.every((p) => p.engagementId === null || /^e_[A-Za-z0-9_-]{12}$/.test(p.engagementId)));
   const nf1 = await m.act({ type: "unlock", entity: "engagement", id: "e_aventinehillpartners_lawrencecoffee", field: "operator" });
   const nf2 = await m.act({ type: "unlock", entity: "engagement", id: "e_AAAAAAAAAAAA", field: "operator" });
-  const GONE = "We couldn't find that seat. It may have been removed. Refresh the page and try again.";
+  const GONE = "Merlin couldn't find that seat. It may have been removed. Refresh the page and try again.";
   check("internal and unknown ids get the same not-found answer", nf1.json?.error === GONE && nf2.json?.error === GONE, [nf1.json, nf2.json]);
 
   // Add an engagement, a person on it, and details into it, all by public id. The company is locked
@@ -419,14 +419,14 @@ section("ids", async () => {
   check("a new seat with no seat holder, or with someone else as its holder, is refused", noHolder.json?.error === SELF_ONLY && forOther.json?.error === SELF_ONLY, [noHolder.json, forOther.json]);
   const add = await m.act({ type: "add", company: co.name, newEngagement: true, operatorMemberId: "me", engagementFields: { operator: m.name, function: "Enablement", type: "Advisory", start: "2024-03" } });
   check("add engagement returns a public id", add.status === 200 && /^e_[A-Za-z0-9_-]{12}$/.test(add.json?.id ?? ""), add.json);
-  check("adding a seat says what happened and what it earned", /^(Added a seat at .+|.+ was already on Merlin, so we added what you know to it)\. You earned 4 credits\.$/.test(add.json?.message ?? ""), add.json?.message);
+  check("adding a seat says what happened and what it earned", /^(Added a seat at .+|.+ was already on Merlin, so Merlin added what you know to it)\. You earned 4 credits\.$/.test(add.json?.message ?? ""), add.json?.message);
   const eid = add.json?.id;
   const addP = await m.act({ type: "addPerson", companyId: co.id, engagementId: eid, person: { name: "Quinn Qa", title: "CEO" } });
   check("add person on that engagement", addP.status === 200 && /^p_[A-Za-z0-9_-]{12}$/.test(addP.json?.id ?? ""), addP.json);
   check("adding a person names them and says what it earned", /^Added Quinn Qa at .+\. You earned 2 credits\.$/.test(addP.json?.message ?? ""), addP.json?.message);
   const into = await m.act({ type: "add", company: co.name, engagementId: eid, engagementFields: { hours: "12" } });
   check("add details into the engagement by id", into.status === 200 && into.json?.id === eid, into.json);
-  check("details added to a company that is already there say so", /^.+ was already on Merlin, so we added what you know to it\. You earned 1 credit\.$/.test(into.json?.message ?? ""), into.json?.message);
+  check("details added to a company that is already there say so", /^.+ was already on Merlin, so Merlin added what you know to it\. You earned 1 credit\.$/.test(into.json?.message ?? ""), into.json?.message);
   const same = await m.act({ type: "add", company: co.name, engagementId: eid, engagementFields: { hours: "20" } });
   // DESK-11: an Add that saves nothing says so, instead of "Seat added".
   check("a fact that is already there is left alone, and the answer says nothing new was added", same.status === 200 && /^That seat at .+ is already on file\. Nothing new was added\.$/.test(same.json?.message ?? ""), same.json?.message);
@@ -649,14 +649,14 @@ section("fields", async () => {
   const other = otherAt?.engagements.find((e) => !e.yours && e.cells.rate?.s === "empty");
   if (other) {
     const no = await m.act({ type: "fill", entity: "engagement", id: other.id, field: "rate", value: "$8k/mo" });
-    check("a rate on someone else's seat is refused: only the seat holder adds it", no.status === 400 && no.json?.error === "Only the person who held this seat can add this.", no.json);
+    check("a rate on someone else's seat is refused: only the seat holder adds it", no.status === 400 && no.json?.error === "Only the person who held this seat can add it.", no.json);
   }
   const eng = { id: await seatOf(m) };
   // One rate reader (lib/rates.ts parseRate, profile item 4, 2026-11-24): a bare number is a rate now
   // ("5000" is $5k/mo, "150" is $150/hr), so words that aren't a rate's are what it refuses, with the forms that work.
   for (const bad of ["Test value", "Austin, TX", "5000 bananas"]) {
     const r = await m.act({ type: "fill", entity: "engagement", id: eng.id, field: "rate", value: bad });
-    check(`rate refuses '${bad}'`, r.json?.error === "Rate. We couldn't read that rate. Try 5000, $5k/mo, 5000/month or $150/hr.", r.json);
+    check(`rate refuses '${bad}'`, r.json?.error === "Rate. Merlin couldn't read that rate. Try 5000, $5k/mo, 5000/month or $150/hr.", r.json);
   }
   const ok = await m.act({ type: "fill", entity: "engagement", id: eng.id, field: "rate", value: "€6,000 per month" });
   check("rate accepts '€6,000 per month'", ok.status === 200, ok.json);
@@ -810,7 +810,7 @@ section("seat", async () => {
 
   // Members add seats they held. A seat for another member is refused, picked from the search or typed.
   const SELF_ONLY = "You can add seats you held. Pick yourself as the seat holder.";
-  const HOLDER_ONLY = "Only the person who held this seat can add this.";
+  const HOLDER_ONLY = "Only the person who held this seat can add it.";
   const host = (await named()).slice(-1)[0];
   const picked = await T.act({ type: "add", company: host.name, newEngagement: true, operatorMemberId: hit?.id, engagementFields: { operator: "Sana Seatholder", function: "Marketing" } });
   const typedIn = await T.act({ type: "add", company: host.name, newEngagement: true, engagementFields: { operator: "sana  seatholder", function: "Marketing" } });
@@ -1206,7 +1206,7 @@ section("seats", async () => {
   // Nobody else adds to it. People on it stay open to everyone.
   const tFill = await T.act({ type: "fill", entity: "engagement", id: eid, field: "hours", value: "12" });
   const tInto = await T.act({ type: "add", company: host.name, engagementId: eid, engagementFields: { hours: "12" } });
-  check("another member can't add a fact to the seat, in the cell or through Add", tFill.json?.error === "Only the person who held this seat can add this." && tInto.json?.error === "Only the person who held this seat can add this.", [tFill.json, tInto.json]);
+  check("another member can't add a fact to the seat, in the cell or through Add", tFill.json?.error === "Only the person who held this seat can add it." && tInto.json?.error === "Only the person who held this seat can add it.", [tFill.json, tInto.json]);
   const tPerson = await T.act({ type: "addPerson", companyId: engOf(await T.view(), eid)?.company.id, engagementId: eid, person: { name: "Rob Reporter", title: "CRO" } });
   check("anyone can still add a person tied to the seat", tPerson.status === 200, tPerson.json);
   const conf = await U.act({ type: "unlock", entity: "engagement", id: eid, field: "rate" });
@@ -1331,7 +1331,7 @@ section("benchrate", async () => {
     check("the admin export carries private rates without who shared them or where", exp.status === 200 && out.length >= 3 && out.every((b) => !("by" in b) && !("id" in b) && !("engagementId" in b)), out[0] && Object.keys(out[0]));
   } else skip("admin benchRate privacy", "no admin account");
   const steal = await O.act({ type: "benchRateRemove", id: first.json?.id });
-  check("another member can't remove it", steal.status === 400 && steal.json?.error === "We couldn't find that rate. It may already be removed.", steal.json);
+  check("another member can't remove it", steal.status === 400 && steal.json?.error === "Merlin couldn't find that rate. It may already be removed.", steal.json);
 
   // Remove: the credit it earned goes back.
   const credits = (await M.view()).me.credits;
@@ -1443,7 +1443,7 @@ section("settings", async () => {
   const E = await member("Eli Email", ip(140));
   check("the weekly email is on by default", (await E.view()).me.digest === true);
   const off = await E.act({ type: "settings", digest: false });
-  check("settings turns the weekly email off", off.status === 200 && off.json?.message === "The weekly email is off. We won't send another one." && (await E.view()).me.digest === false, off.json);
+  check("settings turns the weekly email off", off.status === 200 && off.json?.message === "The weekly email is off. Merlin won't send another one." && (await E.view()).me.digest === false, off.json);
   check("settings does not change onboarding", (await E.view()).me.onboarded === true);
   const on = await E.act({ type: "settings", digest: true });
   const ev = await E.view();

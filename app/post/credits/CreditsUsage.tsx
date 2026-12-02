@@ -27,7 +27,7 @@ import type { View } from "@/lib/tableTypes";
 import {
   EARN_CAP,
   FREE_EARN_RULE,
-  OPENS_RULE,
+  OPEN_SHORT,
   OPEN_LINE,
   COMPANY_PRICE,
   TRIAL_OPENS_DAILY,
@@ -927,11 +927,11 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       "minus",
       `You unlock a company: its name and website, with the job posting of each open role there. ${
         me.crystal === "one" || me.crystal === "used"
-          ? `On Free, one ${FEATURE_NAME} company a day opens free, with everything on it. ${OPENS_RULE}`
+          ? `On Free, one ${FEATURE_NAME} company a day opens free, with everything on it. ${OPEN_SHORT}`
           : me.openAll
             ? planRuleLine(me)
             : me.proOpens
-            ? `In your trial a company opens free with everything on it, up to ${TRIAL_OPENS_DAILY} a day. ${OPEN_LINE}`
+            ? `In your trial a company opens free with everything on it, up to ${TRIAL_OPENS_DAILY} a day. Credits are only for email and phone numbers.`
             : `Your first company each day is free.${me.crystal === "all" ? ` Every company in your ${FEATURE_NAME} opens free.` : ""}`
       }`,
     ],

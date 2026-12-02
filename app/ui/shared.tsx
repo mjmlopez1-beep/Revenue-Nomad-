@@ -235,7 +235,7 @@ export async function fetchFirst(search: string): Promise<FirstResult | null> {
 
 /** POST to /api/table. Returns the JSON body, with `error` set on failure. */
 /** Any answer of 500 or above, in plain words: a server's own error text never reaches a member. */
-export const SERVER_PROBLEM = "Something went wrong on our side. Try again.";
+export const SERVER_PROBLEM = "Something went wrong in Merlin. Try again.";
 /** What a failed answer says to the member: plain words for a server problem (500 and up), else its own sentence, else `fallback`. */
 export const errorText = (status: number, error: unknown, fallback: string): string => (status >= 500 ? SERVER_PROBLEM : typeof error === "string" && error.trim() ? error : fallback);
 

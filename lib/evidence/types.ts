@@ -14,14 +14,14 @@
  *    (`reveal`), to show it back to them.
  *  - companyId and seatId are internal ids: they leave the server only as public ids, and only to
  *    the member, never through the connector.
- *  - Numbers are only ever the ones the member typed. Merlin's AI, when it writes, may not add one
+ *  - Numbers are only ever the ones the member typed. Merlin, when it writes, may not add one
  *    (lib/evidence/draft.ts numbersOk).
  *
  * Pure: no imports from lib/table.ts, so lib/table.ts can import the purge and merge helpers.
  */
 
 export type CaseStatus = "draft" | "ready";
-/** How a case's text was written: joined from the answers by Merlin's template, by Merlin's AI, or typed by the member. */
+/** How a case's text was written: joined from the answers by Merlin's template, by Merlin, or typed by the member. */
 export type TextBy = "template" | "merlin" | "member";
 
 /** The go-to-market motion a case sold through (the mockup's four). */
@@ -278,7 +278,7 @@ export interface EvidenceList {
   tags: { categories: string[]; tags: { name: string; category: string }[] };
   problems: string[];
   motions: string[];
-  /** Merlin's AI can write a case from the answers (switched on, and this member's plan has it). */
+  /** Merlin can write a case from the answers (switched on, and this member's plan has it). */
   ai: { on: boolean; agreed: boolean };
 }
 

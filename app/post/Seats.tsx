@@ -485,10 +485,10 @@ export function SeatCard({
   const giveUp = addedIt
     ? { link: "Remove this seat", q: "Remove this seat? Everything you added to it comes off, with the credits it earned.", go: "Remove it" }
     : claimedIt
-      ? { link: "Not my seat", q: "Not your seat? We'll take your name off it, with everything you added to it and the credits it earned.", go: "Take my name off" }
+      ? { link: "Not my seat", q: "Not your seat? Merlin takes your name off it, with everything you added to it and the credits it earned.", go: "Take my name off" }
       : fromRecords
-        ? { link: "This isn't me", q: "Take your name off this seat? We matched it by name, so it may be someone else's. Nobody will see your name on it.", go: "Take my name off" }
-        : { link: "This isn't me", q: "Take your name off this seat? Another member put it there, so it may be someone else's. We'll hide it while we check.", go: "Take my name off" };
+        ? { link: "This isn't me", q: "Take your name off this seat? Merlin matched it by name, so it may be someone else's. Nobody will see your name on it.", go: "Take my name off" }
+        : { link: "This isn't me", q: "Take your name off this seat? Another member put it there, so it may be someone else's. Merlin hides it while it checks.", go: "Take my name off" };
   const remove = async () => {
     setBusy(true);
     const r = await ui.act({ type: "notMine", engagementId: e.id }, { quiet: !fromRecords });
@@ -569,7 +569,7 @@ export function SeatCard({
                   <p>
                     {listedPosting
                       ? `Report "${rep.v}" as wrong? An admin will review it. Others still see it while the posting is listed.`
-                      : `Report "${rep.v}" as wrong? It hides for everyone until we review it.`}
+                      : `Report "${rep.v}" as wrong? It hides for everyone until Merlin reviews it.`}
                   </p>
                   <div className="ys-report-acts">
                     <button type="button" className="btn btn-sm" disabled={reportBusy} onClick={report}>
@@ -838,7 +838,7 @@ export function FindSeatsHere({ infos, autoFocus, empty }: { infos: CoInfo[]; au
         <>
           <h2 className="ys-find-h">Find another seat you held</h2>
           <p className="ys-find-p">
-            Type a client you worked with. We list the seats we found there. Claim yours and you see everything on it free, and each answer you add earns a credit, {SEAT_YIELD}.
+            Type a client you worked with. Merlin lists the seats it found there. Claim yours and you see everything on it free, and each answer you add earns a credit, {SEAT_YIELD}.
           </p>
         </>
       )}
@@ -954,7 +954,7 @@ export function Seats({
   // Where seats under their name came from (FIRST-1): ours were matched by name to work they published with us.
   const matched = list.filter((s) => s.e.source === "Published engagement" || s.e.source === "Member success story").length;
   const matchedLine = matched
-    ? ` We matched ${matched === list.length ? (matched === 1 ? "it" : "them") : `${matched} of them`} by name to the fractional work you published on Revenue Nomad.`
+    ? ` Merlin matched ${matched === list.length ? (matched === 1 ? "it" : "them") : `${matched} of them`} by name to the fractional work you published on Revenue Nomad.`
     : "";
   const waiting = useMemo(() => (infos ? waitingSeats(infos) : []), [infos]);
   // Evidence Bank (Close, the new look only): each seat's case, and a seat added during the visit starts its draft.
@@ -1061,9 +1061,9 @@ export function Seats({
         {empty && (
           <>
             {!guessing && <Spot name="noSeats" size={128} ember />}
-            <h2 className="t-section">{waiting.length ? "No seat is confirmed as yours yet" : "We don't have a seat under your name yet"}</h2>
+            <h2 className="t-section">{waiting.length ? "No seat is confirmed as yours yet" : "Merlin doesn't have a seat under your name yet"}</h2>
             <p>
-              Type a client you worked with and we list the seats we found there. Claim yours, or add the one you held, and each answer you add earns a credit, {SEAT_YIELD}.
+              Type a client you worked with and Merlin lists the seats it found there. Claim yours, or add the one you held, and each answer you add earns a credit, {SEAT_YIELD}.
             </p>
           </>
         )}

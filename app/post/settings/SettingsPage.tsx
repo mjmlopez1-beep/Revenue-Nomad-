@@ -578,7 +578,7 @@ function ProfileSec({ draft, setDraft, say, onPrivacy }: { draft?: ProfileDraft;
             <span id="st-name-h" className={`st-field-h${nameErr ? " st-field-err" : ""}`} role={nameErr ? "alert" : undefined}>
               {nameErr ??
                 (changesLeft <= 0
-                  ? `You changed your name ${NAME_CHANGES_MAX} times in the last 30 days. Change it again next month, or write to us.`
+                  ? `You changed your name ${NAME_CHANGES_MAX} times in the last 30 days. Change it again next month, or write to support.`
                   : `On your card, your seats and under your signature. ${seeLine(nameForOthers(nameNow || me.name, me))} Letters, spaces, hyphens and apostrophes. ${changesLeft === 1 ? "1 change" : `${changesLeft} changes`} left this month.`)}
             </span>
           </label>

@@ -158,7 +158,7 @@ section("claim", async () => {
   });
   check(
     "adding a seat the scan already found claims it instead of adding a second seat",
-    add.status === 200 && add.json?.id === h.e.id && /^Your seat at .+ was already on file, so we put your name on it and added your answers\. You earned 2 credits\. 3 facts were already there, so we left them as they were\.$/.test(add.json?.message ?? ""),
+    add.status === 200 && add.json?.id === h.e.id && /^Your seat at .+ was already on file, so Merlin put your name on it and added your answers\. You earned 2 credits\. 3 facts were already there, so Merlin left them as they were\.$/.test(add.json?.message ?? ""),
     add.json,
   );
   v = await A.view();
@@ -258,7 +258,7 @@ section("claim", async () => {
   check("an Add that claims counts toward the 3 claims a day", third.status === 200 && third.json?.id === h3.e.id, third.json);
   check(
     "a fourth claim through Add is refused, and nothing is added",
-    fourth.status === 400 && /^We have this seat on file already, so adding it claims it\. You can claim 3 seats in 24 hours, so add it tomorrow\.$/.test(fourth.json?.error ?? "") && !!engOf(await E.view(), h4.e.id)?.claimable && companyOf(await E.view(), h4.c.id)?.engagements.length === h4.c.engagements.length,
+    fourth.status === 400 && /^Merlin has this seat on file already, so adding it claims it\. You can claim 3 seats in 24 hours, so add it tomorrow\.$/.test(fourth.json?.error ?? "") && !!engOf(await E.view(), h4.e.id)?.claimable && companyOf(await E.view(), h4.c.id)?.engagements.length === h4.c.engagements.length,
     fourth.json,
   );
 });
@@ -292,7 +292,7 @@ section("people", async () => {
   const bPerson = personOf(bView, pid);
   check(
     "another member adding the same name adds to the person on file",
-    bp.status === 200 && bp.json?.id === pid && /^.+ was already on file at .+, so we added what you know to that record\. It counts as a confirmation too\. You earned 1 credit\. 1 detail was already there, so we left it as it was\.$/.test(bp.json?.message ?? ""),
+    bp.status === 200 && bp.json?.id === pid && /^.+ was already on file at .+, so Merlin added what you know to that record\. It counts as a confirmation too\. You earned 1 credit\. 1 detail was already there, so Merlin left it as it was\.$/.test(bp.json?.message ?? ""),
     bp.json,
   );
   check("only the empty field earned, and there is still one person", bView.me.credits === STARTER + 1 - PRICE && peopleOf(companyNamed(bView, coName)).length === 1, { credits: bView.me.credits, people: peopleOf(companyNamed(bView, coName)).length });
@@ -309,7 +309,7 @@ section("people", async () => {
 
   // Through Add, with a seat: the person on file gets the phone.
   const dAdd = await D.act({ type: "add", company: coName, people: [{ name: N, phone: "+1 555 010 0000" }] });
-  check("Add with a person already on file says so and adds what's new", dAdd.status === 200 && new RegExp(`${N} was already on file there, so we added what you know to that record\\.`).test(dAdd.json?.message ?? "") && (await D.credits()) === STARTER + 1, dAdd.json);
+  check("Add with a person already on file says so and adds what's new", dAdd.status === 200 && new RegExp(`${N} was already on file there, so Merlin added what you know to that record\\.`).test(dAdd.json?.message ?? "") && (await D.credits()) === STARTER + 1, dAdd.json);
   check("still one person", peopleOf(companyNamed(await D.view(), coName)).length === 1);
 
   // Two people with one name in the same Add: the second is a repeat.

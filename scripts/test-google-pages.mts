@@ -551,9 +551,9 @@ async function main() {
   await store.load(true);
   const cards = render(anaT.me, React.createElement(SG.SeatGuesses, { infos: deriveAll(anaT.companies), seats: [] }));
   const cardsText = text(cards);
-  check("the page says it in the member's words, and that nothing is added until they confirm", cardsText.includes("We think you held these 4 seats") && /Nothing is added until you do/.test(cardsText) && count(cards, "Confirm this seat") === 4 && count(cards, "Not a seat") === 4);
+  check("the page says it in the member's words, and that nothing is added until they confirm", cardsText.includes("You may have held these 4 seats") && /Nothing is added until you do/.test(cardsText) && count(cards, "Confirm this seat") === 4 && count(cards, "Not a seat") === 4);
   check("each card has the meeting pattern that suggested it", cardsText.includes(SG.guessLine(tall)) && /\d+ meetings over \d+ months/.test(SG.guessLine(tall)) && cardsText.includes("Less sure"));
-  check("the credits each card promises: 5 now, up to 5 where a found seat is claimed, 5 when confirmed where the seat waits", /\+5 credits now, up to ~12 with the rest/.test(cardsText) && /up to \+5 We have a seat on file there that may be yours/.test(cardsText) && /\+5 when confirmed/.test(cardsText), cardsText);
+  check("the credits each card promises: 5 now, up to 5 where a found seat is claimed, 5 when confirmed where the seat waits", /\+5 credits now, up to ~12 with the rest/.test(cardsText) && /up to \+5 Merlin has a seat on file there that may be yours/.test(cardsText) && /\+5 when confirmed/.test(cardsText), cardsText);
   check("the seat Confirm would claim comes from the server, by the Add's own rule: Northwind's found seat; none at Tallgrass, whose found RevOps seat ended years before hers began", guess("Northwind Supply")!.claim === t.tableInternals.pubId("e_north_rev") && tall.claim === null && guess("Wrenfield Dental Group")!.claim === null, v6.seats.map((g) => [g.name, g.claim]));
   const tallCard = cards.slice(cards.indexOf(`data-guess="${tall.id}"`), cards.indexOf("</article>", cards.indexOf(`data-guess="${tall.id}"`)));
   check("so only Northwind's card promises a claim (a function alone never does)", count(cards, "may be yours") === 1 && !!tallCard && !tallCard.includes("may be yours"), text(tallCard));
@@ -613,7 +613,7 @@ async function main() {
   const a2 = await t.buildView(ANA);
   const northSeats = a2.companies.find((c) => c.id === northId)!.engagements;
   check("Confirm sent the found seat's id, as the card does", !!north.claim);
-  check("Confirm claims it: her name on the seat on file, credits only for what it was missing (its start, its end, that it ended)", /already on file, so we put your name on it/.test(r2.message) && /You earned 3 credits/.test(r2.message) && /2 facts were already there/.test(r2.message) && a2.me!.credits === credits0 + 5 + 3, r2.message);
+  check("Confirm claims it: her name on the seat on file, credits only for what it was missing (its start, its end, that it ended)", /already on file, so Merlin put your name on it/.test(r2.message) && /You earned 3 credits/.test(r2.message) && /2 facts were already there/.test(r2.message) && a2.me!.credits === credits0 + 5 + 3, r2.message);
   check("no second seat was made there", northSeats.length === 1 && northSeats[0].yours === true && (await t.loadState()).engagements.length === seatsBefore + 1);
   check("for other members only that company's record changed", (await strip(BO, northId)) === boStrip0);
 

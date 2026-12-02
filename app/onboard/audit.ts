@@ -183,7 +183,7 @@ export function rolesFromText(text: string): RoleRow[] {
   return out;
 }
 
-/** Roles as the review takes them from anywhere (a file, Merlin's AI, the quick path): tidied, each once, at most 40. */
+/** Roles as the review takes them from anywhere (a file, Merlin, the quick path): tidied, each once, at most 40. */
 export function cleanRoles(raw: unknown): RoleRow[] {
   if (!Array.isArray(raw)) return [];
   const out: RoleRow[] = [];
@@ -476,6 +476,22 @@ export interface AuditPreview {
   /** Companies like the ticked clients (the lookalikes list), 0 when there is nothing to match. */
   like: number;
 }
+const COUNT_WORDS = ["", "it", "both", "all three", "all four"];
+/**
+ * The preview in one line that adds up: the companies that fit and are hiring now, else those that
+ * fit, else (none fit every part of the ideal client yet) how many the first saved view holds,
+ * matching most of it. `parts`: how many of industry, size, revenue and country the ideal client sets.
+ */
+export function previewLine(pv: Pick<AuditPreview, "match" | "hiring" | "view">, parts: number): string {
+  const n = (x: number) => x.toLocaleString("en-US");
+  if (pv.hiring > 0) return pv.hiring === 1 ? "1 company fits and is hiring now." : `${n(pv.hiring)} companies fit and are hiring now.`;
+  if (pv.match > 0) return `${pv.match === 1 ? "1 company fits" : `${n(pv.match)} companies fit`}. None ${pv.match === 1 ? "is" : "are"} hiring right now.`;
+  const all = COUNT_WORDS[Math.min(4, Math.max(1, parts))];
+  const most = pv.view?.n ? ` ${n(pv.view.n)} match most of it, saved as your first view.` : "";
+  return `None match ${all} yet.${most}`;
+}
+/** How many of the ideal client's four parts (industry, size, revenue, country) are set. */
+export const icpParts = (icp: Icp | null) => (icp ? [icp.industries, icp.employees, icp.revenue, icp.countries].filter((x) => x.length).length : 0);
 /** What the member gets when they confirm: the counts on the review. All from the table on the page. */
 export function auditPreview(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks = {}): AuditPreview {
   const icp = icpOfChips(pr.chips);
@@ -559,7 +575,7 @@ export const shownTitle = (pr: { title: string; fn: string | null }): string => 
 /* ---------- the three questions, when nothing is on file ---------- */
 
 /** A client where another member holds an active seat in the same function (lib/table.ts HELD_BY_OTHER says the same). */
-export const HELD_BY_OTHER_WORDS = "Someone else holds this seat. We'll ask them to confirm.";
+export const HELD_BY_OTHER_WORDS = "Someone else holds this seat. Merlin will ask them to confirm.";
 
 /** The quick path asks for one to three past clients, by name or website. */
 export const QUICK_CLIENTS = 3;

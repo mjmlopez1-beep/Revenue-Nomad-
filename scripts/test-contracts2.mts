@@ -232,7 +232,7 @@ async function main() {
   const can = await C2.cancelItem(JOR, cx.id, BASE, t0 + HOUR);
   const cm = mails.slice(m0);
   check("Cancel: each signer who had a link gets one short email", cm.length === 2 && cm.every((m) => /canceled Kestrel NDA/.test(m.subject) && /no longer works/.test(m.text)) && cm.map((m) => m.to).sort().join() === "leo@kestrel.example,mei@kestrel.example", cm.map((m) => [m.to, m.subject]));
-  check("  the message names who was told; the links stop", can.message === "Canceled. We told Mei and Leo." && (await S.docSignerView(meiTok, who, BASE, t0 + 2 * HOUR)).status === "void");
+  check("  the message names who was told; the links stop", can.message === "Canceled. Merlin told Mei and Leo." && (await S.docSignerView(meiTok, who, BASE, t0 + 2 * HOUR)).status === "void");
   rows = (await C2.signingList(JOR, BASE, t0 + HOUR)).rows;
   check("  the list: Canceled, action Send again", rows.find((r) => r.id === cx.id)?.words === "Canceled" && rows.find((r) => r.id === cx.id)?.action === "again");
   check("  on the trail", (await S.getDocument(JOR, cx.id, BASE)).events.some((e) => e.kind === "cancel_sent"));

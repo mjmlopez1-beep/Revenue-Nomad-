@@ -33,7 +33,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./setup.css";
 import { IconCheck, post, type Act, type View } from "../ui/shared";
-import { FUNCTIONS, OPENS_RULE, TRIAL_OPENS_DAILY, REFERRAL_BONUS, RN_EMPLOYEES } from "@/lib/tableFields";
+import { FUNCTIONS, TRIAL_RULE, TRIAL_OPENS_DAILY, REFERRAL_BONUS, RN_EMPLOYEES } from "@/lib/tableFields";
 import type { Icp, OnboardDraft } from "@/lib/tableTypes";
 import { deriveAll, icpEmpty, mySeats, namedFn, type LikeTrait } from "@/app/post/model";
 import { EMPTY_ICP, SELL_Q, SellFields, countriesByCount, industriesByCount } from "@/app/post/Hunt";
@@ -116,8 +116,8 @@ const NEXT: Record<ScreenKey, string> = {
 };
 const WHY: Record<ScreenKey, [string, string]> = {
   welcome: ["Why Merlin asks before it shows", "Merlin holds every company it knows hired a fractional. A few short answers turn that into a short list that is about you."],
-  ideal: ["Why we ask", "Find starts filtered to it, Crystal Ball ranks by it, and every list reads it. Every part is optional, and you can change it in Settings."],
-  seats: ["Why we ask", "Merlin runs on what members add. Your seats earn the credits you spend elsewhere, and the people you worked with become your warmest ways in."],
+  ideal: ["Why Merlin asks", "Find starts filtered to it, Crystal Ball ranks by it, and every list reads it. Every part is optional, and you can change it in Settings."],
+  seats: ["Why Merlin asks", "Merlin runs on what members add. Your seats earn the credits you spend elsewhere, and the people you worked with become your warmest ways in."],
   like: ["How lookalikes work", "Merlin reads the free facts of the companies where you held a seat and lists the companies that share the most of them. Plain rules, no guessing."],
   know: ["What happens to your contacts", "They stay yours. Other members never see them, Merlin does not message anyone, and one tap in Settings deletes everything that was read."],
   first: ["Why a company is locked", `Names are what members trade. Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day, each with everything on it. Pro opens everything.`],
@@ -627,9 +627,9 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
               <strong>You have</strong>
               <strong className="num">{plural(me.credits, "credit", "credits")}</strong>
             </span>
-            <span className="su-small">A company costs 2 credits to open, a fact 1. Adding a fact Merlin does not have earns 1.{trialAhead ? ` Your trial starts when you finish here, no card. ${OPENS_RULE}` : ""}</span>
+            <span className="su-small">A company costs 2 credits to open, a fact 1. Adding a fact Merlin does not have earns 1.{trialAhead ? ` Your trial starts when you finish here, no card. ${TRIAL_RULE}` : ""}</span>
           </section>
-          <section className="su-why" aria-label="Why we ask">
+          <section className="su-why" aria-label="Why Merlin asks">
             <strong>{WHY[key][0]}</strong>
             <span>{WHY[key][1]}</span>
           </section>
@@ -832,7 +832,7 @@ function Ideal(p: {
               </button>
             )}
           </div>
-          {unsure ? <span className="su-small">We&apos;ll start with {andList(p.suggested)}.</span> : p.before !== null && full ? <span className="su-small">{BEFORE_MAX} picked, the most.</span> : null}
+          {unsure ? <span className="su-small">Merlin starts with {andList(p.suggested)}.</span> : p.before !== null && full ? <span className="su-small">{BEFORE_MAX} picked, the most.</span> : null}
         </div>
       ) : null}
       {/* The newer criteria, on one screen of their own: quick picks, all optional, closed until asked for (or filled in from the claimed seats). */}
@@ -965,13 +965,13 @@ function Done(p: {
           <span className="su-link-t">
             <strong>Your sign-in link</strong>
             <span>
-              Merlin has no password.{p.view.email ? ` We emailed the link to ${me.email}.` : ""} Keep a copy.
+              Merlin has no password.{p.view.email ? ` Merlin emailed the link to ${me.email}.` : ""} Keep a copy.
               {p.support ? (
                 <>
                   {" "}
                   Lost it?{" "}
                   <a href={mailto(p.support, "Merlin sign-in link") ?? undefined} className="su-a">
-                    Ask us
+                    Ask support
                   </a>
                 </>
               ) : null}

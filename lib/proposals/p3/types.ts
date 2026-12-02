@@ -150,7 +150,7 @@ export interface P3 {
   v: 3;
   /** "outline": the short outline the member corrects. "page": the block page is built. */
   stage: "outline" | "page";
-  /** Who wrote it: Merlin's AI, or the labelled manual outline (AI off or failed). */
+  /** Who wrote it: Merlin, or the labelled manual outline (AI off or failed). */
   by: "merlin" | "manual";
   /** Why it is manual, in plain words. */
   manualWhy?: string;

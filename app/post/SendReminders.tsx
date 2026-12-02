@@ -50,7 +50,7 @@ export async function saveReminders(id: string, choice: ReminderChoice): Promise
     const j = (await r.json().catch(() => ({}))) as { error?: string };
     return errorText(r.status, j.error, "The reminders didn't save. Try again.");
   } catch {
-    return "We couldn't reach the server. Check your connection and try again.";
+    return "Merlin couldn't be reached. Check your connection and try again.";
   }
 }
 

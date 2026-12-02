@@ -67,7 +67,7 @@ async function matchFor(companyId: string): Promise<{ cases: RankedCase[]; skipp
     if (!r.ok) return { error: j.error || "Merlin couldn't match your case studies. Try again." };
     return { cases: Array.isArray(j.cases) ? j.cases : [], skipped: Number(j.skipped) || 0 };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 

@@ -1,6 +1,6 @@
 /**
- * Merlin's AI for Workflows v2: the AI nodes (write, decide, read into fields) and describe-to-build.
- * One small request to Anthropic's Messages API with structured output, only where Merlin's AI
+ * Merlin for Workflows v2: the AI nodes (write, decide, read into fields) and describe-to-build.
+ * One small request to Anthropic's Messages API with structured output, only where Merlin
  * drafts already run (lib/proposals/aiConfig.ts: RN_AI_DRAFTS, ANTHROPIC_API_KEY, RN_AI_MODEL; Close,
  * the member agreed, AI usage left: lib/calls/read.ts aiReadOpen). Each request is charged from the
  * API's own usage (chargeIn). Null when it can't be used: the caller's rules answer instead.

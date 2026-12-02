@@ -47,7 +47,7 @@ export const PRO_LINE = "A paid plan where every open role comes unlocked, with 
 /** The short form, under another action. */
 export const PRO_SHORT = "A paid plan where every open role comes unlocked, company and posting included.";
 export const PRO_ASK = "Email me when it opens";
-export const PRO_DONE = "You're on the list. We'll email you when it opens.";
+export const PRO_DONE = "You're on the list. Merlin emails you when it opens.";
 
 /**
  * `listed` is Me.proInterest. `onAsk` sends pro_interest and resolves true when it was saved.

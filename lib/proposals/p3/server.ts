@@ -264,13 +264,13 @@ export interface StartArgs {
   companyName?: unknown;
   site?: unknown;
   agree?: unknown;
-  /** Skip Merlin's AI: the labelled manual outline. */
+  /** Skip Merlin: the labelled manual outline. */
   manual?: unknown;
 }
 const KINDS = ["call", "notes", "bullets", "granola", "file"] as const;
 const FROM: Record<(typeof KINDS)[number], string> = { call: "Your call", notes: "Your notes", bullets: "Your bullets", granola: "Your Granola call", file: "Your file" };
 
-/** Intake to a short outline, saved as a draft. Merlin's AI when it is on and the member said yes; else the labelled manual outline. */
+/** Intake to a short outline, saved as a draft. Merlin when it is on and the member said yes; else the labelled manual outline. */
 export async function start3(token: string | null, a: StartArgs, origin?: string, nowMs = Date.now(), progress?: Progress): Promise<View3> {
   const { seed, s, me } = await who(token);
   PI.buildGate(s, me.id, nowMs, origin);
@@ -284,7 +284,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   const callFigures = figuresIn(call);
   const allowed = new Set(callFigures);
   let ai = a.manual === true ? ("off" as AiState) : aiStateOf(s, me.id, nowMs);
-  let why = a.manual === true ? "You chose to write this one yourself." : ai === "off" ? "Merlin's AI is switched off right now." : ai === "plan" ? "Merlin's AI is on Close." : ai === "used" ? "Your AI usage for this month is used up." : "";
+  let why = a.manual === true ? "You chose to write this one yourself." : ai === "off" ? "Merlin is off for drafting today." : ai === "plan" ? "Drafting with Merlin is on Close." : ai === "used" ? "This month's drafting allowance is used up." : "";
   if (ai === "consent") {
     await aiGate(token, s, me.id, a.agree, nowMs);
     ai = "on";
@@ -298,7 +298,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
       progress?.step("outline", "Outline written", "done");
     } catch (e) {
       if ((e as { status?: number }).status === 499) throw e;
-      why = "Merlin's AI didn't answer, so this is a manual outline.";
+      why = "Merlin didn't answer, so this is a manual outline.";
       out = null;
     }
   }
@@ -316,7 +316,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
       templateId: null,
       ...(picked ? { companyId: picked } : { companyName }),
       companySite: picked ? null : site,
-      title: line(out?.title, 140) || `Proposal for ${companyName || "your client"}`,
+      title: line(out?.title, 140) || (companyName ? `Proposal for ${companyName}` : ""),
       blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }],
       ...(sName && sEmailRaw ? { signer: { name: sName, email: sEmailRaw, ...(sTitle ? { title: sTitle } : {}) } } : {}),
       source: out ? "claude" : "manual",
@@ -342,8 +342,8 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
     v: 3,
     stage: "outline",
     by: out ? "merlin" : "manual",
-    ...(out ? {} : { manualWhy: why || "Merlin's AI isn't available, so this is a manual outline." }),
-    role: line(out?.role, 60) || PI.titleOf(s, me) || "Engagement",
+    ...(out ? {} : { manualWhy: why || "Merlin isn't available, so this is a manual outline." }),
+    role: line(out?.role, 60) || pitchOf(s1, me.id, stored.companyId) || PI.titleOf(s, me) || "Engagement",
     outline: kinds.length ? kinds.map((k) => sec(k.kind as BlockKind, k.title, k.line)) : DEFAULT_SECTIONS.map((k) => sec(k, undefined, out ? "" : "Yours to write.")),
     log: [],
     money,
@@ -379,7 +379,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   return get3(token, rec.id, origin, nowMs);
 }
 
-/** A correction typed in the chat box. Merlin's AI when on (with the member's OK), else a few plain commands by rules. */
+/** A correction typed in the chat box. Merlin when on (with the member's OK), else a few plain commands by rules. */
 export async function edit3(token: string | null, id: string, a: { instruction?: unknown; rev?: unknown; agree?: unknown }, origin?: string, nowMs = Date.now()): Promise<View3 & { said: string }> {
   const { s, me } = await who(token);
   const p0 = mine3(s, me, id);
@@ -412,11 +412,11 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
         changes: out.changes.map((c) => line(c, 160)).filter(Boolean).slice(0, 8),
       };
       if (!next.changes.length) next.changes = ["Outline updated"];
-    } else said = "Merlin's AI didn't answer, so Merlin tried it by its own rules. ";
+    } else said = "Merlin didn't answer, so Merlin tried it by its own rules. ";
   }
   if (!next) {
     const r = editByRules({ outline: p0.p3.outline, money: p0.p3.money, start: p0.p3.start }, ins);
-    if (!r) return { ...(await get3(token, id, origin, nowMs)), said: `${said}Merlin's AI is off, so it understands only plain requests here: "remove the timeline", "add an add-on Board reporting $4,000 a month", "term 6 months", "start January 11". Or edit the outline by hand.` };
+    if (!r) return { ...(await get3(token, id, origin, nowMs)), said: `${said}Merlin is off, so it understands only plain requests here: "remove the timeline", "add an add-on Board reporting $4,000 a month", "term 6 months", "start January 11". Or edit the outline by hand.` };
     next = { outline: r.outline, money: r.money, role: p0.p3.role, start: r.start, daysAWeek: p0.p3.daysAWeek, changes: r.changes };
   }
   const n = next;
@@ -472,7 +472,7 @@ const standingOf = (s: State, memberId: string, notId: string): Record<string, s
   return last ? Object.fromEntries(["billing.dueDays", "terms.governingLaw", "provider.about"].flatMap((k) => (last.fields[k] ? [[k, last.fields[k]]] : []))) : {};
 };
 
-/** The outline becomes the block page. With Merlin's AI: streamed, then checked. Manual: the sections as empty blocks to write (never sendable with blanks). */
+/** The outline becomes the block page. With Merlin: streamed, then checked. Manual: the sections as empty blocks to write (never sendable with blanks). */
 export async function build3(token: string | null, id: string, a: { text?: unknown; rev?: unknown; agree?: unknown }, origin?: string, nowMs = Date.now(), progress?: Progress): Promise<View3> {
   const { seed, s, me } = await who(token);
   const p0 = mine3(s, me, id);
@@ -508,9 +508,9 @@ export async function build3(token: string | null, id: string, a: { text?: unkno
         progress?.step("write", "Page written", "done");
       } catch (e) {
         if ([499, 402, 403, 428].includes((e as { status?: number }).status ?? 0)) throw e;
-        failed = "Merlin's AI didn't finish, so the sections are yours to write.";
+        failed = "Merlin didn't finish, so the sections are yours to write.";
       }
-    } else failed = "Merlin's AI isn't available right now, so the sections are yours to write.";
+    } else failed = "Merlin isn't available right now, so the sections are yours to write.";
   }
   progress?.step("check", "Checking every figure and quote against your sources", "active");
   const o = out;
@@ -1077,6 +1077,13 @@ export async function insertSaved3(token: string | null, id: string, a: { saved?
   return patch3(token, id, { rev: a.rev, addBlock: { title: b.title, heading: b.heading, body: b.body, layout: b.layout ?? layoutOfKind(b.kind), style: b.style, after: a.after } }, origin, nowMs);
 }
 
+/** The seat the member is pitching at this company, from their latest deal there (its pitch, in their words), for the cover's eyebrow. */
+function pitchOf(s: State, memberId: string, companyId: string | null | undefined): string {
+  if (!companyId) return "";
+  const deal = [...(s.pipeline?.[memberId]?.entries ?? [])].filter((e) => e.companyId === companyId && !!e.pitch?.trim()).sort((x, y) => (y.updatedAt ?? "").localeCompare(x.updatedAt ?? ""))[0];
+  return deal ? line(deal.pitch, 60) : "";
+}
+
 /** A page started without a call: blank, or from a saved template's structure. Manual, so it can't be shared with blanks. Nothing is invented. */
 export async function blank3(token: string | null, a: { companyId?: unknown; companyName?: unknown; site?: unknown; template?: unknown }, origin?: string, nowMs = Date.now()): Promise<View3> {
   const { s, me } = await who(token);
@@ -1088,10 +1095,12 @@ export async function blank3(token: string | null, a: { companyId?: unknown; com
   if (a.template && !tpl) throw new ProposalProblem("That template isn't in your library anymore.", 409);
   const site = domainOf(a.site);
   const now = new Date(nowMs).toISOString();
-  const rec = await createProposal(token, { templateId: null, ...(picked ? { companyId: picked } : { companyName }), companySite: picked ? null : site, title: `Proposal for ${companyName || "your client"}`, blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }], source: "manual" }, origin, nowMs);
+  const rec = await createProposal(token, { templateId: null, ...(picked ? { companyId: picked } : { companyName }), companySite: picked ? null : site, title: companyName ? `Proposal for ${companyName}` : "", blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }], source: "manual" }, origin, nowMs);
   const brand = await readBrand(site, nowMs);
+  const s1 = await loadState();
+  const pitch = pitchOf(s1, me.id, (s1.proposals ?? []).find((p) => p.id === rec.id)?.companyId);
   const shape: SavedTemplate["blocks"] = tpl?.blocks.length ? tpl.blocks : [{ kind: "cover", title: "Cover" }, { kind: "summary", title: "Summary" }];
-  const x: P3 = { v: 3, stage: "page", by: "manual", manualWhy: tpl ? `Started from your template "${tpl.name}".` : "Started as a blank page.", role: PI.titleOf(s, me) || "Engagement", outline: [], log: [], money: cleanMoney({ rows: [], termMonths: null, noticeDays: null }), start: null, daysAWeek: null, blocks: [], proof: [], quotes: [], src: { figures: [], lines: [], used: ["Your typing", "Your profile"], from: tpl ? "A saved template" : "A blank page" }, flags: [], removed: [], brand, site, marks: {}, audit: [] };
+  const x: P3 = { v: 3, stage: "page", by: "manual", manualWhy: tpl ? `Started from your template "${tpl.name}".` : "Started as a blank page.", role: pitch || PI.titleOf(s, me) || "Engagement", outline: [], log: [], money: cleanMoney({ rows: [], termMonths: null, noticeDays: null }), start: null, daysAWeek: null, blocks: [], proof: [], quotes: [], src: { figures: [], lines: [], used: ["Your typing", "Your profile"], from: tpl ? "A saved template" : "A blank page" }, flags: [], removed: [], brand, site, marks: {}, audit: [] };
   const seen = new Set<string>();
   let n = 0;
   for (const b of shape) {
