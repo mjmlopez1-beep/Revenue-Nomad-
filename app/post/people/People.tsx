@@ -732,10 +732,11 @@ export function PeoplePage() {
                 {label}
               </button>
             ))}
-            <button type="button" className="wb-btab wb-btab-add" onClick={() => c.openPage("find")}>
-              + New list
-            </button>
           </div>
+          {/* Not a tab: a tablist holds only its tabs (axe aria-required-children). */}
+          <button type="button" className="wb-btab wb-btab-add" onClick={() => c.openPage("find")}>
+            + New list
+          </button>
           {status ? (
             <span className="wb-status" aria-live="polite">
               {status}

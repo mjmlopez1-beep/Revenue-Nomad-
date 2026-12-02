@@ -967,7 +967,8 @@ async function journeyP() {
   check("the CEO known directly: the route has no one in between (graph: you and them)", dr?.between === 0 && dr?.nodes?.length === 2, dr && { between: dr.between, nodes: dr.nodes?.length });
   // The label every surface shows is the route's type (lib/paths routeTypeOf); its warmth band (way) only orders and places.
   check("a route with no one in between is not labelled Warm intro (direct connection)", dr && /^Direct (connection|outreach)$/.test(dr.type ?? "") && !/warm intro/i.test(`${dr.kind} ${dr.title} ${dr.short}`), dr && { type: dr.type, way: dr.way, kind: dr.kind, title: dr.title, between: dr.between });
-  check("…and its steps don't promise a reply or a meeting (they are possible next steps)", dr && !(dr.how ?? []).some((h) => /^\S+ replies$|^You meet /.test(h)) && (dr.how ?? []).some((h) => /may reply|^If .+ replies/.test(h)), dr?.how);
+  // Phase 2: the direct plan is the member's own three steps ("Send the note today", "Follow up in 3 business days", "No reply? ..."): a reply is still never promised, it is the condition of the last step.
+  check("…and its steps don't promise a reply or a meeting (they are possible next steps)", dr && !(dr.how ?? []).some((h) => /^\S+ replies$|^You meet /.test(h)) && (dr.how ?? []).some((h) => /may reply|^If .+ replies|^No reply\?/.test(h)), dr?.how);
   const intro = await wayOf("trial", INTRO_K);
   const ir = (intro?.routes ?? []).find((r) => r.between === 1);
   check("the opening reached through Tatum: one person in between, labelled Warm intro", (ir?.type ?? ir?.way) === "Warm intro" && ir?.nodes?.length === 3 && !!intro?.openRole, ir && { type: ir.type, way: ir.way, nodes: ir.nodes?.length, openRole: intro?.openRole });

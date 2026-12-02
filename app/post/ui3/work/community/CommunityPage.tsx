@@ -465,7 +465,8 @@ function Referrals({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["vi
     toast(r.message, !r.ok);
   };
   return (
-    <section className="cm-refs" aria-label="Referrals">
+    // It scrolls sideways on a phone: focusable, so the keyboard can scroll it too.
+    <section className="cm-refs" aria-label="Referrals" tabIndex={0}>
       {lead ? (
         <div className="cm-ref gold">
           <div className="w-row">

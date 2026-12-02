@@ -2609,6 +2609,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const tableHref = (t: RecordType, v: Tab, f: Filters = filters, s: SortKey | null = sortPicked, all = allFns) => placeUrl(me, { t, v, s, f, q: "", c: null, p: "table", all });
   const listTab: Tab = tabPicked === "hiring" || tabPicked === "following" ? "all" : tabPicked;
   const hiringFilters = useMemo(() => ({ ...EMPTY_FILTERS, icp: filters.icp }) as Filters, [filters.icp]);
+  /** A page's own address: no table list, view or filters in it, so it reads the same from every page. */
+  const pageOnlyHref = (p: Page) => placeUrl(me, { ...defaultsFor(me), q: "", c: null, p, all: false });
   const pageHref = (p: AppPageKey) => (p === "today" ? placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p: "today" }) : placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p, all: allFns }));
   const viewHref = (v: SavedViewRec) => {
     const x = savedViewPlace(me, v, navOff);
@@ -3081,7 +3083,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const onContracts = page === "proposals" && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("ct") === "1";
   /** Proposals at its list or at Contracts, as an address. */
   const proposalsHref = (ct: boolean) => {
-    const u = new URLSearchParams((placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p: "proposals", all: allFns }).split("?")[1] ?? ""));
+    // Its own address, the same from every page (the table's place stays out of it).
+    const u = new URLSearchParams((pageOnlyHref("proposals").split("?")[1] ?? ""));
     for (const k of ["pr", "dc", "new", "ct"]) u.delete(k);
     if (ct) u.set("ct", "1");
     return `${typeof window === "undefined" ? "/" : window.location.pathname}?${u.toString()}`;
@@ -3115,8 +3118,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       people: tableHref("people", listTab),
       hiring: tableHref("engagements", "hiring", hiringFilters, null, false),
       find: opensTable("find") ? tableHref("companies", listTab) : placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p: "find", all: allFns }),
-      contracts: placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p: "contracts", all: allFns }),
-      page: (x) => (x === "proposals" ? proposalsHref(false) : placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p: x as Page, all: allFns })),
+      contracts: pageOnlyHref("contracts"),
+      // A page's own address, the same from every page (the table's list, view and filters stay out of it): People, Seats and Hiring now link to Crystal Ball as Home does.
+      page: (x) => (x === "proposals" ? proposalsHref(false) : pageOnlyHref(x as Page)),
     },
     admin: !!me.admin && !!view.admin,
     close: closeOn,
@@ -3278,7 +3282,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     }
     openPage(p as AppPage);
   });
-  const hrefOf = (p: ShellPage) => placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p, all: allFns });
+  // A page's link is its own address, whatever list the table is on; the table's own link keeps the table's place.
+  const hrefOf = (p: ShellPage) => (p === "table" ? placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p, all: allFns }) : pageOnlyHref(p as Page));
   /** The top bar's search (search/GlobalSearch.tsx): a list of matches while typing, the results page on Enter. */
   const searchBox = (o: { inputRef?: RefObject<HTMLInputElement | null>; className?: string; placeholder?: string; autoFocus?: boolean; after?: React.ReactNode; onEscapeEmpty?: () => void } = {}) => (
     <GlobalSearch

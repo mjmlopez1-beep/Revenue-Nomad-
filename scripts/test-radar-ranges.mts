@@ -204,7 +204,7 @@ async function main() {
   check("Last 30 days: the same, back 30 days", month?.range === "30d" && ids(month).join() === [P.a, P.c, P.f, P.h, P.d, P.g, P.b, P.e].join(), ids(month));
   check("a range doesn't reach past 30 days (a day 30 back is kept, not listed)", !ids(month).includes(P.i) && !ids(month).includes(P.j));
   const aWeek = week?.rows.find((r) => r.id === P.a);
-  check("a company on two days shows once, at its latest day, with what happened then", aWeek?.day === ago(0) && aWeek.lines.join() === LINE.role && aWeek.band === "High" && aWeek.notes?.[0] === `High · ${WHY.High}`, aWeek);
+  check("a company on two days shows once, at its latest day, with what happened then", aWeek?.day === ago(0) && aWeek.lines.join() === LINE.role && aWeek.band === "High" && aWeek.notes?.[0] === `Strong · ${WHY.High}`, aWeek); // Phase 2: the note members read says the one scale (Strong), the band stays High
   const cMonth = month?.rows.find((r) => r.id === P.c);
   check("and its older day's lines aren't added to it", cMonth?.day === ago(1) && cMonth.lines.join() === LINE.role && cMonth.band === "High", cMonth);
   check("each row in a range says its day", (month?.rows ?? []).every((r) => types.SIG_DAY_RE.test(r.day ?? "")) && month?.rows.find((r) => r.id === P.h)?.day === ago(29));

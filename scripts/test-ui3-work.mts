@@ -455,7 +455,8 @@ async function main() {
   const cmp = readFileSync(path.join(ROOT, "app/post/ui3/Company.tsx"), "utf8");
   check("the record's header says each fact once (F30)", /size && !line\.includes\(size\)/.test(cmp) && /stage && !line\.includes\(stage\)/.test(cmp));
   const shellCss = readFileSync(path.join(ROOT, "app/post/ui3/shell.css"), "utf8");
-  check("laptops (800 and 768 high): the nav items fit above the account and the art shrinks behind it (F14)", /@media \(max-height: 900px\)[^\n]*\.m-nav-item \{ height: 38px; \}[^\n]*\.m-nav-art \{ height: 150px; \}/.test(shellCss) && /@media \(max-height: 780px\)[^\n]*\.m-nav-item \{ height: 35px; \}/.test(shellCss));
+  // Phase 2: Find and Work hold the data pages (17 items), so the rows tighten again at 820 and 780 high; the list scrolls (never under the account) below that.
+  check("laptops (800 and 768 high): the nav items fit above the account and the art shrinks behind it (F14)", /@media \(max-height: 900px\)[^\n]*\.m-nav-item \{ height: 35px; \}[^\n]*\.m-nav-art \{ height: 150px; \}/.test(shellCss) && /@media \(max-height: 820px\)[^\n]*\.m-nav-item \{ height: 31px; \}[^\n]*\.m-nav-art \{ height: 118px; \}/.test(shellCss) && /@media \(max-height: 780px\)[^\n]*\.m-nav-item \{ height: 29px; \}/.test(shellCss) && /\.u3-navlist \{[^}]*overflow-y: auto; min-height: 0; flex: 1;/.test(shellCss));
   const u3css = readFileSync(path.join(ROOT, "app/post/ui3/ui3.css"), "utf8");
   check("phones: a compact title band on every page, the art a small corner beside the title (F20)", /compact title band on every page/.test(u3css) && /width: 88px !important; height: 44px !important;/.test(u3css));
   const shared = readFileSync(path.join(ROOT, "app/ui/shared.tsx"), "utf8");
