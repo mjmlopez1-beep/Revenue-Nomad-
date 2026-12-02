@@ -131,7 +131,7 @@ async function main() {
   check("off: nobody gets the new design, admins neither", JSON.stringify(ui3.ui3Me({ ui3: true }, { admin: true, ui2: true }, "off")) === "{}" && JSON.stringify(ui3.ui3Me({}, { admin: false, ui2: true }, "off")) === "{}");
   check("on: everyone with the new look gets it", ui3.ui3Me({}, { admin: false, ui2: true }, "on").ui3 === true);
   const tp = readFileSync(path.join(ROOT, "app/post/TradingPost.tsx"), "utf8");
-  check("the shell asks for a work page only while the new design is on", /const ui3Key: Ui3PageKey \| null = !ui3\s*\n\s*\? null/.test(tp) && /: ui3WorkKey\(onScreen\)/.test(tp));
+  check("the shell asks for a work page only while the new design is on", /const ui3Key: Ui3PageKey \| null = !ui3( \|\| resultsShown)?\s*\n\s*\? null/.test(tp) && /: ui3WorkKey\(onScreen\)/.test(tp));
   const prop = readFileSync(path.join(ROOT, "app/post/Proposals.tsx"), "utf8");
   check("Proposals keeps Home2 unless the new design hands its own home", /const HomeNow = home2 \?\? Home2;/.test(prop) && /\.\.\.\(home2 \? \{ onOpenTab/.test(prop));
 

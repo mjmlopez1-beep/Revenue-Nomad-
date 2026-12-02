@@ -21,7 +21,15 @@
  *     (app/ui/shared.tsx alreadyOpen, calmRefusal), not a red error;
  *   - Home with nothing new this week but companies in Crystal Ball (lib/today.ts radar.total):
  *     "Your Crystal Ball has 1 company. Open one to start.";
- *   - ?sig= clamped to a day that happened (lib/radar/types.ts sigDayOf, app/post/place.ts).
+ *   - ?sig= clamped to a day that happened (lib/radar/types.ts sigDayOf, app/post/place.ts);
+ *   - one company, one record (lib/companyMerge.ts): by default only a dry run (counts, nothing
+ *     changed); with RN_MERGE_DUPES=1 a company members added that is already on file (the same
+ *     website domain, or the same cleaned name where one has no website) folds into it on load, with
+ *     its seats, follows, facts and purchases (a fact bought on both paid back once), a member's two
+ *     deals there joined into one (the furthest stage, every note, the intro pointing at it), the
+ *     differing fact kept apart, one with a different website left alone, a second pass changing
+ *     nothing, account closure attributing the merge record to nobody; and a seat added at a company
+ *     on file by its website (another spelling of its name) makes no second company.
  *
  * In a browser (Playwright, Chromium as a Pixel 7; skipped with a note when Playwright isn't there),
  * against `next start` on QAFIX_PORT:
@@ -82,6 +90,8 @@ const seed = {
     { id: "c_dom", fields: { name: "zentrix.io", website: "zentrix.io", industry: "SaaS", employees: "11–50", revenue: "$1M–$5M", hq: "Denver, CO" } },
     { id: "c_digits", fields: { name: "1440", website: "fourteenforty.example", industry: "SaaS", employees: "11–50", revenue: "$1M–$5M", hq: "Denver, CO" } },
     { id: "c_short", fields: { name: "GE", website: "ge-like.example", industry: "Manufacturing", employees: "201–500", revenue: "$20M–$50M", hq: "Boston, MA" } },
+    // A company an import brought in after members had added it themselves (lib/companyMerge.ts).
+    { id: "c_bright", fields: { name: "Brightwater Clinics", website: "brightwater.example", industry: "Healthcare", employees: "51–200", revenue: "$5M–$20M", hq: "Austin, TX" } },
   ],
   engagements: [
     seat("e_welcome", "c_welcome", "Welcome Read", { holderFrom: "public profile" }),
@@ -104,12 +114,49 @@ writeFileSync(seedFile, JSON.stringify(seed));
 const sales = { function: "Sales", onboarded: true, icp: { industries: ["SaaS"], employees: [], revenue: [], countries: [] } };
 let kn = 0;
 const row = (c: string) => ({ k: `test:${c}:${++kn}`, c, kind: "adjacent", l: "Just hired a fractional Marketing leader · Marketing usually comes before Sales", b: "Medium", w: "Fractional CMO hired 2 months ago · Sales usually follows in 4–9 months" });
+/* Members added Brightwater Clinics twice before the import brought it in: by its website, and by its name alone. A third, another company of the same name, has its own website. */
+const dupAt = iso(-20 * DAY);
+const dupState = {
+  companies: [
+    { id: "c_m_bright1", name: "Brightwater Clinics, Inc.", by: "mem_uma", at: dupAt },
+    { id: "c_m_bright2", name: "brightwater clinics", by: "mem_rae", at: iso(-19 * DAY) },
+    { id: "c_m_other", name: "Brightwater Clinics", by: "mem_rae", at: iso(-18 * DAY) },
+  ],
+  engagements: [
+    { id: "e_m_b1", companyId: "c_m_bright1", by: "mem_uma", at: dupAt },
+    { id: "e_m_b2", companyId: "c_m_bright2", by: "mem_rae", at: iso(-19 * DAY) },
+  ],
+  values: {
+    "c_m_bright1.website": { value: "https://www.brightwater.example/about", by: "mem_uma", at: dupAt, status: "live" },
+    "c_m_bright1.employees": { value: "11–50", by: "mem_uma", at: dupAt, status: "live" },
+    "c_m_bright1.linkedin": { value: "https://www.linkedin.com/company/brightwater-clinics", by: "mem_uma", at: dupAt, status: "live" },
+    "c_m_other.website": { value: "brightwater-dental.example", by: "mem_rae", at: iso(-18 * DAY), status: "live" },
+    "e_m_b1.role": { value: "Fractional VP Sales", by: "mem_uma", at: dupAt, status: "live" },
+    "e_m_b1.function": { value: "Sales", by: "mem_uma", at: dupAt, status: "live" },
+    "e_m_b2.role": { value: "Fractional CMO", by: "mem_rae", at: dupAt, status: "live" },
+    "e_m_b2.function": { value: "Marketing", by: "mem_rae", at: dupAt, status: "live" },
+  },
+  unlocks: { "c_m_bright1.identity": ["mem_dear"], "c_bright.identity": ["mem_dear"] },
+  ledger: [
+    { memberId: "mem_dear", delta: -2, reason: "unlock", ref: "c_bright.identity", at: iso(-10 * DAY) },
+    { memberId: "mem_dear", delta: -2, reason: "unlock", ref: "c_m_bright1.identity", at: iso(-9 * DAY) },
+  ],
+  follows: { mem_uma: ["c_m_bright1"], mem_rae: ["c_m_bright2", "c_bright"] },
+  // Uma has a deal at the copy (a meeting) and at the company on file (sent): one deal once merged.
+  pipeline: {
+    mem_uma: {
+      entries: [
+        { id: "pe_copy", companyId: "c_m_bright1", stage: "meeting", channel: "email", to: { name: null }, source: "manual", dates: { sent: iso(-15 * DAY), meeting: iso(-8 * DAY) }, via: { sent: "manual", meeting: "manual" }, due: null, follow: 1, lastOut: iso(-15 * DAY), seen: {}, notes: [{ at: iso(-8 * DAY), text: "Met the COO" }], log: [], createdAt: iso(-15 * DAY), updatedAt: iso(-8 * DAY) },
+        { id: "pe_file", companyId: "c_bright", stage: "sent", channel: "email", to: { name: null }, source: "manual", dates: { sent: iso(-12 * DAY) }, via: { sent: "manual" }, due: null, follow: 0, lastOut: iso(-12 * DAY), seen: {}, notes: [{ at: iso(-12 * DAY), text: "Wrote to the CEO" }], log: [], createdAt: iso(-12 * DAY), updatedAt: iso(-12 * DAY) },
+      ],
+      intros: [{ id: "in_1", companyId: "c_m_bright1", introducer: { name: "A friend" }, status: "made", askedAt: iso(-14 * DAY), entryId: "pe_file" }],
+    },
+  },
+};
 writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
-    ledger: [],
-    values: {},
-    unlocks: {},
+    ...dupState,
     seen: Object.fromEntries(seed.members.map((m) => [m.id, iso(-HOUR)])),
     profiles: Object.fromEntries(seed.members.map((m) => [m.id, sales])),
     radar: {
@@ -135,6 +182,8 @@ Object.assign(process.env, {
   RN_SCAN_TEST: "1",
   RN_DIGEST: "0",
   RN_FREE_COMPANY: "off",
+  // Duplicate companies fold in on load only with this set (lib/companyMerge.ts); the dry run is checked on a copy.
+  RN_MERGE_DUPES: "1",
   // The old look's sheets and top bar are what the browser checks drive: since Stage 9 the new look is the default, so the rollback is asked for by name.
   RN_UI2: "off",
 });
@@ -259,6 +308,56 @@ async function inProcess() {
   const PL = await import("../app/post/place");
   const me = (await t.buildView(sal)).me!;
   check("the app's place reads ?sig=2099-12-31 as today's Crystal Ball", PL.parsePlace(me, "?sig=2099-12-31", new Set()).sig === today && PL.parsePlace(me, "?sig=2099-12-31", new Set()).p === "radar", PL.parsePlace(me, "?sig=2099-12-31", new Set()));
+
+  console.log("\none company, one record");
+  {
+    const CM = await import("../lib/companyMerge");
+    const seedNow = JSON.parse(readFileSync(seedFile, "utf8"));
+    // The gate: off unless RN_MERGE_DUPES=1. Off, it only counts, on a copy of what is on disk.
+    const was = process.env.RN_MERGE_DUPES;
+    delete process.env.RN_MERGE_DUPES;
+    const off = !CM.mergeDupesOn();
+    process.env.RN_MERGE_DUPES = "0";
+    const zero = !CM.mergeDupesOn();
+    process.env.RN_MERGE_DUPES = was;
+    check("the merge is a dry run unless RN_MERGE_DUPES=1", off && zero && CM.mergeDupesOn());
+    // What the members' data held before this load merged it (the file on disk has been written since).
+    const disk = { ...structuredClone(dupState), contacts: [], verifications: {} };
+    const before0 = JSON.stringify(disk);
+    const dry = CM.mergeDuplicateCompanies(disk, seedNow, new Date().toISOString(), (x) => x, { dryRun: true });
+    check("the dry run counts what it would do and changes nothing", dry.merged === 2 && dry.seats === 2 && dry.deals === 1 && dry.refunds === 1 && dry.kept >= 1 && JSON.stringify(disk) === before0, dry);
+    const s = await t.loadState();
+    const ids = s.companies.map((c) => c.id);
+    check("the two copies of a company on file fold into it on load; one with another website stays", !ids.includes("c_m_bright1") && !ids.includes("c_m_bright2") && ids.includes("c_m_other"), ids);
+    check("their seats move with them", s.engagements.find((e) => e.id === "e_m_b1")?.companyId === "c_bright" && s.engagements.find((e) => e.id === "e_m_b2")?.companyId === "c_bright");
+    check("the seats' own facts stay as they were", s.values["e_m_b1.role"]?.value === "Fractional VP Sales" && s.values["e_m_b2.function"]?.value === "Marketing");
+    check("a fact the record lacked moves (LinkedIn); one it has a different value for stays on it and the copy's is kept apart", s.values["c_bright.linkedin"]?.value === "https://www.linkedin.com/company/brightwater-clinics" && !s.values["c_bright.employees"] && (s.companyMerges ?? []).some((m) => m.from === "c_m_bright1" && !!m.kept.employees), s.companyMerges);
+    check("follows point at the one record, once", JSON.stringify(s.follows.mem_uma) === JSON.stringify(["c_bright"]) && JSON.stringify(s.follows.mem_rae) === JSON.stringify(["c_bright"]), s.follows);
+    check("unlocks join", JSON.stringify(s.unlocks["c_bright.identity"]) === JSON.stringify(["mem_dear"]) && !s.unlocks["c_m_bright1.identity"]);
+    const refunds = s.ledger.filter((l) => l.memberId === "mem_dear" && l.reason === "refund" && l.why === "duplicate");
+    check("a company bought on both records: its credits back once, and both purchases now name the one record", refunds.length === 1 && refunds[0].delta === 2 && s.ledger.filter((l) => l.reason === "unlock" && l.ref === "c_bright.identity").length === 2, s.ledger);
+    check("each copy's own record is kept with the merge (who added it, when, its name)", (s.companyMerges ?? []).length === 2 && s.companyMerges!.every((m) => m.to === "c_bright" && !!m.record.by && !!m.record.name));
+    const deals = s.pipeline?.mem_uma?.entries ?? [];
+    const kept = deals.find((e) => e.companyId === "c_bright");
+    check("a member's two deals at the one company are one: the furthest stage, every note, each stage's earliest date", deals.length === 1 && kept?.id === "pe_copy" && kept.stage === "meeting" && kept.notes.map((x) => x.text).join("|") === "Wrote to the CEO|Met the COO" && !!kept.dates.sent && kept.dates.sent < kept.dates.meeting!, deals);
+    check("the intro that pointed at the other deal points at the one kept, and at the one company", s.pipeline?.mem_uma?.intros[0]?.entryId === "pe_copy" && s.pipeline?.mem_uma?.intros[0]?.companyId === "c_bright", s.pipeline?.mem_uma?.intros);
+    const before = JSON.stringify(s);
+    const again = CM.mergeDuplicateCompanies(s, seedNow, new Date().toISOString(), (x) => x);
+    check("a second pass changes nothing", again.merged === 0 && JSON.stringify(s) === before, again);
+    const uma = await t.buildView("tok-uma-qafix");
+    const bw = uma.companies.filter((c) => !c.hidden && /brightwater clinics/i.test(c.name));
+    check("the member who added it sees one Brightwater Clinics with their seat (and the other company of that name, its own website)", bw.filter((c) => c.engagements.some((e) => e.cells.role?.s === "value" && (e.cells.role as { v: string }).v === "Fractional VP Sales")).length === 1 && bw.length <= 2, bw.map((c) => [c.id, c.engagements.length]));
+
+    // A seat at a company on file, named another way but with its website: no second company.
+    const n0 = s.companies.length;
+    const r = await t.perform(sal, { type: "add", company: "Brightwater Health Clinics", website: "https://brightwater.example/careers", newEngagement: true, engagementFields: { operator: "Sal Quinlan", role: "Fractional VP Sales", function: "Sales", type: "Fractional", start: "2024-01", status: "Active", end: "Ongoing" }, operatorMemberId: "me" }, "https://post.example.com");
+    const s2 = await t.loadState();
+    const seatAt = s2.engagements.find((e) => e.id !== "e_m_b1" && e.id !== "e_m_b2" && e.companyId === "c_bright" && e.by === "mem_sal");
+    check("a seat added at a company on file by its website makes no second company", s2.companies.length === n0 && !!seatAt, { n0, n: s2.companies.length, message: (r as { message?: string }).message });
+    const r2 = await t.perform("tok-dear-qafix", { type: "add", company: "The Brightwater Clinics LLC", newEngagement: true, engagementFields: { operator: "Dear Halvorsen", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: "2023-01", status: "Ended", end: "2023-12" }, operatorMemberId: "me" }, "https://post.example.com");
+    const s3 = await t.loadState();
+    check("nor by its name written another way (The, LLC)", s3.companies.length === n0 && s3.engagements.some((e) => e.companyId === "c_bright" && e.by === "mem_dear"), (r2 as { message?: string }).message);
+  }
 
   console.log("\nscripts/clean-bad-names.mjs on a copy");
   const copy = path.join(dir, "seed-copy.json");
@@ -417,22 +516,25 @@ async function inBrowser() {
       const search = page.locator("input[type='search']:visible").first();
       if (await search.count()) {
         await search.fill("x".repeat(160));
+        // Typing lists matches under the box; Enter puts the search on the page (the results page's heading).
+        await search.press("Enter");
         await page.waitForTimeout(600);
         // Measured against the phone's own width: a page wider than it makes a phone's layout viewport (innerWidth) grow to fit.
         const vw = pw.devices["Pixel 7"].viewport!.width;
         const wide = () =>
           page.evaluate(() => {
             const over = [...document.querySelectorAll("body *")].filter((el) => el.getBoundingClientRect().right > (window as unknown as { __vw: number }).__vw + 1).slice(0, 3).map((el) => `${el.tagName}.${el.className}`);
-            return { sw: document.documentElement.scrollWidth, iw: window.innerWidth, q: !!document.querySelector(".tp-q"), over };
+            const h = document.querySelector(".tp-q, .sr-h");
+            return { sw: document.documentElement.scrollWidth, iw: window.innerWidth, q: !!h, text: h ? h.scrollWidth : 0, over };
           });
         await page.evaluate((x) => ((window as unknown as { __vw: number }).__vw = x), vw);
         const w = await wide();
         check("a long search doesn't push the page sideways on a phone", w.sw <= vw + 1, { vw, ...w });
-        // The control: without the wrap rule (app/post/post.css .tp-q) the same query does, so the check above sees what it checks.
-        const tag = await page.addStyleTag({ content: ".tp-q{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}" });
+        // The control: without the wrap rule (app/post/post.css .tp-q, search/search.css .sr-h) the same query does, so the check above sees what it checks.
+        const tag = await page.addStyleTag({ content: ".tp-q,.sr-h{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}" });
         await page.waitForTimeout(100);
         const w0 = await wide();
-        check("(control: the query is on screen, and without the rule it would overflow)", w0.q && w0.sw > vw + 1, { vw, ...w0 });
+        check("(control: the query is on screen, and without the rule it would overflow)", w0.q && (w0.sw > vw + 1 || w0.text > vw + 1), { vw, ...w0 });
         await tag.evaluate((el) => el.remove());
       } else check("the table's search is there", false);
       check("logos were asked for, and answered without an error (204 for no logo, never a 404)", logoAnswers.length > 0 && logoAnswers.every((s) => s === 200 || s === 204 || s === 304), logoAnswers.slice(0, 20));

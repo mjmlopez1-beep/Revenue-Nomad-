@@ -44,7 +44,11 @@ html[data-theme="dark"]:has(.tp-app.ui3) body { background: #0f1412; }
 .ui3 .u3-search .tp-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: 15px var(--m-f-text); color: var(--m-ink); }
 .ui3 .u3-search .tp-search input::placeholder { color: var(--m-muted); }
 .ui3 .u3-search .tp-search-x { color: var(--m-muted); background: none; border: 0; }
-.ui3 .m-search:focus-within { border-color: var(--m-cobalt); }
+/* The top bar's search (search/GlobalSearch.tsx): its own wrapper (.gs) is the box, so the field's focus shows on its own parents. One focus state: the border in cobalt and a soft halo flush with it (never a second ring with a gap). */
+.ui3 .m-search.u3-search { padding: 0; border: 0; background: transparent; box-shadow: none; }
+.ui3 .u3-search > .gs { height: 100%; padding: 0 10px 0 16px; border-radius: 12px; background: var(--m-panel); border: 1px solid var(--m-line); box-shadow: var(--m-sh-1); }
+.ui3 .u3-search > .gs:focus-within { border-color: var(--m-cobalt); box-shadow: 0 0 0 3px color-mix(in srgb, var(--m-cobalt) 22%, transparent); }
+.ui3 .u3-search .tp-search:focus-within, .ui3 .u3-search .tp-search:focus-visible { outline: none; box-shadow: none; background: transparent; }
 .ui3 .u3-acts { display: flex; align-items: center; gap: 8px; }
 /* the new look's bell, credits pill and Add, in the new colors */
 .ui3 .u3-acts .ws-hacts, .ui3 .u3-macts .ws-hacts { display: flex; align-items: center; gap: 8px; }

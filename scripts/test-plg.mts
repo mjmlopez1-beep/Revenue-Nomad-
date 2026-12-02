@@ -281,7 +281,7 @@ async function main() {
   const tri = await view(TRI);
   const bar = (me: unknown) =>
     renderToStaticMarkup(
-      React.createElement(TopBar, { me, query: "", setQuery: () => {}, searchRef: { current: null }, phone: false, brand: false, onCredits: () => {}, creditsRef: { current: null }, onAdd: () => {}, onHome: () => {} } as never),
+      React.createElement(TopBar, { me, query: "", setQuery: () => {}, searchRef: { current: null }, searchBox: () => null, phone: false, brand: false, onCredits: () => {}, creditsRef: { current: null }, onAdd: () => {}, onHome: () => {} } as never),
     );
   const triBar = bar(tri.me);
   check("on the trial: Close trial · 3 days left · Upgrade, next to the credits", /tp-plan/.test(triBar) && /Close trial · 3 days left Upgrade/.test(text(triBar)) && triBar.indexOf("tp-plan") < triBar.indexOf("tp-credits"), text(triBar).slice(0, 300));

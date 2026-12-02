@@ -1,0 +1,179 @@
+/* The top bar's search and its list of matches (GlobalSearch.tsx), and the results page (SearchResults.tsx). Both looks: the new design's colors where they are set, else the current look's. */
+.gs {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  max-width: inherit;
+  height: 100%;
+  align-items: center;
+}
+.tp-top-mid > .gs { max-width: 520px; }
+.gs > .tp-search { width: 100%; }
+.gs-panel {
+  position: absolute;
+  z-index: 140;
+  top: calc(100% + 8px);
+  left: 0;
+  width: max(100%, min(460px, calc(100vw - 32px)));
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--m-panel, var(--surface));
+  border: 1px solid var(--m-line, var(--line));
+  box-shadow: var(--m-sh-3, 0 12px 32px -12px rgba(10, 26, 19, 0.3));
+  color: var(--m-ink, var(--ink));
+  text-align: left;
+}
+.ui3 .u3-search .gs-panel { left: -1px; }
+/* The new design's top bar has the search at its right: the list opens toward the page, never past the window. */
+.ui3 .m-top .u3-search .gs-panel { left: auto; right: -1px; }
+.gs-list,
+.gs-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.gs-gh {
+  padding: 10px 10px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--m-faint, var(--muted));
+}
+.gs-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.gs-opt.on {
+  background: var(--m-co-wash, var(--surface-2));
+}
+.gs-opt .logo { flex: none; }
+.gs-t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.gs-n {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gs-s {
+  font-size: 12.5px;
+  color: var(--m-muted, var(--muted));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gs-foot {
+  margin-top: 4px;
+  border-top: 1px solid var(--m-line, var(--line));
+  border-radius: 0 0 8px 8px;
+}
+.gs-act {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--m-co-ink, var(--pine));
+}
+.gs-act kbd {
+  font: 600 11px var(--font, inherit);
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--m-line-2, var(--line));
+  color: var(--m-muted, var(--muted));
+}
+.gs-none p {
+  margin: 0;
+  padding: 12px 10px 8px;
+  font-size: 14px;
+  color: var(--m-ink-2, var(--ink));
+}
+
+/* ---------- the results page ---------- */
+.sr {
+  max-width: 920px;
+  padding-bottom: 48px;
+}
+.sr-h {
+  margin: 0 0 4px;
+  font-size: 26px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.sr-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 8px 0 20px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--m-panel-2, var(--surface-2));
+  border: 1px solid var(--m-line, var(--line));
+  font-size: 14px;
+  color: var(--m-ink-2, var(--ink));
+}
+.sr-scope > span { flex: 1 1 260px; min-width: 0; }
+.sr-sec { margin: 0 0 24px; }
+.sr-sec h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.sr-sec h2 .num { font-size: 13px; color: var(--m-muted, var(--muted)); font-weight: 600; }
+.sr-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--m-line, var(--line));
+  border-radius: 12px;
+  background: var(--m-panel, var(--surface));
+  overflow: hidden;
+}
+.sr-list li + li { border-top: 1px solid var(--m-line, var(--line)); }
+.sr-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.sr-row:hover { background: var(--m-co-wash, var(--surface-2)); }
+.sr-row:focus-visible { outline: 2px solid var(--m-focus, var(--focus)); outline-offset: -2px; }
+.sr-more { margin-top: 8px; }
+.sr-none {
+  padding: 24px;
+  border: 1px dashed var(--m-line-2, var(--line));
+  border-radius: 12px;
+  font-size: 15px;
+}
+.sr-none p { margin: 0 0 12px; }
+.sr-none .sr-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 767px) {
+  .sr-h { font-size: 22px; }
+  .gs-panel { width: calc(100vw - 32px); max-height: 65vh; }
+  .ui3 .u3-search .gs-panel { left: -1px; }
+}

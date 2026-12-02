@@ -33,13 +33,16 @@ import { SKIN_ATTR } from "@/lib/skin";
 import { ArtVariantFlag, SKIN_NEW_ART, SkinArtCtx } from "./ui3/skinArt";
 import { useClosest } from "./useClosest";
 import { okToLeave } from "./leaveGuard";
+import { shortcutKey, typingKey } from "./keys";
 import dynamic from "next/dynamic";
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Me } from "@/lib/tableTypes";
 import { CompanyLogo, IconChevron, IconFilter, IconPlus, IconSearch, IconX, SERVER_PROBLEM, calmRefusal, useToast, type Act, type View } from "../ui/shared";
 import { Problem } from "../ui/Problem";
 import { PageHead } from "../ui/system";
 import { useExactFind } from "../ui/find";
+import { GlobalSearch } from "./search/GlobalSearch";
+import { SearchResults } from "./search/SearchResults";
 import type { CompanyRec } from "@/lib/tableTypes";
 import {
   COMPANY_FILL, EMPTY_FILTERS, RECORD_TYPES, SORTS, TABS, tabOf, sortFor, sortsFor, activeChips, activeCount, applyFilters, cardSeat, cellKey, deriveAll, hasRoleDates, isOpenSeat, mySeats, newRolesFor,
@@ -87,7 +90,7 @@ import { Bell } from "./shell/Bell";
 import { PageStrip } from "./shell/PageStrip";
 import { setFindStart } from "./find/start";
 import { NudgeSlot, pickSlotNudge } from "./nudges";
-import { COMPANY_PRICE, COMPANY_PRICE_SAY, FIND_HINT, FIND_NONE, FOUND_NOTE, REFERRAL_BONUS } from "@/lib/tableFields";
+import { COMPANY_PRICE, COMPANY_PRICE_SAY, FIND_HINT, FIND_MIN, FIND_NONE, FOUND_NOTE, REFERRAL_BONUS } from "@/lib/tableFields";
 import { joinedLine } from "@/lib/notify/format";
 import { unlockLimitLine } from "./ledger";
 import { BillingPage, CloseEndingBanner, PaymentBanner, PlansHost, ProTag, TrialBanner, TrialSummaryCard, buyTopup, openPlans, paidThanks } from "./Billing";
@@ -361,8 +364,6 @@ const entryDepth = () => {
   return typeof d === "number" ? d : 0;
 };
 const here = () => window.location.pathname + window.location.search;
-/** The top bar's search on another page goes to the table after this pause in typing (or on Enter). */
-const SEARCH_PAUSE_MS = 600;
 /** After a search moves the page, the single-letter shortcuts stay off this long. */
 const SEARCH_QUIET_MS = 1200;
 /** A field someone types in: their cursor is never taken from it. */
@@ -408,6 +409,16 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const [allFns, setAllFns] = useState(place0.all);
   const sortList = sortsFor(recordType).filter((s) => s.key !== "best" || !!me.function || !icpEmpty(me.icp));
   const [query, setQuery] = useState(place0.q);
+  /**
+   * The top bar's search box (search/GlobalSearch.tsx): its own text. Typing there lists matches
+   * under the box and never moves the page or narrows the list on screen; Enter (or a match picked)
+   * does. `query` is what the table and the results page read.
+   */
+  const [gq, setGq] = useState(place0.q);
+  // A search set anywhere else (Home's search, an address, a cleared table) shows in the box too.
+  useEffect(() => setGq(query), [query]);
+  /** The results page (search/SearchResults.tsx) is open for `query`: Enter in the top bar, or an address with ?q=. */
+  const [results, setResults] = useState(() => !!place0.q.trim());
   // The input stays instant; the list behind it renders when the main thread is free.
   const q = useDeferredValue(query);
   /*
@@ -426,6 +437,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (!searching) {
       setSearchTab(null);
       setSearchWide(false);
+      setResults(false);
     }
   }, [searching]);
   const tab: Tab = searching ? searchTab ?? "all" : tabPicked;
@@ -576,7 +588,11 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    */
   const [findNow, setFindNow] = useState(0);
   const [findLocalNone, setFindLocalNone] = useState(false);
-  const [found, findAgain] = useExactFind(query, page === "table" && findLocalNone, findNow);
+  /** The top bar's search names no company on file: its text is looked up as an exact name too (GlobalSearch onNeedFind). */
+  const [boxNeedsFind, setBoxNeedsFind] = useState(false);
+  // One lookup for the text in the top bar's box, which is the table's search once Enter is pressed.
+  const [found, findAgain] = useExactFind(gq, boxNeedsFind || (page === "table" && findLocalNone && gq === query), findNow);
+  const finding = (boxNeedsFind || findLocalNone) && gq.trim().length >= FIND_MIN && !found;
   const foundInfos = useMemo(
     () =>
       found?.recs.length
@@ -1627,7 +1643,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // unless the list on screen has its own search field showing.
     if (ui2) {
       const el = searchRef.current;
-      if (page === "table" && !drawer && el && el.isConnected && el.offsetParent !== null) {
+      // The new design's top bar has the search on every page: the cursor goes there.
+      if ((ui3 || (page === "table" && !drawer)) && el && el.isConnected && el.offsetParent !== null) {
         el.focus();
         el.select();
         return;
@@ -1657,32 +1674,37 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   });
 
   /**
-   * The top bar's search typed on another page (Home, a page, a record over them): the table lists it once
-   * the typing pauses, or at once on Enter. Clearing it before then stays where it is.
+   * Enter in the top bar's search (search/GlobalSearch.tsx): every match on the results page
+   * (search/SearchResults.tsx), the ideal client and the filters off for it. Typing alone never
+   * moves the page: the matches list under the box until the member picks one or presses Enter.
    */
-  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const searchToTable = useStable((v: string, now?: boolean) => {
-    if (searchTimer.current) clearTimeout(searchTimer.current);
-    searchTimer.current = null;
-    if (!v.trim()) return;
-    const go = () => {
-      searchTimer.current = null;
-      searchNavAt.current = Date.now();
-      if (live.current.drawer?.over) setDrawer(null);
-      if (live.current.page !== "table") setPage("table");
-    };
-    if (now) go();
-    else searchTimer.current = setTimeout(go, SEARCH_PAUSE_MS);
+  const searchResults = useStable((v: string) => {
+    const t = v.trim();
+    if (!t) return;
+    if (!okToLeave()) return;
+    searchNavAt.current = Date.now();
+    setGq(t);
+    setQuery(t);
+    setSearchTab(null);
+    setResults(true);
+    setDrawer(null);
+    setPage("table");
+    setFindNow(Date.now());
   });
-  useEffect(() => () => {
-    if (searchTimer.current) clearTimeout(searchTimer.current);
-  }, []);
+  /** A match picked from the top bar's list: its company's record, at the seat or person picked. */
+  const openFromSearch = useStable((id: string, key?: string) => {
+    if (!okToLeave()) return;
+    openCompany(id, key);
+  });
+  /** "Add this company" from the search: the Add form with the name filled in. */
+  const addFromSearch = useStable((t: string) => openAdd(t ? { query: t } : undefined));
 
   /* ----- keyboard ----- */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
-      const typing = !!el?.closest("input, textarea, select, [contenteditable='true']");
+      // Typing in any field (its target, or the field that has the cursor): no single-letter shortcut (keys.ts).
+      const typing = typingKey(e);
       const s = live.current;
       if (e.key === "Escape") {
         // A part of the page that handled Esc itself (a form asking before it throws work away) says so.
@@ -1704,14 +1726,14 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         focusSearch();
         return;
       }
-      if (typing || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+      if (!shortcutKey(e)) return;
       if (s.addOpts || s.editor || s.keysOff) return;
       // Never while a search is in play: just after a search moved the page, or while a search field is still the last thing focused.
       // A letter typed in that moment, before the cursor is back in the search, goes into the search.
       if (Date.now() - searchNavAt.current < SEARCH_QUIET_MS) {
         if (e.key.length === 1) {
           e.preventDefault();
-          setQuery((q) => q + e.key);
+          setGq((q) => q + e.key);
           keepSearchFocus();
         }
         return;
@@ -2853,17 +2875,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     onEmailView: emailView,
     table: { href: firstViewHref, go: openFirstView },
     openCompany: (id) => openCompany(id),
-    onSearch: (text) => {
-      setDrawer(null);
-      setSearchTab(null);
-      // Home's search reads every company: the saved view, the profile and the filters are off for it (they come back when it is cleared).
-      setSearchWide(true);
-      setQuery(text);
-      // The table's search takes the cursor with the text, so typing on carries on there.
-      searchNavAt.current = Date.now();
-      setPage("table");
-      setFindNow(Date.now());
-    },
+    // Home's search reads every company (the saved view, the profile and the filters off for it): the same results page as the top bar's Enter.
+    // The top bar's search takes the cursor with the text, so typing on carries on there.
+    onSearch: (text) => searchResults(text),
     nav,
     onNav: navTo,
   };
@@ -3165,7 +3179,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (it.page !== "table" && (it.page !== "metrics" || view.admin)) setPage(it.page as Page);
   });
   /** The header's place: Home / the list / the view on screen, or Home / the page. */
+  /** The top bar's search results are on screen (resultsShown, below, once the record is known). */
+  const onResults = results && searching && onScreen === "table";
   const headTitle = (() => {
+    if (onResults && !drawer) return "Search";
     if (onScreen === "table") {
       const v = views.find((x) => x.id === currentView);
       if (v) return v.name;
@@ -3186,7 +3203,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       ? []
       : [
           { label: "Home", href: pageHref("today"), go: goHome },
-          ...(onScreen === "table" && navOn2 && navOn2.key !== "hiring" ? [{ label: navOn2.label, href: navOn2.href, go: () => navTo2(navOn2) }] : []),
+          ...(onScreen === "table" && !onResults && navOn2 && navOn2.key !== "hiring" ? [{ label: navOn2.label, href: navOn2.href, go: () => navTo2(navOn2) }] : []),
           ...((onScreen === "seats" || (onScreen === "network" && !!network)) && navOn2 ? [{ label: navOn2.label, href: navOn2.href, go: () => navTo2(navOn2) }] : []),
         ];
   const goPeers = () => openShellPage("peers");
@@ -3259,38 +3276,27 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     openPage(p as AppPage);
   });
   const hrefOf = (p: ShellPage) => placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p, all: allFns });
-  const searchField = (
-    <label className="tp-search">
-      <IconSearch size={16} />
-      <input
-        ref={ui2 && !phone ? searchRef : undefined}
-        className="tp-bare"
-        type="search"
-        placeholder="Search companies, seats and people"
-        aria-label="Search companies, seats and people"
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          if (page !== "table" || drawer?.over) searchToTable(e.target.value);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            if (page !== "table" || drawer?.over) searchToTable(query, true);
-            setFindNow(Date.now());
-          }
-          if (e.key === "Escape") {
-            setQuery("");
-            e.currentTarget.blur();
-          }
-        }}
-      />
-      {query && (
-        <button type="button" className="tp-search-x" aria-label="Clear search" onClick={() => setQuery("")}>
-          <IconX size={14} />
-        </button>
-      )}
-    </label>
+  /** The top bar's search (search/GlobalSearch.tsx): a list of matches while typing, the results page on Enter. */
+  const searchBox = (o: { inputRef?: RefObject<HTMLInputElement | null>; className?: string; placeholder?: string; autoFocus?: boolean; after?: React.ReactNode; onEscapeEmpty?: () => void } = {}) => (
+    <GlobalSearch
+      value={gq}
+      onChange={(v) => {
+        setGq(v);
+        // Clearing the box clears the search the page lists.
+        if (!v.trim() && query) setQuery("");
+      }}
+      infos={infos}
+      me={cellMe}
+      found={foundInfos}
+      finding={finding}
+      onNeedFind={setBoxNeedsFind}
+      onOpen={openFromSearch}
+      onEnter={searchResults}
+      onAdd={addFromSearch}
+      {...o}
+    />
   );
+  const searchField = searchBox({ inputRef: ui2 && !phone ? searchRef : undefined });
   const ctx: AppCtx = {
     view,
     me,
@@ -3405,6 +3411,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       }
     : null;
   const RecordPage = recordPage ? pageDef("company2")!.component! : null;
+  /** The results page for the top bar's search (Enter), in the list's place: every match, the ideal client off. */
+  const resultsShown = results && searching && onScreen === "table" && !RecordPage;
   const defNow = onScreen !== "today" && onScreen !== "table" ? pageDef(onScreen) : null;
   const PageNow = defNow?.component && (!defNow.when || defNow.when(ctx)) ? defNow.component : null;
   const pageMain = defNow ? (typeof defNow.mainClass === "function" ? defNow.mainClass(ctx) : defNow.mainClass ?? "") : "";
@@ -3414,7 +3422,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const tableSlot = ui2 && onScreen === "table" ? tableSlotOf(recordType, tab) : null;
   const Companies2 = tableSlot ? pageDef(tableSlot)?.component ?? null : null;
   /** The entry on screen (the record's, Home's, the list page's or the page's): whether it draws its own header and strip. */
-  const defShown = RecordPage ? pageDef("company2") : onScreen === "today" ? (Home2 ? pageDef("home2") : null) : onScreen === "table" ? (Companies2 && tableSlot ? pageDef(tableSlot) : null) : defNow;
+  const defShown = resultsShown ? null : RecordPage ? pageDef("company2") : onScreen === "today" ? (Home2 ? pageDef("home2") : null) : onScreen === "table" ? (Companies2 && tableSlot ? pageDef(tableSlot) : null) : defNow;
   const headOwn = !!defShown?.ownHeader && !!defShown.component;
 
   /*
@@ -3467,7 +3475,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     window.history.pushState(window.history.state, "", proposalsHref(true));
     setPageBump((n) => n + 1);
   };
-  const ui3Key: Ui3PageKey | null = !ui3
+  const ui3Key: Ui3PageKey | null = !ui3 || resultsShown
     ? null
     : RecordPage
       ? "company"
@@ -3544,7 +3552,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
                 onHome={goHome}
                 search={phone ? searchField : onScreen === "table" && !Companies2 ? searchField : undefined}
                 searching={!!query}
-                onCloseSearch={() => setQuery("")}
+                onCloseSearch={() => (setQuery(""), setGq(""))}
                 actions={headerActions}
                 hosts={null}
               />
@@ -3552,21 +3560,17 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
             {/* The help sheet, the Undo toast and the spend question, hosted once whatever the header draws. */}
             <TopHosts me={me} contact={contact} emailOn={view.email} starter={view.stats?.starter} />
             {/* No "What's new in Merlin" notes (owner, 2026-11-24: no members used the old look yet). shell/WhatsNew.tsx is kept for later. */}
-            {stripKey && !defShown?.ownStrip && !(onScreen === "table" && recordOpen && phone) && <PageStrip page={stripKey} own={stripOwn} />}
+            {stripKey && !resultsShown && !defShown?.ownStrip && !(onScreen === "table" && recordOpen && phone) && <PageStrip page={stripKey} own={stripOwn} />}
           </>
         ) : (
         <TopBar
           me={me}
-          query={query}
+          query={gq}
           setQuery={(v) => {
-            setQuery(v);
-            // A search lists in the table: from another page it goes there once the typing pauses (or on Enter), the cursor and every letter kept.
-            if (page !== "table" || drawer?.over) searchToTable(v);
+            setGq(v);
+            if (!v.trim() && query) setQuery("");
           }}
-          onSearchEnter={() => {
-            if (page !== "table" || drawer?.over) searchToTable(query, true);
-            setFindNow(Date.now());
-          }}
+          searchBox={searchBox}
           searchRef={searchRef}
           phone={phone}
           brand={!navSide}
@@ -3602,6 +3606,17 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
           <main className="tp-main tp-main-page" id="tp-page">
             <ComingSoon k={soonKey} me={me} contractsHref={ui2 ? undefined : proposalsHref(true)} onContracts={soonContracts} />
           </main>
+        ) : resultsShown ? (
+          <SearchResults
+            q={query}
+            infos={infos}
+            me={cellMe}
+            found={found && found.q === query.trim() ? foundInfos : []}
+            finding={finding && gq === query}
+            onOpen={openFromSearch}
+            onAdd={addFromSearch}
+            onClear={() => (setQuery(""), setGq(""))}
+          />
         ) : ui3Page ? (
           <Ui3Frame part="page" page={ui3Page} />
         ) : RecordPage ? (

@@ -138,6 +138,7 @@ import { SNOOZE_DAYS, emptyMoveLog, logMove, movesHidden, movesThisMonth, type M
 import { addIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pipelineHidden, type PipelineLog } from "./pipeline";
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
+import { forgetMergeMember, mergeDupesOn, mergeDuplicateCompanies, type CompanyMergeRecord } from "./companyMerge";
 import { NoteProblem, addNote, editNote, forgetCompany as forgetCompanyNotes, mergeCompany as mergeCompanyNotes, notesOf, removeNote, type CompanyNote, type CompanyNotesState } from "./companyNotes";
 import { forgetMember as forgetRoutes, type RouteStats, type RoutesState } from "./paths/plan";
 import { forgetCompanyEvidence, forgetMemberEvidence, mergeCompanyEvidence, type EvidenceState } from "./evidence/types";
@@ -785,6 +786,8 @@ export interface State extends MessagingState {
    * summary). The member's alone: never in the export, and purge deletes it.
    */
   actnow?: import("./signals/types").ActNowState;
+  /** Member-added companies folded into the same company on file (lib/companyMerge.ts): the copy's record and any fact the survivor already had. */
+  companyMerges?: CompanyMergeRecord[];
 }
 
 /** State.closures[memberId]. */
@@ -1266,6 +1269,14 @@ export async function loadState(): Promise<State> {
       // The same role listed on two boards, filed twice before the scan matched them: one role, with both links.
       const m = mergeDuplicateRoles(s, seedNow, new Date().toISOString());
       if (m.merged) console.log(`Open roles listed twice, merged into one: ${m.merged} (credits paid back for a role bought twice: ${m.refunded}).`);
+      // A company a member added that is the same company as one on file (an import brought it in later): one record (lib/companyMerge.ts).
+      // A dry run that only counts, unless RN_MERGE_DUPES=1 says to fold them in.
+      const apply = mergeDupesOn();
+      const cm = mergeDuplicateCompanies(s, seedNow, new Date().toISOString(), pubId, { dryRun: !apply });
+      if (cm.merged)
+        console.log(
+          `Companies on file twice${apply ? ", merged into one" : " (dry run, nothing changed: RN_MERGE_DUPES=1 merges them)"}: ${cm.merged} (seats ${apply ? "moved" : "to move"} ${cm.seats}, people ${apply ? "moved" : "to move"} ${cm.people}, facts ${apply ? "moved" : "to move"} ${cm.facts}, facts kept apart ${cm.kept}, credits ${apply ? "paid back" : "to pay back"} ${cm.refunds}, deals joined ${cm.deals}).`,
+        );
     }
     stateCache = s;
     stateDown = null;
@@ -8967,6 +8978,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
     if ((v as { memberId?: string }).memberId === id) delete (v as { memberId?: string }).memberId;
   }
   for (const list of [s.companies, s.engagements, s.contacts] as { by: string }[][]) for (const x of list) if (x.by === id) x.by = FORMER_MEMBER;
+  // A company record they added that was folded into the same company on file (lib/companyMerge.ts): kept, attributed to nobody.
+  forgetMergeMember(s.companyMerges, id, FORMER_MEMBER);
   for (const b of s.benchRates) if (b.by === id) b.by = FORMER_MEMBER;
   const c = s.closures?.[id];
   if (c) {
