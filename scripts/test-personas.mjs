@@ -1,0 +1,1000 @@
+#!/usr/bin/env node
+/**
+ * Five personas walk Merlin's value loop in a real browser (Playwright, headless Chromium), on desktop
+ * (1440 px) and on an iPhone 13, against a running server on the made-up seed (scripts/make-test-seed.mjs).
+ * Every company, person, member, email and token is invented. Nothing leaves the machine: email, Stripe and
+ * Google go to the fakes this script serves on 127.0.0.1:PERSONA_MOCK.
+ *
+ *   node scripts/test-personas.mjs --state <seed.json> <state.json>   write the personas' starting state
+ *   BASE=http://localhost:4600 SEED_FILE=<seed.json> PERSONA_MOCK=4650 node scripts/test-personas.mjs
+ *
+ * The personas, each from a cold start (a sign-up, or the state above) to the moment they get value, and back later:
+ *   1  New member, fractional CMO, no network data: joins from the homepage, onboarding, finds a target company and
+ *      opens it; then on Free (the trial over) opens one for 2 credits and adds a missing fact for 1 credit back.
+ *   2  Trial member, fractional CFO with a connections file: imports it, sees warm paths, opens a company with a warm
+ *      path, drafts a note (nothing is sent without a tap).
+ *   3  Pro member, RevOps, back after a week: Home says what changed, a saved view's alert, open roles, a pipeline move.
+ *   4  Close member: a proposal from a deal, Send for signature up to the confirm before any email, the Evidence Bank.
+ *   5  Contributor: adds a seat and a rate, confirms a fact, sees the credits earned; the rate benchmark shows a
+ *      figure only where its floor is met.
+ *
+ * For each persona and device it records the steps, time to first value (taps and seconds), and every dead end,
+ * error, confusing line, empty state and broken promise it meets, with a 1 to 10 value score and one line of why.
+ * A dead end (a step the persona can't do in the app) or an error fails the suite. Findings go to
+ * PERSONA_OUT/findings.json and screenshots to PERSONA_OUT (default: a new temporary folder, printed at the end).
+ * ONLY=1,3 runs those personas. DEVICES=desktop or DEVICES=iphone runs one device. Exits 1 on any failure.
+ */
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const require = createRequire(import.meta.url);
+const DAY = 86_400_000;
+
+/* ---------- who plays which part (members of the made-up seed, by index; desktop, then iPhone) ---------- */
+const ROLES = { free: [80, 85], trial: [81, 86], pro: [82, 87], close: [83, 88], contrib: [84, 89] };
+const TITLE = { Marketing: "Fractional CMO", Finance: "Fractional CFO", RevOps: "Fractional Head of RevOps", Sales: "Fractional VP Sales" };
+
+/* =====================================================================================
+ * --state: the personas' starting state
+ * ===================================================================================== */
+if (process.argv[2] === "--state") {
+  const [seedFile, out] = process.argv.slice(3);
+  const seed = JSON.parse(readFileSync(seedFile, "utf8"));
+  const t0 = Date.now();
+  const ago = (ms) => new Date(t0 - ms).toISOString();
+  const ahead = (ms) => new Date(t0 + ms).toISOString();
+  const US = (industries) => ({ industries, employees: [], revenue: [], countries: ["United States"] });
+  const onb = (fn, icp) => ({ function: fn, title: TITLE[fn], onboarded: true, icp, icpAt: ago(30 * DAY), before: fn === "Sales" ? ["Marketing"] : ["Sales"], fractionals: true, partners: true, leads: true });
+  const ended = { trialStartedAt: ago(30 * DAY), trialEndsAt: ago(9 * DAY), notices: { trialEndedSeen: ago(8 * DAY) } };
+  const paid = (tier, n) => ({ trialStartedAt: ago(60 * DAY), trialEndsAt: ago(39 * DAY), subscriptionId: `sub_persona_${n}`, customerId: `cus_persona_${n}`, proUntil: ahead(20 * DAY), paidSince: ago(39 * DAY), interval: "month", tier, invoiceId: `in_persona_${n}`, periodStart: ago(10 * DAY), cents: tier === "close" ? 7900 : 5900, notices: { proWelcomeSeen: ago(30 * DAY) } });
+  const trial = { trialStartedAt: ago(4 * DAY), trialEndsAt: ahead(10 * DAY), notices: { trialStartedSeen: ago(3 * DAY) } };
+  const state = { ledger: [], values: {}, unlocks: {}, seen: {}, profiles: {}, aiDrafts: {}, billing: { members: {}, events: [], payments: [], ended: [] } };
+  let n = 0;
+  for (const [role, idx] of Object.entries(ROLES))
+    for (const i of idx) {
+      const id = seed.members[i].id;
+      // Pro is back after a week away; everyone else was here yesterday.
+      state.seen[id] = ago(role === "pro" ? 8 * DAY : DAY);
+      state.profiles[id] =
+        role === "free" ? onb("Marketing", US(["Cybersecurity", "E-Commerce", "Health Care"]))
+        : role === "trial" ? onb("Finance", US(["Fintech", "SaaS", "Health Care"]))
+        : role === "pro" ? onb("RevOps", US(["SaaS", "IT Services", "Education", "Data & Analytics"]))
+        : role === "close" ? onb("Sales", US(["Industrial Manufacturing", "SaaS"]))
+        : onb("Marketing", US(["E-Commerce", "Health Care"]));
+      state.billing.members[id] = role === "trial" ? trial : role === "pro" ? paid("pro", ++n) : role === "close" ? paid("close", ++n) : ended;
+      if (role === "close") state.aiDrafts[id] = ago(5 * DAY);
+    }
+  writeFileSync(out, JSON.stringify(state));
+  console.log(`persona state for ${Object.values(ROLES).flat().length} made-up members -> ${out}`);
+  process.exit(0);
+}
+
+/* =====================================================================================
+ * The run
+ * ===================================================================================== */
+const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/$/, "");
+const MOCK_PORT = Number(process.env.PERSONA_MOCK || 4650);
+const MOCKB = `http://127.0.0.1:${MOCK_PORT}`;
+const SEED_FILE = process.env.SEED_FILE;
+const CRON = process.env.CRON_SECRET || "qa-cron";
+const ONLY = (process.env.ONLY || "").split(",").map((x) => x.trim()).filter(Boolean);
+const DEVICES = (process.env.DEVICES || "desktop,iphone").split(",").map((x) => x.trim()).filter(Boolean);
+const OUT = path.resolve(process.env.PERSONA_OUT || mkdtempSync(path.join(tmpdir(), "rn-personas-")));
+mkdirSync(OUT, { recursive: true });
+
+if (!SEED_FILE || !existsSync(SEED_FILE)) {
+  console.log("SKIP: no made-up seed (SEED_FILE). scripts/test-all.sh makes one; this never runs on the real seed.");
+  console.log("personas skipped");
+  process.exit(0);
+}
+const SEED = JSON.parse(readFileSync(SEED_FILE, "utf8"));
+if (!SEED.members.every((x) => /@example\.com$/.test(x.email) && /qa\b/i.test(x.name))) {
+  console.error("FAIL refusing to run: the seed is not the made-up one");
+  process.exit(1);
+}
+const seedCo = (k) => SEED.companies[k].fields;
+const ceoOf = (k) => SEED.contacts.find((x) => x.id === `p_qa${k}`)?.fields;
+const memberOf = (role, dev) => SEED.members[ROLES[role][dev === "iphone" ? 1 : 0]];
+
+/* ---------- the fake services: email (Resend's shape), Stripe, Google ---------- */
+const mails = [];
+const gmailSent = [];
+const mock = createServer((req, res) => {
+  let raw = "";
+  req.on("data", (c) => (raw += c));
+  req.on("end", () => {
+    const u = new URL(req.url, MOCKB);
+    const send = (code, obj) => {
+      res.writeHead(code, { "content-type": "application/json" });
+      res.end(JSON.stringify(obj));
+    };
+    if (u.pathname.startsWith("/fake-email")) {
+      try {
+        mails.push({ at: Date.now(), ...JSON.parse(raw) });
+      } catch {}
+      return send(200, { id: `em_persona_${mails.length}` });
+    }
+    if (u.pathname.startsWith("/stripe/")) return send(200, { id: `obj_persona_${Date.now()}`, object: "unknown", url: `${MOCKB}/pay` });
+    if (u.pathname.includes("/gmail/") && req.method === "POST") {
+      gmailSent.push({ at: Date.now(), raw });
+      return send(200, { id: `pmsg${gmailSent.length}`, threadId: `pthr${gmailSent.length}` });
+    }
+    send(404, { error: "not a persona mock endpoint" });
+  });
+});
+await new Promise((r) => mock.listen(MOCK_PORT, "127.0.0.1", r));
+
+/* ---------- talking to the server ---------- */
+let ipN = 0;
+const freshIp = () => `10.88.${Math.floor(++ipN / 250) % 250}.${(ipN % 250) + 1}`;
+const IPS = {};
+const ipOf = (token) => (IPS[token] ??= freshIp());
+async function req(method, p, { token, body, headers = {} } = {}) {
+  const h = { "x-forwarded-for": token ? ipOf(token) : freshIp(), ...headers };
+  if (token) h.cookie = `rn_table=${token}`;
+  if (body !== undefined) h["content-type"] = "application/json";
+  const r = await fetch(BASE + p, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual" });
+  const text = await r.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {}
+  return { status: r.status, json, text };
+}
+const act = (token, action) => req("POST", "/api/table", { token, body: { action } });
+const today = async (token) => (await req("GET", "/api/table?today=1", { token })).json;
+const creditsOf = async (token) => (await today(token))?.me?.credits;
+const ledgerOf = async (token) => (await req("GET", "/api/table", { token })).json?.ledger ?? [];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, ms = 10_000, step = 250) {
+  const end = Date.now() + ms;
+  let v;
+  while (Date.now() < end) {
+    v = await fn();
+    if (v) return v;
+    await sleep(step);
+  }
+  return v;
+}
+/** Public company ids, by the seed's company number (Qaco<k>): a Pro member sees every company named. */
+let CO = new Map();
+async function loadCompanies() {
+  const v = (await req("GET", "/api/table", { token: memberOf("pro", "desktop").token })).json;
+  CO = new Map((v?.companies ?? []).map((c) => [Number(/Qaco(\d+)$/.exec(c.name)?.[1]), c]));
+  return CO.size;
+}
+const co = (k) => CO.get(k);
+
+/* ---------- the browser ---------- */
+function findPlaywright() {
+  const tries = ["playwright", ...(process.env.NODE_PATH ?? "").split(path.delimiter).filter(Boolean).map((p) => path.join(p, "playwright"))];
+  try {
+    const g = spawnSync("npm", ["root", "-g"], { encoding: "utf8" }).stdout.trim();
+    if (g) tries.push(path.join(g, "playwright"));
+  } catch {}
+  for (const p of tries) {
+    try {
+      return require(p);
+    } catch {}
+  }
+  throw new Error("Playwright isn't installed here (npm i -g playwright, then playwright install chromium).");
+}
+const { chromium, devices } = findPlaywright();
+const browser = await chromium.launch();
+const VIEW = { desktop: { viewport: { width: 1440, height: 900 } }, iphone: { ...devices["iPhone 13"] } };
+const WAITERS = ".sk, .tp-allwait, .mv-skel, .td-card-skel, .hm-card-wait";
+async function settle(page, ms = 8000) {
+  await page.waitForLoadState("domcontentloaded").catch(() => {});
+  await page.waitForFunction((sel) => !document.querySelector(sel), WAITERS, { timeout: ms }).catch(() => {});
+  await page.waitForTimeout(400);
+}
+
+/* =====================================================================================
+ * One persona on one device: steps, taps, seconds, findings
+ * ===================================================================================== */
+class DeadEnd extends Error {}
+const results = [];
+let fails = 0;
+const slug = (s) => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase().slice(0, 50);
+/** Member-facing copy rules: no em dashes, no AI words, no placeholders leaking, Merlin's own voice. */
+const COPY_RULES = [
+  [/—/, "an em dash"],
+  [/\b(AI(?! GTM)|Claude|Clay|LLM|GPT)\b/, "an AI or tool word in member-facing text"],
+  [/\b(undefined|NaN)\b|\[object Object\]/, "a placeholder leaking into the page"],
+  [/\b(?:we|we'll|we've|We|We'll|We've|us)\b/, 'the "we" voice (Merlin speaks as Merlin)'],
+  [/Write to Their|\bthem signs\b/, "a broken name in a sentence"],
+];
+const EMPTY_RE = /(Nothing (?:new|is due)[^.]*\.|No [a-z ]+ yet\.?|None yet\.?|None right now|0 companies showing [a-z ]+)/g;
+
+class Run {
+  constructor(persona, title, device, member) {
+    Object.assign(this, { persona, title, device, member, token: member?.token ?? null });
+    this.steps = [];
+    this.taps = 0;
+    this.t0 = Date.now();
+    this.value = null;
+    this.findings = { deadEnds: [], errors: [], copy: [], empty: [], promises: [], notes: [] };
+    this.seen = new Set();
+    this.shots = 0;
+    this.done = false;
+  }
+  async open() {
+    this.ctx = await browser.newContext({ ...VIEW[this.device], extraHTTPHeaders: { "x-forwarded-for": this.token ? ipOf(this.token) : freshIp() } });
+    if (this.token) await this.ctx.addCookies([{ name: "rn_table", value: this.token, url: BASE }]);
+    this.page = await this.ctx.newPage();
+    this.page.on("pageerror", (e) => this.error(`page error: ${String(e.message).slice(0, 200)}`));
+    this.page.on("console", (m) => {
+      if (m.type() !== "error") return;
+      const t = m.text();
+      // A failed request is reported by the response listener (with its status); the browser's own line adds nothing.
+      if (/Failed to load resource/.test(t)) return;
+      this.error(`console error: ${t.slice(0, 200)}`);
+    });
+    this.page.on("response", (r) => {
+      const u = r.url();
+      if (!u.startsWith(BASE)) return;
+      if (r.status() >= 500) this.error(`HTTP ${r.status()} ${u.replace(BASE, "")}`);
+      else if (r.status() === 404 && /\/api\//.test(u)) this.error(`HTTP 404 ${u.replace(BASE, "")}`);
+    });
+    return this.page;
+  }
+  get secs() {
+    return Math.round((Date.now() - this.t0) / 100) / 10;
+  }
+  step(what) {
+    this.steps.push({ at: this.secs, taps: this.taps, what });
+    console.log(`  ${this.persona}/${this.device} [${this.taps} taps, ${this.secs}s] ${what}`);
+  }
+  once(kind, key, entry) {
+    if (this.seen.has(`${kind}:${key}`)) return;
+    this.seen.add(`${kind}:${key}`);
+    this.findings[kind].push(entry);
+  }
+  error(what) {
+    this.once("errors", what, { what, step: this.steps.at(-1)?.what ?? "start" });
+  }
+  promise(what, detail) {
+    this.once("promises", what, { what, ...(detail === undefined ? {} : { detail }) });
+    console.log(`  ! broken promise: ${what}`);
+  }
+  note(what, detail) {
+    this.once("notes", what, { what, ...(detail === undefined ? {} : { detail }) });
+  }
+  deadEnd(what, detail) {
+    this.findings.deadEnds.push({ what, ...(detail === undefined ? {} : { detail: String(detail).slice(0, 300) }) });
+    console.log(`  X dead end: ${what}`);
+    throw new DeadEnd(what);
+  }
+  /** The moment the persona gets value: taps and seconds from their cold start. */
+  valued(what) {
+    if (this.value) return;
+    this.value = { what, taps: this.taps, seconds: this.secs };
+    this.step(`VALUE: ${what}`);
+  }
+  async shot(name) {
+    const file = `${this.persona}-${this.device}-${String(++this.shots).padStart(2, "0")}-${slug(name)}.png`;
+    await this.page.screenshot({ path: path.join(OUT, file), fullPage: false }).catch(() => {});
+    return file;
+  }
+  /** Tap something the persona can see. Not there (or not tappable) within the wait: a dead end. */
+  async tap(locator, what, { wait = 8000, optional = false, dbl = false } = {}) {
+    const l = locator.filter({ visible: true }).first();
+    const ok = await l.waitFor({ state: "visible", timeout: wait }).then(() => true, () => false);
+    if (!ok) {
+      if (optional) return false;
+      await this.shot(`dead end ${what}`);
+      this.deadEnd(`can't find "${what}" on ${this.where()}`);
+    }
+    await l.scrollIntoViewIfNeeded().catch(() => {});
+    try {
+      if (dbl) await l.dblclick({ timeout: 5000 });
+      else await l.click({ timeout: 5000 });
+    } catch (e) {
+      // Shown but not tappable as it stands (it waits for a hover, or something covers it): a finding, then a forced tap.
+      const forced = await l.hover({ timeout: 2000 }).then(() => l.click({ timeout: 3000 }), () => l.click({ force: true, timeout: 3000 })).then(() => true, () => false);
+      if (!forced) {
+        if (optional) return false;
+        await this.shot(`dead end ${what}`);
+        this.deadEnd(`"${what}" can't be tapped on ${this.where()}`, e.message.split("\n")[0]);
+      }
+      this.note(`"${what}" can't be tapped until the pointer hovers it (or something covers it) on ${this.device}`, e.message.split("\n").find((x) => /intercepts|not visible|outside/.test(x))?.trim().slice(0, 160));
+    }
+    this.taps++;
+    this.step(`tap ${what}`);
+    await this.page.waitForTimeout(500);
+    return true;
+  }
+  async fill(locator, value, what) {
+    const l = locator.filter({ visible: true }).first();
+    if (!(await l.waitFor({ state: "visible", timeout: 8000 }).then(() => true, () => false))) {
+      await this.shot(`dead end ${what}`);
+      this.deadEnd(`can't find the field "${what}" on ${this.where()}`);
+    }
+    await l.fill(value);
+    this.step(`type ${what}`);
+  }
+  where() {
+    const u = new URL(this.page.url());
+    return `${u.pathname}${u.search}`.slice(0, 80) || "/";
+  }
+  /** Go to a page the way a member does: the sidebar on desktop, the tab bar or More on a phone. */
+  async nav(label, href) {
+    const p = this.page;
+    // The same page can carry its own filters in the link ("/?v=hiring&t=seats&f=-"): match the address's start.
+    const sel = `a[href^="${href.replace(/&f=-$/, "")}"]`;
+    const link = p.locator(sel).filter({ hasText: label });
+    if (await link.filter({ visible: true }).count()) {
+      await this.tap(link, `${label} (navigation)`);
+    } else {
+      const more = p.getByRole("button", { name: /^(More|Menu)$/ });
+      if (await more.filter({ visible: true }).count()) {
+        await this.tap(more, "More");
+        await p.waitForTimeout(500);
+        const inMore = p.locator(sel).filter({ hasText: label }).filter({ visible: true });
+        if (await inMore.count()) await this.tap(inMore, `${label} (in More)`);
+        else {
+          this.note(`${label} is not in the phone's tab bar or More`, href);
+          this.taps++;
+          await p.goto(BASE + href);
+        }
+      } else {
+        this.note(`${label} is not in the navigation on ${this.device}`, href);
+        this.taps++;
+        await p.goto(BASE + href);
+      }
+    }
+    await settle(p);
+  }
+  /** Read what the persona sees: copy against the rules, empty states, sideways scroll. */
+  async look(where) {
+    const p = this.page;
+    const text = await p.locator("main").first().innerText().catch(() => "");
+    for (const line of text.split("\n").map((x) => x.trim()).filter(Boolean)) {
+      // A proposal is the member's own document to their client: "we" there is theirs to write.
+      for (const [re, why] of COPY_RULES) if (re.test(line) && !(/proposal/i.test(where) && /"we"/.test(why))) this.once("copy", `${why}|${line.slice(0, 120)}`, { where, why, line: line.slice(0, 200) });
+      for (const m of line.matchAll(EMPTY_RE)) this.once("empty", m[1], { where, line: m[1] });
+      if (this.device === "iphone" && /\bHover\b/.test(line)) this.once("copy", `hover|${line}`, { where, why: "says hover on a touch screen", line: line.slice(0, 200) });
+    }
+    const wide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth).catch(() => 0);
+    if (wide > 2) this.once("copy", `overflow ${where}`, { where, why: `the page scrolls sideways by ${wide}px`, line: "" });
+    return text;
+  }
+  async close() {
+    await this.ctx?.close().catch(() => {});
+  }
+  /** The value score, 1 to 10, from what happened (the same rubric for every persona). */
+  score(why) {
+    const f = this.findings;
+    let s = 10;
+    if (!this.value) s -= 4;
+    s -= Math.min(4, 1.5 * f.promises.length);
+    s -= Math.min(2, 0.5 * f.empty.length);
+    s -= Math.min(1.5, 0.25 * f.copy.length);
+    s -= Math.min(2, 1 * f.errors.length);
+    if (f.deadEnds.length) s -= 3;
+    if (this.value && this.value.taps > (TARGET_TAPS[this.persona] ?? 10)) s -= 1;
+    this.valueScore = Math.max(1, Math.min(10, Math.round(s)));
+    this.why = why;
+  }
+  report() {
+    return { persona: this.persona, title: this.title, device: this.device, completed: this.done, timeToFirstValue: this.value, taps: this.taps, seconds: this.secs, score: this.valueScore ?? null, why: this.why ?? null, steps: this.steps, findings: this.findings };
+  }
+}
+/** Time-to-first-value targets in taps (docs/PASS-BAR.md); over the target costs a point. */
+const TARGET_TAPS = { 1: 14, 2: 10, 3: 5, 4: 6, 5: 10 };
+
+async function persona(n, title, role, fn) {
+  if (ONLY.length && !ONLY.includes(String(n))) return;
+  for (const device of DEVICES) {
+    const member = role ? memberOf(role, device) : null;
+    const r = new Run(n, title, device, member);
+    console.log(`\n== Persona ${n} on ${device}: ${title}`);
+    try {
+      await r.open();
+      await fn(r, device);
+      r.done = true;
+    } catch (e) {
+      if (!(e instanceof DeadEnd)) {
+        await r.shot("crash").catch(() => {});
+        r.findings.deadEnds.push({ what: `the walk stopped: ${String(e?.message ?? e).split("\n")[0].slice(0, 300)}` });
+        console.log(`  X ${String(e?.stack ?? e).slice(0, 600)}`);
+      }
+    }
+    if (!r.why) r.score(r.done ? "Reached value" : "Stopped before value");
+    await r.close();
+    const ok = r.done && !!r.value && !r.findings.deadEnds.length && !r.findings.errors.length;
+    if (!ok) fails++;
+    console.log(`${ok ? "ok  " : "FAIL"} persona ${n} ${device}: value ${r.value ? `in ${r.value.taps} taps, ${r.value.seconds}s` : "never reached"}, score ${r.valueScore}/10, ${r.findings.deadEnds.length} dead ends, ${r.findings.errors.length} errors, ${r.findings.promises.length} broken promises, ${r.findings.empty.length} empty states, ${r.findings.copy.length} copy`);
+    results.push({ ok, ...r.report() });
+  }
+}
+
+/* =====================================================================================
+ * 1. New member, fractional CMO, no network data
+ * ===================================================================================== */
+const RUN_ID = Date.now().toString(36).slice(-5);
+async function personaFree(r, device) {
+  const p = r.page;
+  // A. Cold: the homepage, the join form, the email link, onboarding.
+  const email = `cmo.${device}.${RUN_ID}@example.com`;
+  await p.goto(`${BASE}/`);
+  await settle(p);
+  r.step("lands on the homepage");
+  await r.shot("homepage");
+  await r.fill(p.getByLabel(/email/i), email, "email in the join form");
+  await r.tap(p.locator(".mk-join button[type=submit]"), "the join button");
+  await r.fill(p.getByLabel(/first and last/i), device === "iphone" ? "Quinn Coldbrook" : "Wren Coldwater", "name");
+  await r.tap(p.getByRole("button", { name: /Email me my link/ }), "Email me my link");
+  const mail = await until(() => mails.find((m) => JSON.stringify(m.to).includes(email)), 10_000);
+  if (!mail) r.deadEnd("the join email never came", email);
+  const link = /https?:\/\/[^\s"]+\?k=[A-Za-z0-9_-]+/.exec(mail.text ?? "")?.[0];
+  if (!link) r.deadEnd("the join email has no link", mail.subject);
+  r.step(`email "${mail.subject}" arrives`);
+  r.taps++; // opening the link in the email
+  await p.goto(link.replace(/^https?:\/\/[^/]+/, BASE));
+  await settle(p);
+  r.step("opens the email link");
+  await r.shot("onboarding start");
+  await r.look("onboarding");
+  await r.tap(p.getByRole("button", { name: /^Set it up for me$/ }), "Set it up for me");
+  await r.tap(p.getByRole("radio", { name: /^Marketing$/ }), "Marketing");
+  await r.fill(p.getByLabel("Past client 1"), `Brightwave Studio ${RUN_ID}${device[0]}`, "a past client");
+  await r.tap(p.getByRole("radio", { name: /^United States$/ }), "United States");
+  await r.tap(p.getByRole("button", { name: /^Show me what Merlin worked out$/ }), "Show me what Merlin worked out");
+  await p.waitForTimeout(1500);
+  const setup = await r.look("onboarding: your setup");
+  await r.shot("onboarding setup");
+  const promised = { match: Number(/(\d+)\s*companies match your ideal client/.exec(setup)?.[1] ?? NaN), hiring: Number(/(\d+)\s*hiring now/.exec(setup)?.[1] ?? NaN) };
+  r.step(`the setup promises ${promised.match} companies that match and ${promised.hiring} hiring now`);
+  if (/trial starts when you confirm/i.test(setup)) r.note("a cold sign-up starts a 14-day Close trial at once, so Free is only reached when the trial ends");
+  await r.tap(p.getByRole("button", { name: /^Looks right$/ }), "Looks right");
+  await settle(p);
+  await p.waitForTimeout(1500);
+  const home = await r.look("Home, first visit");
+  await r.shot("home first visit");
+  r.step("Home after onboarding");
+  const token = (await r.ctx.cookies()).find((c) => c.name === "rn_table")?.value;
+  const radar = token ? (await req("GET", "/api/table?radar=1&range=auto", { token })).json : null;
+  if (promised.hiring > 0 && (radar?.rows?.length ?? 0) === 0)
+    r.promise(`onboarding says ${promised.hiring} companies are hiring now and ${promised.match} match, then Crystal Ball shows 0 on day one`, { crystalRows: radar?.rows?.length ?? null, home: /Nothing new this week/.test(home) ? "Home: Nothing new this week" : null });
+  // Find a target company and open it (the trial opens it in full, free).
+  await r.nav(device === "iphone" ? "Targets" : "Target Companies", "/?p=table");
+  await r.look("Target Companies");
+  await r.shot("target companies");
+  const openFree = p.getByRole("button", { name: /^Open .+ free$/ });
+  const btnName = await openFree.filter({ visible: true }).first().getAttribute("aria-label").catch(() => null);
+  await r.tap(openFree, "Open free on the best target");
+  const coName = /^Open (.+) free$/.exec(btnName ?? "")?.[1];
+  await p.waitForTimeout(1500);
+  const opened = token ? (await today(token))?.me : null;
+  if (!opened || (opened.companiesUnlocked ?? 0) < 1) r.deadEnd("Open free didn't open the company", opened?.companiesUnlocked);
+  if (coName) await r.tap(p.getByRole("link", { name: new RegExp(coName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }), "the opened company");
+  await settle(p);
+  const rec = await r.look("the opened company");
+  await r.shot("opened company");
+  if (coName && !rec.includes(coName)) r.promise("the opened company's record doesn't show its name", coName);
+  r.valued(`a target company opened in full (${coName ?? "named"}), with who decides and how to get in`);
+
+  // B. On Free (the trial over): open a company for 2 credits, add a fact for 1 back.
+  await r.close();
+  const free = new Run(1, r.title, device, memberOf("free", device));
+  Object.assign(free, { steps: r.steps, findings: r.findings, seen: r.seen, shots: r.shots, t0: r.t0, taps: r.taps, value: r.value });
+  r.free = free;
+  await free.open();
+  r.ctx = free.ctx;
+  r.page = free.page;
+  r.token = free.token;
+  const q = free.page;
+  free.step("--- later, on Free (the trial ended): back to Home");
+  await q.goto(`${BASE}/`);
+  await settle(q);
+  const fhome = await free.look("Home on Free");
+  await free.shot("home on free");
+  if (!/\bFree\b/.test(fhome)) free.promise("Home on Free never says the member is on Free or what Free opens");
+  const before = await creditsOf(free.token);
+  await free.nav(device === "iphone" ? "Targets" : "Target Companies", "/?p=table");
+  await free.tap(q.getByRole("button", { name: /^Open company, 2 credits$/ }), "Open company, 2 credits");
+  const dlg = q.getByRole("dialog").filter({ hasText: /Spend 2 credits/ });
+  const dtext = (await dlg.innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
+  if (!/Spend 2 credits of your \d+/.test(dtext)) free.promise("the confirm doesn't say what opening costs", dtext);
+  await free.shot("spend 2 credits");
+  await free.tap(dlg.getByRole("button", { name: /^Open ·/ }), "Open · 2 credits");
+  await q.waitForTimeout(1500);
+  const afterOpen = await creditsOf(free.token);
+  if (afterOpen !== before - 2) free.promise(`opening a company cost ${before - afterOpen} credits, not 2`, { before, afterOpen });
+  free.step(`credits ${before} -> ${afterOpen}`);
+  // The opened company's record, its Full record, and a fact it is missing.
+  const rows = q.locator("main a[href^='?c=']");
+  await free.tap(rows, "the company just opened");
+  await settle(q);
+  await free.tap(q.getByRole("tab", { name: /^Full record$/ }), "Full record");
+  await q.waitForTimeout(800);
+  await free.look("Full record");
+  await free.shot("full record");
+  // A fact with a pick list (who owns it, customer size, business model): one tap to answer. Facts are shared, so
+  // the first of them still missing here.
+  const plusOne = q.locator("main").getByRole("button", { name: /^\+ (Ownership|Customer size|Business model) \+1$/ });
+  await free.tap(plusOne, "a missing fact (+1)");
+  const pop = q.getByRole("dialog").filter({ visible: true }).last();
+  const opt = pop.getByRole("option");
+  if (!(await opt.filter({ visible: true }).count())) free.deadEnd("the missing fact opens nothing to pick");
+  await free.tap(opt, "an answer");
+  const done = pop.getByRole("button", { name: /^(Done|Save)$/ });
+  if (await done.filter({ visible: true }).count()) await free.tap(done, "Done", { optional: true });
+  const earned = await until(async () => {
+    const c = await creditsOf(free.token);
+    return c === afterOpen + 1 ? c : null;
+  }, 6000);
+  await free.shot("fact added");
+  if (!earned) free.promise("adding a missing fact didn't earn the 1 credit it promised", { before: afterOpen, after: await creditsOf(free.token) });
+  else free.step(`a fact added: credits ${afterOpen} -> ${earned}`);
+  // The next day: Home again.
+  await q.evaluate(() => localStorage.setItem("tp_last_visit", new Date(Date.now() - 86_400_000).toISOString()));
+  await q.goto(`${BASE}/`);
+  await settle(q);
+  const back = await free.look("Home the next day");
+  await free.shot("home next day");
+  if (/Nothing (new|is due)/.test(back) && !/Open|pipeline|Crystal Ball/.test(back)) free.promise("back the next day, Home has no next move");
+  Object.assign(r, { taps: free.taps, findings: free.findings });
+  r.steps = free.steps;
+  r.score(earned ? "Joining is quick and a target opens in full on the trial; on Free the spend and earn-back work, but Crystal Ball is empty on day one" : "The Free earn-back didn't land");
+}
+
+/* =====================================================================================
+ * 2. Trial member, fractional CFO with a connections file
+ * ===================================================================================== */
+// The CFO knows the CEOs of two companies on file (one fits their ideal client), and someone Merlin doesn't have.
+const KNOWS = { fit: 48, other: 42 };
+function connectionsFile(device) {
+  const dir = path.join(OUT, `li-${device}`);
+  mkdirSync(dir, { recursive: true });
+  const row = (k, since) => {
+    const c = ceoOf(k);
+    const [f, l] = c.name.split(" ");
+    return `${f},${l},${c.linkedin},${c.email},${seedCo(k).name},CEO,${since}`;
+  };
+  const csv = ["First Name,Last Name,URL,Email Address,Company,Position,Connected On", row(KNOWS.fit, "02 Mar 2025"), row(KNOWS.other, "01 Mar 2024"), "Robin,Elsewhereqa,https://www.linkedin.com/in/qa-robin,robin@elsewhere.example,Nowhere Corp,Founder,03 Mar 2025"].join("\n");
+  const file = path.join(dir, "Connections.csv");
+  writeFileSync(file, csv);
+  return file;
+}
+async function personaTrial(r, device) {
+  const p = r.page;
+  await p.goto(`${BASE}/`);
+  await settle(p);
+  await r.look("Home on the trial");
+  await r.shot("home trial");
+  r.step("Home on the trial");
+  await r.nav("My Network", "/?p=network");
+  await r.tap(p.getByRole("button", { name: /^Import contacts$/ }), "Import contacts");
+  await r.tap(p.getByRole("button", { name: /LinkedIn file/ }), "LinkedIn file");
+  const chooser = p.waitForEvent("filechooser", { timeout: 8000 }).catch(() => null);
+  await r.tap(p.getByRole("button", { name: /^Choose Connections\.csv$/ }), "Choose Connections.csv");
+  const fc = await chooser;
+  if (!fc) r.deadEnd("Choose Connections.csv opens no file picker");
+  await fc.setFiles(connectionsFile(device));
+  r.step("picks Connections.csv (3 people)");
+  await p.waitForTimeout(3000);
+  const said = (await p.locator("[role=dialog]:visible, main").last().innerText().catch(() => "")).replace(/\s+/g, " ");
+  await r.shot("file read");
+  const paths = (await req("GET", "/api/paths", { token: r.token })).json?.view;
+  if ((paths?.linkedin?.rows ?? 0) !== 3) r.deadEnd("the connections file wasn't read", paths?.linkedin);
+  r.step(`the file is read: ${paths.linkedin.rows} rows, ${paths.linkedin.matched} at companies on Merlin, ${paths.lockedWays ?? 0} ways in at locked companies`);
+  if (/Nobody you know is on file yet/.test(said) && (paths.lockedWays ?? 0) > 0) r.promise("after the import: \"Nobody you know is on file yet\" while the file matched ways in at locked companies", said.slice(0, 300));
+  await p.keyboard.press("Escape").catch(() => {});
+  // Warm Paths: what it says now.
+  await r.nav(device === "iphone" ? "Paths" : "Warm Paths", "/?p=warm");
+  const warm = await r.look("Warm Paths after the import");
+  await r.shot("warm paths after import");
+  if (/Find your first warm introduction/.test(warm)) r.promise("Warm Paths still asks to import contacts right after an import that matched", warm.slice(0, 200));
+  else if (/warm paths? wait|locked compan/i.test(warm)) r.step("Warm Paths says the ways in wait at locked companies");
+  // The CFO knows Quill Analytics' CEO: finds the company by name and opens it (free on the trial).
+  const name = seedCo(KNOWS.fit).name;
+  const search = p.getByRole("combobox", { name: /Search companies/ });
+  if (!(await search.filter({ visible: true }).count())) await r.tap(p.getByRole("button", { name: /^Search$/ }), "Search");
+  await r.fill(p.getByRole("combobox", { name: /Search companies/ }), name, "the company's name in search");
+  await p.waitForTimeout(1500);
+  const hit = p.getByRole("option", { name: new RegExp(name) });
+  if (await hit.filter({ visible: true }).count()) await r.tap(hit, "the company in the results");
+  else {
+    await p.keyboard.press("Enter");
+    r.taps++;
+    r.step("Enter in search");
+  }
+  await settle(p);
+  await p.waitForTimeout(1000);
+  let rec = await r.look("the company found by name");
+  await r.shot("company from search");
+  // Open it: the page's own button ("See what opens it"), else Full record; then the gate's Open free.
+  const see = p.getByRole("button", { name: /^See what opens it$/ });
+  if (await see.filter({ visible: true }).count()) await r.tap(see, "See what opens it");
+  else if (/Opens with the company/.test(rec)) {
+    r.promise("a company found by its name on the trial shows named but locked, with no Open button on its page");
+    await r.tap(p.getByRole("tab", { name: /^Full record$/ }), "Full record");
+  }
+  await p.waitForTimeout(800);
+  const c0 = await creditsOf(r.token);
+  const gate = p.getByRole("button", { name: /^Open company free/ });
+  const all = p.getByRole("button", { name: /^Open all \d+/ });
+  const allLabel = (await all.filter({ visible: true }).first().innerText().catch(() => "")).replace(/\s+/g, " ");
+  if (/\d+ credits?/.test(allLabel)) r.note(`on the trial (a company opens in full for 0 credits) the record also offers "${allLabel}"`);
+  if (await gate.filter({ visible: true }).count()) await r.tap(gate, "Open free (the trial)");
+  else if (await all.filter({ visible: true }).count()) {
+    r.promise(`the trial's found company has no Open free, only "${allLabel}"`);
+    await r.tap(all, allLabel);
+    const conf = p.getByRole("button", { name: /^(Open|Unlock|Spend|Yes)/ }).filter({ hasNotText: /Open all/ });
+    if (await conf.filter({ visible: true }).count()) await r.tap(conf, "confirm");
+  }
+  await p.waitForTimeout(1500);
+  const c1 = await creditsOf(r.token);
+  if (c1 < c0) r.promise(`opening a company on the trial spent ${c0 - c1} credits`);
+  if (!((await today(r.token))?.me?.companiesUnlocked > 0)) r.deadEnd("the company didn't open");
+  const intel = p.getByRole("tab", { name: /^Intelligence$/ });
+  if (await intel.filter({ visible: true }).count()) await r.tap(intel, "Intelligence");
+  await settle(p);
+  const ceo = ceoOf(KNOWS.fit).name;
+  const way = (await req("GET", `/api/paths?way=${co(KNOWS.fit).id}`, { token: r.token })).json?.way;
+  rec = await r.look("the company opened");
+  await r.shot("company with warm path");
+  const knownOnPage = rec.includes(ceo.split(" ")[0]);
+  if (!knownOnPage) r.promise("the opened company doesn't show the CEO the member knows", { ceo: "(made-up CEO)", routes: way?.routes?.map((x) => x.type) });
+  else r.valued("an opened company shows the CEO they know, a direct way in");
+  // Draft a note: nothing goes without a tap.
+  const sentBefore = gmailSent.length;
+  const outBefore = ((await req("GET", "/api/send", { token: r.token })).json?.view?.items ?? []).length;
+  await r.tap(p.getByRole("button", { name: /^(Draft a note|Write to .+|Draft the note|Start with a direct note|Reconnect|Discuss opportunity|Request an intro)$/ }), "Draft a note (the page's main button)");
+  await p.waitForTimeout(1200);
+  const sheet = p.locator("[role=dialog]:visible").last();
+  const draft = (await sheet.innerText().catch(() => "")).replace(/\s+/g, " ");
+  await r.shot("drafted note");
+  if (!draft) r.deadEnd("Draft a note opens nothing");
+  r.step(`the note: ${draft.length} characters`);
+  if (/No address on file/i.test(draft)) r.promise("the drafted note says no address on file for a CEO whose email is in the member's own file");
+  if (/It's been a little while|been a while/i.test(draft)) r.promise('the note to someone the member never wrote to opens "It\'s been a little while"');
+  for (const [re, why] of COPY_RULES) if (re.test(draft)) r.once("copy", `${why}|note`, { where: "drafted note", why, line: draft.match(re)?.[0] ?? "" });
+  await sleep(2500);
+  const outAfter = ((await req("GET", "/api/send", { token: r.token })).json?.view?.items ?? []).length;
+  if (gmailSent.length !== sentBefore || outAfter !== outBefore) r.promise("a note left (or was queued) without the member tapping Send", { gmail: gmailSent.length - sentBefore, queued: outAfter - outBefore });
+  else r.step("nothing sent or queued without a tap");
+  const sendBtn = sheet.getByRole("button", { name: /^(Approve|Send|Approve and send|Open in Gmail|Copy)/ });
+  if (!(await sendBtn.count())) r.note("the drafted note has no send or copy button in view");
+  await p.keyboard.press("Escape").catch(() => {});
+  // The next day: Home.
+  await p.evaluate(() => localStorage.setItem("tp_last_visit", new Date(Date.now() - 86_400_000).toISOString()));
+  await p.goto(`${BASE}/`);
+  await settle(p);
+  const back = await r.look("Home the next day");
+  await r.shot("home next day");
+  if (!/warm/i.test(back)) r.note("Home the next day doesn't mention the warm path found yesterday");
+  r.score(knownOnPage ? "The file is read on the device and the company shows who they know, but the import says nothing useful until the member already knows which company to open" : "The import matched but the member can't see who they know");
+}
+
+/* =====================================================================================
+ * 3. Pro member, RevOps, back after a week
+ * ===================================================================================== */
+const NEW_ROLES = { desktop: [60, 84], iphone: [0, 48] };
+const scanRole = (n, k, fn, title) => ({ key: `persona:${n}`, company: seedCo(k).name, domain: `qaco${k}.example`, title, function: fn, type: "Fractional", url: `https://jobs.example/persona/${n}`, source: "persona-board", postedAt: null, rate: "$140/hr", hoursPerWeek: 15 });
+async function personaPro(r, device) {
+  const p = r.page;
+  // Before the week away (setup, not counted): a saved view of SaaS companies hiring RevOps, with its alert on; a deal.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, extraHTTPHeaders: { "x-forwarded-for": ipOf(r.token) } });
+    await ctx.addCookies([{ name: "rn_table", value: r.token, url: BASE }]);
+    const s = await ctx.newPage();
+    await s.goto(`${BASE}/?t=seats&v=hiring&f=industry:SaaS`);
+    await settle(s);
+    await s.getByRole("button", { name: "Save view with an alert" }).first().click({ timeout: 8000 });
+    await s.getByRole("complementary", { name: "Saved view and alert" }).getByRole("button", { name: /Save view and alert/ }).click({ timeout: 8000 });
+    await s.waitForTimeout(1500);
+    await ctx.close();
+  }
+  const view = ((await today(r.token))?.me?.savedViews ?? [])[0];
+  if (!view?.alert?.on) throw new Error(`setup: the saved view with an alert wasn't made (${JSON.stringify(view)?.slice(0, 200)})`);
+  const dealK = device === "iphone" ? 36 : 24;
+  await act(r.token, { type: "pipeline.deal", companyId: co(dealK).id, value: "7000", pitch: TITLE.RevOps });
+  // While away: two RevOps roles open at SaaS companies (the scan), which the view's alert catches.
+  const [k1, k2] = NEW_ROLES[device];
+  const sc = await req("POST", "/api/table/scan", { body: { roles: [scanRole(`${device}-1`, k1, "RevOps", "Fractional Head of RevOps"), scanRole(`${device}-2`, k2, "RevOps", "Fractional RevOps Lead")], sources: [{ source: "persona-board", fetched: 2, matched: 2 }] }, headers: { "x-cron-secret": CRON } });
+  if (sc.status !== 200) throw new Error(`setup: the scan answered ${sc.status}`);
+  const inbox = await until(async () => ((await req("GET", "/api/table?inbox=1", { token: r.token })).json?.items ?? []).find((x) => x.alert === `list:${view.id}`), 8000);
+  // Back after a week: this browser last visited 8 days ago.
+  await p.evaluate(() => 0).catch(() => {});
+  await r.ctx.addInitScript((at) => {
+    if (!sessionStorage.getItem("persona_back")) {
+      sessionStorage.setItem("persona_back", "1");
+      localStorage.setItem("tp_last_visit", at);
+    }
+  }, new Date(Date.now() - 8 * DAY).toISOString());
+  r.t0 = Date.now();
+  await p.goto(`${BASE}/`);
+  await settle(p);
+  await p.waitForTimeout(1500);
+  const home = await r.look("Home after a week away");
+  await r.shot("home after a week");
+  r.step("Home after a week away");
+  const since = p.getByRole("navigation", { name: "Since your last visit" });
+  const sinceText = (await since.count()) ? (await since.first().innerText().catch(() => "")).replace(/\s+/g, " ") : "";
+  const newCos = [k1, k2].filter((k) => home.includes(seedCo(k).name)).length;
+  if (sinceText) r.step(`Home: "${sinceText.slice(0, 120)}"`);
+  else r.note("Home has no since-your-last-visit strip after a week away", newCos ? `the new roles show in Needs you today (${newCos} of 2)` : null);
+  if (!sinceText && !newCos) r.promise("Home doesn't say what changed since the last visit a week ago");
+  else if (newCos) r.step(`Home names ${newCos} of the 2 companies whose RevOps roles opened while away`);
+  const head = /(\w+) compan(?:y|ies) may need you soon/i.exec(home)?.[0];
+  if (head && /Nothing new this week/.test(home)) r.promise(`Home's heading says "${head}" while its Crystal Ball card says "Nothing new this week"`);
+  if (!inbox) r.promise("the saved view's alert didn't fire for the new matching roles");
+  // The bell: the saved view's alert, then its company.
+  await r.tap(p.getByRole("button", { name: /^Notifications/ }), "the bell");
+  await p.waitForTimeout(800);
+  await r.shot("the bell");
+  const bellLine = p.locator("[role=dialog]:visible, [role=menu]:visible, .nt-panel:visible, aside:visible").getByText(/new open roles?/).first();
+  if (await bellLine.count()) {
+    await r.tap(bellLine, "the saved view's alert");
+    await settle(p);
+    await p.waitForTimeout(800);
+    const rec = await r.look("the alert's company");
+    await r.shot("alert company");
+    if (/Fractional (Head of RevOps|RevOps Lead)/.test(rec) || rec.includes(seedCo(k1).name) || rec.includes(seedCo(k2).name)) r.valued("the saved view's alert lands on a new RevOps role at a SaaS company");
+    else r.promise("the alert opens a page without the new role", rec.slice(0, 200));
+  } else r.promise("the bell has no line for the saved view's alert", inbox?.line ?? null);
+  // Open roles: Hiring now.
+  await r.nav("Hiring now", "/?v=hiring&t=seats&f=-");
+  await p.waitForTimeout(800);
+  const hiring = await r.look("Hiring now");
+  await r.shot("hiring now");
+  if (![k1, k2].some((k) => hiring.includes(seedCo(k).name))) r.promise("Hiring now doesn't list the RevOps roles that opened this week");
+  else r.valued("Hiring now lists the new RevOps roles");
+  // A pipeline move.
+  await r.nav("Pipeline", "/?p=pipeline");
+  await r.look("Pipeline");
+  await r.tap(p.getByRole("button", { name: new RegExp(`Move ${seedCo(dealK).name} to another stage`) }), "the deal's stage menu");
+  await r.tap(p.getByRole("menuitem", { name: /^Move to Sent$/ }), "Move to Sent");
+  await p.waitForTimeout(1200);
+  const deal = ((await req("GET", "/api/table?pipeline=1", { token: r.token })).json?.entries ?? []).find((e) => e.company === co(dealK).id);
+  await r.shot("pipeline moved");
+  if (deal?.stage !== "sent") r.promise("Move to Sent didn't move the deal", deal?.stage);
+  else r.step("the deal is at Sent");
+  r.score(r.value ? "Coming back after a week, the saved view's alert and Hiring now show exactly the new roles, and a deal moves in two taps" : "The week's changes weren't surfaced");
+}
+
+/* =====================================================================================
+ * 4. Close member: a proposal from a deal, Send for signature up to the email, the Evidence Bank
+ * ===================================================================================== */
+const PROPOSAL_FILL = {
+  "Signer name": "Sawyer Callowayqa",
+  "Pains (4-6, each with a fact)": "The forecast is a guess every month.\nDeals stall after the first call.\nNobody owns the pipeline review.\nReps discount to close.",
+  "Governing law (state)": "Connecticut",
+};
+async function personaClose(r, device) {
+  const p = r.page;
+  const K = device === "iphone" ? 39 : 27;
+  await act(r.token, { type: "pipeline.deal", companyId: co(K).id, value: "9000", pitch: TITLE.Sales });
+  r.t0 = Date.now();
+  await p.goto(`${BASE}/`);
+  await settle(p);
+  await r.look("Home on Close");
+  r.step("Home on Close");
+  await r.nav("Pipeline", "/?p=pipeline");
+  await r.tap(p.locator("main").getByText(seedCo(K).name, { exact: true }), "the deal");
+  await r.tap(p.getByRole("button", { name: /Start a proposal/ }), "Start a proposal");
+  await r.tap(p.locator("main").getByRole("button", { name: new RegExp(seedCo(K).name) }), "the deal's company");
+  await p.waitForURL(/pr=/, { timeout: 10_000 }).catch(() => {});
+  await settle(p);
+  await p.waitForTimeout(1500);
+  const draft = await r.look("the proposal draft");
+  await r.shot("proposal draft");
+  const prId = /pr=([\w-]+)/.exec(p.url())?.[1];
+  if (!prId) r.deadEnd("Start a proposal from the deal opened no proposal");
+  if (!/9,000/.test(draft)) r.promise("the deal's $9,000 a month isn't in the proposal");
+  r.valued("a proposal drafted from the deal, with its value");
+  // Fill what is missing, from the blanks it lists.
+  for (let i = 0; i < 6; i++) {
+    const chips = p.locator("main").getByRole("button").filter({ hasText: /^(Signer name|Pains \(4-6, each with a fact\)|Hours per month or days per week|Governing law \(state\))$/ });
+    if (!(await chips.filter({ visible: true }).count())) break;
+    const label = (await chips.filter({ visible: true }).first().innerText()).trim();
+    await r.tap(chips, `the blank "${label}"`);
+    if (/^Hours/.test(label)) {
+      // Desktop: the rate panel's day chips. A phone: the blank's own field in its section.
+      const days = p.getByRole("button", { name: /^2 days\s*a week/ });
+      if (await days.filter({ visible: true }).count()) await r.tap(days, "2 days a week");
+      else {
+        await r.fill(p.locator("main").getByLabel(label, { exact: true }), "2 days a week", label);
+        await r.tap(p.locator("main").getByRole("button", { name: /^Done$/ }), "Done");
+      }
+      await p.waitForTimeout(1200);
+      continue;
+    }
+    const focused = await p.evaluate(() => /INPUT|TEXTAREA/.test(document.activeElement?.tagName ?? ""));
+    if (!focused) r.note("tapping a blank opens its section but doesn't put the cursor in the blank's field");
+    await r.fill(p.locator("main").getByLabel(label, { exact: true }), PROPOSAL_FILL[label], label);
+    await r.tap(p.locator("main").getByRole("button", { name: /^Done$/ }), "Done");
+    await p.waitForTimeout(1200);
+  }
+  await r.shot("proposal filled");
+  // Send for signature, up to the moment before an email goes.
+  await r.tap(p.getByRole("button", { name: /^Send for signature$/ }), "Send for signature");
+  const sheet = p.getByRole("dialog").filter({ hasText: /Send for signature/ });
+  const s0 = (await sheet.innerText().catch(() => "")).replace(/\s+/g, " ");
+  if (/\bthem signs\b/.test(s0)) r.promise('the send sheet reads "them signs first" before a name is typed');
+  await r.fill(sheet.getByLabel("Their name"), "Sawyer Callowayqa", "the signer's name");
+  await r.fill(sheet.getByLabel("Their email"), `signer.${device}@example.com`, "the signer's email");
+  await r.fill(sheet.getByLabel("Their title"), "CEO", "the signer's title");
+  await p.waitForTimeout(800);
+  const s1 = (await sheet.innerText()).replace(/\s+/g, " ");
+  await r.shot("send sheet ready");
+  const blanks = /Fill the (\d+) blanks? first[^.]*\./.exec(s1)?.[0];
+  if (blanks) r.promise(`the send sheet still blocks on blanks after they were filled: "${blanks}"`);
+  const sendBtn = sheet.getByRole("button", { name: /^Send$/ });
+  const enabled = await sendBtn.isEnabled().catch(() => false);
+  if (!enabled) r.promise("Send stays off with the signer and every blank filled");
+  else r.step("Send is ready; nothing has gone yet");
+  if (mails.some((m) => JSON.stringify(m.to).includes(`signer.${device}@example.com`))) r.promise("an email went to the signer before Send was tapped");
+  await r.tap(sheet.getByRole("button", { name: /^Not yet$/ }), "Not yet (stop before any email)");
+  // The Evidence Bank: a case study in four steps.
+  await r.nav("Evidence Bank", "/?p=evidence");
+  await r.look("Evidence Bank");
+  await r.shot("evidence bank");
+  const main = p.locator("main");
+  const answers = ["The forecast was a guess every month and deals stalled after the first call.", "Weekly pipeline reviews, a new stage model and one forecast call a week.", "The forecast landed within 5% two quarters running.", "The CEO, who signed the work."];
+  for (let i = 0; i < 6; i++) {
+    const company = main.getByLabel("Company name");
+    if (i === 0 && (await company.filter({ visible: true }).count())) await r.fill(company, seedCo(K).name, "the client");
+    const empties = main.locator("textarea:visible");
+    for (let j = 0; j < (await empties.count()); j++) if (!(await empties.nth(j).inputValue())) await empties.nth(j).fill(answers[Math.min(i, answers.length - 1)]);
+    const next = main.getByRole("button", { name: /^Next/ });
+    if (await next.filter({ visible: true }).count()) {
+      await r.tap(next, `Next (step ${i + 1})`);
+      continue;
+    }
+    const finish = main.getByRole("button", { name: /^(Save it|Save the case|Finish|Done|Mark it ready|Save$)/ });
+    if (await finish.filter({ visible: true }).count()) await r.tap(finish, "finish the case study");
+    break;
+  }
+  await p.waitForTimeout(1200);
+  const ev = (await req("GET", "/api/evidence", { token: r.token })).json;
+  const cases = ev?.cases ?? ev?.view?.cases ?? [];
+  await r.look("Evidence Bank after a case");
+  await r.shot("evidence saved");
+  if (!cases.length) r.promise("the case study wasn't saved");
+  else r.step(`case studies on file: ${cases.length} (${cases.map((c) => c.status).join(", ")})`);
+  r.score(enabled ? "A proposal from the deal is drafted with its value in one tap and is ready to send in minutes; the Evidence Bank takes four short steps" : "The proposal can't be sent");
+}
+
+/* =====================================================================================
+ * 5. Contributor: a seat and a rate, a confirmed fact, credits earned, the benchmark floor
+ * ===================================================================================== */
+async function personaContrib(r, device) {
+  const p = r.page;
+  const K = device === "iphone" ? 56 : 44;
+  const start = await creditsOf(r.token);
+  await p.goto(`${BASE}/`);
+  await settle(p);
+  await r.look("Home on Free");
+  r.step(`Home on Free, ${start} credits`);
+  const addKnow = p.getByRole("button", { name: /^Add what you know$/ });
+  if (await addKnow.filter({ visible: true }).count()) {
+    await r.tap(addKnow, "Add what you know");
+    await r.tap(p.getByRole("button", { name: /^A seat you held/ }), "A seat you held");
+  } else {
+    r.promise(`"Add what you know" (how a member earns) isn't in the top bar, the tab bar, More or the account menu on ${device}`);
+    await r.tap(p.getByRole("button", { name: /^Add your seats$/ }), "Add your seats (Home)");
+    await settle(p);
+    await r.tap(p.getByRole("button", { name: /^Add a seat with all its details$/ }), "Add a seat with all its details");
+    const tabSeat = p.getByRole("tab", { name: /^A seat you held$/ }).or(p.getByRole("button", { name: /^A seat you held/ }));
+    if (await tabSeat.filter({ visible: true }).count()) await r.tap(tabSeat, "A seat you held");
+  }
+  await r.fill(p.getByLabel("Company name or website"), seedCo(K).name, "the client's full name");
+  await p.waitForTimeout(1500);
+  await r.tap(p.getByText(/^Found by its exact name/), "the company found");
+  const dlg = p.locator(".tp-modal-wrap:visible, [role=dialog]:visible").last();
+  const form = (await dlg.innerText()).replace(/\s+/g, " ");
+  if (/Members spend 1 credit to see your name/.test(form)) r.promise('the seat form says "Members spend 1 credit to see your name", but who held a seat is free to see once a company is open');
+  await r.tap(dlg.getByRole("radio", { name: /^Marketing$/ }), "Marketing");
+  await r.fill(dlg.getByLabel("Your title"), "Fractional CMO", "title");
+  await r.tap(dlg.getByRole("radio", { name: /^Ended$/ }), "Ended");
+  await dlg.getByLabel("Start, month").selectOption({ label: "Mar" });
+  await dlg.getByLabel("Start, year").selectOption({ label: "2025" });
+  await dlg.getByLabel("End, month").selectOption({ label: "Sep" }).catch(() => {});
+  await dlg.getByLabel("End, year").selectOption({ label: "2025" }).catch(() => {});
+  r.taps += 4;
+  r.step("start and end months");
+  await r.tap(dlg.getByRole("radio", { name: /^Monthly retainer$/ }), "Monthly retainer");
+  await r.fill(dlg.getByLabel("Rate"), "$9,000", "rate");
+  await r.fill(dlg.getByLabel("Hours a week"), "15", "hours a week");
+  const seeIt = dlg.getByRole("radio", { name: /^Members who unlock it/ });
+  if (await seeIt.filter({ visible: true }).count()) await r.tap(seeIt, "who can see the rate: members who unlock it");
+  await r.shot("seat form");
+  await r.tap(dlg.getByRole("button", { name: /^Add this seat$/ }), "Add this seat");
+  await p.waitForTimeout(2000);
+  const earnedText = (await dlg.innerText().catch(() => "")).replace(/\s+/g, " ");
+  await r.shot("seat earned");
+  const afterSeat = await creditsOf(r.token);
+  r.step(`credits ${start} -> ${afterSeat}`);
+  const me = (await today(r.token))?.me;
+  if (afterSeat > start) r.valued(`a seat added earns ${afterSeat - start} credits at once`);
+  else if ((me?.pending ?? 0) > 0 || /wait|confirm/i.test(earnedText)) r.note("the seat's credits wait for a confirmation", earnedText.slice(0, 200));
+  else r.promise("adding a seat with a rate earned nothing and says nothing about why", earnedText.slice(0, 200));
+  const doneBtn = p.getByRole("button", { name: /^Done \(Esc\)$|^Close$/ });
+  if (await doneBtn.filter({ visible: true }).count()) await r.tap(doneBtn, "Done");
+  else await p.keyboard.press("Escape").catch(() => {});
+  await p.waitForTimeout(500);
+  // A rate for the benchmarks, in a group below its floor (Sales): no figure shows for it.
+  await r.nav("Rate benchmarks", "/?p=rates");
+  const bench0 = (await req("GET", "/api/table", { token: r.token })).json?.benchmarks;
+  const rates = await r.look("Rate benchmarks");
+  await r.shot("rate benchmarks");
+  const shown = (bench0?.rows ?? []).filter((x) => x.monthly?.median != null || x.hourly?.median != null);
+  const under = shown.filter((x) => [x.monthly, x.hourly].some((st) => st?.median != null && st.n < st.min));
+  if (under.length) r.promise("a benchmark figure shows below its floor", under.map((x) => x.function ?? x.key));
+  else r.step(`every figure shown meets its floor (${shown.length} shown)`);
+  const below = /No figure yet: ([^.]+)\./.exec(rates)?.[1];
+  if (!below) r.note("the page doesn't say which groups are below the floor");
+  const salesRow = () => (bench0?.rows ?? []).find((x) => /Sales/.test(x.function ?? x.key ?? ""));
+  const form2 = p.locator("main").getByRole("button", { name: /^Share privately$/ });
+  if (!(await form2.filter({ visible: true }).count())) await r.tap(p.getByRole("button", { name: /^Add your rate$/ }), "Add your rate");
+  await p.locator("main").getByLabel("Function").last().selectOption({ label: "Sales" }).catch(() => {});
+  r.taps++;
+  await r.tap(p.locator("main").getByRole("radio", { name: /^Monthly retainer$/ }), "Monthly retainer");
+  await r.fill(p.locator("main").getByLabel("Rate", { exact: true }), "$11,000", "a rate");
+  const c0 = await creditsOf(r.token);
+  await r.tap(form2, "Share privately");
+  await p.waitForTimeout(1500);
+  const c1 = await creditsOf(r.token);
+  if (c1 !== c0 + 1) r.promise("sharing a rate didn't earn the 1 credit it says", { before: c0, after: c1 });
+  const bench1 = (await req("GET", "/api/table", { token: r.token })).json?.benchmarks;
+  const s1 = (bench1?.rows ?? []).find((x) => /Sales/.test(x.function ?? x.key ?? ""));
+  if (s1?.monthly?.median != null && s1.monthly.n < s1.monthly.min) r.promise("one shared rate made a figure show below the floor", s1.monthly);
+  else r.step(`Sales still shows no figure below its floor (${s1?.monthly?.n ?? salesRow()?.monthly?.n ?? "?"} of ${s1?.monthly?.min ?? "?"})`);
+  await r.shot("rate shared");
+  // Confirm a fact on the company they now hold a seat at.
+  await p.goto(`${BASE}/?c=${co(K).id}`);
+  r.taps++;
+  await settle(p);
+  await r.tap(p.getByRole("tab", { name: /^Full record$/ }), "Full record");
+  const c2 = await creditsOf(r.token);
+  // Desktop: the row's ⋯ menu ("Industry: confirm or report"); a phone: the row itself ("Industry, E-Commerce. Open to confirm or report it.").
+  await r.tap(p.getByRole("button", { name: /^Industry(: confirm or report$|, .+ Open to confirm or report it\.$)/ }), "Industry: confirm or report");
+  await r.tap(p.getByRole("menuitem", { name: /^(Confirm|This is right)/ }).or(p.getByRole("button", { name: /^(Confirm|This is right)/ })), "Confirm (This is right)");
+  await p.waitForTimeout(1500);
+  const c3 = await creditsOf(r.token);
+  await r.shot("fact confirmed");
+  r.step(`confirming a fact: credits ${c2} -> ${c3}`);
+  if (c3 === c2) r.note("confirming a fact from Revenue Nomad's own records earns nothing, and the confirm menu doesn't say so before the tap");
+  // Credits earned, as the member sees them.
+  await r.tap(p.getByRole("button", { name: /credits?.*Show where they came from/ }), "the credits pill");
+  await p.waitForTimeout(1000);
+  const pop = await p.locator("[role=dialog]:visible, [role=menu]:visible, .tp-pop:visible").last().innerText().catch(() => "");
+  await r.shot("credits earned");
+  if (!/earn|added|\+\d/i.test(pop)) r.note("the credits pill doesn't show what was earned today", pop.slice(0, 200));
+  const end = await creditsOf(r.token);
+  r.step(`credits from ${start} to ${end} in this visit`);
+  if (end <= start) r.promise("a contributor who added a seat, a rate and a confirmation ends with no more credits than they started with", { start, end });
+  r.score(end > start ? "Adding a seat, a rate and a confirmation pays at once and the benchmark floors hold; the seat form is long" : "Contributions didn't pay");
+}
+
+/* =====================================================================================
+ * Run them, write the findings
+ * ===================================================================================== */
+const n0 = await loadCompanies();
+if (n0 < 90) {
+  console.error(`FAIL setup: the Pro member sees ${n0} companies, expected the made-up seed's 96`);
+  process.exit(1);
+}
+await persona(1, "New member, fractional CMO, no network data", null, personaFree);
+await persona(2, "Trial member, fractional CFO with a connections file", "trial", personaTrial);
+await persona(3, "Pro member, RevOps, back after a week", "pro", personaPro);
+await persona(4, "Close member: proposal, signature, Evidence Bank", "close", personaClose);
+await persona(5, "Contributor: seats, rates, confirmations", "contrib", personaContrib);
+await browser.close();
+mock.close();
+
+const summary = results.map((x) => ({ persona: x.persona, device: x.device, ok: x.ok, score: x.score, ttfv: x.timeToFirstValue, deadEnds: x.findings.deadEnds.length, errors: x.findings.errors.length, promises: x.findings.promises.length, empty: x.findings.empty.length, copy: x.findings.copy.length }));
+writeFileSync(path.join(OUT, "findings.json"), JSON.stringify({ at: new Date().toISOString(), base: BASE, summary, personas: results }, null, 2));
+console.log(`\nfindings: ${path.join(OUT, "findings.json")}`);
+console.log(`screenshots: ${OUT}`);
+const passed = results.filter((x) => x.ok).length;
+console.log(`${passed} of ${results.length} persona walks reached value with no dead end or error${fails ? `, ${fails} failed` : ""}`);
+process.exit(fails ? 1 : 0);
