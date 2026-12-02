@@ -929,3 +929,9 @@ details.tp-bm-note > summary {
     white-space: normal;
   }
 }
+
+/* Pilot metrics, Storage: the volume is over 70% full. */
+.tp-pm-disk-warn {
+  color: var(--red);
+  font-weight: 600;
+}

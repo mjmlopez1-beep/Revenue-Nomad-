@@ -7,6 +7,7 @@ import type { RadarStats } from "./radar/types";
 import type { CompanyLeads, LeadersRunSummary } from "./leaders/types";
 import type { CompanyFunding, FundingAdminStats } from "./funding/types";
 import type { HealthStats } from "./health";
+import type { StorageReport } from "./storage";
 import type { MovesWire } from "./moves";
 import type { Channel, ManualStage, MoveStage, PipelineView } from "./pipeline";
 import type { PeersView } from "./peersCore";
@@ -1226,6 +1227,8 @@ export interface AdminStats {
   funding?: FundingAdminStats;
   /** Health (lib/health.ts): activation, retention, facts, credits, invites, plans, outcomes, and what's working. Counts only. */
   health?: HealthStats;
+  /** The data volume (lib/storage.ts): the state file, the backups, uploaded files by folder, and free space. Sizes only. */
+  storage?: StorageReport;
 }
 
 export type Action =

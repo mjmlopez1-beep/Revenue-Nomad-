@@ -19,7 +19,7 @@ import "./pages.css";
 import "./verify.css";
 import { NetworkMetrics } from "./network/Network"; // [google network]
 import { AutoJobs } from "./AdminJobs";
-import { Health } from "./AdminHealth";
+import { Health, Storage } from "./AdminHealth";
 import { TestMembers } from "./AdminTestMembers";
 import { PageHead, Stat } from "../ui/system";
 import { SortHeader, useSort, type SortCol } from "../ui/sortable";
@@ -995,6 +995,8 @@ export function Admin({ view, refresh }: { view: View; refresh: () => Promise<vo
       />
       {/* Health first: what's working, what isn't, and the numbers behind it (lib/health.ts). */}
       {a.health && <Health h={a.health} />}
+      {/* The data volume: the state, the backups, uploaded files, free space (lib/storage.ts). */}
+      {a.storage && <Storage s={a.storage} />}
       {/* Then the background jobs: what runs on its own, how often, and Run now. */}
       <div className="tp-pm-grid tp-pm-jobs-top">
         <AutoJobs refresh={refresh} />

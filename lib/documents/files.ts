@@ -2,7 +2,8 @@
  * Where a document's PDFs live: on the data volume (RN_DATA_DIR/documents/<document id>/), one
  * folder a document, readable by the server alone (0700 folders, 0600 files). The uploaded file
  * (original.pdf), the final one (final.pdf) and each drawn signature (sig-<signer id>.png). Never
- * in the state, the repo, the export or a backup of the state. Served only through
+ * in the state, the repo, the export or a backup of the state (the files themselves are copied once
+ * to the backup bucket, lib/backup.ts backupFiles). Served only through
  * app/api/documents/file, to the member who uploaded it or a signer with their link.
  */
 import { randomBytes } from "crypto";
