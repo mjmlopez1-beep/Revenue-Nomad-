@@ -645,7 +645,9 @@ check("a company with no raise carries none", !view.companies.find((c) => c.id =
 const tools = await import("../lib/mcp/tools");
 const sal = (await t.memberForToken("tok-sal"))!;
 const gq = await tools.getCompany({ member: sal, origin: "https://merlin.example.com" }, { company: pub("c_quill") });
-eq("get_company carries the funding list", [gq.funding, gq.last_raise], [[{ line: "Raised $5.25M (a SAFE) · Nov 2026 · SEC filing", date: "2026-11-02", amount: "$5.25M", amount_usd: 5250000, security: "SAFE", source: "SEC filing" }], "Last raise this month"]);
+// The filing is dated 2026-11-02, so how long ago it reads moves with the calendar: the list must match, the words only their shape.
+eq("get_company carries the funding list", gq.funding, [{ line: "Raised $5.25M (a SAFE) · Nov 2026 · SEC filing", date: "2026-11-02", amount: "$5.25M", amount_usd: 5250000, security: "SAFE", source: "SEC filing" }]);
+check("and says how long ago the last raise was", /^Last raise (this month|\d+ months? ago)$/.test(String(gq.last_raise)), gq.last_raise);
 const gv = await tools.getCompany({ member: sal, origin: "https://merlin.example.com" }, { company: pub("c_vant") });
 eq("  and at a locked company, the band and month", gv.funding, [{ line: "Raised $1M–$5M (equity) · Oct 2025 · SEC filing", date: "2025-10", amount: "$1M–$5M", security: "equity", source: "SEC filing" }]);
 const sc = await tools.searchCompanies({ member: sal, origin: "https://merlin.example.com" }, {});
