@@ -156,3 +156,10 @@ html[data-theme="dark"]:has(.tp-app.ui3) body { background: #0f1412; }
 .ui3 :is(.m-nav, .m-mtop) :is(.m-menu, .u3-gear) :focus-visible { outline-color: var(--m-ink); }
 /* Add what you know in the phone's forest bar, quiet like the bell beside it. */
 .ui3 .u3-macts .ws-add.ws-add-phone { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 99px; background: rgba(246, 242, 232, .1); color: var(--m-nav-hi); box-shadow: none; display: inline-flex; align-items: center; justify-content: center; }
+/* The narrowest phones (under 360px): the bar's round buttons and the credits pill shrink so the added Add-what-you-know icon never pushes the page sideways. */
+@media (max-width: 359px) {
+  .ui3 .m-mtop { gap: 4px; padding-right: 8px; padding-left: 12px; }
+  .ui3 .u3-macts .ws-hacts { gap: 2px; }
+  .ui3 .m-mtop .m-iconbtn, .ui3 .u3-macts .ws-hbtn, .ui3 .u3-macts .ws-add.ws-add-phone { width: 36px; height: 36px; min-width: 36px; }
+  .ui3 .u3-macts .tp-credits { height: 36px; max-width: 72px; padding: 0 8px; }
+}
