@@ -1647,6 +1647,20 @@ const industryKey = (v: string) => v.trim().toLowerCase();
 
 export const icpEmpty = (icp: Icp | null | undefined) => icpIsBlank(icp);
 
+/**
+ * Where the member's ideal client came from, as the words beside a list filtered by it say it: "from what you said when
+ * you signed up" only when it was onboarding, "from your win at Northwind" when they said Yes to a client Merlin
+ * noticed, "from what you set in Settings" when they changed it there. A profile from before this was kept: "from your profile".
+ */
+export function icpSourceWords(me: Pick<Me, "icpSource">): string {
+  const x = me.icpSource;
+  if (!x) return "from your profile";
+  if (x.how === "signup") return "from what you said when you signed up";
+  if (x.how === "settings") return "from what you set in Settings";
+  const at = x.name ? ` at ${x.name}` : "";
+  return x.kind === "win" ? `from your win${at}` : x.kind === "case" ? `from your case${at}` : `from your work${at}`;
+}
+
 /** The ideal client as the member chose it (Me.ideal.stated): what Settings and onboarding edit. Me.icp also holds what their clients added. */
 export const statedIcp = (me: Pick<Me, "icp" | "ideal">): Icp | null => (me.ideal ? me.ideal.stated : (me.icp ?? null));
 

@@ -76,7 +76,7 @@ import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, cleanValue, fieldDef, functionOf,
-  stripInvisible, tidy, picksOf, HIDDEN_COMPANY, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
+  stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
   SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, PAID_DETAILS, PEERS_FREE, NAME_HIDDEN, OPENS_RULE, type Entity,
 } from "./tableFields";
 import { normalizeHq, type Geo } from "./geo";
@@ -100,7 +100,7 @@ import { neverAName } from "./nameWords";
 import { claimToken, seatForToken } from "./claimToken";
 import { cleanNote, connectText, notePitch } from "./partners";
 import type { ClientMark, Icp, IcpDropped, IcpKey, IcpLearned } from "./tableTypes";
-import { ICP_KEYS, ICP_NEW_KEYS, SALES_LED, clientWords, dropValue, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
+import { ICP_KEYS, ICP_NEW_KEYS, ICP_OPTIONS, SALES_LED, clientWords, dropValue, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
 import { integrationStats, type IntegrationsState } from "./notify/types";
 import { billingLive, gated, hasPro, pastDueHold, planOf, trialDaysLeft, type PlanRecord } from "./plan";
 import { usageStats } from "./usageGuard";
@@ -372,6 +372,10 @@ interface Profile {
   icpDropped?: IcpDropped;
   /** When the member last changed their function, ideal client or who comes before them (ISO): Crystal Ball judges the deliveries kept before it again (lib/radar dayRows). */
   icpAt?: string;
+  /** Where the ideal client they chose came from (Me.icpSource): onboarding, Settings, or a client they said Yes to. */
+  icpSource?: { how: "signup" | "settings" | "client"; companyId?: string; kind?: "win" | "seat" | "case" };
+  /** Clients whose suggested ideal client the member answered "Not now" to (internal company ids): not offered again. */
+  icpSuggestOff?: string[];
   /** Turned off "Show me in Referral partners" (Your profile): other members don't see them listed there. Fractionals reads it as hidden too. */
   partnersOff?: boolean;
   /** "Hide my name on my seats": who held their seats reads NAME_HIDDEN to everyone else, the connector included (State.namesHidden lists them). */
@@ -2946,7 +2950,8 @@ const live = (node: Node | undefined, s: State, field: string) => {
 
 /** Names compare without case, accents, punctuation or extra spaces. */
 export const normName = (n: string) =>
-  n.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z\s'-]/g, " ").replace(/\s+/g, " ").trim();
+  // Letters in any script are kept (a Cyrillic, Arabic or Chinese name is never read as empty), accents aside.
+  n.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\s'-]/gu, " ").replace(/\s+/g, " ").trim();
 
 interface MemberIndex {
   byId: Map<string, Member>;
@@ -4379,10 +4384,13 @@ async function memberView(seed: Seed, s: State, me: Member): Promise<View> {
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const companies: CompanyRec[] = [];
   let facts = part.stats.facts;
+  // The trial, while it still opens companies today: a company not opened yet carries its name for the lists (as fullView does).
+  const nowMs = Date.now();
+  const trialNames = accessFor(s, me.id, nowMs) === "trial" && trialOpensLeft(s, me.id, nowMs) > 0;
   for (const [id, rec] of part.recs) {
     const r = own.has(id) ? mine.get(pubId(id)) : undefined;
     if (!r) {
-      companies.push(rec);
+      companies.push(trialNames && rec.hidden ? { ...rec, shownName: g.companies.get(id)?.name ?? undefined } : rec);
       continue;
     }
     facts += r.facts.known + r.facts.locked - rec.facts.known - rec.facts.locked;
@@ -4664,6 +4672,8 @@ async function fullView(
   /** The viewer is an admin and sees the admin's view (not "See it as a member"). */
   const admin = isAdmin(me) && !asMember;
   const nowMs = Date.now();
+  /** The trial, with companies left to open today: lists name a locked company (CompanyRec.shownName). */
+  const trialNamesAll = !!me && accessFor(s, me.id, nowMs) === "trial" && trialOpensLeft(s, me.id, nowMs) > 0;
 
   /** Live facts hidden only for this viewer (they reported them): still facts for the stats. */
   let hiddenForMe = 0;
@@ -4874,6 +4884,9 @@ async function fullView(
       id: pubId(c.id),
       name: hidden ? HIDDEN_COMPANY : c.name,
       hidden,
+      // The trial names every company while it still opens companies today (as Crystal Ball does): the company stays locked
+      // until opened (free, up to TRIAL_OPENS_DAILY a day), but the lists say which one it is. Free describes it.
+      ...(hidden && trialNamesAll ? { shownName: c.name } : {}),
       iconDomain: hidden ? null : icons[c.id] ?? null,
       cells,
       friendly: friendliness(g, s, tracks, c.id, engs, operators, reviewFirms.has(c.id)),
@@ -5152,6 +5165,15 @@ async function fullView(
       // Who they hunt, and their saved views (one list with the connector's saved searches).
       // Who they hunt: what they chose and what their own clients have in common, together; the two parts apart; and their clients.
       ...((x) => ({ icp: x.icp, ideal: { stated: x.stated, learned: x.learned, dropped: x.dropped }, clients: clientMarks(x.clients) }))(idealFor(seed, s, me.id)),
+      // A client of theirs offered as their ideal client: nothing filters by it until they say Yes.
+      icpSuggest: ((x) => (x ? { id: pubId(x.companyId), name: x.name, kind: x.kind, industry: x.industry, size: x.size, country: x.country, icp: x.icp } : null))(icpSuggestFor(seed, s, me)),
+      icpSource: prof.icpSource
+        ? {
+            how: prof.icpSource.how,
+            ...(prof.icpSource.kind ? { kind: prof.icpSource.kind } : {}),
+            ...(prof.icpSource.companyId ? { name: g.companies.has(prof.icpSource.companyId) && !identityHidden(g, s, idx, tracks, me, prof.icpSource.companyId) ? g.companies.get(prof.icpSource.companyId)!.name : null } : {}),
+          }
+        : null,
       savedViews: savedViewsOut(s.connector?.alerts?.[me.id]),
       // Who usually gets hired before them (left out when never asked), their first view while it is
       // saved, and onboarding's answers so far while they are still in it. Only ever their own.
@@ -5916,6 +5938,8 @@ const endBeforeListed = (firstSeen: string) =>
 /** Month `a` ("2025-03", or a year alone) ends before month `b` starts. A year alone compares by year. */
 const monthBefore = (a: string, b: string) => (a.length === 4 || b.length === 4 ? a.slice(0, 4) < b.slice(0, 4) : a < b);
 
+/** A member's own seat where another member holds an active seat in the same function: it waits for that member to confirm it. */
+export const HELD_BY_OTHER = "Someone else holds this seat. We'll ask them to confirm.";
 /** Why a seat's credits wait (pendingSeats): said after "+4 when confirmed". */
 export const PENDING_WHY = "A seat at a company new to Merlin earns once another member confirms a fact on it, or an admin checks it.";
 /** An Add that found everything it sent already on file. */
@@ -7096,7 +7120,8 @@ export async function perform(
           };
         }
         case "add": {
-          const name = tidy(a.company, 80);
+          if ([...stripInvisible(String(a.company ?? "")).trim()].length > COMPANY_NAME_MAX) throw new ActionError(`Keep the company's name to ${COMPANY_NAME_MAX} characters.`);
+          const name = tidy(a.company, COMPANY_NAME_MAX);
           if (name.length < 2) throw new ActionError("What's the company called?");
           if (!keyOfCompany(name)) throw new ActionError("That doesn't read as a company name. Type the name the company goes by.");
           if (name.toLowerCase() === HIDDEN_COMPANY.toLowerCase() || name.toLowerCase() === "hidden company") throw new ActionError("That's our placeholder for a company you haven't unlocked. Type the real name.");
@@ -7145,6 +7170,17 @@ export async function perform(
           // waits): what they add there waits for the seat to be confirmed (pendingSeats), so a made-up client earns nothing.
           const selfSeatSent = seatPick?.id === me.id && engFields.some(([k]) => k === "operator");
           if (selfSeatSent && (isNew || (s.pendingSeats ?? []).some((p) => p.companyId === company!.id))) pendingCo = company.id;
+          // Another member holds an active seat there in the same function: the member's own seat goes in, but it waits for
+          // that member (or an admin) to confirm it, and nothing they add there earns until then (pendingSeats, confirmSeat).
+          const sentFn = engFields.find(([k]) => k === "function")?.[1] ?? null;
+          const otherHolder =
+            selfSeatSent && !isNew && sentFn
+              ? [...g.engagements.values()]
+                  .filter((e) => e.companyId === company!.id && fnOf(e, s) === sentFn && live(e, s, "status") === "Active")
+                  .map((e) => seatHolder(s, memberIndex(seed, s), e.id, valueOf(e, s, "operator")))
+                  .find((h): h is Member => !!h && h.id !== me.id) ?? null
+              : null;
+          if (otherHolder) pendingCo = company.id;
           let earned = 0;
           // A pick-list answer past the day's limit is left out, and the rest of the form still goes in.
           let picksLeftOut = 0;
@@ -7253,6 +7289,11 @@ export async function perform(
             // Their seat at a company that wasn't on file waits to be confirmed.
             if (pendingCo && eid && !(s.pendingSeats ?? []).some((p) => p.engagementId === eid))
               (s.pendingSeats ??= []).push({ memberId: me.id, engagementId: eid, companyId: pendingCo, at: now });
+            // The member who holds the active seat there is asked to confirm it: confirming a fact on the new seat confirms it.
+            if (otherHolder && eid)
+              pushInbox(s, otherHolder.id, [
+                { id: `confirm-seat:${eid}`, at: now, kind: "seat", line: `A member says they held a ${sentFn} seat at ${g.companies.get(company.id)?.name ?? "a company"} where you hold one. Can you confirm it?`, sub: "Confirm a fact on their seat", href: `/?c=${encodeURIComponent(pubId(company.id))}` },
+              ]);
           }
           // People: one already on file under the same name gets what's new instead of a second record (putPerson).
           const onFile: string[] = [];
@@ -7296,7 +7337,7 @@ export async function perform(
             ? ` You've added ${SELL_SAVE_MAX} answers today for ${PICKS}, so ${picksLeftOut === 1 ? "one of those wasn't" : `${picksLeftOut} of those weren't`} saved. Add ${picksLeftOut === 1 ? "it" : "them"} tomorrow.`
             : "";
           return {
-            message: `${where}.${credits(earned)}${bonusNote(bonus)}${skipped}${merged}${leftOut}${capNote(earned > 0)}${claimNote()}`,
+            message: `${where}.${otherHolder ? ` ${HELD_BY_OTHER}` : ""}${credits(earned)}${bonusNote(bonus)}${skipped}${merged}${leftOut}${capNote(earned > 0)}${claimNote()}`,
             id: eid ? pubId(eid) : pubId(company.id),
             capped,
           };
@@ -7473,9 +7514,32 @@ export async function perform(
           s.profiles[me.id] = p;
           return { message: a.on !== false ? `Removed ${value} from your ideal client.` : `${value} is back in your ideal client.` };
         }
+        case "idealSuggest": {
+          // "Merlin noticed your win at …. Use it as your ideal client?" Yes adds the client's industry, size and country
+          // to what the member chose; Not now leaves it as it was, and that client is not offered again.
+          const id = fromPub.get(String(a.companyId ?? "")) ?? "";
+          const sug = icpSuggestFor(seed, s, me);
+          if (!sug || sug.companyId !== id) throw new ActionError("That suggestion is gone already. Your ideal client is as it was.");
+          const p = { ...(s.profiles[me.id] ?? {}) };
+          if (a.answer !== "yes") {
+            p.icpSuggestOff = [...new Set([...(p.icpSuggestOff ?? []), id])].slice(-60);
+            s.profiles[me.id] = p;
+            return { message: "Left as it was. Nothing filters by it." };
+          }
+          const had: Icp = p.icp ? { ...p.icp } : { industries: [], employees: [], revenue: [], countries: [] };
+          const next: Icp = { ...had };
+          for (const k of ["industries", "employees", "countries"] as const) next[k] = [...new Set([...(had[k] ?? []), ...(sug.icp[k] ?? [])])];
+          p.icp = cleanIcp(next);
+          p.icpAt = new Date().toISOString();
+          p.icpSource = { how: "client", companyId: id, kind: sug.kind };
+          s.profiles[me.id] = p;
+          return { message: "Saved as your ideal client. Lists filtered by it change now." };
+        }
         case "profile": {
           const p = { ...(s.profiles[me.id] ?? {}) };
           const profileWas = JSON.stringify([p.function ?? null, p.icp ?? null, p.before ?? null]);
+          const icpWas = JSON.stringify(p.icp ?? null);
+          const onboarding = !p.onboarded;
           if (a.function !== undefined) {
             if (a.function && !FUNCTIONS.includes(a.function)) throw new ActionError("Pick a function from the list.");
             p.function = a.function || undefined;
@@ -7498,6 +7562,8 @@ export async function perform(
           if (a.before !== undefined) p.before = cleanBefore(a.before, { strict: true });
           // What Crystal Ball matches on changed: the deliveries kept before now are judged again for it (lib/radar dayRows).
           if (JSON.stringify([p.function ?? null, p.icp ?? null, p.before ?? null]) !== profileWas) p.icpAt = new Date().toISOString();
+          // Where the ideal client they chose came from, for the words beside a list filtered by it.
+          if (a.icp !== undefined && JSON.stringify(p.icp ?? null) !== icpWas) p.icpSource = { how: onboarding ? "signup" : "settings" };
           // The first view: a saved view of this member's own, with a place in the table.
           if (a.firstView !== undefined) {
             if (a.firstView === null) delete p.firstView;
@@ -8027,7 +8093,8 @@ export async function perform(
           if (neverAName(name)) throw new ActionError("Use the name you go by, like Jordan Avery.");
           // Anti-impersonation: never the name another member on Merlin goes by (or joined with).
           const ix = memberIndex(seed, s);
-          if (ix.all.some((m) => m.id !== me.id && (normName(m.name) === normName(name) || normName(ix.joinName.get(m.id) ?? "") === normName(name))))
+          const mine = normName(name);
+          if (mine && ix.all.some((m) => m.id !== me.id && (normName(m.name) === mine || normName(ix.joinName.get(m.id) ?? "") === mine)))
             throw new ActionError("Another member goes by that name. If it's yours, write to us and we'll sort it out.");
           const p = { ...(s.profiles[me.id] ?? {}) };
           // Anti-impersonation: a few changes a month, each logged. Claims keep going by the name they joined with (claimNameOf).
@@ -9119,7 +9186,56 @@ function idealFor(seed: Seed, s: State, memberId: string): { stated: Icp | null;
   const clients = memberClients(seed, s, memberId);
   const dropped = prof.icpDropped ?? {};
   const learned = learnIcp(clients, dropped);
-  return { stated: prof.icp ?? null, learned, dropped, icp: idealIcp(prof.icp, learned), clients };
+  // What the clients have in common is offered (icpSuggestFor), never applied: fit, filters and Crystal Ball read what the
+  // member chose, and a learned value joins it only once they say Yes (owner audit, 2026-12-02).
+  return { stated: prof.icp ?? null, learned, dropped, icp: idealIcp(prof.icp, null), clients };
+}
+
+/**
+ * The client Merlin offers as the member's ideal client (Me.icpSuggest): the newest won deal, else the newest seat they hold
+ * or held, else an Evidence Bank case, whose industry, size or country their ideal client doesn't have yet (and they
+ * haven't dropped). Not one they answered "Not now" to. Null when there is none. The company is named only when the
+ * member's table shows it.
+ */
+function icpSuggestFor(seed: Seed, s: State, me: Member): { companyId: string; kind: "win" | "seat" | "case"; name: string | null; industry: string | null; size: string | null; country: string | null; icp: Icp } | null {
+  const prof = s.profiles[me.id] ?? {};
+  const off = new Set(prof.icpSuggestOff ?? []);
+  const g = viewGraph(seed, s);
+  const dropped = prof.icpDropped ?? {};
+  const has = (k: IcpKey, v: string) => [...(prof.icp?.[k] ?? []), ...(dropped[k] ?? [])].some((x) => x.trim().toLowerCase() === v.trim().toLowerCase());
+  const won = (s.pipeline?.[me.id]?.entries ?? [])
+    .filter((e) => e.stage === "won")
+    .sort((a, b) => String(b.dates?.won ?? "").localeCompare(String(a.dates?.won ?? "")))
+    .map((e) => ({ companyId: e.companyId, kind: "win" as const }));
+  const seats = memberSeatIds(g, s, me.id)
+    .map((id) => g.engagements.get(id))
+    .filter((e): e is EngNode => !!e)
+    .sort((a, b) => String(live(b, s, "start") ?? "").localeCompare(String(live(a, s, "start") ?? "")))
+    .map((e) => ({ companyId: e.companyId, kind: "seat" as const }));
+  const cases = (s.evidence?.[me.id] ?? []).filter((k) => k.status === "ready" && !k.review && k.companyId).map((k) => ({ companyId: k.companyId!, kind: "case" as const }));
+  const seen = new Set<string>();
+  for (const x of [...won, ...seats, ...cases]) {
+    if (seen.has(x.companyId) || off.has(x.companyId)) continue;
+    seen.add(x.companyId);
+    const c = g.companies.get(x.companyId);
+    if (!c) continue;
+    const f = fitFactsOf(c, s);
+    const pick = (k: IcpKey) => {
+      const v = (f[k] ?? []).find((y) => !!y && !!(ICP_OPTIONS[k] ? ICP_OPTIONS[k]!.find((o) => o.toLowerCase() === y.toLowerCase()) : y));
+      return v ? (ICP_OPTIONS[k]?.find((o) => o.toLowerCase() === v.toLowerCase()) ?? v) : null;
+    };
+    const industry = pick("industries");
+    const size = pick("employees");
+    const country = pick("countries");
+    const icp: Icp = { industries: [], employees: [], revenue: [], countries: [] };
+    if (industry && !has("industries", industry)) icp.industries.push(industry);
+    if (size && !has("employees", size)) icp.employees.push(size);
+    if (country && !has("countries", country)) icp.countries.push(country);
+    if (!icp.industries.length && !icp.employees.length && !icp.countries.length) continue;
+    const hidden = identityHidden(g, s, memberIndex(seed, s), tracksOf(seed, s), me, c.id);
+    return { companyId: c.id, kind: x.kind, name: hidden ? null : c.name, industry, size, country, icp };
+  }
+  return null;
 }
 /** The ideal client fit reads for a member (chosen and learned together). */
 export const idealIcpOf = (seed: Seed, s: State, memberId: string): Icp | null => idealFor(seed, s, memberId).icp;

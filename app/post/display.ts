@@ -10,7 +10,7 @@
  */
 import type { Cell, EngagementRec, Me } from "@/lib/tableTypes";
 import { webLink } from "@/lib/links";
-import { COMPANY_PRICE } from "@/lib/tableFields";
+import { COMPANY_PRICE, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import type { LeadLine } from "@/lib/leaders/types";
 import { fnGap, isOpenRole, shown, type CoInfo } from "./model";
 
@@ -79,15 +79,16 @@ export function postingToOpen(i: CoInfo, focus: string | null): { e: EngagementR
  * is below their credits (25 on an account's first day, then 100 in any 24 hours; lib/table.ts
  * unlockRoom). Null when the credits run out first, or no limit is in play.
  */
-export function unlocksLeft(me: Pick<Me, "credits" | "unlocksLeft"> & Partial<Pick<Me, "openAll">>): number | null {
-  // Pro and Close open everything: no "N unlocks left today" (email and phone keep the day's limit on the server).
-  if (me.openAll) return null;
+export function unlocksLeft(me: Pick<Me, "credits" | "unlocksLeft"> & Partial<Pick<Me, "openAll" | "proOpens">>): number | null {
+  // Pro and Close open everything: no "N unlocks left today" (email and phone keep the day's limit on the server). The
+  // trial counts its companies a day instead (trialPillWords), never unlocks.
+  if (me.openAll || me.proOpens) return null;
   const left = me.unlocksLeft;
   return left === null || left === undefined || left >= me.credits ? null : left;
 }
 
 /** "25 unlocks left today", near the balance and on the record's unlock line. Null when the limit doesn't bind. */
-export function unlocksLeftWords(me: Pick<Me, "credits" | "unlocksLeft"> & Partial<Pick<Me, "openAll">>): string | null {
+export function unlocksLeftWords(me: Pick<Me, "credits" | "unlocksLeft"> & Partial<Pick<Me, "openAll" | "proOpens">>): string | null {
   const left = unlocksLeft(me);
   if (left === null) return null;
   return left === 0 ? "No unlocks left today" : `${left} ${left === 1 ? "unlock" : "unlocks"} left today`;
@@ -135,4 +136,43 @@ export function foldParts(o: { fns: string[]; within: number; scope: string; min
   const who = !o.fns.length ? "Hires in any function" : o.fns.length <= 2 ? `${o.fns.join(" or ")} hires` : `Hires in ${o.fns.length} functions`;
   const when = o.within > 0 ? `${o.within} mo` : "any time";
   return [who, when, o.scope, ...(o.mine && o.notMine ? [`no ${o.mine} yet`] : [])];
+}
+
+/* ---------- one credits story per plan ---------- */
+
+/** The member's plan as its rules read: Free, the trial, Pro, Close, or billing off (the exchange's own rules). */
+export type PlanKind = "free" | "trial" | "pro" | "close" | "off";
+export function planKind(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens">>): PlanKind {
+  const p = me.plan;
+  if (!p) return me.openAll ? "pro" : me.proOpens ? "trial" : "off";
+  if (p.name === "trial") return "trial";
+  if (p.name === "pro") return p.tier === "close" ? "close" : "pro";
+  return "free";
+}
+/** Pro or Close, paid: never shown Free or trial copy. */
+export const onPaidPlan = (me: Partial<Pick<Me, "plan" | "openAll" | "proOpens">>) => ((k) => k === "pro" || k === "close")(planKind(me));
+
+/**
+ * What credits are for, on this member's plan only: "On Close everything is open. Credits are only for email and phone
+ * numbers." on Close (and Pro), the trial's daily companies on the trial, earning and spending on Free.
+ */
+export function planRuleLine(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens">> & Pick<Me, "earnCap">): string {
+  const k = planKind(me);
+  if (k === "close") return "On Close everything is open. Credits are only for email and phone numbers.";
+  if (k === "pro") return "On Pro everything is open. Credits are only for email and phone numbers.";
+  if (k === "trial") return `Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day, each with everything on it. Credits are only for email and phone numbers.`;
+  return `Add a fact you know and you earn a credit, up to ${me.earnCap} a day. Spend a credit to see one someone else added.`;
+}
+
+/** The trial's header pill: "40 companies left today · 12 credits". Null off the trial. */
+export function trialPillWords(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens">> & Pick<Me, "credits">): string | null {
+  if (planKind(me) !== "trial" || !me.proOpens) return null;
+  return `${me.proOpens.left} ${me.proOpens.left === 1 ? "company" : "companies"} left today · ${me.credits} ${me.credits === 1 ? "credit" : "credits"}`;
+}
+
+/** Free's banner on Home, with the member's own numbers: their credits and the one Crystal Ball company a day. */
+export function freeBannerWords(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens">> & Pick<Me, "credits">, feature: string): string | null {
+  if (planKind(me) !== "free") return null;
+  const next = me.plan?.hadTrial ? "Upgrade to open everything." : "Start your trial to open everything.";
+  return `You're on Free: ${me.credits} ${me.credits === 1 ? "credit" : "credits"}, 1 ${feature} company free a day. ${next}`;
 }

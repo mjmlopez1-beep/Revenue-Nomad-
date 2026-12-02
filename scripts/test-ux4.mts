@@ -449,6 +449,15 @@ async function main() {
   check("the card spends only through the record's own unlock (it asks first and offers Undo)", /ui\.unlock\(/.test(card) && !/type: "unlock"/.test(card));
   check("the card never sends by itself: Message on Merlin waits for Send, Gmail opens a draft", /Send on Merlin/.test(card) && /gmailLink\(/.test(card) && !/message\.send"/.test(card));
   check("Find with Clay and Connect Clay are words on the card, not only a mark", /Find with Clay/.test(card) && /Connect Clay/.test(card));
+
+  // Owner audit (2026-12-02): a decider whose name is locked is "whoever decides", never "Write to Their".
+  const UM = await import("../app/post/ui3/model.ts");
+  check("the company page's button to a locked decider says Write to whoever decides", UM.writeToWords({ label: "Their decision maker", locked: true }) === "Write to whoever decides" && UM.writeToWords({ label: "Their CFO" }) === "Write to whoever decides");
+  check("a named decider is written to by first name", UM.writeToWords({ label: "Dana Whitfield" }) === "Write to Dana");
+  const { readFileSync: rf } = await import("node:fs");
+  const ways = rf("lib/paths/ways.ts", "utf8");
+  check("the note's dialog says To whoever decides, never To Their decision maker", /first: "whoever decides", phrase: "whoever decides"/.test(ways) && /to: t\.startsWith\("whoever"\) \? t : T0/.test(ways));
+  check("the company page uses it", /\{writeToWords\(best\.nodes\[best\.nodes\.length - 1\] \?\? null\)\}/.test(rf("app/post/ui3/Company.tsx", "utf8")) && !/Write to \{\(best\.nodes/.test(rf("app/post/ui3/Company.tsx", "utf8")));
 }
 
 try {

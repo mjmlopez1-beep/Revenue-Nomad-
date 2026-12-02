@@ -260,3 +260,14 @@ export function cleanNewCriteria(r: Record<string, unknown>): Partial<Icp> {
   }
   return out;
 }
+
+/**
+ * A client Merlin offers as the member's ideal client (Me.icpSuggest), in words: "Merlin noticed your win at Northwind
+ * (SaaS, 51-200 people, United States). Use it as your ideal client?" A company the member's table doesn't name is described.
+ */
+export function icpSuggestWords(x: { name: string | null; kind: "win" | "seat" | "case"; industry: string | null; size: string | null; country: string | null }): string {
+  const what = x.kind === "win" ? "your win" : x.kind === "case" ? "your case" : "your work";
+  const facts = [x.industry, x.size ? `${x.size} people` : null, x.country].filter(Boolean).join(", ");
+  const at = x.name ?? (x.industry ? `a ${x.industry} company` : "a client of yours");
+  return `Merlin noticed ${what} at ${at}${facts && x.name ? ` (${facts})` : ""}. Use it as your ideal client?`;
+}

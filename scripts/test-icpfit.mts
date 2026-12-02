@@ -249,7 +249,8 @@ async function main() {
     check("who the clients sell to is learned", !!from("sellsTo", "Healthcare Providers & Health Systems") && !!from("sellsTo", "Pharma & Biotech"));
     check("the won deal's facts are learned", !!from("dealSize", "$15K–$50K")?.includes("Wonderlow") && !!from("industries", "Fintech")?.includes("Wonderlow"));
     check("what she chose is sent apart, unchanged", eq(me().ideal!.stated, OLD_ICP), me().ideal!.stated);
-    check("Me.icp is the two together", me().icp!.industries.includes("Fintech") && me().icp!.industries.includes("SaaS") && me().icp!.industries.includes("Cybersecurity") && eq(me().icp!.countries, ["United States"]), me().icp);
+    // Owner audit (2026-12-02): what her clients have in common is offered (Me.icpSuggest), never applied: Me.icp is what she chose.
+    check("Me.icp is what she chose: learned values are offered, not applied", eq(me().icp!.industries, ["Fintech"]) && !me().icp!.industries.includes("Cybersecurity") && eq(me().icp!.countries, ["United States"]) && !!me().icpSuggest, [me().icp, me().icpSuggest]);
     const stored = (await t.exportState()).profiles.mem_ava;
     check("the stored ideal client is still exactly what she chose", eq(stored.icp, OLD_ICP), stored.icp);
     const cy = (await t.buildView(CY)).me!;
@@ -261,7 +262,7 @@ async function main() {
   {
     const r = await t.perform(AVA, { type: "idealDrop", key: "industries", value: "Cybersecurity" }, BASE);
     av = await t.buildView(AVA);
-    check("a learned value can be removed", /Removed Cybersecurity/.test(r.message ?? "") && !me().icp!.industries.includes("Cybersecurity") && eq(me().ideal!.dropped.industries, ["Cybersecurity"]), me().ideal);
+    check("a learned value can be removed", /Removed Cybersecurity/.test(r.message ?? "") && !me().ideal!.learned.industries?.some((x) => x.v === "Cybersecurity") && eq(me().ideal!.dropped.industries, ["Cybersecurity"]), me().ideal);
     check("removing it never touches what she chose", eq((await t.exportState()).profiles.mem_ava.icp, OLD_ICP));
     // A new fact on a client company: learned at once, with its source.
     const f = await t.perform(AVA, { type: "fill", entity: "company", id: pub("c_calder"), field: "customerSize", value: "Mid-market" }, BASE);
@@ -271,14 +272,14 @@ async function main() {
     await t.perform(AVA, { type: "fill", entity: "engagement", id: pub("e_ava_tribeck"), field: "revenue", value: "$1M–$5M" }, BASE);
     av = await t.buildView(AVA);
     check("a seat edit recomputes: Tribeck's revenue then is learned", !!me().ideal!.learned.revenue?.find((x) => x.v === "$1M–$5M")?.from.includes("Tribeck"), me().ideal!.learned.revenue);
-    check("the dropped value stays out after the recompute", !me().icp!.industries.includes("Cybersecurity"));
+    check("the dropped value stays out after the recompute", !me().ideal!.learned.industries?.some((x) => x.v === "Cybersecurity"));
     // The seat is not hers after all: what only that client taught is gone.
     await t.perform(AVA, { type: "notMine", engagementId: pub("e_ava_tribeck") }, BASE);
     av = await t.buildView(AVA);
     check("a seat removed is no longer a client, and what only it taught is gone", !(me().clients ?? []).some((c) => c.id === pub("c_tribeck")) && !me().ideal!.learned.sellsTo?.some((x) => x.v === "Pharma & Biotech"), me().ideal!.learned.sellsTo);
     const back = await t.perform(AVA, { type: "idealDrop", key: "industries", value: "Cybersecurity", on: false }, BASE);
     av = await t.buildView(AVA);
-    check("a removed value can be put back", /back in your ideal client/.test(back.message ?? "") && me().icp!.industries.includes("Cybersecurity") && !me().ideal!.dropped.industries);
+    check("a removed value can be put back", /back in your ideal client/.test(back.message ?? "") && !!me().ideal!.learned.industries?.some((x) => x.v === "Cybersecurity") && !me().ideal!.dropped.industries);
     let refused = false;
     try {
       await t.perform(AVA, { type: "idealDrop", key: "nonsense" as never, value: "x" }, BASE);
@@ -320,6 +321,9 @@ async function main() {
 
   /* ---------- 8. fit on the pages ---------- */
   console.log("\nFit on the pages");
+  // She says yes to what her clients have in common (as the suggestion's Yes does, all of it): fit reads what she chose.
+  av = await t.buildView(AVA);
+  await t.perform(AVA, { type: "profile", icp: ic.idealIcp(av.me!.ideal!.stated, av.me!.ideal!.learned)! }, BASE);
   av = await t.buildView(AVA);
   {
     const infos = model.deriveAll(av.companies);
@@ -386,7 +390,7 @@ async function main() {
     const ifp = acct.ideal_fractional_profile as Record<string, unknown>;
     const src = ifp.sources as Record<string, { value: string; source: string }[]>;
     check("my_account's ideal client has the new criteria", Array.isArray(ifp.sells_to) && Array.isArray(ifp.sales_motion) && Array.isArray(ifp.industries), Object.keys(ifp));
-    check("and each value's source", src.industries.find((x) => x.value === "Fintech")?.source.startsWith("You chose") === true && /^From Calder Vane/.test(src.revenue.find((x) => x.value === "$5M–$20M")?.source ?? ""), src);
+    check("and each value's source", src.industries.find((x) => x.value === "Fintech")?.source.startsWith("You chose") === true && /From Calder Vane/.test(src.revenue.find((x) => x.value === "$5M–$20M")?.source ?? ""), src);
     check("and her clients", Array.isArray(acct.your_clients) && (acct.your_clients as { company?: string; status: string }[]).some((c) => c.company === "Calder Vane" && c.status === "Your client since Feb 2025"), acct.your_clients);
     // The fit fields themselves (a link elsewhere in the answer holds URL escapes).
     const blob = JSON.stringify([full.fits_your_practice, full.buying_signals, full.fit_reason, own.your_client, own.your_client_note, acct.ideal_fractional_profile, acct.your_clients]);

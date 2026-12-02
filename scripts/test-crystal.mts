@@ -90,7 +90,8 @@ writeFileSync(
     values: {},
     unlocks: { "c_ball2.identity": ["mem_free"], "c_ball3.identity": ["mem_free"] },
     seen: Object.fromEntries(seed.members.map((m) => [m.id, iso(-HOUR)])),
-    profiles: Object.fromEntries(seed.members.map((m) => [m.id, { function: "Sales", onboarded: true, icp: { industries: ["SaaS"], employees: [], revenue: [], countries: [] } }])),
+    // Oto works in Operations: an open Sales role (Orbweaver's) is not in his Crystal Ball, only what was kept for him.
+    profiles: Object.fromEntries(seed.members.map((m) => [m.id, { function: m.id === "mem_oth" ? "Operations" : "Sales", onboarded: true, icp: { industries: ["SaaS"], employees: [], revenue: [], countries: [] } }])),
     billing: {
       members: {
         mem_tri: { trialStartedAt: iso(-5 * DAY), trialEndsAt: iso(16 * DAY) },

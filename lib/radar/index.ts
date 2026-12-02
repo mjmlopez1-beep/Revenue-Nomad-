@@ -72,7 +72,7 @@ import { billingLive, gated, hasPro, type PlanRecord } from "../plan";
 import { deliver, functionFor } from "../notify";
 import { logAlert, pushInbox } from "../inbox";
 import { radarAlert } from "./format";
-import { companyFacts, detectSignals, fundingCompanies, observedTransitions, recordHeadcount, signalDates, standingSignals, type RawSignal } from "./signals";
+import { companyFacts, detectSignals, fundingCompanies, observedTransitions, recentFills, recordHeadcount, signalDates, standingSignals, type RawSignal } from "./signals";
 import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, profileOf, signalsFor, icpIsEmpty, type RadarProfile, type Scored } from "./match";
 import { isOut, type RadarOutRow } from "./out";
 import { isTuned } from "./tune";
@@ -358,7 +358,7 @@ const keptDays = (nowMs: number) => Array.from({ length: RADAR_KEEP_VIEW_DAYS + 
  * went out lists exactly what went out (kept with the delivery); any other day lists the signals
  * that happened that day and never went out. Only companies still on file.
  */
-function dayRows(c: Ctx, m: Member, wanted: string[]): { p: RadarProfile; ready: boolean; byDay: Map<string, RadarSentRow[]>; raw: RawSignal[] } {
+function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): { p: RadarProfile; ready: boolean; byDay: Map<string, RadarSentRow[]>; raw: RawSignal[] } {
   const { seed, s, nowMs } = c;
   // [ux ws3] No Ideal Fractional Profile yet: the page reads it as any company (the morning run still needs one).
   const p: RadarProfile = { ...profileOf(seed, s, m.id, functionFor(s, m)), any: true };
@@ -400,16 +400,36 @@ function dayRows(c: Ctx, m: Member, wanted: string[]): { p: RadarProfile; ready:
   // judge it (match.ts matchWhy: the function and the ideal client); one it can't read any more (an older or a funding
   // event) is judged by its company's free facts against the ideal client. A day that lost rows this way lists the
   // signals that happened that day for the new profile too, so a change shows at once, not after the next delivery.
-  const rawBy = new Map(raw.map((x) => [x.key, x]));
+  // What is still true today (signals.ts standingSignals): open roles still open, a window still open, a gap still there.
+  // A kept row is judged by these too, and the page lists open roles (and, for a ball with nothing else in it, the rest).
+  const standing = standingSignals(seed, s, nowMs);
+  const rawBy = new Map([...standing, ...raw].map((x) => [x.key, x]));
   const facts = new Map<string, ReturnType<typeof companyFacts>>();
   const factsOf = (co: string) => (facts.has(co) ? facts.get(co)! : (facts.set(co, companyFacts(c.g, s, co)), facts.get(co)!));
+  // A kept row whose signal Merlin can't read any more: its function, from the seat its key names, still has to be the
+  // member's (an open role, an ended seat, a tenure mark), or another one (a hire in another function), as matchWhy reads it.
+  const seatOfPub = new Map([...c.g.engagements.values()].map((e) => [T.pubId(e.id), e]));
+  const fnFits = (x: RadarSentRow): boolean => {
+    const [kind, pub] = x.k.replace(/^still:/, "").split(":");
+    const e = seatOfPub.get(pub ?? "");
+    const fn = e ? T.fnOf(e, s) : null;
+    if (!fn || !p.fn) return true;
+    if (kind === "role" || kind === "end" || kind === "tenure") return fn === p.fn;
+    if (kind === "hire") return fn !== p.fn;
+    return true;
+  };
   const stillYours = (x: RadarSentRow): boolean => {
-    const sig = rawBy.get(x.k) ?? rawBy.get(x.k.replace(/^still:/, ""));
+    const sig = rawBy.get(x.k) ?? rawBy.get(x.k.replace(/^still:/, "")) ?? rawBy.get(`still:${x.k}`);
     if (sig) return !!matchWhy(sig, p);
+    if (!fnFits(x)) return false;
     if (icpIsEmpty(p.icp)) return true;
     const co = factsOf(x.c);
     return !co || inIcp(p.icp, co);
   };
+  // A seat in the member's function there was filled recently (signals.ts FILLED_MONTHS): no opening for them, whenever
+  // the row was kept. Its tenure mark, and an open role still to fill, stay.
+  const fills = recentFills(seed, s, nowMs);
+  const seatFilled = (x: RadarSentRow) => x.kind !== "tenure" && x.kind !== "role" && !!p.fn && (fills.get(x.c) ?? []).some((f) => f.fn === p.fn);
   // Only a day kept before the member last changed their profile (Profile.icpAt) is judged again: what went out under
   // the profile they have now stands as it went out.
   const changed = s.profiles[m.id]?.icpAt?.slice(0, 10) ?? null;
@@ -420,10 +440,26 @@ function dayRows(c: Ctx, m: Member, wanted: string[]): { p: RadarProfile; ready:
   }
   const keptMine = new Set([...judged.values()].flatMap((x) => x.rows.map((y) => y.k)));
   const liveAll = scored.filter((x) => !keptMine.has(x.key));
+  // Today, on the page (opts.standing): every open role in the member's function at a company that fits them, the strongest
+  // signal there is, however long ago the scan first saw it (so a member who joins after the posting sees it on day one);
+  // and while the ball lists nothing else (a member who just finished onboarding, after the day's run), the states still
+  // true today. Nothing here is sent: the page reads them as they are now, so a new function or ideal client changes them at once.
+  const today = dayOfMs(nowMs);
+  const extra: RadarSentRow[] = [];
+  if (opts.standing && wanted.includes(today)) {
+    const sc = signalsFor(standing, p, { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) });
+    const listedKeys = new Set([...keptMine, ...liveAll.map((x) => x.key)]);
+    const fresh = (x: Scored) => !listedKeys.has(x.key) && !(x.sameAs ?? []).some((k) => listedKeys.has(k)) && !(x.of && listedKeys.has(x.of));
+    const roles = sc.filter((x) => x.kind === "role" && fresh(x));
+    extra.push(...roles.map(sentRow));
+    const anyElse = keptMine.size > 0 || liveAll.length > 0 || roles.length > 0;
+    if (!anyElse) extra.push(...firstCompanies(sc.filter(fresh).map(sentRow), RADAR_ROLLUP_MAX.weekly));
+  }
   for (const d of wanted) {
     const j = judged.get(d);
     const dayLive = () => liveAll.filter((x) => x.at.slice(0, 10) === d).map(sentRow);
-    const listed = j?.dropped ? [...j.rows.map(retuned), ...dayLive()] : j?.rows.length ? j.rows.map(retuned) : live.filter((x) => x.at.slice(0, 10) === d).map(sentRow);
+    const base = j?.dropped ? [...j.rows.map(retuned), ...dayLive()] : j?.rows.length ? j.rows.map(retuned) : live.filter((x) => x.at.slice(0, 10) === d).map(sentRow);
+    const listed = (d === today ? [...base, ...extra] : base).filter((x) => !seatFilled(x));
     const rows = listed.map(redated);
     // A company merged away or taken out since is no row.
     const onFile = rows.filter((x) => c.g.companies.has(x.c));
@@ -440,7 +476,7 @@ function dayRows(c: Ctx, m: Member, wanted: string[]): { p: RadarProfile; ready:
  * can't claim one. Pure on the seed and state it is given, so an action reads it from its own draft.
  */
 export function crystalCompanyIds(seed: Seed, s: State, m: Member, nowMs: number): Set<string> {
-  const { byDay } = dayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs));
+  const { byDay } = dayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
   return new Set([...byDay.values()].flatMap((rows) => rows.map((x) => x.c)));
 }
 
@@ -450,7 +486,7 @@ export function crystalCompanyIds(seed: Seed, s: State, m: Member, nowMs: number
  * as crystalCompanyIds.
  */
 export function crystalRowsOf(seed: Seed, s: State, m: Member, nowMs: number): Map<string, RadarSentRow> {
-  const { byDay } = dayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs));
+  const { byDay } = dayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
   const out = new Map<string, RadarSentRow>();
   for (const d of [...byDay.keys()].sort().reverse()) for (const x of byDay.get(d) ?? []) if (!out.has(x.c)) out.set(x.c, x);
   return out;
@@ -514,7 +550,9 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   // A day asked for that is kept (an older email's link) is listed too.
   const inKeep = !!asked && keptDay(asked, nowMs);
   const kept = keptDays(nowMs);
-  const { p, ready, byDay, raw } = dayRows(c, m, ranged ? kept : inKeep && !list.includes(asked!) ? [...list, asked!] : list);
+  // The page's ranges read today's open roles too (and, on a member's first day, what is still true today); a day asked
+  // for by its link (an email's, Slack's) lists what it listed, and the latest day Home reads is the deliveries' and events'.
+  const { p, ready, byDay, raw } = dayRows(c, m, ranged ? kept : inKeep && !list.includes(asked!) ? [...list, asked!] : list, { standing: ranged });
   const count = (d: string) => new Set((byDay.get(d) ?? []).map((x) => x.c)).size;
   const latest = list.find((d) => count(d) > 0) ?? today;
   const day = inKeep ? asked! : ranged ? today : latest;
@@ -750,10 +788,17 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
       const last = mem?.lastAt;
       if (!pro && last && last.slice(0, 10) === today && Date.parse(last) < nowMs) continue;
       const sent = sentKeys(s0, m.id);
-      const mine = p ? capHistoryFunding(signalsFor(all, p, { counts, nowMs }).filter((x) => !sent[x.key] && !(x.of && sent[x.of]))) : [];
+      // A member Crystal Ball never wrote to yet (they just joined): the open roles in their function are news to them, so
+      // their first one goes out with them, however long ago the scan first saw each. Later, an open role is news once, when the scan sees it.
+      const unsentKey = (x: Scored) => !sent[x.key] && !(x.of && sent[x.of]) && !(x.sameAs ?? []).some((k) => sent[k]);
+      const firstOnes = p && !mem?.lastAt ? signalsFor(standing.filter((x) => x.kind === "role"), p, { counts, nowMs }).filter(unsentKey) : [];
+      const events = p ? signalsFor(all, p, { counts, nowMs }).filter(unsentKey) : [];
+      const evKeys = new Set(events.map((x) => x.key));
+      const extraRoles = firstOnes.filter((x) => !(x.of && evKeys.has(x.of)));
+      const mine = capHistoryFunding(extraRoles.length ? [...events, ...extraRoles].sort((a, b) => b.score - a.score || a.key.localeCompare(b.key)) : events);
       // The day (pickDaily): High and Medium events, at most RADAR_DAY_MAX companies (a roll-up email more, RADAR_ROLLUP_MAX),
       // filled with standing states to RADAR_DAY_MIN when fewer fresh events reach them; no company twice inside 30 days unless something new happened.
-      const still = p ? signalsFor(standing, p, { counts, nowMs }) : [];
+      const still = p ? signalsFor(firstOnes.length ? standing.filter((x) => x.kind !== "role") : standing, p, { counts, nowMs }) : [];
       const picked = pickDaily(mine, still, { sent, shown: mem?.shown, out: mem?.out }, nowMs, RADAR_ROLLUP_MAX[email ? every : "daily"]);
       // Nothing new for them (only companies that are still a good time): no post, and no email unless a follow-up came due.
       // The page still lists the companies today; an email about follow-ups alone lists no company.

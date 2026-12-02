@@ -97,7 +97,8 @@ export function Ui3Warm() {
   const type: RouteType | null = route ? route.type ?? (between === 0 ? (route.src === "direct" || route.links[0]?.words === "You have never met" ? "Direct outreach" : "Direct connection") : route.way) : null;
   const cold = type === "Direct outreach";
   const direct = type === "Direct connection" || cold;
-  const targetFirst = target ? (target.locked || target.company ? target.label.charAt(0).toLowerCase() + target.label.slice(1) : target.label.split(" ")[0]) : "them";
+  // A decider whose name is still locked: "whoever decides", never "Write to their decision maker".
+  const targetFirst = target ? (target.locked && !target.company ? "whoever decides" : target.company ? target.label.charAt(0).toLowerCase() + target.label.slice(1) : target.label.split(" ")[0]) : "them";
   const rowOf = rows.find((r) => r.id === id) ?? null;
   const askAct = route ? askOf({ direct, hiringNow: !!rowOf?.hiringNow, src: cold ? "direct" : (route.src ?? null) }, direct ? targetFirst : null) : null;
   const title = !route ? "You're closer than you think." : cold ? "Start with a direct note." : direct ? "One note away." : "You're closer than you think.";

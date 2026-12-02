@@ -452,11 +452,16 @@ export const HEADS: Record<FindKind, [string, string, string, string]> = {
   lookalikes: ["Company", "Looks like", "Why", "Signal"],
 };
 
-export const NOTES: Record<FindKind, (first: boolean) => string> = {
-  companies: (first) =>
-    first
-      ? "Names stay hidden in the preview. Save the list, then open your first company from the table. On Pro and Close everything is open; your trial opens up to 40 a day free."
-      : "Names stay hidden in the preview. Saving the list keeps them locked until you choose what to open.",
+export const NOTES: Record<FindKind, (first: boolean, plan?: "free" | "trial" | "pro" | "close" | "off") => string> = {
+  // Each plan reads its own rule only (owner audit, 2026-12-02).
+  companies: (first, plan) =>
+    plan === "pro" || plan === "close"
+      ? `Save the list and every company in it is open on ${plan === "close" ? "Close" : "Pro"}.`
+      : first
+        ? plan === "trial"
+          ? "Names stay hidden in the preview. Save the list, then open your first company from the table. Your trial opens up to 40 a day free."
+          : "Names stay hidden in the preview. Save the list, then open your first company from the table."
+        : "Names stay hidden in the preview. Saving the list keeps them locked until you choose what to open.",
   people: () => "A name and title open together for 1 credit, once the company is open. An email or a phone number is 1 credit each.",
   seats: () => "Function, dates and hours are free. Who held a seat opens with the company. A rate is 1 credit where a member shared one.",
   roles: () => "Titles and dates are free. The job posting, with its rate and hours when they were posted, opens with the company.",

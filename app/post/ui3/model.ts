@@ -280,6 +280,15 @@ export function warmList(v: WarmView | null | undefined): WarmRow[] {
 export const lockedWarm = (v: WarmView | null | undefined) => (v?.rows ?? []).filter((r) => isWarm(r) && (r.locked || !r.name)).length;
 
 /**
+ * The button to the last person of a way in: "Write to Dana" for a named person, else "Write to whoever decides" (a
+ * decider whose name is still locked, or only the company): never "Write to Their".
+ */
+export function writeToWords(n: { label: string; locked?: boolean; company?: boolean } | null): string {
+  if (!n || n.locked || n.company || /^(their|the|a|an)\b/i.test(n.label.trim())) return "Write to whoever decides";
+  return `Write to ${n.label.trim().split(/\s+/)[0]}`;
+}
+
+/**
  * The ask on a way in, by who the first person is: someone in between gets "Request an intro"; the
  * person the member already knows who decides gets "Discuss opportunity" (they are hiring) or
  * "Reconnect", never an intro to themself; a cold note is "Write to" them.

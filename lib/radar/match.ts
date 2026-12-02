@@ -176,6 +176,9 @@ export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
   if (!p.fn || p.fn === "Other" || (!any && !inIcp(p.icp, sig.co))) return null;
   // A member is never sent their own seat.
   if (sig.holderId && sig.holderId === p.memberId) return null;
+  // A fractional seat in their function there was filled recently (signals.ts FILLED_MONTHS): no opening for them, whatever
+  // else happened there. A tenure mark is that seat's own news, and an open role is a seat still to fill: both stay.
+  if (sig.kind !== "tenure" && sig.kind !== "role" && (sig.filled ?? []).some((f) => f.fn === p.fn)) return null;
   // A fractional in their function there now: nothing for them in a signal that reads "no fractional in your function".
   const activeHere = (sig.activeFns ?? sig.hiredFns).includes(p.fn);
   // Any company (no profile yet): the reason says what happened, never "in your profile".
@@ -406,7 +409,8 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
     }
   }
   // A standing state says what it is: still true, nothing new today.
-  if (sig.standing) whyNow = `${STILL} ${whyNow}`;
+  // An open role is no standing state: it is open now, whenever the scan first saw it.
+  if (sig.standing && sig.kind !== "role") whyNow = `${STILL} ${whyNow}`;
   // Who leads the member's function there: a full-time leader known (website or members) keeps it on the page only;
   // nobody has read their team page: never High on "nobody leads it yet" alone.
   /** The ceiling the caps put on this signal, which tuning keeps (lib/radar/tune.ts). */

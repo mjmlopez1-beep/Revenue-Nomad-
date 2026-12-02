@@ -323,6 +323,32 @@ async function main() {
   };
   for (const d of ["app", "lib", "docs"]) walk(path.join(root, d));
   files.push(path.join(root, "README.md"));
+  /* ---------- one credits story per plan (owner audit, 2026-12-02) ---------- */
+  {
+    const D = await import("../app/post/display");
+    const L = await import("../app/post/ledger");
+    const base = { credits: 12, earnCap: 25, unlocksLeft: 25 } as const;
+    const trial = { ...base, plan: { name: "trial", tier: "close" } as never, proOpens: { left: 40, of: 40 } };
+    const close = { ...base, plan: { name: "pro", tier: "close" } as never, openAll: true as const };
+    const pro = { ...base, plan: { name: "pro", tier: "pro" } as never, openAll: true as const };
+    const free = { ...base, plan: { name: "free", tier: "free", hadTrial: true } as never };
+    check("the trial's pill: companies left today and credits, never unlocks", D.trialPillWords(trial) === "40 companies left today · 12 credits" && D.unlocksLeftWords(trial) === null, D.trialPillWords(trial));
+    check("Close and Pro: no unlocks left today, no daily unlock line", D.unlocksLeftWords(close) === null && L.unlockLimitLine(close, []) === null && L.unlockLimitLine(trial, []) === null);
+    check("Close reads its own rule", D.planRuleLine(close) === "On Close everything is open. Credits are only for email and phone numbers.");
+    check("Pro reads its own rule", D.planRuleLine(pro) === "On Pro everything is open. Credits are only for email and phone numbers.");
+    check("a paying member never reads 'Spend a credit to see one someone else added' or the trial", !/Spend a credit|trial/.test(D.planRuleLine(close) + D.planRuleLine(pro)));
+    check("Free reads earning and spending", /Spend a credit to see one someone else added/.test(D.planRuleLine(free)));
+    check("Free's banner on Home, with true numbers", D.freeBannerWords(free, "Crystal Ball") === "You're on Free: 12 credits, 1 Crystal Ball company free a day. Upgrade to open everything." && D.freeBannerWords(close, "Crystal Ball") === null && D.freeBannerWords(trial, "Crystal Ball") === null);
+    const rd = (f: string) => readFileSync(path.join(root, f), "utf8");
+    check("Home shows Free's banner", /freeBannerWords\(me, FEATURE_NAME\)/.test(rd("app/post/ui3/Home.tsx")));
+    check("the header pill reads the trial's one line", /trialPillWords\(me\)/.test(rd("app/post/TopBar.tsx")) && /planRuleLine\(me\)/.test(rd("app/post/TopBar.tsx")));
+    check("'You start with' credits is never a paying member's rule", /onPaidPlan\(me\) \? \[\]/.test(rd("app/post/Credits.tsx")) && /onPaidPlan\(me\)\s*\? \[\]/.test(rd("app/post/credits/CreditsUsage.tsx")) && /me\.openAll\s*\? \{ n: "0"/.test(rd("app/post/credits/creditsModel.ts")));
+    check("Granola says 'yours on the trial' on the trial only", /onTrial \? "Close, yours on the trial" : "Close"/.test(rd("app/post/settings/Connections.tsx")));
+    check("Add a person tells a paying member only their own price", /onPaidPlan\(ui\.me\) \? "Their email and phone cost 1 credit each to see\."/.test(rd("app/post/AddModal.tsx")));
+    check("Settings' plan footnotes are each plan's own", !/foot="On Free a company costs 2 credits to open\. Pro opens everything; your trial/.test(rd("app/post/settings/SettingsPage.tsx")) && !/foot="Pro and Close alerts are yours on the trial\. On Free/.test(rd("app/post/settings/SettingsPage.tsx")));
+    check("the meter never says 100% beside more credits than the month's: nothing spent reads as a count", /credits, none spent yet/.test(rd("app/post/credits/Meter.tsx")));
+    check("Find's first note is each plan's own", !/On Pro and Close everything is open; your trial opens up to 40 a day free\./.test(rd("app/post/find/findModel.ts")));
+  }
   const OLD = /Pro ?\+ ?Close|Pro\+Close|Pro trial|trial of Pro|days of Pro\b/;
   const stale = files.filter((f) => OLD.test(readFileSync(f, "utf8"))).map((f) => path.relative(root, f));
   check("no user-facing string says Pro + Close or Pro trial anymore", stale.length === 0 && files.length > 100, stale);

@@ -339,12 +339,23 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
     const rfn = functionOf(r.title) ?? fn;
     const at = c ? seatsAt(c, namedFn(rfn)).claim.find((e) => !e.yours) ?? null : null;
     const info = c ? infoById.get(c.id) ?? null : null;
-    const current = !r.end;
+    // A past client from the quick path (a name, no title) is a seat that ended: the member fills in when on Your seats.
+    // A role from their file with no end is still going.
+    const current = !r.end && !!r.title;
     const base = { company: c?.name ?? r.company, companyId: c?.id ?? null, role: r.title, fn: rfn, start: r.start ?? null, end: r.end ?? null, current, facts: info ? factsLine(info) : "", pre: !r.title || readsAsClientWork(r.title) || !(a.roles ?? []).some((x) => readsAsClientWork(x.title)) };
     if (at) {
       const named = !!at.cells.operator && at.cells.operator.s !== "empty";
       out.push({ ...base, key: `c:${at.id}`, kind: "claim", seatId: at.id, mayWait: named, note: named ? "Merlin has a seat on file here under another name. Yours waits for a check." : "Merlin has a seat on file here. It becomes yours." });
-    } else out.push({ ...base, key: `a:${k}`, kind: "add", seatId: null, mayWait: false, note: c ? "On Merlin. Your seat is added." : "New to Merlin. The company and your seat are added." });
+    } else {
+      // Another member holds an active seat there in the same function: the member's seat waits for them to confirm it (the server's add says so too).
+      const nfn = namedFn(rfn);
+      const held = !!c && !!nfn && c.engagements.some((e) => !e.yours && !e.claimable && shown(e.cells.function) === nfn && shown(e.cells.status) === "Active" && !!shown(e.cells.operator));
+      const ended = current ? "" : " Add the month it ended on Your seats.";
+      out.push({
+        ...base, key: `a:${k}`, kind: "add", seatId: null, mayWait: held,
+        note: held ? HELD_BY_OTHER_WORDS : c ? `On Merlin. Your past seat is added.${ended}` : `New to Merlin. The company and your past seat are added.${ended}`,
+      });
+    }
   }
   return out;
 }
@@ -542,6 +553,9 @@ export function confirmPlan(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks
 }
 
 /* ---------- the three questions, when nothing is on file ---------- */
+
+/** A client where another member holds an active seat in the same function (lib/table.ts HELD_BY_OTHER says the same). */
+export const HELD_BY_OTHER_WORDS = "Someone else holds this seat. We'll ask them to confirm.";
 
 /** The quick path asks for one to three past clients, by name or website. */
 export const QUICK_CLIENTS = 3;

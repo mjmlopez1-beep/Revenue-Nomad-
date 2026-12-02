@@ -687,7 +687,7 @@ export function HiringNow() {
         )}
         {first && (
           <div className="hn-icp">
-            <span>{view === "mine" ? "Already filtered to your function, from what you said when you signed up:" : "You are looking past your function:"}</span>
+            <span>{view === "mine" ? "Already filtered to your function, from your profile:" : "You are looking past your function:"}</span>
             <span className="hn-keep">{view === "mine" && myFn ? `Function: ${myFn}` : "Every function"}</span>
             <span>
               {myFn

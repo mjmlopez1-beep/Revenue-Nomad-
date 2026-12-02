@@ -24,7 +24,7 @@ import { SaveViewSheet } from "../Hunt";
 import { NoteSheet } from "../MoveNote";
 import { PassSheet } from "../PeerSheets";
 import { store } from "../hooks";
-import { absolutePlace, activeCount, criteriaOf, hiredOn, icpEmpty, isOpenRole, namedFn, suggestHiredFn, withIcpSpelled, type CoInfo, type Row, type SortKey, type Tab } from "../model";
+import { absolutePlace, activeCount, criteriaOf, hiredOn, icpEmpty, icpSourceWords, isOpenRole, namedFn, suggestHiredFn, withIcpSpelled, type CoInfo, type Row, type SortKey, type Tab } from "../model";
 import { useUi } from "../ui";
 import { pipelineAct } from "../pipelineStore";
 import { askGo, useApp } from "../shell/pages";
@@ -322,7 +322,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
       {!ended && t.filters.icp && hasIcp && !hired && (
         <div className="sp-note">
           <span>
-            Already filtered to your ideal client, from what you said when you signed up.
+            Already filtered to your ideal client, {icpSourceWords(me)}.
           </span>
           <button type="button" className="tp-flink" onClick={c.openProfile}>
             Change your ideal client

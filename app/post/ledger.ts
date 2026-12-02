@@ -101,7 +101,9 @@ const FIRST_DAY_UNLOCKS = 25;
  * The first day is worked out from the ledger: the server counts the unlock rows of the last
  * 24 hours against a limit of 25 on day one and 100 after, so left plus used tells them apart.
  */
-export function unlockLimitLine(me: Pick<Me, "credits" | "unlocksLeft">, ledger: LedgerRow[], nowMs = Date.now()): string | null {
+export function unlockLimitLine(me: Pick<Me, "credits" | "unlocksLeft"> & Partial<Pick<Me, "openAll" | "proOpens" | "plan">>, ledger: LedgerRow[], nowMs = Date.now()): string | null {
+  // Pro and Close open everything, and the trial counts companies, not unlocks: no "You can unlock 100 more facts today" on any of them.
+  if (me.openAll || me.proOpens || me.plan?.name === "trial" || me.plan?.name === "pro") return null;
   const left = me.unlocksLeft;
   if (left === null || left === undefined || left >= me.credits) return null;
   // Counted in credits, as the server counts it: a company (2 credits) is 2 of the day's unlocks.

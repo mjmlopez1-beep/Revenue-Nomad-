@@ -15,6 +15,7 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import { useApp } from "../shell/pages";
+import { IcpSuggestCard } from "../IcpSuggest";
 import { useUi } from "../ui";
 import { freeCompanyNow } from "../display";
 import { COMPANY_PRICE } from "@/lib/tableFields";
@@ -25,7 +26,7 @@ import { isWarm, setWarmFocus, useCoActs, useTargets, type TRow } from "./data";
 import { Art } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Wait, ownClick } from "./parts";
-import { FIT_TIP, coLine, coName, isGoodFit, isStrong, numWord, plural, predicted } from "./model";
+import { FIT_TIP, coLine, coName, coTitle, isGoodFit, isStrong, numWord, plural, predicted } from "./model";
 import { oppTitle } from "./Home";
 import { raisedWithin } from "@/lib/funding/types";
 import { DraftBtn, GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
@@ -140,6 +141,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
     <main className="tp-main tp-main-page u3 u3p" id="tp-page">
       <div className="u3-wrap">
         <Band art="titleSpy" title="Target Companies" lede="Find and prioritize the right companies for your next engagement." />
+        <IcpSuggestCard />
 
         <h2 className="sr-only">Start from a question</h2>
         <div className="m-qcards">
@@ -294,7 +296,9 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols:
   const ui = useUi();
   const acts = useCoActs();
   const i = r.i;
-  const name = coName(i);
+  // Trial, Pro and Close name every company (the trial's locked ones by CompanyRec.shownName); Free describes a locked one by its facts, never "Locked company".
+  const name = i.c.hidden ? (i.c.shownName ?? coTitle(i)) : coName(i);
+  const freeLocked = i.c.hidden && !c.me.proOpens && !c.me.openAll;
   const open = () => c.openCompany(i.c.id);
   // Hiring for the member's function (gold), else Crystal Ball's predicted signal, else an open role in another function, else past hires.
   const pred = radar ? predicted([radar])[0] ?? null : null;
@@ -332,7 +336,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols:
         <div>
           <span className="m-name">
             {/* A locked company says so in its name and its lock: no second "Locked" chip to squeeze the name (F29). */}
-            <span title={i.c.hidden ? "Locked. Open it to see its name, website and job postings." : undefined}>{name}</span>
+            <span title={i.c.hidden ? (i.c.shownName ? "Not opened yet. Open it free to see its website and job postings." : "Not opened yet. Open it to see its name, website and job postings.") : undefined}>{name}</span>
           </span>
           <small>{coLine(i)}</small>
         </div>
@@ -428,7 +432,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols:
         ) : i.c.hidden ? (
           // A locked company opens first (F10): the record's own unlock, which quotes and asks before it spends.
           <button type="button" className="m-btn m-btn-secondary" title={freeCompanyNow(c.me) ? "Opens free today: its name, website and job postings." : `${COMPANY_PRICE} credits: its name, website and job postings. Merlin asks before it spends.`} aria-label={freeCompanyNow(c.me) ? `Open ${name} free` : `Open company, ${COMPANY_PRICE} credits`} onClick={() => void ui.unlock({ entity: "company", id: i.c.id, field: "identity" })}>
-            {freeCompanyNow(c.me) ? "Open free" : "Open company"}
+            {freeCompanyNow(c.me) ? (freeLocked ? "Not opened yet · Open free" : "Open free") : freeLocked ? "Not opened yet · Open company" : "Open company"}
           </button>
         ) : (
           <button type="button" className="m-btn m-btn-primary" disabled={busy} aria-busy={busy} onClick={onPipe}>

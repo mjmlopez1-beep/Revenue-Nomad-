@@ -667,6 +667,14 @@ export function employeesBucket(n: number | null | undefined): string | null {
 /** Normalize and validate a value for a field. Returns the clean value or an error message. */
 /** A person's first and last name: two or more words of letters (with ' - . allowed), no digits or emails. */
 export const PERSON_NAME_RE = /^(?=.{3,60}$)\p{L}[\p{L}'’.-]*(?: \p{L}[\p{L}'’.-]*)+$/u;
+/** A person's name as members add it: letters in any script (and their marks), spaces, hyphens, apostrophes and periods, starting with a letter, 2 to 80 characters. */
+export const personNameOk = (v: string) => [...v].length <= 80 && (v.match(/\p{L}/gu) ?? []).length >= 2 && /^\p{L}[\p{L}\p{M}'’. -]*$/u.test(v);
+export const PERSON_NAME_REFUSED = "Use the person's real name: letters, spaces, hyphens and apostrophes.";
+/** A person's title: at most this many characters. */
+export const TITLE_MAX = 80;
+export const TITLE_REFUSED = "Use their title in words, like VP Sales.";
+/** A company's name: at most this many characters. */
+export const COMPANY_NAME_MAX = 120;
 
 /** Half of a character pair on its own (what a cut in the middle of an emoji leaves behind). */
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
@@ -822,6 +830,14 @@ export function cleanValue(f: FieldDef, raw: unknown): { value?: string; error?:
       // A person's name that holds a greeting or a page's words ("Welcome Read", "Meet Our Team"): lib/nameWords.ts. A seat
       // holder's name is always the member's own (lib/table.ts setValue), never refused for its words.
       if (f.key === "name" && !f.identity && neverAName(v)) return { error: NEVER_NAME_REFUSED };
+      // A person's name is letters in any script (with their marks), spaces, hyphens, apostrophes and periods: never
+      // markup, digits or emoji. Refused before anything is saved, so nothing is paid for it.
+      if (f.key === "name" && !f.identity && !personNameOk(v)) return { error: PERSON_NAME_REFUSED };
+      // A person's title says what they do, in words: at most TITLE_MAX characters, never markup or emoji alone.
+      if (f.key === "title") {
+        if ([...v].length > TITLE_MAX) return { error: `Keep the title to ${TITLE_MAX} characters.` };
+        if (!/\p{L}/u.test(v) || /[<>]/.test(v)) return { error: TITLE_REFUSED };
+      }
       // Two letters is a title ("GM", "AE", "VP"), and so is one Han, Kana or Hangul character (営業).
       if (f.key === "role" && (v.match(/\p{L}/gu) ?? []).length < 2 && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(v))
         return { error: "Use the seat's title, like Fractional VP Sales." };
