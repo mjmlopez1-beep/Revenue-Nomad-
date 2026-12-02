@@ -220,7 +220,7 @@ async function main() {
   const cost = fq.get("What does it cost?") ?? "";
   check(
     "Questions: Free opens one Crystal Ball company a day, Pro opens everything, the trial 40 companies a day",
-    /open one company a day from your Crystal Ball for free, with everything on it/.test(cost) && cost.includes("Pro opens everything. Credits are only for email and phone numbers, which come from fellow fractionals. The trial opens up to 40 companies a day, with everything on them.") && !/unlock one company a day for free/.test(cost),
+    /open one company a day from your Crystal Ball for free, with everything on it/.test(cost) && cost.includes("On Pro, only email and phone numbers cost credits.") && cost.includes("It opens up to 40 companies a day") && !/unlock one company a day for free/.test(cost),
     cost,
   );
   // Fellow fractionals are free (PEERS_FREE).
@@ -266,8 +266,8 @@ async function main() {
     check("Questions: workflows say Beta, drafts only, and the plan gates", /in Beta/.test(qOn.get("What are workflows?")!) && /Nothing is ever sent for you/.test(qOn.get("What are workflows?")!) && /Free has 1 workflow with the free steps, Pro up to 10 with the steps that cost credits, and Close up to 25/.test(qOn.get("What are workflows?")!));
     check("Questions: Google is private, never shown to another member, never an email's text", /never shown to another member or an admin/.test(qOn.get("What does Merlin do with my Google account?")!) && /never its subject or text/.test(qOn.get("What does Merlin do with my Google account?")!));
     check("Questions: a warm way in names Google only when on", !/Google/.test(qOff.get("How does Merlin find a warm way in?")!) && /or Google/.test(qOn.get("How does Merlin find a warm way in?")!) && /connections file/.test(qOff.get("How does Merlin find a warm way in?")!));
-    check("Questions: alerts, lookalikes, Agent access and Evidence Bank are asked", ["How do alerts work?", "What are lookalikes?", "Can I use Merlin from my own AI assistant?", "What is the Evidence Bank?"].every((k) => qOff.has(k)));
-    check("Questions: Agent access asks before it spends and has no limit unless set", /asks before it spends one/.test(qOff.get("Can I use Merlin from my own AI assistant?")!) && /no daily spend limit unless you set one/.test(qOff.get("Can I use Merlin from my own AI assistant?")!));
+    check("Questions: alerts, lookalikes, Agent access and Evidence Bank are asked", ["How do alerts work?", "What are lookalikes?", "Can I use Merlin from Claude or another assistant?", "What is the Evidence Bank?"].every((k) => qOff.has(k)));
+    check("Questions: Agent access asks before it spends and has no limit unless set", /asks before it spends one/.test(qOff.get("Can I use Merlin from Claude or another assistant?")!) && /no daily spend limit unless you set one/.test(qOff.get("Can I use Merlin from Claude or another assistant?")!));
     check("Questions: Evidence Bank is Close's", /part of Close/.test(qOff.get("What is the Evidence Bank?")!));
     const words = JSON.stringify([...qOn.entries()]);
     check("Questions: no LinkedIn, no em dash, no export, Merlin never a data provider", !/linkedin|—|export|download|\bcsv\b|data provider/i.test(words), (words.match(/.{30}(linkedin|—|export|download|csv|data provider).{30}/i) ?? [])[0]);
@@ -290,7 +290,7 @@ async function main() {
     check("Close it names Pipeline, a proposal from your call, e-signature, opens, Evidence Bank and the Close plan", ["Pipeline", "proposal from your call", "e-signature", "when they open it", "Evidence Bank", "Close plan"].every((w) => close.body.includes(w)), close.body);
     const wf = on.at(-1)!.body;
     check("Workflows (the owner's words): funding, leadership changes and new roles trigger the next steps; research the company, find the right contact, draft outreach; credits before it runs; outreach waits as a draft", ["funding rounds", "leadership changes", "new roles", "research the company", "find the right contact", "draft outreach", "credits before it runs", "waits as a draft"].every((w) => wf.includes(w)), wf);
-    check("what the old table alone said is still on the page: Lookalikes and Hiring now in a panel, Agent access in the Alerts panel and the questions", /Lookalikes/.test(off[0].body) && /Hiring now/.test(off[0].body) && /your own AI assistant, such as Claude/.test(off.at(-1)!.body) && faqItems(25, true, false, {}).some(([q]) => /AI assistant/.test(q)));
+    check("what the old table alone said is still on the page: Lookalikes and Hiring now in a panel, Agent access in the Alerts panel and the questions", /Lookalikes/.test(off[0].body) && /Hiring now/.test(off[0].body) && /your own assistant, such as Claude/.test(off.at(-1)!.body) && faqItems(25, true, false, {}).some(([q]) => /Claude or another assistant/.test(q)));
     const qs = new Map(faqItems(25, true, false, {}));
     check("and Messages and Fractionals in the questions", /message them inside Merlin/.test(qs.get("How do I reach the fractional who held a seat?")!) && qs.has("What is Fractionals?"));
     check("no LinkedIn, em dash, export or download in any panel", !/linkedin|—|export|download|\bcsv\b/i.test(say(on) + say(off)));

@@ -25,7 +25,7 @@ import { openPlans } from "./Billing";
 import { UiCtx, useUi } from "./ui";
 import "./activity.css";
 
-const NETWORK = "We couldn't reach Merlin. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 const START = typeof window !== "undefined" ? window.location.search : "";
 
 async function api<T>(body?: Record<string, unknown>, id?: string): Promise<T | { error: string; upgrade?: string }> {

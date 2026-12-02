@@ -524,7 +524,7 @@ function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string
             Earlier signal
           </li>
           <li className="m-ph-hide">
-            <span className="m-small">Hover a signal for detail. Click a company to filter.</span>
+            <span className="m-small">Point at or tap a signal for detail. Tap a company to filter.</span>
           </li>
         </ul>
       </div>

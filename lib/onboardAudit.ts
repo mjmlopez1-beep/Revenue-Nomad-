@@ -3,7 +3,7 @@
  * calls none: the audit (app/onboard/audit.ts) runs on what Merlin already holds, in the member's
  * browser, and a resume is read there by rules.
  *
- * Merlin's AI reads the text of a resume or profile PDF the member picked, to list their employers,
+ * Merlin reads the text of a resume or profile PDF the member picked, to list their employers,
  * titles and dates, only behind the drafting switch (lib/proposals/aiConfig.ts, RN_AI_DRAFTS with a
  * key and a model), after the member agreed (State.auditAi), while their AI usage lasts
  * (lib/proposals/aiUsage.ts, charged after a successful call like every other), and a few times a
@@ -16,7 +16,7 @@ import { loadSeed, loadState, memberByToken, tableInternals as T } from "./table
 import { aiConfigured, aiModel, aiTestBase } from "./proposals/aiConfig";
 import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "./proposals/aiUsage";
 
-export const AI_CONSENT_AUDIT = "Let Merlin's AI read this file's text to list your employers, titles and dates. The text is used once and not kept.";
+export const AI_CONSENT_AUDIT = "Let Merlin read this file's text to list your employers, titles and dates. The text is used once and not kept.";
 /** The most text of a file that is sent: about ten pages. */
 export const AUDIT_TEXT_MAX = 24_000;
 /** Reads a member may ask for in 24 hours. */
@@ -36,7 +36,7 @@ export class AuditProblem extends Error {
 const SIGNED_OUT = "You're signed out. Sign in again.";
 export const AUDIT_AI_OFF = "Merlin reads this file by its own rules here. Nothing was sent anywhere.";
 
-/** Whether Merlin's AI can read a file for this member, and whether they already agreed. */
+/** Whether Merlin can read a file for this member, and whether they already agreed. */
 export async function auditAiState(token: string | null): Promise<{ on: boolean; agreed: boolean; consent: string }> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
@@ -73,7 +73,7 @@ const tidy = (v: string, max: number) => v.replace(/[\u0000-\u001f\u007f<>]/g, "
 
 /** The model's answer, checked: only roles whose company is in the text the member picked (nothing invented), each once. */
 export function readAiRoles(msg: Pick<Anthropic.Message, "content" | "stop_reason">, text: string): AuditRole[] {
-  if (msg.stop_reason === "refusal") throw new AuditProblem("Merlin's AI couldn't read this one. The roles found by rules are kept.", 502);
+  if (msg.stop_reason === "refusal") throw new AuditProblem("Merlin couldn't read this one. The roles found by rules are kept.", 502);
   const raw = msg.content
     .filter((b): b is Anthropic.TextBlock => b.type === "text")
     .map((b) => b.text)
@@ -121,9 +121,9 @@ async function askAi(text: string): Promise<{ roles: AuditRole[]; usage: { inTok
     } as Anthropic.MessageCreateParamsNonStreaming);
   } catch (e) {
     // The status only: never the request, which holds the member's file.
-    if (e instanceof Anthropic.RateLimitError) throw new AuditProblem("Merlin's AI is busy right now. The roles found by rules are kept.", 503);
+    if (e instanceof Anthropic.RateLimitError) throw new AuditProblem("Merlin is busy right now. The roles found by rules are kept.", 503);
     console.error("audit ai failed", e instanceof Anthropic.APIError ? e.status : (e as Error)?.name);
-    throw new AuditProblem("Merlin's AI didn't answer. The roles found by rules are kept.", 502);
+    throw new AuditProblem("Merlin didn't answer. The roles found by rules are kept.", 502);
   }
   return { roles: readAiRoles(msg, text), usage: { inTok: msg.usage?.input_tokens ?? 0, outTok: msg.usage?.output_tokens ?? 0 } };
 }
@@ -132,7 +132,7 @@ const reading = new Set<string>();
 const reads = new Map<string, number[]>();
 
 /**
- * Merlin's AI lists the roles in the text of a file the member picked. Refused with the switch off
+ * Merlin lists the roles in the text of a file the member picked. Refused with the switch off
  * (409), before they agree (428: `agree: true` records the agreement), once their AI usage is used
  * up (402) and past a few reads a day (429). Saves the agreement and the usage, nothing else.
  */
@@ -153,7 +153,7 @@ export async function extractRoles(token: string | null, a: { text?: unknown; ag
   const text = typeof a.text === "string" ? a.text.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").replace(/[ \t]+/g, " ").trim().slice(0, AUDIT_TEXT_MAX) : "";
   if (text.length < 40) throw new AuditProblem("There is no text in that file to read. A scanned page has none: try the file your resume was exported from.");
   const mine = (reads.get(me.id) ?? []).filter((t) => nowMs - t < DAY);
-  if (mine.length >= AUDIT_READS_DAILY) throw new AuditProblem("Merlin's AI has read a few files for you today. The roles found by rules are kept, and you can add any that are missing.", 429);
+  if (mine.length >= AUDIT_READS_DAILY) throw new AuditProblem("Merlin has read a few files for you today. The roles found by rules are kept, and you can add any that are missing.", 429);
   if (reading.has(me.id)) throw new AuditProblem("Merlin is still reading your last file. Give it a moment.", 409);
   reading.add(me.id);
   try {

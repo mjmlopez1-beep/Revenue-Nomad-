@@ -101,9 +101,9 @@ export const NODES = {
 
   // Merlin AI.
   "ai.draft": { group: "ai", name: "Draft a note in my voice", sub: "A draft in Messages, from your voice. Never sent by itself", step: "draft", paid: true, plan: "pro", company: true },
-  "ai.write": { group: "ai", name: "Merlin AI: write", sub: "A note or text from your prompt, with what you attach", plan: "close" },
-  "ai.decide": { group: "ai", name: "Merlin AI: decide", sub: "Sorts it into your labels, Unsure when it can't tell", plan: "close", branches: true },
-  "ai.agent": { group: "ai", name: "Merlin AI with tools", sub: "Fixed free tools run first (rates, ways in, evidence). It never picks a paid one", plan: "close" },
+  "ai.write": { group: "ai", name: "Merlin: write", sub: "A note or text from your prompt, with what you attach", plan: "close" },
+  "ai.decide": { group: "ai", name: "Merlin: decide", sub: "Sorts it into your labels, Unsure when it can't tell", plan: "close", branches: true },
+  "ai.agent": { group: "ai", name: "Merlin with tools", sub: "Fixed free tools run first (rates, ways in, evidence). It never picks a paid one", plan: "close" },
   "ai.extract": { group: "ai", name: "Read into fields", sub: "Fills fields you name from what came before, the call's notes included", plan: "close" },
   "ai.proposal": { group: "ai", name: "Draft the proposal from the call", sub: "Your template, closest case studies, profile and voice. A draft", step: "proposal", plan: "close" },
   "ai.sow": { group: "ai", name: "Draft an SOW from the call", sub: "A statement of work draft", step: "sow", plan: "close" },

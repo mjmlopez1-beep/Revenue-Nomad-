@@ -116,7 +116,7 @@ export function Ui3ProposalsHome({ data, view, infos, onOpen, onOpenTab, onGone,
       setHome(j as HomeView);
       return j as HomeView;
     } catch {
-      if (live.current) setHomeErr("We couldn't reach Merlin. Check your connection.");
+      if (live.current) setHomeErr("Merlin couldn't be reached. Check your connection.");
       return null;
     }
   }, []);

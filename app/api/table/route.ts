@@ -90,7 +90,7 @@ const SIGNED_OUT_READ = "You're signed out. Sign in again to see your messages."
 const SIGNED_OUT_ALERTS = "You're signed out. Sign in again to see your alerts.";
 /** The same answer whether or not the email belongs to a member, so nobody can test which emails are members. */
 const LINK_ON_ITS_WAY = "If that email is on Merlin, a link is on its way.";
-const LINK_USED = "That sign-in link has expired or was already used. A link works once, for 20 minutes. Ask for a new one in Sign in.";
+const LINK_USED = "That link has expired or was used. Type your email and Merlin sends a new one.";
 const CODE_FAILED = "That code didn't work. A code works once, for 20 minutes, and stops after 5 wrong tries. Ask for a new email if you need one.";
 /** The key an email is counted under for the per-address limits (case and spaces don't make a new one). */
 const mailKey = (raw: unknown) => String(raw ?? "").trim().toLowerCase().slice(0, 120);
@@ -125,7 +125,7 @@ async function sendOneTime(req: NextRequest, m: { id: string; name: string; emai
 /** Sign in with an address that has no account: that inbox hears so, with a link to join. Same answer on the page. */
 async function sendNoAccount(req: NextRequest, to: string): Promise<void> {
   try {
-    const e = noAccountEmail(`${origin(req)}/`);
+    const e = noAccountEmail(`${origin(req)}/?join=${encodeURIComponent(to)}#join`);
     logMail("noaccount", to, await sendEmailResult(to, e.subject, e.text, e.html));
   } catch (e) {
     logMail("noaccount", to, { outcome: "error", why: String((e as Error)?.message ?? e).replace(/\s+/g, " ").slice(0, 120) });
@@ -574,7 +574,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const token = raw.match(/[?&]k=([A-Za-z0-9_-]+)/)?.[1] ?? raw.replace(/[^A-Za-z0-9_-]/g, "");
     // A personal link, else a one-time link from a sign-in email (lib/signin.ts), used up here.
     const m = token ? (await memberForToken(token)) ?? (isOneTimeToken(token) ? await redeemLink(token) : null) : null;
-    if (!m) return err(isOneTimeToken(token) ? LINK_USED : "That sign-in link or code didn't work. Paste the whole thing, or ask us for a new one.", 401);
+    if (!m) return err(isOneTimeToken(token) ? LINK_USED : "That sign-in link or code didn't work. Paste the whole thing, or type your email and Merlin sends a new one.", 401);
     // The network a member signs in from is kept (hashed) for the invite rule: see touch().
     await touch(m.token, ip).catch((e) => console.error("sign-in network not saved", e));
     return withSession(req, NextResponse.json({ ok: true }), m.token);
@@ -582,7 +582,7 @@ export const POST = guarded(async (req: NextRequest) => {
 
   // The 6-digit code from a sign-in email, typed with the email it went to.
   if (body.signInCode && typeof body.signInCode === "object") {
-    if (!emailEnabled()) return err("Email sign-in isn't on yet. Use the personal link we sent you.");
+    if (!emailEnabled()) return err("Email sign-in isn't on yet. Use the personal link Merlin sent you.");
     const key = mailKey(body.signInCode.email);
     if (limited(`code:${ip}`, 20, 10 * 60_000) || limited(`code:${key}`, 10, 10 * 60_000))
       return err("That's a lot of tries in 10 minutes. Wait 10 minutes, or open the link in the email instead.", 429);
@@ -595,11 +595,11 @@ export const POST = guarded(async (req: NextRequest) => {
   }
 
   if (typeof body.emailLink === "string") {
-    if (!emailEnabled()) return err("Email sign-in isn't on yet. Use the personal link we sent you.");
+    if (!emailEnabled()) return err("Email sign-in isn't on yet. Use the personal link Merlin sent you.");
     if (limited(`email:${ip}`, 5, 60 * 60_000)) return err("That's 5 requests in an hour, which is the limit. Check your inbox, or try again in an hour.", 429);
     // Counted for every address, member or not, so the limit says nothing about who is a member.
     if (limited(`email:${mailKey(body.emailLink)}`, 3, 20 * 60_000))
-      return err("We've sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again later.", 429);
+      return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     const m = await memberByEmail(body.emailLink);
     // A member gets a one-time link and code (lib/signin.ts); an address with no account hears that it has none,
     // with a link to join. Either way the inbox's owner is the only one told, and the answer here is the same.
@@ -613,7 +613,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const me = await memberForToken(req.cookies.get(COOKIE)?.value ?? null);
     if (!me) return err(SIGNED_OUT, 401);
     if (!emailEnabled() || !me.email) return err("Email sign-in isn't on yet. Copy your personal link instead.");
-    if (limited(`email:${mailKey(me.email)}`, 3, 20 * 60_000)) return err("We've sent 3 links in the last 20 minutes. Check your inbox and spam, or try again later.", 429);
+    if (limited(`email:${mailKey(me.email)}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     await sendOneTime(req, me, "signin");
     return NextResponse.json({ ok: true, sent: true, message: "Sent. Check your email for a link that works once, for 20 minutes." });
   }
@@ -632,7 +632,7 @@ export const POST = guarded(async (req: NextRequest) => {
     body.join.name = tidy(body.join.name, 80);
     // The per-address limit of the sign-in emails, counted for every address (member or not).
     if (emailEnabled() && limited(`email:${mailKey(body.join.email)}`, 3, 20 * 60_000))
-      return err("We've sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again later.", 429);
+      return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     try {
       // x-cron-secret: only so whoever runs the server can create the first admin while email is off (see joinMember).
       const m = await joinMember(body.join.name, body.join.email, body.join.ref, ip, req.headers.get("x-cron-secret"), body.join.code, body.join.beta);

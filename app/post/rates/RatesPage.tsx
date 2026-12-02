@@ -686,14 +686,14 @@ export function RatesPage() {
           {floorWords()} Low and high are the middle half: 1 in 4 people
           are paid less than low, and 1 in 4 more than high.{" "}
           {anyIndexed
-            ? "Rate Index is Revenue Nomad's own survey and contract data."
+            ? "Rate Index is Merlin's own survey and contract data."
             : ""}
         </p>
         <p>
           Each person counts once, however many rates they shared. Amounts are
           rounded to the nearest $250 a month or $5 an hour, and to the nearest
           $1,000 or $25 while fewer than {b.rangeN ?? RATE_RANGE_FLOOR} people are in a
-          figure. Where we know the hours, an hourly rate also counts in the
+          figure. Where Merlin knows the hours, an hourly rate also counts in the
           monthly figures, and a monthly retainer in the hourly ones.
           {withoutYours
             ? " Your own rate is left out of what you read, so nothing you share can move a number you see."

@@ -1,0 +1,174 @@
+/**
+ * The copy guard: member-facing words follow the house rules. It reads the source (no server):
+ * the strings and JSX text in the app's pages, onboarding, the landing page, the emails and the
+ * public pages, with comments taken out, and checks:
+ *
+ *   1. no em dash anywhere a member reads (regular expressions that match one are skipped);
+ *   2. no "AI" in the app's own words (the public disclosure pages may say "AI model"; a function
+ *      named "AI GTM" and an industry "Deep Tech / AI" are names, not copy), and none of the
+ *      tired words (leverage, seamless, unlock the power, elevate, supercharge, game-changer, delve);
+ *   3. "Claude" only where a member connects or uses their own Claude (the connector's surfaces);
+ *   4. "Revenue Nomad" in the app only as a source's name or the network members published on,
+ *      never as who is speaking ("Merlin" is);
+ *   5. LinkedIn never named on the public pages (Privacy, Terms, the data page, Remove my name, the
+ *      landing page): the member's own export is "a connections file you upload".
+ *
+ *   npx tsx scripts/test-copy.mts
+ */
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+let pass = 0;
+let fail = 0;
+function check(name: string, ok: boolean, detail?: unknown) {
+  if (ok) pass++;
+  else fail++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok || detail === undefined ? "" : `\n     ${JSON.stringify(detail).slice(0, 1500)}`}`);
+}
+
+const walk = (p: string): string[] => {
+  const abs = path.join(ROOT, p);
+  if (!statSync(abs).isDirectory()) return [p];
+  return readdirSync(abs).flatMap((f) => walk(path.join(p, f)));
+};
+const files = (...roots: string[]) => roots.flatMap(walk).filter((f) => /\.(tsx?|mts)$/.test(f) && !/\.d\.ts$/.test(f));
+
+/** Comments out, line numbers kept. */
+function code(src: string): string[] {
+  const s = src.replace(/\/\*[\s\S]*?\*\//g, (m) => "\n".repeat(m.split("\n").length - 1)).replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+  return s.split("\n").map((l) => l.replace(/(^|[\s;,(])\/\/.*$/, "$1"));
+}
+const STR = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
+/** The words on a line a member can read: its string literals and JSX text. */
+function words(line: string): string[] {
+  const out = [...line.matchAll(STR)].map((m) => m[0].slice(1, -1));
+  for (const m of line.matchAll(/>([^<>{}]+)</g)) out.push(m[1]);
+  // A line of JSX text on its own (no code on it).
+  const t = line.trim();
+  if (t && !/[=;(){}<>[\]]/.test(t) && /^[A-Z][a-z]/.test(t) && / /.test(t)) out.push(t);
+  return out;
+}
+/** A line that builds a regular expression or a character table (it may name a dash to match it). */
+const REGEXY = /RegExp|\.replace\(|\.split\(|\.test\(|\.match\(|\.exec\(|matchAll|\/\[|ndash|mdash|"—":/;
+
+type Hit = string;
+function scan(fs: string[], bad: RegExp, keep: (w: string, f: string, line: string) => boolean = () => false, skipLine: (l: string) => boolean = () => false): Hit[] {
+  const hits: Hit[] = [];
+  for (const f of fs) {
+    const lines = code(readFileSync(path.join(ROOT, f), "utf8"));
+    lines.forEach((l, i) => {
+      if (skipLine(l)) return;
+      for (const w of words(l)) if (bad.test(w) && !keep(w, f, l)) hits.push(`${f}:${i + 1}: ${w.trim().slice(0, 140)}`);
+    });
+  }
+  return hits;
+}
+
+/** Member-facing source: the app's pages and onboarding, the landing page, the emails and the plan words. Admin pages are the owner's. */
+const APP = files("app/post", "app/onboard").filter((f) => !/\/Admin[A-Za-z]*\.tsx$/.test(f));
+const LANDING = files("app/landing");
+const PUBLIC = [...files("app/privacy", "app/terms", "app/data", "app/legal", "app/remove"), "app/not-found.tsx", "app/error.tsx", "app/global-error.tsx"];
+const MAIL = [
+  "lib/email.ts",
+  "lib/signin.ts",
+  "lib/messages.ts",
+  "lib/messagesAi.ts",
+  "lib/messagesDraft.ts",
+  "lib/documents/emails.ts",
+  "lib/proposals/emails.ts",
+  "lib/close/alerts.ts",
+  "lib/billing/rules.ts",
+  "lib/billing/compare.ts",
+  "lib/proposals/aiUsage.ts",
+  "lib/tableFields.ts",
+];
+const MEMBER = [...APP, ...LANDING, ...MAIL];
+
+console.log("\n1. No em dash where a member reads");
+const dash = scan([...MEMBER, ...PUBLIC], /—/, () => false, (l) => REGEXY.test(l));
+check("no em dash in member-facing strings", dash.length === 0, dash);
+
+console.log("\n2. No AI words in the app's own copy");
+const NAMES = /\bAI GTM\b|Deep Tech \/ AI|AI go-to-market|AI program/g;
+const ai = scan(MEMBER, /\bAI\b/, (w) => !/\bAI\b/.test(w.replace(NAMES, "")));
+check('no "AI" in member-facing copy (the public disclosure pages may say "AI model")', ai.length === 0, ai);
+const TIRED = /\bleverag(e|es|ing)\b|\bseamless(ly)?\b|unlock the power|\belevate[sd]?\b|\bsupercharg|\bgame[- ]changer|\bdelve\b|\bcutting[- ]edge\b|\bharness the\b/i;
+const tired = scan([...MEMBER, ...PUBLIC], TIRED);
+check("no tired words (leverage, seamless, unlock the power, elevate, supercharge, game-changer, delve)", tired.length === 0, tired);
+
+console.log("\n3. Claude only where a member connects their own");
+// Where a member connects or uses their own Claude: the connector's pages, Agent access, the voice and
+// network prompts for their own Claude, Build this for me, the call workflow's Open in Claude, and the plans' row.
+const CLAUDE_OK = new Set([
+  "app/post/UseInClaude.tsx",
+  "app/post/Integrations.tsx",
+  "app/post/ConnectedApps.tsx",
+  "app/post/agent/AgentAccess.tsx",
+  "app/post/Voice.tsx",
+  "app/post/network/Network.tsx",
+  "app/post/evidence/BuildForMe.tsx",
+  "app/post/evidence/Evidence.tsx",
+  "app/post/evidence/evidenceModel.ts",
+  "app/post/ui3/work/evidence/EvidencePage.tsx",
+  "app/post/alerts/Workflows.tsx",
+  "app/post/Hunt.tsx",
+  "app/post/firstVisit.ts",
+  "app/post/Billing.tsx",
+  "app/post/settings/Connections.tsx",
+  "app/post/settings/SettingsPage.tsx",
+  "app/post/settings/model.ts",
+  "app/landing/faq.ts",
+  "app/landing/WorksWith.tsx",
+  "app/landing/Features.tsx",
+  "lib/billing/compare.ts",
+]);
+const claude = scan(MEMBER, /\bClaude\b/, (_w, f) => CLAUDE_OK.has(f));
+check('"Claude" only on the surfaces where a member connects their own Claude', claude.length === 0, claude);
+
+console.log('\n4. "Merlin" speaks in the app, not "Revenue Nomad" or "we"');
+// Allowed: a source's name (Revenue Nomad research or records), the network a member published work on, and the member's own invite text.
+const RN_OK = /Revenue Nomad research|Revenue Nomad records|Revenue Nomad's records|published on Revenue Nomad|Merlin from Revenue Nomad|Revenue Nomad member/;
+const rn = scan(APP, /Revenue Nomad/, (w) => RN_OK.test(w));
+check('"Revenue Nomad" in the app only as a source or the network members published on', rn.length === 0, rn);
+// Merlin's own system lines never say "we": "We couldn't reach Merlin", "We'll email you", "Tell us".
+const WE = /\bWe couldn['’]t\b|\bWe['’]ll\b|\bTell us\b|\bAsk us\b|\bwrite to us\b|\bon our side\b/;
+const we = scan([...APP, ...MAIL], WE);
+check("no \"we\" or \"us\" in Merlin's own system lines", we.length === 0, we);
+
+console.log("\n5. LinkedIn never named on the public pages");
+const li = scan([...PUBLIC, ...LANDING], /LinkedIn/);
+check("no LinkedIn on Privacy, Terms, the data page, Remove my name or the landing page", li.length === 0, li);
+const privacy = readFileSync(path.join(ROOT, "app/privacy/Privacy.tsx"), "utf8");
+check('Privacy says "a connections file you upload"', /a connections file you upload/.test(privacy));
+check("Privacy has no dated claim about export files", !/Files from (January|February|March|April|May|June|July|August|September|October|November|December) \d{4}/.test(privacy));
+
+console.log("\n6. The rewrites hold");
+const src = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
+check("the data page's title and the footer link agree: Where your data goes", /<h1 className="cl-h">Where your data goes<\/h1>/.test(src("app/data/DataFlows.tsx")) && /title: "Where your data goes · Merlin"/.test(src("app/data/page.tsx")));
+check('the data page says what it is: "It describes exactly what Merlin does today."', /It describes exactly what\s+Merlin does today\./.test(src("app/data/DataFlows.tsx")) && !/written from\s+Merlin&apos;s code/.test(src("app/data/DataFlows.tsx")));
+check("no developer notes on the data page", !/Only while billing is on|the owner sets up/.test(src("app/data/DataFlows.tsx")));
+check('Stripe takes payment for Pro, Close and top-ups', /Taking payment for Pro, Close and credit top-ups\./.test(src("app/data/DataFlows.tsx")));
+check('the 404 sends you home: "Go to the homepage."', /Go to the homepage\./.test(src("app/not-found.tsx")));
+const TF = await import("../lib/tableFields");
+check("the plans' full rule once on the homepage: under the plans, the short form in the questions", (src("app/landing/skin/SkinLanding.tsx").match(/OPENS_RULE\}/g) ?? []).length === 1 && !/OPENS_RULE|OPEN_LINE\}/.test(src("app/landing/faq.ts")) && TF.OPEN_SHORT.split(" ").length <= 10);
+check('hiding your name says "Merlin included"', /Merlin included/.test(TF.NAME_HIDDEN_SAY) && !/Claude/.test(TF.NAME_HIDDEN_SAY));
+const R = await import("../lib/billing/rules");
+check('the pack line: "Need more drafts from Merlin? Add a pack for $10."', R.AI_PACK_LINE === "Need more drafts from Merlin? Add a pack for $10.", R.AI_PACK_LINE);
+const D = await import("../lib/documents/emails");
+const inv = D.docInviteEmail({ signer: "Dana Whitfield", member: "Jordan Avery", memberTitle: "", title: "msa", link: "https://example.com/s/x", expiresAt: null });
+check('a document invite reads "sent you a document to sign: MSA"', inv.subject === "Jordan Avery sent you a document to sign: MSA" && /sent you a document to sign: MSA\./.test(inv.text), inv.subject);
+const M = await import("../lib/messages");
+const peer = M.messageEmail({ from: "Frieda Peerqa", company: "", holder: false, text: "Hello", link: "https://example.com/x", about: "" });
+check('a peer message reads "Frieda Peerqa wrote to you on Merlin"', peer.subject === "Frieda Peerqa wrote to you on Merlin" && !/as peers/.test(peer.text), peer.subject);
+const S = await import("../lib/signin");
+const j = S.oneTimeEmail("Ana Lee", "https://example.com/?k=x", "123456", "join");
+check("the join email's body doesn't repeat its subject", !j.text.includes(j.subject) && !j.html.replace(/<title>[\s\S]*?<\/title>/, "").includes(`>${j.subject}<`), j.subject);
+const AL = await import("../lib/close/alerts");
+const op = AL.alertWords({ kind: "open", item: "p1", what: "proposal", signer: "Logan Reyes", company: "Larkspur Learning", title: "Plan", url: "https://example.com/a" } as never, "https://example.com/n");
+check("a first open never names who opened it", /^Your proposal for Larkspur Learning was opened$/.test(op.email?.subject ?? "") && !/Logan/.test(JSON.stringify(op)), op.email?.subject);
+const SM = await import("../app/post/search/searchModel");
+check('search dates read "since May 2026", never "from 2026-05"', SM.startWords("2026-05") === "May 2026");
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

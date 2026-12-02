@@ -528,7 +528,7 @@ const notOpen = (st: DocSignerView["status"]) =>
   st === "signed" || st === "done"
     ? "You signed it already."
     : st === "waiting"
-      ? "It isn't your turn to sign yet. We'll email you when it is."
+      ? "It isn't your turn to sign yet. Merlin emails you when it is."
       : st === "declined"
         ? "This document was declined, so it can't be signed."
         : st === "void"
@@ -564,7 +564,7 @@ export async function signerFile(token: unknown, nowMs = Date.now()): Promise<Bu
 }
 
 export async function docRequestCode(token: unknown, who: Client, nowMs = Date.now()): Promise<{ sent: true; emailHint: string }> {
-  if (!emailEnabled()) throw new ProposalProblem("Email isn't working on our side right now. Try again later.", 503);
+  if (!emailEnabled()) throw new ProposalProblem("Merlin's email isn't working right now. Try again in an hour.", 503);
   const now = new Date(nowMs).toISOString();
   const out = await T.mutate((s) => {
     const f = resolve(s, token);

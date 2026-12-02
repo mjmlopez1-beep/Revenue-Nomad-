@@ -20,7 +20,7 @@ import { ZOOM, clampK, fitView, startView, toWorld, zoomAt, type View } from "./
 const W = 300;
 const H = 72;
 const G_ICON: Record<string, WIconName> = { trigger: "bolt", find: "search", ai: "spark", logic: "branch", act: "check", notify: "bell" };
-const G_NAME: Record<string, string> = { trigger: "When this happens", find: "Find in Merlin", ai: "Merlin AI", logic: "Logic", act: "Do", notify: "Tell me" };
+const G_NAME: Record<string, string> = { trigger: "When this happens", find: "Find in Merlin", ai: "Merlin writes", logic: "Logic", act: "Do", notify: "Tell me" };
 const OUT_WORDS: Record<string, string> = { fits: "Fits", no: "No", yes: "Yes", replied: "Replied", none: "No reply", sent: "Sent", skipped: "Skipped", expired: "Expired", unsure: "Unsure", other: "Other" };
 const groupOf = (t: string) => (t.startsWith("trig.") ? "trigger" : t.split(".")[0]);
 

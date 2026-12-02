@@ -126,7 +126,7 @@ async function sendApi<T>(body: unknown): Promise<T & { error?: string }> {
     const j = await r.json().catch(() => ({}));
     return r.ok ? j : { ...j, error: j.error || "That didn't go through. Try again." };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." } as T & { error: string };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." } as T & { error: string };
   }
 }
 
@@ -137,7 +137,7 @@ async function wf<T>(method: "GET" | "POST", q = "", body?: unknown): Promise<T 
     if (!r.ok) return { ...j, status: r.status, error: j.error || "That didn't go through. Try again." };
     return j;
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." } as T & { error: string };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." } as T & { error: string };
   }
 }
 
@@ -691,8 +691,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
           </>
         ) : (
           <>
-            No credits
-            <small> per run {planWords}</small>
+            Nothing runs up credits
           </>
         )}
       </div>
@@ -726,7 +725,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
           </button>
         </>
       ) : (
-        <p className="w-help">Nothing this workflow does costs credits {planWords}, so there is no limit to watch. {list.plan.paid && (!cfg || kindOf(cfg.trigger) === "company") && !(cfg?.email && cfg.emailFrom === "clay") ? "Find their email costs 1 credit; turn it on and your monthly limit keeps it in check." : ""}</p>
+        <p className="w-help">{list.plan.paid && (!cfg || kindOf(cfg.trigger) === "company") && !(cfg?.email && cfg.emailFrom === "clay") ? "Nothing runs up credits unless you switch on Find their email (1 credit each). Your monthly limit then keeps it in check." : `Nothing this workflow does costs credits ${planWords}, so there is no limit to watch.`}</p>
       )}
     </section>
   );

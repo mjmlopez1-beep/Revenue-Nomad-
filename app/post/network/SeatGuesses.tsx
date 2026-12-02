@@ -43,7 +43,7 @@ function earnWords(g: SeatGuessView, facts: number, room: number, cap: number, c
   if (g.waits) return { plus: `+${facts}`, text: "when confirmed. Another member confirms a fact on it, or an admin checks it." };
   if (room <= 0) return { plus: null, text: `No credit today: you've earned today's ${cap}. It still saves.` };
   const now = Math.min(facts, room);
-  if (claims) return { plus: `up to +${now}`, text: "We have a seat on file there that may be yours. Confirming claims it, and each fact it was missing earns a credit." };
+  if (claims) return { plus: `up to +${now}`, text: "Merlin has a seat on file there that may be yours. Confirming claims it, and each fact it was missing earns a credit." };
   return { plus: `+${now}`, text: `${now === 1 ? "credit" : "credits"} now${now < facts ? " (today's limit)" : ""}, ${rest} with the rest` };
 }
 
@@ -195,7 +195,7 @@ export function SeatGuesses({ infos, seats, onShown }: { infos: CoInfo[]; /** Th
       <div className="sg-top">
         <div className="sg-top-t">
           <h2 className="sg-h" id="sg-h">
-            {total === 1 ? "We think you held this seat" : `We think you held these ${total} seats`}
+            {total === 1 ? "You may have held this seat" : `You may have held these ${total} seats`}
           </h2>
           <p className="sg-p">
             Your calendar shows months of regular meetings with {total === 1 ? "this company" : "each company"}. Confirm {total === 1 ? "it if it was a fractional seat" : "the ones that were fractional seats"}. Nothing is

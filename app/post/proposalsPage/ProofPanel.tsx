@@ -102,7 +102,7 @@ export function ProofPanel({
             <button type="button" className="btn btn-sm" onClick={onLeaveOut}>
               Send without Proof
             </button>
-            <span className="pz-note">Step 6 of 6. It then fills Proof in every proposal you write.</span>
+            <span className="pz-note">It then fills Proof in every proposal you write.</span>
           </span>
         )}
       </div>

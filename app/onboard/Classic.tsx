@@ -37,7 +37,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./onboard.css";
 import { CompanyLogo, IconBriefcase, IconCheck, IconCoin, IconLock, LockedName, post, val, type Act, type View } from "../ui/shared";
-import { FUNCTIONS, NAME_HIDDEN, NAME_HIDDEN_SAY, OPENS_RULE, seatNameWho } from "@/lib/tableFields";
+import { FUNCTIONS, NAME_HIDDEN, NAME_HIDDEN_SAY, TRIAL_RULE, seatNameWho } from "@/lib/tableFields";
 import type { Icp, OnboardDraft } from "@/lib/tableTypes";
 import { CLIENT_COUNTS } from "@/lib/tableTypes";
 import { statedIcp, countryKey, countryOf, deriveAll, hireLine, hireOfRow, icpEmpty, type Filters, type Row } from "@/app/post/model";
@@ -637,11 +637,11 @@ export default function Onboarding({ view, act, onDone, onSkip, viewReady = true
  */
 function seatsLine(seats: number, published: number, scanned: number): string {
   const n = (k: number) => (k === 1 ? "1 seat" : `${k} seats`);
-  if (published === seats) return `We started it from the fractional work you published on Revenue Nomad, so ${seats === 1 ? "1 seat already carries" : `${seats} seats already carry`} your name.`;
-  if (scanned === seats) return `Revenue Nomad found ${n(seats)} with your name.`;
+  if (published === seats) return `Merlin started it from the fractional work you published on Revenue Nomad, so ${seats === 1 ? "1 seat already carries" : `${seats} seats already carry`} your name.`;
+  if (scanned === seats) return `Merlin found ${n(seats)} with your name.`;
   if (!published && !scanned) return `Members have already put your name on ${n(seats)}.`;
   const members = seats - published - scanned;
-  const parts = [...(published ? [`we matched ${published} to the fractional work you published on Revenue Nomad`] : []), ...(scanned ? [`Revenue Nomad found ${scanned}`] : []), ...(members ? ["members added the rest"] : [])];
+  const parts = [...(published ? [`Merlin matched ${published} to the fractional work you published on Revenue Nomad`] : []), ...(scanned ? [`Merlin found ${scanned}`] : []), ...(members ? ["members added the rest"] : [])];
   const said = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
   return `${seats} seats already carry your name: ${said}.`;
 }
@@ -721,7 +721,7 @@ function StepYou({
           </strong>
           {trial
             ? // The price once, for this member's plan: the trial's free opens (the 2-credit price is for after them, and for Free).
-              `. Your ${TRIAL_LABEL} starts when you finish here, no card. ${OPENS_RULE}`
+              `. Your ${TRIAL_LABEL} starts when you finish here, no card. ${TRIAL_RULE}`
             : `. A company is 2 credits, and on the Free plan one ${FEATURE_NAME} company a day opens free. ${seatNameWho()}`}
         </span>
       </p>
@@ -869,7 +869,7 @@ function StepWho({
           Back
         </button>
         <span className="ob-foot-note num" aria-live="polite">
-          {unsure ? `We'll start with ${andList(suggested)}` : before !== null && full ? `${BEFORE_MAX} picked, the most` : ""}
+          {unsure ? `Merlin starts with ${andList(suggested)}` : before !== null && full ? `${BEFORE_MAX} picked, the most` : ""}
         </span>
         <button type="button" className="btn btn-pine btn-lg ob-next" onClick={onNext}>
           Show my first view
@@ -1216,7 +1216,7 @@ function LinkInline({ token, email, support, onKept }: { token: string; email: s
           <>
             {" · Lost it? "}
             <a className="ob-help-link" href={supportHref}>
-              Ask us
+              Ask support
             </a>
           </>
         ) : null}

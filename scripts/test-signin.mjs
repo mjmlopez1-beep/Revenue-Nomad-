@@ -206,7 +206,7 @@ async function emailOn() {
     // The email is sent inside the request now: it is in the outbox when the answer arrives.
     check("the member's email is out before the answer", outbox.filter((m) => m.to === "sal.starter@example.com").length === 1);
     const none = outbox.filter((m) => m.to === "not-a-member@example.com");
-    check("an address with no account gets one email saying so, with a join link and no sign-in link", none.length === 1 && none[0].subject === "You don't have a Merlin account yet" && none[0].text.includes(`${BASE}/`) && !linkIn(none[0]) && !codeIn(none[0]), none.map((m) => m.subject));
+    check("an address with no account gets one email saying so, with a join link and no sign-in link", none.length === 1 && none[0].subject === "You don't have a Merlin account yet" && none[0].text.includes(`${BASE}/?join=not-a-member%40example.com#join`) && !linkIn(none[0]) && !codeIn(none[0]), none.map((m) => m.subject));
     check("it names no member and has no em dash", !!none[0] && !EMAILS.some((e) => (none[0].text + none[0].html).includes(e)) && !/\u2014/.test(none[0].text + none[0].html));
     check("it went through the mail API with the key", mail?.auth === "Bearer test-key");
     check("replies go to RN_EMAIL_REPLY_TO", mail?.replyTo === "hello@example.org", mail?.replyTo);
@@ -219,7 +219,7 @@ async function emailOn() {
     const v1 = await view(used.cookie);
     check("signed in as the member", v1?.me?.name === "Sal Starter");
     const again = await call({ signIn: `${BASE}/?k=${tok}` });
-    check("the link works once, and says so", again.status === 401 && /expired or was already used/.test(again.json?.error ?? ""), again.json);
+    check("the link works once, and says so", again.status === 401 && /expired or was used\. Type your email and Merlin sends a new one/.test(again.json?.error ?? ""), again.json);
     const codeNow = await call({ signInCode: { email: "sal.starter@example.com", code } });
     check("its code was used up with the link", codeNow.status === 401);
 
@@ -386,7 +386,7 @@ async function emailOn() {
     check("no email address in the answer", !/@example\.com/.test(start.text));
     const note = await mailFor("hana.holder@example.com", 2);
     check("the message email replies to the support address, not the sender", note?.replyTo === "hello@example.org");
-    check("the seat holder gets one email about it", note?.subject === "Jo sent you a message on Merlin about your seat at Acme Robotics" && !/@example\.com/.test(note.text + note.html), note?.subject);
+    check("the seat holder gets one email about it", note?.subject === "Jo wrote to you on Merlin about your seat at Acme Robotics" && !/@example\.com/.test(note.text + note.html), note?.subject);
     const hl = await call(undefined, { method: "GET", q: "?messages=1", token: "tok-hana-000001" });
     check("and sees it in her list, with no email address in it", hl.json?.conversations?.length === 1 && hl.json.unread === 1 && !/@example\.com/.test(hl.text));
   } finally {

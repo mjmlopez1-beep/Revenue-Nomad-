@@ -11,7 +11,7 @@ export function blanksWithPlaceOf(p: Pick<ProposalRec, "blocks" | "fields" | "ve
   return blanksOf(p.blocks, docFields(p)).map((k) => ({ key: k, block: p.blocks.find((b) => placeholders(b.body).includes(k))?.id ?? "" }));
 }
 
-/** How long the editor waits for Merlin's AI to read the call before it says so and offers Retry. */
+/** How long the editor waits for Merlin to read the call before it says so and offers Retry. */
 export const AI_TIMEOUT_MS = 150_000;
 
 /**

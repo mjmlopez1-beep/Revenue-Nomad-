@@ -5,7 +5,7 @@
  */
 import { CONFIRM_RULE } from "@/lib/confirmWords";
 import { planShow } from "@/lib/soon";
-import { COMPANY_PRICE_SAY, EARN_CAP, NAME_HIDDEN_SAY, OPEN_LINE, TRIAL_OPENS_DAILY, REFERRAL_BONUS, OPENS_RULE, seatNameWho } from "@/lib/tableFields";
+import { COMPANY_PRICE_SAY, EARN_CAP, NAME_HIDDEN_SAY, OPEN_SHORT, TRIAL_OPENS_DAILY, REFERRAL_BONUS, seatNameWho } from "@/lib/tableFields";
 import { FREE_MCP_PER_DAY, FREE_SAVED_VIEWS, PRICES, TOPUP_CREDITS, TRIAL_LABEL, WORKFLOW_PLAN } from "@/lib/billing/rules";
 import { SCAN_ROLE_FREE } from "./prices";
 import { FEATURE_NAME } from "@/lib/radar/types";
@@ -56,7 +56,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "Can I take my name off a seat?",
-      "Yes, and you don't need an account. Open Remove my name, type your name and the company, and it comes off at once. Anyone who paid to see it gets the credit back. If we sent you a link about your seat, it has the same button.",
+      "Yes, and you don't need an account. Open Remove my name, type your name and the company, and it comes off at once. Anyone who paid to see it gets the credit back. If Merlin sent you a link about your seat, it has the same button.",
     ],
     [
       "What is your ideal client?",
@@ -64,11 +64,11 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "Which functions does it cover?",
-      "Sales, marketing, RevOps, customer success, partnerships, growth, product marketing, enablement and AI GTM, plus executive, finance, technology, operations, people, product and legal seats where we have them. We check for open roles every week.",
+      "Sales, marketing, RevOps, customer success, partnerships, growth, product marketing, enablement and AI GTM, plus executive, finance, technology, operations, people, product and legal seats where Merlin has them. Merlin checks for open roles every week.",
     ],
     [
       "What does an open role cost?",
-      `Its title is free, and so are the company's industry, size, revenue and region. On Free the company's name is locked until you unlock it: 2 credits show the company and the job posting of each open role there, with the posted rate and hours when the posting gave them. The people there open after the company, and so do who held its seats, free. ${OPEN_LINE} Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day, with everything on them. The preview on the homepage names a few hiring companies as a sample.`,
+      `Its title is free, and so are the company's industry, size, revenue and region. On Free the company's name is locked until you unlock it: 2 credits show the company and the job posting of each open role there, with the posted rate and hours when the posting gave them. The people there open after the company, and so do who held its seats, free. ${paid} every company opens with no credit, and your trial opens up to ${TRIAL_OPENS_DAILY} a day. The preview on the homepage names a few hiring companies as a sample.`,
     ],
     [
       "What does a seat cost to see?",
@@ -82,7 +82,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "How do alerts work?",
-      `Save any search as a list and put an alert on it, or follow a company. Pick what you want to hear about: a new open role, a new fractional hire, a seat ended, a new decision maker (from the company's own website), a fact changed, or the company raised funding (as its SEC filing says). It comes by email, in Slack or in the bell. On Free, ${FREE_SAVED_VIEWS} list has an alert, by email and the bell, each morning or weekly. ${paid} every list can have one, as it happens, in Slack too, and a new decision maker is part of Pro. Each week we also email you the new open roles in your function.`,
+      `Save any search as a list and put an alert on it, or follow a company. Pick what you want to hear about: a new open role, a new fractional hire, a seat ended, a new decision maker (from the company's own website), a fact changed, or the company raised funding (as its SEC filing says). It comes by email, in Slack or in the bell. On Free, ${FREE_SAVED_VIEWS} list has an alert, by email and the bell, each morning or weekly. ${paid} every list can have one, as it happens, in Slack too, and a new decision maker is part of Pro. Each week Merlin also emails you the new open roles in your function.`,
     ],
     live.workflows
       ? [
@@ -111,7 +111,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
       "More companies like your past clients. Merlin starts from the companies where you held a seat, and you can add or take off any company you can see, like a current client. It reads what they share (industry, size, revenue, region, the functions they hired fractionals for, and whether they hire again) and lists the companies that share the most, with why each one matched. Save it as a list with an alert.",
     ],
     [
-      "Can I use Merlin from my own AI assistant?",
+      "Can I use Merlin from Claude or another assistant?",
       `Yes. Agent access connects Merlin to an assistant you use, such as Claude, so it can search, read and add to Merlin as you. A switch for each kind of action says what it may do. It uses your credits at the same prices as the app, tells you the cost and asks before it spends one. There is no daily spend limit unless you set one. Free allows ${FREE_MCP_PER_DAY} requests a day, and ${hidden ? "Pro has" : "Pro and Close have"} no daily cap.`,
     ],
     [
@@ -122,7 +122,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "Where does all of this come from?",
-      "From fractional work members published on Revenue Nomad, member success stories, our own research into current fractional seats and a weekly check for open fractional GTM roles. Members add the rest, one fact at a time.",
+      "From fractional work members published on Revenue Nomad, member success stories, Merlin's own research into current fractional seats and a weekly check for open fractional GTM roles. Members add the rest, one fact at a time.",
     ],
     [
       "Who can add what?",
@@ -142,7 +142,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "What if something is wrong?",
-      "Report it. You stop seeing it right away, and so does everyone once a second member reports it, until we review it. A seat holder's report on their own seat hides it at once. A job posting that is still listed stays up for others while we check. If we remove a fact, the member who added it loses that credit and everyone who unlocked it gets theirs back.",
+      "Report it. You stop seeing it right away, and so does everyone once a second member reports it, until Merlin reviews it. A seat holder's report on their own seat hides it at once. A job posting that is still listed stays up for others while Merlin checks. If Merlin removes a fact, the member who added it loses that credit and everyone who unlocked it gets theirs back.",
     ],
     [
       `Why can I only earn ${EARN_CAP} credits a day?`,
@@ -162,7 +162,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "What does it cost?",
-      `There's a Free plan: you start with ${starter} credits, earn 1 for each fact you add, and open one company a day from your ${FEATURE_NAME} for free, with everything on it. Other companies are ${COMPANY_PRICE_SAY}. ${OPENS_RULE} Pro is $${PRICES.month} a month or $${PRICES.year} a year${hidden ? ", and it sends your own contracts for e-signature" : ""}. ${hidden ? "" : props || ev ? `Close adds your own contracts sent for e-signature and signed: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. ` : `Close adds proposals drafted from your call, sent and signed, and the Evidence Bank: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. `}${props || ev ? `${[props ? "Proposals" : "", ev ? "Evidence Bank" : ""].filter(Boolean).join(" and ")} ${props && ev ? "are" : "is"} coming soon. ` : ""}Every new member starts with a ${TRIAL_LABEL}, no card needed, and it ends into Free on its own. A top-up is $${PRICES.topup} for ${TOPUP_CREDITS} credits, on any plan.`,
+      `There's a Free plan: you start with ${starter} credits, earn 1 for each fact you add, and open one company a day from your ${FEATURE_NAME} for free, with everything on it. Other companies are ${COMPANY_PRICE_SAY}. ${OPEN_SHORT} Pro is $${PRICES.month} a month or $${PRICES.year} a year${hidden ? ", and it sends your own contracts for e-signature" : ""}. ${hidden ? "" : props || ev ? `Close adds your own contracts sent for e-signature and signed: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. ` : `Close adds proposals drafted from your call, sent and signed, and the Evidence Bank: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. `}${props || ev ? `${[props ? "Proposals" : "", ev ? "Evidence Bank" : ""].filter(Boolean).join(" and ")} ${props && ev ? "are" : "is"} coming soon. ` : ""}Every new member starts with a ${TRIAL_LABEL}, no card needed. It opens up to ${TRIAL_OPENS_DAILY} companies a day and ends into Free on its own. A top-up is $${PRICES.topup} for ${TOPUP_CREDITS} credits, on any plan.`,
     ],
   ];
   return items.filter((x): x is [string, string] => x !== null);

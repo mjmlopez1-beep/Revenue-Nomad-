@@ -40,7 +40,7 @@ async function getJson<T>(url: string, body?: unknown): Promise<T | { error: str
     const j = await r.json().catch(() => ({}));
     return r.ok ? (j as T) : { error: errorText(r.status, (j as { error?: string }).error, "That didn't go through. Try again.") };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 const isErr = (x: unknown): x is { error: string } => !!x && typeof x === "object" && "error" in x;
@@ -465,7 +465,7 @@ export function AlertsPage() {
                   <Head s={alS} k="trig" name="Trigger" fill={heads.trigger} />
                   <Head s={alS} k="where" name="Where it goes" fill={heads.where} />
                   <Head s={alS} k="often" name="How often" fill={heads.often} />
-                  <Head s={alS} k="last" name="Last fired" fill={heads.last} />
+                  <Head s={alS} k="last" name="Last sent" fill={heads.last} />
                   <Head s={alS} k="on" name="On" fill={heads.on} />
                 </div>
                 {groups.map((g) => (
@@ -548,7 +548,7 @@ function alertSortCols(av: AlertsView | null): SortCol<Row>[] {
     { key: "trig", label: "Trigger", get: (r) => r.trig },
     { key: "where", label: "Where it goes", kind: "number", get: (r) => r.chips.filter((c) => c.on).length },
     { key: "often", label: "How often", get: (r) => r.every.label },
-    { key: "last", label: "Last fired", kind: "date", get: (r) => av?.last[r.logKey]?.at ?? null },
+    { key: "last", label: "Last sent", kind: "date", get: (r) => av?.last[r.logKey]?.at ?? null },
     { key: "on", label: "On", kind: "number", get: (r) => (r.on ? 1 : 0) },
   ];
 }

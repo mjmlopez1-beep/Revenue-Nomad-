@@ -36,7 +36,7 @@ async function inbox(body?: Record<string, unknown>): Promise<CloseInboxView | {
     const j = await r.json().catch(() => ({}));
     return r.ok ? (j as CloseInboxView) : { error: errorText(r.status, j.error, "That didn't load.") };
   } catch {
-    return { error: "We couldn't reach Merlin." };
+    return { error: "Merlin couldn't be reached." };
   }
 }
 
@@ -49,7 +49,7 @@ async function alertsInbox(ids?: string[] | "all"): Promise<InboxView | { error:
     if (!r.ok) return { error: errorText(r.status, j.error, "That didn't load.") };
     return ids ? ((j as { inbox?: InboxView }).inbox ?? { items: [], unread: 0 }) : (j as InboxView);
   } catch {
-    return { error: "We couldn't reach Merlin." };
+    return { error: "Merlin couldn't be reached." };
   }
 }
 
@@ -87,7 +87,7 @@ async function answerAsk(run: string, yes: boolean): Promise<{ message: string }
     const j = await r.json().catch(() => ({}));
     return r.ok ? { message: String(j.message ?? "") } : { error: errorText(r.status, j.error, "That didn't go through.") };
   } catch {
-    return { error: "We couldn't reach Merlin." };
+    return { error: "Merlin couldn't be reached." };
   }
 }
 

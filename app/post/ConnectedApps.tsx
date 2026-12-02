@@ -50,7 +50,7 @@ export function ConnectedApps({ onHowTo, onApps }: { onHowTo?: () => void; onApp
         toast(`Disconnected ${app.name}. It can't use your account any more.`);
       } else toast(errorText(r.status, j.error, "That didn't go through. Try again."), true);
     } catch {
-      toast("We couldn't reach Merlin. Check your connection and try again.", true);
+      toast("Merlin couldn't be reached. Check your connection and try again.", true);
     }
     setBusy(null);
     setAsking(null);

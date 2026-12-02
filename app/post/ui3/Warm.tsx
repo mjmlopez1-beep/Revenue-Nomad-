@@ -329,7 +329,7 @@ export function Ui3Warm() {
               <>
                 <section className="m-panel gr-panel">
                   <Graph routes={routes} act={a} onPick={setAlt} youInitials={initialsOf(me.name)} youSub={me.title || "You"} />
-                  <GraphLegend hint="Hover a person to see their path. Click the other path to switch." />
+                  <GraphLegend hint="Point at or tap a person to see their path. Tap the other path to switch." />
                 </section>
                 <ol className="wp-steps" style={{ "--n": route.links.length } as CSSProperties}>
                   {route.links.map((l, k) => {

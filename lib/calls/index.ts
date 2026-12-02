@@ -15,7 +15,7 @@
  *                   own LinkedIn file or contacts file (Google stays out: it is private to them).
  *   runCallFlow     the run's conditions (a sales or discovery call; only if they agreed to send a
  *                   proposal, an SOW, a follow-up email or a deck) and its steps:
- *                     proposal   the draft-from-call path (lib/proposals/draft.ts with Merlin's AI where
+ *                     proposal   the draft-from-call path (lib/proposals/draft.ts with Merlin where
  *                                it is on, else lib/mcp/proposals.ts draftFromCall's rules) with the
  *                                member's template, Evidence Bank proof for the company (createProposal,
  *                                Close), their profile and voice: a DRAFT linked to the company. Never sent.
@@ -133,7 +133,7 @@ export async function companyOfCall(seed: Seed, s: State, m: Member, c: Pick<End
 
 export interface CallReading {
   kind: CallKind;
-  /** Who read it: Merlin's AI, or Merlin's own rules. */
+  /** Who read it: Merlin, or Merlin's own rules. */
   via: "merlin" | "rules";
   agreed: Deliverable[];
   summary: string;
@@ -312,7 +312,7 @@ async function templateFor(s: State, m: Member, want: string | null, text: strin
   return bestTemplate(templateChoices(s, m.id, false), text).id;
 }
 
-/** A proposal (or an SOW) drafted from the call: Merlin's AI where it is on and agreed, else Merlin's rules. Never sent. */
+/** A proposal (or an SOW) drafted from the call: Merlin where it is on and agreed, else Merlin's rules. Never sent. */
 async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string | null; sow: boolean; origin?: string; nowMs: number }): Promise<{ id: string; via: "merlin" | "rules" }> {
   const { call } = cx;
   const text = call.transcript ?? "";
@@ -391,7 +391,7 @@ export async function runCallFlow(x: CallRunCtx): Promise<{ skip: boolean }> {
   const built: ("claude" | Deliverable)[] = [];
   const at = new Date(nowMs).toISOString();
   const lines: ReadyItem[] = [];
-  const by = r.via === "merlin" ? "Merlin's AI read the call" : "Merlin's rules read the call";
+  const by = r.via === "merlin" ? "Merlin read the call" : "Merlin's rules read the call";
   run.built = {};
   for (const k of steps) {
     const d = deliverableOf(k, r.agreed);
@@ -406,7 +406,7 @@ export async function runCallFlow(x: CallRunCtx): Promise<{ skip: boolean }> {
         run.built[k] = p.id;
         built.push(d);
         lines.push({ kind: d, label: k === "sow" ? "Statement of work draft" : "Proposal draft", href: `/?p=proposals&pr=${encodeURIComponent(p.id)}` });
-        put(k, "done", `${k === "sow" ? "An SOW" : "The proposal"} is a draft in Proposals${call.company.pub ? ", linked to the company" : ""}. ${p.via === "merlin" ? "Merlin's AI wrote it" : "Merlin's rules filled it"} from the call. Nothing is sent.`);
+        put(k, "done", `${k === "sow" ? "An SOW" : "The proposal"} is a draft in Proposals${call.company.pub ? ", linked to the company" : ""}. ${p.via === "merlin" ? "Merlin wrote it" : "Merlin's rules filled it"} from the call. Nothing is sent.`);
       } else if (k === "followup") {
         const v = s.voice?.[m.id];
         const st = v ? styleOf(v) : null;
@@ -524,7 +524,7 @@ async function readyEmail(m: Member, o: { line: string; lines: ReadyItem[]; comp
 
 /* ---------- what the Workflows tab reads ---------- */
 
-/** The builder's "A call ends": the recorders, the templates, and whether Merlin's AI reads the call. Undefined while off. */
+/** The builder's "A call ends": the recorders, the templates, and whether Merlin reads the call. Undefined while off. */
 export function callsInfo(s: State, m: Member, nowMs = Date.now()): CallsInfo | undefined {
   if (!callTriggersOn()) return undefined;
   return {

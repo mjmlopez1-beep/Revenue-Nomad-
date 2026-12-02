@@ -240,10 +240,10 @@ export function widenLine(v: Pick<FirstView, "widened" | "first">, fn: string | 
     window: `looked back ${WIDER_WINDOW} months`,
     notMine: nfn ? `added companies with a fractional ${nfn} already` : "added companies with a fractional in your function already",
     icp: "looked past your profile",
-    anyTime: "looked back as far as our records go",
+    anyTime: "looked back as far as Merlin's records go",
     anyFn: "counted hires in every function",
   };
-  return `${v.first === 0 ? "Nothing matched" : `Only ${v.first} matched`} at first, so we ${andList(v.widened.map((k) => words[k]))}.`;
+  return `${v.first === 0 ? "Nothing matched" : `Only ${v.first} matched`} at first, so Merlin ${andList(v.widened.map((k) => words[k]))}.`;
 }
 
 /** "Not sure": which functions the view uses instead, and why. Null when the member picked their own. */

@@ -297,6 +297,8 @@ export const TRIAL_OPENS_DAILY = 40;
 export const PAID_DETAILS = ["email", "phone"] as const;
 /** The one line, everywhere the plans are described (landing, billing, Credits, onboarding, the connector). */
 export const OPEN_LINE = "Pro opens everything. Credits are only for email and phone numbers, which come from fellow fractionals.";
+/** OPEN_LINE's short form, for anywhere past the plans themselves (said once in full, under the plans). */
+export const OPEN_SHORT = "On Pro, only email and phone numbers cost credits.";
 /** The trial's rule, said beside OPEN_LINE. */
 export const TRIAL_RULE = `Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day, with everything on them.`;
 /** @deprecated The old name: companies a UTC day the trial opens in full (TRIAL_OPENS_DAILY). */
@@ -331,7 +333,7 @@ export function seatNameWho(inDirectory: boolean | null = null): string {
   return "Fellow fractionals see your name on a seat for free once they can see that company.";
 }
 /** What hiding your name does, in one place. */
-export const NAME_HIDDEN_SAY = `Hide your name and your seats read "${NAME_HIDDEN}" to everyone, Claude included. Your seats and roles still count.`;
+export const NAME_HIDDEN_SAY = `Hide your name and your seats read "${NAME_HIDDEN}" to everyone, Merlin included. Your seats and roles still count.`;
 
 /*
  * Finding a company by its exact name or website (the action "find", GET /api/table?find=): it

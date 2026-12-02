@@ -67,7 +67,7 @@ const OPEN_STAGES = new Set(["reach", "sent", "replied", "meeting", "proposal", 
 
 /**
  * The call's kind from its title, who was on it and where the company sits in the member's
- * pipeline. "unknown" when the rules can't tell: then the transcript decides (Merlin's AI where it
+ * pipeline. "unknown" when the rules can't tell: then the transcript decides (Merlin where it
  * is on and within the AI usage, else the words in it).
  */
 export function kindByRules(c: { title?: string; external: number; stage?: string | null }): CallKind {

@@ -474,7 +474,7 @@ async function main() {
   check("the AI usage is metered: both requests charged to the member's budget", used1 > used0 && (st3.aiUsage?.mem_jordan?.log?.length ?? 0) >= 2, { used0, used1 });
   const aiRun = st3.workflows!.mem_jordan.runs.find((r) => r.wf === wfF && r.at === iso(t0 + 33 * MIN));
   const aiDraft = st3.workflows!.mem_jordan.drafts.find((d) => d.id === aiRun?.built?.followup);
-  check("Merlin's AI wrote the follow-up email; the run says so", /Merlin's AI read the call/.test(aiRun?.line ?? "") && aiDraft?.subject === "Thanks, and next steps", { line: aiRun?.line, s: aiDraft?.subject });
+  check("Merlin's AI wrote the follow-up email; the run says so", /Merlin read the call/.test(aiRun?.line ?? "") && aiDraft?.subject === "Thanks, and next steps", { line: aiRun?.line, s: aiDraft?.subject });
   check("still: no transcript in the state after the AI's reading", !noDrafts(stateFile()).includes(UNIQUE) && !stateFile().includes("I'll put together a proposal"));
   // AI usage used up: Merlin's rules read the next call, and Anthropic is asked nothing.
   await T.mutate((d) => {

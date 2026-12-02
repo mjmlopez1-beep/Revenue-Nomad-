@@ -31,7 +31,7 @@ import { LearnTemplate } from "./LearnTemplate";
 import "./proposalsPage.css";
 import "./p2.css";
 
-/** What the editor is told as a tapped proposal opens: when the tap was, and what Merlin's AI does next. */
+/** What the editor is told as a tapped proposal opens: when the tap was, and what Merlin does next. */
 export interface Launch {
   at: number;
   ai: QuickResult["ai"];
@@ -123,7 +123,7 @@ export function Home2({
       setHome(j as HomeView);
       return j as HomeView;
     } catch {
-      if (live.current) setHomeErr("We couldn't reach Merlin. Check your connection.");
+      if (live.current) setHomeErr("Merlin couldn't be reached. Check your connection.");
       return null;
     }
   }, []);

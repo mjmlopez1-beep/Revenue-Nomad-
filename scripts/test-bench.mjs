@@ -432,7 +432,7 @@ async function madeUpSeat(token, fn, revenue, extra = {}, top = {}) {
   await act(S(42), { type: "unlock", entity: "company", id: v0.companies.find((c) => c.engagements.some((e) => e.id === own[0].id))?.id, field: "identity" });
   const theirs = await act(S(42), { type: "fill", entity: "engagement", id: own[0].id, field: "hours", value: "10" });
   const moved = await stat(ONLOOKER, "AI GTM", "Under $1M", "monthly");
-  check("another member can't put hours on the seat, so no monthly point comes from a private hourly rate", !theirs.ok && theirs.error === "Only the person who held this seat can add this." && moved.n === 0, { theirs: theirs.error, moved });
+  check("another member can't put hours on the seat, so no monthly point comes from a private hourly rate", !theirs.ok && theirs.error === "Only the person who held this seat can add it." && moved.n === 0, { theirs: theirs.error, moved });
   const ownHours = await act(OWNER.token, { type: "fill", entity: "engagement", id: own[1].id, field: "hours", value: "10" });
   const derived = await stat(ONLOOKER, "AI GTM", "Under $1M", "monthly");
   check("the member's own hours do", ownHours.ok && derived.n === 1, { ownHours: ownHours.error, derived });

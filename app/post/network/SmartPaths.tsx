@@ -240,7 +240,7 @@ export function HiddenPaths({ infos, openCompany, google }: { infos: CoInfo[]; o
   const { view, failed } = usePaths();
   const byId = useMemo(() => new Map(infos.map((i) => [i.c.id, i])), [infos]);
   const [more, setMore] = useState(false);
-  if (!view) return failed ? <p className="nw-muted">We couldn&apos;t load your hidden paths. Refresh the page to try again.</p> : null;
+  if (!view) return failed ? <p className="nw-muted">Merlin couldn&apos;t load your hidden paths. Refresh the page to try again.</p> : null;
   // Nothing to look through yet: the LinkedIn card below says how to start.
   if (!view.linkedin && !view.csv && !google) return null;
   const all = view.targets;

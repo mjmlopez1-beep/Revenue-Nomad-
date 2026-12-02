@@ -106,7 +106,7 @@ export function useLive() {
     try {
       res = await fetch("/api/proposals/live", { method: "POST", headers: { "Content-Type": "application/json", accept: "text/event-stream" }, body: JSON.stringify(body) });
     } catch {
-      return fail("We couldn't reach Merlin. Check your connection and try again.");
+      return fail("Merlin couldn't be reached. Check your connection and try again.");
     }
     if (!res.ok || !res.body) {
       const j = await res.json().catch(() => ({}));

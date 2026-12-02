@@ -74,7 +74,7 @@ export interface SendResult {
   days: LinkDays;
 }
 
-const NETWORK = "We couldn't reach Merlin. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 const first = (s: string) => s.trim().split(/\s+/)[0] || s;
 const names = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);

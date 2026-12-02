@@ -25,9 +25,9 @@ import { billingLive, planOf, pausedAt, type PlanRecord } from "../plan";
 import { closeHiddenOn, planShow, setPlanShow, type PlanShow } from "../soon";
 
 export const PRICES = { month: 59, year: 590, closeMonth: 79, closeYear: 790, topup: 19, aiPack: 10 } as const;
-/** The plans page's lines under Close: what it does, then (smaller) the AI usage pack, once, on Close or the trial. No amount or limit is stated. */
+/** The plans page's lines under Close: what it does, then (smaller) the drafting pack, once, on Close or the trial. No amount or limit is stated. */
 export const CLOSE_AI_LINE = "Merlin drafts your proposals from your calls";
-export const AI_PACK_LINE = `Need more AI usage? Add a pack anytime for $${PRICES.aiPack}.`;
+export const AI_PACK_LINE = `Need more drafts from Merlin? Add a pack for $${PRICES.aiPack}.`;
 /**
  * The paid tiers: Pro ($59, $590 a year) and Close ($79, $790 a year), the same 100 credits
  * a month. Close adds proposals end to end: Claude drafting from a call, your own templates, your
@@ -103,6 +103,11 @@ export const betaSay = (hidden = closeHidden()) =>
 /** The beta offer in one line, for the landing page's beta panel: "14 days free, then 50% off Pro for your first 3 months." */
 export const betaHead = (hidden = closeHidden()) =>
   hidden ? `${TRIAL_DAYS} days free, then ${BETA_OFF}% off Pro for your first ${BETA_MONTHS} months.` : `${TRIAL_DAYS} days free, then ${BETA_OFF}% off your first ${BETA_MONTHS} months on a paid plan.`;
+/** The beta panel's one line on the homepage: the trial once, then the true beta prices (the plan cards carry the yearly ones). */
+export const betaOffer = (hidden = closeHidden()) =>
+  hidden
+    ? `${TRIAL_DAYS} days free with no card, then Pro is ${usdPrice(betaMonth("pro"))} a month for ${BETA_MONTHS} months and ${usdPrice(PRICES.month)} after.`
+    : `${TRIAL_DAYS} days free with no card, then Pro is ${usdPrice(betaMonth("pro"))} a month and Close ${usdPrice(betaMonth("close"))} a month for ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)} and ${usdPrice(PRICES.closeMonth)}.`;
 /** What the landing page tells someone who came through the beta link. */
 export const betaGets = (hidden = closeHidden()): string[] => [
   `The ${TRIAL_LABEL}, no card. It ends into Free on its own.`,
@@ -170,7 +175,7 @@ export interface BillingState {
   events: string[];
   /** Money in, for Pilot metrics: one row per paid invoice or top-up. Cents only, never card data. */
   payments: { memberId: string; at: string; cents: number; kind: "month" | "year" | "topup" | "aipack"; ref: string }[];
-  /** AI usage packs paid for (onAiPackPaid), once per payment ref, newest last. */
+  /** drafting packs paid for (onAiPackPaid), once per payment ref, newest last. */
   /** `kept`: paid when the member could no longer draft (a Checkout opened in the trial, paid after it ended): the pack waits for Close. */
   aiPacks?: { memberId: string; ref: string; at: string; kept?: true }[];
   /** Subscriptions that ended (Stripe deleted them), for churn. */
@@ -405,7 +410,7 @@ export interface EventOutcome {
   memberId?: string;
   /** Credits to put on the ledger (each ref at most once). */
   grants: { memberId: string; delta: number; reason: "plan" | "topup"; ref: string }[];
-  /** An AI usage pack was paid for: hand it to onAiPackPaid (each ref once). */
+  /** An drafting pack was paid for: hand it to onAiPackPaid (each ref once). */
   aiPack?: { memberId: string; ref: string };
   /** A renewal: send the value receipt for the period that just ended. */
   receipt?: { memberId: string; from: string; to: string };
@@ -536,7 +541,7 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
         }
         return done({ handled: true, memberId: id, grants: [] });
       }
-      // The AI usage pack: the same pattern as the top-up, handed on (onAiPackPaid) instead of credits.
+      // The drafting pack: the same pattern as the top-up, handed on (onAiPackPaid) instead of credits.
       if (o.mode === "payment" && meta.kind === "aipack") {
         if (o.payment_status !== "paid") return done(none("unpaid"));
         const ref = `aipack.${str(o.id) ?? ev.id}`;

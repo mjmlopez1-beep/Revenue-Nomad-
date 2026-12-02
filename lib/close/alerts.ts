@@ -2,7 +2,7 @@
  * The words of Close's proposal alerts, in Slack, by email and in Merlin (the mockup's wording),
  * from the facts lib/close/server.ts works out. Pure apart from the shared email look.
  *
- *   open      "Morgan Lee opened your proposal for Larkspur Learning" / First open, on a phone, 2 hours after you sent it.
+ *   open      "Your proposal for Larkspur Learning was opened" / First open, on a phone, 2 hours after you sent it. (Merlin can't know who opened it: a link can be forwarded.)
  *   reader    "Someone new opened it" / A second person at Larkspur read Plan and Pricing on a computer. Morgan may have shared it.
  *   engaged   "Morgan is back on pricing." / Third visit, 4 minutes on Pricing. ... / Follow up tomorrow morning. ...
  *   signed    "Signed" / Larkspur Learning signed Operator, $12,000 a month. Moved to Won.
@@ -73,15 +73,14 @@ const whenShort = (when: string) => when.replace(/ morning$/, "").replace(/^Foll
 
 /** The engaged alert's lead, by rule. */
 function engagedHead(f: AlertFacts): { slack: string; inbox: string } {
-  const first = firstName(f.signer) || "They";
   switch (f.suggestion?.key) {
     case "options":
     case "pricing":
-      return { slack: `${first} is back on pricing.`, inbox: "Back on pricing:" };
+      return { slack: "Back on pricing.", inbox: "Back on pricing:" };
     case "quiet":
       return { slack: "It's gone quiet.", inbox: "Gone quiet:" };
     default:
-      return { slack: `${first} opened it but hasn't signed.`, inbox: "Not signed yet:" };
+      return { slack: "Opened, not signed yet.", inbox: "Not signed yet:" };
   }
 }
 function engagedOffer(f: AlertFacts): string {
@@ -124,12 +123,12 @@ export function alertWords(f: AlertFacts, notifications: string): AlertOut {
   });
   switch (f.kind) {
     case "open": {
-      const headline = `${signer} opened your ${what}${company ? ` for ${company}` : ""}`;
+      const headline = `Your ${what}${company ? ` for ${company}` : ""} was opened`;
       const line = ["First open", f.device ? DEVICE[f.device] : "", f.afterMs !== undefined ? afterWords(f.afterMs) : ""].filter(Boolean).join(", ") + ".";
       return {
         slack: { kind: "proposal", count: 1, headline, lines: [line], url: f.url, button: "See activity", footer: "Proposal alerts from Merlin. Change them in Notifications." },
         email: mail(headline, `${headline}. ${line}`, [], [], "See activity"),
-        inbox: { kind: "open", item: f.item, head: "Opened", text: `by ${signer}` },
+        inbox: { kind: "open", item: f.item, head: "Opened", text: company ? `for ${shortCo(company)}` : `your ${what}` },
       };
     }
     case "reader": {
@@ -150,7 +149,7 @@ export function alertWords(f: AlertFacts, notifications: string): AlertOut {
       const subject = `${head.slack.replace(/\.$/, "")}: ${whenShort(s.when)}`;
       const lead =
         f.pricing && f.visits
-          ? `${signer} opened your ${company ? `${company} ` : ""}${what} for the ${ordinal(f.visits)} time and spent ${minSentence(f.pricing.ms)} on ${f.pricing.label}.`
+          ? `Your ${company ? `${company} ` : ""}${what} was opened for the ${ordinal(f.visits)} time, with ${minSentence(f.pricing.ms)} spent on ${f.pricing.label}.`
           : `${head.slack} ${line}`;
       const tiles = [
         `<strong>${f.opens ?? f.visits ?? 0}</strong> opens`,

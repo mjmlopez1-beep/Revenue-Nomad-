@@ -56,7 +56,7 @@ export function useFractionals(deps: unknown[]) {
       setFailed(null);
       setData(j as FractionalsView);
     } catch {
-      setFailed("We couldn't reach Merlin. Check your connection and try again.");
+      setFailed("Merlin couldn't be reached. Check your connection and try again.");
     }
   }, []);
   useEffect(() => {

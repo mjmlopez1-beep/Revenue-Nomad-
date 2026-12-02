@@ -58,7 +58,7 @@ export function FoundSeats({ me, act, className }: { me: Pick<Me, "foundSeats" |
         Are these yours?
       </h2>
       <p className="fs-p">
-        Revenue Nomad found {list.length === 1 ? "a seat" : `${list.length} seats`} under the name {me.name}. Until you answer, members see one card for you, with your name the way you chose. Untick any that aren&apos;t yours.
+        Merlin found {list.length === 1 ? "a seat" : `${list.length} seats`} under the name {me.name}. Until you answer, members see one card for you, with your name the way you chose. Untick any that aren&apos;t yours.
       </p>
       <ul className="fs-list">
         {list.map((f) => {

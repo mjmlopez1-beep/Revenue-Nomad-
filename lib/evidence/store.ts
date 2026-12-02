@@ -751,11 +751,11 @@ export async function setCard(token: string | null, id: unknown, on: unknown, o:
   });
 }
 
-/* ---------- writing with Merlin's AI ---------- */
+/* ---------- writing with Merlin ---------- */
 
 const writing = new Set<string>();
 
-/** They agree that their answers (and anything they paste) go to Merlin's AI to write a case. */
+/** They agree that their answers (and anything they paste) go to Merlin to write a case. */
 export async function agreeToCaseAi(token: string | null, nowMs = Date.now()): Promise<{ ok: true }> {
   await T.mutate((s, seed) => {
     const me = meOf(seed, s, token);
@@ -765,7 +765,7 @@ export async function agreeToCaseAi(token: string | null, nowMs = Date.now()): P
 }
 
 /**
- * write: Merlin's AI writes the case from its answers, and from a results email or notes the
+ * write: Merlin writes the case from its answers, and from a results email or notes the
  * member pastes (used for this request only, never kept). Only with the switch on, on Close,
  * after they agreed, and while their AI usage lasts. Every number it writes must be one they
  * typed or pasted: an answer or a text with any other number keeps the template's words.

@@ -6,7 +6,7 @@
  * POST { op: "tier", tier: "pro" | "close" }                 move the subscription between Pro and Close (prorated)
  * POST { op: "tierPreview", tier: "pro" | "close" }          { message, todayCents? }: what that move charges today, for the confirm step
  * POST { op: "topup" }                                        { url } of Stripe Checkout for 50 credits
- * POST { op: "aipack" }                                       { url } of Stripe Checkout for the AI usage pack (also POST /api/billing/ai-pack)
+ * POST { op: "aipack" }                                       { url } of Stripe Checkout for the drafting pack (also POST /api/billing/ai-pack)
  * POST { op: "portal" }                                       { url } of the Stripe Customer Portal
  * POST { op: "cancel" | "keep" }                              cancel at the period's end, or take it back
  * POST { op: "pause" | "resume" }                             pause Pro for a month, or end the pause
@@ -27,7 +27,7 @@ const fail = (error: string, status = 400) => NextResponse.json({ error }, { sta
 
 export const POST = guarded(async (req: NextRequest) => {
   const origin = req.headers.get("origin");
-  if (origin && origin !== publicOrigin(req) && origin !== req.nextUrl.origin) return fail("That didn't come from Merlin.", 403);
+  if (origin && origin !== publicOrigin(req) && origin !== req.nextUrl.origin) return fail("That request didn't come from a Merlin page. Reload the page and try again.", 403);
   const token = req.cookies.get(COOKIE)?.value ?? null;
   if (!token) return fail("You're signed out. Sign in again to manage your plan.", 401);
   const raw = await req.text();

@@ -312,7 +312,7 @@ async function main() {
   const nv = await g.networkView(JORDAN);
   check("the network view says Google isn't verified yet (default off)", !!nv && nv.on === true && nv.verified === false, nv && (nv as { verified?: boolean }).verified);
   const words = src("app/post/network/useNetwork.ts");
-  check("the words: Google's check, and the LinkedIn file or a CSV meanwhile", /finishing Google's check of Merlin/.test(words) && /LinkedIn connections file or a contacts CSV/.test(words) && /blocked: GOOGLE_BLOCKED/.test(words));
+  check("the words: Google's check, and the LinkedIn file or a CSV meanwhile", /Google is still reviewing Merlin/.test(words) && /LinkedIn connections file or a contacts CSV/.test(words) && /blocked: GOOGLE_BLOCKED/.test(words));
   const at = await import("../app/post/settings/at");
   check("Settings, back from Google turned away: the LinkedIn file opens", at.atOf("?p=network&google=blocked").open === "linkedin" && at.atOf("?p=network&google=denied").open === "google");
   const sm = await import("../app/post/settings/model");
@@ -375,7 +375,7 @@ async function main() {
   const before8 = (await t.loadState()).ledger.filter((l) => l.memberId === "mem_jordan" && l.delta > 0).length;
   const held = await t.perform(JORDAN, { type: "add", company: "Quillmark Data", newEngagement: true, engagementFields: { status: "Ended", function: "Sales", role: "Fractional VP Sales", operator: jn }, operatorMemberId: "me" } as never, BASE);
   const s8 = await t.loadState();
-  check("the answer says someone else holds this seat and will be asked", held.message.includes("Someone else holds this seat. We'll ask them to confirm."), held.message);
+  check("the answer says someone else holds this seat and will be asked", held.message.includes("Someone else holds this seat. Merlin will ask them to confirm."), held.message);
   check("no credit is paid until it is confirmed", s8.ledger.filter((l) => l.memberId === "mem_jordan" && l.delta > 0).length === before8, s8.ledger.filter((l) => l.memberId === "mem_jordan").slice(-5));
   check("the seat waits to be confirmed (pendingSeats)", (s8.pendingSeats ?? []).some((p) => p.memberId === "mem_jordan" && p.companyId === "c_quill"), s8.pendingSeats);
   check("the member who holds the active seat is asked to confirm it", (s8.inbox?.mem_theo ?? []).some((x) => x.id.startsWith("confirm-seat:")), s8.inbox?.mem_theo);

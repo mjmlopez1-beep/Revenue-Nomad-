@@ -24,7 +24,7 @@ async function answer(work: () => Promise<unknown>) {
  * "Set it up for me" (lib/onboardAudit.ts). Signed in only. The audit itself runs in the member's
  * browser on the table they already have, and saves nothing here.
  *
- * GET                               { on, agreed, consent }: whether Merlin's AI can read a file, and the words to agree to.
+ * GET                               { on, agreed, consent }: whether Merlin can read a file, and the words to agree to.
  * POST { op: "extract", text, agree? }   { roles }: employers, titles and dates in the text of a resume or profile PDF
  *                                   (switch on, agreed, AI usage left). 409 off, 428 to agree first, 402 used up, 429 a few a day.
  */

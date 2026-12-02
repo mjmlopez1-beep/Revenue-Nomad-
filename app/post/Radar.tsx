@@ -87,7 +87,7 @@ export function useRadarDay(active: boolean, day: string | null, range: RadarRan
       setFailed(null);
       setData(j as RadarView);
     } catch {
-      if (n === want.current) setFailed("We couldn't reach Merlin. Check your connection and try again.");
+      if (n === want.current) setFailed("Merlin couldn't be reached. Check your connection and try again.");
     }
   }, [day, range]);
   useEffect(() => {
@@ -334,7 +334,7 @@ export function RadarPage({
 
       {view?.expired && (
         <p className="rd-note rd-expired" role="status">
-          That day is older than we keep. Here is what moved {when || "lately"} instead.
+          That day is older than Merlin keeps. Here is what moved {when || "lately"} instead.
         </p>
       )}
 

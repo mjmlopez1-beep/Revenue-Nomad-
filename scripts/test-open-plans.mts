@@ -388,7 +388,7 @@ async function main() {
   console.log("\n9. One line everywhere the plans are described");
   check("the one line", F.OPEN_LINE === "Pro opens everything. Credits are only for email and phone numbers, which come from fellow fractionals.");
   const files = ["lib/billing/compare.ts", "app/post/Billing.tsx", "app/post/Credits.tsx", "app/landing/faq.ts", "lib/mcp/server.ts", "lib/mcp/tools.ts"];
-  for (const f of files) check(`${f} says it (OPEN_LINE)`, /OPEN_LINE|OPENS_RULE/.test(readFileSync(f, "utf8")), f);
+  for (const f of files) check(`${f} says it (OPEN_LINE, or OPEN_SHORT past the plans)`, /OPEN_LINE|OPENS_RULE|OPEN_SHORT/.test(readFileSync(f, "utf8")), f);
   for (const f of [...files, "lib/tableFields.ts", "app/landing/Pricing.tsx", "app/onboard/Setup.tsx", "app/onboard/Classic.tsx"])
     check(`${f} no longer says "15 a day"`, !/15 a (UTC )?day|up to 15\b/.test(readFileSync(f, "utf8")), f);
 }

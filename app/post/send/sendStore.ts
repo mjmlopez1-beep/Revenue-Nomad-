@@ -60,7 +60,7 @@ async function post<T>(body: unknown): Promise<{ ok: true; j: T } | { ok: false;
     if (j.view) set({ status: "on", view: j.view });
     return { ok: true, j };
   } catch {
-    return { ok: false, error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { ok: false, error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 

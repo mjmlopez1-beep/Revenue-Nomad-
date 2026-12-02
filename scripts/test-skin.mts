@@ -163,7 +163,7 @@ async function main() {
   const React = (await import("react")).default;
   (globalThis as { React?: unknown }).React = React;
   const { renderToStaticMarkup } = await import("react-dom/server");
-  const { showPlans, TRIAL_LABEL: _t, betaLine, betaHead, PRICES, TRIAL_DAYS } = await import("../lib/billing/rules");
+  const { showPlans, TRIAL_LABEL: _t, betaLine, betaOffer, PRICES, TRIAL_DAYS } = await import("../lib/billing/rules");
   const SkinLandingMod = await import("../app/landing/skin/SkinLanding");
   const SkinLanding = SkinLandingMod.default;
   const BenchFig = SkinLandingMod.BenchFigure;
@@ -201,7 +201,7 @@ async function main() {
   check("seven chapters, ch-1 to ch-7, Propose kept while Proposals is soon", [1, 2, 3, 4, 5, 6, 7].every((n) => h1.includes(`id="ch-${n}"`)) && (h1.match(/class="chapter"/g) ?? []).length === 7 && /Send a proposal that earns the yes\./.test(w1));
   check("chapter 01's headline and lead are the owner's (2026-12-01)", w1.includes("Your next Fractional client is looking for you.") && w1.includes("More operators move into fractional work every year. Cut through noise and stand out.") && !w1.includes("you can’t see it") && !w1.includes("hundreds of replies"));
   check("the sample cards and the rail, as built", ["card-note", "tag-intro", "card-wf", "card-doc", "rail-fill", "class=\"sig\""].every((c) => h1.includes(c)));
-  check("the story's sample copy, as built", ["Cut through noise and stand out.", "ready in five minutes", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times. Most time spent on pricing."].every((x) => w1.includes(x)), ["Cut through noise and stand out.", "ready in five minutes", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times"].filter((x) => !w1.includes(x)));
+  check("the story's sample copy, as built", ["Cut through noise and stand out.", "ready the moment you ask", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times. Most time spent on pricing."].every((x) => w1.includes(x)), ["Cut through noise and stand out.", "ready the moment you ask", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times"].filter((x) => !w1.includes(x)));
   check("the sample company is made up (Larkspur), never the real one", !/upserve/i.test(h1) && /Larkspur/.test(w1));
   // Owner, 2026-12-02: nothing under the join button, and the record and warm path read as real records.
   check("nothing under the join button: no free plan or no card small print, no tagline", !/trial, no card\./.test(w1) && !/Free plan, \d+ credits to start/.test(w1) && !/A familiar way in · Run by/.test(w1) && !/Already a member\?/.test(w1), w1.match(/.{60}trial, no card\..{20}/g));
@@ -219,7 +219,7 @@ async function main() {
   // Through the beta link.
   const h2 = render({ workflows: true, google: false, closeHidden: true, soon: ["proposals", "evidence"], skin: true }, "/beta");
   const w2 = text(h2);
-  check("the beta link: the panel says what beta members get", /data-beta/.test(h2) && w2.includes(betaHead(true)));
+  check("the beta link: the panel says what beta members get in one line, the trial once, with true prices", /data-beta/.test(h2) && w2.includes(betaOffer(true)) && betaOffer(true) === "14 days free with no card, then Pro is $29.50 a month for 3 months and $59 after." && (w2.match(/days free/g) ?? []).length === 1);
   check("the beta link: Pro's beta prices, monthly then yearly, from betaLine", w2.includes(`${betaLine("pro", "month")}. ${betaLine("pro", "year")}.`), w2.match(/50% off[^.]*\./g));
   check("joining from the beta page still uses the shared form (it sends the beta mark)", /betaNow\(\)/.test(read("app/landing/JoinForm.tsx")));
 

@@ -104,7 +104,7 @@ function StoryStage() {
               <span>04</span>&nbsp;&nbsp;The way in
             </p>
             <h2 className="h1">Ask the operator who can walk you in.</h2>
-            <p className="lead">Tess holds the marketing seat at Larkspur. Merlin drafts the note from the facts on file and it is ready in five minutes.</p>
+            <p className="lead">Tess holds the marketing seat at Larkspur. Merlin drafts the note from the facts on file, ready the moment you ask.</p>
           </article>
           <article className="chapter" id="ch-5">
             <p className="label">

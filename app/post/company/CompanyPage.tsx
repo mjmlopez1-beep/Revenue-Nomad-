@@ -412,7 +412,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
                 <span className="co-sub">
                   {c.hidden
                     ? `${plural(peopleN, "person is", "people are")} on file. They open after the company. Then a name and title are 1 credit together.`
-                    : "A name and title are 1 credit together. Email, phone and public profile are 1 credit each, after the name. Choose a name for what Merlin holds."}
+                    : "A name and title are 1 credit together. Email, phone and public profile are 1 credit each, after the name. Tap a name to see what's on file."}
                 </span>
               </div>
               {peopleN === 0 && <p className="co-sub">Nobody is on file here yet.{c.hidden ? "" : " Add someone you know and earn a credit for each fact."}</p>}
@@ -661,17 +661,6 @@ export function CompanyRecord(props: CompanyRecordProps) {
               Trial: {opens.left} of {opens.of || TRIAL_OPENS_DAILY} companies left today
             </span>
           )}
-          <a
-            className="tp-link"
-            href={app?.hrefOf("agent") ?? "/?p=integrations"}
-            onClick={(e) => {
-              if (!ownClick(e)) return;
-              e.preventDefault();
-              app ? app.openPage("agent") : openPage("integrations");
-            }}
-          >
-            Your agent sees this record too
-          </a>
         </RecordFoot>
       </main>
     </RecordEnvProvider>

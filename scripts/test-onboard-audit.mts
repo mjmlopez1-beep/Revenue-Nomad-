@@ -246,7 +246,7 @@ async function main() {
   check("with the switch off no model is called: 409, and the rules' roles stand", off?.status === 409 && aiCalls.length === 0 && (await OA.auditAiState(PAT)).on === false, off?.message);
   Object.assign(process.env, { RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "sk-test-made-up", RN_AI_MODEL: "test-model" });
   const st0 = await OA.auditAiState(PAT);
-  check("switched on, it says so and that they have not agreed yet, in Merlin's words", st0.on && !st0.agreed && /Merlin's AI/.test(st0.consent) && !/claude|anthropic|openai|gpt/i.test(st0.consent), st0);
+  check("switched on, it says so and that they have not agreed yet, in Merlin's words", st0.on && !st0.agreed && /^Let Merlin read/.test(st0.consent) && !/\bAI\b/.test(st0.consent) && !/claude|anthropic|openai|gpt/i.test(st0.consent), st0);
   const ask = await refused(() => OA.extractRoles(PAT, { text: resume }));
   check("before they agree nothing is sent: 428 with the words to agree to", ask?.status === 428 && aiCalls.length === 0 && /Tick the box/.test(ask.message), ask?.message);
   check("nothing is saved by looking: no seat, claim, list, ideal client or profile", kept(await snap()) === before && !(await snap()).auditAi);
@@ -369,7 +369,7 @@ async function main() {
     const others = model.deriveAll(nv.companies.map((c) => held.find((h) => h.id === c.id) ?? c));
     const pr2 = A.auditProposal(others, nv.me!, { fn: "Sales", roles: A.quickRoles(["Dunmore Systems"]), named: held, country: "United States" });
     const dun = pr2.clients.find((c) => c.company === "Dunmore Systems");
-    check("where another member holds the active seat: 'Someone else holds this seat. We'll ask them to confirm.'", dun?.kind === "add" && dun.mayWait && dun.note === A.HELD_BY_OTHER_WORDS && dun.note === "Someone else holds this seat. We'll ask them to confirm.", dun);
+    check("where another member holds the active seat: 'Someone else holds this seat. We'll ask them to confirm.'", dun?.kind === "add" && dun.mayWait && dun.note === A.HELD_BY_OTHER_WORDS && dun.note === "Someone else holds this seat. Merlin will ask them to confirm.", dun);
   }
 
   /* ---------- 8. the manual path, both looks ---------- */

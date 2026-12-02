@@ -5,7 +5,7 @@
  *                  "Meeting participants:", "Transcript:"), audio trouble ("can you hear me", "you're
  *                  on mute"), scheduling chatter and filler turns ("Um,", "Uh,") are dropped before
  *                  anything reads the call. They never reach a proposal.
- *   readBrief      one request to Merlin's AI (the switch in aiConfig.ts, the model in RN_AI_MODEL,
+ *   readBrief      one request to Merlin (the switch in aiConfig.ts, the model in RN_AI_MODEL,
  *                  structured output checked here) that returns the brief: who was on the call and in
  *                  what role (the client and who decides, the member and whether they are the firm or
  *                  the operator, an operator candidate, a go-between), the situation as 4 to 7 insights
@@ -53,7 +53,7 @@ export interface BriefInsight {
   evidence: string;
 }
 export interface CallBrief {
-  /** "ai": read by Merlin's AI; "rules": Merlin's rules only (what is certain). */
+  /** "ai": read by Merlin; "rules": Merlin's rules only (what is certain). */
   by: "ai" | "rules";
   at: string;
   company: string;
@@ -223,14 +223,14 @@ export function briefByRules(raw: string, me: { name: string; email?: string }, 
   };
 }
 
-/* ---------- 3. the brief, by Merlin's AI ---------- */
+/* ---------- 3. the brief, by Merlin ---------- */
 
-/** May Merlin's AI read this member's call now? The reason when not, in their words. */
+/** May Merlin read this member's call now? The reason when not, in their words. */
 export function briefGate(s: State, memberId: string, nowMs = Date.now()): BriefMiss | null {
-  if (!aiConfigured()) return { code: "off", message: "Merlin's AI isn't switched on for your account yet, so it can't read the call." };
-  if (!T.closeNow(s, memberId, nowMs)) return { code: "plan", message: "Reading a call with Merlin's AI is on Close." };
+  if (!aiConfigured()) return { code: "off", message: "Merlin isn't switched on for drafting on your account yet, so it can't read the call." };
+  if (!T.closeNow(s, memberId, nowMs)) return { code: "plan", message: "Merlin reads calls on Close." };
   if (!agreedAt(s, memberId)) return { code: "consent", message: "Merlin needs your OK once before it reads a call. It keeps the brief, not the transcript." };
-  if (!budgetOf(s, memberId, nowMs).open) return { code: "usedup", message: "You've used this month's AI allowance, so Merlin can't read the call now." };
+  if (!budgetOf(s, memberId, nowMs).open) return { code: "usedup", message: "You've used this month's drafting allowance, so Merlin can't read the call now." };
   return null;
 }
 
@@ -490,7 +490,7 @@ export interface BriefResult {
 }
 
 /**
- * Read a call into its brief: Merlin's AI when it may run (one request; a long call in parts),
+ * Read a call into its brief: Merlin when it may run (one request; a long call in parts),
  * else Merlin's rules with the reason. Charged only when the AI's brief comes back.
  */
 export async function readBrief(memberId: string, transcript: string, o: { me: { name: string; email?: string }; company: string; people?: { name: string; email: string }[]; voice?: string | null; signal?: AbortSignal }, nowMs = Date.now()): Promise<BriefResult> {
@@ -525,11 +525,11 @@ export async function readBrief(memberId: string, transcript: string, o: { me: {
       console.error("call brief: the request failed", status ?? (e as Error)?.name);
       if (o.signal?.aborted) throw e;
       const busy = e instanceof Anthropic.RateLimitError || status === 529;
-      return { brief: rules, ai: false, miss: busy ? { code: "busy", message: "Merlin's AI is busy right now, so it couldn't read the call." } : { code: "failed", message: `Merlin's AI didn't answer${status ? ` (error ${status})` : ""}, so it couldn't read the call.` } };
+      return { brief: rules, ai: false, miss: busy ? { code: "busy", message: "Merlin is busy right now, so it couldn't read the call." } : { code: "failed", message: `Merlin didn't answer${status ? ` (error ${status})` : ""}, so it couldn't read the call.` } };
     }
     inTok += msg.usage?.input_tokens ?? 0;
     outTok += msg.usage?.output_tokens ?? 0;
-    if (msg.stop_reason === "refusal") return { brief: rules, ai: false, miss: { code: "refused", message: "Merlin's AI wouldn't read this call." } };
+    if (msg.stop_reason === "refusal") return { brief: rules, ai: false, miss: { code: "refused", message: "Merlin wouldn't read this call." } };
     const text = msg.content
       .filter((b): b is Anthropic.TextBlock => b.type === "text")
       .map((b) => b.text)

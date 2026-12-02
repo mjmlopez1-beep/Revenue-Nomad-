@@ -1,7 +1,7 @@
 /**
  * "Make a template from a proposal I've used" (RN_PROPOSALS2): the member uploads a proposal they
  * sent before (a PDF, a deck too) and, if they like, the agreement that went with it (.docx or
- * .pdf). Merlin's AI reads its structure: the sections in order, how the headings are written, what
+ * .pdf). Merlin reads its structure: the sections in order, how the headings are written, what
  * each section does, and the voice; and drafts a template with the client taken out (placeholders
  * where the old client's names and numbers were). The member sees what it learned, edits it, and
  * saves it as one of their own templates (State.myTemplates, lib/proposals/mine.ts).
@@ -40,7 +40,7 @@ export interface LearnedSection {
 }
 export interface LearnedTemplate {
   title: string;
-  /** "ai": Merlin's AI read it; "rules": only the headings Merlin's reader found. */
+  /** "ai": Merlin read it; "rules": only the headings Merlin's reader found. */
   by: "ai" | "rules";
   sections: LearnedSection[];
   /** The agreement's sections, when one was uploaded. */
@@ -81,9 +81,9 @@ const kindOfName = (n: string) => (/\.pdf$/i.test(n) ? "pdf" : /\.docx$/i.test(n
 
 /** The member may learn a template now (Close), and the AI may read it (on, agreed, allowance left). */
 function gate(s: Awaited<ReturnType<typeof loadState>>, memberId: string, nowMs: number): string | null {
-  if (!aiConfigured()) return "Merlin's AI isn't switched on for your account yet, so it read the headings only.";
-  if (!agreedAt(s, memberId)) return "Merlin needs your OK once before its AI reads files. It read the headings only.";
-  if (!budgetOf(s, memberId, nowMs).open) return "You've used this month's AI allowance, so Merlin read the headings only.";
+  if (!aiConfigured()) return "Merlin isn't switched on for drafting on your account yet, so it read the headings only.";
+  if (!agreedAt(s, memberId)) return "Merlin needs your OK once before it reads files. It read the headings only.";
+  if (!budgetOf(s, memberId, nowMs).open) return "You've used this month's drafting allowance, so Merlin read the headings only.";
   return null;
 }
 
@@ -140,8 +140,8 @@ export async function learnTemplate(token: string | null, files: { name: string;
   } catch (e) {
     console.error("learn template: the request failed", e instanceof Anthropic.APIError ? e.status : (e as Error)?.name);
     // Said in words (a 5xx would reach the member as a bare "something went wrong").
-    if (!base.sections.length) throw new MineProblem(`Merlin's AI didn't answer. ${imagesOnly ? IMAGES_ONLY.replace(/\.$/, " without it.") : "Merlin's reader found no text in that file."} Try again in a minute.`, 400);
-    return { ...base, note: "Merlin's AI didn't answer, so it read the headings only. Try again in a minute." };
+    if (!base.sections.length) throw new MineProblem(`Merlin didn't answer. ${imagesOnly ? IMAGES_ONLY.replace(/\.$/, " without it.") : "Merlin's reader found no text in that file."} Try again in a minute.`, 400);
+    return { ...base, note: "Merlin didn't answer, so it read the headings only. Try again in a minute." };
   }
   const text = msg.content
     .filter((b): b is Anthropic.TextBlock => b.type === "text")

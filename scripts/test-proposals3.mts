@@ -787,7 +787,7 @@ console.log("14. AI off or failing: a labelled manual outline");
   process.env.RN_AI_DRAFTS = "0";
   const calls = aiCalls;
   let w = await P3.start3(JOR, { text: CALL, kind: "call", companyName: "Lakeshore Dental" }, O);
-  check("AI off: a manual outline, labelled, with no AI call", aiCalls === calls && w.p3.by === "manual" && /switched off/.test(w.p3.manualWhy ?? "") && w.ai === "off");
+  check("AI off: a manual outline, labelled, with no AI call", aiCalls === calls && w.p3.by === "manual" && /off for drafting today/.test(w.p3.manualWhy ?? "") && w.ai === "off");
   check("  the fees are still the call's (read by rules), never a rate band", w.p3.money.rows.length === 4 && M.totals(w.p3.money).termTotal === 102000);
   check("  for a dental group, the dental case is the one that fits by the company's facts", w.p3.proof.some((c) => c.id === "ev_dental00003"), w.p3.proof.map((c) => `${c.id}: ${c.why}`));
   w = await P3.build3(JOR, w.proposal.id, { text: CALL }, O);

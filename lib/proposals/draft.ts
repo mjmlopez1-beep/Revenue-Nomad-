@@ -172,7 +172,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
 
 /**
- * Draft a whole proposal from a call with Merlin's AI, and save it as a draft. With `progress`
+ * Draft a whole proposal from a call with Merlin, and save it as a draft. With `progress`
  * (the live view, lib/proposals/live.ts) the answer is streamed and each real step is reported:
  * the call read, the goal and the signer found, the rate figure, each section as it is written.
  */

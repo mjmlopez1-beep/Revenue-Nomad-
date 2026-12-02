@@ -27,7 +27,7 @@ import type { View } from "../../ui/shared";
 import { FUNCTIONS, REFERRAL_BONUS } from "@/lib/tableFields";
 import { OPENS_RULE } from "@/lib/tableFields";
 import { LANDING_ROWS, landingMoreRows, plansShown, rowsShown } from "@/lib/billing/compare";
-import { TRIAL_DAYS, TRIAL_LABEL, betaGets, betaHead, betaLine, proStory } from "@/lib/billing/rules";
+import { TRIAL_DAYS, TRIAL_LABEL, betaLine, betaOffer, proStory } from "@/lib/billing/rules";
 import { planShow } from "@/lib/soon";
 import { betaNow } from "../beta";
 import JoinForm from "../JoinForm";
@@ -116,6 +116,9 @@ const monthName = (iso: string) => new Date(iso).toLocaleDateString("en-US", { m
 export const BENCH_LINE = "Real rates, shared.";
 export const COUNTS_LINE = "Real counts, live.";
 
+/** The benchmark in words, for readers who can't see the scale: the median, as the server computes it, and its cohort. */
+export const benchSay = (b: PublicBench) => `Half charge ${usd(b.median)} a month or more (${fmt(b.n)} operators).`;
+
 /** The live benchmark, as story.html draws it, from the server's aggregates (View.live.bench). */
 export function BenchFigure({ b }: { b: PublicBench }) {
   const top = Math.max(20000, Math.ceil((b.p75 * 1.4) / 5000) * 5000);
@@ -172,6 +175,7 @@ export function BenchFigure({ b }: { b: PublicBench }) {
         )}
       </div>
       <figcaption id="bench-cap" className="mk-bench-cap">
+        <span className="sr-only">{benchSay(b)} </span>
         {BENCH_LINE}
       </figcaption>
     </figure>
@@ -333,13 +337,8 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                 {beta ? (
                   <div className="mk-panel" data-beta>
                     <p>
-                      <strong>You&apos;re joining the Merlin beta.</strong> {betaHead()}
+                      <strong>You&apos;re joining the Merlin beta.</strong> <span className="num">{betaOffer()}</span>
                     </p>
-                    {betaGets().map((x) => (
-                      <p key={x} className="mk-small num">
-                        {x}
-                      </p>
-                    ))}
                   </div>
                 ) : null}
                 <div className="mk-join" ref={heroForm}>
@@ -474,7 +473,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                 Find your way in.
               </h2>
               <div>
-                <p className="mk-lead">The champagne problem every operator wants: choosing which client to let go.</p>
+                <p className="mk-lead">Have more clients than you can take.</p>
                 <div className="mk-join" ref={finalForm}>
                   <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="final" />
                 </div>

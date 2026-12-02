@@ -60,7 +60,7 @@ async function loadView(): Promise<Contracts2View | { error: string } | { off: t
     if (r.ok && j.on === false) return { off: true };
     return { error: j.error || "Contracts didn't load. Try again." };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 
@@ -138,7 +138,7 @@ export function Ui3Contracts() {
               go: () =>
                 void run<{ link: string; name: string }>(r.id, () => c2api({ op: "link", id: r.id }), (x) => {
                   void navigator.clipboard?.writeText(x.link).catch(() => {});
-                  toast(`Link copied. It still asks for the code we email ${x.name.split(" ")[0]}.`);
+                  toast(`Link copied. It still asks for the code Merlin emails ${x.name.split(" ")[0]}.`);
                 }),
             },
           ]

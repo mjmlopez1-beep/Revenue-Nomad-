@@ -17,7 +17,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
     <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
       <PineBar />
       <Problem title="This page hit a problem" onRetry={reset}>
-        Something broke on our side while the page was drawing. What you added is saved. Try again, and if it happens again, reload the page.
+        Something broke in Merlin while the page was drawing. What you added is saved. Try again, and if it happens again, reload the page.
       </Problem>
     </div>
   );

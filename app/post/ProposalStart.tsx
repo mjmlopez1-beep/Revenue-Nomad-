@@ -36,9 +36,9 @@ import { fixesFor } from "./proposalFixes";
 import { useLeaveGuard } from "./leaveGuard";
 import { companyForCall } from "./callPick";
 
-const NETWORK = "We couldn't reach Merlin. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 /** What ticking the box agrees to, in plain words (the Privacy page names the provider). */
-const AI_CONSENT = "To write the draft, Merlin sends this transcript to its AI provider. The transcript isn't kept after, only the draft.";
+const AI_CONSENT = "To write the draft, Merlin sends this transcript to its drafting service. The transcript isn't kept after, only the draft.";
 
 const PACK_WORDS = "Add a $10 usage pack";
 

@@ -197,7 +197,7 @@ export function VerifyName({ engagementId, confirmed = false, count = 0, waiting
       {open &&
         (ui.layout === "phone" ? (
           <Sheet title="Verify this name" onClose={() => setOpen(false)}>
-            <p className="vf-lead">Who held this seat? Tell us if the name is right.</p>
+            <p className="vf-lead">Who held this seat? Tell Merlin if the name is right.</p>
             <p className="vf-count num">{confirmedWords(count)}</p>
             {choices}
           </Sheet>

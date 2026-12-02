@@ -24,6 +24,7 @@ import { clientKinds, myWords } from "@/lib/partners";
 import { sawClause, type NoteFacts } from "@/lib/moveNote";
 import { useApp } from "../shell/pages";
 import { useUi } from "../ui";
+import { useClay } from "../clayClient";
 import { emailOnFile } from "../company/sections/env";
 import type { CoInfo } from "../model";
 import { Art } from "./illustrations";
@@ -81,6 +82,8 @@ export function PeoplePanel({ i, list, line, fn, onRecord }: { i: CoInfo; list: 
   const c = useApp();
   myTitle = c.me.title ?? null;
   const ui = useUi();
+  const clay = useClay().status;
+  const clayOn = !!clay?.connected && !clay.broken;
   const [all, setAll] = useState(false);
   const co = useMemo(() => cardCo(i), [i]);
   const shownList = all ? list : list.slice(0, SHOW);
@@ -95,7 +98,9 @@ export function PeoplePanel({ i, list, line, fn, onRecord }: { i: CoInfo; list: 
           </h2>
           <DecidesLine i={i} line={line} fn={fn} />
           <p className="m-small" style={{ marginTop: 6 }}>
-            {i.c.hidden ? "Their names, titles and contact details open with the company." : "Tap a name for their card. Open an email or phone, find it with your own Clay, or add what you know for a credit."}
+            {i.c.hidden
+              ? "Their names, titles and contact details open with the company."
+              : `Tap a name for their card. Open an email or phone, ${clayOn ? "find it with your own Clay, " : ""}or add what you know for a credit.`}
           </p>
         </div>
         {!i.c.hidden && (

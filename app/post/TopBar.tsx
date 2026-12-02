@@ -57,7 +57,7 @@ const signInLink = (token: string) => `${window.location.origin}/?k=${token}`;
 /** What a member who loses their sign-in link can do, in one sentence. */
 export const lostLinkText = (support: string | null | undefined, emailOn: boolean | undefined) =>
   support
-    ? `If you lose it, email ${support} and we'll send it again.`
+    ? `If you lose it, email ${support} and Merlin sends it again.`
     : emailOn
       ? "If you lose it, ask for a new one by email on the sign-in screen."
       : "Without it there is no way back in yet, so keep it somewhere safe, like your notes or password manager.";
@@ -325,7 +325,7 @@ export function HelpSheet({ me, contact, emailOn, starter, onClose }: { me: Me; 
         <h3 id="tp-help-q" className="tp-help-h">
           Questions
         </h3>
-        {/* The landing page's questions; the email line is in "Tell us what to fix" below. */}
+        {/* The landing page's questions; the email line is in "Tell Merlin what to fix" below. */}
         <Questions starter={starter ?? 25} support={null} />
         <div className="lp-faq tp-help-more">
           {APP_HELP.map(([q, a]) => (
@@ -355,7 +355,7 @@ export function HelpSheet({ me, contact, emailOn, starter, onClose }: { me: Me; 
       {support && (
         <section className="tp-help-sec" aria-labelledby="tp-help-fb">
           <h3 id="tp-help-fb" className="tp-help-h">
-            Tell us what to fix
+            Tell Merlin what to fix
           </h3>
           <p>
             A question, something that looks wrong, or an idea for the pilot. Email{" "}

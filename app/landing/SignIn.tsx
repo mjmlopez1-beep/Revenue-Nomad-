@@ -97,7 +97,7 @@ function LostLink({ support, emailOn }: { support: string | null; emailOn: boole
     );
   return (
     <p className="lp-dialog-help">
-      {emailOn ? "No email from us? Check spam, or ask the member who invited you to send your link again." : "Can't find your link? Ask the member who invited you to send your link again."}
+      {emailOn ? "No email from Merlin? Check spam, or ask the member who invited you to send your link again." : "Can't find your link? Ask the member who invited you to send your link again."}
     </p>
   );
 }
@@ -245,7 +245,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
           </p>
         ) : (
           <p className="lp-dialog-sub">
-            {emailOn ? "We email you a link that signs you in. There is no password." : "Paste your personal link, or the code at the end of it. There is no password."}
+            {emailOn ? "Merlin emails you a link that signs you in. There is no password." : "Paste your personal link, or the code at the end of it. There is no password."}
           </p>
         )}
 

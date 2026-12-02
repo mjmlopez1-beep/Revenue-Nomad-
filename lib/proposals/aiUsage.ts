@@ -30,7 +30,7 @@ export const USD_PER_M_OUT = 20;
 /** Pro's Claude budget a UTC month, and an active trial's in total. */
 export const MONTH_BUDGET_MICROS = 10_000_000;
 export const TRIAL_BUDGET_MICROS = 3_000_000;
-/** One AI usage pack: a $10 purchase that adds this much Claude usage (about half after Stripe's fees is margin). */
+/** One drafting pack: a $10 purchase that adds this much Claude usage (about half after Stripe's fees is margin). */
 export const PACK_MICROS = 4_700_000;
 export const PACK_PRICE_USD = 10;
 /** The notices, in percent of the budget. */
@@ -40,7 +40,7 @@ export type AiAlert = (typeof AI_ALERTS)[number];
 export const AI_PACK_ROUTE = "/api/billing/ai-pack";
 /** Until then the draft's button opens Settings, Plan. */
 export const AI_PACK_LINK = "/?p=billing&plans=1&from=ai-pack";
-export const PACK_BUTTON = `Add an AI usage pack, $${PACK_PRICE_USD}`;
+export const PACK_BUTTON = `Add a drafting pack, $${PACK_PRICE_USD}`;
 /** A member's log keeps this many calls (newest last). */
 export const LOG_KEEP = 200;
 
@@ -80,9 +80,9 @@ export const microsOf = (inTok: number, outTok: number) => Math.max(0, Math.roun
 /** The refusal at 100%, with the pack and the free way. */
 export const usedUpWords = (nowMs: number, trial = false) =>
   trial
-    ? `You've used your trial's AI usage. Add a $${PACK_PRICE_USD} usage pack to keep drafting.`
-    : `You've used this month's AI usage. Add a $${PACK_PRICE_USD} usage pack to keep drafting. It resets on ${dayWords(resetsOn(nowMs))}.`;
-export const alertWords = (pct: number, trial = false) => (trial ? `You've used ${pct}% of your trial's AI usage` : `You've used ${pct}% of this month's AI usage`);
+    ? `You've used your trial's drafting allowance. Add a $${PACK_PRICE_USD} usage pack to keep drafting.`
+    : `You've used this month's drafting allowance. Add a $${PACK_PRICE_USD} usage pack to keep drafting. It resets on ${dayWords(resetsOn(nowMs))}.`;
+export const alertWords = (pct: number, trial = false) => (trial ? `You've used ${pct}% of your trial's drafting allowance` : `You've used ${pct}% of this month's drafting allowance`);
 
 const recOf = (s: Pick<State, "aiUsage">, memberId: string): AiUsageRec | null => s.aiUsage?.[memberId] ?? null;
 
@@ -174,9 +174,9 @@ export interface AiMeter {
   usedUp: boolean;
   /** Past the month's usage, drafting goes on with a usage pack. */
   onPack: boolean;
-  /** "Add an AI usage pack, $10" is offered: on Close and the trial (canClose). */
+  /** "Add a drafting pack, $10" is offered: on Close and the trial (canClose). */
   canAddPack: boolean;
-  /** A one-time notice to show: "You've used 75% of this month's AI usage". */
+  /** A one-time notice to show: "You've used 75% of this month's drafting allowance". */
   notice: AiAlert | null;
 }
 
@@ -195,7 +195,7 @@ export function aiMeter(s: Pick<State, "aiUsage" | "billing">, memberId: string,
 }
 
 /**
- * Adds an AI usage pack: `micros` of Claude usage that never expires. Once per `ref` (the Stripe
+ * Adds a drafting pack: `micros` of Claude usage that never expires. Once per `ref` (the Stripe
  * payment id): the same ref again changes nothing. For the billing webhook. `granted` is false for
  * a ref already granted.
  */

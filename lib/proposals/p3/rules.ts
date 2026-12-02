@@ -1,5 +1,5 @@
 /**
- * Corrections to an outline by rules alone (RN_PROPOSALS3), for when Merlin's AI is off: a handful
+ * Corrections to an outline by rules alone (RN_PROPOSALS3), for when Merlin is off: a handful
  * of plain requests, each answered with a change-log line. Anything else returns null, and the
  * member is told what it understands. Pure.
  */

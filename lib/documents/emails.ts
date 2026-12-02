@@ -17,15 +17,24 @@ const foot = () => {
   return { lines: [escHtml(from), note ? escHtml(note) : ""], text: ["--", from, ...(note ? [note] : [])] };
 };
 
+/** Common contract short names, written in capitals ("msa" reads "MSA"). */
+const SHORT = new Set(["msa", "sow", "nda", "dpa", "sla", "po", "loi", "mou", "baa"]);
+/** A document's name as a title: a short name in capitals, an all-lowercase word capitalised, anything the member capitalised kept. */
+export const docName = (t: string) =>
+  oneLine(t)
+    .split(" ")
+    .map((w) => (SHORT.has(w.toLowerCase().replace(/[^a-z]/g, "")) && w === w.toLowerCase() ? w.toUpperCase() : w === w.toLowerCase() ? w.charAt(0).toUpperCase() + w.slice(1) : w))
+    .join(" ");
+
 /** To a signer, when it is their turn. */
 export function docInviteEmail(o: { signer: string; member: string; memberTitle: string; title: string; link: string; expiresAt: string | null; note?: string; after?: string | null; self?: boolean }): Mail {
   const member = oneLine(o.member).slice(0, 80);
-  const title = oneLine(o.title).slice(0, 160);
-  const subject = o.self ? `Your turn to sign ${title}` : `${member} sent you ${title} to sign`;
+  const title = docName(o.title).slice(0, 160);
+  const subject = o.self ? `Your turn to sign: ${title}` : `${member} sent you a document to sign: ${title}`;
   const lead = o.self
     ? `You added yourself as a signer of ${title}. ${o.after ? `${oneLine(o.after)} signed it, so it's your turn.` : "It's your turn."}`
-    : `${member}${o.memberTitle ? `, ${oneLine(o.memberTitle).slice(0, 80)},` : ""} sent you ${title} to sign.${o.after ? ` ${oneLine(o.after)} signed it already.` : ""}`;
-  const how = "Read it and sign online. No account needed: we confirm it's you with a code sent to this email.";
+    : `${member}${o.memberTitle ? `, ${oneLine(o.memberTitle).slice(0, 80)},` : ""} sent you a document to sign: ${title}.${o.after ? ` ${oneLine(o.after)} signed it already.` : ""}`;
+  const how = "Read it and sign online. No account needed: Merlin confirms it's you with a code sent to this email.";
   const until = o.expiresAt ? `The link works until ${day(o.expiresAt)}.` : "The link has no end date.";
   const note = o.self ? "" : oneLine(o.note ?? "").slice(0, 600);
   const f = foot();

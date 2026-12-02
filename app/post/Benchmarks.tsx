@@ -380,7 +380,7 @@ export function Benchmarks({ view, refresh }: { view: View; refresh: () => Promi
           <>
             What fractionals charge, by function and by the client&apos;s revenue.{" "}
             {b.total
-              ? `${b.total.toLocaleString("en-US")} ${b.total === 1 ? "rate" : "rates"} on file so far, from seats, rates members shared privately and Revenue Nomad's Rate Index. Each person counts once in a figure, however many rates they shared.`
+              ? `${b.total.toLocaleString("en-US")} ${b.total === 1 ? "rate" : "rates"} on file so far, from seats, rates members shared privately and Merlin's Rate Index. Each person counts once in a figure, however many rates they shared.`
               : "No rates yet. Yours can be the first."}
           </>
         }
@@ -469,7 +469,7 @@ export function Benchmarks({ view, refresh }: { view: View; refresh: () => Promi
                   <span className="bm-fn-name">{r.function}</span>
                   {r.function === mine && <span className="chip bm-chip bm-chip-mine">Your function</span>}
                   {r.indexed && (
-                    <span className="chip bm-chip" title={`Includes Revenue Nomad's Rate Index, our survey and contract data. Figures with it show at ${RATE_INDEX_FLOOR} people.`}>
+                    <span className="chip bm-chip" title={`Includes the Rate Index, Merlin's survey and contract data. Figures with it show at ${RATE_INDEX_FLOOR} people.`}>
                       Rate Index
                     </span>
                   )}
@@ -526,8 +526,8 @@ export function Benchmarks({ view, refresh }: { view: View; refresh: () => Promi
           {floorWords()} The middle half is where the middle half of them fall. Amounts are rounded to the
           nearest $250 a month or $5 an hour, and to the nearest $1,000 or $25 while fewer than {rangeN} people are in a figure.
         </p>
-        {indexShown && <p>Figures marked Rate Index include our survey and contract data. They show once {RATE_INDEX_FLOOR} people are in them.</p>}
-        <p>Where we know the hours, an hourly rate also counts in the monthly figures (the rate times the hours a month), and a monthly retainer counts in the hourly ones.</p>
+        {indexShown && <p>Figures marked Rate Index include Merlin's survey and contract data. They show once {RATE_INDEX_FLOOR} people are in them.</p>}
+        <p>Where Merlin knows the hours, an hourly rate also counts in the monthly figures (the rate times the hours a month), and a monthly retainer counts in the hourly ones.</p>
         {withoutYours && <p>Your rate is left out of what you see here, so nothing you share can move a number you read. Other members see it in the figure.</p>}
       </details>
 

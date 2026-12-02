@@ -56,7 +56,7 @@ async function loadView(): Promise<Contracts2View | { error: string }> {
     const j = await r.json().catch(() => ({}));
     return r.ok && j.on ? j : { error: j.error || "Contracts didn't load. Try again." };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 

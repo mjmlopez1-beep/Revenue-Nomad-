@@ -1044,7 +1044,7 @@ const notOpen = (st: SignerView["status"]) =>
 
 /** Email the signer a 6-digit code (15 minutes, CODE_TRIES tries), to confirm the address is theirs. */
 export async function requestCode(token: unknown, who: Client, nowMs = Date.now()): Promise<{ sent: true; emailHint: string }> {
-  if (!emailEnabled()) throw new ProposalProblem("Email isn't working on our side right now. Try again later.", 503);
+  if (!emailEnabled()) throw new ProposalProblem("Merlin's email isn't working right now. Try again in an hour.", 503);
   const now = new Date(nowMs).toISOString();
   const out = await T.mutate((s) => {
     const f = resolve(s, token);
@@ -1425,7 +1425,7 @@ export async function askQuestion(token: unknown, raw: unknown, who: Client, ori
   const text = cleanText(raw, QUESTION_MAX + 1).trim();
   if (!text) throw new ProposalProblem("Type your question first.");
   if (text.length > QUESTION_MAX) throw new ProposalProblem(`Keep it under ${QUESTION_MAX.toLocaleString("en-US")} characters.`);
-  if (!emailEnabled()) throw new ProposalProblem("Email isn't working on our side right now. Try again later.", 503);
+  if (!emailEnabled()) throw new ProposalProblem("Merlin's email isn't working right now. Try again in an hour.", 503);
   const now = new Date(nowMs).toISOString();
   const out = await T.mutate((s) => {
     const f = resolve(s, token);
@@ -1456,7 +1456,7 @@ export async function askQuestion(token: unknown, raw: unknown, who: Client, ori
 export async function handOff(token: unknown, a: { signer?: unknown; note?: unknown }, who: Client, origin?: string, nowMs = Date.now()): Promise<SignerView> {
   const signer = cleanSigner(a.signer);
   const note = cleanLine(a.note, LIMITS.message);
-  if (!emailEnabled()) throw new ProposalProblem("Email isn't working on our side right now. Try again later.", 503);
+  if (!emailEnabled()) throw new ProposalProblem("Merlin's email isn't working right now. Try again in an hour.", 503);
   const [seed, s0] = await Promise.all([loadSeed(), loadState()]);
   const f0 = resolve(s0, token);
   // Only the named signer, confirmed by the email code, can pass it on: a forwarded link can't move signing elsewhere.

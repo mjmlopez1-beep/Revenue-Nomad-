@@ -229,7 +229,7 @@ export function Charge({ i, benchmarks, seats = [] }: { i: CoInfo; benchmarks?: 
       )}
       <p className="ch-fine">
         {floorWords()} Amounts are rounded.
-        {indexed ? " This one includes Revenue Nomad's Rate Index." : ""}
+        {indexed ? " This one includes the Rate Index, Merlin's survey and contract data." : ""}
         {withoutYours ? " Your own rate is left out of what you see here; nobody else is shown it." : ""}{" "}
         <button type="button" className="ch-link" onClick={() => ui.openPage("rates")}>
           Rate benchmarks

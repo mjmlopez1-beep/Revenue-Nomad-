@@ -111,7 +111,7 @@ export function usePine(): "btn-pine" | "btn-outline" {
 }
 
 /** Said on an empty seat fact to anyone but the seat holder. */
-export const SEAT_HOLDER_ONLY = "Only the seat holder can add this";
+export const SEAT_HOLDER_ONLY = "Only the person who held this seat can add it.";
 
 export const UiCtx = createContext<Ui | null>(null);
 export function useUi(): Ui {
@@ -638,7 +638,7 @@ export function FactCell({
         return (
           <span className={`${cls} tp-none`} data-cell={k} title={SEAT_HOLDER_ONLY}>
             <span aria-hidden>–</span>
-            <span className="sr-only">No value. {SEAT_HOLDER_ONLY}</span>
+            <span className="sr-only">{SEAT_HOLDER_ONLY}</span>
           </span>
         );
       // The member's own rate, shared for the benchmarks only: not on the seat, and not missing either.
@@ -663,7 +663,7 @@ export function FactCell({
               ? "Another member reported this one of yours. An admin will take a look."
               : // The reporter's own report (the server marks it byMe). Otherwise the line reads true for anyone.
                 cell.byMe
-                ? "You reported this. We'll review it."
+                ? "You reported this. Merlin will review it."
                 : "This was reported as wrong. Members can't see it until an admin reviews it."
           }
         >
@@ -1441,7 +1441,7 @@ export function FactSheet({ t, cell, label, company, onClose }: { t: FactRef; ce
         )}
         {asking && (
           <div className="tp-fsheet-ask" role="group" aria-label="Report this fact">
-            <p>Report this as wrong? It hides for you now and for everyone after a second report. You get the credit back if we remove it.</p>
+            <p>Report this as wrong? It hides for you now and for everyone after a second report. You get the credit back if Merlin removes it.</p>
             <div className="tp-sheet-actions">
               <button type="button" className="btn" onClick={() => setAsking(false)}>
                 Cancel

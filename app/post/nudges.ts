@@ -71,7 +71,7 @@ export function pickNudge(x: NudgeInput): Nudge | null {
     if (x.credits <= 0) return { kind: "credits", text: "You're out of credits.", choices: creditChoices(plan) };
     return { kind: "credits", text: `${credits(x.credits)} left. Add a fact you know and earn one.`, cta: "Earn credits", action: "earn" };
   }
-  if (x.profileEmpty) return { kind: "profile", text: "Tell us who you want to work with, and we rank companies for you.", cta: "Set your profile", action: "profile" };
+  if (x.profileEmpty) return { kind: "profile", text: "Tell Merlin who you want to work with, and it ranks companies for you.", cta: "Set your profile", action: "profile" };
   if (x.nextStep) {
     const s = x.nextStep;
     return { kind: "step", text: `Next: ${s.label}${s.hint ? ` · ${s.hint}` : ""}`, cta: "Start", action: s.action };

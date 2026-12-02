@@ -215,7 +215,7 @@ async function main() {
 
   console.log("\nThe notes on the home page");
   const C = await import("../app/landing/contact");
-  check("?closed=1: the account is closed, and the 30 days to restore it", C.accountNoteOf("?closed=1") === "Your account is closed. You can restore it within 30 days from the link we emailed you." && C.accountNoteOf("?p=today&closed=1") === C.ACCOUNT_NOTES.closed);
+  check("?closed=1: the account is closed, and the 30 days to restore it", C.accountNoteOf("?closed=1") === "Your account is closed. You can restore it within 30 days from the link in the email Merlin sent you." && C.accountNoteOf("?p=today&closed=1") === C.ACCOUNT_NOTES.closed);
   check("?restore=gone: the restore link has expired", C.accountNoteOf("?restore=gone") === "That restore link has expired.");
   check("any other address: no note", C.accountNoteOf("") === null && C.accountNoteOf("?closed=0") === null && C.accountNoteOf("?restore=1") === null && C.accountNoteOf("?restored=1") === null);
   check("Close my account opens the home page at ?closed=1", /window\.location\.assign\("\/\?closed=1"\)/.test(ui));

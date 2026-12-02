@@ -90,7 +90,7 @@ export async function wayPost(company: string, op: WayDo): Promise<{ view?: WayI
     if (r.ok) void loadPlans(true);
     return r.ok ? { view: j.way, message: j.message } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 
@@ -151,6 +151,6 @@ export async function suggestPost(op: "suggestAdd" | "suggestSkip", keys: string
     const j = (await r.json().catch(() => ({}))) as { suggest?: import("@/lib/paths/types").SuggestView; message?: string; error?: string };
     return r.ok ? { view: j.suggest, message: j.message } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }

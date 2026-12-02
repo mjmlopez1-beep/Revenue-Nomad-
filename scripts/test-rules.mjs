@@ -287,7 +287,7 @@ const shortOf = (name) => {
   return parts.length > 1 ? `${parts[0]} ${parts.at(-1)[0].toUpperCase()}.` : String(name);
 };
 /** A fact about a seat from anyone but its holder. */
-const HOLDER_ONLY = "Only the person who held this seat can add this.";
+const HOLDER_ONLY = "Only the person who held this seat can add it.";
 
 // LOGIC-1, ECON-2: naming a seat holder must not close an open role for everyone.
 section("role", async () => {
@@ -640,7 +640,7 @@ section("seat", async () => {
   const uPaid = uBuy?.status === 200;
   if (uPaid) check("unlocking a seat holder counts in Me.holdersUnlocked (Get started step 1)", uBuy.json?.me?.holdersUnlocked >= 1 && (await U.view()).me.holdersUnlocked >= 1, uBuy.json?.me);
   const sNot = await S.act({ type: "notMine", engagementId: own.id });
-  check("this isn't me on a name from our records says so", sNot.status === 200 && sNot.json?.message === "Got it. Your name is off that seat. We'll check our records.", { status: sNot.status, msg: sNot.json?.message });
+  check("this isn't me on a name from our records says so", sNot.status === 200 && sNot.json?.message === "Got it. Your name is off that seat. Merlin will check its records.", { status: sNot.status, msg: sNot.json?.message });
   const others = engOf(await U.view(), own.id)?.cells.operator;
   check("the name is hidden for everyone, so nobody can buy it", others?.s === "reported", others?.s);
   if (uPaid) check("whoever paid to see the name gets the credit back at once", (await U.view()).me.credits === uBefore, { uBefore, now: (await U.view()).me.credits });
@@ -823,7 +823,7 @@ section("admin", async () => {
 
   // Everything one member added.
   const unknown = await adm.act({ type: "adminRemoveMember", memberId: "j_AAAAAAAAAAAA" });
-  check("an unknown member is refused", unknown.status === 400 && unknown.json?.error === "We couldn't find that member. Refresh the page and try again.", unknown.json);
+  check("an unknown member is refused", unknown.status === 400 && unknown.json?.error === "Merlin couldn't find that member. Refresh the page and try again.", unknown.json);
   const all = await adm.act({ type: "adminRemoveMember", memberId: await adm.pick("Jay Junk") });
   check("adminRemoveMember says what it removed", all.status === 200 && all.json?.message === "Removed 10 facts, 1 private rate and 3 empty records that Jay Junk added. The credits they earned came off their balance, and anyone who unlocked them got their credit back.", all.json?.error ?? all.json?.message);
   const j1 = await J.view();

@@ -80,7 +80,7 @@ export function seatState(e: EngagementRec): string {
  * `note`: the one line above the add button, true to what is on file.
  */
 export function seatsAt(c: CompanyRec | null | undefined, fn: string | null): { claim: EngagementRec[]; others: EngagementRec[]; note: string | null } {
-  if (!c || !c.engagements.length) return { claim: [], others: [], note: "We don't have a seat on file there yet." };
+  if (!c || !c.engagements.length) return { claim: [], others: [], note: "Merlin doesn't have a seat on file there yet." };
   const fnFirst = (a: EngagementRec, b: EngagementRec) => Number(val(b.cells.function) === fn) - Number(val(a.cells.function) === fn);
   const claimAll = c.engagements.filter((e) => e.claimable || e.yours).sort(fnFirst);
   const inFnClaim = fn ? claimAll.filter((e) => e.yours || val(e.cells.function) === fn) : claimAll;

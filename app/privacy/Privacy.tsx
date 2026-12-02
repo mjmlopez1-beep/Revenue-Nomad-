@@ -138,10 +138,10 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           <p className="cl-p">
             Read-only access to your calendar and contacts. Exactly what Merlin reads, and what it never reads, is in <a href="#google">Google user data</a>.
           </p>
-          <h3 className="df-h3">From your LinkedIn export, only if you upload it</h3>
+          <h3 className="df-h3">From a connections file you upload, only if you upload it</h3>
           <p className="cl-p">
-            You can upload the Connections.csv file from your own LinkedIn data export. Merlin keeps each connection&apos;s first and last name, company, position, the day you
-            connected, their profile address, and their email when LinkedIn included it. Files from December 2026 have no company, position or email: Merlin then places a
+            You can upload a connections file you exported from your own account. Merlin keeps each connection&apos;s first and last name, company, position, the day you
+            connected, their profile address, and their email when the file includes it. When a file has no company, position or email, Merlin places a
             connection only by their profile address, when it is the same as a person on file, never by their name. It is used only to show you your own ways into
             companies. Only you see it, and you can delete it at any time.
           </p>
@@ -209,7 +209,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             We never use any data to train AI models. Merlin&apos;s server calls no AI model and sends nothing to a model provider, except when Merlin drafts or changes
             a proposal for you: then that request&apos;s inputs go to Anthropic&apos;s API, and the transcript is not kept.
           </li>
-          <li>We never show your Google data, your LinkedIn import, your pipeline or your writing voice to another member.</li>
+          <li>We never show your Google data, your connections file, your pipeline or your writing voice to another member.</li>
           <li>We never read the text or subject of an email, or a meeting&apos;s title, description or location.</li>
         </ul>
       ),
@@ -390,7 +390,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           </li>
           <li>Gmail, for test members: Drop Gmail deletes what it found, on Your pipeline too. If Gmail&apos;s access ends and you don&apos;t reconnect it within 30 days, Merlin deletes what it found.</li>
           <li>What your assistant saved: Delete on Your network removes it.</li>
-          <li>Your LinkedIn import: Delete removes the file and everything worked out from it. Uploading a new file replaces the old one.</li>
+          <li>Your connections file: Delete removes the file and everything worked out from it. Uploading a new file replaces the old one.</li>
           <li>Your name on a seat, or as a company&apos;s leader, and an email read from your own website: <a href="/remove">Remove my name</a> takes them off at once, and they stay off.</li>
           <li>A fact you just added: Undo takes it back, with its credit, until someone unlocks or confirms it.</li>
           <li>A signed proposal and its audit trail: kept with the signed copy and its sealed PDF for both parties.</li>
@@ -403,8 +403,8 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           <li>
             Closing your account: Close my account, on Your credits, closes it at once. You are signed out, you leave Peers and the Fractionals directory, and Merlin
             stops emailing you. For 30 days you, with the link we email you, or we can bring it back. After 30 days Merlin deletes your personal data: your profile,
-            your Google and LinkedIn imports and your network, your Granola key, your Clay access and what your Clay found, the messages you wrote, your proposals and documents with their earlier versions, signed
-            PDFs and what their readers did, your saved signature, your proposal notifications, your AI usage log and your saved views. Facts
+            your Google connection, your connections file and your network, your Granola key, your Clay access and what your Clay found, the messages you wrote, your proposals and documents with their earlier versions, signed
+            PDFs and what their readers did, your saved signature, your proposal notifications, your drafting log and your saved views. Facts
             you added to companies stay, with your name taken off. Payment records Stripe and we must keep for the law stay. You can also ask us:{" "}
             <ContactLine support={support} subject="Close my Merlin account" />
           </li>

@@ -33,7 +33,7 @@ export async function c2api<T>(body: Record<string, unknown>): Promise<T & { err
     const j = await r.json().catch(() => ({}));
     return r.ok ? j : { ...j, error: j.error || "That didn't go through. Try again." };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." } as T & { error: string };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." } as T & { error: string };
   }
 }
 
@@ -108,7 +108,7 @@ export function DocDetail({ id, canClose, phone, onBack, onContinue, onAgain, to
       if (!r.ok) return setErr(j.error || "That contract didn't load.");
       setD(j);
     } catch {
-      setErr("We couldn't reach Merlin. Check your connection and try again.");
+      setErr("Merlin couldn't be reached. Check your connection and try again.");
     }
   };
   useEffect(() => {
@@ -142,7 +142,7 @@ export function DocDetail({ id, canClose, phone, onBack, onContinue, onAgain, to
     run("link", () => c2api<{ link: string; name: string }>({ op: "link", id }), (r) => {
       const x = r as { link: string; name: string };
       void navigator.clipboard?.writeText(x.link).catch(() => {});
-      toast(`${first(x.name)}'s link copied. It still asks for the code we email ${first(x.name)}.`);
+      toast(`${first(x.name)}'s link copied. It still asks for the code Merlin emails ${first(x.name)}.`);
     });
   const cancel = () => window.confirm("Cancel it? The links stop working, and each signer gets a short email saying so.") && run("cancel", () => c2api<{ message: string }>({ op: "cancel", id }), (r) => toast(r.message ?? "Canceled."));
   const signNow = () => run("sign", () => dapi<{ link: string }>({ op: "mylink", id }), (r) => window.location.assign((r as { link: string }).link));

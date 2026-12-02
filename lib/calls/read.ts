@@ -1,11 +1,11 @@
 /**
- * Reading a call with Merlin's AI, for the "A call ends" trigger (lib/calls/index.ts): one small
+ * Reading a call with Merlin, for the "A call ends" trigger (lib/calls/index.ts): one small
  * request to Anthropic's Messages API (the switch in lib/proposals/aiConfig.ts: RN_AI_DRAFTS,
  * ANTHROPIC_API_KEY, RN_AI_MODEL) that says what kind of call it was, what was agreed to send,
  * a short summary and the next steps, and, when the workflow drafts them, the follow-up email in
  * the member's voice and a deck's outline. Structured outputs, checked here.
  *
- * Only where Merlin's AI drafts already run: on, Close (the trial counts), the member agreed once
+ * Only where Merlin drafts already run: on, Close (the trial counts), the member agreed once
  * that a transcript goes to Anthropic to write a draft (State.aiDrafts), and some of their AI usage
  * is left (lib/proposals/aiUsage.ts budgetOf). Each request is charged from the API's usage, with
  * the usage notices (chargeIn). Otherwise Merlin's own rules read the call (lib/calls/types.ts).
@@ -21,7 +21,7 @@ import { agreedAt } from "../proposals/draft";
 import type { CallKind, Slide } from "./types";
 import type { Deliverable } from "../workflows/types";
 
-/** Merlin's AI may read this member's call now: on, Close, agreed, AI usage left. */
+/** Merlin may read this member's call now: on, Close, agreed, AI usage left. */
 export function aiReadOpen(s: State, memberId: string, nowMs = Date.now()): boolean {
   return aiConfigured() && T.closeNow(s, memberId, nowMs) && !!agreedAt(s, memberId) && budgetOf(s, memberId, nowMs).open;
 }
@@ -72,7 +72,7 @@ export interface AiReading {
 }
 
 /**
- * Read the call with Merlin's AI, and charge it. Null when the answer can't be used (a refusal, a
+ * Read the call with Merlin, and charge it. Null when the answer can't be used (a refusal, a
  * shape it can't read, the API failing): then Merlin's rules read it, and nothing is charged.
  */
 export async function readWithAi(memberId: string, transcript: string, o: { me: string; company: string; voice: string | null; want: { followup: boolean; deck: boolean } }, nowMs = Date.now()): Promise<AiReading | null> {

@@ -125,7 +125,7 @@ function toSections(lines: { text: string; heading: boolean }[], fallbackTitle: 
   if (out.length > 1 && out[0].title === title && !out[0].body) out.shift();
   const sections = out.filter((s) => s.title || s.body).slice(0, MAX_SECTIONS);
   const chars = sections.reduce((n, s) => n + s.title.length + s.body.length, 0);
-  if (!sections.length || chars < 40) throw new TemplateProblem("We couldn't find any text in that file. If it's a scan, save it as a Word document first.");
+  if (!sections.length || chars < 40) throw new TemplateProblem("Merlin couldn't find any text in that file. If it's a scan, save it as a Word document first.");
   return { title: title || fallbackTitle, sections, chars };
 }
 

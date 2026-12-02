@@ -42,7 +42,7 @@ export function signInFailText(error: string, how: "clicked" | "pasted"): string
  * (/api/account/restore sends /?restore=gone). Null for any other address.
  */
 export const ACCOUNT_NOTES = {
-  closed: "Your account is closed. You can restore it within 30 days from the link we emailed you.",
+  closed: "Your account is closed. You can restore it within 30 days from the link in the email Merlin sent you.",
   gone: "That restore link has expired.",
 } as const;
 export function accountNoteOf(search: string): string | null {

@@ -64,7 +64,7 @@ export const SLACK_ALERTS: { key: Exclude<AlertKind, "radar">; title: (fn: strin
   {
     key: "seat",
     title: () => "Someone engages your seat",
-    desc: () => "As it happens. Another fractional unlocks who held your seat or facts on it, or writes to you about it. We show their function and title, never their name unless they wrote.",
+    desc: () => "As it happens. Another fractional unlocks who held your seat or facts on it, or writes to you about it. Merlin shows their function and title, never their name unless they wrote.",
   },
 ];
 
@@ -76,7 +76,7 @@ async function integrations(body?: Record<string, unknown>): Promise<{ view?: In
     const j = (await r.json().catch(() => ({}))) as { view?: IntegrationsView; error?: string };
     return r.ok ? j : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
 
@@ -171,7 +171,7 @@ export function Notifications({ view, onIntegrations }: { view: View; onIntegrat
                 <Row
                   id="nt-digest"
                   title="New open roles, weekly"
-                  desc={fn && fn !== "Other" ? `One email after each weekly scan with the new open roles, ${fn} first. We skip weeks with none.` : "One email after each weekly scan with the new open roles. We skip weeks with none."}
+                  desc={fn && fn !== "Other" ? `One email after each weekly scan with the new open roles, ${fn} first. Merlin skips weeks with none.` : "One email after each weekly scan with the new open roles. Merlin skips weeks with none."}
                 >
                   <Switch id="nt-digest" on={digest} onChange={(on) => void save("digest", on)} />
                 </Row>
@@ -196,7 +196,7 @@ export function Notifications({ view, onIntegrations }: { view: View; onIntegrat
           In Slack
         </h2>
         {slackFailed ? (
-          <p className="in-problem">We couldn&apos;t load your Slack alerts. Refresh the page to try again.</p>
+          <p className="in-problem">Merlin couldn&apos;t load your Slack alerts. Refresh the page to try again.</p>
         ) : !slackView ? (
           <p className="cr-note">Loading your Slack alerts…</p>
         ) : !slackView.allowed ? (

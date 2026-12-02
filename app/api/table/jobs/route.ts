@@ -76,7 +76,7 @@ export const POST = guarded(async (req: NextRequest) => {
     return NextResponse.json({ started: await schedulerTick() }, { headers: noStore });
   }
   const origin = req.headers.get("origin");
-  if (origin && origin !== publicOrigin(req) && origin !== req.nextUrl.origin) return fail("That didn't come from Merlin.", 403);
+  if (origin && origin !== publicOrigin(req) && origin !== req.nextUrl.origin) return fail("That request didn't come from a Merlin page. Reload the page and try again.", 403);
   const a = await admin(req);
   if (a.error) return a.error;
   if (limited(`jobs:${a.me.id}`, 30, 60_000)) return fail("That's a lot of changes in a minute. Give it a moment.", 429);

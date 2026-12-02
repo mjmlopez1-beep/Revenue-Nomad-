@@ -174,7 +174,7 @@ async function main() {
   const toHana = outbox.filter((m) => m.to === "hana.holder@example.com");
   check("Hana got one email for Sal's two messages in the same hour", toHana.length === 1, toHana.map((m) => m.subject));
   const m0 = toHana[0];
-  check("its subject names the sender and the seat", m0?.subject === "Sal sent you a message on Merlin about your seat at Acme Robotics", m0?.subject);
+  check("its subject names the sender and the seat", m0?.subject === "Sal wrote to you on Merlin about your seat at Acme Robotics", m0?.subject);
   check("it quotes the first 200 characters", !!m0 && m0.text.includes(opener.slice(0, 120)) && !m0.text.includes(opener.slice(0, 260)) && m0.text.includes("…"), m0?.text.slice(0, 300));
   // The button carries a one-time sign-in link that opens the conversation.
   const once = m0?.text.match(/https:\/\/post\.example\.com\/\?k=(o[A-Za-z0-9_-]{32})&p=messages&m=([^\s]+)/);
@@ -202,7 +202,7 @@ async function main() {
   check("replies go to the support address, never a member's", !!m0 && m0.replyTo === "hello@example.org" && outbox.every((m) => m.replyTo === "hello@example.org"), m0?.replyTo);
   check("it never shows an email address", !!m0 && !EMAILS.some((e) => (m0.subject + m0.text + m0.html).includes(e)));
   const toSal = outbox.filter((m) => m.to === "sal.starter@example.com");
-  check("Sal got one for Hana's reply, about the seat", toSal.length === 1 && toSal[0].subject === "Hana sent you a message on Merlin about the seat at Acme Robotics", toSal.map((m) => m.subject));
+  check("Sal got one for Hana's reply, about the seat", toSal.length === 1 && toSal[0].subject === "Hana wrote to you on Merlin about the seat at Acme Robotics", toSal.map((m) => m.subject));
   skew += 61 * 60 * 1000;
   await act(SAL, { type: "message.send", conversationId: convId, text: "An hour later" });
   await settle();

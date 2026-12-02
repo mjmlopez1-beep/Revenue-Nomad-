@@ -15,7 +15,7 @@ import { CLAY_WORDS, clayKey } from "@/lib/clay/types";
 import { errorText } from "../ui/shared";
 
 const BASE = "/api/integrations/clay";
-const NETWORK = "We couldn't reach Merlin. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 export const CLAY_SETTINGS = "/?p=settings&sec=conn&open=clay";
 
 type Snap = { status: ClayStatus | null; mine: ClayMine; failed: boolean };

@@ -42,7 +42,7 @@ export function GlobalSearch({
   onEnter,
   onAdd,
   inputRef,
-  placeholder = "Search companies, seats and people",
+  placeholder = "Search companies and people",
   className = "tp-search",
   autoFocus,
   after,

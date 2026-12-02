@@ -70,7 +70,7 @@ async function main() {
     ["Show it to other members", "Sell it", "Use it for advertising", "Use it to train AI models", "except with your permission, for security", "as the law requires", "your own warm paths, meetings and pipeline"].every((t) => pt.includes(t)),
   );
   check("it says what is never read: titles, descriptions, locations, subjects, text", ["Never an event's title, description, location or attachments", "Never a subject, a snippet, the text of an email"].every((t) => pt.includes(t)));
-  check("each source: members, public company websites, job boards, Google, the LinkedIn export, signers", ["From you, when you are a member", "Company websites", "job boards", "From Google, only if you connect it", "From your LinkedIn export, only if you upload it", "From people who sign a proposal"].every((t) => pt.includes(t)));
+  check("each source: members, public company websites, job boards, Google, the LinkedIn export, signers", ["From you, when you are a member", "Company websites", "job boards", "From Google, only if you connect it", "From a connections file you upload, only if you upload it", "From people who sign a proposal"].every((t) => pt.includes(t)));
   check("every processor is named", ["Railway", "Backup storage", "Resend", "Stripe", "Slack", "Google", "Your own AI assistant"].every((t) => pt.includes(t)));
   check(
     "Merlin drafting: Anthropic named as the AI service, the transcript and the draft's inputs go to its API, it doesn't train on them, and Merlin doesn't keep the transcript",
@@ -138,7 +138,7 @@ async function main() {
   check("not for under 18", pt.includes("not for anyone under 18"));
   check(SUPPORT ? `the support address (${SUPPORT}) from RN_SUPPORT_EMAIL` : "no support address set: it says revenuenomad.com", SUPPORT ? pb.includes(`mailto:${SUPPORT}`) : pt.includes("Write to us from revenuenomad.com"));
   check("no owner notes and no em dashes", !/To confirm|—/.test(pt), (pt.match(/.{30}(To confirm|—).{30}/) ?? [])[0]);
-  check("LinkedIn only as the member's own export", (pt.match(/LinkedIn/g) ?? []).length > 0 && [...pt.matchAll(/[^.]*LinkedIn[^.]*\./g)].every((m) => /your own LinkedIn|LinkedIn export|LinkedIn included|LinkedIn import/i.test(m[0])), [...pt.matchAll(/[^.]*LinkedIn[^.]*\./g)].map((m) => m[0]));
+  check("LinkedIn is never named: the member's own export is \"a connections file you upload\"", !/LinkedIn/.test(pt) && /a connections file you upload/.test(pt), [...pt.matchAll(/[^.]*LinkedIn[^.]*\./g)].map((m) => m[0]));
   check("it links Terms, the data page and Remove my name", ['href="/terms"', 'href="/data"', 'href="/remove"'].every((t) => pb.includes(t)));
 
   console.log("\nThe Terms of Service");

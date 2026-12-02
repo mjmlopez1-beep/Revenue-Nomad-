@@ -268,5 +268,5 @@ export async function cancelItem(token: string | null, id: string, origin?: stri
       if (d) DI.ev(d, "cancel_sent", at, { note: `Told ${sent.join(", ")}` });
     });
   }
-  return { message: sent.length ? `Canceled. We told ${names(to.filter((r) => sent.includes(r.email)).map((r) => first(r.name)))}.` : "Canceled. The links stopped working.", told: sent.length };
+  return { message: sent.length ? `Canceled. Merlin told ${names(to.filter((r) => sent.includes(r.email)).map((r) => first(r.name)))}.` : "Canceled. The links stopped working.", told: sent.length };
 }

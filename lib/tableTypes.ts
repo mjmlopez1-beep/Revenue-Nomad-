@@ -588,7 +588,7 @@ export interface PlanView {
   closeEnding?: { at: string; days: number };
   /** Close can be bought (its prices are set up). */
   closeOpen: boolean;
-  /** The AI usage pack can be bought (its price is set up). Only on Close or the trial (canClose). */
+  /** The drafting pack can be bought (its price is set up). Only on Close or the trial (canClose). */
   aiPack: boolean;
   /**
    * The survey code the member arrived with (?code=RN-SURVEY10, kept from the landing page
@@ -630,12 +630,12 @@ export interface PlanView {
   /** The trial started in the last few days and the member hasn't closed Home's one-time trial card yet (PlanRecord.notices.trialStartedSeen). */
   trialStarted?: boolean;
   /**
-   * Settings, Plan's "AI usage this month" (lib/proposals/aiUsage.ts aiMeter), while drafting with
+   * Settings, Plan's "Drafting this month" (lib/proposals/aiUsage.ts aiMeter), while drafting with
    * Claude is on for them: a percentage and the day it resets, never dollars or tokens. `notice`:
-   * the one-time "You've used 75% of this month's AI usage" (noticeSeen kind "aiUsage" closes it).
+   * the one-time "You've used 75% of this month's drafting allowance" (noticeSeen kind "aiUsage" closes it).
    */
   ai?: { percent: number; resetsOn: string | null; trial: boolean; usedUp: boolean; onPack: boolean; canAddPack: boolean; notice: 50 | 75 | 90 | null };
-  /** An AI usage pack the member paid for is waiting: drafting with Claude is on Close, and the pack is used once they're on it (BI-06). */
+  /** An drafting pack the member paid for is waiting: drafting with Claude is on Close, and the pack is used once they're on it (BI-06). */
   aiPackKept?: true;
 }
 

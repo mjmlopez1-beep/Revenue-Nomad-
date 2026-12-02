@@ -772,7 +772,7 @@ async function main() {
 
   /* the seat-holder rule */
   const otherSeat = await tool(at, "add_my_seat", { seat_id: gSeat.id, why_hired: "Scale an existing team" });
-  check("add_my_seat refuses facts on a seat someone else held", otherSeat.isError && /Only the person who held this seat can add this/.test(otherSeat.text), otherSeat.text);
+  check("add_my_seat refuses facts on a seat someone else held", otherSeat.isError && /Only the person who held this seat can add it/.test(otherSeat.text), otherSeat.text);
   const noVis = await tool(at, "add_my_seat", { company: "Qa Own Seat Co", function: "Marketing", rate: "$9k/mo" });
   check("a rate needs the member to say who may see it", noVis.isError && /rate_visibility/.test(noVis.text));
   const noWhat = await tool(at, "add_my_seat", { company: "Qa Own Seat Co" });

@@ -224,10 +224,10 @@ export function TermsView({ support, starter }: { support: string | null; starte
     },
     {
       id: "connections",
-      title: "Google, LinkedIn and other connections",
+      title: "Google, your connections file and other connections",
       body: (
         <p className="cl-p">
-          Connecting Google, uploading your LinkedIn connections, or adding Slack or a webhook is optional. What Merlin reads, keeps and never does with them is in the{" "}
+          Connecting Google, uploading a connections file, or adding Slack or a webhook is optional. What Merlin reads, keeps and never does with them is in the{" "}
           <a href="/privacy">Privacy Policy</a>. Upload only your own export. You can disconnect or delete each one at any time.
         </p>
       ),

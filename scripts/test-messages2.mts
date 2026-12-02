@@ -165,7 +165,7 @@ const replies = (["intro", "lead", "q", "team", "peer", "invite"] as const).flat
 check("every draft is plain words, under 2,000 characters, without an address or a rate", [...all, ...replies].every((t) => plain(t) && t.length <= 2000 && !/@|\$\d/.test(t)), [...all, ...replies].find((t) => !plain(t)));
 check("a reply about a locked company never names it", !replies.some((t) => /Halcyon|null|undefined/.test(t)));
 const words = [D.draftWords({ ai: true, voiced: true }), D.draftWords({ ai: false, voiced: true }), D.draftWords({ ai: false, voiced: false })];
-check("the drafted line says how it was written, Merlin never named after its service", /Merlin's AI/.test(words[0]) && /No AI allowance used/.test(words[1]) && words.every((w) => !/Claude|Anthropic/i.test(w) && /never reads your email/.test(w)));
+check("the drafted line says how it was written, Merlin never named after its service, no \"AI\"", /^Merlin wrote it/.test(words[0]) && /No drafting allowance used/.test(words[1]) && words.every((w) => !/\bAI\b/.test(w)) && words.every((w) => !/Claude|Anthropic/i.test(w) && /never reads your email/.test(w)));
 
 /* ---------- Draft with Merlin's AI ---------- */
 console.log("\nDraft with Merlin's AI");

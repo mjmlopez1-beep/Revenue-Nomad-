@@ -272,7 +272,7 @@ export function FunctionsSection({ i, title }: { i: CoInfo; title?: string }) {
           <p className="tp-dsec-note tp-mt8">
             They hired fractionals in other functions. {mineNamed ? `No fractional ${mineNamed} seat` : "No fractional seat in your function"} is on file yet.{" "}
             {/* Never "no Sales leader" unless their team page was read (lib/leaders/types.ts noLeaderWords). */}
-            {c.leads?.teamAt ? `Their team page names no ${mine} leader (checked ${monthYear(c.leads.teamAt)}).` : "We haven't checked their team page yet."}
+            {c.leads?.teamAt ? `Their team page names no ${mine} leader (checked ${monthYear(c.leads.teamAt)}).` : "Merlin hasn't checked their team page yet."}
           </p>
         ))}
       {gap && mine && !c.hidden && !(fg.led && fg.led.how !== "members") && <LeaderReport companyId={c.id} fn={mine} leads={c.leads} from="record" />}

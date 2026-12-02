@@ -457,7 +457,7 @@ export function IcpSheet({
               </button>
             ))}
           </div>
-          <p className="hunt-lead">We point out open roles in your function and companies that haven&apos;t hired it yet.</p>
+          <p className="hunt-lead">Merlin points out open roles in your function and companies that haven&apos;t hired it yet.</p>
         </fieldset>
         <BeforeFields fn={f} companies={companies} value={nb} onChange={setB} />
       </div>
@@ -783,7 +783,7 @@ export function SavedViews({
           </button>
         </div>
       )}
-      {!views.length && <p className="tp-fnote">Save the filters you use most and open them in one tap. We can email you new matches each week.</p>}
+      {!views.length && <p className="tp-fnote">Save the filters you use most and open them in one tap. Merlin can email you new matches each week.</p>}
     </section>
   );
 }

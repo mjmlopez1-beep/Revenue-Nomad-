@@ -216,16 +216,16 @@ async function inProcess() {
   const faq = new Map(faqItems(25));
   check("the Questions say who sees a name and how to hide it", /once they can see that company/.test(faq.get("What will other members see about me?") ?? "") && /name hidden/.test(faq.get("What will other members see about me?") ?? ""), faq.get("What will other members see about me?"));
   check("what each plan opens is one sentence, with the one line first", TF.OPENS_RULE === `${TF.OPEN_LINE} The trial opens up to 40 companies a day, with everything on them.`);
-  check("the Questions use it", (faq.get("What does it cost?") ?? "").includes(TF.OPENS_RULE));
-  for (const f of ["app/post/Credits.tsx", "app/post/todayModel.ts", "app/onboard/Classic.tsx", "app/onboard/Setup.tsx", "app/landing/Pricing.tsx", "app/landing/faq.ts", "app/post/Today.tsx"]) check(`${f} uses OPENS_RULE or OPEN_LINE`, /OPENS_RULE|OPEN_LINE/.test(readFileSync(f, "utf8")));
+  check("the Questions use its short form (the full rule is said once, under the plans)", (faq.get("What does it cost?") ?? "").includes(TF.OPEN_SHORT));
+  for (const f of ["app/post/Credits.tsx", "app/post/todayModel.ts", "app/onboard/Classic.tsx", "app/onboard/Setup.tsx", "app/landing/Pricing.tsx", "app/landing/faq.ts", "app/post/Today.tsx"]) check(`${f} uses OPENS_RULE, OPEN_LINE or its short form`, /OPENS_RULE|OPEN_LINE|OPEN_SHORT|TRIAL_RULE/.test(readFileSync(f, "utf8")));
   check("the trial's toast counts down today's companies", /13 of today's 40 companies left/.test(t.proOpenLine(13)) && /last of today's 40/.test(t.proOpenLine(0)));
   const TM = await import("../app/post/todayModel");
   // The trial is Close (acceptance F27): its card says what the trial opens and what credits are for, never "Pro opens everything".
-  check("Home's trial card says it, in the Close trial's words", TM.trialCardLine(21, { left: 39, of: 40 }).includes(TF.OPEN_LINE.replace(/^Pro opens everything\.\s*/, "")) && /up to 40 companies a day/.test(TM.trialCardLine(21, { left: 39, of: 40 })) && !/Pro opens everything/.test(TM.trialCardLine(21, { left: 39, of: 40 })) && /39 of 40 companies left to open today/.test(TM.trialCardLine(21, { left: 39, of: 40 })), TM.trialCardLine(21, { left: 39, of: 40 }));
+  check("Home's trial card says it, in the Close trial's words", TM.trialCardLine(21, { left: 39, of: 40 }).includes("Credits are only for email and phone numbers.") && /up to 40 companies a day/.test(TM.trialCardLine(21, { left: 39, of: 40 })) && !/Pro opens everything/.test(TM.trialCardLine(21, { left: 39, of: 40 })) && /39 of 40 companies left to open today/.test(TM.trialCardLine(21, { left: 39, of: 40 })), TM.trialCardLine(21, { left: 39, of: 40 }));
   check("PRO_STORY never promises Pro sends proposals", !/send the proposal/.test(rules.PRO_STORY) && /Close adds the proposal they sign/.test(rules.PRO_STORY), rules.PRO_STORY);
   check("no \"Pro + Close\" anywhere in what changed", !["app/post/Credits.tsx", "app/landing/faq.ts", "lib/billing/rules.ts", "lib/tableFields.ts", "app/onboard/Classic.tsx", "app/onboard/Setup.tsx"].some((f) => readFileSync(f, "utf8").includes("Pro + Close")));
   check("a 500 or above reads in plain words, a refusal keeps its own", S.errorText(500, "TypeError: x is undefined at line 4", "f") === S.SERVER_PROBLEM && S.errorText(503, "Merlin is busy", "f") === S.SERVER_PROBLEM && S.errorText(400, "Pick the company.", "f") === "Pick the company." && S.errorText(404, "", "Fallback.") === "Fallback.");
-  check("the plain words", S.SERVER_PROBLEM === "Something went wrong on our side. Try again.");
+  check("the plain words", S.SERVER_PROBLEM === "Something went wrong in Merlin. Try again.");
 
   // The spend question's rule.
   const U = await import("../app/post/ui");
@@ -438,7 +438,7 @@ async function inBrowser() {
         check("a page that isn't about companies shows its own head while the table loads, never 'Loading all companies…'", early.head === "Your credits" && !early.all, early);
         await page.waitForSelector(".tp-pagewait .problem", { timeout: 40_000 }).catch(() => {});
         const failed = await page.evaluate(() => ({ text: document.body.innerText, retry: !!document.querySelector(".tp-pagewait .problem button.btn-pine") }));
-        check("after the retries (2, 5 and 15 seconds): plain words and Try again", failed.retry && /Something went wrong on our side\. Try again\./.test(failed.text) && full >= 4, { full, text: failed.text.slice(0, 300) });
+        check("after the retries (2, 5 and 15 seconds): plain words and Try again", failed.retry && /Something went wrong in Merlin\. Try again\./.test(failed.text) && full >= 4, { full, text: failed.text.slice(0, 300) });
         check("never the server's own words", !/TypeError|memberView/.test(failed.text));
         await page.unroute(/\/api\/table\?compact=1/);
         await page.locator(".tp-pagewait .problem button.btn-pine").click();

@@ -117,9 +117,9 @@ async function mustBePublic(host: string): Promise<void> {
   try {
     addrs = await resolver(h);
   } catch {
-    throw new UrlProblem("We couldn't find that address. Check the URL and try again.");
+    throw new UrlProblem("Merlin couldn't find that address. Check the URL and try again.");
   }
-  if (!addrs.length) throw new UrlProblem("We couldn't find that address. Check the URL and try again.");
+  if (!addrs.length) throw new UrlProblem("Merlin couldn't find that address. Check the URL and try again.");
   if (addrs.some(isPrivateAddress)) throw new UrlProblem("That address is on a private network. Use the webhook URL your tool gives you.");
 }
 
@@ -187,7 +187,7 @@ export function problemWords(code: string | undefined, kind: DestKind): string |
   const where = kind === "webhook" ? "Your tool" : "Slack";
   if (code === "timeout") return `${where} didn't answer within 5 seconds.`;
   if (code === "redirect") return `${where} answered with a redirect, which alerts don't follow. Use the final webhook URL.`;
-  if (code === "unreachable") return `We couldn't reach ${kind === "webhook" ? "that address" : "Slack"}.`;
+  if (code === "unreachable") return `Merlin couldn't reach ${kind === "webhook" ? "that address" : "Slack"}.`;
   if (code === "private_address") return "That address now points to a private network, so alerts stopped.";
   if (["no_service", "no_team", "team_disabled", "invalid_token", "no_active_hooks", "http_404", "http_410"].includes(code))
     return kind === "webhook" ? "That webhook isn't there anymore." : "Slack says this webhook was removed. Connect Slack again with a new URL.";

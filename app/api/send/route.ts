@@ -44,8 +44,8 @@ export const POST = guarded(async (req: NextRequest) => {
   // An agent's bearer token never approves or sends: only the member, signed in, in the app.
   if (req.headers.get("authorization")) return fail("Sending is in the Merlin app only. Open Merlin and tap Approve and send.", 403);
   const origin = req.headers.get("origin");
-  if (!origin || (origin !== publicOrigin(req) && origin !== req.nextUrl.origin)) return fail("That didn't come from Merlin.", 403);
-  if (req.headers.get("x-rn-tap") !== "1") return fail("That didn't come from Merlin.", 403);
+  if (!origin || (origin !== publicOrigin(req) && origin !== req.nextUrl.origin)) return fail("That request didn't come from a Merlin page. Reload the page and try again.", 403);
+  if (req.headers.get("x-rn-tap") !== "1") return fail("That request didn't come from a Merlin page. Reload the page and try again.", 403);
   const token = req.cookies.get(COOKIE)?.value ?? null;
   if (!token) return fail(SIGNED_OUT, 401);
   const raw = await req.text();

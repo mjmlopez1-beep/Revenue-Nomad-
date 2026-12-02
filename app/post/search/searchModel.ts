@@ -49,11 +49,21 @@ export function personLine(r: Row): { title: string; sub: string } {
   return { title: name ?? (title ? `A ${title}` : "A person"), sub: [name ? title : null, companyLabel(r.i)].filter(Boolean).join(" at ") };
 }
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** "2026-05" as "May 2026", "2024" as "2024"; anything else as it is. */
+export const startWords = (v: string) => {
+  const m = /^(\d{4})(?:-(\d{2}))?/.exec(v);
+  if (!m) return v;
+  return m[2] && +m[2] >= 1 && +m[2] <= 12 ? `${MONTHS[+m[2] - 1]} ${m[1]}` : m[1];
+};
+
 /** A seat: the role (or the function), where, and who held it when the member can see that. */
 export function seatLine(r: Row): { title: string; sub: string } {
   const e = r.e!;
   const role = shown(e.cells.role) ?? (shown(e.cells.function) ? `${shown(e.cells.function)} seat` : "A fractional seat");
   const who = shown(e.cells.operator);
   const start = shown(e.cells.start);
-  return { title: `${role} at ${companyLabel(r.i)}`, sub: [who, start ? `from ${start}` : null, shown(e.cells.status)].filter(Boolean).join(" · ") };
+  const status = shown(e.cells.status);
+  const ended = /^ended$/i.test(status ?? "");
+  return { title: `${role} at ${companyLabel(r.i)}`, sub: [who, start ? `${ended ? "from" : "since"} ${startWords(start)}` : null, status].filter(Boolean).join(" · ") };
 }

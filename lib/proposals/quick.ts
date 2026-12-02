@@ -11,7 +11,7 @@
  *                   Bank cases; their standing terms and profile from their last proposal. Lines the
  *                   template has for things nobody knows yet are left out, so a new proposal opens
  *                   with a few blanks (a start date), not thirty-six.
- *   writeSections   then only "What we heard" and "What I recommend" are written by Merlin's AI, from
+ *   writeSections   then only "What we heard" and "What I recommend" are written by Merlin, from
  *                   the call's reading (lib/proposals/recent.ts CallPrep: a summary, what was agreed, a
  *                   few of the buyer's lines), never the whole transcript, streamed into the document
  *                   through the live job (lib/proposals/live.ts). The member's edits win: the app puts
@@ -47,7 +47,7 @@ import { hoursWeekOf } from "./rates";
 import { readTranscript, recorderOf } from "../calls/providers";
 import type { DiscoveryNote, ProposalBlock, ProposalRec, StoredProposal } from "./types";
 
-/** The two sections Merlin's AI writes. Everything else is filled from Merlin's data. */
+/** The two sections Merlin writes. Everything else is filled from Merlin's data. */
 export const AI_BLOCKS = ["what_we_heard", "recommendation"] as const;
 /** Library sections a quick proposal keeps (in the template's order). The rest need words only the member has. */
 export const QUICK_KEEP = new Set(["addendum_header", "cover", "what_we_heard", "recommendation", "milestones", "operating_cadence", "proof", "investment", "payment_schedule", "next_steps", "terms", "agreement", "signature"]);
@@ -147,7 +147,7 @@ export interface QuickResult {
   proposal: ProposalRec;
   /** This call's draft was there already: it opened instead of a copy. */
   opened: boolean;
-  /** The sections Merlin's AI writes next (block ids in this proposal), and whether it can now. */
+  /** The sections Merlin writes next (block ids in this proposal), and whether it can now. */
   ai: { blocks: string[]; state: "ready" | "consent" | "off" | "plan" | "usedup" | "none" };
   /** The call was read in the background, so its terms and who signs are in. */
   prepared: boolean;
@@ -347,7 +347,7 @@ export interface SectionsResult {
   /** The private notes From the call, from the brief (never the noise the rules once kept). */
   notes: DiscoveryNote[];
   brief: CallBrief;
-  /** Did Merlin's AI read the call? When not, why, in the member's words (and whether trying again can help). */
+  /** Did Merlin read the call? When not, why, in the member's words (and whether trying again can help). */
   ai: { ran: boolean; miss: BriefMiss | null; retry: boolean };
   ms: number;
 }
@@ -394,7 +394,7 @@ export function placeSections(blocks: ProposalBlock[], order: string[], written:
 }
 
 /**
- * Read the call into its brief (brief.ts: Merlin's AI, else its rules with the reason) and write the
+ * Read the call into its brief (brief.ts: Merlin, else its rules with the reason) and write the
  * proposal's sections from it: the Senior operator family's sections, or What we heard and What I
  * recommend in any other template. The transcript is read here (the recorder again, or the pasted
  * text kept in memory until now) and dropped. Nothing is saved at once except the brief: the app
@@ -416,7 +416,7 @@ export async function writeSections(token: string | null, id: string, a: { agree
   if (writing.has(me.id)) throw new ProposalProblem("Merlin is reading a call already. Wait for it, then try again.", 409);
   writing.add(me.id);
   try {
-    // Read once: a proposal whose call Merlin's AI read already writes from that brief again, with no new
+    // Read once: a proposal whose call Merlin read already writes from that brief again, with no new
     // request and nothing charged (an open that starts it twice, a Retry after a slow answer).
     if (p.brief?.by === "ai") return await finish(p, me, s, p.brief, null, t0, progress);
     progress?.step("read", "Reading the call", "active");
@@ -473,7 +473,7 @@ async function finish(p: StoredProposal, me: Member, s: State, brief0: CallBrief
       );
     } else delete written.investment;
   } else {
-    // Merlin's AI didn't read it: only what is certain, and What I heard says so in plain words.
+    // Merlin didn't read it: only what is certain, and What I heard says so in plain words.
     written = { what_we_heard: { title: op ? "What I heard" : "What we heard", body: HEARD_MISS } };
   }
   const order = op ? (templateDef(p.templateId)?.blocks.map((b) => b.blockId) ?? []) : [];

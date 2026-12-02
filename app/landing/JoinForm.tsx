@@ -50,7 +50,12 @@ export interface JoinFormProps {
 
 export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place, hint }: JoinFormProps) {
   const [step, setStep] = useState<"email" | "name" | "sent">("email");
-  const [email, setEmail] = useState("");
+  // The no-account email links here with the address filled in (?join=<email>#join).
+  const [email, setEmail] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const v = (new URLSearchParams(window.location.search).get("join") ?? "").trim();
+    return EMAIL_RE.test(v) ? v : "";
+  });
   const [name, setName] = useState("");
   const [error, setError] = useState<{ text: string; member?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);

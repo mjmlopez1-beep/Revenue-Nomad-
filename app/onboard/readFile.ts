@@ -5,7 +5,7 @@
  * or resume (its text, with pdf.js, then the roles in it by rules: audit.ts rolesFromText), or a
  * past-seats file (the positions file of their data export, or the export's .zip: the reader the
  * app already has, lib/linkedin/read.ts, which opens only the files it reads). The file never
- * leaves the device. Its text does only when the member agrees to Merlin's AI reading it.
+ * leaves the device. Its text does only when the member agrees to Merlin reading it.
  */
 import { parsePositions, readExport } from "@/lib/linkedin/read";
 import { cleanRoles, rolesFromText, type RoleRow } from "./audit";
@@ -13,7 +13,7 @@ import { cleanRoles, rolesFromText, type RoleRow } from "./audit";
 export interface PickedRead {
   kind: "pdf" | "seats" | "text";
   roles: RoleRow[];
-  /** The text of a PDF or a text file, for Merlin's AI when the member agrees. Never kept. */
+  /** The text of a PDF or a text file, for Merlin when the member agrees. Never kept. */
   text: string | null;
   problem: string | null;
 }

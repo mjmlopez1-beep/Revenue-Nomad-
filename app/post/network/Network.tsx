@@ -272,7 +272,7 @@ export function NetworkPage({
       <Notice n={inMoment && notice === "connected" ? null : notice} onClose={() => setNotice(null)} />
       {!view ? (
         <p className="cr-note" role="status">
-          {failed ? "We couldn't load your network. Refresh the page to try again." : "Loading your network…"}
+          {failed ? "Merlin couldn't load your network. Refresh the page to try again." : "Loading your network…"}
         </p>
       ) : !g && !view.claude ? (
         <>
@@ -424,7 +424,7 @@ function ConnectHero({ view, onClaude }: { view: NetworkView; onClaude: () => vo
         lead="Connect your Google account and Merlin shows your warm paths into companies likely to hire you, the clients your calendar shows, and the people who can introduce you."
       />
       <ReadsList />
-      {view.configured ? <ConnectButton /> : <p className="nw-muted">Google isn&apos;t set up on Merlin yet. Ask us to switch it on.</p>}
+      {view.configured ? <ConnectButton /> : <p className="nw-muted">Google isn&apos;t set up on Merlin yet. Ask Merlin support to switch it on.</p>}
       <p className="nw-small">Read-only. Takes a minute or two to map. Disconnect and delete everything any time.</p>
       <GooglePolicyLink />
       <button type="button" className="nw-link" onClick={onClaude}>

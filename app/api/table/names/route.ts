@@ -46,7 +46,7 @@ const FORGET_ANSWER =
   "We have your request. If the email you gave is at that company or is the one we have for you, open the link we just sent there and your name comes off at once. Otherwise we check the request by hand within 3 business days. Either way it stays off after that, and anyone who paid to see it gets their credit back.";
 /** A confirmation link opened: the same whatever came off. */
 const FORGET_DONE = "Done. If your name was on Merlin at that company, on a seat or read from the company's website, it's off now and stays off. Anyone who paid to see it got their credit back.";
-const FORGET_STALE = "That link has expired or was used already. Ask again from the Remove my name page and we'll send a new one.";
+const FORGET_STALE = "That link has expired or was used already. Ask again from the Remove my name page and Merlin sends a new one.";
 
 /** The email that confirms a Remove my name request: one button, nothing about what is on file. */
 function forgetEmail(link: string) {
@@ -162,11 +162,11 @@ export const POST = guarded(async (req: NextRequest) => {
         ? r.done
           ? "Done. Your name is off that seat for everyone now, and it won't show on Merlin."
           : r.why === "held"
-            ? "This seat is claimed by a member now, so its name is theirs. Write to us if that's wrong."
+            ? "This seat is claimed by a member now, so its name is theirs. Write to support if that's wrong."
             : "There's no name on this seat, so there was nothing to take off."
         : r.done
-          ? "Thanks for telling us. We took that name off the seat, so nobody is shown as holding it."
-          : "Thanks for telling us. We'll leave this seat for whoever held it.";
+          ? "Thanks for telling Merlin. That name is off the seat, so nobody is shown as holding it."
+          : "Thanks for telling Merlin. It leaves this seat for whoever held it.";
     return NextResponse.json({ ok: true, done: r.done, message }, { headers: { "cache-control": "no-store" } });
   }
 
@@ -211,7 +211,7 @@ export const POST = guarded(async (req: NextRequest) => {
     // Signed out: join with the name on the seats (never shown on the page), or the one they typed when that one won't do.
     if (limited(`join:${ip}`, 10, 60 * 60_000)) return err("That's 10 sign-ups from this network in an hour, which is the limit. Try again in an hour.", 429);
     const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
-    if (emailEnabled() && limited(`email:${email}`, 3, 20 * 60_000)) return err("We've sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again later.", 429);
+    if (emailEnabled() && limited(`email:${email}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     const typed = tidy(body.name, 80);
     const name = typed || (await seatNameForJoin(t)) || "";
     try {
@@ -243,7 +243,7 @@ export const POST = guarded(async (req: NextRequest) => {
     if (!emailEnabled()) return err("Email sign-in isn't on yet. Paste your personal sign-in link instead.");
     if (limited(`email:${ip}`, 5, 60 * 60_000)) return err("That's 5 requests in an hour, which is the limit. Check your inbox, or try again in an hour.", 429);
     const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
-    if (limited(`email:${email}`, 3, 20 * 60_000)) return err("We've sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again later.", 429);
+    if (limited(`email:${email}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     const m = await memberByEmail(email);
     if (m?.email) await sendBack(req, m, "signin", t, ref);
     return NextResponse.json({ ok: true, sent: true, message: "If that email is on Merlin, a link is on its way. Open it and the seat is yours." }, { headers: { "cache-control": "no-store" } });
@@ -253,7 +253,7 @@ export const POST = guarded(async (req: NextRequest) => {
     // The same limits as joining from the homepage (app/api/table/route.ts): this network's sign-ups, and the per-address emails.
     if (limited(`join:${ip}`, 10, 60 * 60_000)) return err("That's 10 sign-ups from this network in an hour, which is the limit. Try again in an hour.", 429);
     const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
-    if (emailEnabled() && limited(`email:${email}`, 3, 20 * 60_000)) return err("We've sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again later.", 429);
+    if (emailEnabled() && limited(`email:${email}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     try {
       // ?ref= came with the link: the invite counts the way an invite link's does.
       const m = await joinMember(tidy(body.name, 80), email, ref, ip);

@@ -379,7 +379,7 @@ export default function Finder({ onJoin, primary, ctaRef, onExample, onTotals }:
         ? `No open ${fnLow} roles on file for that mix right now. Try ${viewLabel("all", shownFn)}, or any industry or country.`
         : "Nothing on file for that mix yet. Try any industry or any country.";
     if (view === "hiring")
-      return `No open ${fnLow} roles on file right now. We check every week. Try ${viewLabel("all", shownFn)} to see the companies that hired a fractional ${noun}.`;
+      return `No open ${fnLow} roles on file right now. Merlin checks every week. Try ${viewLabel("all", shownFn)} to see the companies that hired a fractional ${noun}.`;
     if (view === "notyet") return `Every company on file that hires fractionals has hired a fractional ${noun} already.`;
     return c && c.notYet > 0
       ? `No fractional ${noun} seats on file yet. ${fmt(c.notYet)} companies hire fractionals in other functions, so they are good places to start. Join, add a seat you held and earn credits.`
@@ -518,7 +518,7 @@ export default function Finder({ onJoin, primary, ctaRef, onExample, onTotals }:
           </p>
 
           {failed && !c ? (
-            <p className="lp-res-empty">We couldn&apos;t load the numbers just now. Try another function, or join and see the whole table.</p>
+            <p className="lp-res-empty">Merlin couldn&apos;t load the numbers just now. Try another function, or join and see the whole table.</p>
           ) : ask === "rates" ? (
             <div className="lp-res-note">
               <h3>Rates are inside Merlin</h3>
@@ -601,7 +601,7 @@ export default function Finder({ onJoin, primary, ctaRef, onExample, onTotals }:
               <p className="lp-res-fine">
                 {answer?.openRoleCompanies === false
                   ? "An open role's title is free. Inside Merlin, 2 credits show the company behind it and its job posting. Who held each seat, and the role they held, then show free."
-                  : "An open role's title is free. Here we name a few of the companies hiring. Inside Merlin, 2 credits show the company behind an open role and its job posting. Who held each seat, and the role they held, then show free."}
+                  : "An open role's title is free. Here Merlin names a few of the companies hiring. Inside Merlin, 2 credits show the company behind an open role and its job posting. Who held each seat, and the role they held, then show free."}
               </p>
             )}
           </div>
