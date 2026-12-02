@@ -283,7 +283,9 @@ export function CompanyRecord(props: CompanyRecordProps) {
     </nav>
   );
 
-  const gates = c.hidden && (
+  // A company found by its exact name is named for this answer only and still unbought: the same gate opens it
+  // (on the trial for 0 credits). Without it, "Open all" priced each fact on its own (7 credits on the trial).
+  const gates = (c.hidden || (c.found && !c.unlocked)) && (
     <section className="co-gates" aria-label="Open this company">
       <div className="co-gate">
         <span className="co-gate-h">

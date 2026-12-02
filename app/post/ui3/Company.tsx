@@ -218,7 +218,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             {i.c.hidden && <p className="m-small">This company is locked. Its name, website and people open with it. The full record says what it costs, and nothing is spent until you say yes.</p>}
           </div>
           <div className="cv-acts">
-            {i.c.hidden ? (
+            {i.c.hidden || (i.c.found && !i.c.unlocked) ? (
               <button type="button" className="m-btn m-btn-primary" onClick={onRecord}>
                 <Ic n="lock" />
                 See what opens it
