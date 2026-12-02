@@ -23,7 +23,7 @@ const lowerFirst = (v: string) => (/^(?:[A-Z][a-z]|A\s)/.test(v) ? v.charAt(0).t
 
 /* ---------- the drafted note ---------- */
 
-export type NoteKind = "know" | "knowHolder" | "intro" | "holderMessage" | "holderInvite" | "buyer" | "role" | "roleCold" | "ask" | "introAsk" | "peerInvite";
+export type NoteKind = "know" | "knowHolder" | "intro" | "holderMessage" | "holderInvite" | "buyer" | "role" | "roleCold" | "ask" | "introAsk" | "peerInvite" | "firstTouch";
 
 /** Every fact a note may use. Each one is on the member's own screen already. */
 export interface NoteFacts {
@@ -58,6 +58,8 @@ export interface NoteFacts {
    * how the person reaches each, and who to meet. Without it, "ask" asks generally.
    */
   intro?: IntroAsk | null;
+  /** "firstTouch": they are asked for an introduction, not to talk themselves. */
+  wantIntro?: boolean;
 }
 
 /** "SaaS", "software", "manufacturing": the industry as a note says it before "company". Null when it reads badly there. */
@@ -168,10 +170,16 @@ export function noteFacts(m: Move, row: RadarRow, me: MoveMe, origin = "", nowMs
   if (!kind) return null;
   const meFacts = { first: firstOf(me.name), name: flat(me.name), as: myWords(me.title, me.function), fn: me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null, clients: clientKinds(me.icp) };
   const base = { kind, company: m.name, since: null as string | null, saw: sawClause(row, m.name), me: meFacts, seat: null as string | null, role: null as string | null, link: null as string | null };
+  if (m.way.kind === "know" && m.way.person.notMet) {
+    // Someone the member hasn't met: a first touch, never "It's been a little while".
+    const p = m.way.person;
+    const role = safeRole(m.open?.title);
+    return { ...base, kind: "firstTouch", saw: role ? null : base.saw, to: { name: p.name, email: p.email, from: p.email ? (p.unlocked ? "unlocked on Merlin" : "your own contacts") : null }, role, wantIntro: kind === "intro" };
+  }
   if (m.way.kind === "know") {
     const p = m.way.person;
     const held = kind === "knowHolder" && p.seat ? { seat: p.seat.fn && p.seat.fn !== "Other" ? `the ${p.seat.fn} seat` : "the seat", now: p.seat.now } : null;
-    return { ...base, to: { name: p.name, email: p.email, from: p.email ? "your own contacts" : null }, since: sinceMonth(p.last, nowMs), role: kind === "role" ? safeRole(m.open?.title) : null, held };
+    return { ...base, to: { name: p.name, email: p.email, from: p.email ? (p.unlocked ? "unlocked on Merlin" : "your own contacts") : null }, since: sinceMonth(p.last, nowMs), role: kind === "role" ? safeRole(m.open?.title) : null, held };
   }
   if (m.way.kind === "buyer" && m.way.name) {
     const w = m.way;
@@ -433,6 +441,35 @@ function template(f: NoteFacts): Template {
             neutral: `Would you introduce me to ${a.to}?`,
             formal: `Would you be willing to introduce me to ${a.to}?`,
           },
+        ],
+        short: [1, 2, 4],
+      };
+    }
+    case "firstTouch": {
+      // Someone the member is connected to but hasn't met: who they are to each other, the open role in the member's function
+      // when there is one, the work the member does (their own title and ideal client), and a short ask. Nothing invented.
+      const hiring = f.role ? `${/^[aeiou]/i.test(f.role) ? "an" : "a"} ${f.role.replace(/^(Fractional|Interim|Part-time)\b/, (w) => w.toLowerCase())}` : null;
+      const clients = f.me.clients ? f.me.clients.replace(/(\d)\s*[–-]\s*(\d)/g, "$1 to $2") : null;
+      const work: Tone = hiring
+        ? clients
+          ? { casual: `I do that work for ${clients}.`, neutral: `I do that work for ${clients}.`, formal: `That is the work I do for ${clients}.` }
+          : { casual: `That's the work I do as ${me}.`, neutral: `That's the work I do as ${me}.`, formal: `That is the work I do as ${me}.` }
+        : { casual: `I'm ${me}${clients ? ` working with ${clients}` : ""}.`, neutral: `I'm ${me}${clients ? ` and I work with ${clients}` : ""}.`, formal: `I'm ${me}${clients ? ` and I work with ${clients}` : ""}.` };
+      const why: Tone = hiring
+        ? { casual: `Saw ${co} is hiring ${hiring}.`, neutral: `I saw ${co} is hiring ${hiring}.`, formal: `I noticed that ${co} is hiring ${hiring}.` }
+        : saw;
+      return {
+        subject: f.wantIntro ? `An introduction at ${co}?` : f.role ? `The ${f.role} role at ${co}` : fn ? `${fn} at ${co}` : `A thought on ${co}`,
+        sentences: [
+          { casual: "We're connected but haven't met.", neutral: "We're connected but haven't met.", formal: "We're connected, though we haven't met." },
+          why,
+          work,
+          f.wantIntro
+            ? { casual: `I'd love to meet whoever owns ${fn ?? "that"} there.`, neutral: `I'd like to meet whoever owns ${fn ?? "that"} there.`, formal: `I'd value meeting whoever is responsible for ${fn ?? "that"} there.` }
+            : { casual: "Happy to share what I'd look at first.", neutral: "I'd be glad to share what I'd look at first.", formal: "I'd be glad to share what I would review first." },
+          f.wantIntro
+            ? { casual: "Open to pointing me their way?", neutral: "Would you be open to pointing me their way?", formal: "Would you be willing to point me their way?" }
+            : { casual: "Open to 20 minutes next week?", neutral: "Open to 20 minutes next week?", formal: "Would you have 20 minutes next week?" },
         ],
         short: [1, 2, 4],
       };

@@ -36,7 +36,7 @@
  *   - ?today=1 under its size, each move with its record, the same as the full view's;
  *   - the Pro welcome: once, right after Pro, never for Trial, Free or a long-standing Pro.
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -918,6 +918,36 @@ async function main() {
   check("the specific ask names who and where, why now, and asks for that introduction, in every voice", asks.every((d) => d.subject === "An intro at Acorn Ridge Logistics?" && /Dana Ruiz/.test(d.body) && /introduce me to Dana Ruiz\?/.test(d.body) && !/You see a lot of teams/.test(d.body)) && /Acorn Ridge Logistics hired a fractional CMO 1 month ago and has no Sales leader yet/.test(asks[0].body) && /Fernway Health is on my list too\. You hold the fractional RevOps seat at Fernway Health\./.test(asks[0].body), asks[0].body);
   check("no em dash, no locked count in the words, contractions off where the voice says so", asks.every((d) => !/—/.test(d.body) && !/locked/.test(d.body)) && (["casual", "neutral", "formal"] as const).every((formality) => !CONTRACTION.test(M.draftNote(askF, { ...V.NEUTRAL_VOICE, formality, contractions: false }).body)));
   check("with no lines it is the general ask, as before", /You see a lot of teams/.test(M.draftNote({ ...askF, intro: { lines: [], locked: 2 } }, null).body));
+
+  console.log("\n[p1flow] one note a person: a first touch to someone not met, To any address the member can see");
+  const ftMe = { name: "Sam Rivera", title: "Fractional VP Sales", function: "Sales", icp: { industries: ["SaaS"], employees: ["11–50", "51–200"], revenue: [], countries: [] } };
+  const logan = { name: "Logan Price", title: "CEO", email: null, warmth: null, last: null, why: "From your LinkedIn since 2023, not met", google: false, dm: true };
+  const ftIn = { company: { id: "c_drift", name: "Driftwood" }, known: logan, record: null, email: "logan@driftwood.example", role: { seatId: "e_drift", title: "Fractional VP Sales" } };
+  const ft = M.personNoteMove(ftIn)!;
+  const ftF = M.noteFacts(ft.m, ft.row, ftMe as never, BASE)!;
+  const ftAll = [null, ...Object.values(VOICES)].map((v) => M.draftNote(ftF, v));
+  check("not met (a LinkedIn connection): a first touch, never \"It's been a little while\" in any voice", ftF.kind === "firstTouch" && ftAll.every((d) => !/little while|been a minute|been some time|since we last|too long/i.test(d.body)), ftAll.map((d) => d.body));
+  check("it says they haven't met, the open role in the member's function, and the member's own work and ideal client", /We're connected but haven't met\. I saw Driftwood is hiring a fractional VP Sales\./.test(ftAll[0].body) && /I do that work for SaaS companies of 11 to 200 people\./.test(ftAll[0].body) && /Open to 20 minutes next week\?/.test(ftAll[0].body) && /^Hi Logan,/.test(ftAll[0].body), ftAll[0].body);
+  check("no em dash, no invented number, no AI words in it", ftAll.every((d) => !/—/.test(d.body) && !/\bAI\b|Claude/.test(d.body)) && !/\$|\d+%/.test(ftAll[0].body));
+  check("the email the member unlocked is its To, and the Gmail link carries it", ftF.to?.email === "logan@driftwood.example" && ftF.to.from === "unlocked on Merlin" && M.gmailLink(ftF.to.email, "s", "b").includes("&to=logan%40driftwood.example"), ftF.to);
+  check("unknown counts as not met: no warmth and no touch on file", M.notMetYet({ warmth: null, last: null }) && M.notMetYet({ warmth: null, last: "2026-01-01", why: "In your contacts, not met" }) && !M.notMetYet({ warmth: "Warm", last: "2026-10-01", why: "3 meetings, last in October" }));
+  const met = M.personNoteMove({ ...ftIn, known: { ...logan, warmth: "Warm" as const, last: "2026-10-01", why: "3 meetings, last in October", email: "logan@home.example" }, role: null })!;
+  const metF = M.noteFacts(met.m, met.row, ftMe as never, BASE)!;
+  check("someone met keeps the catching-up note, to their own address from the member's contacts", metF.kind === "know" && metF.to?.email === "logan@home.example" && metF.to.from === "your own contacts");
+  const noRole = M.noteFacts(M.personNoteMove({ ...ftIn, role: null })!.m, M.personNoteMove({ ...ftIn, role: null })!.row, ftMe as never, BASE)!;
+  check("no open role: a first touch that names no role and no number", noRole.kind === "firstTouch" && !/hiring/.test(M.draftNote(noRole, null).body) && /I'm a fractional VP Sales and I work with SaaS companies of 11 to 200 people\./.test(M.draftNote(noRole, null).body), M.draftNote(noRole, null).body);
+  const ask1 = M.noteFacts(M.personNoteMove({ ...ftIn, intro: true })!.m, ft.row, ftMe as never, BASE)!;
+  check("Request an intro to someone not met: a first touch that asks to be pointed to who owns it", ask1.kind === "firstTouch" && /pointing me their way\?/.test(M.draftNote(ask1, null).body) && !/little while/.test(M.draftNote(ask1, null).body));
+  const buyer = M.personNoteMove({ company: { id: "c_drift", name: "Driftwood" }, known: null, record: { id: "p1", engagementId: null, name: "Logan Price", title: "CEO", rel: "Decision maker" }, email: "logan@driftwood.example", role: null })!;
+  const bF = M.noteFacts(buyer.m, buyer.row, ftMe as never, BASE)!;
+  check("someone on the record only: the buyer's note, To the email unlocked", bF.kind === "buyer" && bF.to?.email === "logan@driftwood.example" && !/little while/.test(M.draftNote(bF, null).body));
+  const bLocked = M.personNoteMove({ ...ftIn, known: null, record: { id: "p1", engagementId: null, name: "Logan Price", title: "CEO", rel: null }, email: "locked" })!;
+  check("an email still locked stays \"locked\" (the sheet offers it, 1 credit), never a To", bLocked.m.way.kind === "buyer" && bLocked.m.way.email === "locked" && M.noteFacts(bLocked.m, bLocked.row, ftMe as never, BASE)!.to?.email === null);
+  const src = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
+  const PCs = src("app/post/ui3/PersonCard.tsx");
+  check("the company page, Target Companies, Warm Paths and My Network draft through the same personNote", /export function personNote\(/.test(PCs) && /personNoteMove\(/.test(PCs) && /personNote\(me, x\.i, rec, x\.p/.test(src("app/post/ui3/Network.tsx")) && /PersonDraftSheet r=\{nodeRef\(target\)\}/.test(src("app/post/ui3/Warm.tsx")) && /DraftBtn/.test(src("app/post/ui3/Targets.tsx")) && /DraftBtn/.test(src("app/post/ui3/CompanyPeople.tsx")));
+  check("the note is worked out again on each render, so an email unlocked while it is open becomes its To", /const draft = drafting \? noteOf\(/.test(PCs) && /An address the member unlocked/.test(src("app/post/MoveNote.tsx")) && /draftId \? buyersOf\(/.test(src("app/post/company/sections/WayIn.tsx")));
+  check("the older network note never says it's been a while to someone not met", /We're connected but haven't met\./.test(src("app/post/network/Network.tsx")));
 }
 
 try {

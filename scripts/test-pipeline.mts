@@ -288,6 +288,12 @@ async function main() {
   check("a proposal at a company with no entry opens one at Proposal", fresh.stage === "proposal" && fresh.source === "proposal" && L.entries.length === 2);
   P.pipelineEvent(st2, "mem_x", "c2", "declined", mon + DAY, id, mon + DAY);
   check("declined: Lost", fresh.stage === "lost" && fresh.via.lost === "proposal");
+  // [p1flow] A proposal at a company whose deal is Won (a renewal): attached to that deal, which stays Won. Never a second deal.
+  const n0 = L.entries.length;
+  const renew = P.pipelineEvent({ pipeline: { mem_x: L } }, "mem_x", "c1", "proposal_sent", mon + 20 * DAY, id, mon + 20 * DAY);
+  check("a renewal proposal at a Won deal: the same deal, still Won, no second deal", renew === e1 && e1.stage === "won" && L.entries.length === n0, [renew.id, e1.stage, L.entries.length]);
+  P.pipelineEvent({ pipeline: { mem_x: L } }, "mem_x", "c1", "declined", mon + 22 * DAY, id, mon + 22 * DAY);
+  check("and a renewal declined never takes the won deal to Lost", e1.stage === "won" && L.entries.length === n0);
 
   console.log("\nsilence, pure");
   const Q = P.emptyPipeline();
@@ -802,6 +808,38 @@ async function main() {
   bl = r.pipeline!.entries.find((e) => e.id === bl.id)!;
   check("Not a win: back to Sent, the seat set aside", bl.stage === "sent" && !bl.seat && !bl.dates.won && /^Back to Sent/.test(r.message), [bl.stage, r.message]);
   check("and the seat doesn't win it again on the next look", (await at(BO, "c_lark"))!.stage === "sent");
+
+  console.log("\n[p1flow] a drafted note's Mark as sent, and its Undo");
+  await act(ANA, { type: "unlock", entity: "company", id: pub("c_outr"), field: "identity" });
+  check("no deal at Outerbank yet", !(await at(ANA, "c_outr")));
+  r = await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_outr"), from: "network", to: { name: "Logan Reyes", role: "CEO" }, mark: true } as never);
+  let outr = await at(ANA, "c_outr");
+  check("Mark as sent with no deal: one made at Sent, the touch logged, said \"Moved to Sent.\"", outr?.stage === "sent" && !!outr.dates.sent && r.message === "Moved to Sent.", [outr?.stage, r.message]);
+  check("the Undo it keeps is never in the member's view", !JSON.stringify(r.pipeline).includes("markUndo"));
+  r = await PA.performPipeline(ANA, { type: "pipeline.unsent", id: outr!.id } as never);
+  check("Undo: the deal the tap made is gone again", !(await at(ANA, "c_outr")) && /Undone/.test(r.message), r.message);
+  check("Undo twice is refused, nothing else changes", !!(await refused(PA.performPipeline(ANA, { type: "pipeline.unsent", id: outr!.id } as never))));
+  await PA.performPipeline(ANA, { type: "pipeline.add", companyIds: [pub("c_outr")] } as never);
+  outr = await at(ANA, "c_outr");
+  check("a deal waiting at To reach out", outr?.stage === "reach", outr?.stage);
+  r = await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_outr"), from: "record", mark: true } as never);
+  const moved = await at(ANA, "c_outr");
+  check("Mark as sent moves it to Sent, the same deal", moved?.id === outr!.id && moved?.stage === "sent" && r.message === "Moved to Sent.", [moved?.stage, r.message]);
+  r = await PA.performPipeline(ANA, { type: "pipeline.unsent", id: outr!.id } as never);
+  const back = await at(ANA, "c_outr");
+  check("Undo puts it back at To reach out, as it was", back?.id === outr!.id && back?.stage === "reach" && !back.dates.sent && /Back to To reach out/.test(r.message), [back?.stage, r.message]);
+  check("an Undo past its few minutes is refused", await (async () => {
+    await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_outr"), from: "record", mark: true } as never);
+    await T.tableInternals.mutate((s) => {
+      const e = s.pipeline!.mem_ana.entries.find((x) => x.id === outr!.id)!;
+      e.markUndo!.at = new Date(Date.now() - 11 * MIN).toISOString();
+    });
+    return !!(await refused(PA.performPipeline(ANA, { type: "pipeline.unsent", id: outr!.id } as never))) && (await at(ANA, "c_outr"))?.stage === "sent";
+  })());
+  const PS = readFileSync(path.join(process.cwd(), "app/post/pipelineStore.ts"), "utf8");
+  const PC = readFileSync(path.join(process.cwd(), "app/post/ui3/PersonCard.tsx"), "utf8");
+  const NW = readFileSync(path.join(process.cwd(), "app/post/ui3/Network.tsx"), "utf8");
+  check("the sheet's Mark as sent saves (markAsSent: mark, then Moved to Sent. with Undo), on the company page, Target Companies, Warm Paths and My Network", /mark: true/.test(PS) && /label: "Undo"/.test(PS) && /pipeline\.unsent/.test(PS) && /onSent=\{\(ch\) => \(ch === "merlin" \? undefined : void markAsSent\(/.test(PC) && /markAsSent\(toast/.test(NW) && !/onSent=\{onClose\}/.test(PC));
 
   console.log(`\n${passed} passed, ${failed} failed`);
 }

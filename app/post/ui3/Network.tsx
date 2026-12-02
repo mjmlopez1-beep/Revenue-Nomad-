@@ -21,13 +21,12 @@ import dynamic from "next/dynamic";
 import type { Me } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import type { RadarRow } from "@/lib/radar/types";
-import type { KnowPerson, Move } from "@/lib/moves";
-import { fromGoogle } from "@/lib/moves";
+import type { Move } from "@/lib/moves";
 import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
 import { awayAct, useKnown } from "../network/usePaths";
 import { useWayIn } from "../network/useWays";
-import { loadPipeline, pipelineAct } from "../pipelineStore";
+import { loadPipeline, markAsSent, pipelineAct } from "../pipelineStore";
 import { defaultSeeds } from "../find/lookalikes";
 import type { CoInfo } from "../model";
 import { useUi3Head } from "./head";
@@ -38,7 +37,7 @@ import { Av, Band, Chip, CoLogo, RowMenu, Wait } from "./parts";
 import { agoWords, coName, initialsOf, isGoodFit, numWord, plural, predicted, relOfWarmth, tintOf, type RelBand } from "./model";
 import { latestAt } from "../crystal/crystalModel";
 import { oppTitle } from "./Home";
-import { GiveChips, PersonBtn, cardCo, useClayBack, type PersonRef } from "./PersonCard";
+import { GiveChips, PersonBtn, cardCo, personNote, useClayBack, type PersonRef } from "./PersonCard";
 import { personGives } from "./personModel";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
@@ -94,31 +93,14 @@ function actionOf(x: Person): Act {
   return { k: "reconnect", l: "Reconnect", ic: "cal" };
 }
 
-/** The drafted note for an action: a move with the person the member knows, and what happened there. */
+/**
+ * The drafted note for an action: the same note the company page, Warm Paths and Target Companies write to this
+ * person (PersonCard personNote): a first touch when the member hasn't met them, To any address they can see.
+ */
 function noteFor(x: Person, a: Act, me: Me): { m: Move; row: RadarRow } | null {
-  const i = x.i;
-  if (!i || i.c.hidden) return null;
-  const p = x.p;
-  const person: KnowPerson = { name: p.name, title: p.title, email: p.email, warmth: p.warmth ?? "Cold", last: p.last, meetings: 0, emails: 0, dm: x.dm, google: fromGoogle(p.src) };
-  const role = x.t?.role ?? null;
-  const row: RadarRow = x.demand?.k === "emerge" ? { id: i.c.id, kinds: [], lines: [x.demand.line] } : role ? { id: i.c.id, kinds: ["role"], lines: [`New open role: ${role.title}`] } : { id: i.c.id, kinds: [], lines: [] };
-  const m: Move = {
-    id: i.c.id,
-    name: i.c.name,
-    hidden: false,
-    facts: "",
-    hiring: !!role,
-    open: role ? { kind: "role", seatId: role.e.id, title: role.title, fn: null, since: null, posting: null } : null,
-    band: null,
-    why: x.demand?.line ?? "You know someone here.",
-    way: { kind: "know", person },
-    // Never the reply note: it says "I applied", and the member may not have.
-    do: a.k === "intro" ? "intro" : "message",
-    title: "",
-    line: "",
-  };
-  void me;
-  return { m, row };
+  const rec = x.i && x.p.record ? x.i.people.find((q) => q.p.id === x.p.record)?.p ?? null : null;
+  // Never the reply note: it says "I applied", and the member may not have.
+  return personNote(me, x.i, rec, x.p, null, { intro: a.k === "intro", dm: x.dm, why: x.demand?.line ?? null });
 }
 
 export function Ui3Network() {
@@ -557,7 +539,12 @@ export function Ui3Network() {
             const pw = draft.m.way.kind === "know" ? draft.m.way.person : null;
             void pipelineAct({ type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: draft.intro, ...(pw ? { to: { name: pw.name, role: pw.title, google: pw.google } } : {}) });
           }}
-          onSent={() => setDraft(null)}
+          // Mark as sent: the deal to Sent (made there when there is none), the touch logged, "Moved to Sent." with Undo.
+          onSent={(ch) => {
+            const pw = draft.m.way.kind === "know" ? draft.m.way.person : null;
+            if (ch !== "merlin") void markAsSent(toast, { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: draft.intro, ...(pw ? { to: { name: pw.name, role: pw.title, google: pw.google } } : {}) });
+            setDraft(null);
+          }}
           onClaude={() => (setDraft(null), c.openPage("agent"))}
         />
       )}

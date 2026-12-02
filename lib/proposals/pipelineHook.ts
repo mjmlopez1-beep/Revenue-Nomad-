@@ -16,6 +16,7 @@ import * as P from "../pipeline";
 import { docFields, moneyOf } from "./library";
 import type { StoredProposal } from "./types";
 import { wonOf3 } from "./p3/client";
+import { pipelineValue } from "./p3/money";
 
 export type PipelineKind = "proposal_sent" | "signed" | "declined";
 /** A document to sign (lib/documents) moves the pipeline the same way: who it went to, and no proposal terms. */
@@ -91,6 +92,11 @@ export function proposalToPipeline(state: State, memberId: string, companyId: st
   const p = proposalAt(state, memberId, companyId, kind, at);
   // Opened by the proposal: who it went to, as the member typed it on the proposal.
   if (p?.signer && !e.to.name && !e.to.memberId) e.to = { ...e.to, name: p.signer.name, ...(p.signer.title ? { role: p.signer.title } : {}) };
+  // The proposal's monthly value fills the deal's own value when the member gave none (code's sum of the fees, never a guess).
+  if (p && !e.value && kind !== "declined") {
+    const monthly = p.p3 ? pipelineValue(p.p3.money).monthly : wonTermsOf(p)?.rate ?? 0;
+    if (monthly > 0 && monthly <= P.DEAL_VALUE_MAX) e.value = { amount: Math.round(monthly), per: "month" };
+  }
   if (kind === "signed" && p && !e.won) {
     // Proposals, rebuilt: the value from the accepted money rows (the first month's fee, the term), never one figure read out of the text.
     const w3 = p.p3 ? wonOf3(p.p3) : null;

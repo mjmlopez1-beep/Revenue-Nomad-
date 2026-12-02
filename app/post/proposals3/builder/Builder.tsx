@@ -28,7 +28,11 @@ export function DealPicker({ text, company, setCompany, deal, setDeal }: { text:
   const [deals, setDeals] = useState<Deal3[]>([]);
   const [match, setMatch] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  /** A Won deal picked: asked first, "This deal is Won. Start a renewal proposal?". */
+  const [renew, setRenew] = useState<Deal3 | null>(null);
+  const [renewal, setRenewal] = useState(false);
   const seen = useRef("");
+  const pick = (d: Deal3) => (d.won ? (setRenew(d), setOpen(false)) : (setDeal(d.companyId), setCompany(d.name), setOpen(false), setRenewal(false)));
   useEffect(() => {
     const t = text.trim().length >= 80 ? text : "";
     if (seen.current === `1${t}`) return;
@@ -37,7 +41,8 @@ export function DealPicker({ text, company, setCompany, deal, setDeal }: { text:
       if (r.error) return;
       setDeals(r.deals);
       const b = r.best ? r.deals.find((d) => d.companyId === r.best) : null;
-      if (b && !deal && !company) (setDeal(b.companyId), setCompany(b.name), setMatch(`Merlin's suggestion: ${r.why}.`));
+      // A Won deal is never picked silently: a proposal there is a renewal, and the member says so.
+      if (b && !b.won && !deal && !company) (setDeal(b.companyId), setCompany(b.name), setMatch(`Merlin's suggestion: ${r.why}.`));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
@@ -50,15 +55,29 @@ export function DealPicker({ text, company, setCompany, deal, setDeal }: { text:
         <ul id="pb-deals" className="pb-deals" role="listbox">
           {shown.map((d) => (
             <li key={d.companyId} role="option" aria-selected={deal === d.companyId}>
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => (setDeal(d.companyId), setCompany(d.name), setOpen(false))}>
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(d)}>
                 <b>{d.name}</b>
-                <span>{[d.stage ? `In your pipeline: ${d.stage}` : "From an earlier proposal", d.who].filter(Boolean).join(" · ")}</span>
+                <span>{[d.won ? "Won. A proposal here is a renewal" : d.stage ? `In your pipeline: ${d.stage}` : "From an earlier proposal", d.who].filter(Boolean).join(" · ")}</span>
               </button>
             </li>
           ))}
         </ul>
       ) : null}
-      <p className="pb-hint">{deal ? `Linked to your pipeline deal. ${match ?? ""}` : company.trim() ? "A new company. Your pipeline moves when they accept." : "Pick the deal this is for, or type a new company."}</p>
+      {renew ? (
+        <div className="pb-renew" role="alertdialog" aria-labelledby="pb-renew-q">
+          <p id="pb-renew-q">This deal is Won. Start a renewal proposal?</p>
+          <p className="pb-hint">It is attached to your won deal at {renew.name}, which stays Won.</p>
+          <div className="pb-renew-acts">
+            <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => (setDeal(renew.companyId), setCompany(renew.name), setRenewal(true), setRenew(null))}>
+              Yes, a renewal
+            </button>
+            <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setRenew(null)}>
+              No
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <p className="pb-hint">{deal && renewal ? `A renewal for your won deal at ${company}. It stays Won.` : deal ? `Linked to your pipeline deal. ${match ?? ""}` : company.trim() ? "A new company. Your pipeline moves when they accept." : "Pick the deal this is for, or type a new company."}</p>
     </div>
   );
 }

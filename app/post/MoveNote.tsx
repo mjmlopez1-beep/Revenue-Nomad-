@@ -97,6 +97,14 @@ export function NoteSheet({
   const send = useSend();
   const approve = useApprove();
   const [toAddr, setToAddr] = useState(facts?.to?.email ?? "");
+  // An address the member unlocked (or added) while the note is open becomes its To, unless they typed one of their own.
+  const onFile = facts?.to?.email ?? "";
+  const lastFile = useRef(onFile);
+  useEffect(() => {
+    if (onFile && onFile !== lastFile.current && (!toAddr.trim() || toAddr === lastFile.current)) setToAddr(onFile);
+    lastFile.current = onFile;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onFile]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   // The note grows with its text (CSS caps it), so the whole of it shows.

@@ -14,7 +14,7 @@
  */
 import { useSkinArt } from "./skinArt";
 import { TerraceDoor } from "./terrace";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import type { RouteStepView, RouteView } from "@/lib/paths/types";
 import { ROUTE_TYPE_HINT, type RouteType } from "@/lib/paths/rank";
@@ -28,7 +28,7 @@ import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, Wait } from "./parts";
 import { coLine, coName, initialsOf, numWord } from "./model";
 import { Graph, GraphLegend } from "./Graph";
-import { PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
+import { PersonBtn, PersonDraftSheet, useClayBack, type PersonRef } from "./PersonCard";
 import type { RouteNode } from "@/lib/paths/types";
 
 const LegacyWarm = dynamic(() => import("../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading: () => <Wait /> });
@@ -68,6 +68,16 @@ export function Ui3Warm() {
   useEffect(() => {
     if (!co && rows[0]) lastCo = rows[0].id;
   }, [co, rows]);
+  // Nobody in between and the person at the company is named: "Discuss opportunity" (here, or from the company page)
+  // opens the same note as the company page's Draft a note to them, not the route's own draft.
+  const [noteTo, setNoteTo] = useState(false);
+  const noneRef = useRef(false);
+  const tail = route?.nodes[route.nodes.length - 1] ?? null;
+  const t0 = route ? route.type ?? (route.between === 0 ? "Direct connection" : route.way) : null;
+  const directNamed = (t0 === "Direct connection" || t0 === "Direct outreach") && !!tail && !tail.locked && !tail.company;
+  useEffect(() => {
+    if (ask && directNamed && !noneRef.current) (setAsk(false), setNoteTo(true));
+  }, [ask, directNamed]);
 
   if (view === "all" || view === "plan")
     return (
@@ -261,7 +271,7 @@ export function Ui3Warm() {
                   </Chip>
                 )}
                 {route && (
-                  <button type="button" className="m-btn m-btn-primary" onClick={() => setAsk(true)}>
+                  <button type="button" className="m-btn m-btn-primary" onClick={() => (directNamed && !noneRef.current ? setNoteTo(true) : setAsk(true))}>
                     <Ic n={askAct?.k === "discuss" || askAct?.k === "reconnect" ? "cal" : "send"} />
                     {askAct?.l ?? "Request an intro"}
                   </button>
@@ -371,6 +381,8 @@ export function Ui3Warm() {
           </>
         )}
       </div>
+      {/* Someone named at the company, nobody in between: the same note as the company page's Draft a note to them. */}
+      {noteTo && target && <PersonDraftSheet r={nodeRef(target)} onClose={() => setNoteTo(false)} onNone={() => ((noneRef.current = true), setNoteTo(false), setAsk(true))} />}
       {ask && route && id && (
         <AskSheet
           route={route}

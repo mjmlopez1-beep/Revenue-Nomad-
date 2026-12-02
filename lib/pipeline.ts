@@ -234,9 +234,16 @@ export interface PipelineEntry {
   value?: DealValue;
   /** The seat the member is pitching there, in their words ("Fractional VP Sales"). */
   pitch?: string;
+  /**
+   * The member's last "Mark as sent" (pipeline.sent with `mark`), for its Undo (pipeline.unsent): when, and the
+   * deal as it was just before (JSON), or null when the tap created it. Kept for MARK_UNDO_MS, never shown.
+   */
+  markUndo?: { at: string; prev: string | null };
   createdAt: string;
   updatedAt: string;
 }
+/** How long "Mark as sent" can be undone. */
+export const MARK_UNDO_MS = 10 * 60_000;
 
 export type IntroStatus = "asked" | "made" | "declined";
 /**
@@ -849,7 +856,9 @@ export type PipelineDealAction =
   /** Add a deal by hand at a company the member can see (its public id): its stage, value and the seat pitched. */
   | { type: "pipeline.deal"; companyId: string; stage?: MoveStage; value?: number | string | null; pitch?: string | null }
   /** Change what a deal is worth a month, or the seat pitched (null takes it off; left out keeps it). */
-  | { type: "pipeline.value"; id: string; value?: number | string | null; pitch?: string | null };
+  | { type: "pipeline.value"; id: string; value?: number | string | null; pitch?: string | null }
+  /** Undo the member's "Mark as sent" (a few minutes): the deal goes back as it was, or out when the tap created it. */
+  | { type: "pipeline.unsent"; id: string };
 
 /** "$71,500 a month in play" for Home's funnel and the board's line, or null with no value typed on an open deal. */
 export function openValueWords(v: Pick<PipelineView, "openMonthly">): string | null {
@@ -1055,7 +1064,8 @@ export function detectAll(log: PipelineLog, x: DetectInput, nowMs: number): numb
 /**
  * The proposal builder's hook: a proposal went out ("proposal_sent"), was signed ("signed") or
  * declined ("declined") at a company. Moves the member's entry there (Proposal, Won, Lost), and
- * opens one at Proposal when there is none. Returns the entry.
+ * opens one at Proposal when there is none. A deal already Won keeps it and stays Won (a renewal).
+ * Returns the entry.
  */
 export type ProposalKind = "proposal_sent" | "signed" | "declined";
 export function pipelineEvent(
@@ -1072,6 +1082,8 @@ export function pipelineEvent(
   const atMs = typeof at === "number" ? at : Date.parse(at);
   const when = Number.isFinite(atMs) ? Math.min(atMs, nowMs) : nowMs;
   let e = entryAt(log, companyId);
+  // A deal already Won keeps a new proposal there (a renewal): it is attached to that deal, which stays Won. Never a second deal.
+  if (e && e.stage === "won") return e;
   if (!e || (!isOpen(e.stage) && e.stage !== "quiet" && kind === "proposal_sent")) {
     e = openEntry(log, { id: newId(), companyId, channel: "email", source: "proposal", via: "proposal", nowMs, atMs: when }).entry;
   }

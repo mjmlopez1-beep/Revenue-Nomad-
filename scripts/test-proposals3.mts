@@ -712,6 +712,21 @@ console.log("12c. The pipeline deal picker");
   check("  another member sees only their own", !(await P3.deals3(SAM, CALL)).deals.some((x) => x.name === "Northwind Analytics" && x.stage === "Won"));
   const w = await P3.start3(JOR, { text: CALL, kind: "notes", companyId: d.best, manual: true }, O);
   check("a proposal started from the picked deal is linked to that company (no name typed)", w.proposal.company.name === "Northwind Analytics" && w.proposal.company.id === d.best);
+  // [p1flow] A Won deal: marked so the picker asks first, and a proposal there (a renewal) is attached to it, which stays Won.
+  check("  a Won deal is marked won, so the picker never offers it silently as new", d.deals.find((x) => x.name === "Northwind Analytics")?.won === true && d.deals.filter((x) => x.name === "Northwind Analytics").length === 1 && d.deals.filter((x) => x.stage !== "Won").every((x) => !x.won));
+  const before = (await pipe("mem_jor")).filter((x) => x.companyId === "c_nw");
+  const PHk = await import("../lib/proposals/pipelineHook.ts");
+  await T.tableInternals.mutate((s) => PHk.pipelineEvent(s, "mem_jor", "c_nw", "proposal_sent", new Date().toISOString()));
+  const after = (await pipe("mem_jor")).filter((x) => x.companyId === "c_nw");
+  check("  the renewal goes live: no second deal at Proposal, the won deal stays Won with its value", before.length === 1 && after.length === 1 && after[0].stage === "won" && after[0].id === before[0].id && after[0].won?.rate === 22500, after.map((x) => [x.stage, x.value, x.won?.rate]));
+  const B = src("app/post/proposals3/builder/Builder.tsx");
+  check("  the picker asks \"This deal is Won. Start a renewal proposal?\" and only a yes links it, never Merlin's suggestion alone", /This deal is Won\. Start a renewal proposal\?/.test(B) && /d\.won \? \(setRenew\(d\)/.test(B) && /b && !b\.won && !deal/.test(B));
+  // The proposal's monthly value fills the deal's own value when the member typed none (never a guess).
+  const st = { pipeline: {}, proposals: [{ id: "p_v", memberId: "mem_v", companyId: "c_v", p3: { money: STEP }, sends: [{ sentAt: "2026-11-02T10:00:00.000Z" }], signer: { name: "Rae Value", email: "rae@v.example" }, updatedAt: "2026-11-02T10:00:00.000Z" }] } as never;
+  const ev = PHk.proposalToPipeline(st, "mem_v", "c_v", "proposal_sent", "2026-11-02T10:00:00.000Z");
+  check("  a proposal sent at a deal with no value: the deal's value is the proposal's monthly value ($18,500), from code", ev.stage === "proposal" && ev.value?.amount === M.pipelineValue(STEP).monthly && ev.value.amount === 18500, ev.value);
+  (ev as { value?: unknown }).value = { amount: 9000, per: "month" };
+  check("  a value the member typed is never replaced", PHk.proposalToPipeline(st, "mem_v", "c_v", "proposal_sent", "2026-11-03T10:00:00.000Z").value?.amount === 9000);
 }
 
 /* ---------- 12d. priced options ---------- */

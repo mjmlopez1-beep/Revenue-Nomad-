@@ -19,8 +19,9 @@ import dynamic from "next/dynamic";
 import type { PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import type { RadarRow } from "@/lib/radar/types";
-import type { KnowPerson, Move } from "@/lib/moves";
-import { fromGoogle } from "@/lib/moves";
+import type { Me } from "@/lib/tableTypes";
+import type { Move } from "@/lib/moves";
+import { buyerCtx, fromGoogle, personNoteMove } from "@/lib/moves";
 import { gmailLink, type NoteFacts } from "@/lib/moveNote";
 import { normalizeHq } from "@/lib/geo";
 import { verifiedWords } from "@/lib/confirmWords";
@@ -28,13 +29,13 @@ import { useToast } from "../../ui/shared";
 import { useApp } from "../shell/pages";
 import { useLayer, useUi } from "../ui";
 import { useKnown } from "../network/usePaths";
-import { loadPipeline, pipelineAct, usePipeline } from "../pipelineStore";
+import { loadPipeline, markAsSent, pipelineAct, usePipeline } from "../pipelineStore";
 import { useClay } from "../clayClient";
 import { ClayFill } from "../clay/Clay";
 import { shown, type CoInfo } from "../model";
 import { Ic } from "./icons";
 import { Av } from "./parts";
-import { coTitle, relOfWarmth, type RelBand } from "./model";
+import { coTitle, openRole, relOfWarmth, type RelBand } from "./model";
 import { EARN_WORDS, cardOf, type Card, type CardCo, type Contact, type Give } from "./personModel";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
@@ -106,25 +107,42 @@ export function PersonBtn({ r, children, className = "", title, quiet }: { r: Pe
   );
 }
 
-/** A note to them: someone the member knows ("know"), or a person on the record ("buyer"). Null at a locked company. */
-function noteOf(card: Card, i: CoInfo | null, p: PersonRec | null, k: KnownPersonView | null): { m: Move; row: RadarRow } | null {
-  if (!i || i.c.hidden || !card.named) return null;
-  const row: RadarRow = { id: i.c.id, kinds: [], lines: [] };
-  const base = { id: i.c.id, name: i.c.name, hidden: false, facts: "", hiring: false, open: null, band: null, why: "", title: "", line: "" };
-  if (k) {
-    const person: KnowPerson = { name: k.name, title: k.title, email: k.email, warmth: k.warmth ?? "Cold", last: k.last, meetings: 0, emails: 0, dm: false, google: fromGoogle(k.src) };
-    return { m: { ...base, way: { kind: "know", person }, do: "message" }, row };
-  }
-  if (!p) return null;
-  const email = card.email.k === "value" ? card.email.v : null;
-  return {
-    m: {
-      ...base,
-      way: { kind: "buyer", personId: p.id, seatId: p.engagementId, rel: card.rel, fn: null, seatRole: null, name: card.label, title: card.title, email, ctx: { industry: shown(i.c.cells.industry), revenue: shown(i.c.cells.revenue), hired: null, gap: false, noLeader: false } },
-      do: "buyer",
-    },
-    row,
-  };
+/**
+ * The one drafted note for a person (lib/moves personNoteMove), on every page: the company page, Target Companies,
+ * Warm Paths and My Network write the same note to the same person. Someone the member knows ("know", or a first
+ * touch when they haven't met), else the person on the record ("buyer"). To is any address the member can see: their
+ * own contacts first, else an email they unlocked. The open role in the member's function is the "why now". Null at a
+ * locked company.
+ */
+export function personNote(
+  me: Pick<Me, "function">,
+  i: CoInfo | null,
+  p: PersonRec | null,
+  k: KnownPersonView | null,
+  rec: { name: string; title: string | null; rel: string | null } | null,
+  opts: { intro?: boolean; dm?: boolean; why?: string | null } = {},
+): { m: Move; row: RadarRow } | null {
+  if (!i || i.c.hidden) return null;
+  const em = p?.cells.email;
+  const email = k?.email || (em?.s === "value" && em.v ? em.v : em?.s === "locked" ? "locked" : null);
+  const r = openRole(i, me.function ?? null);
+  const role = r && r.mine ? { seatId: r.e.id, title: r.title } : null;
+  return personNoteMove({
+    company: { id: i.c.id, name: i.c.name },
+    known: k ? { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: fromGoogle(k.src), dm: !!opts.dm } : null,
+    record: !k && p && rec ? { id: p.id, engagementId: p.engagementId, name: rec.name, title: rec.title, rel: rec.rel } : null,
+    email,
+    role,
+    ctx: buyerCtx(i.c, me, null),
+    intro: opts.intro,
+    why: opts.why,
+  });
+}
+
+/** A note to them from their card: the same note as every other page's (personNote). */
+function noteOf(me: Pick<Me, "function">, card: Card, i: CoInfo | null, p: PersonRec | null, k: KnownPersonView | null): { m: Move; row: RadarRow } | null {
+  if (!card.named) return null;
+  return personNote(me, i, p, k, { name: card.label, title: card.title, rel: card.rel }, { dm: !!card.rel });
 }
 
 export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; onClose: () => void }) {
@@ -140,7 +158,10 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
   );
   const band: RelBand | null = relOfWarmth(k?.warmth);
   const inPipe = !!i && (pipe?.entries ?? []).some((e) => e.company === i.c.id && !["lost", "notnow"].includes(e.stage));
-  const [draft, setDraft] = useState<{ m: Move; row: RadarRow } | null>(null);
+  // The note is worked out on every render (not kept from the tap), so an email unlocked while it is open becomes its To.
+  const [drafting, setDrafting] = useState(false);
+  const draft = drafting ? noteOf(c.me, card, i, p, k) : null;
+  const setDraft = (v: null) => setDrafting(!!v);
   const [say, setSay] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -185,8 +206,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
     await ui.unlock(fact(lead));
   };
   const draftIt = () => {
-    const n = noteOf(card, i, p, k);
-    if (n) setDraft(n);
+    if (noteOf(c.me, card, i, p, k)) setDrafting(true);
   };
   const root = typeof document !== "undefined" ? (at.closest(".ui3") ?? document.querySelector(".ui3") ?? document.body) : null;
   if (!root) return null;
@@ -351,6 +371,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
  */
 export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts }: { draft: { m: Move; row: RadarRow }; to: { name: string; role: string | null } | null; hideWarmth: boolean; onClose: () => void; onAgent: () => void; facts?: NoteFacts | null }) {
   const c = useApp();
+  const toast = useToast();
   const google = draft.m.way.kind === "know" ? draft.m.way.person.google : false;
   const who = to ? { to: { ...to, google } } : {};
   return (
@@ -365,7 +386,8 @@ export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts }: {
       onClose={onClose}
       sendAs={{ effect: { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: false, channel: "email", ...who }, kind: "network", onGmailSent: () => void loadPipeline(true) }}
       onUsed={() => void pipelineAct({ type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: false, ...who })}
-      onSent={onClose}
+      // Mark as sent: the deal to Sent (made there when there is none), the touch logged, "Moved to Sent." with Undo.
+      onSent={(ch) => (ch === "merlin" ? undefined : void markAsSent(toast, { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: false, ...who }), onClose())}
       onClaude={onAgent}
     />
   );
@@ -377,7 +399,7 @@ export function DraftBtn({ r, className = "", children }: { r: PersonRef | null;
   const empty: PersonRef = { companyId: null };
   const { i, p, k } = useResolved(r ?? empty);
   const card = useMemo(() => cardOf({ me: c.me, co: i ? cardCo(i) : null, p, known: k, label: r?.label, named: r?.named, sub: r?.sub }), [c.me, i, p, k, r?.label, r?.named, r?.sub]);
-  const n = r ? noteOf(card, i, p, k) : null;
+  const n = r ? noteOf(c.me, card, i, p, k) : null;
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -394,6 +416,24 @@ export function DraftBtn({ r, className = "", children }: { r: PersonRef | null;
       {open && n && <DraftSheet draft={n} to={{ name: card.label, role: card.title }} hideWarmth={!relOfWarmth(k?.warmth)} onClose={() => setOpen(false)} onAgent={() => (setOpen(false), c.openPage("agent"))} />}
     </>
   );
+}
+
+/**
+ * The drafted note to a person a page names (Warm Paths' "Discuss opportunity" to someone the member knows who decides):
+ * the same note as their card's Draft a note. `onNone`: nobody to write to was found by that name.
+ */
+export function PersonDraftSheet({ r, onClose, onNone }: { r: PersonRef; onClose: () => void; onNone: () => void }) {
+  const c = useApp();
+  const { i, p, k } = useResolved(r);
+  const card = useMemo(() => cardOf({ me: c.me, co: i ? cardCo(i) : null, p, known: k, label: r.label, named: r.named, sub: r.sub }), [c.me, i, p, k, r.label, r.named, r.sub]);
+  const n = noteOf(c.me, card, i, p, k);
+  const none = !n;
+  useEffect(() => {
+    if (none) onNone();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [none]);
+  if (!n) return null;
+  return <DraftSheet draft={n} to={{ name: card.label, role: card.title }} hideWarmth={!relOfWarmth(k?.warmth)} onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
 }
 
 /** One contact line: the value, the price to open it, Find with Clay, or Add it for a credit. */

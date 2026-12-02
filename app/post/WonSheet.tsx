@@ -22,7 +22,8 @@ export function WonSheet({ rec, onClose }: { rec: PipelineRec; onClose: () => vo
   const toast = useToast();
   const w = rec.won;
   const [pricing, setPricing] = useState<"monthly" | "hourly">(w?.pricing ?? "monthly");
-  const [rate, setRate] = useState(w ? String(w.rate) : "");
+  // The deal's own monthly value (typed on the card, or from its proposal) is the rate to start from: never a placeholder.
+  const [rate, setRate] = useState(w ? String(w.rate) : rec.value ? String(rec.value) : "");
   const [hours, setHours] = useState(w?.hours ? String(w.hours) : "");
   const [start, setStart] = useState(w?.start ?? new Date().toISOString().slice(0, 7));
   const [months, setMonths] = useState(w?.months ? String(w.months) : "");
@@ -82,7 +83,7 @@ export function WonSheet({ rec, onClose }: { rec: PipelineRec; onClose: () => vo
           </div>
           <label className="pl-won-f">
             <span>{pricing === "monthly" ? "Dollars a month" : "Dollars an hour"}</span>
-            <input className="input" inputMode="decimal" value={rate} placeholder={pricing === "monthly" ? "9000" : "175"} onChange={(e) => setRate(e.target.value)} />
+            <input className="input" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
           </label>
         </fieldset>
         <div className="pl-won-grid">

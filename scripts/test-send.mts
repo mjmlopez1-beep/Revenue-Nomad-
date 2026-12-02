@@ -448,6 +448,18 @@ async function main() {
   await T.mutate((d, sd) => T.purgeMember(d, sd, "mem_jordan", iso(Date.now())));
   check("closing the account deletes the outbox", !box());
 
+  console.log("\n[p1flow] every tap in the app carries the app's header");
+  const { readdirSync, statSync } = await import("node:fs");
+  const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(path.join(d, f)).isDirectory() ? walk(path.join(d, f)) : /\.(ts|tsx)$/.test(f) ? [path.join(d, f)] : []));
+  const sendCalls = ["app", "lib"].flatMap((d) => walk(path.join(process.cwd(), d))).flatMap((f) => {
+    const t = readFileSync(f, "utf8");
+    return [...t.matchAll(/fetch\(\s*["'`]\/api\/send["'`]\s*,\s*\{[^}]*method:\s*"POST"[^\n]*/g)].map((m) => ({ f: path.relative(process.cwd(), f), line: m[0] }));
+  });
+  check("every POST to /api/send from the app sends x-rn-tap: 1", sendCalls.length >= 2 && sendCalls.every((c) => /"x-rn-tap":\s*"1"/.test(c.line)), sendCalls.filter((c) => !/"x-rn-tap":\s*"1"/.test(c.line)).map((c) => c.f));
+  const ED = readFileSync(path.join(process.cwd(), "app/post/proposals3/editor/Editor.tsx"), "utf8");
+  check("Proposals' Send from your Gmail goes through the outbox's own tap (approveDraft: the header, the draft as the server reads it)", /await approveDraft\(\{ key: `p3:/.test(ED) && !/fetch\("\/api\/send"/.test(ED));
+  check("Google not connected yet: \"Connect Gmail to send this from your own address.\", then Google's sign-in, back to the page", /Connect Gmail to send this from your own address\./.test(ED) && /\$\{r\.grant\}&back=/.test(ED));
+  check("queued with Undo for its 30 seconds, never said Sent before it went", /WORDS\.queued\(first\)/.test(ED) && /cancelSend\(it\.id\)/.test(ED) && !/toast\("Sent from your Gmail\."\)/.test(ED));
   console.log(`\n${passed} passed, ${failed} failed`);
 }
 

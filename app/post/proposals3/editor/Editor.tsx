@@ -19,6 +19,11 @@ import { FeeSummary, SignerForm, SiteForm } from "./Fees";
 import { Panel, type LibFilter } from "../library/Library";
 import { SharePanel } from "../share/Share";
 import { ActivityPanel } from "./Activity";
+import { approveDraft, cancelSend, watchSent } from "../../send/sendStore";
+import { UNDO_MS, WORDS } from "@/lib/send/types";
+
+/** Google's permission to send isn't given yet: said before the member goes to Google. */
+const GMAIL_CONNECT = "Connect Gmail to send this from your own address.";
 
 export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3) => void; onBack: () => void; onGone: (next?: View3) => void }) {
   const toast = useToast();
@@ -103,12 +108,20 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
     await navigator.clipboard?.writeText(v.link).catch(() => null);
     toast("Link copied.");
   };
+  /** "Send from your Gmail": the member's tap, through the outbox (lib/send) with the app's header. Google's permission first when it isn't given yet. */
   const gmail = async () => {
     if (!v.link || !v.proposal.signer?.email) return;
-    const r = await fetch("/api/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "approve", key: `p3:${id}:${v.proposal.version}`, to: v.proposal.signer.email, toName: v.proposal.signer.name, subject: v.proposal.title, body: `Hi ${v.proposal.signer.name.split(" ")[0]},\n\nHere is the proposal we talked about:\n${v.link}\n\n${v.me.name}`, kind: "other" }) }).then((q) => q.json()).catch(() => ({ error: "We couldn't reach the server." }));
-    if (r.error) return setErr(r.error);
-    if (r.grant) return void (window.location.href = r.grant);
-    toast("Sent from your Gmail.");
+    const first = v.proposal.signer.name.split(" ")[0] || "there";
+    const r = await approveDraft({ key: `p3:${id}:${v.proposal.version}`, to: v.proposal.signer.email, toName: v.proposal.signer.name, subject: v.proposal.title, body: `Hi ${first},\n\nHere is the proposal we talked about:\n${v.link}\n\n${v.me.name}`, kind: "other" });
+    if (!r.ok) return setErr(r.error);
+    if (r.grant) {
+      toast(GMAIL_CONNECT);
+      return void window.location.assign(`${r.grant}&back=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+    }
+    if (r.again) return toast(r.item.status === "sent" ? "You sent this already. It's in your Gmail Sent folder." : "It's going out already.");
+    const it = r.item;
+    toast(WORDS.queued(first), false, { action: { label: WORDS.undo, onClick: () => void cancelSend(it.id).then((c) => toast(c.ok ? c.message : c.error, !c.ok)) }, ms: it.sendAt ? Math.max(3000, Date.parse(it.sendAt) - Date.now()) : UNDO_MS });
+    watchSent(it.id, it.sendAt);
   };
   const whole = async (op: "duplicate" | "archive" | "delete") => {
     setBusy(op === "duplicate" ? "Duplicating" : op === "archive" ? "Archiving" : "Deleting");

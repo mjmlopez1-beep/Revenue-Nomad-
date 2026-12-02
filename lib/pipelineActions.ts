@@ -468,8 +468,16 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const source: P.Source = crystal.has(cid) ? "crystal" : a.from === "network" ? "network" : "record";
         let introId: string | undefined;
         if (a.intro) introId = P.addIntro(log, { id: newId(), companyId: cid, introducer: { name: to.name ?? null, role: to.role ?? null, ...(to.google ? { google: true } : {}) }, nowMs }).intro.id;
+        const before = log.entries.find((x) => x.companyId === cid && (P.isOpen(x.stage) || x.stage === "quiet"));
+        const prev = before ? JSON.stringify({ ...before, markUndo: undefined }) : null;
+        const stageWas = before?.stage ?? null;
         const { entry: e, created } = P.openEntry(log, { id: newId(), companyId: cid, channel, to, source, via: "note", nowMs, introId });
         if (introId) log.intros.find((i) => i.id === introId)!.entryId ??= e.id;
+        if (a.mark) {
+          // The member's own "Mark as sent": kept a few minutes for Undo, and said as what happened to the deal.
+          e.markUndo = { at: new Date(nowMs).toISOString(), prev: created ? null : prev };
+          return created || stageWas !== e.stage ? "Moved to Sent." : e.stage === "sent" ? "Logged at Sent." : `Logged. It stays at ${P.STAGE_WORDS[e.stage]}.`;
+        }
         return created ? "In your pipeline. Merlin moves it when they reply, and nudges you to follow up in 3 business days." : "Logged in your pipeline.";
       }
       case "pipeline.add": {
@@ -523,6 +531,21 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const changed = P.setDeal(e, { value: v.value, pitch: a.pitch === undefined ? undefined : P.cleanPitch(a.pitch) }, nowMs);
         if (!changed) return "Nothing to change.";
         return v.value ? `Saved: ${P.monthWords(v.value.amount)}.` : v.value === null ? "Value taken off." : "Saved.";
+      }
+      case "pipeline.unsent": {
+        // Undo "Mark as sent": the deal as it was before the tap, or out of the pipeline when the tap created it.
+        const e = entry(a.id);
+        const u = e.markUndo;
+        if (!u || nowMs - Date.parse(u.at) > P.MARK_UNDO_MS) throw new ActionError("That can't be undone anymore. Move the deal by hand.");
+        const k = log.entries.indexOf(e);
+        if (u.prev === null) {
+          log.entries.splice(k, 1);
+          for (const i of log.intros) if (i.entryId === e.id) delete i.entryId;
+          return "Undone. It's out of your pipeline.";
+        }
+        const was = JSON.parse(u.prev) as P.PipelineEntry;
+        log.entries[k] = was;
+        return `Undone. Back to ${P.STAGE_WORDS[was.stage]}.`;
       }
       case "pipeline.followed": {
         const e = entry(a.id);

@@ -56,6 +56,13 @@ export interface KnowPerson {
    * a seat holder the member can see by name (lib/google seatMatches). The seat's public id.
    */
   seat?: { id: string; fn: string | null; now: boolean };
+  /**
+   * The member hasn't met them (a LinkedIn connection or a contacts file, with no meeting, email or
+   * message on file): the note is a first touch, never "It's been a little while" (lib/moveNote firstTouch).
+   */
+  notMet?: boolean;
+  /** Their address is one the member unlocked on Merlin, not one from their own contacts. */
+  unlocked?: boolean;
 }
 
 /** One move as the server sends it: the company, its Crystal Ball row, and who the member knows there. */
@@ -597,6 +604,54 @@ export function buyerNoteMove(c: CompanyRec, b: BuyerOnFile, me: MoveMe, row: Ra
   const h = way.ctx.hired;
   const why = moveWhy(row) || (h && way.ctx.gap && fn ? `They hired ${hiredWords(h.role, h.fn).replace(/^their /, "a ")} and have no fractional ${fn} seat on file.` : "");
   return { id: c.id, name: c.hidden ? null : c.name, hidden: !!c.hidden, facts: moveFacts(c), hiring: false, open: null, band: row.band ?? null, why, way, do: "buyer", title: "", line: "", find: null };
+}
+
+/**
+ * Someone the member hasn't met: no warmth from mail, calendar or messages, and no touch on file, or
+ * their own source says so ("From your LinkedIn since 2023, not met"). Unknown counts as not met.
+ */
+export const notMetYet = (k: { warmth?: Warmth | null; last?: string | null; why?: string | null }): boolean =>
+  /\bnot met\b|haven't met/i.test(k.why ?? "") || (!k.warmth && !k.last);
+
+/** What a note to one person needs, whichever page drafts it (the company page, Warm Paths, Target Companies, My Network). */
+export interface PersonNoteIn {
+  company: { id: string; name: string };
+  /** Someone in the member's own network (their contacts, Google, messages on Merlin). */
+  known: { name: string; title: string | null; email: string | null; warmth: Warmth | null; last: string | null; why?: string | null; google: boolean; dm: boolean } | null;
+  /** The person on Merlin's record, when there is one and no known contact. */
+  record: { id: string; engagementId: string | null; name: string; title: string | null; rel: string | null } | null;
+  /** Any address the member can see for them: their own contacts first, else an email they unlocked on Merlin. */
+  email: string | null;
+  /** The company's open role in the member's function, when there is one. */
+  role: { seatId: string; title: string } | null;
+  ctx?: BuyerCtx | null;
+  /** Ask them for an introduction (My Network's Request an intro), not to talk themselves. */
+  intro?: boolean;
+  why?: string | null;
+}
+
+/**
+ * The one drafted note for a person: the same draft for the same person on every page. Someone the
+ * member knows gets "know" (or a first touch when they haven't met), anyone else on the record the
+ * buyer's note. The open role in the member's function is the note's "why now", when there is one.
+ */
+export function personNoteMove(a: PersonNoteIn): { m: Move; row: RadarRow } | null {
+  const { company: co, known: k, record: r, role } = a;
+  if (!k && !r) return null;
+  const row: RadarRow = role ? { id: co.id, kinds: ["role"], lines: [`New open role: ${role.title}`] } : { id: co.id, kinds: [], lines: [] };
+  const open: Move["open"] = role ? { kind: "role", seatId: role.seatId, title: role.title, fn: null, since: null, posting: null } : null;
+  const base = { id: co.id, name: co.name, hidden: false, facts: "", hiring: !!role, open, band: null, why: a.why ?? "", title: "", line: "" };
+  const email = a.email && a.email !== "locked" ? a.email : null;
+  if (k) {
+    const person: KnowPerson = { name: k.name, title: k.title, email: k.email || email, warmth: k.warmth ?? "Cold", last: k.last, meetings: 0, emails: 0, dm: k.dm, google: k.google, notMet: notMetYet(k), ...(!k.email && email ? { unlocked: true } : {}) };
+    return { m: { ...base, why: a.why ?? (role ? "" : "You know someone here."), way: { kind: "know", person }, do: a.intro ? "intro" : "message" }, row };
+  }
+  const p = r!;
+  const ctx: BuyerCtx = a.ctx ?? { industry: null, revenue: null, hired: null, gap: false, noLeader: false };
+  return {
+    m: { ...base, way: { kind: "buyer", personId: p.id, seatId: p.engagementId, rel: p.rel, fn: null, seatRole: null, name: p.name, title: p.title, email: a.email === "locked" ? "locked" : email, ctx }, do: "buyer" },
+    row,
+  };
 }
 
 /** The hiring team an open role went to, when nobody there is on file: "Follow up with the hiring team at …". */

@@ -7,7 +7,7 @@
 import { useState } from "react";
 import type { CompanyRec, EngagementRec } from "@/lib/tableTypes";
 import { SEAT_BUNDLE, NAME_HIDDEN } from "@/lib/tableFields";
-import { IconExternal, fmtMonth } from "../../../ui/shared";
+import { IconExternal, fmtMonth, useToast } from "../../../ui/shared";
 import { AFTER_COMPANY, cellKey, shown, waitWords, type CoInfo } from "../../model";
 import { QuietLock, useUi } from "../../ui";
 import { WayInPeople, wayInFrom } from "../../network/Network";
@@ -15,7 +15,7 @@ import { useNetCompany } from "../../network/useNetwork";
 import { WarmthChip } from "../../network/parts";
 import dynamic from "next/dynamic";
 import { bestBuyer, buyerNoteMove, buyersOf, buyerWhat, findBuyer, knowSeatLine, moveSent, type BuyerOnFile } from "@/lib/moves";
-import { pipelineAct } from "../../pipelineStore";
+import { markAsSent, pipelineAct } from "../../pipelineStore";
 import { emailOnFile, firstOfName, openRole } from "./env";
 import { PairLock } from "./Facts";
 import { AddPersonForm } from "./People";
@@ -148,7 +148,9 @@ export function WayInFind({ i }: { i: CoInfo }) {
 export function YourWayIn({ i, seats }: { i: CoInfo; seats: EngagementRec[] }) {
   const ui = useUi();
   const [adding, setAdding] = useState<string | null>(null);
-  const [draft, setDraft] = useState<BuyerOnFile | null>(null);
+  // The buyer is looked up again on every render (not kept from the tap), so an email unlocked while the note is open becomes its To.
+  const [draftId, setDraft] = useState<string | null>(null);
+  const toast = useToast();
   const hidden = !!i.c.hidden;
   const mine = ui.me.function;
   const net = useNetCompany(hidden ? null : i.c.id);
@@ -157,6 +159,7 @@ export function YourWayIn({ i, seats }: { i: CoInfo; seats: EngagementRec[] }) {
   if (!seats.length && !net && !buyers.length && !find) return null;
   // Their own contacts who hold a seat here, by seat (lib/google seat matches).
   const knownOn = new Map((net?.people ?? []).filter((p) => p.seat && p.name && !p.hidden).map((p) => [p.seat!.id, p]));
+  const draft = draftId ? buyersOf(i.c, { others: true }).find((b) => b.p.id === draftId) ?? null : null;
   const move = draft ? buyerNoteMove(i.c, draft, ui.me) : null;
   return (
     <section className="tp-dsec tp-wayin" aria-labelledby="tp-wayin-h">
@@ -165,7 +168,7 @@ export function YourWayIn({ i, seats }: { i: CoInfo; seats: EngagementRec[] }) {
       </h3>
       {net && <WayInPeople c={net} company={i.c.name} />}
       {buyers.map((b) => (
-        <WayInBuyer key={b.p.id} i={i} b={b} onDraft={setDraft} />
+        <WayInBuyer key={b.p.id} i={i} b={b} onDraft={(x) => setDraft(x.p.id)} />
       ))}
       {find && <WayInFind i={i} />}
       {seats.map((e, k) => {
@@ -234,7 +237,7 @@ export function YourWayIn({ i, seats }: { i: CoInfo; seats: EngagementRec[] }) {
           // The buyer's note used (Gmail, another mail app, Copy) or marked sent: the company goes into Your pipeline at
           // Sent, to the buyer as the member sees them (lib/moves.ts moveSent). The same note twice in half an hour is one send.
           onUsed={() => void pipelineAct({ type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move) })}
-          onSent={() => (void pipelineAct({ type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move) }), setDraft(null))}
+          onSent={() => (void markAsSent(toast, { type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move) }), setDraft(null))}
           onClaude={() => setDraft(null)}
         />
       )}

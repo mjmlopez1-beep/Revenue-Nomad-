@@ -413,10 +413,14 @@ export function IcpSheet({
   // Their own function can't come before them. Taking off their only pick leaves the question unanswered, not "Not sure".
   const rest = b === null ? null : b.filter((x) => x !== f);
   const nb = b !== null && b.length > 0 && rest !== null && rest.length === 0 ? null : rest;
+  // Anything changed in the sheet: Done at the top saves it, as Save does (it never drops what was typed).
+  const changedBefore = nb !== null && JSON.stringify(nb) !== JSON.stringify(before ?? null);
+  const dirty = t.trim() !== title.trim() || f !== (fn && FUNCTIONS.includes(fn) ? fn : null) || JSON.stringify(v) !== JSON.stringify(icp ?? EMPTY_ICP) || changedBefore;
   const save = async () => {
+    if (busy) return;
     setBusy(true);
     // An answer left as it was (or never given) isn't sent.
-    const changed = nb !== null && JSON.stringify(nb) !== JSON.stringify(before ?? null);
+    const changed = changedBefore;
     const ok = await onSave({ title: t.trim(), fn: f, icp: v, ...(changed ? { before: nb! } : {}) });
     setBusy(false);
     if (ok) onClose();
@@ -427,6 +431,7 @@ export function IcpSheet({
       className="hunt-sheet"
       title="Your profile"
       onClose={onClose}
+      onDone={() => void (dirty ? save() : onClose())}
       footer={
         <div className="tp-sheet-actions">
           <button type="button" className="btn btn-pine btn-lg tp-grow" disabled={busy} aria-busy={busy} onClick={save}>

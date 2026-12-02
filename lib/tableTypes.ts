@@ -1425,7 +1425,7 @@ export type Action =
    *  - intro: the member asked the other member in a conversation for an intro at the seat's company.
    *    introMark: either side marks an intro made, declined or back to asked.
    */
-  | { type: "pipeline.sent"; companyId: string; channel?: Channel; to?: { name?: string | null; role?: string | null; google?: boolean }; from?: "network" | "record"; intro?: boolean }
+  | { type: "pipeline.sent"; companyId: string; channel?: Channel; to?: { name?: string | null; role?: string | null; google?: boolean }; from?: "network" | "record"; intro?: boolean; /** The member's "Mark as sent": answered "Moved to Sent." and kept for Undo (pipeline.unsent). */ mark?: boolean }
   | { type: "pipeline.followed"; id: string }
   | { type: "pipeline.snooze"; id: string }
   | { type: "pipeline.close"; id: string; stage: ManualStage }

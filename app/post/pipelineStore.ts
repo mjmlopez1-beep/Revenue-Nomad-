@@ -70,3 +70,27 @@ export async function pipelineAct(action: Action): Promise<{ ok: boolean; messag
   setPipeline(r.pipeline);
   return { ok: true, message: r.message ?? "" };
 }
+
+type Toast = (text: string, err?: boolean, opts?: { action?: { label: string; onClick: () => void }; ms?: number }) => void;
+/**
+ * A drafted note's "Mark as sent": the deal moves to Sent (made at Sent when there is none) and the touch is
+ * logged (pipeline.sent with `mark`), then "Moved to Sent." with Undo (pipeline.unsent puts it back as it was).
+ */
+export async function markAsSent(toast: Toast, a: Extract<Action, { type: "pipeline.sent" }>): Promise<boolean> {
+  const r = await post<{ message?: string; pipeline?: PipelineView }>({ action: { ...a, mark: true } });
+  if (r.error) return toast(r.error, true), false;
+  setPipeline(r.pipeline);
+  const e = r.pipeline?.entries.find((x) => x.company === a.companyId && !["won", "lost", "notnow"].includes(x.stage));
+  toast(r.message || "Moved to Sent.", false, {
+    ms: 9000,
+    ...(e
+      ? {
+          action: {
+            label: "Undo",
+            onClick: () => void pipelineAct({ type: "pipeline.unsent", id: e.id } as never).then((u) => toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok)),
+          },
+        }
+      : {}),
+  });
+  return true;
+}

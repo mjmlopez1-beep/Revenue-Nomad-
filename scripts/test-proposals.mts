@@ -493,8 +493,9 @@ async function main() {
   check("pipeline: declined (Lost)", pipe[pipe.length - 1].kind === "declined" && pipe[pipe.length - 1].companyId === "c_acme");
   const afterDecline = await acmeDeals();
   check(
-    "a new proposal after the win opened a new deal, and its decline moved that one to Lost; the Won deal stays Won",
-    afterDecline.length === 2 && afterDecline.some((e) => e.id === wonDeal?.id && e.stage === "won" && e.won?.rate === 12000) && afterDecline.some((e) => e.id !== wonDeal?.id && e.stage === "lost" && e.via.lost === "proposal" && !!e.dates.proposal && !e.won),
+    // [p1flow] A proposal at a company already Won is a renewal on that deal: never a second deal, and never Lost by its decline.
+    "a new proposal after the win is a renewal on the Won deal: no second deal, and its decline leaves the Won deal Won",
+    afterDecline.length === 1 && afterDecline[0].id === wonDeal?.id && afterDecline[0].stage === "won" && afterDecline[0].won?.rate === 12000,
     afterDecline.map((e) => [e.stage, e.via]),
   );
   const st0 = P.outcomeStats(await T.loadState());
@@ -587,12 +588,12 @@ async function main() {
   const fillN = Object.fromEntries(L.blanksOf(byName.blocks, L.docFields({ ...byName, signer: { name: "Wes Quill", email: "wes2@quillmoor.example" } })).map((k) => [k, k.startsWith("pricing.") ? "$7,000" : `Filled ${k}`]));
   await S.updateProposal(PAT, byName.id, { setFields: fillN }, BASE);
   await S.sendProposal(PAT, byName.id, { signer: { name: "Wes Quill", email: "wes2@quillmoor.example" } }, BASE);
-  check("a typed name that linked: sent moves the pipeline to Proposal", (await hidDeals()).some((e) => e.stage === "proposal" && e.via.proposal === "proposal"), (await hidDeals()).map((e) => e.stage));
+  check("a typed name that linked, at a company already Won: sent is a renewal on that deal, which stays Won (no second deal)", (await hidDeals()).length === 1 && (await hidDeals())[0].stage === "won", (await hidDeals()).map((e) => e.stage));
   const ntok = tokenOf(lastMail("wes2@quillmoor.example")!.text);
   await S.requestCode(ntok, who);
   await S.verifyCode(ntok, lastMail("wes2@quillmoor.example")!.text.match(/\b(\d{6})\b/)![1], who, BASE);
   await S.signProposal(ntok, { name: "Wes Quill", consent: true, hash: (await S.signerView(ntok, who, BASE)).hash }, who, BASE);
-  check("and signed moves it to Won", (await hidDeals()).filter((e) => e.stage === "won").length === 2, (await hidDeals()).map((e) => e.stage));
+  check("and signed keeps the one Won deal", (await hidDeals()).length === 1 && (await hidDeals())[0].stage === "won", (await hidDeals()).map((e) => e.stage));
   // The editor shows the warning with a way to pick the company.
   const ed = readFileSync(path.join(process.cwd(), "app/post/ProposalLink.tsx"), "utf8") + readFileSync(path.join(process.cwd(), "app/post/Proposals.tsx"), "utf8");
   check("the editor warns when it isn't linked, with Pick the company", ed.includes("Not linked to a company yet. Your pipeline won't move when they sign.") && ed.includes("Pick the company") && /!p\.company\.id && <LinkCompany/.test(ed) && /op: "link"/.test(ed));

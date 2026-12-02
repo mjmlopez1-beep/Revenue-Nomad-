@@ -41,7 +41,7 @@ import { invitedParts } from "@/lib/notify/format";
 import { BEFORE_MAX, beforeOrder, toggleBefore } from "./firstView";
 import { localCountry, type OnboardingProps } from "./Classic";
 import {
-  NAME_RULE, QUICK_CLIENTS, signsWords, auditPreview, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, whenWords,
+  NAME_RULE, QUICK_CLIENTS, signsWords, auditPreview, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords,
   type AuditPicks, type ClientPick, type RoleRow,
 } from "./audit";
 import { FILE_ACCEPT, readPicked } from "./readFile";
@@ -447,7 +447,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 </div>
                 {pr.fn && !fnOpen ? (
                   <p className="as-you">
-                    <strong>{pr.title || `Fractional ${namedFn(pr.fn) ?? pr.fn}`}</strong>
+                    <strong>{shownTitle(pr)}</strong>
                     <span className="m-chip forest sm">{pr.fn}</span>
                     <span className="m-small">{pr.fnFrom === "titles" ? "From the titles on file" : pr.fnFrom === "profile" ? "From your profile" : "You chose"}</span>
                   </p>

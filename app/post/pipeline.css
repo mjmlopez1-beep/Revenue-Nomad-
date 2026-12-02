@@ -462,3 +462,15 @@
 .cp-q { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .cp-ql { font-size: 13.5px; font-weight: 600; color: var(--ink); }
 .cp-done { font-size: 13.5px; color: var(--pine); font-weight: 600; }
+/* The Won sheet's heading: whole words on as few lines as fit, never squeezed to one word a line beside the Done button. */
+.pl-won-sheet .tp-sheet-head {
+  flex-wrap: nowrap;
+}
+.pl-won-sheet .tp-sheet-title {
+  flex: 1 1 auto;
+  min-width: min(14em, calc(100% - 52px));
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}

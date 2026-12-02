@@ -123,3 +123,7 @@ button.pb-case { cursor: pointer; } button.pb-case:hover { border-color: var(--m
 .pb-quote { margin-top: 14px; overflow-x: auto; }
 .pb-quote .q { margin-top: 0; }
 .pb-card .p3-sum { margin-top: 10px; }
+/* A Won deal picked: "This deal is Won. Start a renewal proposal?" */
+.pb-renew { margin-top: 8px; padding: 12px 14px; border: 1px solid var(--m-line-2); border-radius: 8px; background: var(--m-panel, #fff); }
+.pb-renew p { margin: 0; font-size: 14px; line-height: 1.45; }
+.pb-renew-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

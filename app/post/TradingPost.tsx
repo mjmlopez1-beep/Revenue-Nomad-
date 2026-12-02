@@ -3758,7 +3758,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         {icpOpen && (
           <IcpSheet
             icp={statedIcp(me)}
-            title={me.title}
+            // The stored title, else the one set-up showed them ("Fractional Sales"), so saving never wipes it.
+            title={me.title || (me.onboarded && me.function ? `Fractional ${namedFn(me.function) ?? me.function}` : "")}
             fn={me.function}
             before={me.before}
             companies={view.companies}

@@ -904,6 +904,8 @@ export interface Deal3 {
   /** Where the deal stands in the pipeline ("Meeting"), or "" for a company from an earlier proposal. */
   stage: string;
   who: string;
+  /** The deal is Won: a proposal here is a renewal, attached to it, and it stays Won. */
+  won?: boolean;
 }
 /**
  * The deals a proposal can be for: the member's own pipeline (open deals first), then companies of
@@ -919,7 +921,9 @@ export async function deals3(token: string | null, raw: unknown): Promise<{ deal
   const deals: Deal3[] = view.entries
     .filter((e) => !!e.name)
     .sort((a, b) => Number(P.isOpen(b.stage)) - Number(P.isOpen(a.stage)))
-    .map((e) => ({ companyId: e.company, name: e.name!, stage: P.STAGE_WORDS[e.stage], who: e.to.name ?? "" }));
+    .map((e) => ({ companyId: e.company, name: e.name!, stage: P.STAGE_WORDS[e.stage], who: e.to.name ?? "", ...(e.stage === "won" ? { won: true } : {}) }))
+    // One row a company: an open deal before a won or closed one there.
+    .filter((d, k, all) => all.findIndex((x) => x.companyId === d.companyId) === k);
   for (const p of s.proposals ?? []) if (p.memberId === me.id && p.companyPub && p.companyName && !deals.some((d) => d.companyId === p.companyPub)) deals.push({ companyId: p.companyPub, name: p.companyName, stage: "", who: p.signer?.name ?? "" });
   const call = text(raw, MAX_TRANSCRIPT);
   if (call.length < 40) return { deals, best: null, why: null };

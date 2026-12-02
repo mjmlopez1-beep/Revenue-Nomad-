@@ -449,6 +449,19 @@ async function main() {
   check("the card spends only through the record's own unlock (it asks first and offers Undo)", /ui\.unlock\(/.test(card) && !/type: "unlock"/.test(card));
   check("the card never sends by itself: Message on Merlin waits for Send, Gmail opens a draft", /Send on Merlin/.test(card) && /gmailLink\(/.test(card) && !/message\.send"/.test(card));
   check("Find with Clay and Connect Clay are words on the card, not only a mark", /Find with Clay/.test(card) && /Connect Clay/.test(card));
+
+  // [p1flow] Your profile: Done at the top saves what was changed (as Save does); the title opens as stored or as set-up showed it.
+  const sheet = read("app/post/ui.tsx");
+  const hunt = read("app/post/Hunt.tsx");
+  check("the sheet's top Done can do the form's own Done (onDone), else it closes", /onDone\?: \(\) => void;/.test(sheet) && /aria-label="Done" onClick=\{onDone \?\? onClose\}/.test(sheet));
+  check("Your profile's Done saves the changes, and closes as before with none", /onDone=\{\(\) => void \(dirty \? save\(\) : onClose\(\)\)\}/.test(hunt) && /const dirty = t\.trim\(\) !== title\.trim\(\)/.test(hunt));
+  check("Your title opens with the stored title, else the one set-up showed (never empty after onboarding, so Save never wipes it)", /title=\{me\.title \|\| \(me\.onboarded && me\.function \? `Fractional \$\{namedFn\(me\.function\) \?\? me\.function\}` : ""\)\}/.test(read("app/post/TradingPost.tsx")));
+  const AU = await import("../app/onboard/audit.ts");
+  check("set-up saves the title it shows: theirs, else Fractional <function>", AU.shownTitle({ title: "", fn: "Sales" }) === "Fractional Sales" && AU.shownTitle({ title: "Fractional CRO", fn: "Sales" }) === "Fractional CRO" && AU.shownTitle({ title: "", fn: null }) === "" && /shownTitle\(pr\) && !realTitle\(me\.title\) \? \{ title: shownTitle\(pr\) \}/.test(read("app/onboard/audit.ts")) && /<strong>\{shownTitle\(pr\)\}<\/strong>/.test(read("app/onboard/AutoSetup.tsx")));
+  // The You won sheet: the deal's saved monthly value, not a placeholder; the heading keeps whole words.
+  const won = read("app/post/WonSheet.tsx");
+  check("You won: the rate starts at the deal's saved monthly value, and no 9000 placeholder", /useState\(w \? String\(w\.rate\) : rec\.value \? String\(rec\.value\) : ""\)/.test(won) && !/"9000"/.test(won));
+  check("You won: the heading wraps by whole words beside Done, never one word a line", /\.pl-won-sheet \.tp-sheet-title \{[^}]*min-width: min\(14em/.test(read("app/post/pipeline.css")));
 }
 
 try {

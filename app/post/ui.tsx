@@ -1039,9 +1039,12 @@ export function Sheet({
   className = "",
   restore,
   history = true,
+  onDone,
 }: {
   title: ReactNode;
   onClose: () => void;
+  /** The top corner's Done: what it does when it isn't a plain close (a form whose Done saves). Escape, the dimmed page and Back still close. */
+  onDone?: () => void;
   children: ReactNode;
   footer?: ReactNode;
   full?: boolean;
@@ -1206,7 +1209,7 @@ export function Sheet({
           <div className="tp-sheet-title" id={tid}>
             {title}
           </div>
-          <button type="button" className="tp-iconbtn tp-iconbtn-dark" aria-label="Done" onClick={onClose}>
+          <button type="button" className="tp-iconbtn tp-iconbtn-dark" aria-label="Done" onClick={onDone ?? onClose}>
             <IconX />
           </button>
         </div>

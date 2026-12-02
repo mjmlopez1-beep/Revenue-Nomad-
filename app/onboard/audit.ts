@@ -533,13 +533,17 @@ export function confirmPlan(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks
     profile: (firstViewId) => ({
       type: "profile",
       ...(pr.fn ? { function: pr.fn, goal: goalFor(pr.fn) } : {}),
-      ...(pr.title && pr.title !== realTitle(me.title) ? { title: pr.title } : {}),
+      // The title set-up showed them ("Fractional Sales" when none was on file) is the one saved, so Your profile opens with it.
+      ...(shownTitle(pr) && !realTitle(me.title) ? { title: shownTitle(pr) } : pr.title && pr.title !== realTitle(me.title) ? { title: pr.title } : {}),
       icp,
       ...(pr.fn ? { before: pr.before.picks.slice(0, BEFORE_MAX) } : {}),
       ...(firstViewId ? { firstView: firstViewId } : {}),
     }),
   };
 }
+
+/** The title set-up shows the member: theirs on file, else "Fractional <their function>". */
+export const shownTitle = (pr: { title: string; fn: string | null }): string => pr.title || (pr.fn ? `Fractional ${namedFn(pr.fn) ?? pr.fn}` : "");
 
 /* ---------- the three questions, when nothing is on file ---------- */
 
