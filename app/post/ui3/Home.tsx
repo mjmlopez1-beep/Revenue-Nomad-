@@ -7,7 +7,7 @@
  * (the pipeline by stage, people you know, companies to talk to, warm ways in). Every number is a
  * count of real things. The one-time trial and Pro cards and Getting started stay, as on Home today.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { buildMove } from "@/lib/moves";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import type { RadarRow } from "@/lib/radar/types";
@@ -28,7 +28,7 @@ import { useSkinArt } from "./skinArt";
 import { Ic } from "./icons";
 import { Band, Chip, CoLogo, FitRing, ownClick } from "./parts";
 import { coFacts, coTitle, fit7, numWord, plural, predicted } from "./model";
-import { crystalButton } from "../todayModel";
+import { crystalButton, sinceWords } from "../todayModel";
 import type { CoInfo } from "../model";
 
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
@@ -96,6 +96,13 @@ export function Ui3Home() {
   const freeOpen = crystalButton(me);
   // One number with the nav's badge: Crystal Ball's companies new since the last visit (TodayData.newCount, TradingPost radarN).
   const newN = data?.newCount ?? 0;
+  // Home's one count (lib/radar/types.ts homeCounts): the heading and the Crystal Ball card read the same rows, so the
+  // heading never says companies may need you while the card says nothing is new. A posted role is Hiring now.
+  const earlyN = data?.predicted ?? 0;
+  const hiringN = data?.hiring ?? 0;
+  const nfn = fn && fn !== "Other" && fn !== "Executive" ? fn : null;
+  const hiringWords = (n: number) => `${numWord(n)} ${n === 1 ? "company is" : "companies are"} hiring${nfn ? ` for ${nfn}` : ""} now`;
+  const since = useSinceStrip(hp, nfn, { href: c.hrefOf("notifications"), go: () => c.openPage("notifications") });
 
   /* your next move: the warm path to a company that needs the member most (data.ts warmList: the nav's and Warm Paths' one list) */
   const wl = useMemo(() => warmList(warm), [warm]);
@@ -131,7 +138,13 @@ export function Ui3Home() {
   const knownN = known ? known.people.filter((p) => !p.away).length : null;
 
   const lede = [
-    newN > 0 ? `${numWord(newN)} ${newN === 1 ? "company" : "companies"} may need you soon` : (data?.total ?? 0) > 0 ? `Your ${FEATURE_NAME} holds ${plural(data!.total, "company", "companies")}` : null,
+    earlyN > 0
+      ? `${numWord(earlyN)} ${earlyN === 1 ? "company" : "companies"} may need you soon`
+      : hiringN > 0
+        ? hiringWords(hiringN)
+        : newN === 0 && (data?.total ?? 0) > 0
+          ? `Your ${FEATURE_NAME} holds ${plural(data!.total, "company", "companies")}`
+          : null,
     next ? `a warm path to ${next.name} is ready` : null,
   ].filter(Boolean);
   const ledeText = lede.length ? `${lede.join(", and ")}.`.replace(/^./, (x) => x.toUpperCase()) : todoN ? `${numWord(todoN)} ${todoN === 1 ? "move" : "moves"} for today.` : "Your lists and your Crystal Ball are below.";
@@ -145,6 +158,22 @@ export function Ui3Home() {
       <div className="u3-wrap">
         {/* The terrace band (RN_SKIN): a door lit while Crystal Ball shows companies below. */}
         <Band art="titleHome" eyebrow={today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={ledeText} terrace={{ lit: ball.length > 0, arches: 3 }} />
+
+        {/* Since your last visit: real counts only (new roles in their function, alerts, follows with news, Crystal Ball, conversations), each opening its place; hidden when all are zero. */}
+        {since.length ? (
+          <nav className="h-since" aria-label="Since your last visit">
+            <span className="m-eyebrow">{hp.sinceAt ? sinceWords(hp.sinceAt) : "Since your last visit"}</span>
+            <ul>
+              {since.map((x) => (
+                <li key={x.key}>
+                  <a className="m-btn m-btn-ghost m-btn-sm" href={x.href} onClick={(e) => ownClick(e) && (e.preventDefault(), x.go())}>
+                    <span className="m-num">{x.n.toLocaleString("en-US")}</span> {x.text}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
 
         {/* Free: one banner with its own rules and the member's own numbers (never the trial's or Pro's). */}
         {((w) =>
@@ -231,7 +260,21 @@ export function Ui3Home() {
                 </ul>
               ) : (
                 <div className="m-panel-b">
-                  <p className="m-sub">{!data && !hp.failed ? "Reading your Crystal Ball." : "Nothing new this week. Merlin keeps watching for the signals that come before a posting."}</p>
+                  <p className="m-sub">
+                    {(!data && !hp.failed) || (earlyN > 0 && !ball.length)
+                      ? "Reading your Crystal Ball."
+                      : hiringN > 0
+                        ? `No early signals this week. ${hiringWords(hiringN).replace(/^./, (x) => x.toUpperCase())}: they are in Hiring now.`
+                        : newN === 0 && (data?.total ?? 0) > 0
+                          ? `Nothing new this week. Your ${FEATURE_NAME} holds ${plural(data!.total, "company", "companies")} from before.`
+                          : "Nothing new this week. Merlin keeps watching for the signals that come before a posting."}
+                  </p>
+                  {hiringN > 0 && !ball.length ? (
+                    <button type="button" className="m-btn m-btn-secondary m-btn-sm" style={{ marginTop: 10 }} onClick={() => hp.roles.go()}>
+                      See Hiring now
+                      <Ic n="arrow" />
+                    </button>
+                  ) : null}
                 </div>
               )}
               <div className="m-panel-b ph-only">
@@ -387,4 +430,38 @@ export function Ui3Home() {
       </div>
     </main>
   );
+}
+
+/**
+ * Home's "Since your last visit" strip: only real counts since the member was last here (TodayData.since, worked out
+ * on the server from the previous visit), unread alerts that arrived since then (the bell's inbox, lib/inbox.ts), and
+ * unread conversations. Each opens its place. Nothing on a first visit, and nothing at all when every count is zero.
+ */
+function useSinceStrip(hp: ReturnType<typeof useApp>["legacy"]["homeProps"], fn: string | null, alertsGo: { href: string; go: () => void }) {
+  const at = hp.sinceAt;
+  const s = hp.data?.since ?? null;
+  const [alerts, setAlerts] = useState(0);
+  useEffect(() => {
+    if (!at) return;
+    let gone = false;
+    void fetch("/api/table?inbox=1", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { items?: { at?: string; read?: boolean }[] } | null) => {
+        if (gone || !j?.items) return;
+        setAlerts(j.items.filter((x) => !x.read && (x.at ?? "") > at).length);
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
+  }, [at]);
+  if (!at) return [];
+  const rows = [
+    { key: "roles", n: s?.roles ?? 0, text: `new ${fn ?? "open"} ${(s?.roles ?? 0) === 1 ? "role" : "roles"}`, href: hp.roles.href, go: hp.roles.go },
+    { key: "alerts", n: alerts, text: alerts === 1 ? "alert" : "alerts", href: alertsGo.href, go: alertsGo.go },
+    { key: "follows", n: s?.follows ?? 0, text: `${(s?.follows ?? 0) === 1 ? "company" : "companies"} you follow changed`, href: hp.follows.href, go: hp.follows.go },
+    { key: "radar", n: s?.radar ?? 0, text: `new in ${FEATURE_NAME}`, href: hp.radar.href, go: hp.radar.go },
+    { key: "unread", n: hp.unread, text: hp.unread === 1 ? "unread conversation" : "unread conversations", href: hp.messages.href, go: hp.messages.go },
+  ];
+  return rows.filter((x) => x.n > 0);
 }

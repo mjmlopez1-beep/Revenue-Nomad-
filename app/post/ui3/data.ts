@@ -73,6 +73,11 @@ export interface TRow {
   ways: { n: number; first: number } | null;
   /** Warm paths' row: who the best way in goes through. */
   warm: WarmRow | null;
+  /**
+   * A way in from the member's own file waits here until the company is opened (WarmView.lockedAt): who stays hidden,
+   * but it counts as a warm way in (Target Companies' "Warm ways in"), and the row says to open it.
+   */
+  lockedWay: boolean;
   saved: boolean;
   hidden: boolean;
   inPipe: boolean;
@@ -87,6 +92,7 @@ export function useTargets() {
   const hidden = useMemo(() => new Set(c.me.ui3Hidden ?? []), [c.me.ui3Hidden]);
   const inPipe = useMemo(() => new Set((pipe?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company)), [pipe]);
   const warmBy = useMemo(() => new Map((warm?.rows ?? []).map((r) => [r.id, r])), [warm]);
+  const lockedAt = useMemo(() => new Set(warm?.lockedAt ?? []), [warm]);
   const myFn = namedFn(c.me.function ?? null);
   const base = useMemo(
     () =>
@@ -102,11 +108,12 @@ export function useTargets() {
         ...b,
         ways: paths?.counts[b.i.c.id] ?? null,
         warm: warmBy.get(b.i.c.id) ?? null,
+        lockedWay: lockedAt.has(b.i.c.id) && !!b.i.c.hidden,
         saved: saved.has(b.i.c.id),
         hidden: hidden.has(b.i.c.id),
         inPipe: inPipe.has(b.i.c.id),
       })),
-    [base, paths, warmBy, saved, hidden, inPipe],
+    [base, paths, warmBy, lockedAt, saved, hidden, inPipe],
   );
   const visible = useMemo(() => rows.filter((r) => !r.hidden), [rows]);
   /**
@@ -119,7 +126,7 @@ export function useTargets() {
     () =>
       visible
         // The member's own client is not an opportunity to win: it shows under All companies, marked as theirs.
-        .filter((r) => !r.fit.client && (r.hire || (isGoodFit(r.fit) && (!!r.ways?.n || isWarm(r.warm)))))
+        .filter((r) => !r.fit.client && (r.hire || (isGoodFit(r.fit) && (!!r.ways?.n || isWarm(r.warm) || r.lockedWay))))
         // Hiring in the member's own function first, then fit.
         .sort((a, b) => Number(b.hire) - Number(a.hire) || b.fit.order - a.fit.order || (b.ways?.n ?? 0) - (a.ways?.n ?? 0) || a.i.c.name.localeCompare(b.i.c.name)),
     [visible],

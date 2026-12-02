@@ -848,3 +848,5 @@
   .ws-new-more { display: inline; }
   .ws-new-list:not(.is-open) { display: none; }
 }
+/* Add what you know on a phone: an icon button the size of the bell (a 44px tap target with its margin). */
+.ws-add.ws-add-phone { width: 40px; padding: 0; justify-content: center; border-radius: 99px; }

@@ -31,7 +31,7 @@ export const UPGRADE = {
     { h: "Built from your seats", p: "Each client you worked with starts a case study with the company, your role and the dates filled in. A few short questions finish it: the problem, what you did, the result." },
     { h: "Private by default", p: "Only you see your case studies. In a proposal the client's name stays out, and it reads like \"A health care company, $20M to $50M\", until you choose to name the client." },
     { h: "Matched to any company", p: "Merlin says which case study is closest to a company and why, in words. Matching never costs a credit." },
-    { h: "Build this for me", p: "With Claude connected, Claude looks through your email and its memory of your work, saves the case studies it finds, and leaves blanks for you to fill." },
+    { h: "Build this for me", p: "Merlin looks through your email and the work you have on file, saves the case studies it finds, and leaves blanks for you to fill." },
   ],
   cta: "See the Close plan",
 } as const;

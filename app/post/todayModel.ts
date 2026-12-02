@@ -16,7 +16,7 @@ export interface TodayAnswer {
   me: Me;
   plan?: PlanView;
   freeCompany?: boolean;
-  radar: { day: string; fn: string | null; rows: RadarRow[]; newCount: number; total?: number; ready?: boolean };
+  radar: { day: string; fn: string | null; rows: RadarRow[]; newCount: number; predicted?: number; hiring?: number; total?: number; ready?: boolean };
   /** Your three moves today (lib/moves.ts). Left out by a server from before them. */
   moves?: MovesWire;
   since?: { radar: number; roles: number; follows: number; sinceIso: string };
@@ -27,6 +27,12 @@ export interface TodayData {
   rows: RadarRow[];
   /** Companies new in the Crystal Ball since the last visit (or on its latest day, on a first visit). */
   newCount: number;
+  /**
+   * Of newCount, the companies with an early signal (Home's Crystal Ball card) and those with only a posted role (Hiring
+   * now): lib/radar/types.ts homeCounts, so Home's heading and its card read one count.
+   */
+  predicted: number;
+  hiring: number;
   /** With none new in the last week: the companies Crystal Ball holds in its own range (TodayView radar.total), else 0. */
   total: number;
   since: { radar: number; roles: number; follows: number; sinceIso: string } | null;

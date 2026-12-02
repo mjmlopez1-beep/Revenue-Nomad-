@@ -41,7 +41,8 @@ type QF = "fit" | "hiring" | "warm" | "new" | "raised12" | "raised36";
 const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
   { k: "fit", l: "High fit", ic: "diamond", f: (r) => isStrong(r.fit) },
   { k: "hiring", l: "Hiring now", ic: "brief", f: (r) => r.hire },
-  { k: "warm", l: "Warm ways in", ic: "route", f: (r) => isWarm(r.warm) },
+  // A way in waiting at a locked company counts too (TRow.lockedWay): who it is shows once the company is open.
+  { k: "warm", l: "Warm ways in", ic: "route", f: (r) => isWarm(r.warm) || r.lockedWay },
   { k: "new", l: "New this week", ic: "calnew", f: (r) => r.hire && !!r.role?.fresh },
   // Raises from SEC filings (CompanyRec.funding): a public-source fact, free.
   { k: "raised12", l: "Raised in 12 months", ic: "coin", f: (r) => raisedWithin(r.i.c.funding, 12, Date.now()) },
@@ -420,6 +421,16 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, onOpening 
           <span>
             <b>{warm.via}</b>
             <small>{warm.wayType ?? warm.way ?? "A way in"}</small>
+          </span>
+        </button>
+      ) : r.lockedWay ? (
+        <button type="button" className="m-intro" disabled={opening} aria-busy={opening || undefined} onClick={() => void openIt()}>
+          <span className="m-av hid" style={{ "--s": "36px" } as CSSProperties} aria-hidden="true">
+            <Ic n="route" />
+          </span>
+          <span>
+            <b>A way in waits here</b>
+            <small>Someone you know. Open the company to see who</small>
           </span>
         </button>
       ) : r.ways?.n ? (

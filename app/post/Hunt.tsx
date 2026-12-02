@@ -602,10 +602,10 @@ export function SaveViewSheet({
         </button>
         <p className="hunt-note">
           {!emailOn
-            ? "Email isn't switched on for the pilot yet. Your view is saved, and the weekly email starts once it is. If you connect Merlin to Claude (Integrations), it can open this view too."
+            ? "Email isn't switched on for the pilot yet. Your view is saved, and the weekly email starts once it is. If you connect your own agent to Merlin (Integrations), it can open this view too."
             : hires
               ? "The weekly email lists the companies that newly match this view, when a hire like this one is added. Slack gets them too if you connect it (Integrations)."
-              : "The weekly email lists the open roles that came in matching this view. If you connect Merlin to Claude (Integrations), it can open this view too."}
+              : "The weekly email lists the open roles that came in matching this view. If you connect your own agent to Merlin (Integrations), it can open this view too."}
         </p>
       </form>
     </Sheet>
@@ -644,7 +644,7 @@ function SavedViewItem({ v, current, onOpen, onEmail, onRename, onRemove }: Save
     setBusy(false);
     if (ok) setEditing(false);
   };
-  const from = v.place === null && <span className="hunt-vfrom"> · saved in Claude</span>;
+  const from = v.place === null && <span className="hunt-vfrom"> · saved from your agent</span>;
   if (editing)
     return (
       <li className="hunt-vitem">

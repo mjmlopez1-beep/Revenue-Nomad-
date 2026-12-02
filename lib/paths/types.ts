@@ -150,6 +150,8 @@ export function warmCounts(rows: readonly (Pick<WarmRow, "zone" | "ball" | "list
   return { all: rows.length, zones, total: Math.max(total, rows.length), capped: total > rows.length, ball, hiring, fellow, warmIntro, lists };
 }
 
+/** How many locked companies with a held way in Warm Paths names (WarmView.lockedAt). */
+export const LOCKED_AT_MAX = 25;
 export const lockedWaysWords = (n: number) => (n > 0 ? `You have a way in at ${n} locked ${n === 1 ? "company" : "companies"} through people you know. Open ${n === 1 ? "it" : "them"} to see who.` : null);
 
 /**
@@ -640,6 +642,11 @@ export interface WarmView {
   directory: number;
   /** Locked companies whose ways in from the member's own files wait until opened: a count only. */
   lockedWays: number;
+  /**
+   * Those companies' public ids (at most LOCKED_AT_MAX), so the page can say which, the way a locked company is described
+   * on the member's plan (its free facts on Free, never its name), and open them in one step. Never who the way in is.
+   */
+  lockedAt?: string[];
   /** The ideal client in words, for the first visit's line, or null. */
   icp: string | null;
   /** The saved lists and Crystal Ball, for the filters: how many companies each. */

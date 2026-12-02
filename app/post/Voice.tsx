@@ -27,7 +27,7 @@ import { Sheet, UiCtx } from "./ui";
 const CLAUDE_HREF = "/?p=claude";
 const NEVER = "Merlin never reads your email.";
 
-const fromWords = (v: VoiceProfile) => (v.by === "claude" ? "from your Claude" : "set by you");
+const fromWords = (v: VoiceProfile) => (v.by === "claude" ? "learned from your sent mail" : "set by you");
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function useVoiceActs() {

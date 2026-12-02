@@ -124,7 +124,8 @@ async function main() {
   check("the member is the view's own Me", today.me.id === view.me!.id && today.me.credits === view.me!.credits && today.me.function === "Sales" && today.me.token === view.me!.token, today.me);
   check("the free company of the day is said", typeof today.freeCompany === "boolean" && today.freeCompany === !!view.me!.freeCompany);
   check("no plan while billing is off", !("plan" in today));
-  check("the rows are Crystal Ball's top 4, in its order", same(today.radar.rows, rv!.rows.slice(0, 4)), { today: today.radar.rows.map((x) => x.id), radar: rv!.rows.map((x) => x.id) });
+  // Its top 4, then its first early signals after them (lib/radar/types.ts homeRows: Home's card lists those), in its order.
+  check("the rows are Crystal Ball's top 4 and its next early signals, in its order", same(today.radar.rows, (await import("../lib/radar/types")).homeRows(rv!.rows, 4)) && same(today.radar.rows.slice(0, 4), rv!.rows.slice(0, 4)), { today: today.radar.rows.map((x) => x.id), radar: rv!.rows.map((x) => x.id) });
   check("the day, the function and how many companies that day", today.radar.day === rv!.day && today.radar.fn === "Sales" && today.radar.newCount === rv!.rows.length && today.radar.on && today.radar.ready, today.radar);
   check("under 20 KB", raw.length < TODAY_MAX, raw.length);
   check("no since without &since=", !("since" in today));
@@ -154,7 +155,7 @@ async function main() {
   check("another member gets their own Me and nothing Sal unlocked", mo.me.id === "mem_mo" && mo.companies.every((c) => c.hidden) && !named(mo).length, named(mo));
   const ned = (await todayView("tok-noicp-today"))!;
   // A function but no Ideal Fractional Profile: Crystal Ball looks at any company (lib/radar anyCompany), still capped at 4 here and still locked.
-  check("without a profile: ready, any company, still locked", ned.radar.ready && ned.radar.rows.length <= 4 && ned.companies.every((c) => c.hidden), ned.radar);
+  check("without a profile: ready, any company, still locked", ned.radar.ready && ned.radar.rows.length <= 7 && ned.companies.every((c) => c.hidden), ned.radar);
 
   // Since Tuesday: Sal follows a company, Mo adds a fact there.
   const follow = today.radar.rows[1].id;

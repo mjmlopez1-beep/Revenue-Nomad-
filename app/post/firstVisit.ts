@@ -41,7 +41,7 @@ export const STRIPS: Record<string, { text: string; step?: SixKey }> = {
   fractionals: { text: "The fractional directory, free on every plan. Message a fractional, refer a company to a peer, or team up on a client.", step: "seat" },
   messages: { text: "Your conversations with other fractionals. Referrals for you and team-up asks show here too.", step: "network" },
   alerts: { text: "Every email and Slack alert Merlin sends you, and how often. Save a list with an alert and Merlin watches it for you.", step: "alert" },
-  agent: { text: "Use Merlin from your own agent, such as Claude, through the Merlin connector. Your agent sees what you see and asks before it spends.", step: "network" },
+  agent: { text: "Use Merlin from your own agent through the Merlin connector. Your agent sees what you see and asks before it spends.", step: "network" },
   rates: { text: "What fractionals charge, by function and company size, from rates members shared. Add your own privately to see where you sit.", step: "seat" },
   credits: { text: "Your balance and every credit in and out. You earn a credit for each fact Merlin does not have, up to 25 a day.", step: "seat" },
   settings: { text: "Your connections, your ideal client, notifications and your data, in one place.", step: "icp" },

@@ -15,7 +15,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch
 import { createPortal } from "react-dom";
 import {
   ENGAGEMENT_TYPES, END_REASONS, FOUND_NOTE, FUNCTIONS, HIRE_REASONS, INTRO_FIELD, PERSON_NAME_RE, PRICING_MODELS, REFERRAL_BONUS, RELATIONSHIPS, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE, SOURCED_VIA, STATUSES, WHY_NOW,
-  cleanValue, fieldDef, COMPANY_NAME_MAX,
+  cleanValue, fieldDef, COMPANY_NAME_MAX, NAME_HIDDEN, seatNameWho,
 } from "@/lib/tableFields";
 import { benchRead } from "@/lib/rates";
 import type { ActionResult, Cell, EngagementRec } from "@/lib/tableTypes";
@@ -438,7 +438,7 @@ function ClaimFirst({ i, seats: all, onClaimed }: { i: CoInfo; seats: Engagement
         {one ? "Is this one yours?" : "Is one of these yours?"}
       </h3>
       <p className="am-note">
-        We found {one ? "a seat" : `${seats.length} seats`} at {i.c.name} with nobody named on {one ? "it" : "them"} yet. If {one ? "it's" : "one is"} yours, claim it
+        Merlin found {one ? "a seat" : `${seats.length} seats`} at {i.c.name} with nobody named on {one ? "it" : "them"} yet. If {one ? "it's" : "one is"} yours, claim it
         instead of adding it again.
       </p>
       <ul className="am-claim-list">
@@ -586,7 +586,7 @@ function EngagementForm({
       shared = { ok: b.ok, message: b.message };
     }
     setBusy(false);
-    setDraft(emptySeat);
+    setDraft(mine && ui.me.function && (FUNCTIONS as readonly string[]).includes(ui.me.function) && ui.me.function !== "Other" ? { ...emptySeat, v: { function: ui.me.function } } : emptySeat);
     const rows = Object.entries(fields)
       .filter(([k]) => !(asMe && k === "operator"))
       .map(([k, x]) => ({ label: fieldDef("engagement", k)?.label ?? k, value: k === "start" || (k === "end" && x !== "Ongoing") ? fmtMonth(x) : x }));
@@ -696,7 +696,7 @@ function EngagementForm({
                   <span>It goes on Your seats when you add it</span>
                 </span>
               </div>
-              <p className="am-hint">Members spend 1 credit to see your name on it.</p>
+              <p className="am-hint">{ui.me.nameHidden ? `Your name is hidden: members see "${NAME_HIDDEN}" on it.` : seatNameWho(ui.me.fractionals ?? null)}</p>
             </>
           ) : mine ? (
             <>
@@ -1396,7 +1396,9 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
   const [looking, setLooking] = useState(false);
   // The forms' drafts live here, so a switch between "A seat" and "A person" keeps both.
   // Add it as your seat, from a won deal (Your pipeline): the form starts from its terms.
-  const [seat, setSeat] = useState<SeatDraft>(() => (opts.seat ? { ...emptySeat, v: { ...opts.seat } } : emptySeat));
+  // A seat the member held starts in their own function (their profile's), one tap fewer; they can pick another.
+  const myFn = ui.me.function && (FUNCTIONS as readonly string[]).includes(ui.me.function) && ui.me.function !== "Other" ? ui.me.function : null;
+  const [seat, setSeat] = useState<SeatDraft>(() => (opts.seat ? { ...emptySeat, v: { ...opts.seat } } : myFn ? { ...emptySeat, v: { function: myFn } } : emptySeat));
   const [person, setPerson] = useState<PersonDraft>({ v: {}, seat: opts.engagementId ?? "" });
   const [coDirty, setCoDirty] = useState(false);
   const [ask, setAsk] = useState<null | { then: () => void }>(null);
@@ -1425,7 +1427,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
     wonTold.current = true;
     void pipelineAct({ type: "pipeline.seat", id: opts.won, engagementId: done.seatId });
   }, [done, opts.won]);
-  const seatDirty = Object.values(seat.v).some((x) => x?.trim());
+  const seatDirty = Object.entries(seat.v).some(([k, x]) => x?.trim() && !(k === "function" && x === myFn));
   const personDirty = Object.values(person.v).some((x) => x?.trim());
   const dirty = !done && (seatDirty || personDirty || coDirty);
   const what = coDirty && !i ? "this company" : mode === "person" && personDirty ? "this person" : seatDirty ? (opts.mine ? "your seat" : "this seat") : personDirty ? "this person" : "what you typed";
@@ -1588,9 +1590,9 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
 
   const gained = done ? me.credits - done.before : 0;
   // The seat was on file from our research, so the server claimed it for the member instead of adding it again.
-  const claimed = !!done && (done.what === "claim" || (done.what === "seat" && /so we put your name on it/.test(done.message)));
+  const claimed = !!done && (done.what === "claim" || (done.what === "seat" && /so (?:we|Merlin) put your name on it/.test(done.message)));
   // Nothing went in: no credit, not because of the daily limit, and the server did not say it added anything.
-  const nothingNew = !!done && done.what === "seat" && !claimed && gained <= 0 && !done.capped && !/^Added |so we added/.test(done.message) && !done.bench?.ok;
+  const nothingNew = !!done && done.what === "seat" && !claimed && gained <= 0 && !done.capped && !/^Added |so (?:we|Merlin) added/.test(done.message) && !done.bench?.ok;
   const onClaimed = (message: string, id: string) => setDone({ n: 0, before: me.credits, message, capped: false, what: "claim", seatId: id });
   const doneLine = (d: Done, company: string) => {
     const rest = restOf(d.message, company);
@@ -1603,7 +1605,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
     return `${plural(d.n, "answer")} saved.`;
   };
   const step: 1 | 2 | 3 = done ? 3 : kind ? 2 : 1;
-  const drafts: Partial<Record<AddKind, number>> = { mine: Object.values(seat.v).filter((x) => x?.trim()).length, person: Object.values(person.v).filter((x) => x?.trim()).length };
+  const drafts: Partial<Record<AddKind, number>> = { mine: Object.entries(seat.v).filter(([k, x]) => x?.trim() && !(k === "function" && x === myFn)).length, person: Object.values(person.v).filter((x) => x?.trim()).length };
   /** A company the member just added by its website: the last screen says so, and what next is there. */
   const added = (id: string, sent?: Sent) => {
     pick(id);
@@ -1668,7 +1670,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
                     <div className="mono tp-small muted">{lookup.existing.website ?? lookup.domain}</div>
                   </div>
                   <p className="am-exists-p">
-                    <IconCheck size={13} /> We already have {lookup.existing.name}. Add what you know to it, so everything about the company stays in one place.
+                    <IconCheck size={13} /> Merlin already has {lookup.existing.name}. Add what you know to it, so everything about the company stays in one place.
                   </p>
                   <div className="tp-exists-acts">
                     <button type="button" className="btn btn-sm btn-volt" onClick={() => pick(lookup.existing!.id)}>

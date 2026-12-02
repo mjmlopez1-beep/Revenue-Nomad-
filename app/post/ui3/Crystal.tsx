@@ -535,7 +535,7 @@ function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string
         ) : (
         <div className={split ? "rv-split" : undefined}>
         {split ? list : null}
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Signals for each company over six months">
+        <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Signals for each company over six months">
           {months.map((m) => (
             <text key={m.m} className="rv-m" x={m.x.toFixed(1)} y="14" textAnchor="middle">
               {m.m}

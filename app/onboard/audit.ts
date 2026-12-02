@@ -470,7 +470,15 @@ export interface AuditPreview {
   /** Companies on Merlin that fit the ideal client proposed. */
   match: number;
   total: number;
+  /**
+   * Crystal Ball's day-one count (lib/idealClient.ts dayOneCounts): companies that fit with an open role in the
+   * member's function, exactly what Crystal Ball lists the day they confirm. Never a count of every function.
+   */
   hiring: number;
+  /** The member's function, named ("Marketing"), or null. */
+  fn: string | null;
+  /** Companies hiring in the member's function outside the ideal client (Hiring now lists them). */
+  outside: number;
   /** The first saved view ("Likely to need Sales next") and how many companies it lists. */
   view: { name: string; n: number } | null;
   /** Companies like the ticked clients (the lookalikes list), 0 when there is nothing to match. */
@@ -478,14 +486,24 @@ export interface AuditPreview {
 }
 const COUNT_WORDS = ["", "it", "both", "all three", "all four"];
 /**
- * The preview in one line that adds up: the companies that fit and are hiring now, else those that
- * fit, else (none fit every part of the ideal client yet) how many the first saved view holds,
- * matching most of it. `parts`: how many of industry, size, revenue and country the ideal client sets.
+ * The preview in one line that adds up, and promises only what Crystal Ball lists on day one: the
+ * companies that fit and are hiring in the member's function now; else those that fit, saying none is
+ * hiring for them yet and where the nearest set is (roles in their function outside the ideal client,
+ * else the first saved view); else (none fit every part of the ideal client yet) how many the first
+ * saved view holds. `parts`: how many of industry, size, revenue and country the ideal client sets.
  */
-export function previewLine(pv: Pick<AuditPreview, "match" | "hiring" | "view">, parts: number): string {
+export function previewLine(pv: Pick<AuditPreview, "match" | "hiring" | "view"> & Partial<Pick<AuditPreview, "fn" | "outside">>, parts: number): string {
   const n = (x: number) => x.toLocaleString("en-US");
-  if (pv.hiring > 0) return pv.hiring === 1 ? "1 company fits and is hiring now." : `${n(pv.hiring)} companies fit and are hiring now.`;
-  if (pv.match > 0) return `${pv.match === 1 ? "1 company fits" : `${n(pv.match)} companies fit`}. None ${pv.match === 1 ? "is" : "are"} hiring right now.`;
+  const forFn = pv.fn ? ` for ${pv.fn}` : "";
+  if (pv.hiring > 0) return `${pv.hiring === 1 ? "1 company that fits is" : `${n(pv.hiring)} companies that fit are`} hiring${forFn} now. Crystal Ball lists ${pv.hiring === 1 ? "it" : "them"} today.`;
+  if (pv.match > 0) {
+    const near = pv.outside
+      ? ` ${pv.outside === 1 ? "1 company outside your ideal client is" : `${n(pv.outside)} outside your ideal client are`}, in Hiring now.`
+      : pv.view?.n
+        ? ` Your first saved view lists ${n(pv.view.n)} that may need ${pv.fn ?? "you"} next.`
+        : "";
+    return `${pv.match === 1 ? "1 company fits" : `${n(pv.match)} companies fit`}. None is hiring${forFn} right now; Crystal Ball adds one the day it opens.${near}`;
+  }
   const all = COUNT_WORDS[Math.min(4, Math.max(1, parts))];
   const most = pv.view?.n ? ` ${n(pv.view.n)} match most of it, saved as your first view.` : "";
   return `None match ${all} yet.${most}`;
@@ -500,7 +518,7 @@ export function auditPreview(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPick
   const fv = infos.length ? firstView(infos, me, { fn: pr.fn, icp, before: pr.before.picks, suggested }) : null;
   const seeds = [...new Set(pr.clients.filter((x) => clientOn(x, p) && x.companyId).map((x) => x.companyId!))];
   const like = likeStep(infos, me, seeds);
-  return { match: c.match, total: c.total, hiring: c.hiring, view: fv ? { name: fv.name, n: fv.rows.length } : null, like: like.empty ? 0 : like.ranked.length };
+  return { match: c.match, total: c.total, hiring: c.roles.yours, fn: namedFn(pr.fn), outside: c.roles.yoursOutside, view: fv ? { name: fv.name, n: fv.rows.length } : null, like: like.empty ? 0 : like.ranked.length };
 }
 
 /* ---------- "Looks right": what is sent, in order ---------- */

@@ -20,6 +20,9 @@ import type { RouteStepView, RouteView } from "@/lib/paths/types";
 import { ROUTE_TYPE_HINT, type RouteType } from "@/lib/paths/rank";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { useApp } from "../shell/pages";
+import { useUi } from "../ui";
+import { COMPANY_PRICE } from "@/lib/tableFields";
+import { freeCompanyNow } from "../display";
 import { useToast } from "../../ui/shared";
 import { useWayIn, wayPost } from "../network/useWays";
 import { useUi3Head } from "./head";
@@ -28,7 +31,7 @@ import { pastFractionalRoutes } from "./coIntel";
 import { ImportPicker } from "./ImportPicker";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, Wait } from "./parts";
-import { coLine, coName, initialsOf, numWord, oneRoutePerTarget } from "./model";
+import { coFacts, coLine, coName, coTitle, initialsOf, numWord, oneRoutePerTarget } from "./model";
 import { Graph, GraphLegend } from "./Graph";
 import { PersonBtn, PersonDraftSheet, useClayBack, type PersonRef } from "./PersonCard";
 import type { RouteNode } from "@/lib/paths/types";
@@ -235,18 +238,12 @@ export function Ui3Warm() {
           <section className="m-panel">
             <div className="empty">
               <b>{lockedN ? `${lockedN === 1 ? "A warm path waits" : `${numWord(lockedN)} warm paths wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.` : "No warm paths yet."}</b>
-              <span className="m-sub">
-                {lockedN
-                  ? "Open the company to see who can introduce you. Target Companies lists them by their industry, size and region, and says what opening one costs before anything is spent."
-                  : "Connect your mail and calendar, or add your contacts, and Merlin finds who can introduce you at the companies you want. Only you see them."}
-              </span>
+              {lockedN ? (
+                <LockedWays ids={warm.data?.lockedAt ?? []} n={lockedN} />
+              ) : (
+                <span className="m-sub">Connect your mail and calendar, or add your contacts, and Merlin finds who can introduce you at the companies you want. Only you see them.</span>
+              )}
               <div className="nm-acts">
-                {lockedN > 0 && (
-                  <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => c.openPage("table")}>
-                    <Ic n="building" />
-                    Target Companies
-                  </button>
-                )}
                 <button type="button" className={`m-btn ${lockedN ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} onClick={() => setImporting(true)}>
                   <Ic n="plus" />
                   Import contacts
@@ -260,6 +257,14 @@ export function Ui3Warm() {
           </section>
         ) : (
           <>
+            {lockedN > 0 && (warm.data?.lockedAt ?? []).length > 0 && (
+              <section className="m-panel wp-locked" aria-label="Warm paths at locked companies">
+                <div className="m-panel-b">
+                  <b>{`${lockedN === 1 ? "A warm path also waits" : `${numWord(lockedN)} more warm paths wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.`}</b>
+                  <LockedWays ids={warm.data?.lockedAt ?? []} n={lockedN} />
+                </div>
+              </section>
+            )}
             <div className="wp-bar">
               <div className="wp-pickbox">
                 <button type="button" className="wp-pick" aria-haspopup="listbox" aria-expanded={pick} onClick={() => setPick((x) => !x)}>
@@ -516,5 +521,61 @@ function AskSheet({ route, company, onClose, onUsed }: { route: RouteView; compa
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * Which locked companies hold a way in from the member's own file (WarmView.lockedAt), described the way the member's
+ * plan describes a locked company (the trial names it, CompanyRec.shownName; Free gives its industry, size and region,
+ * never its name), and one action that opens them: free on the trial within the day's opens, 2 credits each on Free,
+ * and Merlin asks before it spends. Who the way in is shows once a company is open. Nothing is sent from here.
+ */
+export function LockedWays({ ids, n }: { ids: string[]; n: number }) {
+  const c = useApp();
+  const ui = useUi();
+  const [busy, setBusy] = useState(false);
+  const me = c.me;
+  const cos = ids.map((id) => c.byId.get(id)).filter((i): i is NonNullable<typeof i> => !!i && !!i.c.hidden);
+  if (!cos.length)
+    return <span className="m-sub">Open the company to see who can introduce you. Target Companies lists it, and says what opening it costs before anything is spent.</span>;
+  const trialLeft = me.proOpens ? me.proOpens.left : null;
+  const take = trialLeft === null ? cos : cos.slice(0, Math.max(0, trialLeft));
+  const free = trialLeft !== null || me.openAll;
+  const cost = free ? 0 : Math.max(0, take.length * COMPANY_PRICE - (freeCompanyNow(me) ? COMPANY_PRICE : 0));
+  const label = take.length === 1 ? (free ? "Open it free" : `Open it · ${cost} credits`) : free ? `Open all ${take.length} free` : `Open all ${take.length} · ${cost} credits`;
+  const go = async () => {
+    if (busy || !take.length) return;
+    setBusy(true);
+    try {
+      await ui.unlockMany(
+        take.map((i) => ({ entity: "company" as const, id: i.c.id, field: "identity" })),
+        { cost },
+      );
+      void loadWarm(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <span className="m-sub">Someone you know is at {cos.length === 1 ? "this company" : "these companies"}. Open {cos.length === 1 ? "it" : "them"} to see who can introduce you.</span>
+      <ul className="wp-locked-list">
+        {cos.slice(0, 5).map((i) => (
+          <li key={i.c.id}>
+            <b>{coTitle(i)}</b>
+            {coFacts(i) ? <span className="m-small"> · {coFacts(i)}</span> : null}
+          </li>
+        ))}
+        {n > Math.min(5, cos.length) ? <li className="m-small">and {n - Math.min(5, cos.length)} more in Target Companies, under Warm ways in</li> : null}
+      </ul>
+      {take.length ? (
+        <button type="button" className="m-btn m-btn-primary m-btn-sm" disabled={busy} aria-busy={busy || undefined} onClick={() => void go()}>
+          <Ic n="building" />
+          {busy ? "Opening" : label}
+        </button>
+      ) : (
+        <span className="m-small">Your trial opened its {me.proOpens?.of ?? ""} companies today. More open tomorrow.</span>
+      )}
+    </>
   );
 }

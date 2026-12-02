@@ -152,7 +152,7 @@ export function Found({
       {n > 0 ? (
         <>
           <h1 className="nf-h" data-n={n}>
-            We found <span className="num">{n}</span> {n === 1 ? "company" : "companies"} where you know someone.
+            Merlin found <span className="num">{n}</span> {n === 1 ? "company" : "companies"} where you know someone.
           </h1>
           {w > 0 ? (
             <p className="nf-2" data-m={w}>
@@ -207,7 +207,7 @@ export function Found({
       ) : (
         <>
           <h1 className="nf-h" data-n={0}>
-            We didn&apos;t find anyone at a company on Merlin yet.
+            Merlin didn&apos;t find anyone at a company on Merlin yet.
           </h1>
           <p className="nf-lead">
             Merlin read the calendar and contacts of {g?.email || "your Google account"} and matched the people in them to the companies on Merlin, by work email address and company name. None matched

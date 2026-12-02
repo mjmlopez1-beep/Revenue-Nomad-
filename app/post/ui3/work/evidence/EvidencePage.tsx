@@ -280,7 +280,7 @@ function Bank() {
             first={isFirstVisit(cases)}
             buildForMe={
               <>
-                <span className="ev-wiz-alt-t">Rather not type it all? Claude can look through your email and fill these in, leaving blanks for you.</span>
+                <span className="ev-wiz-alt-t">Rather not type it all? Merlin can look through your email and fill these in, leaving blanks for you.</span>
                 <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={openBfm}>
                   <WIc n="spark" /> Build this for me
                 </button>
@@ -315,7 +315,7 @@ function Bank() {
       {!cases.length ? (
         <div className="pr3-empty ev3-empty">
           <b className="w-h4">No case study yet</b>
-          <p className="w-help">Add your first one in four short steps, or let your own Claude build them from your email, marked for you to review. Building a case study never costs credits.</p>
+          <p className="w-help">Add your first one in four short steps, or let Merlin build them from your email, marked for you to review. Building a case study never costs credits.</p>
         </div>
       ) : (
         <div className="m-table ev-table" role="table" aria-label="Your case studies">

@@ -10,7 +10,7 @@ import { COMPANY_FILL, OPEN_ROLE_BUNDLE, cellKey, seatBundled, type CoInfo, type
 import { Sheet, ZeroCredits, GET_COMPANY_CREDITS, needsSpendConfirm, useUi, usePine } from "../../ui";
 import { sendSignal } from "../../ProOffer";
 import { plural } from "../../hooks";
-import { companyLater, freeCompanyNow, proOpensUsed, unlockFreeWords } from "../../display";
+import { companyLater, freeCompanyNow, openAllCost, proOpensUsed, unlockFreeWords } from "../../display";
 import { useOpenSay } from "../../ui3/head";
 import { EnvCtx, UNLOCK_COMPANY, UNLOCK_ROLE_SAY, UNLOCK_ROLE_SHORT, earnLine, listOf, openRole, pickExempt, useEnv, useEscape } from "./env";
 import { AddFact } from "./Facts";
@@ -115,9 +115,14 @@ export function UnlockAll({ plan, bar }: { plan: Plan; bar?: boolean }) {
   if (!plan.items.length) return null;
   const { facts } = plan;
   const left = ui.me.unlocksLeft ?? Infinity;
+  // The trial prices it as the server does (display.ts openAllCost): the company and what comes with it for 0 credits, within the day's opens.
+  const trial = openAllCost(plan, ui.me);
+  if (trial.blocked) return <span className="tp-unlockall tp-unlock-short tp-small muted">{TRIAL_OPENS_USED}</span>;
+  const onTrial = !!ui.me.proOpens && plan.company;
   // The free company of the day pays for the company: those credits aren't needed, though it still counts toward the day's unlocks.
-  const cost = plan.cost - (plan.company && freeCompanyNow(ui.me) ? COMPANY_PRICE : 0);
-  if (cost > ui.me.credits || plan.cost > left)
+  const cost = onTrial ? trial.cost : plan.cost - (plan.company && freeCompanyNow(ui.me) ? COMPANY_PRICE : 0);
+  // The trial's opens are outside the day's unlock limit; only its paid details count there.
+  if (cost > ui.me.credits || (onTrial ? cost : plan.cost) > left)
     return (
       <span className="tp-unlockall tp-unlock-short tp-small muted">
         {left === 0 && ui.me.credits > 0
@@ -136,7 +141,7 @@ export function UnlockAll({ plan, bar }: { plan: Plan; bar?: boolean }) {
     setBusy(false);
     setAsk(false);
   };
-  const price = cost ? plural(cost, "credit") : "no credit";
+  const price = cost ? plural(cost, "credit") : onTrial ? "free" : "no credit";
   const question = `Spend ${price} on ${facts === 1 ? "this fact" : `these ${facts} facts`}?`;
   const after = ui.me.credits - cost;
   const button = (

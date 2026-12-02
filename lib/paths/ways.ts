@@ -40,7 +40,7 @@ import { networkOn } from "../google/types";
 import * as Plan from "./plan";
 import { lockedMatchesHidden } from "./types";
 import {
-  GETIN_MAX, ROUTES_MAX, WAY_SOURCE_WORDS,
+  GETIN_MAX, LOCKED_AT_MAX, ROUTES_MAX, WAY_SOURCE_WORDS,
   type GetInRow, type GetInView, type WarmLine, type WarmRow, type WarmView, type WaySource, type PathView, type PlanLine, type PlanView, type RouteAct, type RouteLink, type RouteNode, type RouteNote, type RouteStepView, type RouteView, type WayInView,
 } from "./types";
 
@@ -1355,6 +1355,7 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
     conversations: cx.convWith.size,
     directory: cx.directory.size,
     lockedWays: cx.f.lockedWays.size,
+    lockedAt: [...cx.f.lockedWays].slice(0, LOCKED_AT_MAX).map((id) => T.pubId(id)),
     icp: icpWords(cx, L),
     ball,
     lists: [...listN].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),

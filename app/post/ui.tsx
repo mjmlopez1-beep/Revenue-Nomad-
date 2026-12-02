@@ -12,11 +12,11 @@
  * up (a menu closes on Tab instead), closes on Escape when it is the top one, and gives focus
  * back to the control that opened it. The landing page's sign-in dialog is the pattern.
  */
-import { confirmHelp, verifiedWords } from "@/lib/confirmWords";
+import { confirmHelp, confirmPrice, verifiedWords } from "@/lib/confirmWords";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Action, Cell, Me } from "@/lib/tableTypes";
-import { COMPANY_PRICE, COMPANY_PRICE_SAY, INVITE_EARN, cleanValue, fieldDef, picksJoin, picksOf, type FieldDef } from "@/lib/tableFields";
+import { COMPANY_PRICE, COMPANY_PRICE_SAY, INVITE_EARN, cleanValue, seatNameWho, fieldDef, picksJoin, picksOf, type FieldDef } from "@/lib/tableFields";
 import { IconCheck, IconLock, IconSearch, IconX, fmtValue, hrefFor, monoTint, initials, type Act } from "../ui/shared";
 import { HELD_WORDS, cellKey, type FactRef } from "./model";
 import { benchRead } from "@/lib/rates";
@@ -1429,7 +1429,7 @@ export function FactSheet({ t, cell, label, company, onClose }: { t: FactRef; ce
               </p>
             ) : (
               <button type="button" className="tp-fsheet-row" disabled={busy} onClick={() => run({ type: "verify", ...t })}>
-                <span>This is right{cell.pay ? " · +1 credit" : ""}</span>
+                <span>This is right · {confirmPrice(cell)}</span>
                 <span className="tp-fsheet-hint">{confirmHelp(cell)}</span>
               </button>
             )}
@@ -1805,7 +1805,7 @@ export function SeatHolderInput({
 /** Who sees a rate the member charged: members who unlock it on the seat, or the benchmarks only. */
 export type RateChoice = "record" | "bench";
 export const RATE_WHO: Record<RateChoice, { title: string; line: string }> = {
-  record: { title: "Members who unlock it", line: "It goes on this seat. A member spends 1 credit to see it, and 1 more to see your name." },
+  record: { title: "Members who unlock it", line: `It goes on this seat. A member spends 1 credit to see it. ${seatNameWho()}` },
   bench: { title: "Only the benchmarks", line: "It counts in the medians on Rate benchmarks and is never shown with your name or the seat. You can remove it there any time." },
 };
 

@@ -7,7 +7,8 @@
  *   2. no "AI" in the app's own words (the public disclosure pages may say "AI model"; a function
  *      named "AI GTM" and an industry "Deep Tech / AI" are names, not copy), and none of the
  *      tired words (leverage, seamless, unlock the power, elevate, supercharge, game-changer, delve);
- *   3. "Claude" only where a member connects or uses their own Claude (the connector's surfaces);
+ *   3. "Claude" and "Clay" only where a member connects or uses their own Claude or Clay (the connector's and Settings'
+ *      surfaces): the Evidence Bank, Home, the company page and the seat pages say Merlin;
  *   4. "Revenue Nomad" in the app only as a source's name or the network members published on,
  *      never as who is speaking ("Merlin" is);
  *   5. LinkedIn never named on the public pages (Privacy, Terms, the data page, Remove my name, the
@@ -108,12 +109,8 @@ const CLAUDE_OK = new Set([
   "app/post/Voice.tsx",
   "app/post/network/Network.tsx",
   "app/post/evidence/BuildForMe.tsx",
-  "app/post/evidence/Evidence.tsx",
   "app/post/evidence/evidenceModel.ts",
-  "app/post/ui3/work/evidence/EvidencePage.tsx",
   "app/post/alerts/Workflows.tsx",
-  "app/post/Hunt.tsx",
-  "app/post/firstVisit.ts",
   "app/post/Billing.tsx",
   "app/post/settings/Connections.tsx",
   "app/post/settings/SettingsPage.tsx",
@@ -125,6 +122,24 @@ const CLAUDE_OK = new Set([
 ]);
 const claude = scan(MEMBER, /\bClaude\b/, (_w, f) => CLAUDE_OK.has(f));
 check('"Claude" only on the surfaces where a member connects their own Claude', claude.length === 0, claude);
+// Clay: the member's own Clay is connected in Settings and Integrations, used from its own button (app/post/clay) and set
+// up as a workflow's email step. Everywhere else (the company page's lead line, Fractionals, Home) the words are Merlin's.
+const CLAY_OK = new Set([
+  "app/post/clay/Clay.tsx",
+  "app/post/clayClient.ts",
+  "app/post/Integrations.tsx",
+  "app/post/settings/Connections.tsx",
+  "app/post/settings/SettingsPage.tsx",
+  "app/post/settings/at.ts",
+  "app/post/settings/ClayConnRow.tsx",
+  "app/post/ui3/work/workflows/WorkflowsPage.tsx",
+  "app/post/ui3/work/workflows/plan.ts",
+]);
+// An import path ("../clay/Clay") and a record's stored source "Clay" (lib/tableFields.ts SOURCES, shown through SOURCE_LABEL
+// as "Revenue Nomad research") are not words a member reads.
+const clay = scan(MEMBER, /\bClay\b/, (w, f, line) => CLAY_OK.has(f) || /^\.{0,2}\/?(\.\.\/)*clay\/Clay$/.test(w) || /^Clay: "/.test(w.trim()) || (f === "lib/tableFields.ts" && w === "Clay" && /^export const SOURCES = /.test(line.trim())));
+check('"Clay" only on the surfaces where a member connects or uses their own Clay', clay.length === 0, clay);
+check('the Evidence Bank says Merlin builds case studies from your email, not Claude', /Merlin can look through your email/.test(readFileSync(path.join(ROOT, "app/post/ui3/work/evidence/EvidencePage.tsx"), "utf8")) && /Merlin can look through your email/.test(readFileSync(path.join(ROOT, "app/post/evidence/Evidence.tsx"), "utf8")));
 
 console.log('\n4. "Merlin" speaks in the app, not "Revenue Nomad" or "we"');
 // Allowed: a source's name (Revenue Nomad research or records), the network a member published work on, and the member's own invite text.
@@ -132,7 +147,7 @@ const RN_OK = /Revenue Nomad research|Revenue Nomad records|Revenue Nomad's reco
 const rn = scan(APP, /Revenue Nomad/, (w) => RN_OK.test(w));
 check('"Revenue Nomad" in the app only as a source or the network members published on', rn.length === 0, rn);
 // Merlin's own system lines never say "we": "We couldn't reach Merlin", "We'll email you", "Tell us".
-const WE = /\bWe couldn['’]t\b|\bWe['’]ll\b|\bTell us\b|\bAsk us\b|\bwrite to us\b|\bon our side\b/;
+const WE = /\bWe couldn['’]t\b|\bWe['’]ll\b|\bTell us\b|\bAsk us\b|\bwrite to us\b|\bon our side\b|\bWe (?:have|found|already|check|never|didn(?:['’]|&apos;)t)\b/;
 const we = scan([...APP, ...MAIL], WE);
 check("no \"we\" or \"us\" in Merlin's own system lines", we.length === 0, we);
 

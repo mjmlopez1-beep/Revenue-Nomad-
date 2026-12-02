@@ -33,6 +33,9 @@ export interface TodayView {
     rows: RadarRow[];
     /** How many companies that day has in all. */
     newCount: number;
+    /** Of those, with an early signal, and with only a posted role (lib/radar/types.ts homeCounts): Home's heading and card. */
+    predicted?: number;
+    hiring?: number;
     /**
      * With no day of the last week having any (newCount 0): how many companies Crystal Ball holds
      * in its own default range (as GET ?radar=1&range=auto lists them, what onboarding showed), so
