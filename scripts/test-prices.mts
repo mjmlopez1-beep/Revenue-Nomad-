@@ -340,7 +340,7 @@ async function main() {
     check("Free reads earning and spending", /Spend a credit to see one someone else added/.test(D.planRuleLine(free)));
     check("Free's banner on Home, with true numbers", D.freeBannerWords(free, "Crystal Ball") === "You're on Free: 12 credits, 1 Crystal Ball company free a day. Upgrade to open everything." && D.freeBannerWords(close, "Crystal Ball") === null && D.freeBannerWords(trial, "Crystal Ball") === null);
     const rd = (f: string) => readFileSync(path.join(root, f), "utf8");
-    check("Home shows Free's banner", /freeBannerWords\(me, FEATURE_NAME\)/.test(rd("app/post/ui3/Home.tsx")));
+    check("Home shows Free's banner", /<FreeToday me=\{me\} \/>/.test(rd("app/post/ui3/Home.tsx")) && /freeToday\(me, FEATURE_NAME\)/.test(rd("app/post/ui3/HomeMoves.tsx")));
     check("the header pill reads the trial's one line", /trialPillWords\(me\)/.test(rd("app/post/TopBar.tsx")) && /planRuleLine\(me\)/.test(rd("app/post/TopBar.tsx")));
     check("'You start with' credits is never a paying member's rule", /onPaidPlan\(me\) \? \[\]/.test(rd("app/post/Credits.tsx")) && /onPaidPlan\(me\)\s*\? \[\]/.test(rd("app/post/credits/CreditsUsage.tsx")) && /me\.openAll\s*\? \{ n: "0"/.test(rd("app/post/credits/creditsModel.ts")));
     check("Granola says 'yours on the trial' on the trial only", /onTrial \? "Close, yours on the trial" : "Close"/.test(rd("app/post/settings/Connections.tsx")));

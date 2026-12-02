@@ -14,6 +14,8 @@
  * highlighted lock on the first row ("Open your first company. Free on the trial"), Tools closed,
  * and a one-line strip that moves to the next step (save the list with an alert) once it opens.
  */
+import { keepPlace } from "../ui3/model";
+import { markOpened, useFlashRow } from "../keepOpened";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { COMPANY_PRICE, RN_EMPLOYEES, RN_REVENUE } from "@/lib/tableFields";
 import type { Me, View } from "@/lib/tableTypes";
@@ -143,6 +145,9 @@ function icpChips(me: Me): string[] {
   return out;
 }
 
+/** The rows opened from the table on screen, kept for this visit (keepOpened.ts). */
+let wbPin: { key: string; m: Map<string, number> } = { key: "", m: new Map() };
+
 export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, askBar, first: firstProp, bind, stripOff: stripGone, onStripOff, network = false, onEditIcp, onUpgrade }: CompaniesWorkbenchProps) {
   const ui = useUi();
   const toast = useToast();
@@ -240,7 +245,28 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   // A header click sorts the whole list by that column, both ways; the Sort menu's pick clears it.
   const colSort = useWorkbenchSort(sorted, cols, `wb.${type}`);
   const pickSort = (s: SortKey) => (colSort.clear(), setSort(s));
-  const inView = colSort.rows.slice(0, limit);
+  // A company opened from this table keeps its row while the table sorts again with its name now known, until the
+  // table itself changes (another list, filter or sort), back from its page too; and it is shown again (keepOpened.ts).
+  const pinKey = JSON.stringify([type, viewKey, filters, sort, colSort.key, colSort.dir, bind?.listName ?? null]);
+  const [pinned, setPinnedRaw] = useState<Map<string, number>>(() => (wbPin.key === pinKey ? wbPin.m : new Map()));
+  useEffect(() => {
+    if (wbPin.key !== pinKey) {
+      wbPin = { key: pinKey, m: new Map() };
+      setPinnedRaw(wbPin.m);
+    }
+  }, [pinKey]);
+  const pin = (key: string) => {
+    const at = colSort.rows.findIndex((r) => r.key === key);
+    if (at < 0) return;
+    setPinnedRaw((m) => {
+      const next = m.has(key) ? m : new Map(m).set(key, at);
+      wbPin = { key: pinKey, m: next };
+      return next;
+    });
+  };
+  const keptRows = useMemo(() => keepPlace(colSort.rows, (r) => r.key, pinned), [colSort.rows, pinned]);
+  const { flashId, flash } = useFlashRow(`wb.${type}`, keptRows.length > 0);
+  const inView = keptRows.slice(0, limit);
   useEffect(() => {
     setLimit(pageSize);
     setSelected(new Set());
@@ -280,9 +306,10 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   const freeOpen = !!live.proOpens && live.proOpens.left > 0;
   const openHero = async (r: Row) => {
     setHeroBusy(true);
+    pin(r.key);
     const ok = await ui.unlock({ entity: "company", id: r.i.c.id, field: "identity" });
     setHeroBusy(false);
-    if (ok) setOpened(r.i.c.id);
+    if (ok) (setOpened(r.i.c.id), flash(r.key));
   };
   const hero = heroRow
     ? {
@@ -408,7 +435,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
 
   const filterPanel = () => <FilterPanel f={eff} setF={(f) => setFilters({ ...f, icp: false })} facets={facets} me={me} />;
   const filterN = activeCount(filters) + (eff.icp ? 1 : 0);
-  const openRow = (r: Row) => openCompany(r.i.c.id, r.key);
+  const openRow = (r: Row) => (pin(r.key), markOpened(`wb.${type}`, r.key), openCompany(r.i.c.id, r.key));
   const evidenceGated = !closeOk;
   const toolCtx = { me: live, network, close: live.plan?.canClose ?? true };
 
@@ -567,6 +594,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
               hero={hero}
               fillNote={first}
               fresh={fresh}
+              rowClass={(r) => (r.key === flashId ? "row-flash" : pinned.has(r.key) ? "wb-opened" : "")}
             />
           ) : (
             <div className="wb-empty-list">

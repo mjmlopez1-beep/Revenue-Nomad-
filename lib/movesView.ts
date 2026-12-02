@@ -42,7 +42,14 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   const st = await moveState(token, nowMs);
   if (!st) return null;
   // The day's companies in Crystal Ball's order, without the ones done or snoozed, a few more than are shown so the best ways in can lead.
-  const rows = rv.rows.filter((r) => !st.hidden.has(r.id)).slice(0, MOVE_CANDIDATES);
+  let rows = rv.rows.filter((r) => !st.hidden.has(r.id)).slice(0, MOVE_CANDIDATES);
+  // Nothing on the latest day (a member who joined after the day's run): what Crystal Ball still holds in its own range,
+  // the list onboarding showed, so Home always has a first move while a fitting company exists. A day whose moves are
+  // all done stays done.
+  if (!rv.rows.length && rv.ready) {
+    const ranged = await radarView(token, null, new Date(nowMs).toISOString(), "auto").catch(() => null);
+    rows = (ranged?.rows ?? []).filter((r) => !st.hidden.has(r.id)).slice(0, MOVE_CANDIDATES);
+  }
   const patch = await viewPatch(token, rows.map((r) => r.id), { max: MOVE_CANDIDATES });
   if (!patch) return null;
   const me = patch.me;

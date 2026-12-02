@@ -25,17 +25,17 @@ import { SendIcon, SendPromise, ToInput, WhenPick, draftKey, useApprove, whenAt,
 import { useSend, whenSent } from "./send/sendStore";
 import "./movenote.css";
 
-export function FollowUpSheet({ f, rec, me, onClose }: { f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void }) {
+export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void; /** Home's next move on a deal: the note is about this proposal or contract. */ paper?: "proposal" | "contract" }) {
   const toast = useToast();
   const company = rec.name ?? "the company";
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   const draft = useMemo(
     () =>
       draftFollowUp(
-        { to: rec.to.name, company, stage: rec.stage, channel: rec.channel, days: f?.days ?? 0, follow: rec.follow, me: { first: firstOf(me.name), name: me.name, fn } },
+        { to: rec.to.name, company, stage: rec.stage, channel: rec.channel, days: f?.days ?? 0, follow: rec.follow, me: { first: firstOf(me.name), name: me.name, fn }, ...(paper ? { paper } : {}) },
         me.voice ?? null,
       ),
-    [rec, f, me, company, fn],
+    [rec, f, me, company, fn, paper],
   );
   const [subject, setSubject] = useState(draft.subject);
   const [body, setBody] = useState(draft.body);

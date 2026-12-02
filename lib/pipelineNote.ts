@@ -21,6 +21,8 @@ export interface FollowFacts {
   days: number;
   follow: number;
   me: { first: string; name: string; fn: string | null };
+  /** A follow-up on a paper that went out (Home's next moves): a contract reads "agreement", else the proposal. */
+  paper?: "proposal" | "contract";
 }
 
 type Tone = Record<VoiceFormality, string>;
@@ -58,15 +60,17 @@ function sentences(f: FollowFacts): { subject: string; lines: Tone[] } {
           { casual: "Anything you'd want me to cover?", neutral: "Is there anything you'd like me to include?", formal: "Is there anything you would like me to include?" },
         ],
       };
-    case "proposal":
+    case "proposal": {
+      const doc = f.paper === "contract" ? "agreement" : "proposal";
       return {
-        subject: `The proposal for ${co}`,
+        subject: `The ${doc} for ${co}`,
         lines: [
-          { casual: "Checking in on the proposal I sent over.", neutral: "Checking in on the proposal I sent.", formal: "I wanted to check in on the proposal I sent." },
+          { casual: `Checking in on the ${doc} I sent over.`, neutral: `Checking in on the ${doc} I sent.`, formal: `I wanted to check in on the ${doc} I sent.` },
           { casual: "Happy to walk through it or tweak the scope.", neutral: "I'm glad to walk through it or adjust the scope.", formal: "I'd be glad to walk through it or adjust the scope." },
           { casual: "What would help you decide?", neutral: "What would help you decide?", formal: "What would be most helpful for your decision?" },
         ],
       };
+    }
     default:
       if (f.follow >= 1)
         return {

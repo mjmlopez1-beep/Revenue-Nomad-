@@ -8,7 +8,8 @@
  * count of real things. The one-time trial and Pro cards and Getting started stay, as on Home today.
  */
 import { useEffect, useMemo, useState } from "react";
-import { buildMove } from "@/lib/moves";
+import { buildMove, type MovesWire } from "@/lib/moves";
+import { DealMoves, FirstMove, Firsts, FreeToday, leadMove, useDealMoves } from "./HomeMoves";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import type { RadarRow } from "@/lib/radar/types";
 import { useApp } from "../shell/pages";
@@ -17,8 +18,7 @@ import { STAGE_WORDS } from "@/lib/pipeline";
 import { useKnown } from "../network/usePaths";
 import { TrialStarted } from "../Home";
 import { TrialEnded } from "../Today";
-import { ProWelcome, TrialSummaryCard, openPlans } from "../Billing";
-import { freeBannerWords } from "../display";
+import { ProWelcome, TrialSummaryCard } from "../Billing";
 import { kindLabel } from "../crystal/crystalModel";
 import { useCrystalClick } from "../CrystalOpen";
 import { useUi3Head } from "./head";
@@ -110,14 +110,32 @@ export function Ui3Home() {
   const warmN = wl.length;
   const nextAsk = next ? askOf(next, next.person?.name.split(" ")[0] ?? null) : null;
 
-  /* what needs you today: Today's moves, then the follow-ups due */
+  /* Today's moves as the server picked them, then as it answered a note sent from Home (the first move's). */
+  const [after, setAfter] = useState<MovesWire | null>(null);
+  const wire = after ?? data?.moves ?? null;
+  const built = useMemo(
+    () =>
+      (wire?.list ?? []).flatMap((w) => {
+        const i = c.byId.get(w.id);
+        return i ? [{ w, i, m: buildMove(i.c, w.row, w.know, me) }] : [];
+      }),
+    [wire, c.byId, me],
+  );
+  /* Home leads with one move: the best company for this member with its note drafted (HomeMoves.tsx FirstMove). */
+  const lead = useMemo(() => leadMove(built, me), [built, me]);
+  const pipeFirst = !!pipe && !pipe.entries.length && !(wire?.month ?? 0);
+  const leadLoading = (!data && !hp.failed) || (!!wire?.list.length && !built.length && c.waiting);
+  /* the next moves on open deals, from the member's proposal and contract events (lib/dealMoves.ts) */
+  const deals = useDealMoves(pipe);
+  const dealCos = new Set(deals.map((d) => d.company));
+
+  /* what needs you today: the rest of today's moves, then the follow-ups due */
   const moves = useMemo(() => {
     const out: { id: string; i: CoInfo; title: string; line: string }[] = [];
-    let opens = 0;
-    for (const w of data?.moves?.list ?? []) {
-      const i = c.byId.get(w.id);
-      if (!i) continue;
-      const m = buildMove(i.c, w.row, w.know, me);
+    // The lead's own "open it" counts as Free's one a day.
+    let opens = lead?.m.hidden ? 1 : 0;
+    for (const { w, i, m } of built) {
+      if (lead && w.id === lead.w.id) continue;
       // A locked company is its free facts, never "Locked company"; and on Free only one "open it" move a day (Free opens one free).
       if (m.hidden) {
         if (opens++ && me.crystal !== "all") continue;
@@ -127,9 +145,10 @@ export function Ui3Home() {
       out.push({ id: w.id, i, title: m.name ? `${m.title} at ${m.name}`.replace(/ at (.+) at \1$/, " at $1") : m.title, line: m.line });
     }
     return out.slice(0, 3);
-  }, [data, c.byId, me]);
-  const due = (pipe?.due ?? []).slice(0, Math.max(0, 4 - moves.length));
-  const todoN = moves.length + (pipe?.due.length ?? 0);
+  }, [built, lead, me]);
+  const dueAll = (pipe?.due ?? []).filter((d) => !dealCos.has(d.company));
+  const due = dueAll.slice(0, Math.max(0, 4 - moves.length));
+  const todoN = moves.length + dueAll.length;
 
   /* the practice at a glance */
   // The board's own stage names (lib/pipeline STAGE_WORDS), in its order: never a bucket the board doesn't have.
@@ -175,22 +194,22 @@ export function Ui3Home() {
           </nav>
         ) : null}
 
-        {/* Free: one banner with its own rules and the member's own numbers (never the trial's or Pro's). */}
-        {((w) =>
-          w ? (
-            <section className="m-panel h-freeplan" aria-label="Your plan">
-              <div className="m-panel-b" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between" }}>
-                <p style={{ margin: 0 }}>{w}</p>
-                <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => openPlans("credits")}>
-                  {me.plan?.hadTrial ? "See plans" : "Start your trial"}
-                </button>
-              </div>
-            </section>
-          ) : null)(freeBannerWords(me, FEATURE_NAME))}
+        {/* A first: the member's first note sent, first reply or first win, marked once (lib/milestones.ts). */}
+        <Firsts me={me} pipe={pipe} />
+
         <TrialSummaryCard plan={me.plan} />
         {hp.trialStarted && me.plan?.name === "trial" ? <TrialStarted days={me.plan.trialDaysLeft} opens={me.proOpens} crystal={newN} radar={hp.radar} onSeen={hp.onTrialStartSeen} /> : null}
         {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
         {hp.proWelcome && me.plan ? <ProWelcome plan={me.plan} onSeen={hp.onProSeen} /> : null}
+
+        {/* The next moves on open deals: a proposal opened, signed, or stalled (lib/dealMoves.ts). */}
+        <DealMoves moves={deals} pipe={pipe} />
+
+        {/* Home leads with the single best company for this member, its note drafted, one clear next tap. */}
+        <FirstMove lead={lead} loading={leadLoading} first={pipeFirst} done={!lead && (wire?.month ?? 0) > 0 && newN > 0} wire={wire} onWire={setAfter} onClaude={hp.onClaude} />
+
+        {/* Free: what is open to them today from their own numbers, and what the trial or Pro opens (HomeMoves.tsx FreeToday). */}
+        <FreeToday me={me} />
 
         {six && six.next && (
           <section className="m-panel h-start">

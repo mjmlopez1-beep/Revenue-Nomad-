@@ -190,7 +190,9 @@ function proposalPaper(p: StoredProposal, nowMs: number): P.PaperRec {
     else (state = views ? `Opened ${views === 1 ? "once" : plural(views, "time")}` : "Sent, not opened yet"), (tone = "live");
   }
   log.sort((a, b) => b.at.localeCompare(a.at));
-  return { kind: "proposal", id: p.id, title: p.title, state, tone, log: log.slice(0, 8) };
+  const seen = x ? x.events.filter((ev) => ev.kind === "viewed") : [];
+  const ev = { sentAt: x?.sentAt ?? null, openedAt: seen.length ? seen[seen.length - 1].at : null, opens: seen.length, signedAt: x?.signed?.at ?? null };
+  return { kind: "proposal", id: p.id, title: p.title, state, tone, log: log.slice(0, 8), ...ev };
 }
 
 /** One contract (an uploaded document sent for signature) as its deal shows it. */
@@ -217,7 +219,11 @@ function contractPaper(d: StoredDocument, nowMs: number): P.PaperRec {
     else (state = left.length < others.length ? `Signed by ${others.length - left.length} of ${others.length}` : others.some((x) => x.viewedAt) ? "Opened" : "Sent, not opened yet"), (tone = "live");
   }
   log.sort((a, b) => b.at.localeCompare(a.at));
-  return { kind: "contract", id: d.id, title: d.title, state, tone, log: log.slice(0, 8) };
+  const views = others.map((x) => x.viewedAt).filter((v): v is string => !!v).sort();
+  // The client's signature: the last of the other signers', once they all signed.
+  const signs = others.map((x) => x.signed?.at ?? null);
+  const ev = { sentAt: d.sentAt ?? null, openedAt: views.length ? views[views.length - 1] : null, opens: views.length, signedAt: others.length && signs.every(Boolean) ? (signs as string[]).sort()[signs.length - 1] : null };
+  return { kind: "contract", id: d.id, title: d.title, state, tone, log: log.slice(0, 8), ...ev };
 }
 
 /**

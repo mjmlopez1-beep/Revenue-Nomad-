@@ -489,7 +489,7 @@ try {
 // Phase 2: Target Companies is a table to assistive technology; small targets get 44 by 44; phone clipping.
 {
   const TG = read("app/post/ui3/Targets.tsx");
-  check("Target Companies: role=table with a label, a header row of columnheaders, rows of cells", /className="m-table tg" role="table" aria-label=/.test(TG) && /className="m-thead" role="row"/.test(TG) && (TG.match(/role="columnheader"/g) ?? []).length === 6 && /className=\{`m-tr\$\{opened \? " tg-opened" : ""\}`\} role="row"/.test(TG) && (TG.match(/role="cell"/g) ?? []).length >= 6);
+  check("Target Companies: role=table with a label, a header row of columnheaders, rows of cells", /className="m-table tg" role="table" aria-label=/.test(TG) && /className="m-thead" role="row"/.test(TG) && (TG.match(/role="columnheader"/g) ?? []).length === 6 && /className=\{`m-tr\$\{opened \? " tg-opened" : ""\}\$\{flashing \? " row-flash" : ""\}`\} role="row"/.test(TG) && (TG.match(/role="cell"/g) ?? []).length >= 6);
   check("the pipeline table's actions column is a cell too", /className="m-rowact w-racts m-ph-z" role="cell"/.test(read("app/post/ui3/work/pipeline/PipelinePage.tsx")));
   const FX = read("app/post/ui3/fixes.css");
   check("44px targets: links and menus in Work pages, Workflows' checks, names, chips, switches and buttons", /\.ui3 \.w3 \.w-link::after \{ content: ""; position: absolute; inset: min\(0px, calc\(50% - 22px\)\); \}/.test(FX) && /\.ui3 \.w3 \.m-more::after \{ content: ""; position: absolute; inset: min\(0px, calc\(50% - 22px\)\); \}/.test(FX) && /\.ui3 \.w3-wf button\.al-check, \.ui3 \.w3-wf button\.al-check\.on \{ width: 44px; height: 44px;/.test(FX) && /\.ui3 \.w3-wf \.al-name \{ min-height: 44px;/.test(FX) && /min-height: 44px; \}/.test(FX));

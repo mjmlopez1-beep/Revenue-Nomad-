@@ -316,6 +316,12 @@ export interface Me {
   freeCompany?: boolean;
   /** The trial, billing live: companies it still opens in full today, of TRIAL_OPENS_DAILY. Left out otherwise. */
   proOpens?: { left: number; of: number };
+  /**
+   * A first the member reached and hasn't seen marked yet (lib/milestones.ts milestoneDue): their first note sent,
+   * first reply or first win, from their own pipeline, in the last MILESTONE_FRESH_DAYS days. `company` is its public
+   * id. Null when there is none (always sent, so an action's Me clears it).
+   */
+  milestone?: { kind: "sent" | "replied" | "won"; company: string; at: string } | null;
   /** Pro and Close, billing live: everything opens with no credit and no daily cap, except a person's email and phone (1 credit each). */
   openAll?: true;
   /** Get started: a first note went out (a deal at Sent, an invite or a conversation), and Google or LinkedIn connections are in. */
@@ -1432,6 +1438,8 @@ export type Action =
   | { type: "joinedSeen"; ids: string[] }
   /** Today's one-time cards: the member closed it ("trialEnded": the trial-ended card), kept in PlanRecord.notices. */ // [ux ws1]
   | { type: "noticeSeen"; kind: "trialEnded" | "proWelcome" | "trialStarted" | "aiUsage" } // [ux ws1]
+  /** Home's one-time moment for a first (lib/milestones.ts): it was shown. It and the firsts before it don't come back. */
+  | { type: "milestoneSeen"; kind: "sent" | "replied" | "won" }
   /**
    * Your three moves today (lib/moves.ts): the member did the move at this company (it leaves the
    * list for DONE_DAYS and counts for the month), snoozed it (hidden for SNOOZE_DAYS), or took

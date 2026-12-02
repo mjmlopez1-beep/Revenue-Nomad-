@@ -1,0 +1,372 @@
+"use client";
+
+/**
+ * Home's Phase 3 pieces (app/post/ui3/Home.tsx draws them):
+ *
+ *   FirstMove   Home leads with the single best company for this member, the minute onboarding ends:
+ *               today's best move (lib/movesView.ts: the member's Crystal Ball, by their function and
+ *               ideal client, ways in first), with its note already drafted where Merlin can draft one,
+ *               and one clear next tap. With no fitting company it says so and offers the one action
+ *               that creates value (add a seat, set the ideal client, save a list with an alert).
+ *   DealMoves   At most three next moves on open deals, from the member's own proposal and contract
+ *               events (lib/dealMoves.ts). A follow-up opens the drafted follow-up: nothing is sent
+ *               without the member's tap.
+ *   FreeToday   Free only: what is open to them today from their own numbers, what the trial (or Pro)
+ *               opens, one button. Hidden for the rest of the day when they close it (this browser).
+ *   Firsts      A small one-time moment for the member's first note sent, first reply and first win
+ *               (lib/milestones.ts), from their own pipeline. Recorded once shown.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import type { Me } from "@/lib/tableTypes";
+import { FEATURE_NAME } from "@/lib/radar/types";
+import { moveSent, type Move, type MoveWire, type MovesWire } from "@/lib/moves";
+import { noteFacts } from "@/lib/moveNote";
+import { dealMoves, type DealMove } from "@/lib/dealMoves";
+import type { PipelineView } from "@/lib/pipeline";
+import { useToast } from "../../ui/shared";
+import { useUi } from "../ui";
+import { loadPipeline } from "../pipelineStore";
+import { openPlans } from "../Billing";
+import { freeToday } from "../display";
+import { rowOpensFree } from "../todayModel";
+import { openItem } from "../Activity";
+import { openContract } from "../contracts/open";
+import { useApp } from "../shell/pages";
+import type { CoInfo } from "../model";
+import { Ic } from "./icons";
+import { CoLogo } from "./parts";
+import { coFacts, coTitle } from "./model";
+import { emptyAction, leadMove } from "./homeMovesModel";
+
+export { emptyAction, leadMove };
+
+const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
+const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
+
+/* ---------- the first move ---------- */
+
+export interface HomeMove {
+  m: Move;
+  w: MoveWire;
+  i: CoInfo;
+}
+
+export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }: {
+  lead: HomeMove | null;
+  /** The day's numbers aren't here yet. */
+  loading: boolean;
+  /** Nothing in their pipeline yet: "Your first move". */
+  first: boolean;
+  /** Today's moves are all done. */
+  done: boolean;
+  wire: MovesWire | null;
+  onWire: (w: MovesWire) => void;
+  onClaude: () => void;
+}) {
+  const c = useApp();
+  const ui = useUi();
+  const toast = useToast();
+  const me = c.me;
+  const [note, setNote] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const used = useRef(false);
+  const wireRef = useRef(wire);
+  wireRef.current = wire;
+  const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
+
+  if (loading)
+    return (
+      <section className="m-panel h-first" aria-busy="true" aria-label="Your first move">
+        <p className="m-eyebrow forest">{first ? "Your first move" : "Your best move today"}</p>
+        <p className="m-sub">Finding the company that fits you best today.</p>
+      </section>
+    );
+
+  if (!lead) {
+    if (done)
+      return (
+        <section className="m-panel h-first empty" aria-labelledby="h-first">
+          <p className="m-eyebrow">Your best move today</p>
+          <h2 className="m-h3" id="h-first">
+            That&apos;s today&apos;s moves done.
+          </h2>
+          <p className="m-sub">Tomorrow&apos;s arrive with the morning&apos;s {FEATURE_NAME}.</p>
+        </section>
+      );
+    const a = emptyAction(c.start.six.steps);
+    return (
+      <section className="m-panel h-first empty" aria-labelledby="h-first">
+        <p className="m-eyebrow">{first ? "Your first move" : "Your best move today"}</p>
+        <h2 className="m-h3" id="h-first">
+          {`No company fits your ideal client${fn ? ` and ${fn}` : ""} today.`}
+        </h2>
+        <p className="m-sub">{a.line}</p>
+        <div className="nm-acts">
+          <button type="button" className="m-btn m-btn-primary" onClick={() => c.start.run(a.key)}>
+            {a.label}
+            <Ic n="arrow" />
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  const { m, w, i } = lead;
+  const name = m.name ?? coTitle(i);
+  const facts = i.c.hidden ? coFacts(i) : m.facts;
+  const drafts = !!noteFacts(m, w.row, me);
+  const opensFree = m.hidden && rowOpensFree(me);
+
+  const log = async (op: "sent", mv: Move) => {
+    const r = await ui.act({ type: "move", id: mv.id, op, ...moveSent(mv) }, { quiet: true });
+    if (!r.ok) return;
+    if (r.moves) onWire(r.moves);
+    void loadPipeline(true);
+    toast(r.message);
+  };
+  // Free's one Crystal Ball company, or any on the trial: it opens here, and the note is drafted in its place.
+  const openHere = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await ui.unlock({ entity: "company", id: m.id, field: "identity" }, { from: "crystal" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const primary = drafts ? (
+    <button type="button" className="m-btn m-btn-primary" onClick={() => ((used.current = false), setNote(true))}>
+      <Ic n="send" />
+      Review your note
+    </button>
+  ) : m.hidden ? (
+    opensFree ? (
+      <button type="button" className="m-btn m-btn-primary" disabled={busy} aria-busy={busy || undefined} onClick={() => void openHere()}>
+        <Ic n="lock" />
+        {me.crystal === "one" ? "Open it free today" : "Open it free"}
+      </button>
+    ) : (
+      <button type="button" className="m-btn m-btn-primary" onClick={() => c.openCompany(m.id)}>
+        Open the company
+        <Ic n="arrow" />
+      </button>
+    )
+  ) : (
+    <button type="button" className="m-btn m-btn-primary" onClick={() => c.openCompany(m.id)}>
+      {m.title}
+      <Ic n="arrow" />
+    </button>
+  );
+
+  return (
+    <section className="m-panel h-first" aria-labelledby="h-first">
+      <p className="m-eyebrow forest">
+        <Ic n="sparkle" />
+        {first ? "Your first move" : "Your best move today"}
+      </p>
+      <div className="hf-co">
+        <CoLogo i={i} s={48} />
+        <div>
+          <h2 className="m-h2" id="h-first">
+            {name}
+          </h2>
+          {facts ? <p className="m-small">{facts}</p> : null}
+        </div>
+      </div>
+      {m.why ? <p className="hf-why">{m.why}</p> : null}
+      <p className="hf-do">
+        <b>{drafts ? `${m.title}.` : m.hidden ? "Open the company." : `${m.title}.`}</b> {drafts ? "Your note is drafted. Read it, change what you like, and send it yourself." : m.line}
+      </p>
+      <div className="nm-acts">
+        {primary}
+        {drafts || (m.hidden && opensFree) ? (
+          <button type="button" className="m-btn m-btn-ghost" onClick={() => c.openCompany(m.id)}>
+            See the company
+            <Ic n="arrow" />
+          </button>
+        ) : null}
+      </div>
+      {note && (
+        <NoteSheet
+          key={m.id}
+          m={m}
+          row={w.row}
+          me={me}
+          onClose={() => {
+            setNote(false);
+            if (used.current) void log("sent", m);
+            used.current = false;
+          }}
+          onUsed={() => (used.current = true)}
+          sendAs={{
+            effect: { type: "move", id: m.id, op: "sent", ...moveSent(m), channel: m.do === "intro" ? "intro" : "email" },
+            kind: "move",
+            onGmailSent: () => {
+              const cur = wireRef.current;
+              if (cur) onWire({ ...cur, list: cur.list.filter((x) => x.id !== m.id), month: (cur.month ?? 0) + 1 });
+              void loadPipeline(true);
+            },
+          }}
+          onSent={(channel) => {
+            used.current = false;
+            setNote(false);
+            void log("sent", channel === "merlin" ? { ...m, do: "holderMessage" } : m);
+          }}
+          onClaude={() => {
+            setNote(false);
+            onClaude();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+/* ---------- next moves on open deals ---------- */
+
+export function useDealMoves(pipe: PipelineView | null): DealMove[] {
+  return useMemo(() => (pipe ? dealMoves(pipe.entries) : []), [pipe]);
+}
+
+export function DealMoves({ moves, pipe }: { moves: DealMove[]; pipe: PipelineView | null }) {
+  const c = useApp();
+  const [open, setOpen] = useState<DealMove | null>(null);
+  if (!moves.length || !pipe) return null;
+  const go = (d: DealMove) => {
+    const e = pipe.entries.find((x) => x.id === d.id);
+    if (!e) return;
+    if (d.act === "followup") return setOpen(d);
+    if (d.act === "paper" && e.paper) return e.paper.kind === "contract" ? openContract(c, e.paper.id) : openItem(c, { pr: e.paper.id });
+    c.openPage("pipeline");
+  };
+  const rec = open ? pipe.entries.find((x) => x.id === open.id) ?? null : null;
+  return (
+    <section className="m-panel h-deals" aria-labelledby="h-deals">
+      <div className="m-panel-h">
+        <h2 className="m-h3" id="h-deals">
+          Next moves on your deals
+        </h2>
+        <span className="m-small">{moves.length === 1 ? "1 move" : `${moves.length} moves`}</span>
+      </div>
+      <ul className="moves">
+        {moves.map((d) => {
+          const i = c.byId.get(d.company);
+          return (
+            <li key={d.id}>
+              {i ? <CoLogo i={i} s={40} /> : <span className={`hd-ic${d.act === "paper" ? " pine" : ""}`}><Ic n={d.act === "followup" ? "send" : "doc"} /></span>}
+              <div>
+                <b>{d.title}</b>
+                <small>{d.line}</small>
+              </div>
+              <button type="button" className={`m-btn ${d.kind === "countersign" || d.kind === "opened" ? "m-btn-primary" : "m-btn-secondary"} m-btn-sm`} onClick={() => go(d)}>
+                {d.label}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {open && rec ? <FollowUpSheet f={pipe.due.find((x) => x.id === rec.id) ?? null} rec={{ ...rec, stage: "proposal" }} paper={rec.paper?.kind ?? "proposal"} me={c.me} onClose={() => setOpen(null)} /> : null}
+    </section>
+  );
+}
+
+/* ---------- Free's day ---------- */
+
+const FREE_OFF_KEY = "rn_free_day_off";
+const today = () => new Date().toISOString().slice(0, 10);
+
+export function FreeToday({ me }: { me: Me }) {
+  const w = freeToday(me, FEATURE_NAME);
+  // Closed for today in this browser; it comes back tomorrow (UTC, the day Free's counts reset).
+  const [off, setOff] = useState(true);
+  useEffect(() => {
+    try {
+      setOff(localStorage.getItem(FREE_OFF_KEY) === today());
+    } catch {
+      setOff(false);
+    }
+  }, []);
+  if (!w || off) return null;
+  const close = () => {
+    setOff(true);
+    try {
+      localStorage.setItem(FREE_OFF_KEY, today());
+    } catch {
+      /* the banner stays closed for this visit */
+    }
+  };
+  return (
+    <section className="m-panel h-freeplan h-freeday" aria-labelledby="h-freeday">
+      <div className="m-panel-b">
+        <div>
+          <p className="m-eyebrow">You&apos;re on Free</p>
+          <h2 className="m-h3" id="h-freeday">
+            Open to you today
+          </h2>
+          <ul>
+            {w.open.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
+          <p className="hfd-un">{w.unlocks}</p>
+        </div>
+        <div className="hfd-acts">
+          <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => openPlans("credits")}>
+            {w.button}
+          </button>
+          <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={close} aria-label="Hide this for today">
+            Hide for today
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- a first's moment ---------- */
+
+/** The moment's words; `co` is null while the company is locked for the member (never named then). */
+const FIRST_WORDS: Record<"sent" | "replied" | "won", { title: (co: string | null) => string; line: string }> = {
+  sent: { title: (co) => (co ? `Your first note is out, to ${co}.` : "Your first note is out."), line: "It's in your pipeline, and Merlin tells you when it's time to follow up." },
+  replied: { title: (co) => (co ? `Your first reply, from ${co}.` : "Your first reply."), line: "Book the conversation while it's fresh." },
+  won: { title: (co) => (co ? `Your first win: ${co}.` : "Your first win."), line: "Well earned. It's in your pipeline under Won." },
+};
+
+/** The milestone Home marks now: the member's Me.milestone, kept on screen until closed (the server clears it once recorded). */
+export function Firsts({ me, pipe }: { me: Me; pipe: PipelineView | null }) {
+  const c = useApp();
+  const [shown, setShown] = useState<NonNullable<Me["milestone"]> | null>(null);
+  const [closed, setClosed] = useState<string | null>(null);
+  const ms = me.milestone ?? null;
+  useEffect(() => {
+    if (!ms || closed === ms.kind) return;
+    setShown((cur) => (cur && cur.kind === ms.kind ? cur : ms));
+    // Shown once: recorded at once, so it never shows again (it stays here until closed).
+    void c.act({ type: "milestoneSeen", kind: ms.kind }, { quiet: true, silentError: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ms?.kind, ms?.at]);
+  if (!shown || closed === shown.kind) return null;
+  const co = pipe?.entries.find((e) => e.company === shown.company)?.name ?? (c.byId.get(shown.company)?.c.hidden ? null : c.byId.get(shown.company)?.c.name) ?? null;
+  const words = FIRST_WORDS[shown.kind];
+  return (
+    <section className="m-panel h-firsts" role="status" aria-label="A first for you">
+      <span className="hfs-ic" aria-hidden="true">
+        <Ic n="sparkle" size={22} />
+      </span>
+      <div>
+        <b>{words.title(co)}</b>
+        <span className="m-sub">{words.line}</span>
+      </div>
+      <div className="hfs-acts">
+        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => c.openPage("pipeline")}>
+          Open your pipeline
+        </button>
+        <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setClosed(shown.kind)} aria-label="Close">
+          <Ic n="x" />
+        </button>
+      </div>
+    </section>
+  );
+}

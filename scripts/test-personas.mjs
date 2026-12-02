@@ -472,15 +472,26 @@ async function personaFree(r, device) {
   if (promised.hiring > 0 && roleRows !== promised.hiring)
     r.promise(`onboarding says ${promised.hiring} companies are hiring in the member's function, then Crystal Ball lists ${roleRows} on day one`, { crystalRows: radar?.rows?.length ?? null, roleRows, home: /Nothing new this week/.test(home) ? "Home: Nothing new this week" : null });
   else if (!Number.isNaN(promised.hiring)) r.step(`Crystal Ball on day one lists ${roleRows} open ${roleRows === 1 ? "role" : "roles"} in the member's function, as promised`);
+  // Phase 3: the minute onboarding ends, Home leads with one company and one next tap (app/post/ui3/HomeMoves.tsx FirstMove).
+  const firstMove = (await p.locator(".h-first").first().innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ").trim();
+  const ranged = (radar?.rows ?? []).length;
+  if (!firstMove) r.promise("Home doesn't lead with a first move after onboarding");
+  else if (/No company fits/.test(firstMove) && ranged > 0) r.promise(`Home says no company fits while Crystal Ball lists ${ranged}`, firstMove);
+  else r.step(`Home leads with a first move: "${firstMove.slice(0, 160)}"`);
   // Find a target company and open it (the trial opens it in full, free).
   await r.nav(device === "iphone" ? "Targets" : "Target Companies", "/?p=table");
   await r.look("Target Companies");
   await r.shot("target companies");
   const openFree = p.getByRole("button", { name: /^Open .+ free$/ });
   const btnName = await openFree.filter({ visible: true }).first().getAttribute("aria-label").catch(() => null);
+  const rowAt = await openFree.filter({ visible: true }).first().evaluate((el) => [...document.querySelectorAll("[data-row]")].indexOf(el.closest("[data-row]"))).catch(() => -1);
   await r.tap(openFree, "Open free on the best target");
   const coName = /^Open (.+) free$/.exec(btnName ?? "")?.[1];
   await p.waitForTimeout(1500);
+  // Phase 3: the opened company keeps its row (no jump as the list sorts again) and is marked there (keepOpened.ts).
+  const keptAt = await p.locator("[data-opened='1']").first().evaluate((el) => [...document.querySelectorAll("[data-row]")].indexOf(el)).catch(() => -1);
+  if (rowAt >= 0 && keptAt !== rowAt) r.promise("the company just opened jumped from its row", { rowAt, keptAt });
+  else if (rowAt >= 0) r.step(`the opened company kept its row (${rowAt + 1}) and is marked`);
   const opened = token ? (await today(token))?.me : null;
   if (!opened || (opened.companiesUnlocked ?? 0) < 1) r.deadEnd("Open free didn't open the company", opened?.companiesUnlocked);
   if (coName) await r.tap(p.getByRole("link", { name: new RegExp(coName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }), "the opened company");
@@ -506,6 +517,12 @@ async function personaFree(r, device) {
   const fhome = await free.look("Home on Free");
   await free.shot("home on free");
   if (!/\bFree\b/.test(fhome)) free.promise("Home on Free never says the member is on Free or what Free opens");
+  // Phase 3: Free's banner says what is open today from the member's own numbers, with one button.
+  const fbar = (await q.locator(".h-freeday").first().innerText({ timeout: 4000 }).catch(() => "")).replace(/\s+/g, " ").trim();
+  const credNow = await creditsOf(free.token);
+  if (!fbar) free.promise("Home on Free has no banner saying what is open today");
+  else if (!fbar.includes(`${credNow} credit`)) free.promise("Free's banner doesn't show the member's own credits", { fbar, credNow });
+  else free.step(`Free's banner: "${fbar.slice(0, 180)}"`);
   const before = await creditsOf(free.token);
   await free.nav(device === "iphone" ? "Targets" : "Target Companies", "/?p=table");
   await free.tap(q.getByRole("button", { name: /^Open company, 2 credits$/ }), "Open company, 2 credits");
@@ -701,6 +718,9 @@ async function personaTrial(r, device) {
   const back = await r.look("Home the next day");
   await r.shot("home next day");
   if (!/warm/i.test(back)) r.note("Home the next day doesn't mention the warm path found yesterday");
+  // Phase 3: a first note that went out is marked once, from the member's own pipeline (lib/milestones.ts).
+  const firsts = (await p.locator(".h-firsts").first().innerText({ timeout: 2000 }).catch(() => "")).replace(/\s+/g, " ").trim();
+  if (firsts) r.step(`Home marks a first: "${firsts.slice(0, 120)}"`);
   r.score(knownOnPage ? "The file is read on the device and the company shows who they know, but the import says nothing useful until the member already knows which company to open" : "The import matched but the member can't see who they know");
 }
 

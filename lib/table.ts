@@ -154,6 +154,7 @@ import { ACTIVATE_INVITERS_PAID, groupSeats, type SeatLink } from "./fractionals
 import type { PeersState } from "./peersCore";
 
 import type { MyTemplate, SavedSignature, StoredProposal } from "./proposals/types";
+import { isMilestoneKind, milestoneDue, milestonesSeen, type MilestoneKind } from "./milestones";
 import { aiMeter, budgetOf as aiBudgetOf, noticeSeenIn as aiNoticeSeenIn, type AiUsageRec } from "./proposals/aiUsage";
 import type { CloseState } from "./close/types";
 import { aiConfigured } from "./proposals/aiConfig";
@@ -435,6 +436,8 @@ interface Profile {
   ui3Hidden?: string[];
   /** Crystal Ball's "What counts most" (lib/radar/tune.ts): only the groups set off Normal. Absent: every score as it was. */
   radarTune?: RadarTune;
+  /** Home's one-time moments for their firsts (lib/milestones.ts): when each was shown (ISO). */
+  milestones?: Partial<Record<MilestoneKind, string>>;
 }
 /** One open role the weekly scan follows: when it was first and last listed, and when it closed. */
 interface RoleTrack {
@@ -2844,6 +2847,11 @@ function planCounts(s: State, _g: Graph, _idx: MemberIndex, memberId: string, no
  * here (the old look's "Connect Google" step is left out); filesOn: the two files can be brought in
  * all the same (RN_PATHS on), so the new look's "Bring in who you know" stays.
  */
+/** Home's one-time moment for a first (lib/milestones.ts): the one due now, with its company's public id. */
+function milestoneOf(s: State, memberId: string, nowMs: number): Me["milestone"] {
+  const due = milestoneDue(s.pipeline?.[memberId]?.entries, s.profiles[memberId]?.milestones, nowMs);
+  return due ? { kind: due.kind, company: pubId(due.companyId), at: due.at } : null;
+}
 function startedOf(s: State, memberId: string): NonNullable<Me["started"]> {
   const note =
     (s.pipeline?.[memberId]?.entries ?? []).some((e) => !!e.dates?.sent) || (s.seatInvites ?? []).some((x) => x.by === memberId) || (s.conversations ?? []).some((c) => c.a === memberId);
@@ -5168,6 +5176,7 @@ async function fullView(
       ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)),
       ...planCounts(s, g, idx, me.id, nowMs),
       started: startedOf(s, me.id),
+      milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
       earned24h: earned,
       earnCap: EARN_CAP,
@@ -8647,6 +8656,13 @@ export async function perform(
           all[me.id] = { ...style, at: now, by: "you" };
           return { message: "Saved. Your notes are drafted in this voice." };
         }
+        case "milestoneSeen": {
+          // Home's moment for a first was shown: it and the firsts before it are kept as seen on the member's own profile.
+          if (!isMilestoneKind(a.kind)) throw new ActionError(UNKNOWN_ACTION);
+          const prof = (s.profiles[me.id] ??= {});
+          prof.milestones = milestonesSeen(prof.milestones, a.kind, now);
+          return { message: "" };
+        }
         case "joinedSeen": {
           // The invite loop: the inviter closed the line saying who joined from their invite. It doesn't come back.
           const ids = new Set((Array.isArray(a.ids) ? a.ids : []).slice(0, 50).map((x) => String(x)));
@@ -8905,7 +8921,7 @@ export async function perform(
       ...(opts.workflow ? { spent: balBefore - balance(s, me.id) } : {}),
       me: {
         ...shownBalance(balance(s, me.id)), meter: meterFor(s, me.id, nowMs), earned24h: earned, earnResetsAt: resetsAt, held: heldFor(s, me.id), pending: pendingFor(s, me.id), ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)), added, unlocked, holdersUnlocked, companiesUnlocked,
-        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
+        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };
   }).catch((e) => {

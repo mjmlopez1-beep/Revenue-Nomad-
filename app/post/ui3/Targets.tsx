@@ -26,6 +26,7 @@ import { isWarm, setWarmFocus, useCoActs, useTargets, type TRow } from "./data";
 import { Art } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Wait, ownClick } from "./parts";
+import { markOpened, useFlashRow } from "../keepOpened";
 import { FIT_TIP, coLine, coName, coTitle, isGoodFit, isStrong, keepPlace, numWord, plural, predicted } from "./model";
 import { oppTitle } from "./Home";
 import { raisedWithin } from "@/lib/funding/types";
@@ -132,6 +133,8 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   }, [listKey]);
   const rows = keepPlace(chip ? base.filter(chip.f) : base, (r) => r.i.c.id, pinned);
   const n = rows.length;
+  // Back from a company opened here, or one just opened in its row: the row scrolls into view and is highlighted for a moment (keepOpened.ts).
+  const { flashId, flash } = useFlashRow("targets", rows.length > 0);
 
   const head =
     tab === "saved"
@@ -292,7 +295,9 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
                   onHide={() => void hide(r)}
                   busy={acts.busy === r.i.c.id}
                   opened={pinned.has(r.i.c.id)}
+                  flashing={flashId === r.i.c.id}
                   onOpening={() => setPinned((m) => (m.has(r.i.c.id) ? m : new Map(m).set(r.i.c.id, at)))}
+                  onOpened={(away) => (away ? markOpened("targets", r.i.c.id) : flash(r.i.c.id))}
                 />
               ))
             ) : (
@@ -328,7 +333,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   );
 }
 
-function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, onOpening }: { r: TRow; cols: string; radar: import("@/lib/radar/types").RadarRow | null; fn: string | null; onPipe: () => void; onHide: () => void; busy: boolean; /** Opened from this list just now: it stays in its row, marked. */ opened?: boolean; onOpening?: () => void }) {
+function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, onOpening, onOpened }: { r: TRow; cols: string; radar: import("@/lib/radar/types").RadarRow | null; fn: string | null; onPipe: () => void; onHide: () => void; busy: boolean; /** Opened from this list just now: it stays in its row, marked. */ opened?: boolean; /** Highlighted for a moment: just opened in its row, or the member is back from its page. */ flashing?: boolean; onOpening?: () => void; /** It opened: in its row (`away` false), or its page opened (`away` true). */ onOpened?: (away: boolean) => void }) {
   const c = useApp();
   // One click opens it: the button waits for that answer (no second request, no second toast).
   const [opening, setOpening] = useState(false);
@@ -337,7 +342,8 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, onOpening 
     setOpening(true);
     onOpening?.();
     try {
-      await ui.unlock({ entity: "company", id: i.c.id, field: "identity" });
+      const ok = await ui.unlock({ entity: "company", id: i.c.id, field: "identity" });
+      if (ok) onOpened?.(false);
     } finally {
       setOpening(false);
     }
@@ -348,7 +354,8 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, onOpening 
   // Trial, Pro and Close name every company (the trial's locked ones by CompanyRec.shownName); Free describes a locked one by its facts, never "Locked company".
   const name = i.c.hidden ? (i.c.shownName ?? coTitle(i)) : coName(i);
   const freeLocked = i.c.hidden && !c.me.proOpens && !c.me.openAll;
-  const open = () => c.openCompany(i.c.id);
+  // Its page opens over the list: the row keeps its place, and is shown again on the way back.
+  const open = () => (onOpening?.(), onOpened?.(true), c.openCompany(i.c.id));
   // Hiring for the member's function (gold), else Crystal Ball's predicted signal, else an open role in another function, else past hires.
   const pred = radar ? predicted([radar])[0] ?? null : null;
   const sig: { ic: IconName; cls: string; b: string; s: string | null } = r.role && r.hire
@@ -370,7 +377,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, onOpening 
   // Give to get: at most two facts missing here, the most valuable first, only where adding earns now.
   const gives = rowGives(c.me, { id: i.c.id, hidden: !!i.c.hidden, own: !!i.c.added || i.engs.some((e) => e.yours), cells: i.c.cells, people: i.people, fitMissing: r.fit.traits.filter((t) => t.unknown && t.fact).map((t) => t.fact!) });
   return (
-    <div className={`m-tr${opened ? " tg-opened" : ""}`} role="row" style={{ "--cols": cols } as CSSProperties} data-opened={opened ? "1" : undefined}>
+    <div className={`m-tr${opened ? " tg-opened" : ""}${flashing ? " row-flash" : ""}`} role="row" style={{ "--cols": cols } as CSSProperties} data-opened={opened ? "1" : undefined} data-row={i.c.id}>
       <div className="tg-cocell" role="cell">
       <a
         className="m-co"

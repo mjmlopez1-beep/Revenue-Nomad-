@@ -1538,6 +1538,11 @@ export interface PaperRec {
   tone: "draft" | "live" | "you" | "done" | "closed";
   /** What happened, newest first (at most 8). */
   log: PipelineNote[];
+  /** The events themselves, for Home's next moves (lib/dealMoves.ts): when it went to the client, when they last opened it and how often, and when the client's signature came (ISO). Null or 0 when it didn't happen. */
+  sentAt?: string | null;
+  openedAt?: string | null;
+  opens?: number;
+  signedAt?: string | null;
 }
 
 /** One intro as a member sees it: one they asked for ("asked"), or one another member asked of them ("of-you"). */

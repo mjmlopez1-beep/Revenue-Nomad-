@@ -953,3 +953,24 @@
   .wb-iconbtn { width: 44px; height: 44px; flex-basis: 44px; }
   .wb-btab { min-height: 44px; }
 }
+
+/* A company opened from the table keeps its row (keepOpened.ts): marked while the table is the same, and highlighted for a moment when it opens or the member comes back to it. */
+.wb-table tbody tr.wb-opened td {
+  background: #fdf6e8;
+}
+.wb-table tbody tr.wb-opened td:first-child {
+  box-shadow: inset 3px 0 0 #d6a04d;
+}
+.wb-table tbody tr.row-flash td {
+  animation: wb-row-flash 2.4s ease-out both;
+}
+.wb-table tbody tr.row-flash td:first-child {
+  box-shadow: inset 3px 0 0 #d6a04d;
+}
+@keyframes wb-row-flash {
+  0%, 35% { background: #f8e3bd; }
+  100% { background: #fdf6e8; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wb-table tbody tr.row-flash td { animation: none; background: #f8e3bd; }
+}

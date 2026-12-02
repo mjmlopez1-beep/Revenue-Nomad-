@@ -178,6 +178,30 @@ export function freeBannerWords(me: Partial<Pick<Me, "plan" | "openAll" | "proOp
 }
 
 /**
+ * Home's Free banner (app/post/ui3/Home.tsx FreeToday): what is open to this member today, from their own numbers only
+ * (the day's free Crystal Ball company, their credits, what they can still earn in the day), then what the trial (or,
+ * after a trial, Pro) opens, and its one button. Null on every plan but Free: never on the trial, Pro or Close.
+ */
+export function freeToday(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens" | "crystal">> & Pick<Me, "credits" | "earned24h" | "earnCap">, feature: string): { open: string[]; unlocks: string; button: string } | null {
+  if (planKind(me) !== "free") return null;
+  const open: string[] = [];
+  if (me.crystal === "one") open.push(`Your free ${feature} company today: still open, with everything on it.`);
+  else if (me.crystal === "used") open.push(`Your free ${feature} company today: used. Another opens tomorrow.`);
+  const n = me.credits;
+  open.push(`${n} ${n === 1 ? "credit" : "credits"}: a company opens for ${COMPANY_PRICE}, a fact for 1.`);
+  const left = Math.max(0, me.earnCap - me.earned24h);
+  open.push(left > 0 ? `Up to ${left} more ${left === 1 ? "credit" : "credits"} to earn today by adding what you know.` : `Today's ${me.earnCap} credits are earned. Earning opens again tomorrow.`);
+  const trial = !me.plan?.hadTrial;
+  return {
+    open,
+    unlocks: trial
+      ? `The trial opens up to ${TRIAL_OPENS_DAILY} companies a day in full, free.`
+      : "Pro opens every company in full with no daily cap. Only an email or phone costs a credit.",
+    button: trial ? "Start your trial" : "See Pro",
+  };
+}
+
+/**
  * What "Open all" costs this member, by the server's own rule (lib/table.ts, the unlock action): on the trial a company
  * it opens opens in full for 0 credits, up to the day's opens (Me.proOpens), with everything there but a person's email
  * and phone (1 credit each, as on Pro); with none left today it doesn't open at all ("blocked", TRIAL_OPENS_USED). Every

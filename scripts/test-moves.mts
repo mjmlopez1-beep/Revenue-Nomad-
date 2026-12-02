@@ -372,7 +372,9 @@ async function main() {
   const few = await homeMoves(FEW);
   check("fewer than three good ones: what there is", same(few.moves.map((m) => m.id), [P.salt, P.nort]) && few.moves[1].way.kind === "none", few.moves.map((m) => [nameOf(m.id), m.way.kind]));
   const han = (await todayView("tok-han-moves"))!;
-  check("none at all: an empty list, and nothing else breaks", han.moves!.list.length === 0 && han.companies.length === 0 && han.radar.rows.length === 0);
+  // Phase 3 (a first move on Home, always): nothing on the latest day, but her Crystal Ball still holds companies in its own
+  // range (Home's "holds 2 companies"): those are her moves, each with its record, so Home is never empty while one fits.
+  check("an empty latest day: the moves come from what Crystal Ball still holds, each with its record", han.radar.rows.length === 0 && (han.radar.total ?? 0) > 0 && han.moves!.list.length === Math.min(3, han.radar.total ?? 0) && han.companies.length === han.moves!.list.length, { list: han.moves!.list.map((w) => [w.id, w.row.kinds]), total: han.radar.total });
 
   /* ================= what a move may show: the member's own table and network, nothing else ================= */
   console.log("\nprivacy");
