@@ -381,6 +381,34 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" JOURNEY_MOCK="$JMOCK" 
 # scroll at 375, onboarding's link check, account menu, Not now and the deep link kept.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve quality env QUALITY_TOKEN=tok-ci-qa60-cffh0000 QUALITY_NEW=tok-ci-qa02-2l130000 npx tsx scripts/test-quality.mts
 
+# Five personas walk the value loop in Chromium (scripts/test-personas.mjs), at 1440 px and on an iPhone 13, on the journey's made-up
+# seed and a state made for them, the new brand and design on, billing live against a fake Stripe, email and Google against the fakes
+# it serves on PORT+51: a new CMO joins from the homepage and opens a target (then on Free spends 2 credits and earns 1 back), a trial
+# CFO imports a connections file and drafts a note (nothing sent without a tap), a Pro RevOps member back after a week (alert, open
+# roles, a pipeline move), a Close member's proposal from a deal up to Send and the Evidence Bank, a contributor's seat, rate and
+# confirmation with the benchmark floors. A dead end or an error fails it. Taps and seconds to first value, every finding and a
+# score per persona go to PERSONA_OUT/findings.json with the screenshots (default: a folder under the logs).
+PSTATE="$TMP/persona-state.json"
+node scripts/test-personas.mjs --state "$JSEED" "$PSTATE" > /dev/null
+PMOCK=$((PORT + 51))
+SERVE_SEED="$JSEED" SERVE_STATE="$PSTATE" RN_PUBLIC_URL="http://localhost:$PORT" RN_ID_SECRET=journey-id-secret RN_SCHEDULER=0 \
+  RN_SKIN=1 RN_UI3=on RN_WORKFLOWS=1 RN_WORKFLOWS_V2=optin RN_PROPOSALS2=1 RN_CONTRACTS2=1 \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_persona_made_up STRIPE_WEBHOOK_SECRET=whsec_persona_made_up STRIPE_API_URL="http://127.0.0.1:$PMOCK/stripe" \
+  STRIPE_PRICE_MONTH=price_p_m STRIPE_PRICE_YEAR=price_p_y STRIPE_PRICE_CLOSE_MONTH=price_p_cm STRIPE_PRICE_CLOSE_YEAR=price_p_cy STRIPE_PRICE_TOPUP=price_p_top STRIPE_PRICE_AIPACK=price_p_ai \
+  RESEND_API_KEY=re_persona_made_up RN_EMAIL_FROM="Merlin <post@example.com>" RN_EMAIL_API_URL="http://127.0.0.1:$PMOCK/fake-email" \
+  RN_GOOGLE=1 RN_SEND=1 GOOGLE_CLIENT_ID=persona-client.apps.example GOOGLE_CLIENT_SECRET=persona-secret-made-up RN_GOOGLE_API_TEST="http://127.0.0.1:$PMOCK/google" \
+  serve personas env PERSONA_MOCK="$PMOCK" PERSONA_OUT="${PERSONA_OUT:-$TMP/personas}" node scripts/test-personas.mjs
+
+# Six in-process suites that existed but never ran here (so never in CI): the California rule everywhere a person
+# shows (lib/california.ts), Ask Merlin as rules (lib/ask.ts), the company page and private notes, Lookalikes, who
+# you know from each source (lib/paths), and the table workbench's one quote, one confirm.
+run california npx tsx scripts/test-california.mts
+run ask npx tsx scripts/test-ask.mts
+run company-page npx tsx scripts/test-company-page.mts
+run lookalikes npx tsx scripts/test-lookalikes.mts
+run sources npx tsx scripts/test-sources.mts
+run workbench npx tsx scripts/test-workbench.mts
+
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 
 echo

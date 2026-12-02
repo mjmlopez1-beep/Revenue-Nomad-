@@ -287,7 +287,8 @@ export function warmList(v: WarmView | null | undefined): WarmRow[] {
     .sort((a, b) => Number(b.hiringNow) - Number(a.hiringNow) || (ODDS_RANK[b.odds] ?? 0) - (ODDS_RANK[a.odds] ?? 0) || b.fit - a.fit || (b.best ?? 0) - (a.best ?? 0) || a.rank - b.rank);
 }
 /** Ways in at companies still locked for the member: a count, said apart ("open the company to see who"). */
-export const lockedWarm = (v: WarmView | null | undefined) => (v?.rows ?? []).filter((r) => isWarm(r) && (r.locked || !r.name)).length;
+/** The server's own count (WarmView.lockedWays) when it is higher: a way in at a locked company outside the ranked rows still counts. */
+export const lockedWarm = (v: WarmView | null | undefined) => Math.max((v?.rows ?? []).filter((r) => isWarm(r) && (r.locked || !r.name)).length, v?.lockedWays ?? 0);
 
 /**
  * The button to the last person of a way in: "Write to Dana" for a named person, else "Write to whoever decides" (a

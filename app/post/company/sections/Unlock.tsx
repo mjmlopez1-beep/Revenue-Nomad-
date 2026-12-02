@@ -48,7 +48,10 @@ export interface Plan {
   what: string;
 }
 export function planOf(i: CoInfo): Plan {
-  const items = i.locked;
+  // A company found by its exact name is named but not bought: opening it is the company purchase first, so the
+  // server prices what comes with it as an opening (the trial's 0), never fact by fact.
+  const found = !!i.c.found && !i.c.unlocked && !i.c.hidden && !i.locked.some((t) => t.entity === "company" && t.field === "identity");
+  const items: FactRef[] = found ? [{ entity: "company", id: i.c.id, field: "identity" }, ...i.locked] : i.locked;
   const engs = new Map(i.engs.map((e) => [e.id, e]));
   let cost = 0;
   let company = false;
@@ -59,14 +62,14 @@ export function planOf(i: CoInfo): Plan {
     // The seat holder's lock stands for their role too while both are locked (one purchase, lockedInEngagement).
     const k = seat && seatBundled(seat) && seat.cells.role?.s === "locked" ? "engagement.seat" : `${t.entity}.${t.field}`;
     counts.set(k, (counts.get(k) ?? 0) + 1);
-    if (t.entity === "company" && ["identity", "website", "linkedin", "about"].includes(t.field) && i.c.hidden) {
+    if (t.entity === "company" && ["identity", "website", "linkedin", "about"].includes(t.field) && (i.c.hidden || found)) {
       if (!company) cost += COMPANY_PRICE;
       company = true;
       continue;
     }
     const e = t.entity === "engagement" ? engs.get(t.id) : undefined;
     if (e && OPEN_ROLE_BUNDLE.includes(t.field) && openRole(e)) {
-      if (i.c.hidden) {
+      if (i.c.hidden || found) {
         if (!company) cost += COMPANY_PRICE;
         company = true;
         continue;

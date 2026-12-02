@@ -615,6 +615,8 @@ function Found({
   const google = useGoogleReady();
   const top = [...people].sort((a, b) => (["Hot", "Warm", "Fading", "Cold"].indexOf(a.warmth ?? "Cold") - ["Hot", "Warm", "Fading", "Cold"].indexOf(b.warmth ?? "Cold"))).slice(0, 3);
   const k = people.length;
+  /** Ways in at companies the member hasn't opened yet: the file did match, so never "nobody". */
+  const locked = paths?.lockedWays ?? 0;
   return (
     <div className="cp cp-found" role="status">
       {step && (
@@ -627,12 +629,12 @@ function Found({
           )}
         </div>
       )}
-      <strong className="cp-title">{k ? `Merlin found ${n(k)} ${k === 1 ? "person" : "people"} you know` : "Nobody you know is on file yet"}</strong>
+      <strong className="cp-title">{k ? `Merlin found ${n(k)} ${k === 1 ? "person" : "people"} you know` : locked ? `Merlin found a way in at ${n(locked)} locked ${locked === 1 ? "company" : "companies"}` : "Nobody you know is on file yet"}</strong>
       <span className="cp-lead">
         {info
           ? `It read ${n(info.rows + info.skipped)} ${info.rows + info.skipped === 1 ? "row" : "rows"} and kept only who they are${what === "linkedin" ? " and when you connected" : ""}. ${n(info.matched)} work at companies on Merlin.`
           : "Merlin keeps only who they are and when you last spoke."}{" "}
-        {k ? "Each one is now a warm path." : "As Merlin learns more companies and people, matches show in People I know."}
+        {k ? "Each one is now a warm path." : locked ? `Open ${locked === 1 ? "it" : "them"} to see who you know there. Warm Paths counts ${locked === 1 ? "it" : "them"}.` : "As Merlin learns more companies and people, matches show in People I know."}
       </span>
       {what === "linkedin" && info?.namesOnly ? <NamesOnlyNote li={info} google={google} /> : null}
       {top.length > 0 && (

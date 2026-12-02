@@ -23,7 +23,7 @@ import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
 import { useWayIn, wayPost } from "../network/useWays";
 import { useUi3Head } from "./head";
-import { askOf, lockedWarm, takeWarmFocus, useTargets, useWarmShared, warmList } from "./data";
+import { askOf, loadWarm, lockedWarm, takeWarmFocus, useTargets, useWarmShared, warmList } from "./data";
 import { pastFractionalRoutes } from "./coIntel";
 import { ImportPicker } from "./ImportPicker";
 import { Ic } from "./icons";
@@ -46,6 +46,11 @@ export function Ui3Warm() {
   const me = c.me;
   const toast = useToast();
   const warm = useWarmShared();
+  // Read again on every visit to the page: the shared list is fetched once a visit, so a file imported since
+  // (My Network, Settings) would otherwise show the page from before it ("Find your first warm introduction").
+  useEffect(() => {
+    void loadWarm(true);
+  }, []);
   const [focus] = useState(() => takeWarmFocus());
   const [co, setCoRaw] = useState<string | null>(() => focus?.id ?? c.shell.wayCo ?? lastCo);
   const setCo = (id: string) => ((lastCo = id), setCoRaw(id), setAlt(0));

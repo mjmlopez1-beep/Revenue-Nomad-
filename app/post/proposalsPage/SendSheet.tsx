@@ -120,7 +120,9 @@ export function SendSheet(x: SendSheetProps) {
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const who = s.name.trim().split(/\s+/)[0] || "them";
+  // The signer's first name, or "the client" until one is typed (never "them signs first").
+  const who = s.name.trim().split(/\s+/)[0] || "the client";
+  const Who = who.charAt(0).toUpperCase() + who.slice(1);
   const why = useMemo(
     () =>
       !x.canSend
@@ -145,7 +147,7 @@ export function SendSheet(x: SendSheetProps) {
     if (r.error) return setErr(r.error);
     x.onSent(r.proposal, r.message);
   };
-  const order = mode === "after" ? `${who} signs first. You sign last.` : mode === "now" ? `You sign as it goes. Then ${who} signs.` : `${who} signs. No signature from you.`;
+  const order = mode === "after" ? `${Who} signs first. You sign last.` : mode === "now" ? `You sign as it goes. Then ${who} signs.` : `${Who} signs. No signature from you.`;
   return (
     <Sheet
       title="Send for signature"
