@@ -215,7 +215,9 @@ async function main() {
   const mo = await view(MO);
   check("Mo sees every person at Twinfold locked", [P.co, P.seat, P.near, P.cfo].every((id) => ["name", "title", "email", "phone", "linkedin"].every((f) => cell(mo, id, f).s !== "value")));
   const moJson = JSON.stringify(mo);
-  check("no name, title or detail Sal opened is anywhere in Mo's table", !/Rivers|rivers|Zeta|Omega|dana@|DANA@|555/.test(moJson));
+  // The phone as written (512.555.0101 / (512) 555-0101), never a bare "555": a timestamp or count can hold those digits.
+  const moLeak = moJson.match(/Rivers|rivers|Zeta|Omega|dana@|DANA@|555[.\-\s]?0101/);
+  check("no name, title or detail Sal opened is anywhere in Mo's table", !moLeak, moLeak ? `found ${JSON.stringify(moLeak[0])} near ${JSON.stringify(moJson.slice(Math.max(0, moLeak.index! - 60), moLeak.index! + 60))}` : undefined);
   for (const id of [P.near, P.cfo, P.other]) check(`a record that stays locked reads the same for Sal and Mo (${id === P.near ? "another surname" : id === P.cfo ? "another person" : "another company"})`, same(person(sal, id).cells, person(mo, id).cells), [person(sal, id).cells.name, person(mo, id).cells.name]);
   check("the other company's record is the same for Sal and Mo, counts included", same(company(sal, OTHER).people, company(mo, OTHER).people) && same(company(sal, OTHER).facts, company(mo, OTHER).facts));
   const salJson = JSON.stringify(sal);
