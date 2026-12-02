@@ -433,7 +433,8 @@ function invoicePeriod(inv: Record<string, unknown>): { start: string | null; en
     start: unix(num(p.start) ?? num(inv.period_start)),
     end: unix(num(p.end) ?? num(inv.period_end)),
     interval: priceInterval === "year" ? "year" : priceInterval === "month" ? "month" : null,
-    price: str(obj(line.price).id) ?? str(obj(line.plan).id),
+    // Stripe's API from 2025-03-31 (basil) moved the line's price to pricing.price_details.price (a bare id) and dropped price and plan.
+    price: str(obj(line.price).id) ?? str(obj(line.plan).id) ?? str(obj(obj(line.pricing).price_details).price),
   };
 }
 /** Stripe's reasons for an invoice that pays for a new period (its first, or a renewal). */

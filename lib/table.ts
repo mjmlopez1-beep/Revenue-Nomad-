@@ -66,6 +66,7 @@ import { createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual 
 import { iconDomains } from "./companyIcons";
 import { BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
 import { BACKUP_FILE, holdUploads, snapshot } from "./backup";
+import { storageReportCached } from "./storage";
 import { emailEnabled, sendEmail, setMailBlock } from "./email";
 import { renderDigest } from "./digest";
 import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./scan/collect";
@@ -1130,6 +1131,39 @@ async function readState(file: string): Promise<StateRead> {
 }
 
 /**
+ * A restore an operator asked for (docs/RESTORE-RUNBOOK.md): a state put in the data folder as
+ * intel.restore.json takes the place of intel.json when the server starts. The running server
+ * never reads it, so writes made before the restart cannot overwrite it. The file must hold a
+ * Merlin state; the one it replaces is kept as intel.json.replaced-<time>, and the restore file
+ * is renamed so the next restart does not apply it again. Off-site uploads wait until tomorrow,
+ * as after any restore. A restore file that is not a state is set aside and changes nothing.
+ */
+export const RESTORE_FILE = "intel.restore.json";
+async function takeRestoreFile(): Promise<Partial<State> | null> {
+  const file = path.join(DATA_DIR, RESTORE_FILE);
+  const r = await readState(file);
+  if (r.kind === "missing") return null;
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  if (r.kind !== "ok") {
+    console.error(`${RESTORE_FILE} ${r.why}. It was not applied and is kept as ${RESTORE_FILE}.bad-${stamp}.`);
+    await fs.rename(file, `${file}.bad-${stamp}`).catch(() => {});
+    return null;
+  }
+  try {
+    const old = await fs.stat(STATE_PATH).then(() => true, () => false);
+    if (old) await fs.rename(STATE_PATH, `${STATE_PATH}.replaced-${stamp}`);
+    await fs.copyFile(file, STATE_PATH);
+    await fs.rename(file, `${file}.applied-${stamp}`);
+  } catch (e) {
+    throw new Unavailable("state", `${RESTORE_FILE} could not be put in place (${errCode(e)}).`);
+  }
+  console.error(`STATE RESTORED from ${RESTORE_FILE} (the state it replaced is kept as intel.json.replaced-${stamp}). Off-site uploads wait until tomorrow.`);
+  stateFrom = { origin: "backup", backup: RESTORE_FILE };
+  holdUploads();
+  return r.state;
+}
+
+/**
  * Read the state file. Only a missing file with no backups next to it is a first start. When
  * the file cannot be read or parsed, the newest backup that parses is loaded in its place and
  * the damaged file is kept as intel.json.corrupt-<time>. The same backup is used when the file
@@ -1138,6 +1172,8 @@ async function readState(file: string): Promise<StateRead> {
  * erase what members added.
  */
 async function readStateOrRecover(): Promise<Partial<State>> {
+  const placed = await takeRestoreFile();
+  if (placed) return placed;
   let r = await readState(STATE_PATH);
   if (r.kind === "damaged" && r.unread) {
     // A read error can pass (too many open files). Look once more before calling the file damaged.
@@ -4697,6 +4733,8 @@ async function fullView(
   /** The viewer is an admin and sees the admin's view (not "See it as a member"). */
   const admin = isAdmin(me) && !asMember;
   const nowMs = Date.now();
+  /** Admins: how full the data volume is (Pilot metrics' Storage card). Measured at most once a minute. */
+  const storage = admin && !only ? await storageReportCached(DATA_DIR).catch(() => null) : null;
   /** The trial, with companies left to open today: lists name a locked company (CompanyRec.shownName). */
   const trialNamesAll = !!me && accessFor(s, me.id, nowMs) === "trial" && trialOpensLeft(s, me.id, nowMs) > 0;
 
@@ -5275,6 +5313,7 @@ async function fullView(
             integrations: integrationStats(ms.integrations),
             finds: findStats(ms, nowMs),
             ...(billingLive() ? { billing: billingStats(ms, idx, nowMs) } : {}),
+            ...(storage ? { storage } : {}),
           }))(metricsState(s)),
           reportedMessages: reportedMessages(s, memberName),
         }

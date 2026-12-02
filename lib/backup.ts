@@ -14,6 +14,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 import { createHash, createHmac } from "crypto";
+import { checkDisk } from "./storage";
 
 const KEEP_DAYS = 14;
 let lastUpload = 0;
@@ -50,6 +51,8 @@ export async function snapshot(dataDir: string, json: string): Promise<void> {
         for (const old of files.slice(0, Math.max(0, files.length - KEEP_DAYS))) await fs.unlink(path.join(dir, old)).catch(() => {});
       }
       snappedDay = day;
+      // Once a day: a warning line in the log when the volume is over 70% full (lib/storage.ts).
+      void checkDisk(dataDir);
     } catch (e) {
       console.error("backup snapshot failed", e);
     }

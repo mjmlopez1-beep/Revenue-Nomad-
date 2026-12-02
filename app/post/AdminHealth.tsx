@@ -354,3 +354,47 @@ export function Health({ h }: { h: Health }) {
     </div>
   );
 }
+
+/** Megabytes, one decimal under 10. */
+const mb = (b: number) => {
+  const m = b / 1_048_576;
+  return `${m < 10 ? m.toFixed(1) : Math.round(m).toLocaleString("en-US")} MB`;
+};
+const FOLDER_NAMES: Record<string, string> = { proposals: "Signed proposals (PDFs)", documents: "Documents (PDFs)", members: "Saved signatures", icons: "Company icons" };
+
+/**
+ * Storage: what the data volume holds and how full it is (AdminStats.storage, lib/storage.ts).
+ * Sizes only. Over 70% full it says so here, and the server log says so once a day.
+ */
+export function Storage({ s }: { s: NonNullable<AdminStats["storage"]> }) {
+  const rows: [string, string][] = [
+    ["State file (intel.json)", mb(s.state)],
+    [`Daily backups (${n0(s.backups.files)} ${s.backups.files === 1 ? "file" : "files"})`, mb(s.backups.bytes)],
+    ...s.files.map((f): [string, string] => [`${FOLDER_NAMES[f.folder] ?? f.folder} (${n0(f.files)} ${f.files === 1 ? "file" : "files"})`, mb(f.bytes)]),
+    ["Other", mb(s.other)],
+  ];
+  return (
+    <div className="tp-pm-grid">
+      <HCard title="Storage" span={6}>
+        {s.volume ? (
+          <p className={s.warn ? "tp-small tp-pm-disk-warn" : "tp-small muted"} role={s.warn ? "alert" : undefined}>
+            The data volume is {s.volume.usedPct}% full: {mb(s.volume.used)} used of {mb(s.volume.size)}, {mb(s.volume.free)} free.
+            {s.warn ? " That is over 70%. Make room or grow the volume soon (docs/RESTORE-RUNBOOK.md)." : ""}
+          </p>
+        ) : (
+          <p className="tp-small muted">The volume&apos;s free space can&apos;t be read here.</p>
+        )}
+        <dl className="tp-pm-rows">
+          {rows.map(([l, v]) => (
+            <div key={l}>
+              <dt>{l}</dt>
+              <dd>
+                <Num>{v}</Num>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </HCard>
+    </div>
+  );
+}

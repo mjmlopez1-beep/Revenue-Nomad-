@@ -229,6 +229,8 @@ run closure npx tsx scripts/test-closure.mts
 run testmembers npx tsx scripts/test-testmembers.mts
 # Plans and payments (lib/plan.ts, lib/billing): the trial and its extension, pause, cancel, the Stripe webhook (signature, each event, once), monthly credits and top-ups, Free's limits on and off, nothing changed with billing off. Fetch replaced: nothing reaches Stripe.
 run billing npx tsx scripts/test-billing.mts
+# The paid path end to end through the routes (scripts/test-stripe-e2e.mts): Checkout for every price (Pro and Close, monthly and yearly, the top-up, the drafting pack, the survey code), Stripe's signed events (completed, paid, failed, updated, deleted), plan, tier, credits and access after each, duplicates once, bad signatures refused. A fake Stripe API on 127.0.0.1; with STRIPE_TEST_SECRET_KEY=sk_test_... also real Stripe test mode.
+run stripe-e2e npx tsx scripts/test-stripe-e2e.mts
 # The beta launch (scripts/test-beta.mts): the 14-day trial (a running one keeps its end), the beta link marking a member and the beta coupon at checkout (found or made once, monthly, first plan only), Health's beta counts, Proposals and Evidence Bank "Coming soon" (RN_SOON: rows, cards, workflow holds, the APIs refusing a member and answering an admin, Contracts still listed), Close hidden (RN_CLOSE_HIDDEN: Free and Pro only, Close refused, its live gates open on Pro, a paid Close kept), and the trial emails. In process.
 run beta npx tsx scripts/test-beta.mts
 # Plans, credits and upgrade moments (the PLG decisions): Pro opens everything, fellow fractionals free, contact details paid, PlanPill, Free / Pro / Close and the landing pricing, the three choices at 0 credits, the trial summary, Keep Pro or Keep Close for an active Close user, no Free earning taper (25 a day for good) with the clock moved. In process.
@@ -326,6 +328,8 @@ run wf3 npx tsx scripts/test-wf3.mts
 # The invite loop: the inviter told once when a friend joins (app, email, Slack), never the friend's email, and the invitee's onboarding line, on a made-up seed with fetch replaced.
 run invites npx tsx scripts/test-invites.mts
 run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts
+# The backup restore drill (scripts/test-restore-drill.mts, docs/RESTORE-RUNBOOK.md): a state built through the app, its daily snapshot and its off-site copy (SigV4 checked by a fake S3 on 127.0.0.1), restored from a cut-short and a deleted intel.json, from the off-site object (as a backup and as intel.restore.json), and from the admin export, every count exact, no upload over today's copy after a restore; the admin's storage report and the once-a-day disk warning.
+run restore-drill npx tsx scripts/test-restore-drill.mts
 # [ux ws3] One nudge at a time (app/post/nudges.ts): which one shows, its words, and two toasts from one action as one sentence.
 run nudges npx tsx scripts/test-nudges.mts
 # The way around (app/post/navModel.ts, Sidebar.tsx): every page one link away, one item on and the right one, admin-only items for admins, the counts the table's own (place.ts placeRows), Home's search by page name. In process, on a made-up seed.
