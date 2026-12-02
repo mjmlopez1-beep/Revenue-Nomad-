@@ -57,7 +57,7 @@ async function main() {
   const pt = textOf(p.html);
   check("/privacy answers 200", p.status === 200, p.status);
   check("its title and heading", /<title>Privacy Policy · Merlin<\/title>/.test(p.html) && pt.includes("Privacy Policy"));
-  check("the effective date and version", pb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && pt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && pt.includes(`Version ${PRIVACY_VERSION}`) && LEGAL_EFFECTIVE === "2026-11-25");
+  check("the effective date and version", pb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && pt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && pt.includes(`Version ${PRIVACY_VERSION}`) && LEGAL_EFFECTIVE === "2026-12-02");
   check(
     "Google's Limited Use sentence, word for word",
     LIMITED_USE === "Merlin's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements." && pt.includes(LIMITED_USE),
@@ -77,7 +77,7 @@ async function main() {
     pt.includes("Anthropic (the AI service that writes Merlin's drafts)") && pt.includes("If Merlin drafts it for you, the transcript and the draft's inputs are sent to Anthropic's API") && pt.includes("don't let it train its models") && pt.includes("are not kept by Merlin") && pt.includes("A transcript Merlin drafts from: not kept"),
   );
   check("documents to sign: stored privately, for the member and the people they send it to", pt.includes("Documents you upload to be signed") && pt.includes("stored privately on Merlin's server") && pt.includes("a proposal or a document for signature") && pt.includes("drawn signature"));
-  check("the version was bumped for it", PRIVACY_VERSION === "1.4");
+  check("the version was bumped for it", Number(PRIVACY_VERSION) >= 1.4);
   // Enrich with Clay (Privacy 1.4, effective November 25, 2026): a member-connected service, what is sent, results private, off until switched on.
   check(
     "Clay: named as a service the member connects, only their full name and company website (no title), never California, outside the US or opted out, results private to the member, off until switched on",
@@ -150,7 +150,9 @@ async function main() {
   check("the effective date and version", tb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && tt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && tt.includes(`Version ${TERMS_VERSION}`));
   // The Terms changed again for Close (reading activity and reminders, options, sealed PDFs, the member's own signature, contracts, Merlin's drafting by Anthropic, Granola): version 1.2, effective the same day.
   // Both documents share one effective date: Privacy 1.4 (Clay) moved it to November 25, 2026; the Terms stay 1.2.
-  check("the Terms' version was bumped for it: 1.2, effective with Privacy 1.4 on November 25, 2026", TERMS_VERSION === "1.2" && LEGAL_EFFECTIVE === "2026-11-25" && LEGAL_EFFECTIVE_WORDS === "November 25, 2026" && tt.includes("Version 1.2") && !tt.includes("Version 1.1"));
+  check("the Terms stay 1.2, effective with Privacy 1.5 on December 2, 2026", TERMS_VERSION === "1.2" && LEGAL_EFFECTIVE === "2026-12-02" && LEGAL_EFFECTIVE_WORDS === "December 2, 2026" && tt.includes("Version 1.2") && !tt.includes("Version 1.1"));
+  // Privacy 1.5 (December 2, 2026): backup storage holds data and uploaded files, its copies are kept, a deleted account's files leave it.
+  check("Privacy 1.5: backups say what they hold and how long", PRIVACY_VERSION === "1.5" && pt.includes("files members upload") && pt.includes("kept and not deleted") && pt.includes("removed from backup storage too"));
   check(
     "the Terms carry Close as merged: reading activity told to the client, reminders and their switches, link length, options, the sealed PDF and /check, the member's signature, contracts, Anthropic, Granola off until switched on",
     [

@@ -18,7 +18,7 @@ export const GOOGLE_POLICY_URL = "https://developers.google.com/terms/api-servic
 
 const PROCESSORS: { who: string; gets: string }[] = [
   { who: "Railway (hosting)", gets: "Runs Merlin's server and stores its data." },
-  { who: "Backup storage", gets: "A daily copy of Merlin's data, kept in a storage bucket Revenue Nomad controls, so Merlin can be restored if its server's disk is lost." },
+  { who: "Backup storage", gets: "Copies of Merlin's data and of the files members upload, such as signed proposals, kept in a storage bucket Revenue Nomad controls, so Merlin can be restored if its server's disk is lost." },
   {
     who: "Resend (email)",
     gets: "Each email Merlin sends: the address, the subject and the text. That covers sign-in links and codes, message notices, the weekly email, Crystal Ball emails, plan notices, proposal emails with the signed PDF attached, the reminders Merlin sends to the person who signs, and the alerts it sends the member who sent it.",
@@ -408,7 +408,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             you added to companies stay, with your name taken off. Payment records Stripe and we must keep for the law stay. You can also ask us:{" "}
             <ContactLine support={support} subject="Close my Merlin account" />
           </li>
-          <li>Backups: deleted data can remain in backup copies until those are deleted. Copies on Merlin&apos;s own server are kept for 14 days.</li>
+          <li>Backups: copies of Merlin&apos;s data in backup storage are kept and not deleted, so deleted data can remain in them. When an account is deleted, the files it uploaded are removed from backup storage too. Daily copies on Merlin&apos;s own server are kept for 14 days.</li>
         </ul>
       ),
     },
