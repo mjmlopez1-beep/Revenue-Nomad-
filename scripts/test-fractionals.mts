@@ -527,7 +527,11 @@ async function main() {
     check("one company, and one past seat only: Served 1", fm.ballChip({ ball: { n: 1, now: false, names: [] } }) === "Served 1 company in your Crystal Ball" && fm.ballChip({}) === null);
     check("Dana serves one of them (Kitebright, a locked company for Cass), counted and never named", !!danaC.ball && danaC.ball.n === 1 && danaC.ball.names.length === 0 && !/Kitebright/.test(JSON.stringify(dc)), danaC.ball);
     check("records with none of her companies carry nothing (Sam, and three at Kitebright: Dana, Pat and Cara)", dc.records.filter((r) => r.ball).length === 4 && !recOf(dc, "e_lee_one")!.ball, dc.records.filter((r) => r.ball).length);
-    check("it is hers alone: Robin's directory has none of it", (await dirOf("mem_robin")).records.every((r) => !r.ball));
+    // Robin has a Crystal Ball of her own now (day one fills it from open roles and states still true), so her chips are hers:
+    // never Cass's three at Sam, and only companies she has open are named.
+    const robin = await dirOf("mem_robin");
+    const samR = recOf(robin, "e_sam_pollen");
+    check("it is hers alone: Robin's directory never carries Cass's Crystal Ball", !(samR?.ball && samR.ball.n === 3) && robin.records.every((r) => !r.ball || r.ball.names.every((nm) => ["Brightloom Learning", "Kitebright", "Orchard", "Lantern"].some((k) => nm.startsWith(k)) || nm.length === 0)), robin.records.filter((r) => r.ball).map((r) => r.ball));
     const P2 = await import("../lib/partners");
     const named = P2.partnerOpener({ first: "Dana", myTitle: "Fractional CMO", shared: { names: ["Brightloom Learning"] } });
     const generic = P2.partnerOpener({ first: "Dana", myTitle: "Fractional CMO", shared: { names: [] } });

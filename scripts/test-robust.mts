@@ -281,10 +281,10 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     const junk = [await add("!!!"), await add("🚀🚀"), await add("(YC W24)")];
     check("a name with no letter or digit is refused", junk.every((r) => !r.ok) && (await stats()) - n1 === 4, junk.map((r) => (r.ok ? "added" : String(r.e))));
 
-    const long = `${"B".repeat(79)}🚀 Robotics`;
+    const long = `${"B".repeat(119)}🚀`;
     await add(long);
     const cutName = (await t.buildView("tok-ada")).companies.find((c) => c.name.startsWith("BBBB"))?.name;
-    eq("a company name cut at 80 never ends in half a character", [well(cutName), cutName?.length], [true, 79]);
+    eq("a company name cut at its 120-character limit never ends in half a character", [well(cutName), cutName?.length], [true, 119]);
 
     // Fields.
     // A seat Ann held (only its holder adds facts to a seat).
