@@ -636,6 +636,12 @@ async function main() {
   const fpb = await C.findWithClay(jordan, { kind: "p", id: pub("p_kestrel_pat"), field: "email" });
   const again = reqs().slice(r0);
   check("tapped again: the same task read, no new search or data point, found", fpb.state === "found" && fpb.value === PAT_EMAIL && again.length > 0 && again.every((x) => x.tool === "get-task-context" && tId(x) === patTask), { fpb, again: again.map((x) => x.tool) });
+  // Clay's live answer (2026-12-02): the Email data point comes back named "Work Email", its value JSON written as text.
+  check("readValue: a Work Email whose value is JSON text is found, never 'nothing found'", (() => {
+    const A = (o: unknown) => ({ text: JSON.stringify(o), data: null, isError: false });
+    const r = EN.readValue(A({ taskId: "mcp-task_x", contacts: [{ name: "Pat Example", entityId: "e9", enrichments: [{ id: "x", name: "Work Email", state: "completed", value: JSON.stringify({ "Work Email": "pat@example.com" }), runnerStatus: "SUCCESS" }] }] }), "email", "e9");
+    return r.state === "done" && r.value === "pat@example.com";
+  })());
   check("readValue: Clay's states (completed / in-progress / error), anything else still running", (() => {
     const A = (o: unknown) => ({ text: JSON.stringify(o), data: null, isError: false });
     const c = (enr: unknown) => A({ taskId: "mcp-task_x", contacts: [{ name: "X Y", entityId: "e1", enrichments: enr }] });

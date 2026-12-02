@@ -225,6 +225,12 @@ const PLAIN = { email: ["email", "workEmail", "work_email", "Email", "Work Email
 
 /** A data point's value: a string, or the address inside an object ({ email }, { value: { email } }, [..]). */
 function valueIn(field: ClayField, v: unknown): string | null {
+  // Clay's data point value is often JSON written as text: "{\"Work Email\":\"name@company.com\"}" (seen live, 2026-12-02).
+  if (typeof v === "string" && /^\s*[[{]/.test(v)) {
+    try {
+      return valueIn(field, JSON.parse(v));
+    } catch {}
+  }
   const direct = cleanFound(field, v);
   if (direct || v === null || typeof v !== "object") return direct;
   let got: string | null = null;
