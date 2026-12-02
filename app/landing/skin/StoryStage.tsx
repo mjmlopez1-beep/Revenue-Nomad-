@@ -5,7 +5,7 @@
  * canvas draws a terraced tower that scroll drives through seven chapters (anime.js v4 timeline), and
  * on phones (under 900px) the chapters stacked, each with its own drawing. The markup is the page's
  * own; the renderer is public/brand/skin/stage3d.js, as written there (only asset paths and the sample
- * company's name changed: Larkspur is made up). anime.js 4.5.0 (MIT) is vendored at
+ * company's name changed: Larkspur is made up), plus the rings that turn on their own. anime.js 4.5.0 (MIT) is vendored at
  * public/vendor/anime-4.5.0.min.js, the same bytes as the npm release bundle (not a dependency: the app
  * has no animation library; scripts/test-skin.mts pins its SHA-256).
  *
@@ -73,7 +73,7 @@ function StoryStage() {
     <section className="story-wrap" id="story" aria-label="How Merlin gets you to your next client">
       <div className="story-pin">
         <nav className="story-skip" aria-label="Jump ahead">
-          <a href="#ch-4">See a sample opportunity</a>
+          <a href="#ch-4">See the way in</a>
           <a href="#plans">View plans</a>
         </nav>
         <canvas className="stage" aria-hidden="true" />
@@ -143,7 +143,7 @@ function StoryStage() {
           Introduced
         </div>
         <div className="card-wf" aria-hidden="true">
-          <span className="label">Workflow · Sample · Beta</span>
+          <span className="label">Workflow</span>
           <ul>
             <li>
               <em>When</em>A company on your list shows a hiring signal
@@ -157,7 +157,7 @@ function StoryStage() {
           </ul>
         </div>
         <div className="card-doc" aria-hidden="true">
-          <span className="label">Proposal · Larkspur · Sample</span>
+          <span className="label">Proposal · Larkspur</span>
           <ul>
             <li>Proof from your Evidence Bank</li>
             <li>Price set against 76 operators</li>

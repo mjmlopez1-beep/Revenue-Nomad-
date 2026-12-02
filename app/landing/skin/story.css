@@ -62,6 +62,11 @@
 .mk .sigrow{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:6px;border-top:1px solid var(--line-light);padding-top:6px}
 .mk .signed{opacity:0;background:var(--evergreen);color:var(--lime);font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;border-radius:16px;padding:9px 14px;white-space:nowrap}
 .mk .tag-intro{position:absolute;right:calc(var(--m) + 20px);top:calc(14vh + 250px);opacity:0;background:var(--gold);color:var(--evergreen);font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;border-radius:16px;padding:9px 16px}
+/* The cards' lines start where the timeline starts them (anime only writes a line once its turn comes), so the
+   note types in line by line and the workflow and proposal lines light up in turn, as built; phones override below. */
+.mk .story-pin .card-note p span{opacity:0}
+.mk .story-pin .card-wf li{opacity:.2}
+.mk .story-pin .card-doc li{opacity:.25}
 @media (max-width:900px){
   .mk .story-wrap{height:760vh}
   .mk .story-pin{height:100vh;height:100svh}

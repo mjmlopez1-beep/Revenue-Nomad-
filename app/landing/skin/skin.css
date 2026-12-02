@@ -50,7 +50,6 @@
 .mk .mk-label { font: 500 13px/1.25 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--sage); display: block; }
 .mk-label.mk-gold { color: var(--gold); }
 .mk-num { color: var(--gold); }
-.mk-quiet { margin-top: 36px; }
 
 /* grounds */
 .mk section { position: relative; padding: var(--sec) 0; }
@@ -235,7 +234,6 @@
   .mk-logo img { width: 22px; height: 22px; }
   .mk .mk-hero { padding-top: 40px; }
   .mk-display { font-size: clamp(40px, 12vw, 56px); }
-  .mk-quiet { display: none; }
   .mk-bench { padding: 24px 20px; }
   .mk-chapter { padding: 40px 0; }
   .mk-card { padding: 18px; }
@@ -259,7 +257,6 @@
 .mk .mk-bench-lab.md { color: var(--gold); }
 .mk .mk-bench-lab.lo, .mk .mk-bench-lab.hi { top: auto; bottom: -2px; color: var(--mist); }
 .mk .mk-bench-cap { margin-top: 18px; font-size: 18px; line-height: 1.5; color: var(--mist); max-width: 44em; }
-.mk .mk-bench-foot { margin-top: 12px; font-size: 14.5px; color: var(--sage); }
 @media (max-width: 900px) {
   .mk .mk-bench-meta { grid-template-columns: 1fr 1fr; gap: 16px; margin: 20px 0 28px; }
   .mk .mk-bench-meta dd { font-size: 16px; }

@@ -188,6 +188,14 @@ async function main() {
   check("the sample cards and the rail, as built", ["card-note", "tag-intro", "card-wf", "card-doc", "rail-fill", "class=\"sig\""].every((c) => h1.includes(c)));
   check("the story's sample copy, as built", ["Cut through noise and stand out.", "ready in five minutes", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times. Most time spent on pricing."].every((x) => w1.includes(x)), ["Cut through noise and stand out.", "ready in five minutes", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times"].filter((x) => !w1.includes(x)));
   check("the sample company is made up (Larkspur), never the real one", !/upserve/i.test(h1) && /Larkspur/.test(w1));
+  // Owner, 2026-12-02: nothing under the join button, and the record and warm path read as real records.
+  check("nothing under the join button: no free plan or no card small print, no tagline", !/trial, no card\./.test(w1) && !/Free plan, \d+ credits to start/.test(w1) && !/A familiar way in · Run by/.test(w1) && !/Already a member\?/.test(w1), w1.match(/.{60}trial, no card\..{20}/g));
+  check("Sign in stays in the header and the footer", (h1.match(/>Sign in</g) ?? []).length >= 2 && /mk-nav-signin/.test(h1));
+  const storyHtml = h1.slice(h1.indexOf('class="story-wrap"'), h1.indexOf('id="rates"'));
+  check("the story's cards say no Sample, Beta or Example", storyHtml.length > 1000 && !/\b(sample|beta|example)\b/i.test(text(storyHtml)), text(storyHtml).match(/.{30}\b(sample|beta|example)\b.{30}/gi));
+  const stageJs = read("public/brand/skin/stage3d.js");
+  check("the stage tells screen readers no Sample either", !/"Sample\. "/.test(stageJs));
+  check("the rings turn on a clock, not on scroll, eased out as they close, off under reduced motion", /var RING = \{/.test(stageJs) && /RING\.a\[i\] \* k/.test(stageJs) && /function turning\(\) \{\s*if \(reduce \|\| S\.scatter <= 0\.001\) return false;/.test(stageJs) && /rings: function/.test(stageJs));
   check("the counts are the view's own", w1.includes("1,234") && w1.includes("567") && w1.includes("42"));
   check("the questions are there", /lp-faq/.test(h1) && /What does it cost\?/.test(w1));
   check("Works with is there (the logos line)", /lp-works/.test(h1) && /Slack/.test(w1));
@@ -391,10 +399,11 @@ async function main() {
   const bh = text(renderToStaticMarkup(React.createElement(SkinLanding, { view: view({ skin: true, bench: pb }), onSignedIn: () => {} })));
   delete (globalThis as Record<string, unknown>).window;
   delete (globalThis as Record<string, unknown>).localStorage;
-  check("the live benchmark block reads as built", bh.includes("Live benchmark") && bh.includes("From the exchange, November 2026") && bh.includes("Fractional sales leader") && bh.includes("76 operators") && bh.includes("Median $7,500") && bh.includes("The middle half of fractional sales leaders charge $4,000 to $12,000 a month, with a median of $7,500, across 76 operators.") && bh.includes("Hourly, the median is $205 across 79 operators.") && bh.includes("Ranges by client size show once 20 operators have added a rate. The $5M to $20M band has 19 so far."), bh.slice(bh.indexOf("Live benchmark"), bh.indexOf("Live benchmark") + 700));
+  check("the live benchmark block reads as built, with one short line under it (owner, 2026-12-02)", bh.includes("Live benchmark") && bh.includes("From the exchange, November 2026") && bh.includes("Fractional sales leader") && bh.includes("76 operators") && bh.includes("Median $7,500") && bh.includes("$4,000") && bh.includes("$12,000") && bh.includes(SkinLandingMod.BENCH_LINE), bh.slice(bh.indexOf("Live benchmark"), bh.indexOf("Live benchmark") + 700));
+  check("no paragraphs under the benchmark: the line is about three words, no middle-half sentence, no foot", SkinLandingMod.BENCH_LINE.split(/\s+/).length <= 4 && SkinLandingMod.COUNTS_LINE.split(/\s+/).length <= 4 && !bh.includes("The middle half of") && !bh.includes("Ranges by client size") && !bh.includes("Hourly, the median"), bh.slice(bh.indexOf("Live benchmark"), bh.indexOf("Live benchmark") + 700));
   const flatB = { ...pb!, function: "Finance", p25: 12000, median: 12000, p75: 12000, hourly: null, nextBand: null };
   const fh = renderToStaticMarkup(React.createElement(BenchFig, { b: flatB }));
-  check("no spread: no band and no \"$X to $X\", the median alone", !/mk-bench-band/.test(fh) && !/\$12,000 to \$12,000/.test(text(fh)) && text(fh).includes("Most fractional finance leaders charge $12,000 a month, across 76 operators."), text(fh));
+  check("no spread: no band and no \"$X to $X\", the median alone", !/mk-bench-band/.test(fh) && !/\$12,000 to \$12,000/.test(text(fh)) && text(fh).includes("Median $12,000") && !text(fh).includes("Most fractional"), text(fh));
   const pref = T.publicBenchFrom({ ...B, rows: [row("Ops", "All", stat(90, 9000, 9000, 9000), stat(1)), ...B.rows] } as never, "2026-11-15T00:00:00.000Z");
   check("a cohort with a spread is preferred over a bigger one with none", pref?.function === "Sales");
   const nb = text(renderToStaticMarkup(React.createElement(SkinLanding, { view: view({ skin: true }), onSignedIn: () => {} })));
@@ -447,6 +456,26 @@ main()
             const info = await pg.evaluate(() => ({ stage: document.querySelectorAll('script[src^="/brand/skin/stage3d.js"]').length, anime: document.querySelectorAll('script[src="/vendor/anime-4.5.0.min.js"]').length, chapters: document.querySelectorAll(".story-pin .chapter").length, stacked: !!(window as unknown as { __story?: { stacked?: boolean } }).__story?.stacked, arts: document.querySelectorAll(".chapter .art canvas").length }));
             check(`browser ${tag}: window.__story is set, the scripts loaded once, seven chapters`, ok && info.stage === 1 && info.anime === 1 && info.chapters === 7, info);
             check(`browser ${tag}: ${tag === "phone" ? "stacked, a drawing per chapter" : "the pinned stage"}`, tag === "phone" ? info.stacked && info.arts === 7 : !info.stacked, info);
+            if (tag === "desktop") {
+              // Owner, 2026-12-02: the rings turn on a clock while they are apart, scrolled to and then left still.
+              const geo = await pg.evaluate(() => { const r = document.querySelector(".story-wrap")!.getBoundingClientRect(); return { top: r.top + scrollY, span: r.height - innerHeight }; });
+              const at = async (t: number) => { await pg.evaluate((y: number) => scrollTo(0, y), geo.top + geo.span * (t / 6999)); await new Promise((r) => setTimeout(r, 1300)); };
+              await at(300);
+              const r0 = await pg.evaluate(() => (window as any).__story.rings());
+              await new Promise((r) => setTimeout(r, 1000));
+              const r1 = await pg.evaluate(() => (window as any).__story.rings());
+              check("browser desktop: the rings keep turning with no scroll (every ring moved in a second)", r0.every((a: number, i: number) => Math.abs(a - r1[i]) > 0.05), { r0, r1 });
+              // The note types in line by line: mid-way, the first line is in and the last not yet.
+              await at(3620);
+              const spans = await pg.evaluate(() => [...document.querySelectorAll(".card-note p span")].map((e) => +getComputedStyle(e).opacity));
+              check("browser desktop: the drafted note's lines come in one after another", spans[0] > 0.5 && spans[spans.length - 1] < 0.05, spans);
+              await at(4560);
+              const lis = await pg.evaluate(() => [...document.querySelectorAll(".card-wf li")].map((e) => +getComputedStyle(e).opacity));
+              check("browser desktop: the workflow's steps light up in turn", lis[0] < 0.9 && lis[2] <= 0.25, lis);
+              await at(1300);
+              const back = await pg.evaluate(() => [...document.querySelectorAll(".card-note p span")].map((e) => +getComputedStyle(e).opacity));
+              check("browser desktop: scrolled back up, the note's lines are out again", back.every((o) => o < 0.05), back);
+            }
             check(`browser ${tag}: no page errors`, errs.length === 0, errs);
             await ctx.close();
           }

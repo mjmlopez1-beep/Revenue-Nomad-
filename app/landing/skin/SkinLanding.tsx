@@ -14,7 +14,8 @@
  * Kept from Landing.tsx: the join form and sign-in dialog, the beta link's panel (beta.ts), the
  * inviter's note, the account note (?closed=1, ?restore=gone), and the counts filling in when the
  * view lands. One lime button in view at a time: the join form's when a form is on screen, the
- * header's when none is. The story (StoryStage) is the owner's 3D story as built, its samples marked Sample.
+ * header's when none is. The story (StoryStage) is the owner's 3D story as built. Nothing sits under the join button (owner, 2026-12-02: less is more);
+ * Sign in stays in the header at every width and in the footer.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
@@ -109,12 +110,15 @@ function Count({ n }: { n: number | undefined }) {
 const fnWord = (fn: string) => (/[A-Z].*[A-Z]/.test(fn) ? fn : fn.toLowerCase());
 const monthName = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
+/** The one line under the benchmark and under the counts (owner, 2026-12-02: about three words, no paragraphs). */
+export const BENCH_LINE = "Real rates, shared.";
+export const COUNTS_LINE = "Real counts, live.";
+
 /** The live benchmark, as story.html draws it, from the server's aggregates (View.live.bench). */
 export function BenchFigure({ b }: { b: PublicBench }) {
   const top = Math.max(20000, Math.ceil((b.p75 * 1.4) / 5000) * 5000);
   const at = (x: number) => `${Math.min(100, Math.max(0, (x / top) * 100))}%`;
   const ticks = [0, 1, 2, 3, 4].map((i) => Math.round((top * i) / 4));
-  const who = `fractional ${fnWord(b.function)} leaders`;
   // No spread once rounded: one price, so no band and no "$X to $X".
   const flat = b.p75 <= b.p25;
   return (
@@ -165,16 +169,9 @@ export function BenchFigure({ b }: { b: PublicBench }) {
           </span>
         )}
       </div>
-      <figcaption id="bench-cap" className="mk-bench-cap num">
-        {flat
-          ? `Most ${who} charge ${usd(b.median)} a month, across ${fmt(b.n)} operators.`
-          : `The middle half of ${who} charge ${usd(b.p25)} to ${usd(b.p75)} a month, with a median of ${usd(b.median)}, across ${fmt(b.n)} operators.`}
-        {b.hourly ? ` Hourly, the median is ${usd(b.hourly.median)} across ${fmt(b.hourly.n)} operators.` : ""}
+      <figcaption id="bench-cap" className="mk-bench-cap">
+        {BENCH_LINE}
       </figcaption>
-      <p className="mk-bench-foot num">
-        Ranges by client size show once {b.min} operators have added a rate.
-        {b.nextBand ? ` The ${b.nextBand.revenue.replace("–", " to ")} band has ${fmt(b.nextBand.n)} so far.` : ""}
-      </p>
     </figure>
   );
 }
@@ -301,16 +298,6 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                 <div className="mk-join" ref={heroForm}>
                   <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="hero" />
                 </div>
-                <p className="mk-small num">
-                  Free plan, {starter} credits to start. {TRIAL_LABEL}, no card.
-                </p>
-                <p className="mk-small">
-                  Already a member?{" "}
-                  <button type="button" className="mk-linkbtn" onClick={() => openSignIn()}>
-                    Sign in
-                  </button>
-                </p>
-                <p className="mk-label mk-quiet">A familiar way in · Run by Revenue Nomad</p>
               </div>
               <div className="mk-hero-art">
                 <img
@@ -363,9 +350,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                     </div>
                   ))}
                 </dl>
-                <figcaption className="mk-bench-cap">
-                  It starts from fractional work members published on Revenue Nomad, member success stories and a weekly check for open roles. Members add the rest.
-                </figcaption>
+                <figcaption className="mk-bench-cap">{COUNTS_LINE}</figcaption>
               </figure>
             )}
           </div>
@@ -442,9 +427,6 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                 <div className="mk-join" ref={finalForm}>
                   <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="final" />
                 </div>
-                <p className="mk-small num">
-                  Free plan, {starter} credits to start. {TRIAL_LABEL}, no card.
-                </p>
               </div>
             </div>
             <footer className="mk-foot">
