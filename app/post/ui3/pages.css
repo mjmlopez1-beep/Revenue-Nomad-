@@ -943,13 +943,16 @@
 
 /* Warm Paths before any import: the past fractionals Merlin already knows (Warm.tsx pastRoutes). */
 .u3p .wp-past { margin-bottom: 16px; }
-.u3p .wp-past-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
-.u3p .wp-past-list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--m-line); }
-.u3p .wp-past-list li > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.u3p .wp-past-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.u3p .wp-past-list li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--m-line); }
+.u3p .wp-past-list li:first-child { border-top: 0; }
+.u3p .wp-past-list li > .wp-past-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .u3p .wp-past-list small { color: var(--m-muted); }
+.u3p .wp-past-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; flex: none; }
+.u3p .wp-past-foot { margin: 10px 0 0; }
 @media (max-width: 640px) {
   .u3p .wp-past-list li { flex-wrap: wrap; }
-  .u3p .wp-past-list li .m-btn { margin-left: 46px; }
+  .u3p .wp-past-acts { margin-left: 46px; width: calc(100% - 46px); justify-content: flex-start; }
 }
 .ui3 .u3-imp-row > svg { width: 18px; height: 18px; flex: none; color: var(--m-muted); }
 .ui3 .u3-imp-row > :first-child { flex: none; }
@@ -1003,3 +1006,7 @@
   .u3p .m-tr.row-flash { animation: none; background: var(--m-gold-soft); }
   .u3p .h-firsts, .u3p .h-firsts .hfs-ic svg { animation: none; }
 }
+/* Home's quiet way back to set-up after Not now (FinishSetup.tsx): one line, not a card. */
+.u3p .h-finish { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; padding: 8px 0 10px; border-bottom: 1px solid var(--m-line); }
+.u3p .h-finish p { margin: 0; flex: 1 1 260px; min-width: 0; font-size: 14px; line-height: 20px; }
+.u3p .h-finish .m-small { color: var(--m-muted); }

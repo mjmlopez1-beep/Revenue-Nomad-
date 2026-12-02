@@ -39,6 +39,7 @@ import type { SendEffect, SendItemView, SendKind } from "@/lib/send/types";
 import { SendIcon, SendPromise, ToInput, draftKey, useApprove } from "./send/Send";
 import { useSend, whenSent } from "./send/sendStore";
 import { loadPipeline } from "./pipelineStore";
+import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "./personDraftStore";
 import "./movenote.css";
 
 const MAX = 2000;
@@ -52,7 +53,7 @@ export function WhoWarmth({ w, strength }: { w: Warmth; strength?: boolean }) {
 }
 
 export function NoteSheet({
-  m, row, me, onClose, onSent, onClaude, facts: given, sentLabel = "Mark as sent", onUsed, intro, sendAs, hideWarmth,
+  m, row, me, onClose, onSent, onClaude, facts: given, sentLabel = "Mark as sent", onUsed, intro, sendAs, hideWarmth, personKey = null,
 }: {
   m: Move;
   row: RadarRow;
@@ -76,16 +77,43 @@ export function NoteSheet({
   sendAs?: { effect?: SendEffect; kind?: SendKind; onGmailSent?: (it: SendItemView) => void };
   /** No relationship band is derived for this person (a contacts file alone): show none rather than a guess. */
   hideWarmth?: boolean;
+  /**
+   * The one note to this person (lib/personDrafts.ts personDraftKey): what the member changed is kept, and every page that
+   * drafts to them opens it as they left it. Null: the note is this sheet's alone.
+   */
+  personKey?: string | null;
 }) {
   const ui = useUi();
   const toast = useToast();
   const facts = useMemo(() => given ?? noteFacts(m, row, me, typeof window === "undefined" ? "" : window.location.origin), [given, m, row, me]);
   const voice = me.voice ?? null;
   const draft = useMemo(() => (facts ? draftNote(facts, voice) : null), [facts, voice]);
-  const [subject, setSubject] = useState(draft?.subject ?? "");
-  const [body, setBody] = useState(draft?.body ?? "");
+  const kept = usePersonDraft(personKey);
+  const [subject, setSubject] = useState(kept.draft?.subject ?? draft?.subject ?? "");
+  const [body, setBody] = useState(kept.draft?.body ?? draft?.body ?? "");
   // The words they typed stay theirs: a voice saved or removed while the sheet is open rewrites the note only when it is still as drafted.
   const drafted = useRef({ subject: draft?.subject ?? "", body: draft?.body ?? "" });
+  // Their own version of the note to this person, read after the sheet opened: it takes the place of Merlin's draft while that is untouched.
+  const keptSeen = useRef(!!kept.draft || !personKey);
+  useEffect(() => {
+    if (keptSeen.current || !kept.ready) return;
+    keptSeen.current = true;
+    if (kept.draft && body === drafted.current.body && subject === drafted.current.subject) {
+      setSubject(kept.draft.subject);
+      setBody(kept.draft.body);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kept.ready, kept.draft]);
+  /** A change by the member: kept for this person on every page (as Merlin's draft again, nothing is kept). */
+  const change = (s: string, b: string) => {
+    setSubject(s);
+    setBody(b);
+    if (!personKey) return;
+    if (s === drafted.current.subject && b === drafted.current.body) void clearPersonDraft(personKey);
+    else keepPersonDraft(personKey, s, b);
+  };
+  useEffect(() => () => (personKey ? flushPersonDraft(personKey) : undefined), [personKey]);
+  const ownWords = !!personKey && (subject !== drafted.current.subject || body !== drafted.current.body);
   useEffect(() => {
     if (!draft) return;
     if (body === drafted.current.body) setBody(draft.body);
@@ -321,13 +349,21 @@ export function NoteSheet({
             <label className="mn-k" htmlFor="mn-subject">
               Subject
             </label>
-            <input id="mn-subject" className="mn-subject" value={subject} maxLength={160} onChange={(e) => setSubject(e.target.value)} />
+            <input id="mn-subject" className="mn-subject" value={subject} maxLength={160} onChange={(e) => change(e.target.value, body)} />
           </div>
           <label className="sr-only" htmlFor="mn-body">
             Your note
           </label>
-          <textarea ref={box} id="mn-body" className="mn-body" value={body} rows={8} maxLength={MAX} onChange={(e) => setBody(e.target.value)} />
+          <textarea ref={box} id="mn-body" className="mn-body" value={body} rows={8} maxLength={MAX} onChange={(e) => change(subject, e.target.value)} />
         </div>
+        {ownWords && (
+          <p className="mn-kept" data-note-kept>
+            Your version of this note is kept. It opens the same way wherever you write to {first ?? "them"}.{" "}
+            <button type="button" className="mn-kept-reset" onClick={() => change(drafted.current.subject, drafted.current.body)}>
+              Use Merlin&apos;s draft again
+            </button>
+          </p>
+        )}
         {!linkKept && (
           <p className="mn-warn" role="alert">
             Keep the link in it. It&apos;s how {first} claims the seat and connects with you.

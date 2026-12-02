@@ -40,7 +40,8 @@ function choseManual(id: string): boolean {
 
 export default function Onboarding(p: OnboardingProps) {
   const me = p.view.me!;
-  const [manual, setManual] = useState(() => choseManual(me.id) || startsManual({ onboarded: !!me.onboarded, draftStep: me.draft?.step ?? null, entry: Number(window.history.state?.ob) || 0 }));
+  // Back from Not now (Me.setupLater): where they left off, the step-by-step path if that is where they were.
+  const [manual, setManual] = useState(() => choseManual(me.id) || startsManual({ onboarded: !!me.onboarded && !me.setupLater, draftStep: me.draft?.step ?? null, entry: Number(window.history.state?.ob) || 0 }));
   if (!manual)
     return (
       <AutoSetup

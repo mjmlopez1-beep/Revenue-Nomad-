@@ -14,7 +14,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { promisify } from "util";
 import { brotliCompress, constants as zc, gzip } from "zlib";
 import {
-  ABOUT_MAX, ActionError, aboutCells, billingVisit, companyNotesFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, touch, viewPatch, viewVersion, type Action,
+  ABOUT_MAX, ActionError, aboutCells, billingVisit, companyNotesFor, personDraftsFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, touch, viewPatch, viewVersion, type Action,
 } from "@/lib/table";
 import { stateVersion } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
@@ -291,6 +291,7 @@ const patchless = (a: Action) =>
  *                  PeerPicks, who to pass a company to or team up with. 401 signed out.
  * GET ?notes=ID   { notes }: the member's own private notes on that company, newest first (lib/companyNotes.ts). 404 for an id
  *                  that names no company, 401 signed out.
+ * GET ?drafts=1   { drafts }: the member's own drafted notes to people, as they changed them (lib/personDrafts.ts). 401 signed out.
  * GET ?pipeline=1  PipelineView: the member's own pipeline, follow-ups due and intros (lib/pipelineActions.ts). 401 signed out.
  * GET ?partners=1  PartnersView: the Referral partners page's server half (lib/table.ts partnersView). 401 signed out.
  * GET ?fractionals=1  FractionalsView: the Fractionals directory, one record per fractional as the member may see it
@@ -430,6 +431,11 @@ export const GET = guarded(async (req: NextRequest) => {
     const n = await companyNotesFor(token, notesId);
     if (n === null) return err("You're signed out. Sign in again to see your notes.", 401);
     return n ? sendJson(req, n) : err("That company isn't on Merlin anymore.", 404);
+  }
+  // The one drafted note to each person (lib/personDrafts.ts): the member's own, never anyone else's.
+  if (req.nextUrl.searchParams.get("drafts") !== null) {
+    const d = await personDraftsFor(token);
+    return d ? sendJson(req, d) : err("You're signed out. Sign in again to see your notes.", 401);
   }
   // Your pipeline (lib/pipelineActions.ts): the member's own deals, moved by what Merlin sees, with the follow-ups due and their intros.
   if (req.nextUrl.searchParams.get("pipeline") !== null) {

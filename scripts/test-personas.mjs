@@ -500,6 +500,19 @@ async function personaFree(r, device) {
   await r.shot("opened company");
   if (coName && !rec.includes(coName)) r.promise("the opened company's record doesn't show its name", coName);
   r.valued(`a target company opened in full (${coName ?? "named"}), with who decides and how to get in`);
+  // Phase 3b: before importing anything, Warm Paths already shows ways in through fellow fractionals who held seats at
+  // companies that fit (Warm.tsx, coIntel.ts beforeImportWays), with the import invitation below them.
+  await r.nav(device === "iphone" ? "Paths" : "Warm Paths", "/?p=warm");
+  await settle(p);
+  await p.waitForTimeout(1200);
+  const wtxt = await r.look("Warm Paths before any import");
+  await r.shot("warm paths before import");
+  const pastN = Number((await p.locator("[data-past-routes]").first().getAttribute("data-past-routes", { timeout: 3000 }).catch(() => null)) ?? 0);
+  if (!pastN) r.promise("before any import, Warm Paths shows no way in, though Merlin knows past fractionals at companies that fit", wtxt.slice(0, 240));
+  else {
+    r.step(`Warm Paths before any import: ${pastN} ${pastN === 1 ? "way" : "ways"} in through past fractionals`);
+    if (!/Import contacts/.test(wtxt)) r.promise("Warm Paths lists past fractionals but drops the import invitation");
+  }
 
   // B. On Free (the trial over): open a company for 2 credits, add a fact for 1 back.
   await r.close();

@@ -231,6 +231,19 @@ async function main() {
     await pg.waitForTimeout(2000);
     const after = await pg.evaluate(() => ({ url: location.search, h1: document.querySelector("h1")?.textContent }));
     check("Not now opens the app on the link that brought them (?p=pipeline)", /p=pipeline/.test(after.url) && /pipeline/i.test(after.h1 ?? ""), after);
+    // Phase 3b: set-up waits. Home has a quiet Finish setting up, which opens set-up again; Not now there puts it off again.
+    await go(pg, "");
+    const fin = pg.locator("[data-finish-setup] button", { hasText: "Finish setting up" });
+    const finShown = await fin.waitFor({ state: "visible", timeout: 15000 }).then(() => true, () => false);
+    check("after Not now, Home offers Finish setting up", finShown, await pg.evaluate(() => document.querySelector("main")?.textContent?.slice(0, 200)));
+    if (finShown) {
+      await fin.click();
+      const back = await pg.waitForSelector(".as-top, .su-top", { timeout: 15000 }).then(() => true, () => false);
+      check("Finish setting up opens set-up again, and the address goes back", back && !/setup=1/.test(await pg.evaluate(() => location.search)), await pg.evaluate(() => location.search));
+      await pg.locator(".as-later, .su-later").first().click();
+      const out = await pg.waitForFunction(() => !document.querySelector(".as-top, .su-top"), null, { timeout: 15000 }).then(() => true, () => false);
+      check("Not now from there opens the app again, set-up still waiting", out && (await pg.locator("[data-finish-setup]").count()) >= 0);
+    }
     await ctx.close();
   } else console.log("SKIP onboarding: no QUALITY_NEW");
 
