@@ -1078,6 +1078,8 @@ export interface AdminStats {
     claimed: number;
     removed: number;
     claims: { memberId: string; member: string; engagementId: string; company: string; seat: string | null; onFile: string; at: string }[];
+    /** Remove my name requests from the public page that no email could confirm, oldest first: an admin takes the name off or leaves it. */
+    forget?: { id: string; name: string; company: string; email: string | null; at: string }[];
   };
   /** Members who hit zero credits while trying to unlock, and how many times. */
   /**
@@ -1514,6 +1516,8 @@ export type Action =
   | { type: "names"; op: "show"; on: boolean }
   | { type: "names"; op: "approve" | "decline"; engagementId: string; memberId: string }
   | { type: "names"; op: "verify" | "remove"; engagementId: string }
+  /** Admins: a Remove my name request with no confirming email (AdminStats.names.forget): take the name off, or leave it. */
+  | { type: "names"; op: "forgetRemove" | "forgetDismiss"; id: string }
   /** Admins: run the open-role scan now. */
   | { type: "scanNow" }
   /** Admins: fill About texts from company websites now (lib/about; only with RN_ABOUT=1). Runs in the background. */

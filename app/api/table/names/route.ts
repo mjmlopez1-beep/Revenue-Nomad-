@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ActionError, activateByToken, claimByToken, claimPage, joinMember, memberByEmail, memberForToken, nameOffByName, nameOffByToken, nameOffSeat, seatNameForJoin } from "@/lib/table";
+import { ActionError, activateByToken, claimByToken, claimPage, forgetAsk, forgetConfirm, joinMember, memberByEmail, memberForToken, nameOffByToken, nameOffSeat, seatNameForJoin } from "@/lib/table";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { guarded } from "@/lib/apiGuard";
-import { emailEnabled, mailTag, sendEmailResult } from "@/lib/email";
+import { emailEnabled, escHtml, footerNote, mailButton, mailLinkLine, mailP, mailH, mailShell, mailSmall, mailTag, sendEmailResult } from "@/lib/email";
 import { createSignIn, oneTimeEmail } from "@/lib/signin";
 import { tidy } from "@/lib/tableFields";
 import { isClaimToken } from "@/lib/claimToken";
@@ -30,16 +30,41 @@ export const dynamic = "force-dynamic";
  *                                       name on the seats, or `name` when that won't do) and then the same, or with
  *                                       email on, a link back here that does it.
  * POST { op: "notmine-seat", t, seat }  "Not mine" on one seat of the activation page: its name comes off.
- * POST { op: "forget", name, company }  the public Remove my name page: the same answer whatever matched.
+ * POST { op: "forget", name, company, email? }  the public Remove my name page. Nothing comes off yet: with an email
+ *                                       at the company's domain, or the person's own on file, a one-time link goes there
+ *                                       (lib/table.ts forgetAsk); otherwise the request waits for an admin (Pilot metrics).
+ *                                       The same answer either way, whatever matched.
+ * POST { op: "forget-confirm", c }      that link opened: the name comes off (forgetConfirm). Logs counts only.
  */
 
 const COOKIE = "rn_table";
 const err = (message: string, status = 400) => NextResponse.json({ error: message }, { status, headers: { "cache-control": "no-store" } });
 const SLOW = "That's a lot in a short time. Give it a few minutes, then try again.";
 const BAD_LINK = "That claim link didn't work. It may be cut short. Open the whole link from the message.";
-/** The public Remove my name page says this whatever matched, so it can't be used to look names up. */
+/** The public Remove my name page says this whatever matched and whichever way it goes, so it can't be used to look names up. */
 const FORGET_ANSWER =
-  "Done. If your name was on Merlin at that company, on a seat or read from the company's website, it's off now and stays off. Anyone who paid to see it got their credit back.";
+  "We have your request. If the email you gave is at that company or is the one we have for you, open the link we just sent there and your name comes off at once. Otherwise we check the request by hand within 3 business days. Either way it stays off after that, and anyone who paid to see it gets their credit back.";
+/** A confirmation link opened: the same whatever came off. */
+const FORGET_DONE = "Done. If your name was on Merlin at that company, on a seat or read from the company's website, it's off now and stays off. Anyone who paid to see it got their credit back.";
+const FORGET_STALE = "That link has expired or was used already. Ask again from the Remove my name page and we'll send a new one.";
+
+/** The email that confirms a Remove my name request: one button, nothing about what is on file. */
+function forgetEmail(link: string) {
+  const subject = "Confirm: remove your name from Merlin";
+  const lead = "Someone asked us to take your name off Merlin at a company. If it was you, confirm and it comes off at once.";
+  const why = "You got this because this address was given on Merlin's Remove my name page. If it wasn't you, ignore this email and nothing changes. The link works for 7 days.";
+  const note = footerNote();
+  const text = ["Hi,", "", lead, "", link, "", "--", why, ...(note ? [note] : [])].join("\n");
+  const body = [
+    mailP("Hi,"),
+    mailH("Confirm your request"),
+    mailP(escHtml(lead), "margin-bottom:24px;"),
+    mailButton(link, "Remove my name", "margin:0 0 24px"),
+    mailSmall("If the button doesn&#39;t work, paste this link into your browser."),
+    mailLinkLine(link, "margin:0"),
+  ].join("\n");
+  return { subject, text, html: mailShell({ title: subject, preheader: lead, body, link, footer: [escHtml(why), note ? escHtml(note) : ""] }) };
+}
 
 const origin = (req: NextRequest) =>
   process.env.RN_PUBLIC_URL?.replace(/\/$/, "") ||
@@ -104,8 +129,24 @@ export const POST = guarded(async (req: NextRequest) => {
     const company = tidy(body.company, 120);
     if (!/\p{L}.*\s+.*\p{L}/u.test(name)) return err("Type your first and last name, the way they show on the seat.");
     if (company.length < 2) return err("Type the company's name or its website.");
-    await nameOffByName(name, company);
+    const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
+    if (email && limited(`forgetmail:${email}`, 3, 60 * 60_000)) return err(SLOW, 429);
+    // Nothing comes off here: a confirming email, or an admin, takes it off. Counts only in the log, never a name or address.
+    const { confirm } = await forgetAsk(name, company, email, emailEnabled());
+    if (confirm) {
+      const e = forgetEmail(`${origin(req)}/remove?c=${encodeURIComponent(confirm.token)}`);
+      const r = await sendEmailResult(confirm.to, e.subject, e.text, e.html).catch(() => ({ outcome: "error" as const }));
+      console.log(`forget asked via=email outcome=${r.outcome}`);
+    } else console.log("forget asked via=review");
     return NextResponse.json({ ok: true, message: FORGET_ANSWER }, { headers: { "cache-control": "no-store" } });
+  }
+
+  if (op === "forget-confirm") {
+    if (limited(`forget:${ip}`, 10, 60 * 60_000)) return err(SLOW, 429);
+    const n = await forgetConfirm(body.c);
+    if (n === null) return err(FORGET_STALE, 410);
+    console.log(`forget removed n=${n} via=email`);
+    return NextResponse.json({ ok: true, message: FORGET_DONE }, { headers: { "cache-control": "no-store" } });
   }
 
   const t = body.t;

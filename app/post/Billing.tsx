@@ -26,7 +26,7 @@ import { IconCheck, IconLock, IconX, useToast, errorText } from "../ui/shared";
 import { Sheet, useUi } from "./ui";
 import { sendSignal } from "./ProOffer";
 import { FEATURE_NAME } from "@/lib/radar/types";
-import { PLAN_ROWS, TRIAL_SAY, landingMoreRows, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
+import { PLAN_ROWS, PRO_NO, TRIAL_SAY, landingMoreRows, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
 import { COMPANY_PRICE, OPEN_LINE } from "@/lib/tableFields";
 import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_STOPS, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
@@ -179,11 +179,11 @@ export function CompareTable({ current }: { current?: "free" | "pro" | "close" }
  */
 export function ProWelcome({ plan, onSeen }: { plan: PlanView; onSeen: () => void }) {
   // What their tier adds over Free, from the comparison's own rows (the ones that differ). Close: its own column.
-  // Close hidden: Pro has what Close had that is live. "Coming soon" rows are left out (nothing opened there).
+  // Close hidden: Pro has what Close had that is live. "Coming soon" rows are left out (nothing opened there), and so are Close's own ("Close only" on Pro).
   const close = plan.tier === "close" || closeHidden();
   const opened = rowsSoon(ROWS)
     .map(([what, free, pro, cl]) => [what, free, close ? cl : pro] as const)
-    .filter(([, free, got]) => free !== got && got !== "Coming soon");
+    .filter(([, free, got]) => free !== got && got !== "Coming soon" && got !== PRO_NO);
   return (
     <section className="bl-hello" aria-labelledby="bl-hello-h">
       <Scene kind="castle" pro on="white" className="bl-hello-art" />

@@ -797,6 +797,40 @@ function NameClaimRow({ c }: { c: NameClaim }) {
   );
 }
 
+type ForgetRow = NonNullable<NonNullable<AdminStats["names"]>["forget"]>[number];
+
+/** A Remove my name request from the public page that no email confirmed: take the name off, or leave it. */
+function ForgetRequestRow({ r, refresh }: { r: ForgetRow; refresh: () => Promise<void> }) {
+  const ui = useUi();
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (op: "forgetRemove" | "forgetDismiss") => {
+    if (busy) return;
+    setBusy(op);
+    const out = await ui.act({ type: "names", op, id: r.id });
+    if (out.ok) await refresh();
+    setBusy(null);
+  };
+  return (
+    <li className="tp-pm-item tp-pm-claim" data-forget={r.id}>
+      <div className="tp-pm-item-h">
+        {r.name}
+        <span className="tp-pm-item-at"> asks to come off at {r.company}</span>
+      </div>
+      <div className="tp-pm-item-l">
+        {r.email ? `Gave ${r.email}, which isn't at that company or on file for them.` : "Gave no email."} {stamp(r.at, "–")}.
+      </div>
+      <div className="tp-pm-ask-acts">
+        <button type="button" className="btn btn-sm btn-pine" disabled={!!busy} aria-busy={busy === "forgetRemove"} onClick={() => void run("forgetRemove")}>
+          Take the name off
+        </button>
+        <button type="button" className="btn btn-sm" disabled={!!busy} aria-busy={busy === "forgetDismiss"} onClick={() => void run("forgetDismiss")}>
+          Leave it
+        </button>
+      </div>
+    </li>
+  );
+}
+
 /**
  * Seat-holder names from public profiles: the switch "Show names from public profiles until we
  * reach N seats", where the table stands against it, the counts, and "This is me" claims whose
@@ -842,6 +876,19 @@ function PublicNames({ n, refresh }: { n: NonNullable<AdminStats["names"]>; refr
         <ul className="tp-pm-list">
           {n.claims.map((c) => (
             <NameClaimRow key={`${c.engagementId}.${c.memberId}`} c={c} />
+          ))}
+        </ul>
+      )}
+      <h3 className="tp-pm-h3">Remove my name requests</h3>
+      {!n.forget?.length ? (
+        <p className="tp-small muted">
+          None waiting. A request lands here when someone asks on the Remove my name page without an email that can confirm it. With one, the link we email them takes the
+          name off.
+        </p>
+      ) : (
+        <ul className="tp-pm-list">
+          {n.forget.map((r) => (
+            <ForgetRequestRow key={r.id} r={r} refresh={refresh} />
           ))}
         </ul>
       )}

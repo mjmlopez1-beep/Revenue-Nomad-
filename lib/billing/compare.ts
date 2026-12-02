@@ -16,10 +16,15 @@ import { SOON_TAG, planShow, type PlanShow } from "../soon";
 export const OPEN_SAY = OPEN_LINE;
 export const TRIAL_SAY = `Your trial is like Pro for up to ${TRIAL_OPENS_DAILY} companies a day, each opened with everything on it.`;
 
+/** Pro's cell on a row only Close has: Free gets it in the trial, Pro does not get it at all. */
+export const PRO_NO = "Close only";
+/** The monthly credits, said one way wherever plans are described: they come with each paid month (lib/table.ts grantPlanCredits), not in the trial. */
+export const CREDITS_SAY = `${PRO_CREDITS} credits each paid month`;
+
 /** The three plans in order, with what each costs and one line on what you get. */
 export const PLANS = [
   { key: "free", name: "Free", month: 0, year: 0, line: `Credits to start, 1 for each fact you add, one ${FEATURE_NAME} company a day.` },
-  { key: "pro", name: TIER_NAME.pro, month: PRICES.month, year: PRICES.year, line: `Everything opens: every company, seat, rate and person. Every alert, ${PRO_CREDITS} credits a month for email and phone numbers.` },
+  { key: "pro", name: TIER_NAME.pro, month: PRICES.month, year: PRICES.year, line: `Everything opens: every company, seat, rate and person. Every alert, and ${CREDITS_SAY} for email and phone numbers.` },
   { key: "close", name: TIER_NAME.close, month: PRICES.closeMonth, year: PRICES.closeYear, line: "Everything in Pro, plus proposals drafted from your call, sent and signed, and your Evidence Bank." },
 ] as const;
 
@@ -29,25 +34,25 @@ export const PLAN_ROWS: [string, string, string, string][] = [
   ["Companies, seats, rates and people", `1 a day from ${FEATURE_NAME}, others ${COMPANY_PRICE} credits, 1 a fact`, "Everything opens, no credits, no daily cap", "Everything opens, no credits, no daily cap"],
   ["Email and phone numbers", "1 credit each, from fellow fractionals", "1 credit each, from fellow fractionals", "1 credit each, from fellow fractionals"],
   ["Fellow fractionals", "Free", "Free", "Free"],
-  ["Proposals and e-signature", "In your trial only", "In your trial only", "Every template, send and get signed, unlimited"],
-  ["Merlin drafting and your own contracts", "In your trial only", "In your trial only", "Drafted from your call, your own templates and contracts with signature fields"],
+  ["Proposals and e-signature", "In your trial only", PRO_NO, "Every template, send and get signed, unlimited"],
+  ["Merlin drafting and your own contracts", "In your trial only", PRO_NO, "Drafted from your call, your own templates and contracts with signature fields"],
   ["Pipeline after a signature", "You move it", "You move it", "Moves to Won when they sign"],
-  ["Drop in a contract, fields placed for you", "In your trial only", "In your trial only", "Merlin finds where everyone signs, places the fields and drafts the note"],
-  ["Change it by talking", "In your trial only", "In your trial only", "Say or type a change: Merlin rewrites the sections, checks the numbers and keeps each version"],
-  ["Start from the call", "In your trial only", "In your trial only", "Paste the transcript or say what was agreed: a draft in your template, the blanks labelled"],
+  ["Drop in a contract, fields placed for you", "In your trial only", PRO_NO, "Merlin finds where everyone signs, places the fields and drafts the note"],
+  ["Change it by talking", "In your trial only", PRO_NO, "Say or type a change: Merlin rewrites the sections, checks the numbers and keeps each version"],
+  ["Start from the call", "In your trial only", PRO_NO, "Paste the transcript or say what was agreed: a draft in your template, the blanks labelled"],
   ["Open roles", "Alerts: weekly email", "Alerts as they open", "Alerts as they open"],
   // After it goes out (lib/close). Below the landing page's six rows, so the landing page leads as before.
-  ["Know when they open it and what they read", "In your trial only", "In your trial only", "Opens, new readers and time on each section and price, with when to follow up"],
-  ["Reminders until they sign", "In your trial only", "In your trial only", "Sent for you on day 2 and day 7, and before the link closes"],
-  ["Renewal reminders", "In your trial only", "In your trial only", "30 days before the term ends, with the renewal drafted"],
-  ["Give them options to pick from", "In your trial only", "In your trial only", "Up to 3 options and add-ons: they pick one, see the total and sign it"],
-  ["Sealed PDF anyone can check", "In your trial only", "In your trial only", "Every signed proposal and document, sealed and emailed to both sides"],
+  ["Know when they open it and what they read", "In your trial only", PRO_NO, "Opens, new readers and time on each section and price, with when to follow up"],
+  ["Reminders until they sign", "In your trial only", PRO_NO, "Sent for you on day 2 and day 7, and before the link closes"],
+  ["Renewal reminders", "In your trial only", PRO_NO, "30 days before the term ends, with the renewal drafted"],
+  ["Give them options to pick from", "In your trial only", PRO_NO, "Up to 3 options and add-ons: they pick one, see the total and sign it"],
+  ["Sealed PDF anyone can check", "In your trial only", PRO_NO, "Every signed proposal and document, sealed and emailed to both sides"],
   ["Saved views", "1, with the weekly email", "As many as you want, with alerts", "As many as you want, with alerts"],
   [FEATURE_NAME, "Every signal each morning, one company a day fully open", "Every company in it open, signals in Slack as they happen", "Every company in it open, signals in Slack as they happen"],
   ["Rate benchmarks", "Medians by function", "Ranges by function and client size", "Ranges by function and client size"],
   ["Slack", "The weekly roles post", "Every alert", "Every alert"],
   ["Claude", `${FREE_MCP_PER_DAY} requests a day`, "No daily cap", "No daily cap"],
-  ["Credits", "1 for each fact you add", `Plus ${PRO_CREDITS} each paid month`, `Plus ${PRO_CREDITS} each paid month`],
+  ["Credits", "1 for each fact you add", `Plus ${CREDITS_SAY}`, `Plus ${CREDITS_SAY}`],
   ["Messages, Recently hired", "Included", "Included", "Included"],
 ];
 
@@ -88,7 +93,7 @@ export function landingMoreRows(workflows: boolean): [string, string, string, st
           ],
         ] as [string, string, string, string][])
       : []),
-    ["Evidence Bank", "In your trial only", "In your trial only", "Your past results, matched to a proposal"],
+    ["Evidence Bank", "In your trial only", PRO_NO, "Your past results, matched to a proposal"],
     ["Your AI assistant (Agent access)", `${FREE_MCP_PER_DAY} requests a day`, "No daily cap", "No daily cap"],
     ...(rates ? [rates] : []),
   ];
@@ -136,7 +141,7 @@ export function plansShown(show: PlanShow = planShow()): ShownPlan[] {
   const out = PLANS.map((p) => ({ ...p }) as ShownPlan);
   if (show.closeHidden) {
     const pro = out.find((p) => p.key === "pro")!;
-    pro.line = `Everything opens: every company, seat, rate and person. Every alert, ${PRO_CREDITS} credits a month for email and phone numbers, and your own contracts sent for e-signature.${soonSay}`;
+    pro.line = `Everything opens: every company, seat, rate and person. Every alert, ${CREDITS_SAY} for email and phone numbers, and your own contracts sent for e-signature.${soonSay}`;
     return out.filter((p) => p.key !== "close");
   }
   if (props || ev) {

@@ -25,7 +25,11 @@ const seed = {
     { id: "mem_ada", name: "Ada Admin", email: "admin-qa@example.com", title: "Founder", token: "tok-ada-0000001" },
   ],
   companies: [{ id: "c_acme", fields: { name: "Acme Robotics", website: "acme.example" } }],
-  engagements: [{ id: "e_acme_hana", companyId: "c_acme", fields: { source: "Published engagement", operator: "Hana Holder", function: "Sales" } }],
+  engagements: [
+    { id: "e_acme_hana", companyId: "c_acme", fields: { source: "Published engagement", operator: "Hana Holder", function: "Sales" } },
+    // A name Merlin researched (public profiles), for Remove my name confirmed by email.
+    { id: "e_acme_remy", companyId: "c_acme", holderFrom: "public profile", fields: { source: "Seat scan", operator: "Remy Researched", function: "Marketing" } },
+  ],
   contacts: [],
 };
 const seedPath = path.join(scratch, "seed.json");
@@ -238,6 +242,37 @@ async function emailOn() {
     const ok3 = await call({ signInCode: { email: " sal.starter@example.com", code: codeIn(mail3) } });
     check("the code from a new email signs in", ok3.status === 200 && ok3.cookie === "tok-sal-0000001");
     check("and works once", (await call({ signInCode: { email: "sal.starter@example.com", code: codeIn(mail3) } })).status === 401);
+    const bare = await call({ signIn: "123456" });
+    check("a bare 6-digit code pasted as a link says where codes go", bare.status === 400 && bare.json?.error === "Codes go in the box under your email. Type your email first.", bare.json);
+    const spaced = await call({ signIn: " 123 456 " });
+    check("with spaces too", spaced.status === 400 && /Codes go in the box/.test(spaced.json?.error ?? ""));
+
+    console.log("\nRemove my name, confirmed by email (email on)");
+    const names = async (body, ipAddr = ip()) => {
+      const r = await fetch(`${BASE}/api/table/names`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ipAddr }, body: JSON.stringify(body) });
+      return { status: r.status, json: await r.json().catch(() => null) };
+    };
+    const forgetStats = async () => (await view("tok-ada-0000001"))?.admin?.names;
+    const fBefore = await forgetStats();
+    const atCo = await names({ op: "forget", name: "Remy Researched", company: "Acme Robotics", email: "remy@acme.example" });
+    const nobodyF = await names({ op: "forget", name: "Nobody Atall", company: "No Such Company" });
+    const offDomain = await names({ op: "forget", name: "Remy Researched", company: "acme.example", email: "remy@elsewhere.example" });
+    check("the same answer with a company email, with none and with another address", atCo.status === 200 && atCo.json?.message === nobodyF.json?.message && offDomain.json?.message === nobodyF.json?.message, [atCo.json, nobodyF.json, offDomain.json]);
+    const conf = await mailFor("remy@acme.example");
+    const cTok = conf?.text.match(/\/remove\?c=(f[A-Za-z0-9_-]{32})/)?.[1] ?? null;
+    check("an address at the company's domain gets a confirmation link", !!cTok && conf.subject === "Confirm: remove your name from Merlin", conf?.text.slice(0, 300));
+    check("the email names nobody, no em dash, no LinkedIn", !!conf && !/Remy|Acme/i.test(conf.text + conf.html) && !/\u2014|linkedin/i.test(conf.text + conf.html));
+    check("an address elsewhere gets nothing", !outbox.some((m) => m.to === "remy@elsewhere.example"));
+    const mid = await forgetStats();
+    check("nothing came off on the ask: the name is still on file", mid?.removed === fBefore?.removed && mid?.onFile === fBefore?.onFile, [fBefore, mid]);
+    check("the requests no email confirmed wait in Pilot metrics", (mid?.forget ?? []).some((x) => x.name === "Remy Researched" && x.email === "remy@elsewhere.example") && (mid?.forget ?? []).some((x) => x.name === "Nobody Atall" && x.email === null), mid?.forget);
+    const done = await names({ op: "forget-confirm", c: cTok });
+    check("the link takes the name off", done.status === 200 && /^Done\./.test(done.json?.message ?? ""), done.json);
+    const after = await forgetStats();
+    check("one name off now", after?.removed === (fBefore?.removed ?? 0) + 1, [fBefore, after]);
+    const twice = await names({ op: "forget-confirm", c: cTok });
+    check("the link works once", twice.status === 410, twice.json);
+    check("the server's log has counts only, never the name or the address", /forget removed n=1 via=email/.test(srv.log()) && !/Remy|remy@/.test(srv.log()));
 
     console.log("\nLimits (email on)");
     const fourth = await call({ emailLink: "sal.starter@example.com" });

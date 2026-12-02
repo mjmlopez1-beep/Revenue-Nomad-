@@ -2,8 +2,9 @@
 
 /**
  * Sign-in panel. With an email provider on, it leads with a one-time link by email (and the
- * 6-digit code from that email, for opening Merlin on another device); pasting a personal
- * link or the code at the end of it is the second way in. Without email, pasting is the only way.
+ * 6-digit code from that email, for opening Merlin on another device); pasting the link from
+ * that email is the second way in (a bare code pasted there goes with the email typed above, or
+ * asks for it). Without email, pasting a personal link or its code is the only way.
  * A dialog on desktop, a bottom sheet on phones. It always says where to get a lost link:
  * the support address when the server sends one, otherwise the member who invited them.
  * Opening it adds a history entry, so the back gesture closes it instead of leaving the site.
@@ -14,6 +15,12 @@ import { mailto, signInFailText } from "./contact";
 import { Doorway, NomadArt } from "../ui/fractions/lazy";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+/** A bare 6-digit code from the sign-in email: it only works with the email it went to (POST signInCode). */
+const SIX = /^\d{6}$/;
+/** A code pasted with no email to go with it. */
+export const CODE_NEEDS_EMAIL = "Codes go in the box under your email. Type your email first.";
+/** The paste box's label and its toggle, with email on: the emailed link is what goes there. */
+export const PASTE_LABEL = "Paste the link from your email";
 
 export interface SignInProps {
   open: boolean;
@@ -109,7 +116,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
   const digitsRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
-  /** With email on, pasting a link or code is folded under "Paste a link or code instead". */
+  /** With email on, pasting the emailed link is folded under PASTE_LABEL. */
   const [pasteOpen, setPasteOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -153,12 +160,19 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
     if (busy) return;
     const v = code.trim();
     if (!v) {
-      setCodeErr("Paste your link first, or the code at the end of it.");
+      setCodeErr(emailOn ? "Paste the link from your email first." : "Paste your link first, or the code at the end of it.");
+      return;
+    }
+    // The 6-digit code is not a link: it signs in only with the email it was sent to.
+    const six = v.replace(/\s/g, "");
+    const known = mail.trim();
+    if (emailOn && SIX.test(six) && !EMAIL_RE.test(known)) {
+      setCodeErr(CODE_NEEDS_EMAIL);
       return;
     }
     setBusy(true);
     setCodeErr(null);
-    const r = await post({ signIn: v });
+    const r = emailOn && SIX.test(six) ? await post({ signInCode: { email: known, code: six } }) : await post({ signIn: v });
     if (r.error) {
       setBusy(false);
       setCodeErr(signInFailText(r.error, "pasted"));
@@ -239,9 +253,12 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
         {emailOn &&
           (mailState === "sent" ? (
             <form onSubmit={signInWithCode} noValidate className="lp-dialog-form">
-              <p className="lp-dialog-ok" role="status">
-                If that email is on Merlin, a link is on its way. It works once, for 20 minutes. Check spam if it doesn&apos;t show up.
-              </p>
+              {/* Once something went wrong, the error is the message: the green note goes. */}
+              {digitsErr || codeErr ? null : (
+                <p className="lp-dialog-ok" role="status">
+                  If that email is on Merlin, a link is on its way. It works once, for 20 minutes. Check spam if it doesn&apos;t show up.
+                </p>
+              )}
               <label className="lp-field-label" htmlFor={`${id}-digits`}>
                 On another device? Type the 6-digit code from the email
               </label>
@@ -297,7 +314,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
                   type="email"
                   inputMode="email"
                   autoComplete="email"
-                  placeholder="The email you use with Revenue Nomad"
+                  placeholder="you@yourfirm.com"
                   value={mail}
                   onChange={(e) => {
                     setMail(e.target.value);
@@ -330,7 +347,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
                 setTimeout(() => codeRef.current?.focus(), 30);
               }}
             >
-              Paste a link or code instead
+              {PASTE_LABEL}
             </button>
           </>
         ) : (
@@ -338,7 +355,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
             {emailOn && <hr className="lp-or" />}
             <form onSubmit={signIn} noValidate className="lp-dialog-form">
               <label className="lp-field-label" htmlFor={`${id}-code`}>
-                {emailOn ? "Or paste your sign-in link or code" : "Your sign-in link or code"}
+                {emailOn ? PASTE_LABEL : "Your sign-in link or code"}
               </label>
               <div className="lp-dialog-row">
                 <input

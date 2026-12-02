@@ -24,6 +24,7 @@
   --m-gold: #f2b63a; --m-gold-wash: #fcf1d8; --m-gold-soft: #f6dc9f; --m-gold-ink: #7a540c;
   --m-peach-wash: #f3efe6;
   /* navigation: the dark evergreen sidebar */
+  --m-nav-focus: #c9f24d; /* lime: the focus ring on the dark sidebar and phone top bar */
   --m-nav: #0b1d18; --m-nav-2: #10261f; --m-nav-active: #183329; --m-nav-ink: #b9c7bf; --m-nav-hi: #f3efe6; --m-nav-faint: #93ab9f;
   /* action: lime with evergreen text */
   --m-action: #c9f24d; --m-action-hover: #d5f56e; --m-on-action: #0b1d18;

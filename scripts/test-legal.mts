@@ -234,6 +234,27 @@ async function main() {
   );
   check("the data page links both", src("app/data/DataFlows.tsx").includes('href="/privacy"') && src("app/data/DataFlows.tsx").includes('href="/terms"'));
 
+  console.log("\nSearch engines and link previews (launch audit 2026-12-02)");
+  {
+    const site = (process.env.RN_PUBLIC_URL || "https://merlin.revenuenomad.com").replace(/\/+$/, "");
+    const robots = await fetch(`${BASE}/robots.txt`);
+    const rt = await robots.text();
+    check("robots.txt: the public pages open, the app's routes out, the sitemap named", robots.status === 200 && /User-Agent: \*/i.test(rt) && /Allow: \//.test(rt) && /Disallow: \/api\//.test(rt) && rt.includes(`Sitemap: ${site}/sitemap.xml`), rt);
+    const sm = await fetch(`${BASE}/sitemap.xml`);
+    const st = await sm.text();
+    check("sitemap.xml: the homepage, Privacy, Terms, the data page and the beta link", sm.status === 200 && ["/", "/privacy", "/terms", "/data", "/beta"].every((p) => st.includes(`<loc>${site}${p}</loc>`)), st);
+    for (const [p, canon] of [["/privacy", "/privacy"], ["/terms", "/terms"], ["/data", "/data"], ["/", "/"], ["/remove", "/remove"]] as const) {
+      const h = await (await fetch(BASE + p, { headers: { accept: "text/html" } })).text();
+      check(`${p}: a canonical tag for ${site}${canon === "/" ? "" : canon}`, new RegExp(`<link rel="canonical" href="${(site + (canon === "/" ? "" : canon)).replace(/[.\/]/g, "\\$&")}/?"`).test(h), h.match(/<link rel="canonical"[^>]*>/)?.[0]);
+      if (p === "/") {
+        const og = h.match(/<meta property="og:image" content="([^"]+)"/)?.[1] ?? "";
+        const tw = h.match(/<meta name="twitter:image" content="([^"]+)"/)?.[1] ?? "";
+        check("the link previews' image is on the public site, never the host's address", og.startsWith(`${site}/`) && tw.startsWith(`${site}/`) && !/railway\.app/.test(og + tw), [og, tw]);
+      }
+    }
+    check("the fallback is the production site, not the railway host", src("lib/site.ts").includes('"https://merlin.revenuenomad.com"') && !src("app/layout.tsx").includes("railway.app"));
+  }
+
   console.log("\nThe verification kit");
   const kit = src("docs/google-verification.md");
   check("it has every scope Merlin asks for, Gmail's apart", [...MAIN_SCOPES.filter((s) => s.startsWith("https://")), SCOPE_GMAIL].every((s) => kit.includes(s)));

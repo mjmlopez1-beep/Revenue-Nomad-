@@ -559,6 +559,8 @@ export const POST = guarded(async (req: NextRequest) => {
   if (typeof body.signIn === "string") {
     if (limited(`signin:${ip}`, 30, 10 * 60_000)) return err("That's 30 sign-in tries in 10 minutes, which is the limit. Wait 10 minutes, then try again.", 429);
     const raw = body.signIn.trim();
+    // The 6-digit code from a sign-in email is not a token: it goes with its email (signInCode below).
+    if (/^\d{6}$/.test(raw.replace(/\s/g, ""))) return err("Codes go in the box under your email. Type your email first.");
     // Tokens are base64url, so a link copied with a trailing "." or inside <…> still works.
     const token = raw.match(/[?&]k=([A-Za-z0-9_-]+)/)?.[1] ?? raw.replace(/[^A-Za-z0-9_-]/g, "");
     // A personal link, else a one-time link from a sign-in email (lib/signin.ts), used up here.

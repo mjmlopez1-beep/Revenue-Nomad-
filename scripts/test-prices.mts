@@ -252,7 +252,7 @@ async function main() {
     );
     check("Workflows are named only when the server has them on", !off.some((r) => /Workflow/.test(r[0])) && on.length === off.length + 1);
     const ev = on.find((r) => r[0] === "Evidence Bank");
-    check("Evidence Bank is Close's: the trial only on Free and Pro", !!ev && ev[1] === "In your trial only" && ev[2] === "In your trial only" && /past results/.test(ev[3]));
+    check("Evidence Bank is Close's: the trial only on Free, Close only on Pro", !!ev && ev[1] === "In your trial only" && ev[2] === "Close only" && /past results/.test(ev[3]));
     const ag = on.find((r) => /Agent access/.test(r[0]));
     check("Agent access follows FREE_MCP_PER_DAY, Pro and Close the app's Claude row", !!ag && ag[1] === `${R0.FREE_MCP_PER_DAY} requests a day` && JSON.stringify(ag.slice(1)) === JSON.stringify(CP0.PLAN_ROWS.find((r) => r[0] === "Claude")!.slice(1)));
     const al = on.find((r) => r[0] === "Alerts on your lists");
@@ -307,7 +307,7 @@ async function main() {
     "what Pro leaves out is each a row where Close does more than Pro",
     CP.PRO_LEAVES_OUT.join("|") === "Sending for signature|Your own templates|Merlin drafting|The pipeline moving to Won when they sign" &&
       [/e-signature/, /own templates/, /^Merlin drafting/, /^Pipeline after a signature/].every((re) => CP.CLOSE_ADDS.some(([what, , close]) => re.test(what) || re.test(close))) &&
-      CP.CLOSE_ADDS.some(([what, pro]) => /signature/i.test(what) && pro === "In your trial only"),
+      CP.CLOSE_ADDS.some(([what, pro]) => /signature/i.test(what) && pro === "Close only"),
     CP.CLOSE_ADDS,
   );
   // Every file a member could read from (pages, components, emails, the connector's words, the Terms, the Privacy Policy, /data, the docs) is scanned, comments too.

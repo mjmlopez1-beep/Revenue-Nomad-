@@ -462,7 +462,7 @@ async function main() {
   const gsv = await S.signProposal(glink, { name: "Dana Whitfield", consent: true, hash: gv.hash }, who, BASE);
   const gm = mails.slice(m7).filter((m) => /^Signed: /.test(m.subject));
   check("…signed as today: no choice, no sealed PDF, no attachment", gsv.status === "signed" && !gsv.signedChoice && !gsv.sealed && gm.length === 2 && gm.every((m) => !m.attachments?.length && !/chose/i.test(m.text)) && (await S.sealedPdf(S.copyToken((await T.loadState()).proposals!.find((q) => q.id === g.id)!.sends[0].id), BASE)) === null);
-  check("the plans table: both Close rows, Free and Pro in the trial only", ["Give them options to pick from", "Sealed PDF anyone can check"].every((w) => CP.PLAN_ROWS.some((r) => r[0] === w && r[1] === "In your trial only" && r[2] === "In your trial only") && CP.CLOSE_ADDS.some((r) => r[0] === w)) && CP.LANDING_ROWS.every((r) => !/options to pick|Sealed PDF/.test(r[0])));
+  check("the plans table: both Close rows, Free in the trial only, Pro Close only", ["Give them options to pick from", "Sealed PDF anyone can check"].every((w) => CP.PLAN_ROWS.some((r) => r[0] === w && r[1] === "In your trial only" && r[2] === "Close only") && CP.CLOSE_ADDS.some((r) => r[0] === w)) && CP.LANDING_ROWS.every((r) => !/options to pick|Sealed PDF/.test(r[0])));
   /* ---------- the member's own signature ---------- */
 
   const MS = await import("../lib/proposals/memberSig");
