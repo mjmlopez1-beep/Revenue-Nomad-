@@ -252,7 +252,8 @@ async function main() {
     const firstText = await firstRes.text();
     const first = JSON.parse(firstText) as { today?: { me: { id: string; admin?: boolean }; companies: CompanyRec[] }; view?: unknown };
     check(`${who}: Home's first screen is Today's answer, no table`, !!first.today && !first.view && first.today.me.id === full.me!.id, Object.keys(first));
-    check(`${who}: under Today's cap, and a small part of the whole table`, firstText.length <= TODAY_MAX && firstText.length * 20 < fullText.length, { first: firstText.length, full: fullText.length });
+    // A twelfth, not a twentieth (Phase 3): Home now always carries a first move with its company, even for a member who joined after the day's run; the made-up seed's whole table is small (about 157 KB), the real one far bigger. TODAY_MAX is the hard cap.
+    check(`${who}: under Today's cap, and a small part of the whole table`, firstText.length <= TODAY_MAX && firstText.length * 12 < fullText.length, { first: firstText.length, full: fullText.length });
     const byId = new Map(full.companies.map((c) => [c.id, c]));
     const recs = (first.today?.companies ?? []).map(unpackCompany);
     const bad = recs.filter((c) => !same(c, byId.get(c.id)));
