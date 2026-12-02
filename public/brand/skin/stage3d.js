@@ -3,6 +3,8 @@
 // Ported verbatim from merlin-home stage3d.js (v=1796057622). Changed only: asset paths (illustrated
 // portraits and a drawn company mark shipped under /brand/skin/) and the sample company's name
 // (a real company before, now Larkspur, which is made up).
+// Added for the owner (2026-12-02): the five rings that become the tower turn on their own, on a clock and
+// not on scroll, for as long as they are apart (RING below); the scroll story is otherwise as built.
 (function () {
   var A = window.anime, root = document.querySelector(".story-pin"), wrap = document.querySelector(".story-wrap");
   if (!A || !root) return;
@@ -26,6 +28,18 @@
   var NT = 5, RAD = [300, 244, 190, 138, 90], TH = 68, SEG = 48;
   var TWIST = [0, 74, 151, 218, 292];
   var tiers = [];
+  // ---------- the rings turn on their own: each ring about its own axis, alternate rings the other way, a turn
+  // in about 24 to 30 seconds. Time drives it, never scroll. It shows in full while the rings are apart
+  // (S.scatter 1) and eases out as they close into the tower; the angle is only folded back to one turn
+  // when that cannot show (rings fully apart, or fully closed), so nothing ever jumps. Off under reduced motion.
+  var RING = { a: [0, 0, 0, 0, 0], w: [15, -13, 14, -12, 13], last: 0, on: true };
+  function ringStep(now, k) {
+    var dt = RING.last ? Math.min(0.1, (now - RING.last) / 1000) : 0; RING.last = now;
+    for (var i = 0; i < NT; i++) {
+      RING.a[i] += RING.w[i] * D * dt;
+      if (k >= 0.999 || k <= 0.001) RING.a[i] = ((RING.a[i] + Math.PI) % TAU + TAU) % TAU - Math.PI;
+    }
+  }
   function Mesh() { this.v = []; this.faces = []; this.lines = []; this.dots = []; }
   Mesh.prototype.p = function (x, y, z) { this.v.push([x, y, z]); return this.v.length - 1; };
   Mesh.prototype.face = function (idx, ref, edges, kind) {
@@ -137,7 +151,7 @@
   }
   var YC = 215;
   function tierPose(i) {
-    var m = tiers[i], k = S.scatter, rot = (TWIST[i] * S.twist) * D + S.spin * (i % 2 ? -1 : 1) * TAU + S.wf * (i % 2 ? -1 : 1) * (0.5 + i * 0.22) + m.sc.ry * k;
+    var m = tiers[i], k = S.scatter, rot = (TWIST[i] * S.twist) * D + S.spin * (i % 2 ? -1 : 1) * TAU + S.wf * (i % 2 ? -1 : 1) * (0.5 + i * 0.22) + m.sc.ry * k + (RING.on ? RING.a[i] * k : 0);
     return { L: rot3(rot, m.sc.rx * k, m.sc.rz * k), t: [m.sc.ox * k, i * TH + (i - 2) * 96 * S.explode - YC + m.sc.oy * k, m.sc.oz * k], rot: rot };
   }
   function xf(L, t, p, out) {
@@ -398,7 +412,7 @@
     });
     var tagIntro = root.querySelector(".tag-intro"); if (tagIntro) tagIntro.remove();
     resize();
-    var draw = function (tg, t) { useTarget(tg); curTarget = tg; tg.t = t; tl.seek(t); render(); };
+    var draw = function (tg, t) { useTarget(tg); curTarget = tg; tg.t = t; tl.seek(t); RING.on = tg.n === 0; render(); };
     var play = function (tg) {
       if (tg.playing) return; tg.playing = true;
       var t0 = performance.now(), from = tg.n * CH + 1, to = (tg.n + 1) * CH - 2, dur = 1900;
@@ -410,6 +424,17 @@
       targets.forEach(function (tg) { tg.art.setAttribute("data-n", tg.n); io3.observe(tg.art); });
     } else targets.forEach(function (tg) { draw(tg, (tg.n + 1) * CH - 2); });
     var redrawAll = function () { targets.forEach(function (tg) { draw(tg, tg.t); }); };
+    // chapter 1's drawing: the rings keep turning while it is on screen (its rings are always apart)
+    if (!reduce && "IntersectionObserver" in window) {
+      var ring0 = targets[0], ringVis = false, ringRaf = null;
+      var ringLoop = function (now) {
+        ringRaf = null;
+        if (!ringVis) { RING.last = 0; return; }
+        ringStep(now, 1); if (!ring0.playing || ring0.t >= CH - 2) draw(ring0, ring0.t);
+        ringRaf = requestAnimationFrame(ringLoop);
+      };
+      new IntersectionObserver(function (es) { ringVis = es[es.length - 1].isIntersecting; if (ringVis && !ringRaf) ringRaf = requestAnimationFrame(ringLoop); }).observe(ring0.art);
+    }
     tessImg.onload = logoImg.onload = leeImg.onload = jamImg.onload = redrawAll;
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(redrawAll);
     var rw = window.innerWidth;
@@ -422,7 +447,7 @@
   // ---------- desktop: screen readers get each sample card inside its chapter
   [[3, ".card-note"], [4, ".card-wf"], [5, ".card-doc"]].forEach(function (q) {
     var card = root.querySelector(q[1]); if (!card || !chapters[q[0]]) return;
-    var p = document.createElement("p"); p.className = "sr"; p.textContent = "Sample. " + [].map.call(card.querySelectorAll(".label, p, li, .pricerow b, .pricerow span:last-child"), function (e) { return e.textContent.replace(/\s+/g, " ").trim(); }).filter(Boolean).join(". ") + ".";
+    var p = document.createElement("p"); p.className = "sr"; p.textContent = [].map.call(card.querySelectorAll(".label, p, li, .pricerow b, .pricerow span:last-child"), function (e) { return e.textContent.replace(/\s+/g, " ").trim(); }).filter(Boolean).join(". ") + ".";
     chapters[q[0]].appendChild(p);
   });
 
@@ -436,17 +461,24 @@
     if (reduce) goal = Math.min(N - 0.001, Math.floor(goal * N) + 0.999) / N;
     kick();
   }
-  function tick() {
+  // the rings turn while they are apart and the stage is on screen; scrolling back to them starts it again
+  function turning() {
+    if (reduce || S.scatter <= 0.001) return false;
+    var r = wrap.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight;
+  }
+  function tick(now) {
     raf = null;
     var before = cur; cur += (goal - cur) * (reduce ? 1 : 0.13); if (Math.abs(goal - cur) < 0.0003) cur = goal;
-    if (cur !== before || dirty) {
-      tl.seek(cur * (TOTAL - 1)); render(); dirty = false;
+    var turn = turning(); if (turn) ringStep(now || performance.now(), S.scatter); else RING.last = 0;
+    if (cur !== before || dirty || turn) {
+      if (cur !== before || dirty) tl.seek(cur * (TOTAL - 1));
+      render(); dirty = false;
       if (rail) rail.style.transform = "scaleX(" + cur.toFixed(4) + ")";
       var idx = Math.min(N - 1, Math.floor(cur * N));
       marks.forEach(function (m, n) { m.classList.toggle("on", n === idx); m.classList.toggle("done", n < idx); });
       if (count) count.textContent = String(idx + 1).padStart(2, "0");
     }
-    if (cur !== goal) kick();
+    if (cur !== goal || turning()) kick();
   }
   tessImg.onload = logoImg.onload = leeImg.onload = jamImg.onload = function () { dirty = true; kick(); };
   window.addEventListener("scroll", measure, { passive: true });
@@ -455,5 +487,5 @@
   resize(); tl.seek(0); measure();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { dirty = true; kick(); });
   root.classList.add("ready");
-  window.__story = { S: S, items: function () { return items.length; } };
+  window.__story = { S: S, items: function () { return items.length; }, rings: function () { return RING.a.slice(); } };
 })();
