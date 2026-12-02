@@ -26,6 +26,7 @@ import type { RouteType, WayBand, Zone } from "@/lib/paths/rank";
 import { WAY_AXIS, WAY_BANDS, ZONES, betweenWords, wayBandIdx } from "@/lib/paths/rank";
 import { EXPORT_STEPS, lockedWaysWords, namesOnlyShort, warmCounts, type RouteView, type SuggestRow, type WarmRow, type WarmView, type WaySource } from "@/lib/paths/types";
 import { gmailLink } from "@/lib/moveNote";
+import { NoEmail } from "../NoEmail";
 import { IconX, TileLogo, useToast } from "../../ui/shared";
 import { useCopy } from "../Credits";
 import { useUi } from "../ui";
@@ -886,7 +887,12 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
     if (act?.kind === "message") {
       const res = await ui.act(act.conversation ? { type: "message.send", conversationId: act.conversation, text: text.trim() } : ({ type: "message.connect", memberId: act.member, text: text.trim() } as never), { quiet: true });
       if (!res.ok) return;
-    } else window.open(gmailLink(ask.note.email, ask.note.subject, text), "_blank", "noopener");
+    } else {
+      // Open in Gmail only with their address on file: To, the subject and the note (the button isn't there without one).
+      const link = gmailLink(ask.note.email, ask.note.subject, text);
+      if (!link) return;
+      window.open(link, "_blank", "noopener");
+    }
     await markSent();
   };
   return (
@@ -1003,12 +1009,16 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
                         onSent={() => void markSent()}
                       />
                     )}
-                    <button type="button" className={`btn${ask.act?.kind !== "message" && sendOn ? "" : " btn-pine"}`} disabled={busy} aria-busy={busy} onClick={() => void sendIt()}>
-                      {ask.act?.kind === "message" ? `Send to ${ask.act.first} on Merlin` : "Open in Gmail"}
-                    </button>
+                    {ask.act?.kind === "message" || gmailLink(ask.note.email, ask.note.subject, text) ? (
+                      <button type="button" className={`btn${ask.act?.kind !== "message" && sendOn ? "" : " btn-pine"}`} disabled={busy} aria-busy={busy} onClick={() => void sendIt()}>
+                        {ask.act?.kind === "message" ? `Send to ${ask.act.first} on Merlin` : "Open in Gmail"}
+                      </button>
+                    ) : (
+                      <NoEmail first={ask.note.to.split(" ")[0]} />
+                    )}
                     {ask.act?.kind !== "message" && (
                       <button type="button" className="btn" onClick={() => void copy(text, "Note copied.")}>
-                        Copy
+                        Copy note
                       </button>
                     )}
                     <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void markSent()}>

@@ -119,6 +119,8 @@ export function useUi(): Ui {
   if (!u) throw new Error("UiCtx missing");
   return u;
 }
+/** The same, or null outside the app (a sheet that also renders on its own). */
+export const useUiMaybe = (): Ui | null => useContext(UiCtx);
 /**
  * The Ui for what renders inside every row and cell. Its `me` is the member as of the last change
  * a cell can show (any credits left, unlocks left today, earning open, the pick-list limit): the

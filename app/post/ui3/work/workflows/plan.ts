@@ -8,6 +8,7 @@
  */
 import { STAGE_OF, TRIGGER_SAY, kindOf, triggerLine, type SimpleCfg } from "@/lib/workflows/simple";
 import type { StepPrices } from "@/lib/workflows/types";
+import { gmailLink } from "@/lib/moveNote";
 
 export const creditWords = (n: number) => (n === 1 ? "1 credit" : `${n} credits`);
 /** The monthly credit limit a template starts with (an enforced cap: the run pauses and asks at it). */
@@ -225,8 +226,8 @@ export function runTimeline(run: RunLike, names: Record<string, string> = {}): T
   }));
 }
 
-/** Gmail's own compose window with the note filled in: the fallback when Merlin can't send it (the member sends it themselves). */
-export function gmailComposeUrl(to: string | null | undefined, subject: string, body: string): string {
-  const addr = String(to ?? "").trim();
-  return `https://mail.google.com/mail/?view=cm&fs=1${/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(addr) ? `&to=${encodeURIComponent(addr)}` : ""}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-}
+/**
+ * Gmail's own compose window with To, the subject and the note filled in: the fallback when Merlin can't send it
+ * (the member sends it themselves). Null without their address: never a bare Gmail (lib/moveNote.ts gmailLink).
+ */
+export const gmailComposeUrl = (to: string | null | undefined, subject: string, body: string): string | null => gmailLink(to, subject, body);

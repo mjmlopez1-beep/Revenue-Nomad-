@@ -9,6 +9,15 @@
 .u3p .cvp-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .u3p .cvp-acts .m-gives { margin: 0; }
 .u3p .cvp-yours { align-self: center; }
+/* People to target: warm paths in, direct paths in, others on file (CompanyPeople.tsx PeoplePanel). */
+.u3p .cvp-g { padding: 14px 0 4px; border-top: 1px solid var(--m-line); }
+.u3p .cvp-g > .m-eyebrow, .u3p .cvp-g > .m-small, .u3p .cvp-g > .cvp-none { margin: 0 22px; }
+.u3p .cvp-g > .m-small { margin-top: 4px; margin-bottom: 6px; }
+.u3p .cvp-g > .cvp-none { padding: 6px 0 12px; }
+.u3p .cvp-g > .evb { margin: 4px 22px 12px; }
+.u3p .cvp-g .cvp-list > li:first-child { border-top: 0; }
+.u3p .cvp .cvp-list > li > .pc-sts { align-self: start; }
+@media (max-width: 760px) { .u3p .cvp-g > .m-eyebrow, .u3p .cvp-g > .m-small, .u3p .cvp-g > .cvp-none, .u3p .cvp-g > .evb { margin-left: 16px; margin-right: 16px; } }
 .u3p .cvp > .evb { margin: 4px 22px 16px; }
 .u3p .cvp .m-panel-b { padding-top: 0; }
 

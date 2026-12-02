@@ -38,6 +38,7 @@ import { DEFAULT_CAP, RUNS_LIST_LINE, RUNS_RULE, capWords, creditWords, gmailCom
 import { ClayIcon, ClaySource } from "../../../clay/Clay";
 import { useClay } from "../../../clayClient";
 import "./workflows.css";
+import { NoEmail, noEmailWords } from "../../../NoEmail";
 
 /* ---------------- the API ---------------- */
 
@@ -1439,11 +1440,14 @@ function RunSheet({ wfId, view, catalog, onClose, refresh, openMessages }: { wfI
                   </div>
                   {e.note && <p>{e.note}</p>}
                   {noteSay && <p className="wf3-tl-note">{noteSay}</p>}
-                  {preview && (
-                    <a className="w-link" href={gmailComposeUrl(preview.to, preview.subject, preview.body)} target="_blank" rel="noreferrer">
-                      Open in Gmail to send it yourself <WIc n="ext" />
-                    </a>
-                  )}
+                  {preview &&
+                    (gmailComposeUrl(preview.to, preview.subject, preview.body) ? (
+                      <a className="w-link" href={gmailComposeUrl(preview.to, preview.subject, preview.body)!} target="_blank" rel="noreferrer">
+                        Open in Gmail to send it yourself <WIc n="ext" />
+                      </a>
+                    ) : (
+                      <p className="w-help">{noEmailWords(null)} Merlin found no address for this note, so it wasn&apos;t opened in Gmail.</p>
+                    ))}
                 </div>
               </div>
             </li>
@@ -1460,7 +1464,7 @@ const EMAIL_OK = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
  * The note a run asks about, exactly as it would go: who it is from and to, the subject, the text.
  * One tap approves it and it goes from the member's own Gmail (lib/send: the address, the daily
  * limit and one send per note are checked there, and there are 30 seconds to undo). Without Gmail
- * connected for sending, the tap asks Google once and comes back; Open in Gmail always works.
+ * connected for sending, the tap asks Google once and comes back; Open in Gmail works once To has their address.
  */
 function ApproveNote({ runId, note, gmail, onDone }: { runId: string; note: RunNote; gmail: GmailState; onDone: () => Promise<void> }) {
   const toast = useToast();
@@ -1525,9 +1529,13 @@ function ApproveNote({ runId, note, gmail, onDone }: { runId: string; note: RunN
           Skip
         </button>
         <span className="w-sp" />
-        <a className="m-btn m-btn-sm m-btn-secondary" href={gmailComposeUrl(note.to || to, subject, body)} target="_blank" rel="noreferrer">
-          Open in Gmail <WIc n="ext" />
-        </a>
+        {gmailComposeUrl(note.to || to, subject, body) ? (
+          <a className="m-btn m-btn-sm m-btn-secondary" href={gmailComposeUrl(note.to || to, subject, body)!} target="_blank" rel="noreferrer">
+            Open in Gmail <WIc n="ext" />
+          </a>
+        ) : (
+          <NoEmail first={note.toName ? note.toName.split(" ")[0] : null} look="ui3" />
+        )}
         <button type="button" className="m-btn m-btn-sm m-btn-ghost" disabled={busy} title="You sent it from your own Gmail: Merlin sends nothing and carries on" onClick={() => void tap(true, true)}>
           I sent it myself
         </button>

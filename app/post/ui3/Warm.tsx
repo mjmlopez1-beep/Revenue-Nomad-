@@ -19,6 +19,7 @@ import dynamic from "next/dynamic";
 import type { RouteStepView, RouteView } from "@/lib/paths/types";
 import { ROUTE_TYPE_HINT, type RouteType } from "@/lib/paths/rank";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
+import { NoEmail } from "../NoEmail";
 import { personDraftKey } from "@/lib/personDrafts";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "../personDraftStore";
 import { useApp } from "../shell/pages";
@@ -536,7 +537,7 @@ function AskSheet({ route, company, companyId, onClose, onUsed }: { route: Route
           <>
             <p className="m-small" style={{ marginTop: 8 }}>
               To {note.to}
-              {note.email ? ` · ${note.email}` : ". Add their address in your mail."} Drafted by Merlin from what you both have on file. Change anything.
+              {note.email ? ` · ${note.email}` : `. No email on file for ${note.to.split(" ")[0]}: copy the note and send it where you reach them.`} Drafted by Merlin from what you both have on file. Change anything.
             </p>
             <input className="wp-subj" value={subject} maxLength={160} onChange={(e) => change(e.target.value, body)} aria-label="Subject" />
             <textarea value={body} maxLength={2000} onChange={(e) => change(subject, e.target.value)} aria-label="Message" />
@@ -561,15 +562,22 @@ function AskSheet({ route, company, companyId, onClose, onUsed }: { route: Route
                 }}
               >
                 <Ic n="copy" />
-                Copy
+                Copy note
               </button>
-              <a className="m-btn m-btn-secondary" href={mailtoLink(note.email, subject, body)} onClick={use}>
-                Another mail app
-              </a>
-              <a className="m-btn m-btn-primary" href={gmailLink(note.email, subject, body)} target="_blank" rel="noreferrer" onClick={use}>
-                <Ic n="send" />
-                Open in Gmail
-              </a>
+              {gmailLink(note.email, subject, body) ? (
+                <>
+                  <a className="m-btn m-btn-secondary" href={mailtoLink(note.email, subject, body)} onClick={use}>
+                    Another mail app
+                  </a>
+                  <a className="m-btn m-btn-primary" href={gmailLink(note.email, subject, body)!} target="_blank" rel="noreferrer" onClick={use}>
+                    <Ic n="send" />
+                    Open in Gmail
+                  </a>
+                </>
+              ) : (
+                // Their address isn't on file for the member: say so; Copy note (beside it) is the way to send it.
+                <NoEmail first={note.to.split(" ")[0]} look="ui3" />
+              )}
             </div>
             <p className="m-small" style={{ marginTop: 12 }}>
               Merlin drafts, you send. Nothing goes out until you press Send in your own mail.

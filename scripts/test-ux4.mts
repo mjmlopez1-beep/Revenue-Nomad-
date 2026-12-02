@@ -216,7 +216,7 @@ async function main() {
 
   const free3 = PM.cardOf({ me, co: coOpen, p: rec({ name: v("Dee Decider"), title: v("CEO"), relationship: v("Decision maker"), email: L, phone: E, linkedin: E }), clay: clayOn });
   check("Free, name open: name and title show, email costs 1 credit, a missing phone is Add it · +1 credit", free3.named && free3.label === "Dee Decider" && free3.title === "CEO" && free3.email.k === "locked" && (free3.email as { price: number }).price === 1 && free3.phone.k === "add" && (free3.phone as { earn: string }).earn === "credit", free3);
-  check("Free, name open: Find with Clay for the missing phone only (the email is on file, locked)", free3.clay.phone && !free3.clay.email);
+  check("Free, name open: the email is on Merlin, locked (\"On Merlin: unlock it\"); a missing phone never offers Clay (email only)", !free3.clay.phone && !free3.clay.email && PM.contactState(free3, "email", { clay: { on: true, connected: true }, site: true }).k === "unlock" && PM.contactHead(PM.contactState(free3, "phone", { clay: { on: true, connected: true }, site: true })) === "Phone not on file");
   check("Free, name open: Draft a note, Add to pipeline, Open the company", free3.acts.message === "draft" && free3.acts.pipeline && free3.acts.openCo);
 
   // Pro (openAll): the server sends the name, title and LinkedIn as values, email and phone still 1 credit each.
@@ -229,7 +229,7 @@ async function main() {
 
   const people = { name: v("Dee Decider"), title: v("CEO"), email: E, phone: E };
   const at = (country: string | null, region: string | null) => PM.cardOf({ me, co: { ...coOpen, country, region }, p: rec(people), clay: clayOn });
-  check("Clay: offered at a US company outside California", at("United States", "Texas").clay.email && at("United States", "Texas").clay.phone);
+  check("Clay: offered at a US company outside California, for the email only", at("United States", "Texas").clay.email && !at("United States", "Texas").clay.phone);
   // The button is the same as the full record's wherever the person is named at an open company: who is never sent
   // (California, outside the US, can't be placed, opted out) is the server's answer on the tap, from the person's own
   // location before the HQ, and nothing goes to Clay (scripts/test-clay.mts, "Never sent").
@@ -448,7 +448,7 @@ async function main() {
   const card = read("app/post/ui3/PersonCard.tsx");
   check("the card spends only through the record's own unlock (it asks first and offers Undo)", /ui\.unlock\(/.test(card) && !/type: "unlock"/.test(card));
   check("the card never sends by itself: Message on Merlin waits for Send, Gmail opens a draft", /Send on Merlin/.test(card) && /gmailLink\(/.test(card) && !/message\.send"/.test(card));
-  check("Find with Clay and Connect Clay are words on the card, not only a mark", /Find with Clay/.test(card) && /Connect Clay/.test(card));
+  check("Enrich with Clay (the shared button, its words) and Connect Clay in Settings are on the card, not only a mark", /<ClayButton f=\{f\}/.test(card) && /Connect Clay in Settings/.test(card));
 
   // [p1flow] Your profile: Done at the top saves what was changed (as Save does); the title opens as stored or as set-up showed it.
   const sheet = read("app/post/ui.tsx");

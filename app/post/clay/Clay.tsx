@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Enrich with Clay on the page (find-design/v5/clay.html): one Clay button ("Find with Clay", ClayFill
- * and ClayButton) right beside every empty email and phone slot on a person, on every page that shows
+ * Enrich with Clay on the page (find-design/v5/clay.html): one Clay button ("Enrich with Clay", ClayFill
+ * and ClayButton) right beside every empty work email slot on a person (email only: Clay is never asked
+ * for a phone, so a phone slot carries no Clay button), on every page that shows
  * one, the line under the slot while Clay looks and after, a value found with the member's Clay
  * ("Found with your Clay · Private to you"), and the Clay card on Integrations. Nothing renders with
  * RN_CLAY off (status.on false).
@@ -18,7 +19,7 @@ import type { ClayField, ClayKind } from "@/lib/clay/types";
 import { CLAY_WORDS as W } from "@/lib/clay/types";
 import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
-import { CLAY_NOTICE_WORDS, CLAY_SETTINGS, clayValueOf, disconnectClay, findWithClay, loadClay, rememberTap, startClay, takeClayNotice, takeWaitingTap, useClay } from "../clayClient";
+import { CLAY_NOTICE_WORDS, CLAY_SETTINGS, clayFinding, clayValueOf, disconnectClay, findWithClay, loadClay, rememberTap, startClay, takeClayNotice, takeWaitingTap, useClay } from "../clayClient";
 import "./clay.css";
 
 /** Clay's own mark (its colours, never changed), as the brand files give it. */
@@ -85,7 +86,9 @@ export interface ClayFind {
   /** The line under the value (finding, connect first, nothing found...), or null. */
   line: ReactNode;
   finding: boolean;
-  /** Tap "Find with Clay": look the person up with the member's own Clay. */
+  /** Why the last tap was refused before anything went to Clay ("no_site"...), else null. */
+  code: string | null;
+  /** Tap "Enrich with Clay": look the person up with the member's own Clay. */
   run: () => void;
 }
 
@@ -94,11 +97,15 @@ export interface ClayFind {
  * ("Clay connected. Finding Owen's email.").
  */
 export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: string): ClayFind {
-  const { status, mine } = useClay();
+  const snapNow = useClay();
+  const { status, mine } = snapNow;
   const toast = useToast();
   const [line, setLine] = useState<Line>(null);
-  const [finding, setFinding] = useState(false);
-  const on = !!status?.on;
+  const [code, setCode] = useState<string | null>(null);
+  const [findingHere, setFinding] = useState(false);
+  // A lookup started from another view of this person (the card closed and opened again) still shows as finding here.
+  const finding = findingHere || clayFinding(snapNow, kind, id, field);
+  const on = !!status?.on && field === "email";
   const value = on ? clayValueOf(mine, kind, id, field) : null;
   const what = field === "email" ? "email" : "phone number";
   const run = async (auto = false) => {
@@ -108,6 +115,7 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
     }
     if (status.broken) return setLine({ kind: "reconnect", text: W.reconnect });
     if (finding) return;
+    setCode(null);
     setFinding(true);
     setLine({ kind: "finding", text: W.finding });
     if (auto) toast(`Clay connected. Finding ${who ? `${who}'s` : "their"} ${what}.`);
@@ -121,7 +129,10 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
     } else if (a.state === "not_connected") {
       rememberTap(kind, id, field);
       setLine({ kind: "connect", text: W.connect });
-    } else setLine({ kind: a.state === "reconnect" ? "reconnect" : a.state === "no_credits" ? "credits" : a.state === "never" ? "never" : "msg", text: a.message });
+    } else {
+      setCode(a.code ?? (a.state === "never" ? "never" : null));
+      setLine({ kind: a.state === "reconnect" ? "reconnect" : a.state === "no_credits" ? "credits" : a.state === "never" ? "never" : "msg", text: a.message });
+    }
   };
   // Back from connecting Clay: the slot that was tapped runs once, by itself.
   const auto = useRef(false);
@@ -135,10 +146,12 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status?.connected]);
   const tap = () => void run();
-  if (!on) return { on: false, value: null, line: null, finding: false, run: tap };
-  // A value Clay found later (a background answer) replaces "still finding".
-  const lineNode = line && !(value && (line.kind === "still" || line.kind === "finding")) ? <ClayLine line={line} /> : null;
-  return { on, value, line: lineNode, finding, run: tap };
+  // A phone keeps a value Clay found before (it is the member's), and is never looked up again.
+  if (!on) return { on: false, value: status?.on && field === "phone" ? clayValueOf(mine, kind, id, field) : null, line: null, finding: false, code: null, run: tap };
+  // A value Clay found later (a background answer) replaces "still finding"; a lookup running from another view shows as finding.
+  const shown: Line = line ?? (finding ? { kind: "finding", text: W.finding } : null);
+  const lineNode = shown && !(value && (shown.kind === "still" || shown.kind === "finding")) ? <ClayLine line={shown} /> : null;
+  return { on, value, line: lineNode, finding, code, run: tap };
 }
 
 /**
@@ -148,12 +161,14 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
  */
 export function ClayButton({ f, kind, id, field, who }: { f: ClayFind; kind: ClayKind; id: string; field: ClayField; who?: string | null }) {
   const { status } = useClay();
+  // Email only: never a Clay button beside a phone.
+  if (field !== "email") return null;
   const what = field === "email" ? "email" : "phone number";
   const whose = who ? `${who}'s` : "their";
   const connected = !!status?.connected && !status.broken;
   if (connected)
     return (
-      <button type="button" className="cy-btn" disabled={f.finding} aria-busy={f.finding} aria-label={f.finding ? W.finding : `Find ${whose} ${what} with Clay`} title={W.tipLong} onClick={f.run} data-clay={field}>
+      <button type="button" className="cy-btn" disabled={f.finding} aria-busy={f.finding} aria-label={f.finding ? W.finding : `Enrich with Clay: find ${whose} work ${what}`} title={W.tipLong} onClick={f.run} data-clay={field}>
         {f.finding ? <span className="cy-spin" aria-hidden /> : <ClayIcon size={14} />}
         <span>{f.finding ? "Finding" : W.tip}</span>
       </button>
@@ -220,7 +235,7 @@ export function ClayValue({ value, label }: { value: string; label: string }) {
   );
 }
 
-/** Clay fills only a missing email or phone: never one on file (shown, or opened for a credit). */
+/** Clay fills only a missing work email: never one on file (shown, or opened for a credit). */
 export const clayFills = (cell: Cell | undefined): boolean => !cell || cell.s === "empty";
 
 /**
@@ -234,6 +249,13 @@ export const clayFills = (cell: Cell | undefined): boolean => !cell || cell.s ==
 export function ClayFill({ kind, id, field, label, who, cell, note = false, children }: { kind: ClayKind; id: string; field: ClayField; label: string; who?: string | null; cell?: Cell; note?: boolean; children: ReactNode }) {
   const { status } = useClay();
   const f = useClayFind(kind, id, field, who ?? undefined);
+  // A phone: a value the member's Clay found before still shows; otherwise the slot as it is, with no Clay button.
+  if (!f.on && f.value)
+    return (
+      <span className="cy-fill">
+        <ClayValue value={f.value} label={label} />
+      </span>
+    );
   if (!f.on) return <>{children}</>;
   if (f.value)
     return (
@@ -307,7 +329,7 @@ export function ClayCard() {
               <ClayWord height={24} />
               <span className={`cy-pill${connected && !status.broken ? " on" : status.broken ? " warn" : ""}`}>{going ? "Connecting" : connected ? (status.broken ? "Reconnect" : "Connected") : "Not connected"}</span>
             </h2>
-            <p>Find a missing email or phone for one person with your own Clay account, without leaving Merlin.</p>
+            <p>Find a missing work email for one person with your own Clay account, without leaving Merlin.</p>
           </div>
           <div className="cy-card-a">
             {connected ? (

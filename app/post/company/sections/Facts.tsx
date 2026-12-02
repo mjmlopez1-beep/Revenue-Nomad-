@@ -538,12 +538,12 @@ export function PairLock({ entity = "engagement", id, hidden, fields, waits }: {
   );
 }
 
-/** A person's email and phone carry the Clay button (clay/Clay.tsx) while Clay is on for Merlin. */
-const CLAY_FIELDS: ClayField[] = ["email", "phone"];
+/** A person's email carries the Clay button (clay/Clay.tsx) while Clay is on for Merlin. Email only: never a phone. */
+const CLAY_FIELDS: ClayField[] = ["email"];
 
 /**
  * A person's email or phone row with Clay: the member's own Clay value when their Clay found one
- * ("Found with your Clay · Private to you"); "Not on file" with Find with Clay right beside it when
+ * ("Found with your Clay · Private to you"); "Not on file" with Enrich with Clay right beside it when
  * nothing is; else the row as it is (a value on file, or one to open for a credit).
  */
 function ClayRow({ t, cell, label, clay, note, waits }: { t: FactRef; cell: Cell | undefined; label: string; clay: { kind: ClayKind; id: string; who?: string }; note?: ReactNode; waits?: string | null }) {
@@ -626,7 +626,7 @@ export function FieldList({
   waits?: (field: string) => string | null;
   /** What a field's lock opens, where its label says more than "Unlock" (a seat holder's: "who held it"). */
   nouns?: Record<string, string>;
-  /** A person whose name the member sees: an empty email or phone row carries Find with Clay beside "Not on file" (RN_CLAY). */
+  /** A person whose name the member sees: an empty email or phone row carries Enrich with Clay beside "Not on file" (RN_CLAY). */
   clay?: { kind: ClayKind; id: string; who?: string };
 }) {
   const ui = useUi();

@@ -193,7 +193,7 @@ export function PeopleTable({
   knownOf?: (p: PersonRec) => KnownPersonView | null;
 }) {
   const net = useNetCompany(i.c.hidden ? null : i.c.id);
-  // Enrich with Clay (RN_CLAY): the email and phone columns make room for Find with Clay and a value found with it.
+  // Enrich with Clay (RN_CLAY): the email column makes room for Enrich with Clay and a value found with it (email only).
   const clayOn = !!useClay().status?.on;
   const people = i.people;
   if (!people.length) return null;
@@ -232,7 +232,7 @@ export function PeopleTable({
                   <span className="co-sub">{tie}</span>
                 </span>
               </Cell>
-              {/* Enrich with Clay (RN_CLAY): Find with Clay right beside an empty email or phone, for a person whose name the member sees. */}
+              {/* Enrich with Clay (RN_CLAY): Enrich with Clay right beside an empty email (never a phone), for a person whose name the member sees. */}
               <Cell opened={opened(p.cells.email)}>{name && !i.c.hidden ? <ClayFill kind="p" id={p.id} field="email" label="Email" who={name.split(/\s+/)[0]} cell={p.cells.email}>{personCell("email", r)}</ClayFill> : personCell("email", r)}</Cell>
               <Cell opened={opened(p.cells.phone)}>{name && !i.c.hidden ? <ClayFill kind="p" id={p.id} field="phone" label="Phone" who={name.split(/\s+/)[0]} cell={p.cells.phone}>{personCell("phone", r)}</ClayFill> : personCell("phone", r)}</Cell>
               <Cell opened={opened(p.cells.linkedin)}>{personCell("linkedin", r)}</Cell>

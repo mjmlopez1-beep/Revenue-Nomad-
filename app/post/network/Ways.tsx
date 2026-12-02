@@ -26,12 +26,14 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import type { CoInfo } from "../model";
 import { useUi } from "../ui";
 import { useCopy } from "../Credits";
+import { copyText } from "../hooks";
 import { InviteConnect } from "../Invite";
 import { UnlockCompany } from "../Drawer";
 import { CompanyLogo, useToast } from "../../ui/shared";
 import { Chip, EmptyState, PageHead } from "../../ui/system";
 import { Prop } from "../../ui/fractions/lazy";
 import { gmailLink } from "@/lib/moveNote";
+import { NoEmail, noEmailWords } from "../NoEmail";
 import { HOW_ESTIMATED, WAY_AXIS, WAY_BANDS, ZONES, ZONE_WORDS, betweenWords, wayBandIdx, type Zone } from "@/lib/paths/rank";
 import type { GetInRow, GetInView, PlanLine, PlanView, RouteNote, RouteStepView, RouteView, WayInView } from "@/lib/paths/types";
 import { lockedWaysWords } from "@/lib/paths/types";
@@ -244,7 +246,14 @@ function NowStep({ v, st, plan, i, run }: { v: WayInView; st: RouteStepView; pla
       const r = await ui.act(a.conversation ? { type: "message.send", conversationId: a.conversation, text: body.trim() } : { type: "message.connect", memberId: a.member, text: body.trim() }, { quiet: true });
       if (!r.ok) return;
     } else {
-      window.open(gmailLink(n.email, n.subject, body), "_blank", "noopener");
+      // Open in Gmail: To, the subject and the note, only with their address on file; without it the note is copied (never a bare Gmail).
+      const link = gmailLink(n.email, n.subject, body);
+      if (link) window.open(link, "_blank", "noopener");
+      else {
+        const ok = await copyText(body);
+        toast(ok ? `${noEmailWords(n.to.split(" ")[0])} The note is copied: paste it where you reach them.` : "That didn't copy. Select the note and copy it yourself.", !ok);
+        if (!ok) return;
+      }
     }
     await run.answer(then);
   };
@@ -261,6 +270,7 @@ function NowStep({ v, st, plan, i, run }: { v: WayInView; st: RouteStepView; pla
     <div className="wy-step-more">
       <span className="wy-step-detail">{st.detail}</span>
       {st.note && st.kind === "ask" ? <NoteBox note={st.note} edit={edit} value={text} onEdit={setText} /> : null}
+      {st.note && st.kind === "ask" && !st.note.email && st.act?.kind !== "message" && st.act?.kind !== "invite" ? <NoEmail first={st.note.to.split(" ")[0]} /> : null}
       {plan.nudge && st.nudge ? (
         <>
           <span className="wy-nudged" role="status">
@@ -330,10 +340,6 @@ function NowStep({ v, st, plan, i, run }: { v: WayInView; st: RouteStepView; pla
           <button type="button" className="btn btn-lg" aria-pressed={edit} onClick={() => setEdit(!edit)}>
             {edit ? "Done editing" : "Edit the note"}
           </button>
-        ) : st.alt === "Open in Gmail" ? (
-          <a className="btn btn-lg" href={gmailLink(null, `Time to meet: ${company}`, "")} target="_blank" rel="noreferrer">
-            Open in Gmail
-          </a>
         ) : null}
         {st.note && st.kind === "ask" && st.act?.kind !== "message" ? (
           <button type="button" className="btn btn-ghost btn-lg" onClick={() => void copy(text, "Note copied.").then(() => toast("Copied. Paste it where you write to them."))}>
@@ -1038,6 +1044,21 @@ function Track({ p }: { p: PlanLine }) {
   );
 }
 
+/** A nudge with no address on file: "No email on file for <first name>" and Copy the nudge (never a bare Gmail). */
+function NudgeCopy({ nudge, onDone }: { nudge: RouteNote; onDone: () => void }) {
+  const toast = useToast();
+  return (
+    <NoEmail
+      first={nudge.to.split(" ")[0]}
+      also={
+        <button type="button" className="btn btn-pine" onClick={() => void copyText(nudge.body).then((ok) => (toast(ok ? "Nudge copied. Paste it where you reach them." : "That didn't copy. Select the note and copy it yourself.", !ok), ok && onDone()))}>
+          Copy the nudge
+        </button>
+      }
+    />
+  );
+}
+
 /** One plan as Home's move, for a plan in hand. */
 export function RouteMoveCard({ p, onAnswer, busy }: { p: PlanLine; onAnswer: (op: StepOp) => void; busy: boolean }) {
   const st = p.now;
@@ -1057,10 +1078,12 @@ export function RouteMoveCard({ p, onAnswer, busy }: { p: PlanLine; onAnswer: (o
       <span className="wm-l">{p.line}</span>
       <Track p={p} />
       <div className="wm-acts">
-        {waiting && p.nudgeDue && st?.nudge ? (
-          <a className="btn btn-pine" href={gmailLink(st.nudge.email, st.nudge.subject, st.nudge.body)} target="_blank" rel="noreferrer" onClick={() => onAnswer("nudged")}>
+        {waiting && p.nudgeDue && st?.nudge && gmailLink(st.nudge.email, st.nudge.subject, st.nudge.body) ? (
+          <a className="btn btn-pine" href={gmailLink(st.nudge.email, st.nudge.subject, st.nudge.body)!} target="_blank" rel="noreferrer" onClick={() => onAnswer("nudged")}>
             Send the nudge
           </a>
+        ) : waiting && p.nudgeDue && st?.nudge ? (
+          <NudgeCopy nudge={st.nudge} onDone={() => onAnswer("nudged")} />
         ) : (
           <button type="button" className="btn btn-pine" onClick={() => openWay(p.company)}>
             {p.done ? "See how you got in" : "Open the plan"}

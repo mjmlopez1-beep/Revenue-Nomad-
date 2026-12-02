@@ -1,15 +1,26 @@
 "use client";
 
 /**
- * One person card for the new design's lists (My Network, Target Companies, Warm Paths, Crystal
- * Ball, the company page): a popover on wider screens, a sheet on phones. It shows what the page
- * already has, by the rules in personModel.ts cardOf: their name and title as the plan allows (the
- * record's own cells), the company (a locked one described, never named), how the member knows
- * them or the path in, their email and phone (shown, or the price to open, or Find with Clay, or
- * Add it for a credit), their LinkedIn when it is open, and the actions: Message (on Merlin for a
- * fellow member; Draft a note, or Open in my Gmail as a draft, for anyone else), Add to pipeline,
- * Open the company. Nothing goes out without the member's tap, and every spend is the record's own
- * unlock (it quotes, asks first and offers Undo).
+ * One person view for the new design's lists (My Network, Target Companies, Warm Paths, Crystal
+ * Ball, the company page in both its views): a popover on wider screens, a sheet on phones. It shows
+ * what the page already has, by the rules in personModel.ts cardOf:
+ *
+ *   who they are     their name and title as the plan allows (the record's own cells), the company (a
+ *                    locked one described, never named)
+ *   how long         tenure from a start date on file, else "Start date not on file" (tenureLine)
+ *   why they matter  as a warm path in or a direct path in (whyTheyMatter): someone the member knows, a
+ *                    fellow fractional, who decides, the hiring leader, who the role reports to
+ *   contact status   one of three states for the email, each with its one action (contactState):
+ *                    "You have their email" (Draft a note, Open in Gmail), "On Merlin: unlock it" (the
+ *                    record's own unlock: it quotes, asks first, offers Undo), "Not on Merlin yet"
+ *                    (Enrich with Clay; Connect Clay in Settings; or why Clay can't be used, plainly;
+ *                    or Add the company's website). A phone: shown, unlock it, or "Phone not on file"
+ *                    (Clay finds emails only). A Clay lookup shows its progress, and what it finds
+ *                    lands here without a reload.
+ *
+ * Open in Gmail only with their email on file for the member: Gmail's compose window with To, the
+ * subject and the drafted note (lib/moveNote.ts gmailLink). Without it: "No email on file for <first
+ * name>". Copy note is always there. Nothing goes out without the member's tap.
  *
  * PersonBtn: the avatar or name chip that opens it.
  */
@@ -22,7 +33,7 @@ import type { RadarRow } from "@/lib/radar/types";
 import type { Me } from "@/lib/tableTypes";
 import type { Move } from "@/lib/moves";
 import { buyerCtx, fromGoogle, personNoteMove } from "@/lib/moves";
-import { gmailLink, type NoteFacts } from "@/lib/moveNote";
+import { draftNote, gmailLink, noteFacts, type NoteFacts } from "@/lib/moveNote";
 import { normalizeHq } from "@/lib/geo";
 import { verifiedWords } from "@/lib/confirmWords";
 import { useToast } from "../../ui/shared";
@@ -30,14 +41,18 @@ import { useApp } from "../shell/pages";
 import { useLayer, useUi } from "../ui";
 import { useKnown } from "../network/usePaths";
 import { loadPipeline, markAsSent, pipelineAct, usePipeline } from "../pipelineStore";
-import { useClay } from "../clayClient";
-import { ClayFill } from "../clay/Clay";
+import { CLAY_SETTINGS, clayValueOf, rememberTap, useClay } from "../clayClient";
+import { ClayButton, ClayFill, ClaySource, useClayFind } from "../clay/Clay";
+import { copyText } from "../hooks";
+import { usePersonDraft } from "../personDraftStore";
+import { noEmailWords } from "../NoEmail";
 import { shown, type CoInfo } from "../model";
 import { Ic } from "./icons";
 import { Av } from "./parts";
 import { coTitle, openRole, relOfWarmth, type RelBand } from "./model";
 import { personDraftKey } from "@/lib/personDrafts";
-import { EARN_WORDS, cardOf, type Card, type CardCo, type Contact, type Give } from "./personModel";
+import { EARN_WORDS, cardOf, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type Contact, type ContactState, type Give, type WhyIn } from "./personModel";
+import { isLeaderTitle } from "./coIntel";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
 
@@ -55,6 +70,8 @@ export interface PersonRef {
   sub?: string | null;
   /** How the member is connected to them on this page (a path's words). */
   how?: string[];
+  /** Why they matter as a way in, as the page knows it (the company page: who the role reports to, who decides). */
+  why?: WhyIn | null;
 }
 
 /** The company as the card may show it. */
@@ -121,11 +138,11 @@ export function personNote(
   p: PersonRec | null,
   k: KnownPersonView | null,
   rec: { name: string; title: string | null; rel: string | null } | null,
-  opts: { intro?: boolean; dm?: boolean; why?: string | null } = {},
+  opts: { intro?: boolean; dm?: boolean; why?: string | null; /** An address the member's own Clay found for them (private to the member). */ email?: string | null } = {},
 ): { m: Move; row: RadarRow } | null {
   if (!i || i.c.hidden) return null;
   const em = p?.cells.email;
-  const email = k?.email || (em?.s === "value" && em.v ? em.v : em?.s === "locked" ? "locked" : null);
+  const email = k?.email || (em?.s === "value" && em.v ? em.v : opts.email || (em?.s === "locked" ? "locked" : null));
   const r = openRole(i, me.function ?? null);
   const role = r && r.mine ? { seatId: r.e.id, title: r.title } : null;
   return personNoteMove({
@@ -140,10 +157,118 @@ export function personNote(
   });
 }
 
-/** A note to them from their card: the same note as every other page's (personNote). */
-function noteOf(me: Pick<Me, "function">, card: Card, i: CoInfo | null, p: PersonRec | null, k: KnownPersonView | null): { m: Move; row: RadarRow } | null {
+/** A note to them from their card: the same note as every other page's (personNote). `email`: an address the member's own Clay found. */
+function noteOf(me: Pick<Me, "function">, card: Card, i: CoInfo | null, p: PersonRec | null, k: KnownPersonView | null, email: string | null = null): { m: Move; row: RadarRow } | null {
   if (!card.named) return null;
-  return personNote(me, i, p, k, { name: card.label, title: card.title, rel: card.rel }, { dm: !!card.rel });
+  return personNote(me, i, p, k, { name: card.label, title: card.title, rel: card.rel }, { dm: !!card.rel, email });
+}
+
+/**
+ * The popover (wider screens) or sheet (phones) every person view sits in: placed beside the name that opened it,
+ * Escape and the scrim close it. `dep`: re-place it when its content changes height.
+ */
+export function PopCard({ at, label, onClose, dep, children, after }: { at: HTMLElement; label: string; onClose: () => void; dep?: unknown; children: ReactNode; /** Drawn after the card (a sheet it opens). */ after?: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useLayer(box, { onEscape: () => closeRef.current(), first: (root) => root.querySelector<HTMLElement>(".pc-x") });
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      if (!at.isConnected) return closeRef.current();
+      const rr = at.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const w = Math.min(420, vw - 24);
+      const h = box.current?.offsetHeight ?? 420;
+      const left = Math.max(12, Math.min(rr.left, vw - w - 12));
+      let top = rr.bottom + 8;
+      if (top + h > vh - 12 && rr.top - h - 8 > 12) top = rr.top - h - 8;
+      top = Math.max(12, Math.min(top, vh - Math.min(h, vh - 24) - 12));
+      setPos({ top, left });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [at, dep]);
+  const root = typeof document !== "undefined" ? (at.closest(".ui3") ?? document.querySelector(".ui3") ?? document.body) : null;
+  if (!root) return null;
+  return createPortal(
+    <>
+      <div className="pc-scrim" aria-hidden onClick={onClose} />
+      <div ref={box} className="pc u3" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} style={pos ? { top: pos.top, left: pos.left } : { top: -9999, left: -9999 }} onClick={(e) => e.stopPropagation()}>
+        {children}
+      </div>
+      {after}
+    </>,
+    root,
+  );
+}
+
+/** The person view's header: avatar, name (or what they are), title, company, close. */
+export function PcHead({ name, named, title, co, onClose }: { name: string; named: boolean; title: string | null; co: CardCo | null; onClose: () => void }) {
+  return (
+    <div className="pc-h">
+      <Av name={named ? name : ""} s={48} hid={!named} />
+      <div className="pc-who">
+        <b>{name}</b>
+        {title && <span>{title}</span>}
+        {co && (
+          <span className="pc-co">
+            {co.locked ? <Ic n="lock" /> : <Ic n="building" />}
+            {co.words}
+          </span>
+        )}
+      </div>
+      <button type="button" className="m-iconbtn sm plain pc-x" aria-label="Close" onClick={onClose}>
+        <Ic n="x" />
+      </button>
+    </div>
+  );
+}
+
+/** Who they are, how long they have been there, and why they matter as a way in. */
+export function PcAbout({ role, tenure, why }: { role: string | null; tenure: string; why: string[] }) {
+  return (
+    <div className="pc-sec pc-about" data-pc="about">
+      <dl className="pc-dl">
+        <div>
+          <dt>What they do</dt>
+          <dd>{role ?? "Title not on file"}</dd>
+        </div>
+        <div>
+          <dt>How long</dt>
+          <dd data-tenure>{tenure}</dd>
+        </div>
+      </dl>
+      <p className="m-eyebrow muted pc-why-h">Why they matter</p>
+      <ul className="pc-why">
+        {why.map((w) => (
+          <li key={w}>
+            <Ic n={/^A warm path/.test(w) ? "network" : /^A direct path/.test(w) ? "route" : "info"} />
+            <span>{w}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The note to them as it reads now (the member's own version when they changed it): what Open in Gmail and Copy note carry. */
+function useNoteText(me: Me, draft: { m: Move; row: RadarRow } | null, name: string | null): { subject: string; body: string; to: string | null } | null {
+  const key = draft && name ? personDraftKey(draft.m.id, name) : null;
+  const kept = usePersonDraft(key);
+  return useMemo(() => {
+    if (!draft) return null;
+    const f = noteFacts(draft.m, draft.row, me, typeof window === "undefined" ? "" : window.location.origin);
+    if (!f) return null;
+    const d = draftNote(f, me.voice ?? null);
+    return { subject: kept.draft?.subject ?? d.subject, body: kept.draft?.body ?? d.body, to: f.to?.email ?? null };
+  }, [draft, me, kept.draft]);
 }
 
 export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; onClose: () => void }) {
@@ -159,39 +284,19 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
   );
   const band: RelBand | null = relOfWarmth(k?.warmth);
   const inPipe = !!i && (pipe?.entries ?? []).some((e) => e.company === i.c.id && !["lost", "notnow"].includes(e.stage));
-  // The note is worked out on every render (not kept from the tap), so an email unlocked while it is open becomes its To.
+  // The contact states, with what the member's own Clay found: a value it finds lands here without a reload.
+  const ctx = contactCtx(clay, i, p);
+  const emailS = contactState(card, "email", { ...ctx, clayValue: p ? clayValueOf(clay.mine, "p", p.id, "email") : null });
+  const phoneS = contactState(card, "phone", { ...ctx, clayValue: p ? clayValueOf(clay.mine, "p", p.id, "phone") : null });
+  const email = emailS.k === "have" ? emailS.v : null;
+  // The note is worked out on every render (not kept from the tap), so an email unlocked or found while it is open becomes its To.
   const [drafting, setDrafting] = useState(false);
-  const draft = drafting ? noteOf(c.me, card, i, p, k) : null;
+  const note = useMemo(() => noteOf(c.me, card, i, p, k, email), [c.me, card, i, p, k, email]);
+  const text = useNoteText(c.me, note, card.named ? card.label : null);
+  const draft = drafting ? note : null;
   const setDraft = (v: null) => setDrafting(!!v);
   const [say, setSay] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  useLayer(box, { onEscape: () => closeRef.current(), first: (root) => root.querySelector<HTMLElement>(".pc-x") });
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-  useLayoutEffect(() => {
-    const place = () => {
-      if (!at.isConnected) return closeRef.current();
-      const rr = at.getBoundingClientRect();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const w = Math.min(400, vw - 24);
-      const h = box.current?.offsetHeight ?? 420;
-      const left = Math.max(12, Math.min(rr.left, vw - w - 12));
-      let top = rr.bottom + 8;
-      if (top + h > vh - 12 && rr.top - h - 8 > 12) top = rr.top - h - 8;
-      top = Math.max(12, Math.min(top, vh - Math.min(h, vh - 24) - 12));
-      setPos({ top, left });
-    };
-    place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => {
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-    };
-  }, [at, card]);
   const first = card.named ? card.label.split(/\s+/)[0] : null;
   const fact = (field: string) => ({ entity: "contact" as const, id: p!.id, field });
   const addPipe = async () => {
@@ -207,163 +312,179 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
     await ui.unlock(fact(lead));
   };
   const draftIt = () => {
-    if (noteOf(c.me, card, i, p, k)) setDrafting(true);
+    if (note) setDrafting(true);
   };
-  const root = typeof document !== "undefined" ? (at.closest(".ui3") ?? document.querySelector(".ui3") ?? document.body) : null;
-  if (!root) return null;
-  const seenEmail = card.email.k === "value" || card.email.k === "yours" ? card.email.v : null;
-  return createPortal(
-    <>
-      <div className="pc-scrim" aria-hidden onClick={onClose} />
-      <div
-        ref={box}
-        className="pc u3"
-        role="dialog"
-        aria-modal="true"
-        aria-label={card.label}
-        tabIndex={-1}
-        style={pos ? { top: pos.top, left: pos.left } : { top: -9999, left: -9999 }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="pc-h">
-          <Av name={card.named ? card.label : ""} s={48} hid={!card.named} />
-          <div className="pc-who">
-            <b>{card.label}</b>
-            {card.title && <span>{card.title}</span>}
-            {card.co && (
-              <span className="pc-co">
-                {card.co.locked ? <Ic n="lock" /> : <Ic n="building" />}
-                {card.co.words}
-              </span>
-            )}
+  // Open in Gmail: To, the subject and the note as it reads now; only with their email on file for the member.
+  const gmail = email && text ? gmailLink(email, text.subject, text.body) : null;
+  const copyNote = async () => {
+    if (!text) return;
+    const ok = await copyText(`${text.subject}\n\n${text.body}`);
+    toast(ok ? "Note copied. Paste it where you reach them." : "That didn't copy. Select the note and copy it yourself.", !ok);
+  };
+  const why = whyTheyMatter({
+    known: k ? { why: k.why } : null,
+    rel: card.rel,
+    title: card.title,
+    leader: isLeaderTitle(card.title) || /^(decision maker|hiring for the seat)$/i.test(card.rel ?? ""),
+    member: !!card.member,
+    ...(r.why ?? {}),
+  });
+  const tenure = tenureLine(p?.cells.start?.s === "value" ? p.cells.start.v : null, null);
+  return (
+    <PopCard
+      at={at}
+      label={card.label}
+      onClose={onClose}
+      dep={`${card.label}|${emailS.k}|${phoneS.k}|${say !== null}`}
+      after={draft && <DraftSheet draft={draft} to={{ name: card.label, role: card.title }} hideWarmth={!band} onClose={() => setDraft(null)} onAgent={() => (setDraft(null), onClose(), c.openPage("agent"))} />}
+    >
+      <PcHead name={card.label} named={card.named} title={card.title} co={card.co} onClose={onClose} />
+
+      {(card.rel || band || card.member) && (
+        <div className="pc-chips">
+          {card.rel && <span className="m-chip sm forest">{card.rel}</span>}
+          {band && <span className={`m-rel ${band.toLowerCase()}`}>{band}</span>}
+          {card.member && <span className="m-chip sm cobalt">Fellow fractional on Merlin</span>}
+        </div>
+      )}
+
+      <PcAbout role={card.title ?? card.rel} tenure={tenure} why={why} />
+
+      {card.how.length > 0 && (
+        <div className="pc-sec">
+          <p className="m-eyebrow muted">{k ? "How you know them" : "Your way in"}</p>
+          {card.how.map((h) => (
+            <p key={h} className="pc-how">
+              <Ic n={k ? "network" : "route"} />
+              <span>{h}</span>
+            </p>
+          ))}
+        </div>
+      )}
+
+      <div className="pc-sec pc-contact" data-pc="contact">
+        <p className="m-eyebrow muted">How to reach them</p>
+        {card.nameLock && (
+          <div className="pc-st" data-state="unlock">
+            <b>Name and title: on Merlin, unlock it</b>
+            <small>One credit opens both. Merlin asks before it spends.</small>
+            <span className="pc-st-a">
+              <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void openName()}>
+                <Ic n="lock" />
+                Unlock name and title · {card.nameLock.price} credit
+              </button>
+            </span>
           </div>
-          <button type="button" className="m-iconbtn sm plain pc-x" aria-label="Close" onClick={onClose}>
-            <Ic n="x" />
+        )}
+        <ContactBlock s={emailS} card={card} p={p} i={i} first={first} onOpenName={() => void openName()} onCompany={() => i && (onClose(), c.openCompany(i.c.id))} />
+        <ContactBlock s={phoneS} card={card} p={p} i={i} first={first} onOpenName={() => void openName()} onCompany={() => i && (onClose(), c.openCompany(i.c.id))} />
+        {(card.linkedin.k === "value" || card.linkedin.k === "yours" || card.linkedin.k === "locked") && (
+          <dl className="pc-dl pc-li">
+            <ContactRow label="LinkedIn" field="linkedin" v={card.linkedin} card={card} p={p} who={first} />
+          </dl>
+        )}
+      </div>
+
+      {card.addThem !== false && (
+        <div className="pc-sec">
+          <p className="m-small">Merlin has no record of them at {card.co?.words} yet.</p>
+          <button type="button" className="m-give" onClick={() => (onClose(), ui.openAdd({ companyId: card.co!.id, mode: "person" }))}>
+            <Ic n="plus" />
+            Add them{card.addThem ? ` · ${EARN_WORDS[card.addThem]}` : ""}
           </button>
         </div>
+      )}
 
-        {(card.rel || band || card.member) && (
-          <div className="pc-chips">
-            {card.rel && <span className="m-chip sm forest">{card.rel}</span>}
-            {band && <span className={`m-rel ${band.toLowerCase()}`}>{band}</span>}
-            {card.member && <span className="m-chip sm cobalt">Fellow fractional on Merlin</span>}
-          </div>
-        )}
-
-        {card.how.length > 0 && (
-          <div className="pc-sec">
-            <p className="m-eyebrow muted">{k ? "How you know them" : "Your way in"}</p>
-            {card.how.map((h) => (
-              <p key={h} className="pc-how">
-                <Ic n={k ? "network" : "route"} />
-                <span>{h}</span>
-              </p>
-            ))}
-          </div>
-        )}
-
-        <dl className="pc-sec pc-dl">
-          {card.nameLock && (
-            <div>
-              <dt>Name and title</dt>
-              <dd>
-                <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void openName()}>
-                  <Ic n="lock" />
-                  Open name and title · {card.nameLock.price} credit
-                </button>
-                <small>One credit opens both. Merlin asks before it spends.</small>
-              </dd>
-            </div>
-          )}
-          <ContactRow label="Email" field="email" v={card.email} card={card} p={p} who={first} />
-          <ContactRow label="Phone" field="phone" v={card.phone} card={card} p={p} who={first} />
-          <ContactRow label="LinkedIn" field="linkedin" v={card.linkedin} card={card} p={p} who={first} />
-        </dl>
-
-        {card.addThem !== false && (
-          <div className="pc-sec">
-            <p className="m-small">Merlin has no record of them at {card.co?.words} yet.</p>
-            <button type="button" className="m-give" onClick={() => (onClose(), ui.openAdd({ companyId: card.co!.id, mode: "person" }))}>
-              <Ic n="plus" />
-              Add them{card.addThem ? ` · ${EARN_WORDS[card.addThem]}` : ""}
-            </button>
-          </div>
-        )}
-
-        {say !== null && card.member && (
-          <div className="pc-sec pc-say">
-            <label className="m-small" htmlFor="pc-say">
-              Your message to {first ?? "them"} on Merlin
-            </label>
-            <textarea id="pc-say" rows={4} value={say} onChange={(e) => setSay(e.target.value)} placeholder={`Hi ${first ?? "there"},`} />
-            <div className="pc-acts">
-              <button
-                type="button"
-                className="m-btn m-btn-primary m-btn-sm"
-                disabled={busy || say.trim().length < 2}
-                onClick={async () => {
-                  setBusy(true);
-                  const res = await ui.act({ type: "message.connect", memberId: card.member!, text: say.trim() } as never, { quiet: true });
-                  setBusy(false);
-                  if (!res.ok) return;
-                  setSay(null);
-                  toast(`Sent to ${first ?? "them"} on Merlin.`, false, { action: { label: "Open Messages", onClick: () => c.openPage("messages") } });
-                }}
-              >
-                <Ic n="send" />
-                Send on Merlin
-              </button>
-              <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setSay(null)}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="pc-acts pc-foot">
-          {card.acts.message === "merlin" && say === null && (
-            <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => setSay("")}>
-              <Ic n="chat" />
-              Message on Merlin
-            </button>
-          )}
-          {card.acts.message === "draft" && (
-            <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={draftIt} title="Opens a drafted note in your voice. Nothing goes out until you send it.">
+      {say !== null && card.member && (
+        <div className="pc-sec pc-say">
+          <label className="m-small" htmlFor="pc-say">
+            Your message to {first ?? "them"} on Merlin
+          </label>
+          <textarea id="pc-say" rows={4} value={say} onChange={(e) => setSay(e.target.value)} placeholder={`Hi ${first ?? "there"},`} />
+          <div className="pc-acts">
+            <button
+              type="button"
+              className="m-btn m-btn-primary m-btn-sm"
+              disabled={busy || say.trim().length < 2}
+              onClick={async () => {
+                setBusy(true);
+                const res = await ui.act({ type: "message.connect", memberId: card.member!, text: say.trim() } as never, { quiet: true });
+                setBusy(false);
+                if (!res.ok) return;
+                setSay(null);
+                toast(`Sent to ${first ?? "them"} on Merlin.`, false, { action: { label: "Open Messages", onClick: () => c.openPage("messages") } });
+              }}
+            >
               <Ic n="send" />
-              Draft a note
+              Send on Merlin
             </button>
-          )}
-          {(card.acts.message === "gmail" || (card.acts.message === "merlin" && seenEmail)) && seenEmail && (
-            <a className="m-btn m-btn-secondary m-btn-sm" href={gmailLink(seenEmail, "", "")} target="_blank" rel="noopener noreferrer" title="Opens a new email in your own Gmail. Nothing is sent until you send it.">
-              <Ic n="mail" />
-              Open in my Gmail
-            </a>
-          )}
-          {card.acts.pipeline &&
-            (inPipe ? (
-              <span className="m-btn m-btn-done m-btn-sm">
-                <Ic n="check" />
-                In pipeline
-              </span>
-            ) : (
-              <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void addPipe()}>
-                <Ic n="plus" />
-                Add to pipeline
-              </button>
-            ))}
-          {card.acts.openCo && i && c.record?.info.c.id !== i.c.id && (
-            <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => (onClose(), c.openCompany(i.c.id))}>
-              {i.c.hidden ? "See what opens the company" : "Open the company"}
-              <Ic n="arrow" />
+            <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setSay(null)}>
+              Cancel
             </button>
-          )}
+          </div>
         </div>
-        <p className="m-small pc-note">{card.co?.locked ? "This company is locked: its people open with it. Nothing is spent until you say yes." : "Only you see how you know someone. Merlin never sends anything for you."}</p>
+      )}
+
+      <div className="pc-acts pc-foot">
+        {card.acts.message === "merlin" && say === null && (
+          <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => setSay("")}>
+            <Ic n="chat" />
+            Message on Merlin
+          </button>
+        )}
+        {note && (
+          <button type="button" className={`m-btn m-btn-sm ${card.acts.message === "merlin" ? "m-btn-secondary" : "m-btn-primary"}`} onClick={draftIt} title="Opens a drafted note in your voice. Nothing goes out until you send it.">
+            <Ic n="send" />
+            Draft a note
+          </button>
+        )}
+        {gmail ? (
+          <a className="m-btn m-btn-secondary m-btn-sm" href={gmail} target="_blank" rel="noopener noreferrer" data-gmail title="Opens Gmail with their email, the subject and your note filled in. Nothing is sent until you send it.">
+            <Ic n="mail" />
+            Open in Gmail
+          </a>
+        ) : note ? (
+          <span className="pc-noemail" data-noemail>
+            <Ic n="mail" />
+            {noEmailWords(first)}
+          </span>
+        ) : null}
+        {note && text && (
+          <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => void copyNote()}>
+            <Ic n="copy" />
+            Copy note
+          </button>
+        )}
+        {card.acts.pipeline &&
+          (inPipe ? (
+            <span className="m-btn m-btn-done m-btn-sm">
+              <Ic n="check" />
+              In pipeline
+            </span>
+          ) : (
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void addPipe()}>
+              <Ic n="plus" />
+              Add to pipeline
+            </button>
+          ))}
+        {card.acts.openCo && i && c.record?.info.c.id !== i.c.id && (
+          <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => (onClose(), c.openCompany(i.c.id))}>
+            {i.c.hidden ? "See what opens the company" : "Open the company"}
+            <Ic n="arrow" />
+          </button>
+        )}
       </div>
-      {draft && <DraftSheet draft={draft} to={{ name: card.label, role: card.title }} hideWarmth={!band} onClose={() => setDraft(null)} onAgent={() => (setDraft(null), onClose(), c.openPage("agent"))} />}
-    </>,
-    root,
+      <p className="m-small pc-note">{card.co?.locked ? "This company is locked: its people open with it. Nothing is spent until you say yes." : "Only you see how you know someone. Merlin never sends anything for you."}</p>
+    </PopCard>
   );
+}
+
+/** Clay as the contact states read it, and whether the company's website (which Clay needs) is on file. */
+function contactCtx(clay: ReturnType<typeof useClay>, i: CoInfo | null, p: PersonRec | null) {
+  return {
+    clay: clay.status ? { on: !!clay.status.on, connected: !!clay.status.connected, broken: !!clay.status.broken } : null,
+    site: i && p ? !!shown(i.c.cells.website) : undefined,
+  };
 }
 
 /**
@@ -439,7 +560,133 @@ export function PersonDraftSheet({ r, onClose, onNone }: { r: PersonRef; onClose
   return <DraftSheet draft={n} to={{ name: card.label, role: card.title }} hideWarmth={!relOfWarmth(k?.warmth)} onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
 }
 
-/** One contact line: the value, the price to open it, Find with Clay, or Add it for a credit. */
+/**
+ * One contact field as one explicit state with its one action (personModel.ts contactState): "You have their email"
+ * (the value), "On Merlin: unlock it" (the price, the record's own unlock), "Not on Merlin yet" (Enrich with Clay,
+ * Connect Clay in Settings, why Clay can't be used, or Add the company's website), "Phone not on file".
+ */
+export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, compact = false }: { s: ContactState; card: Card; p: PersonRec | null; i: CoInfo | null; first: string | null; onOpenName: () => void; onCompany: () => void; compact?: boolean }) {
+  const ui = useUi();
+  const [busy, setBusy] = useState(false);
+  const label = s.field === "email" ? "Email" : "Phone";
+  const fact = p ? { entity: "contact" as const, id: p.id, field: s.field } : null;
+  const co = card.co && !card.co.locked ? card.co : null;
+  const coEdit = (field: string) => (el: HTMLElement) => co && ui.edit(el, { entity: "company", id: co.id, field });
+  const coEarn = (field: string) => (co ? earnOf(ui.me, { entity: "company", field, companyId: co.id, own: co.own }) : null);
+  const v = card[s.field];
+  let act: ReactNode = null;
+  if (s.k === "have" && v.k === "value" && v.confirm && fact)
+    act = (
+      <button
+        type="button"
+        className={v.confirm === "free" ? "m-link pc-confirm" : `m-give${v.confirm === "later" ? " later" : ""}`}
+        disabled={busy}
+        title={v.confirm === "free" ? "Says it's right, for everyone. It earns nothing this time." : v.confirm === "later" ? "Confirming earns a credit once your own seat here is checked." : "Confirming it earns you 1 credit."}
+        onClick={async () => {
+          setBusy(true);
+          await ui.act({ type: "verify", ...fact });
+          setBusy(false);
+        }}
+      >
+        {v.confirm === "free" ? (
+          "Confirm it's right"
+        ) : (
+          <>
+            <Ic n="check" />
+            Confirm · {v.confirm === "later" ? EARN_WORDS.later : "+1"}
+          </>
+        )}
+      </button>
+    );
+  else if (s.k === "unlock" && s.via === "self" && fact)
+    act = (
+      <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void ui.unlock(fact)} title="Merlin quotes the price and asks before it spends, and you can undo it.">
+        <Ic n="lock" />
+        Unlock {s.field === "email" ? "email" : "phone"} · {s.price ?? 1} credit
+      </button>
+    );
+  else if (s.k === "unlock" && s.via === "name" && !card.nameLock)
+    act = (
+      <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onOpenName}>
+        <Ic n="lock" />
+        Unlock name and title · {s.price ?? 1} credit
+      </button>
+    );
+  else if (s.k === "unlock" && s.via === "company")
+    act = (
+      <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onCompany}>
+        <Ic n="lock" />
+        See what opens the company
+      </button>
+    );
+  else if (s.k === "missing") {
+    const parts: ReactNode[] = [];
+    if (s.clay === "ready" && p) parts.push(<ClayEnrich key="clay" id={p.id} first={first} onSite={coEdit("website")} />);
+    if (s.clay === "connect" && p)
+      parts.push(
+        <a key="clay" className="m-btn m-btn-secondary m-btn-sm pc-clay-connect" href={CLAY_SETTINGS} onClick={() => rememberTap("p", p.id, "email")} title="Connect your own Clay in Settings. You come back here, and this lookup runs once by itself.">
+          <Ic n="link" />
+          Connect Clay in Settings
+        </a>,
+      );
+    if (s.clay === "no_site" && co) parts.push(<CoAdd key="site" label="Add the company's website" earn={coEarn("website")} onEdit={coEdit("website")} />);
+    if (s.clay === "never" && s.never === "no_hq" && co) parts.push(<CoAdd key="hq" label="Add the company's HQ" earn={coEarn("hq")} onEdit={coEdit("hq")} />);
+    if (s.earn !== false && fact)
+      parts.push(
+        <button key="add" type="button" className="m-give" aria-label={`Add ${first ? `${first}'s` : "their"} ${label.toLowerCase()}${s.earn ? `, ${EARN_WORDS[s.earn]}` : ""}`} onClick={(e) => ui.edit(e.currentTarget, fact)}>
+          <Ic n="plus" />
+          Add it{s.earn ? ` · ${EARN_WORDS[s.earn]}` : ""}
+        </button>,
+      );
+    act = parts.length ? <>{parts}</> : null;
+  }
+  return (
+    <div className={`pc-st${compact ? " sm" : ""}`} data-state={s.k} data-field={s.field} {...(s.k === "missing" ? { "data-clay": s.clay } : s.k === "unlock" ? { "data-via": s.via } : {})}>
+      <span className="pc-st-h">
+        <span className="pc-st-l">{label}</span>
+        <b>{contactHead(s)}</b>
+      </span>
+      {s.k === "have" && (
+        <span className="pc-st-v">
+          <span className="pc-v">{s.v}</span>
+          {s.src === "clay" && <ClaySource />}
+        </span>
+      )}
+      {!compact && <small>{contactSub(s, first)}</small>}
+      {act && <span className="pc-st-a">{act}</span>}
+    </div>
+  );
+}
+
+/** "Add the company's website" or HQ, for a credit where it earns: the fact editor opens in place. */
+function CoAdd({ label, earn, onEdit }: { label: string; earn: ReturnType<typeof earnOf>; onEdit: (el: HTMLElement) => void }) {
+  return (
+    <button type="button" className="m-give" onClick={(e) => onEdit(e.currentTarget)}>
+      <Ic n="plus" />
+      {label}
+      {earn ? ` · ${EARN_WORDS[earn]}` : ""}
+    </button>
+  );
+}
+
+/** Enrich with Clay for one person's work email: the button, its progress, and Clay's answer in words. */
+function ClayEnrich({ id, first, onSite }: { id: string; first: string | null; onSite: (el: HTMLElement) => void }) {
+  const f = useClayFind("p", id, "email", first ?? undefined);
+  return (
+    <span className="pc-clay" data-clay-find>
+      <ClayButton f={f} kind="p" id={id} field="email" who={first} />
+      {f.line}
+      {f.code === "no_site" && (
+        <button type="button" className="m-give" onClick={(e) => onSite(e.currentTarget)}>
+          <Ic n="plus" />
+          Add the company&apos;s website
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** One contact line (their LinkedIn on the person view): the value, the price to open it, or Add it for a credit. */
 function ContactRow({ label, field, v, card, p, who }: { label: string; field: "email" | "phone" | "linkedin"; v: Contact; card: Card; p: PersonRec | null; who: string | null }) {
   const ui = useUi();
   const fact = p ? { entity: "contact" as const, id: p.id, field } : null;
@@ -516,19 +763,32 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
   );
 }
 
-/** A person's email and phone as lines of their own (the company page's people): the same rules and actions as the card. */
-export function PersonContacts({ r, profile = false }: { r: PersonRef; /** Their public profile too (the company page's people). */ profile?: boolean }) {
+/** A person's email and phone as lines of their own (the company page's people, No warm path's first step): the same three states and actions as the person view. */
+export function PersonContacts({ r, profile = false, compact = false }: { r: PersonRef; /** Their public profile too (the company page's people). */ profile?: boolean; /** The head and action only, no explaining line (a list row). */ compact?: boolean }) {
   const c = useApp();
   const clay = useClay();
   const { i, p, k } = useResolved(r);
   const card = useMemo(() => cardOf({ me: c.me, co: i ? cardCo(i) : null, p, known: k, label: r.label, named: r.named, sub: r.sub, clay: clay.status ? { on: !!clay.status.on } : null }), [c.me, i, p, k, r.label, r.named, r.sub, clay.status]);
   const first = card.named ? card.label.split(/\s+/)[0] : null;
+  const ctx = contactCtx(clay, i, p);
+  const emailS = contactState(card, "email", { ...ctx, clayValue: p ? clayValueOf(clay.mine, "p", p.id, "email") : null });
+  const phoneS = contactState(card, "phone", { ...ctx, clayValue: p ? clayValueOf(clay.mine, "p", p.id, "phone") : null });
+  const ui = useUi();
+  const openName = () => {
+    if (!p) return;
+    const lead = (["name", "title"] as const).find((f) => p.cells[f]?.s === "locked") ?? "name";
+    void ui.unlock({ entity: "contact", id: p.id, field: lead });
+  };
   return (
-    <dl className="pc-dl pc-inline">
-      <ContactRow label="Email" field="email" v={card.email} card={card} p={p} who={first} />
-      <ContactRow label="Phone" field="phone" v={card.phone} card={card} p={p} who={first} />
-      {profile && <ContactRow label="LinkedIn" field="linkedin" v={card.linkedin} card={card} p={p} who={first} />}
-    </dl>
+    <div className="pc-inline pc-sts">
+      <ContactBlock s={emailS} card={card} p={p} i={i} first={first} onOpenName={openName} onCompany={() => i && c.openCompany(i.c.id)} compact={compact} />
+      <ContactBlock s={phoneS} card={card} p={p} i={i} first={first} onOpenName={openName} onCompany={() => i && c.openCompany(i.c.id)} compact={compact} />
+      {profile && (card.linkedin.k === "value" || card.linkedin.k === "yours" || card.linkedin.k === "locked") && (
+        <dl className="pc-dl pc-li">
+          <ContactRow label="LinkedIn" field="linkedin" v={card.linkedin} card={card} p={p} who={first} />
+        </dl>
+      )}
+    </div>
   );
 }
 

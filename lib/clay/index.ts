@@ -1,7 +1,8 @@
 /**
  * Enrich with Clay for one member (lib/clay/types.ts says what is kept and why): Connect Clay (the
  * sign-in, lib/clay/oauth.ts), the status Integrations shows, Disconnect (tokens revoked at Clay),
- * and one person's email or phone found with the member's own Clay (lib/clay/enrich.ts).
+ * and one person's work email found with the member's own Clay (lib/clay/enrich.ts). Email only: a
+ * phone is never asked of Clay (CLAY_FIELDS).
  *
  * Privacy, enforced here:
  *  - Only a person whose name the member can see, at a company whose name they can see, is looked
@@ -497,12 +498,14 @@ export interface FindInput {
 }
 
 /**
- * Find one person's email or phone with the member's own Clay. Waits up to `waitMs` (the tap's
+ * Find one person's work email with the member's own Clay. Waits up to `waitMs` (the tap's
  * request), then answers "finding" while the lookup goes on; the page asks again (clayResult).
  */
 export async function findWithClay(m: Member, raw: FindInput, o: { waitMs?: number; nowMs?: number; asMember?: boolean } = {}): Promise<ClayFindAnswer> {
   if (!clayOn(m.email)) throw new ClayProblem(W.off, 404, "off");
   const kind = raw.kind === "f" ? "f" : raw.kind === "p" ? "p" : null;
+  // Email only: a phone is refused in words, before anything (no call to Clay, nothing counted).
+  if (raw.field === "phone") throw new ClayProblem(W.emailOnly, 400, "email_only");
   const field = CLAY_FIELDS.includes(raw.field as ClayField) ? (raw.field as ClayField) : null;
   const id = typeof raw.id === "string" ? raw.id : "";
   if (!kind || !field || !CLAY_KEY.test(clayKey(kind, id))) throw new ClayProblem("That didn't go through. Refresh the page and try again.", 400, "bad_request");

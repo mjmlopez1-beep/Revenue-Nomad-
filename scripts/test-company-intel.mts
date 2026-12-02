@@ -176,14 +176,14 @@ async function main() {
   /* ---------- 2. each person actionable ---------- */
   console.log("\nEach person actionable on Intelligence");
   check("the People panel comes right after the summary, before the four panels", company.indexOf("<PeoplePanel ") > 0 && company.indexOf("<PeoplePanel ") < company.indexOf('className="cv-grid"'));
-  check("each row: the card (PersonBtn), email, phone and public profile (PersonContacts profile), Enrich (GiveChips), Draft a note (DraftBtn)", /<PersonBtn r=\{r\}/.test(people) && /<PersonContacts r=\{r\} profile \/>/.test(people) && /<GiveChips gives=\{personGives\(/.test(people) && /<DraftBtn r=\{r\}/.test(people));
+  check("each row: the card (PersonBtn), email, phone and public profile (PersonContacts profile), Enrich (GiveChips), Draft a note (DraftBtn)", /<PersonBtn r=\{r\}/.test(people) && /<PersonContacts r=\{r\} profile compact \/>/.test(people) && /<GiveChips gives=\{personGives\(/.test(people) && /<DraftBtn r=\{r\}/.test(people));
   check("a contact with no record: Add them (the add form, for a credit)", /Add them\{addEarn/.test(people) && /ui\.openAdd\(\{ companyId: i\.c\.id, mode: "person" \}\)/.test(people));
-  check("the public profile row is the card's own rules (LinkedIn: open, its price, or Add it)", /\{profile && <ContactRow label="LinkedIn" field="linkedin"/.test(read("app/post/ui3/PersonCard.tsx")));
+  check("the public profile row is the card's own rules (LinkedIn: open, its price, or Add it)", /\{profile && \(card\.linkedin\.k === "value"[^\n]*\n\s*<dl className="pc-dl pc-li">\s*<ContactRow label="LinkedIn" field="linkedin"/.test(read("app/post/ui3/PersonCard.tsx")));
   const me = own.me;
   const co = { id: TX, words: tx.c.name, locked: false, country: "United States", region: "Texas" };
   const opsRec = tx.people.find((x) => x.p.cells.name?.s === "value" && x.p.cells.name.v === "Omar Opsqa")!.p;
   const card = PM.cardOf({ me, co, p: opsRec, clay: { on: true } });
-  check("a person the owner sees: named, email and phone to add for a credit, Find with Clay offered, a drafted note", card.named && card.email.k === "add" && card.phone.k === "add" && card.clay.email && card.clay.phone && card.acts.message === "draft", card);
+  check("a person the owner sees: named, email and phone to add for a credit, Enrich with Clay offered for the email (never a phone), a drafted note", card.named && card.email.k === "add" && card.phone.k === "add" && card.clay.email && !card.clay.phone && card.acts.message === "draft", card);
   const gives = PM.personGives(me, co, opsRec, 2);
   check("Enrich +1 on the row: their missing facts earn a credit", gives.length > 0 && gives.every((g) => g.earn === "credit"), gives);
 

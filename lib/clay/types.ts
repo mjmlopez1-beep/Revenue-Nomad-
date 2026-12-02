@@ -1,6 +1,6 @@
 /**
  * Enrich with Clay: a member connects their own Clay account (Integrations only) and finds a missing
- * email or phone for one person at a time, with their own Clay credits. What Clay finds is the
+ * work email for one person at a time (email only: Clay is never asked for a phone), with their own Clay credits. What Clay finds is the
  * member's private contact data: kept sealed per member (State.clayFound), shown only to them, used
  * by their own drafts, workflows and invites, and never in the exchange, a count, an export or the
  * connector (MCP). Merlin never charges a credit for it and never shares it.
@@ -60,9 +60,17 @@ export const clayIssuer = (): string => (process.env.RN_CLAY_ISSUER?.trim() || "
 export const CLAY_AUTHORIZE = "https://app.clay.com/oauth/authorize";
 export const CLAY_SCOPE = "mcp";
 
-/** The two contact fields Clay can find. */
+/**
+ * A contact field a Clay result is kept under. "phone" stays in the type only so a phone found before
+ * (kept sealed in State.clayFound) still reads: Clay is never asked for a phone any more. Its MCP has
+ * no standard phone data point, and a Custom "Mobile phone" point came back completed with no phone
+ * and still cost the member Clay credits (owner test, Dec 2026).
+ */
 export type ClayField = "email" | "phone";
-export const CLAY_FIELDS: ClayField[] = ["email", "phone"];
+/** What Clay may be asked to find: a work email only. */
+export const CLAY_FIELDS: ClayField[] = ["email"];
+/** Clay is asked for this field (a work email). Anything else is refused before a call. */
+export const clayFinds = (f: unknown): f is "email" => f === "email";
 /** What a find is for: a person on a company record ("p"), or a fractional not on Merlin ("f"). */
 export type ClayKind = "p" | "f";
 /** The key a result is kept under: kind and the record's public id. */
@@ -145,6 +153,8 @@ export interface ClayFindAnswer {
   value?: string;
   /** The member's words for what happened. */
   message: string;
+  /** Why it was refused before anything went to Clay ("no_site", "email_only", "company_locked"...), when the server said. */
+  code?: string;
 }
 
 /** Why a person is never sent to Clay. */
@@ -153,8 +163,8 @@ export type NeverWhy = "california" | "abroad" | "opted_out";
 /** The words members read. */
 export const CLAY_WORDS = {
   off: "Clay isn't switched on for Merlin yet.",
-  tip: "Find with Clay",
-  tipLong: "Find with your Clay (uses your Clay credits)",
+  tip: "Enrich with Clay",
+  tipLong: "Find their work email with your Clay (uses your Clay credits)",
   tipConnect: "Connect Clay on Integrations first",
   finding: "Finding in your Clay…",
   findingSub: "Uses your Clay credits. Merlin charges nothing.",
@@ -162,10 +172,12 @@ export const CLAY_WORDS = {
   private: "Private to you",
   foundToast: "Found with your Clay. Only you see it: it is never shared or added to the exchange.",
   connect: "Connect Clay to find this.",
+  emailOnly: "Clay finds work emails only. Merlin never asks Clay for a phone number.",
+  phoneNone: "Phone not on file",
   goIntegrations: "Go to Integrations",
   several: "Clay found more than one person by that name there, so it didn't guess. Nothing more was looked up.",
   stillFinding: "Still finding in your Clay. Merlin fills it in when Clay answers.",
-  noSite: "Merlin doesn't have this company's website, so Clay can't look them up.",
+  noSite: "Clay needs the company's website to look them up, and Merlin doesn't have it yet. Add it, then try again.",
   none: { email: "Clay found no email for this person.", phone: "Clay found no phone number for this person." } as Record<ClayField, string>,
   noCredits: "Your Clay account is out of credits, so Clay couldn't look this up. Add credits in Clay, then try again. Merlin charged nothing.",
   reconnect: "Clay stopped letting Merlin look things up. Reconnect Clay on Integrations.",
@@ -186,8 +198,8 @@ export const CLAY_WORDS = {
   uses: "Uses your Clay credits",
   sends: "Only their full name and their company's website go to Clay. Never people in California, outside the US, or who opted out.",
   keeps: "What your Clay finds is private to you: your drafts, workflows and invites. It never goes into the exchange.",
-  tapOnly: "Runs only when you tap Find with Clay beside a person's email or phone, or in a workflow you made live. One person at a time.",
-  connected: "Clay connected. Look for Find with Clay beside any missing email or phone.",
+  tapOnly: "Runs only when you tap Enrich with Clay beside a person's missing email, or in a workflow you made live. One person at a time.",
+  connected: "Clay connected. Look for Enrich with Clay beside any missing email.",
   denied: "Nothing was connected. You said no at Clay. Connect whenever you like.",
   failed: "Merlin couldn't connect Clay, so nothing was saved. Try again in a moment.",
   unavailable: "Connecting Clay isn't available right now. Try again later.",

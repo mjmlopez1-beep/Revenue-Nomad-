@@ -42,6 +42,7 @@ import { REMINDER_SAY, dueReminders, reminderNote, reminderRows, type LinkInfo }
 import { daysTo, dayOfText, renewalDue, renewalFields, shortDay, termEndOf, termsLine } from "./renewal";
 import { engagedDue, suggest } from "./rules";
 import { deskEventsOf, deskTickOf, snapOf, type DeskEvent } from "./desk";
+import { gmailLink } from "../moveNote";
 import {
   CAPS, CHANNELS, CLOSE_ALERT_KINDS, DISCLOSURE, READER_COOKIE, deviceOf, emptyClose, linkEnd, linkExpired, prefOn,
   type ActivityView, type AlertPrefs, type Channel, type CloseAlertKind, type CloseInboxView, type CloseState, type InboxItem, type ItemActivity, type ReminderKey,
@@ -875,8 +876,8 @@ export async function activityView(token: string | null, id: string, origin?: st
   // Signed, declined or withdrawn with none sent: nothing to list.
   base.reminders = remRows.every((r) => r.state === "stopped") ? [] : remRows;
   if (base.suggestion?.draft && base.signer?.email) {
-    const q = new URLSearchParams({ view: "cm", fs: "1", to: base.signer.email, su: `Re: ${base.title}`, body: base.suggestion.draft });
-    base.gmail = `https://mail.google.com/mail/?${q.toString()}`;
+    // Open in Gmail: To, the subject and the draft (lib/moveNote.ts gmailLink); null when the signer's address isn't one.
+    base.gmail = gmailLink(base.signer.email, `Re: ${base.title}`, base.suggestion.draft);
   }
   const from = p ? signedBase(it, p) : null;
   if (waitsForMember(p)) base.statusWords = `Signed by ${firstName(it?.countersign?.by ?? signedSend(p!)?.signed?.name ?? "") || "them"} · countersign to finish`;

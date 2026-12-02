@@ -23,6 +23,7 @@ import { minShort, minWords } from "@/lib/close/activity";
 import { errorText, useToast } from "../ui/shared";
 import { openPlans } from "./Billing";
 import { UiCtx, useUi } from "./ui";
+import { NoEmail } from "./NoEmail";
 import "./activity.css";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
@@ -177,10 +178,13 @@ export function ActivityPanel({ kind, id, version, onOpen, quiet }: { kind: "pro
                 <span>{s.draft}</span>
               </div>
               <div className="ac-row">
-                {v.gmail && (
+                {/* Open in Gmail: the server's compose link (lib/close/server.ts, lib/moveNote.ts gmailLink), only with the signer's address. */}
+                {v.gmail ? (
                   <a className={`btn btn-lg ${quiet ? "" : "btn-pine"}`} href={v.gmail} target="_blank" rel="noreferrer">
                     Open in Gmail
                   </a>
+                ) : (
+                  <NoEmail first={first || null} />
                 )}
                 <button
                   type="button"
@@ -192,7 +196,7 @@ export function ActivityPanel({ kind, id, version, onOpen, quiet }: { kind: "pro
                     )
                   }
                 >
-                  Copy
+                  Copy note
                 </button>
               </div>
             </div>

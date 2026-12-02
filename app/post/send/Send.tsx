@@ -21,6 +21,8 @@ import { IconExternal, useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { Sheet } from "../ui";
 import { approveDraft, cancelSend, dismissSend, loadSend, sendSnap, setToaster, stopSending, useSend, watchSent, whenSent } from "./sendStore";
+import { gmailLink } from "@/lib/moveNote";
+import { NoEmail } from "../NoEmail";
 import "../movenote.css";
 import "./send.css";
 
@@ -304,11 +306,15 @@ export function SendSheet({
                 <button type="button" className="btn btn-pine mn-go sd-approve" disabled={a.busy} aria-busy={a.busy} onClick={() => void a.go(draft(), (it) => (setMine(it), onQueued?.(it)))}>
                   <SendIcon /> {a.busy ? "Sending" : WORDS.approve}
                 </button>
-                <a className="btn mn-go" href={`https://mail.google.com/mail/?view=cm&fs=1${cleanAddress(to) ? `&to=${encodeURIComponent(cleanAddress(to)!)}` : ""}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`} target="_blank" rel="noreferrer">
-                  <IconExternal size={14} /> Open in Gmail
-                </a>
+                {gmailLink(cleanAddress(to), subject, body) ? (
+                  <a className="btn mn-go" href={gmailLink(cleanAddress(to), subject, body)!} target="_blank" rel="noreferrer">
+                    <IconExternal size={14} /> Open in Gmail
+                  </a>
+                ) : (
+                  <NoEmail first={d.toName ? first : null} />
+                )}
                 <button type="button" className="btn mn-go" onClick={() => void copyText(body).then((ok) => toast(ok ? "Note copied." : "That didn't copy. Select the note and copy it yourself.", !ok))}>
-                  Copy
+                  Copy note
                 </button>
               </>
             )}

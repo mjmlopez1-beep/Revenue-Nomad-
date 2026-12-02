@@ -2,8 +2,9 @@
 
 /**
  * The drafted follow-up (lib/pipelineNote.ts): a short note for where the deal is, in the member's
- * voice. Merlin drafts, the member sends: Open in Gmail (a compose link, To left empty), another
- * mail app, or Copy. Using any of them, or Mark as sent, counts the follow-up in their pipeline
+ * voice. Merlin drafts, the member sends: Open in Gmail (Gmail's compose window with To, the subject
+ * and the note: only with their address, the last note's or one the member types into To; without one
+ * it says "No email on file for <first name>"), another mail app, or Copy note. Using any of them, or Mark as sent, counts the follow-up in their pipeline
  * (the "pipeline.followed" action), and the next nudge comes 3 business days later.
  *
  * With Approve and send on (lib/send, RN_SEND): To (the address of the last note Merlin sent there,
@@ -23,6 +24,7 @@ import { Sheet } from "./ui";
 import { loadPipeline, pipelineAct } from "./pipelineStore";
 import { SendIcon, SendPromise, ToInput, WhenPick, draftKey, useApprove, whenAt, type When } from "./send/Send";
 import { useSend, whenSent } from "./send/sendStore";
+import { NoEmail } from "./NoEmail";
 import "./movenote.css";
 
 export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void; /** Home's next move on a deal: the note is about this proposal or contract. */ paper?: "proposal" | "contract" }) {
@@ -68,6 +70,8 @@ export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec |
         onClose();
       },
     );
+  // Open in Gmail: To (the last note's address, or one typed), the subject and the follow-up; never an empty To.
+  const gmail = gmailLink(toAddr, send.on ? subjectOut : subject, body);
   const box = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const t = box.current;
@@ -102,15 +106,21 @@ export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec |
                 <SendIcon /> {approve.busy ? "Sending" : "Approve and send"}
               </button>
             )}
-            <a className={`btn${send.on ? "" : " btn-pine"} mn-go`} href={gmailLink(null, subject, body)} target="_blank" rel="noreferrer" onClick={() => void used(false)}>
-              <IconExternal size={14} /> Open in Gmail
-            </a>
+            {gmail ? (
+              <a className={`btn${send.on ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={() => void used(false)}>
+                <IconExternal size={14} /> Open in Gmail
+              </a>
+            ) : (
+              <NoEmail first={rec.to.name ? firstOf(rec.to.name) : null} />
+            )}
             <button type="button" className="btn mn-go" onClick={() => void copy()}>
-              Copy
+              Copy note
             </button>
-            <a className="mn-other" href={mailtoLink(null, subject, body)} onClick={() => void used(false)}>
-              Another mail app
-            </a>
+            {gmail && (
+              <a className="mn-other" href={mailtoLink(toAddr, send.on ? subjectOut : subject, body)} onClick={() => void used(false)}>
+                Another mail app
+              </a>
+            )}
           </div>
           <div className="mn-last">
             <p className="mn-promise">
@@ -136,7 +146,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec |
           </p>
         </div>
         <div className="mn-fields">
-          {send.on && <ToInput id="fu-to" value={toAddr} onChange={setTo} name={rec.to.name} />}
+          <ToInput id="fu-to" value={toAddr} onChange={setTo} name={rec.to.name} />
           {send.on && thread && toAddr.trim().toLowerCase() === thread.to ? <span className="mn-from">Goes in the same Gmail thread as your last note</span> : null}
           <div className="mn-field">
             <label className="mn-k" htmlFor="fu-subject">

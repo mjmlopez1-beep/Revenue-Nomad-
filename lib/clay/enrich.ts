@@ -1,11 +1,13 @@
 /**
- * One person's email or phone from the member's own Clay, over Clay's MCP tools. The tool names are
+ * One person's work email from the member's own Clay, over Clay's MCP tools (email only: Clay's MCP has
+ * no standard phone data point, and a Custom one came back with no phone and still cost credits, so a
+ * phone is never asked for). The tool names are
  * read at run time (tools/list) and mapped defensively:
  *
  *   find     a named person at a company: "search-contacts-by-name" (contactIdentifiers:
  *            [{ contactName, companyIdentifier }]), else a tool whose name says it finds contacts by name
  *   enrich   add a data point to a found person: "add-contact-data-points" ({ taskId, entityIds,
- *            dataPoints: [{ type: "Email" }] }, or a Custom data point for a phone number)
+ *            dataPoints: [{ type: "Email" }] })
  *   read     the task's state and values: "get-task-context" ({ taskId, entityIds }), polled until
  *            the data point is completed (or errored), up to the deadline
  *
@@ -323,6 +325,8 @@ const readArgs = (job: Job) => ({ taskId: job.taskId, ...(job.entityId ? { entit
 
 /** Start the lookup: find the person, ask for the data point. Answers at once when the value is already there. */
 export async function startLookup(c: ClayMcp, tools: ToolMap, t: Target, field: ClayField): Promise<Outcome> {
+  // Email only: nothing goes to Clay for any other field (it would spend the member's Clay credits for nothing).
+  if (field !== "email") throw new ClayError("no_tool");
   const company = companyIdentifier(t);
   if (!company) return { kind: "none" };
   const found = await call(c, tools.find, { contactIdentifiers: [{ contactName: cleanName(t.name), companyIdentifier: company }] });
@@ -344,7 +348,7 @@ export async function startLookup(c: ClayMcp, tools: ToolMap, t: Target, field: 
   if (who === "several" || who === "none") return { kind: who };
   // A contact without an entityId can only be enriched as the task's only contact.
   if (!who.id && people.length > 1) return { kind: "several" };
-  const dataPoints = field === "email" ? [{ type: "Email" }] : [{ type: "Custom", dataPointName: "Mobile phone", dataPointDescription: "direct mobile or work phone number for this person" }];
+  const dataPoints = [{ type: "Email" }];
   const added = await call(c, tools.enrich, { taskId, ...(who.id ? { entityIds: [who.id] } : {}), dataPoints });
   const job: Job = { read: tools.read, taskId, entityId: who.id };
   const now = readValue(added, field, who.id);

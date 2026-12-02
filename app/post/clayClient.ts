@@ -2,7 +2,8 @@
 
 /**
  * Enrich with Clay from the browser (/api/integrations/clay/*): the status and the member's own
- * results, read once per page load and shared by Integrations and every Clay button; Connect Clay (a
+ * results, read once per page load and shared by Integrations and every Clay button (a work email only:
+ * Clay is never asked for a phone); Connect Clay (a
  * page load to Clay and back), Disconnect, and one lookup (POST find, then GET result while Clay is
  * still looking). Tokens never reach the browser; values are the member's own, shown only to them.
  *
@@ -11,15 +12,31 @@
  */
 import { useEffect, useState } from "react";
 import type { ClayField, ClayFindAnswer, ClayKind, ClayMine, ClayStatus } from "@/lib/clay/types";
-import { CLAY_WORDS, clayKey } from "@/lib/clay/types";
+import { CLAY_WORDS, clayFinds, clayKey } from "@/lib/clay/types";
 import { errorText } from "../ui/shared";
 
 const BASE = "/api/integrations/clay";
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 export const CLAY_SETTINGS = "/?p=settings&sec=conn&open=clay";
 
-type Snap = { status: ClayStatus | null; mine: ClayMine; failed: boolean };
-let snap: Snap = { status: null, mine: {}, failed: false };
+/**
+ * `finding`: the lookups still running in this tab ("p:<id>|email"), shared, so every view of that person (the
+ * card closed and opened again, the company page's list, the full record) says "Finding in your Clay" until
+ * Clay answers, and the value lands in all of them without a reload.
+ */
+type Snap = { status: ClayStatus | null; mine: ClayMine; failed: boolean; finding: Record<string, true> };
+let snap: Snap = { status: null, mine: {}, failed: false, finding: {} };
+const findKey = (key: string, field: ClayField) => `${key}|${field}`;
+/** A lookup for this person's field is still running in this tab. */
+export const clayFinding = (s: Pick<Snap, "finding">, kind: ClayKind, id: string, field: ClayField): boolean => !!s.finding[findKey(clayKey(kind, id), field)];
+const pend = (key: string, field: ClayField, on: boolean) => {
+  const k = findKey(key, field);
+  if (!!snap.finding[k] === on) return;
+  const next = { ...snap.finding };
+  if (on) next[k] = true;
+  else delete next[k];
+  set({ finding: next });
+};
 let loading: Promise<void> | null = null;
 const subs = new Set<(s: Snap) => void>();
 const set = (next: Partial<Snap>) => {
@@ -86,23 +103,42 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 export async function findWithClay(kind: ClayKind, id: string, field: ClayField): Promise<ClayFindAnswer> {
   const key = clayKey(kind, id);
+  // Email only: a phone is never asked of Clay (lib/clay/types.ts CLAY_FIELDS).
+  if (!clayFinds(field)) return { state: "error", field, key, message: CLAY_WORDS.emailOnly, code: "email_only" };
+  pend(key, field, true);
+  try {
+    return await lookup(kind, id, key, field);
+  } finally {
+    if (!waitingOn.has(findKey(key, field))) pend(key, field, false);
+  }
+}
+/** Lookups answered "finding" and still asked about quietly in the background. */
+const waitingOn = new Set<string>();
+async function lookup(kind: ClayKind, id: string, key: string, field: ClayField): Promise<ClayFindAnswer> {
   let a = await ask<ClayFindAnswer>("find", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, id, field }) });
   const until = Date.now() + 60_000;
   while (!isErr(a) && a.state === "finding" && Date.now() < until) {
     await sleep(2_000);
     a = await ask<ClayFindAnswer>(`result?${new URLSearchParams({ key, field })}`);
   }
-  if (isErr(a)) return { state: "error", field, key, message: a.error };
+  if (isErr(a)) return { state: "error", field, key, message: a.error, ...(a.code ? { code: a.code } : {}) };
   if (a.state === "finding") {
+    const fk = findKey(key, field);
+    waitingOn.add(fk);
     void (async () => {
-      const end = Date.now() + 10 * 60_000;
-      while (Date.now() < end) {
-        await sleep(10_000);
-        const b = await ask<ClayFindAnswer>(`result?${new URLSearchParams({ key, field })}`);
-        if (isErr(b) || b.state !== "finding") {
-          if (!isErr(b)) keep(b);
-          return;
+      try {
+        const end = Date.now() + 10 * 60_000;
+        while (Date.now() < end) {
+          await sleep(10_000);
+          const b = await ask<ClayFindAnswer>(`result?${new URLSearchParams({ key, field })}`);
+          if (isErr(b) || b.state !== "finding") {
+            if (!isErr(b)) keep(b);
+            return;
+          }
         }
+      } finally {
+        waitingOn.delete(fk);
+        pend(key, field, false);
       }
     })();
     return { state: "finding", field, key, message: CLAY_WORDS.stillFinding };

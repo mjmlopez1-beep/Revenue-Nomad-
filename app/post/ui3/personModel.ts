@@ -176,7 +176,8 @@ export function cardOf(x: CardIn): Card {
   // Who is never sent (California, outside the US, opted out) is the server's to say, from the person's own
   // location before the company's HQ (lib/clay/rules.ts): the tap answers in words and nothing goes to Clay.
   const clayOk = !!x.clay?.on && !!p && recNamed && !!co && !coLocked;
-  const clay = { email: clayOk && p?.cells.email?.s === "empty" && !ownEmail, phone: clayOk && p?.cells.phone?.s === "empty" };
+  // Email only: Clay is never asked for a phone (lib/clay/types.ts CLAY_FIELDS).
+  const clay = { email: clayOk && p?.cells.email?.s === "empty" && !ownEmail, phone: false };
   const how = [...(x.how ?? []), ...(k ? [k.why].filter(Boolean) : [])].filter((s, n, a) => !!s && a.indexOf(s) === n);
   const seenEmail = email.k === "value" || email.k === "yours" ? email.v : null;
   const member = k?.member ?? null;
@@ -274,5 +275,169 @@ export function personGives(me: EarnMe, co: CardCo | null, p: PersonRec | null, 
     const g = giveFor(me, co.id, co.own, "contact", p.id, field, p.cells[field], `${first}'s ${personWord(field)}`, first);
     if (g) out.push(g);
   }
+  return out;
+}
+
+/* ---------- the person view: who they are, how long, why they matter, and how to reach them ---------- */
+
+/**
+ * Why a person can't be sent to Clay, as far as the page can tell from the company it sees (lib/clay/rules.ts,
+ * the same rule the server applies before anything leaves Merlin): an HQ in California, outside the United
+ * States, or not on file (only people known to be in the US are sent). The server also knows a person who
+ * opted out, and says so on the tap. Null: nothing here stops it.
+ */
+export type ClayNever = "california" | "abroad" | "no_hq" | "opted_out";
+export function clayNeverOf(co: Pick<CardCo, "country" | "region"> | null | undefined): ClayNever | null {
+  if (!co) return null;
+  if (!co.country) return "no_hq";
+  if (co.country !== "United States") return "abroad";
+  if (co.region === "California") return "california";
+  return null;
+}
+
+/**
+ * What Enrich with Clay can do for this person's missing work email:
+ *   ready      connected: the button runs it with the member's own Clay
+ *   connect    not connected (or Clay stopped answering): a link to connect Clay in Settings
+ *   never      the rules keep them from Clay (California, outside the US, no HQ on file, opted out): said plainly, no button
+ *   no_site    Clay needs the company's website: offer to add it
+ *   off        Clay isn't on for this member, or there is no record to look up (only the member's own contact)
+ */
+export type ClayGate = "ready" | "connect" | "never" | "no_site" | "off";
+
+/**
+ * One of three explicit contact states, each with its one action:
+ *   have     "You have their email" (on the record and open, the member's own contacts, or found with their Clay):
+ *            Draft a note, and Open in Gmail with To, the subject and the note
+ *   unlock   "On Merlin: unlock it": on file, locked for this member. `via` self: 1 credit opens it; name: it opens
+ *            after their name (1 credit opens name and title); company: it opens with the company
+ *   missing  "Not on Merlin yet" (a phone: "Phone not on file"): nobody has it. An email: Enrich with Clay as `clay`
+ *            allows; both: Add it, and what that earns now (`earn`, false: nothing to add here)
+ */
+export type ContactState =
+  | { k: "have"; field: "email" | "phone"; v: string; src: "record" | "yours" | "clay" }
+  | { k: "unlock"; field: "email" | "phone"; via: "self" | "name" | "company"; price: number | null }
+  | { k: "missing"; field: "email" | "phone"; clay: ClayGate; never: ClayNever | null; earn: Earn | null | false };
+
+export interface ContactCtx {
+  /** What the member's own Clay found for this field, if anything. */
+  clayValue?: string | null;
+  /** Clay for this member: on (RN_CLAY), connected, and whether it stopped answering. */
+  clay?: { on: boolean; connected: boolean; broken?: boolean } | null;
+  /** The company's website is on file (Clay looks a person up by it). */
+  site?: boolean;
+}
+
+/** The contact state of one field on a person card (cardOf), with Clay as the member has it. */
+export function contactState(card: Card, field: "email" | "phone", x: ContactCtx = {}): ContactState {
+  const c = card[field];
+  if (c.k === "value") return { k: "have", field, v: c.v, src: "record" };
+  if (c.k === "yours") return { k: "have", field, v: c.v, src: "yours" };
+  if (x.clayValue) return { k: "have", field, v: x.clayValue, src: "clay" };
+  if (c.k === "locked") return { k: "unlock", field, via: "self", price: c.price };
+  if (c.k === "after") return c.what === "name" ? { k: "unlock", field, via: "name", price: card.nameLock?.price ?? 1 } : { k: "unlock", field, via: "company", price: null };
+  const earn: Earn | null | false = c.k === "add" ? c.earn : false;
+  // Clay: a work email only, for a record whose name the member sees at a company they see.
+  const can = field === "email" && !!x.clay?.on && !!card.rec && card.named && !!card.co && !card.co.locked;
+  if (!can) return { k: "missing", field, clay: "off", never: null, earn };
+  const never = clayNeverOf(card.co);
+  if (never) return { k: "missing", field, clay: "never", never, earn };
+  if (x.site === false) return { k: "missing", field, clay: "no_site", never: null, earn };
+  return { k: "missing", field, clay: x.clay?.connected && !x.clay.broken ? "ready" : "connect", never: null, earn };
+}
+
+/** The state's head, in the member's words: "You have their email", "On Merlin: unlock it", "Not on Merlin yet", "Phone not on file". */
+export function contactHead(s: ContactState): string {
+  if (s.k === "have") return s.field === "email" ? "You have their email" : "You have their phone";
+  if (s.k === "unlock") return "On Merlin: unlock it";
+  return s.field === "email" ? "Not on Merlin yet" : "Phone not on file";
+}
+
+/** Why Clay can't be used for them, plainly (the same words as the server's, lib/clay/types.ts CLAY_WORDS.never). */
+export const CLAY_NEVER_WORDS: Record<ClayNever, string> = {
+  california: "Merlin never sends people in California to Clay, so Enrich with Clay isn't offered.",
+  abroad: "Merlin only looks up people in the United States with Clay, so Enrich with Clay isn't offered.",
+  no_hq: "Merlin only sends people it knows are in the United States to Clay, and this company's HQ isn't on file.",
+  opted_out: "This person asked not to be on Merlin, so they are never sent to Clay.",
+};
+
+/** The line under the head: what the state means and what the one action does. */
+export function contactSub(s: ContactState, first: string | null): string {
+  const who = first ?? "them";
+  if (s.k === "have") return s.src === "clay" ? "Found with your Clay. Private to you." : s.src === "yours" ? "From your own contacts. Only you see it." : "On Merlin and open to you.";
+  if (s.k === "unlock")
+    return s.via === "self"
+      ? `It's on Merlin. ${s.price ?? 1} credit opens it. Merlin asks before it spends.`
+      : s.via === "name"
+        ? `It's on Merlin and opens after ${who}'s name: 1 credit opens their name and title first.`
+        : "It's on Merlin and opens with the company. Nothing is spent until you say yes.";
+  if (s.field === "phone") return "Nobody on Merlin has it yet. Clay finds work emails only, so it isn't asked for a phone.";
+  if (s.clay === "ready") return `Nobody on Merlin has it yet. Enrich with Clay finds ${who}'s work email with your own Clay. Only you see what it finds.`;
+  if (s.clay === "connect") return `Nobody on Merlin has it yet. Connect Clay in Settings to find ${who}'s work email with your own Clay.`;
+  if (s.clay === "never") return `Nobody on Merlin has it yet. ${CLAY_NEVER_WORDS[s.never ?? "abroad"]}`;
+  if (s.clay === "no_site") return "Nobody on Merlin has it yet. Clay needs the company's website to look them up, and it isn't on file.";
+  return "Nobody on Merlin has it yet.";
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2024-03" or "2024-03-14" as a month index, or null. */
+const monthOf = (v: string | null | undefined): number | null => {
+  const m = /^(\d{4})-(\d{2})/.exec(v ?? "");
+  return m && +m[2] >= 1 && +m[2] <= 12 ? +m[1] * 12 + (+m[2] - 1) : null;
+};
+const spanWords = (months: number) => {
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  if (months < 1) return "under a month";
+  return [y ? `${y} ${y === 1 ? "year" : "years"}` : "", m ? `${m} ${m === 1 ? "month" : "months"}` : ""].filter(Boolean).join(" ");
+};
+
+/**
+ * How long they have worked there, from a start date on file only: "Since Mar 2024 · 2 years 8 months", or for a
+ * seat that ended "Mar 2024 to Jun 2026 · 2 years 3 months". With no start date: "Start date not on file" (never a guess).
+ */
+export function tenureLine(start: string | null | undefined, end: string | null | undefined, nowMs = Date.now()): string {
+  const s = monthOf(start);
+  if (s == null) return "Start date not on file";
+  const e = monthOf(end);
+  const now = new Date(nowMs);
+  const to = e ?? now.getUTCFullYear() * 12 + now.getUTCMonth();
+  const fmt = (n: number) => `${MONTHS[n % 12]} ${Math.floor(n / 12)}`;
+  const span = to >= s ? spanWords(to - s) : null;
+  return `${e != null ? `${fmt(s)} to ${fmt(e)}` : `Since ${fmt(s)}`}${span ? ` · ${span}` : ""}`;
+}
+
+/** What the person view knows about why someone matters as a way in. */
+export interface WhyIn {
+  /** The member knows them (their own sources), and how ("4 meetings, last in March"). */
+  known?: { why: string | null } | null;
+  /** The record's free relationship ("Decision maker", "Hiring for the seat", "Reported to"). */
+  rel?: string | null;
+  title?: string | null;
+  /** A leadership title or a decider by relationship. */
+  leader?: boolean;
+  /** The top of the company (CEO, president, founder). */
+  top?: boolean;
+  /** A fractional in the member's function would report to them, and why (coIntel reportLine). */
+  reportsTo?: { role: string; why: string | null } | null;
+  /** A fellow fractional who held a seat there, in words ("who was their fractional CTO until 2026"). */
+  seat?: { what: string; active: boolean; member: boolean } | null;
+  /** A fellow member on Merlin. */
+  member?: boolean;
+}
+
+/** Why they matter as a way in, most useful first, from facts on file only. */
+export function whyTheyMatter(x: WhyIn): string[] {
+  const out: string[] = [];
+  if (x.known) out.push(`A warm path in: you know them${x.known.why ? ` (${x.known.why.replace(/\.$/, "")})` : ""}.`);
+  if (x.seat) out.push(`A warm path in: a fellow fractional, ${x.seat.active ? "their" : "once their"} ${x.seat.what}. They know who decides and how the company buys${x.seat.member ? ", and they're on Merlin" : ""}.`);
+  if (x.reportsTo) out.push(`A direct path in: a ${x.reportsTo.role} here would report to them${x.reportsTo.why ? ` (${x.reportsTo.why})` : ""}.`);
+  const rel = (x.rel ?? "").toLowerCase();
+  if (rel === "hiring for the seat") out.push("A direct path in: the hiring leader for the fractional seat.");
+  else if (rel === "decision maker") out.push("A direct path in: a decision maker here.");
+  else if (rel === "reported to") out.push("A fractional here reported to them, so they have worked with one before.");
+  if (x.top && !out.some((s) => s.startsWith("A direct path in"))) out.push(`A direct path in: ${x.title ? `as ${x.title}` : "at the top of the company"}, they decide.`);
+  else if (x.leader && !out.some((s) => s.startsWith("A direct path in"))) out.push(`A direct path in: a leader here${x.title ? ` (${x.title})` : ""}.`);
+  if (!out.length) out.push(x.title ? `On file here as ${x.title}. Not a decider by title, but they can tell you who is.` : "On file here. They can tell you who decides.");
   return out;
 }

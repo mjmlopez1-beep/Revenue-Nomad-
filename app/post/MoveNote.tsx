@@ -40,6 +40,8 @@ import { SendIcon, SendPromise, ToInput, draftKey, useApprove } from "./send/Sen
 import { useSend, whenSent } from "./send/sendStore";
 import { loadPipeline } from "./pipelineStore";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "./personDraftStore";
+import { clayValueOf, useClay } from "./clayClient";
+import { NoEmail } from "./NoEmail";
 import "./movenote.css";
 
 const MAX = 2000;
@@ -124,9 +126,12 @@ export function NoteSheet({
   const [used, setUsed] = useState(false);
   const send = useSend();
   const approve = useApprove();
-  const [toAddr, setToAddr] = useState(facts?.to?.email ?? "");
-  // An address the member unlocked (or added) while the note is open becomes its To, unless they typed one of their own.
-  const onFile = facts?.to?.email ?? "";
+  // An email the member's own Clay found for this person (private to them) is on file for them too: it lands here as soon as Clay answers.
+  const clayMine = useClay().mine;
+  const clayEmail = m.way.kind === "buyer" ? clayValueOf(clayMine, "p", m.way.personId, "email") : null;
+  const [toAddr, setToAddr] = useState(facts?.to?.email ?? clayEmail ?? "");
+  // An address the member unlocked (or added, or their Clay found) while the note is open becomes its To, unless they typed one of their own.
+  const onFile = facts?.to?.email ?? clayEmail ?? "";
   const lastFile = useRef(onFile);
   useEffect(() => {
     if (onFile && onFile !== lastFile.current && (!toAddr.trim() || toAddr === lastFile.current)) setToAddr(onFile);
@@ -203,6 +208,9 @@ export function NoteSheet({
     );
   };
   const buyer = way.kind === "buyer" ? way : null;
+  // Open in Gmail: To, the subject and the note as they read now, only with an address on file for them (or one typed into To).
+  const mailTo = sendable ? toAddr.trim() : to?.email ?? clayEmail ?? "";
+  const gmail = gmailLink(mailTo, subject, body);
   // An open role's note says "I've applied": the posting comes first, then the note.
   const posting = m.do === "reply" && m.open?.posting && m.open.posting !== "locked" ? webLink(m.open.posting) : null;
   const len = [...body].length;
@@ -230,15 +238,22 @@ export function NoteSheet({
                 <SendIcon /> {approve.busy ? "Sending" : "Approve and send"}
               </button>
             )}
-            <a className={`btn${onMerlin || posting || sendable ? "" : " btn-pine"} mn-go`} href={gmailLink(to?.email, subject, body)} target="_blank" rel="noreferrer" onClick={record}>
-              <IconExternal size={14} /> Open in Gmail
-            </a>
+            {gmail ? (
+              <a className={`btn${onMerlin || posting || sendable ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={record}>
+                <IconExternal size={14} /> Open in Gmail
+              </a>
+            ) : (
+              // No address on file for them: say so, with the one next step (unlock it, Enrich with Clay), never a bare Gmail.
+              <NoEmail first={first} personId={buyer?.personId ?? null} locked={buyer?.email === "locked"} clay={!!buyer?.name} />
+            )}
             <button type="button" className="btn mn-go" onClick={() => void copy()}>
-              Copy
+              Copy note
             </button>
-            <a className="mn-other" href={mailtoLink(to?.email, subject, body)} onClick={record}>
-              Another mail app
-            </a>
+            {gmail && (
+              <a className="mn-other" href={mailtoLink(mailTo, subject, body)} onClick={record}>
+                Another mail app
+              </a>
+            )}
           </div>
           <div className="mn-last">
           <p className="mn-promise">
@@ -324,23 +339,23 @@ export function NoteSheet({
                 <span className="mn-from">{first}&apos;s email is on the record, 1 credit. Or type an address you have.</span>
               ) : null}
             </>
-          ) : !onMerlin || to?.email ? (
+          ) : !onMerlin || to?.email || clayEmail ? (
             <div className="mn-field">
               <span className="mn-k">To</span>
-              {to?.email ? (
+              {to?.email || clayEmail ? (
                 <>
                   <span className="mn-v">
-                    {to.name} <span className="mn-addr">{to.email}</span>
+                    {to?.name} <span className="mn-addr">{to?.email ?? clayEmail}</span>
                   </span>
-                  <span className="mn-from">{to.from === "your own contacts" ? "from your own contacts" : "a contact you unlocked"}</span>
+                  <span className="mn-from">{to?.email ? (to.from === "your own contacts" ? "from your own contacts" : "a contact you unlocked") : "found with your Clay, private to you"}</span>
                 </>
               ) : (
                 <span className="mn-v mn-v-none">
                   {buyer?.email === "locked"
-                    ? `${first}'s email is on the record, 1 credit. Or add the address in your mail.`
+                    ? `${first}'s email is on Merlin: unlock it for 1 credit, or copy the note.`
                     : to
-                      ? `No address for ${first} on file. Add it in your mail.`
-                      : "Whoever the posting names. Add the address in your mail."}
+                      ? `No email on file for ${first}. Copy the note, or find their email first.`
+                      : "Whoever the posting names. Copy the note and send it where the posting says."}
                 </span>
               )}
             </div>

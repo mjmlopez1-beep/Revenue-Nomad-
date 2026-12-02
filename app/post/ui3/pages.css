@@ -880,6 +880,38 @@
 .ui3 .pc-inline > div { grid-template-columns: 52px minmax(0, 1fr); }
 @media (max-width: 760px) { .u3p .cv-of > li { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; } }
 .ui3 .pc-vat { flex-basis: auto !important; color: var(--m-forest-ink) !important; }
+/* The person view (PersonCard): who they are, how long, why they matter, and one contact state a field with its one action. */
+.ui3 .pc-about .pc-dl > div { grid-template-columns: 96px minmax(0, 1fr); }
+.ui3 .pc-why-h { margin-top: 12px; }
+.ui3 .pc-why { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.ui3 .pc-why li { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.4; color: var(--m-ink-2); }
+.ui3 .pc-why svg { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--m-forest-3); }
+.ui3 .pc-contact { display: grid; gap: 10px; }
+.ui3 .pc-st { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--m-line); background: var(--m-bg); min-width: 0; }
+.ui3 .pc-st[data-state="have"] { border-color: var(--m-forest-3); background: var(--m-forest-wash); }
+.ui3 .pc-st[data-state="unlock"] { border-color: var(--m-gold-soft); background: var(--m-gold-wash); }
+.ui3 .pc-st[data-state="missing"] { border-style: dashed; }
+.ui3 .pc-st-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.ui3 .pc-st-l { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--m-muted); }
+.ui3 .pc-st-h b { font-size: 14.5px; font-weight: 650; color: var(--m-ink); }
+.ui3 .pc-st-v { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.ui3 .pc-st small { font-size: 12.5px; line-height: 1.4; color: var(--m-ink-2); }
+.ui3 .pc-st-a { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 2px; min-width: 0; }
+.ui3 .pc-st-a .m-btn-sm { height: 32px; padding: 0 12px; font-size: 13.5px; }
+.ui3 .pc-st.sm { padding: 6px 10px; gap: 2px; }
+.ui3 .pc-clay { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.ui3 .pc-clay .cy-line { flex-basis: 100%; }
+.ui3 .pc-li { margin-top: 2px; }
+.ui3 .pc-noemail { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 10px; border: 1px dashed var(--m-line-2); font-size: 13px; font-weight: 600; color: var(--m-ink-2); }
+.ui3 .pc-noemail svg { width: 14px; height: 14px; color: var(--m-muted); }
+.ui3 .pc-inline.pc-sts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ui3 .pc-inline.pc-sts > .pc-st { grid-template-columns: none; }
+.ui3 .pc-inline.pc-sts > .pc-li { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .ui3 .pc-inline.pc-sts { grid-template-columns: minmax(0, 1fr); }
+  .ui3 .pc-st-a .m-btn-sm, .ui3 .pc-st-a .cy-btn, .ui3 .pc-st-a .m-give { min-height: 40px; }
+  .ui3 .pc-foot .pc-noemail { flex: 1 1 100%; justify-content: center; }
+}
 
 /* ---------- Crystal Ball (owner's beta notes, 2026-12-01) ---------- */
 /* Strength, said plainly: Strong, Building, Early, with why. */

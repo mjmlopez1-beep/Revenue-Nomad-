@@ -30,6 +30,7 @@ import { Chip, CoLogo, FitRing, RowMenu, Wait, type FitLike } from "./parts";
 import { coLine, fit7, plural } from "./model";
 import { Sheet, Switch } from "./work/parts";
 import { gmailComposeUrl } from "./work/workflows/plan";
+import { NoEmail } from "../NoEmail";
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 
 /* ---------- the list, fetched once a visit and shared ---------- */
@@ -280,6 +281,9 @@ function DraftSheet({ d, onClose }: { d: { subject: string; body: string; compan
   const toast = useToast();
   const [subject, setSubject] = useState(d.subject);
   const [body, setBody] = useState(d.body);
+  // Who it goes to: an address the member types (Merlin has nobody's address for this note). Open in Gmail only with one.
+  const [to, setTo] = useState("");
+  const gmail = gmailComposeUrl(to, subject, body);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(`${subject}\n\n${body}`);
@@ -297,16 +301,24 @@ function DraftSheet({ d, onClose }: { d: { subject: string; body: string; compan
           <>
             <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void copy()}>
               <Ic n="copy" />
-              Copy
+              Copy note
             </button>
-            <a className="m-btn m-btn-primary m-btn-sm" href={gmailComposeUrl(null, subject, body)} target="_blank" rel="noopener noreferrer">
-              <Ic n="mail" />
-              Open in my Gmail
-            </a>
+            {gmail ? (
+              <a className="m-btn m-btn-primary m-btn-sm" href={gmail} target="_blank" rel="noopener noreferrer">
+                <Ic n="mail" />
+                Open in Gmail
+              </a>
+            ) : (
+              <NoEmail first="whoever decides there" look="ui3" />
+            )}
           </>
         }
       >
         <p className="m-small">A draft in your voice, for you to read, change and send yourself. Merlin sends nothing and doesn&apos;t keep it.</p>
+        <label className="an-f">
+          <span>To</span>
+          <input type="email" inputMode="email" autoComplete="off" spellCheck={false} placeholder="Their email address, if you have it" value={to} onChange={(e) => setTo(e.target.value)} maxLength={254} />
+        </label>
         <label className="an-f">
           <span>Subject</span>
           <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} />

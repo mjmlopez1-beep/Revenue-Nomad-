@@ -577,8 +577,17 @@ const addr = (to: string | null | undefined) => (to && ADDRESS.test(to.trim()) ?
 export function mailtoLink(to: string | null | undefined, subject: string, body: string): string {
   return `mailto:${encodeURIComponent(addr(to))}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
-/** The same as a Gmail compose window (a link the member opens: no Google permission is asked for). */
-export function gmailLink(to: string | null | undefined, subject: string, body: string): string {
+/**
+ * Open in Gmail: Gmail's own compose window with To, the subject and the note filled in, so the member
+ * only reads, edits and presses Send (a link the member opens: no Google permission is asked for).
+ * Null when their address isn't on file for the member: never a bare Gmail and never an empty To. Every
+ * "Open in Gmail" in the app is this link (scripts/test-people.mts checks each one), and where it is null
+ * the page says "No email on file for <first name>" with the right next step instead (NoEmail.tsx).
+ */
+export function gmailLink(to: string | null | undefined, subject: string, body: string): string | null {
   const a = addr(to);
-  return `https://mail.google.com/mail/?view=cm&fs=1${a ? `&to=${encodeURIComponent(a)}` : ""}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  if (!a) return null;
+  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(a)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
+/** One address the member can write to, or null (the same rule as the links). */
+export const mailAddress = (to: string | null | undefined): string | null => addr(to) || null;

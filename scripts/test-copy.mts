@@ -126,6 +126,11 @@ check('"Claude" only on the surfaces where a member connects their own Claude', 
 // up as a workflow's email step. Everywhere else (the company page's lead line, Fractionals, Home) the words are Merlin's.
 const CLAY_OK = new Set([
   "app/post/clay/Clay.tsx",
+  // The person view and the drafted note: where a member uses their own Clay on one person (Enrich with Clay, what it found).
+  "app/post/ui3/PersonCard.tsx",
+  "app/post/ui3/personModel.ts",
+  "app/post/MoveNote.tsx",
+  "app/post/NoEmail.tsx",
   "app/post/clayClient.ts",
   "app/post/Integrations.tsx",
   "app/post/settings/Connections.tsx",

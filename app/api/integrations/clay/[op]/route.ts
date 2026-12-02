@@ -10,9 +10,9 @@
  * GET  callback                     Clay's answer: the code swapped for tokens, kept sealed, then back to <path> with
  *                                   ?clay=connected|denied|failed|unavailable. The redirect address registered with Clay:
  *                                   `${RN_PUBLIC_URL}/api/integrations/clay/callback`.
- * GET  result?key=<p:id|f:id>&field=email|phone
+ * GET  result?key=<p:id|f:id>&field=email
  *                                   a lookup still running ("finding"), or how it ended
- * POST find { kind: "p"|"f", id, field: "email"|"phone" }
+ * POST find { kind: "p"|"f", id, field: "email" } (email only: "phone" is refused, nothing sent)
  *                                   one person, looked up with the member's own Clay (waits ~20s, then "finding")
  * POST disconnect                   Merlin ends its access at Clay and deletes the tokens
  *

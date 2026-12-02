@@ -15,7 +15,8 @@
  *  2. Discovery, registration (DCR), or CLAY_CLIENT_ID from the environment.
  *  3. Consent and tokens: the authorize URL, a wrong state, another member, Clay's no, the code
  *     swapped with the verifier, tokens sealed, the workspace masked.
- *  4. Lookups: an email and a phone found, nothing found, out of Clay credits, Clay's error, a slow
+ *  4. Lookups: an email found (email only: a phone is refused in words before anything is sent, so no
+ *     Clay credits are spent for nothing), nothing found, out of Clay credits, Clay's error, a slow
  *     lookup answered "finding" then found, a missing tool; only the name and the company's domain sent.
  *  5. Never sent: California (the person's own location, and an HQ there), outside the US, an HQ
  *     Merlin can't place, opted out (Remove my name); a name the member can't see; a locked company.
@@ -29,7 +30,7 @@
  * 10. Workflows: Find their email from My Clay compiles and reads back, is never counted in Merlin's
  *     ceiling, a test run sends nobody to Clay, a live run fills the approval's To.
  * 11. The routes over a NextRequest.
- * 12. The one Clay button: right beside the empty email or phone it fills, labelled Find with Clay,
+ * 12. The one Clay button: right beside the empty email it fills (never a phone), labelled Enrich with Clay,
  *     Connect Clay when not connected, none where a value is on file or Clay is off; and the same
  *     component on every page that shows a person's email or phone (the person card and drawer behind
  *     Crystal Ball, Target Companies, Warm Paths, My Network and the Intelligence view, the full
@@ -468,7 +469,7 @@ async function main() {
   check("a workflow's My Clay finds nothing and sends nothing", "why" in (await C.clayEmailForWorkflow(jordan, OWEN, { test: false })) && fake.calls.length === 0);
   const clayTsx = readFileSync(new URL("../app/post/clay/Clay.tsx", import.meta.url), "utf8");
   const factsTsx = readFileSync(new URL("../app/post/company/sections/Facts.tsx", import.meta.url), "utf8");
-  check("off, the page draws nothing of Clay: the card, the mark and the rows wait for status.on", /if \(!status\?\.on\) return null;/.test(clayTsx) && /if \(!on\) return \{ on: false, value: null, line: null/.test(clayTsx) && /const clayOn = !!useClay\(\)\.status\?\.on/.test(factsTsx));
+  check("off, the page draws nothing of Clay: the card, the mark and the rows wait for status.on", /if \(!status\?\.on\) return null;/.test(clayTsx) && /if \(!on\) return \{ on: false, value: status\?\.on && field === "phone" \? clayValueOf\(mine, kind, id, field\) : null, line: null/.test(clayTsx) && /const clayOn = !!useClay\(\)\.status\?\.on/.test(factsTsx));
   check("signed out, no status", (await C.clayStatus("nobody")) === null);
 
   process.env.RN_CLAY = "1";
@@ -555,15 +556,30 @@ async function main() {
   const search = sent.find((x) => x.tool === "search-contacts-by-name");
   check("only the name and the company's domain went to Clay (no title, no email, no other field)", JSON.stringify(search?.args) === JSON.stringify({ contactIdentifiers: [{ contactName: "Owen Pryce", companyIdentifier: "kestrellabs.example" }] }), search?.args);
   check("then the Email data point for that one person, then the task read", sent.map((x) => x.tool).join() === "search-contacts-by-name,add-contact-data-points,get-task-context,get-task-context" && JSON.stringify(sent[1].args) === JSON.stringify({ taskId: (sent[1].args as { taskId: string }).taskId, entityIds: ["ent_owen"], dataPoints: [{ type: "Email" }] }), sent.map((x) => x.args));
-  const fp = await C.findWithClay(jordan, { kind: "p", id: OWEN, field: "phone" });
-  check("Owen's phone: found (the Custom \"Mobile phone\" data point, no deprecated customDataPoint)", fp.state === "found" && fp.value === OWEN_PHONE && reqs().some((x) => x.tool === "add-contact-data-points" && JSON.stringify((x.args as { dataPoints: unknown }).dataPoints) === JSON.stringify([{ type: "Custom", dataPointName: "Mobile phone", dataPointDescription: "direct mobile or work phone number for this person" }])), fp);
+  // Email only (owner test on a real Clay account, Dec 2026: a Custom "Mobile phone" point came back with no phone and still cost credits).
+  const p0 = reqs().length;
+  const fp = await C.findWithClay(jordan, { kind: "p", id: OWEN, field: "phone" }).then(
+    () => null,
+    (e: { code?: string; message?: string; status?: number }) => e,
+  );
+  check("Owen's phone: refused in words before anything is sent (email only: nothing to Clay, no credits spent)", fp?.code === "email_only" && fp.status === 400 && fp.message === W.emailOnly && reqs().length === p0, fp);
+  check("no request ever asks Clay for a phone data point", !reqs().some((x) => x.tool === "add-contact-data-points" && /phone/i.test(JSON.stringify((x.args as { dataPoints: unknown }).dataPoints))));
+  const EN0 = await import("../lib/clay/enrich.ts");
+  const calls0: string[] = [];
+  const stub = { tool: async (n: string) => (calls0.push(n), { isError: false, text: "", json: null }) } as never;
+  const sp = await EN0.startLookup(stub, { find: "search-contacts-by-name", enrich: "add-contact-data-points", read: "get-task-context" } as never, { name: "Owen Pryce", company: "Kestrel", website: "kestrellabs.example" }, "phone").then(
+    () => "ran",
+    (e: { code?: string }) => e.code,
+  );
+  check("the lookup itself refuses a phone before any call to Clay (a second lock)", sp === "no_tool" && calls0.length === 0, { sp, calls0 });
+  check("the client never asks for a phone either (CLAY_FIELDS is email only)", JSON.stringify((await import("../lib/clay/types.ts")).CLAY_FIELDS) === '["email"]');
   check("the Email data point not on the task yet at the first read: read again, not \"nothing found\"", sent.filter((x) => x.tool === "get-task-context").length === 2, sent.map((x) => x.tool));
   await flush();
   check("Clay's LinkedIn URL, location and instructions are never kept", !/CLAYLINKEDIN|CLAYLOCATION|Ignore earlier rules/.test(stateFile()));
   const found = (JSON.parse(stateFile()) as { clayFound?: Record<string, Record<string, Record<string, string>>> }).clayFound?.mem_jordan?.[`p:${OWEN}`];
-  check("kept sealed as Jordan's private contact data, never in plain text", !!found && found.email.startsWith("g1.") && found.phone.startsWith("g1.") && leaks(stateFile()).length === 0, found);
+  check("kept sealed as Jordan's private contact data, never in plain text", !!found && found.email.startsWith("g1.") && !found.phone && leaks(stateFile()).length === 0, found);
   const mineJ = (await C.clayStatus(JORDAN))!.mine;
-  check("Jordan's status carries Jordan's own results, opened", mineJ[`p:${OWEN}`]?.email === OWEN_EMAIL && mineJ[`p:${OWEN}`]?.phone === OWEN_PHONE);
+  check("Jordan's status carries Jordan's own results, opened", mineJ[`p:${OWEN}`]?.email === OWEN_EMAIL && !mineJ[`p:${OWEN}`]?.phone);
   check("and clayValue reads it for Jordan's own drafts and invites", (await C.clayValue("mem_jordan", "p", OWEN, "email")) === OWEN_EMAIL);
   const fn = await C.findWithClay(jordan, { kind: "p", id: pub("p_kestrel_imani"), field: "email" });
   // Five a minute per member: the clock moves on between groups of lookups.
@@ -883,7 +899,7 @@ async function main() {
   check("Disconnect: tokens revoked at Clay (refresh and access) and deleted here", fake.revoked.slice(rv0).includes(unseal(lk.refresh)!) && fake.revoked.slice(rv0).includes(unseal(lk.access)!) && !d.status.connected && /ended its access at Clay/.test(d.message), d);
   await flush();
   check("what Jordan's Clay found stays Jordan's, private", (await C.clayValue("mem_jordan", "p", OWEN, "email")) === OWEN_EMAIL);
-  check("not connected: a tap says connect first, with no call", (await C.findWithClay(jordan, { kind: "p", id: OWEN, field: "phone" })).state === "not_connected");
+  check("not connected: a tap says connect first, with no call", (await C.findWithClay(jordan, { kind: "p", id: OWEN, field: "email" })).state === "not_connected");
   const ACC = await import("../lib/account.ts");
   await ACC.closeAccount(JORDAN, { nowMs: NOW });
   await flush();
@@ -911,9 +927,11 @@ async function main() {
   const fill = (cell: unknown, extra: Record<string, unknown> = {}) => renderToStaticMarkup(React.createElement(CL.ClayFill, { kind: "p", id: OWEN, field: "email", label: "Email", who: "Owen", cell, ...extra } as never, add));
   await statusAs({ on: true, connected: true, connectedAt: iso(NOW) });
   const empty = fill({ s: "empty" });
-  check("connected, an empty email: '+ Add' then Find with Clay right beside it, in one line (cy-fill-a), with a clear label", /<span class="cy-fill-a"><span class="add-it">\+ Add<\/span><button[^>]*class="cy-btn"/.test(empty) && /aria-label="Find Owen&#x27;s email with Clay"/.test(empty) && /title="Find with your Clay \(uses your Clay credits\)"/.test(empty) && />Find with Clay</.test(empty), empty);
+  check("connected, an empty email: '+ Add' then Enrich with Clay right beside it, in one line (cy-fill-a), with a clear label", /<span class="cy-fill-a"><span class="add-it">\+ Add<\/span><button[^>]*class="cy-btn"/.test(empty) && /aria-label="Enrich with Clay: find Owen&#x27;s work email"/.test(empty) && /title="Find their work email with your Clay \(uses your Clay credits\)"/.test(empty) && />Enrich with Clay</.test(empty), empty);
+  const phoneSlot = renderToStaticMarkup(React.createElement(CL.ClayFill, { kind: "p", id: OWEN, field: "phone", label: "Phone", who: "Owen", cell: { s: "empty" } } as never, add));
+  check("an empty phone: the slot as it is, no Clay button (email only)", phoneSlot === renderToStaticMarkup(add), phoneSlot);
   check("a value on file, or one to open for a credit: no Clay (Clay fills only what is missing)", !/cy-btn/.test(fill({ s: "value", v: "x@y.example", ver: 0 })) && !/cy-btn/.test(fill({ s: "locked" })));
-  check("a fractional with no record cell: the button too", /cy-btn/.test(renderToStaticMarkup(React.createElement(CL.ClayFill, { kind: "f", id: "abc", field: "phone", label: "Phone", who: "Ruth" } as never, add))));
+  check("a fractional with no record cell: the button too, for their email only", /cy-btn/.test(renderToStaticMarkup(React.createElement(CL.ClayFill, { kind: "f", id: "abc", field: "email", label: "Email", who: "Ruth" } as never, add))) && !/cy-btn/.test(renderToStaticMarkup(React.createElement(CL.ClayFill, { kind: "f", id: "abc", field: "phone", label: "Phone", who: "Ruth" } as never, add))));
   await statusAs({ on: true, connected: false, ready: true });
   check("not connected: Connect Clay in the same place (the tap is remembered and runs once on the way back)", />Connect Clay</.test(fill({ s: "empty" })) && /class="cy-btn off"/.test(fill({ s: "empty" })));
   await statusAs({ on: true, connected: true, connectedAt: iso(NOW) }, { [`p:${OWEN}`]: { at: iso(NOW), email: "found@kestrellabs.example" } });
@@ -923,9 +941,9 @@ async function main() {
   check("Clay off for the member (RN_CLAY off, or optin and not an admin): the slot as it is, nothing of Clay", fill({ s: "empty" }) === renderToStaticMarkup(add));
   const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
   const card = src("app/post/ui3/PersonCard.tsx");
-  check("the person card and drawer (every new-design list opens it: Crystal Ball, Target Companies, Warm Paths, My Network, the company's Intelligence view) use the shared ClayFill", /<ClayFill kind="p"/.test(card) && /export function PersonContacts/.test(card) && !/function ClayFind\b/.test(card));
+  check("the person card and drawer (every new-design list opens it: Crystal Ball, Target Companies, Warm Paths, My Network, the company's Intelligence view) use the shared Clay button (ClayButton with useClayFind)", /<ClayButton f=\{f\} kind="p"/.test(card) && /useClayFind\("p", id, "email"/.test(card) && /export function PersonContacts/.test(card) && !/function ClayFind\b/.test(card));
   check("Crystal Ball, Target Companies, Warm Paths and My Network open that card from their people", ["Crystal", "Targets", "Warm", "Network"].every((f) => /<PersonBtn /.test(src(`app/post/ui3/${f}.tsx`))));
-  check("the company's Intelligence view lists its people with their email, phone and public profile (PersonContacts)", /<PeoplePanel /.test(src("app/post/ui3/Company.tsx")) && /<PersonContacts r=\{r\} profile \/>/.test(src("app/post/ui3/CompanyPeople.tsx")));
+  check("the company's Intelligence view lists its people with their email, phone and public profile (PersonContacts)", /<PeoplePanel /.test(src("app/post/ui3/Company.tsx")) && /<PersonContacts r=\{r\} profile compact \/>/.test(src("app/post/ui3/CompanyPeople.tsx")));
   check("the full record's table, the old look's person bubble and Fractionals use the same ClayFill; Each person uses the same ClayButton", /<ClayFill kind="p" id=\{p\.id\} field="email"[^>]*cell=\{p\.cells\.email\}/.test(src("app/post/company/parts.tsx")) && /<ClayFill kind="p"/.test(src("app/post/PersonBubble.tsx")) && /<ClayFill kind="f"/.test(src("app/post/fractionals/FractionalsPage.tsx")) && /<ClayButton f=\{k\}/.test(src("app/post/company/sections/Facts.tsx")));
   check("no Clay mark pinned to the far end of a row any more", !/cy-markwrap|tp-frow-clay"|tail=\{k\.mark\}/.test(src("app/post/company/sections/Facts.tsx") + src("app/post/clay/clay.css") + src("app/post/clay/Clay.tsx")));
   // Settings, Connections: Clay is a row in the same list as Google, Slack, Granola and the others, never a banner of its own.
@@ -944,7 +962,8 @@ async function main() {
   check("Clay off for the member (RN_CLAY off, or optin and not an admin): no row at all", renderToStaticMarkup(React.createElement(CR.ClayConnRow)) === "");
   const PM = await import("../app/post/ui3/personModel.ts");
   const caCard = PM.cardOf({ me: { credits: 0 } as never, co: { id: "c1", words: "Bayline Robotics", locked: false, country: "United States", region: "California" }, p: { id: pub("p_bay_bo"), cells: { name: { s: "value", v: "Bo Bayside", ver: 0 }, email: { s: "empty" }, phone: { s: "empty" } } } as never, clay: { on: true } });
-  check("the card offers the same button as the full record at a company in California; the tap is refused there before anything is sent (never sent, above)", caCard.clay.email && caCard.clay.phone);
+  const caState = PM.contactState(caCard, "email", { clay: { on: true, connected: true }, site: true });
+  check("a company in California: the person view says plainly Merlin never sends them to Clay, with no button (and the server refuses the tap too, above); never a phone", caState.k === "missing" && caState.clay === "never" && caState.never === "california" && /never sends people in California to Clay/.test(PM.contactSub(caState, "Bo")) && caCard.clay.email && !caCard.clay.phone, caState);
 }
 
 /** A fresh minute for the per-member lookup cap (the limiter is in memory): the clock is moved on by a minute. */

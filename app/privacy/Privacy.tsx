@@ -42,7 +42,7 @@ const PROCESSORS: { who: string; gets: string }[] = [
   },
   {
     who: "Clay",
-    gets: "Only if you connect your own Clay account on Integrations, and only when you tap Find with Clay on one person's email or phone, or in a workflow you made live: that person's full name and their company's website, one person at a time, sent with your own Clay access and paid with your Clay credits. Never their title, email, phone or anything else. Never a person in California, outside the United States, or who asked to be removed. Nothing about other members goes to Clay.",
+    gets: "Only if you connect your own Clay account on Integrations, and only when you tap Enrich with Clay on one person's missing email, or in a workflow you made live: that person's full name and their company's website, one person at a time, sent with your own Clay access and paid with your Clay credits. Never their title, email, phone or anything else. Never a person in California, outside the United States, or who asked to be removed. Nothing about other members goes to Clay.",
   },
   {
     who: "Your own AI assistant",
@@ -101,7 +101,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
               Nomad switches it on.
             </li>
             <li>
-              What your Clay finds, if you connect Clay: the email or phone your own Clay account found for a person, kept encrypted as your private contact data,
+              What your Clay finds, if you connect Clay: the work email your own Clay account found for a person, kept encrypted as your private contact data,
               with when. Only you see it. Merlin uses it only for your own drafts, workflows and invites. It never goes into the exchange, any count, an export or
               another member&apos;s view or assistant, and Merlin never charges or pays a credit for it. Your Clay access tokens are kept encrypted too, with the
               masked name of your Clay workspace. Clay on Merlin stays off until Revenue Nomad switches it on.

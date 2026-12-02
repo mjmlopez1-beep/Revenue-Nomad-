@@ -399,3 +399,48 @@ export function noPathSteps(i: CoLike, line: ReportLine | null): NoPathSteps {
     draftTo: leader?.name ? leader : null,
   };
 }
+
+/* ---------- the people to target: warm paths in and direct paths in ---------- */
+
+/** One person in a group, with the short tags the row shows ("You know them", "Decides", "Your role reports here"). */
+export interface PathPerson {
+  x: CoPerson;
+  tags: ("known" | "decides" | "hiring" | "reports" | "top")[];
+}
+
+/**
+ * The company page's people, grouped (both views): who could be a warm path in or a direct path in.
+ *
+ *   warm     people the member knows there (their own sources), then the fellow fractionals who held seats there
+ *            (seatWays: never the member's own seat, never a current fractional in their function, named only
+ *            where the record shows the name)
+ *   direct   who decides: decision makers and leaders by title, the hiring leader for the seat, and who a
+ *            fractional in the member's function would report to (reportLine), the top of the company first
+ *   rest     everyone else on file
+ *
+ * Someone the member knows who also decides is a warm path (tagged Decides). From what is on file only.
+ */
+export function pathsIn(list: CoPerson[], line: ReportLine | null, ways: SeatWay[]): { warm: PathPerson[]; seats: SeatWay[]; direct: PathPerson[]; rest: CoPerson[] } {
+  const tagsOf = (x: CoPerson): PathPerson["tags"] => {
+    const t: PathPerson["tags"] = [];
+    if (x.k) t.push("known");
+    if (line?.top?.key === x.key && TOP.test(x.title ?? "")) t.push("top");
+    if (/^hiring for the seat$/i.test(x.rel ?? "")) t.push("hiring");
+    else if (x.leader) t.push("decides");
+    if (line?.to?.key === x.key) t.push("reports");
+    return t;
+  };
+  const warm: PathPerson[] = [];
+  const direct: PathPerson[] = [];
+  const rest: CoPerson[] = [];
+  for (const x of list) {
+    const tags = tagsOf(x);
+    if (x.k) warm.push({ x, tags });
+    else if (tags.some((t) => t !== "known")) direct.push({ x, tags });
+    else rest.push(x);
+  }
+  // Who the role reports to, then the top of the company, then the hiring leader, then other deciders; named first.
+  const rank = (p: PathPerson) => (p.tags.includes("reports") ? 0 : p.tags.includes("top") ? 1 : p.tags.includes("hiring") ? 2 : 3) * 2 + (p.x.name ? 0 : 1);
+  direct.sort((a, b) => rank(a) - rank(b));
+  return { warm, seats: ways, direct, rest };
+}

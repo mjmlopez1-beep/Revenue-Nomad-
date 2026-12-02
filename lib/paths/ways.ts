@@ -669,12 +669,15 @@ function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals
   const out: RouteStepView[] = [];
   const voice = cx.f.me.words;
   const sign = firstOf(cx.m.name);
-  const nudge = (to: string): RouteNote => ({
+  // A follow-up goes to the address the first note went to, when the member has it (Open in Gmail needs it: never an empty To).
+  const nudge = (to: string, email: string | null = null): RouteNote => ({
     to,
     subject: `Following up on ${co}`,
     body: `Hi ${to}, just checking in on my note about ${co}. Happy to send two lines you can forward if that makes it easier. Thanks either way.\n\n${sign}`,
-    email: null,
+    email,
   });
+  /** The note's button: Open in Gmail only with their address on file; else the note is copied (the page says no email is on file). */
+  const mailWords = (email: string | null) => (email ? "Open in Gmail with the note" : "Copy the note");
   if (between === 0) {
     const direct = d.links[0]?.words === "You have never met";
     const body = direct
@@ -683,11 +686,11 @@ function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals
     const note: RouteNote = { to: t.startsWith("whoever") ? t : T0, subject: direct ? `A fractional ${cx.fn ? `${cx.fn} leader` : "leader"} for ${co}` : (d.note?.subject ?? `About ${co}`), body, email: direct ? null : d.email };
     out.push({
       n: 1, kind: "ask", who: "Your move", title: `Send ${t} a short note`, detail: direct ? "Built around why now. Sent from your own email." : "You know each other. Keep it short and specific.",
-      note, nudge: null, act: d.act.kind === "message" ? d.act : { kind: "note", first: T0 }, primary: d.act.kind === "message" ? `Send to ${T0} on Merlin` : "Open in Gmail with the note", alt: "Edit the note", cant: null,
+      note, nudge: null, act: d.act.kind === "message" ? d.act : { kind: "note", first: T0 }, primary: d.act.kind === "message" ? `Send to ${T0} on Merlin` : mailWords(note.email), alt: "Edit the note", cant: null,
     });
     // A reply and a meeting are possible next steps, never promised (owner review, simulated operators 1).
-    out.push({ n: 2, kind: "wait", who: `Waiting on ${T0}`, title: `See if ${t} replies`, detail: `Sent today. A reply isn't certain: Merlin suggests one follow-up on ${nudgeDay(cx.nowMs)}.`, note: null, nudge: nudge(T0), act: null, primary: `${T0} replied`, alt: "No reply yet", cant: "No reply after the follow-up" });
-    out.push({ n: 3, kind: "meet", who: "Your move", title: `If ${t} replies, meet`, detail: `Only if ${t} replies and wants to talk. Then pick a time that works.`, note: null, nudge: null, act: null, primary: "Meeting booked", alt: "Open in Gmail", cant: null });
+    out.push({ n: 2, kind: "wait", who: `Waiting on ${T0}`, title: `See if ${t} replies`, detail: `Sent today. A reply isn't certain: Merlin suggests one follow-up on ${nudgeDay(cx.nowMs)}.`, note: null, nudge: nudge(T0, note.email), act: null, primary: `${T0} replied`, alt: "No reply yet", cant: "No reply after the follow-up" });
+    out.push({ n: 3, kind: "meet", who: "Your move", title: `If ${t} replies, meet`, detail: `Only if ${t} replies and wants to talk. Then pick a time that works.`, note: null, nudge: null, act: null, primary: "Meeting booked", alt: null, cant: null });
     return out;
   }
   const A = d.firsts[0];
@@ -695,7 +698,7 @@ function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals
   out.push({
     n: 1, kind: "ask", who: "Your move", title: `Ask ${A} for an intro${between >= 2 ? ` to ${B}` : ""}`, detail: `Short and easy to say yes to. ${A} can forward it as is.`,
     note: d.note ? { to: A, subject: d.note.subject, body: d.note.body, email: d.email } : null, nudge: null, act: d.act,
-    primary: d.act.kind === "message" ? `Send to ${A} on Merlin` : d.act.kind === "invite" ? `Invite ${A} to connect` : "Open in Gmail with the note", alt: "Edit the note", cant: null,
+    primary: d.act.kind === "message" ? `Send to ${A} on Merlin` : d.act.kind === "invite" ? `Invite ${A} to connect` : mailWords(d.note ? d.email : null), alt: "Edit the note", cant: null,
   });
   for (let k = 0; k < between; k++) {
     const who = d.firsts[k];
@@ -703,10 +706,10 @@ function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals
     out.push({
       n: k + 2, kind: "wait", who: `Waiting on ${cap(who)}`, title: k === 0 ? `${cap(who)} may introduce you to ${next}` : `${cap(who)} may bring you to ${next}`,
       detail: k === 0 ? `Sent today. An intro isn't certain: Merlin checks back with you on ${nudgeDay(cx.nowMs)}.` : `If ${cap(d.firsts[k - 1])} introduced you, ${cap(who)} can raise you with ${next}.`,
-      note: null, nudge: nudge(cap(who)), act: null, primary: `${cap(who)} made the intro`, alt: "No reply yet", cant: k === 0 ? `${cap(who)} can't help` : `${cap(who)} can't help`,
+      note: null, nudge: nudge(cap(who), k === 0 ? d.email : null), act: null, primary: `${cap(who)} made the intro`, alt: "No reply yet", cant: k === 0 ? `${cap(who)} can't help` : `${cap(who)} can't help`,
     });
   }
-  out.push({ n: between + 2, kind: "meet", who: "Your move", title: `If ${t} replies, meet`, detail: `Only if ${t} replies to the intro and wants to talk. Then pick a time that works.`, note: null, nudge: null, act: null, primary: "Meeting booked", alt: "Open in Gmail", cant: null });
+  out.push({ n: between + 2, kind: "meet", who: "Your move", title: `If ${t} replies, meet`, detail: `Only if ${t} replies to the intro and wants to talk. Then pick a time that works.`, note: null, nudge: null, act: null, primary: "Meeting booked", alt: null, cant: null });
   return out;
 }
 

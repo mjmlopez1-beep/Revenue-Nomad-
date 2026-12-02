@@ -328,7 +328,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
           </div>
         </div>
 
-        <PeoplePanel i={i} list={ordered} line={report} fn={fn} onRecord={onRecord} />
+        <PeoplePanel i={i} list={ordered} line={report} fn={fn} ways={seatWays(seats)} onRecord={onRecord} />
 
         <div className="cv-grid">
           <section className="m-panel">

@@ -170,7 +170,7 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
   const t = (field: string) => ({ entity: "contact" as const, id: p!.id, field });
   const cell = (field: string, render?: (v: string) => ReactNode) =>
     p ? <RowFact t={t(field)} cell={p.cells[field]} cover={personCoverOf(i, e, p, field)} render={render} noAdd={!shown ? "Opens after the name" : null} /> : <span className="pb-muted">Not on file</span>;
-  // Enrich with Clay (RN_CLAY): Find with Clay beside an empty email or phone, for a person whose name shows at a company the member sees.
+  // Enrich with Clay (RN_CLAY): beside an empty email only (never a phone), for a person whose name shows at a company the member sees.
   const clayCell = (field: "email" | "phone") =>
     p && shown && !coLocked ? (
       <ClayFill kind="p" id={p.id} field={field} label={field === "email" ? "Email" : "Phone"} who={shown.name.split(/\s+/)[0]} cell={p.cells[field]}>

@@ -58,6 +58,8 @@ import "./company.css";
 import { clayTapWaiting } from "../clayClient";
 import { useKnown } from "../network/usePaths";
 import { coPeople, openRolesApart, openRolesN, seatsOf } from "../ui3/coIntel";
+import { RecordPeople } from "../ui3/CompanyPeople";
+import { PersonCard } from "../ui3/PersonCard";
 import { fitCount, fitFor, yourFnWords } from "../ui3/model";
 
 /** What the page hands the person bubble when a name in Who decides here is chosen. */
@@ -406,6 +408,8 @@ export function CompanyRecord(props: CompanyRecordProps) {
       case "people":
         return (
           <>
+            {/* The new design: the same People to target as the Intelligence view, warm and direct paths in, each name the same person view. */}
+            {ui3Head && <RecordPeople i={i} onLocked={() => rootRef.current?.querySelector<HTMLElement>(".co-gates")?.scrollIntoView({ block: "start", behavior: "smooth" })} />}
             <section className="co-card" aria-labelledby="co-ppl-h">
               <div className="co-card-h">
                 <h2 id="co-ppl-h">
@@ -698,6 +702,7 @@ function AlsoKnown({ companyId, people }: { companyId: string; people: KnownPers
 
 export function CompanyPage() {
   const app = useAppMaybe();
+  const ui3 = !!useUi3Header();
   const r = app?.record;
   // How the member knows each person on file (their own sources only), for the bubble.
   const byRecord = useKnownByRecord();
@@ -724,7 +729,11 @@ export function CompanyPage() {
       onStripOff={() => app.start.dismissStrip("company")}
       knownOf={(p) => byRecord.get(p.id) ?? null}
       alsoKnown={alsoKnown}
-      bubble={(o) => (
+      bubble={(o) =>
+        // The new design: a name in the record's People opens the same person view as everywhere else in it.
+        ui3 ? (
+          <PersonCard at={o.anchor} r={{ companyId: o.i.c.id, recordId: o.p.id }} onClose={o.onClose} />
+        ) : (
         <PersonBubble
           anchor={o.anchor}
           i={o.i}
@@ -739,7 +748,8 @@ export function CompanyPage() {
           onPipeline={o.onDeal}
           onAddPipeline={o.onDeal}
         />
-      )}
+        )
+      }
     />
   );
 }

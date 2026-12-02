@@ -61,7 +61,7 @@ export function ClayConnRow() {
           <span className="st-faint">{on ? `${status.account ?? "Your Clay workspace"}${status.connectedAt ? ` · since ${day(status.connectedAt)}` : ""}` : W.uses}</span>
         </span>
         <span role="cell" className="st-reads">
-          <span>Sends one person's full name and their company's website, when you tap Find with Clay</span>
+          <span>Sends one person's full name and their company's website, when you tap Enrich with Clay</span>
           <span className="st-never">
             <strong>Never:</strong> people in California, outside the US or who opted out, or anything you didn't tap
           </span>
