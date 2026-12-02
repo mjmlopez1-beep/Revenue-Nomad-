@@ -8,8 +8,8 @@
  * Start the server on a fresh RN_DATA_DIR with RN_ADMIN_EMAILS=admin-qa@example.com,
  * RN_CRON_SECRET=qa-cron and email off (scripts/test-all.sh does). It joins two members and an
  * admin. Covered:
- *   - the page: a sign-in cookie gets rn_in=1 (readable by the page, no other value, the page's
- *     HTML byte for byte the same as without it); signed out, no cookie at all and the same page
+ *   - the page: a sign-in cookie gets rn_in=1 (readable by the page, no other value, and since Phase 2 the
+ *     page's HTML draws the app's frame for it); signed out, no cookie at all and the same page
  *     as before; rn_in without a sign-in cookie is taken off; nothing else answers with it;
  *   - the first visit's payload: Home's first screen for a member and for an admin is Today's
  *     answer, under its size cap and a small part of the whole table, and each company it carries
@@ -204,7 +204,9 @@ async function main() {
   const said = setCookies(inn).filter((c) => c.startsWith("rn_in="));
   check("a sign-in cookie: the page says so with rn_in=1", said.length === 1 && /^rn_in=1;/.test(said[0]) && setCookies(inn).length === 1, setCookies(inn));
   check("rn_in is readable by the page, for the whole site", !/httponly/i.test(said[0] ?? "") && /path=\//i.test(said[0] ?? ""), said[0]);
-  check("and the page itself is the same, byte for byte", innHtml === outHtml, { a: innHtml.length, b: outHtml.length });
+  // Phase 2 (lib/rootStart.ts): the server draws the app's frame for a browser with the sign-in cookie, so a member never
+  // sees the landing page's bar first; without it, the landing page's (or the landing page itself, RN_SKIN on).
+  check("and the page draws the app's frame for it (the sidebar), the landing page's bar without it", /class="sk-rail"/.test(innHtml) && !/class="sk-lpbar"/.test(innHtml) && !/class="sk-rail"/.test(outHtml), { a: innHtml.length, b: outHtml.length });
   const onAddress = await get("/?c=c_anything&v=hiring", "rn_table=whoever-this-is");
   check("on any of the app's addresses", setCookies(onAddress).some((c) => /^rn_in=1;/.test(c)));
   const again = await get("/", "rn_table=whoever-this-is; rn_in=1");

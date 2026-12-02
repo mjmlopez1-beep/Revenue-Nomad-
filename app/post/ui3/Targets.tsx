@@ -210,7 +210,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           </div>
         </div>
 
-        <div className="m-fchips" role="group" aria-label="Quick filters">
+        <div className="m-fchips tg-qf" role="group" aria-label="Quick filters">
           {QFS.map((x) => {
             const cnt = base.filter(x.f).length;
             return (
@@ -243,27 +243,32 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
         {t.loading && !t.all.length ? (
           <Wait line="Loading every company" />
         ) : (
-          <div className="m-table tg">
-            <div className="m-thead" style={{ "--cols": cols } as CSSProperties}>
-              <span>Company</span>
-              <span title={FIT_TIP}>
+          // A table to assistive technology (table, rows, column headers, cells), laid out by the grid as before.
+          <div className="m-table tg" role="table" aria-label={tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : "Saved companies"} aria-rowcount={rows.length + 1}>
+            <div className="m-thead" role="row" style={{ "--cols": cols } as CSSProperties}>
+              <span role="columnheader">Company</span>
+              <span role="columnheader" title={FIT_TIP}>
                 Fit
                 <Ic n="info" />
               </span>
-              <span title="The strongest sign this company needs your expertise now: an open role, else Crystal Ball's signal, else its past fractional hires.">
+              <span role="columnheader" title="The strongest sign this company needs your expertise now: an open role, else Crystal Ball's signal, else its past fractional hires.">
                 Hiring signal
                 <Ic n="info" />
               </span>
-              <span>Your way in</span>
-              <span className="tg-exp">Hired fractionals for</span>
-              <span />
+              <span role="columnheader">Your way in</span>
+              <span role="columnheader" className="tg-exp">Hired fractionals for</span>
+              <span role="columnheader">
+                <span className="sr-only">Actions</span>
+              </span>
             </div>
             {rows.length ? (
               rows.slice(0, limit).map((r) => <TRowView key={r.i.c.id} r={r} cols={cols} radar={radar.get(r.i.c.id) ?? null} fn={fn} onPipe={() => void addPipe(r)} onHide={() => void hide(r)} busy={acts.busy === r.i.c.id} />)
             ) : (
-              <div className="empty">
-                <b>Nothing here yet.</b>
-                <span className="m-sub">{tab === "saved" ? "Save companies from the other tabs with the … menu on a row." : "Try another quick filter or tab."}</span>
+              <div className="empty" role="row">
+                <span role="cell">
+                  <b>Nothing here yet.</b>
+                  <span className="m-sub">{tab === "saved" ? "Save companies from the other tabs with the … menu on a row." : "Try another quick filter or tab."}</span>
+                </span>
               </div>
             )}
           </div>
@@ -321,8 +326,8 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols:
   // Give to get: at most two facts missing here, the most valuable first, only where adding earns now.
   const gives = rowGives(c.me, { id: i.c.id, hidden: !!i.c.hidden, own: !!i.c.added || i.engs.some((e) => e.yours), cells: i.c.cells, people: i.people, fitMissing: r.fit.traits.filter((t) => t.unknown && t.fact).map((t) => t.fact!) });
   return (
-    <div className="m-tr" style={{ "--cols": cols } as CSSProperties}>
-      <div className="tg-cocell">
+    <div className="m-tr" role="row" style={{ "--cols": cols } as CSSProperties}>
+      <div className="tg-cocell" role="cell">
       <a
         className="m-co"
         href={`?c=${encodeURIComponent(i.c.id)}`}
@@ -343,16 +348,18 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols:
       </a>
       <GiveChips gives={gives} />
       </div>
-      <span className="m-ph-z">
+      <span className="m-ph-z" role="cell">
         <FitRing fit={r.fit} />
       </span>
-      <div className="m-opp">
+      <div className="m-opp" role="cell">
         <Ic n={sig.ic} className={sig.cls} />
         <div>
           <b title={sig.b}>{sig.b}</b>
           {sig.s && <small>{sig.s}</small>}
         </div>
       </div>
+      {/* The way in is one cell; its wrapper takes no place in the grid (display: contents). */}
+      <div role="cell" className="u3-cellc">
       {warm && person && personRef ? (
         // The person is a button of their own (their card: contact details, Message, Draft a note); the words open the path.
         <span className="m-intro">
@@ -403,7 +410,8 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols:
           </span>
         </span>
       )}
-      <div className="m-chips m-ph-hide tg-exp">
+      </div>
+      <div className="m-chips m-ph-hide tg-exp" role="cell">
         {fns.length ? (
           <>
             <Chip sm>{fns[0]}</Chip>
@@ -417,7 +425,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols:
           <span className="m-small">None on file</span>
         )}
       </div>
-      <div className="m-rowact">
+      <div className="m-rowact" role="cell">
         {/* Quick actions, so the full record is optional: open it, draft a note to who the row names. */}
         <span className="tg-quick">
           <DraftBtn r={personRef ?? deciderRef} className="m-iconbtn sm">

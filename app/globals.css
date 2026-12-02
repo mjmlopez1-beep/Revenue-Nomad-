@@ -832,6 +832,21 @@ span.locked-site {
     bottom: calc(84px + env(safe-area-inset-bottom));
   }
 }
+/*
+ * The new design's phone tab bar (app/post/ui3/Shell.tsx .m-tabbar, about 66px with the safe area): toasts sit
+ * above it at every width it shows, and above the buttons along the bottom of an open drawer or sheet (a deal,
+ * Add a deal, a bottom menu), as the current design's sheets do.
+ */
+body:has(.m-tabbar) .toasts {
+  bottom: calc(82px + env(safe-area-inset-bottom));
+}
+@media (max-width: 767px) {
+  body:has(.pl2-dr-foot) .toasts,
+  body:has(.w-drawer) .toasts,
+  body:has(.m-menu) .toasts {
+    bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+}
 .toast {
   pointer-events: none;
   padding: 12px 14px;

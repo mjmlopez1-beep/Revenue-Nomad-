@@ -146,13 +146,13 @@ function StoryStage() {
           <span className="label">Workflow</span>
           <ul>
             <li>
-              <em>When</em>A company on your list shows a hiring signal
+              <em>When</em> A company on your list shows a hiring signal
             </li>
             <li>
-              <em>Then</em>Find the operator who can walk you in
+              <em>Then</em> Find the operator who can walk you in
             </li>
             <li>
-              <em>Then</em>Draft the note and tell you it is ready
+              <em>Then</em> Draft the note and tell you it is ready
             </li>
           </ul>
         </div>

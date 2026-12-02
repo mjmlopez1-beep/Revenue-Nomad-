@@ -74,6 +74,12 @@ const origin = (req: NextRequest) =>
   `${req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")}://${req.headers.get("x-forwarded-host") ?? req.headers.get("host")}`;
 
 const err = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
+/** GET /api/table answers a minute, per signed-in member and per address signed out. */
+const PAGE_LOADS_MEMBER = 600;
+const PAGE_LOADS_IP = 120;
+/** Seconds a limited page waits before it asks again (app/Root.tsx tries again by itself). */
+const RETRY_AFTER_S = 5;
+const busy = (message: string) => NextResponse.json({ error: message }, { status: 429, headers: { "Retry-After": String(RETRY_AFTER_S), "cache-control": "no-store" } });
 /** Lookups by exact name in a minute, per member (GET ?find= and the action "find" together). */
 const FIND_PER_MINUTE = 30;
 /** Past a per-minute limit. The limits are high enough that a person only meets this by accident. */
@@ -325,16 +331,19 @@ export const GET = guarded(async (req: NextRequest) => {
     if (limited(who ? `people:${who}` : `people:ip:${ip}`, 30, 60_000)) return err(SLOW, 429);
     return NextResponse.json({ members: await searchMembers(token, people) }, { headers: { "cache-control": "no-store" } });
   }
-  if (limited(`get:${ip}`, 120, 60_000)) return err(SLOW, 429);
+  // Page loads: per member when signed in (PAGE_LOADS_MEMBER), per address when not (PAGE_LOADS_IP), so a member
+  // moving fast through the app is never stopped by others behind the same address. A 429 says when to try again.
+  const reader = token ? (await memberForToken(token))?.id : undefined;
+  if (reader ? limited(`get:m:${reader}`, PAGE_LOADS_MEMBER, 60_000) : limited(`get:${ip}`, PAGE_LOADS_IP, 60_000)) return busy(SLOW);
   // Per member too (lib/usageGuard.ts): generous for a person, stops scripted bulk reads of what a plan opens.
   {
-    const who = token ? (await memberForToken(token))?.id : undefined;
+    const who = reader;
     const q = req.nextUrl.searchParams;
     const kind = q.has("about") || q.has("notes") || q.has("find") ? "company" : q.has("fractionals") || q.has("peers") || q.has("paths") ? "people" : "table";
     // The member's own bell, pipeline and workflows open nothing of anyone's: they don't count (lib/usageGuard.ts OWN_READS).
     const own = OWN_READS.some((k) => q.get(k) !== null);
     const stop = who && !own ? memberRead(who, kind) : null;
-    if (stop) return err(stop, 429);
+    if (stop) return busy(stop);
   }
   // A company's About, loaded when its record opens (the table leaves the text out, lib/table.ts aboutCells).
   const aboutIds = req.nextUrl.searchParams.get("about");

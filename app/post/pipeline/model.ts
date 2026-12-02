@@ -240,3 +240,12 @@ export const EXAMPLE_CARDS: readonly Example<ExampleCard>[] = [
 
 /** The board's deals with any example taken out: what counts, sends and moves read. */
 export const realDeals = <T>(rows: readonly (T | Example<T>)[]) => realOnly(rows);
+
+/** Said under the value box when it isn't a whole number of dollars. */
+export const VALUE_SHAPE = "Type the value as a whole number of dollars a month, like 9000.";
+/** The value box read: null when empty, the digits (commas and a $ allowed) as typed, false when it isn't a number. */
+export function dealValue(raw: string): string | null | false {
+  const t = raw.trim().replace(/^\$/, "").replace(/,/g, "").trim();
+  if (!t) return null;
+  return /^\d{1,7}$/.test(t) ? t : false;
+}

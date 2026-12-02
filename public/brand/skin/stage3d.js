@@ -304,11 +304,33 @@
       }
       ctx.textBaseline = "alphabetic";
     }
-    if (S.you > 0.01) { ctx.beginPath(); ctx.arc(youPt[0], youPt[1], 8 * S.you, 0, TAU); ctx.fillStyle = rgba(LIME, 1); ctx.fill(); ctx.beginPath(); ctx.arc(youPt[0], youPt[1], 17 * S.you, 0, TAU); ctx.strokeStyle = rgba(LIME, 0.9); ctx.lineWidth = 1; ctx.stroke(); ctx.font = "500 12px " + MONO; ctx.fillStyle = rgba(LIME, clamp(S.you, 0, 1)); var yl = youPt[0] + 26 + 30 > W; ctx.textAlign = yl ? "right" : "left"; ctx.fillText("YOU", youPt[0] + (yl ? -26 : 26), youPt[1] + 4); }
+    if (S.you > 0.01) { ctx.beginPath(); ctx.arc(youPt[0], youPt[1], 8 * S.you, 0, TAU); ctx.fillStyle = rgba(LIME, 1); ctx.fill(); ctx.beginPath(); ctx.arc(youPt[0], youPt[1], 17 * S.you, 0, TAU); ctx.strokeStyle = rgba(LIME, 0.9); ctx.lineWidth = 1; ctx.stroke(); ctx.font = "500 12px " + MONO; ctx.fillStyle = rgba(LIME, clamp(S.you, 0, 1));
+      // phones: under the dot (beside it the word sat on the staircase), above it where there is no room below
+      if (stacked) { ctx.textAlign = "center"; ctx.fillText("YOU", youPt[0], youPt[1] + 36 < H - 4 ? youPt[1] + 36 : youPt[1] - 24); }
+      else { var yl = youPt[0] + 26 + 30 > W; ctx.textAlign = yl ? "right" : "left"; ctx.fillText("YOU", youPt[0] + (yl ? -26 : 26), youPt[1] + 4); } }
     if (S.net > 0.01) {
       var NP = [[1, 2.35, leeImg], [0, 4.2, jamImg], [3, 0.9, null], [2, 5.3, null]], na2 = clamp(S.net, 0, 1), pts2 = [];
       for (i = 0; i < NP.length; i++) { var q3 = NP[i], rm3 = (RAD[q3[0]] + RAD[q3[0] + 1]) / 2; pts2.push(xf(poses[q3[0]].L, poses[q3[0]].t, [rm3 * Math.cos(q3[1]), TH + 1.5, rm3 * Math.sin(q3[1])], [0, 0, 0])); }
       pts2.push(whoPt);
+      // phones: the drawing is small, so the avatars are nudged apart, off the dome and off Tess (who stays on the path)
+      if (stacked) {
+        pts2 = pts2.map(function (p) { return [p[0], p[1]]; });
+        var ra = 17 * na2 + 2.5, whoBig = S.who >= 0.05;
+        var fixed = [[topPt[0], topPt[1] + 14, 22], [whoPt[0], whoPt[1] - (whoBig ? 30 : 22), whoBig ? 27 * S.who + 4 : ra]];
+        for (var it2 = 0; it2 < 8; it2++) {
+          for (i = 0; i < NP.length; i++) {
+            var cx = pts2[i][0], cy = pts2[i][1] - 22;
+            for (var f = 0; f < fixed.length; f++) {
+              var fx = cx - fixed[f][0], fy = cy - fixed[f][1], fd = Math.hypot(fx, fy) || 1, fmin = ra + fixed[f][2] + 4;
+              if (fd < fmin) { pts2[i][0] += (fx / fd) * (fmin - fd); pts2[i][1] += (fy / fd) * (fmin - fd); cx = pts2[i][0]; cy = pts2[i][1] - 22; }
+            }
+            for (var j = i + 1; j < NP.length; j++) {
+              var dx = pts2[j][0] - pts2[i][0], dy = pts2[j][1] - pts2[i][1], d = Math.hypot(dx, dy) || 1, gap = 2 * ra + 6;
+              if (d < gap) { var push = (gap - d) / 2, ux = dx / d, uy = dy / d; pts2[i][0] -= ux * push; pts2[i][1] -= uy * push; pts2[j][0] += ux * push; pts2[j][1] += uy * push; }
+            }
+          }
+        }
+      }
       ctx.setLineDash([3, 6]); ctx.lineWidth = 1; ctx.strokeStyle = rgba(SAGE, 0.55 * na2);
       for (i = 0; i < pts2.length; i++) { ctx.beginPath(); ctx.moveTo(youPt[0], youPt[1]); ctx.lineTo(lerp(youPt[0], pts2[i][0], na2), lerp(youPt[1], pts2[i][1], na2) - 22 * na2); ctx.stroke(); }
       ctx.setLineDash([]);
@@ -447,7 +469,9 @@
   // ---------- desktop: screen readers get each sample card inside its chapter
   [[3, ".card-note"], [4, ".card-wf"], [5, ".card-doc"]].forEach(function (q) {
     var card = root.querySelector(q[1]); if (!card || !chapters[q[0]]) return;
-    var p = document.createElement("p"); p.className = "sr"; p.textContent = [].map.call(card.querySelectorAll(".label, p, li, .pricerow b, .pricerow span:last-child"), function (e) { return e.textContent.replace(/\s+/g, " ").trim(); }).filter(Boolean).join(". ") + ".";
+    // each piece's words with a space between its parts (a step's When and its line), one stop between pieces, never two
+    var said = function (e) { return [].map.call(e.childNodes, function (n) { return n.textContent; }).join(" ").replace(/\s+/g, " ").trim(); };
+    var p = document.createElement("p"); p.className = "sr"; p.textContent = [].map.call(card.querySelectorAll(".label, p, li, .pricerow b, .pricerow span:last-child"), said).filter(Boolean).map(function (t) { return /[.!?:]$/.test(t) ? t : t + "."; }).join(" ");
     chapters[q[0]].appendChild(p);
   });
 
@@ -466,6 +490,19 @@
     if (reduce || S.scatter <= 0.001) return false;
     var r = wrap.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight;
   }
+  // a sample card left part way through its fade when the scroll stops: the way it was going, all the way (coming in,
+  // rising: opaque; going, lifting away: gone; else opaque in its own chapter), so the rings never show through its
+  // words (the timeline writes it again on the next scroll)
+  var CARDS = [[note, 3, 3], [intro, 3, 3], [root.querySelector(".card-wf"), 4, 4], [doc, 5, 6]];
+  function settle(idx) {
+    CARDS.forEach(function (q) {
+      var el = q[0]; if (!el) return;
+      var o = parseFloat(el.style.opacity); if (!(o > 0 && o < 1)) return;
+      var m = /translateY\((-?[\d.]+)px\)/.exec(el.style.transform || ""), ty = m ? parseFloat(m[1]) : 0;
+      var mine = ty > 0.5 ? true : ty < -0.5 ? false : idx >= q[1] && idx <= q[2];
+      el.style.opacity = mine ? "1" : "0"; if (mine) el.style.transform = "translateY(0px)";
+    });
+  }
   function tick(now) {
     raf = null;
     var before = cur; cur += (goal - cur) * (reduce ? 1 : 0.13); if (Math.abs(goal - cur) < 0.0003) cur = goal;
@@ -477,6 +514,7 @@
       var idx = Math.min(N - 1, Math.floor(cur * N));
       marks.forEach(function (m, n) { m.classList.toggle("on", n === idx); m.classList.toggle("done", n < idx); });
       if (count) count.textContent = String(idx + 1).padStart(2, "0");
+      if (cur === goal) settle(idx);
     }
     if (cur !== goal || turning()) kick();
   }

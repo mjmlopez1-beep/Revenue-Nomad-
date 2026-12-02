@@ -32,6 +32,8 @@ import { showPlans } from "@/lib/billing/rules";
 import { keepBeta } from "./landing/beta";
 import { SKIN_COOKIE } from "@/lib/skin";
 import { Problem } from "./ui/Problem";
+import type { RootStart } from "@/lib/rootStart";
+import { LandingCtx } from "./landing/skin/landingCtx";
 
 /* ---------- loading: the shape of what is coming, not a line of gray text ---------- */
 
@@ -200,9 +202,21 @@ function Skeleton({ member, problem }: { member?: boolean; problem?: React.React
   );
 }
 
+/** A 429 on the first load (fast navigation): said calmly, tried again by itself (BUSY_RETRY_S), with one Try now. */
+export const BUSY_TITLE = "Merlin is busy for a moment.";
+export const BUSY_LINE = "It will try again in a few seconds.";
+/** Seconds before the page tries again by itself after a 429 (the server's Retry-After when it sends one, at most 30). */
+export const BUSY_RETRY_S = 5;
+
 /** Why the first load failed, in the words a member reads: the title says what happened, the server's own sentence says what to do. */
 function loadProblem(f: { text: string; status: number }, retry: () => void) {
-  const title = f.status === 429 ? "Too many requests at once" : f.status === 503 ? "Merlin can't open right now" : "Merlin did not load";
+  if (f.status === 429)
+    return (
+      <Problem title={BUSY_TITLE} onRetry={retry} retryLabel="Try now" reload={false}>
+        {BUSY_LINE}
+      </Problem>
+    );
+  const title = f.status === 503 ? "Merlin can't open right now" : "Merlin did not load";
   const body = f.text.replace(/^Merlin did not load\.\s*/, "");
   return (
     <Problem title={title} onRetry={retry}>
@@ -215,7 +229,12 @@ const appLoading = () => <Skeleton member />;
 const pageLoading = () => <Skeleton member={false} />;
 // Each screen is its own chunk: signed-out visitors never download the app, members never download the landing page.
 const Landing = dynamic(() => import("./landing/Landing"), { ssr: false, loading: pageLoading });
-/** The new brand's landing page (RN_SKIN, lib/skin.ts): its own chunk, downloaded only when the switch says so. */
+/**
+ * The new brand's landing page (RN_SKIN, lib/skin.ts): its own chunk, downloaded only when the switch says so.
+ * For a visitor the server draws it itself (app/page.tsx hands it in as `landing`, ServerLanding.tsx): its words
+ * are in the page's first HTML, and the 3D story, the counts and the forms hydrate on top. This one is for the
+ * pages the server leaves to the browser (a sign-in link that failed, an account note).
+ */
 const SkinLanding = dynamic(() => import("./landing/skin/SkinLanding"), { ssr: false, loading: pageLoading });
 /** middleware.ts said the new brand's landing page is the one to draw (RN_SKIN on, or the optin preview). */
 const skinHere = () => {
@@ -273,6 +292,9 @@ if (typeof window !== "undefined") {
   else if (skinHere()) void import("./landing/skin/SkinLanding");
   else void import("./landing/Landing");
 }
+
+/** The address keys that say where the app opens (a company, a page, a list and its filters). */
+const PLACE_KEYS = ["c", "p", "v", "t", "s", "f", "q", "af", "sig", "tab", "sec"] as const;
 
 /** An admin removing everything a member added changes records all over the table: wait for the full view. */
 const FULL_REFRESH = new Set(["adminRemoveMember"]);
@@ -354,7 +376,7 @@ function reuse(prev: View | null, next: View): View {
   return { ...next, me, companies: same ? prev.companies : companies };
 }
 
-function App() {
+function App({ start: drawn = null, beta = false, landing = null }: { start?: RootStart; beta?: boolean; landing?: React.ReactNode }) {
   const [view, setView] = useState<View | null>(null);
   /** Why the first load failed (nothing on screen yet). */
   const [failed, setFailed] = useState<{ text: string; status: number } | null>(null);
@@ -374,8 +396,8 @@ function App() {
   const [toWelcome] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("welcome") === "1" && new URLSearchParams(window.location.search).get("p") === "fractionals");
   const linkNote = toMessage ? MESSAGE_NOTE : toRadar ? RADAR_NOTE : null;
   const fromMessageLink = useRef(false);
-  // A visitor (as far as this browser knows) gets the landing page before the view arrives.
-  const [guest, setGuest] = useState(false);
+  // A visitor (as far as this browser knows, or the server drew the landing page for them) gets the landing page before the view arrives.
+  const [guest, setGuest] = useState(drawn === "landing");
   const toast = useToast();
   // Only the newest refresh may set the view, so a slow one never undoes a later patch.
   const gen = useRef(0);
@@ -456,12 +478,14 @@ function App() {
       r = { view: null, error: NETWORK, status: 0, retryAfter: null };
     }
     if (!r.view) {
-      // An error answer has no table in it. Keep what is on screen, and try again when the server says.
-      if (r.retryAfter && !retry.current) {
+      // An error answer has no table in it. Keep what is on screen, and try again when the server says
+      // (a 429 always: a few seconds, so fast navigation never ends on an error page).
+      const wait = r.status === 429 ? Math.min(r.retryAfter ?? BUSY_RETRY_S, 30) : r.retryAfter;
+      if (wait && !retry.current) {
         retry.current = setTimeout(() => {
           retry.current = null;
           void refreshRef.current();
-        }, Math.min(r.retryAfter, 120) * 1000);
+        }, Math.min(wait, 120) * 1000);
       }
       // The first screen is up and the full view is owed: try again after 2, 5 and 15 seconds, then say so with Try again.
       if (loaded.current && waitingView.current) {
@@ -578,6 +602,11 @@ function App() {
   /** First load. If it fails there is nothing on screen yet, so say why and offer another try. */
   const load = useCallback(async () => {
     setFailed(null);
+    // Try now: the retry already on its way is this one.
+    if (retry.current) {
+      clearTimeout(retry.current);
+      retry.current = null;
+    }
     await refresh();
   }, [refresh]);
 
@@ -705,6 +734,18 @@ function App() {
    */
   const onboarded = useCallback(() => {
     setObHold(false);
+    // The link that brought them (a company, a page) opens now that set-up is done, unless set-up chose a place itself.
+    const deep = deepLink.current;
+    deepLink.current = null;
+    if (deep) {
+      try {
+        const u = new URL(window.location.href);
+        if (!PLACE_KEYS.some((k) => u.searchParams.has(k))) {
+          window.history.replaceState(window.history.state, "", u.pathname + deep + u.hash);
+          skipped.current = true;
+        }
+      } catch {}
+    }
     if (Date.now() - lastLoad.current > 1500) sync();
   }, [sync]);
   /**
@@ -745,6 +786,22 @@ function App() {
   useEffect(() => {
     if (onboarding) firstRun.current = true;
   }, [onboarding]);
+  /**
+   * A deep link (?c=, ?p= and the rest) that arrived while set-up was still to do: kept, so the app opens
+   * there once set-up is done or put off (set-up's own steps rewrite the address as they go).
+   */
+  const deepLink = useRef<string | null>(null);
+  const deepRead = useRef(false);
+  if (onboarding && !deepRead.current && typeof window !== "undefined") {
+    deepRead.current = true;
+    const q = new URLSearchParams(window.location.search);
+    const keep = new URLSearchParams();
+    for (const k of PLACE_KEYS) {
+      const v = q.get(k);
+      if (v !== null) keep.set(k, v);
+    }
+    if (keep.toString()) deepLink.current = `?${keep}`;
+  }
 
   // A member who brought a discount code (?code=, kept as tp_code) that the server doesn't have yet: give it over once, so checkout applies it.
   const codeSent = useRef(false);
@@ -763,19 +820,27 @@ function App() {
   // What the plan words follow (lib/soon.ts planShow): Close hidden and what is "Coming soon", from Me, or signed out from View.live.
   if (view) showPlans(view.me ? { closeHidden: !!view.me.closeHidden, soon: view.me.soon?.keys ?? [] } : { closeHidden: !!view.live?.closeHidden, soon: view.live?.soon ?? [] });
   // The new brand's landing page (RN_SKIN): the page's cookie says so before the view arrives, and the signed-out view's live.skin after.
-  const Land = skinHere() || !!view?.live?.skin ? SkinLanding : Landing;
+  // The server drew it (start "landing"), or the page's cookie says so, or the signed-out view's live.skin.
+  const Land = drawn === "landing" || skinHere() || !!view?.live?.skin ? SkinLanding : Landing;
+  // The server saw a sign-in cookie: the app's frame from the first paint, never the landing page's bar.
+  const member = drawn === "member" ? true : undefined;
+  // Drawn on the server: SkinLanding's first render matches that HTML (anything only this browser knows comes after it).
+  const hydrate = drawn === "landing";
+  // The landing page the server drew: the same node (from app/page.tsx) before and after the view lands, never mounted twice.
+  if (hydrate && landing && guest && (!view || !view.me) && !failed)
+    return <LandingCtx.Provider value={{ view: view ?? null, onSignedIn: joined, signInError: view ? signInError : null, signInNote: linkNote, beta, hydrate }}>{landing}</LandingCtx.Provider>;
   if (!view)
     return failed ? (
-      <Skeleton problem={loadProblem(failed, load)} />
+      <Skeleton member={member} problem={loadProblem(failed, load)} />
     ) : guest ? (
-      <Land view={null} onSignedIn={joined} signInNote={linkNote} />
+      <Land view={null} onSignedIn={joined} signInNote={linkNote} beta={beta} hydrate={hydrate} />
     ) : (
-      <Skeleton />
+      <Skeleton member={member} />
     );
-  if (!view.me) return <Land view={view} onSignedIn={joined} signInError={signInError} signInNote={linkNote} />;
+  if (!view.me) return <Land view={view} onSignedIn={joined} signInError={signInError} signInNote={linkNote} beta={beta} hydrate={hydrate} />;
   if (onboarding) {
     const Ob = onboardingNow ?? Onboarding;
-    return <Ob view={view} act={act} onDone={onboarded} onSkip={onSkip} viewReady={viewReady} onHold={holdOnboarding} />;
+    return <Ob view={view} act={act} onDone={onboarded} onSkip={onSkip} viewReady={viewReady} onHold={holdOnboarding} signOut={signOut} />;
   }
   // Done with onboarding before its first table landed: the app's frame until it does. The first screen draws without it.
   if (!viewReady && !partial) return <Skeleton member />;
@@ -793,10 +858,10 @@ function App() {
   return <Post view={view} act={act} refresh={refresh} signOut={signOut} start={start} partial={partial} onDrawn={partial ? onDrawn : undefined} fullFailed={partial && fullFailed ? retryFull : null} />;
 }
 
-export default function Root() {
+export default function Root({ start = null, beta = false, landing = null }: { start?: RootStart; beta?: boolean; landing?: React.ReactNode }) {
   return (
     <ToastProvider>
-      <App />
+      <App start={start} beta={beta} landing={landing} />
     </ToastProvider>
   );
 }

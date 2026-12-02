@@ -55,6 +55,10 @@ export interface LandingProps {
   signInError?: string | null;
   /** Sign in opens at once with this note (a link to a message, followed while signed out). */
   signInNote?: string | null;
+  /** The page is the beta link (/beta), as the server saw the address (app/beta/page.tsx). */
+  beta?: boolean;
+  /** The server drew this page (lib/rootStart.ts): the first render matches its HTML, and what only this browser knows comes after. */
+  hydrate?: boolean;
 }
 
 /** The server's default starter balance, used until the view arrives (or if it predates stats.starter). */

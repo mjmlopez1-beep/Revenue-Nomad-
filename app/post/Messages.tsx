@@ -396,7 +396,7 @@ function Thread({
             rows={phone ? 1 : 3}
             placeholder={`Write to ${c.with.first}`}
             value={text}
-            maxLength={MAX + 200}
+            maxLength={MAX}
             onChange={(e) => {
               setText(e.target.value);
               if (err) setErr(null);
@@ -653,7 +653,7 @@ function Compose({
           rows={6}
           value={text}
           autoFocus
-          maxLength={MAX + 200}
+          maxLength={MAX}
           onChange={(e) => {
             setText(e.target.value);
             if (err) setErr(null);

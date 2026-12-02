@@ -479,5 +479,23 @@ if (BASE) {
   }
 }
 
+// Phase 2: the profile link's shape, Not now, the account menu, and a deep link kept for after set-up.
+{
+  const AS = readFileSync("app/onboard/AutoSetup.tsx", "utf8");
+  const SP = readFileSync("app/onboard/setupParts.tsx", "utf8");
+  const SU = readFileSync("app/onboard/Setup.tsx", "utf8");
+  const RT = readFileSync("app/Root.tsx", "utf8");
+  const shapeOk = ["", "example.com/in/ada-qa", "https://www.example.com/in/ada-qa/", "http://profile.example.org/u/ada?x=1"].every((t) => /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(t.trim()) || !t.trim());
+  const shapeBad = ["Ada Lovelace", "my profile", "ada@example.com", "linkedin"].every((t) => !/^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(t.trim()));
+  check("the profile link's shape: a web address passes, words and an email don't", shapeOk && shapeBad && AS.includes("(?:[a-z0-9-]+\\.)+[a-z]{2,}(?::\\d+)?(?:[/?#]\\S*)?$/i"));
+  check("a link that isn't one says so under the box, on leaving it or on Set it up", AS.includes(`LINK_SHAPE = "That doesn't look like a link. Paste the address from your browser."`) && /onBlur=\{\(\) => setLinkChecked\(true\)\}/.test(AS) && /if \(!linkShaped\(link\)\) \{\s*setLinkChecked\(true\);/.test(AS));
+  check("Not now on set-up's first screen: done with nothing answered, the app opens", />\s*Not now\s*</.test(AS) && /const done = await act\(\{ type: "profile" \}, \{ quiet: true \}\);/.test(AS));
+  check("an account menu with Sign out in both set-up headers", /export function AccountMenu/.test(SP) && />\s*Sign out\s*</.test(SP) && /<AccountMenu name=\{me\.name\} email=\{me\.email\} signOut=\{signOut\} \/>/.test(AS) && /<AccountMenu name=\{me\.name\} email=\{me\.email\} signOut=\{signOut\} \/>/.test(SU) && /signOut=\{signOut\} \/>;/.test(RT));
+  check("a deep link that arrived during set-up opens once it is done (unless set-up chose a place)", /deepLink\.current = `\?\$\{keep\}`/.test(RT) && /if \(!PLACE_KEYS\.some\(\(k\) => u\.searchParams\.has\(k\)\)\)/.test(RT) && /const PLACE_KEYS = \["c", "p"/.test(RT));
+  const M2 = readFileSync("app/post/messages/Messages2.tsx", "utf8");
+  const M1 = readFileSync("app/post/Messages.tsx", "utf8");
+  check("the Messages composer's maxLength is the 2,000 limit itself", /maxLength=\{MAX\}/.test(M2) && !/MAX \+ 200/.test(M2 + M1) && /const MAX = 2000;/.test(M2));
+}
+
 console.log(`\n${failed ? "FAILED" : "ok"}: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

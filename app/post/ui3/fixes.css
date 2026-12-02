@@ -44,3 +44,45 @@
 /* Crystal Ball with the brand on a desktop: the company list beside the timeline. */
 .u3p .rv-split { display: grid; grid-template-columns: minmax(0, 44fr) minmax(0, 56fr); gap: 20px; align-items: start; }
 .u3p .rv-split .rv-list { border: 1px solid var(--m-line); border-radius: 14px; padding: 4px 12px; background: var(--m-panel); }
+
+/* A table cell's wrapper that takes no place in the grid (Targets' Your way in): the row's grid lays out what is inside. */
+.ui3 .u3-cellc { display: contents; }
+@media (max-width: 760px) { .ui3 .m-tr > .u3-cellc > * { grid-column: 1 / -1; } }
+
+/* Phones: Targets' quick filters wrap onto a second line instead of running off the edge ("Warm…" cut off). */
+@media (max-width: 760px) {
+  .ui3 .m-fchips.tg-qf { flex-wrap: wrap; overflow: visible; margin-left: 0; margin-right: 0; padding: 2px 0 4px; -webkit-mask-image: none; mask-image: none; gap: 8px; }
+  .ui3 .m-fchips.tg-qf > .m-fchip { flex: 0 1 auto; }
+}
+
+/*
+ * Tap targets of at least 44 by 44 (Phase 2). Where a bigger box would change the layout, the hit area grows
+ * around the control with an invisible ::after to 44 by 44 (inset: half of 44 less half the control's own size; the
+ * control looks the same, and a tap a little outside it lands).
+ */
+.ui3 .w3 .w-link, .ui3 .w3 .m-more, .ui3 .w3-wf .al-name, .ui3 .w3-wf .al-check, .ui3 .w3-wf .al-chip { position: relative; }
+.ui3 .w3 .w-link::after { content: ""; position: absolute; inset: min(0px, calc(50% - 22px)); }
+.ui3 .w3 .m-more::after { content: ""; position: absolute; inset: min(0px, calc(50% - 22px)); }
+/* A workflow's name: the button is 44 tall and its words wrap (it clipped its own hit area before). */
+.ui3 .w3-wf .al-name { min-height: 44px; display: inline-flex; align-items: center; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+/* Workflows' row check: the button is the whole 44 by 44 square (its column is 44 wide), the box drawn inside it. */
+.ui3 .w3-wf .al-row { grid-template-columns: 44px minmax(230px, 1.5fr) minmax(170px, 1fr) 196px 160px minmax(120px, 0.8fr) 104px; }
+.ui3 .w3-wf button.al-check, .ui3 .w3-wf button.al-check.on { width: 44px; height: 44px; border: 0; border-radius: 0; background: transparent; }
+.ui3 .w3-wf button.al-check::before { content: ""; position: absolute; inset: 11px; border-radius: 6px; border: 2px solid var(--line-input); background: var(--surface); box-sizing: border-box; }
+.ui3 .w3-wf button.al-check.on::before { border: 0; background: var(--pine); }
+.ui3 .w3-wf button.al-check > * { position: relative; }
+.ui3 .w3-wf .al-c-sel .al-check::after { content: none; }
+@media (max-width: 760px) { .ui3 .w3-wf .al-row { grid-template-columns: 44px 1fr auto; } }
+/* Workflows: the controls that are boxes of their own get the full height. */
+.ui3 .w3-wf .al-only, .ui3 .w3-wf .al-group-b, .ui3 .w3-wf .wf-pill, .ui3 .w3-wf .al-switch, .ui3 .w3-wf .al-chip, .ui3 .w3-wf .al-often-b, .ui3 .w3-wf .m-btn, .ui3 .w3-wf .btn { min-height: 44px; }
+.ui3 .w3-wf .al-chip, .ui3 .w3-wf .al-switch { min-width: 44px; }
+/* A trigger's words wrap instead of being cut off. */
+.ui3 .w3-wf .al-trig, .ui3 .w3-wf .al-trig-b { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+
+/* The breadcrumb in a narrow top bar: the trail before the page gives way first (to an ellipsis), and the page's own
+   name keeps at least 9em, so it never comes down to one letter at 1280. */
+.ui3 .m-crumb { min-width: 0; }
+.ui3 .m-crumb .u3-cr { flex: 0 4 auto; min-width: 2.5em; overflow: hidden; }
+.ui3 .m-crumb .u3-cr > a, .ui3 .m-crumb .u3-cr > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ui3 .m-crumb .u3-cr > svg { flex: none; }
+.ui3 .m-crumb b { flex: 0 1 auto; min-width: min(9em, 100%); }

@@ -24,7 +24,7 @@ import { icpEmpty, icpMatch, shown, type CoInfo } from "../model";
 import { useApp } from "../shell/pages";
 import { pipelineAct } from "../pipelineStore";
 import { AddCompany } from "../AddCompany";
-import { money } from "./model";
+import { VALUE_SHAPE, dealValue, money } from "./model";
 
 /**
  * The benchmark's hint beside the value box: "Members charge $7,500 to $11,000 a month for Sales at
@@ -50,6 +50,7 @@ export function benchHint(b: Benchmarks | undefined, fn: string | null, i: CoInf
 
 const STARTS: MoveStage[] = [...LINE] as MoveStage[];
 
+
 /* ---------- Add a deal ---------- */
 
 export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; onAdded: (companyId: string) => void; stageAt: Map<string, string> }) {
@@ -65,13 +66,20 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
   const [stage, setStage] = useState<MoveStage>("reach");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  /** The value box's own error, said under it (the server's answer about the value lands here too). */
+  const [valErr, setValErr] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [now, setNow] = useState(0);
   const q = text.trim().toLowerCase();
   const matches = useMemo(() => (q.length < 2 || picked ? [] : c.infos.filter((i) => !i.c.hidden && i.nameHay.toLowerCase().includes(q)).slice(0, 6)), [q, c.infos, picked]);
   const [found] = useExactFind(text, !picked && q.length >= 3 && matches.length === 0, now);
   const site = normaliseSite(text) && /\./.test(text) ? normaliseSite(text) : null;
-  const pickRec = (r: CompanyRec) => setPicked({ id: r.id, name: r.name, i: c.byId.get(r.id) });
+  /** A company picked: what was said about the company before (Pick the company first) no longer stands. */
+  const pick = (p: { id: string; name: string; i?: CoInfo }) => {
+    setPicked(p);
+    setErr(null);
+  };
+  const pickRec = (r: CompanyRec) => pick({ id: r.id, name: r.name, i: c.byId.get(r.id) });
   const openFound = async (r: CompanyRec) => {
     const ok = await ui.unlock({ entity: "company", id: r.id, field: "identity" });
     if (ok) pickRec(r);
@@ -81,11 +89,14 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
   const go = async () => {
     if (!picked) return setErr(q ? "Pick the company from the list first." : "Type the company first.");
     if (busy) return;
+    const v = dealValue(val);
+    if (v === false) return setValErr(VALUE_SHAPE);
     setBusy(true);
     setErr(null);
-    const r = await pipelineAct({ type: "pipeline.deal", companyId: picked.id, stage, value: val.trim() || null, pitch: pitchNow || null } as never);
+    setValErr(null);
+    const r = await pipelineAct({ type: "pipeline.deal", companyId: picked.id, stage, value: v, pitch: pitchNow || null } as never);
     setBusy(false);
-    if (!r.ok) return setErr(r.message);
+    if (!r.ok) return /value|worth|number|month/i.test(r.message) ? setValErr(r.message) : setErr(r.message);
     toast(r.message);
     onAdded(picked.id);
   };
@@ -109,7 +120,7 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
           <span className="pl2-picked">
             <CompanyLogo name={picked.name} domain={picked.i?.c.iconDomain ?? picked.i?.domain ?? null} seed={picked.id} />
             <strong>{picked.name}</strong>
-            <button type="button" className="pl2-link" onClick={() => (setPicked(null), setAdding(false))}>
+            <button type="button" className="pl2-link" onClick={() => (setPicked(null), setAdding(false), setErr(null))}>
               Change
             </button>
           </span>
@@ -119,19 +130,38 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
               id="pl2-aco"
               className="pl2-in"
               autoComplete="off"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={matches.length > 0}
+              aria-controls="pl2-aco-list"
+              aria-invalid={!!err}
+              aria-describedby={err ? "pl2-aco-err" : undefined}
               value={text}
               placeholder="Name or website, like northwind.example"
-              onChange={(e) => (setText(e.target.value), setAdding(false))}
+              onChange={(e) => (setText(e.target.value), setAdding(false), setErr(null))}
               onKeyDown={(e) => {
                 // Enter picks the first company you can see, else looks it up by its exact name or website.
-                if (e.key === "Enter") (e.preventDefault(), matches[0] ? setPicked({ id: matches[0].c.id, name: matches[0].c.name, i: matches[0] }) : setNow(Date.now()));
+                if (e.key === "Enter") (e.preventDefault(), matches[0] ? pick({ id: matches[0].c.id, name: matches[0].c.name, i: matches[0] }) : setNow(Date.now()));
+                // Down moves to the suggestions.
+                if (e.key === "ArrowDown" && matches.length) (e.preventDefault(), document.querySelector<HTMLElement>("#pl2-aco-list [role=option]")?.focus());
               }}
             />
             {matches.length > 0 && (
-              <ul className="pl2-matches" aria-label="Companies you can see">
+              <ul className="pl2-matches" role="listbox" id="pl2-aco-list" aria-label="Companies you can see">
                 {matches.map((i) => (
-                  <li key={i.c.id}>
-                    <button type="button" onClick={() => setPicked({ id: i.c.id, name: i.c.name, i })}>
+                  <li key={i.c.id} role="presentation">
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      onClick={() => pick({ id: i.c.id, name: i.c.name, i })}
+                      onKeyDown={(e) => {
+                        const opts = [...(e.currentTarget.closest("[role=listbox]")?.querySelectorAll<HTMLElement>("[role=option]") ?? [])];
+                        const at = opts.indexOf(e.currentTarget);
+                        if (e.key === "ArrowDown") (e.preventDefault(), opts[Math.min(at + 1, opts.length - 1)]?.focus());
+                        if (e.key === "ArrowUp") (e.preventDefault(), at > 0 ? opts[at - 1].focus() : document.getElementById("pl2-aco")?.focus());
+                      }}
+                    >
                       <CompanyLogo name={i.c.name} domain={i.c.iconDomain ?? i.domain} seed={i.c.id} />
                       <span>
                         <strong>{i.c.name}</strong>
@@ -183,12 +213,17 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
               <AddCompany
                 name={site ? "" : text.trim()}
                 website={site}
-                onAdded={(r) => (setPicked({ id: r.companyId, name: r.name }), setAdding(false))}
+                onAdded={(r) => (pick({ id: r.companyId, name: r.name }), setAdding(false))}
                 onCancel={() => setAdding(false)}
               />
             )}
             {!q && <span className="pl2-small">Type the company. Any company you can see works, and one Merlin doesn&apos;t have yet adds from its website.</span>}
           </>
+        )}
+        {err && (
+          <span className="pl2-err" role="alert" id="pl2-aco-err">
+            {err}
+          </span>
         )}
         <span className="pl2-lab" id="pl2-seat-l">
           Seat you are pitching
@@ -204,7 +239,32 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
         <label className="pl2-lab" htmlFor="pl2-aval">
           Value a month, in dollars
         </label>
-        <input id="pl2-aval" className="pl2-in" inputMode="numeric" autoComplete="off" value={val} placeholder="9000" onChange={(e) => setVal(e.target.value)} />
+        <span className="pl2-money">
+          <span aria-hidden>$</span>
+          <input
+            id="pl2-aval"
+            className="pl2-in"
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9,]*"
+            autoComplete="off"
+            value={val}
+            placeholder="9,000"
+            maxLength={9}
+            aria-invalid={!!valErr}
+            aria-describedby={valErr ? "pl2-aval-err" : undefined}
+            onChange={(e) => {
+              setVal(e.target.value);
+              setValErr(null);
+            }}
+            onBlur={() => setValErr(dealValue(val) === false ? VALUE_SHAPE : null)}
+          />
+        </span>
+        {valErr && (
+          <span className="pl2-err" role="alert" id="pl2-aval-err">
+            {valErr}
+          </span>
+        )}
         <span className="pl2-small">
           {hint ?? "Optional. What you expect it to be worth a month."}{" "}
           <button type="button" className="mv-link" onClick={() => c.openPage("rates")}>
@@ -221,11 +281,6 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
             </button>
           ))}
         </div>
-        {err && (
-          <span className="pl2-err" role="alert">
-            {err}
-          </span>
-        )}
         <div className="pl2-dr-foot">
           <span className="pl2-small pl2-grow">Free. Adding a deal never spends a credit.</span>
           <button type="button" className="pl2-big pl2-pine" disabled={busy} aria-busy={busy} onClick={() => void go()}>

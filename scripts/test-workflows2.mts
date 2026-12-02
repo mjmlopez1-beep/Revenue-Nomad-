@@ -192,6 +192,18 @@ async function main() {
   const p404 = await route("POST", { op: "save", version: { nodes: [], edges: [] } });
   const h404 = await route("POST", {}, "?hook=wf_x.secret", { token: null, origin: null });
   check("off: every request is a 404", g404.status === 404 && p404.status === 404 && h404.status === 404, [g404.status, p404.status, h404.status]);
+  // Phase 2: the page never asks a 404 route. Me.wf2 says v2 is on for the member, and the Workflows page asks /api/workflows2 only then.
+  {
+    const offView = await t.buildView("tok-a-000000001");
+    v2(true);
+    const onView = await t.buildView("tok-a-000000001");
+    v2(false);
+    check("off: Me carries no wf2; on: Me.wf2", offView.me!.wf2 === undefined && onView.me!.wf2 === true, [offView.me!.wf2, onView.me!.wf2]);
+    const wp = readFileSync(path.join(process.cwd(), "app/post/ui3/work/workflows/WorkflowsPage.tsx"), "utf8");
+    const tp = readFileSync(path.join(process.cwd(), "app/post/TradingPost.tsx"), "utf8");
+    check("the Workflows page starts on today's workflows and never fetches /api/workflows2 while Me.wf2 is off", /useState\(!c\.me\.wf2\)/.test(wp) && /if \(!v2\) return setOff\(true\);\s*const r = await wf<ListView>\("GET"\);/.test(wp));
+    check("Back to the current design asks /api/workflows2 only while Me.wf2 is on", /if \(me\.wf2\)\s*try \{\s*const r = await fetch\("\/api\/workflows2"/.test(tp));
+  }
   const act = (tok: string, a: Record<string, unknown>) => t.perform(tok, a as never);
   await act("tok-a-000000001", { type: "workflow.save", trigger: "seat", scope: { kind: "list", list: "al_twin0001" }, steps: [{ key: "tell" }] });
   const offId = (await wfOf("mem_a"))!.flows[0].id;

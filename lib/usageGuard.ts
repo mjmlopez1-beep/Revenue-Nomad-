@@ -12,12 +12,14 @@ import { limited } from "./rateLimit";
 export type ReadKind = "table" | "company" | "people" | "mcp";
 
 /**
- * Reads a member makes in any minute before the next waits (the IP limit beside it is 120). A full
- * page load in the new design reads 7 or 8 times (the table, Home's moves, the nav's counts, ways in),
- * so a person opening a page every 4 seconds stays inside it (acceptance F22: 90 tripped at 12 loads).
+ * Reads a member makes in any minute before the next waits (signed in, the page-load limit beside it is
+ * 600 a minute per member, app/api/table/route.ts). A full page load in the new design reads 7 or 8 times
+ * (the table, Home's moves, the nav's counts, ways in), so a person opening a page every 2 seconds stays
+ * inside it (acceptance F22: 90 tripped at 12 loads; Phase 2: 120 stopped fast navigation). The hour's
+ * limit below is what stops a scripted bulk read.
  * The member's own state (their bell, their pipeline, their workflows) isn't counted: it opens nothing.
  */
-export const READS_PER_MINUTE = 120;
+export const READS_PER_MINUTE = 300;
 /** Reads in any hour: about one every 2 seconds for the whole hour. A person never gets near it. */
 export const READS_PER_HOUR = 1800;
 /** GET /api/table reads of the member's own state only (nothing a plan opens): not counted toward the limits. */

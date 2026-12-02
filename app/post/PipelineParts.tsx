@@ -10,6 +10,7 @@ import { MOVE_STAGES, STAGE_WORDS, shortDay, type MoveStage, type PipelineRec } 
 import { useToast } from "../ui/shared";
 import { Chip, STATUS_TONE, type ChipTone } from "../ui/system";
 import { pipelineAct } from "./pipelineStore";
+import "./pipeline.css";
 
 /** A deal's stage on the status scale (app/ui/system.tsx): Won pine, moving (Replied, Meeting, Proposal) mint, the rest outline. */
 const STAGE_TONE: Record<PipelineRec["stage"], ChipTone> = { reach: "outline", sent: STATUS_TONE.Sent, replied: STATUS_TONE.Viewed, meeting: STATUS_TONE.Viewed, proposal: STATUS_TONE.Viewed, won: STATUS_TONE.Won, lost: STATUS_TONE.Lost, quiet: "outline", notnow: "outline" };
@@ -132,7 +133,11 @@ export function LogList({ rec, max = 4 }: { rec: PipelineRec; max?: number }) {
         {shown.map((x, k) => (
           <li key={`${x.at}${k}`} className={x.note ? "pl-log-note" : undefined}>
             <span className="pl-log-d num">{shortDay(x.at.slice(0, 10))}</span>
-            <span className="pl-log-t">{x.note ? <b>Note. </b> : null}{x.text}</span>
+            <span className="pl-log-t">
+              {x.note ? <b>Note. </b> : null}
+              {/* A note's own direction: Arabic or Hebrew reads right to left, whatever the page is. */}
+              {x.note ? <bdi dir="auto">{x.text}</bdi> : x.text}
+            </span>
           </li>
         ))}
       </ol>
@@ -145,7 +150,9 @@ export function LogList({ rec, max = 4 }: { rec: PipelineRec; max?: number }) {
   );
 }
 
-/** A private note, added in place. */
+/** A private note's longest (lib/pipelineActions.ts keeps the same limit). */
+export const NOTE_MAX = 1000;
+/** A private note, added in place: several lines, with how many characters are left. */
 export function NoteBox({ rec }: { rec: PipelineRec }) {
   const toast = useToast();
   const [text, setText] = useState("");
@@ -169,10 +176,32 @@ export function NoteBox({ rec }: { rec: PipelineRec }) {
       <label className="sr-only" htmlFor={`pl-note-${rec.id}`}>
         A private note
       </label>
-      <input id={`pl-note-${rec.id}`} className="input" value={text} maxLength={1000} placeholder="A private note, only you see it" onChange={(e) => setText(e.target.value)} />
-      <button type="submit" className="btn btn-sm" disabled={busy || !text.trim()}>
-        Save
-      </button>
+      <textarea
+        id={`pl-note-${rec.id}`}
+        className="input pl-note-in"
+        rows={3}
+        dir="auto"
+        value={text}
+        maxLength={NOTE_MAX}
+        placeholder="A private note, only you see it"
+        aria-describedby={`pl-note-${rec.id}-n`}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          // Enter makes a new line; Cmd or Ctrl and Enter saves.
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            void save();
+          }
+        }}
+      />
+      <span className="pl-note-foot">
+        <span className="pl-note-n num" id={`pl-note-${rec.id}-n`}>
+          {text.length ? `${text.length.toLocaleString("en-US")} of 1,000 characters max` : "1,000 characters max"}
+        </span>
+        <button type="submit" className="btn btn-sm" disabled={busy || !text.trim()}>
+          Save
+        </button>
+      </span>
     </form>
   );
 }

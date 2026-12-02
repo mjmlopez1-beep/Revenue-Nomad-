@@ -62,6 +62,8 @@ import { radioKeys, radioTab } from "../post/radioGroup";
 export interface OnboardingProps {
   view: View;
   act: Act;
+  /** Sign out from set-up's account menu (app/onboard/setupParts.tsx AccountMenu). */
+  signOut?: () => Promise<void> | void;
   /** Call when the member finishes (after the profile action marks them onboarded). */
   onDone: () => Promise<void> | void;
   /**

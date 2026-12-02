@@ -841,6 +841,26 @@ async function main() {
   const NW = readFileSync(path.join(process.cwd(), "app/post/ui3/Network.tsx"), "utf8");
   check("the sheet's Mark as sent saves (markAsSent: mark, then Moved to Sent. with Undo), on the company page, Target Companies, Warm Paths and My Network", /mark: true/.test(PS) && /label: "Undo"/.test(PS) && /pipeline\.unsent/.test(PS) && /onSent=\{\(ch\) => \(ch === "merlin" \? undefined : void markAsSent\(/.test(PC) && /markAsSent\(toast/.test(NW) && !/onSent=\{onClose\}/.test(PC));
 
+  /* ---------- Phase 2: the deal drawer's notes and Add a deal ---------- */
+  {
+    const PP = readFileSync(path.join(process.cwd(), "app/post/PipelineParts.tsx"), "utf8");
+    const PCSS = readFileSync(path.join(process.cwd(), "app/post/pipeline.css"), "utf8");
+    check("a deal's note is a textarea of several lines, 1,000 characters at most, with the limit said beside it", /<textarea[\s\S]{0,200}rows=\{3\}[\s\S]{0,200}maxLength=\{NOTE_MAX\}/.test(PP) && /NOTE_MAX = 1000/.test(PP) && /"1,000 characters max"/.test(PP) && /of 1,000 characters max/.test(PP));
+    check("a saved note keeps its own direction (dir=auto) and long words wrap (overflow-wrap: anywhere)", /<bdi dir="auto">\{x\.text\}<\/bdi>/.test(PP) && /\.pl-log-t \{\s*overflow-wrap: anywhere;/.test(PCSS) && /\.pl-note \.pl-note-in \{[^}]*overflow-wrap: anywhere;/.test(PCSS));
+    const P = await import("../lib/pipeline");
+    check("the server keeps a note to the same 1,000 characters", P.PIPELINE_LIMITS.noteChars === 1000 && P.cleanNote("x".repeat(1200)).length === 1000);
+    const AD = await import("../app/post/pipeline/model");
+    check("Add a deal's value: empty is none, a whole number (commas and $ allowed) is kept, anything else is said under the box", AD.dealValue("") === null && AD.dealValue(" 9000 ") === "9000" && AD.dealValue("$12,500") === "12500" && AD.dealValue("9k") === false && AD.dealValue("nine") === false && AD.dealValue("12.5") === false && /whole number of dollars/.test(AD.VALUE_SHAPE));
+    const ADS = readFileSync(path.join(process.cwd(), "app/post/pipeline/AddDeal.tsx"), "utf8");
+    check("the value box is numeric with its error inline (aria-invalid, described by the error under it)", /inputMode="numeric"[\s\S]{0,200}pattern="\[0-9,\]\*"/.test(ADS) && /aria-describedby=\{valErr \? "pl2-aval-err" : undefined\}/.test(ADS) && /id="pl2-aval-err"/.test(ADS));
+    check("picking the company clears what was said about it before", /const pick = \(p: [^)]*\) => \{\s*setPicked\(p\);\s*setErr\(null\);/.test(ADS) && !/onClick=\{\(\) => setPicked\(\{/.test(ADS));
+    check("the company suggestions are a listbox of options, reached from the box by the arrow keys", /role="listbox" id="pl2-aco-list"/.test(ADS) && /role="option"/.test(ADS) && /role="combobox"/.test(ADS) && /ArrowDown/.test(ADS));
+    const SH = readFileSync(path.join(process.cwd(), "app/ui/shared.tsx"), "utf8");
+    check("one toast at a time, read out from one live region (the toast itself is not a second one)", /const \[toast, setToast\] = useState<Toast \| null>/.test(SH) && (SH.match(/aria-live=/g) ?? []).length === 1 && /<div className="toasts">/.test(SH) && /data-toast-live/.test(SH));
+    const G = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
+    check("toasts sit above the new design's phone tab bar and a drawer's footer", /body:has\(\.m-tabbar\) \.toasts \{\s*bottom: calc\(82px/.test(G) && /body:has\(\.pl2-dr-foot\) \.toasts/.test(G));
+  }
+
   console.log(`\n${passed} passed, ${failed} failed`);
 }
 
