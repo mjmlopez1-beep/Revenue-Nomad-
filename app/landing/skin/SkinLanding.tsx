@@ -27,7 +27,7 @@ import type { View } from "../../ui/shared";
 import { FUNCTIONS, REFERRAL_BONUS } from "@/lib/tableFields";
 import { OPENS_RULE } from "@/lib/tableFields";
 import { LANDING_ROWS, landingMoreRows, plansShown, rowsShown } from "@/lib/billing/compare";
-import { TRIAL_LABEL, betaGets, betaHead, betaLine, proStory } from "@/lib/billing/rules";
+import { TRIAL_DAYS, TRIAL_LABEL, betaGets, betaHead, betaLine, proStory } from "@/lib/billing/rules";
 import { planShow } from "@/lib/soon";
 import { betaNow } from "../beta";
 import JoinForm from "../JoinForm";
@@ -41,6 +41,8 @@ import type { PublicBench } from "@/lib/tableTypes";
 
 /** The server's default starter balance, until the view arrives. */
 const STARTER_FALLBACK = 25;
+/** The paid cards' button: every new account starts on the same no-card trial (lib/billing/rules.ts startTrial), whichever card is clicked. */
+export const TRY_FREE = `Try free for ${TRIAL_DAYS} days`;
 const FAQ_FIRST = 6;
 const fmt = (n: number) => n.toLocaleString("en-US");
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -373,8 +375,10 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
               </div>
             </div>
             <div className={`mk-plan-grid${plans.length === 2 ? " mk-plan-grid-2" : ""}`}>
-              {plans.map((p, i) => (
-                <article key={p.key} className={`mk-plan${p.key !== "free" && i === plans.length - 1 ? " mk-plan-best" : ""}`} data-plan={p.key}>
+              {plans.map((p, i) => {
+                const best = p.key !== "free" && i === plans.length - 1;
+                return (
+                <article key={p.key} className={`mk-plan${best ? " mk-plan-best" : ""}`} data-plan={p.key}>
                   <h3>{p.name}</h3>
                   <p className="mk-price num">
                     <b>{usd(p.month)}</b>
@@ -394,11 +398,13 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                       </li>
                     ))}
                   </ul>
-                  <button type="button" className={`mk-btn ${p.key === "free" ? "mk-btn-quiet" : "mk-btn-ondark"}`} onClick={toJoin}>
-                    {p.key === "free" ? "Start free" : `Start the ${TRIAL_LABEL}`}
+                  {/* Dark text on the light cards, light text only on the dark (best) card. Every account starts on the same trial, so the paid cards say only that. */}
+                  <button type="button" className={`mk-btn ${best ? "mk-btn-ondark" : "mk-btn-quiet"}`} onClick={toJoin} data-plan-cta={p.key}>
+                    {p.key === "free" ? "Start free" : TRY_FREE}
                   </button>
                 </article>
-              ))}
+                );
+              })}
             </div>
             <p className="mk-body mk-opens">{OPENS_RULE}</p>
           </div>

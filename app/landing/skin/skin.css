@@ -35,6 +35,8 @@
 .mk a { color: inherit; }
 .mk :focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; border-radius: 4px; }
 .mk .mk-light :focus-visible, .mk .mk-bone :focus-visible { outline-color: var(--evergreen); }
+/* the dark card inside a light section (the plans' best card) keeps the lime outline */
+.mk .mk-light .mk-plan-best :focus-visible { outline-color: var(--lime); }
 .mk .num { font-family: inherit; letter-spacing: inherit; font-variant-numeric: tabular-nums; }
 .mk-wrap { max-width: 1440px; margin: 0 auto; padding: 0 var(--m); }
 .mk-skip { position: absolute; left: 16px; top: -60px; z-index: 100; background: var(--lime); color: var(--evergreen); padding: 10px 16px; border-radius: 12px; font-weight: 600; text-decoration: none; }
@@ -210,6 +212,9 @@
 /* the sign-in dialog (SignIn.tsx) in the brand */
 .mk .lp-dialog { font-family: var(--sans); }
 .mk .lp-dialog .btn-pine { background: var(--lime); color: var(--evergreen); border-color: var(--lime); }
+/* the dialog is light: its link buttons take the dialog's dark link colour (the page's cream is for dark grounds), and so does the focus outline */
+.mk .lp-dialog .lp-linkbtn { color: var(--evergreen); }
+.mk .lp-dialog :focus-visible { outline-color: var(--evergreen); }
 
 @media (max-width: 1100px) {
   .mk { --m: 32px; --sec: 96px; }

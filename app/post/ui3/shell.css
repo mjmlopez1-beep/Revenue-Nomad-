@@ -145,3 +145,10 @@ html[data-theme="dark"]:has(.tp-app.ui3) body { background: #0f1412; }
 /* a lettered logo tile keeps its light tint in dark mode, so its letters stay readable */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ui3 .m-logo > span.logo { background: #e9e2d4 !important; color: #1d2a23 !important; } }
 :root[data-theme="dark"] .ui3 .m-logo > span.logo { background: #e9e2d4 !important; color: #1d2a23 !important; }
+
+/* Keyboard focus on the dark sidebar and the phone's dark top bar: the lime/volt ring (--m-nav-focus), never the page's dark ink,
+   on every focusable thing there. A light menu that opens from them (the account menu) goes back to ink. */
+.ui3 :is(.m-nav, .m-mtop) { --m-focus: var(--m-nav-focus); }
+.ui3 :is(.m-nav, .m-mtop) :focus-visible { outline: 2px solid var(--m-nav-focus); outline-offset: 2px; }
+.ui3 :is(.m-nav, .m-mtop) :is(.m-menu, .u3-gear) { --m-focus: var(--m-ink); }
+.ui3 :is(.m-nav, .m-mtop) :is(.m-menu, .u3-gear) :focus-visible { outline-color: var(--m-ink); }

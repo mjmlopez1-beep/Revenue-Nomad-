@@ -8,6 +8,7 @@ import { sendOn } from "@/lib/send";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/privacy" },
   title: "Privacy Policy · Merlin",
   description: "What Merlin collects, where it comes from, how it is used, who receives it, how long it is kept, and how Merlin uses Google user data.",
 };

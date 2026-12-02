@@ -5,17 +5,16 @@ import "@fontsource-variable/red-hat-mono/wght.css";
 import "./globals.css";
 // Sortable table headers (app/ui/sortable.tsx), here so the component stays free of a CSS import (the in-process tests load it).
 import "./ui/sortable.css";
+import { siteUrl } from "@/lib/site";
 
 const TITLE = "Merlin · The data exchange for fractional operators";
 const DESCRIPTION =
   "Merlin is a data exchange for fractional operators. Share what you know about fractional work to earn credits, and see which companies hire fractionals, what they've paid and which roles are open now. From Revenue Nomad.";
 
-/** Link previews need absolute image URLs: the public address when it is set. */
+/** Link previews need absolute image URLs: the public address (RN_PUBLIC_URL), else the production site (lib/site.ts), never the host's own address. */
 function base(): URL | undefined {
   try {
-    // Link previews need an absolute image address. Without RN_PUBLIC_URL (the homepage is built
-    // ahead of time, so it must be there at build time) the pilot's own address is used.
-    return new URL(process.env.RN_PUBLIC_URL || "https://table-pilot.up.railway.app");
+    return new URL(siteUrl());
   } catch {
     return undefined;
   }

@@ -7,6 +7,7 @@ import { TermsView } from "./Terms";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/terms" },
   title: "Terms of Service · Merlin",
   description: "The rules for using Merlin: plans and credits, what members add, acceptable use, the connector, proposals and e-signature, payments, and liability.",
 };

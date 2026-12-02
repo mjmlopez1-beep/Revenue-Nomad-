@@ -8,6 +8,7 @@ import { sendOn } from "@/lib/send";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/data" },
   title: "Where Merlin's data goes · Merlin",
   description: "What leaves Merlin, where it goes and why, whether any of it trains an AI model, and who can switch each part off.",
 };

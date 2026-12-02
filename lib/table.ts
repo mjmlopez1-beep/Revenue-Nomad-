@@ -626,6 +626,12 @@ export interface State extends MessagingState {
    * them is never kept or shown there again.
    */
   leadersRemoved?: Record<string, string[]>;
+  /**
+   * Remove my name requests from the public page (forgetAsk): the ones an admin reviews (`queue`, Pilot
+   * metrics), and the confirmation links emailed to an address at the company or the person's own
+   * (`links`, by SHA-256 of the token, never the token). Nothing comes off until one of them says so.
+   */
+  forgets?: ForgetState;
   /** The last run that read leadership pages (lib/leaders/run.ts). */
   leadersRun?: LeadersRunSummary | null;
   /** The daily background read (lib/leaders/run.ts maybeLeaders): the UTC day it last started. */
@@ -873,6 +879,24 @@ export interface NamesState {
   hide?: boolean;
 }
 const emptyNames = (): NamesState => ({ claims: [], verified: {}, removed: {} });
+
+/** A Remove my name request waiting for an admin (no confirming email): what was typed, and how it was settled. */
+export interface ForgetReq {
+  id: string;
+  name: string;
+  company: string;
+  /** The email they gave, when it could not confirm it (not at the company, not theirs on file). Name, company and email are emptied once settled. */
+  email?: string;
+  at: string;
+  status: "pending" | "removed" | "dismissed";
+  decidedAt?: string;
+  /** How many names came off when an admin took it off. */
+  n?: number;
+}
+export interface ForgetState {
+  queue: ForgetReq[];
+  links: Record<string, { name: string; company: string; at: string }>;
+}
 
 /* ---------- storage ---------- */
 
@@ -5550,7 +5574,10 @@ function namesStats(seed: Seed, s: State, g: Graph, idx: MemberIndex): NonNullab
         at: c.at,
       };
     });
-  return { shown: publicNamesOn(seed, s, g), on: !s.names?.hide, limit: namesUntil(), seats: seatCount(seed, s, g), onFile, unverified, claimed, removed, claims };
+  const forget = (s.forgets?.queue ?? [])
+    .filter((x) => x.status === "pending")
+    .map((x) => ({ id: x.id, name: x.name, company: x.company, email: x.email ?? null, at: x.at }));
+  return { shown: publicNamesOn(seed, s, g), on: !s.names?.hide, limit: namesUntil(), seats: seatCount(seed, s, g), onFile, unverified, claimed, removed, claims, forget };
 }
 
 /* ---------- rate benchmarks ---------- */
@@ -7801,7 +7828,30 @@ export async function perform(
                 : "Names from public profiles are hidden now. Their seats read as unnamed, and claims still work.",
             };
           }
-          const e = g.engagements.get(inId("engagement", a.engagementId));
+          if (a.op === "forgetRemove" || a.op === "forgetDismiss") {
+            // A Remove my name request with no confirming email: the admin takes the name off, or leaves it.
+            const r = (s.forgets?.queue ?? []).find((x) => x.id === String(a.id ?? "") && x.status === "pending");
+            if (!r) throw new ActionError("That request isn't waiting any more. It may already be settled.");
+            r.decidedAt = now;
+            // Settled, what they typed goes: only the outcome is kept.
+            const forgetTyped = () => {
+              r.name = "";
+              r.company = "";
+              delete r.email;
+            };
+            if (a.op === "forgetDismiss") {
+              r.status = "dismissed";
+              forgetTyped();
+              return { message: "Left as it was. Nothing came off." };
+            }
+            const n = nameOffIn(s, seed, r.name, r.company, now);
+            r.status = "removed";
+            r.n = n;
+            forgetTyped();
+            console.log(`forget removed n=${n} via=admin`);
+            return { message: n ? `Done. ${n} ${n === 1 ? "name" : "names"} came off, and anyone who paid to see one got the credit back.` : "Nothing on file matched, so nothing came off. The name stays off any later read of the company's website." };
+          }
+          const e = g.engagements.get(inId("engagement", (a as { engagementId: string }).engagementId));
           if (!e) throw new ActionError(gone("engagement"));
           const k = fkey(e.id, "operator");
           const settle = (status: "approved" | "declined", except?: (typeof names.claims)[number]) => {
@@ -8804,7 +8854,8 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // The bell's inbox (lines that name what the member opened) and the watch pass's keys and queues are theirs alone too; the alert log (counts) and the alerts' switches stay.
   // A member's outbox (lib/send: who they wrote to, the sealed permission to send) is theirs alone as well.
   // A member's My signals and Act now marks (lib/signals) are theirs alone too.
-  const { signins: _signins, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  // Remove my name requests (the name and email someone typed, the confirmation links) are worked in Pilot metrics and never leave.
+  const { signins: _signins, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -9452,25 +9503,129 @@ export async function nameOffByName(nameRaw: unknown, companyRaw: unknown): Prom
   const name = tidy(nameRaw, 80);
   const company = tidy(companyRaw, 120);
   if (name.length < 3 || company.length < 2) return 0;
+  return mutate((s, seed) => nameOffIn(s, seed, name, company, new Date().toISOString()));
+}
+
+/** The companies a typed name or website matches (as Add matches companies), with its company key and site key. */
+function companiesNamed(s: State, g: Graph, company: string): { at: Set<string>; key: string | null; site: string | null } {
+  const site = siteKey(company);
+  const key = keyOfCompany(company) || null;
+  const at = new Set([...g.companies.values()].filter((c) => (key && keyOfCompany(c.name) === key) || (site && siteKey(live(c, s, "website")) === site)).map((c) => c.id));
+  return { at, key, site };
+}
+
+/** nameOffByName inside a write: what comes off, and how many. Member-claimed and verified names stay. */
+function nameOffIn(s: State, seed: Seed, name: string, company: string, now: string): number {
+  if (name.length < 3 || company.length < 2) return 0;
+  const g = graph(seed, s);
+  const { at, key, site } = companiesNamed(s, g, company);
+  // A prospect (outreach only, no seat): their own firm by name or website. Their email goes, and their site is never read again.
+  let n = ownProspectOff(s, seed, name, key, site, now);
+  if (!at.size) return n;
+  for (const e of seed.engagements) {
+    if (!at.has(e.companyId) || nameVerified(s, e.id)) continue;
+    const onFile = seedPublicName(seed, s, e.id);
+    if (!onFile || !sameName(onFile, name)) continue;
+    takeNameOff(s, e.id, "public", now);
+    n++;
+  }
+  for (const cid of at) n += leaderNameOff(s, g, cid, name, now);
+  n += suggestedOff(s, at, name, now);
+  return n;
+}
+
+/* ---------- Remove my name, confirmed (the public page): by email, or by an admin ---------- */
+
+/** How long a confirmation link works, how long settled requests are kept, and how many wait at most. */
+export const FORGET_LINK_MS = 7 * DAY;
+const FORGET_KEEP_MS = 90 * DAY;
+const FORGET_MAX = 500;
+const forgetHash = (t: string) => createHash("sha256").update(`rn-forget:${t}`).digest("hex");
+/** A confirmation link's token: "f" and 32 base64url characters. */
+export const isForgetToken = (t: unknown): t is string => typeof t === "string" && /^f[A-Za-z0-9_-]{32}$/.test(t);
+const emptyForgets = (): ForgetState => ({ queue: [], links: {} });
+function forgetTidy(f: ForgetState, nowMs: number) {
+  for (const [h, l] of Object.entries(f.links)) if (nowMs - Date.parse(l.at) > FORGET_LINK_MS) delete f.links[h];
+  f.queue = f.queue.filter((x) => x.status === "pending" || nowMs - Date.parse(x.decidedAt ?? x.at) < FORGET_KEEP_MS);
+}
+
+/**
+ * Whether this email can confirm a Remove my name request: an address at the website of a company the
+ * request names (the domain or a subdomain of it), or the person's own address Merlin has on file there
+ * (their email read from their own website, or a contact's email at that company under the same name).
+ */
+function forgetEmailOk(s: State, seed: Seed, name: string, company: string, email: string): boolean {
+  const at = email.lastIndexOf("@");
+  if (at < 1) return false;
+  const domain = email.slice(at + 1).toLowerCase();
+  const inbox = email.toLowerCase();
+  const g = graph(seed, s);
+  const { at: ids, key, site } = companiesNamed(s, g, company);
+  const sites = new Set<string>();
+  if (site && !site.includes("/")) sites.add(site);
+  for (const id of ids) {
+    const w = siteKey(live(g.companies.get(id)!, s, "website"));
+    if (w && !w.includes("/")) sites.add(w);
+  }
+  for (const w of sites) if (domain === w || domain.endsWith(`.${w}`)) return true;
+  // Their own address on file: from their own website (a prospect's firm, or a seat holder's own site).
+  for (const [k, p] of Object.entries(seed.ownSiteProspects ?? {})) {
+    if (!p?.name || !sameName(p.name, name)) continue;
+    if (!((key && p.firm && keyOfCompany(p.firm) === key) || (site && siteKey(p.site) === site))) continue;
+    if (s.ownEmails?.[k]?.email?.toLowerCase() === inbox) return true;
+  }
+  for (const p of g.contacts.values()) {
+    if (!ids.has(p.companyId)) continue;
+    const who = live(p, s, "name") ?? p.seedFields.name;
+    const mail = live(p, s, "email") ?? p.seedFields.email;
+    if (who && mail && sameName(String(who), name) && String(mail).toLowerCase() === inbox) return true;
+  }
+  return false;
+}
+
+/**
+ * The public Remove my name page asks: nothing comes off yet. With an email that can confirm it
+ * (forgetEmailOk) the answer carries a one-time link to email there (`confirm`), which takes the name
+ * off when opened (forgetConfirm). Otherwise (or with email off, `canMail`) the request waits for an admin in Pilot metrics. The page
+ * says the same either way, so it reveals nothing about who is on Merlin.
+ */
+export async function forgetAsk(nameRaw: unknown, companyRaw: unknown, emailRaw: unknown, canMail = true): Promise<{ confirm: { to: string; token: string } | null }> {
+  const name = tidy(nameRaw, 80);
+  const company = tidy(companyRaw, 120);
+  const email = String(emailRaw ?? "").trim().toLowerCase().slice(0, 120);
+  const mailOk = /^[^\s@<>,]+@[^\s@<>,]+\.[a-z]{2,}$/i.test(email);
   return mutate((s, seed) => {
-    const now = new Date().toISOString();
-    const g = graph(seed, s);
-    const site = siteKey(company);
-    const key = keyOfCompany(company);
-    const at = new Set([...g.companies.values()].filter((c) => (key && keyOfCompany(c.name) === key) || (site && siteKey(live(c, s, "website")) === site)).map((c) => c.id));
-    // A prospect (outreach only, no seat): their own firm by name or website. Their email goes, and their site is never read again.
-    let n = ownProspectOff(s, seed, name, key, site, now);
-    if (!at.size) return n;
-    for (const e of seed.engagements) {
-      if (!at.has(e.companyId) || nameVerified(s, e.id)) continue;
-      const onFile = seedPublicName(seed, s, e.id);
-      if (!onFile || !sameName(onFile, name)) continue;
-      takeNameOff(s, e.id, "public", now);
-      n++;
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
+    const f = (s.forgets ??= emptyForgets());
+    forgetTidy(f, nowMs);
+    if (canMail && mailOk && forgetEmailOk(s, seed, name, company, email)) {
+      const token = `f${randomBytes(24).toString("base64url")}`;
+      f.links[forgetHash(token)] = { name, company, at: now };
+      return { confirm: { to: email, token } };
     }
-    for (const cid of at) n += leaderNameOff(s, g, cid, name, now);
-    n += suggestedOff(s, at, name, now);
-    return n;
+    // The same name and company already waiting: one request.
+    const same = f.queue.find((x) => x.status === "pending" && sameName(x.name, name) && keyOfCompany(x.company) === keyOfCompany(company));
+    if (!same) {
+      f.queue.push({ id: `fq_${randomBytes(6).toString("base64url")}`, name, company, ...(mailOk ? { email } : {}), at: now, status: "pending" });
+      if (f.queue.length > FORGET_MAX) f.queue.splice(0, f.queue.length - FORGET_MAX);
+    }
+    return { confirm: null };
+  });
+}
+
+/** A confirmation link opened: the name comes off as nameOffByName says, once. Null when the link is unknown, used or expired. */
+export async function forgetConfirm(token: unknown): Promise<number | null> {
+  if (!isForgetToken(token)) return null;
+  return mutate((s, seed) => {
+    const nowMs = Date.now();
+    const f = (s.forgets ??= emptyForgets());
+    forgetTidy(f, nowMs);
+    const h = forgetHash(token);
+    const l = f.links[h];
+    if (!l) return null;
+    delete f.links[h];
+    return nameOffIn(s, seed, l.name, l.company, new Date(nowMs).toISOString());
   });
 }
 

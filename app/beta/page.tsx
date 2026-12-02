@@ -1,4 +1,8 @@
+import type { Metadata } from "next";
 import Root from "../Root";
+
+/** The canonical address (lib/site.ts gives the host). */
+export const metadata: Metadata = { alternates: { canonical: "/beta" } };
 
 /**
  * The beta link (merlin.revenuenomad.com/beta, with an optional ?src= tag): the same page as the root,

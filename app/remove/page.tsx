@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { RemoveView } from "./Remove";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/remove" },
   title: "Remove my name · Merlin",
   description: "Take your name off a seat on Merlin. No account needed.",
 };

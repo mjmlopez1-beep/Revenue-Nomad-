@@ -100,6 +100,7 @@ async function main() {
   check("off: nobody, an admin included", !sk.skinFor("admin-skin@example.com", "off"));
   delete process.env.RN_SKIN;
 
+  const landSkinCss = read("app/landing/skin/skin.css");
   /* ---------- 2 and 3. through the server and the middleware ---------- */
   const mw = (url: string, cookie?: string) => {
     const req = new NextRequest(url, { headers: cookie ? { cookie } : {} });
@@ -215,7 +216,34 @@ async function main() {
   check("Close shown: the trial is the Close trial", w3.includes(`${TRIAL_DAYS}-day Close trial`));
   check("Close shown: Close's beta price too", w3.includes(betaLine("close", "month")));
   check("Google on: Works with names it", /Google/.test(w3));
+  // The plans' buttons (launch audit 2026-12-02): dark text on the light cards, light only on the dark best card; every account starts on the same trial.
+  const ctas = (h: string) => [...h.matchAll(/<button type="button" class="mk-btn ([\w-]+)" data-plan-cta="(\w+)">([^<]+)</g)].map((m) => ({ cls: m[1], plan: m[2], say: m[3] }));
+  const c3 = ctas(h3);
+  check("plans' buttons: Free Start free, Pro and Close Try free for 14 days", c3.length === 3 && c3[0].say === "Start free" && c3[1].say === `Try free for ${TRIAL_DAYS} days` && c3[2].say === `Try free for ${TRIAL_DAYS} days`, c3);
+  check("plans' buttons: the light cards (Free, Pro) dark on light, only the dark Close card on dark", c3[0]?.cls === "mk-btn-quiet" && c3[1]?.cls === "mk-btn-quiet" && c3[2]?.cls === "mk-btn-ondark" && /class="mk-plan mk-plan-best" data-plan="close"/.test(h3), c3);
+  const c1 = ctas(h1);
+  check("Close hidden: Pro is the dark best card, its button on dark", c1.length === 2 && c1[1].plan === "pro" && c1[1].cls === "mk-btn-ondark" && /class="mk-plan mk-plan-best" data-plan="pro"/.test(h1), c1);
+  check("no Start the 14-day Close trial button any more", !/Start the \d+-day/.test(w1 + w3));
+  const proCol = (h: string) => text(h.slice(h.indexOf('data-plan="pro"'), h.indexOf("</article>", h.indexOf('data-plan="pro"'))));
+  check("Close shown: Pro's proposal and Evidence Bank rows say Close only, never In your trial only", /Close only/.test(proCol(h3)) && !/In your trial only/.test(proCol(h3)), proCol(h3).slice(0, 600));
+  check("the monthly credits said one way: 100 credits each paid month", proCol(h3).includes("100 credits each paid month") && !/credits a month/.test(w1 + w3));
   showPlans({ closeHidden: false, soon: [] });
+
+  // The sign-in dialog (shared with the old landing page): the paste box takes the emailed link, the placeholder is an example address.
+  const SignInMod = await import("../app/landing/SignIn");
+  win("/");
+  const sOn = renderToStaticMarkup(React.createElement(SignInMod.default, { open: true, onClose: () => {}, emailOn: true, starter: 25, note: null, support: null, onSignedIn: () => {}, onJoin: () => {} }));
+  delete (globalThis as Record<string, unknown>).window;
+  delete (globalThis as Record<string, unknown>).localStorage;
+  check("sign-in: the email box's placeholder is you@yourfirm.com", /placeholder="you@yourfirm\.com"/.test(sOn) && !/The email you use with Revenue Nomad/.test(sOn));
+  check("sign-in: the paste toggle says Paste the link from your email", text(sOn).includes("Paste the link from your email") && !/Paste a link or code instead/.test(sOn));
+  check("sign-in: a bare code with no email says where codes go", SignInMod.CODE_NEEDS_EMAIL === "Codes go in the box under your email. Type your email first.");
+  const sIn = read("app/landing/SignIn.tsx");
+  check("sign-in: a pasted 6-digit code goes with the email (signInCode), the green note goes once an error shows", /post\(\{ signInCode: \{ email: known, code: six \} \}\)/.test(sIn) && /\{digitsErr \|\| codeErr \? null : \(/.test(sIn));
+  check("sign-in: the dialog's link buttons and focus ring take its dark link colour on the brand page", /\.mk \.lp-dialog \.lp-linkbtn \{ color: var\(--evergreen\); \}/.test(landSkinCss) && /\.mk \.lp-dialog :focus-visible \{ outline-color: var\(--evergreen\); \}/.test(landSkinCss));
+  check("the dark Close card keeps the lime focus ring inside the light plans section", /\.mk \.mk-light \.mk-plan-best :focus-visible \{ outline-color: var\(--lime\); \}/.test(landSkinCss));
+  const shellCss = read("app/post/ui3/shell.css");
+  check("the app's dark sidebar and phone top bar: a lime/volt focus ring on everything there", /\.ui3 :is\(\.m-nav, \.m-mtop\) \{ --m-focus: var\(--m-nav-focus\); \}/.test(shellCss) && /\.ui3 :is\(\.m-nav, \.m-mtop\) :focus-visible \{ outline: 2px solid var\(--m-nav-focus\)/.test(shellCss) && /--m-nav-focus: #c9f24d/.test(read("app/post/ui3/skin.css")) && /--m-nav-focus: #2ee59d/.test(read("app/post/ui3/ui3.css")));
   void rules;
 
   /* ---------- 5. tokens and fonts ---------- */
@@ -413,6 +441,160 @@ async function main() {
   check("the signed-out view carries the benchmark only with the switch on (on or optin)", /skinMode\(\) !== "off" \? await publicBenchLive\(\) : \{\}/.test(routeSrc));
 }
 
+/** In the page: the contrast of an element's text against the first opaque ground behind it (WCAG 2). */
+const CONTRAST_FN = String.raw`(el) => {
+  const rgb = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+  const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  let bg = null;
+  for (let n = el; n; n = n.parentElement) { const c = rgb(getComputedStyle(n).backgroundColor); if (c.length === 3 || (c.length === 4 && c[3] > 0.5)) { bg = c; break; } }
+  bg = bg || [255, 255, 255];
+  const fg = rgb(getComputedStyle(el).color);
+  const a = lum(fg), b = lum(bg);
+  return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100;
+}`;
+
+/**
+ * The launch audit's fixes, in a browser against the RN_SKIN=1 server (2026-12-02): the plans' buttons
+ * readable, the dark card's focus ring lime, the sign-in dialog's links readable, the paste box taking
+ * the emailed link (and a bare code only with the email), and, with SKIN_TOKEN (a member's token on the
+ * server's seed, the server on RN_UI3=on), pasting their link signs in and the dark sidebar's focus ring is lime.
+ * Email is switched on for the page alone (the signed-out view is answered with email: true), and the
+ * email and code answers are made up here; the pasted link goes to the real server.
+ */
+async function launchChecks(br: any) {
+  const LIME = "rgb(201, 242, 77)";
+  const ctx = await br.newContext({ viewport: { width: 1280, height: 800 } });
+  const pg = await ctx.newPage();
+  const sent: Record<string, unknown>[] = [];
+  const realLink = !!process.env.SKIN_TOKEN;
+  await pg.route(
+    (u: URL) => u.pathname === "/api/table",
+    async (route: any) => {
+      const req = route.request();
+      if (req.method() === "GET") {
+        const r = await route.fetch();
+        const j = await r.json();
+        return route.fulfill({ response: r, json: j.me ? j : { ...j, email: true } });
+      }
+      const body = JSON.parse(req.postData() || "{}");
+      sent.push(body);
+      if (body.emailLink) return route.fulfill({ json: { ok: true, sent: true, message: "If that email is on Merlin, a link is on its way." } });
+      if (body.signInCode) return route.fulfill({ status: 401, json: { error: "That code didn't work. Check the 6 digits, or open the link in the email instead." } });
+      if (body.signIn && !realLink) return route.fulfill({ json: { ok: true } });
+      return route.continue();
+    },
+  );
+  await pg.goto(`${BASE}/`, { waitUntil: "networkidle" });
+  const contrast = (sel: string) => pg.$eval(sel, new Function(`return (${CONTRAST_FN}).apply(null, arguments)`) as never) as Promise<number>;
+  // The plans' buttons.
+  await pg.locator("#plans").scrollIntoViewIfNeeded();
+  for (const plan of ["free", "pro", "close"]) {
+    const n = await pg.locator(`[data-plan-cta="${plan}"]`).count();
+    if (!n) continue;
+    const c = await contrast(`[data-plan-cta="${plan}"]`);
+    check(`browser: the ${plan} card's button is readable (contrast ${c}:1, at least 4.5)`, c >= 4.5, c);
+  }
+  // Keyboard focus on the dark card: Tab from the card before it.
+  const best = await pg.$$eval(".mk-plan-best [data-plan-cta]", (els: Element[]) => els.map((e) => e.getAttribute("data-plan-cta")));
+  const before = await pg.$$eval("[data-plan-cta]", (els: Element[]) => els.map((e) => e.getAttribute("data-plan-cta")));
+  const prev = before[before.indexOf(best[0]!) - 1];
+  await pg.focus(`[data-plan-cta="${prev}"]`);
+  await pg.keyboard.press("Tab");
+  const ring = await pg.evaluate(() => { const a = document.activeElement as HTMLElement; const cs = getComputedStyle(a); return { cta: a.getAttribute("data-plan-cta"), color: cs.outlineColor, style: cs.outlineStyle }; });
+  check("browser: Tab onto the dark best card's button shows the lime ring", ring.cta === best[0] && ring.color === LIME && ring.style === "solid", ring);
+  // The sign-in dialog, email on.
+  await pg.click(".mk-nav-signin");
+  await pg.waitForSelector(".lp-dialog");
+  check("browser: the email box's placeholder is you@yourfirm.com", (await pg.getAttribute(".lp-dialog input[type=email]", "placeholder")) === "you@yourfirm.com");
+  const toggle = await contrast(".lp-paste-toggle");
+  check(`browser: Paste the link from your email is readable (${toggle}:1)`, toggle >= 4.5 && (await pg.textContent(".lp-paste-toggle"))?.trim() === "Paste the link from your email", toggle);
+  const joinC = await contrast(".lp-dialog-foot .lp-linkbtn");
+  check(`browser: Join and get 25 credits is readable (${joinC}:1)`, joinC >= 4.5 && /Join and get 25 credits/.test((await pg.textContent(".lp-dialog-foot .lp-linkbtn")) ?? ""), joinC);
+  // A bare code in the paste box with no email: it says where codes go, and nothing is sent.
+  await pg.click(".lp-paste-toggle");
+  const pasteSel = ".lp-dialog form:last-of-type input";
+  await pg.fill(pasteSel, "123456");
+  const nBefore = sent.length;
+  await pg.press(pasteSel, "Enter");
+  await pg.waitForSelector(".lp-field-err");
+  check("browser: a bare code with no email says Codes go in the box under your email", (await pg.textContent(".lp-field-err"))?.trim() === "Codes go in the box under your email. Type your email first." && sent.length === nBefore, sent.slice(nBefore));
+  // The email link asked for: the green note, Use a different email readable, then gone once the code fails.
+  await pg.fill(pasteSel, "");
+  await pg.fill(".lp-dialog input[type=email]", "qa-person@example.com");
+  await pg.click(".lp-dialog form button[type=submit]");
+  await pg.waitForSelector(".lp-dialog-ok");
+  check("browser: the green on-its-way note shows once the link is asked for", (await pg.locator(".lp-dialog-ok").count()) === 1);
+  const diff = pg.locator(".lp-linkbtn", { hasText: "Use a different email" });
+  const diffC = await diff.evaluate(new Function(`return (${CONTRAST_FN}).apply(null, arguments)`) as never);
+  check(`browser: Use a different email is readable (${diffC}:1)`, (diffC as number) >= 4.5, diffC);
+  await pg.fill(".lp-code-input", "000000");
+  await pg.press(".lp-code-input", "Enter");
+  await pg.waitForSelector('.lp-code-input[aria-invalid="true"]');
+  check("browser: once the code fails, the green on-its-way note is gone", (await pg.locator(".lp-dialog-ok").count()) === 0);
+  // The same code pasted with the email known (the paste box is still open): it goes with the email.
+  const n2 = sent.length;
+  await pg.fill(pasteSel, " 123 456 ");
+  await pg.press(pasteSel, "Enter");
+  await new Promise((r) => setTimeout(r, 400));
+  const withMail = sent.slice(n2).find((b) => b.signInCode) as { signInCode?: { email: string; code: string } } | undefined;
+  check("browser: a code pasted once the email is known is sent with it", withMail?.signInCode?.email === "qa-person@example.com" && withMail.signInCode.code === "123456" && !sent.slice(n2).some((b) => b.signIn), sent.slice(n2));
+  await ctx.close();
+
+  // Pasting the link from the email signs in (the real server, with SKIN_TOKEN), then the dark sidebar's focus ring.
+  const c2 = await br.newContext({ viewport: { width: 1280, height: 800 } });
+  const p2 = await c2.newPage();
+  const sent2: Record<string, unknown>[] = [];
+  await p2.route(
+    (u: URL) => u.pathname === "/api/table",
+    async (route: any) => {
+      const req = route.request();
+      if (req.method() === "GET") {
+        const r = await route.fetch();
+        const j = await r.json();
+        return route.fulfill({ response: r, json: j.me ? j : { ...j, email: true } });
+      }
+      const body = JSON.parse(req.postData() || "{}");
+      sent2.push(body);
+      if (body.signIn && !realLink) return route.fulfill({ json: { ok: true } });
+      return route.continue();
+    },
+  );
+  await p2.goto(`${BASE}/`, { waitUntil: "networkidle" });
+  await p2.click(".mk-nav-signin");
+  await p2.click(".lp-paste-toggle");
+  const link = `${BASE}/?k=${process.env.SKIN_TOKEN ?? "oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}`;
+  await p2.fill(pasteSel, link);
+  await p2.press(pasteSel, "Enter");
+  await new Promise((r) => setTimeout(r, 1500));
+  check("browser: the pasted link is sent as the link", sent2.some((b) => b.signIn === link), sent2);
+  if (realLink) {
+    const cookies = await c2.cookies();
+    check("browser: pasting the member's link signs them in", cookies.some((c: { name: string }) => c.name === "rn_table"), cookies.map((c: { name: string }) => c.name));
+    await p2.goto(`${BASE}/`, { waitUntil: "networkidle" });
+    const nav = await p2.waitForSelector(".m-nav", { timeout: 20000 }).then(() => true, () => false);
+    check("browser: signed in, the app's dark sidebar is there (RN_UI3=on)", nav);
+    if (nav) {
+      const n = await p2.$$eval(".m-nav a[href], .m-nav button:not([disabled]), .m-nav [tabindex]:not([tabindex='-1'])", (els: Element[]) => els.length);
+      await p2.evaluate(() => (document.querySelector(".m-nav a[href], .m-nav button") as HTMLElement).focus());
+      await p2.keyboard.press("Shift+Tab");
+      const rings: { cls: string; color: string; style: string; bg: string }[] = [];
+      for (let k = 0; k < n + 2; k++) {
+        await p2.keyboard.press("Tab");
+        const r = await p2.evaluate(() => {
+          const a = document.activeElement as HTMLElement;
+          if (!a.closest(".m-nav")) return null;
+          const cs = getComputedStyle(a);
+          return { cls: `${a.tagName.toLowerCase()}.${a.className}`.slice(0, 60), color: cs.outlineColor, style: cs.outlineStyle, bg: getComputedStyle(document.querySelector(".m-nav")!).backgroundColor };
+        });
+        if (r) rings.push(r);
+      }
+      const bad = rings.filter((r) => r.color !== LIME || r.style !== "solid");
+      check(`browser: every focusable thing in the dark sidebar shows the lime ring (${rings.length} checked)`, rings.length >= 5 && !bad.length, bad.length ? bad : rings.length);
+    }
+  } else console.log("SKIP pasting a real link and the sidebar's ring: no SKIN_TOKEN");
+  await c2.close();
+}
+
 main()
   .catch((e) => {
     failed++;
@@ -479,6 +661,7 @@ main()
             check(`browser ${tag}: no page errors`, errs.length === 0, errs);
             await ctx.close();
           }
+          await launchChecks(br);
           await br.close();
         }
       } catch (e) {
