@@ -202,7 +202,7 @@ let fails = 0;
 const slug = (s) => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase().slice(0, 50);
 /** Member-facing copy rules: no em dashes, no AI words, no placeholders leaking, Merlin's own voice. */
 const COPY_RULES = [
-  [/—/, "an em dash"],
+  [/\u2014/, "an em dash"],
   [/\b(AI(?! GTM)|Claude|Clay|LLM|GPT)\b/, "an AI or tool word in member-facing text"],
   [/\b(undefined|NaN)\b|\[object Object\]/, "a placeholder leaking into the page"],
   [/\b(?:we|we'll|we've|We|We'll|We've|us)\b/, 'the "we" voice (Merlin speaks as Merlin)'],
