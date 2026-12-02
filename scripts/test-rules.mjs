@@ -707,7 +707,7 @@ section("report", async () => {
   const seedCell = findCell(vv, conf.entity, conf.id, conf.field);
   check("a seed fact nobody confirmed has ver 0", seedCell?.ver === 0 && seedCell.from === "records", seedCell && { ver: seedCell.ver, from: seedCell.from });
   const c1 = await V.act({ type: "verify", ...conf });
-  check("confirming it gives the real count: 1 confirmation", c1.status === 200 && /\. That makes 1 confirmation\.$/.test(c1.json?.message ?? "") && c1.json?.cells?.[0]?.cell?.ver === 1 && c1.json.cells[0].cell.iv === true && c1.json.cells[0].cell.from === "records", { message: c1.json?.message?.replace(/^Confirmed [^.]+/, "Confirmed …"), ver: c1.json?.cells?.[0]?.cell?.ver });
+  check("confirming it gives the real count: 1 confirmation, and says it earns no credit (a fact from Merlin's records)", c1.status === 200 && /\. That makes 1 confirmation\. It came from Merlin's own research, not a member, so confirming it earns no credit\.$/.test(c1.json?.message ?? "") && c1.json?.cells?.[0]?.cell?.ver === 1 && c1.json.cells[0].cell.iv === true && c1.json.cells[0].cell.from === "records", { message: c1.json?.message?.replace(/^Confirmed [^.]+/, "Confirmed …"), ver: c1.json?.cells?.[0]?.cell?.ver });
   const mine = await freeFill(V);
   const f = await V.act(mine);
   check("a fact a member added carries no from", f.status === 200 && f.json?.cells?.[0]?.cell?.s === "value" && !("from" in f.json.cells[0].cell) && memberFrom === 0, f.json?.cells?.[0]?.cell && Object.keys(f.json.cells[0].cell));

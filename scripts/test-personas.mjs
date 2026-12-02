@@ -692,9 +692,11 @@ async function personaTrial(r, device) {
   const sendBtn = sheet.getByRole("button", { name: /^(Approve|Send|Approve and send|Open in Gmail|Copy)/ });
   if (!(await sendBtn.count())) r.note("the drafted note has no send or copy button in view");
   await p.keyboard.press("Escape").catch(() => {});
+  // Closing the sheet steps back in the page's history (Back closes a sheet): let that land before leaving.
+  await p.waitForTimeout(800);
   // The next day: Home.
   await p.evaluate(() => localStorage.setItem("tp_last_visit", new Date(Date.now() - 86_400_000).toISOString()));
-  await p.goto(`${BASE}/`);
+  await p.goto(`${BASE}/`).catch(async () => (await p.waitForTimeout(800), p.goto(`${BASE}/`)));
   await settle(p);
   const back = await r.look("Home the next day");
   await r.shot("home next day");
