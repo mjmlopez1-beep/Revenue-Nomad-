@@ -718,7 +718,7 @@ function Ideal(p: {
           <strong>{c ? `${c.match === 1 ? "company fits" : "companies fit"} of ${c.total.toLocaleString("en-US")} on Merlin` : "Counting the companies on Merlin"}</strong>
           {c ? (
             <span className="num">
-              {c.hiring.toLocaleString("en-US")} hiring now{nfn ? ` · ${c.likely.toLocaleString("en-US")} likely to need ${nfn} next` : ""}
+              {nfn ? `${c.roles.yours.toLocaleString("en-US")} hiring for ${nfn} now · ${c.likely.toLocaleString("en-US")} likely to need ${nfn} next` : `${c.hiring.toLocaleString("en-US")} hiring now`}
             </span>
           ) : null}
         </span>

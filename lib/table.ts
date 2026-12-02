@@ -167,7 +167,7 @@ import { skinFor } from "./skin";
 import { ui2Me, ui2Setting } from "./ui2";
 import { ui3Me, ui3Setting } from "./ui3";
 import { nameMayShow } from "./california";
-import { CONFIRM_CLAWBACK_DAYS } from "./confirmWords";
+import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY } from "./confirmWords";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
 
@@ -7801,7 +7801,7 @@ export async function perform(
           // Two members confirming a name from public profiles verify it. Confirming earns nothing (it came from our research, not a member).
           if (pubName && !wasVerified)
             return {
-              message: nameVerified(s, node.id) ? "Confirmed the seat holder. Two members have confirmed this name now, so it's verified." : "Confirmed the seat holder. Once one more member confirms it, it's verified.",
+              message: `${nameVerified(s, node.id) ? "Confirmed the seat holder. Two members have confirmed this name now, so it's verified." : "Confirmed the seat holder. Once one more member confirms it, it's verified."} ${CONFIRM_SYSTEM_SAY}`,
               cells: [changed(a.entity, node, f.key)],
             };
           // The real count: members who confirmed it. Our own records and the scan are not confirmations.
@@ -7810,7 +7810,8 @@ export async function perform(
           // it counts toward the daily cap and is held if the author is at it).
           if (!isSystem(cur.by) && list.length + 1 >= 2 && !s.ledger.some((l) => l.reason === "confirm" && l.ref === k) && !s.held.some((h) => h.reason === "confirm" && h.ref === k))
             grant(s, cur.by, 1, "confirm", k, now);
-          const tail = pays ? `${credits(paidNow)}${verifiedNow ? " It counts as verified now." : ""}${capNote()}` : isSystem(cur.by) ? "" : " It's already verified, so confirming earns nothing until it opens again.";
+          // Confirming a fact from Merlin's own records or research earns nothing: said plainly, never a silent 0.
+          const tail = pays ? `${credits(paidNow)}${verifiedNow ? " It counts as verified now." : ""}${capNote()}` : isSystem(cur.by) ? ` ${CONFIRM_SYSTEM_SAY}` : " It's already verified, so confirming earns nothing until it opens again.";
           return { message: `Confirmed ${say(a.entity, f.key)}. That makes ${n} confirmation${n > 1 ? "s" : ""}.${tail}`, cells: [changed(a.entity, node, f.key)] };
         }
         case "review": {

@@ -234,6 +234,26 @@ export const radarRangeOf = (x: unknown): RadarRange | null => RADAR_RANGES.find
 export const rangeLabel = (r: RadarRange) => RADAR_RANGES.find((x) => x.range === r)!.label;
 
 /** One company in a day's view: its public id (as the member's table has it) and what happened there. */
+/**
+ * Home's one count of a Crystal Ball day (lib/today.ts, app/post/Today.tsx): the companies with an early signal (any
+ * signal but a posted role: what Home's Crystal Ball card lists, app/post/ui3/model.ts predicted), and the companies
+ * whose only news is a posted role (Hiring now). Home's heading and its card read these, so they never disagree.
+ */
+/** The rows Home keeps of a day: its top `n`, and its first three with an early signal (Home's card lists those). */
+export function homeRows<R extends Pick<RadarRow, "kinds">>(rows: readonly R[], n: number): R[] {
+  const top = rows.slice(0, n);
+  return [...top, ...rows.filter((x) => !top.includes(x) && x.kinds.some((k) => k !== "role")).slice(0, 3)];
+}
+export function homeCounts(rows: readonly Pick<RadarRow, "kinds">[]): { predicted: number; hiring: number } {
+  let predicted = 0;
+  let hiring = 0;
+  for (const r of rows) {
+    if (r.kinds.some((k) => k !== "role")) predicted++;
+    else if (r.kinds.length) hiring++;
+  }
+  return { predicted, hiring };
+}
+
 export interface RadarRow {
   id: string;
   /** In a range: the UTC day its lines are from, the most recent day it appeared in the range. */

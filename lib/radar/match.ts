@@ -45,7 +45,7 @@ import { countryKey } from "../mcp/alerts";
 import { beforeOrder } from "@/app/onboard/firstView";
 import type { CoInfo } from "@/app/post/model";
 import type { CompanyRec, EngagementRec, Icp, IcpKey } from "../tableTypes";
-import { ICP_KEYS, ICP_WORDS, fitParts, icpIsBlank, type FitFacts } from "../idealClient";
+import { ICP_KEYS, ICP_WORDS, crystalFits, fitParts, icpIsBlank, type FitFacts } from "../idealClient";
 import type { CompanyFacts, RawSignal } from "./signals";
 import { isCalendar, isLeaderRaw } from "./signals";
 import { RADAR_COMPANY_QUIET_DAYS, RADAR_DAY_MAX, RADAR_DAY_MIN, RADAR_STILL, type RadarBand } from "./types";
@@ -116,12 +116,9 @@ function icpParts(icp: Icp, co: CompanyFacts): (boolean | null)[] {
   return ICP_KEYS.filter((k) => p[k] !== undefined && (FIRST_FOUR.includes(k) || p[k] !== null)).map((k) => p[k] as boolean | null);
 }
 
-/** The company against the profile: icpTest's rule on the company's free facts. */
+/** The company against the profile: Crystal Ball's one rule (lib/idealClient.ts crystalFits), which onboarding's count reads too. */
 export function inIcp(icp: Icp | null | undefined, co: CompanyFacts): boolean {
-  if (icpIsEmpty(icp)) return false;
-  const parts = icpParts(icp!, co);
-  if (parts.includes(false)) return false;
-  return parts.includes(true);
+  return crystalFits(icp, factsOf(co));
 }
 
 /** The parts of the profile the company's facts say no to, in words: "Size: 501–1,000 people", "Industry: Retail". Free facts only. */

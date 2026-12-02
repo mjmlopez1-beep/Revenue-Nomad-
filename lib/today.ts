@@ -8,6 +8,7 @@
  * TODAY_MAX, built in milliseconds outside the view queue. Server side only.
  */
 import { radarView } from "./radar";
+import { homeCounts, homeRows } from "./radar/types";
 import { STARTER_CREDITS, contactInfo, todayCounts } from "./table";
 import { emailEnabled } from "./email";
 import { packCompany, type TodayView } from "./viewWire";
@@ -26,7 +27,10 @@ export async function todayView(token: string | null, sinceRaw?: string | null, 
   if (!r) return null;
   const mv = await movesFor(token, { rv: r, nowMs });
   if (!mv) return null;
-  const rows = r.rows.slice(0, TODAY_ROWS);
+  // The day's top rows, and its first rows with an early signal (Home's card lists those, so a day led by posted roles
+  // still shows them), with the counts Home's heading reads from the same rows.
+  const rows = homeRows(r.rows, TODAY_ROWS);
+  const hc = homeCounts(r.rows);
   const me = mv.me;
   const sinceMs = Date.parse(sinceRaw ?? "");
   const sinceIso = Number.isFinite(sinceMs) && sinceMs < nowMs && nowMs - sinceMs <= SINCE_MAX_MS ? new Date(sinceMs).toISOString() : null;
@@ -38,7 +42,7 @@ export async function todayView(token: string | null, sinceRaw?: string | null, 
     me,
     ...(me.plan ? { plan: me.plan } : {}),
     freeCompany: !!me.freeCompany,
-    radar: { day: r.day, fn: r.function, rows, newCount: r.rows.length, ...(total ? { total } : {}), on: r.on, ready: r.ready },
+    radar: { day: r.day, fn: r.function, rows, newCount: r.rows.length, predicted: hc.predicted, hiring: hc.hiring, ...(total ? { total } : {}), on: r.on, ready: r.ready },
     moves: { ...mv.wire, list: [] },
     ...(sinceIso && counts
       ? { since: { radar: r.days.filter((d) => d.day >= sinceIso.slice(0, 10)).reduce((n, d) => n + d.companies, 0), roles: counts.roles, follows: counts.follows, sinceIso } }

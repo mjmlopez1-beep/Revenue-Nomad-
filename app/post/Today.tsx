@@ -25,7 +25,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Me } from "@/lib/tableTypes";
 import type { RadarRow, RadarView } from "@/lib/radar/types";
-import { FEATURE_NAME } from "@/lib/radar/types";
+import { FEATURE_NAME, homeCounts, homeRows } from "@/lib/radar/types";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, OPEN_SHORT } from "@/lib/tableFields";
 import { TRIAL_NAME, proStory } from "@/lib/billing/rules";
 import { CompanyLogo, IconLock, LockedName, val } from "../ui/shared";
@@ -72,8 +72,9 @@ export function useTodayData(
       const radar = radarSince(v, sinceIso);
       return {
         day: v.day,
-        rows: v.rows.slice(0, TODAY_ROWS),
+        rows: homeRows(v.rows, TODAY_ROWS),
         newCount: radar,
+        ...homeCounts(v.rows),
         total: 0,
         since: sinceIso ? { radar, roles: localRef.current.roles, follows: localRef.current.follows, sinceIso } : null,
         from: "radar",
@@ -117,8 +118,9 @@ function todayFrom(j: TodayAnswer, sinceIso: string | null, local: { roles: numb
   const s = j.since ?? null;
   return {
     day: j.radar.day,
-    rows: j.radar.rows.slice(0, TODAY_ROWS),
+    rows: j.radar.rows,
     newCount: j.radar.newCount,
+    ...(typeof j.radar.predicted === "number" && typeof j.radar.hiring === "number" ? { predicted: j.radar.predicted, hiring: j.radar.hiring } : homeCounts(j.radar.rows)),
     total: typeof j.radar.total === "number" && j.radar.total > 0 ? j.radar.total : 0,
     since: s ?? (sinceIso ? { radar: j.radar.newCount, roles: local.roles, follows: local.follows, sinceIso } : null),
     from: "today",

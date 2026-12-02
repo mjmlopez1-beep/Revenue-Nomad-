@@ -385,7 +385,10 @@ class Run {
   }
 }
 /** Time-to-first-value targets in taps (docs/PASS-BAR.md); over the target costs a point. */
-const TARGET_TAPS = { 1: 14, 2: 10, 3: 5, 4: 6, 5: 10 };
+// The contributor's 11 (docs/PASS-BAR.md, was 10): a held seat with its rate is 9 choices only the member can make (the
+// company, Ended, four date parts, how it was paid, who sees the rate, Add) plus opening the form (2); the function now
+// starts as theirs, so 11 is the floor without guessing on their behalf.
+const TARGET_TAPS = { 1: 14, 2: 10, 3: 5, 4: 6, 5: 11 };
 
 async function persona(n, title, role, fn) {
   if (ONLY.length && !ONLY.includes(String(n))) return;
@@ -448,8 +451,13 @@ async function personaFree(r, device) {
   await p.waitForTimeout(1500);
   const setup = await r.look("onboarding: your setup");
   await r.shot("onboarding setup");
-  const promised = { match: Number(/(\d+)\s*companies match your ideal client/.exec(setup)?.[1] ?? NaN), hiring: Number(/(\d+)\s*hiring now/.exec(setup)?.[1] ?? NaN) };
-  r.step(`the setup promises ${promised.match} companies that match and ${promised.hiring} hiring now`);
+  // The preview's one line (app/onboard/audit.ts previewLine): "3 companies that fit are hiring for Marketing now. Crystal Ball
+  // lists them today.", or "14 companies fit. None is hiring for Marketing right now; ..." with the nearest set.
+  const hiringSaid = /(\d+|1) compan(?:y|ies) that fits? (?:is|are) hiring/.exec(setup);
+  const noneSaid = /None is hiring/.test(setup);
+  const promised = { match: Number(/(\d+) companies fit/.exec(setup)?.[1] ?? NaN), hiring: hiringSaid ? Number(hiringSaid[1]) : noneSaid ? 0 : NaN };
+  r.step(Number.isNaN(promised.hiring) ? "the setup's preview gives no hiring count" : `the setup promises ${promised.hiring} ${promised.hiring === 1 ? "company" : "companies"} hiring in the member's function${Number.isNaN(promised.match) ? "" : ` (${promised.match} fit)`}`);
+  if (promised.hiring === 0 && !/Hiring now|first saved view/.test(setup)) r.promise("onboarding says none is hiring in the member's function but offers no nearest set");
   if (/trial starts when you confirm/i.test(setup)) r.note("a cold sign-up starts a 14-day Close trial at once, so Free is only reached when the trial ends");
   await r.tap(p.getByRole("button", { name: /^Looks right$/ }), "Looks right");
   await settle(p);
@@ -459,8 +467,11 @@ async function personaFree(r, device) {
   r.step("Home after onboarding");
   const token = (await r.ctx.cookies()).find((c) => c.name === "rn_table")?.value;
   const radar = token ? (await req("GET", "/api/table?radar=1&range=auto", { token })).json : null;
-  if (promised.hiring > 0 && (radar?.rows?.length ?? 0) === 0)
-    r.promise(`onboarding says ${promised.hiring} companies are hiring now and ${promised.match} match, then Crystal Ball shows 0 on day one`, { crystalRows: radar?.rows?.length ?? null, home: /Nothing new this week/.test(home) ? "Home: Nothing new this week" : null });
+  // The promise and the page come from one rule (lib/idealClient.ts dayOneCounts): Crystal Ball lists exactly that many open roles today.
+  const roleRows = (radar?.rows ?? []).filter((x) => x.kinds?.includes("role")).length;
+  if (promised.hiring > 0 && roleRows !== promised.hiring)
+    r.promise(`onboarding says ${promised.hiring} companies are hiring in the member's function, then Crystal Ball lists ${roleRows} on day one`, { crystalRows: radar?.rows?.length ?? null, roleRows, home: /Nothing new this week/.test(home) ? "Home: Nothing new this week" : null });
+  else if (!Number.isNaN(promised.hiring)) r.step(`Crystal Ball on day one lists ${roleRows} open ${roleRows === 1 ? "role" : "roles"} in the member's function, as promised`);
   // Find a target company and open it (the trial opens it in full, free).
   await r.nav(device === "iphone" ? "Targets" : "Target Companies", "/?p=table");
   await r.look("Target Companies");
@@ -592,57 +603,75 @@ async function personaTrial(r, device) {
   await r.shot("warm paths after import");
   if (/Find your first warm introduction/.test(warm)) r.promise("Warm Paths still asks to import contacts right after an import that matched", warm.slice(0, 200));
   else if (/warm paths? wait|locked compan/i.test(warm)) r.step("Warm Paths says the ways in wait at locked companies");
-  // The CFO knows Quill Analytics' CEO: finds the company by name and opens it (free on the trial).
-  const name = seedCo(KNOWS.fit).name;
-  const search = p.getByRole("combobox", { name: /Search companies/ });
-  if (!(await search.filter({ visible: true }).count())) await r.tap(p.getByRole("button", { name: /^Search$/ }), "Search");
-  await r.fill(p.getByRole("combobox", { name: /Search companies/ }), name, "the company's name in search");
-  await p.waitForTimeout(1500);
-  const hit = p.getByRole("option", { name: new RegExp(name) });
-  if (await hit.filter({ visible: true }).count()) await r.tap(hit, "the company in the results");
-  else {
-    await p.keyboard.press("Enter");
-    r.taps++;
-    r.step("Enter in search");
+  // Which companies, described as the plan describes a locked company, and one action that opens them (free on the trial).
+  const openWays = p.getByRole("button", { name: /^Open (it|all \d+) (free|· \d+ credits)$/ });
+  if ((paths.lockedWays ?? 0) > 0 && !(await openWays.filter({ visible: true }).count())) r.promise("Warm Paths says ways in wait at locked companies but gives no way to open them");
+  const ceos = [ceoOf(KNOWS.fit).name, ceoOf(KNOWS.other).name].map((x) => x.split(" ")[0]);
+  if (await openWays.filter({ visible: true }).count()) {
+    const c0w = await creditsOf(r.token);
+    await r.tap(openWays, "Open the locked companies free (Warm Paths)");
+    await p.waitForTimeout(2500);
+    await settle(p);
+    const after = await r.look("Warm Paths after opening");
+    await r.shot("warm paths opened");
+    if ((await creditsOf(r.token)) < c0w) r.promise("opening the warm-path companies on the trial spent credits");
+    if (ceos.some((f) => after.includes(f))) r.valued("an opened company shows the CEO they know, a direct way in");
   }
-  await settle(p);
-  await p.waitForTimeout(1000);
-  let rec = await r.look("the company found by name");
-  await r.shot("company from search");
-  // Open it: the page's own button ("See what opens it"), else Full record; then the gate's Open free.
-  const see = p.getByRole("button", { name: /^See what opens it$/ });
-  if (await see.filter({ visible: true }).count()) await r.tap(see, "See what opens it");
-  else if (/Opens with the company/.test(rec)) {
-    r.promise("a company found by its name on the trial shows named but locked, with no Open button on its page");
-    await r.tap(p.getByRole("tab", { name: /^Full record$/ }), "Full record");
+  let knownOnPage = !!r.value;
+  // Not opened from Warm Paths: the CFO finds the company by name and opens it (free on the trial).
+  if (!r.value) {
+    const name = seedCo(KNOWS.fit).name;
+    const search = p.getByRole("combobox", { name: /Search companies/ });
+    if (!(await search.filter({ visible: true }).count())) await r.tap(p.getByRole("button", { name: /^Search$/ }), "Search");
+    await r.fill(p.getByRole("combobox", { name: /Search companies/ }), name, "the company's name in search");
+    await p.waitForTimeout(1500);
+    const hit = p.getByRole("option", { name: new RegExp(name) });
+    if (await hit.filter({ visible: true }).count()) await r.tap(hit, "the company in the results");
+    else {
+      await p.keyboard.press("Enter");
+      r.taps++;
+      r.step("Enter in search");
+    }
+    await settle(p);
+    await p.waitForTimeout(1000);
+    let rec = await r.look("the company found by name");
+    await r.shot("company from search");
+    // Open it: the page's own button ("See what opens it"), else Full record; then the gate's Open free.
+    const see = p.getByRole("button", { name: /^See what opens it$/ });
+    if (await see.filter({ visible: true }).count()) await r.tap(see, "See what opens it");
+    else if (/Opens with the company/.test(rec)) {
+      r.promise("a company found by its name on the trial shows named but locked, with no Open button on its page");
+      await r.tap(p.getByRole("tab", { name: /^Full record$/ }), "Full record");
+    }
+    await p.waitForTimeout(800);
+    const c0 = await creditsOf(r.token);
+    const gate = p.getByRole("button", { name: /^Open company free/ });
+    const all = p.getByRole("button", { name: /^Open all \d+/ });
+    const allLabel = (await all.filter({ visible: true }).first().innerText().catch(() => "")).replace(/\s+/g, " ");
+    // The trial opens a company in full for 0 credits (lib/table.ts): Open all's estimate says so too (display.ts openAllCost).
+    if (/\d+ credits?/.test(allLabel) && !/email|phone/i.test(allLabel)) r.promise(`on the trial (a company opens in full for 0 credits) the record offers "${allLabel}"`);
+    if (await gate.filter({ visible: true }).count()) await r.tap(gate, "Open free (the trial)");
+    else if (await all.filter({ visible: true }).count()) {
+      r.promise(`the trial's found company has no Open free, only "${allLabel}"`);
+      await r.tap(all, allLabel);
+      const conf = p.getByRole("button", { name: /^(Open|Unlock|Spend|Yes)/ }).filter({ hasNotText: /Open all/ });
+      if (await conf.filter({ visible: true }).count()) await r.tap(conf, "confirm");
+    }
+    await p.waitForTimeout(1500);
+    const c1 = await creditsOf(r.token);
+    if (c1 < c0) r.promise(`opening a company on the trial spent ${c0 - c1} credits`);
+    if (!((await today(r.token))?.me?.companiesUnlocked > 0)) r.deadEnd("the company didn't open");
+    const intel = p.getByRole("tab", { name: /^Intelligence$/ });
+    if (await intel.filter({ visible: true }).count()) await r.tap(intel, "Intelligence");
+    await settle(p);
+    const ceo = ceoOf(KNOWS.fit).name;
+    const way = (await req("GET", `/api/paths?way=${co(KNOWS.fit).id}`, { token: r.token })).json?.way;
+    rec = await r.look("the company opened");
+    await r.shot("company with warm path");
+    knownOnPage = rec.includes(ceo.split(" ")[0]);
+    if (!knownOnPage) r.promise("the opened company doesn't show the CEO the member knows", { ceo: "(made-up CEO)", routes: way?.routes?.map((x) => x.type) });
+    else r.valued("an opened company shows the CEO they know, a direct way in");
   }
-  await p.waitForTimeout(800);
-  const c0 = await creditsOf(r.token);
-  const gate = p.getByRole("button", { name: /^Open company free/ });
-  const all = p.getByRole("button", { name: /^Open all \d+/ });
-  const allLabel = (await all.filter({ visible: true }).first().innerText().catch(() => "")).replace(/\s+/g, " ");
-  if (/\d+ credits?/.test(allLabel)) r.note(`on the trial (a company opens in full for 0 credits) the record also offers "${allLabel}"`);
-  if (await gate.filter({ visible: true }).count()) await r.tap(gate, "Open free (the trial)");
-  else if (await all.filter({ visible: true }).count()) {
-    r.promise(`the trial's found company has no Open free, only "${allLabel}"`);
-    await r.tap(all, allLabel);
-    const conf = p.getByRole("button", { name: /^(Open|Unlock|Spend|Yes)/ }).filter({ hasNotText: /Open all/ });
-    if (await conf.filter({ visible: true }).count()) await r.tap(conf, "confirm");
-  }
-  await p.waitForTimeout(1500);
-  const c1 = await creditsOf(r.token);
-  if (c1 < c0) r.promise(`opening a company on the trial spent ${c0 - c1} credits`);
-  if (!((await today(r.token))?.me?.companiesUnlocked > 0)) r.deadEnd("the company didn't open");
-  const intel = p.getByRole("tab", { name: /^Intelligence$/ });
-  if (await intel.filter({ visible: true }).count()) await r.tap(intel, "Intelligence");
-  await settle(p);
-  const ceo = ceoOf(KNOWS.fit).name;
-  const way = (await req("GET", `/api/paths?way=${co(KNOWS.fit).id}`, { token: r.token })).json?.way;
-  rec = await r.look("the company opened");
-  await r.shot("company with warm path");
-  const knownOnPage = rec.includes(ceo.split(" ")[0]);
-  if (!knownOnPage) r.promise("the opened company doesn't show the CEO the member knows", { ceo: "(made-up CEO)", routes: way?.routes?.map((x) => x.type) });
-  else r.valued("an opened company shows the CEO they know, a direct way in");
   // Draft a note: nothing goes without a tap.
   const sentBefore = gmailSent.length;
   const outBefore = ((await req("GET", "/api/send", { token: r.token })).json?.view?.items ?? []).length;
@@ -892,7 +921,10 @@ async function personaContrib(r, device) {
   const dlg = p.locator(".tp-modal-wrap:visible, [role=dialog]:visible").last();
   const form = (await dlg.innerText()).replace(/\s+/g, " ");
   if (/Members spend 1 credit to see your name/.test(form)) r.promise('the seat form says "Members spend 1 credit to see your name", but who held a seat is free to see once a company is open');
-  await r.tap(dlg.getByRole("radio", { name: /^Marketing$/ }), "Marketing");
+  // A seat they held starts in their own function (their profile's): a tap only when it isn't already picked.
+  const mkt = dlg.getByRole("radio", { name: /^Marketing$/ });
+  if ((await mkt.first().getAttribute("aria-checked").catch(() => null)) === "true") r.step("the seat starts in Marketing, their function");
+  else await r.tap(mkt, "Marketing");
   await r.fill(dlg.getByLabel("Your title"), "Fractional CMO", "title");
   await r.tap(dlg.getByRole("radio", { name: /^Ended$/ }), "Ended");
   await dlg.getByLabel("Start, month").selectOption({ label: "Mar" });
@@ -957,12 +989,16 @@ async function personaContrib(r, device) {
   const c2 = await creditsOf(r.token);
   // Desktop: the row's ⋯ menu ("Industry: confirm or report"); a phone: the row itself ("Industry, E-Commerce. Open to confirm or report it.").
   await r.tap(p.getByRole("button", { name: /^Industry(: confirm or report$|, .+ Open to confirm or report it\.$)/ }), "Industry: confirm or report");
+  const confirmSays = (await p.getByRole("menuitem", { name: /^(Confirm|This is right)/ }).or(p.getByRole("button", { name: /^(Confirm|This is right)/ })).filter({ visible: true }).first().innerText().catch(() => "")).replace(/\s+/g, " ");
   await r.tap(p.getByRole("menuitem", { name: /^(Confirm|This is right)/ }).or(p.getByRole("button", { name: /^(Confirm|This is right)/ })), "Confirm (This is right)");
   await p.waitForTimeout(1500);
   const c3 = await creditsOf(r.token);
   await r.shot("fact confirmed");
   r.step(`confirming a fact: credits ${c2} -> ${c3}`);
-  if (c3 === c2) r.note("confirming a fact from Revenue Nomad's own records earns nothing, and the confirm menu doesn't say so before the tap");
+  if (c3 === c2) {
+    if (/no credit/i.test(confirmSays)) r.step(`the confirm said "${confirmSays}" before the tap, and earned nothing`);
+    else r.promise("confirming a fact from Merlin's own records earns nothing, and the confirm menu doesn't say so before the tap", confirmSays);
+  }
   // Credits earned, as the member sees them.
   await r.tap(p.getByRole("button", { name: /credits?.*Show where they came from/ }), "the credits pill");
   await p.waitForTimeout(1000);

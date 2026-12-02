@@ -575,6 +575,10 @@
 /* the current look's one-time cards inside the new design keep their own styles, spaced */
 .u3p .u3-wrap > :is(.td-trial, .td-card, .bl-sum, .hm-trial) { margin-bottom: 18px; }
 @media (max-width: 760px) { .u3p .h-start { flex-direction: column; align-items: stretch; } }
+/* Since your last visit (Home): one quiet strip of real counts, each a link. */
+.u3p .h-since { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 18px; }
+.u3p .h-since ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.u3p .h-since .m-btn { min-height: 44px; }
 
 /* Crystal Ball */
 .u3p .cb-meta .m-chip { cursor: default; }
@@ -949,3 +953,8 @@
 .ui3 .u3-imp-row > svg { width: 18px; height: 18px; flex: none; color: var(--m-muted); }
 .ui3 .u3-imp-row > :first-child { flex: none; }
 .ui3 .u3-imp-h .m-iconbtn svg { width: 18px; height: 18px; }
+
+/* Warm Paths: the locked companies a way in waits at, described as the plan describes them, and one way to open them. */
+.u3p .wp-locked { margin: 0 0 14px; }
+.u3p .wp-locked .m-panel-b { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.u3p .wp-locked-list { list-style: none; margin: 4px 0 6px; padding: 0; display: grid; gap: 4px; }

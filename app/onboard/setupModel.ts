@@ -21,14 +21,14 @@
  *   the rest   the ledger lines, the first company's rows, and the done screen's words.
  */
 import type { Icp, IcpKey, LedgerRow, Me, SavedViewCriteria } from "@/lib/tableTypes";
-import { ICP_NEW_KEYS, ICP_OPTIONS } from "@/lib/idealClient";
+import { ICP_NEW_KEYS, ICP_OPTIONS, dayOneCounts, type DayOneCounts } from "@/lib/idealClient";
 import type { ListAlert } from "@/lib/mcp/alerts";
 import { RN_EMPLOYEES, industryWords } from "@/lib/tableFields";
 
 /** The seat scan's source on a seat (lib/table.ts SEAT_SCAN). */
 const SEAT_SCAN = "Seat scan";
 import { fitsIcp,
-  EMPTY_FILTERS, absolutePlace, applyFilters, coFitFacts, countryOf, criteriaOf, icpEmpty, icpLabel, mySeats, namedFn, regionOf, rowsFor, shown,
+  EMPTY_FILTERS, absolutePlace, applyFilters, coFitFacts, isOpenRole, countryOf, criteriaOf, icpEmpty, icpLabel, mySeats, namedFn, regionOf, rowsFor, shown,
   type CoInfo, type Filters, type LikeTrait, type Row,
 } from "@/app/post/model";
 import { likeCriteria, likeFilters, profileOf, profileWords, rankLike, traitChips, withoutTrait, type LikeRow } from "@/app/post/find/lookalikes";
@@ -90,8 +90,13 @@ export interface IdealCounts {
   total: number;
   /** Of those, the ones that fit the ideal client (all of them with nothing picked). */
   match: number;
-  /** Of those, hiring now (an open role). */
+  /** Of those, hiring now (an open role in any function). */
   hiring: number;
+  /**
+   * Crystal Ball's day-one count (lib/idealClient.ts dayOneCounts, the rule its rows follow): companies that fit with an
+   * open role in the member's function, and the nearest sets when there are none. What onboarding promises.
+   */
+  roles: DayOneCounts;
   /** Likely to need the member's function next: the first view before it widens. */
   likely: number;
 }
@@ -101,13 +106,15 @@ export function idealCounts(infos: CoInfo[], me: Me, a: { fn: string | null; icp
   const who = asMember(me, a.fn, a.icp);
   const all = rowsFor("companies", infos);
   const f: Filters = { ...EMPTY_FILTERS, icp: !icpEmpty(a.icp) };
-  const total = applyFilters(all, EMPTY_FILTERS, "all", "", who, true).rows.length;
+  const onFile = applyFilters(all, EMPTY_FILTERS, "all", "", who, true).rows;
+  const total = onFile.length;
   // The fit is the one definition (fitsIcp): the "Your ideal client" list's, and Home's, and Settings'.
   const fit = (r: Row) => icpEmpty(a.icp) || fitsIcp(a.icp, r.i.c);
   const rows = applyFilters(all, f, "all", "", who, true).rows.filter(fit).sort((x, y) => y.i.c.friendly.score - x.i.c.friendly.score);
   const hiringIds = new Set(applyFilters(all, f, "hiring", "", who, true).rows.filter(fit).map((r) => r.i.c.id));
   const likely = infos.length ? firstView(infos, me, { fn: a.fn, icp: a.icp, before: a.before ?? a.suggested, suggested: a.suggested }).first : 0;
-  return { rows, hiringIds, total, match: rows.length, hiring: hiringIds.size, likely };
+  const roles = dayOneCounts(a.fn, a.icp, onFile.map((r) => ({ facts: coFitFacts(r.i.c), openFns: r.i.engs.filter(isOpenRole).map((e) => shown(e.cells.function) ?? "").filter(Boolean) })));
+  return { rows, hiringIds, total, match: rows.length, hiring: hiringIds.size, likely, roles };
 }
 
 /**

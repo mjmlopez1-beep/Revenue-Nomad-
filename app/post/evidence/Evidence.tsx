@@ -303,7 +303,7 @@ function Bank() {
           first={isFirstVisit(cases)}
           buildForMe={
             <>
-              <span className="ev-wiz-alt-t">Rather not type it all? Claude can look through your email and fill these in, leaving blanks for you.</span>
+              <span className="ev-wiz-alt-t">Rather not type it all? Merlin can look through your email and fill these in, leaving blanks for you.</span>
               <BuildForMeButton onOpen={openBfm} quiet />
               {bfmPanel}
             </>
@@ -415,7 +415,7 @@ function Bank() {
             })}
             {!shown.length && (
               <div className="ev-empty" role="row">
-                <span role="cell">{rows.length ? "Nothing matches that search." : "No case study yet. Add your first one, or let Claude build them for you."}</span>
+                <span role="cell">{rows.length ? "Nothing matches that search." : "No case study yet. Add your first one, or let Merlin build them for you."}</span>
                 {rows.length ? (
                   <button type="button" className="btn btn-sm" onClick={() => setQ("")}>
                     Clear the search

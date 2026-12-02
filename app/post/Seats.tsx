@@ -1079,7 +1079,7 @@ export function Seats({
       ) : (
         <>
           <p className="ys-lead">
-            We have {plural(list.length, "seat")} under your name.{matchedLine} Each answer earns 1 credit and goes on the seat for other members. Your rate is the one thing you can
+            Merlin has {plural(list.length, "seat")} under your name.{matchedLine} Each answer earns 1 credit and goes on the seat for other members. Your rate is the one thing you can
             keep private.{list.some((x) => x.e.pending) ? ` ${HELD_WORDS}` : ""}
           </p>
           <p className="ys-lead-sub">

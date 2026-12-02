@@ -448,11 +448,17 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
   const extra: RadarSentRow[] = [];
   if (opts.standing && wanted.includes(today)) {
     const sc = signalsFor(standing, p, { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) });
-    const listedKeys = new Set([...keptMine, ...liveAll.map((x) => x.key)]);
+    // Listed already means listed on a day the page's ranges show (the last 30): a role Merlin first saw on the 31st kept
+    // day (kept for an email's link) would otherwise be in no range and never standing either, so Crystal Ball read 0 on day
+    // one while onboarding counted it (lib/idealClient.ts dayOneCounts, the same rule).
+    const onPage = new Set([...wanted].sort().reverse().slice(0, Math.max(...RADAR_RANGES.map((r) => r.days))));
+    const keptOnPage = [...judged].filter(([d]) => onPage.has(d)).flatMap(([, j]) => j.rows.map((y) => y.k));
+    const liveOnPage = liveAll.filter((x) => onPage.has(x.at.slice(0, 10)));
+    const listedKeys = new Set([...keptOnPage, ...liveOnPage.map((x) => x.key)]);
     const fresh = (x: Scored) => !listedKeys.has(x.key) && !(x.sameAs ?? []).some((k) => listedKeys.has(k)) && !(x.of && listedKeys.has(x.of));
     const roles = sc.filter((x) => x.kind === "role" && fresh(x));
     extra.push(...roles.map(sentRow));
-    const anyElse = keptMine.size > 0 || liveAll.length > 0 || roles.length > 0;
+    const anyElse = keptOnPage.length > 0 || liveOnPage.length > 0 || roles.length > 0;
     if (!anyElse) extra.push(...firstCompanies(sc.filter(fresh).map(sentRow), RADAR_ROLLUP_MAX.weekly));
   }
   for (const d of wanted) {

@@ -143,6 +143,11 @@ serve onboard npx tsx scripts/test-onboard.mts
 run onboard-audit npx tsx scripts/test-onboard-audit.mts
 # Crystal Ball on a member's first day (scripts/test-crystal-day1.mts): filled the moment onboarding ends, open roles counted first, a new function or ideal client changes it, a seat just filled is no opening, the trial names companies. In process, on a made-up seed.
 run crystal-day1 npx tsx scripts/test-crystal-day1.mts
+# The persona walk's findings fixed at the root (scripts/test-persona-fixes.mts): onboarding's hiring count and Crystal Ball's
+# day-one open roles from one rule, Home's heading and card from one count with Since your last visit, the trial's Open all
+# estimate, warm paths at locked companies named as the plan describes them with one action, the contributor's seat form,
+# Add what you know on a phone, a confirmation that earns nothing saying so, and a seat starting in the member's function.
+run persona-fixes npx tsx scripts/test-persona-fixes.mts
 run scan npx tsx scripts/test-scan.mts
 # Funding from SEC Form D filings (lib/funding): the EDGAR listings and Form D parsed from fixtures, fair access (User-Agent, spacing, backoff, stop on 403), each matching rule with what it refuses, SEC's quarterly data sets (a zip read without its people tables, one raise per offering with its amendments), the daily run and the resumable 3-year backfill on a made-up seed (never a person, never twice, never a new company, counts by reason and rule), the record's Funding facts (band and month at a locked company), get_company, Raised in the last 12 months / 3 years and the Latest raise sort, Crystal Ball dated by the raise with the 90-day and history caps, and the card. No network.
 run funding npx tsx scripts/test-funding.mts

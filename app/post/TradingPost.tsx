@@ -2400,7 +2400,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** How fresh the open roles are, under the list: the list comes first on the screen. */
   const scanNote = tab === "hiring" && scan && (
     <p className="tp-scanline tp-scannote">
-      We check job boards for open fractional roles every week.
+      Merlin checks job boards for open fractional roles every week.
       {/* "The first check runs this week" only while nothing is listed yet: roles members added show before any scan. */}
       {scan.lastOkAt ? ` Last scan ${fmtStamp(scan.lastOkAt)}.` : scan.lastRunAt ? " The last scan could not read the job boards." : facets.tabs.hiring === 0 ? " The first check runs this week." : ""}
     </p>

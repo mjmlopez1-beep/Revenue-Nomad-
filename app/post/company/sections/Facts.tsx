@@ -4,7 +4,7 @@
  * One fact as a row (FieldRow) with where it came from and Confirm and Report, a purchase that opens more than one fact (PairLock), and a list of facts with the empty ones as add pills (FieldList).
  * Moved out of Drawer.tsx: the record drawer (phones, RN_UI2 off) and the company page (company/CompanyPage.tsx) both draw these.
  */
-import { confirmHelp as confirmHelpOf, verifiedWords } from "@/lib/confirmWords";
+import { confirmHelp as confirmHelpOf, confirmPrice, verifiedWords } from "@/lib/confirmWords";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Action, Cell } from "@/lib/tableTypes";
 import { fieldDef, type Entity } from "@/lib/tableFields";
@@ -214,8 +214,8 @@ export function RowMore({ t, cell, f, label, setStep }: { t: FactRef; cell: Cell
               </div>
             ) : (
               <button type="button" role="menuitem" className="tp-menu-item" title={f.confirmHelp} onClick={() => pick(() => void ui.act({ type: "verify", ...t }))}>
-                <span>Confirm{cell.s === "value" && cell.pay ? " · +1" : ""}</span>
-                <span className="tp-menu-hint">It&apos;s right</span>
+                <span>Confirm{cell.s === "value" && cell.pay ? " · +1" : " · no credit"}</span>
+                <span className="tp-menu-hint">{cell.s === "value" && !cell.pay && cell.from ? "Merlin's research" : "It's right"}</span>
               </button>
             ))}
           {f.canCheck && (
@@ -323,7 +323,7 @@ export function FactSheet({ t, cell, label, f, display, anchor, onClose }: { t: 
               </div>
             ) : (
               <button type="button" className="tp-fs-row" disabled={busy} aria-busy={busy} onClick={() => run({ type: "verify", ...t })}>
-                <b>This is right{cell.pay ? " · +1 credit" : ""}</b>
+                <b>This is right · {confirmPrice(cell)}</b>
                 <span>{f.confirmHelp}</span>
               </button>
             ))}

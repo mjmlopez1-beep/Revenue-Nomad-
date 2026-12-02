@@ -10,9 +10,9 @@
  */
 import type { Cell, EngagementRec, Me } from "@/lib/tableTypes";
 import { webLink } from "@/lib/links";
-import { COMPANY_PRICE, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
+import { COMPANY_PRICE, PAID_DETAILS, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import type { LeadLine } from "@/lib/leaders/types";
-import { fnGap, isOpenRole, shown, type CoInfo } from "./model";
+import { fnGap, isOpenRole, shown, type CoInfo, type FactRef } from "./model";
 
 /** One chip in a company's functions: hired fractionally, an open role only, or only in member stories. */
 export interface FnChip {
@@ -175,4 +175,16 @@ export function freeBannerWords(me: Partial<Pick<Me, "plan" | "openAll" | "proOp
   if (planKind(me) !== "free") return null;
   const next = me.plan?.hadTrial ? "Upgrade to open everything." : "Start your trial to open everything.";
   return `You're on Free: ${me.credits} ${me.credits === 1 ? "credit" : "credits"}, 1 ${feature} company free a day. ${next}`;
+}
+
+/**
+ * What "Open all" costs this member, by the server's own rule (lib/table.ts, the unlock action): on the trial a company
+ * it opens opens in full for 0 credits, up to the day's opens (Me.proOpens), with everything there but a person's email
+ * and phone (1 credit each, as on Pro); with none left today it doesn't open at all ("blocked", TRIAL_OPENS_USED). Every
+ * other plan: the plan's own count (Unlock.tsx planOf). `plan.company`: the request opens the company.
+ */
+export function openAllCost(plan: { items: FactRef[]; cost: number; company: boolean }, me: Partial<Pick<Me, "proOpens">>): { cost: number; blocked: boolean } {
+  if (!me.proOpens || !plan.company) return { cost: plan.cost, blocked: false };
+  if (me.proOpens.left <= 0) return { cost: plan.cost, blocked: true };
+  return { cost: plan.items.filter((t) => t.entity === "contact" && (PAID_DETAILS as readonly string[]).includes(t.field)).length, blocked: false };
 }

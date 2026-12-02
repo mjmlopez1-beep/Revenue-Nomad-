@@ -107,6 +107,53 @@ export function fitParts(icp: Icp | null | undefined, facts: FitFacts): FitParts
   return out;
 }
 
+/**
+ * Crystal Ball's ideal-client rule (lib/radar/match.ts inIcp): no part of the ideal client the company's
+ * record answers says no, and at least one says yes. The four free facts always count; a newer criterion
+ * counts only once the record answers it. One rule, so what onboarding promises and what Crystal Ball lists agree.
+ */
+export function crystalFits(icp: Icp | null | undefined, facts: FitFacts): boolean {
+  if (icpIsBlank(icp)) return false;
+  const p = fitParts(icp, facts);
+  const four: readonly IcpKey[] = ["industries", "employees", "revenue", "countries"];
+  const parts = ICP_KEYS.filter((k) => p[k] !== undefined && (four.includes(k) || p[k] !== null)).map((k) => p[k]);
+  if (parts.includes(false)) return false;
+  return parts.includes(true);
+}
+
+/** A company as the day-one count reads it: its facts for the ideal client and the functions of its open roles. */
+export interface RoleCo {
+  facts: FitFacts;
+  openFns: readonly string[];
+}
+export interface DayOneCounts {
+  /** Companies Crystal Ball lists on day one: an open role in the member's function at a company that fits (crystalFits). */
+  yours: number;
+  /** Companies that fit and are hiring, but only in other functions (never in Crystal Ball for this member). */
+  otherFns: number;
+  /** Companies hiring in the member's function outside the ideal client (Hiring now lists them, Crystal Ball doesn't). */
+  yoursOutside: number;
+}
+/**
+ * The one count of "hiring now" a member is promised before Crystal Ball opens (onboarding's preview and
+ * step 1) and the rule Crystal Ball's day-one rows follow (lib/radar/match.ts matchWhy for an open role).
+ * With no function nothing is theirs; with no ideal client every company counts as a fit, as Crystal Ball reads any company.
+ */
+export function dayOneCounts(fn: string | null | undefined, icp: Icp | null | undefined, cos: readonly RoleCo[]): DayOneCounts {
+  const out: DayOneCounts = { yours: 0, otherFns: 0, yoursOutside: 0 };
+  if (!fn || fn === "Other") return out;
+  const any = icpIsBlank(icp);
+  for (const c of cos) {
+    if (!c.openFns.length) continue;
+    const fits = any || crystalFits(icp, c.facts);
+    const mine = c.openFns.includes(fn);
+    if (mine && fits) out.yours++;
+    else if (mine) out.yoursOutside++;
+    else if (fits) out.otherFns++;
+  }
+  return out;
+}
+
 export type FitBand = "Strong opportunity" | "Good opportunity" | "Worth watching";
 /**
  * The band, from the share of known criteria matched (never shown as a number): Strong when at
