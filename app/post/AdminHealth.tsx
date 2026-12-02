@@ -369,7 +369,7 @@ const FOLDER_NAMES: Record<string, string> = { proposals: "Signed proposals (PDF
 export function Storage({ s }: { s: NonNullable<AdminStats["storage"]> }) {
   const rows: [string, string][] = [
     ["State file (intel.json)", mb(s.state)],
-    [`Daily backups (${n0(s.backups.files)} ${s.backups.files === 1 ? "file" : "files"})`, mb(s.backups.bytes)],
+    [`Daily backups, compressed (${n0(s.backups.files)} ${s.backups.files === 1 ? "file" : "files"})`, mb(s.backups.bytes)],
     ...s.files.map((f): [string, string] => [`${FOLDER_NAMES[f.folder] ?? f.folder} (${n0(f.files)} ${f.files === 1 ? "file" : "files"})`, mb(f.bytes)]),
     ["Other", mb(s.other)],
   ];
@@ -383,6 +383,11 @@ export function Storage({ s }: { s: NonNullable<AdminStats["storage"]> }) {
           </p>
         ) : (
           <p className="tp-small muted">The volume&apos;s free space can&apos;t be read here.</p>
+        )}
+        {s.filesOffsite && (
+          <p className="tp-small muted">
+            Uploaded and signed files with a copy in the backup bucket: {n0(Math.min(s.filesOffsite.offsite, s.filesOffsite.onVolume))} of {n0(s.filesOffsite.onVolume)}.
+          </p>
         )}
         <dl className="tp-pm-rows">
           {rows.map(([l, v]) => (

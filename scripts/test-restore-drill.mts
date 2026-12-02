@@ -6,7 +6,7 @@
  *
  *  1. Build a real state through the app's own code paths (lib/table.ts): members join, add facts
  *     and the seats they held, unlock companies, follow them, spend and earn credits.
- *  2. Let a write make the day's snapshot (lib/backup.ts snapshot: backups/intel-YYYY-MM-DD.json) and
+ *  2. Let a write make the day's snapshot (lib/backup.ts snapshot: backups/intel-YYYY-MM-DD.json.gz) and
  *     the off-site copy: putObject sends a PUT to a fake S3 server here, which checks its AWS
  *     Signature V4 on its own (not with lib/backup.ts's code) and keeps the object.
  *  3. Restore, each in a fresh process: (a) intel.json cut short, (b) intel.json deleted, (c) the
@@ -15,6 +15,12 @@
  *     must come back exactly: members, each member's credit balance, the ledger, unlocks, seats,
  *     companies, facts. After a restore a write must not upload over today's off-site copy
  *     (holdUploads), and today's local snapshot must stay as it was.
+ *     Daily snapshots and the off-site copy are gzipped (.json.gz); old uncompressed snapshots
+ *     still restore, and 14 days are kept across both forms.
+ *  3b. Uploaded files (proposals/, documents/, members/) go to the bucket once each, under
+ *     files/<path>, tracked by a manifest; never anything else, never a delete, nothing while
+ *     uploads are held; restoreFiles puts them back byte for byte and refuses a changed object or a
+ *     path out of those folders.
  *  4. Storage (lib/storage.ts): the admin's disk report adds up, the over-70% warning is one line a
  *     day, and only admins see the report.
  *
@@ -23,7 +29,8 @@
  */
 import { spawn } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -101,6 +108,15 @@ function countsOf(s: St): Counts {
  * ===================================================================================== */
 type Table = typeof import("../lib/table");
 const DIR = () => process.env.RN_DATA_DIR!;
+const MARKER = "DRILL-CONTENT-MARKER-7f3a";
+/** Made-up uploaded files: a signed PDF, an uploaded document, a saved signature. */
+const FILES: Record<string, string> = {
+  "proposals/s_drilldrill01/final.pdf": `%PDF-1.7 signed proposal ${MARKER}`,
+  "documents/dc_drilldrill01/original.pdf": `%PDF-1.7 uploaded document ${MARKER}`,
+  "members/m_ann/signature.png": `PNG signature ${MARKER}`,
+};
+const CHANGED_SIG = `PNG a new signature ${MARKER}`;
+const sha256hex = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
 const s3Count = async (): Promise<number> => (await (await fetch(`${process.env.RN_BACKUP_S3_ENDPOINT}/__puts`)).json()).n;
 const settle = () => new Promise((done) => setTimeout(done, 150));
 const tokensFile = () => path.join(DIR(), "..", "tokens.json");
@@ -152,9 +168,10 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     await settle();
     const s = await t.loadState();
     const counts = countsOf(s as unknown as St);
-    const file = path.join(DIR(), "backups", `intel-${TODAY}.json`);
-    check("the write made today's snapshot", existsSync(file));
-    eq("today's snapshot holds the whole state, byte for byte", readFileSync(file, "utf8") === readFileSync(path.join(DIR(), "intel.json"), "utf8"), true);
+    const file = path.join(DIR(), "backups", `intel-${TODAY}.json.gz`);
+    check("the write made today's snapshot, gzipped", existsSync(file) && readFileSync(file).subarray(0, 2).equals(Buffer.from([0x1f, 0x8b])));
+    eq("today's snapshot holds the whole state, byte for byte once unzipped", gunzipSync(readFileSync(file)).toString("utf8") === readFileSync(path.join(DIR(), "intel.json"), "utf8"), true);
+    check("and no uncompressed snapshot is written any more", !existsSync(path.join(DIR(), "backups", `intel-${TODAY}.json`)));
     eq("and one off-site PUT went out", (await s3Count()) - before, 1);
 
     // The admin export, through the route itself.
@@ -172,6 +189,7 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     writeFileSync(path.join(DIR(), "..", "export.json"), body);
     console.log(`##JSON ${JSON.stringify(counts)}`);
     console.log(`##STATEBYTES ${statSync(path.join(DIR(), "intel.json")).size}`);
+    console.log(`##GZBYTES ${statSync(file).size}`);
   },
 
   /** The state came back (from EXPECT_FROM), every count exactly, and a write after it never uploads over today's copy. */
@@ -181,7 +199,7 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     const errors: string[] = [];
     console.error = (...a: unknown[]) => void errors.push(a.map(String).join(" "));
     const putsAtStart = await s3Count();
-    const backupFile = path.join(DIR(), "backups", `intel-${TODAY}.json`);
+    const backupFile = path.join(DIR(), "backups", process.env.BACKUP_NAME ?? `intel-${TODAY}.json.gz`);
     const backupBefore = existsSync(backupFile) ? readFileSync(backupFile) : null;
     const t: Table = await import("../lib/table");
     const s = await t.loadState();
@@ -202,6 +220,95 @@ const CHILDREN: Record<string, () => Promise<void>> = {
       eq("after a restore, a write uploads nothing over today's off-site copy (holdUploads)", (await s3Count()) - putsAtStart, 0);
       if (backupBefore) check("and today's local snapshot stays as it was", readFileSync(backupFile).equals(backupBefore));
     } else eq("a state loaded from its own file uploads as usual", (await s3Count()) - putsAtStart, 1);
+  },
+
+  /** 14 days kept, old plain snapshots and new gzipped ones counted together by day. */
+  async retention() {
+    const bdir = path.join(DIR(), "backups");
+    const gz = readFileSync(path.join(bdir, `intel-${TODAY}.json.gz`));
+    rmSync(path.join(bdir, `intel-${TODAY}.json.gz`));
+    const dayAgo = (n: number) => new Date(Date.now() - n * DAY).toISOString().slice(0, 10);
+    for (let n = 1; n <= 20; n++) writeFileSync(path.join(bdir, `intel-${dayAgo(n)}.json${n % 2 ? ".gz" : ""}`), n % 2 ? gz : gunzipSync(gz));
+    writeFileSync(path.join(bdir, `intel-${dayAgo(2)}.json.gz`), gz); // day 2 in both forms
+    const t: Table = await import("../lib/table");
+    await t.perform("tok-ann-drill", { type: "follow", companyId: t.tableInternals.pubId("c_drill6"), on: true } as never);
+    await settle();
+    const left = readdirSync(bdir).filter((f) => /^intel-\d{4}-\d{2}-\d{2}\.json(\.gz)?$/.test(f));
+    const days = [...new Set(left.map((f) => f.slice(6, 16)))].sort();
+    eq("14 days kept, today's gzipped snapshot the newest", [days.length, days.at(-1), left.includes(`intel-${TODAY}.json.gz`)], [14, TODAY, true]);
+    eq("the oldest days went, in both forms", days[0], dayAgo(13));
+    check("a kept day keeps both its files", left.includes(`intel-${dayAgo(2)}.json`) && left.includes(`intel-${dayAgo(2)}.json.gz`), left);
+  },
+
+  /** Uploaded files go to the bucket once, under files/<path>, and only from proposals, documents and members. */
+  async files() {
+    const logs: string[] = [];
+    console.log = ((orig) => (...a: unknown[]) => {
+      logs.push(a.map(String).join(" "));
+      if (/^(PASS|FAIL|##)/.test(String(a[0]))) orig(...a);
+    })(console.log);
+    console.error = (...a: unknown[]) => void logs.push(a.map(String).join(" "));
+    const put = (rel: string, body: string | Buffer) => {
+      mkdirSync(path.dirname(path.join(DIR(), rel)), { recursive: true });
+      writeFileSync(path.join(DIR(), rel), body);
+    };
+    for (const [rel, body] of Object.entries(FILES)) put(rel, body);
+    put("proposals/s_drilldrill01/final.pdf.123.abcdef.tmp", "half written");
+    put("outside.pdf", `outside the folders ${MARKER}`);
+    symlinkSync(path.join(DIR(), "outside.pdf"), path.join(DIR(), "members", "m_ann", "link.png"));
+    const keys = async (): Promise<string[]> => (await (await fetch(`${process.env.RN_BACKUP_S3_ENDPOINT}/__keys`)).json()).filter((k: string) => k.startsWith("files/")).sort();
+    const B = await import("../lib/backup.ts");
+    const t: Table = await import("../lib/table");
+    // A write's hourly upload starts the file backup too.
+    await t.perform("tok-ann-drill", { type: "follow", companyId: t.tableInternals.pubId("c_drill5"), on: true } as never);
+    for (let i = 0; i < 50 && !existsSync(path.join(DIR(), "backups", B.FILES_MANIFEST)); i++) await settle();
+    await settle();
+    eq("a write's upload sends each file once, under files/<path>, with the manifest", await keys(), ["files/manifest.json", ...Object.keys(FILES).map((r) => `files/${r}`)].sort());
+    const manifest = JSON.parse(readFileSync(path.join(DIR(), "backups", B.FILES_MANIFEST), "utf8")) as Record<string, { sha256: string }>;
+    eq("the manifest records each file's SHA-256 (no contents)", Object.fromEntries(Object.entries(manifest).map(([k, v]) => [k, v.sha256])), Object.fromEntries(Object.entries(FILES).map(([k, v]) => [k, sha256hex(v)])));
+    check("nothing outside proposals, documents and members, no half-written file, no link followed", !(await keys()).some((k) => /outside|\.tmp|link\.png/.test(k)));
+    check("the log has counts, never a file's contents", logs.some((l) => /^file backup: 3 uploaded, 0 failed/.test(l)) && !logs.some((l) => l.includes(MARKER)), logs.filter((l) => /file/.test(l)));
+    eq("again: nothing new goes up", await B.backupFiles(DIR()), { uploaded: 0, skipped: 3, failed: 0 });
+    const sig = path.join(DIR(), "members", "m_ann", "signature.png");
+    const later = new Date(Date.now() + 5000);
+    utimesSync(sig, later, later);
+    eq("a file touched but not changed: not uploaded again", await B.backupFiles(DIR()), { uploaded: 0, skipped: 3, failed: 0 });
+    writeFileSync(sig, CHANGED_SIG);
+    eq("a changed file: uploaded once more", await B.backupFiles(DIR()), { uploaded: 1, skipped: 2, failed: 0 });
+    rmSync(path.join(DIR(), "documents", "dc_drilldrill01", "original.pdf"));
+    await B.backupFiles(DIR());
+    check("a file deleted on the volume stays in the bucket (nothing is deleted off-site)", (await keys()).includes("files/documents/dc_drilldrill01/original.pdf"));
+    check("and the manifest marks it gone, so a restore does not bring it back", !!(JSON.parse(readFileSync(path.join(DIR(), "backups", B.FILES_MANIFEST), "utf8"))["documents/dc_drilldrill01/original.pdf"]?.gone));
+    B.holdUploads();
+    put("proposals/s_drilldrill02/final.pdf", "a new one while uploads are held");
+    eq("while uploads are held (after a restore), no file goes up", await B.backupFiles(DIR()), { uploaded: 0, skipped: 0, failed: 0 });
+  },
+
+  /** The files come back from the bucket onto an empty volume. */
+  async filesRestore() {
+    const want = JSON.parse(process.env.EXPECT_FILES!) as Record<string, string>;
+    const logs: string[] = [];
+    console.error = (...a: unknown[]) => void logs.push(a.map(String).join(" "));
+    const B = await import("../lib/backup.ts");
+    const r = await B.restoreFiles(DIR());
+    eq("every file in the bucket's manifest is put back", r, { restored: Object.keys(want).length, kept: 0, failed: 0 });
+    const got = Object.fromEntries(Object.keys(want).map((rel) => [rel, existsSync(path.join(DIR(), rel)) ? sha256hex(readFileSync(path.join(DIR(), rel))) : null]));
+    eq("byte for byte (SHA-256), the changed signature in its latest form", got, want);
+    check("a file deleted on the volume before the backup (marked gone) is not brought back", !existsSync(path.join(DIR(), "documents", "dc_drilldrill01", "original.pdf")));
+    check("readable by the server alone (0600 files)", Object.keys(want).every((rel) => (statSync(path.join(DIR(), rel)).mode & 0o777) === 0o600));
+    check("the log says how many, nothing more", logs.some((l) => /^FILES RESTORED from the bucket: \d+ put back, 0 already there, 0 could not be\.$/.test(l)), logs);
+    eq("a second run: everything is already there", await B.restoreFiles(DIR()), { restored: 0, kept: Object.keys(want).length, failed: 0 });
+    eq("and the next backup sends nothing again", (await B.backupFiles(DIR())).uploaded, 0);
+  },
+
+  /** A changed object, or a manifest path that leads out of the folders, is never written. */
+  async filesTamper() {
+    console.error = () => {};
+    const B = await import("../lib/backup.ts");
+    const r = await B.restoreFiles(DIR());
+    eq("the changed object and the path out of the folders are refused, the rest put back", [r.failed, r.restored], [2, Number(process.env.EXPECT_RESTORED)]);
+    check("the changed file is not written", !existsSync(path.join(DIR(), "proposals", "s_drilldrill01", "final.pdf")));
+    check("nothing was written outside the data folder", !existsSync(path.join(DIR(), "..", "escaped.txt")));
   },
 
   /** A restore file that is not a state: set aside, nothing changed. */
@@ -230,6 +337,7 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     const r2 = await S.storageReport(DIR());
     const by = Object.fromEntries(r2.files.map((f) => [f.folder, [f.files, f.bytes]]));
     eq("uploaded files by folder (documents, proposals)", [by.documents, by.proposals], [[1, 12_345], [1, 54_321]]);
+    eq("files on the volume and how many have a copy in the bucket (none yet here)", r2.filesOffsite, { onVolume: 2, offsite: 0 });
     check("the volume's size, used and free space are read (statfs)", !!r2.volume && r2.volume.size > 0 && r2.volume.free >= 0 && r2.volume.used + r2.volume.free === r2.volume.size && r2.volume.usedPct >= 0 && r2.volume.usedPct <= 100, r2.volume);
     eq("the warning flag follows 70%", r2.warn, !!r2.volume && r2.volume.usedPct > 70);
     const warns: string[] = [];
@@ -277,7 +385,7 @@ if (args[0] === "--child") {
  * The parent: a fake S3 server, then the scenarios.
  * ===================================================================================== */
 
-const sha256 = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
+const sha256 = sha256hex;
 const hmac = (k: Buffer | string, s: string) => createHmac("sha256", k).update(s).digest();
 
 /**
@@ -315,13 +423,28 @@ function sigV4Problem(req: IncomingMessage, body: Buffer, secret: string, nowMs 
 type Put = { path: string; problem: string | null; contentType: string; host: string; bytes: number };
 const puts: Put[] = [];
 const objects = new Map<string, Buffer>();
+const gets: string[] = [];
+/** Any request that is not a PUT or a GET (a DELETE would land here): there must be none. */
+const others: string[] = [];
 const server = createServer((req, res) => {
   const chunks: Buffer[] = [];
   req.on("data", (c: Buffer) => chunks.push(c));
   req.on("end", () => {
     const body = Buffer.concat(chunks);
     if (req.method === "GET" && req.url === "/__puts") return void res.end(JSON.stringify({ n: puts.length }));
-    if (req.method !== "PUT") return void ((res.statusCode = 405), res.end());
+    if (req.method === "GET" && req.url === "/__keys") return void res.end(JSON.stringify([...objects.keys()].map((k) => k.slice(S3.bucket.length + 2))));
+    if (req.method === "GET") {
+      gets.push(req.url ?? "");
+      const problem = sigV4Problem(req, body, S3.secret);
+      if (problem) return void ((res.statusCode = 403), res.end(problem));
+      const o = objects.get(new URL(req.url ?? "/", "http://x").pathname);
+      if (!o) return void ((res.statusCode = 404), res.end("<Error><Code>NoSuchKey</Code></Error>"));
+      return void res.end(o);
+    }
+    if (req.method !== "PUT") {
+      others.push(`${req.method} ${req.url}`);
+      return void ((res.statusCode = 405), res.end());
+    }
     const problem = sigV4Problem(req, body, S3.secret);
     puts.push({ path: req.url ?? "", problem, contentType: String(req.headers["content-type"] ?? ""), host: String(req.headers.host ?? ""), bytes: body.length });
     if (problem) {
@@ -367,7 +490,7 @@ async function child(name: string, dataDir: string, extra: Record<string, string
   } else check(`scenario ${name} ran to the end`, false, (err || "no output").slice(-800));
   return Object.fromEntries([...out.matchAll(/^##([A-Z]+) (.*)$/gm)].filter((m) => m[1] !== "RESULT").map((m) => [m[1], m[2]]));
 }
-const backupName = `intel-${TODAY}.json`;
+const backupName = `intel-${TODAY}.json.gz`;
 const fresh = (name: string, from?: string) => {
   const d = path.join(scratch, "runs", name, "data");
   mkdirSync(path.dirname(d), { recursive: true });
@@ -410,10 +533,13 @@ try {
   const want = JSON.parse(sealed.JSON ?? "null") as Counts | null;
   if (!want) throw new Error("the seal scenario gave no counts");
   const offsite = puts.slice(putsBefore);
-  eq("one off-site upload, signed correctly, under backups/<today>", offsite.map((p) => [p.path, p.problem]), [[`/${S3.bucket}/backups/${backupName}`, null]]);
+  eq("one off-site upload, signed correctly, under backups/<today>.json.gz, as gzip", offsite.map((p) => [p.path, p.problem, p.contentType]), [[`/${S3.bucket}/backups/${backupName}`, null, "application/gzip"]]);
   const object = objects.get(`/${S3.bucket}/backups/${backupName}`)!;
   check("the off-site object is today's snapshot byte for byte", !!object && object.equals(readFileSync(path.join(base, "backups", backupName))));
-  eq("the off-site object holds every count", countsOf(JSON.parse(object.toString("utf8"))), want);
+  eq("the off-site object holds every count", countsOf(JSON.parse(gunzipSync(object).toString("utf8"))), want);
+  const ratio = Number(sealed.STATEBYTES) / Number(sealed.GZBYTES);
+  console.log(`      gzip: ${sealed.STATEBYTES} bytes to ${sealed.GZBYTES} (${ratio.toFixed(1)} to 1)`);
+  check("the snapshot is at least 3 times smaller gzipped", ratio >= 3, ratio);
   console.log(`      state: ${want.members} members, ${want.ledger} ledger rows, ${want.unlocks} unlocks, ${want.seats} seats, ${want.facts} facts, ${sealed.STATEBYTES} bytes`);
   const exportBody = readFileSync(path.join(scratch, "base", "export.json"));
   const counts = JSON.stringify(want);
@@ -439,12 +565,30 @@ try {
     writeFileSync(path.join(d, "backups", backupName), object);
     await child("verify", d, { EXPECT_COUNTS: counts, EXPECT_FROM: "backup", EXPECT_LOG: `STATE RESTORED from backups/${backupName}` });
   }
+  console.log("\n(c1) an older uncompressed daily backup (intel-<day>.json) still restores");
+  {
+    const d = fresh("c1");
+    mkdirSync(path.join(d, "backups"));
+    const plain = `intel-${TODAY}.json`;
+    writeFileSync(path.join(d, "backups", plain), gunzipSync(object));
+    await child("verify", d, { EXPECT_COUNTS: counts, EXPECT_FROM: "backup", EXPECT_LOG: `STATE RESTORED from backups/${plain}`, BACKUP_NAME: plain });
+  }
+  console.log("\n(c1b) a gzipped backup cut short: the older plain one is used");
+  {
+    const d = fresh("c1b");
+    mkdirSync(path.join(d, "backups"));
+    const yesterday = new Date(Date.now() - DAY).toISOString().slice(0, 10);
+    writeFileSync(path.join(d, "backups", `intel-${yesterday}.json`), gunzipSync(object));
+    writeFileSync(path.join(d, "backups", backupName), object.subarray(0, Math.floor(object.length / 2)));
+    await child("verify", d, { EXPECT_COUNTS: counts, EXPECT_FROM: "backup", EXPECT_LOG: `STATE RESTORED from backups/intel-${yesterday}\\.json` });
+  }
   console.log("\n(c2) the off-site object as intel.restore.json, over a state that is wrong but loads");
   {
     const d = fresh("c2", base);
     writeFileSync(path.join(d, "intel.json"), JSON.stringify({ ledger: [], values: {} }));
     writeFileSync(path.join(d, "intel.restore.json"), object);
     await child("verify", d, { EXPECT_COUNTS: counts, EXPECT_FROM: "backup", EXPECT_LOG: "STATE RESTORED from intel\\.restore\\.json", EXPECT_KEPT: "intel.json.replaced-" });
+    check("the gzipped restore file is written back as plain JSON", (() => { try { return countsOf(JSON.parse(readFileSync(path.join(d, "intel.json"), "utf8"))).members === want.members; } catch { return false; } })());
     check("the restore file is renamed, so a second restart does not apply it again", !existsSync(path.join(d, "intel.restore.json")) && readdirSync(d).some((f) => f.startsWith("intel.restore.json.applied-")), readdirSync(d));
   }
   console.log("\n(c3) a restore file that is not a state changes nothing");
@@ -458,6 +602,29 @@ try {
     const d = fresh("d");
     writeFileSync(path.join(d, "intel.json"), exportBody);
     await child("verify", d, { EXPECT_COUNTS: counts, EXPECT_FROM: "file" });
+  }
+
+  console.log("\nRetention: 14 days, old and new forms together");
+  await child("retention", fresh("retention", base));
+
+  /* ---------- uploaded files ---------- */
+  console.log("\nUploaded files to the bucket");
+  await child("files", fresh("files", base));
+  check("no request ever tried to delete or change anything else in the bucket", others.length === 0, others);
+  // The deleted document is left out of a restore (marked gone); the changed signature comes back in its latest form.
+  const wantFiles = { "proposals/s_drilldrill01/final.pdf": sha256(FILES["proposals/s_drilldrill01/final.pdf"]), "members/m_ann/signature.png": sha256(CHANGED_SIG) };
+  console.log("\nUploaded files back from the bucket onto an empty volume");
+  await child("filesRestore", fresh("filesRestore"), { EXPECT_FILES: JSON.stringify(wantFiles) });
+  check("each download was a signed GET", gets.length > 0);
+  console.log("\nA changed object and a bad path in the manifest");
+  {
+    const mk = `/${S3.bucket}/files/manifest.json`;
+    const m = JSON.parse(objects.get(mk)!.toString("utf8"));
+    m["../escaped.txt"] = { size: 1, mtimeMs: 0, sha256: sha256("x"), at: TODAY };
+    objects.set(`/${S3.bucket}/files/../escaped.txt`, Buffer.from("x"));
+    objects.set(mk, Buffer.from(JSON.stringify(m)));
+    objects.set(`/${S3.bucket}/files/proposals/s_drilldrill01/final.pdf`, Buffer.from("changed in the bucket"));
+    await child("filesTamper", fresh("filesTamper"), { EXPECT_RESTORED: String(Object.keys(wantFiles).length - 1) });
   }
 
   /* ---------- 4. storage ---------- */

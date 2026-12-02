@@ -1,7 +1,8 @@
 /**
  * Where a signed proposal's sealed PDF lives: on the data volume (RN_DATA_DIR/proposals/<send id>/
  * final.pdf), readable by the server alone (0700 folders, 0600 files), as a document's files are
- * (lib/documents/files.ts). Never in the state, the repo, the export or a backup of the state.
+ * (lib/documents/files.ts). Never in the state, the repo, the export or a backup of the state; the
+ * files themselves are copied once to the backup bucket (lib/backup.ts backupFiles).
  * Served only through app/api/sign/pdf, to someone with the signed copy's link (both sides got it).
  * Also the member's signature: their saved one (members/<id>/signature.png), and the copy applied
  * to a send (proposals/<send id>/member-sig.png).

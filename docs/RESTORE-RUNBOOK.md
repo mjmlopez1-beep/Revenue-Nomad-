@@ -12,26 +12,33 @@ are the only backups.
 | What | Where | Backed up? |
 |---|---|---|
 | The state: members, credits (the ledger), unlocks, seats, facts, plans and billing records, pipelines, proposals and documents as records, messages | `/data/intel.json` | Yes, twice (below) |
-| Daily copy of the state, last 14 days | `/data/backups/intel-YYYY-MM-DD.json` | It is the backup (same volume) |
-| Off-site copy of the state | bucket `tp-backups`, key `backups/intel-YYYY-MM-DD.json` | It is the backup (off the volume) |
-| Signed PDFs, uploaded documents, signatures | `/data/proposals/`, `/data/documents/`, `/data/members/` | **No.** Only on the volume |
+| Daily copy of the state, last 14 days, gzipped | `/data/backups/intel-YYYY-MM-DD.json.gz` (older days may still be `.json`) | It is the backup (same volume) |
+| Off-site copy of the state, gzipped | bucket `tp-backups`, key `backups/intel-YYYY-MM-DD.json.gz` | It is the backup (off the volume) |
+| Signed PDFs, uploaded documents, signatures | `/data/proposals/`, `/data/documents/`, `/data/members/` | Yes, off-site: bucket key `files/<same path>`, listed in `files/manifest.json` |
 | The PDF seal key, when `RN_SEAL_KEY` is not set | `/data/seal-key.pem` | **No.** Only on the volume |
 | Company icons | `/data/icons/` | No (rebuilt on their own) |
 | The member seed | in the image (`data/intel-seed.enc`) | Yes, in the repo |
 
-How the two state backups are written (`lib/backup.ts`):
+How the backups are written (`lib/backup.ts`):
 
-- **Daily, on the volume.** The first write of each UTC day saves the state as it is after that
-  write. That file is not changed again that day. 14 days are kept.
-- **Hourly, off-site.** After a write, at most once an hour, the whole state is uploaded to the
-  bucket under the day's name, replacing that day's object. So each day's object holds the state
-  as of the last upload that day.
+- **Daily, on the volume.** The first write of each UTC day saves the state, gzipped, as it is
+  after that write. That file is not changed again that day. 14 days are kept (old uncompressed
+  `.json` days count toward the 14 and still restore).
+- **Hourly, off-site.** After a write, at most once an hour, the whole state is uploaded, gzipped,
+  to the bucket under the day's name, replacing that day's object. So each day's object holds the
+  state as of the last upload that day.
+- **Files, with the hourly upload.** Each file under `proposals/`, `documents/` and `members/`
+  that is new or changed since it last went up is uploaded once, as `files/<path>`. What went up
+  is tracked in `/data/backups/files-manifest.json` (paths, sizes, SHA-256; never contents), and a
+  copy goes up as `files/manifest.json`. Off-site copies are never deleted: a file deleted on the
+  volume (account closure included) stays in the bucket until someone deletes it there. A file
+  that changes (a member's saved signature) is replaced by its new version under the same key.
 
 When Merlin starts and `intel.json` is damaged or missing, it loads the newest daily backup that
 reads, keeps the damaged file as `intel.json.corrupt-<time>`, logs `STATE DAMAGED` or
 `STATE MISSING` and `STATE RESTORED from backups/...`, and `/api/health` says `"state":"restored"`.
-After any restore, nothing is uploaded off-site until the next UTC day, so today's off-site copy
-(possibly the best one left) is not replaced by an older state.
+After any restore, nothing is uploaded off-site until the next UTC day (files included), so
+today's off-site copy (possibly the best one left) is not replaced by an older state.
 
 ## The one rule
 
@@ -39,7 +46,8 @@ Never copy a file over `/data/intel.json` while the server runs. The server keep
 memory and writes it back on the next change, so your file would be overwritten within seconds,
 and the next upload could replace the off-site copy.
 
-Instead put the state you want at **`/data/intel.restore.json`** and restart. On start Merlin
+Instead put the state you want at **`/data/intel.restore.json`** (plain JSON or gzipped, both
+work: keep that name either way) and restart. On start Merlin
 checks that it is a Merlin state, keeps the current file as `intel.json.replaced-<time>`, puts
 the restore file in its place, renames it to `intel.restore.json.applied-<time>` (so the next
 restart does not apply it again), holds off-site uploads for the day, and logs
@@ -53,7 +61,8 @@ Use this after a bad deploy or a bad change, when the volume is fine.
 1. Open a shell in the running service: `railway ssh` (Railway CLI, linked to the project and the
    Merlin service), or the service's shell in the Railway dashboard.
 2. See what there is: `ls -la /data/backups/`. Pick the day to go back to.
-3. `cp /data/backups/intel-YYYY-MM-DD.json /data/intel.restore.json`
+3. `cp /data/backups/intel-YYYY-MM-DD.json.gz /data/intel.restore.json` (or the `.json` file,
+   for a day from before compression)
 4. Restart the service (Railway dashboard: the service, the latest deployment, Restart).
 5. Check: the deploy log has `STATE RESTORED from intel.restore.json`; `GET /api/health` answers
    `"state":"restored"`; Pilot metrics shows the members and counts you expect.
@@ -63,13 +72,14 @@ on that day, or later if that day was quiet). Daily files are the state at the s
 
 ## B. Restore from the off-site bucket (the volume is lost, or every local backup is bad)
 
-1. In Railway, open the bucket `tp-backups`. Find `backups/intel-YYYY-MM-DD.json` for the
+1. In Railway, open the bucket `tp-backups`. Find `backups/intel-YYYY-MM-DD.json.gz` (or `.json`,
+   for days from before compression) for the
    newest day (check its size is close to the others).
 2. Make a short-lived download link for it, from your own computer, with the bucket's credentials
    (Railway: the bucket, Credentials) and the AWS CLI:
 
    ```
-   aws s3 presign s3://<RN_BACKUP_S3_BUCKET>/backups/intel-YYYY-MM-DD.json \
+   aws s3 presign s3://<RN_BACKUP_S3_BUCKET>/backups/intel-YYYY-MM-DD.json.gz \
      --endpoint-url <RN_BACKUP_S3_ENDPOINT> --region auto --expires-in 900
    ```
 
@@ -79,7 +89,7 @@ on that day, or later if that day was quiet). Daily files are the state at the s
 3. In a shell in the service (`railway ssh`), fetch it to the restore name. The image has Node:
 
    ```
-   node -e 'fetch(process.argv[1]).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.text()}).then(t=>{JSON.parse(t);require("fs").writeFileSync("/data/intel.restore.json",t);console.log("ok",t.length)})' '<the link>'
+   node -e 'fetch(process.argv[1]).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.arrayBuffer()}).then(a=>{const b=Buffer.from(a);const t=b[0]===0x1f&&b[1]===0x8b?require("zlib").gunzipSync(b).toString():b.toString();JSON.parse(t);require("fs").writeFileSync("/data/intel.restore.json",t);console.log("ok",t.length)})' '<the link>'
    ```
 
 4. Restart the service, then check as in A, step 5.
@@ -88,11 +98,32 @@ On a brand-new empty volume this works the same: with only `intel.restore.json` 
 starts from it. (An empty volume with no restore file starts as an empty table and holds uploads
 for the day, so it never replaces the off-site copy.)
 
+5. If the volume was lost, put the files back too (step D).
+
 **Lost:** what members did after that object's last upload (up to about an hour before the last
-change that day). If the volume is lost, also lost: signed PDFs, uploaded documents and saved
-signatures (`proposals/`, `documents/`, `members/`), and, unless `RN_SEAL_KEY` is set, the PDF
-seal key, so copies sealed before cannot be checked on `/check` any more. Records of those
-proposals and documents come back with the state; their files do not.
+change that day). If the volume is lost and `RN_SEAL_KEY` is not set, also the PDF seal key, so
+copies sealed before cannot be checked on `/check` any more.
+
+## D. Put the uploaded files back from the bucket
+
+Use this after a lost volume (after B), or when files are missing on the volume.
+
+1. In the service's variables, set `RN_RESTORE_FILES=1` (the `RN_BACKUP_S3_*` variables must be set,
+   as they are for the backups).
+2. Restart the service. At start Merlin reads `files/manifest.json` from the bucket, and for every
+   file listed that is missing on the volume (or differs), downloads `files/<path>`, checks its
+   SHA-256 against the manifest and writes it in place (readable by the server alone). Files
+   already there are left alone; nothing is deleted. A changed object, or a path outside
+   `proposals/`, `documents/` and `members/`, is refused.
+3. Check the log: `FILES RESTORED from the bucket: N put back, N already there, N could not be.`
+   (counts only). `FILES NOT RESTORED: ...` means the bucket or its manifest could not be read.
+4. Remove `RN_RESTORE_FILES` (running it again is harmless, but it reads the whole manifest at
+   every start).
+
+Files deleted on the volume before the last upload (an account's 30-day delete, for example)
+are marked gone in the manifest and are not brought back, though their copies stay in the bucket.
+
+**Lost:** files written after their last hourly upload.
 
 ## C. Restore from an admin export (last resort)
 
@@ -118,49 +149,61 @@ To use it, put the file somewhere you can fetch from (for example upload it to t
 
 ## Storage
 
-Pilot metrics has a Storage card (admins only): the state file, the daily backups, uploaded files
-by folder, and the volume's size, used and free space. Over 70% full the card says so, and the
-server log has one line a day: `DISK WARNING: the data volume is N% full ...`.
+Pilot metrics has a Storage card (admins only): the state file, the daily backups (compressed),
+uploaded files by folder, how many uploaded files have a copy in the bucket, and the volume's
+size, used and free space. Over 70% full the card says so, and the server log has one line a day:
+`DISK WARNING: the data volume is N% full ...`.
 
-The volume is 500 MB. Railway reported about 159 MB used (7-day peak 170 MB, low 91 MB).
+The volume is 500 MB. Railway reported about 159 MB used (7-day peak 170 MB, low 91 MB), with
+14 uncompressed daily copies of the state.
 
 ### Growth (estimates)
 
-These are **estimates** from the code and from measured row sizes, not measurements of
-production. The Storage card shows the real numbers; check them against this monthly.
+These are **estimates** from the code and from measured sizes, not measurements of production.
+The Storage card shows the real numbers; check them against this monthly.
 
 What takes room:
 
-- **The state is stored 15 times**: `intel.json` plus 14 daily backups. Every byte the state
-  grows costs about 15 bytes of volume.
-- **Uploaded and signed files** (PDFs) are stored once and are never in a backup.
+- **The state is stored once in full and 14 times gzipped.** gzip made the drill's state 8.1
+  times smaller (measured: 16,623 bytes to 2,057). So every byte the state grows costs about
+  1 + 14 / 8 = **2.75 bytes** of volume (it was 15 before compression).
+- **Uploaded and signed files** (PDFs, signatures) are stored once on the volume. Their off-site
+  copies are in the bucket and take no room on the volume (the manifest is a few KB).
+- The volume will drop by itself over the 14 days after this ships, as the old uncompressed daily
+  copies age out. If most of today's 159 MB is state copies, it settles at **about 30 to 40 MB**
+  (estimate); the table starts from 40 MB.
 
 Per active member (measured: a ledger row is about 130 bytes, a fact about 140 bytes):
 
 | Item | Estimate |
 |---|---|
-| Joining: member record, profile, sign-ins, visits | about 2 KB, once |
-| Connecting Google contacts or a LinkedIn export (stored in the state) | about 100 to 300 KB, once, for members who connect |
-| A month of use: about 60 ledger rows, 20 facts, pipeline and notes, messages, alerts, product signals, proposal and document records | about 30 to 60 KB a month (use 45 KB) |
-| On the volume per month (state x 15) | about 0.7 MB |
+| Joining: member record, profile, sign-ins, visits | about 2 KB of state, once |
+| Connecting Google contacts or a LinkedIn export (stored in the state) | about 100 to 300 KB of state, once (use 150 KB averaged over all members) |
+| A month of use: about 60 ledger rows, 20 facts, pipeline and notes, messages, alerts, product signals, proposal and document records | about 30 to 60 KB of state a month (use 45 KB) |
+| On the volume per month for the state (x 2.75) | about 0.12 MB |
 | Uploaded and signed PDFs (Close members sending proposals or documents) | about 0.3 MB a month averaged over all members (1 MB for an active Close member; one upload can be up to 15 MB) |
-| **Total per active member** | **about 1 MB a month, plus about 2 MB once (15 x 150 KB) if they connect a network** |
+| **Total per active member** | **about 0.4 MB a month, plus about 0.4 MB once** |
 
-When 500 MB would fill, starting from 159 MB used (341 MB free; the 70% warning comes at 350 MB):
+PDFs are now most of the growth, and they compress poorly.
+
+When 500 MB would fill, starting from about 40 MB used (460 MB free; the 70% warning comes at 350 MB):
 
 | Active members | One-time | Per month | 70% warning | Full |
 |---|---|---|---|---|
-| 10 | about 20 MB | about 10 MB | in about 17 months | in about 32 months |
-| 100 | about 225 MB | about 100 MB | within the first weeks | in about 1 to 2 months |
-| 1,000 | about 2.2 GB | about 1 GB | at once | does not fit |
+| 10 | about 4 MB | about 4 MB | in about 6 years | in about 9 years |
+| 100 | about 40 MB | about 42 MB | in about 6 months | in about 10 months |
+| 1,000 | about 410 MB | about 420 MB | at once | within days of them joining |
+
+(Before compression the same table read: 10 members full in about 32 months, 100 in 1 to 2
+months, 1,000 did not fit.)
 
 Also growing, not per member: the weekly scan, Crystal Ball (120 days kept), company websites and
-funding filings in the state (each x 15), and company icons.
+funding filings in the state (each x 2.75 now), and company icons.
 
-What to do before about 100 active members (owner decisions, none made yet):
+What to do before a few hundred active members (owner decisions, none made yet):
 
 1. Grow the volume in Railway (the simplest).
 2. Keep fewer daily copies on the volume (7 instead of 14), now that there is an off-site copy.
-3. Compress the daily copies (JSON shrinks about 5 to 10 times with gzip); the restore code would
-   then read `.json.gz` too.
-4. Back up `proposals/` and `documents/` off-site as well: today they exist only on the volume.
+3. Move uploaded PDFs off the volume (the bucket already holds a copy of each).
+4. Decide how long the bucket keeps files and old daily states: nothing there is ever deleted by
+   Merlin, including files of closed accounts (a lifecycle rule on the bucket would do it).

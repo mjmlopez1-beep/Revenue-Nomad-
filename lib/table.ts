@@ -65,7 +65,7 @@ import { gunzipSync } from "zlib";
 import { createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { iconDomains } from "./companyIcons";
 import { BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
-import { BACKUP_FILE, holdUploads, snapshot } from "./backup";
+import { BACKUP_FILE, holdUploads, readMaybeGzip, snapshot } from "./backup";
 import { storageReportCached } from "./storage";
 import { emailEnabled, sendEmail, setMailBlock } from "./email";
 import { renderDigest } from "./digest";
@@ -1118,9 +1118,12 @@ type StateRead = { kind: "ok"; state: Partial<State> } | { kind: "missing" } | {
 async function readState(file: string): Promise<StateRead> {
   let text: string;
   try {
-    text = await fs.readFile(file, "utf8");
+    // A daily backup is gzipped (intel-YYYY-MM-DD.json.gz); older ones and the state file are plain JSON. Either reads.
+    text = await readMaybeGzip(await fs.readFile(file));
   } catch (e) {
-    return errCode(e) === "ENOENT" ? { kind: "missing" } : { kind: "damaged", why: `could not be read (${errCode(e)})`, unread: true };
+    if (errCode(e) === "ENOENT") return { kind: "missing" };
+    if (!(e as NodeJS.ErrnoException)?.syscall) return { kind: "damaged", why: "is gzipped but cut short or damaged" };
+    return { kind: "damaged", why: `could not be read (${errCode(e)})`, unread: true };
   }
   try {
     const x: unknown = JSON.parse(text);
@@ -1132,7 +1135,7 @@ async function readState(file: string): Promise<StateRead> {
 
 /**
  * A restore an operator asked for (docs/RESTORE-RUNBOOK.md): a state put in the data folder as
- * intel.restore.json takes the place of intel.json when the server starts. The running server
+ * intel.restore.json (plain JSON, or gzipped like the daily backups) takes the place of intel.json when the server starts. The running server
  * never reads it, so writes made before the restart cannot overwrite it. The file must hold a
  * Merlin state; the one it replaces is kept as intel.json.replaced-<time>, and the restore file
  * is renamed so the next restart does not apply it again. Off-site uploads wait until tomorrow,
@@ -1152,7 +1155,8 @@ async function takeRestoreFile(): Promise<Partial<State> | null> {
   try {
     const old = await fs.stat(STATE_PATH).then(() => true, () => false);
     if (old) await fs.rename(STATE_PATH, `${STATE_PATH}.replaced-${stamp}`);
-    await fs.copyFile(file, STATE_PATH);
+    // Written as plain JSON, whether the restore file was plain or gzipped.
+    await fs.writeFile(STATE_PATH, JSON.stringify(r.state), "utf8");
     await fs.rename(file, `${file}.applied-${stamp}`);
   } catch (e) {
     throw new Unavailable("state", `${RESTORE_FILE} could not be put in place (${errCode(e)}).`);

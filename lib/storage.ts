@@ -30,6 +30,8 @@ export interface StorageReport {
   volume: { size: number; used: number; free: number; usedPct: number } | null;
   /** The volume is over WARN_PCT full. */
   warn: boolean;
+  /** Uploaded files (proposals, documents, members) on the volume, and how many of them are in the bucket (lib/backup.ts backupFiles' manifest). */
+  filesOffsite: { onVolume: number; offsite: number };
 }
 
 const FOLDERS = ["proposals", "documents", "members", "icons"] as const;
@@ -82,7 +84,12 @@ export async function storageReport(dataDir: string): Promise<StorageReport> {
   const known = new Set<string>(["intel.json", "backups", ...FOLDERS]);
   for (const n of names) if (!known.has(n)) other += (await du(path.join(dataDir, n))).bytes;
   const volume = await volumeOf(dataDir);
-  return { state, backups, files, other, volume, warn: !!volume && volume.usedPct > WARN_PCT };
+  // Counts from the off-site manifest (paths and hashes only): how many of the uploaded files have a copy in the bucket.
+  const manifest = await fs
+    .readFile(path.join(dataDir, "backups", "files-manifest.json"), "utf8")
+    .then((t) => Object.keys(JSON.parse(t) as object).length, () => 0);
+  const onVolume = files.filter((f) => f.folder !== "icons").reduce((n, f) => n + f.files, 0);
+  return { state, backups, files, other, volume, warn: !!volume && volume.usedPct > WARN_PCT, filesOffsite: { onVolume, offsite: manifest } };
 }
 
 let cached: { dir: string; at: number; r: Promise<StorageReport> } | null = null;

@@ -1,27 +1,48 @@
 /**
- * Backups of the runtime state (intel.json: everything members added, unlocks, credits).
+ * Backups of the runtime state (intel.json: everything members added, unlocks, credits) and of
+ * the files members upload or sign (signed PDFs, uploaded documents, signatures).
  *
- * 1. Daily snapshot on the data volume: <data>/backups/intel-YYYY-MM-DD.json, last 14 kept.
+ * 1. Daily snapshot on the data volume, gzipped: <data>/backups/intel-YYYY-MM-DD.json.gz, the
+ *    last 14 days kept. Older uncompressed snapshots (intel-YYYY-MM-DD.json) are still read and
+ *    count toward the 14 days.
  * 2. Off-site copy to an S3-compatible bucket (e.g. a Railway bucket) when these are set:
  *      RN_BACKUP_S3_ENDPOINT  e.g. https://storage.railway.app
  *      RN_BACKUP_S3_BUCKET
  *      RN_BACKUP_S3_KEY_ID / RN_BACKUP_S3_SECRET
  *      RN_BACKUP_S3_REGION    (default "auto")
  *      RN_BACKUP_S3_PATH_STYLE=1 for path-style endpoints (default: virtual-hosted, as Railway uses)
- *    Uploaded once a day as backups/intel-YYYY-MM-DD.json, overwritten through the day
- *    by the latest state (at most once an hour).
+ *    The state goes up as backups/intel-YYYY-MM-DD.json.gz, overwritten through the day by the
+ *    latest state (at most once an hour).
+ * 3. With the same hourly upload, every file under <data>/proposals, <data>/documents and
+ *    <data>/members that is new or changed since it last went up is uploaded once, under
+ *    files/<path inside the data folder> (backupFiles). What went up is tracked in
+ *    <data>/backups/files-manifest.json (path, size, time, SHA-256; never contents), and a copy of
+ *    the manifest goes up as files/manifest.json. Off-site copies are never deleted: a file
+ *    removed on the volume stays in the bucket. Nothing outside those three folders is read.
+ *
+ * After a restore (holdUploads) nothing goes up that day, files included. restoreFiles puts the
+ * files back from the bucket (RN_RESTORE_FILES=1 at start, docs/RESTORE-RUNBOOK.md). Logs say
+ * counts only, never a file's contents.
  */
 import { promises as fs } from "fs";
 import path from "path";
+import { promisify } from "util";
+import { gunzip as gunzipCb, gzip as gzipCb } from "zlib";
 import { createHash, createHmac } from "crypto";
 import { checkDisk } from "./storage";
 
+const gzip = promisify(gzipCb);
+const gunzip = promisify(gunzipCb);
 const KEEP_DAYS = 14;
 let lastUpload = 0;
 /** The day whose snapshot is already on disk, so later writes that day skip the disk checks. */
 let snappedDay: string | null = null;
-/** A daily snapshot's file name. */
-export const BACKUP_FILE = /^intel-\d{4}-\d{2}-\d{2}\.json$/;
+/** A daily snapshot's file name: the gzipped one, or an older uncompressed one. */
+export const BACKUP_FILE = /^intel-\d{4}-\d{2}-\d{2}\.json(\.gz)?$/;
+/** The folders of the data volume whose files are backed up off-site. */
+export const FILE_FOLDERS = ["proposals", "documents", "members"] as const;
+/** The local record of what files went up. */
+export const FILES_MANIFEST = "files-manifest.json";
 
 const today = () => new Date().toISOString().slice(0, 10);
 /** The day on which nothing is uploaded off-site (see holdUploads). */
@@ -34,21 +55,42 @@ let heldDay: string | null = null;
 export function holdUploads(): void {
   heldDay = today();
 }
+/** Uploads are held today (after a restore or an empty start). */
+export const uploadsHeld = () => heldDay === today();
+
+/** gzip, or plain text, as a string: a backup or a restore file in either form (told by gzip's magic bytes). */
+export async function readMaybeGzip(buf: Buffer): Promise<string> {
+  if (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b) return (await gunzip(buf)).toString("utf8");
+  return buf.toString("utf8");
+}
+
+/** Snapshots on disk, one per day (a gzipped one wins over an old plain one for the same day), oldest first. */
+async function snapshotsByDay(dir: string): Promise<{ day: string; files: string[] }[]> {
+  const days = new Map<string, string[]>();
+  for (const f of (await fs.readdir(dir).catch(() => [] as string[])).filter((x) => BACKUP_FILE.test(x))) {
+    const d = f.slice(6, 16);
+    days.set(d, [...(days.get(d) ?? []), f]);
+  }
+  return [...days.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([day, files]) => ({ day, files }));
+}
 
 export async function snapshot(dataDir: string, json: string): Promise<void> {
   const day = today();
+  let gz: Buffer | null = null;
+  const zipped = async () => (gz ??= await gzip(Buffer.from(json, "utf8")));
   if (snappedDay !== day) {
     const dir = path.join(dataDir, "backups");
-    const file = path.join(dir, `intel-${day}.json`);
+    const file = path.join(dir, `intel-${day}.json.gz`);
     try {
       await fs.mkdir(dir, { recursive: true });
-      // The first write of the day keeps the start-of-day state.
-      try {
-        await fs.access(file);
-      } catch {
-        await fs.writeFile(file, json, "utf8");
-        const files = (await fs.readdir(dir)).filter((f) => BACKUP_FILE.test(f)).sort();
-        for (const old of files.slice(0, Math.max(0, files.length - KEEP_DAYS))) await fs.unlink(path.join(dir, old)).catch(() => {});
+      // The first write of the day keeps the start-of-day state (in either form, if one is there already).
+      const have = (await snapshotsByDay(dir)).some((x) => x.day === day);
+      if (!have) {
+        const tmp = `${file}.tmp`;
+        await fs.writeFile(tmp, await zipped());
+        await fs.rename(tmp, file);
+        const days = await snapshotsByDay(dir);
+        for (const old of days.slice(0, Math.max(0, days.length - KEEP_DAYS))) for (const f of old.files) await fs.unlink(path.join(dir, f)).catch(() => {});
       }
       snappedDay = day;
       // Once a day: a warning line in the log when the volume is over 70% full (lib/storage.ts).
@@ -59,7 +101,10 @@ export async function snapshot(dataDir: string, json: string): Promise<void> {
   }
   if (s3Configured() && heldDay !== day && Date.now() - lastUpload > 60 * 60 * 1000) {
     lastUpload = Date.now();
-    putObject(`backups/intel-${day}.json`, json).catch((e) => console.error("backup upload failed", e));
+    zipped()
+      .then((body) => putObject(`backups/intel-${day}.json.gz`, body, "application/gzip"))
+      .catch((e) => console.error("backup upload failed", e instanceof Error ? e.message : e));
+    void backupFiles(dataDir).catch((e) => console.error("file backup failed", e instanceof Error ? e.message : e));
   }
 }
 
@@ -69,37 +114,207 @@ export const s3Configured = () =>
 const sha256 = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 const hmac = (k: Buffer | string, s: string) => createHmac("sha256", k).update(s).digest();
 
-/** Minimal AWS Signature V4 PUT, enough for S3-compatible buckets (virtual-hosted or path style). */
-export async function putObject(key: string, body: string): Promise<void> {
+/** One signed request to the bucket (AWS Signature V4, virtual-hosted or path style). */
+async function s3(method: "PUT" | "GET", key: string, body?: Buffer | string, contentType = "application/json"): Promise<Response> {
   const endpoint = new URL(process.env.RN_BACKUP_S3_ENDPOINT!);
   const bucket = process.env.RN_BACKUP_S3_BUCKET!;
   const region = process.env.RN_BACKUP_S3_REGION || "auto";
   const keyId = process.env.RN_BACKUP_S3_KEY_ID!;
   const secret = process.env.RN_BACKUP_S3_SECRET!;
-  const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, "");
   const date = amzDate.slice(0, 8);
   const pathStyle = process.env.RN_BACKUP_S3_PATH_STYLE === "1";
-  const objectPath = `/${key.split("/").map(encodeURIComponent).join("/")}`;
+  // RFC 3986 per segment, as S3 wants it (encodeURIComponent leaves !'()* alone).
+  const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  const objectPath = `/${key.split("/").map(enc).join("/")}`;
   const canonicalUri = pathStyle ? `/${bucket}${objectPath}` : objectPath;
-  const payloadHash = sha256(body);
+  const payloadHash = sha256(body ?? "");
   const host = pathStyle ? endpoint.host : `${bucket}.${endpoint.host}`;
-  const canonicalHeaders = `content-type:application/json\nhost:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
-  const signedHeaders = "content-type;host;x-amz-content-sha256;x-amz-date";
-  const canonicalRequest = ["PUT", canonicalUri, "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
+  const put = method === "PUT";
+  const canonicalHeaders = `${put ? `content-type:${contentType}\n` : ""}host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+  const signedHeaders = `${put ? "content-type;" : ""}host;x-amz-content-sha256;x-amz-date`;
+  const canonicalRequest = [method, canonicalUri, "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
   const scope = `${date}/${region}/s3/aws4_request`;
   const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonicalRequest)].join("\n");
   const kSigning = hmac(hmac(hmac(hmac(`AWS4${secret}`, date), region), "s3"), "aws4_request");
   const signature = createHmac("sha256", kSigning).update(stringToSign).digest("hex");
-  const r = await fetch(`${endpoint.protocol}//${host}${canonicalUri}`, {
-    method: "PUT",
+  return fetch(`${endpoint.protocol}//${host}${canonicalUri}`, {
+    method,
     headers: {
-      "content-type": "application/json",
+      ...(put ? { "content-type": contentType } : {}),
       "x-amz-content-sha256": payloadHash,
       "x-amz-date": amzDate,
       Authorization: `AWS4-HMAC-SHA256 Credential=${keyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
     },
-    body,
+    ...(put ? { body: typeof body === "string" ? body : new Uint8Array(body ?? Buffer.alloc(0)) } : {}),
   });
+}
+
+/** PUT one object. */
+export async function putObject(key: string, body: string | Buffer, contentType = "application/json"): Promise<void> {
+  const r = await s3("PUT", key, body, contentType);
   if (!r.ok) throw new Error(`S3 PUT ${r.status}: ${(await r.text()).slice(0, 200)}`);
+}
+
+/** GET one object, or null when the bucket has no such key. */
+export async function getObject(key: string): Promise<Buffer | null> {
+  const r = await s3("GET", key);
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`S3 GET ${r.status}`);
+  return Buffer.from(await r.arrayBuffer());
+}
+
+/* ---------- uploaded files ---------- */
+
+/** gone: when the file was found deleted on the volume (account closure, a replaced document). Its off-site copy stays, but a restore does not bring it back. */
+type Manifest = Record<string, { size: number; mtimeMs: number; sha256: string; at: string; gone?: string }>;
+/** A path inside the data folder that may be backed up or restored: one of FILE_FOLDERS, plain names, no "..". */
+const SAFE_REL = new RegExp(`^(${FILE_FOLDERS.join("|")})(/[A-Za-z0-9_][A-Za-z0-9_.-]*)+$`);
+/** A file being written right now (a temporary or staged name): not backed up until it is in place. */
+const IN_FLIGHT = /\.tmp$/;
+export const safeRel = (rel: string) => SAFE_REL.test(rel) && !rel.split("/").includes("..");
+
+/** Every regular file under the backed-up folders (links are not followed), as paths inside the data folder. */
+async function listFiles(dataDir: string): Promise<string[]> {
+  const out: string[] = [];
+  const walk = async (rel: string) => {
+    const abs = path.join(dataDir, rel);
+    const st = await fs.lstat(abs).catch(() => null);
+    if (!st) return;
+    if (st.isDirectory()) {
+      for (const n of (await fs.readdir(abs).catch(() => [] as string[])).sort()) await walk(`${rel}/${n}`);
+    } else if (st.isFile() && !IN_FLIGHT.test(rel) && safeRel(rel)) out.push(rel);
+  };
+  for (const f of FILE_FOLDERS) await walk(f);
+  return out;
+}
+
+async function readManifest(dataDir: string): Promise<Manifest> {
+  try {
+    const m = JSON.parse(await fs.readFile(path.join(dataDir, "backups", FILES_MANIFEST), "utf8")) as unknown;
+    return m && typeof m === "object" && !Array.isArray(m) ? (m as Manifest) : {};
+  } catch {
+    return {};
+  }
+}
+
+let filesRunning = false;
+/**
+ * Upload each file under proposals/, documents/ and members/ that is new or changed since it
+ * last went up (size and time first, then its SHA-256), once, as files/<path>. Nothing while
+ * uploads are held. Never deletes anything off-site. Returns what it did (counts only).
+ */
+export async function backupFiles(dataDir: string): Promise<{ uploaded: number; skipped: number; failed: number }> {
+  const none = { uploaded: 0, skipped: 0, failed: 0 };
+  if (!s3Configured() || uploadsHeld() || filesRunning) return none;
+  filesRunning = true;
+  try {
+    const manifest = await readManifest(dataDir);
+    const out = { ...none };
+    let changed = false;
+    const here = await listFiles(dataDir);
+    const present = new Set(here);
+    // Deleted on the volume: marked gone in the manifest (the off-site copy is never deleted), so a restore leaves it out.
+    for (const [rel, m] of Object.entries(manifest))
+      if (!present.has(rel) && !m.gone) {
+        m.gone = new Date().toISOString();
+        changed = true;
+      }
+    for (const rel of here) {
+      const abs = path.join(dataDir, rel);
+      const st = await fs.stat(abs).catch(() => null);
+      if (!st) continue;
+      const had = manifest[rel];
+      if (had && !had.gone && had.size === st.size && had.mtimeMs === st.mtimeMs) {
+        out.skipped++;
+        continue;
+      }
+      let bytes: Buffer;
+      try {
+        bytes = await fs.readFile(abs);
+      } catch {
+        continue;
+      }
+      const hash = sha256(bytes);
+      if (had && had.sha256 === hash) {
+        manifest[rel] = { size: st.size, mtimeMs: st.mtimeMs, sha256: hash, at: had.at };
+        changed = true;
+        out.skipped++;
+        continue;
+      }
+      try {
+        await putObject(`files/${rel}`, bytes, rel.endsWith(".pdf") ? "application/pdf" : rel.endsWith(".png") ? "image/png" : "application/octet-stream");
+        manifest[rel] = { size: st.size, mtimeMs: st.mtimeMs, sha256: hash, at: new Date().toISOString() };
+        changed = true;
+        out.uploaded++;
+      } catch {
+        out.failed++;
+      }
+    }
+    if (changed) {
+      const text = JSON.stringify(manifest);
+      const file = path.join(dataDir, "backups", FILES_MANIFEST);
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(`${file}.tmp`, text, { mode: 0o600 });
+      await fs.rename(`${file}.tmp`, file);
+      await putObject("files/manifest.json", text);
+    }
+    if (out.uploaded || out.failed) console.log(`file backup: ${out.uploaded} uploaded, ${out.failed} failed, ${out.skipped} already off-site`);
+    return out;
+  } finally {
+    filesRunning = false;
+  }
+}
+
+/**
+ * Put the backed-up files back from the bucket (docs/RESTORE-RUNBOOK.md): every file the
+ * off-site manifest lists that is missing on the volume (or differs from it) is fetched, checked
+ * against its SHA-256 and written in place (0700 folders, 0600 files). A file on the volume that
+ * already matches is left alone, and nothing is deleted. A file that had been deleted on the volume
+ * (marked gone in the manifest, e.g. by an account closure) is not brought back. Counts only in the log.
+ */
+export async function restoreFiles(dataDir: string): Promise<{ restored: number; kept: number; failed: number }> {
+  const out = { restored: 0, kept: 0, failed: 0 };
+  if (!s3Configured()) throw new Error("the bucket is not set up (RN_BACKUP_S3_*)");
+  const raw = await getObject("files/manifest.json");
+  if (!raw) throw new Error("the bucket has no files/manifest.json");
+  const manifest = JSON.parse(raw.toString("utf8")) as Manifest;
+  const root = path.resolve(dataDir);
+  // What is on the volume and matches the bucket goes in the local manifest, so it is not uploaded again.
+  const localManifest = await readManifest(dataDir);
+  const note = async (rel: string, abs: string, sha: string) => {
+    const st = await fs.stat(abs).catch(() => null);
+    if (st) localManifest[rel] = { size: st.size, mtimeMs: st.mtimeMs, sha256: sha, at: manifest[rel]?.at ?? new Date().toISOString() };
+  };
+  for (const [rel, m] of Object.entries(manifest)) {
+    if (m.gone) continue;
+    const abs = path.resolve(root, rel);
+    if (!safeRel(rel) || !abs.startsWith(root + path.sep)) {
+      out.failed++;
+      continue;
+    }
+    const local = await fs.readFile(abs).catch(() => null);
+    if (local && sha256(local) === m.sha256) {
+      out.kept++;
+      await note(rel, abs, m.sha256);
+      continue;
+    }
+    try {
+      const bytes = await getObject(`files/${rel}`);
+      if (!bytes || sha256(bytes) !== m.sha256) throw new Error("missing or changed");
+      await fs.mkdir(path.dirname(abs), { recursive: true, mode: 0o700 });
+      await fs.writeFile(`${abs}.restore.tmp`, bytes, { mode: 0o600 });
+      await fs.rename(`${abs}.restore.tmp`, abs);
+      await note(rel, abs, m.sha256);
+      out.restored++;
+    } catch {
+      out.failed++;
+    }
+  }
+  const mf = path.join(dataDir, "backups", FILES_MANIFEST);
+  await fs.mkdir(path.dirname(mf), { recursive: true });
+  await fs.writeFile(`${mf}.tmp`, JSON.stringify(localManifest), { mode: 0o600 });
+  await fs.rename(`${mf}.tmp`, mf);
+  console.error(`FILES RESTORED from the bucket: ${out.restored} put back, ${out.kept} already there, ${out.failed} could not be.`);
+  return out;
 }

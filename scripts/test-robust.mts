@@ -140,7 +140,7 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     eq("a good state file loads as it is", (await t.buildView("tok-a")).me?.added, 3);
     await fillHq(t, 4);
     await settle();
-    check("and a write uploads the off-site copy", puts.length === 1 && /\/backups\/intel-\d{4}-\d{2}-\d{2}\.json$/.test(puts[0]), puts);
+    check("and a write uploads the off-site copy", puts.length === 1 && /\/backups\/intel-\d{4}-\d{2}-\d{2}\.json\.gz$/.test(puts[0]), puts);
   },
 
   /** The state file is damaged or gone, and a backup with one fact can be read. EXPECT_ASIDE: the damaged file is kept. */
@@ -455,7 +455,7 @@ const cutInHalf = (file: string) => {
   writeFileSync(file, b.subarray(0, Math.floor(b.length / 2)));
   return Math.floor(b.length / 2);
 };
-const backupsOf = (d: string) => readdirSync(path.join(d, "backups")).filter((f) => /^intel-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+const backupsOf = (d: string) => readdirSync(path.join(d, "backups")).filter((f) => /^intel-\d{4}-\d{2}-\d{2}\.json(\.gz)?$/.test(f)).sort();
 
 /* ---------- what members can type (lib/tableFields.ts) ---------- */
 console.log("\nWhat members can type");
