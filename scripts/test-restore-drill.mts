@@ -284,6 +284,42 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     eq("while uploads are held (after a restore), no file goes up", await B.backupFiles(DIR()), { uploaded: 0, skipped: 0, failed: 0 });
   },
 
+  /** A deleted account's files: their off-site copies are deleted too; everyone else's stay. */
+  async purge() {
+    const logs: string[] = [];
+    console.log = ((orig) => (...a: unknown[]) => {
+      logs.push(a.map(String).join(" "));
+      if (/^(PASS|FAIL|##)/.test(String(a[0]))) orig(...a);
+    })(console.log);
+    const put = (rel: string, body: string) => {
+      mkdirSync(path.dirname(path.join(DIR(), rel)), { recursive: true });
+      writeFileSync(path.join(DIR(), rel), body);
+    };
+    const BOB = ["members/m_bob/signature.png", "proposals/s_bobbobbob012/final.pdf", "documents/dc_bobbobbob012/original.pdf"];
+    for (const rel of [...Object.keys(FILES), ...BOB]) put(rel, `${rel} ${MARKER}`);
+    const keys = async (prefix: string): Promise<string[]> => (await (await fetch(`${process.env.RN_BACKUP_S3_ENDPOINT}/__keys`)).json()).filter((k: string) => k.startsWith(prefix)).sort();
+    const B = await import("../lib/backup.ts");
+    const A = await import("../lib/account.ts");
+    eq("first, every file goes up", (await B.backupFiles(DIR())).uploaded, 6);
+    const backupsBefore = await keys("backups/");
+    check("deletable keys: a file copy only, never a state backup or the manifest", B.deletableKey("files/members/m_bob/signature.png") && !B.deletableKey("backups/intel-2026-01-01.json.gz") && !B.deletableKey("files/manifest.json") && !B.deletableKey("files/../backups/x") && !B.deletableKey("files/other/x"));
+    // Bob closes his account; 30 days later the scheduled delete runs (lib/account.ts purgeDue).
+    await A.closeAccount("tok-bob-drill");
+    eq("the 30-day delete runs for Bob", await A.purgeDue(Date.now() + 31 * DAY), 1);
+    check("his saved signature is gone on the volume and in the bucket", !existsSync(path.join(DIR(), "members", "m_bob")) && !(await keys("files/members/m_bob/")).length);
+    // An account whose documents and signed proposals go too (the same afterPurge an admin's test-member delete uses).
+    await A.afterPurge([{ memberId: "m_bob", googleTokens: [], documentIds: ["dc_bobbobbob012"], sendIds: ["s_bobbobbob012"] }]);
+    check("his document and signed proposal are gone in the bucket too", !(await keys("files/documents/dc_bobbobbob012")).length && !(await keys("files/proposals/s_bobbobbob012")).length);
+    eq("everyone else's copies stay", await keys("files/"), ["files/manifest.json", ...Object.keys(FILES).map((r) => `files/${r}`)].sort());
+    const backupsAfter = await keys("backups/");
+    check("no state backup was deleted", backupsBefore.every((k) => backupsAfter.includes(k)), [backupsBefore, backupsAfter]);
+    const local = JSON.parse(readFileSync(path.join(DIR(), "backups", B.FILES_MANIFEST), "utf8"));
+    const offsite = JSON.parse(Buffer.from(await (await fetch(`${process.env.RN_BACKUP_S3_ENDPOINT}/__get?k=files/manifest.json`)).arrayBuffer()).toString("utf8"));
+    check("his files are out of the manifest, here and in the bucket", [local, offsite].every((m) => !Object.keys(m).some((k) => k.includes("bob"))) && Object.keys(local).length === 3, Object.keys(local));
+    check("the log has counts, never contents", logs.some((l) => /^file backup: \d+ off-site cop(y|ies) of a deleted account's files deleted, 0 to retry$/.test(l)) && !logs.some((l) => l.includes(MARKER)));
+    eq("the next backup does not send them again", (await B.backupFiles(DIR())).uploaded, 0);
+  },
+
   /** The files come back from the bucket onto an empty volume. */
   async filesRestore() {
     const want = JSON.parse(process.env.EXPECT_FILES!) as Record<string, string>;
@@ -424,7 +460,9 @@ type Put = { path: string; problem: string | null; contentType: string; host: st
 const puts: Put[] = [];
 const objects = new Map<string, Buffer>();
 const gets: string[] = [];
-/** Any request that is not a PUT or a GET (a DELETE would land here): there must be none. */
+/** Every key a DELETE asked for: only a deleted account's file copies may be here. */
+const deletes: string[] = [];
+/** Any other method: there must be none. */
 const others: string[] = [];
 const server = createServer((req, res) => {
   const chunks: Buffer[] = [];
@@ -432,6 +470,7 @@ const server = createServer((req, res) => {
   req.on("end", () => {
     const body = Buffer.concat(chunks);
     if (req.method === "GET" && req.url === "/__puts") return void res.end(JSON.stringify({ n: puts.length }));
+    if (req.method === "GET" && req.url?.startsWith("/__get?k=")) return void res.end(objects.get(`/${S3.bucket}/${new URL(req.url, "http://x").searchParams.get("k")}`) ?? "{}");
     if (req.method === "GET" && req.url === "/__keys") return void res.end(JSON.stringify([...objects.keys()].map((k) => k.slice(S3.bucket.length + 2))));
     if (req.method === "GET") {
       gets.push(req.url ?? "");
@@ -440,6 +479,14 @@ const server = createServer((req, res) => {
       const o = objects.get(new URL(req.url ?? "/", "http://x").pathname);
       if (!o) return void ((res.statusCode = 404), res.end("<Error><Code>NoSuchKey</Code></Error>"));
       return void res.end(o);
+    }
+    if (req.method === "DELETE") {
+      const problem = sigV4Problem(req, body, S3.secret);
+      if (problem) return void ((res.statusCode = 403), res.end(problem));
+      const k = new URL(req.url ?? "/", "http://x").pathname;
+      deletes.push(k.slice(S3.bucket.length + 2));
+      objects.delete(k);
+      return void ((res.statusCode = 204), res.end());
     }
     if (req.method !== "PUT") {
       others.push(`${req.method} ${req.url}`);
@@ -610,8 +657,18 @@ try {
   /* ---------- uploaded files ---------- */
   console.log("\nUploaded files to the bucket");
   await child("files", fresh("files", base));
-  check("no request ever tried to delete or change anything else in the bucket", others.length === 0, others);
+  check("no request ever tried to delete or change anything else in the bucket", others.length === 0 && deletes.length === 0, [others, deletes]);
   // The deleted document is left out of a restore (marked gone); the changed signature comes back in its latest form.
+  console.log("\nA deleted account's files: their off-site copies go too");
+  {
+    const before = new Map(objects);
+    objects.clear();
+    deletes.length = 0;
+    await child("purge", fresh("purge", base));
+    check("the fake S3 saw DELETE only for the deleted account's file copies", deletes.length === 3 && deletes.every((k) => /^files\/(members\/m_bob\/|proposals\/s_bobbobbob012\/|documents\/dc_bobbobbob012\/)/.test(k)), deletes);
+    objects.clear();
+    for (const [k, v] of before) objects.set(k, v);
+  }
   const wantFiles = { "proposals/s_drilldrill01/final.pdf": sha256(FILES["proposals/s_drilldrill01/final.pdf"]), "members/m_ann/signature.png": sha256(CHANGED_SIG) };
   console.log("\nUploaded files back from the bucket onto an empty volume");
   await child("filesRestore", fresh("filesRestore"), { EXPECT_FILES: JSON.stringify(wantFiles) });

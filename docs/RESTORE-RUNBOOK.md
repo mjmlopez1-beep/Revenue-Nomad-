@@ -30,9 +30,17 @@ How the backups are written (`lib/backup.ts`):
 - **Files, with the hourly upload.** Each file under `proposals/`, `documents/` and `members/`
   that is new or changed since it last went up is uploaded once, as `files/<path>`. What went up
   is tracked in `/data/backups/files-manifest.json` (paths, sizes, SHA-256; never contents), and a
-  copy goes up as `files/manifest.json`. Off-site copies are never deleted: a file deleted on the
-  volume (account closure included) stays in the bucket until someone deletes it there. A file
-  that changes (a member's saved signature) is replaced by its new version under the same key.
+  copy goes up as `files/manifest.json`. When an account is deleted (the 30-day delete after a
+  closure, or an admin deleting a test member), that account's files are deleted on the volume
+  **and their copies in the bucket**, and they leave the manifest. Those are the only deletes
+  Merlin ever sends to the bucket; a copy that can't be deleted at once is retried with the next
+  file backup. A file removed for any other reason stays in the bucket, marked gone in the
+  manifest. A file that changes (a member's saved signature) is replaced by its new version under
+  the same key.
+- **Never deleted by Merlin: the state copies in the bucket** (`backups/`). On the volume the daily
+  copies age out after 14 days, but in the bucket every day's object stays until someone deletes
+  it. **Owner action:** add a lifecycle rule on the bucket that expires `backups/` objects (for
+  example after 30 days), so a deleted account's data also leaves the off-site state copies.
 
 When Merlin starts and `intel.json` is damaged or missing, it loads the newest daily backup that
 reads, keeps the damaged file as `intel.json.corrupt-<time>`, logs `STATE DAMAGED` or
@@ -120,8 +128,9 @@ Use this after a lost volume (after B), or when files are missing on the volume.
 4. Remove `RN_RESTORE_FILES` (running it again is harmless, but it reads the whole manifest at
    every start).
 
-Files deleted on the volume before the last upload (an account's 30-day delete, for example)
-are marked gone in the manifest and are not brought back, though their copies stay in the bucket.
+Files of deleted accounts are no longer in the bucket or its manifest, so they never come back.
+Other files deleted on the volume before the last upload are marked gone in the manifest and are
+not brought back either (their copies stay in the bucket).
 
 **Lost:** files written after their last hourly upload.
 
@@ -205,5 +214,4 @@ What to do before a few hundred active members (owner decisions, none made yet):
 1. Grow the volume in Railway (the simplest).
 2. Keep fewer daily copies on the volume (7 instead of 14), now that there is an off-site copy.
 3. Move uploaded PDFs off the volume (the bucket already holds a copy of each).
-4. Decide how long the bucket keeps files and old daily states: nothing there is ever deleted by
-   Merlin, including files of closed accounts (a lifecycle rule on the bucket would do it).
+4. Add the lifecycle rule on the bucket's `backups/` (see above).

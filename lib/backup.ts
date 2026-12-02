@@ -115,7 +115,7 @@ const sha256 = (s: string | Buffer) => createHash("sha256").update(s).digest("he
 const hmac = (k: Buffer | string, s: string) => createHmac("sha256", k).update(s).digest();
 
 /** One signed request to the bucket (AWS Signature V4, virtual-hosted or path style). */
-async function s3(method: "PUT" | "GET", key: string, body?: Buffer | string, contentType = "application/json"): Promise<Response> {
+async function s3(method: "PUT" | "GET" | "DELETE", key: string, body?: Buffer | string, contentType = "application/json"): Promise<Response> {
   const endpoint = new URL(process.env.RN_BACKUP_S3_ENDPOINT!);
   const bucket = process.env.RN_BACKUP_S3_BUCKET!;
   const region = process.env.RN_BACKUP_S3_REGION || "auto";
@@ -156,6 +156,16 @@ export async function putObject(key: string, body: string | Buffer, contentType 
   if (!r.ok) throw new Error(`S3 PUT ${r.status}: ${(await r.text()).slice(0, 200)}`);
 }
 
+/** Keys deleteObject may delete: a backed-up file's copy (files/<proposals|documents|members>/...). Never backups/, never the manifest. */
+export const deletableKey = (key: string) => key.startsWith("files/") && safeRel(key.slice("files/".length));
+
+/** DELETE one object: only a deleted account's file copy (deletableKey), refused for anything else. */
+async function deleteObject(key: string): Promise<void> {
+  if (!deletableKey(key)) throw new Error("refused: not a file copy");
+  const r = await s3("DELETE", key);
+  if (!r.ok && r.status !== 404) throw new Error(`S3 DELETE ${r.status}`);
+}
+
 /** GET one object, or null when the bucket has no such key. */
 export async function getObject(key: string): Promise<Buffer | null> {
   const r = await s3("GET", key);
@@ -167,7 +177,8 @@ export async function getObject(key: string): Promise<Buffer | null> {
 /* ---------- uploaded files ---------- */
 
 /** gone: when the file was found deleted on the volume (account closure, a replaced document). Its off-site copy stays, but a restore does not bring it back. */
-type Manifest = Record<string, { size: number; mtimeMs: number; sha256: string; at: string; gone?: string }>;
+/** purge: the file belonged to a deleted account; its off-site copy is being deleted (retried until it is), then the entry goes. */
+type Manifest = Record<string, { size: number; mtimeMs: number; sha256: string; at: string; gone?: string; purge?: string }>;
 /** A path inside the data folder that may be backed up or restored: one of FILE_FOLDERS, plain names, no "..". */
 const SAFE_REL = new RegExp(`^(${FILE_FOLDERS.join("|")})(/[A-Za-z0-9_][A-Za-z0-9_.-]*)+$`);
 /** A file being written right now (a temporary or staged name): not backed up until it is in place. */
@@ -199,6 +210,65 @@ async function readManifest(dataDir: string): Promise<Manifest> {
 }
 
 let filesRunning = false;
+/** backupFiles and forgetFiles change the manifest one at a time. */
+let manifestLock: Promise<unknown> = Promise.resolve();
+function locked<T>(fn: () => Promise<T>): Promise<T> {
+  const run = manifestLock.then(fn, fn);
+  manifestLock = run.catch(() => undefined);
+  return run;
+}
+async function writeManifest(dataDir: string, manifest: Manifest): Promise<void> {
+  const text = JSON.stringify(manifest);
+  const file = path.join(dataDir, "backups", FILES_MANIFEST);
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(`${file}.tmp`, text, { mode: 0o600 });
+  await fs.rename(`${file}.tmp`, file);
+  if (s3Configured()) await putObject("files/manifest.json", text);
+}
+/** Delete the off-site copies marked purge; an entry leaves the manifest once its copy is gone. True when the manifest changed. */
+async function purgeMarked(manifest: Manifest): Promise<{ deleted: number; failed: number }> {
+  const out = { deleted: 0, failed: 0 };
+  for (const [rel, m] of Object.entries(manifest)) {
+    if (!m.purge) continue;
+    try {
+      await deleteObject(`files/${rel}`);
+      delete manifest[rel];
+      out.deleted++;
+    } catch {
+      out.failed++;
+    }
+  }
+  return out;
+}
+
+/**
+ * A deleted account's files (lib/account.ts afterPurge: the 30-day delete, or a test member
+ * deleted by an admin): their off-site copies are deleted too, and they leave the manifest, so
+ * the bucket keeps nothing of the account. `prefixes` are the account's folders inside the data
+ * folder (proposals/<send id>, documents/<document id>, members/<member id>). Only those
+ * files' copies are ever deleted; nothing under backups/ is. Runs even while uploads are held
+ * (deleting is what the member asked for). A copy that can't be deleted now stays marked and is
+ * tried again with the next file backup. Counts only in the log.
+ */
+export function forgetFiles(dataDir: string, prefixes: string[]): Promise<{ deleted: number; failed: number }> {
+  const want = prefixes.filter((p) => safeRel(p)).map((p) => `${p}/`);
+  return locked(async () => {
+    if (!want.length) return { deleted: 0, failed: 0 };
+    const manifest = await readManifest(dataDir);
+    const now = new Date().toISOString();
+    let marked = 0;
+    for (const [rel, m] of Object.entries(manifest))
+      if (want.some((p) => rel.startsWith(p)) && !m.purge) {
+        m.purge = now;
+        marked++;
+      }
+    if (!marked) return { deleted: 0, failed: 0 };
+    const out = s3Configured() ? await purgeMarked(manifest) : { deleted: 0, failed: marked };
+    await writeManifest(dataDir, manifest).catch(() => undefined);
+    console.log(`file backup: ${out.deleted} off-site ${out.deleted === 1 ? "copy" : "copies"} of a deleted account's files deleted, ${out.failed} to retry`);
+    return out;
+  });
+}
 /**
  * Upload each file under proposals/, documents/ and members/ that is new or changed since it
  * last went up (size and time first, then its SHA-256), once, as files/<path>. Nothing while
@@ -208,15 +278,17 @@ export async function backupFiles(dataDir: string): Promise<{ uploaded: number; 
   const none = { uploaded: 0, skipped: 0, failed: 0 };
   if (!s3Configured() || uploadsHeld() || filesRunning) return none;
   filesRunning = true;
+  return locked(async () => {
   try {
     const manifest = await readManifest(dataDir);
     const out = { ...none };
-    let changed = false;
+    // A deleted account's copies that could not be deleted before: tried again first.
+    let changed = (await purgeMarked(manifest)).deleted > 0;
     const here = await listFiles(dataDir);
     const present = new Set(here);
     // Deleted on the volume: marked gone in the manifest (the off-site copy is never deleted), so a restore leaves it out.
     for (const [rel, m] of Object.entries(manifest))
-      if (!present.has(rel) && !m.gone) {
+      if (!present.has(rel) && !m.gone && !m.purge) {
         m.gone = new Date().toISOString();
         changed = true;
       }
@@ -251,19 +323,13 @@ export async function backupFiles(dataDir: string): Promise<{ uploaded: number; 
         out.failed++;
       }
     }
-    if (changed) {
-      const text = JSON.stringify(manifest);
-      const file = path.join(dataDir, "backups", FILES_MANIFEST);
-      await fs.mkdir(path.dirname(file), { recursive: true });
-      await fs.writeFile(`${file}.tmp`, text, { mode: 0o600 });
-      await fs.rename(`${file}.tmp`, file);
-      await putObject("files/manifest.json", text);
-    }
+    if (changed) await writeManifest(dataDir, manifest);
     if (out.uploaded || out.failed) console.log(`file backup: ${out.uploaded} uploaded, ${out.failed} failed, ${out.skipped} already off-site`);
     return out;
   } finally {
     filesRunning = false;
   }
+  });
 }
 
 /**
@@ -287,7 +353,7 @@ export async function restoreFiles(dataDir: string): Promise<{ restored: number;
     if (st) localManifest[rel] = { size: st.size, mtimeMs: st.mtimeMs, sha256: sha, at: manifest[rel]?.at ?? new Date().toISOString() };
   };
   for (const [rel, m] of Object.entries(manifest)) {
-    if (m.gone) continue;
+    if (m.gone || m.purge) continue;
     const abs = path.resolve(root, rel);
     if (!safeRel(rel) || !abs.startsWith(root + path.sep)) {
       out.failed++;
