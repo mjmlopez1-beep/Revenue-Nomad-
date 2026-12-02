@@ -35,7 +35,7 @@ import { peersAct, takePeersWant, usePeers } from "../../../peersStore";
 import { useFractionals, sharedOf, type SeatAt } from "../../../Fractionals";
 import { InvitePanel, InviteConnect } from "../../../Invite";
 import { CardPanel, MutedList, PassButtonFor, RowAction, Teams, YourCard } from "../../../fractionals/FractionalsPage";
-import { FX_CHIPS, FX_VIEWS, askFx, commonWords, fxAny, fxChipCounts, fxFlip, fxNone, fxPickers, fxRows, fxViewCounts, keyOf, leadTitle, leadsWord, withPeers, type FxCtx, type FxFilters, type FxView, type PeerLike } from "../../../fractionalsModel";
+import { FX_CHIPS, FX_VIEWS, askFx, commonWords, fxAny, fxChipCounts, fxFlip, fxNone, fxPickers, fxRows, fxViewCounts, keyOf, leadTitle, leadsWord, onePerPerson, withPeers, type FxCtx, type FxFilters, type FxView, type PeerLike } from "../../../fractionalsModel";
 import { partnerGroups, seatLead, holderIsMember } from "../../../partnersModel";
 import { shown as cellShown } from "../../../model";
 import { Av, Band, Chips, CoMark, Sheet, Skel, Tabs, WorkMain, useCoFinder } from "../parts";
@@ -64,8 +64,9 @@ export function Ui3Community({ tab: tab0 }: { tab: CommunityTab }) {
     const w = takePeersWant();
     if (w?.team) setSpace(w.team);
   }, []);
+  // One card a person (fractionalsModel.ts onePerPerson): the same full name on several seats is one fractional, "6 seats on file".
   const records = useMemo(() => {
-    const list = data?.records ?? [];
+    const list = onePerPerson(data?.records ?? []);
     if (!peers || !data) return list;
     const extra: PeerLike[] = [
       ...peers.serve.map((p) => ({ ...p, memberId: p.memberId ?? "", fits: !!p.why && /clients like yours|Crystal Ball/.test(p.why), conversationId: p.thread?.id })),
@@ -364,6 +365,12 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
 }
 
 /** One fractional as a card: who they are, what they bring, how you would work together. Only facts on file. */
+/** "6 seats on file · 1 now": one card a person, with every seat of theirs counted on it. */
+export const seatsOnFile = (r: Pick<FractionalRec, "now" | "past">) => {
+  const n = r.now + r.past;
+  return `${n === 1 ? "1 seat" : `${n} seats`} on file${r.now ? ` · ${r.now} now` : ""}`;
+};
+
 function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalRec; myFn: string | null; know?: { from: string; why: string }; muted: boolean; onOpen: () => void; reload: () => Promise<void>; find: ReturnType<typeof useCoFinder> }) {
   const lw = leadsWord(r);
   const expertise = [...new Set([...(r.fns ?? []), ...(r.clients?.industries ?? [])])].slice(0, 3);
@@ -407,9 +414,7 @@ function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalR
         )}
         <div>
           <dt>Seats held</dt>
-          <dd>
-            {r.now} now, {r.past} past
-          </dd>
+          <dd>{seatsOnFile(r)}</dd>
         </div>
         {know && (
           <div>

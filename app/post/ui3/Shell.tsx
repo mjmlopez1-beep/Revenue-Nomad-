@@ -5,12 +5,12 @@
  * and tablets the forest top bar, the tab bar and More. TradingPost draws these in place of the new
  * look's rail, header and tab bar while Me.ui3 is on; every page and address works as before.
  *
- *   Ui3Nav      Home and Crystal Ball, then Find (My Network, Target Companies, Warm Paths), Work
- *               (Pipeline, Workflows, Proposals, Contracts, Evidence Bank) and Community
- *               (Fractionals, Messages), each with a count from real data. The foot is a landscape
- *               behind the account row (the account menu) and its gear (the rest of Merlin: Find,
- *               People, Seats, Hiring now, Settings, Credits and usage, Rate benchmarks, Agent
- *               access, Pilot metrics).
+ *   Ui3Nav      Home and Crystal Ball, then Find (My Network, Target Companies, Warm Paths,
+ *               People, Seats, Hiring now, Rate benchmarks), Work (Pipeline, Your seats, Workflows,
+ *               Proposals, Contracts, Evidence Bank) and Community (Fractionals, Messages), each
+ *               with a count from real data. The foot is a landscape behind the account row (the
+ *               account menu) and its gear (settings and the account: Find, Settings, Plan and
+ *               billing, Credits and usage, Agent access, Pilot metrics).
  *   Ui3Top      the breadcrumb, the search, the bell, credits and Add what you know.
  *   Ui3MobileTop, Ui3TabBar, Ui3More   phones and tablets.
  */
@@ -25,6 +25,8 @@ import { Art, MarkIcon } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { useTargets, useWarmShared, warmList } from "./data";
 import { initialsOf } from "./model";
+import { SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL } from "./navGroups";
+export { UI3_GROUP_KEYS, UI3_LABEL } from "./navGroups";
 import "./fonts";
 import "./shell.css";
 
@@ -78,9 +80,9 @@ export interface U3Groups {
 const ICON: Record<string, IconName> = {
   today: "home", radar: "sparkle", network: "network", companies: "building", warm: "route", pipeline: "pipe", alerts: "flow", proposals: "doc",
   contracts: "contract", evidence: "vault", fractionals: "team", messages: "chat", find: "search", people: "person", engagements: "seat", hiring: "brief",
-  agent: "bolt", rates: "coin", credits: "coin", settings: "gear", metrics: "trend",
+  agent: "bolt", rates: "trend", credits: "coin", settings: "gear", metrics: "trend", yourseats: "pin", billing: "diamond",
 };
-const LABEL: Record<string, string> = { network: "My Network", radar: "Crystal Ball", companies: "Target Companies", warm: "Warm Paths", alerts: "Workflows", people: "People", engagements: "Seats", find: "Find" };
+const LABEL = UI3_LABEL;
 
 /** The nav's counts, from real data: people the member knows, Opportunities, companies with a way in. */
 function useCounts() {
@@ -96,26 +98,48 @@ function useCounts() {
   };
 }
 
-export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (k: string) => string): U3Groups {
+export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (k: string) => string, billing = false): U3Groups {
   const counts = useCounts();
   return useMemo(() => {
     const by = new Map(nav2.map((n) => [n.key, n]));
     const synth = (key: string, page: string): NavItem2 => ({ key, label: LABEL[key] ?? key, group: "top", icon: "home", href: hrefOf(page), page: page as NavItem2["page"], current: false });
     const mk = (key: string, extra: Partial<U3Item> = {}): U3Item | null => {
-      const n = by.get(key) ?? (key === "network" ? synth("network", "network") : key === "warm" ? synth("warm", "warm") : null);
+      // Plan and billing is listed only while billing is live (Credits and usage is, either way).
+      if (key === "billing" && !billing) return null;
+      const n = by.get(key) ?? (SYNTH_PAGE[key] ? synth(key, SYNTH_PAGE[key]) : null);
       if (!n) return null;
       return { key, label: LABEL[key] ?? n.label, icon: ICON[key] ?? "home", href: n.href, count: n.count ?? null, pill: n.pill?.kind === "plan" || n.pill?.text === "Coming soon" ? n.pill.text : null, current: current === key, nav: n, ...extra };
     };
     const list = (xs: (U3Item | null)[]) => xs.filter((x): x is U3Item => !!x);
     const radar = by.get("radar");
-    return {
-      top: list([mk("today", { count: null }), mk("radar", { count: null, badge: radar?.count ?? null })]),
-      find: list([mk("network", { count: counts.network }), mk("companies", { count: counts.companies }), mk("warm", { count: counts.warm })]),
-      work: list([mk("pipeline"), mk("alerts", { count: null }), mk("proposals"), mk("contracts", { count: null }), mk("evidence", { count: null })]),
-      community: list([mk("fractionals", { count: null }), mk("messages", { count: null, badge: by.get("messages")?.count ?? null })]),
-      more: list([mk("find", { count: null }), mk("people", { count: null }), mk("engagements", { count: null }), mk("hiring", { count: null, pill: null }), mk("settings", { count: null }), mk("credits"), mk("rates"), mk("agent"), mk("metrics")]),
+    // Each item's count where the sidebar shows one (null: none drawn), from real data.
+    const extra: Record<string, Partial<U3Item>> = {
+      today: { count: null },
+      radar: { count: null, badge: radar?.count ?? null },
+      network: { count: counts.network },
+      companies: { count: counts.companies },
+      warm: { count: counts.warm },
+      people: { count: null },
+      engagements: { count: null },
+      hiring: { pill: null },
+      alerts: { count: null },
+      contracts: { count: null },
+      evidence: { count: null },
+      fractionals: { count: null },
+      messages: { count: null, badge: by.get("messages")?.count ?? null },
+      find: { count: null },
+      settings: { count: null },
+      billing: { count: null },
     };
-  }, [nav2, current, hrefOf, counts.network, counts.companies, counts.warm]);
+    const group = (keys: readonly string[]) => list(keys.map((k) => mk(k, extra[k])));
+    return {
+      top: group(UI3_GROUP_KEYS.top),
+      find: group(UI3_GROUP_KEYS.find),
+      work: group(UI3_GROUP_KEYS.work),
+      community: group(UI3_GROUP_KEYS.community),
+      more: group(UI3_GROUP_KEYS.more),
+    };
+  }, [nav2, current, hrefOf, billing, counts.network, counts.companies, counts.warm]);
 }
 
 function NavLink({ it, onNav, cls }: { it: U3Item; onNav: (n: NavItem2) => void; cls: string }) {

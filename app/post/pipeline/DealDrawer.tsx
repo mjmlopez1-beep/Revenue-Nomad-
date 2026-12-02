@@ -20,7 +20,7 @@ import { AskReply, FixMenu, LogList, NoteBox } from "../PipelineParts";
 import { PassButton } from "../PeerSheets";
 import { openWay, useWayIn } from "../network/useWays";
 import type { Example } from "../examples";
-import { money, nextOf, shownMonthly, toWords, wayOf, type ExampleCard, type RouteHint } from "./model";
+import { money, nextOf, shownMonthly, wayLine, wayOf, type ExampleCard, type RouteHint } from "./model";
 import { benchHint } from "./AddDeal";
 import { openItem } from "../Activity";
 import { openContract } from "../contracts/open";
@@ -198,9 +198,15 @@ export function DealDrawer({
         <section className="pl2-sec" aria-label="Your way in">
           <h3>Your way in</h3>
           <span className="pl2-small">
-            {way ?? (lock ? "Open the company to see your routes in." : best.data?.routes[0] ? `${best.data.routes[0].title}. ${best.data.routes[0].why}` : "No route chosen yet.")}
-            {toWords(r) ? ` ${toWords(r)}.` : ""}
+            {/* The same line as the table's Way in (model.ts wayLine); Merlin's suggestion is said apart, never as the deal's own. */}
+            {wayLine(r, route)}.
           </span>
+          {!way && !lock && best.data?.routes[0] && (
+            <span className="pl2-small pl2-suggest">
+              Merlin suggests: {best.data.routes[0].title}. {best.data.routes[0].why}
+            </span>
+          )}
+          {!way && lock && <span className="pl2-small">Open the company to see your routes in.</span>}
           {!lock && (
             <button type="button" className="pl2-link" onClick={() => openWay(r.company)}>
               See the route

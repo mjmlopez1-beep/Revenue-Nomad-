@@ -213,6 +213,16 @@ export function radarEmailDue(every: RadarEvery, lastMailIso: string | null | un
  * from today (UTC). A range lists each company once, at its most recent day in it.
  */
 export type RadarRange = "today" | "7d" | "30d";
+/**
+ * Crystal Ball's one strength scale, everywhere a member reads it (the page, its table, Warm paths,
+ * emails): Strong, Building, Early. The server's bands (High, Medium, Low) are never shown as words.
+ */
+export const STRENGTH_WORD = { High: "Strong", Medium: "Building", Low: "Early" } as const;
+export type StrengthWord = (typeof STRENGTH_WORD)[keyof typeof STRENGTH_WORD];
+export const STRENGTH_LEGEND = "Strong: likely soon. Building: signs adding up. Early: one sign so far.";
+/** Today's range with no signal dated today: said, and the latest shown instead. */
+export const NO_SIGNALS_TODAY = "No new signals today. Showing your latest.";
+
 export const RADAR_RANGES: { range: RadarRange; days: number; label: string }[] = [
   { range: "today", days: 1, label: "Today" },
   { range: "7d", days: 7, label: "Last 7 days" },

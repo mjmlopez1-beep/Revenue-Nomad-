@@ -31,7 +31,7 @@ import { useUi } from "../../../ui";
 import { useApp } from "../../../shell/pages";
 import { loadPipeline, pipelineAct, usePipeline } from "../../../pipelineStore";
 import { usePlans } from "../../../network/useWays";
-import { COL_NONE, FILTERS, SORTS, colOf, dropStage, nextOf, passes, sortDeals, toWords, wayOf, closedWords, type ColKey, type FilterKey, type RouteHint, type SortKey } from "../../../pipeline/model";
+import { COL_NONE, FILTERS, SORTS, colOf, dropStage, nextOf, passes, sortDeals, toWords, wayLine, wayOf, closedWords, type ColKey, type FilterKey, type RouteHint, type SortKey } from "../../../pipeline/model";
 import { DealDrawer } from "../../../pipeline/DealDrawer";
 import { AddDeal, AddFromList } from "../../../pipeline/AddDeal";
 import { Band, Chips, CoMark, Failed, MatchCount, More, NoMatch, Skel, St, Tabs, WorkMain, money, type MenuItem, type Tone } from "../parts";
@@ -408,7 +408,7 @@ export function Ui3Pipeline() {
                 </div>
               </div>
               <span className="m-small m-ph-hide" role="cell">
-                {wayOf(r, routes.get(r.company)) ?? toWords(r) ?? "None chosen yet"}
+                {wayLine(r, routes.get(r.company))}
               </span>
               <div className="m-rowact w-racts m-ph-z" role="cell" onClick={(e) => e.stopPropagation()}>
                 <button type="button" className={`m-btn m-btn-sm ${n.hot ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => setPanel({ kind: "deal", id: r.id })}>
@@ -556,7 +556,8 @@ export function Ui3Pipeline() {
           on={mode}
           set={(v) => (setMode(v), setSel(new Set()))}
           items={[
-            { k: "board", label: "Board", n: openCount },
+            // The board's count is its open deals (Won and Lost fold into the strip below it): said in the label.
+            { k: "board", label: "Board (open)", n: openCount },
             { k: "table", label: "Table", n: deals.length },
             { k: "intros", label: "Intros", n: view.intros.length },
           ]}

@@ -91,12 +91,22 @@ export const isStrong = (f: Pick<Fit, "band" | "client">) => !f.client && f.band
 /** Good or better: the bar a company clears to count as a fit. */
 export const isGoodFit = (f: Pick<Fit, "band" | "client">) => !f.client && f.band !== "Worth watching";
 /** "It fits your ideal client.", by band. */
-export const fitSentence = (f: Pick<Fit, "band" | "of">) => (!f.of ? "Not enough is on file to say how it fits your ideal client." : f.band === "Strong opportunity" ? "It fits your ideal client." : f.band === "Good opportunity" ? "It mostly fits your ideal client." : "It sits outside your sweet spot.");
+export const fitSentence = (f: Pick<Fit, "band" | "of"> & { asked?: number }) => (!f.of && f.asked === 0 ? "Set your ideal client to see fit." : !f.of ? "Not enough is on file to say how it fits your ideal client." : f.band === "Strong opportunity" ? "It fits your ideal client." : f.band === "Good opportunity" ? "It mostly fits your ideal client." : "It sits outside your sweet spot.");
 /** "4 of 5 on file match", or what to say with nothing to count. */
 export const fitCount = (f: Pick<Fit, "n" | "of" | "asked">) => (f.of ? `${f.n} of ${f.of} on file match` : f.asked ? "Nothing on file to compare yet" : "Set your ideal client to see fit");
 
 /** The member's own client at this company, or null (Me.clients, by the company's public id). */
 export const clientAt = (me: Pick<Me, "clients">, companyId: string): ClientMark | null => (me.clients ?? []).find((c) => c.id === companyId) ?? null;
+
+/**
+ * The member's function at a company, in the one set of words both views use (the buying signal
+ * here, "Why it fits you" on the full record): a hire on file, else an open role, else none.
+ */
+export function yourFnWords(i: Pick<CoInfo, "fnState">, fn: string): string {
+  if (i.fnState.hired.includes(fn)) return `Hired a fractional ${fn} before`;
+  if (i.fnState.hiring.includes(fn)) return `An open ${fn} role, no ${fn} hire on file yet`;
+  return `No ${fn} hire on file`;
+}
 
 /** The buying signals: facts about the company's fractional hiring, apart from fit. */
 export function buyingSignals(i: CoInfo, me: Pick<Me, "function">): Signal[] {
@@ -106,7 +116,7 @@ export function buyingSignals(i: CoInfo, me: Pick<Me, "function">): Signal[] {
   const mineOpen = !!fn && open.some((e) => shown(e.cells.function) === fn);
   return [
     { key: "fractional", label: SIGNAL_WORDS.fractional, on: f.fractional > 0 || !!f.services, value: f.fractional ? `${f.fractional} fractional ${f.fractional === 1 ? "hire" : "hires"} on file` : f.services ? "A fractional service on file" : "None on file" },
-    { key: "yourFn", label: SIGNAL_WORDS.yourFn, on: !!fn && i.fnState.hired.includes(fn), value: !fn ? "Set your function" : i.fnState.hired.includes(fn) ? `Hired fractional ${fn}` : `No ${fn} hire on file` },
+    { key: "yourFn", label: SIGNAL_WORDS.yourFn, on: !!fn && i.fnState.hired.includes(fn), value: !fn ? "Set your function" : yourFnWords(i, fn) },
     { key: "repeat", label: SIGNAL_WORDS.repeat, on: repeatHirer(i), value: repeatHirer(i) ? "2 or more fractional hires" : "Not yet" },
     { key: "hiringNow", label: SIGNAL_WORDS.hiringNow, on: open.length > 0, value: mineOpen ? `An open ${fn} role` : open.length ? `${open.length === 1 ? "An open role" : `${open.length} open roles`} on file` : "No open role on file" },
     // A raise from SEC filings: a fact, never a prediction (funding as a predictor is untested).
@@ -299,3 +309,35 @@ export function askOf(w: Pick<WarmRow, "direct" | "hiringNow" | "src">, first?: 
   return w.hiringNow ? { k: "discuss", l: "Discuss opportunity" } : { k: "reconnect", l: "Reconnect" };
 }
 
+
+/**
+ * Target Companies keeps an opened company where it was: `pinned` holds the row index each company
+ * had when the member opened it, and the list, sorted again with its name now known, puts it back
+ * there (the rest keep their order around it). Pure, so the checks run it.
+ */
+export function keepPlace<T>(rows: readonly T[], idOf: (r: T) => string, pinned: ReadonlyMap<string, number>): T[] {
+  if (!pinned.size) return [...rows];
+  const held = [...pinned.entries()].filter(([id]) => rows.some((r) => idOf(r) === id)).sort((a, b) => a[1] - b[1]);
+  if (!held.length) return [...rows];
+  const ids = new Set(held.map(([id]) => id));
+  const out = rows.filter((r) => !ids.has(idOf(r)));
+  for (const [id, at] of held) out.splice(Math.min(at, out.length), 0, rows.find((r) => idOf(r) === id)!);
+  return out;
+}
+
+/**
+ * One route a person: with nobody in between, a Direct connection and a Direct outreach to the same
+ * person at the company are the same route said twice, so only the first (the warmer, as ranked) is kept.
+ */
+export function oneRoutePerTarget<R extends { between: number; type?: string | null; nodes: readonly { label: string; locked?: boolean; company?: boolean }[] }>(routes: readonly R[]): R[] {
+  const seen = new Set<string>();
+  const out: R[] = [];
+  for (const r of routes) {
+    const t = r.nodes[r.nodes.length - 1];
+    const k = r.between === 0 && t ? `${t.company ? "co" : t.locked ? "lk" : "p"}:${t.label.trim().toLowerCase()}` : null;
+    if (k && seen.has(k)) continue;
+    if (k) seen.add(k);
+    out.push(r);
+  }
+  return out;
+}

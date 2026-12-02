@@ -214,7 +214,7 @@ export type ExportAnswer = ExportView | { on: false };
 
 /** Ask for the export early (in-app only). */
 export const ASK_EARLY =
-  "Request your export early. LinkedIn's exports from December 2026 leave out companies and titles; an export requested before then has them. It takes LinkedIn up to a day to send the full archive.";
+  "Request your export early: it takes LinkedIn up to a day to send the full archive. Newer LinkedIn files have names and profile links only.";
 
 export const EXPORT_HOW = [
   "On LinkedIn, open Settings, then Data privacy, then Get a copy of your data.",

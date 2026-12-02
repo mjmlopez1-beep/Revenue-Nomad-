@@ -107,6 +107,14 @@ export function wayOf(r: PipelineRec, route?: RouteHint | null): string | null {
   return null;
 }
 
+/** A deal with no way in chosen yet: the table, the board and the drawer say the same. */
+export const NO_WAY = "No route chosen yet";
+/**
+ * The deal's way in, as the table, the board and the drawer all say it: the route or intro chosen,
+ * else who it went to, else NO_WAY. Merlin's suggested route is shown apart in the drawer, never as the deal's own.
+ */
+export const wayLine = (r: PipelineRec, route?: RouteHint | null): string => wayOf(r, route) ?? toWords(r) ?? NO_WAY;
+
 /** Who it went to and how ("To Dana · Email"), or null before anything went out. */
 export const toWords = (r: PipelineRec) =>
   r.stage === "reach" || (!r.to.name && !r.to.role) ? null : `To ${r.to.name ?? (r.to.role ? r.to.role : r.to.label)} · ${CHANNEL_WORDS[r.channel]}`;

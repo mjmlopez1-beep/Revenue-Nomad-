@@ -20,7 +20,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { IntegrationsView } from "@/lib/notify/types";
 import type { NetworkView } from "@/lib/google/types";
-import type { PathsView } from "@/lib/paths/types";
+import { linkedInInWords, type PathsView } from "@/lib/paths/types";
 import type { GranolaStatus } from "@/lib/granola/types";
 import { useToast } from "../../ui/shared";
 import { GoogleG, GooglePolicyLink, startGoogle } from "../network/Network";
@@ -201,7 +201,7 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash }: { row
               {op && (
                 <div className="st-conn-detail" role="row">
                   <div role="cell">
-                    <Detail k={r.key} row={r} data={data} onNotif={onNotif} flash={flash} pick={waiting} onStop={stop(r.key)} />
+                    <Detail k={r.key} row={r} data={data} onNotif={onNotif} flash={flash} pick={waiting} onStop={stop(r.key)} onDone={() => setPending((p) => (p === r.key ? null : p))} />
                   </div>
                 </div>
               )}
@@ -252,7 +252,7 @@ function Facts({ title, rows }: { title: string; rows: [string, ReactNode][] }) 
 }
 
 /** What opens under a row: how to connect it, or what is on file and what else it can do. */
-function Detail({ k, row, data, onNotif, flash, pick, onStop }: { k: ConnKey; row: ConnRow; data: ConnData; onNotif: () => void; flash: (t: string, err?: boolean) => void; /** Its switch was just turned on: open the file picker at once. */ pick?: boolean; /** The connect flow ended with nothing connected. */ onStop?: (why?: string) => void }) {
+function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: ConnKey; row: ConnRow; data: ConnData; onNotif: () => void; flash: (t: string, err?: boolean) => void; /** Its switch was just turned on: open the file picker at once. */ pick?: boolean; /** The connect flow ended with nothing connected. */ onStop?: (why?: string) => void; /** The file went in: the switch is on, never "stays off". */ onDone?: () => void }) {
   const c = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
@@ -387,9 +387,9 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop }: { k: ConnKey; ro
               : "Any list with a name and a company. You match the columns and see a preview before anything is saved. Only the columns you pick reach Merlin."}
           </span>
           {k === "linkedin" ? (
-            <LinkedInAct paths={data.paths} autoPick={pick} onStop={pick ? onStop : undefined} onAdded={() => (toast("Your connections are in. Only you see them."), void loadKnown(true))} />
+            <LinkedInAct paths={data.paths} autoPick={pick} onStop={pick ? onStop : undefined} onAdded={(li) => (onDone?.(), toast(li ? linkedInInWords(li) : "Your LinkedIn file is in. Only you see it."), void loadKnown(true))} />
           ) : (
-            <CsvAct paths={data.paths} wide={!c.phone} autoPick={pick} onStop={pick ? onStop : undefined} onAdded={() => (toast("Your contacts are in. Only you see them."), void loadKnown(true))} />
+            <CsvAct paths={data.paths} wide={!c.phone} autoPick={pick} onStop={pick ? onStop : undefined} onAdded={() => (onDone?.(), toast("Your contacts are in. Only you see them."), void loadKnown(true))} />
           )}
         </div>
         <Facts

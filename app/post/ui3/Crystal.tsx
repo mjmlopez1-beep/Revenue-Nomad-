@@ -15,11 +15,11 @@
 import { useSkinArt } from "./skinArt";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { RADAR_RANGES, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
+import { NO_SIGNALS_TODAY, RADAR_RANGES, STRENGTH_LEGEND, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
 import { takeOpenedActNow, useApp } from "../shell/pages";
 import { useCrystalClick } from "../CrystalOpen";
-import { dateWords, kindLabel, latestAt, sigParts, sigWhen, sourcesLine, stillWords, strengthOf } from "../crystal/crystalModel";
+import { dateWords, kindLabel, latestAt, sigLine, sigParts, sigWhen, sourcesLine, stillWords, strengthOf, todayOnly } from "../crystal/crystalModel";
 import { crystalButton } from "../todayModel";
 import type { CoInfo } from "../model";
 import { useUi3Head } from "./head";
@@ -65,7 +65,7 @@ export function Ui3Crystal() {
   // Every company with a signal, open roles included: an open fractional role in the member's function is the strongest
   // signal there is (lib/radar/match.ts ROLE_P), so it counts here and in What Merlin watches, first.
   const feed = useMemo(() => view?.rows ?? [], [view]);
-  const rows: CRow[] = useMemo(
+  const all: CRow[] = useMemo(
     () =>
       feed
         .map((row) => ({ row, i: c.byId.get(row.id) }))
@@ -77,6 +77,9 @@ export function Ui3Crystal() {
         }),
     [feed, c.byId, today],
   );
+  // Today means today: only the companies with a signal dated today, or the latest with that said plainly.
+  const todayCut = useMemo(() => (view?.range === "today" ? todayOnly(all.map((r) => ({ ...r, sigs: r.row.sigs ?? [] })), today) : null), [all, view?.range, today]);
+  const rows: CRow[] = todayCut ? todayCut.rows : all;
   const newN = rows.filter((r) => r.fresh).length;
   // My signal engine (RN_SIGNALS): Act now, its own tab, and My signals. Nothing of it while it is off for the member.
   const signals = !!me.signals;
@@ -204,6 +207,11 @@ export function Ui3Crystal() {
                 You&apos;ve opened today&apos;s {TRIAL_OPENS_DAILY} companies in your trial, so the ones you haven&apos;t opened are described until tomorrow, when they open again.
               </p>
             )}
+            {todayCut?.none && (
+              <p className="m-small cb-today-none" role="status" data-today-none>
+                {NO_SIGNALS_TODAY}
+              </p>
+            )}
             {rows.length > 0 && <River rows={rows} today={today} fn={fn} only={only} setOnly={setOnly} />}
 
             <div className="cb-tabs">
@@ -308,10 +316,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
         </button>
         <div className="op-opp">
           <b>{oppTitle(row, fn)}</b>
-          <span>{sigParts(first.line).what}{(() => {
-            const w = sigWhen(first, today);
-            return w ? `, ${w.charAt(0).toLowerCase()}${w.slice(1)}` : "";
-          })()}</span>
+          <span>{sigLine(first.line, sigWhen(first, today))}</span>
           {(mine.length > 0 || dec) && (
             <span className="op-who">
               {mine.length ? "You know" : "Who decides"}
@@ -506,7 +511,7 @@ function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string
           <h2 className="m-h3" id="rv-h" style={{ marginTop: 8 }}>
             {topLine(fn)}
           </h2>
-          <p className="m-small rv-how">Strong: Merlin scored it high on its own. Building: more than one signal is adding up. Early: one quiet signal so far. Each dot is a signal, placed on the day it happened.</p>
+          <p className="m-small rv-how">{STRENGTH_LEGEND} Each dot is a signal, placed on the day it happened.</p>
         </div>
         <ul className="rv-leg">
           <li>

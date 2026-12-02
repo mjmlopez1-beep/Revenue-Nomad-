@@ -470,6 +470,14 @@ async function main() {
   const ways = rf("lib/paths/ways.ts", "utf8");
   check("the note's dialog says To whoever decides, never To Their decision maker", /first: "whoever decides", phrase: "whoever decides"/.test(ways) && /to: t\.startsWith\("whoever"\) \? t : T0/.test(ways));
   check("the company page uses it", /\{writeToWords\(best\.nodes\[best\.nodes\.length - 1\] \?\? null\)\}/.test(rf("app/post/ui3/Company.tsx", "utf8")) && !/Write to \{\(best\.nodes/.test(rf("app/post/ui3/Company.tsx", "utf8")));
+
+  // Phase 2 (p2nav): Your seats has its own place in the sidebar (under Work), and the add sheet names it as the sidebar does.
+  {
+    const ng = read("app/post/ui3/navGroups.ts");
+    const am = read("app/post/AddModal.tsx");
+    check("P2.1 Your seats is in the sidebar under Work, by its page's name", /work: \["pipeline", "yourseats"/.test(ng) && /yourseats: "Your seats"/.test(ng));
+    check("P2.1 Add what you know says where a seat goes by the same name (no 'your Seats page')", /It goes on Your seats\./.test(am) && !/your Seats page/.test(am));
+  }
 }
 
 try {
@@ -481,7 +489,7 @@ try {
 // Phase 2: Target Companies is a table to assistive technology; small targets get 44 by 44; phone clipping.
 {
   const TG = read("app/post/ui3/Targets.tsx");
-  check("Target Companies: role=table with a label, a header row of columnheaders, rows of cells", /className="m-table tg" role="table" aria-label=/.test(TG) && /className="m-thead" role="row"/.test(TG) && (TG.match(/role="columnheader"/g) ?? []).length === 6 && /className="m-tr" role="row"/.test(TG) && (TG.match(/role="cell"/g) ?? []).length >= 6);
+  check("Target Companies: role=table with a label, a header row of columnheaders, rows of cells", /className="m-table tg" role="table" aria-label=/.test(TG) && /className="m-thead" role="row"/.test(TG) && (TG.match(/role="columnheader"/g) ?? []).length === 6 && /className=\{`m-tr\$\{opened \? " tg-opened" : ""\}`\} role="row"/.test(TG) && (TG.match(/role="cell"/g) ?? []).length >= 6);
   check("the pipeline table's actions column is a cell too", /className="m-rowact w-racts m-ph-z" role="cell"/.test(read("app/post/ui3/work/pipeline/PipelinePage.tsx")));
   const FX = read("app/post/ui3/fixes.css");
   check("44px targets: links and menus in Work pages, Workflows' checks, names, chips, switches and buttons", /\.ui3 \.w3 \.w-link::after \{ content: ""; position: absolute; inset: min\(0px, calc\(50% - 22px\)\); \}/.test(FX) && /\.ui3 \.w3 \.m-more::after \{ content: ""; position: absolute; inset: min\(0px, calc\(50% - 22px\)\); \}/.test(FX) && /\.ui3 \.w3-wf button\.al-check, \.ui3 \.w3-wf button\.al-check\.on \{ width: 44px; height: 44px;/.test(FX) && /\.ui3 \.w3-wf \.al-name \{ min-height: 44px;/.test(FX) && /min-height: 44px; \}/.test(FX));

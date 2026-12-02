@@ -26,7 +26,7 @@ import { IconX, useToast } from "../../ui/shared";
 import {
   CONTACTS_PROBLEM_WORDS, CSV_PROBLEM_WORDS, mapProblem, parseConnections, pickColumns, readContacts, type ColumnMap, type ContactField, type ContactsFile,
 } from "@/lib/paths/csv";
-import { EXPORT_STEPS, FILE_MAX_BYTES, namesOnlyShort, namesOnlyWords, type KnownPersonView, type LinkedInInfo, type PathsView } from "@/lib/paths/types";
+import { EXPORT_STEPS, FILE_MAX_BYTES, NEWER_LI, linkedInInWords, namesOnlyShort, namesOnlyWords, type KnownPersonView, type LinkedInInfo, type PathsView } from "@/lib/paths/types";
 import type { Warmth } from "@/lib/google/types";
 import { GoogleG, GooglePolicyLink, startGoogle } from "./Network";
 import { useNetwork } from "./useNetwork";
@@ -197,7 +197,7 @@ export function ConnectPanel({
       {src === "google" ? (
         <GoogleAct google={google} />
       ) : src === "linkedin" ? (
-        <LinkedInAct paths={paths} autoPick={autoPick && src === start} onStop={src === start ? onStop : undefined} onAdded={() => (setAdded("linkedin"), toast("Your connections are in. Only you see them."))} />
+        <LinkedInAct paths={paths} autoPick={autoPick && src === start} onStop={src === start ? onStop : undefined} onAdded={(li) => (setAdded("linkedin"), toast(li ? linkedInInWords(li) : "Your LinkedIn file is in. Only you see it."))} />
       ) : (
         <CsvAct paths={paths} wide={variant === "inline"} autoPick={autoPick && src === start} onStop={src === start ? onStop : undefined} onAdded={() => setAdded("csv")} />
       )}
@@ -265,11 +265,16 @@ export function NamesOnlyNote({ li, google }: { li: LinkedInInfo | null; google:
         {namesOnlyWords(li.byLink ?? 0, google)}
       </p>
     );
-  if (li) return <p className="cp-note cp-names">Your file has companies and titles. LinkedIn&apos;s files from December 2026 have names and profile links only. Bring in a newer one and Merlin keeps these companies and titles for the same people.</p>;
+  if (li)
+    return (
+      <p className="cp-note cp-names" role="status">
+        {linkedInInWords(li)} {NEWER_LI} Bring in a newer one and Merlin keeps these companies and titles for the same people.
+      </p>
+    );
   return <p className="cp-note cp-names">{namesOnlyShort(google)}</p>;
 }
 
-export function LinkedInAct({ paths, onAdded, autoPick, onStop }: { paths: PathsView | null; onAdded: () => void; /** Open the picker at once (a switch was turned on). */ autoPick?: boolean; /** The member closed the picker with no file, or the file failed: the switch goes back to off. */ onStop?: (why?: string) => void }) {
+export function LinkedInAct({ paths, onAdded, autoPick, onStop }: { paths: PathsView | null; /** The file is in: what it holds now (the view the upload answered with). */ onAdded: (info: LinkedInInfo | null) => void; /** Open the picker at once (a switch was turned on). */ autoPick?: boolean; /** The member closed the picker with no file, or the file failed: the switch goes back to off. */ onStop?: (why?: string) => void }) {
   const file = useRef<HTMLInputElement>(null);
   const toast = useToast();
   const google = useGoogleReady();
@@ -300,7 +305,7 @@ export function LinkedInAct({ paths, onAdded, autoPick, onStop }: { paths: Paths
       if (!r.ok) return fail(CSV_PROBLEM_WORDS[r.problem]);
       const res = await pathsAct("import", text);
       if (res.error) fail(res.error);
-      else onAdded();
+      else onAdded(res.view && res.view.on ? res.view.linkedin : null);
     } catch {
       fail("That file couldn't be read. Pick Connections.csv from LinkedIn's export.");
     } finally {

@@ -303,6 +303,20 @@ async function main() {
   const ex = await import("../app/post/network/warmExamples.ts");
   const exRows = ex.EXAMPLE_ROWS.map((x) => x.value);
   check("the example map fills all four quadrants, every mark in its own", R.ZONES.every((z) => exRows.some((r) => r.zone === z)) && exRows.every(inQuad) && ex.EXAMPLE_ROWS.every((x) => x.kind === "example" && x.label === "Example"));
+
+  // Phase 2 (p2nav): Warm Paths before any import shows the past fractionals Merlin knows; one route a person; the step plan.
+  {
+    const CI = await import("../app/post/ui3/coIntel");
+    const mk = (id: string, hidden: boolean, op: string | null, end: string) => ({
+      c: { id, hidden, cells: {}, name: hidden ? "" : `Co ${id}` },
+      people: [],
+      engs: [{ id: `e_${id}`, cells: { ...(op ? { operator: { s: "value", v: op, ver: 1 } } : {}), function: { s: "value", v: "Finance", ver: 1 }, role: { s: "value", v: "Fractional CFO", ver: 1 }, status: { s: "value", v: "Ended", ver: 1 }, start: { s: "value", v: "2024-01", ver: 1 }, end: { s: "value", v: end, ver: 1 } }, people: [] }],
+    }) as never;
+    const got = CI.pastFractionalRoutes([mk("a", false, "Ana Ruiz", "2026-03"), mk("b", true, "Hidden Name", "2025-01"), mk("c", false, null, "2025-01")], "Sales");
+    check("P2.8 before any import: a past fractional at an open company is a way in, by name; a locked company or a seat with nobody named is not", got.length === 1 && got[0].way.line === "Talk to Ana Ruiz, who was their fractional CFO until 2026.", got.map((x) => x.way.line));
+    const ways = readFileSync(new URL("../lib/paths/ways.ts", import.meta.url), "utf8");
+    check("P2.8 the step plan: Send the note today, Follow up in 3 business days, No reply? Ask their past fractional", /"Send the note today", "Follow up in 3 business days", "No reply\? Ask their past fractional"/.test(ways) && /how: howOf\(d, /.test(ways));
+  }
 }
 
 try {

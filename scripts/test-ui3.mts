@@ -187,7 +187,7 @@ async function main() {
   const shell = read("app/post/ui3/Shell.tsx");
   for (const w of ["Find", "Work", "Community"]) check(`the nav has its ${w} group`, new RegExp(`sec\\("${w}"`).test(shell));
   for (const k of ["pipeline", "alerts", "proposals", "contracts", "evidence", "fractionals", "messages", "people", "engagements", "hiring", "settings", "credits", "rates", "agent", "metrics", "find"])
-    check(`every page stays reachable: ${k}`, new RegExp(`mk\\("${k}"`).test(shell));
+    check(`every page stays reachable: ${k}`, new RegExp(`"${k}"`).test(read("app/post/ui3/navGroups.ts").split("UI3_GROUP_KEYS")[1] ?? "") && /group\(UI3_GROUP_KEYS\./.test(shell));
   const css = read("app/post/ui3/ui3.css") + read("app/post/ui3/shell.css") + read("app/post/ui3/pages.css");
   const rules = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
   const sels = [...rules.matchAll(/([^{}@]+)\{[^{}]*\}/g)].map((m) => m[1].trim()).filter((s) => s && !/^(from|to|\d+%)$/.test(s));
@@ -289,6 +289,75 @@ async function main() {
     check("F28: the headline never reads 'the company at <company>', and a cold route is not 'closer than you think'", !/"the company" :/.test(wp) && /cold \? "Start with a direct note\."/.test(wp));
     check("F32: My Network's card, chip and line count fellow fractionals one way", /fellow: !!p\.member,/.test(net) && /k: "member", l: "Fellow fractionals", f: \(x\) => x\.fellow/.test(net) && !/plural\(warm\.directory/.test(net));
     check("F33: the company page never calls a fellow fractional someone the member knows", /viaFellow \? "Nobody you know yet\. A fellow fractional can help\."/.test(co) && !/Nobody yet, but you're connected/.test(co));
+  }
+
+  /* ---------- Phase 2 (p2nav): navigation, Plan and billing, Import contacts, Crystal Ball's scale, Target Companies, Warm Paths ---------- */
+  {
+    const ng = await import("../app/post/ui3/navGroups");
+    const { ui3Current } = await import("../app/post/ui3/current");
+    const G = ng.UI3_GROUP_KEYS;
+    // 1. Seats, Hiring now, People and Rate benchmarks are in the sidebar under Find; Your seats under Work; the gear keeps settings and the account.
+    check("P2.1 Find holds People, Seats, Hiring now and Rate benchmarks", ["people", "engagements", "hiring", "rates"].every((k) => (G.find as readonly string[]).includes(k)), G.find);
+    check("P2.1 Your seats is under Work, right after Pipeline", G.work[0] === "pipeline" && G.work[1] === "yourseats");
+    check("P2.1 the gear keeps none of them: Find, Settings, Plan and billing, Credits and usage, Agent access, Pilot metrics", G.more.join(",") === "find,settings,billing,credits,agent,metrics", G.more);
+    check("P2.1 every item is in one group only", ((all) => all.length === new Set(all).size)([...G.top, ...G.find, ...G.work, ...G.community, ...G.more]));
+    check("P2.1 labels are the pages' titles", ng.UI3_LABEL.engagements === "Seats" && ng.UI3_LABEL.hiring === "Hiring now" && ng.UI3_LABEL.people === "People" && ng.UI3_LABEL.rates === "Rate benchmarks" && ng.UI3_LABEL.yourseats === "Your seats" && ng.UI3_LABEL.alerts === "Workflows" && ng.UI3_LABEL.billing === "Plan and billing" && ng.UI3_LABEL.credits === "Credits and usage");
+    check("P2.1 the sidebar marks Your seats and Plan and billing on their own pages, Seats and Hiring now on the table", ui3Current("seats", "companies", "all", false, "engagements") === "yourseats" && ui3Current("billing", "companies", "all", false, "credits") === "billing" && ui3Current("table", "engagements", "all", false, "engagements") === "engagements" && ui3Current("table", "engagements", "hiring", false, "hiring") === "hiring" && ui3Current("rates", "companies", "all", false, "rates") === "rates");
+    const shell = read("app/post/ui3/Shell.tsx");
+    check("P2.1 the shell draws its groups from UI3_GROUP_KEYS (sidebar, gear and More)", /group\(UI3_GROUP_KEYS\.find\)/.test(shell) && /group\(UI3_GROUP_KEYS\.work\)/.test(shell) && /group\(UI3_GROUP_KEYS\.more\)/.test(shell) && /sec\("Find", find\)/.test(shell) && /sec\("More", groups\.more\)/.test(shell));
+    check("P2.1 the phone keeps four tabs and More (the rest of Find, Work, Community, the gear's items)", /const TABS = \["today", "radar", "companies", "warm"\] as const/.test(shell) && /groups\.find\.filter\(\(x\) => !\(TABS as readonly string\[\]\)\.includes\(x\.key\)\)/.test(shell));
+    check("P2.1 Plan and billing is listed only while billing is live", /if \(key === "billing" && !billing\) return null/.test(shell) && /useUi3Groups\(p\.nav2 \?\? \[\], p\.current \?\? null, hrefOf, !!c\.me\.plan\)/.test(read("app/post/ui3/Frame.tsx")));
+    const tp = read("app/post/TradingPost.tsx");
+    check("P2.1 the tab and breadcrumb say Workflows at ?p=alerts, Plan and billing at ?p=billing (the URLs unchanged)", /UI3_TITLE: Partial<Record<Page, string>> = \{ alerts: "Workflows"/.test(tp) && /billing: "Plan and billing", pipeline: "Pipeline"/.test(tp) && /onScreen !== "billing"/.test(tp));
+    check("P2.1 one name for saving a view with its alert: Save as alert (the box and the buttons)", /title=\{existing \? "Your alert" : "Save as alert"\}/.test(read("app/post/Hunt.tsx")) && !/"Save this view"/.test(read("app/post/Hunt.tsx") + tp) && /\{currentView \? "Your alert" : "Save as alert"\}/.test(tp));
+    // 2. Plan and billing is its own page; Credits and usage stays separate; Settings › Plan links to it.
+    const cu = read("app/post/credits/CreditsUsage.tsx");
+    check("P2.2 ?p=billing draws Plan and billing (the plans, not the credits tabs)", /const billingPage = page === "billing" && !!plan/.test(cu) && /if \(billingPage\)\s*return \(\s*<div className="cnu-page cnu-billing" data-page="billing">[\s\S]{0,300}\{plansPanel\}/.test(cu));
+    check("P2.2 Credits and usage has no Plans tab, and its plan buttons open Plan and billing", /const tabs = CREDIT_TABS\.filter\(\(t\) => t !== "plans"\)/.test(cu) && !/setTab\("plans"\)/.test(cu) && /const toBilling = \(\) => c\.openPage\("billing"\)/.test(cu));
+    check("P2.2 Settings › Plan: a Plan and billing button, and its note points there", /c\.openPage\("billing"\)\}>\s*Plan and billing/.test(read("app/post/settings/SettingsPage.tsx")) && /Changing, pausing or ending it is in Plan and billing\./.test(read("app/post/settings/SettingsPage.tsx")));
+    // 3. Import contacts: a picker of three, started in place.
+    const im = await import("../app/post/ui3/importModel");
+    check("P2.3 the picker's three: Google, LinkedIn file, Contacts file", im.IMPORT_SOURCES.map((x) => x.name).join(",") === "Google,LinkedIn file,Contacts file");
+    const st = { googleOn: true, googleReady: true, googleConnected: false, li: { rows: 3, matched: 2 }, csv: null };
+    check("P2.3 each row says what it holds now", im.importStatus("linkedin", st) === "3 people, 2 at companies on Merlin" && im.importStatus("csv", st) === "Any list with a name and a company" && im.importStatus("google", st) === "Contacts and calendar, read-only" && im.importStatus("google", { ...st, googleConnected: true }) === "Connected" && im.importStatus("google", { ...st, googleOn: false }) === "Not on for Merlin yet");
+    const nw = read("app/post/ui3/Network.tsx");
+    const ip = read("app/post/ui3/ImportPicker.tsx");
+    check("P2.3 My Network's Import contacts opens the picker, never the Settings table", !/openPage\("settings"\)/.test(nw) && (nw.match(/onClick=\{\(\) => setImporting\(true\)\}/g) ?? []).length === 2 && /<ImportPicker onClose=/.test(nw));
+    check("P2.3 a pick starts in place: Google's consent screen, a file's picker in the panel, or that exact Settings row", /return startGoogle\(\)/.test(ip) && /<ConnectPanel key=\{pick\} start=\{pick\} variant="inline" autoPick=\{pick !== "google"\}/.test(ip) && /openSettings\(c\.openPage, "conn", k\)/.test(ip));
+    // 8. Warm Paths before any import: seat-holder routes first; its Import contacts is the same picker.
+    const wp = read("app/post/ui3/Warm.tsx");
+    check("P2.8 Warm Paths' Import contacts is the picker too", !/openPage\("settings"\)/.test(wp) && /<ImportPicker onClose=/.test(wp));
+    check("P2.8 before any import it lists the past fractionals Merlin knows", /pastFractionalRoutes\(targets\.all\.map\(\(r\) => r\.i\), myFn, 5\)/.test(wp) && /data-past-routes/.test(wp) && /!rows\.length && !id && pastRoutes\.length > 0/.test(wp));
+    // 5. Crystal Ball: one scale, Today means today, no stray period, a date said once.
+    const rt = await import("../lib/radar/types");
+    const cm = await import("../app/post/crystal/crystalModel");
+    check("P2.5 the legend, word for word", rt.STRENGTH_LEGEND === "Strong: likely soon. Building: signs adding up. Early: one sign so far." && read("app/post/ui3/Crystal.tsx").includes("{STRENGTH_LEGEND} Each dot is a signal"));
+    check("P2.5 one scale: High, Medium, Low read Strong, Building, Early", rt.STRENGTH_WORD.High === "Strong" && rt.STRENGTH_WORD.Medium === "Building" && rt.STRENGTH_WORD.Low === "Early" && cm.strengthOf({ band: "Medium", sigs: [] }, "2026-12-02").word === "Building");
+    check("P2.5 the chip and the old table say the scale, never High/Medium/Low or likelihood", /\{LIKELIHOOD_WORD\[band\]\}/.test(read("app/ui/system.tsx")) && !/\$\{band\} likelihood/.test(read("app/ui/system.tsx")) && /Strong and Building come by email\. Early shows only here\./.test(read("app/post/crystal/CrystalBall.tsx")) && !/Hiring odds/.test(read("app/post/network/Ways.tsx")));
+    check("P2.5 emails too: no 'likelihood', the scale's word", !/likelihood</.test(read("lib/radar/format.ts")) && /STRENGTH_WORD\[c\.band\]/.test(read("lib/radar/format.ts")));
+    check("P2.5 no stray period in front of a row's line", cm.sigLine(". Hired a fractional CFO", "") === "Hired a fractional CFO" && cm.sigLine("· Raised $4M", "Nov 20") === "Raised $4M, Nov 20" && cm.sigParts(". Hired a fractional CFO · why").what === "Hired a fractional CFO");
+    check("P2.5 a date reads once, capitalised", cm.sigLine("Hired a fractional Marketing leader in Jun 2026", "Jun 1") === "Hired a fractional Marketing leader in Jun 2026" && cm.sigLine("New open role: Fractional CFO", "Jun 1") === "New open role: Fractional CFO, Jun 1" && cm.sigLine("New open role: Fractional CFO", "Today") === "New open role: Fractional CFO, today");
+    const day = "2026-12-02";
+    const tr = [{ id: "a", sigs: [{ at: day }] }, { id: "b", sigs: [{ at: "2026-06-01" }] }];
+    check("P2.5 Today shows only today's signals", cm.todayOnly(tr, day).rows.map((r) => r.id).join() === "a" && !cm.todayOnly(tr, day).none);
+    check("P2.5 with none today: the latest, and it says so", cm.todayOnly([tr[1]], day).rows.length === 1 && cm.todayOnly([tr[1]], day).none && rt.NO_SIGNALS_TODAY === "No new signals today. Showing your latest." && /\{NO_SIGNALS_TODAY\}/.test(read("app/post/ui3/Crystal.tsx")) && /view\?\.range === "today" \? todayOnly/.test(read("app/post/ui3/Crystal.tsx")));
+    // 7. Target Companies: an opened company keeps its row, marked; Open free is one request.
+    const md = await import("../app/post/ui3/model");
+    const L = ["a", "b", "c", "d"].map((id) => ({ id }));
+    const resorted = [L[1], L[2], L[3], L[0]];
+    check("P2.7 an opened company keeps its row after the list sorts again", md.keepPlace(resorted, (r) => r.id, new Map([["a", 0]])).map((r) => r.id).join("") === "abcd" && md.keepPlace(resorted, (r) => r.id, new Map()).map((r) => r.id).join("") === "bcda");
+    const tg = read("app/post/ui3/Targets.tsx");
+    check("P2.7 it is marked, and Open free is disabled after one click (one request, one toast)", /tg-opened/.test(tg) && /disabled=\{opening\}/.test(tg) && /if \(opening\) return;/.test(tg) && /\.u3p \.m-tr\.tg-opened/.test(read("app/post/ui3/pages.css")));
+    // 8. One route a person; the step plan.
+    const rs = [
+      { between: 0, type: "Direct connection", nodes: [{ label: "You" }, { label: "Dana Reyes" }] },
+      { between: 0, type: "Direct outreach", nodes: [{ label: "You" }, { label: "Dana Reyes" }] },
+      { between: 1, type: "Warm intro", nodes: [{ label: "You" }, { label: "Casey" }, { label: "Dana Reyes" }] },
+    ];
+    check("P2.8 no duplicate routes: Direct connection and Direct outreach to the same person are one", md.oneRoutePerTarget(rs).map((r) => r.type).join(",") === "Direct connection,Warm intro");
+    check("P2.8 Warm Paths and the company page both drop the duplicate", /oneRoutePerTarget\(way\.data\?\.routes \?\? \[\]\)/.test(wp) && /oneRoutePerTarget\(way\.data\?\.routes \?\? \[\]\)/.test(read("app/post/ui3/Company.tsx")));
+    const ways = read("lib/paths/ways.ts");
+    check("P2.8 the step plan, word for word", /DIRECT_PLAN = \["Send the note today", "Follow up in 3 business days", "No reply\? Ask their past fractional"\]/.test(ways) && !/You send \$\{t\} a short note/.test(ways));
   }
 
   /* ---------- the copy ---------- */

@@ -860,6 +860,19 @@ async function main() {
     const G = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
     check("toasts sit above the new design's phone tab bar and a drawer's footer", /body:has\(\.m-tabbar\) \.toasts \{\s*bottom: calc\(82px/.test(G) && /body:has\(\.pl2-dr-foot\) \.toasts/.test(G));
   }
+  /* ---------- Phase 2 (p2nav): Pipeline and Home say the same ---------- */
+  {
+    const PM = await import("../app/post/pipeline/model");
+    const home = readFileSync(path.join(process.cwd(), "app/post/ui3/Home.tsx"), "utf8");
+    const page = readFileSync(path.join(process.cwd(), "app/post/ui3/work/pipeline/PipelinePage.tsx"), "utf8");
+    const drawer = readFileSync(path.join(process.cwd(), "app/post/pipeline/DealDrawer.tsx"), "utf8");
+    const board = readFileSync(path.join(process.cwd(), "app/post/pipeline/Board.tsx"), "utf8");
+    check("P2.4 Home's buckets are the board's stages, by their own names (no Talking)", /HOME_STAGES\.map\(\(x\) => \(\{ k: STAGE_WORDS\[x\.s\]/.test(home) && !/"Talking"/.test(home) && ["reach", "sent", "replied", "meeting", "proposal", "won"].every((k) => new RegExp(`s: "${k}"`).test(home)));
+    check("P2.4 the board's tab says what it counts: Board (open)", /label: "Board \(open\)", n: openCount/.test(page));
+    const deal = { stage: "reach", to: { name: null, role: null, label: "" }, channel: "email" } as unknown as Parameters<typeof PM.wayLine>[0];
+    check("P2.4 Way in: the table, the board and the drawer read one line (wayLine), NO_WAY when none is chosen", PM.wayLine(deal, null) === PM.NO_WAY && PM.NO_WAY === "No route chosen yet" && PM.wayLine(deal, { via: "through Casey" } as never) === "Your route through Casey" && /\{wayLine\(r, routes\.get\(r\.company\)\)\}/.test(page) && /\{wayLine\(r, route\)\}\./.test(drawer) && /\{NO_WAY\}/.test(board) && !/None chosen yet/.test(page + board));
+    check("P2.4 the drawer's own suggestion is said apart, never as the deal's way in", /Merlin suggests: \{best\.data\.routes\[0\]\.title\}/.test(drawer));
+  }
 
   console.log(`\n${passed} passed, ${failed} failed`);
 }

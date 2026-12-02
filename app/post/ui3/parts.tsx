@@ -79,6 +79,8 @@ export interface FitLike {
   signals?: { label: string; on: boolean; value?: string }[];
   band?: string;
   client?: { words: string; current: boolean } | null;
+  /** Criteria the ideal client has at all (0: none set, "Set your ideal client to see fit"). */
+  asked?: number;
   /** What is counted, in the list's heading ("Fits your ideal client"; a lookalike says "traits match"). */
   what?: "practice" | "traits";
 }
@@ -89,8 +91,10 @@ const fitWords = (f: FitLike) => {
   const off = f.traits.filter((t) => !t.on && !t.unknown).map((t) => t.label);
   const none = f.traits.filter((t) => t.unknown).map((t) => t.label);
   const sig = (f.signals ?? []).filter((t) => t.on).map((t) => t.label);
-  const count = practice ? (of ? `${f.n} of ${of} on file match` : "nothing on file to compare yet") : `${f.n} of ${of} traits match`;
-  const head = `${practice ? FITS_IDEAL : "Fit"}: ${count}${f.band && of ? `, ${f.band.toLowerCase()}` : ""}.`;
+  // No ideal client set at all: said the same on the ring, the company page and the record (model.ts fitCount).
+  const noIcp = practice && !of && f.asked === 0;
+  const count = practice ? (of ? `${f.n} of ${of} on file match` : noIcp ? "set your ideal client to see fit" : "nothing on file to compare yet") : `${f.n} of ${of} traits match`;
+  const head = noIcp ? "Set your ideal client to see fit." : `${practice ? FITS_IDEAL : "Fit"}: ${count}${f.band && of ? `, ${f.band.toLowerCase()}` : ""}.`;
   const list = [on.length ? `Matched: ${on.join(", ")}.` : "", off.length ? `Not matched: ${off.join(", ")}.` : "", none.length ? `Not on file: ${none.join(", ")}.` : "", sig.length ? `Buying signals: ${sig.join(", ")}.` : ""].filter(Boolean).join(" ");
   return { of, head, list, practice, count };
 };

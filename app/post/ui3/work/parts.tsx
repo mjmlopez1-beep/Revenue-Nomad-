@@ -176,7 +176,7 @@ export function RowActs({ primary, kind = "secondary", onPrimary, busy, items, l
 }
 
 /** Esc closes, focus moves in and back. */
-function useDialog(onClose: () => void) {
+export function useDialog(onClose: () => void) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const was = document.activeElement as HTMLElement | null;

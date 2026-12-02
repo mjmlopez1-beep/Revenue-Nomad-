@@ -16,6 +16,7 @@
  * Notes are the moves' note sheet (MoveNote.tsx) in the member's own voice: Merlin drafts, the
  * member sends. Everything here is the member's own; the server never sends anyone else's.
  */
+import { STRENGTH_WORD } from "@/lib/radar/types";
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import type { Me } from "@/lib/tableTypes";
@@ -156,7 +157,8 @@ function Note({ d, me, onClose, onClaude }: { d: Drafting; me: Me; onClose: () =
 
 /* ---------- 1. warm paths ---------- */
 
-const BAND_WORD = { High: "High", Medium: "Medium", Low: "Low" } as const;
+// Crystal Ball's one scale (lib/radar/types STRENGTH_WORD), never High, Medium, Low.
+const BAND_WORD = STRENGTH_WORD;
 
 function WarmRow({ c, info, onNote, onOpen }: { c: NetCompanyView; info: CoInfo | undefined; onNote: (p: NetPersonView, plan: IntroPlanView | null) => void; onOpen: () => void }) {
   const p = bestPerson(c);

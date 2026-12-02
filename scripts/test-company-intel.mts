@@ -250,6 +250,24 @@ async function main() {
   check("no em dashes in the page's words", !/—/.test(words));
   check("no AI words", !/\b(insights?|leverag\w*|seamless\w*|empower\w*|actionable|delve)\b/i.test(words));
   check("nothing sent by itself: Message on Merlin and Invite to connect open the note first; spends go through the record's unlock", !/startSeatMessage|message\.connect|type: "invite"/.test(people) && /ui\.unlock\(\{ entity: "engagement", id: s\.id, field: "operator" \}\)/.test(people));
+
+  /* ---------- Phase 2 (p2nav): one source of truth for both views ---------- */
+  console.log("\nOne source of truth: Intelligence and Full record agree");
+  const UM = await import("../app/post/ui3/model.ts");
+  // Seats: both views count seatsOf (the fractional seats on file), the open role apart.
+  check("P2.4 the full record's Seats count is seatsOf, the Intelligence view's list", /const seatsN = seatsOf\(i, namedFn\(mine\)\)\.length/.test(page) && !/const seatsN = i\.engs\.length/.test(page) && /seatsOf\(i, fn\)/.test(company));
+  const openRole = { ...tx.engs[0], id: "e_open_p2", source: "Demand scan", closed: undefined, opened: undefined, cells: { ...tx.engs[0].cells, status: { s: "value", v: "Open role", ver: 1 } } } as (typeof tx.engs)[number];
+  const withRole = { ...tx, engs: [...tx.engs, openRole] };
+  check("P2.4 an open role is never a seat: counted apart on both", CI.seatsOf(withRole, "Technology").length === CI.seatsOf(tx, "Technology").length && CI.openRolesN(withRole) === CI.openRolesN(tx) + 1, { seats: CI.seatsOf(withRole, "Technology").length, roles: CI.openRolesN(withRole) });
+  check("P2.4 the words for it, the same on both", CI.openRolesApart(1) === "Plus 1 open role, counted apart in Open roles." && CI.openRolesApart(2) === "Plus 2 open roles, counted apart in Open roles." && CI.openRolesApart(0) === null && /openRolesApart\(openRolesN\(i\)\)/.test(page) && /openRolesApart\(openRolesN\(i\)\)/.test(people));
+  // Your function: one set of words (yourFnWords), never "hired" for a posting.
+  const fnI = (hired: string[], hiring: string[]) => ({ fnState: { hired, hiring, story: [] } });
+  check("P2.4 hired in your function: the same words on both (a hire, else an open role, else none)", UM.yourFnWords(fnI(["Sales"], []), "Sales") === "Hired a fractional Sales before" && UM.yourFnWords(fnI([], ["Sales"]), "Sales") === "An open Sales role, no Sales hire on file yet" && UM.yourFnWords(fnI([], []), "Sales") === "No Sales hire on file");
+  check("P2.4 the full record reads yourFnWords and the hire state, never i.fns (which counts open roles and stories as hires)", /yourFnWords\(i, fn\)/.test(page) && !/fn && i\.fns\.includes\(fn\)\) bits\.push\(`they hired in your function before`\)/.test(page) && /value: !fn \? "Set your function" : yourFnWords\(i, fn\)/.test(modelSrc));
+  // Fit: the same fit on the table, the page and the record; and the words with no ideal client.
+  const noIcp = UM.fitFor(tx, { icp: undefined, function: "Technology", clients: [] } as never);
+  check("P2.4 no ideal client: 'Set your ideal client to see fit', on the page, the ring and the record", UM.fitCount(noIcp) === "Set your ideal client to see fit" && UM.fitSentence(noIcp) === "Set your ideal client to see fit." && /noIcp \? "Set your ideal client to see fit\."/.test(read("app/post/ui3/parts.tsx")) && /"Set your ideal client to see fit"/.test(page), { count: UM.fitCount(noIcp), asked: noIcp.asked });
+  check("P2.4 the record's fit chip is the table's ring in words (fitFor, one source)", /const fit3 = fitFor\(i, ui\.me\)/.test(page) && /ui3Head \? <span className=\{`chip tp-tier tp-tier-big co-fit3/.test(page) && /f\.of \? `Fit \$\{f\.n\}\/\$\{f\.of\}`/.test(page) && /const fit = row\?\.fit;/.test(company) && /<FitRing fit=\{r\.fit\} \/>/.test(read("app/post/ui3/Targets.tsx")));
 }
 
 try {

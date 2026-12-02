@@ -317,10 +317,18 @@ export const waysWords = (n: number) => `${n} ${n === 1 ? "way" : "ways"} in thr
  * count. `google`: Google can be connected on this Merlin.
  */
 export const namesOnlyWords = (n: number, google: boolean) =>
-  `This file has names and profile links only: LinkedIn stopped including companies, titles and emails in December 2026. Merlin matched ${n ? n.toLocaleString("en-US") : "none"} by profile link. For more ways in, add a contacts file (from Google Contacts, Outlook, your phone or a CRM)${google ? " or connect Google" : ""}.`;
+  `This file has names and profile links only. ${NEWER_LI} Merlin matched ${n ? n.toLocaleString("en-US") : "none"} by profile link. For more ways in, add a contacts file (from Google Contacts, Outlook, your phone or a CRM)${google ? " or connect Google" : ""}.`;
 /** The short version, where members bring the file in. */
 export const namesOnlyShort = (google: boolean) =>
-  `LinkedIn's files from December 2026 have names and profile links only, so Merlin matches them by profile link. A contacts file${google ? " or Google" : ""} finds more ways in.`;
+  `${NEWER_LI} Merlin matches them by profile link. A contacts file${google ? " or Google" : ""} finds more ways in.`;
+/** What newer LinkedIn files hold, said once and the same everywhere (no month named: it dates fast). */
+export const NEWER_LI = "Newer LinkedIn files have names and profile links only.";
+/** After a good upload of the LinkedIn file: what is in, in one line. */
+export const linkedInInWords = (info: Pick<LinkedInInfo, "rows" | "matched">) =>
+  `Your LinkedIn file is in: ${info.rows.toLocaleString("en-US")} ${info.rows === 1 ? "person" : "people"}, ${info.matched.toLocaleString("en-US")} at companies on Merlin.`;
+/** The same for a contacts file. */
+export const contactsInWords = (info: Pick<LinkedInInfo, "rows" | "matched">) =>
+  `Your contacts file is in: ${info.rows.toLocaleString("en-US")} ${info.rows === 1 ? "person" : "people"}, ${info.matched.toLocaleString("en-US")} at companies on Merlin.`;
 
 /** The three steps to LinkedIn's own export. */
 export const EXPORT_STEPS = [

@@ -377,7 +377,7 @@ async function main() {
   check("the email's headline counts them, with the date and the count by kind", (sm?.html ?? "").includes(">2 companies are leaning your way today</h1>") && /2 new since yesterday/.test(sm?.html ?? "") && (sm?.text ?? "").includes(`${fmt.dayWords(day0)} · 2 new since yesterday`), sm?.text.slice(0, 200));
   check(
     "every signal of the day is listed, each anonymous, by its label and what happened",
-    /Open role · High likelihood\nA SaaS company in Colorado\nNew open role: Fractional VP Sales\n/.test(sm?.text ?? "") && /Fractional seat ended · \w+ likelihood\nA SaaS company in Colorado\nA fractional Sales seat just ended\n/.test(sm.text) && /Hired a fractional · \w+ likelihood\nA SaaS company in \w+\nJust hired a fractional Marketing leader\n/.test(sm.text),
+    /Open role · Strong\nA SaaS company in Colorado\nNew open role: Fractional VP Sales\n/.test(sm?.text ?? "") && /Fractional seat ended · (Strong|Building|Early)\nA SaaS company in Colorado\nA fractional Sales seat just ended\n/.test(sm.text) && /Hired a fractional · (Strong|Building|Early)\nA SaaS company in \w+\nJust hired a fractional Marketing leader\n/.test(sm.text) && !/likelihood/.test(sm.text),
     sm?.text,
   );
   check("a card has the facts the company line doesn't say (size band, revenue band)", /A SaaS company in Colorado\n[^\n]+\n[^\n]+\n11–50 people · \$1M–\$5M revenue\n/.test(sm?.text ?? ""), sm?.text);
@@ -427,12 +427,12 @@ async function main() {
   check("but the day's companies keep it", ((await state()).radar?.members.mem_mo?.days?.[day0] ?? []).some((x) => x.k === k("hire", "e_fox_sales") && x.b === "Low"));
   check(
     "the email shows each card's band as a chip and its reason, split from the why-now",
-    /Open role · High likelihood\n[^\n]+\n[^\n]+\nA direct opening in Sales\.\n/.test(sm?.text ?? "") && /Marketing leader\n(Sales|RevOps|\w+)[^\n]* usually follows\.\n/.test(sm?.text ?? "") && !/usually follows (in|within) \d/.test(sm?.text ?? "") && />High<span class="cb-wide"> likelihood<\/span><\/td>/.test(sm?.html ?? "") && !/Open now/.test(sm?.text ?? ""),
+    /Open role · Strong\n[^\n]+\n[^\n]+\nA direct opening in Sales\.\n/.test(sm?.text ?? "") && /Marketing leader\n(Sales|RevOps|\w+)[^\n]* usually follows\.\n/.test(sm?.text ?? "") && !/usually follows (in|within) \d/.test(sm?.text ?? "") && />Strong<\/td>/.test(sm?.html ?? "") && !/likelihood|>High</.test(sm?.html ?? "") && !/Open now/.test(sm?.text ?? ""),
     sm?.text,
   );
   check("Mo's email names nothing", !named(moMail).length && !pubLeaks(outsideLinks(moMail)).length, { named: named(moMail), ids: pubLeaks(outsideLinks(moMail)) });
   const piaMail = mails("pia.profit@example.com")[0]?.body as { subject: string; html: string; text: string } | undefined;
-  check("a company the member already unlocked is named, with nothing to unlock", !!piaMail && /Hired a fractional · \w+ likelihood\nFox Freight\nJust hired a fractional Sales leader\n/.test(piaMail.text) && (piaMail.text.match(/unlocks in Merlin/g) ?? []).length === 1, piaMail?.text);
+  check("a company the member already unlocked is named, with nothing to unlock", !!piaMail && /Hired a fractional · (Strong|Building|Early)\nFox Freight\nJust hired a fractional Sales leader\n/.test(piaMail.text) && (piaMail.text.match(/unlocks in Merlin/g) ?? []).length === 1, piaMail?.text);
   check("Pia's email names no company she can't see", !named(piaMail, NAMES.filter((x) => x !== "Fox Freight")).length, named(piaMail));
   check("a member who turned it off gets nothing", !mails("otto.off@example.com").length);
   check("no function or no profile: nothing", !mails("nora.none@example.com").length && !mails("ned.noprofile@example.com").length);
@@ -739,7 +739,7 @@ async function main() {
   check("dark-mode safe: it says it supports both schemes, and every icon has its own solid tile behind it", /<meta name="color-scheme" content="light dark">/.test(full.html) && imgs.filter((x) => x.includes("/icon-")).every((x) => /background-color:#[0-9A-Fa-f]{6}/.test(x)));
   check("every kind has its label and icon", kinds.every((k) => fmt.kindLabel({ kind: k, headline: "", signal: "Its fractional Sales seat is 15 months in" }).length > 3) && fmt.kindLabel({ kind: "tenure", headline: "", signal: "Its fractional Sales seat is 15 months in" }) === "Seat at 15 months" && new Set(kinds.map(fmt.kindIcon)).size === 11, kinds.map(fmt.kindIcon));
   check("new events first, then Still a good time, quieter", full.text.indexOf("NEW SINCE YESTERDAY") < full.text.indexOf("STILL A GOOD TIME") && full.text.indexOf("STILL A GOOD TIME") < full.text.indexOf("Seat at 12 months") && /class="cb-quiet"/.test(full.html), full.text.slice(0, 300));
-  check("each card: a label, a likelihood chip (never a percentage), the company, one short why-now and one button", (full.html.match(/class="cb-btn"/g) ?? []).length === 10 && (full.html.match(/<span class="cb-wide"> likelihood<\/span>/g) ?? []).length === 10 && !/\d+\s*%/.test(full.text) && /A SaaS company in Texas/.test(full.text) && /\nSignal 1\nThe reason 1\.\n/.test(full.text), full.text.slice(0, 600));
+  check("each card: a label, a strength chip (Strong, Building or Early; never a percentage), the company, one short why-now and one button", (full.html.match(/class="cb-btn"/g) ?? []).length === 10 && (full.html.match(/>(Strong|Building|Early)<\/td>/g) ?? []).length === 10 && !/\d+\s*%/.test(full.text) && /A SaaS company in Texas/.test(full.text) && /\nSignal 1\nThe reason 1\.\n/.test(full.text), full.text.slice(0, 600));
   check("no exclamation marks, and never LinkedIn or Sales Navigator", !/!(?!important)/.test(full.html.replace(/<!doctype html>|<!--[\s\S]*?-->/gi, "")) && !/!/.test(full.text + full.subject) && !/linkedin|sales navigator/i.test(full.text + full.html));
   const { statSync } = await import("node:fs");
   const used = [...new Set([...imgs.map((x) => attr(x, "src")!), ...(full.html.match(/ background="[^"]*"/g) ?? []).map((x) => x.slice(13, -1))].filter((s) => s.includes("/email/")).map((s) => new URL(s.replace(/&amp;/g, "&")).pathname))];

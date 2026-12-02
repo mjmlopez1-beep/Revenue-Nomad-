@@ -502,7 +502,7 @@ async function main() {
   const data = code("app/data/DataFlows.tsx");
   check("/data never names LinkedIn and has no em dash", !/LinkedIn/i.test(data) && !data.includes("—"));
   check("/data and docs/data-flows.md say what the export brings in", /connections export/i.test(data) && /lib\/linkedin/.test(code("docs/data-flows.md")));
-  check("the request-early line, in the app", VT.ASK_EARLY.includes("December 2026") && /ASK_EARLY/.test(code("app/post/network/ExportPanel.tsx")));
+  check("the request-early line, in the app (no dated month)", !VT.ASK_EARLY.includes("December 2026") && VT.ASK_EARLY.includes("Newer LinkedIn files have names and profile links only.") && /ASK_EARLY/.test(code("app/post/network/ExportPanel.tsx")));
   check("no upload of the archive from the page: only the derived payload is posted", !/FormData|readAsDataURL|body: file\b|body: f\b/.test(code("app/post/network/ExportPanel.tsx")) && /payload\(/.test(code("app/post/network/ExportPanel.tsx")));
 }
 

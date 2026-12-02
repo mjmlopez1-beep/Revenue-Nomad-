@@ -188,7 +188,7 @@ async function main() {
   const im = await P.importConnections(JORDAN, NAMES_ONLY);
   const words = types.namesOnlyWords(4, false);
   check("the message says it plainly, with the count Merlin matched by profile link", im.message === `Added 11 connections. Only you see them. ${words}`, im.message);
-  check("the words are the owner's", words === "This file has names and profile links only: LinkedIn stopped including companies, titles and emails in December 2026. Merlin matched 4 by profile link. For more ways in, add a contacts file (from Google Contacts, Outlook, your phone or a CRM).");
+  check("the words are the owner's (no dated month: Newer LinkedIn files have names and profile links only)", words === "This file has names and profile links only. Newer LinkedIn files have names and profile links only. Merlin matched 4 by profile link. For more ways in, add a contacts file (from Google Contacts, Outlook, your phone or a CRM).");
   check("with Google set up, it offers Google too; with none matched, it says none", types.namesOnlyWords(1, true).endsWith("add a contacts file (from Google Contacts, Outlook, your phone or a CRM) or connect Google.") && types.namesOnlyWords(0, false).includes("Merlin matched none by profile link."));
   const v1 = await view();
   check("the page's counts: rows, names-only, matched by profile link (Dana, Alex, Robin, Casey), at companies (Dana, Alex)", v1.linkedin?.rows === 11 && v1.linkedin.namesOnly === true && v1.linkedin.byLink === 4 && v1.linkedin.matched === 2, v1.linkedin);

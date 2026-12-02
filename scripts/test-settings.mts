@@ -256,7 +256,8 @@ async function main() {
     sig: [/HOW IT IS USED/],
     priv: [/Show me in the Fractionals directory/, /Hide my name on my seats/, /Open to leads/],
     agents: [/Open Agent access/],
-    plan: [/Compare plans/, /Credits and usage/, /Your trial · 16 days left/],
+    // Phase 2: Settings › Plan links to its own page, Plan and billing.
+    plan: [/Compare plans/, /Credits and usage/, /Plan and billing/, /Your trial · 16 days left/],
     data: [/Your sign-in link/, /Where your data goes/, /Close your account/],
   };
   for (const k of keys) {
@@ -282,8 +283,21 @@ async function main() {
   check("a first visit opens on Ideal client, with the strip that says what Settings is for", /What Settings is for\./.test(firstRun) && /Ideal client/.test(firstRun) && /Next: say who you want as clients/.test(firstRun), firstRun.slice(0, 300));
 }
 
+/* ---------- Phase 2 (p2nav): the LinkedIn file's banner after a good upload, and no dated month ---------- */
+async function p2() {
+  const pt = await import("../lib/paths/types.ts");
+  check("P2.3 after a good upload: \"Your LinkedIn file is in: 3 people, 2 at companies on Merlin.\"", pt.linkedInInWords({ rows: 3, matched: 2 }) === "Your LinkedIn file is in: 3 people, 2 at companies on Merlin." && pt.linkedInInWords({ rows: 1, matched: 0 }) === "Your LinkedIn file is in: 1 person, 0 at companies on Merlin.");
+  const conn = src("app/post/settings/Connections.tsx");
+  check("P2.3 the upload's own toast says what is in, and the switch is on (never \"stays off\" beside \"is in\")", /onAdded=\{\(li\) => \(onDone\?\.\(\), toast\(li \? linkedInInWords\(li\)/.test(conn) && /onDone=\{\(\) => setPending\(\(p\) => \(p === r\.key \? null : p\)\)\}/.test(conn));
+  const cp = src("app/post/network/ConnectPanel.tsx");
+  check("P2.3 the banner with a file in reads linkedInInWords and NEWER_LI", /\{linkedInInWords\(li\)\} \{NEWER_LI\}/.test(cp) && pt.NEWER_LI === "Newer LinkedIn files have names and profile links only.");
+  const words = [cp, src("app/post/network/WarmPaths.tsx"), src("lib/linkedin/types.ts")].join("\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/^\s*\*.*$/gm, "");
+  check("P2.3 no \"files from December 2026\" in what members read", !/December 2026/.test(words) && !/December 2026/.test(pt.namesOnlyShort(true) + pt.namesOnlyWords(2, true)));
+}
+
 try {
   await main();
+  await p2();
 } catch (e) {
   failed++;
   console.log(`FAIL the suite stopped: ${(e as Error).stack ?? e}`);

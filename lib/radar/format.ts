@@ -17,7 +17,7 @@ import { MAIL, escHtml as esc, footerNote, mailButton, oneLine } from "../email"
 import { HERO_ART, artOrigin, artShell, iconArt, mailBanner, mailImg, mailWordmark, type IconArt } from "../emailArt";
 import { COMPANY_PRICE_SAY } from "../tableFields";
 import type { Alert, AlertEntry } from "../notify/format";
-import { FEATURE_NAME, RADAR_STILL, YOUR_FEATURE, type RadarBand, type RadarCard, type RadarDay, type RadarEvery, type RadarItem, type RadarKind } from "./types";
+import { FEATURE_NAME, RADAR_STILL, STRENGTH_WORD, YOUR_FEATURE, type RadarBand, type RadarCard, type RadarDay, type RadarEvery, type RadarItem, type RadarKind } from "./types";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const companies = (n: number) => plural(n, "company", "companies");
@@ -70,8 +70,8 @@ export const slackHeadline = (d: RadarDay) => {
 
 /** A card that goes by email or Slack: never a Low one. */
 const sendable = (c: RadarCard) => c.band !== "Low";
-/** "High likelihood · Fractional CMO hired 5 months ago · Sales usually follows", or null for a card from before Crystal Ball scored. */
-export const likelyLine = (c: RadarCard) => (c.band && c.whyNow ? `${c.band} likelihood · ${c.whyNow}` : null);
+/** "Strong · Fractional CMO hired 5 months ago · Sales usually follows" (the one scale, STRENGTH_WORD), or null for a card from before Crystal Ball scored. */
+export const likelyLine = (c: RadarCard) => (c.band && c.whyNow ? `${STRENGTH_WORD[c.band]} · ${c.whyNow}` : null);
 
 /** Several radar items in one batch (Pro instant posts inside 15 minutes): one post, each card once. */
 export function mergeDays(items: RadarItem[]): RadarDay | null {
@@ -370,7 +370,7 @@ export function renderRadarEmail(m: RadarMail): { subject: string; text: string;
   const textCard = (c: RadarCard) => {
     const { fact, reason } = cardLines(c);
     return [
-      `${kindLabel(c)}${c.band ? ` · ${c.band} likelihood` : ""}`,
+      `${kindLabel(c)}${c.band ? ` · ${STRENGTH_WORD[c.band]}` : ""}`,
       companyLine(c),
       fact,
       reason,
@@ -423,7 +423,7 @@ export function renderRadarEmail(m: RadarMail): { subject: string; text: string;
 <tr><td bgcolor="${MAIL.pine}" style="padding:${origin ? "8px 0 0" : "24px 0 0"};${pineBg};line-height:0;font-size:0;border-radius:0 0 14px 14px;overflow:hidden">${mailBanner(origin, heroArt, "0 0 14px 14px")}</td></tr>`;
 
   const chip = (b: RadarBand) =>
-    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="right"><tr><td${CHIP[b].cls ? ` class="${CHIP[b].cls}"` : ""} bgcolor="${CHIP[b].bg}" style="padding:3px 9px;border-radius:999px;background-color:${CHIP[b].bg};font-family:${F};font-size:12px;line-height:16px;font-weight:700;color:${CHIP[b].ink};white-space:nowrap">${esc(b)}<span class="cb-wide"> likelihood</span></td></tr></table>`;
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="right"><tr><td${CHIP[b].cls ? ` class="${CHIP[b].cls}"` : ""} bgcolor="${CHIP[b].bg}" style="padding:3px 9px;border-radius:999px;background-color:${CHIP[b].bg};font-family:${F};font-size:12px;line-height:16px;font-weight:700;color:${CHIP[b].ink};white-space:nowrap">${esc(STRENGTH_WORD[b])}</td></tr></table>`;
   const card = (c: RadarCard, quiet: boolean) => {
     const { fact, reason } = cardLines(c);
     const icon = iconArt(kindIcon(c.kind), quiet ? 36 : 44);

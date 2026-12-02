@@ -7,5 +7,8 @@ export function ui3Current(page: string, recordType: string, tab: string, record
   if (page === "network") return "network";
   if (page === "warm" || page === "getin") return "warm";
   if (page === "table" && recordType === "companies" && tab !== "hiring") return "companies";
+  // Your seats is its own item under Work (the new look's rail marks Seats for it); Plan and billing its own in the gear.
+  if (page === "seats") return "yourseats";
+  if (page === "billing") return "billing";
   return nav2Current;
 }

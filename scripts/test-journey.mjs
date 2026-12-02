@@ -1167,7 +1167,8 @@ async function openPage(page, url, rotate = false) {
   if (rotate) await page.context().addCookies([{ name: "rn_table", value: WHO[ROTATE[rot++ % ROTATE.length]].token, url: BASE }]);
   await page.goto(url);
   await settle(page);
-  if (await page.getByText("Too many requests at once").count()) {
+  // Phase 2: a 429 keeps the shell and says "Merlin is busy for a moment." (it tries again by itself; the wait stays as it was).
+  if (await page.getByText(/Too many requests at once|Merlin is busy for a moment\./).count()) {
     note("a page met the request limit; waited and loaded it again", url);
     await sleep(30_000);
     await page.setExtraHTTPHeaders({ "x-forwarded-for": freshIp() });

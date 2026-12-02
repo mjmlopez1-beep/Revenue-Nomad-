@@ -545,3 +545,42 @@ export function withPeers(records: FractionalRec[], peers: PeerLike[], unlisted:
   }
   return out;
 }
+
+/* ---------- one card a person ---------- */
+
+const foldName = (n: string) => n.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\s'-]/gu, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * The directory shows one card a person: records not on Merlin that the viewer sees under the same
+ * full name (two words at least) are one card, with every seat counted on it ("6 seats on file").
+ * Only what the page shows is merged: a locked record (no name) and a member's record stay as they
+ * are, and nothing about what was bought changes (each seat keeps its own record on the server).
+ */
+export function onePerPerson<R extends FractionalRec>(records: readonly R[]): R[] {
+  const by = new Map<string, number>();
+  const out: R[] = [];
+  for (const r of records) {
+    const k = !r.onMerlin && !r.memberId && !r.locked && !r.you && r.name && r.name.trim().split(/\s+/).length >= 2 ? foldName(r.name) : null;
+    const at = k ? by.get(k) : undefined;
+    if (at === undefined) {
+      if (k) by.set(k, out.length);
+      out.push(r);
+      continue;
+    }
+    const a = out[at];
+    const seen = new Set(a.seats.map((x) => x.id));
+    out[at] = {
+      ...a,
+      seats: [...a.seats, ...r.seats.filter((x) => !seen.has(x.id))],
+      now: a.now + r.now,
+      past: a.past + r.past,
+      fns: [...new Set([...(a.fns ?? []), ...(r.fns ?? [])])],
+      fits: a.fits || r.fits,
+      unlocked: a.unlocked || r.unlocked || undefined,
+      common: a.common ?? r.common,
+      ball: a.ball ?? r.ball,
+      invite: a.invite ?? r.invite,
+    };
+  }
+  return out;
+}

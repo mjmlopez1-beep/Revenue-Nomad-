@@ -34,7 +34,7 @@ import { Av, Chip } from "./parts";
 import { coName, numWord } from "./model";
 import { DraftBtn, DraftSheet, GiveChips, PersonBtn, PersonContacts, cardCo, type PersonRef } from "./PersonCard";
 import { EARN_WORDS, earnOf, personGives } from "./personModel";
-import { profileSearch, seatDates, type CoPerson, type NoPathSteps, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
+import { openRolesApart, openRolesN, profileSearch, seatDates, type CoPerson, type NoPathSteps, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
 
 const SHOW = 8;
 /** "fractional CTO" from the member's own title where it says so, else "fractional Sales lead". */
@@ -271,6 +271,7 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
           <h2 className="m-h3" id="cvs-h" style={{ marginTop: 8 }}>
             {seats.length === 1 ? "One fractional seat is on file." : `${numWord(seats.length)} fractional seats are on file.`}
           </h2>
+          {openRolesApart(openRolesN(i)) && <p className="m-small cvs-roles">{openRolesApart(openRolesN(i))}</p>}
           <p className="m-small" style={{ marginTop: 6 }}>
             Who held each seat, current and past. {i.c.hidden ? "Who held them opens with the company." : "Anyone who worked here can be a way in."}
           </p>

@@ -524,7 +524,7 @@ function LookingSwitch() {
 }
 
 /**
- * "Save this view": a name (made from the filters) and the weekly email. `hires`: the view follows
+ * "Save as alert": a name (made from the filters) and the weekly email. `hires`: the view follows
  * hires (Recently hired), so the email sends new hires, not open roles. `existing`: the view on
  * screen is saved already ("Saved view"), so the sheet edits it instead: its name and weekly email,
  * and Remove.
@@ -565,7 +565,7 @@ export function SaveViewSheet({
     <Sheet
       dialog
       className="hunt-sheet hunt-save"
-      title={existing ? "Saved view" : "Save this view"}
+      title={existing ? "Your alert" : "Save as alert"}
       onClose={onClose}
       footer={
         <div className="tp-sheet-actions">
@@ -778,7 +778,7 @@ export function SavedViews({
             </button>
           ))}
           <button type="button" className="chip hunt-chip hunt-vsave" onClick={onSave}>
-            Save this view
+            Save as alert
             {saveTag}
           </button>
         </div>

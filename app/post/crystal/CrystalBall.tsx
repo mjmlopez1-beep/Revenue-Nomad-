@@ -55,7 +55,7 @@ import { useNetwork } from "../network/useNetwork"; // [google network]
 import { usePaths } from "../network/usePaths"; // [smart ways in]
 import { firstOf, ownOf } from "../firstVisit";
 import { plural } from "../hooks";
-import { dateWords, fitWords, stillWords, groupCounts, kindLabel, latestAt, moveOf, movedCount, newSince, rangesNote, sinceWords, sourcesLine, timeline, TL_EDGE, whenLong, whenWords, withStep, type WayFacts } from "./crystalModel";
+import { dateWords, fitWords, sigLine, stillWords, groupCounts, kindLabel, latestAt, moveOf, movedCount, newSince, rangesNote, sinceWords, sourcesLine, timeline, TL_EDGE, whenLong, whenWords, withStep, type WayFacts } from "./crystalModel";
 import "../workbench/workbench.css";
 import "./crystal.css";
 
@@ -371,7 +371,7 @@ export function CrystalBallPage() {
               <strong className="num">{counts[b]}</strong>
             </span>
           ))}
-          <span className="cb-band-note">{anyCo ? "Nothing goes by email until your ideal client is set." : "High and Medium come by email. Low shows only here."}</span>
+          <span className="cb-band-note">{anyCo ? "Nothing goes by email until your ideal client is set." : "Strong and Building come by email. Early shows only here."}</span>
         </div>
       </div>
 
@@ -780,10 +780,7 @@ function WhyCell({ row, fn, today }: { row: RadarRow; fn: string | null; today: 
         ))}
         {labels.length > 2 && <span className="cb-sig more">+{labels.length - 2}</span>}
       </span>
-      <span className="cb-why-line">
-        {when && <strong>{when} · </strong>}
-        {(lead?.whyNow || lead?.line || "").split(" · ")[0]}
-      </span>
+      <span className="cb-why-line">{sigLine(lead?.whyNow || lead?.line || "", when)}</span>
     </span>
   );
 }
@@ -833,7 +830,7 @@ function WhyPanel({
   const leadWords = !fn
     ? null
     : lead && lead.kind === "full-time"
-      ? `${lead.how === "members" ? "Members say" : "Their team page shows"} a full-time ${lead.role ?? `${fn} leader`}${lead.since ? ` since ${lead.since}` : ""}. ${row.band === "High" || row.band === "Medium" ? "An open role or a raise still counts, so that does not hold it down." : "So the seat looks filled, and Merlin holds it under Medium."}`
+      ? `${lead.how === "members" ? "Members say" : "Their team page shows"} a full-time ${lead.role ?? `${fn} leader`}${lead.since ? ` since ${lead.since}` : ""}. ${row.band === "High" || row.band === "Medium" ? "An open role or a raise still counts, so that does not hold it down." : "So the seat looks filled, and Merlin holds it under Building."}`
       : teamAt
         ? `No full-time ${fn} leader on their team page, read ${dateWords(teamAt.slice(0, 10), view.today)}.`
         : `Team page not read yet, so a gap alone cannot make this High.`;

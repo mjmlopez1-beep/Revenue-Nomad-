@@ -23,10 +23,12 @@ import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
 import { useWayIn, wayPost } from "../network/useWays";
 import { useUi3Head } from "./head";
-import { askOf, lockedWarm, takeWarmFocus, useWarmShared, warmList } from "./data";
+import { askOf, lockedWarm, takeWarmFocus, useTargets, useWarmShared, warmList } from "./data";
+import { pastFractionalRoutes } from "./coIntel";
+import { ImportPicker } from "./ImportPicker";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, Wait } from "./parts";
-import { coLine, coName, initialsOf, numWord } from "./model";
+import { coLine, coName, initialsOf, numWord, oneRoutePerTarget } from "./model";
 import { Graph, GraphLegend } from "./Graph";
 import { PersonBtn, PersonDraftSheet, useClayBack, type PersonRef } from "./PersonCard";
 import type { RouteNode } from "@/lib/paths/types";
@@ -54,10 +56,16 @@ export function Ui3Warm() {
   // The one list (data.ts warmList) behind the nav's count, Home and My Network: companies that need the member first.
   const rows = useMemo(() => warmList(warm.data), [warm.data]);
   const lockedN = lockedWarm(warm.data);
+  // Before any import: the past fractionals Merlin already knows at the companies that fit best, as ways in.
+  const targets = useTargets();
+  const myFn = me.function && me.function !== "Other" ? me.function : null;
+  const pastRoutes = useMemo(() => (rows.length ? [] : pastFractionalRoutes(targets.all.map((r) => r.i), myFn, 5)), [rows.length, targets.all, myFn]);
+  const [importing, setImporting] = useState(false);
   const id = co ?? rows[0]?.id ?? null;
   const i = id ? c.byId.get(id) ?? null : null;
   const way = useWayIn(id);
-  const routes: RouteView[] = way.data?.routes ?? [];
+  // One route a person: never "Direct connection" and "Direct outreach" to the same person side by side.
+  const routes: RouteView[] = useMemo(() => oneRoutePerTarget(way.data?.routes ?? []), [way.data]);
   const a = Math.min(alt, Math.max(0, routes.length - 1));
   const route = routes[a] ?? null;
   const name = i ? coName(i) : way.data?.name ?? "this company";
@@ -158,6 +166,36 @@ export function Ui3Warm() {
           terrace={TERRACE}
         />
 
+        {importing && <ImportPicker onClose={() => setImporting(false)} />}
+        {!rows.length && !id && pastRoutes.length > 0 && (
+          <section className="m-panel wp-past" aria-labelledby="wp-past-h" data-past-routes>
+            <div className="m-panel-h">
+              <div>
+                <p className="m-eyebrow gold">Past fractionals Merlin knows</p>
+                <h2 className="m-h3" id="wp-past-h" style={{ marginTop: 8 }}>
+                  {pastRoutes.length === 1 ? "One way in already, before you import anything." : `${numWord(pastRoutes.length)} ways in already, before you import anything.`}
+                </h2>
+                <p className="m-small" style={{ marginTop: 6 }}>
+                  Someone who held a fractional seat there knows who decides and how they buy.
+                </p>
+              </div>
+            </div>
+            <ul className="m-list wp-past-list">
+              {pastRoutes.map(({ i: pi, way: pw }) => (
+                <li key={pi.c.id}>
+                  <CoLogo i={pi} s={34} />
+                  <span>
+                    <b>{coName(pi)}</b>
+                    <small>{pw.line}</small>
+                  </span>
+                  <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => c.openCompany(pi.c.id)}>
+                    See the way in
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {!rows.length && !id && skinArt && !lockedN ? (
           // The brand (RN_SKIN): three painted arches, You, Mutual contact and Introduction on the gold path (live
           // labels, never baked into the picture), then the one way to start.
@@ -182,7 +220,7 @@ export function Ui3Warm() {
                 Find your first warm introduction.
               </h2>
               <p className="m-sub">Import your contacts so Merlin can surface the best mutual connections. Only you see them.</p>
-              <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("settings")}>
+              <button type="button" className="m-btn m-btn-primary" onClick={() => setImporting(true)}>
                 <Ic n="plus" />
                 Import contacts
               </button>
@@ -204,7 +242,7 @@ export function Ui3Warm() {
                     Target Companies
                   </button>
                 )}
-                <button type="button" className={`m-btn ${lockedN ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} onClick={() => c.openPage("settings")}>
+                <button type="button" className={`m-btn ${lockedN ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} onClick={() => setImporting(true)}>
                   <Ic n="plus" />
                   Import contacts
                 </button>

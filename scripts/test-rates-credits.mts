@@ -748,8 +748,9 @@ console.log("\nNo export, CSV or download anywhere");
     "utf8",
   );
   check(
-    "Credits and usage: four tabs, Plans only with billing; the admin queue for admins; Settings has the account",
-    /CREDIT_TABS\.filter\(\(t\) => t !== "plans" \|\| !!plan\)/.test(page) &&
+    "Credits and usage: three tabs, its plans on their own Plan and billing page (Phase 2); the admin queue for admins; Settings has the account",
+    /CREDIT_TABS\.filter\(\(t\) => t !== "plans"\)/.test(page) &&
+      /const billingPage = page === "billing" && !!plan/.test(page) &&
       /me\.admin &&/.test(page) &&
       page.includes("closing your account are in"),
   );

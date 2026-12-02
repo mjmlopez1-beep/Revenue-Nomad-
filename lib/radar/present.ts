@@ -12,7 +12,7 @@
  * also carries its record (`place`, for Slack), and only one the member's table shows its logo: a
  * locked company's card never has a record id, a link to it or a logo.
  */
-import type { RadarBand, RadarCard, RadarDay, RadarKind, RadarSigView } from "./types";
+import { STRENGTH_WORD, type RadarBand, type RadarCard, type RadarDay, type RadarKind, type RadarSigView } from "./types";
 import type { RawSignal } from "./signals";
 import { monthWords } from "./predict";
 
@@ -268,7 +268,7 @@ export function viewLine(sig: MemberSignal): string {
 }
 
 /** The note beside a line: "High · Fractional CRO hired 2 months ago · RevOps usually follows". Null when unscored. */
-export const noteOf = (sig: Pick<MemberSignal, "band" | "whyNow">): string | null => (sig.band && sig.whyNow ? `${sig.band} · ${sig.whyNow}` : null);
+export const noteOf = (sig: Pick<MemberSignal, "band" | "whyNow">): string | null => (sig.band && sig.whyNow ? `${STRENGTH_WORD[sig.band]} · ${sig.whyNow}` : null);
 
 /** One delivery: every card, and the day's companies. Null with no signals (a nothing-day is never sent). */
 export function dayOf(sigs: MemberSignal[], ctx: CardContext, mode: RadarDay["mode"], day: string): RadarDay | null {

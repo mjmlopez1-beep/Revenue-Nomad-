@@ -200,6 +200,10 @@ export interface SeatLine {
   rival: boolean;
 }
 
+/** Open roles there, counted apart from the seats on file (both views say "Plus 1 open role"). */
+export const openRolesN = (i: Pick<CoLike, "engs">) => i.engs.filter((e) => isOpenRole(e)).length;
+/** "Plus 1 open role, counted apart in Open roles.", or null with none. */
+export const openRolesApart = (n: number) => (n ? `Plus ${n === 1 ? "1 open role" : `${n} open roles`}, counted apart in Open roles.` : null);
 const isOpenRole = (e: EngagementRec) => (e.opened ? !e.closed : !e.closed && (e.source === "Demand scan" || val(e.cells.status) === "Open role"));
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2024-03" as "Mar 2024", "2024" as "2024". */
@@ -303,6 +307,22 @@ export function seatWays(seats: SeatLine[]): SeatWay[] {
   }
   const rank = (w: SeatWay) => ({ merlin: 0, invite: 1, profile: 2, see: 3, company: 4 })[w.act] * 2 + (w.s.active ? 0 : 1);
   return out.map((w, n) => ({ w, n })).sort((a, b) => rank(a.w) - rank(b.w) || a.n - b.n).map((x) => x.w);
+}
+
+/**
+ * Warm Paths before any import: the past fractionals Merlin already knows, one way in a company
+ * (its best named seat holder, as seatWays ranks them), in the order given (best fit first), at
+ * most `max`. Only names the record shows; a locked company's holders open with it, so it has none here.
+ */
+export function pastFractionalRoutes<C extends CoLike>(cos: readonly C[], myFn: string | null, max = 5): { i: C; way: SeatWay }[] {
+  const out: { i: C; way: SeatWay }[] = [];
+  for (const i of cos) {
+    if (out.length >= max) break;
+    if (i.c.hidden) continue;
+    const way = seatWays(seatsOf(i, myFn)).find((w) => !!w.s.name);
+    if (way) out.push({ i, way });
+  }
+  return out;
 }
 
 /** A LinkedIn people search for a name (Find them on LinkedIn, as the record's seat rows have it). A link out; nothing is read back. */

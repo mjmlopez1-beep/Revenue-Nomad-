@@ -476,7 +476,7 @@ export function HiringNow() {
       ) : (
         <>
           <span className="hn-band-t">
-            <strong>Tell me when {what}.</strong> Merlin checks job boards every week. Save this view with an alert and the new roles come to your email, so you do not have to look. It is free and spends no credits. This is step 5 of getting started.
+            <strong>Tell me when {what}.</strong> Merlin checks job boards every week. Save as alert and the new roles come to your email, so you do not have to look. It is free and spends no credits. This is step 5 of getting started.
           </span>
           {aside !== "alert" && (
             <button type="button" className="btn btn-pine hn-band-btn" onClick={() => (myFn && view !== "mine" && setView("mine"), openAlert())}>

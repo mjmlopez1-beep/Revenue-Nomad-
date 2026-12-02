@@ -27,7 +27,7 @@
  *  - no person key in any answer: the table, the directory, Home's line, the claim page, the
  *    connector, the export.
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -287,6 +287,19 @@ async function main() {
   check("function and level are free, read from the titles", sam.fn === "RevOps" && sam.level === "Head", [sam.fn, sam.level]);
   check("the clients they serve, read from their seats, as one line", sam.clients?.from === "seats" && sam.clients.line.startsWith("Fintech") && sam.fits === true, sam.clients);
   check("Pat's two seats with one name and no key stay two records", recOf(d, "e_pat_a")!.id !== recOf(d, "e_pat_b")!.id);
+  // Phase 2 (p2nav): the directory draws one card a person. The server keeps each seat's record (what was bought never spreads by name);
+  // the page folds records it shows under the same full name into one card, with every seat counted ("2 seats on file").
+  {
+    const FM = await import("../app/post/fractionalsModel");
+    const cards = FM.onePerPerson(d.records);
+    const pat = cards.filter((r) => r.name === "Pat Quill");
+    check("P2.6 one card a person: Pat's two seats are one card, with both seats on it", pat.length === 1 && pat[0].seats.length === 2 && pat[0].now + pat[0].past === 2, pat.map((r) => [r.id, r.seats.length]));
+    check("P2.6 a member's record and a locked record are never folded", cards.filter((r) => r.memberId).length === d.records.filter((r) => r.memberId).length && cards.filter((r) => r.locked).length === d.records.filter((r) => r.locked).length);
+    const six = Array.from({ length: 6 }, (_, k) => ({ ...recOf(d, "e_pat_a")!, id: `f_six${k}`, seats: [{ id: `e_six${k}`, co: "c", now: k === 0 }], now: k === 0 ? 1 : 0, past: k === 0 ? 0 : 1 }));
+    const one = FM.onePerPerson(six);
+    const cp = readFileSync(path.join(process.cwd(), "app/post/ui3/work/community/CommunityPage.tsx"), "utf8");
+    check("P2.6 six seats under one name: one card, \"6 seats on file\"", one.length === 1 && one[0].seats.length === 6 && /\$\{n\} seats`\} on file/.test(cp) && /onePerPerson\(data\?\.records \?\? \[\]\)/.test(cp));
+  }
   const dana = recOf(d, "e_dana_kite")!;
   check("a member shown in the directory: full name, on Merlin, one record for both seats, what she states", dana?.name === "Dana Whitfield" && dana.onMerlin && !dana.locked && dana.seats.length === 2 && dana.clients?.from === "stated" && !!dana.memberId, dana);
   const theo = recOf(d, "e_theo_moon")!;

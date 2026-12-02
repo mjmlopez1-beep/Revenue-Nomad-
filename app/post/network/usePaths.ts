@@ -39,13 +39,13 @@ export function loadPaths(force = false): Promise<void> {
  * lib/paths/csv.ts pickColumns), or delete either. The answer replaces the view, and who they know
  * (useKnown) is read again.
  */
-export async function pathsAct(op: "import" | "delete" | "importCsv" | "deleteCsv", csv?: string): Promise<{ message?: string; error?: string }> {
+export async function pathsAct(op: "import" | "delete" | "importCsv" | "deleteCsv", csv?: string): Promise<{ message?: string; error?: string; view?: PathsAnswer }> {
   try {
     const r = await fetch("/api/paths", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(op === "import" || op === "importCsv" ? { op, csv } : { op }) });
     const j = (await r.json().catch(() => ({}))) as { view?: PathsAnswer; message?: string; error?: string };
     if (j.view) set(j.view);
     if (r.ok) void loadKnown(true);
-    return r.ok ? { message: j.message } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
+    return r.ok ? { message: j.message, view: j.view } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
     return { error: "We couldn't reach Merlin. Check your connection and try again." };
   }

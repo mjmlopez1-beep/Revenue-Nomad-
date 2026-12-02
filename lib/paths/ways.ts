@@ -710,11 +710,16 @@ function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals
   return out;
 }
 
-function howOf(d: Draft): string[] {
+/** A note with nobody in between: three things the member does, never filler about what they may do. */
+export const DIRECT_PLAN = ["Send the note today", "Follow up in 3 business days", "No reply? Ask their past fractional"] as const;
+/** The same, at a company with no past fractional on file: the third step points at the other ways in. */
+export const DIRECT_PLAN_NO_PAST = ["Send the note today", "Follow up in 3 business days", "No reply? Try another way in"] as const;
+
+function howOf(d: Draft, pastFractional = false): string[] {
   const between = d.nodes.length - 2;
   const t = d.targetFirst;
-  // What could happen, numbered: the member's own step is certain, every reply and meeting after it is a possibility.
-  if (between === 0) return [`You send ${t} a short note`, `${cap(t)} may reply`, `If ${t} replies, you can meet`];
+  // Nobody in between: the member's own three steps. A reply and a meeting are never promised.
+  if (between === 0) return [...(pastFractional ? DIRECT_PLAN : DIRECT_PLAN_NO_PAST)];
   const out = [`You ask ${d.firsts[0]} for an intro${between >= 2 ? ` to ${d.firsts[1]}` : ""}`];
   for (let k = 0; k < between; k++) out.push(k === 0 ? `${cap(d.firsts[k])} may introduce you to ${d.firsts[k + 1] ?? t}` : `${cap(d.firsts[k])} may bring you to ${d.firsts[k + 1] ?? t}`);
   out.push(`If ${t} replies, you can meet`);
@@ -755,7 +760,8 @@ function build(cx: Cx, companyId: string, d: Draft, sig: Signals): Built {
     // One route type for every surface: nobody in between is never a Warm intro.
     type: routeTypeOf({ est, between, knows: !(d.src === "direct" || d.links[0]?.words === "You have never met") }),
     why: whyOf(d, sig, cx.nowMs),
-    how: howOf(d),
+    // A past fractional there (a seat that ended, held by someone other than the member): the third step names them.
+    how: howOf(d, (cx.engsAt.get(companyId) ?? []).some((id) => ((x) => !!x && !x.active && !cx.mySeats.some((m) => m.id === x.id))(cx.w.seats.get(id)))),
     steps: stepsOfDraft(cx, d, name, sig),
     because: "",
     fresh: freshOf(d.tops.map((t) => t.e), cx.nowMs),
