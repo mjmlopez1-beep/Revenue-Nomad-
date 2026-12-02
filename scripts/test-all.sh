@@ -393,6 +393,16 @@ SERVE_SEED="$JSEED" SERVE_STATE="$PSTATE" RN_PUBLIC_URL="http://localhost:$PORT"
   RN_GOOGLE=1 RN_SEND=1 GOOGLE_CLIENT_ID=persona-client.apps.example GOOGLE_CLIENT_SECRET=persona-secret-made-up RN_GOOGLE_API_TEST="http://127.0.0.1:$PMOCK/google" \
   serve personas env PERSONA_MOCK="$PMOCK" PERSONA_OUT="${PERSONA_OUT:-$TMP/personas}" node scripts/test-personas.mjs
 
+# Six in-process suites that existed but never ran here (so never in CI): the California rule everywhere a person
+# shows (lib/california.ts), Ask Merlin as rules (lib/ask.ts), the company page and private notes, Lookalikes, who
+# you know from each source (lib/paths), and the table workbench's one quote, one confirm.
+run california npx tsx scripts/test-california.mts
+run ask npx tsx scripts/test-ask.mts
+run company-page npx tsx scripts/test-company-page.mts
+run lookalikes npx tsx scripts/test-lookalikes.mts
+run sources npx tsx scripts/test-sources.mts
+run workbench npx tsx scripts/test-workbench.mts
+
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 
 echo
