@@ -48,7 +48,8 @@ export function Ui3Frame(p: Ui3FrameProps) {
 function NavParts(p: Ui3FrameProps) {
   const c = useApp();
   const hrefOf = useCallback((k: string) => c.hrefOf(k as never), [c]);
-  const groups = useUi3Groups(p.nav2 ?? [], p.current ?? null, hrefOf);
+  // Plan and billing is listed while billing is live (Me.plan).
+  const groups = useUi3Groups(p.nav2 ?? [], p.current ?? null, hrefOf, !!c.me.plan);
   const [theme, setTheme] = useUi3Theme();
   const [gear, setGear] = useState<HTMLButtonElement | null>(null);
   const [gearRef] = useState<{ current: HTMLButtonElement | null }>({ current: null });

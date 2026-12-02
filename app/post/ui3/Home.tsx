@@ -13,6 +13,7 @@ import { FEATURE_NAME } from "@/lib/radar/types";
 import type { RadarRow } from "@/lib/radar/types";
 import { useApp } from "../shell/pages";
 import { usePipeline } from "../pipelineStore";
+import { STAGE_WORDS } from "@/lib/pipeline";
 import { useKnown } from "../network/usePaths";
 import { TrialStarted } from "../Home";
 import { TrialEnded } from "../Today";
@@ -60,6 +61,16 @@ export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null): strin
       return emerging;
   }
 }
+
+/** Home's pipeline at a glance: the board's stages, each with its own colour. */
+export const HOME_STAGES = [
+  { s: "reach", col: "var(--m-cobalt)" },
+  { s: "sent", col: "var(--m-forest-3)" },
+  { s: "replied", col: "var(--m-forest-2)" },
+  { s: "meeting", col: "var(--m-forest)" },
+  { s: "proposal", col: "var(--m-gold)" },
+  { s: "won", col: "var(--m-amethyst)" },
+] as const;
 
 export function Ui3Home() {
   const skin = useSkinArt();
@@ -114,14 +125,8 @@ export function Ui3Home() {
   const todoN = moves.length + (pipe?.due.length ?? 0);
 
   /* the practice at a glance */
-  const stages = pipe
-    ? [
-        { k: "To reach out", n: pipe.counts.reach, col: "var(--m-cobalt)" },
-        { k: "Talking", n: pipe.counts.sent + pipe.counts.replied + pipe.counts.meeting, col: "var(--m-forest-3)" },
-        { k: "Proposal", n: pipe.counts.proposal, col: "var(--m-gold)" },
-        { k: "Won", n: pipe.counts.won, col: "var(--m-amethyst)" },
-      ]
-    : [];
+  // The board's own stage names (lib/pipeline STAGE_WORDS), in its order: never a bucket the board doesn't have.
+  const stages = pipe ? HOME_STAGES.map((x) => ({ k: STAGE_WORDS[x.s], n: pipe.counts[x.s], col: x.col })) : [];
   const pipeN = stages.reduce((a, s) => a + s.n, 0);
   const knownN = known ? known.people.filter((p) => !p.away).length : null;
 

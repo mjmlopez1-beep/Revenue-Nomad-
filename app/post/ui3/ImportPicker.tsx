@@ -1,0 +1,103 @@
+"use client";
+
+/**
+ * "Import contacts" on My Network: a small picker of the three sources (Google, the LinkedIn file,
+ * a contacts file), each with what it holds for the member now. Picking one starts that import in
+ * place: Google goes straight to its consent screen when it can be connected, a file opens the
+ * file picker inside the same panel (network/ConnectPanel.tsx, which says what Merlin reads and
+ * what it never does). Settings › Connections, at that source's own row, is one link away for
+ * everything else (Disconnect, Read again, Delete).
+ */
+import { useState } from "react";
+import { ServiceIcon } from "../../ui/ServiceIcon";
+import { ConnectPanel, SOURCE_TEXT, type SourceKey } from "../network/ConnectPanel";
+import { startGoogle } from "../network/Network";
+import { useNetwork } from "../network/useNetwork";
+import { usePaths } from "../network/usePaths";
+import { openSettings } from "../settings/at";
+import { useApp } from "../shell/pages";
+import { Ic } from "./icons";
+import { useDialog } from "./work/parts";
+import { IMPORT_SOURCES, importStatus } from "./importModel";
+
+export function ImportPicker({ onClose }: { onClose: () => void }) {
+  const c = useApp();
+  const ref = useDialog(onClose);
+  const net = useNetwork();
+  const { view: paths } = usePaths();
+  const [pick, setPick] = useState<SourceKey | null>(null);
+  const g = net.view?.google ?? null;
+  const st = {
+    googleOn: !net.off && !!net.view,
+    googleReady: !!net.view?.configured,
+    googleConnected: !!g && g.status !== "reconnect",
+    li: paths?.linkedin ?? null,
+    csv: paths?.csv ?? null,
+  };
+  const choose = (k: SourceKey) => {
+    // Google, ready and not yet connected: straight to its own consent screen (it comes back to My Network's connections).
+    if (k === "google" && st.googleOn && st.googleReady && !st.googleConnected) return startGoogle();
+    setPick(k);
+  };
+  const toRow = (k: SourceKey) => (onClose(), openSettings(c.openPage, "conn", k));
+  return (
+    <div className="m-scrim u3-imp-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={ref} className={`m-sheet u3-imp${pick ? " picked" : ""}`} role="dialog" aria-modal="true" aria-labelledby="u3-imp-h">
+        <div className="u3-imp-h">
+          {pick && (
+            <button type="button" className="m-iconbtn sm plain" aria-label="Back to the three sources" onClick={() => setPick(null)}>
+              <Ic n="back" />
+            </button>
+          )}
+          <h2 className="m-h3" id="u3-imp-h">
+            {pick ? IMPORT_SOURCES.find((x) => x.k === pick)!.name : "Import contacts"}
+          </h2>
+          <button type="button" className="m-iconbtn sm plain" aria-label="Close" onClick={onClose}>
+            <Ic n="x" />
+          </button>
+        </div>
+        {!pick ? (
+          <>
+            <p className="m-sub">Pick where your contacts are. Only you see them, and nothing costs a credit.</p>
+            <ul className="u3-imp-list" data-picker="import">
+              {IMPORT_SOURCES.map((x) => (
+                <li key={x.k}>
+                  <button type="button" className="u3-imp-row" data-src={x.k} onClick={() => choose(x.k)}>
+                    <ServiceIcon service={x.icon} size={22} />
+                    <span>
+                      <b>{x.name}</b>
+                      <small>{importStatus(x.k, st)}</small>
+                    </span>
+                    <Ic n="right" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="m-small u3-imp-foot">
+              Everything you connected, and how to remove it, is in{" "}
+              <a
+                href={c.hrefOf("settings")}
+                onClick={(e) => {
+                  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+                  e.preventDefault();
+                  onClose();
+                  openSettings(c.openPage, "conn");
+                }}
+              >
+                Settings, Connections
+              </a>
+              .
+            </p>
+          </>
+        ) : (
+          <>
+            <ConnectPanel key={pick} start={pick} variant="inline" autoPick={pick !== "google"} onSeeKnown={onClose} onNext={onClose} nextLabel="Back to My Network" />
+            <button type="button" className="tp-flink u3-imp-row-link" onClick={() => toRow(pick)}>
+              {SOURCE_TEXT[pick].name} in Settings
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

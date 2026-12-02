@@ -6,7 +6,7 @@
  * (Voice.tsx), Connections (Integrations, Granola, Google from Your network, the LinkedIn
  * connections file and a contacts file), Notifications (the same switches as Alerts and workflows),
  * Signature (MySignature.tsx), Privacy (the directory, the name on your seats, leads), Your agents
- * (Stage 7a's card to Agent access), Plan (to Credits and usage) and Your account (the sign-in link,
+ * (Stage 7a's card to Agent access), Plan (to Plan and billing) and Your account (the sign-in link,
  * closing the account with 30 days to bring it back). On the left, Your setup: what is done, what
  * is next.
  *
@@ -1229,13 +1229,13 @@ function PlanSec() {
             Credits and usage
           </button>
           <button type="button" className="btn btn-ghost" onClick={() => c.openPage("billing")}>
-            Billing and receipts
+            Plan and billing
           </button>
         </span>
         <span className="st-note">
           {p.name === "trial"
             ? `You are on the ${planName(p)}. When it ends you move to Free unless you choose a plan. Nothing is deleted.`
-            : `You are on ${planName(p)}. Billing and receipts are in Credits and usage.`}
+            : `You are on ${planName(p)}. Changing, pausing or ending it is in Plan and billing.`}
         </span>
       </div>
       <Side

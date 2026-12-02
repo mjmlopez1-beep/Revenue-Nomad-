@@ -812,6 +812,14 @@ async function main() {
   const offWay = render(a3.me, React.createElement(D.YourWayIn, { i: deriveAll(a3.companies).find((i) => i.c.id === lark.c.id) ?? lark, seats: [] }));
   check("and the pages draw nothing of it", !/Dana Whitfield|from your|You know/.test(offWay) && !offWay.includes("nw-wayin") && renderToStaticMarkup(React.createElement(N2.KnowChip, { companyId: lark.c.id })) === "");
   globalThis.fetch = realFetch;
+
+  // Phase 2 (p2nav): Import contacts on My Network is a picker of the three sources, each started in place.
+  {
+    const im = await import("../app/post/ui3/importModel");
+    const ip = readFileSync("app/post/ui3/ImportPicker.tsx", "utf8");
+    check("P2.3 the picker: Google (its consent screen at once when it can connect), the LinkedIn file and a contacts file (their pickers in place)", im.IMPORT_SOURCES.map((x) => x.k).join() === "google,linkedin,csv" && /st\.googleOn && st\.googleReady && !st\.googleConnected\) return startGoogle\(\)/.test(ip) && /autoPick=\{pick !== "google"\}/.test(ip));
+    check("P2.3 Google already connected says so, and opens its own row", im.importStatus("google", { googleOn: true, googleReady: true, googleConnected: true, li: null, csv: null }) === "Connected" && /openSettings\(c\.openPage, "conn", k\)/.test(ip));
+  }
 }
 
 try {

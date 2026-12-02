@@ -41,6 +41,8 @@ import { GiveChips, PersonBtn, cardCo, personNote, useClayBack, type PersonRef }
 import { personGives } from "./personModel";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
+// Import contacts: the three sources, each started in place (ImportPicker.tsx), never the whole Settings table.
+const ImportPicker = dynamic(() => import("./ImportPicker").then((m) => m.ImportPicker), { ssr: false });
 
 type Grp = "opps" | "dm" | "clients" | "fellows";
 type Tab = "opps" | "all" | "cos";
@@ -116,6 +118,7 @@ export function Ui3Network() {
   const [tab, setTab] = useState<Tab>("opps");
   const [qf, setQf] = useState<QF | null>(null);
   const [src, setSrc] = useState<Src | null>(null);
+  const [importing, setImporting] = useState(false);
   const [sort, setSort] = useState<"due" | "recent" | "name">("due");
   const [sel, setSel] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ m: Move; row: RadarRow; intro: boolean; first: string; strength: string | null } | null>(null);
@@ -192,6 +195,7 @@ export function Ui3Network() {
   const next = warmList(warm)[0] ?? null;
   const popP = pop ? people.find((x) => x.p.key === pop.key) ?? null : null;
 
+  const importer = importing ? <ImportPicker onClose={() => setImporting(false)} /> : null;
   if (!k.known && !k.off && !k.failed)
     return (
       <main className="tp-main tp-main-page u3 u3p">
@@ -201,6 +205,7 @@ export function Ui3Network() {
 
   return (
     <main className="tp-main tp-main-page u3 u3p u3-nw" id="tp-page" onClick={() => pop && setPop(null)}>
+      {importer}
       <div className="u3-wrap">
         <Band
           art="titleCamp"
@@ -208,7 +213,7 @@ export function Ui3Network() {
           lede="The relationships that can grow your practice."
           extra={
             <div className="nw-hacts">
-              <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => c.openPage("settings")}>
+              <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setImporting(true)}>
                 <Ic n="plus" />
                 Import contacts
               </button>
@@ -228,7 +233,7 @@ export function Ui3Network() {
               <h2 className="m-h3">Bring in who you know.</h2>
               <p className="m-sub">Connect your mail and calendar, or add a contacts file, and Merlin shows who you know at the companies you want, how you know them, and when you last spoke. Only you see it.</p>
               <div className="nm-acts">
-                <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("settings")}>
+                <button type="button" className="m-btn m-btn-primary" onClick={() => setImporting(true)}>
                   <Ic n="plus" />
                   Import contacts
                 </button>

@@ -275,8 +275,10 @@ const PAGE_TITLE: Record<Page, string> = {
  * the one Fractionals page (Peers and the directory) at all three of its addresses, Credits and usage
  * for ?p=credits and ?p=billing (its Plans tab), Home for Today, Pipeline (the rail's name) for Your pipeline. The lists keep the rail's names (UI2_TYPE_TITLE).
  */
-const UI2_TITLE: Partial<Record<Page, string>> = { today: "Home", radar: "Crystal Ball", peers: "Fractionals", fractionals: "Fractionals", partners: "Fractionals", credits: "Credits and usage", billing: "Credits and usage", pipeline: "Pipeline" };
-const pageTitle = (p: Page, ui2: boolean) => (ui2 ? UI2_TITLE[p] ?? PAGE_TITLE[p] : PAGE_TITLE[p]);
+const UI2_TITLE: Partial<Record<Page, string>> = { today: "Home", radar: "Crystal Ball", peers: "Fractionals", fractionals: "Fractionals", partners: "Fractionals", credits: "Credits and usage", billing: "Plan and billing", pipeline: "Pipeline" };
+/** The new design's names, the same as its sidebar's labels (ui3/Shell.tsx UI3_LABEL): Workflows at ?p=alerts, My Network, Warm Paths. */
+const UI3_TITLE: Partial<Record<Page, string>> = { alerts: "Workflows", notifications: "Workflows", network: "My Network", warm: "Warm Paths", getin: "Warm Paths" };
+const pageTitle = (p: Page, ui2: boolean, ui3 = false) => (ui3 ? UI3_TITLE[p] ?? UI2_TITLE[p] ?? PAGE_TITLE[p] : ui2 ? UI2_TITLE[p] ?? PAGE_TITLE[p] : PAGE_TITLE[p]);
 const TYPE_TITLE: Record<RecordType, string> = { companies: "Companies", engagements: "Seats", people: "Decision makers" };
 /** The lists' names in the new look's rail: Decision makers is People there. */
 const UI2_TYPE_TITLE: Record<RecordType, string> = { companies: "Companies", engagements: "Seats", people: "People" };
@@ -521,7 +523,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const [checkOff, hideCheck] = useStoredFlag("tp_check_off");
   const [sinceOff, setSinceOff] = useState(false);
   const [keysOff, setKeysOff] = useState(() => store.get("tp_keys_off") === "1");
-  /** The "Your profile" sheet (with the Ideal Fractional Profile) and the "Save this view" sheet. */
+  /** The "Your profile" sheet (with the Ideal Fractional Profile) and the "Save as alert" sheet. */
   const [icpOpen, setIcpOpen] = useState(false);
   /** The member skipped the Ideal Fractional Profile in onboarding during this visit (app/onboard sets it). */
   const [icpSkipped] = useState(() => {
@@ -1865,7 +1867,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const noun = recordType === "companies" ? ["company", "companies"] : recordType === "engagements" ? ["seat", "seats"] : ["person", "people"];
 
   // The tab's title says where the member is.
-  const docTitle = page !== "table" ? pageTitle(page, ui2) : recordOpen && drawerInfo ? (drawerInfo.c.hidden ? "Locked company" : drawerInfo.c.name) : ui2 ? (tab === "hiring" ? "Hiring now" : UI2_TYPE_TITLE[recordType]) : TYPE_TITLE[recordType];
+  const docTitle = page !== "table" ? pageTitle(page, ui2, ui2 && !!me.ui3) : recordOpen && drawerInfo ? (drawerInfo.c.hidden ? "Locked company" : drawerInfo.c.name) : ui2 ? (tab === "hiring" ? "Hiring now" : UI2_TYPE_TITLE[recordType]) : TYPE_TITLE[recordType];
   useEffect(() => {
     const want = `${docTitle} · Merlin`;
     document.title = want;
@@ -2532,7 +2534,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     setHiredFolded(true);
   };
   /**
-   * "Save this view". On Free (billing live) with its one view saved already, a new one opens the
+   * "Save as alert". On Free (billing live) with its one view saved already, a new one opens the
    * plans instead ("Watch a second market"), with what this view would have caught: the new roles
    * at the companies listed now, first seen in the last 30 days. A saved view on screen still opens
    * its own sheet (rename, email, remove).
@@ -3031,7 +3033,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
             )}
           </span>
           <button type="button" className="tp-sortbtn tp-savebtn" onClick={askSave} aria-pressed={!!currentView}>
-            {currentView ? "Saved view" : "Save this view"}
+            {currentView ? "Your alert" : "Save as alert"}
             {saveTag}
           </button>
           {sortMenu}
@@ -3195,8 +3197,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       return tab === "all" || !t ? `All ${(recordType === "people" ? "people" : TYPE_TITLE[recordType]).toLowerCase()}` : t.label;
     }
     if (onScreen === "today") return "Home";
-    // ?p=billing is Credits and usage's Plans tab in the new look: the page's own name, as ?p=credits.
-    return navOn2 && onScreen !== "seats" && (onScreen !== "network" || !network) ? navOn2.label : pageTitle(onScreen, ui2);
+    // Plan and billing (?p=billing) and Your seats are pages of their own: their own names, not the rail item that marks them.
+    if (ui3 && (onScreen === "alerts" || onScreen === "notifications")) return pageTitle(onScreen, ui2, true);
+    return navOn2 && onScreen !== "seats" && onScreen !== "billing" && (onScreen !== "network" || !network) ? navOn2.label : pageTitle(onScreen, ui2, ui3);
   })();
   const headCrumbs: Crumb[] =
     onScreen === "today"

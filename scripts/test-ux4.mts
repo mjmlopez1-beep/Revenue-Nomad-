@@ -470,6 +470,14 @@ async function main() {
   const ways = rf("lib/paths/ways.ts", "utf8");
   check("the note's dialog says To whoever decides, never To Their decision maker", /first: "whoever decides", phrase: "whoever decides"/.test(ways) && /to: t\.startsWith\("whoever"\) \? t : T0/.test(ways));
   check("the company page uses it", /\{writeToWords\(best\.nodes\[best\.nodes\.length - 1\] \?\? null\)\}/.test(rf("app/post/ui3/Company.tsx", "utf8")) && !/Write to \{\(best\.nodes/.test(rf("app/post/ui3/Company.tsx", "utf8")));
+
+  // Phase 2 (p2nav): Your seats has its own place in the sidebar (under Work), and the add sheet names it as the sidebar does.
+  {
+    const ng = read("app/post/ui3/navGroups.ts");
+    const am = read("app/post/AddModal.tsx");
+    check("P2.1 Your seats is in the sidebar under Work, by its page's name", /work: \["pipeline", "yourseats"/.test(ng) && /yourseats: "Your seats"/.test(ng));
+    check("P2.1 Add what you know says where a seat goes by the same name (no 'your Seats page')", /It goes on Your seats\./.test(am) && !/your Seats page/.test(am));
+  }
 }
 
 try {

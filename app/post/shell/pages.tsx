@@ -446,7 +446,7 @@ function RadarP() {
 }
 function BillingP() {
   const c = useApp();
-  // The new look: Plan and billing is Credits and usage's Plans tab (every email's ?p=billing&plans=1 and Stripe's way back land there).
+  // The new look: Plan and billing is its own page, apart from Credits and usage (every email's ?p=billing&plans=1 and Stripe's way back land there).
   if (c.ui2) return <CreditsUsageL page="billing" />;
   return <BillingPage view={c.view} refresh={c.refresh} />;
 }

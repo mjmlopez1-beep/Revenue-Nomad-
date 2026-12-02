@@ -993,7 +993,7 @@ function DiscardAsk({ what, onKeep, onDiscard }: { what: string; onKeep: () => v
 export type AddKind = "mine" | "known" | "person" | "rate" | "fact" | "newco";
 
 const KINDS: { k: AddKind; name: string; tab?: string; line: string; earn: string; icon: string }[] = [
-  { k: "mine", name: "A seat you held", line: "Your own fractional work. Function, title, dates, pay and how it came about. It goes on your Seats page.", earn: "Up to about 12 credits", icon: "M6 4v9h12V4M4 13h16v4H4zM7 17v3M17 17v3" },
+  { k: "mine", name: "A seat you held", line: "Your own fractional work. Function, title, dates, pay and how it came about. It goes on Your seats.", earn: "Up to about 12 credits", icon: "M6 4v9h12V4M4 13h16v4H4zM7 17v3M17 17v3" },
   { k: "known", name: "A seat you know about", tab: "A seat you know", line: "A seat someone else held, or a role that is open now. Merlin takes a seat only from the fractional who held it, so you add who hired for it.", earn: "+1 for each answer", icon: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" },
   { k: "person", name: "A person and their role", tab: "A person", line: "Who hires, who decides, or who a seat reported to. Name, title and how to reach them.", earn: "Up to 6 credits", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1.5-4 4.5-5 8-5s6.5 1 8 5" },
   { k: "rate", name: "A rate", line: "What one of your seats paid. Put it on the seat, or share it for the benchmarks only.", earn: "+1 credit", icon: "M12 3v18M16 7.5c-.8-1.5-2.3-2-4-2-2.2 0-4 1-4 3s1.8 2.7 4 3.2 4 1.3 4 3.3-1.8 3-4 3c-1.9 0-3.4-.7-4.2-2.2" },
@@ -1169,7 +1169,7 @@ function RateKind({ infos, onDone }: { infos: CoInfo[]; onDone: (s: Sent & { com
   if (!seats.length)
     return (
       <p className="am-note">
-        Every seat on your Seats page has a rate, or none is under your name yet. Add a seat you held first, with its rate in the form.
+        Every seat in Your seats has a rate, or none is under your name yet. Add a seat you held first, with its rate in the form.
       </p>
     );
   const label = (x: (typeof seats)[number]) => [x.i.c.hidden ? "A locked company" : x.i.c.name, shown(x.e.cells.role) ?? shown(x.e.cells.function), shown(x.e.cells.start)?.slice(0, 4)].filter(Boolean).join(", ");
@@ -1184,7 +1184,7 @@ function RateKind({ infos, onDone }: { infos: CoInfo[]; onDone: (s: Sent & { com
             </button>
           ))}
         </div>
-        <p className="am-hint">These are the seats on your Seats page with no rate yet.</p>
+        <p className="am-hint">These are your seats with no rate yet.</p>
       </fieldset>
       {s && (
         <fieldset className="am2-fs">
@@ -1274,7 +1274,7 @@ function AddAside() {
         </h3>
         <p>Members see the fact, never your name beside it. That goes for a rate, a person and a company detail.</p>
         <p>
-          <strong>The one exception is your own seat.</strong> You are the seat holder, so your name is on it. You can hide it on your Seats page.
+          <strong>The one exception is your own seat.</strong> You are the seat holder, so your name is on it. You can hide it in Your seats.
         </p>
         <p>
           <strong>Your rate can stay out of sight.</strong> Share it for the benchmarks only and it is never shown with your name or the seat.
@@ -1776,7 +1776,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
         </div>
       )}
       {(done.what === "seat" || done.what === "claim") && !nothingNew && (
-        <p className="am-note">It is on your Seats page now. If the seat matches one Merlin already had, your name went on that one, so it never counts as two hires.</p>
+        <p className="am-note">It is in Your seats now. If the seat matches one Merlin already had, your name went on that one, so it never counts as two hires.</p>
       )}
       {done.what === "person" && <p className="am-note">If this person was already on file, your answers went on that person and only the new ones earned.</p>}
       {done.what === "company" && <p className="am-note">The company is yours to add to now. Add your seat there next.</p>}

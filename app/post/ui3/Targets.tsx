@@ -12,7 +12,7 @@
  * The full Companies table (every column, filter, sort and saved view) is today's workbench, one
  * click away ("Full table"). The top bar's search narrows these lists too.
  */
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import { useApp } from "../shell/pages";
 import { IcpSuggestCard } from "../IcpSuggest";
@@ -26,7 +26,7 @@ import { isWarm, setWarmFocus, useCoActs, useTargets, type TRow } from "./data";
 import { Art } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Wait, ownClick } from "./parts";
-import { FIT_TIP, coLine, coName, coTitle, isGoodFit, isStrong, numWord, plural, predicted } from "./model";
+import { FIT_TIP, coLine, coName, coTitle, isGoodFit, isStrong, keepPlace, numWord, plural, predicted } from "./model";
 import { oppTitle } from "./Home";
 import { raisedWithin } from "@/lib/funding/types";
 import { DraftBtn, GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
@@ -51,6 +51,9 @@ const PAGE = 40;
 const cellV = (c: import("@/lib/tableTypes").Cell | undefined) => (c?.s === "value" ? c.v : "");
 let mode: "list" | "table" | "lookalikes" = "list";
 let lastTab: TabK = "opps";
+
+/** The rows opened from the list on screen, kept for this visit (Target Companies keeps them in place). */
+let pinStore: { key: string; m: Map<string, number> } = { key: "", m: new Map() };
 
 export function Ui3Targets() {
   const c = useApp();
@@ -111,7 +114,22 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
     return xs;
   }, [tab, tile, q, t.opps, t.saved, t.all]);
   const chip = QFS.find((x) => x.k === qf);
-  const rows = chip ? base.filter(chip.f) : base;
+  // A company opened from this list keeps its row (and is marked) until the list itself changes, back from its page too.
+  const listKey = JSON.stringify([tab, tile, q, qf]);
+  const [pinned, setPinnedRaw] = useState<Map<string, number>>(() => (pinStore.key === listKey ? pinStore.m : new Map()));
+  const setPinned = (f: (m: Map<string, number>) => Map<string, number>) =>
+    setPinnedRaw((m) => {
+      const next = f(m);
+      pinStore = { key: listKey, m: next };
+      return next;
+    });
+  useEffect(() => {
+    if (pinStore.key !== listKey) {
+      pinStore = { key: listKey, m: new Map() };
+      setPinnedRaw(pinStore.m);
+    }
+  }, [listKey]);
+  const rows = keepPlace(chip ? base.filter(chip.f) : base, (r) => r.i.c.id, pinned);
   const n = rows.length;
 
   const head =
@@ -259,7 +277,20 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
               <span />
             </div>
             {rows.length ? (
-              rows.slice(0, limit).map((r) => <TRowView key={r.i.c.id} r={r} cols={cols} radar={radar.get(r.i.c.id) ?? null} fn={fn} onPipe={() => void addPipe(r)} onHide={() => void hide(r)} busy={acts.busy === r.i.c.id} />)
+              rows.slice(0, limit).map((r, at) => (
+                <TRowView
+                  key={r.i.c.id}
+                  r={r}
+                  cols={cols}
+                  radar={radar.get(r.i.c.id) ?? null}
+                  fn={fn}
+                  onPipe={() => void addPipe(r)}
+                  onHide={() => void hide(r)}
+                  busy={acts.busy === r.i.c.id}
+                  opened={pinned.has(r.i.c.id)}
+                  onOpening={() => setPinned((m) => (m.has(r.i.c.id) ? m : new Map(m).set(r.i.c.id, at)))}
+                />
+              ))
             ) : (
               <div className="empty">
                 <b>Nothing here yet.</b>
@@ -291,8 +322,20 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   );
 }
 
-function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols: string; radar: import("@/lib/radar/types").RadarRow | null; fn: string | null; onPipe: () => void; onHide: () => void; busy: boolean }) {
+function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, onOpening }: { r: TRow; cols: string; radar: import("@/lib/radar/types").RadarRow | null; fn: string | null; onPipe: () => void; onHide: () => void; busy: boolean; /** Opened from this list just now: it stays in its row, marked. */ opened?: boolean; onOpening?: () => void }) {
   const c = useApp();
+  // One click opens it: the button waits for that answer (no second request, no second toast).
+  const [opening, setOpening] = useState(false);
+  const openIt = async () => {
+    if (opening) return;
+    setOpening(true);
+    onOpening?.();
+    try {
+      await ui.unlock({ entity: "company", id: i.c.id, field: "identity" });
+    } finally {
+      setOpening(false);
+    }
+  };
   const ui = useUi();
   const acts = useCoActs();
   const i = r.i;
@@ -321,7 +364,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols:
   // Give to get: at most two facts missing here, the most valuable first, only where adding earns now.
   const gives = rowGives(c.me, { id: i.c.id, hidden: !!i.c.hidden, own: !!i.c.added || i.engs.some((e) => e.yours), cells: i.c.cells, people: i.people, fitMissing: r.fit.traits.filter((t) => t.unknown && t.fact).map((t) => t.fact!) });
   return (
-    <div className="m-tr" style={{ "--cols": cols } as CSSProperties}>
+    <div className={`m-tr${opened ? " tg-opened" : ""}`} style={{ "--cols": cols } as CSSProperties} data-opened={opened ? "1" : undefined}>
       <div className="tg-cocell">
       <a
         className="m-co"
@@ -431,7 +474,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy }: { r: TRow; cols:
           </span>
         ) : i.c.hidden ? (
           // A locked company opens first (F10): the record's own unlock, which quotes and asks before it spends.
-          <button type="button" className="m-btn m-btn-secondary" title={freeCompanyNow(c.me) ? "Opens free today: its name, website and job postings." : `${COMPANY_PRICE} credits: its name, website and job postings. Merlin asks before it spends.`} aria-label={freeCompanyNow(c.me) ? `Open ${name} free` : `Open company, ${COMPANY_PRICE} credits`} onClick={() => void ui.unlock({ entity: "company", id: i.c.id, field: "identity" })}>
+          <button type="button" className="m-btn m-btn-secondary" title={freeCompanyNow(c.me) ? "Opens free today: its name, website and job postings." : `${COMPANY_PRICE} credits: its name, website and job postings. Merlin asks before it spends.`} aria-label={freeCompanyNow(c.me) ? `Open ${name} free` : `Open company, ${COMPANY_PRICE} credits`} disabled={opening} aria-busy={opening || undefined} onClick={() => void openIt()}>
             {freeCompanyNow(c.me) ? (freeLocked ? "Not opened yet · Open free" : "Open free") : freeLocked ? "Not opened yet · Open company" : "Open company"}
           </button>
         ) : (

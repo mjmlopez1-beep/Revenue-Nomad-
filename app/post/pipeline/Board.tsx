@@ -54,6 +54,7 @@ import {
   summaryWords,
   toWords,
   wayOf,
+  NO_WAY,
   type ColKey,
   type ExampleCard,
   type FilterKey,
@@ -674,7 +675,7 @@ function DealTable({
       case "plValue":
         return shownMonthly(d) ? two(<strong className="num">{money(d.monthly)}</strong>, "a month") : two(<span className="pl2-muted">{d.stage === "won" ? "No terms yet" : "Not set"}</span>);
       case "plWay":
-        return two(wayOf(d, routes.get(d.company)) ?? <span className="pl2-muted">None chosen yet</span>, toWords(d));
+        return two(wayOf(d, routes.get(d.company)) ?? <span className="pl2-muted">{NO_WAY}</span>, toWords(d));
       case "plNext": {
         const n = nextOf(d, today);
         return two(n.title, n.due, n.hot ? "pl2-strong" : "");

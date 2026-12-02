@@ -295,7 +295,15 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
     s.missing.includes("rate"),
   ).length;
   const ways = waysToEarn(me, { seatsNoRate, seats: c.shell.seats.length });
-  const tabs = CREDIT_TABS.filter((t) => t !== "plans" || !!plan);
+  // Plan and billing is its own page (?p=billing): Credits and usage keeps its three tabs, and a way there.
+  const tabs = CREDIT_TABS.filter((t) => t !== "plans");
+  const billingPage = page === "billing" && !!plan;
+  const toBilling = () => c.openPage("billing");
+  // An old address for the Plans tab on Credits and usage (?p=credits&tab=plans): Plan and billing.
+  useEffect(() => {
+    if (page === "credits" && tab === "plans" && plan) toBilling();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, tab, !!plan]);
   const owes = owedLine(owed);
   const unlocks = unlockLimitLine(me, view.ledger);
   const capped = !!me.earnResetsAt || me.earned24h >= me.earnCap;
@@ -485,7 +493,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
           <button
             type="button"
             className="btn btn-sm cnu-tile-go"
-            onClick={() => setTab("plans")}
+            onClick={toBilling}
           >
             See the plans
           </button>
@@ -824,7 +832,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       case "lead":
         return () => c.openPage("fractionals");
       case "plan":
-        return () => setTab("plans");
+        return toBilling;
       case "topup":
         return () => void buyTopup().then((m) => setTopupSaid(m));
     }
@@ -1061,9 +1069,9 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
         <button
           type="button"
           className="btn btn-sm"
-          onClick={() => setTab("plans")}
+          onClick={toBilling}
         >
-          Compare the plans
+          Plan and billing
         </button>
       </div>
       <p className="cnu-note">
@@ -1096,7 +1104,6 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
         {rulesCard}
       </>
     );
-  else if (tab === "plans" && plan) panel = plansPanel;
   else
     panel = (
       <>
@@ -1111,6 +1118,28 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
         </div>
         {admin}
       </>
+    );
+
+  if (billingPage)
+    return (
+      <div className="cnu-page cnu-billing" data-page="billing">
+        <p className="cnu-lead">Your plan, what it costs, and changing or pausing it. Your credits are in Credits and usage.</p>
+        {plansPanel}
+        <p className="cnu-settings">
+          What you earned and spent is in{" "}
+          <a
+            href={c.hrefOf("credits")}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+              e.preventDefault();
+              c.openPage("credits");
+            }}
+          >
+            Credits and usage
+          </a>
+          .
+        </p>
+      </div>
     );
 
   return (
@@ -1169,7 +1198,6 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
             {t === "earn" && (
               <span className="cnu-tab-n num">{ways.length}</span>
             )}
-            {t === "plans" && <span className="cnu-tab-n num">3</span>}
           </button>
         ))}
       </div>

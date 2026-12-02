@@ -57,7 +57,8 @@ import { TAB_NAME, TABS, dealOf, filledOf, isListedRole, isOpenRole, nextMoveOf,
 import "./company.css";
 import { clayTapWaiting } from "../clayClient";
 import { useKnown } from "../network/usePaths";
-import { coPeople } from "../ui3/coIntel";
+import { coPeople, openRolesApart, openRolesN, seatsOf } from "../ui3/coIntel";
+import { fitCount, fitFor, yourFnWords } from "../ui3/model";
 
 /** What the page hands the person bubble when a name in Who decides here is chosen. */
 export interface BubbleProps {
@@ -112,13 +113,17 @@ export interface CompanyRecordProps {
   onStripOff?: () => void;
 }
 
+/** The fit on the record's header, as the table's ring says it: "Fit 3/4", "Set your ideal client to see fit". */
+export const fitChip = (f: ReturnType<typeof fitFor>) => (f.client ? f.client.words : f.of ? `Fit ${f.n}/${f.of}` : f.asked ? "Fit: nothing on file yet" : "Set your ideal client to see fit");
+
 /** The fit words for "Why it fits you": the seats on file, the gap in the member's function, and who leads it. */
 function whyFits(i: CoInfo, mine: string | null): string {
   const bits = [fitReason(i).replace(/\.$/, "")];
   const fg = fnGap(i, mine);
   const fn = namedFn(mine);
   if (fg.gap && fn) bits.push(fg.led ? `a full-time ${fn} leader is on file, and no fractional ${fn} seat` : `no fractional ${fn} seat is on file, so that gap is your function`);
-  else if (fn && i.fns.includes(fn)) bits.push(`they hired in your function before`);
+  // The same words as the Intelligence view's buying signal (ui3/model.ts yourFnWords): a hire on file, else an open role, never "hired" for a posting.
+  else if (fn && (i.fnState.hired.includes(fn) || i.fnState.hiring.includes(fn))) bits.push(yourFnWords(i, fn).toLowerCase().replace(/^hired/, "they hired").replace(/^an open/, "they have an open"));
   return `${bits.map((b) => b.replace(/^./, (x) => x.toUpperCase())).join(". ")}.`;
 }
 
@@ -220,7 +225,10 @@ export function CompanyRecord(props: CompanyRecordProps) {
   };
 
   // The tabs' counts: seats, people, ways in, open roles, notes, and the deal's stage.
-  const seatsN = i.engs.length;
+  // Seats are the fractional seats on file, the same list the Intelligence view counts (ui3/coIntel.ts seatsOf): an open role is counted apart, in Open roles.
+  // The fit, as the new design's table and Intelligence view show it (ui3/model.ts fitFor): one source.
+  const fit3 = fitFor(i, ui.me);
+  const seatsN = seatsOf(i, namedFn(mine)).length;
   const peopleN = i.people.length + alsoKnown.length;
   const rolesOpen = i.engs.filter(isOpenRole).length;
   const rolesN = i.engs.filter(isListedRole).length;
@@ -356,6 +364,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
           <>
             <section className="co-card" aria-labelledby="co-fit-h">
               <h2 id="co-fit-h">Why it fits you</h2>
+              {ui3Head && <p className="co-fit-count">{fit3.client ? fit3.client.words : `Fits your ideal client: ${fitCount(fit3)}.`}</p>}
               <p>{whyFits(i, mine)}</p>
               <LeadsLine c={c} />
             </section>
@@ -377,6 +386,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
                 <h2 id="co-seats-h">
                   Fractional seats <span className="num tp-cnt">{seatsN}</span>
                 </h2>
+                {openRolesApart(openRolesN(i)) && <span className="co-sub co-seats-roles">{openRolesApart(openRolesN(i))}</span>}
                 <span className="co-sub">Function, start, hours a week and why they hired are free. {c.hidden ? "Who held each seat opens with the company." : "Who held each seat is free now the company is open."}</span>
               </div>
               <Timeline i={i} />
@@ -576,8 +586,8 @@ export function CompanyRecord(props: CompanyRecordProps) {
               <h1 className="co-name-h" tabIndex={-1}>
                 {name}
               </h1>
-              {/* "Hiring now" (ember) while a role is open, else the fit: the drawer's one chip. */}
-              <Fit i={i} big hot />
+              {/* "Hiring now" (ember) while a role is open, else the fit: the drawer's one chip. The new design shows the fit as its Intelligence view and table do. */}
+              {ui3Head ? <span className={`chip tp-tier tp-tier-big co-fit3${fit3.of ? "" : " none"}`} title={fitCount(fit3)}>{fitChip(fit3)}</span> : <Fit i={i} big hot />}
             </div>
             <div className="co-head-facts">
               {line.length ? <span className="num">{line.join(" · ")}</span> : <span className="co-sub">Industry, size and HQ not on file yet</span>}

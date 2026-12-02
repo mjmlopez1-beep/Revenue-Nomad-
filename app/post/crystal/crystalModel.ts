@@ -6,7 +6,7 @@
  * for each signal's weight (BUILD_PLAN part 8: no numeric score).
  */
 import type { Icp } from "@/lib/tableTypes";
-import type { RadarKind, RadarRow, RadarSigView } from "@/lib/radar/types";
+import { STRENGTH_WORD, type RadarKind, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type RadarTune, type TuneGroup } from "@/lib/radar/tune";
 
 /** A signal's short name on a row's chip: the real kind, in the member's words. */
@@ -86,6 +86,30 @@ export function stillWords(checked: string | null | undefined, today: string): s
   return d ? `Still true as of ${d === "Today" ? "today" : d === "Yesterday" ? "yesterday" : d}` : "Still true";
 }
 
+/** A signal's words with nothing stray in front ("· Hired", ". Hired", ", Hired" read "Hired"). */
+export const cleanLead = (s: string) => s.replace(/^[\s.,;:·•–—-]+/, "");
+/** A line that already says when ("in Jun 2026", "2025"). */
+const SAYS_WHEN = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(\d{4}|\d{1,2}\b)|\b(19|20)\d{2}\b|\b(today|yesterday)\b/i;
+/**
+ * A signal in one line: what happened, then when, said once and capitalised as a date is ("Hired a
+ * fractional CFO, Nov 20"; "Raised $4M in Jun 2026" keeps its own month and gets no second date).
+ * "Today", "Yesterday" and "Still true as of" read lower case after the comma.
+ */
+export function sigLine(line: string, when: string): string {
+  const what = cleanLead(sigParts(line).what);
+  if (!when || SAYS_WHEN.test(what)) return what;
+  const w = /^(Today|Yesterday|Still)\b/.test(when) ? when.charAt(0).toLowerCase() + when.slice(1) : when;
+  return `${what}, ${w}`;
+}
+/**
+ * Today's range: only the companies with a signal dated today. With none, every row stays and
+ * `none` is true, so the page says NO_SIGNALS_TODAY above its latest.
+ */
+export function todayOnly<R extends { sigs?: readonly Pick<RadarSigView, "at">[] | null }>(rows: readonly R[], today: string): { rows: R[]; none: boolean } {
+  const on = rows.filter((r) => (r.sigs ?? []).some((g) => g.at === today));
+  return on.length ? { rows: on, none: false } : { rows: [...rows], none: rows.length > 0 };
+}
+
 /** When a signal happened, in words: its day ("Nov 20"), or when a state was last seen true ("Still true as of Nov 28"). */
 export const sigWhen = (g: Pick<RadarSigView, "at" | "ongoing" | "checked">, today: string): string => (g.at ? dateWords(g.at, today) : g.ongoing ? stillWords(g.checked, today) : "");
 
@@ -95,7 +119,7 @@ export function sigParts(line: string): { what: string; more: string | null } {
     .split(" · ")
     .map((x) => x.trim())
     .filter((x) => x && !/^(ongoing|no date|still the case|still a good time)\.?$/i.test(x));
-  return { what: parts[0] ?? line, more: parts.length > 1 ? parts.slice(1).join(". ").replace(/\.\./g, ".") : null };
+  return { what: cleanLead(parts[0] ?? line), more: parts.length > 1 ? parts.slice(1).join(". ").replace(/\.\./g, ".") : null };
 }
 
 /**
@@ -103,7 +127,7 @@ export function sigParts(line: string): { what: string; more: string | null } {
  * Early (Low or not scored), with the reason: how many signals, and the newest one's day.
  */
 export function strengthOf(row: Pick<RadarRow, "band" | "sigs">, today: string): { word: "Strong" | "Building" | "Early"; reason: string } {
-  const word = row.band === "High" ? "Strong" : row.band === "Medium" ? "Building" : "Early";
+  const word = STRENGTH_WORD[row.band === "High" || row.band === "Medium" ? row.band : "Low"];
   const sigs = row.sigs ?? [];
   const n = sigs.length;
   const at = latestAt(sigs);

@@ -29,7 +29,7 @@ import { Ui3HeaderCtx, useUi3Head, useUi3Header } from "./head";
 import { isWarm, setWarmFocus, useCoActs, useTargets } from "./data";
 import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, Traits, Wait } from "./parts";
-import { ENRICH_TIP, FITS_IDEAL, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCount, fitSentence, initialsOf, numWord, plural, relOfWarmth, writeToWords } from "./model";
+import { ENRICH_TIP, FITS_IDEAL, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCount, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth, writeToWords } from "./model";
 import { Graph, GraphLegend } from "./Graph";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
@@ -113,7 +113,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
   const role = row?.role ?? null;
   const warm = isWarm(row?.warm) ? row!.warm : null;
   const way = useWayIn(i.c.hidden ? null : id);
-  const routes: RouteView[] = way.data?.routes ?? [];
+  const routes: RouteView[] = useMemo(() => oneRoutePerTarget(way.data?.routes ?? []), [way.data]);
   const best = routes[0] ?? null;
   const [alt, setAlt] = useState(0);
   const [traitsOpen, setTraitsOpen] = useState(false);

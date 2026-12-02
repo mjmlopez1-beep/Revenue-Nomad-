@@ -21,6 +21,7 @@
  * note opened in Gmail, Follow, the usual unlock). A locked company is said by its facts and opens
  * with the usual unlock. Animation is CSS only (ways.css), still with reduced motion.
  */
+import { STRENGTH_WORD } from "@/lib/radar/types";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { CoInfo } from "../model";
 import { useUi } from "../ui";
@@ -693,7 +694,7 @@ const H = 460;
 const LABELS_MAX = 14;
 const dotR = (fit: 1 | 2 | 3) => (fit === 3 ? 13 : fit === 2 ? 10 : 7);
 const rowName = (r: GetInRow) => r.name ?? `A locked company, ${r.facts || "facts on its record"}`;
-const dotLabel = (r: GetInRow) => `${rowName(r)}, ${ZONE_WORDS[r.zone].title}${r.way !== null ? `, ${r.way.toLowerCase()}` : ", no route yet"}, hiring odds ${r.odds}${r.hiringNow ? ", hiring now" : ""}`;
+const dotLabel = (r: GetInRow) => `${rowName(r)}, ${ZONE_WORDS[r.zone].title}${r.way !== null ? `, ${r.way.toLowerCase()}` : ", no route yet"}, signals ${STRENGTH_WORD[r.odds].toLowerCase()}${r.hiringNow ? ", hiring now" : ""}`;
 
 function GetInMap({ rows, focus, onFocus, onOpen }: { rows: GetInRow[]; focus: string | null; onFocus: (id: string) => void; onOpen: (id: string) => void }) {
   // Labels that fit: the one in focus first, then best first, never over another label, a dot or a zone's title.
@@ -841,7 +842,7 @@ function ListRow({ r, info, open }: { r: GetInRow; info: CoInfo | undefined; ope
           <Segs n={r.way === null ? 0 : wayBandIdx(r.way) + 1} of={3} />
         </span>
         <span>
-          Hiring odds: <strong>{r.odds}</strong>
+          Signals: <strong>{STRENGTH_WORD[r.odds]}</strong>
           <Segs n={odds} of={3} />
         </span>
       </span>
@@ -885,7 +886,7 @@ function Panel({ r, info, open, openCompany }: { r: GetInRow; info: CoInfo | und
       </div>
       <div className="wy-chips" style={{ marginTop: 0 }}>
         <Chip tone={r.zone === "go" ? "pine" : r.zone === "warm" ? "mint" : "outline"}>{ZONE_WORDS[r.zone].title}</Chip>
-        <Chip>Hiring odds: {r.odds}</Chip>
+        <Chip>Signals: {STRENGTH_WORD[r.odds]}</Chip>
         {r.hiringNow ? <Chip tone="ember">Open role</Chip> : null}
       </div>
       {r.why ? (
