@@ -31,7 +31,7 @@ import { OUT_WORDS, type OutReason, type RadarOutRow } from "@/lib/radar/out";
 import { TUNE_GROUPS, TUNE_WORDS, tuneFromWords, tunedCount, type RadarTune, type TuneGroup } from "@/lib/radar/tune";
 import { IconX, post, useToast } from "../../ui/shared";
 import { LikelihoodChip } from "../../ui/system";
-import { countryOf, isOpenRole, type CoInfo, type Row } from "../model";
+import { countryOf, icpSourceWords, isOpenRole, type CoInfo, type Row } from "../model";
 import { useUi } from "../ui";
 import { useApp, stripGone } from "../shell/pages";
 import { CompanyName } from "../Tables";
@@ -465,7 +465,7 @@ export function CrystalBallPage() {
       {/* The ideal client: tuned to it already (first visit), or the step inline when it is missing. */}
       {first && !editing && !icpEmptyOf(me.icp) && (
         <div className="cb-tuned">
-          <span>Already tuned to your ideal client, from what you said when you signed up:</span>
+          <span>Already tuned to your ideal client, {icpSourceWords(me)}:</span>
           {icpChips(me.icp, fn).map((t) => (
             <span key={t} className="cb-chip">
               {t}

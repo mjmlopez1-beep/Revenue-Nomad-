@@ -323,15 +323,18 @@ export function threeLines(
       ? ` On Free, one ${FEATURE_NAME} company a day opens free.`
       : "";
   return [
-    {
-      n: String(starter),
-      t: `You start with ${starter} credits.`,
-      s: "They are yours and they do not expire.",
-    },
+    // A paying member never reads Free's starting credits: everything is open on their plan.
+    me.openAll
+      ? { n: "0", t: "Everything is open on your plan.", s: "Credits are only for email and phone numbers." }
+      : {
+          n: String(starter),
+          t: `You start with ${starter} credits.`,
+          s: "They are yours and they do not expire.",
+        },
     {
       n: "−",
       t: me.openAll ? "You spend on email and phone." : "You spend to see.",
-      s: me.openAll ? "Pro opens everything. A person's email or phone number is 1 credit, where a fellow fractional added it." : `A company is ${COMPANY_PRICE} credits and a fact is 1.${opens}`,
+      s: me.openAll ? "A person's email or phone number is 1 credit, where a fellow fractional added it." : `A company is ${COMPANY_PRICE} credits and a fact is 1.${opens}`,
     },
     {
       n: "+1",

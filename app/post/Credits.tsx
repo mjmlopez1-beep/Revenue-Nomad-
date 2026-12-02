@@ -15,7 +15,7 @@ import { COMPANY_PRICE, EARN_CAP, FREE_EARN_RULE, OPEN_LINE, TRIAL_OPENS_DAILY, 
 import { IconChevron, Num, timeAgo, useToast } from "../ui/shared";
 import { atTime, copyText, plural } from "./hooks";
 import { ledgerLine, owedLine, unlockLimitLine } from "./ledger";
-import { freeCompanyNow, freeTodayWords } from "./display";
+import { freeCompanyNow, freeTodayWords, onPaidPlan, planKind, planRuleLine } from "./display";
 import { CRYSTAL_FREE_TODAY, FEATURE_NAME } from "@/lib/radar/types";
 import { Pro, useUi } from "./ui";
 import { CloseAccount, DataLink, NotificationsCard, SignInActions } from "./Settings";
@@ -294,12 +294,13 @@ export function MyCredits({ view, refresh, onUseInClaude, onNotifications }: { v
   const unlocks = unlockLimitLine(me, view.ledger);
   const share = phone && canShare();
   const rules: [string, "plus" | "minus" | "flat", string][] = [
-    [String(starter), "flat", `You start with ${starter} credits.`],
+    // Starting credits are Free's and the trial's story: a paying member never reads it (one credits story per plan).
+    ...(onPaidPlan(me) ? [] : ([[String(starter), "flat", `You start with ${starter} credits.`]] as [string, "plus" | "minus" | "flat", string][])),
     ["+1", "plus", "You add a fact that's missing. Every answer on a seat you held earns 1, and so do company facts like the HQ or size, or a hiring contact."],
     ...(me.openAll
       ? // Pro and Close: everything opens; credits are only for email and phone (OPEN_LINE).
         ([
-          ["0", "flat", `${OPEN_LINE} Every company, seat, rate and person shows on your plan, with no daily limit.`],
+          ["0", "flat", `${planRuleLine(me)} Every company, seat, rate and person shows on your plan, with no daily limit.`],
           ["−1", "minus", "You unlock a person's email or phone number, where a fellow fractional added it. It stays unlocked for you from then on."],
         ] as [string, "plus" | "minus" | "flat", string][])
       : ([
@@ -381,7 +382,10 @@ export function MyCredits({ view, refresh, onUseInClaude, onNotifications }: { v
           You can earn up to {me.earnCap} credits in any 24 hours, bonuses included. A bonus that would take you past {me.earnCap} is held and paid as soon as you have room. What you add past
           the limit still saves.
         </p>
-        <p>Only 5 answers a day about a company&apos;s industry, size, revenue or how they sell earn a credit. You can unlock up to 100 facts a day, or 25 on your first day.</p>
+        <p>
+          Only 5 answers a day about a company&apos;s industry, size, revenue or how they sell earn a credit.
+          {((k) => (k === "free" || k === "off" ? " You can unlock up to 100 facts a day, or 25 on your first day." : k === "trial" ? ` Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day.` : ""))(planKind(me))}
+        </p>
         {/* Free earns like every plan, for good (lib/tableFields.ts FREE_EARN_RULE), stated while billing is live. */}
         {me.plan && <p data-free-earn>{FREE_EARN_RULE}</p>}
       </div>

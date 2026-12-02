@@ -29,7 +29,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { FractionalRec, Me } from "@/lib/tableTypes";
 import { KNOWN_WORDS, type LeadRec, type PeerRec, type TeamRec } from "@/lib/peersCore";
-import { countryShort } from "../model";
+import { countryShort, icpSourceWords } from "../model";
 import { IconCheck, IconChevron, IconSearch, IconUsers, IconX, fmtMonth, timeAgo, useToast } from "../../ui/shared";
 import { useApp } from "../shell/pages";
 import { ShellHeader } from "../shell/Header";
@@ -397,7 +397,7 @@ export function FractionalsPage() {
     <div className="fy-ideal">
       {hasIcp ? (
         <>
-          <span>{first ? "Already filtered to your ideal client, from what you said when you signed up:" : "Fractionals whose clients look like your ideal client:"}</span>
+          <span>{first ? `Already filtered to your ideal client, ${icpSourceWords(me)}:` : "Fractionals whose clients look like your ideal client:"}</span>
           {icpChips(me).map((t) => (
             <span key={t} className="fy-ichip">
               {t}

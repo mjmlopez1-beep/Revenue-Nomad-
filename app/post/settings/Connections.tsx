@@ -544,6 +544,8 @@ function FeedsBox({ row }: { row: ConnRow }) {
  * call is Close.
  */
 function GranolaDetail({ row, status, flash }: { row: ConnRow; status: GranolaStatus | null; flash: (t: string, err?: boolean) => void }) {
+  // "Yours on the trial" is the trial's own words: a paying member never reads them.
+  const onTrial = useApp().me.plan?.name === "trial";
   const [key, setKey] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -634,7 +636,7 @@ function GranolaDetail({ row, status, flash }: { row: ConnRow; status: GranolaSt
         rows={
           status.connected
             ? [[oauth ? "Access" : "Key", oauth ? "Your Granola account, kept sealed" : status.last4 ? `Ends ${status.last4}, kept sealed` : "Kept sealed"], ["Part of", "Close"]]
-            : [["Without it", "Paste a transcript instead"], ["Part of", "Close, yours on the trial"]]
+            : [["Without it", "Paste a transcript instead"], ["Part of", onTrial ? "Close, yours on the trial" : "Close"]]
         }
       />
       <FeedsBox row={row} />

@@ -446,6 +446,13 @@ export interface Me {
   icp?: Icp | null;
   /** The ideal client's two parts and the learned values they dropped. */
   ideal?: IdealView;
+  /**
+   * A client of theirs Merlin noticed (a won deal first, else a seat or a case) whose facts their ideal client doesn't
+   * have yet: offered, never applied. Nothing filters by it until they say Yes (the idealSuggest action).
+   */
+  icpSuggest?: IcpSuggest | null;
+  /** Where the ideal client they chose came from, for the words beside a list filtered by it. */
+  icpSource?: IcpSource | null;
   /** Their own clients, by company: shown as "Your client since Feb 2025" where a fit would be. */
   clients?: ClientMark[];
   /** My signal engine (RN_SIGNALS, lib/signals): Act now in Crystal Ball. Left out while it is off for them. */
@@ -703,6 +710,26 @@ export type IcpDropped = Partial<Record<IcpKey, string[]>>;
  * by learning), what their clients have in common (`learned`, without the dropped values), and
  * the values they dropped. Me.icp is the two together.
  */
+export interface IcpSuggest {
+  /** The company's public id. */
+  id: string;
+  /** Its name, when the member's table shows it; else null (described by its facts). */
+  name: string | null;
+  /** A won deal, a seat they held, or an Evidence Bank case. */
+  kind: "win" | "seat" | "case";
+  industry: string | null;
+  size: string | null;
+  country: string | null;
+  /** The values Yes adds to the ideal client. */
+  icp: Icp;
+}
+/** Where the stated ideal client came from: onboarding, Settings, or a client the member said Yes to. */
+export interface IcpSource {
+  how: "signup" | "settings" | "client";
+  /** For "client": the company as the member's table names it, else null. */
+  name?: string | null;
+  kind?: IcpSuggest["kind"];
+}
 export interface IdealView {
   stated: Icp | null;
   learned: IcpLearned;
@@ -1291,6 +1318,7 @@ export type Action =
    * it off). It marks the member onboarded and drops their onboarding draft.
    */
   | { type: "idealDrop"; key: IcpKey; value: string; on?: boolean }
+  | { type: "idealSuggest"; companyId: string; answer: "yes" | "no" }
   | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null }
   /** Onboarding's answers so far, after each step (null drops them). Nothing changes once the member is onboarded. */
   | { type: "onboardDraft"; draft: OnboardDraft | null }

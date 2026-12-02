@@ -273,8 +273,10 @@ async function main() {
   const ph2 = draw({ ...app, phone: true });
   check("a phone with a section: the way back to the list", /All settings/.test(text(ph2)) && /<h1 id="st-h">Connections<\/h1>/.test(ph2));
   const firstRun = text(draw({ ...app, me: { ...member, icp: null, headline: undefined } }));
-  const signUp = draw({ ...app, me: { ...member, headline: undefined } });
-  check("just signed up (an ideal client from sign-up, nothing else yet): the strip, Ideal client first, From your sign-up answers", /What Settings is for\./.test(text(signUp)) && /<h1 id="st-h">Ideal client<\/h1>/.test(signUp) && /From your sign-up answers/.test(text(signUp)));
+  // An ideal client from sign-up says so (Me.icpSource): the true source, never assumed (owner audit, 2026-12-02).
+  const signUp = draw({ ...app, me: { ...member, headline: undefined, icpSource: { how: "signup" } } });
+  check("just signed up (an ideal client from sign-up, nothing else yet): the strip, Ideal client first, From what you said when you signed up", /What Settings is for\./.test(text(signUp)) && /<h1 id="st-h">Ideal client<\/h1>/.test(signUp) && /From what you said when you signed up/.test(text(signUp)));
+  check("an ideal client set in Settings never says it came from sign-up", !/signed up/.test(text(draw({ ...app, me: { ...member, headline: undefined, icpSource: { how: "settings" } } }))));
   const inUse = draw(app);
   check("in use (a one line on file): no strip, Connections first", !/What Settings is for\./.test(text(inUse)) && /<h1 id="st-h">Connections<\/h1>/.test(inUse));
   check("a first visit opens on Ideal client, with the strip that says what Settings is for", /What Settings is for\./.test(firstRun) && /Ideal client/.test(firstRun) && /Next: say who you want as clients/.test(firstRun), firstRun.slice(0, 300));

@@ -23,10 +23,10 @@ import { dateWords, kindLabel, latestAt, sigParts, sigWhen, sourcesLine, stillWo
 import { crystalButton } from "../todayModel";
 import type { CoInfo } from "../model";
 import { useUi3Head } from "./head";
-import { goTargets, useCoActs } from "./data";
+import { useCoActs } from "./data";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, Traits, Wait } from "./parts";
-import { FITS_IDEAL, NOT_IN_FIT, coFacts, coLine, coTitle, fit7, fitCount, plural, predicted } from "./model";
+import { FITS_IDEAL, NOT_IN_FIT, coFacts, coLine, coTitle, fit7, fitCount, plural } from "./model";
 import { oppTitle } from "./Home";
 import { ActNowPanel, MySignalsSheet, actNowRows, loadActNow, useActNow } from "./ActNow";
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
@@ -62,9 +62,9 @@ export function Ui3Crystal() {
   const flip = (on: boolean) => ((tableMode = on), setTable(on));
 
   const today = view?.today ?? new Date().toISOString().slice(0, 10);
-  // The predicted feed: a posted role is Hiring now (gold, Target Companies), never here (model.ts predicted).
-  const feed = useMemo(() => predicted(view?.rows ?? []), [view]);
-  const posted = (view?.rows.length ?? 0) - feed.length;
+  // Every company with a signal, open roles included: an open fractional role in the member's function is the strongest
+  // signal there is (lib/radar/match.ts ROLE_P), so it counts here and in What Merlin watches, first.
+  const feed = useMemo(() => view?.rows ?? [], [view]);
   const rows: CRow[] = useMemo(
     () =>
       feed
@@ -73,7 +73,7 @@ export function Ui3Crystal() {
         // New this week: the signal HAPPENED this week (its own day), not the day Merlin noticed it.
         .map(({ row, i }) => {
           const at = latestAt(row.sigs ?? []);
-          return { row, i, fresh: !!at && dayMs(today) - dayMs(at) < 7 * DAY && dayMs(at) <= dayMs(today), group: tuneGroupOf(row.kinds[0]) };
+          return { row, i, fresh: !!at && dayMs(today) - dayMs(at) < 7 * DAY && dayMs(at) <= dayMs(today), group: row.kinds.includes("role") ? "role" : tuneGroupOf(row.kinds[0]) };
         }),
     [feed, c.byId, today],
   );
@@ -241,15 +241,6 @@ export function Ui3Crystal() {
             </div>
             {kind === "actnow" && <ActNowPanel inBall={inBall} onSettings={() => setMySignals(true)} />}
             {mySignals && <MySignalsSheet onClose={() => setMySignals(false)} />}
-            {kind !== "actnow" && posted > 0 && (
-              <p className="m-small cb-posted">
-                {plural(posted, "company", "companies")} with only a posted role {posted === 1 ? "is" : "are"} confirmed demand, under Hiring now in{" "}
-                <button type="button" className="u3-link" onClick={() => goTargets(c)}>
-                  Target Companies
-                </button>
-                .
-              </p>
-            )}
 
             {kind !== "actnow" && <div className="m-table opps">
               {list.length ? (

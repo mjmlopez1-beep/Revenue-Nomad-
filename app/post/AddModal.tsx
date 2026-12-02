@@ -15,7 +15,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch
 import { createPortal } from "react-dom";
 import {
   ENGAGEMENT_TYPES, END_REASONS, FOUND_NOTE, FUNCTIONS, HIRE_REASONS, INTRO_FIELD, PERSON_NAME_RE, PRICING_MODELS, REFERRAL_BONUS, RELATIONSHIPS, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE, SOURCED_VIA, STATUSES, WHY_NOW,
-  cleanValue, fieldDef,
+  cleanValue, fieldDef, COMPANY_NAME_MAX,
 } from "@/lib/tableFields";
 import { benchRead } from "@/lib/rates";
 import type { ActionResult, Cell, EngagementRec } from "@/lib/tableTypes";
@@ -25,7 +25,7 @@ import { useExactFind } from "../ui/find";
 import { SeatHolderInput, Sheet, earnNote, useUi, type AddMode, type AddOpts } from "./ui";
 import { MissingFacts, claimLine } from "./Drawer";
 import { VerifyChoices, doneWords, type VerifyDone } from "./Verify";
-import { confirmedWords } from "./display";
+import { confirmedWords, onPaidPlan } from "./display";
 import { SEAT_YIELD } from "./earnBack";
 import { MonthYear } from "./MonthYear";
 import { RateAsk, RateWho, reasonsFor, type RateChoice } from "./Seats";
@@ -210,6 +210,8 @@ function NewCompany({
   const submit = async () => {
     if (busy) return;
     if (name.trim().length < 2) return fail({ key: "name", text: "What's the company called?" });
+    // A brand-new company needs its website, so members can tell which company it is (a name alone can be many).
+    if (!lookup && !website.trim()) return fail({ key: "website", text: "Add the company's website, like acme.com, so members can tell which company it is." });
     if (website) {
       const { error } = cleanValue(fieldDef("company", linkedin ? "linkedin" : "website")!, website);
       if (error) return fail({ key: "website", text: error });
@@ -269,7 +271,7 @@ function NewCompany({
             id="tp-nc-name"
             className="input tp-newco-name"
             aria-label="Company name"
-            maxLength={80}
+            maxLength={COMPANY_NAME_MAX}
             autoComplete="off"
             enterKeyHint={lookup ? "done" : "next"}
             value={name}
@@ -895,7 +897,8 @@ function PersonForm({ i, onDone, draft, setDraft }: { i: CoInfo; onDone: (s: Sen
       }}
     >
       <p className="am-note">
-        Add someone at {i.c.name} a fractional would want to know, like the person who hires or who a seat reported to. Members spend 1 credit to see their name and title, then 1 for each contact detail. If they’re on file already, your answers go on that record.
+        Add someone at {i.c.name} a fractional would want to know, like the person who hires or who a seat reported to.{" "}
+        {onPaidPlan(ui.me) ? "Their email and phone cost 1 credit each to see." : "Members spend 1 credit to see their name and title, then 1 for each contact detail."} If they’re on file already, your answers go on that record.
         {earnNote(ui.me).capped ? "" : " Each answer earns 1 credit."}
       </p>
       <div className="tp-form-2">

@@ -37,7 +37,7 @@ import { CRYSTAL_FREE_TODAY, FEATURE_NAME } from "@/lib/radar/types";
 import { IconSearch, Num } from "../../ui/shared";
 import { atTime, plural } from "../hooks";
 import { ledgerLine, owedLine, unlockLimitLine } from "../ledger";
-import { freeCompanyNow, freeTodayWords } from "../display";
+import { freeCompanyNow, freeTodayWords, onPaidPlan, planKind, planRuleLine } from "../display";
 import { useUi } from "../ui";
 import {
   Review,
@@ -906,11 +906,10 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
     </section>
   );
   const rules: [string, "plus" | "minus" | "flat", string][] = [
-    [
-      String(starter),
-      "flat",
-      `You start with ${starter} credits. They do not expire.`,
-    ],
+    // Starting credits are Free's and the trial's story: a paying member never reads it.
+    ...(onPaidPlan(me)
+      ? []
+      : ([[String(starter), "flat", `You start with ${starter} credits. They do not expire.`]] as [string, "plus" | "minus" | "flat", string][])),
     [
       "+1",
       "plus",
@@ -919,7 +918,9 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
     [
       "−1",
       "minus",
-      "You unlock a fact: a person's name and title, their email, phone or public profile link, a rate, or the end date of a seat that ended. It stays unlocked for you.",
+      onPaidPlan(me) || me.proOpens
+        ? "You unlock a person's email or phone number, where a fellow fractional added it. It stays unlocked for you."
+        : "You unlock a fact: a person's name and title, their email, phone or public profile link, a rate, or the end date of a seat that ended. It stays unlocked for you.",
     ],
     [
       `−${COMPANY_PRICE}`,
@@ -928,7 +929,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
         me.crystal === "one" || me.crystal === "used"
           ? `On Free, one ${FEATURE_NAME} company a day opens free, with everything on it. ${OPENS_RULE}`
           : me.openAll
-            ? OPEN_LINE
+            ? planRuleLine(me)
             : me.proOpens
             ? `In your trial a company opens free with everything on it, up to ${TRIAL_OPENS_DAILY} a day. ${OPEN_LINE}`
             : `Your first company each day is free.${me.crystal === "all" ? ` Every company in your ${FEATURE_NAME} opens free.` : ""}`
@@ -979,10 +980,13 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
               Only 5 answers a day about a company&apos;s industry, size,
               revenue or how they sell earn a credit.
             </li>
-            <li>
-              You can unlock up to 100 facts a day, or 25 on your first day. A
-              company counts as {COMPANY_PRICE}.
-            </li>
+            {(planKind(me) === "free" || planKind(me) === "off") && (
+              <li>
+                You can unlock up to 100 facts a day, or 25 on your first day. A
+                company counts as {COMPANY_PRICE}.
+              </li>
+            )}
+            {planKind(me) === "trial" && <li>Your trial opens up to {TRIAL_OPENS_DAILY} companies a day, each with everything on it. Nothing is spent on them.</li>}
             <li>
               Invite bonuses count toward the {EARN_CAP} a day. Someone who
               joins from your own internet connection earns no bonus.

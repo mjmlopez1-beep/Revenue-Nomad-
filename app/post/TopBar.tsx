@@ -42,7 +42,7 @@ export function BellFocus({ children }: { children: ReactNode }) {
     </span>
   );
 }
-import { UNLOCKS_LEFT_TIP, unlocksLeft, unlocksLeftWords } from "./display";
+import { UNLOCKS_LEFT_TIP, onPaidPlan, planRuleLine, trialPillWords, unlocksLeft, unlocksLeftWords } from "./display";
 import { TRIAL_RULE } from "@/lib/tableFields";
 import { Questions } from "../landing/Questions";
 import { mailto } from "../landing/contact";
@@ -89,10 +89,12 @@ export function CreditsPill({
 }) {
   const low = me.credits <= 3 && !quiet;
   const owed = me.owed ?? 0;
-  const left = unlocksLeft(me);
-  // The trial's companies left today ("39 of 40 companies left today"), where the day's unlock limit doesn't bind first. Pro and Close: none (everything opens).
-  const trialLeft = left === null && me.proOpens && !me.openAll ? me.proOpens : null;
-  const leftWords = unlocksLeftWords(me) ?? (trialLeft ? `${trialLeft.left} of ${trialLeft.of} companies left today` : null);
+  // One credits story per plan (owner audit, 2026-12-02): the trial says its companies left today and the credits, never
+  // "unlocks"; Pro and Close say the credits alone; Free (and billing off) say the day's unlocks where they bind.
+  const trialPill = trialPillWords(me);
+  const left = trialPill ? null : unlocksLeft(me);
+  const trialLeft = trialPill ? me.proOpens! : null;
+  const leftWords = trialPill ?? unlocksLeftWords(me);
   const [delta, setDelta] = useState<{ n: number; id: number } | null>(null);
   const [said, setSaid] = useState("");
   const prev = useRef(me.credits);
@@ -115,7 +117,7 @@ export function CreditsPill({
         onClick={onClick}
         aria-haspopup="dialog"
         aria-expanded={false}
-        aria-label={`You have ${plural(me.credits, "credit")}${owed > 0 ? ` and owe ${owed}` : ""}${me.meter ? `, ${me.meter.leftPct}% of this month's left` : ""}${leftWords ? `, ${leftWords.charAt(0).toLowerCase()}${leftWords.slice(1)}` : ""}. Show where they came from.`}
+        aria-label={trialPill ? `${trialPill}${owed > 0 ? `, and you owe ${owed}` : ""}. Show where they came from.` : `You have ${plural(me.credits, "credit")}${owed > 0 ? ` and owe ${owed}` : ""}${me.meter ? `, ${me.meter.leftPct}% of this month's left` : ""}${leftWords ? `, ${leftWords.charAt(0).toLowerCase()}${leftWords.slice(1)}` : ""}. Show where they came from.`}
         title={
           owed > 0
             ? owedText(owed)
@@ -138,14 +140,21 @@ export function CreditsPill({
             {/* A credit is a coin seen edge on: the ball stays the only circle. */}
             <Glyph name="credit" size={14} />
           </span>
-          <span className="num tp-credits-n">{me.credits}</span>
-          <span className="tp-credits-l">credit{me.credits === 1 ? "" : "s"}</span>
+          {trialLeft ? (
+            // The trial: "40 companies left today · 12 credits", one line.
+            <>
+              <span className="num tp-credits-n">{trialLeft.left}</span>
+              <span className="tp-credits-l">
+                {trialLeft.left === 1 ? "company" : "companies"} left today · <span className="num">{me.credits}</span> credit{me.credits === 1 ? "" : "s"}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="num tp-credits-n">{me.credits}</span>
+              <span className="tp-credits-l">credit{me.credits === 1 ? "" : "s"}</span>
+            </>
+          )}
         </span>
-        {trialLeft && (
-          <span className="tp-credits-cap" aria-hidden>
-            <span className="num">{trialLeft.left}</span> of {trialLeft.of} companies<span className="tp-credits-cap-left"> left</span> today
-          </span>
-        )}
         {left !== null && (
           <span className="tp-credits-cap" aria-hidden>
             {left === 0 ? "No unlocks" : <><span className="num">{left}</span> {left === 1 ? "unlock" : "unlocks"}</>}
@@ -240,8 +249,8 @@ export function CreditsPopover({
       <div className="tp-credpop-rules">
         <p>
           {capped
-            ? `You've earned today's ${me.earnCap} credits. You can earn again ${atTime(me.earnResetsAt)}. The credits you have still unlock facts.`
-            : `Add a fact you know and you earn a credit, up to ${me.earnCap} a day. Spend a credit to see one someone else added.`}
+            ? `You've earned today's ${me.earnCap} credits. You can earn again ${atTime(me.earnResetsAt)}.${onPaidPlan(me) ? "" : " The credits you have still unlock facts."}`
+            : planRuleLine(me)}
         </p>
         {owed && <p className="tp-credpop-warn">{owed}</p>}
         {unlocks && <p>{unlocks}</p>}
@@ -253,7 +262,7 @@ export function CreditsPopover({
           const s = ledgerLine(l, me.earnCap);
           return (
             <div key={i} className="tp-lrow">
-              <span className={`num tp-lrow-d${l.delta > 0 ? " up" : l.delta < 0 ? " down" : ""}`}>{l.delta > 0 ? `+${l.delta}` : l.delta < 0 ? `−${-l.delta}` : "0"}</span>
+              <span className={`num tp-lrow-d${l.delta > 0 ? " up" : l.delta < 0 ? " down" : ""}`}>{l.delta > 0 ? `+${l.delta}` : l.delta < 0 ? `−${-l.delta}` : "0"}</span>{" "}
               <span className="tp-lrow-t" title={s.note ? `${s.text}. ${s.note}` : s.text}>
                 {s.text}
               </span>

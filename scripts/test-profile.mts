@@ -220,7 +220,7 @@ async function main() {
     ["jordan@avery.example", /email/],
     ["Jordan www.avery.example", /links/],
     ["https://avery.example", /links|email/],
-    ["Jordan Avery 3", /letters, spaces, hyphens and apostrophes/],
+    ["Jordan Avery 3", /letters, spaces, hyphens, apostrophes and periods/],
     ["Jordan", /first and last name/],
     ["A".repeat(30) + " " + "B".repeat(31), /60 characters/],
   ];
@@ -335,6 +335,75 @@ async function main() {
   check("nothing opened: every company locked", nvw.companies.length > 0 && nvw.companies.every((c) => c.hidden || !c.name || c.name === fields.HIDDEN_COMPANY || !c.engagements.some((e) => e.cells.operator?.s === "value" && !e.cells.operator.mine)), nvw.companies.filter((c) => !c.hidden).map((c) => c.name));
   check("nothing unlocked, no company opened", (me.unlocked ?? 0) === 0 && (me.companiesUnlocked ?? 0) === 0 && (me.holdersUnlocked ?? 0) === 0, [me.unlocked, me.companiesUnlocked, me.holdersUnlocked]);
   check("no seats claimed or guessed for a name nobody holds", !me.foundSeats?.length);
+
+  /* ---------- 7. names in any script, a person's name and title, a company's name (owner audit, 2026-12-02) ---------- */
+  console.log("\nNames in any script");
+  for (const n of ["Олег Петров", "محمد علي", "王小明", "Ana-María O'Neil", "J. R. Ortiz"]) check(`a display name in any script is accepted: ${n}`, mn.displayNameProblem(n) === null, mn.displayNameProblem(n));
+  check("digits and markup stay refused", mn.displayNameProblem("Jordan <b>") !== null && mn.displayNameProblem("Jordan 3") !== null);
+  const cy1 = await t.joinMember("Casey Cyr", "casey.cyr@new.example", undefined, "10.9.9.10");
+  const cy2 = await t.joinMember("Robin Cyr", "robin.cyr@new.example", undefined, "10.9.9.11");
+  const okCy = await throws(() => t.perform(cy1.token, { type: "displayName", name: "Олег Петров" } as never, BASE));
+  check("a Cyrillic name saves", okCy === null, okCy);
+  const okCy2 = await throws(() => t.perform(cy2.token, { type: "displayName", name: "Иван Иванов" } as never, BASE));
+  check("another member's different Cyrillic name is no clash (never read as empty)", okCy2 === null, okCy2);
+  const dupCy = await throws(() => t.perform(cy2.token, { type: "displayName", name: "Олег Петров" } as never, BASE));
+  check("the same Cyrillic name another member goes by is still refused", /Another member goes by that name/.test(dupCy ?? ""), dupCy);
+  const okZh = await throws(() => t.perform(cy1.token, { type: "displayName", name: "王小明" } as never, BASE));
+  check("a Chinese name saves (one word is whole)", okZh === null, okZh);
+  const okAr = await throws(() => t.perform(cy2.token, { type: "displayName", name: "محمد علي" } as never, BASE));
+  check("an Arabic name saves", okAr === null, okAr);
+
+  console.log("\nAdd what you know: a person, a company");
+  const nameDef = fields.fieldDef("contact", "name")!;
+  const titleDef = fields.fieldDef("contact", "title")!;
+  check("a person's name refuses markup with the plain words", fields.cleanValue(nameDef, "<script>alert(1)</script>").error === "Use the person's real name: letters, spaces, hyphens and apostrophes.");
+  check("a person's name in any script is kept", fields.cleanValue(nameDef, "Олег Петров").value === "Олег Петров" && fields.cleanValue(nameDef, "王小明").value === "王小明");
+  check("an emoji-only title is refused", !!fields.cleanValue(titleDef, "🚀🚀").error);
+  check("a title past its length is refused", /80 characters/.test(fields.cleanValue(titleDef, "VP ".repeat(40)).error ?? ""));
+  check("a plain title is kept", fields.cleanValue(titleDef, "VP Sales").value === "VP Sales");
+  const credBefore = (await t.buildView(JORDAN)).me!.credits;
+  const xss = await throws(() => t.perform(JORDAN, { type: "addPerson", companyId: pub("c_north"), person: { name: "<script>alert(1)</script>", title: "🚀" } } as never, BASE));
+  const credAfter = (await t.buildView(JORDAN)).me!.credits;
+  check("Add a person with markup for a name is refused, and pays nothing", /real name/.test(xss ?? "") && credAfter === credBefore, [xss, credBefore, credAfter]);
+  const longCo = await throws(() => t.perform(JORDAN, { type: "add", company: "Very Long Company ".repeat(10), website: "longco.example" } as never, BASE));
+  check("a company's name past 120 characters is refused, never cut", /120 characters/.test(longCo ?? ""), longCo);
+  check("the New company form asks for a website for a brand-new company", /Add the company's website, like acme\.com/.test(src("app/post/AddModal.tsx")) && /maxLength=\{COMPANY_NAME_MAX\}/.test(src("app/post/AddModal.tsx")));
+
+  /* ---------- 8. a past client where another member holds the seat (owner audit, 2026-12-02) ---------- */
+  console.log("\nA past client where another member holds the seat");
+  const jn = (await t.buildView(JORDAN)).me!.name;
+  const before8 = (await t.loadState()).ledger.filter((l) => l.memberId === "mem_jordan" && l.delta > 0).length;
+  const held = await t.perform(JORDAN, { type: "add", company: "Quillmark Data", newEngagement: true, engagementFields: { status: "Ended", function: "Sales", role: "Fractional VP Sales", operator: jn }, operatorMemberId: "me" } as never, BASE);
+  const s8 = await t.loadState();
+  check("the answer says someone else holds this seat and will be asked", held.message.includes("Someone else holds this seat. We'll ask them to confirm."), held.message);
+  check("no credit is paid until it is confirmed", s8.ledger.filter((l) => l.memberId === "mem_jordan" && l.delta > 0).length === before8, s8.ledger.filter((l) => l.memberId === "mem_jordan").slice(-5));
+  check("the seat waits to be confirmed (pendingSeats)", (s8.pendingSeats ?? []).some((p) => p.memberId === "mem_jordan" && p.companyId === "c_quill"), s8.pendingSeats);
+  check("the member who holds the active seat is asked to confirm it", (s8.inbox?.mem_theo ?? []).some((x) => x.id.startsWith("confirm-seat:")), s8.inbox?.mem_theo);
+
+  /* ---------- 9. a learned ideal client is offered, never applied ---------- */
+  console.log("\nA learned ideal client is a suggestion");
+  await t.tableInternals.mutate((d) => {
+    const pl = ((d as { pipeline?: Record<string, unknown> }).pipeline ??= {}) as Record<string, unknown>;
+    pl.mem_jordan = { entries: [{ id: "pl_won1", companyId: "c_north", stage: "won", dates: { won: ago(DAY) }, to: {}, channel: "email" }] };
+    d.profiles.mem_jordan = { ...d.profiles.mem_jordan, icp: null } as never;
+  });
+  const dv = (await t.buildView(JORDAN)).me!;
+  check("one won deal sets no ideal client: nothing filters by it", !dv.icp || (dv.icp.industries.length === 0 && dv.icp.employees.length === 0 && dv.icp.countries.length === 0), dv.icp);
+  check("Merlin offers it: the won company with its industry, size and country", dv.icpSuggest?.kind === "win" && dv.icpSuggest.id === pub("c_north") && dv.icpSuggest.industry === "SaaS" && dv.icpSuggest.icp.industries.includes("SaaS"), dv.icpSuggest);
+  const IS = await import("../lib/idealClient");
+  const sugWords = IS.icpSuggestWords(dv.icpSuggest!);
+  check("the offer's words: Merlin noticed your win at the company (its facts). Use it as your ideal client?", /^Merlin noticed your win at Northwind Clinics \(SaaS, 51.200 people, United States\)\. Use it as your ideal client\?$/.test(sugWords), sugWords);
+  const no = await t.perform(JORDAN, { type: "idealSuggest", companyId: pub("c_north"), answer: "no" } as never, BASE);
+  const dv2 = (await t.buildView(JORDAN)).me!;
+  check("Not now leaves the ideal client as it was and stops offering that client", /Nothing filters by it/.test(no.message) && dv2.icpSuggest?.id !== pub("c_north") && !(dv2.icp?.industries ?? []).length, [no.message, dv2.icpSuggest, dv2.icp]);
+  await t.tableInternals.mutate((d) => void (d.profiles.mem_jordan = { ...d.profiles.mem_jordan, icpSuggestOff: [] } as never));
+  const yesAns = await t.perform(JORDAN, { type: "idealSuggest", companyId: pub("c_north"), answer: "yes" } as never, BASE);
+  const dv3 = (await t.buildView(JORDAN)).me!;
+  check("Yes saves it as the ideal client, and says where it came from", /Saved as your ideal client/.test(yesAns.message) && (dv3.icp?.industries ?? []).includes("SaaS") && dv3.icpSource?.how === "client" && dv3.icpSource.kind === "win", [yesAns.message, dv3.icp, dv3.icpSource]);
+  const M2 = await import("../app/post/model");
+  check("the words beside a filtered list say the true source", M2.icpSourceWords(dv3) === "from your win at Northwind Clinics" && M2.icpSourceWords({ icpSource: { how: "signup" } }) === "from what you said when you signed up" && M2.icpSourceWords({ icpSource: { how: "settings" } }) === "from what you set in Settings");
+  const signedUp = ["app/post/workbench/CompaniesWorkbench.tsx", "app/post/people/People.tsx", "app/post/seatsPage/SeatsData.tsx", "app/post/fractionals/FractionalsPage.tsx", "app/post/crystal/CrystalBall.tsx"].filter((f) => /from what you said when you signed up/.test(src(f)));
+  check("no list says 'from what you said when you signed up' unless it was", signedUp.length === 0, signedUp);
 
   console.log(`\n${passes} passed, ${failures} failed`);
   rmSync(dir, { recursive: true, force: true });

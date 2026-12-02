@@ -348,6 +348,29 @@ async function main() {
   ninfos = model.deriveAll(nv.companies);
   const nMine = model.mySeats(ninfos, nv.me!).map((s) => s.i.c.name).sort();
   check("after Looks right both seats are theirs and set-up is done", nMine.join() === "Nonesuch Works,Yarrow Kitchens" && nv.me!.onboarded === true && nv.me!.function === "Sales", nMine);
+  // Owner audit (2026-12-02): a past client is a seat that ended, never an Active one, with its end for the member to fill.
+  const nonesuch = quick.clients.find((c) => c.company === "Nonesuch Works")!;
+  check("a past client from the quick path is a past seat, not a current one", nonesuch.current === false && /past seat/.test(nonesuch.note) && /Add the month it ended/.test(nonesuch.note), nonesuch);
+  check("the plan adds it as Ended, with no end month made up", (qp.seats[1] as { engagementFields: Record<string, string> }).engagementFields.status === "Ended" && !(qp.seats[1] as { engagementFields: Record<string, string> }).engagementFields.end, qp.seats[1]);
+  const nonesuchSeat = nv.companies.find((c) => c.name === "Nonesuch Works")?.engagements.find((e) => e.yours);
+  check("after Looks right that seat reads Ended", nonesuchSeat?.cells.status?.v === "Ended", nonesuchSeat?.cells.status);
+  check("no client is said to be 'Your seat is added' while it may be someone else's", !/Your seat is added\./.test(readFileSync("app/onboard/audit.ts", "utf8")));
+  {
+    // A client where another member's seat in the same function is active: their seat waits for that member to confirm it.
+    const since = new Date().toISOString();
+    const out = await t.perform(NIA, { type: "find", text: "Dunmore Systems" } as Act, BASE);
+    const patch = out.ids?.length ? await t.viewPatch(NIA, out.ids, { since, found: true }) : null;
+    const named = (patch?.companies ?? []).filter((c) => c.name === "Dunmore Systems");
+    const pr1 = A.auditProposal(model.deriveAll(nv.companies), nv.me!, { fn: "Sales", roles: A.quickRoles(["Dunmore Systems"]), named, country: "United States" });
+    const scanned = pr1.clients.find((c) => c.company === "Dunmore Systems");
+    check("a seat on file there under a public name waits for a check (the claim rules)", scanned?.kind === "claim" && scanned.mayWait, scanned);
+    // The same company with that seat held by another member (not claimable): their own seat is added, and waits for that member.
+    const held = named.map((c) => ({ ...c, engagements: c.engagements.map((e) => ({ ...e, claimable: false })) }));
+    const others = model.deriveAll(nv.companies.map((c) => held.find((h) => h.id === c.id) ?? c));
+    const pr2 = A.auditProposal(others, nv.me!, { fn: "Sales", roles: A.quickRoles(["Dunmore Systems"]), named: held, country: "United States" });
+    const dun = pr2.clients.find((c) => c.company === "Dunmore Systems");
+    check("where another member holds the active seat: 'Someone else holds this seat. We'll ask them to confirm.'", dun?.kind === "add" && dun.mayWait && dun.note === A.HELD_BY_OTHER_WORDS && dun.note === "Someone else holds this seat. We'll ask them to confirm.", dun);
+  }
 
   /* ---------- 8. the manual path, both looks ---------- */
   console.log("\nThe manual path");

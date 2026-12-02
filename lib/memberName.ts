@@ -83,10 +83,13 @@ export function displayNameProblem(raw: unknown): string | null {
   if (/https?:|www\.|\.(com|net|org|io|co|ai|me)\b|\//i.test(v)) return "Leave out links. Use the name you go by.";
   if ([...v].length < DISPLAY_NAME_MIN) return `Use at least ${DISPLAY_NAME_MIN} characters.`;
   if ([...v].length > DISPLAY_NAME_MAX) return `Keep it to ${DISPLAY_NAME_MAX} characters.`;
-  if (!/^[\p{L}\p{M}' ’-]+$/u.test(v)) return "Use letters, spaces, hyphens and apostrophes only.";
-  const words = v.split(" ").filter((w) => /\p{L}/u.test(w));
-  if (words.length < 2) return "Use your first and last name, like Jordan Avery.";
+  // Letters in any script, with their marks, and spaces, hyphens, apostrophes and periods ("Ana-María", "J. R. Ortiz", "Олег Петров", "王小明").
+  if (!/^[\p{L}\p{M}' ’.-]+$/u.test(v)) return "Use letters, spaces, hyphens, apostrophes and periods only.";
   if (!/^\p{L}/u.test(v)) return "Start with a letter.";
+  // A name in a script written without spaces (Chinese, Japanese, Korean, Thai) is whole as one word.
+  const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u.test(v);
+  const words = v.split(" ").filter((w) => /\p{L}/u.test(w));
+  if (words.length < 2 && !unspaced) return "Use your first and last name, like Jordan Avery.";
   return null;
 }
 

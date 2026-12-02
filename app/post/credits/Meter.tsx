@@ -32,7 +32,7 @@ export function lowWords(me: Me, m: CreditsMeter): { head: string; rest: string 
 }
 
 /** The title text for the header pill: "62% of your credits left this month". */
-export const meterTip = (m: CreditsMeter, plan?: Me["plan"]) => `${leftWords(m)} this month.${m.low && plan ? (plan.name === "pro" ? " Top up any time." : " Top up or upgrade any time.") : ""}`;
+export const meterTip = (m: CreditsMeter, plan?: Me["plan"]) => `${m.spent <= 0 && m.balance > 0 ? `${m.balance} credits, none spent` : leftWords(m)} this month.${m.low && plan ? (plan.name === "pro" ? " Top up any time." : " Top up or upgrade any time.") : ""}`;
 
 /** The low moment's buttons: Top up (when it is set up) and Upgrade off Pro, both pine. Billing off: Ways to earn. */
 export function MeterBuy({ me, from, onEarn, small = true }: { me: Me; from: PlansFrom; onEarn?: () => void; small?: boolean }) {
@@ -91,7 +91,16 @@ export function CreditsMeterBar({ me, variant = "card", lead, from = "credits", 
     <div className={`cm cm-${variant}${low ? " cm-low" : ""}`} data-left={m.leftPct}>
       <div className="cm-head">
         <strong className="cm-pct">
-          <span className="num">{m.leftPct}%</span> of your credits left
+          {/* Nothing spent yet: the count, never "100% of your credits left" beside more credits than the month's. */}
+          {m.spent <= 0 && m.balance > 0 ? (
+            <>
+              <span className="num">{m.balance}</span> credits, none spent yet
+            </>
+          ) : (
+            <>
+              <span className="num">{m.leftPct}%</span> of your credits left
+            </>
+          )}
         </strong>
         <span className="cm-sub num">{meterSub(m, me.plan?.prices.proCredits)}</span>
       </div>

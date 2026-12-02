@@ -32,7 +32,7 @@ import { NoteSheet } from "../MoveNote";
 import { PassSheet } from "../PeerSheets";
 import { useLayout } from "../hooks";
 import { CompanyName, NameAndTitle, None } from "../Tables";
-import { absolutePlace, applyFilters, criteriaOf, EMPTY_FILTERS, icpEmpty, rowsFor, withIcpSpelled, type CoInfo, type Filters, type Row } from "../model";
+import { absolutePlace, applyFilters, criteriaOf, EMPTY_FILTERS, icpEmpty, icpSourceWords, rowsFor, withIcpSpelled, type CoInfo, type Filters, type Row } from "../model";
 import { useUi } from "../ui";
 import { pipelineAct, usePipeline } from "../pipelineStore";
 import { firstOf, ownOf } from "../firstVisit";
@@ -556,7 +556,7 @@ export function PeoplePage() {
           </span>
           {scope === "ideal" && hasIcp && (
             <span className="ppl-ideal">
-              <span>{first ? "Already filtered to your ideal client, from what you said when you signed up." : "People at your ideal client."}</span>
+              <span>{first ? `Already filtered to your ideal client, ${icpSourceWords(me)}.` : "People at your ideal client."}</span>
               <button type="button" className="tp-flink" onClick={c.openProfile}>
                 Change your ideal client
               </button>

@@ -29,7 +29,7 @@ import { Ui3HeaderCtx, useUi3Head, useUi3Header } from "./head";
 import { isWarm, setWarmFocus, useCoActs, useTargets } from "./data";
 import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, Traits, Wait } from "./parts";
-import { ENRICH_TIP, FITS_IDEAL, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCount, fitSentence, initialsOf, numWord, plural, relOfWarmth } from "./model";
+import { ENRICH_TIP, FITS_IDEAL, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCount, fitSentence, initialsOf, numWord, plural, relOfWarmth, writeToWords } from "./model";
 import { Graph, GraphLegend } from "./Graph";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
@@ -237,7 +237,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             ) : best ? (
               <button type="button" className="m-btn m-btn-primary" onClick={ask}>
                 <Ic n="send" />
-                Write to {(best.nodes[best.nodes.length - 1]?.label ?? "them").split(" ")[0]}
+                {writeToWords(best.nodes[best.nodes.length - 1] ?? null)}
               </button>
             ) : row?.inPipe ? (
               <span className="m-btn m-btn-done">

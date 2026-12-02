@@ -27,7 +27,7 @@ import { NoteSheet } from "../MoveNote";
 import { PassSheet } from "../PeerSheets";
 import { useLayout, store } from "../hooks";
 import {
-  fitsIcp,
+  fitsIcp, icpSourceWords,
   EMPTY_FILTERS, TABS, absolutePlace, activeCount, applyFilters, bandRange, criteriaOf, icpEmpty, rowsFor, sortFor, sortRows, withIcpSpelled,
   type CoInfo, type Filters, type RecordType, type Row, type SortKey, type Tab,
 } from "../model";
@@ -252,7 +252,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   const views: ViewOption[] = useMemo(() => {
     const n = (t: Tab, icp: boolean) => applyFilters(all, { ...filters, icp }, t, "", me, true).rows.filter((r) => !icp || fitsIcp(me.icp, r.i.c)).length;
     const out: ViewOption[] = [];
-    if (hasIcp) out.push({ key: "icp", label: "Your ideal client", hint: "From what you said when you signed up", n: n("all", true) });
+    if (hasIcp) out.push({ key: "icp", label: "Your ideal client", hint: ((w) => w.charAt(0).toUpperCase() + w.slice(1))(icpSourceWords(me)), n: n("all", true) });
     out.push({ key: "all", label: type === "companies" ? "All companies" : "All", n: n("all", false) });
     for (const t of TABS) if (t.key !== "all") out.push({ key: t.key, label: t.key === "following" ? "You follow" : t.key === "unlocked" ? "You opened" : t.label, hint: t.hint, n: n(t.key, false) });
     return out;
@@ -431,7 +431,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
           </label>
           <span className="wb-phone-n num">{sorted.length.toLocaleString("en-US")} {sorted.length === 1 ? "row" : "rows"}</span>
         </div>
-        {first && viewKey === "icp" && hasIcp && <p className="wb-icp-line">Filtered to your ideal client, from what you said when you signed up.</p>}
+        {first && viewKey === "icp" && hasIcp && <p className="wb-icp-line">Filtered to your ideal client, {icpSourceWords(me)}.</p>}
         <CardList type={type} rows={inView} me={me} onOpen={openRow} tab={tab} />
         {sorted.length > limit && (
           <button type="button" className="btn wb-more" onClick={() => setLimit((n) => n + pageSize)}>
@@ -506,7 +506,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
 
       {viewKey === "icp" && hasIcp && (
         <div className="wb-icp">
-          <span>{first ? "Already filtered to your ideal client, from what you said when you signed up:" : "Your ideal client:"}</span>
+          <span>{first ? `Already filtered to your ideal client, ${icpSourceWords(me)}:` : "Your ideal client:"}</span>
           {icpChips(me).map((c) => (
             <span key={c} className="wb-chip">
               {c}

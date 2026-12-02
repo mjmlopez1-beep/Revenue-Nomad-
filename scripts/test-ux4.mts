@@ -462,6 +462,14 @@ async function main() {
   const won = read("app/post/WonSheet.tsx");
   check("You won: the rate starts at the deal's saved monthly value, and no 9000 placeholder", /useState\(w \? String\(w\.rate\) : rec\.value \? String\(rec\.value\) : ""\)/.test(won) && !/"9000"/.test(won));
   check("You won: the heading wraps by whole words beside Done, never one word a line", /\.pl-won-sheet \.tp-sheet-title \{[^}]*min-width: min\(14em/.test(read("app/post/pipeline.css")));
+  // Owner audit (2026-12-02): a decider whose name is locked is "whoever decides", never "Write to Their".
+  const UM = await import("../app/post/ui3/model.ts");
+  check("the company page's button to a locked decider says Write to whoever decides", UM.writeToWords({ label: "Their decision maker", locked: true }) === "Write to whoever decides" && UM.writeToWords({ label: "Their CFO" }) === "Write to whoever decides");
+  check("a named decider is written to by first name", UM.writeToWords({ label: "Dana Whitfield" }) === "Write to Dana");
+  const { readFileSync: rf } = await import("node:fs");
+  const ways = rf("lib/paths/ways.ts", "utf8");
+  check("the note's dialog says To whoever decides, never To Their decision maker", /first: "whoever decides", phrase: "whoever decides"/.test(ways) && /to: t\.startsWith\("whoever"\) \? t : T0/.test(ways));
+  check("the company page uses it", /\{writeToWords\(best\.nodes\[best\.nodes\.length - 1\] \?\? null\)\}/.test(rf("app/post/ui3/Company.tsx", "utf8")) && !/Write to \{\(best\.nodes/.test(rf("app/post/ui3/Company.tsx", "utf8")));
 }
 
 try {

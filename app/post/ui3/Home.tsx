@@ -16,7 +16,8 @@ import { usePipeline } from "../pipelineStore";
 import { useKnown } from "../network/usePaths";
 import { TrialStarted } from "../Home";
 import { TrialEnded } from "../Today";
-import { ProWelcome, TrialSummaryCard } from "../Billing";
+import { ProWelcome, TrialSummaryCard, openPlans } from "../Billing";
+import { freeBannerWords } from "../display";
 import { kindLabel } from "../crystal/crystalModel";
 import { useCrystalClick } from "../CrystalOpen";
 import { useUi3Head } from "./head";
@@ -140,6 +141,18 @@ export function Ui3Home() {
         {/* The terrace band (RN_SKIN): a door lit while Crystal Ball shows companies below. */}
         <Band art="titleHome" eyebrow={today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={ledeText} terrace={{ lit: ball.length > 0, arches: 3 }} />
 
+        {/* Free: one banner with its own rules and the member's own numbers (never the trial's or Pro's). */}
+        {((w) =>
+          w ? (
+            <section className="m-panel h-freeplan" aria-label="Your plan">
+              <div className="m-panel-b" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between" }}>
+                <p style={{ margin: 0 }}>{w}</p>
+                <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => openPlans("credits")}>
+                  {me.plan?.hadTrial ? "See plans" : "Start your trial"}
+                </button>
+              </div>
+            </section>
+          ) : null)(freeBannerWords(me, FEATURE_NAME))}
         <TrialSummaryCard plan={me.plan} />
         {hp.trialStarted && me.plan?.name === "trial" ? <TrialStarted days={me.plan.trialDaysLeft} opens={me.proOpens} crystal={newN} radar={hp.radar} onSeen={hp.onTrialStartSeen} /> : null}
         {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}

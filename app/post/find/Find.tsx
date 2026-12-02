@@ -21,6 +21,7 @@ import type { FractionalRec, FractionalsView, Me, SavedViewRec, UnlockQuote } fr
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import type { AskPlan, AskVocab } from "@/lib/ask";
 import { AskBar } from "../AskBar";
+import { planKind } from "../display";
 import { useUi, type AppPage, type Ui } from "../ui";
 import { TileLogo, useToast, type Action, type ToastFn } from "../../ui/shared";
 import { findCompany, type Found } from "../../ui/find";
@@ -342,7 +343,7 @@ export function Find(p: FindProps) {
             </div>
           )}
           <div className="fd-kindnote">
-            <span>{NOTES[kind](p.first)}</span>
+            <span>{NOTES[kind](p.first, planKind(me))}</span>
             <button type="button" className="fd-inl" onClick={() => setStep("lookup")}>
               One company in mind? Look it up, or add it by its website if Merlin does not have it yet.
             </button>

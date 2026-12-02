@@ -155,7 +155,15 @@ export interface RawSignal {
   holderId?: string | null;
   /** Functions with an active fractional seat there now (not ended), or a fractional or interim leader on its website. */
   activeFns?: string[];
+  /**
+   * Functions with a fractional leadership seat there that is still going and started in the last FILLED_MONTHS, with
+   * its start month: a seat recently filled. In the member's own function it is no opening for them (match.ts matchWhy).
+   */
+  filled?: { fn: string; ym: string }[];
 }
+
+/** A fractional seat still going that started at most this many months ago was filled recently: no opening in its function. */
+export const FILLED_MONTHS = 12;
 
 /** A signal read off the calendar (a window opening, a tenure mark, a gap since an ended seat) or a standing state: nothing new happened at the company. */
 export const isCalendar = (x: Pick<RawSignal, "kind" | "reopen" | "standing">) => !!x.reopen || !!x.standing || x.kind === "tenure" || x.kind === "rehire";
@@ -316,6 +324,15 @@ function readTable(seed: Seed, s: State, nowMs: number) {
         return fn && ym && monthsAgo(ym, nowMs) <= HIRE_FRESH_MONTHS && monthsAgo(ym, nowMs) >= 0 ? [{ fn, ym }] : [];
       })
       .sort((a, b) => a.ym.localeCompare(b.ym));
+  // The company's fractional leadership seats still going that started in the last FILLED_MONTHS: seats filled recently.
+  const filledOf = (companyId: string) =>
+    (byCompany.get(companyId) ?? [])
+      .filter((e) => isLeaderRaw(e, s, tracks) && !seatEnded(e, s, nowMs))
+      .flatMap((e) => {
+        const fn = named(T.fnOf(e, s));
+        const ym = hireMonth(T.live(e, s, "start"));
+        return fn && ym && monthsAgo(ym, nowMs) <= FILLED_MONTHS && monthsAgo(ym, nowMs) >= 0 ? [{ fn, ym }] : [];
+      });
   const leadsMemo = new Map<string, SignalLeads>();
   const leadsOf = (companyId: string): SignalLeads => {
     let l = leadsMemo.get(companyId);
@@ -346,6 +363,7 @@ function readTable(seed: Seed, s: State, nowMs: number) {
       co,
       hiredFns: hiredFns(x.companyId),
       activeFns: activeFns(x.companyId),
+      ...((f) => (f.length ? { filled: f } : {}))(filledOf(x.companyId)),
       ...(holderId ? { holderId } : {}),
       ...(ft.length ? { ledFullTime: Object.fromEntries(ft.map(([fn, l]) => [fn, l.since?.slice(0, 4) ?? ""])) } : {}),
       lead: leadsOf(x.companyId),
@@ -359,7 +377,7 @@ function readTable(seed: Seed, s: State, nowMs: number) {
   const seedIds = new Set(seed.engagements.map((e) => e.id));
   const builtMs = Date.parse(seed.builtAt ?? "");
   const addedOf = (e: EngNode): number | undefined => added.get(T.pubId(e.id)) ?? (seedIds.has(e.id) && Number.isFinite(builtMs) ? builtMs : undefined);
-  return { g, tracks, firms, out, push, addedOf, hiredFns, activeFns, leadsOf };
+  return { g, tracks, firms, out, push, addedOf, hiredFns, activeFns, leadsOf, filledOf };
 }
 type TableRead = ReturnType<typeof readTable>;
 
@@ -600,6 +618,50 @@ export function detectSignals(seed: Seed, s: State, sinceMs: number, nowMs: numb
   return out.sort((a, b) => b.atMs - a.atMs);
 }
 
+/** An open role's title without the company's name or site in it (the posting's, else "Fractional <function> role"). */
+function roleTitle(g: G, s: State, e: EngNode, fn: string): string {
+  const c = g.companies.get(e.companyId);
+  const fallback = `Fractional ${fn} role`;
+  const raw = T.live(e, s, "role");
+  const title = raw ? titleWithout(raw, c?.name ?? "", T.live(c, s, "website") ?? null, fallback).trim() : fallback;
+  return !title || title.length > 90 || /https?:|www\.|@/i.test(title) ? fallback : title;
+}
+
+/** Every open fractional role still open (listed in its last scan, at or above the bar), with its function, title and day. */
+function openRoles(r: TableRead, s: State, nowMs: number): { e: EngNode; fn: string; title: string; day: string }[] {
+  const { g, tracks, addedOf } = r;
+  const out: { e: EngNode; fn: string; title: string; day: string }[] = [];
+  for (const e of g.engagements.values()) {
+    if (!T.isOpenRole(e, s, tracks)) continue;
+    const t = tracks.get(e.id);
+    if (t && (t.closedAt || T.isUnseen(t))) continue;
+    if (T.offBarRole(e, s, tracks, !!t && t.source !== "seed")) continue;
+    const fn = named(T.fnOf(e, s));
+    if (!fn) continue;
+    const posted = Date.parse(t?.postedAt ?? "");
+    const first = Date.parse(t?.firstSeen ?? "");
+    const on = Number.isFinite(posted) && posted <= nowMs ? posted : Number.isFinite(first) && first <= nowMs ? first : addedOf(e);
+    const day = new Date(on !== undefined && Number.isFinite(on) && on <= nowMs ? on : nowMs).toISOString().slice(0, 10);
+    out.push({ e, fn, title: roleTitle(g, s, e, fn), day });
+  }
+  return out;
+}
+
+/**
+ * Seats filled recently, by company (internal id): fractional leadership seats still going that started in the last
+ * FILLED_MONTHS, with their function and start month (RawSignal.filled). Crystal Ball never shows a company as an opening
+ * in a function whose seat there was just filled (lib/radar dayRows, for rows kept before).
+ */
+export function recentFills(seed: Seed, s: State, nowMs: number): Map<string, { fn: string; ym: string }[]> {
+  const r = readTable(seed, s, nowMs);
+  const out = new Map<string, { fn: string; ym: string }[]>();
+  for (const c of r.g.companies.values()) {
+    const f = r.filledOf(c.id);
+    if (f.length) out.set(c.id, f);
+  }
+  return out;
+}
+
 /**
  * The states still true today, for a member's day when fewer than two fresh events reach them
  * (lib/radar/match.ts pickDaily), each keyed "still:…" and offered only while none of its events
@@ -637,6 +699,11 @@ export function standingSignals(seed: Seed, s: State, nowMs: number): RawSignal[
     if (x && nowM >= x.span.to + REHIRE_MONTHS[0] && nowM <= x.span.from + REHIRE_MONTHS[1])
       push({ key: `still:rehire:${pub}`, sameAs: [`rehire:${pub}`], standing: true, kind: "rehire", at, atMs: nowMs, happened: monthIdxDay(x.span.to, nowMs), companyId: e.companyId, engagementId: e.id, fn: x.fn, title: null, endReason: T.live(e, s, "endReason"), ended: { end: x.end, months: nowM - x.span.to } });
   }
+  // Open roles still open: the strongest signal there is (match.ts ROLE_P), true today however long ago the scan first saw
+  // them, so a member who joins after the posting still sees it. Dated by the posting's own day, else the day Merlin first
+  // had it. A role the scan stopped seeing, or one under the bar, is no signal.
+  for (const x of openRoles(r, s, nowMs))
+    push({ key: `still:role:${T.pubId(x.e.id)}`, of: `role:${T.pubId(x.e.id)}`, sameAs: [`role:${T.pubId(x.e.id)}`], standing: true, kind: "role", at, atMs: nowMs, happened: x.day, companyId: x.e.companyId, engagementId: x.e.id, fn: x.fn, title: x.title });
   for (const companyId of Object.keys(s.leaders ?? {}))
     for (const x of gapsAt(r, s, companyId, nowMs)) push({ key: `still:${x.key}`, sameAs: [x.key], standing: true, kind: "gap", at, atMs: nowMs, ...gapDate(s, companyId, x.fn, nowMs), companyId, engagementId: null, fn: x.fn, title: null });
   return out;

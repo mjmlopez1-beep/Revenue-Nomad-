@@ -262,7 +262,9 @@ async function main() {
     ] as unknown as import("../lib/radar/types").RadarRow[];
     const pr = M.predicted(rows);
     check("F6: a row with only a posted role leaves the predicted feed; a mixed row keeps only its predicted signals", pr.map((r) => r.id).join() === "r2,r3" && pr[0].kinds.join() === "adjacent" && pr[0].lines.join() === "Hired a fractional CFO 1 month ago" && pr[0].notes!.join() === "Medium" && pr[0].sigs!.every((g) => g.kind !== "role") && pr[0].h === undefined, pr);
-    for (const f of ["app/post/ui3/Home.tsx", "app/post/ui3/Crystal.tsx", "app/post/ui3/Network.tsx"]) check(`F6: ${f} reads Crystal Ball through predicted()`, /predicted\(/.test(read(f)));
+    for (const f of ["app/post/ui3/Home.tsx", "app/post/ui3/Network.tsx"]) check(`F6: ${f} reads Crystal Ball through predicted()`, /predicted\(/.test(read(f)));
+    // Owner audit (2026-12-02): Crystal Ball's own page counts open roles, the strongest signal (and What Merlin watches with it).
+    check("Crystal Ball's page lists open roles too, never stripped to Hiring now", !/predicted\(/.test(read("app/post/ui3/Crystal.tsx")));
     // F8: a locked company is described by its free facts.
     const lockedCo = { c: { hidden: true, shownName: null, name: "", cells: { industry: { s: "value", v: "Fintech" }, employees: { s: "value", v: "11–50" }, revenue: { s: "value", v: "$5M–$20M" }, hq: { s: "value", v: "Austin, TX" } } } } as never;
     check("F8: a locked company reads as its facts, never a bare Locked company", M.coTitle(lockedCo) === "A Fintech company" && M.coFacts(lockedCo) === "11–50 people · $5M–$20M · Austin, TX", [M.coTitle(lockedCo), M.coFacts(lockedCo)]);

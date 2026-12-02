@@ -30,10 +30,13 @@ import { NEUTRAL_VOICE, VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VO
 import { IconCheck, IconChevron, IconX, initials } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { useApp } from "../shell/pages";
+import { IcpSuggestCard } from "../IcpSuggest";
 import { ShellHeader } from "../shell/Header";
 import { PageStrip } from "../shell/PageStrip";
 import { BeforeFields, EMPTY_ICP, IcpFields, countriesByCount, industriesByCount } from "../Hunt";
-import { fitsIcp, icpEmpty, isFirm, isOpenRole, shown, statedIcp } from "../model";
+import { fitsIcp, icpEmpty, icpSourceWords, isFirm, isOpenRole, shown, statedIcp } from "../model";
+import { planKind, planRuleLine } from "../display";
+import { COMPANY_PRICE, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { useNetwork, takeNotice } from "../network/useNetwork";
 import { usePaths } from "../network/usePaths";
 import { useExport } from "../network/useExport";
@@ -232,7 +235,7 @@ export function SettingsPage() {
     }
   };
   const pill: Partial<Record<SecKey, string>> = {
-    ideal: first && !icpEmpty(me.icp) ? "From your sign-up answers" : "",
+    ideal: first && !icpEmpty(me.icp) ? ((w) => w.charAt(0).toUpperCase() + w.slice(1))(icpSourceWords(me)) : "",
     voice: me.voice ? (me.voice.by === "claude" ? "Saved by your own agent" : "Saved by you") : "Not set yet · Merlin writes plain and neutral",
     conn: `${onConn} of ${allConn} on · none of these spend a Merlin credit`,
     notif: "Saves at once",
@@ -627,10 +630,8 @@ function IdealSources() {
   const rows = ICP_KEYS.map((k) => {
     const learned = ideal.learned[k] ?? [];
     const stated = icpList(ideal.stated, k);
-    const vals = [
-      ...stated.map((v) => ({ v, stated: true, from: learned.find((x) => lower(x.v) === lower(v))?.from })),
-      ...learned.filter((x) => !stated.some((v) => lower(v) === lower(x.v))).map((x) => ({ v: x.v, stated: false, from: x.from })),
-    ];
+    // What the member chose, the only part fit reads. What their clients have in common is offered above (IcpSuggestCard), never applied.
+    const vals = stated.map((v) => ({ v, stated: true, from: learned.find((x) => lower(x.v) === lower(v))?.from }));
     return { k, vals };
   }).filter((r) => r.vals.length);
   const dropped = ICP_KEYS.flatMap((k) => (ideal.dropped[k] ?? []).map((v) => ({ k, v })));
@@ -640,12 +641,13 @@ function IdealSources() {
     await c.act({ type: "idealDrop", key: k, value: v, on });
     setBusy(null);
   };
-  if (!rows.length && !dropped.length) return null;
+  if (!rows.length && !dropped.length) return <IcpSuggestCard />;
   return (
     <section className="st-src" aria-label="Your ideal client today, and where each part comes from">
+      <IcpSuggestCard />
       <span className="st-group-l">
         <strong>Your ideal client today</strong>
-        <span>{hasLearned ? "What you chose, and what your own clients have in common. Fit reads both." : "What you chose. Claim a seat you held and Merlin adds what your clients have in common."}</span>
+        <span>{hasLearned ? "What you chose. When a client of yours has something new, Merlin asks before it adds it." : "What you chose. When you win a deal or add a seat, Merlin asks before it adds that client to it."}</span>
       </span>
       <dl className="st-src-list">
         {rows.map((r) => (
@@ -1024,7 +1026,14 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
           </button>
         </div>
       </div>
-      <Side kicker="WHERE IT GOES" label="Where it goes" foot="Pro and Close alerts are yours on the trial. On Free, Slack gets the weekly post of new roles only.">
+      <Side
+        kicker="WHERE IT GOES"
+        label="Where it goes"
+        foot={
+          // Each plan reads its own rule only.
+          ((k) => (k === "trial" ? "Pro and Close alerts are yours on the trial." : k === "free" ? "On Free, Slack gets the weekly post of new roles only." : k === "pro" || k === "close" ? `Every alert is yours on ${k === "close" ? "Close" : "Pro"}.` : undefined))(planKind(me))
+        }
+      >
         <SideLines
           lines={[
             { k: "Email", v: c.view.email ? me.email : "Merlin doesn't send email yet" },
@@ -1229,7 +1238,11 @@ function PlanSec() {
             : `You are on ${planName(p)}. Billing and receipts are in Credits and usage.`}
         </span>
       </div>
-      <Side kicker="TODAY" label="Today" foot="On Free a company costs 2 credits to open. Pro opens everything; your trial opens up to 40 companies a day.">
+      <Side
+        kicker="TODAY"
+        label="Today"
+        foot={((k) => (k === "free" ? `On Free a company costs ${COMPANY_PRICE} credits to open.` : k === "trial" ? `Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day.` : k === "pro" || k === "close" ? planRuleLine(me) : undefined))(planKind(me))}
+      >
         <span className="st-big">
           <strong className="num">{me.credits.toLocaleString("en-US")}</strong>
           <span>credits to spend</span>
