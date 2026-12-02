@@ -410,7 +410,7 @@ export function Ui3Pipeline() {
               <span className="m-small m-ph-hide" role="cell">
                 {wayLine(r, routes.get(r.company))}
               </span>
-              <div className="m-rowact w-racts m-ph-z" onClick={(e) => e.stopPropagation()}>
+              <div className="m-rowact w-racts m-ph-z" role="cell" onClick={(e) => e.stopPropagation()}>
                 <button type="button" className={`m-btn m-btn-sm ${n.hot ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => setPanel({ kind: "deal", id: r.id })}>
                   Open
                 </button>

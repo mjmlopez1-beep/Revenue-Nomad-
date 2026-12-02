@@ -376,7 +376,7 @@ async function main() {
   for (let k = 0; k < 40; k++) stop = U.memberRead("mem_human", "table") ?? stop;
   check("40 reads in a minute (a busy person) pass", stop === null);
   let tripAt = 0;
-  for (let k = 0; k < 200 && !tripAt; k++) if (U.memberRead("mem_script", "company")) tripAt = k + 1;
+  for (let k = 0; k < U.READS_PER_MINUTE + 50 && !tripAt; k++) if (U.memberRead("mem_script", "company")) tripAt = k + 1;
   check(`a scripted burst trips at the per-minute limit (${U.READS_PER_MINUTE})`, tripAt === U.READS_PER_MINUTE + 1, tripAt);
   const st = U.usageStats();
   check("Health counts it: who tripped and where, counts only", st.trippedMembers === 1 && st.trips.company >= 1 && st.readers === 2 && !JSON.stringify(st).includes("mem_"), st);

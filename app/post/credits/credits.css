@@ -715,13 +715,15 @@
   .cnu-three {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* Every tab in view on a phone (Plans used to sit cut off past the right edge): they wrap. */
   .cnu-tabs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
+    flex-wrap: wrap;
+    overflow: visible;
   }
   .cnu-tabs button {
     flex: 0 0 auto;
-    padding: 0 10px;
+    padding: 0 8px;
+    font-size: 14px;
   }
   .cnu-search {
     width: 100%;

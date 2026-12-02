@@ -1091,12 +1091,20 @@ else {
       eq("the one-click unsubscribe POST turns the weekly email off, and a bad signature does not", [badSig.status, oneClick.status, after.json?.me?.digest], [400, 200, false]);
 
       // The cap on views.
-      const burst = await Promise.all(Array.from({ length: 150 }, () => load("fixtok-2")));
-      // Per-member read limits (lib/usageGuard.ts READS_PER_MINUTE, 120 since acceptance F22; owner 2026-11-24 with "Pro opens everything": generous for a
-      // person, stops scripted bulk): a burst of 150 from one member is served up to the minute's limit and the rest are asked to wait.
-      const served = burst.filter((r) => r.status === 200 && r.me === "fm2").length;
-      const waited = burst.filter((r) => r.status === 429 && /That's a lot of requests in a short time/.test(r.error)).length;
-      check(`150 loads from one member at once: up to 120 answer, the rest are told to wait (${served} served, ${waited} told)`, served >= 1 && served <= 120 && served + waited === 150, burst.filter((r) => r.status !== 200 && r.status !== 429).slice(0, 3));
+      // Per-member read limits (lib/usageGuard.ts READS_PER_MINUTE: 120 since acceptance F22, 300 since Phase 2 so fast navigation
+      // never trips it; the hour's 1,800 still stops scripted bulk reads): a burst past the minute's limit is asked to wait, with Retry-After.
+      const burst = await Promise.all(Array.from({ length: 330 }, () => call("GET", "/api/table?unread=1", { token: "fixtok-2" })));
+      const served = burst.filter((r) => r.status === 200).length;
+      const told = burst.filter((r) => r.status === 429 && /That's a lot of requests in a short time/.test(r.json?.error ?? ""));
+      check(`330 reads from one member at once: up to 300 answer, the rest are told to wait (${served} served, ${told.length} told)`, served >= 1 && served <= 300 && served + told.length === 330, burst.filter((r) => r.status !== 200 && r.status !== 429).slice(0, 3).map((r) => r.status));
+      check("a limited read says when to try again (Retry-After: 5)", told.length > 0 && told.every((r) => r.headers.get("retry-after") === "5"), told[0]?.headers.get("retry-after"));
+      // Page loads: per address signed out (120 a minute), per member signed in (600 a minute), so a member is never stopped by the address.
+      const shared = "10.77.7.7";
+      const outs = await Promise.all(Array.from({ length: 130 }, () => call("GET", "/api/table", { ipAddr: shared })));
+      const outLimited = outs.filter((r) => r.status === 429);
+      check(`130 signed-out loads from one address: 120 answer, the rest wait with Retry-After (${outs.filter((r) => r.status === 200).length} answered)`, outs.filter((r) => r.status === 200).length === 120 && outLimited.length === 10 && outLimited.every((r) => r.headers.get("retry-after") === "5"), outs.map((r) => r.status).filter((x) => x !== 200 && x !== 429).slice(0, 3));
+      const memberSameIp = await call("GET", "/api/table?unread=1", { token: "fixtok-4", ipAddr: shared });
+      eq("a member on that same address is not stopped by it (limited per member)", memberSameIp.status, 200);
       const many = await Promise.all(Array.from({ length: BIG - 10 }, (_, i) => load(`fixtok-${i + 10}`)));
       const ok = many.filter((r, i) => r.status === 200 && r.me === `fm${i + 10}`).length;
       const busy = many.filter((r) => r.status === 503);

@@ -140,7 +140,21 @@ async function main() {
   check("the signed-out view says live.skin only while it is on", /\.\.\.\(skinMode\(\) === "on" \? \{ skin: true as const \} : \{\}\)/.test(route));
   // Root: the cookie or live.skin picks the new page, else today's.
   const rootSrc = read("app/Root.tsx");
-  check("Root draws SkinLanding only on the cookie or live.skin, else Landing", /const Land = skinHere\(\) \|\| !!view\?\.live\?\.skin \? SkinLanding : Landing;/.test(rootSrc));
+  check("Root draws SkinLanding only when the server drew it, on the cookie or live.skin, else Landing", /const Land = drawn === "landing" \|\| skinHere\(\) \|\| !!view\?\.live\?\.skin \? SkinLanding : Landing;/.test(rootSrc));
+  // Phase 2: the server draws the landing page for a visitor (lib/rootStart.ts), so its words are in the HTML.
+  check("the server places the landing page itself for a visitor (ServerLanding), Root gives it its props, the same node before and after the view", /landing=\{start === "landing" \? <ServerLanding \/> : undefined\}/.test(read("app/page.tsx")) && /landing=\{start === "landing" \? <ServerLanding \/> : undefined\}/.test(read("app/beta/page.tsx")) && /<LandingCtx\.Provider value=\{\{ view: view \?\? null, onSignedIn: joined/.test(rootSrc));
+  {
+    const RS = await import("../lib/rootStart");
+    const ck = (m: Record<string, string>) => (n: string) => m[n];
+    process.env.RN_SKIN = "1";
+    check("rootStart: a sign-in cookie is the app's frame", RS.rootStart({}, ck({ rn_table: "x" })) === "member");
+    check("rootStart: a visitor with the brand on gets the landing page from the server", RS.rootStart({}, ck({})) === "landing" && RS.rootStart({ c: "abc" }, ck({})) === "landing");
+    check("rootStart: links that act first keep the loading frame", ["k", "in", "sig", "welcome", "closed", "restore"].every((k) => RS.rootStart({ [k]: "1" }, ck({})) === null) && RS.rootStart({ p: "messages" }, ck({})) === null);
+    process.env.RN_SKIN = "optin";
+    check("rootStart optin: only the preview's cookie or ?skin=1", RS.rootStart({}, ck({})) === null && RS.rootStart({ skin: "1" }, ck({})) === "landing" && RS.rootStart({}, ck({ rn_skin: "1" })) === "landing" && RS.rootStart({ skin: "0" }, ck({ rn_skin: "1" })) === null);
+    delete process.env.RN_SKIN;
+    check("rootStart off: today's loading frame", RS.rootStart({}, ck({})) === null && RS.rootStart({}, ck({ rn_table: "x" })) === "member");
+  }
   check("Root downloads the new page's code only when the cookie says so", /else if \(skinHere\(\)\) void import\("\.\/landing\/skin\/SkinLanding"\);\s*else void import\("\.\/landing\/Landing"\);/.test(rootSrc));
   const tp = read("app/post/TradingPost.tsx");
   check("the new design's root gets data-skin only when Me.skin (and the new design is on)", /data-skin=\{ui3 && me\.skin \? SKIN_ATTR : undefined\}/.test(tp));
@@ -611,6 +625,21 @@ main()
         check("server: the beta link answers and sets it too", beta.status === 200 && /rn_skin=1/.test(beta.headers.get("set-cookie") ?? ""));
         const v = (await (await fetch(`${BASE}/api/table`)).json()) as { live?: { skin?: boolean } };
         check("server: the signed-out view says live.skin", v.live?.skin === true, v.live);
+        // Phase 2: the page's HTML itself carries the landing page's words (view-source, crawlers, link previews).
+        {
+          const html = await (await fetch(`${BASE}/`)).text();
+          const words = text(html);
+          const want = ["The fractional world. Connected.", "Know who is likely to hire", "See who is about to hire.", "Know what the seat pays before you price it.", "Start free and upgrade when it pays for itself.", "What members ask first.", "Find your way in.", "Merlin by Revenue Nomad", "Remove my name"];
+          check("server: the HTML has the hero, the chapters, rates, plans, questions and footer", want.every((w) => words.includes(w)), want.filter((w) => !words.includes(w)));
+          check("server: the plans' cards are in the HTML", /data-plan="free"/.test(html) && /data-plan="pro"/.test(html));
+          check("server: no loading frame where the landing page is", !/class="sk sk-lp"/.test(html) && /id="plans"/.test(html) && /id="faq"/.test(html));
+          const beta = await (await fetch(`${BASE}/beta`)).text();
+          check("server: /beta's HTML has the beta panel", /data-beta/.test(beta));
+          const member = await (await fetch(`${BASE}/`, { headers: { cookie: "rn_table=made-up-cookie" } })).text();
+          check("server: a browser with a sign-in cookie gets the app's frame, never the landing page", !/id="plans"/.test(member) && /class="sk-rail"/.test(member));
+          const link = await (await fetch(`${BASE}/?k=made-up-link`)).text();
+          check("server: a sign-in link keeps the loading frame (it signs in first)", !/id="plans"/.test(link));
+        }
         // In a browser, when Playwright is installed (globally or here): the story runs once, desktop and phone.
         let pw: { chromium: { launch: () => Promise<any> } } | null = null;
         try {
@@ -633,6 +662,10 @@ main()
             const pg = await ctx.newPage();
             const errs: string[] = [];
             pg.on("pageerror", (e: Error) => errs.push(String(e)));
+            // The server's HTML and the first render in the browser are the same page (no hydration mismatch).
+            pg.on("console", (m: { type: () => string; text: () => string }) => {
+              if (m.type() === "error" && /hydrat|did not match/i.test(m.text())) errs.push(m.text().slice(0, 200));
+            });
             await pg.goto(`${BASE}/`, { waitUntil: "networkidle" });
             const ok = await pg.waitForFunction(() => !!(window as unknown as { __story?: unknown }).__story, null, { timeout: 20000 }).then(() => true, () => false);
             const info = await pg.evaluate(() => ({ stage: document.querySelectorAll('script[src^="/brand/skin/stage3d.js"]').length, anime: document.querySelectorAll('script[src="/vendor/anime-4.5.0.min.js"]').length, chapters: document.querySelectorAll(".story-pin .chapter").length, stacked: !!(window as unknown as { __story?: { stacked?: boolean } }).__story?.stacked, arts: document.querySelectorAll(".chapter .art canvas").length }));
@@ -658,7 +691,28 @@ main()
               const back = await pg.evaluate(() => [...document.querySelectorAll(".card-note p span")].map((e) => +getComputedStyle(e).opacity));
               check("browser desktop: scrolled back up, the note's lines are out again", back.every((o) => o < 0.05), back);
             }
+            if (tag === "desktop") {
+              // Phase 2: a card left part way through its fade when the scroll stops is opaque in its chapter.
+              const geo2 = await pg.evaluate(() => { const r = document.querySelector(".story-wrap")!.getBoundingClientRect(); return { top: r.top + scrollY, span: r.height - innerHeight }; });
+              await pg.evaluate((y: number) => scrollTo(0, y), geo2.top + geo2.span * (4500 / 6999));
+              await new Promise((r) => setTimeout(r, 2200));
+              const wfo = await pg.evaluate(() => +getComputedStyle(document.querySelector(".card-wf")!).opacity);
+              check("browser desktop: settled mid-fade in Workflows, its card is opaque (no rings through its words)", wfo === 1, wfo);
+              const sr = await pg.evaluate(() => [...document.querySelectorAll(".chapter .sr")].map((e) => e.textContent ?? ""));
+              check("browser desktop: the cards' screen-reader text has spaces between words and no doubled stops", sr.length === 3 && sr.some((t) => t.includes("When A company")) && sr.every((t) => !/[.?!]\.|\.\.|[a-z][A-Z][a-z]/.test(t.replace(/\$[\d,]+/g, ""))), sr);
+            }
             check(`browser ${tag}: no page errors`, errs.length === 0, errs);
+            await ctx.close();
+          }
+          // Phase 2: a link to a part of the page lands on it, on a phone and a desktop.
+          for (const [tag, vp, hash] of [["phone", { width: 390, height: 844 }, "plans"], ["desktop", { width: 1440, height: 900 }, "plans"], ["phone", { width: 390, height: 844 }, "faq"]] as const) {
+            const ctx = await br.newContext({ viewport: vp });
+            const pg = await ctx.newPage();
+            await pg.goto(`${BASE}/#${hash}`, { waitUntil: "networkidle" });
+            await pg.waitForFunction(() => !!(window as unknown as { __story?: unknown }).__story, null, { timeout: 20000 }).catch(() => null);
+            await new Promise((r) => setTimeout(r, 1500));
+            const top = await pg.evaluate((h: string) => Math.round(document.getElementById(h)!.getBoundingClientRect().top), hash);
+            check(`browser ${tag}: /#${hash} lands on ${hash} (its top within the first screen)`, top >= 0 && top < 200, top);
             await ctx.close();
           }
           await launchChecks(br);

@@ -100,12 +100,37 @@
   font-size: 13px;
 }
 .pl-note {
-  display: flex;
+  display: grid;
   gap: 8px;
   margin-top: 12px;
 }
 .pl-note .input {
-  flex: 1;
+  min-width: 0;
+}
+/* Several lines: grows with the note up to a point, then scrolls. */
+.pl-note .pl-note-in {
+  width: 100%;
+  min-height: 76px;
+  max-height: 240px;
+  padding: 8px 10px;
+  resize: vertical;
+  font: inherit;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.pl-note-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pl-note-n {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+/* A long word or link in a note wraps instead of widening the drawer. */
+.pl-log-t {
+  overflow-wrap: anywhere;
   min-width: 0;
 }
 

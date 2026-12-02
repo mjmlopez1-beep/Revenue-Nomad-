@@ -369,6 +369,12 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" JOURNEY_MOCK="$JMOCK" 
   RN_GOOGLE=1 RN_SEND=1 GOOGLE_CLIENT_ID=journey-client.apps.example GOOGLE_CLIENT_SECRET=journey-secret-made-up RN_GOOGLE_API_TEST="http://127.0.0.1:$JMOCK/google" \
   serve journey node scripts/test-journey.mjs
 
+# Phase 2 quality in Chromium (scripts/test-quality.mts) on the journey's made-up seed and state, RN_SKIN=1 and RN_UI3=on: one toast at a
+# time from one live region, the deal's note textarea and its counter, Add a deal's inline value error and options, 44px targets on Pipeline
+# and Workflows, Target Companies as a table, no /api/workflows2 while v2 is off, a 429 keeping the shell and trying again, no sideways
+# scroll at 375, onboarding's link check, account menu, Not now and the deep link kept.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve quality env QUALITY_TOKEN=tok-ci-qa60-cffh0000 QUALITY_NEW=tok-ci-qa02-2l130000 npx tsx scripts/test-quality.mts
+
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 
 echo

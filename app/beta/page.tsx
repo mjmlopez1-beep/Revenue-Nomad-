@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Root from "../Root";
+import ServerLanding from "../landing/skin/ServerLanding";
+import { rootStart, type SearchParams } from "@/lib/rootStart";
 
 /** The canonical address (lib/site.ts gives the host). */
 export const metadata: Metadata = { alternates: { canonical: "/beta" } };
@@ -9,6 +12,8 @@ export const metadata: Metadata = { alternates: { canonical: "/beta" } };
  * the landing page saying what beta members get. Root keeps the mark in this browser, so joining makes
  * the new member a beta member (lib/billing/rules.ts BETA_OFF), and moves the address to the root.
  */
-export default function Beta() {
-  return <Root />;
+export default async function Beta({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const jar = await cookies();
+  const start = rootStart(await searchParams, (n) => jar.get(n)?.value);
+  return <Root start={start} beta landing={start === "landing" ? <ServerLanding /> : undefined} />;
 }

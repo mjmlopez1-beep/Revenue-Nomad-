@@ -1,7 +1,8 @@
 "use client";
 
 /** Small parts every set-up screen uses (Setup.tsx and its screens): a switch, a screen's head. */
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import "./account.css";
 
 export function Switch({ on, onChange, label, hint, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: ReactNode; disabled?: boolean }) {
   return (
@@ -24,6 +25,65 @@ export function Head({ eyebrow, title, children }: { eyebrow: string; title: str
         {title}
       </h1>
       {children ? <p className="su-lead">{children}</p> : null}
+    </div>
+  );
+}
+
+/**
+ * Set-up's account menu (AutoSetup and Setup headers): who is signed in, and Sign out, so a member who
+ * joined on the wrong address or a shared computer can leave without finishing set-up.
+ */
+export function AccountMenu({ name, email, signOut }: { name: string; email?: string | null; signOut?: () => Promise<void> | void }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        ref.current?.querySelector<HTMLButtonElement>(".ob-acct-btn")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  return (
+    <div className="ob-acct" ref={ref}>
+      <button type="button" className="ob-acct-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="ob-acct-av" aria-hidden>
+          {(name.trim()[0] || "?").toUpperCase()}
+        </span>
+        <span className="ob-acct-name">{name}</span>
+      </button>
+      {open ? (
+        <div className="ob-acct-menu" role="menu" aria-label="Your account">
+          <p className="ob-acct-who">
+            Signed in as <strong>{name}</strong>
+            {email ? <span>{email}</span> : null}
+          </p>
+          {signOut ? (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                await signOut();
+              }}
+            >
+              Sign out
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

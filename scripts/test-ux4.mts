@@ -486,5 +486,17 @@ try {
   failures++;
   console.log(`FAIL the checks threw: ${e instanceof Error ? e.stack : String(e)}`);
 }
+// Phase 2: Target Companies is a table to assistive technology; small targets get 44 by 44; phone clipping.
+{
+  const TG = read("app/post/ui3/Targets.tsx");
+  check("Target Companies: role=table with a label, a header row of columnheaders, rows of cells", /className="m-table tg" role="table" aria-label=/.test(TG) && /className="m-thead" role="row"/.test(TG) && (TG.match(/role="columnheader"/g) ?? []).length === 6 && /className=\{`m-tr\$\{opened \? " tg-opened" : ""\}`\} role="row"/.test(TG) && (TG.match(/role="cell"/g) ?? []).length >= 6);
+  check("the pipeline table's actions column is a cell too", /className="m-rowact w-racts m-ph-z" role="cell"/.test(read("app/post/ui3/work/pipeline/PipelinePage.tsx")));
+  const FX = read("app/post/ui3/fixes.css");
+  check("44px targets: links and menus in Work pages, Workflows' checks, names, chips, switches and buttons", /\.ui3 \.w3 \.w-link::after \{ content: ""; position: absolute; inset: min\(0px, calc\(50% - 22px\)\); \}/.test(FX) && /\.ui3 \.w3 \.m-more::after \{ content: ""; position: absolute; inset: min\(0px, calc\(50% - 22px\)\); \}/.test(FX) && /\.ui3 \.w3-wf button\.al-check, \.ui3 \.w3-wf button\.al-check\.on \{ width: 44px; height: 44px;/.test(FX) && /\.ui3 \.w3-wf \.al-name \{ min-height: 44px;/.test(FX) && /min-height: 44px; \}/.test(FX));
+  check("Workflows' trigger words wrap instead of being cut", /\.ui3 \.w3-wf \.al-trig, \.ui3 \.w3-wf \.al-trig-b \{ white-space: normal;/.test(FX));
+  check("phones: Targets' quick filters and the credits tabs wrap; the breadcrumb keeps the page's name", /\.m-fchips\.tg-qf \{ flex-wrap: wrap;/.test(FX) && /\.ui3 \.m-crumb b \{ flex: 0 1 auto; min-width: min\(9em, 100%\); \}/.test(FX) && /\.cnu-tabs \{\s*flex-wrap: wrap;\s*overflow: visible;/.test(read("app/post/credits/credits.css")));
+  check("the invite button's chip is short on Fractionals (+10 credits), the full rule its title", /\+\{REFERRAL_BONUS\} credits\s*<\/span>/.test(read("app/post/ui3/work/community/CommunityPage.tsx")));
+}
+
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

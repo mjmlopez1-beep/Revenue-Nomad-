@@ -3446,6 +3446,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    */
   const backToCurrent = async () => {
     let n = 0;
+    // Only while Workflows v2 is on for them (Me.wf2): otherwise the route is a 404 and there is nothing to pause.
+    if (me.wf2)
     try {
       const r = await fetch("/api/workflows2", { headers: { accept: "application/json" } });
       if (r.ok) n = ((await r.json()) as { workflows?: { stored?: boolean }[] }).workflows?.filter((x) => x.stored).length ?? 0;

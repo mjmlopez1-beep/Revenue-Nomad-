@@ -479,6 +479,8 @@ export interface Me {
   ui3Hidden?: string[];
   /** The one-screen Proposals is on (RN_PROPOSALS2, lib/proposals/flag.ts). Left out while it is off. */
   proposals2?: true;
+  /** Workflows v2 is on for this member (RN_WORKFLOWS_V2, lib/workflows/v2mode.ts): /api/workflows2 answers. Left out while it is off. */
+  wf2?: true;
   /**
    * The fractional functions this member says usually get hired before them (onboarding's "Which
    * fractional usually gets hired before you?", and Your profile), up to 3 (BEFORE_MAX). `[]` is

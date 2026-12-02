@@ -739,6 +739,20 @@
   font-size: 13px;
   color: var(--red);
 }
+/* The value a month: a $ before the number, the box as wide as the others. */
+.pl2-money {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.pl2-money .pl2-in {
+  flex: 1;
+  min-width: 0;
+}
+.pl2-in[aria-invalid="true"] {
+  border-color: var(--red);
+}
 .pl2-picked {
   display: flex;
   align-items: center;

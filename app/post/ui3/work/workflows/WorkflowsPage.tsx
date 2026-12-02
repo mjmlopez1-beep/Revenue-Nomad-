@@ -174,18 +174,21 @@ type Tab = "editor" | "runs" | "templates" | "mine";
 export function Ui3Workflows() {
   const c = useApp();
   const [list, setList] = useState<ListView | null>(null);
-  const [off, setOff] = useState(false);
+  // Workflows v2 off for this member (Me.wf2 left out): today's Alerts and workflows, and /api/workflows2 never asked (it answers 404).
+  const [off, setOff] = useState(!c.me.wf2);
   const [err, setErr] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("mine");
   const [id, setId] = useState<string | null>(null);
+  const v2 = !!c.me.wf2;
   const load = useCallback(async () => {
+    if (!v2) return setOff(true);
     const r = await wf<ListView>("GET");
     if (r.status === 404) return setOff(true);
     if (r.error) return setErr(r.error);
     setErr(null);
     setList(r);
     return r;
-  }, []);
+  }, [v2]);
   useEffect(() => {
     void load().then((r) => r && setTab((t) => (t === "mine" && !r.workflows.length ? "templates" : t)));
   }, [load]);

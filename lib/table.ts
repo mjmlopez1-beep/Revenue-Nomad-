@@ -145,6 +145,7 @@ import { forgetCompanyEvidence, forgetMemberEvidence, mergeCompanyEvidence, type
 import { creditsMeterOf, meterBell, type BuyCtx, type CreditsMeter, type MeterBellMark } from "./creditsMeter";
 import { forgetAlerts, logAlert, pushInbox, type AlertLogRow, type InboxEntry, type MemberAlertPrefs, type WatchState } from "./inbox";
 import { exportWorkflows, forgetWorkflows, type WorkflowsState } from "./workflows/types";
+import { v2For } from "./workflows/v2mode";
 import { signalsFor } from "./signals/flag";
 // Fractionals: one record per fractional (lib/fractionalsCore.ts, lib/fractionals.ts).
 import { ACTIVATE_INVITERS_PAID, groupSeats, type SeatLink } from "./fractionalsCore";
@@ -5212,6 +5213,8 @@ async function fullView(
       ...ui2Me(prof),
       // The new design (RN_UI3): nothing at all while the flag is off, or for a member it doesn't reach.
       ...ui3Me(prof, { admin: isAdmin(me), ui2: !!ui2Me(prof).ui2 }),
+      // Workflows v2 (RN_WORKFLOWS_V2, lib/workflows/v2mode.ts) is on for them: the page asks /api/workflows2 only then.
+      ...(v2For(prof, me.email) ? { wf2: true as const } : {}),
       // My signal engine (RN_SIGNALS): Act now in Crystal Ball. Left out while it is off for them.
       ...(signalsFor(me.email) ? { signals: true as const } : {}),
       // The one-screen Proposals (RN_PROPOSALS2): left out while it is off.

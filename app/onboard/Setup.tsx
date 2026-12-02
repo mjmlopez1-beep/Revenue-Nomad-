@@ -53,7 +53,7 @@ import {
 } from "./setupModel";
 import { SeatsScreen, LikeScreen } from "./SetupSeats";
 import { KnowScreen, FirstScreen, useKnowCounts } from "./SetupKnow";
-import { Head, Switch } from "./setupParts";
+import { AccountMenu, Head, Switch } from "./setupParts";
 
 /* ---------- where the member is: history entry, tab storage and the server's draft ---------- */
 
@@ -126,7 +126,7 @@ const WHY: Record<ScreenKey, [string, string]> = {
 
 /* ---------- the set-up ---------- */
 
-export default function Setup({ view, act, onDone, onSkip, viewReady = true, onHold }: OnboardingProps) {
+export default function Setup({ view, act, onDone, onSkip, viewReady = true, onHold, signOut }: OnboardingProps) {
   const me = view.me!;
   const { support } = contactOf(view);
   const linkStep = me.id.startsWith("j_") && !view.email;
@@ -467,6 +467,7 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
             Finish later
           </button>
         )}
+        <AccountMenu name={me.name} email={me.email} signOut={signOut} />
       </header>
 
       <nav className="su-steps" aria-label="Set-up steps">

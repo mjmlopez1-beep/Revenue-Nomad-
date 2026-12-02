@@ -271,9 +271,16 @@ export const useToast = () => useContext(ToastCtx);
 export const toastMs = (text: string, err?: boolean) =>
   Math.min(10_000, Math.max(err ? 6000 : 4200, 2400 + text.trim().split(/\s+/).length * 230 + (err ? 1200 : 0)));
 
+/**
+ * One toast at a time: a new one takes the place of the one on screen (never a stack), and its words
+ * are read out once, from one live region that holds only the newest words (a toast that merges with
+ * the one before it says only what is new). The toast on screen is not a live region of its own, so
+ * nothing is announced twice; its button (Undo) is still there to reach.
+ */
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const drop = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [said, setSaid] = useState<{ id: number; text: string } | null>(null);
+  const drop = useCallback((id: number) => setToast((t) => (t && t.id === id ? null : t)), []);
   /** The last plain toast (no error, no action) and when it came: the next one within TOAST_MERGE_MS joins it (one action, one sentence). */
   const lastPlain = useRef<{ id: number; text: string; at: number } | null>(null);
   const push = useCallback<ToastFn>(
@@ -281,30 +288,35 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const id = Date.now() + Math.random();
       const plain = !err && !opts?.action;
       const prev = lastPlain.current;
+      setSaid({ id, text });
       if (opts?.only) {
         lastPlain.current = null;
-        setToasts([{ id, text, err }]);
+        setToast({ id, text, err });
         setTimeout(() => drop(id), opts?.ms ?? toastMs(text, err));
         return;
       }
       if (plain && prev && Date.now() - prev.at < TOAST_MERGE_MS) {
         const merged = mergeToastText(prev.text, text);
         lastPlain.current = { id, text: merged, at: Date.now() };
-        setToasts((t) => [...t.filter((x) => x.id !== prev.id).slice(-1), { id, text: merged }]);
+        setToast({ id, text: merged });
         setTimeout(() => drop(id), opts?.ms ?? toastMs(merged));
         return;
       }
       lastPlain.current = plain ? { id, text, at: Date.now() } : null;
-      setToasts((t) => [...t.slice(-1), { id, text, err, action: opts?.action, art: opts?.art }]);
+      setToast({ id, text, err, action: opts?.action, art: opts?.art });
       setTimeout(() => drop(id), opts?.ms ?? toastMs(text, err));
     },
     [drop],
   );
+  const t = toast;
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="toasts" role="status" aria-live="polite">
-        {toasts.map((t) => (
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-toast-live>
+        {said ? <span key={said.id}>{said.text}</span> : null}
+      </div>
+      <div className="toasts">
+        {t ? (
           // A toast with an action has the same look as the Undo toast (globals.css .toast-act, .toast-btn).
           <div key={t.id} className={`toast${t.err ? " toast-err" : ""}${t.action || t.art ? " toast-act" : ""}`}>
             {t.art ? <span className="toast-art">{t.art}</span> : null}
@@ -322,7 +334,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               </button>
             )}
           </div>
-        ))}
+        ) : null}
       </div>
     </ToastCtx.Provider>
   );

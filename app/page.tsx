@@ -1,10 +1,18 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Root from "./Root";
+import ServerLanding from "./landing/skin/ServerLanding";
+import { rootStart, type SearchParams } from "@/lib/rootStart";
 
 /** The canonical address (lib/site.ts gives the host). */
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
-/** Merlin is the product at the root: landing page, onboarding and the app. */
-export default function Home() {
-  return <Root />;
+/**
+ * Merlin is the product at the root: landing page, onboarding and the app. The server draws the
+ * landing page itself for a visitor (lib/rootStart.ts) and the app's frame for a member.
+ */
+export default async function Home({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const jar = await cookies();
+  const start = rootStart(await searchParams, (n) => jar.get(n)?.value);
+  return <Root start={start} landing={start === "landing" ? <ServerLanding /> : undefined} />;
 }

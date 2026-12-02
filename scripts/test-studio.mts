@@ -352,7 +352,8 @@ console.log("Loading shell");
   check("the member's shell: the sidebar with the lockup, the white top bar with it under 1024px", skel.includes('<div className="sk-rail-top">\n            <Logo height={30}') && skel.includes('<span className="sk-top-logo">\n              <Logo height={30} />') && /\.sk-top\{height:56px;[^}]*background:var\(--surface\);border-bottom:1px solid var\(--line\)\}/.test(root));
   check("nothing in the member's shell is pine (no pine bar to flash)", !/\.sk-(bar|top|rail)[^{]*\{[^}]*var\(--pine\)/.test(root));
   check("the visitor's shell: the landing's pine bar with the white lockup", skel.includes('<Logo tone="white" height={54} />'));
-  check("did not load and too many requests use the error page's shape", root.includes("<Skeleton problem={loadProblem(failed, load)} />") && /status === 429 \? "Too many requests at once"/.test(root));
+  // Phase 2: a 429 keeps the app's shell and says Merlin is busy, with one Try now, and tries again by itself.
+  check("did not load and too many requests use the error page's shape, in the member's shell", root.includes("<Skeleton member={member} problem={loadProblem(failed, load)} />") && /if \(f\.status === 429\)[\s\S]{0,120}<Problem title=\{BUSY_TITLE\} onRetry=\{retry\} retryLabel="Try now" reload=\{false\}>/.test(root) && !root.includes("Too many requests at once"));
   const errorPage = readFileSync(join(ROOT, "app/error.tsx"), "utf8");
   const problem = readFileSync(join(ROOT, "app/ui/Problem.tsx"), "utf8");
   check("the error page: the pine bar with the white lockup, the offline spot at 128, pine then plain buttons", errorPage.includes("<PineBar />") && problem.includes('<Spot name="offline" size={128}') && problem.includes('<Logo tone="white" height={30} />') && /btn btn-pine[\s\S]*Reload the page/.test(problem));

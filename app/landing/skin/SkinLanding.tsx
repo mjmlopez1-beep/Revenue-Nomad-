@@ -178,9 +178,46 @@ export function BenchFigure({ b }: { b: PublicBench }) {
   );
 }
 
+/**
+ * Keep the address's #part in view while the page settles (see SkinLanding). Returns the clean-up.
+ * Stops on the visitor's own scroll (wheel, touch, keys) or after KEEP_HASH_MS.
+ */
+const KEEP_HASH_MS = 5000;
+export function keepHashInView(): (() => void) | undefined {
+  const id = decodeURIComponent(window.location.hash.slice(1));
+  if (!id || typeof ResizeObserver === "undefined") return;
+  const el = document.getElementById(id);
+  if (!el) return;
+  let done = false;
+  // Where the part sits once scrolled to (below the sticky header, as the page's scroll padding says).
+  let want: number | null = null;
+  const put = () => {
+    if (done) return;
+    if (want !== null && Math.abs(el.getBoundingClientRect().top - want) <= 2) return;
+    el.scrollIntoView({ block: "start", behavior: "instant" });
+    want = el.getBoundingClientRect().top;
+  };
+  const ro = new ResizeObserver(put);
+  ro.observe(document.body);
+  const stop = () => {
+    if (done) return;
+    done = true;
+    ro.disconnect();
+    for (const t of ["wheel", "touchstart", "keydown", "pointerdown"]) window.removeEventListener(t, stop);
+    clearTimeout(timer);
+  };
+  for (const t of ["wheel", "touchstart", "keydown", "pointerdown"]) window.addEventListener(t, stop, { passive: true });
+  const timer = setTimeout(stop, KEEP_HASH_MS);
+  put();
+  return stop;
+}
+
 type SignInState = { open: boolean; note: string | null; tone: "info" | "error" };
 
-export default function SkinLanding({ view, onSignedIn, signInError = null, signInNote = null }: LandingProps) {
+/** Came through the beta link: kept in this browser (beta.ts), or on /beta now. */
+const betaHere = () => typeof window !== "undefined" && (!!betaNow() || window.location.pathname.replace(/\/+$/, "") === "/beta");
+
+export default function SkinLanding({ view, onSignedIn, signInError = null, signInNote = null, beta: betaPage = false, hydrate = false }: LandingProps) {
   const [signIn, setSignIn] = useState<SignInState>(() =>
     signInError
       ? { open: true, note: signInFailText(signInError, "clicked"), tone: "error" }
@@ -199,8 +236,11 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
   const [heroIn, finalIn] = useInView(heroForm, finalForm);
   const formInView = heroIn || finalIn;
   // Came through the beta link (/beta): what beta members get, over the join form, and the beta price on the plans.
-  // Read at once: this page is only ever drawn in the browser (Root loads it with ssr off).
-  const [beta] = useState(() => typeof window !== "undefined" && (!!betaNow() || window.location.pathname.replace(/\/+$/, "") === "/beta"));
+  // Drawn on the server (hydrate): the address the server saw first, then this browser's own mark (beta.ts) once it is up.
+  const [beta, setBeta] = useState(() => (hydrate ? betaPage : betaPage || betaHere()));
+  useEffect(() => {
+    if (hydrate && betaHere()) setBeta(true);
+  }, [hydrate]);
   const live = { workflows: !!view?.live?.workflows, google: !!view?.live?.google, granola: !!view?.live?.granola, send: !!view?.live?.send };
   const show = planShow();
   const plans = plansShown(show);
@@ -215,6 +255,11 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
     document.head.appendChild(link);
     return () => link.remove();
   }, []);
+
+  // A link to a part of the page (/#plans, /#faq): the browser scrolls there as the HTML arrives, but the story's
+  // height changes once its script runs (stacked on phones), so the part is brought back into view each time the page
+  // grows or shrinks, until the visitor scrolls themselves or a few seconds pass.
+  useEffect(() => keepHashInView(), []);
 
   useEffect(() => {
     if (signInError) setSignIn({ open: true, note: signInFailText(signInError, "clicked"), tone: "error" });

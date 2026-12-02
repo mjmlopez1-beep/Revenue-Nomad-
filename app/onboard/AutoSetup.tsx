@@ -40,6 +40,7 @@ import { TRIAL_LABEL } from "@/lib/billing/rules";
 import { invitedParts } from "@/lib/notify/format";
 import { BEFORE_MAX, beforeOrder, toggleBefore } from "./firstView";
 import { localCountry, type OnboardingProps } from "./Classic";
+import { AccountMenu } from "./setupParts";
 import {
   NAME_RULE, QUICK_CLIENTS, signsWords, auditPreview, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords,
   type AuditPicks, type ClientPick, type RoleRow,
@@ -78,7 +79,12 @@ const fns = FUNCTIONS.filter((f) => f !== "Other");
 /** Companies found by name for this page, at most this many lookups a run (each is one of the day's finds). */
 const FIND_MAX = 8;
 
-export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true, onManual }: OnboardingProps & { onManual: () => void }) {
+/** Said under the profile link when what was pasted isn't a web address at all. */
+export const LINK_SHAPE = "That doesn't look like a link. Paste the address from your browser.";
+/** A web address in shape (a host with a dot, an optional path), with or without https://. Empty is fine: the link is optional. */
+export const linkShaped = (t: string) => !t.trim() || /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(t.trim());
+
+export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true, onManual, signOut }: OnboardingProps & { onManual: () => void }) {
   const me = view.me!;
   const first = (me.name || "").trim().split(/\s+/)[0] || "there";
   const [init] = useState(() => readKept(me.id));
@@ -86,6 +92,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [roles, setRoles] = useState<RoleRow[]>(init?.roles ?? []);
   const [named, setNamed] = useState<CompanyRec[]>([]);
   const [link, setLink] = useState(init?.link ?? "");
+  /** The link field was left (or Set it up was asked) with a link that isn't a web address: said under it. */
+  const [linkChecked, setLinkChecked] = useState(false);
+  const linkBad = !linkShaped(link);
   const [fn, setFn] = useState<string | null>(init?.fn ?? null);
   const [country, setCountry] = useState<string | null>(init ? init.country : null);
   const [picks, setPicks] = useState<AuditPicks>(init?.picks ?? {});
@@ -151,7 +160,26 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   }, [ready, phase]);
 
   /** "Set it up for me": read the file if there is one, then look at what is on file. */
+  /** Not now: set-up waits (Settings and Getting started have it), and the app opens. Nothing is answered for them. */
+  const notNow = async () => {
+    if (busy) return;
+    setBusy("Opening Merlin");
+    onSkip?.();
+    const done = await act({ type: "profile" }, { quiet: true });
+    if (!done.ok) {
+      setBusy(null);
+      setErr(done.message || "That didn't save. Try again.");
+      return;
+    }
+    writeKept(null);
+    await onDone();
+  };
   const run = async () => {
+    if (!linkShaped(link)) {
+      setLinkChecked(true);
+      document.querySelector<HTMLInputElement>(".as-one input[type=url]")?.focus();
+      return;
+    }
     setErr(null);
     setBusy("Reading what Merlin has on file");
     let found: RoleRow[] = [];
@@ -306,8 +334,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     <div className="ui3 u3 as">
       <header className="as-top">
         <Logo height={28} />
-        <span className="as-who">
-          Signed in as <strong>{me.name}</strong>
+        <span className="as-top-r">
+          {phase === "start" ? (
+            <button type="button" className="as-later" onClick={() => void notNow()} disabled={!!busy}>
+              Not now
+            </button>
+          ) : null}
+          <AccountMenu name={me.name} email={me.email} signOut={signOut} />
         </span>
       </header>
 
@@ -338,8 +371,30 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             <h2 className="as-h2">Optional: one thing that helps Merlin find you</h2>
             <label className="as-field">
               <span>Your professional profile link</span>
-              <input type="url" inputMode="url" autoComplete="url" placeholder="Paste the link to your public profile" value={link} maxLength={300} onChange={(e) => setLink(e.target.value)} />
-              <span className="m-small">{link.trim() ? (linkWho ? "Merlin reads the name in this link to check the seats it has under your name. It never opens the link or keeps it." : "That does not read as a profile link. You can leave it empty.") : "Used only to match the seats Merlin already has on file for you."}</span>
+              <input
+                type="url"
+                inputMode="url"
+                autoComplete="url"
+                placeholder="Paste the link to your public profile"
+                value={link}
+                maxLength={300}
+                aria-invalid={linkChecked && linkBad}
+                aria-describedby="as-link-say"
+                onChange={(e) => {
+                  setLink(e.target.value);
+                  if (linkShaped(e.target.value)) setLinkChecked(false);
+                }}
+                onBlur={() => setLinkChecked(true)}
+              />
+              <span className={`m-small${linkChecked && linkBad ? " as-bad" : ""}`} id="as-link-say" role={linkChecked && linkBad ? "alert" : undefined}>
+                {linkChecked && linkBad
+                  ? LINK_SHAPE
+                  : link.trim()
+                    ? linkWho
+                      ? "Merlin reads the name in this link to check the seats it has under your name. It never opens the link or keeps it."
+                      : "That does not read as a profile link. You can leave it empty."
+                    : "Used only to match the seats Merlin already has on file for you."}
+              </span>
             </label>
             <div className="as-field">
               <span>Or your profile PDF, resume or past-seats file</span>

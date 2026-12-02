@@ -1167,7 +1167,7 @@ function Composer({
         rows={rows}
         value={text}
         placeholder={to ? `Write to ${to}, or let Merlin draft it` : "Pick who to write to, or let Merlin draft it"}
-        maxLength={MAX + 200}
+        maxLength={MAX}
         onChange={(e) => {
           put(e.target.value, d?.merlin ?? null, false);
           if (err) setErr(null);

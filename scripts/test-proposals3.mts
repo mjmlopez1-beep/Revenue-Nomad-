@@ -875,5 +875,12 @@ console.log("15. Block looks, the library, templates, the list, duplicate, archi
   process.env.RN_PROPOSALS3 = "1";
 }
 
+// Phase 2: the signer's panel saves what was typed when focus leaves it, and warns before the page is left with it unsaved.
+{
+  const F = src("app/post/proposals3/editor/Fees.tsx");
+  check("the signer's panel saves on blur (focus leaving its fields), once per change", /onBlur=\{\(e\) => \{[\s\S]{0,200}if \(!e\.currentTarget\.contains\(e\.relatedTarget as Node \| null\)\) save\(\);/.test(F) && /if \(!dirty\) return;\s*saved\.current = now;/.test(F));
+  check("closed another way it still saves, and leaving the page unsaved warns", /useEffect\(\(\) => \(\) => saveRef\.current\(\), \[\]\)/.test(F) && /beforeunload/.test(F) && /SIGNER_UNSAVED = "Save the signer before you go\."/.test(F));
+}
+
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);
