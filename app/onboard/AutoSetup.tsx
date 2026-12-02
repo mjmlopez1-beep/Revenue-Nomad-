@@ -59,9 +59,10 @@ interface Kept {
   hide: boolean;
 }
 const KEY = "tp_auto";
+// Kept on this device (not just this tab), so Not now keeps where the member was for Finish setting up.
 function readKept(id: string): Kept | null {
   try {
-    const s = JSON.parse(sessionStorage.getItem(KEY) || "null");
+    const s = JSON.parse(localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || "null");
     return s && s.id === id ? s : null;
   } catch {
     return null;
@@ -69,8 +70,8 @@ function readKept(id: string): Kept | null {
 }
 function writeKept(k: Kept | null) {
   try {
-    if (k) sessionStorage.setItem(KEY, JSON.stringify(k));
-    else sessionStorage.removeItem(KEY);
+    if (k) localStorage.setItem(KEY, JSON.stringify(k));
+    else (localStorage.removeItem(KEY), sessionStorage.removeItem(KEY));
   } catch {}
 }
 
@@ -160,18 +161,20 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   }, [ready, phase]);
 
   /** "Set it up for me": read the file if there is one, then look at what is on file. */
-  /** Not now: set-up waits (Settings and Getting started have it), and the app opens. Nothing is answered for them. */
+  /**
+   * Not now, at any step: the app opens and set-up waits (Home's Finish setting up brings it back where they left it).
+   * Nothing is answered or assumed for them: what they gave so far stays here, on this device, until they finish.
+   */
   const notNow = async () => {
     if (busy) return;
     setBusy("Opening Merlin");
     onSkip?.();
-    const done = await act({ type: "profile" }, { quiet: true });
+    const done = await act({ type: "profile", setupLater: true }, { quiet: true });
     if (!done.ok) {
       setBusy(null);
       setErr(done.message || "That didn't save. Try again.");
       return;
     }
-    writeKept(null);
     await onDone();
   };
   const run = async () => {
@@ -306,7 +309,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     if (plan.like) await act(plan.like as Parameters<Act>[0], { quiet: true, silentError: true });
     const fv = plan.firstView ? await act(plan.firstView as Parameters<Act>[0], { quiet: true, silentError: true }) : null;
     onSkip?.();
-    const done = await act(plan.profile(fv?.ok && fv.id ? fv.id : null) as Parameters<Act>[0], { quiet: true });
+    // Set-up finished: a Not now before it is over (Me.setupLater), and its kept answers go.
+    const done = await act({ ...plan.profile(fv?.ok && fv.id ? fv.id : null), setupLater: false } as Parameters<Act>[0], { quiet: true });
     if (!done.ok) {
       setBusy(null);
       setErr(done.message || "That didn't save. Try again.");
@@ -335,11 +339,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       <header className="as-top">
         <Logo height={28} />
         <span className="as-top-r">
-          {phase === "start" ? (
-            <button type="button" className="as-later" onClick={() => void notNow()} disabled={!!busy}>
-              Not now
-            </button>
-          ) : null}
+          <button type="button" className="as-later" onClick={() => void notNow()} disabled={!!busy} title="Look around first. Your answers so far are kept, and Home has Finish setting up.">
+            Not now
+          </button>
           <AccountMenu name={me.name} email={me.email} signOut={signOut} />
         </span>
       </header>

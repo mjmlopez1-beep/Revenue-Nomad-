@@ -325,6 +325,8 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
       icp: icpNow,
       ...(beforeSent !== null ? { before: beforeSent } : {}),
       ...(firstViewId ? { firstView: firstViewId } : {}),
+      // Set-up is answered: a Not now before it (Me.setupLater) is over.
+      setupLater: false,
     };
   };
   const fvSig = fv ? JSON.stringify({ p: fv.place }) : null;
@@ -384,6 +386,27 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
       try {
         sessionStorage.setItem(ICP_SKIPPED, "1");
       } catch {}
+    await onDone();
+  };
+
+  /**
+   * Not now, at any step: the app opens and set-up waits where they are (the draft keeps the step and every answer so
+   * far; Home's Finish setting up brings it back). Nothing is applied or assumed for them. Past the step where the
+   * profile goes in, their answers are in already, so it is Finish as before.
+   */
+  const notNow = async () => {
+    if (finishing) return;
+    if (screen >= PROFILE_SCREEN) return void finish();
+    setFinishing(true);
+    onSkip?.();
+    const { id: _id, ...draft } = latest.current(screen);
+    await post({ action: { type: "onboardDraft", draft } });
+    const r = await act({ type: "profile", setupLater: true }, { quiet: true });
+    if (!r.ok) {
+      setFinishing(false);
+      return;
+    }
+    window.scrollTo(0, 0);
     await onDone();
   };
 
@@ -463,8 +486,8 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
           {earnedNow > 0 ? <span className="su-gain num">+{earnedNow} earned</span> : null}
         </span>
         {key === "done" ? null : (
-          <button type="button" className="su-later" onClick={() => void finish()} disabled={finishing}>
-            Finish later
+          <button type="button" className="su-later" onClick={() => void notNow()} disabled={finishing} title="Look around first. Your answers so far are kept, and Home has Finish setting up.">
+            Not now
           </button>
         )}
         <AccountMenu name={me.name} email={me.email} signOut={signOut} />

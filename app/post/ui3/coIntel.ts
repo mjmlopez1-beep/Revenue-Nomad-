@@ -325,6 +325,33 @@ export function pastFractionalRoutes<C extends CoLike>(cos: readonly C[], myFn: 
   return out;
 }
 
+/** A way in before any import (Warm Paths): a named past fractional at a company the member can see, or one described at a locked company. */
+export interface BeforeWay<C> {
+  i: C;
+  way: SeatWay;
+  /** The company is locked: the way in is described ("Their former fractional CTO could open the door"), and who it is opens with the company. */
+  locked: boolean;
+}
+
+/**
+ * Warm Paths before any import, by the name rules: first the named past fractionals at companies the
+ * member can see (pastFractionalRoutes: a United States seat's public name only, never a Californian,
+ * never a fractional who hides their name, never the member's own seat or a current fractional in their
+ * own function), then, to fill up to `max`, the ones at locked companies, described and never named
+ * (the company itself is described by its free facts, never named, wherever it is shown). One a company,
+ * in the order given (best fit first).
+ */
+export function beforeImportWays<C extends CoLike>(cos: readonly C[], myFn: string | null, max = 5): BeforeWay<C>[] {
+  const out: BeforeWay<C>[] = pastFractionalRoutes(cos, myFn, max).map((x) => ({ ...x, locked: false }));
+  for (const i of cos) {
+    if (out.length >= max) break;
+    if (!i.c.hidden) continue;
+    const way = seatWays(seatsOf(i, myFn)).find((w) => !w.s.name && w.act === "company");
+    if (way) out.push({ i, way, locked: true });
+  }
+  return out;
+}
+
 /** A LinkedIn people search for a name (Find them on LinkedIn, as the record's seat rows have it). A link out; nothing is read back. */
 export const profileSearch = (name: string, company?: string | null) =>
   `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent([name, company].filter(Boolean).join(" "))}`;

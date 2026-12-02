@@ -496,6 +496,8 @@ export interface Me {
   firstView?: string | null;
   /** Onboarding answers so far, while the member hasn't finished it, so another tab or device picks up there. Null otherwise. */
   draft?: OnboardDraft | null;
+  /** They said Not now to set-up (and haven't finished it since): Home offers Finish setting up, where they left off. */
+  setupLater?: boolean;
   /** Onboarding's "How many clients do you have now?" (CLIENT_COUNTS), and "Are you looking for a new client?". Null when not answered. */
   clientCount?: string | null;
   looking?: boolean | null;
@@ -1324,7 +1326,11 @@ export type Action =
    */
   | { type: "idealDrop"; key: IcpKey; value: string; on?: boolean }
   | { type: "idealSuggest"; companyId: string; answer: "yes" | "no" }
-  | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null }
+  /**
+   * `setupLater`: true is onboarding's Not now (the app opens, nothing else is answered or assumed, and the answers
+   * so far stay as the draft for Finish setting up); false is set-up finished.
+   */
+  | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; setupLater?: boolean }
   /** Onboarding's answers so far, after each step (null drops them). Nothing changes once the member is onboarded. */
   | { type: "onboardDraft"; draft: OnboardDraft | null }
   /**
@@ -1488,6 +1494,13 @@ export type Action =
    */
   | { type: "companyNote"; op: "add" | "edit" | "remove"; companyId: string; noteId?: string; text?: string }
   /**
+   * The one drafted note to a person (lib/personDrafts.ts): what the member made of Merlin's draft to
+   * them, kept so every page that drafts to that person (Warm Paths, the company page, the person
+   * card) opens it as they left it. `key` is personDraftKey (the company's public id and the person's
+   * name). `op: "clear"` goes back to Merlin's draft. Private to the member; never sent anywhere.
+   */
+  | { type: "personDraft"; op: "save" | "clear"; key: string; subject?: string; body?: string }
+  /**
    * Invite to connect (EngagementRec.invite): the member sent the seat holder a note with the seat's
    * claim link. One record per member and seat ("Invited Nov 18"): sending again keeps the first date
    * and the latest note. When the holder claims the seat through the link, both get the invite bonus
@@ -1587,6 +1600,8 @@ export interface UnlockQuote {
 
 export type ActionResult = {
   message: string;
+  /** personDraft: the draft as it is now kept (null once cleared). */
+  personDraft?: { subject: string; body: string; at: string } | null;
   /** companyNote: the member's notes on that company, as they now stand, newest first. */
   notes?: { id: string; at: string; text: string; edited?: string }[];
   /** The record the action touched (a public id). */

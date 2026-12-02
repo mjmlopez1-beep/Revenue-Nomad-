@@ -29,6 +29,7 @@ import { Ic } from "./icons";
 import { Band, Chip, CoLogo, FitRing, ownClick } from "./parts";
 import { coFacts, coTitle, fit7, numWord, plural, predicted } from "./model";
 import { crystalButton, sinceWords } from "../todayModel";
+import { FinishSetup } from "./FinishSetup";
 import type { CoInfo } from "../model";
 
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
@@ -158,6 +159,8 @@ export function Ui3Home() {
       <div className="u3-wrap">
         {/* The terrace band (RN_SKIN): a door lit while Crystal Ball shows companies below. */}
         <Band art="titleHome" eyebrow={today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={ledeText} terrace={{ lit: ball.length > 0, arches: 3 }} />
+        {/* Set-up put off (Not now): a quiet way back, where they left it. */}
+        <FinishSetup me={me} />
 
         {/* Since your last visit: real counts only (new roles in their function, alerts, follows with news, Crystal Ball, conversations), each opening its place; hidden when all are zero. */}
         {since.length ? (

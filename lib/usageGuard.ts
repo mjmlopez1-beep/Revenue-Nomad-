@@ -23,7 +23,7 @@ export const READS_PER_MINUTE = 300;
 /** Reads in any hour: about one every 2 seconds for the whole hour. A person never gets near it. */
 export const READS_PER_HOUR = 1800;
 /** GET /api/table reads of the member's own state only (nothing a plan opens): not counted toward the limits. */
-export const OWN_READS = ["inbox", "pipeline", "workflows"] as const;
+export const OWN_READS = ["inbox", "pipeline", "workflows", "drafts"] as const;
 /** A member past this many reads in a UTC day counts as heavy usage on Health. */
 export const HEAVY_DAY = 1500;
 /** What the member reads when a limit trips. */

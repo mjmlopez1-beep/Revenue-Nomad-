@@ -734,6 +734,7 @@ function App({ start: drawn = null, beta = false, landing = null }: { start?: Ro
    */
   const onboarded = useCallback(() => {
     setObHold(false);
+    setResumeSetup(false);
     // The link that brought them (a company, a page) opens now that set-up is done, unless set-up chose a place itself.
     const deep = deepLink.current;
     deepLink.current = null;
@@ -766,6 +767,23 @@ function App({ start: drawn = null, beta = false, landing = null }: { start?: Ro
     if (view.me.onboarded && (view.me.ui2 ?? view.ui2) && Number(window.history.state?.ob) === 6) setObHold(true);
   }, [view]);
   const holdOnboarding = useCallback(() => setObHold(true), []);
+  /**
+   * Home's Finish setting up (?setup=1) for a member who said Not now (Me.setupLater): set-up opens again where they
+   * left it. The address goes back to what it was.
+   */
+  const [resumeSetup, setResumeSetup] = useState(false);
+  const resumeRead = useRef(false);
+  useEffect(() => {
+    if (resumeRead.current || !view?.me) return;
+    resumeRead.current = true;
+    try {
+      const u = new URL(window.location.href);
+      if (u.searchParams.get("setup") !== "1") return;
+      u.searchParams.delete("setup");
+      window.history.replaceState(window.history.state, "", u.pathname + (u.search ? u.search : "") + u.hash);
+      if (view.me.setupLater) setResumeSetup(true);
+    } catch {}
+  }, [view]);
   const onSkip = useCallback(() => {
     skipped.current = true;
   }, []);
@@ -782,7 +800,7 @@ function App({ start: drawn = null, beta = false, landing = null }: { start?: Ro
     setSignInError(null);
   }, [view, signInError, toast]);
 
-  const onboarding = !!view?.me && (!view.me.onboarded || obHold) && !fromMessageLink.current && !toMessage && !toWelcome;
+  const onboarding = !!view?.me && (!view.me.onboarded || obHold || (resumeSetup && !!view.me.setupLater)) && !fromMessageLink.current && !toMessage && !toWelcome;
   useEffect(() => {
     if (onboarding) firstRun.current = true;
   }, [onboarding]);

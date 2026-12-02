@@ -19,6 +19,8 @@ import dynamic from "next/dynamic";
 import type { RouteStepView, RouteView } from "@/lib/paths/types";
 import { ROUTE_TYPE_HINT, type RouteType } from "@/lib/paths/rank";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
+import { personDraftKey } from "@/lib/personDrafts";
+import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "../personDraftStore";
 import { useApp } from "../shell/pages";
 import { useUi } from "../ui";
 import { COMPANY_PRICE } from "@/lib/tableFields";
@@ -27,7 +29,10 @@ import { useToast } from "../../ui/shared";
 import { useWayIn, wayPost } from "../network/useWays";
 import { useUi3Head } from "./head";
 import { askOf, loadWarm, lockedWarm, takeWarmFocus, useTargets, useWarmShared, warmList } from "./data";
-import { pastFractionalRoutes } from "./coIntel";
+import { beforeImportWays } from "./coIntel";
+import { HolderAct } from "./CompanyPeople";
+import { isGoodFit } from "./model";
+import { icpEmpty } from "../model";
 import { ImportPicker } from "./ImportPicker";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, Wait } from "./parts";
@@ -64,10 +69,20 @@ export function Ui3Warm() {
   // The one list (data.ts warmList) behind the nav's count, Home and My Network: companies that need the member first.
   const rows = useMemo(() => warmList(warm.data), [warm.data]);
   const lockedN = lockedWarm(warm.data);
-  // Before any import: the past fractionals Merlin already knows at the companies that fit best, as ways in.
+  // Before any import: the past fractionals Merlin already knows at the companies that fit the member's ideal client
+  // (best fit first), as ways in, by the name rules (coIntel.ts beforeImportWays). With no ideal client set, the best
+  // fits Merlin can tell; with one set and none of its fits holding a past fractional, the nearest, said so.
   const targets = useTargets();
   const myFn = me.function && me.function !== "Other" ? me.function : null;
-  const pastRoutes = useMemo(() => (rows.length ? [] : pastFractionalRoutes(targets.all.map((r) => r.i), myFn, 5)), [rows.length, targets.all, myFn]);
+  const hasIcp = !icpEmpty(me.icp);
+  const past = useMemo(() => {
+    if (rows.length) return { ways: [], tier: "fit" as const };
+    const fits = targets.all.filter((r) => isGoodFit(r.fit) && !r.fit.client);
+    const fromFits = hasIcp ? beforeImportWays(fits.map((r) => r.i), myFn, 5) : [];
+    if (fromFits.length) return { ways: fromFits, tier: "fit" as const };
+    return { ways: beforeImportWays(targets.all.filter((r) => !r.fit.client).map((r) => r.i), myFn, 5), tier: hasIcp ? ("near" as const) : ("noIcp" as const) };
+  }, [rows.length, targets.all, myFn, hasIcp]);
+  const pastRoutes = past.ways;
   const [importing, setImporting] = useState(false);
   const id = co ?? rows[0]?.id ?? null;
   const i = id ? c.byId.get(id) ?? null : null;
@@ -130,7 +145,11 @@ export function Ui3Warm() {
   const title = !route ? "You're closer than you think." : cold ? "Start with a direct note." : direct ? "One note away." : "You're closer than you think.";
   const whoAt = target?.company || target?.locked ? name : `${target?.label}${target?.sub && !target.sub.startsWith("Decides") ? `, ${target.sub.replace(/ · decides$/, "").replace(/^decides$/, "")}` : ""}`.replace(/, $/, "");
   const lede = !route ? (
-    "Bring in who you know, and Merlin shows who can get you in the room."
+    pastRoutes.length && !rows.length && !id ? (
+      "Fellow fractionals who held seats at companies you want already know who decides. Bring in who you know, and Merlin adds who can introduce you."
+    ) : (
+      "Bring in who you know, and Merlin shows who can get you in the room."
+    )
   ) : direct ? (
     cold ? (
       <>Nobody you know is in between yet. You can write to {target?.locked || target?.company ? targetFirst : target?.label} directly.</>
@@ -176,32 +195,45 @@ export function Ui3Warm() {
 
         {importing && <ImportPicker onClose={() => setImporting(false)} />}
         {!rows.length && !id && pastRoutes.length > 0 && (
-          <section className="m-panel wp-past" aria-labelledby="wp-past-h" data-past-routes>
+          <section className="m-panel wp-past" aria-labelledby="wp-past-h" data-past-routes={pastRoutes.length}>
             <div className="m-panel-h">
               <div>
                 <p className="m-eyebrow gold">Past fractionals Merlin knows</p>
                 <h2 className="m-h3" id="wp-past-h" style={{ marginTop: 8 }}>
                   {pastRoutes.length === 1 ? "One way in already, before you import anything." : `${numWord(pastRoutes.length)} ways in already, before you import anything.`}
                 </h2>
-                <p className="m-small" style={{ marginTop: 6 }}>
-                  Someone who held a fractional seat there knows who decides and how they buy.
+                <p className="m-small" style={{ marginTop: 6 }} data-past-tier={past.tier}>
+                  {past.tier === "fit"
+                    ? "Fellow fractionals who held a seat at companies that fit your ideal client. They know who decides there and how they buy."
+                    : past.tier === "near"
+                      ? "None of the companies that fit your ideal client has a past fractional on file yet. These are the nearest fits."
+                      : "Fellow fractionals who held a seat at companies on Merlin. Set your ideal client and this list follows it."}
                 </p>
               </div>
             </div>
-            <ul className="m-list wp-past-list">
-              {pastRoutes.map(({ i: pi, way: pw }) => (
-                <li key={pi.c.id}>
+            <div className="m-panel-b">
+            <ul className="wp-past-list">
+              {pastRoutes.map(({ i: pi, way: pw, locked }) => (
+                <li key={pi.c.id} data-past-way={locked ? "locked" : "named"}>
                   <CoLogo i={pi} s={34} />
-                  <span>
-                    <b>{coName(pi)}</b>
-                    <small>{pw.line}</small>
+                  <span className="wp-past-t">
+                    <b>{locked ? coTitle(pi) : coName(pi)}</b>
+                    <small>
+                      {pw.line}
+                      {locked ? " Who it is opens with the company." : ""}
+                    </small>
                   </span>
-                  <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => c.openCompany(pi.c.id)}>
-                    See the way in
-                  </button>
+                  <span className="wp-past-acts">
+                    {!locked && <HolderAct i={pi} w={pw} onRecord={() => c.openCompany(pi.c.id)} />}
+                    <button type="button" className={`m-btn ${locked ? "m-btn-secondary" : "m-btn-ghost"} m-btn-sm`} onClick={() => c.openCompany(pi.c.id)}>
+                      {locked ? "See what opens it" : "See the way in"}
+                    </button>
+                  </span>
                 </li>
               ))}
             </ul>
+            <p className="m-small wp-past-foot">Merlin drafts any note in your voice. Nothing goes out until you send it yourself.</p>
+            </div>
           </section>
         )}
         {!rows.length && !id && skinArt && !lockedN ? (
@@ -225,9 +257,13 @@ export function Ui3Warm() {
             </ol>
             <div className="wp-g-b">
               <h2 className="m-h2" id="wp-g-h">
-                Find your first warm introduction.
+                {pastRoutes.length ? "Add who you know for warmer ways in." : "Find your first warm introduction."}
               </h2>
-              <p className="m-sub">Import your contacts so Merlin can surface the best mutual connections. Only you see them.</p>
+              <p className="m-sub">
+                {pastRoutes.length
+                  ? "Import your contacts and Merlin adds the people you already know at these companies, and who can introduce you to whoever decides. Only you see them."
+                  : "Import your contacts so Merlin can surface the best mutual connections. Only you see them."}
+              </p>
               <button type="button" className="m-btn m-btn-primary" onClick={() => setImporting(true)}>
                 <Ic n="plus" />
                 Import contacts
@@ -237,11 +273,15 @@ export function Ui3Warm() {
         ) : !rows.length && !id ? (
           <section className="m-panel">
             <div className="empty">
-              <b>{lockedN ? `${lockedN === 1 ? "A warm path waits" : `${numWord(lockedN)} warm paths wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.` : "No warm paths yet."}</b>
+              <b>{lockedN ? `${lockedN === 1 ? "A warm path waits" : `${numWord(lockedN)} warm paths wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.` : pastRoutes.length ? "Add who you know for warmer ways in." : "No warm paths yet."}</b>
               {lockedN ? (
                 <LockedWays ids={warm.data?.lockedAt ?? []} n={lockedN} />
               ) : (
-                <span className="m-sub">Connect your mail and calendar, or add your contacts, and Merlin finds who can introduce you at the companies you want. Only you see them.</span>
+                <span className="m-sub">
+                  {pastRoutes.length
+                    ? "Connect your mail and calendar, or add your contacts, and Merlin adds the people you already know at these companies, and who can introduce you. Only you see them."
+                    : "Connect your mail and calendar, or add your contacts, and Merlin finds who can introduce you at the companies you want. Only you see them."}
+                </span>
               )}
               <div className="nm-acts">
                 <button type="button" className={`m-btn ${lockedN ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} onClick={() => setImporting(true)}>
@@ -436,6 +476,7 @@ export function Ui3Warm() {
         <AskSheet
           route={route}
           company={name}
+          companyId={id}
           onClose={() => setAsk(false)}
           onUsed={async () => {
             const r = await wayPost(id, { do: "go", route: route.id });
@@ -449,11 +490,30 @@ export function Ui3Warm() {
 }
 
 /** The drafted ask (the route's first step), editable, opened in the member's own mail or copied. Never sent from here. */
-function AskSheet({ route, company, onClose, onUsed }: { route: RouteView; company: string; onClose: () => void; onUsed: () => void }) {
+function AskSheet({ route, company, companyId, onClose, onUsed }: { route: RouteView; company: string; companyId: string; onClose: () => void; onUsed: () => void }) {
   const step = route.steps.find((s) => s.note) ?? route.steps[0];
   const note = step?.note ?? null;
-  const [subject, setSubject] = useState(note?.subject ?? "");
-  const [body, setBody] = useState(note?.body ?? "");
+  // One note a person (lib/personDrafts.ts): the same note to them wherever the member opens it, as they left it.
+  const key = note ? personDraftKey(companyId, note.to) : null;
+  const kept = usePersonDraft(key);
+  const [subject, setSubject] = useState(kept.draft?.subject ?? note?.subject ?? "");
+  const [body, setBody] = useState(kept.draft?.body ?? note?.body ?? "");
+  const keptSeen = useRef(!!kept.draft || !key);
+  useEffect(() => {
+    if (keptSeen.current || !kept.ready) return;
+    keptSeen.current = true;
+    if (kept.draft && subject === (note?.subject ?? "") && body === (note?.body ?? "")) (setSubject(kept.draft.subject), setBody(kept.draft.body));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kept.ready, kept.draft]);
+  useEffect(() => () => (key ? flushPersonDraft(key) : undefined), [key]);
+  const change = (s: string, b: string) => {
+    setSubject(s);
+    setBody(b);
+    if (!key) return;
+    if (s === (note?.subject ?? "") && b === (note?.body ?? "")) void clearPersonDraft(key);
+    else keepPersonDraft(key, s, b);
+  };
+  const ownWords = !!key && (subject !== (note?.subject ?? "") || body !== (note?.body ?? ""));
   const [used, setUsed] = useState(false);
   const toast = useToast();
   useEffect(() => {
@@ -478,8 +538,16 @@ function AskSheet({ route, company, onClose, onUsed }: { route: RouteView; compa
               To {note.to}
               {note.email ? ` · ${note.email}` : ". Add their address in your mail."} Drafted by Merlin from what you both have on file. Change anything.
             </p>
-            <input className="wp-subj" value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject" />
-            <textarea value={body} onChange={(e) => setBody(e.target.value)} aria-label="Message" />
+            <input className="wp-subj" value={subject} maxLength={160} onChange={(e) => change(e.target.value, body)} aria-label="Subject" />
+            <textarea value={body} maxLength={2000} onChange={(e) => change(subject, e.target.value)} aria-label="Message" />
+            {ownWords && (
+              <p className="m-small" data-note-kept style={{ marginTop: 8 }}>
+                Your version of this note is kept. It opens the same way wherever you write to {note.to.split(" ")[0]}.{" "}
+                <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => change(note.subject, note.body)}>
+                  Use Merlin&apos;s draft again
+                </button>
+              </p>
+            )}
             <div className="m-acts">
               <button type="button" className="m-btn m-btn-ghost" onClick={onClose}>
                 Close

@@ -140,6 +140,7 @@ import { addIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToRea
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
 import { forgetMergeMember, mergeDupesOn, mergeDuplicateCompanies, type CompanyMergeRecord } from "./companyMerge";
+import { PersonDraftProblem, personDraftsOf, savePersonDraft, type PersonDraft, type PersonDraftsState } from "./personDrafts";
 import { NoteProblem, addNote, editNote, forgetCompany as forgetCompanyNotes, mergeCompany as mergeCompanyNotes, notesOf, removeNote, type CompanyNote, type CompanyNotesState } from "./companyNotes";
 import { forgetMember as forgetRoutes, type RouteStats, type RoutesState } from "./paths/plan";
 import { forgetCompanyEvidence, forgetMemberEvidence, mergeCompanyEvidence, type EvidenceState } from "./evidence/types";
@@ -419,8 +420,10 @@ interface Profile {
   before?: string[];
   /** The id of the saved view onboarding made, their first view (Me.firstView). */
   firstView?: string;
-  /** Onboarding answers so far, while not onboarded (the onboardDraft action). The profile action drops it. */
+  /** Onboarding answers so far, while not onboarded or put off (the onboardDraft action). Finishing set-up drops it. */
   draft?: OnboardDraft;
+  /** When they said Not now to set-up, until they finish it (Me.setupLater). */
+  setupLater?: string;
   /** Onboarding's "How many clients do you have now?" (CLIENT_COUNTS) and "Are you looking for a new client?". */
   clientCount?: string;
   looking?: boolean;
@@ -722,6 +725,12 @@ export interface State extends MessagingState {
    * connector's answer, an admin's panel or the export; account closure's purge deletes them.
    */
   companyNotes?: CompanyNotesState;
+  /**
+   * The one drafted note to each person (lib/personDrafts.ts), as the member changed it, by member
+   * id then personDraftKey. Private to them: never in another member's view, the shared table, a
+   * connector's answer, an admin's panel or the export; account closure's purge deletes them.
+   */
+  personDrafts?: PersonDraftsState;
   /**
    * Your way in (lib/paths/plan.ts): each member's chosen route at a company, its step, plan B, log
    * and outcomes, by member id then company id. Hop ids only, never a name. Private to them: never
@@ -4238,7 +4247,7 @@ const NOBODY_BLIND = new Set([
   // A member's moves and writing voice are theirs alone: Nobody has neither, and no record reads them.
   "moves", "voice",
   // Each member's pipeline is theirs alone too, and so are their notes on companies.
-  "pipeline", "companyNotes",
+  "pipeline", "companyNotes", "personDrafts",
   // The bell's inbox, the alert log, the alerts' own switches and the watch pass (lib/inbox.ts): each member's alone.
   "inbox", "alertLog", "alertPrefs", "alertWatch",
   // Workflows (lib/workflows): each member's alone.
@@ -4646,6 +4655,14 @@ export async function voiceOf(memberId: string): Promise<VoiceProfile | null> {
   const s = await loadState();
   const v = s.voice?.[memberId];
   return v ? { ...v, phrases: [...(v.phrases ?? [])] } : null;
+}
+
+/** GET /api/table?drafts=1: the member's own drafted notes to people (lib/personDrafts.ts). Null when the token is nobody's. */
+export async function personDraftsFor(token: string | null): Promise<{ drafts: Record<string, PersonDraft> } | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  return { drafts: personDraftsOf(s.personDrafts, me.id) };
 }
 
 /**
@@ -5246,7 +5263,8 @@ async function fullView(
       // saved, and onboarding's answers so far while they are still in it. Only ever their own.
       ...(Array.isArray(prof.before) ? { before: [...prof.before] } : {}),
       firstView: prof.firstView && (s.connector?.alerts?.[me.id] ?? []).some((x) => x.id === prof.firstView && x.place) ? prof.firstView : null,
-      draft: !prof.onboarded && prof.draft ? { ...prof.draft } : null,
+      draft: (!prof.onboarded || prof.setupLater) && prof.draft ? { ...prof.draft } : null,
+      ...(prof.setupLater ? { setupLater: true } : {}),
       // Their own writing voice (lib/voice.ts), when they saved one.
       ...(s.voice?.[me.id] ? { voice: { ...s.voice[me.id], phrases: [...(s.voice[me.id].phrases ?? [])] } } : {}),
       clientCount: prof.clientCount ?? null,
@@ -7657,7 +7675,15 @@ export async function perform(
             else delete p.looking;
           }
           p.onboarded = true;
-          delete p.draft;
+          // Not now (setupLater true): the app opens, the answers so far stay as the draft for Finish setting up.
+          // Finished (false), or a member who never put it off: the draft goes.
+          if (a.setupLater === true) {
+            // Only from set-up itself: a member who finished it never gets it back by this.
+            if (onboarding) p.setupLater = now;
+          } else if (a.setupLater === false || !p.setupLater) {
+            delete p.setupLater;
+            delete p.draft;
+          }
           s.profiles[me.id] = p;
           // The reverse trial starts when onboarding is done (lib/billing), once.
           startTrialIn(s, me.id, nowMs);
@@ -7666,7 +7692,7 @@ export async function perform(
         case "onboardDraft": {
           // Onboarding's answers so far, so another tab or device picks up at the same step. Done is done.
           const p = { ...(s.profiles[me.id] ?? {}) };
-          if (p.onboarded) return { message: "" };
+          if (p.onboarded && !p.setupLater) return { message: "" };
           if (a.draft === null) delete p.draft;
           else p.draft = cleanDraft(a.draft, s.connector?.alerts?.[me.id] ?? [], now);
           s.profiles[me.id] = p;
@@ -8630,6 +8656,17 @@ export async function perform(
           }
           return { message: op === "add" ? "Note saved. Only you see it." : op === "edit" ? "Note changed." : "Note removed.", notes: notesOf(s.companyNotes, me.id, co.id) };
         }
+        case "personDraft": {
+          // The one drafted note to a person (lib/personDrafts.ts): the member's own words for it, kept for every page that drafts to them. Never sent.
+          const all = (s.personDrafts ??= {});
+          try {
+            const d = savePersonDraft(all, me.id, a, now);
+            return { message: "", personDraft: d };
+          } catch (e) {
+            if (e instanceof PersonDraftProblem) throw new ActionError(e.message);
+            throw e;
+          }
+        }
         case "voice": {
           // Your writing voice, typed in Your profile: style conclusions only, each one a value from its list (lib/voice.ts).
           const all = (s.voice ??= {});
@@ -8969,7 +9006,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // A member's outbox (lib/send: who they wrote to, the sealed permission to send) is theirs alone as well.
   // A member's My signals and Act now marks (lib/signals) are theirs alone too.
   // Remove my name requests (the name and email someone typed, the confirmation links) are worked in Pilot metrics and never leave.
-  const { signins: _signins, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { signins: _signins, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -9067,8 +9104,9 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   // Your way in (lib/paths/plan.ts): every plan of theirs. State.routeStats stays: it counts outcomes by a step's shape only, no member in it.
   forgetRoutes(s.routes, id);
   del(s.voice);
-  // Their notes on companies (lib/companyNotes.ts).
+  // Their notes on companies (lib/companyNotes.ts), and their drafted notes to people (lib/personDrafts.ts).
   del(s.companyNotes);
+  del(s.personDrafts);
   del(s.myTemplates);
   del(s.aiDrafts);
   // Their Evidence Bank (lib/evidence): every case, and their agreement for Merlin to write them.

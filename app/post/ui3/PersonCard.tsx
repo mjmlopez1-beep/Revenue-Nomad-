@@ -36,6 +36,7 @@ import { shown, type CoInfo } from "../model";
 import { Ic } from "./icons";
 import { Av } from "./parts";
 import { coTitle, openRole, relOfWarmth, type RelBand } from "./model";
+import { personDraftKey } from "@/lib/personDrafts";
 import { EARN_WORDS, cardOf, type Card, type CardCo, type Contact, type Give } from "./personModel";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
@@ -382,6 +383,8 @@ export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts }: {
       me={c.me}
       facts={facts}
       hideWarmth={hideWarmth}
+      // One note a person: Warm Paths, the company page and this card open the same one, as the member left it.
+      personKey={to ? personDraftKey(draft.m.id, to.name) : null}
       sentLabel="Mark as sent"
       onClose={onClose}
       sendAs={{ effect: { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: false, channel: "email", ...who }, kind: "network", onGmailSent: () => void loadPipeline(true) }}
