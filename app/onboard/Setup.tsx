@@ -41,7 +41,7 @@ import { ICP_NEW_KEYS } from "@/lib/idealClient";
 import { countryKey, statedIcp } from "@/app/post/model";
 import { invitedParts } from "@/lib/notify/format";
 import { ICP_SKIPPED, sixSteps } from "@/app/post/getStarted";
-import { Logo } from "../ui/Logo";
+import { BrandMark } from "../ui/BrandMark";
 import { radioKeys, radioTab } from "../post/radioGroup";
 import { contactOf, mailto } from "../landing/contact";
 import { localCountry, type OnboardingProps } from "./Classic";
@@ -475,7 +475,7 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
     <div className="su">
       <header className="su-top">
         <span className="su-brand">
-          <Logo height={30} />
+          <BrandMark skin={view.me?.skin} height={30} />
         </span>
         <span className="su-left">
           Getting set up · <strong>{timeLeftWords(key)}</strong>

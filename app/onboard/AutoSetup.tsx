@@ -32,7 +32,9 @@ import { deriveAll, namedFn } from "@/app/post/model";
 import { Ic } from "@/app/post/ui3/icons";
 import { Art } from "@/app/post/ui3/illustrations";
 import { findCompany } from "../ui/find";
-import { Logo } from "../ui/Logo";
+import { BrandMark } from "../ui/BrandMark";
+import { CompanyField, type CompanyValue } from "../ui/CompanyField";
+import { SKIN_ATTR } from "@/lib/skin";
 import { radioKeys, radioTab } from "../post/radioGroup";
 import { ICP_SKIPPED } from "@/app/post/getStarted";
 import { NAME_HIDDEN, TRIAL_RULE, REFERRAL_BONUS } from "@/lib/tableFields";
@@ -109,12 +111,14 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [waiting, setWaiting] = useState(false);
   const [fnOpen, setFnOpen] = useState(false);
   const [moreBefore, setMoreBefore] = useState(false);
-  const [addQ, setAddQ] = useState("");
-  const [quick, setQuick] = useState<string[]>(["", "", ""]);
+  const [quick, setQuick] = useState<(CompanyValue | null)[]>([null, null, null]);
+  const [addCo, setAddCo] = useState<CompanyValue | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
   const headRef = useRef<HTMLHeadingElement>(null);
 
   const infos = useMemo(() => deriveAll(view.companies), [view.companies]);
+  /** The companies the member can see, for the company fields' suggestions. */
+  const known = useMemo(() => infos.filter((i) => !i.c.hidden && i.c.name).map((i) => ({ name: i.c.name, domain: i.domain })), [infos]);
   const ready = viewReady && view.companies.length > 0;
   const here = useMemo(() => localCountry(), []);
   const input = useMemo(() => ({ fn, roles, named, link, country: country ?? here }), [fn, roles, named, link, country, here]);
@@ -226,53 +230,45 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting, ready]);
 
-  /** The three questions answered: find the clients typed, then the review. */
+  /**
+   * The three questions answered, then the review. Every company the member gives is taken: one
+   * Merlin can name is matched, and one it has never seen is added as theirs (CLAUDE.md).
+   */
+  const clientRow = async (v: CompanyValue): Promise<{ rec: CompanyRec | null; row: RoleRow }> => {
+    const local = infos.find((i) => !i.c.hidden && (coKey(i.c.name) === coKey(v.name) || (!!v.website && i.domain === v.website)));
+    if (local) return { rec: null, row: { company: local.c.name, title: "" } };
+    const f = await findCompany(v.website ?? v.name);
+    const rec = f?.recs.find((c) => c.found && !c.hidden) ?? null;
+    return { rec, row: { company: rec?.name ?? v.name, title: "", ...(rec || !v.website ? {} : { website: v.website }) } };
+  };
   const quickGo = async () => {
     setErr(null);
-    const typed = quick.map((q) => q.trim()).filter(Boolean).slice(0, QUICK_CLIENTS);
-    setBusy("Looking up your clients");
+    const typed = quick.filter((q): q is CompanyValue => !!q && q.name.trim().length > 1).slice(0, QUICK_CLIENTS);
+    setBusy("Looking up your companies");
     const cs: CompanyRec[] = [];
     const rs: RoleRow[] = [];
-    const missed: string[] = [];
-    for (const q of typed) {
-      const local = infos.find((i) => !i.c.hidden && coKey(i.c.name) === coKey(q));
-      const f = local ? null : await findCompany(q);
-      const rec = f?.recs.find((c) => c.found && !c.hidden) ?? null;
+    for (const v of typed) {
+      const { rec, row } = await clientRow(v);
       if (rec) cs.push(rec);
-      if (rec || local) rs.push({ company: rec?.name ?? local!.c.name, title: "" });
-      else if (looksLikeSite(q)) missed.push(q);
-      else rs.push({ company: q, title: "" });
+      rs.push(row);
     }
     setBusy(null);
-    if (missed.length) {
-      setErr(`Merlin has no company with the website ${missed.join(", ")}. Type the company's name instead.`);
-      return;
-    }
     again.current = true;
     setNamed((x) => [...x, ...cs]);
     setRoles(cleanRoles(rs));
     setPhase("review");
   };
 
-  /** A client Merlin missed, added on the review by name or website. */
-  const addClient = async () => {
-    const q = addQ.trim();
-    if (q.length < 2) return;
+  /** A company the member adds on the review: taken as they gave it, the same way. */
+  const addClient = async (v: CompanyValue) => {
     setErr(null);
-    setBusy("Looking up that client");
-    const local = infos.find((i) => !i.c.hidden && coKey(i.c.name) === coKey(q));
-    const f = local ? null : await findCompany(q);
-    const rec = f?.recs.find((c) => c.found && !c.hidden) ?? null;
+    setBusy("Adding that company");
+    const { rec, row } = await clientRow(v);
     setBusy(null);
-    if (!rec && !local && looksLikeSite(q)) {
-      setErr(`Merlin has no company with the website ${q}. Type the company's name instead.`);
-      return;
-    }
     if (rec) setNamed((x) => [...x, rec]);
-    const company = rec?.name ?? local?.c.name ?? q;
-    setRoles((rs) => cleanRoles([...rs, { company, title: "" }]));
-    setPicks((p) => ({ ...p, sel: { ...p.sel, [`a:${coKey(company)}`]: true } }));
-    setAddQ("");
+    setRoles((rs) => cleanRoles([...rs, row]));
+    setPicks((p) => ({ ...p, sel: { ...p.sel, [`a:${coKey(row.company)}`]: true } }));
+    setAddCo(null);
   };
 
   /** A locked client named by the member typing its exact name or website: the lookup Find your seats uses. Only that company's own name opens it. */
@@ -335,9 +331,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const fileIsText = !!file && /\.(pdf|txt)$/i.test(file.name);
 
   return (
-    <div className="ui3 u3 as">
+    <div className="ui3 u3 as" data-skin={me.skin ? SKIN_ATTR : undefined}>
       <header className="as-top">
-        <Logo height={28} />
+        <BrandMark skin={me.skin} height={28} />
         <span className="as-top-r">
           <button type="button" className="as-later" onClick={() => void notNow()} disabled={!!busy} title="Look around first. Your answers so far are kept, and Home has Finish setting up.">
             Not now
@@ -351,9 +347,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           <div className="as-hero">
             <span className="m-eyebrow forest">Welcome, {first}</span>
             <h1 className="m-display as-h1" tabIndex={-1} ref={headRef}>
-              Let Merlin set you up.
+              Let&apos;s set up your Merlin.
             </h1>
-            <p className="m-lede">Merlin looks at what it already has on file under your name, proposes your clients and your ideal client, and you confirm it on one screen.</p>
+            <p className="m-lede">It takes about a minute. Merlin finds the companies you have worked with and the companies that fit you next. You check everything on one screen before it is saved.</p>
             <button type="button" className="m-btn m-btn-primary as-go" onClick={() => void run()} disabled={!!busy || waiting} aria-busy={!!busy || waiting}>
               <Ic n="sparkle" />
               {busy ?? (waiting ? "Reading what Merlin has on file" : "Set it up for me")}
@@ -369,40 +365,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             ) : null}
           </div>
           <Art name="trailhead" className="as-art" />
-          <section className="as-one" aria-label="Optional: help Merlin find you">
-            <h2 className="as-h2">Optional: one thing that helps Merlin find you</h2>
-            <label className="as-field">
-              <span>Your professional profile link</span>
-              <input
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                placeholder="Paste the link to your public profile"
-                value={link}
-                maxLength={300}
-                aria-invalid={linkChecked && linkBad}
-                aria-describedby="as-link-say"
-                onChange={(e) => {
-                  setLink(e.target.value);
-                  if (linkShaped(e.target.value)) setLinkChecked(false);
-                }}
-                onBlur={() => setLinkChecked(true)}
-              />
-              <span className={`m-small${linkChecked && linkBad ? " as-bad" : ""}`} id="as-link-say" role={linkChecked && linkBad ? "alert" : undefined}>
-                {linkChecked && linkBad
-                  ? LINK_SHAPE
-                  : link.trim()
-                    ? linkWho
-                      ? "Merlin reads the name in this link to check the seats it has under your name. It never opens the link or keeps it."
-                      : "That does not read as a profile link. You can leave it empty."
-                    : "Used only to match the seats Merlin already has on file for you."}
-              </span>
-            </label>
+          <section className="as-one" aria-label="Optional: add your resume">
+            <h2 className="as-h2">Have your resume handy? Add it and skip the typing.</h2>
             <div className="as-field">
-              <span>Or your profile PDF, resume or past-seats file</span>
+              <span>Your resume, as a PDF (optional)</span>
               <label className="m-btn m-btn-secondary as-file">
                 <Ic n="doc" />
-                {file ? file.name : "Choose a file"}
+                {file ? file.name : "Choose your resume"}
                 <input
                   type="file"
                   accept={FILE_ACCEPT}
@@ -412,7 +381,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   }}
                 />
               </label>
-              <span className="m-small">Read on this device. The file is never uploaded.</span>
+              <span className="m-small">Merlin reads it on your device to fill in the companies you have worked with. It is never uploaded.</span>
               {fileIsText && ai?.on && !ai.agreed ? (
                 <label className="as-check">
                   <input type="checkbox" checked={aiYes} onChange={(e) => setAiYes(e.target.checked)} />
@@ -432,27 +401,37 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         </main>
       ) : phase === "quick" ? (
         <main className="as-quick">
-          <span className="m-eyebrow forest">Three questions</span>
+          <span className="m-eyebrow forest">Three quick questions</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
-            Merlin has nothing on file for you yet.
+            Tell Merlin about your work.
           </h1>
-          <p className="m-lede">Three answers and Merlin works out the rest.</p>
+          <p className="m-lede">Three answers, and Merlin finds the companies that fit you.</p>
           {fileNote ? <p className="as-warn">{fileNote}</p> : null}
           <fieldset className="as-q">
-            <legend>1. Which function do you sell?</legend>
-            <div className="m-chips" role="radiogroup" aria-label="The function you sell" onKeyDown={radioKeys}>
+            <legend>1. What do you do as a fractional?</legend>
+            <div className="as-fn-grid" role="radiogroup" aria-label="What you do as a fractional" onKeyDown={radioKeys}>
               {fns.map((f, i) => (
-                <button key={f} type="button" role="radio" aria-checked={fn === f} tabIndex={radioTab(i, fns.indexOf(fn as (typeof fns)[number]))} className={`as-pick${fn === f ? " on" : ""}`} onClick={() => setFn(f)}>
+                <button key={f} type="button" role="radio" aria-checked={fn === f} tabIndex={radioTab(i, fns.indexOf(fn as (typeof fns)[number]))} className={`as-fn${fn === f ? " on" : ""}`} onClick={() => setFn(f)}>
                   {f}
                 </button>
               ))}
             </div>
           </fieldset>
           <fieldset className="as-q">
-            <legend>2. One to three past clients, by name or website</legend>
-            {quick.map((q, k) => (
-              <input key={k} type="text" className="as-input" value={q} maxLength={80} aria-label={`Past client ${k + 1}`} placeholder={k === 0 ? "A client you worked with" : "Another one (optional)"} onChange={(e) => setQuick((x) => x.map((v, j) => (j === k ? e.target.value : v)))} />
-            ))}
+            <legend>2. Companies you have worked with as a fractional</legend>
+            <p className="m-small as-q-help">Add up to {QUICK_CLIENTS}. Start typing a name, or paste a website.</p>
+            <div className="as-cos">
+              {quick.map((q, k) => (
+                <CompanyField
+                  key={k}
+                  value={q}
+                  known={known}
+                  label={`Company ${k + 1}`}
+                  placeholder={k === 0 ? "Like Salesforce or salesforce.com" : "Another company (optional)"}
+                  onChange={(v) => setQuick((x) => x.map((old, j) => (j === k ? v : old)))}
+                />
+              ))}
+            </div>
           </fieldset>
           <fieldset className="as-q">
             <legend>3. Where are your clients?</legend>
@@ -476,13 +455,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             <button type="button" className="as-manual" onClick={() => setPhase("start")} disabled={!!busy}>
               Back
             </button>
-            <button type="button" className="m-btn m-btn-primary" onClick={() => void quickGo()} disabled={!fn || !quick.some((q) => q.trim()) || !!busy || !ready} aria-busy={!!busy} aria-describedby={!busy && ready && (!fn || !quick.some((q) => q.trim())) ? "as-quick-why" : undefined}>
-              {busy ?? (ready ? "Show me what Merlin worked out" : "Loading Merlin's companies")}
+            <button type="button" className="m-btn m-btn-primary" onClick={() => void quickGo()} disabled={!fn || !quick.some(Boolean) || !!busy || !ready} aria-busy={!!busy} aria-describedby={!busy && ready && (!fn || !quick.some(Boolean)) ? "as-quick-why" : undefined}>
+              {busy ?? (ready ? "Show me my matches" : "Loading Merlin's companies")}
             </button>
           </div>
-          {!busy && ready && (!fn || !quick.some((q) => q.trim())) ? (
+          {!busy && ready && (!fn || !quick.some(Boolean)) ? (
             <p className="m-small as-fine" id="as-quick-why">
-              {!fn && !quick.some((q) => q.trim()) ? "Pick your function and at least one past client." : !fn ? "Pick your function." : "Add at least one past client."}
+              {!fn && !quick.some(Boolean) ? "Pick what you do and add one company to continue." : !fn ? "Pick what you do to continue." : "Add one company you have worked with to continue."}
             </p>
           ) : null}
         </main>
@@ -589,18 +568,10 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   })}
                 </ul>
                 {pr.clients.some((c) => c.locked) ? <p className="m-small">{NAME_RULE}</p> : null}
-                <form
-                  className="as-add"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void addClient();
-                  }}
-                >
-                  <input type="text" className="as-input" value={addQ} maxLength={80} placeholder="Missing one? Its name or website" aria-label="Add a client by name or website" onChange={(e) => setAddQ(e.target.value)} />
-                  <button type="submit" className="m-btn m-btn-secondary m-btn-sm" disabled={addQ.trim().length < 2 || !!busy}>
-                    Add
-                  </button>
-                </form>
+                <div className="as-add">
+                  <span className="m-small">Missing one? Add it here.</span>
+                  <CompanyField value={addCo} known={known} label="Add a company you worked with" placeholder="Start typing a company or its website" onChange={(v) => (v ? void addClient(v) : setAddCo(null))} />
+                </div>
                 <label className="as-check">
                   <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
                   <span>
@@ -651,7 +622,10 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 <section className="as-sec" aria-label="Who is usually hired before you">
                   <div className="as-sec-h">
                     <h2 className="as-h2">Usually hired before you</h2>
-                    <span className="m-small">{pr.before.why}. Tap to change. These help Merlin spot companies about to need you.</span>
+                    <span className="m-small">
+                      {pr.before.why}. Pick up to {BEFORE_MAX}. Merlin watches for these hires, because a company that just made one often needs you next.
+                      {pr.before.picks.length >= BEFORE_MAX ? ` You have ${BEFORE_MAX}. Tap one to swap it.` : ""}
+                    </span>
                   </div>
                   <div className="m-chips">
                     {[...new Set([...pr.before.picks, ...order.suggested, ...(moreBefore ? order.order : [])])].map((f) => {

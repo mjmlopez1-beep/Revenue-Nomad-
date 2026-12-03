@@ -1,0 +1,39 @@
+# Merlin
+
+## Product principles (owner decisions, Dec 3, 2026)
+
+### Every interaction is easy, simple, foolproof and beautiful
+Before shipping any screen, ask four questions. Is it easy? Is it simple? Is it foolproof? Is it beautiful?
+
+- Big blocks, big words and obvious taps. A ten-year-old should know what to do next.
+- Every line says something. Cut vague helper text and subtext that explains nothing.
+- Name the exact thing you want. Say "Your LinkedIn profile link", not "a public profile". Say "Your resume (PDF)", not "a PDF".
+- Inputs guide the format so nobody has to guess.
+  - A company field accepts a name or a website, in any form.
+  - It suggests as you type. "sale" shows Salesforce, salesforce.com.
+  - "www.salesforce.com" resolves to the same company.
+- Never refuse a reasonable entry.
+  - When a member tells us something about their own work, we take it.
+  - A company a member says they worked with is added to Merlin, whether or not it was on file.
+- Show every choice that exists. A function picker lists every function on the platform, with a button for each. Never show a short sample.
+- Explain a limit at the moment it applies, for example "Pick up to 3". Never let a control silently stop working.
+
+### Activation is designed, not left to chance
+Getting a member to the moment Merlin becomes part of their workflow will not happen organically. It is a deliberate psychological, behavioral and emotional journey that we curate on purpose.
+
+The journey walks each new member, in order, through the actions that make the product indispensable. It keeps coming back until they have done them. Each step shows the payoff before it asks for the work. The target is the aha moment, then the upgrade, because the member is hooked and can't go back to the old way.
+
+The core actions, in the order the journey asks for them:
+1. Pick companies that fit and move them into the first stage of the pipeline. The member sees how the pipeline works.
+2. Open warm paths. Connect Google and upload LinkedIn connections, and see how many more warm paths appear.
+3. Invite another fractional to Merlin.
+4. Enrich a record. Add a fact, earn a credit, and understand the exchange.
+5. Spend credits to unlock a data point they want.
+6. Draft outreach to a target. That can be a fractional staffed at a client they want to get into, or a direct contact.
+7. Enrich and email a contact through the connected tools.
+
+The home page is not the end of onboarding. It is where the journey continues.
+
+### Copy
+- No em dashes.
+- No AI or tool words in member-facing text outside the surfaces where a member connects or uses their own tool. The `copy` suite checks this.

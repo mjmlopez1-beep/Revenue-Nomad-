@@ -1,0 +1,12 @@
+.bm {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  line-height: 1;
+}
+.bm-word {
+  font-family: "Young Serif", Georgia, serif;
+  font-weight: 400;
+  color: var(--m-ink, #0b1d18);
+  letter-spacing: -0.01em;
+}

@@ -141,6 +141,8 @@ serve legal npx tsx scripts/test-legal.mts
 serve onboard npx tsx scripts/test-onboard.mts
 # "Set it up for me" (scripts/test-onboard-audit.mts, app/onboard/audit.ts, lib/onboardAudit.ts): the audit's proposal from the seats on file, a file's roles placed by exact name, removal, nothing saved before Looks right, the plan sent through the claim rules as they are (pending where another name is on the seat), the three questions when nothing is on file, Merlin's AI reading a file (off, agree first, metered, never an invented company, on a fake service), and the manual path in both looks. In process, on a made-up seed.
 run onboard-audit npx tsx scripts/test-onboard-audit.mts
+# The company field and set-up's companies (scripts/test-company-field.mts): suggestions as you type from a bundled directory, any website shape, and a company new to Merlin added with its website, never refused. In process.
+run company-field npx tsx scripts/test-company-field.mts
 # Crystal Ball on a member's first day (scripts/test-crystal-day1.mts): filled the moment onboarding ends, open roles counted first, a new function or ideal client changes it, a seat just filled is no opening, the trial names companies. In process, on a made-up seed.
 run crystal-day1 npx tsx scripts/test-crystal-day1.mts
 # The persona walk's findings fixed at the root (scripts/test-persona-fixes.mts): onboarding's hiring count and Crystal Ball's

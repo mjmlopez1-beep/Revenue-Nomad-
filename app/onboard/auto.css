@@ -530,3 +530,46 @@
   opacity: 0.55;
   cursor: default;
 }
+
+/* Every function on Merlin as a big button: one tap, no guessing. */
+.as-fn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.as-fn {
+  min-height: 56px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--m-line-2);
+  background: var(--m-panel);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--m-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.as-fn:hover {
+  border-color: var(--m-forest);
+}
+.as-fn.on {
+  background: var(--m-forest);
+  border-color: var(--m-forest);
+  color: var(--m-on-action);
+}
+.as-q-help {
+  margin: 0 0 10px;
+}
+.as-cos {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 560px;
+}
+.as-add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 560px;
+}
