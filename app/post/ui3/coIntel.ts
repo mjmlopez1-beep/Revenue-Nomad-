@@ -264,7 +264,8 @@ export function seatDates(x: Pick<SeatLine, "start" | "end" | "active">): string
   const s = monthWords(x.start);
   const e = monthWords(x.end);
   if (x.active) return s ? `since ${s}` : "now";
-  if (s && e) return `${s} to ${e}`;
+  // Same month or year at both ends ("2025 to 2025"): say it once.
+  if (s && e) return s === e ? s : `${s} to ${e}`;
   if (e) return `until ${e}`;
   if (s) return `from ${s}`;
   return null;

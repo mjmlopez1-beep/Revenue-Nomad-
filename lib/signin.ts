@@ -184,7 +184,8 @@ export function oneTimeEmail(name: string, link: string, code: string, purpose: 
   const subject = join ? "Finish joining Merlin" : "Your Merlin sign-in link";
   const head = join ? "You're one tap from Merlin" : "Here's your sign-in link";
   const lead = "The button works once, for the next 20 minutes.";
-  const codeLine = "On another device? Type this code in the sign-in box instead.";
+  // Said first: someone who started on a laptop and opened this on a phone needs the code, and a tap here signs in the phone, not the laptop.
+  const codeLine = "Started on another device? Type this code there instead of tapping the button.";
   const why = join
     ? "You got this because someone joined Merlin with this email address. If it wasn't you, ignore this email and nothing happens."
     : "You got this because someone asked to sign in to Merlin with this email address. If it wasn't you, ignore this email. Nobody gets in without the link or the code.";
@@ -195,10 +196,11 @@ export function oneTimeEmail(name: string, link: string, code: string, purpose: 
     "",
     `${head}. ${lead}`,
     "",
-    url,
-    "",
     codeLine,
     digits,
+    "",
+    "Or open this link on this device:",
+    url,
     "",
     "--",
     why,
@@ -209,9 +211,9 @@ export function oneTimeEmail(name: string, link: string, code: string, purpose: 
     mailP(`Hi ${escHtml(first)},`),
     mailH(escHtml(head)),
     mailP(escHtml(lead), "margin-bottom:24px;"),
-    mailButton(url, join ? "Open Merlin" : "Sign in to Merlin", "margin:0 0 24px"),
     mailSmall(escHtml(codeLine), "margin-bottom:8px;"),
     mailCode(digits),
+    mailButton(url, join ? "Open Merlin on this device" : "Sign in on this device", "margin:24px 0 24px"),
     mailSmall("If the button doesn&#39;t work, paste this link into your browser."),
     mailLinkLine(url, "margin:0"),
   ].join("\n");

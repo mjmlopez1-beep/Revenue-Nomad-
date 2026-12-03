@@ -86,3 +86,20 @@
 .ui3 .m-crumb .u3-cr > a, .ui3 .m-crumb .u3-cr > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ui3 .m-crumb .u3-cr > svg { flex: none; }
 .ui3 .m-crumb b { flex: 0 1 auto; min-width: min(9em, 100%); }
+
+/* Audit fixes (2026-12-03, first-time walk at a 1,040px laptop window). */
+/* The breadcrumb keeps its words: it no longer shrinks to "Ho…" or "C." beside the search box. Under 1,280px only the
+   page's own name shows, never a one-letter parent. */
+.ui3 .m-crumb { flex: none; max-width: 280px; min-width: 0; }
+@media (max-width: 1280px) {
+  .ui3 .m-crumb .u3-cr { display: none; }
+}
+/* My Network on a laptop: the side panel goes under the list (it was squeezing the tabs and cutting them off), and the
+   four counts sit two by two so a label never runs under its number. */
+@media (max-width: 1280px) {
+  .u3p.u3-nw .nw-grid { grid-template-columns: minmax(0, 1fr); }
+  .ui3 .u3-nw .m-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Workflows: a workflow's name wraps to two lines instead of cutting off ("When a seat ends a…"). */
+.ui3 .m-name.wf-rowname { flex-wrap: wrap; }
+.ui3 .m-name.wf-rowname > span { white-space: normal; overflow: visible; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

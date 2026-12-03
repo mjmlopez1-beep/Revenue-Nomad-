@@ -316,9 +316,10 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
       <main id="mk-main">
         <section className="mk-hero mk-dark" id="top">
           <div className="mk-wrap">
-            <p className="mk-label">The data exchange for fractional operators</p>
             <div className="mk-hero-grid">
               <div className="mk-hero-copy">
+                {/* The eyebrow sits with the headline, so the copy reads as one block, centered in the first screen. */}
+                <p className="mk-label mk-hero-eyebrow">The data exchange for fractional operators</p>
                 {accountNote ? (
                   <p className="mk-note" role="status">
                     {accountNote}
