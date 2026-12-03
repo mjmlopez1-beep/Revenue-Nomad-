@@ -39,6 +39,8 @@ import {
   offWords,
   onlyAsked,
   tabOf,
+  STRIP_PROPOSAL,
+  STRIP_SEARCH,
   type AgentLogRow,
   type AgentOutcome,
   type AgentView,
@@ -343,6 +345,7 @@ export function agentViewIn(
   const used = new Map<string, number>();
   const week: Record<LogTab, number> = { all: 0, read: 0, add: 0, spend: 0, out: 0 };
   let weekSpent = 0;
+  const strip = { asks: 0, searches: 0, proposals: 0, spent: 0 };
   let requestsToday = 0;
   const perApp = new Map<string, { requests: number; credits: number }>();
   for (const r of rows) {
@@ -352,6 +355,11 @@ export function agentViewIn(
       week.all++;
       week[tabOf(r)]++;
       weekSpent += r.c ?? 0;
+      if (r.o === "ok") {
+        strip.asks++;
+        if (STRIP_SEARCH.has(r.t)) strip.searches++;
+        if (STRIP_PROPOSAL.has(r.t)) strip.proposals++;
+      }
     }
     if (at >= today) {
       requestsToday++;
@@ -374,6 +382,7 @@ export function agentViewIn(
     log: rows.slice(-200).reverse(),
     week,
     weekSpent,
+    strip: { ...strip, spent: weekSpent },
     since: rows[0]?.at ?? null,
   };
 }

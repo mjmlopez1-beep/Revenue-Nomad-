@@ -134,6 +134,11 @@ export interface DigestData {
    */
   unlock?: "pro" | "free" | "day";
   /**
+   * The member has agent access (the trial, Pro and Close; never Free): each listed role and hire gets
+   * "Ask Claude · Ask ChatGPT" links with a question about it (lib/agentAsk.ts). Absent: no links.
+   */
+  ask?: boolean;
+  /**
    * The list the headline counts, in the app: Hiring now in the member's function with the
    * profile off, newest first (every function when the headline counts every new role).
    */

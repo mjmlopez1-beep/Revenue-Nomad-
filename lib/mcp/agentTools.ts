@@ -57,6 +57,10 @@ const T = (group: AgentGroup, key: string, name: string, d: string, did: string,
 
 /** Every tool the connector has, in the order the page lists them. */
 export const AGENT_TOOLS: AgentTool[] = [
+  T("read", "find_clients", "Find your next clients", "Who is hiring in your function, and who hired fractionals but not yours yet, with why each fits", "Found clients for you", { land: "find" }),
+  T("read", "prep_meeting", "Prep a call", "One brief: facts, seats, people, ways in, your proposals and pipeline, a rate band and questions", "Prepped a call", { land: "companies" }),
+  T("read", "draft_outreach", "Draft outreach", "A note in your voice, with a Gmail link only when you can see their email. It never sends", "Drafted outreach for you to send", { land: "companies" }),
+  T("read", "weekly_changes", "This week's changes", "What changed in 7 days at companies you follow and in your saved searches", "Read this week's changes", { land: "today" }),
   T("read", "search_companies", "Search companies", "Companies that hire fractionals, by function, industry, size and fit", "Searched companies", { land: "find" }),
   T("read", "find_company", "Find a company by name", "Looks up one company you name in full. Up to 25 new companies a day", "Looked up a company by its name", { land: "find" }),
   T("read", "get_company", "Read a company", "Its seats, open roles and people, as far as you can see them", "Read a company", { land: "companies" }),
@@ -224,6 +228,14 @@ export interface AgentView {
   /** The last 7 days, by tab. */
   week: Record<LogTab, number>;
   weekSpent: number;
+  /** "Your assistant this week", from the log's last 7 days: calls that went through (asks), company searches
+   *  (search_companies, find_company, find_clients), proposals drafted (draft_proposal_from_call,
+   *  create_or_update_proposal) and credits spent. Counts of calls only: the log keeps no arguments or results. */
+  strip: { asks: number; searches: number; proposals: number; spent: number };
   /** The oldest row kept (logging began at launch), or null. */
   since: string | null;
 }
+
+/** The tools counted as a company search, and as a proposal drafted, on the "Your assistant this week" strip. */
+export const STRIP_SEARCH = new Set(["search_companies", "find_company", "find_clients"]);
+export const STRIP_PROPOSAL = new Set(["draft_proposal_from_call", "create_or_update_proposal"]);

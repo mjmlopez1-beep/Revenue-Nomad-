@@ -12,6 +12,7 @@ import { hiresLine, startWords } from "../hired";
 import type { AlertItem, AlertKind, DestKind, HireNews } from "./types";
 import { radarAlert } from "../radar/format";
 import type { RadarItem } from "../radar/types";
+import { askLinks } from "../agentAsk";
 
 export interface Alert {
   /** `proposal`: Close's proposal alerts (lib/close/alerts.ts). `watch`: the list alerts' other triggers (lib/notify/events.ts afterWatch). */
@@ -33,6 +34,12 @@ export interface Alert {
   entries?: AlertEntry[];
   /** Slack only, with `entries`: small lines after them ("And 3 more signals."). */
   after?: string[];
+  /**
+   * Slack only: a question for the member's own assistant (lib/agentAsk.ts), set only for members with agent
+   * access (the trial, Pro and Close). Adds Ask Claude and Ask ChatGPT buttons, each opening a new chat with
+   * it filled in. Words the post already shows the member; never a locked company's name.
+   */
+  ask?: string;
 }
 
 /**
@@ -400,7 +407,10 @@ function entryBlocks(e: AlertEntry, i: number): Record<string, unknown>[] {
 export function slackBody(a: Alert) {
   const url = httpUrl(a.url);
   const footer = { type: "context", elements: [mrkdwn(fit(a.footer || "Merlin alerts. Change them in Integrations.", SLACK_LIMITS.context))] };
-  const main = url && url.length <= SLACK_LIMITS.url ? [{ type: "actions", elements: [button(a.button || "Open in Merlin", url, "open", true)] }] : [];
+  const asks = a.ask ? askLinks(a.ask) : null;
+  const askButtons = asks && asks.claude.length <= SLACK_LIMITS.url && asks.chatgpt.length <= SLACK_LIMITS.url ? [button("Ask Claude", asks.claude, "ask_claude"), button("Ask ChatGPT", asks.chatgpt, "ask_chatgpt")] : [];
+  const openButton = url && url.length <= SLACK_LIMITS.url ? [button(a.button || "Open in Merlin", url, "open", true)] : [];
+  const main = openButton.length || askButtons.length ? [{ type: "actions", elements: [...openButton, ...askButtons] }] : [];
   const blocks: Record<string, unknown>[] = [{ type: "header", text: plain(a.headline, SLACK_LIMITS.header) }];
   const entries = a.entries ?? [];
   if (entries.length) {

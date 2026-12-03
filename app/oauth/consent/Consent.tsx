@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { Brand } from "../../ui/shared";
+import { keepConnect } from "./connectReturn";
 import "./consent.css";
 
 interface Info {
@@ -16,6 +17,7 @@ interface Info {
   returnsTo?: string;
   signedIn?: boolean;
   firstName?: string | null;
+  onboarded?: boolean;
   email?: boolean;
   support?: string | null;
 }
@@ -103,6 +105,12 @@ export default function Consent() {
     setBusy(null);
     if (!ok && (data.error as string)?.includes("ran out of time")) setStop("expired");
     else setErr((data.error as string) || "That didn't go through. Try again.");
+  };
+
+  // Join or finish set-up, then come back here (connectReturn.ts): the request id stays in this browser only.
+  const toJoin = (to: string) => {
+    if (req) keepConnect(req);
+    window.location.assign(to);
   };
 
   const signIn = async (e: React.FormEvent) => {
@@ -211,9 +219,12 @@ export default function Consent() {
             </form>
           ))}
         <p className="cs-small">{lost}</p>
-        <p className="cs-small">
-          New to Merlin? <a href="/">Join on the home page</a>, then connect again.
-        </p>
+        <div className="cs-new">
+          <p className="cs-small">New to Merlin? Start your free trial. Once you are set up, Merlin brings you back here to finish connecting {app}.</p>
+          <button type="button" className="btn cs-wide" onClick={() => toJoin("/")}>
+            Start your free trial
+          </button>
+        </div>
       </>
     );
   } else {
@@ -226,6 +237,14 @@ export default function Consent() {
           <li>See your credits, your seats and what you&apos;ve unlocked</li>
           <li>Unlock a fact, add one you know, or save a search, when you ask it to</li>
         </ul>
+        {info.onboarded === false && (
+          <div className="cs-new">
+            <p className="cs-small">Your free trial starts when you finish setting up. Merlin brings you back here after.</p>
+            <button type="button" className="btn cs-wide" onClick={() => toJoin("/")}>
+              Finish setting up
+            </button>
+          </div>
+        )}
         <p className="cs-who">
           Signed in as {info.firstName}.{" "}
           <button type="button" className="cs-link" onClick={() => void signOut()}>

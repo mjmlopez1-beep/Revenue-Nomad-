@@ -15,6 +15,22 @@ import { webLink } from "./links";
 import type { DigestData, DigestHireRow, DigestHires, DigestRole } from "./scanTypes";
 import { MAIL, escHtml as esc, footerNote as footerLine, mailButton, mailCallout, mailFootLink, mailP, mailShell, oneLine } from "./email";
 import { hiresLine, startWords } from "./hired";
+import { askAbout, askLinks, askRole } from "./agentAsk";
+
+/**
+ * "Ask Claude · Ask ChatGPT" under an item, for members with agent access (DigestData.ask, AlertMailData.ask):
+ * each opens a new chat with a question about that item filled in (lib/agentAsk.ts), in words the email
+ * already shows the member. The member sends it themselves.
+ */
+export function askHtml(q: string): string {
+  const l = askLinks(q);
+  const a = (href: string, label: string) => `<a href="${esc(href)}" style="color:${MAIL.muted};text-decoration:underline">${label}</a>`;
+  return `<br><span style="font-size:13px;line-height:20px;color:${MAIL.muted}">${a(l.claude, "Ask Claude")} · ${a(l.chatgpt, "Ask ChatGPT")}</span>`;
+}
+export function askText(q: string): string[] {
+  const l = askLinks(q);
+  return [`  Ask Claude: ${l.claude}`, `  Ask ChatGPT: ${l.chatgpt}`];
+}
 
 /** How many functions the list shows before the rest fold into one line. */
 const MAX_FUNCTIONS = 6;
@@ -38,6 +54,10 @@ const count = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n 
 /** Only web links go in an href (escaped where used). A scheme-less "merlin.example.com/x" gets https://; javascript: and data: never pass. */
 const link = (u: unknown) => (/^https?:\/\/\S+$/i.test(oneLine(u)) ? oneLine(u) : webLink(oneLine(u)) ?? "");
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+
+/** A new hire's question: the company by name only when the email names it (never a locked one). */
+const hireAsk = (company: string, meta: string) =>
+  askAbout({ company: company && company !== LOCKED_HIRER ? company : null, about: company === LOCKED_HIRER ? meta || null : null, what: `a new fractional hire${meta ? ` (${meta})` : ""}` });
 
 export function renderDigest(d: DigestData): { subject: string; text: string; html: string } {
   const first = oneLine(d.name).split(" ")[0].slice(0, 40) || "there";
@@ -66,7 +86,8 @@ export function renderDigest(d: DigestData): { subject: string; text: string; ht
       day: dayOf(r?.listed),
       url: link(r?.url),
     }))
-    .filter((r) => r.title);
+    .filter((r) => r.title)
+    .map((r) => ({ ...r, q: d.ask === true ? askRole({ title: r.title, meta: r.meta }) : "" }));
   // Saved views that follow hires, with what newly matches each: free facts only, a locked company unnamed, never who held the seat.
   const hires = (Array.isArray(d.hires) ? d.hires : [])
     .map((h: Partial<DigestHires>) => ({
@@ -80,7 +101,7 @@ export function renderDigest(d: DigestData): { subject: string; text: string; ht
         // When the hire started (it was added to Merlin this week, the hire itself may be older).
         meta: [oneLine(r?.function).slice(0, 40), startWords(oneLine(r?.start)) ? `started ${startWords(oneLine(r?.start))}` : ""].filter(Boolean).join(" · "),
         url: link(r?.url),
-      })),
+      })).map((r) => ({ ...r, q: d.ask === true ? hireAsk(r.company, oneLine(r.meta)) : "" })),
     }))
     .filter((h) => h.n > 0)
     .slice(0, DIGEST_HIRE_VIEWS);
@@ -184,14 +205,14 @@ export function renderDigest(d: DigestData): { subject: string; text: string; ht
       : heroCount > 0
         ? `${heroCount} ${heroLabel.replace(" this week", " opened this week")}.${lead ? " " + lead : ""}`
         : `No new fractional roles opened this week. ${lead}`,
-    ...(roles.length ? ["", ...roles.flatMap((r) => [r.title, ...(roleMeta(r) ? [`  ${roleMeta(r)}`] : []), ...(r.url ? [`  ${r.url}`] : [])])] : []),
+    ...(roles.length ? ["", ...roles.flatMap((r) => [r.title, ...(roleMeta(r) ? [`  ${roleMeta(r)}`] : []), ...(r.url ? [`  ${r.url}`] : []), ...(r.q ? askText(r.q) : [])])] : []),
     ...(rolesUrl && !hireOnly ? ["", cta, rolesUrl] : []),
     // Each saved view that follows hires: its line (the first one is the headline in a week with no new roles), the companies, the view.
     ...hires.flatMap((h, k) => [
       ...(hireOnly && k === 0 ? [] : ["", `${hiresLine(h.n, h.functions, h.inProfile, true)}.`]),
       ...(h.name && !(hireOnly && k === 0) ? [`  From your list “${h.name}”`] : []),
       "",
-      ...h.rows.flatMap((r) => [`${r.company}${r.meta ? ` · ${r.meta}` : ""}`, ...(r.url ? [`  ${r.url}`] : [])]),
+      ...h.rows.flatMap((r) => [`${r.company}${r.meta ? ` · ${r.meta}` : ""}`, ...(r.url ? [`  ${r.url}`] : []), ...(r.q ? askText(r.q) : [])]),
       ...(h.url ? ["", hireCta, h.url] : []),
     ]),
     ...(showList ? ["", listTitle, ...shown.map((r) => `  ${r.function}  ${r.n}`), ...(rest ? [`  ${restLabel}  ${rest}`] : [])] : []),
@@ -250,7 +271,7 @@ ${roles
       r.url
         ? `<a href="${esc(r.url)}" class="cb-ink" style="font-size:16px;line-height:22px;font-weight:700;color:${MAIL.ink};text-decoration:underline">${esc(r.title)}</a>`
         : `<span class="cb-ink" style="font-size:16px;line-height:22px;font-weight:700;color:${MAIL.ink}">${esc(r.title)}</span>`
-    }${r.meta ? `<br><span style="font-size:14px;line-height:20px;color:${MAIL.muted}">${esc(r.meta)}</span>` : ""}</td>
+    }${r.meta ? `<br><span style="font-size:14px;line-height:20px;color:${MAIL.muted}">${esc(r.meta)}</span>` : ""}${r.q ? askHtml(r.q) : ""}</td>
 <td valign="top" align="right" style="padding:13px 0 12px;border-top:1px solid ${MAIL.line};font-family:${MAIL.font};font-size:14px;line-height:20px;${num}white-space:nowrap;color:${MAIL.muted}">${esc(r.day)}</td>
 </tr>`,
   )
@@ -279,7 +300,7 @@ ${h.rows
       r.url
         ? `<a href="${esc(r.url)}" class="cb-ink" style="font-size:16px;line-height:22px;font-weight:700;color:${MAIL.ink};text-decoration:underline">${esc(r.company)}</a>`
         : `<span class="cb-ink" style="font-size:16px;line-height:22px;font-weight:700;color:${MAIL.ink}">${esc(r.company)}</span>`
-    }${r.meta ? `<br><span style="font-size:14px;line-height:20px;${num}color:${MAIL.muted}">${esc(r.meta)}</span>` : ""}</td></tr>`,
+    }${r.meta ? `<br><span style="font-size:14px;line-height:20px;${num}color:${MAIL.muted}">${esc(r.meta)}</span>` : ""}${r.q ? askHtml(r.q) : ""}</td></tr>`,
   )
   .join("\n")}
 </table>`
@@ -338,7 +359,7 @@ ${h.rows
 export interface AlertMailGroup {
   name: string;
   /** Each line as the member sees Merlin (a locked company described, never named), with its link (signed in). */
-  lines: { text: string; url: string }[];
+  lines: { text: string; url: string; ask?: string }[];
   /** One click turns this alert off (signed for the member and the alert). */
   offUrl: string;
 }
@@ -363,7 +384,8 @@ export function renderAlertEmail(d: AlertMailData): { subject: string; text: str
   const groups = (Array.isArray(d.groups) ? d.groups : [])
     .map((g) => ({
       name: oneLine(g?.name).slice(0, 120),
-      lines: (Array.isArray(g?.lines) ? g.lines : []).map((l) => ({ text: oneLine(l?.text).slice(0, 240), url: link(l?.url) })).filter((l) => l.text),
+      // `ask`: the member has agent access and the line may be asked about (lib/notify/events.ts): Ask Claude · Ask ChatGPT under it.
+      lines: (Array.isArray(g?.lines) ? g.lines : []).map((l) => ({ text: oneLine(l?.text).slice(0, 240), url: link(l?.url), ask: oneLine(l?.ask) })).filter((l) => l.text),
       offUrl: link(g?.offUrl),
     }))
     .filter((g) => g.name && g.lines.length);
@@ -384,7 +406,7 @@ export function renderAlertEmail(d: AlertMailData): { subject: string; text: str
     "",
     ...groups.flatMap((g) => [
       g.name,
-      ...g.lines.slice(0, ALERT_MAIL_LINES).flatMap((l) => [`  ${l.text}`, ...(l.url ? [`  ${l.url}`] : [])]),
+      ...g.lines.slice(0, ALERT_MAIL_LINES).flatMap((l) => [`  ${l.text}`, ...(l.url ? [`  ${l.url}`] : []), ...(l.ask ? askText(l.ask) : [])]),
       ...(g.lines.length > ALERT_MAIL_LINES ? [`  And ${g.lines.length - ALERT_MAIL_LINES} more in Merlin.`] : []),
       ...(g.offUrl ? [`  ${offWords}: ${g.offUrl}`] : []),
       "",
@@ -402,7 +424,7 @@ export function renderAlertEmail(d: AlertMailData): { subject: string; text: str
           (l) =>
             `<tr><td style="padding:12px 0;border-top:1px solid ${MAIL.line};font-family:${MAIL.font};font-size:15px;line-height:22px">${
               l.url ? `<a href="${esc(l.url)}" class="cb-ink" style="color:${MAIL.ink};font-weight:700;text-decoration:underline">${esc(l.text)}</a>` : `<span class="cb-ink" style="color:${MAIL.ink};font-weight:700">${esc(l.text)}</span>`
-            }</td></tr>`,
+            }${l.ask ? askHtml(l.ask) : ""}</td></tr>`,
         )
         .join("\n");
       const more = g.lines.length > ALERT_MAIL_LINES ? mailP(esc(`And ${g.lines.length - ALERT_MAIL_LINES} more in Merlin.`)) : "";

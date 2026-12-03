@@ -104,6 +104,7 @@ import type { ClientMark, Icp, IcpDropped, IcpKey, IcpLearned } from "./tableTyp
 import { ICP_KEYS, ICP_NEW_KEYS, ICP_OPTIONS, SALES_LED, clientWords, dropValue, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
 import { integrationStats, type IntegrationsState } from "./notify/types";
 import { billingLive, gated, hasPro, pastDueHold, planOf, trialDaysLeft, type PlanRecord } from "./plan";
+import { agentAsk } from "./agentAsk";
 import { usageStats } from "./usageGuard";
 import { healthStats } from "./health";
 import {
@@ -11681,6 +11682,8 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
         seatsUrl: linker("/?p=seats"),
         creditsUrl: linker("/?p=credits"),
         ...(unlock ? { unlock: unlock as "pro" | "free" | "day" } : {}),
+        // Agent access (the trial, Pro and Close; not Free): "Ask Claude · Ask ChatGPT" under each item (lib/agentAsk.ts).
+        ...(agentAsk(rec, nowMs) ? { ask: true } : {}),
         rolesUrl: signed(listed.url),
         roles: listed.roles.map((r) => ({ ...r, url: signed(r.url) })),
         ...(hires.length ? { hires: hires.map((h) => ({ ...h, url: signed(h.url), rows: h.rows.map((r) => ({ ...r, url: signed(r.url) })) })) } : {}),

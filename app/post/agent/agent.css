@@ -929,3 +929,11 @@
     font-size: 14px;
   }
 }
+
+/* Your assistant this week (AgentStart.tsx WeekStrip): counts from the log, in one line. */
+.ag-week {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: baseline;
+}

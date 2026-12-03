@@ -34,6 +34,7 @@ import { SKIN_COOKIE } from "@/lib/skin";
 import { Problem } from "./ui/Problem";
 import type { RootStart } from "@/lib/rootStart";
 import { LandingCtx } from "./landing/skin/landingCtx";
+import { consentPath, takeConnect } from "./oauth/consent/connectReturn";
 
 /* ---------- loading: the shape of what is coming, not a line of gray text ---------- */
 
@@ -804,6 +805,13 @@ function App({ start: drawn = null, beta = false, landing = null }: { start?: Ro
   useEffect(() => {
     if (onboarding) firstRun.current = true;
   }, [onboarding]);
+  // Joined (or finished set-up) from an assistant's connect page: once signed in and set up, back to that page to pick Allow
+  // (app/oauth/consent/connectReturn.ts). The consent page asks again; nothing is allowed here.
+  useEffect(() => {
+    if (!view?.me?.onboarded || onboarding) return;
+    const r = takeConnect();
+    if (r) window.location.assign(consentPath(r));
+  }, [view, onboarding]);
   /**
    * A deep link (?c=, ?p= and the rest) that arrived while set-up was still to do: kept, so the app opens
    * there once set-up is done or put off (set-up's own steps rewrite the address as they go).

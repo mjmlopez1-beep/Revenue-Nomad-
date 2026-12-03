@@ -448,7 +448,7 @@ const purchaseSet = (i: CoInfo) => {
 };
 
 /** The company's About cell with its text (the table carries a visible About without it, Cell.lazy), read from the state. */
-async function aboutOf(ctx: Ctx, i: CoInfo | undefined): Promise<Cell | undefined> {
+export async function aboutOf(ctx: Ctx, i: CoInfo | undefined): Promise<Cell | undefined> {
   if (!i || i.c.cells.about?.s !== "value" || !i.c.cells.about.lazy) return undefined;
   // A company named for this answer only (find_company) has its whole About; one locked for the member, without its name and links.
   return (await aboutCells(ctx.member.token, [i.c.id], { asMember: true, found: !!i.c.found }))?.about[i.c.id];
@@ -461,7 +461,7 @@ const inBall = (i: CoInfo, mv: MemberView) => !!i.c.hidden && mv.ball.has(i.c.id
 const ballNote = (i: CoInfo) =>
   `Locked, and in the member's ${FEATURE_NAME}: on their plan it opens free (0 credits) with unlock, field identity, which shows ${companyBundle(i).what}. Its people and who held its seats then cost what they cost.`;
 
-function companyOut(i: CoInfo, mv: MemberView, base = publicBase() ?? "", about?: Cell): ToolOut {
+export function companyOut(i: CoInfo, mv: MemberView, base = publicBase() ?? "", about?: Cell): ToolOut {
   const c = i.c;
   const ball = inBall(i, mv);
   const most = purchaseCredits(i) - (ball ? COMPANY_PRICE : 0);
@@ -483,7 +483,7 @@ function companyOut(i: CoInfo, mv: MemberView, base = publicBase() ?? "", about?
 
 /* ---------- finding things ---------- */
 
-function companyInfo(mv: MemberView, raw: unknown): CoInfo {
+export function companyInfo(mv: MemberView, raw: unknown): CoInfo {
   const id = String(raw ?? "").trim();
   const byId = mv.byId.get(id);
   if (byId) return byId;
@@ -518,7 +518,7 @@ function listValue(name: string, list: readonly string[], raw: unknown): string 
 const listValues = (name: string, list: readonly string[], raw: unknown) =>
   raw === undefined || raw === null ? [] : (Array.isArray(raw) ? raw : [raw]).filter((x) => x !== "").map((x) => listValue(name, list, x));
 
-const roleFacts = (i: CoInfo, e: EngagementRec): RoleFacts => ({
+export const roleFacts = (i: CoInfo, e: EngagementRec): RoleFacts => ({
   function: shown(e.cells.function),
   industry: shown(i.c.cells.industry),
   employees: shown(i.c.cells.employees),
@@ -725,7 +725,7 @@ export interface RoleArgs {
   limit?: number;
 }
 
-function openRoles(mv: MemberView, a: RoleArgs) {
+export function openRoles(mv: MemberView, a: RoleArgs) {
   const fn = a.function ? listValue("function", FUNCTIONS, a.function) : undefined;
   const { criteria, problems } = cleanCriteria({ function: fn, industry: a.industry, employees: a.employees, revenue: a.revenue, hq: a.hq, fractional_friendly: a.fractional_friendly });
   if (problems.length) throw new ToolProblem(problems.join(". "));
@@ -745,7 +745,7 @@ function openRoles(mv: MemberView, a: RoleArgs) {
   return { roles: out, criteria, days };
 }
 
-function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
+export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
   const lockedRole = i.c.hidden ? LOCKED_WITH_COMPANY : LOCKED_ROLE;
   const facts = readAll(e.cells, { function: "function", role: "role", type: "type", status: "status", posted_rate: "rate", posted_hours: "hours", posting: "posting" }, (f) =>
     ROLE_BUNDLE.includes(f) ? lockedRole : LOCKED,

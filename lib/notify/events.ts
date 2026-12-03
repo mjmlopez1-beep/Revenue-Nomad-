@@ -25,6 +25,12 @@ import { knownLine, knownMoves } from "./known";
 import { companyByName, hasKnownSources, knownPeopleOf, lockedWords, newLeadersIn } from "./knownView";
 import { emptyWatch, fixedPref, logAlert, pushInbox, WATCH_KEYS, type FixedPref, type InboxEntry, type QueuedLine } from "../inbox";
 import { renderAlertEmail } from "../digest";
+import { agentAsk, askAboutLine } from "../agentAsk";
+
+/** Alert lines about a company (asked about in the member's words); never a person's line. */
+const ASKABLE = new Set(["roles", "hire", "seat", "fact", "funding"]);
+/** A batch of alerts in Slack: one question about all of them, naming nothing. */
+const WATCH_ASK = "Using Merlin: what changed at the companies on my alerts, and which one should I act on first? Prep me and draft a first note.";
 import { emailEnabled, sendEmail } from "../email";
 import { emailLinker } from "../emailIn";
 import { alertOnPlan } from "../billing/rules";
@@ -653,6 +659,10 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
     for (const j of jobs) {
       const m = idx.byId.get(j.memberId);
       if (!m) continue;
+      // Agent access (the trial, Pro and Close; not Free): Ask Claude and Ask ChatGPT, on lines about a company only
+      // (never a person's line: Someone you know, a new leader), in the words the member already reads.
+      const ask = agentAsk(s1.billing?.members[m.id], nowMs);
+      const askOf = (l: QueuedLine) => (ask && ASKABLE.has(l.kind) ? askAboutLine(l.line) : undefined);
       if (j.email.length && base && emailEnabled() && /@/.test(m.email ?? "")) {
         try {
           const linker = emailLinker(seed, s1, m.id, base, nowMs);
@@ -667,7 +677,7 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
           const mail = renderAlertEmail({
             name: m.name,
             every: j.every,
-            groups: [...byAlert].map(([key, gr]) => ({ name: gr.name, lines: gr.lines.map((l) => ({ text: l.line, url: linker(l.href) })), offUrl: alertOffUrl(base, m.id, [key]) })),
+            groups: [...byAlert].map(([key, gr]) => ({ name: gr.name, lines: gr.lines.map((l) => ({ text: l.line, url: linker(l.href), ask: askOf(l) })), offUrl: alertOffUrl(base, m.id, [key]) })),
             alertsUrl: linker("/?p=alerts"),
             appUrl: base,
             unsubscribeUrl,
@@ -694,6 +704,7 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
             lines: j.slack.slice(0, 8).map((l) => esc(`${l.line} · ${l.name}`)),
             url: base ? `${base}${j.slack.length === 1 ? j.slack[0].href : "/?p=alerts"}` : "",
             footer: "Merlin alerts. Change them in Alerts and workflows.",
+            ...(ask ? { ask: j.slack.length === 1 ? askOf(j.slack[0]) : WATCH_ASK } : {}),
           },
           [...counts].map(([alert, count]) => ({ alert, count })),
         );
