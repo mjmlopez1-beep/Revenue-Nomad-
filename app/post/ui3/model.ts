@@ -46,9 +46,11 @@ export interface Signal {
 export type { FitBand } from "@/lib/idealClient";
 /**
  * How a company stands for the member, in two separate things:
- *   Fits your ideal client   `n` of `of`: criteria of their ideal client matched, out of the ones this
- *                        company's record answers. `traits` lists every criterion the ideal client
- *                        has (matched, not matched, or not on file).
+ *   Fits your ideal client   `n` of `of`: criteria of their ideal client matched, out of every one their
+ *                        ideal client names (owner audit 2026-12-03: out of the ones on file, nearly every
+ *                        Crystal Ball company read 3 of 3). A criterion not on file is not matched yet, never
+ *                        a miss: the band reads only what is on file. `of` is 0 while nothing asked is on file.
+ *                        `traits` lists every criterion the ideal client has (matched, not matched, or not on file).
  *   Buying signals       `signals`: hires fractionals, hired your function, repeat hirer, hiring now,
  *                        raised in the last 12 months (SEC filings, said as a fact: "Raised $4.75M in Oct 2025").
  * `client`: the company is the member's own client, so it is not scored at all (n and of are 0).
@@ -56,7 +58,7 @@ export type { FitBand } from "@/lib/idealClient";
 export interface Fit {
   n: number;
   of: number;
-  /** Criteria the ideal client has at all (`of` plus the ones not on file). */
+  /** Criteria the ideal client has at all (`of` once anything asked is on file). */
   asked: number;
   traits: Trait[];
   signals: Signal[];
@@ -74,14 +76,14 @@ export const NOT_ON_FILE = "Not on file";
 /** The chip on a fact not on file (owner, 2026-12-01: "Enrich +1", with what it does in its tooltip). */
 export const ADD_WHAT_YOU_KNOW = "Enrich +1";
 export const ENRICH_TIP = "Add what you know to earn 1 credit";
-/** A fact not on file is left out of the fit count: said plainly where a check mark would be. */
-export const NOT_IN_FIT = "Not in the fit score";
+/** A fact not on file counts as not matched yet, never a miss: said plainly where a check mark would be. */
+export const NOT_IN_FIT = "Not matched yet";
 /** The fit list's heading: the member's ideal client (they are solo operators, not practices). */
 export const FITS_IDEAL = "Fits your ideal client";
 /** The Fit header's tooltip: what the count is, what it leaves out, and what it is not. */
-export const FIT_TIP = "Fits your ideal client: how many criteria of your ideal client this company matches, out of the ones on file for it (industry, who it sells to, customer size, business model, sales motion, revenue, size, deal size, sales cycle, country). A fact not on file is left out, never counted against it. Buying signals such as past fractional hires are shown apart. It is not a chance of winning.";
+export const FIT_TIP = "Fits your ideal client: how many criteria of your ideal client this company matches, out of every one your ideal client names (industry, who it sells to, customer size, business model, sales motion, revenue, size, deal size, sales cycle, country). A fact not on file is not matched yet, never a miss. Add it and the count can rise. Buying signals such as past fractional hires are shown apart. It is not a chance of winning.";
 /** The one line under a fit list. */
-export const FIT_FOOT = "Counts criteria of your ideal client matched, from facts on file. A fact not on file is left out. It is not a chance of winning.";
+export const FIT_FOOT = "Counts criteria of your ideal client matched, out of all it names. A fact not on file is not matched yet. It is not a chance of winning.";
 
 /** The band for a count of known criteria (lib/idealClient.ts fitBand). */
 export const bandOf = (n: number, of: number): FitBand => fitBand(n, of);
@@ -92,8 +94,8 @@ export const isStrong = (f: Pick<Fit, "band" | "client">) => !f.client && f.band
 export const isGoodFit = (f: Pick<Fit, "band" | "client">) => !f.client && f.band !== "Worth watching";
 /** "It fits your ideal client.", by band. */
 export const fitSentence = (f: Pick<Fit, "band" | "of"> & { asked?: number }) => (!f.of && f.asked === 0 ? "Set your ideal client to see fit." : !f.of ? "Not enough is on file to say how it fits your ideal client." : f.band === "Strong opportunity" ? "It fits your ideal client." : f.band === "Good opportunity" ? "It mostly fits your ideal client." : "It sits outside your sweet spot.");
-/** "4 of 5 on file match", or what to say with nothing to count. */
-export const fitCount = (f: Pick<Fit, "n" | "of" | "asked">) => (f.of ? `${f.n} of ${f.of} on file match` : f.asked ? "Nothing on file to compare yet" : "Set your ideal client to see fit");
+/** "4 of 5 match", or what to say with nothing to count. */
+export const fitCount = (f: Pick<Fit, "n" | "of" | "asked">) => (f.of ? `${f.n} of ${f.of} match` : f.asked ? "Nothing on file to compare yet" : "Set your ideal client to see fit");
 
 /** The member's own client at this company, or null (Me.clients, by the company's public id). */
 export const clientAt = (me: Pick<Me, "clients">, companyId: string): ClientMark | null => (me.clients ?? []).find((c) => c.id === companyId) ?? null;
@@ -138,7 +140,8 @@ export function fitFor(i: CoInfo, me: Pick<Me, "icp" | "function" | "clients">):
     const unknown = p.parts[k] === null;
     return { key: k, label: TRAIT_WORDS[k], on: p.parts[k] === true, ...(unknown ? { unknown: true, fact: ICP_FACT[k] } : {}), value: unknown ? NOT_ON_FILE : (facts[k] ?? []).join(", ") };
   });
-  return { n: p.matched, of: p.known, asked: p.asked, traits, signals, band: p.band, order: fitOrder(p), client: null };
+  // Out of every criterion asked, once anything asked is on file; the band and the order read what is on file (p.band).
+  return { n: p.matched, of: p.known ? p.asked : 0, asked: p.asked, traits, signals, band: p.band, order: fitOrder(p), client: null };
 }
 /** The older name, kept so nothing that reads a fit breaks: the same split fit. */
 export const fit7 = fitFor;
@@ -230,9 +233,15 @@ export interface OpenRole {
   mine: boolean;
 }
 const isOpen = (e: EngagementRec) => (e.opened ? !e.closed : isOpenSeat(e));
+/**
+ * A posting to hire a recruiter ("GTM Recruiter", "Talent Acquisition Partner") is not a fractional GTM seat,
+ * whatever function the posting was filed under: never a hiring signal (owner audit 2026-12-03).
+ */
+export const RECRUITER_TITLE = /\b(?:recruit(?:er|ers|ing|ment)?|talent (?:acquisition|partner|sourcer|sourcing)|sourcer|headhunt\w*)\b/i;
+export const isRecruiterPosting = (e: Pick<EngagementRec, "cells">) => RECRUITER_TITLE.test(shown(e.cells.role) ?? "");
 export function openRole(i: CoInfo, myFn: string | null): OpenRole | null {
   const fn = namedFn(myFn);
-  const open = i.engs.filter(isOpen);
+  const open = i.engs.filter((e) => isOpen(e) && !isRecruiterPosting(e));
   if (!open.length) return null;
   const mineFirst = [...open].sort((a, b) => Number(shown(b.cells.function) === fn) - Number(shown(a.cells.function) === fn) || String(openSince(b) ?? "").localeCompare(String(openSince(a) ?? "")));
   const e = mineFirst[0];

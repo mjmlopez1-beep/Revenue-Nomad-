@@ -23,10 +23,10 @@ import { dateWords, kindLabel, latestAt, sigLine, sigParts, sigWhen, sourcesLine
 import { crystalButton } from "../todayModel";
 import type { CoInfo } from "../model";
 import { useUi3Head } from "./head";
-import { useCoActs } from "./data";
+import { goTargets, useCoActs } from "./data";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, Traits, Wait } from "./parts";
-import { FITS_IDEAL, NOT_IN_FIT, coFacts, coLine, coTitle, fit7, fitCount, plural } from "./model";
+import { FITS_IDEAL, NOT_IN_FIT, coFacts, coLine, coTitle, fit7, fitCount, openRole, plural } from "./model";
 import { oppTitle } from "./Home";
 import { ActNowPanel, MySignalsSheet, actNowRows, loadActNow, useActNow } from "./ActNow";
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
@@ -40,6 +40,8 @@ const GROUP_WORD: Record<TuneGroup, string> = { role: "Role posted", seat: "Seat
 /** Each tab in a sentence, for its tooltip: what puts a company under it. */
 const GROUP_TIP: Record<TuneGroup, string> = Object.fromEntries(TUNE_GROUPS.map((g) => [g.key, `${g.label}.`])) as Record<TuneGroup, string>;
 const DAY = 86_400_000;
+/** Cards drawn at first, and added by each Show more (owner audit 2026-12-03: 167 cards at once made a 210,000 character page). */
+export const CB_PAGE = 20;
 const dayMs = (d: string) => Date.parse(`${d}T12:00:00Z`);
 let tableMode = false;
 
@@ -102,10 +104,17 @@ export function Ui3Crystal() {
   const [only, setOnly] = useState<string | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const list = rows.filter((r) => (!only || r.row.id === only) && (kind === "all" || (kind === "new" ? r.fresh : r.group === kind)));
+  // The first CB_PAGE cards, then CB_PAGE more a tap: a new tab, company or range starts again from the first.
+  const [showN, setShowN] = useState(CB_PAGE);
+  useEffect(() => setShowN(CB_PAGE), [kind, only, view?.range]);
+  const page = list.slice(0, showN);
   const groups = TUNE_GROUPS.map((g) => ({ k: g.key, n: rows.filter((r) => r.group === g.key).length })).filter((g) => g.n > 0);
   // Act now is the part of All that passes the member's signal rules: counted from the same companies All lists.
   const inBall = useMemo(() => new Set(rows.map((r) => r.row.id)), [rows]);
   const actN = actNowRows(act.data, inBall).length;
+  // Hiring in the member's function now, but outside their ideal client: Target companies lists them, Crystal Ball doesn't.
+  // Said here, so a short list here never reads as "nobody is hiring" (owner beta, 2026-12-03: 0 here, 19 there).
+  const outside = useMemo(() => (fn ? c.infos.filter((i) => !inBall.has(i.c.id) && openRole(i, fn)?.mine).length : 0), [c.infos, inBall, fn]);
 
   const crystalClick = useCrystalClick();
   const explore = useCallback((r: CRow) => void crystalClick(r.row.id, !!r.i.c.hidden, () => c.openCompany(r.row.id)), [crystalClick, c]);
@@ -212,6 +221,16 @@ export function Ui3Crystal() {
                 {NO_SIGNALS_TODAY}
               </p>
             )}
+            {outside > 0 && (
+              <p className="cb-outside" data-outside>
+                <span>
+                  <strong>{plural(outside, "more company is", "more companies are")} hiring for {fn} right now</strong>, outside your ideal client.
+                </span>
+                <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => goTargets(c)}>
+                  See them in Target Companies
+                </button>
+              </p>
+            )}
             {rows.length > 0 && <River rows={rows} today={today} fn={fn} only={only} setOnly={setOnly} />}
 
             <div className="cb-tabs">
@@ -252,7 +271,7 @@ export function Ui3Crystal() {
 
             {kind !== "actnow" && <div className="m-table opps">
               {list.length ? (
-                list.map((r) => (
+                page.map((r) => (
                   <OppRow
                     key={r.row.id}
                     r={r}
@@ -271,6 +290,16 @@ export function Ui3Crystal() {
                 </div>
               )}
             </div>}
+            {kind !== "actnow" && list.length > page.length && (
+              <div className="cb-more" data-more>
+                <span className="m-small">
+                  Showing {page.length} of {list.length} companies.
+                </span>
+                <button type="button" className="m-btn m-btn-secondary" onClick={() => setShowN((n) => n + CB_PAGE)}>
+                  Show {Math.min(CB_PAGE, list.length - page.length)} more
+                </button>
+              </div>
+            )}
             {kind !== "actnow" && list.length < 6 && <Watching rows={rows} fn={fn} onProfile={c.openProfile} onKind={(k) => setKind(k)} />}
           </>
         )}
@@ -396,7 +425,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
                 <li key={t.key} className={t.on ? "on" : t.unknown ? "none" : ""}>
                   <Ic n={t.on ? "check" : t.unknown ? "plus" : "x"} />
                   {t.label}
-                  {t.unknown ? ` · Not on file, ${NOT_IN_FIT.toLowerCase()}` : ""}
+                  {t.unknown ? ` · Not on file. ${NOT_IN_FIT}` : ""}
                 </li>
               ))}
             </ul>
@@ -547,10 +576,13 @@ function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string
           </text>
           {lanes.map((r, li) => {
             const y = top + li * LH + LH / 2;
-            // Every dated signal: one from before the six months sits at the left edge (its tip says when). A state with no
-            // date (a leadership gap) is no dot: the lane reads Still true as of its last check, never a dot at Now.
-            const sigs = (r.row.sigs ?? []).filter((g) => g.at && dayMs(g.at) <= now);
-            const ongoing = !sigs.length && (r.row.sigs ?? []).some((g) => g.ongoing);
+            // Every dated signal inside the six months, at its own day. One from before them is no dot (owner audit
+            // 2026-12-03: a Dec 2025 dot sat at the left edge as if it were July): a lane with nothing newer says when it was.
+            // A state with no date (a leadership gap) is no dot: the lane reads Still true as of its last check, never a dot at Now.
+            const dated = (r.row.sigs ?? []).filter((g) => g.at && dayMs(g.at) <= now);
+            const sigs = dated.filter((g) => dayMs(g.at!) >= now - span);
+            const before = sigs.length ? null : dated.sort((a, b) => dayMs(b.at!) - dayMs(a.at!))[0] ?? null;
+            const ongoing = !sigs.length && !before && (r.row.sigs ?? []).some((g) => g.ongoing);
             const name = r.row.name ?? coTitle(r.i);
             const facts = r.i.c.hidden && !r.row.name ? coFacts(r.i) : "";
             const hot = sigs.some((g) => now - dayMs(g.at!) < 7 * DAY);
@@ -569,6 +601,11 @@ function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string
                 {ongoing && (
                   <text className="rv-on" x={lx + 8} y={y - 8}>
                     {stillWords((r.row.sigs ?? []).find((g) => g.ongoing)?.checked, today)}
+                  </text>
+                )}
+                {before && (
+                  <text className="rv-on" x={lx + 8} y={y - 8} data-before>
+                    {`${kindLabel(before.kind, null)} in ${new Date(dayMs(before.at!)).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })}`}
                   </text>
                 )}
                 {sigs.map((g, k) => {

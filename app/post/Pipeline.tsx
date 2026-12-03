@@ -2,7 +2,7 @@
 
 /**
  * Your pipeline (?p=pipeline, under Yours): every company the member reached out to, by stage, as
- * Merlin moved it, and first the leads peers passed them and the routes in they went with, at To reach out until their note goes out. Stages are columns on a wide screen and a grouped list on a phone, each with its
+ * Merlin moved it, and first the leads peers passed them and the routes in they went with, at Target until their note goes out. Stages are columns on a wide screen and a grouped list on a phone, each with its
  * count, then the closed ones (Went quiet, Lost, Not now), the intros, and the month's value of
  * what they won. Each card says how Merlin knows ("Detected from your Gmail on Nov 21",
  * "From your calendar", "You marked it"), carries its one-tap corrections and Move to (any stage,
@@ -66,7 +66,7 @@ function PipelineOld({ infos, openCompany, onIntegrations }: { infos: CoInfo[]; 
   const won = rec(winning);
   return (
     <div className="page-wide pl-page">
-      <PageHead title="Your pipeline" lead="Merlin moves each deal where it can see what happened: a peer's lead or a route you go with waits at To reach out, then Sent when your note goes out, Replied when they write back, Meeting from your calendar. Anything it can't see, move yourself: Move to on any card." />
+      <PageHead title="Your pipeline" lead="Merlin moves each deal where it can see what happened: a peer's lead or a route you go with waits at Target, then Sent when your note goes out, Replied when they write back, Meeting from your calendar. Anything it can't see, move yourself: Move to on any card." />
       {view && <Sees v={view} onIntegrations={onIntegrations} />}
       {!view ? (
         failed ? (

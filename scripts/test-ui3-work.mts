@@ -450,7 +450,7 @@ async function main() {
   const H = await import("../app/post/ui3/head");
   check("the new design says Open: \"Open company · 2 credits\", \"Open all 6\", today's look keeps Unlock (F26)", H.openSay("Unlock company · 2 credits", true) === "Open company · 2 credits" && H.openSay("Unlock all", true) === "Open all" && H.openSay("Unlocking", true) === "Opening" && H.openSay("Unlock company · 2 credits", false) === "Unlock company · 2 credits");
   const tgt = readFileSync(path.join(ROOT, "app/post/ui3/Targets.tsx"), "utf8");
-  check("a locked row on Target Companies offers Open company through the record's own unlock (it quotes first), never a refused Add to pipeline (F10)", /\) : i\.c\.hidden \? \(/.test(tgt) && /ui\.unlock\(\{ entity: "company", id: i\.c\.id, field: "identity" \}\)/.test(tgt) && /"Open company"/.test(tgt));
+  check("a locked row on Target Companies offers Open company through the record's own unlock (it quotes first), never a refused Add to target list (F10)", /\) : i\.c\.hidden \? \(/.test(tgt) && /ui\.unlock\(\{ entity: "company", id: i\.c\.id, field: "identity" \}\)/.test(tgt) && /"Open company"/.test(tgt));
   check("…and no second Locked chip squeezing the name (F29)", !/>\s*Locked\s*<\/Chip>/.test(tgt));
   const cmp = readFileSync(path.join(ROOT, "app/post/ui3/Company.tsx"), "utf8");
   check("the record's header says each fact once (F30)", /size && !line\.includes\(size\)/.test(cmp) && /stage && !line\.includes\(stage\)/.test(cmp));

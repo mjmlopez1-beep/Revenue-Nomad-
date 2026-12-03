@@ -131,6 +131,8 @@ export interface RunOpts {
   fetchPage?: (domain: string, o: FetchOpts) => Promise<Page>;
   /** Called after each saved batch. */
   onBatch?: (run: AboutRunSummary) => void;
+  /** Read only these companies (internal ids), when due: a new member's clients, read the moment set-up ends. */
+  companyIds?: readonly string[];
 }
 
 const flight = globalThis as { __merlinAboutFlight?: Promise<AboutRunSummary> | null };
@@ -145,6 +147,10 @@ export function runAbout(o: RunOpts = {}): Promise<AboutRunSummary> {
     aboutProgress.run = run;
     try {
       let targets = await aboutTargets(run.startedAt);
+      if (o.companyIds) {
+        const want = new Set(o.companyIds);
+        targets = targets.filter((t) => want.has(t.companyId));
+      }
       if (o.limit !== undefined) targets = targets.slice(0, Math.max(0, o.limit));
       run.total = targets.length;
       const gate = hostGates();
@@ -228,4 +234,19 @@ export async function maybeAbout(o: { nowMs?: number; run?: RunOpts } = {}): Pro
   dailyTriedAt = nowMs;
   void runAbout({ limit: DAILY_LIMIT, ...o.run }).catch((e) => console.error("about scheduled run failed", e));
   return true;
+}
+
+/**
+ * A new member's clients, read now instead of in the daily turn: how each sells is what their ideal
+ * client learns from (CLAUDE.md: set-up does the research). Only with RN_ABOUT=1, after any run
+ * already going, at most 10 companies, and never in the member's way: failures are only logged.
+ */
+export async function readClientsNow(companyIds: readonly string[]): Promise<void> {
+  if (!aboutEnabled() || !companyIds.length) return;
+  try {
+    if (flight.__merlinAboutFlight) await flight.__merlinAboutFlight;
+    await runAbout({ companyIds: companyIds.slice(0, 10), concurrency: 2 });
+  } catch (e) {
+    console.error("about: reading a new member's clients failed", e);
+  }
 }

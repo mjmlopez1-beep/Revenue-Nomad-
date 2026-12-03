@@ -629,7 +629,7 @@ export function SeatCard({
                 {PRIVATE_ASK.includes(active.t.field) ? (
                   <span className="ys-q-earn num none">Only you see this</span>
                 ) : (
-                  <span className={`ys-q-earn num${earns && !editing ? "" : " none"}`}>{editing ? "Changes earn no credit" : earns ? "+1 credit" : held ? "Credit held" : "No credit today"}</span>
+                  <span className={`ys-q-earn num${earns && !editing ? "" : " none"}`}>{editing ? "Changes earn no credit" : earns ? "Earns 1 credit" : held ? "Credit held" : "No credit today"}</span>
                 )}
               </div>
               {held && !editing && !PRIVATE_ASK.includes(active.t.field) && (

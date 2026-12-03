@@ -103,6 +103,8 @@ console.log("\n3. Claude only where a member connects their own");
 // network prompts for their own Claude, Build this for me, the call workflow's Open in Claude, and the plans' row.
 const CLAUDE_OK = new Set([
   "app/post/UseInClaude.tsx",
+  // Set-up's "Build your ideal client": connect Claude or ChatGPT and it drafts the set-up (owner, 2026-12-03).
+  "app/onboard/AutoSetup.tsx",
   "app/post/Integrations.tsx",
   "app/post/ConnectedApps.tsx",
   "app/post/agent/AgentAccess.tsx",
@@ -150,8 +152,8 @@ check('"Clay" only on the surfaces where a member connects or uses their own Cla
 check('the Evidence Bank says Merlin builds case studies from your email, not Claude', /Merlin can look through your email/.test(readFileSync(path.join(ROOT, "app/post/ui3/work/evidence/EvidencePage.tsx"), "utf8")) && /Merlin can look through your email/.test(readFileSync(path.join(ROOT, "app/post/evidence/Evidence.tsx"), "utf8")));
 
 console.log('\n4. "Merlin" speaks in the app, not "Revenue Nomad" or "we"');
-// Allowed: a source's name (Revenue Nomad research or records), the network a member published work on, and the member's own invite text.
-const RN_OK = /Revenue Nomad research|Revenue Nomad records|Revenue Nomad's records|published on Revenue Nomad|Merlin from Revenue Nomad|Revenue Nomad member/;
+// Allowed: a source's name (Revenue Nomad research or records), the network a member published work on, the member's own Revenue Nomad profile (onboarding, owner 2026-12-03), and the member's own invite text.
+const RN_OK = /Revenue Nomad research|Revenue Nomad records|Revenue Nomad's records|published on Revenue Nomad|Merlin from Revenue Nomad|Revenue Nomad member|Revenue Nomad profile/;
 const rn = scan(APP, /Revenue Nomad/, (w) => RN_OK.test(w));
 check('"Revenue Nomad" in the app only as a source or the network members published on', rn.length === 0, rn);
 // Merlin's own system lines never say "we": "We couldn't reach Merlin", "We'll email you", "Tell us".

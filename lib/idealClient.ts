@@ -82,9 +82,23 @@ export type FitFacts = Partial<Record<IcpKey, string[]>>;
  * kind of B2C, never the other way round), and "Sales-led" is Inside or Enterprise sales, read
  * either way round.
  */
+/**
+ * Industries that count as the same market for an ideal client (owner beta, 2026-12-03: an ideal
+ * client of SaaS found almost nothing, because Enterprise Software, Developer Tools and the rest
+ * never matched). Matching only: filters and the ideal client keep the values as picked.
+ */
+export const INDUSTRY_FAMILIES: readonly (readonly string[])[] = [
+  ["SaaS", "Enterprise Software", "SMB Software", "Developer Tools", "Data & Analytics", "Cybersecurity", "Deep Tech / AI"],
+  ["Fintech", "Payments & Fintech Infrastructure"],
+  ["Health Care", "Healthcare Providers & Health Systems", "Pharma & Biotech", "Medical Devices & Diagnostics"],
+  ["Education", "EdTech"],
+];
+const sameFamily = (a: string, b: string) => INDUSTRY_FAMILIES.some((f) => f.some((x) => lower(x) === lower(a)) && f.some((x) => lower(x) === lower(b)));
+
 function sameValue(k: IcpKey, want: string, have: string): boolean {
   const f = keyOf(k);
   if (f(want) === f(have)) return true;
+  if (k === "industries") return sameFamily(want, have);
   if (k === "businessModel") return want === "B2C" && have === "D2C";
   if (k === "motion") {
     const led = ["Inside sales", "Enterprise sales"];
@@ -111,6 +125,7 @@ export function fitParts(icp: Icp | null | undefined, facts: FitFacts): FitParts
  * Crystal Ball's ideal-client rule (lib/radar/match.ts inIcp): no part of the ideal client the company's
  * record answers says no, and at least one says yes. The four free facts always count; a newer criterion
  * counts only once the record answers it. One rule, so what onboarding promises and what Crystal Ball lists agree.
+ * Related industries count as the same market (INDUSTRY_FAMILIES), so a SaaS ideal client meets Enterprise Software.
  */
 export function crystalFits(icp: Icp | null | undefined, facts: FitFacts): boolean {
   if (icpIsBlank(icp)) return false;
@@ -312,9 +327,9 @@ export function cleanNewCriteria(r: Record<string, unknown>): Partial<Icp> {
  * A client Merlin offers as the member's ideal client (Me.icpSuggest), in words: "Merlin noticed your win at Northwind
  * (SaaS, 51-200 people, United States). Use it as your ideal client?" A company the member's table doesn't name is described.
  */
-export function icpSuggestWords(x: { name: string | null; kind: "win" | "seat" | "case"; industry: string | null; size: string | null; country: string | null }): string {
+export function icpSuggestWords(x: { name: string | null; kind: "win" | "seat" | "case"; industry: string | null; size: string | null; country: string | null; sells?: string[] }): string {
   const what = x.kind === "win" ? "your win" : x.kind === "case" ? "your case" : "your work";
-  const facts = [x.industry, x.size ? `${x.size} people` : null, x.country].filter(Boolean).join(", ");
+  const facts = [x.industry, x.size ? `${x.size} people` : null, x.country, ...(x.sells ?? [])].filter(Boolean).join(", ");
   const at = x.name ?? (x.industry ? `a ${x.industry} company` : "a client of yours");
   return `Merlin noticed ${what} at ${at}${facts && x.name ? ` (${facts})` : ""}. Use it as your ideal client?`;
 }

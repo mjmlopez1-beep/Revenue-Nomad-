@@ -185,6 +185,15 @@ export function styleOf(v: VoiceProfile | VoiceStyle | null | undefined): VoiceS
   };
 }
 
+/**
+ * A saved voice the member actually chose: none saved, or one that is Merlin's plain default word for word (a page that saved
+ * the default as it stood), reads as "Default voice" (owner audit 2026-12-03: never "set by you" for a member who never set one).
+ */
+export function chosenVoice<V extends VoiceProfile>(v: V | null | undefined): V | null {
+  if (!v) return null;
+  return JSON.stringify(styleOf(v)) === JSON.stringify(styleOf(NEUTRAL_VOICE)) ? null : v;
+}
+
 /* ---------- words: one value from each list, said plainly ---------- */
 
 export const greetingWords = (g: VoiceGreeting) => (g === "none" ? "No greeting" : g.replace("{first}", "Dana"));

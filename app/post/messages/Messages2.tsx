@@ -868,7 +868,7 @@ function ThreadPane({ c, kind, lead, justSent, put, composer, onBack }: { c: Con
   );
 }
 
-/** A referral in this conversation: open for the member, free, with Add to pipeline and Not for me; or one they sent, and where it stands. */
+/** A referral in this conversation: open for the member, free, with Add to target list and Not for me; or one they sent, and where it stands. */
 function LeadCard({ l, first }: { l: LeadRec; first: string }) {
   const app = useApp();
   const toast = useToast();
@@ -901,7 +901,7 @@ function LeadCard({ l, first }: { l: LeadRec; first: string }) {
       {inn && l.status === "new" ? (
         <span className="ms2-lead-acts">
           <button type="button" className="ms2-btn ms2-btn-pine ms2-btn-l" disabled={busy} onClick={() => void answer(true)}>
-            Add to pipeline
+            Add to target list
           </button>
           <button type="button" className="ms2-btn ms2-btn-l" disabled={busy} onClick={() => void answer(false)}>
             Not for me
@@ -1375,7 +1375,7 @@ function CompanyCard({ id, label, fallbackName, seat, entries, onPass }: { id: s
               </button>
             ) : (
               <button type="button" className="ms2-btn ms2-btn-pine ms2-btn-l" disabled={busy} onClick={() => void add()}>
-                Add to pipeline
+                Add to target list
               </button>
             )}
             <button type="button" className="ms2-btn ms2-btn-line ms2-btn-l" onClick={() => onPass(id)}>

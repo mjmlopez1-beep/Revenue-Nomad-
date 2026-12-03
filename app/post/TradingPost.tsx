@@ -57,6 +57,7 @@ import { alertView } from "../onboard/suggest"; // [ux ws3]
 import { ICP_SKIPPED, holderSeen, holderTarget, personSeen, personTarget, sameBuy, sixSteps, startSteps, stepOneKind, type SixKey, type StepTarget } from "./getStarted";
 import { wallBack, type WallBack } from "./earnBack";
 import { InvitePanel } from "./Invite";
+import { journeyLocal, journeySteps, tickJourney, type JourneyKey } from "./journey";
 import { atTime, useLayout, useMedia, useStable, useStoredFlag, store, plural } from "./hooks";
 import { UiCtx, CellUiCtx, FactEditor, Anchored, Pro, Sheet, askSpend, cellFlags, markSpent, needsSpendConfirm, showUndo, spendWhat, useAllFlags, useLayer, type AddOpts, type AppPage, type Ui } from "./ui";
 import { Seats } from "./Seats";
@@ -127,6 +128,7 @@ import nextDynamic from "next/dynamic";
 import { ui3Action } from "@/lib/ui3";
 import { UI3_BUILT, Ui3HeaderCtx, type Ui3Head, type Ui3HeaderApi, type Ui3PageKey } from "./ui3/head";
 import { ui3Current } from "./ui3/current";
+import { UI3_LABEL } from "./ui3/navGroups";
 import { ui3WorkKey } from "./ui3/work/pages";
 import { ComingSoon } from "./ComingSoon";
 const Ui3Frame = nextDynamic(() => import("./ui3/Frame").then((m) => m.Ui3Frame), { ssr: false });
@@ -324,6 +326,8 @@ function placeUrl(me: Me, x: { t: RecordType; v: Tab; s: SortKey | null; f: Filt
   // The directory lives in Peers (Every fractional, pt=all). Referral partners' old address opens it with "Different from yours" on, and says so in the address.
   if (x.p === "partners") q.set("p", "peers"), q.set("pt", "all"), q.set("ff", "diff");
   else if (x.p === "fractionals" || (x.p === "peers" && x.pt)) q.set("p", "peers"), q.set("pt", "all");
+  // Workflows is the page's one name, in the address too (owner audit 2026-12-03, fix 13): ?p=workflows. The old ?p=alerts still opens it (place.ts).
+  else if (x.p === "alerts") q.set("p", "workflows");
   else if (x.p !== "table" && x.p !== "today") q.set("p", x.p);
   // The radar's day (an email's link) or the range the member picked, so a reload opens the same companies. The default range says nothing.
   // Your way into one company: its public id.
@@ -839,8 +843,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /*
    * The radar's list (page "radar", Radar.tsx): a range of the member's signals (Today, Last 7
    * days, Last 30 days), or one day, the page the email's and Slack's links open (?sig=). Both
-   * null: the range that opens by default (Today if it has companies, else Last 7 days, else Last
-   * 30 days). The record opened from it steps through the same companies (navRows).
+   * null: the range that opens by default (the last 30 days, lib/radar/types.ts RADAR_DEFAULT_RANGE). The record opened from it steps through the same companies (navRows).
    */
   const [sigDay, setSigDayRaw] = useState<string | null>(place0.sig);
   const [radarRange, setRadarRange] = useState<RadarRange | null>(place0.range ?? null);
@@ -849,7 +852,13 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** The page on screen: the table's own place, except under a record opened from Home or Crystal Ball, which opens over that page. */
   const onScreen: Page = page === "table" && drawer?.over ? drawer.over : page;
   // A record opened from Crystal Ball (or an email's card straight to it) keeps the day's companies loaded: its Open reads them.
-  const radar = useRadarDay(onScreen === "radar" || drawer?.returnTo === "radar", sigDay, radarRange, [me.function, me.icp, me.before]);
+  // A record open anywhere reads Crystal Ball's companies once too, so its Need says what Crystal Ball says (owner audit
+  // 2026-12-03: Strong there, Quiet here). Once loaded it stays; the page itself reads them again when it opens.
+  const [radarSeen, setRadarSeen] = useState(false);
+  const radar = useRadarDay(onScreen === "radar" || drawer?.returnTo === "radar" || (!!drawer && !radarSeen), sigDay, radarRange, [me.function, me.icp, me.before]);
+  useEffect(() => {
+    if (radar.stale && !radarSeen) setRadarSeen(true);
+  }, [radar.stale, radarSeen]);
   // [google network] Crystal Ball cut to the companies where the member knows someone (the connect moment's button).
   const [radarKnow, setRadarKnow] = useState(false);
   // [google network] Your network opened at one of its parts (Crystal Ball's "Where you know someone" leads to its warm paths), for that visit.
@@ -1007,7 +1016,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   useEffect(() => {
     if (waiting) return;
     const w = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number };
-    const go = () => preloadLater(!!view.admin);
+    // With the new design, its pages' code too: a sidebar click then shows the page, not the loading drawing.
+    const go = () => (preloadLater(!!view.admin), ui3 && void import("./ui3/pages").then((m) => m.preloadUi3(), () => null));
     const t = setTimeout(() => (w.requestIdleCallback ? w.requestIdleCallback(go, { timeout: 3000 }) : go()), 1200);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1857,7 +1867,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const noun = recordType === "companies" ? ["company", "companies"] : recordType === "engagements" ? ["seat", "seats"] : ["person", "people"];
 
   // The tab's title says where the member is.
-  const docTitle = page !== "table" ? pageTitle(page, ui2, ui2 && !!me.ui3) : recordOpen && drawerInfo ? (drawerInfo.c.hidden ? "Locked company" : drawerInfo.c.name) : ui2 ? (tab === "hiring" ? "Hiring now" : UI2_TYPE_TITLE[recordType]) : TYPE_TITLE[recordType];
+  const docTitle = page !== "table" ? pageTitle(page, ui2, ui3) : recordOpen && drawerInfo ? (drawerInfo.c.hidden ? "Locked company" : drawerInfo.c.name) : ui2 ? (tab === "hiring" ? "Hiring now" : ui3 && recordType === "companies" ? UI3_LABEL.companies : UI2_TYPE_TITLE[recordType]) : TYPE_TITLE[recordType];
   useEffect(() => {
     const want = `${docTitle} · Merlin`;
     document.title = want;
@@ -2822,6 +2832,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     const done = six.steps.filter((x) => x.done).map((x) => `six:${x.key}`);
     if (done.some((k) => !had.has(k))) store.set(sixDoneKey, [...new Set([...had, ...done])].join(","));
   }, [ui2, six, sixDoneKey]);
+  // The activation journey (journey.ts, CLAUDE.md): every step until each is done. `journeyTick` re-reads this device's ticks.
+  const [journeyTick, setJourneyTick] = useState(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const journey = useMemo(() => journeySteps(me, journeyLocal(me.id)), [me, journeyTick]);
   /** Home's props: today's Home (HomePage) and the new look's (Home2, shell/pages.tsx) read the same. */
   const homeProps: HomeProps = {
     me,
@@ -3124,13 +3138,15 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     hiringN: hiringNav,
     hiringHot,
     radarN: today.data ? today.data.newCount || today.data.total || null : null,
-    // The new look's rail counts the open deals as Pipeline's board and Home's funnel do: To reach out included.
+    // The new look's rail counts the open deals as Pipeline's board and Home's funnel do: Target included.
     pipelineN: pipe && pipelineOpen !== null ? pipelineOpen + pipe.counts.reach : pipelineOpen,
     proposalsN: liveProposals,
     unread,
     credits: me.credits,
   });
-  const navOn2 = nav2.find((it) => it.current) ?? null;
+  const navOn2Raw = nav2.find((it) => it.current) ?? null;
+  // The new design calls each page by its sidebar name everywhere (the breadcrumb and the title while a page loads): Target Companies, never Companies (owner audit 2026-12-03, fix 13).
+  const navOn2 = navOn2Raw && ui3 && UI3_LABEL[navOn2Raw.key] ? { ...navOn2Raw, label: UI3_LABEL[navOn2Raw.key] } : navOn2Raw;
   const navTo2 = useStable((it: NavItem2) => {
     const k = it.key;
     if (k !== "today" && !okToLeave()) return;
@@ -3187,6 +3203,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       if (ui2 && recordType === "engagements" && eff.endedWithin > 0) return "Seats that ended lately";
       // The Companies workbench's view of the ideal client (its View menu's first item).
       if (recordType === "companies" && tab === "all" && eff.icp && !icpEmpty(me.icp)) return "Your ideal client";
+      // The new design's companies list is Target Companies, also while its page is still loading (never "Repeat hirers").
+      if (ui3 && recordType === "companies") return UI3_LABEL.companies;
       const t = TABS.find((x) => x.key === tab);
       return tab === "all" || !t ? `All ${(recordType === "people" ? "people" : TYPE_TITLE[recordType]).toLowerCase()}` : t.label;
     }
@@ -3207,6 +3225,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const bellEl = (
     <Bell
       counts={{ unread, peers: peersNew, follows: since.n, roles: rolesNew, radar: radarNew }}
+      // Its number waits for the whole table (the counts since the last visit are counted on it), then holds still.
+      ready={!waiting}
       fn={namedFn(me.function)}
       ember={emberTaken + (hiringHot ? 1 : 0) < 2}
       go={{
@@ -3271,6 +3291,22 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       return setPage("table");
     }
     openPage(p as AppPage);
+  });
+  /** Each journey step's button: the page where the member does it, opened at the right place. */
+  const runJourney = useStable((k: JourneyKey) => {
+    if (k === "pipeline") {
+      setRecordType("companies");
+      return openShellPage("table");
+    }
+    if (k === "google" || k === "linkedin") return openSettings(openShellPage, "conn", k);
+    if (k === "invite") {
+      tickJourney(me.id, "invite");
+      setJourneyTick((n) => n + 1);
+      return invite();
+    }
+    if (k === "enrich") return showFact("empty");
+    if (k === "unlock") return stepOne();
+    return openShellPage("warm" as ShellPage);
   });
   // A page's link is its own address, whatever list the table is on; the table's own link keeps the table's place.
   const hrefOf = (p: ShellPage) => (p === "table" ? placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p, all: allFns }) : pageOnlyHref(p as Page));
@@ -3377,6 +3413,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     start: {
       six,
       run: (k) => runSix(k),
+      journey,
+      runJourney: (k) => runJourney(k),
       hidden: checkOff || six.next === null,
       hide: hideCheck,
       stripOff: (k) => stripsGone.includes(k) || (me.stripsOff ?? []).includes(k),
@@ -3404,8 +3442,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         crystal: (drawer!.returnTo === "radar" && radarList.some((r) => r.i.c.id === drawerInfo!.c.id)) || (drawer!.returnTo === "today" && todayIds.has(drawerInfo!.c.id)),
         crumbs:
           drawer!.returnTo && !drawer!.over && drawer!.returnTo !== "table"
-            ? [{ label: "Home", href: pageHref("today"), go: goHome }, { label: pageTitle(drawer!.returnTo, ui2), href: pageHref(drawer!.returnTo as AppPage), go: closeDrawer }]
-            : [...headCrumbs, { label: headTitle, href: urlRef.current.replace(/([?&])c=[^&]*&?/, "$1").replace(/[?&]$/, "") || "/", go: closeDrawer }],
+            ? [{ label: "Home", href: pageHref("today"), go: goHome }, { label: pageTitle(drawer!.returnTo, ui2, ui3), href: pageHref(drawer!.returnTo as AppPage), go: closeDrawer }]
+            : // One crumb per name: the new design's list is Target Companies in both places, so it is said once.
+              [...headCrumbs.filter((x) => x.label !== headTitle), { label: headTitle, href: urlRef.current.replace(/([?&])c=[^&]*&?/, "$1").replace(/[?&]$/, "") || "/", go: closeDrawer }],
       }
     : null;
   const RecordPage = recordPage ? pageDef("company2")!.component! : null;

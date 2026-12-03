@@ -55,7 +55,6 @@
 
 /* grounds */
 .mk section { position: relative; padding: var(--sec) 0; }
-.mk .mk-works section { padding: 20px 0; }
 .mk-dark { background: var(--evergreen); color: var(--mist); }
 .mk-dark .mk-h1, .mk-dark .mk-h2 { color: var(--bone); }
 .mk-light { background: var(--paper); color: var(--ink); }
@@ -93,16 +92,15 @@
 .mk-linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--bone); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 :is(.mk-light, .mk-bone) .mk-linkbtn { color: var(--evergreen); }
 
-/* hero */
-.mk .mk-hero { padding: 72px 0 0; overflow: hidden; min-height: calc(100vh - 80px); min-height: calc(100svh - 80px); display: flex; flex-direction: column; }
-.mk .mk-hero > .mk-wrap { flex: 1; display: flex; flex-direction: column; width: 100%; }
-.mk .mk-hero .mk-hero-grid { flex: 1; }
-.mk-hero-grid { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 24px; align-items: end; margin-top: 32px; }
-.mk-hero-copy { padding-bottom: 96px; position: relative; z-index: 2; }
+/* hero: fills the first screen below the header (80px and its 1px line), content centred, Works with at its foot (owner audit 2026-12-03) */
+.mk .mk-hero { --mk-head: 81px; padding: 0; overflow: hidden; display: flex; flex-direction: column; min-height: calc(100vh - var(--mk-head)); min-height: calc(100svh - var(--mk-head)); }
+.mk .mk-hero > .mk-wrap { flex: 1 0 auto; width: 100%; display: flex; flex-direction: column; justify-content: center; padding-top: 48px; padding-bottom: 32px; }
+.mk-hero-grid { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 24px; align-items: center; margin-top: 32px; }
+.mk-hero-copy { padding-bottom: 24px; position: relative; z-index: 2; }
 .mk-hero-copy .mk-display { margin-right: -18%; }
 .mk-hero-copy .mk-lead { margin-top: 28px; max-width: 26em; }
 .mk-hero-copy .mk-small { margin-top: 12px; }
-.mk-hero-art { margin-right: calc(var(--m) * -1); align-self: end; }
+.mk-hero-art { margin-right: calc(var(--m) * -1); align-self: center; }
 .mk-hero-art img { width: 100%; }
 .mk-note { margin-bottom: 20px; padding: 12px 16px; border-radius: 12px; background: var(--canopy); border: 1px solid var(--line-dark); color: var(--bone); font-size: 15px; }
 .mk-panel { margin-top: 24px; padding: 16px 18px; border-radius: 14px; background: var(--canopy); border: 1px solid var(--line-dark); border-left: 3px solid var(--gold); color: var(--bone); font-size: 16px; }
@@ -124,12 +122,12 @@
 .mk .lp-join-sent, .mk .lp-join-sent-h { color: var(--bone); }
 .mk .lp-linkbtn { color: var(--bone); }
 
-/* works with: one quiet line on bone */
-.mk-works { background: var(--bone); color: var(--ink); }
-.mk .lp-works-h { font: 500 13px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--moss); }
-.mk .lp-works-item svg { color: var(--evergreen); }
-.mk .lp-works-name { color: var(--evergreen); }
-.mk .lp-works-detail { color: var(--moss); }
+/* works with: one quiet line at the foot of the hero, on the dark ground */
+.mk .mk-hero .lp-works { flex: none; padding: 20px 0; border-top: 1px solid var(--line-dark); background: var(--pit); }
+.mk .lp-works-h { font: 500 13px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--sage); }
+.mk .lp-works-item svg { color: var(--mist); }
+.mk .lp-works-name { color: var(--bone); }
+.mk .lp-works-detail { color: var(--sage); }
 
 /* section heads */
 .mk-head { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 48px; align-items: end; margin-bottom: 72px; }
@@ -175,7 +173,7 @@
 
 /* plans */
 .mk-plan-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
-.mk-plan-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 960px; }
+.mk-plan-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 960px; margin: 0 auto; }
 .mk-plan { background: var(--bone); border: 1px solid var(--line-light); border-radius: 20px; padding: 30px; display: flex; flex-direction: column; color: var(--ink); }
 .mk-plan h3 { font: 800 28px/1.1 var(--sans); letter-spacing: -.02em; color: var(--evergreen); }
 .mk-price { margin-top: 16px; font-size: 15px; color: var(--moss); }
@@ -189,13 +187,18 @@
 .mk-plan .mk-plus { margin-top: 18px; font: 700 13px/1.3 var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--moss); }
 .mk-plan .mk-plus + ul { margin-top: 10px; }
 .mk-plan-best .mk-plus { color: var(--sage); }
-.mk-plan-best { background: var(--evergreen); border-color: var(--evergreen); color: var(--mist); }
+.mk-plan-best { background: var(--evergreen); border: 2px solid var(--lime); color: var(--mist); box-shadow: 0 0 0 6px color-mix(in srgb, var(--lime) 22%, transparent), 0 24px 48px -20px color-mix(in srgb, var(--evergreen) 60%, transparent); position: relative; }
+/* Pro stands out (owner 2026-12-03): a lime ring, a lime tag and a solid lime button. */
+.mk-plan-tag { position: absolute; top: -14px; left: 28px; background: var(--lime); color: var(--evergreen); font: 700 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; padding: 8px 12px; border-radius: 999px; }
+.mk-plan-best h3 { color: var(--lime) !important; }
 .mk .mk-plan-best :is(h3, li strong) { color: var(--bone); }
 .mk-plan-best .mk-price { color: var(--sage); }
 .mk-plan-best .mk-price b { color: var(--bone); }
 .mk-plan-best li { border-color: var(--line-dark); }
 .mk-plan-best .mk-beta { background: var(--canopy); color: var(--bone); }
-.mk-opens { margin-top: 28px; color: var(--moss); max-width: 60em; }
+.mk-soon, .mk-opens { margin: 28px auto 0; color: var(--moss); max-width: 60em; text-align: center; }
+.mk-soon { color: var(--ink); font-weight: 600; }
+.mk-soon + .mk-opens { margin-top: 12px; }
 
 /* questions (questions.css keeps the layout) */
 .mk-faq-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 64px; align-items: start; }
@@ -225,14 +228,18 @@
 @media (max-width: 1100px) {
   .mk { --m: 32px; --sec: 96px; }
   .mk-head, .mk-join-grid, .mk-faq-grid { grid-template-columns: 1fr; gap: 28px; align-items: start; }
-  .mk-hero-grid { grid-template-columns: 1fr; }
-  .mk-hero-copy { padding-bottom: 16px; }
-  .mk-hero-copy .mk-display { margin-right: 0; }
+  /* the hero keeps two columns down to 900px: the headline and the garden scale down instead of stacking */
+  .mk-hero-copy .mk-display { margin-right: 0; font-size: clamp(44px, 6.2vw, 72px); }
+  .mk-hero-copy .mk-lead { margin-top: 20px; }
   .mk-chapter { grid-template-columns: 1fr; gap: 28px; }
   .mk-chapter-art { justify-content: flex-start; }
   .mk-plan-grid, .mk-plan-grid-2 { grid-template-columns: 1fr; }
   .mk-sum { min-height: 0; }
   .mk-figures { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 900px) {
+  .mk-hero-grid { grid-template-columns: 1fr; }
+  .mk-hero-copy { padding-bottom: 16px; }
 }
 @media (max-width: 760px) {
   .mk-nav a { display: none; }
@@ -240,10 +247,11 @@
 @media (max-width: 640px) {
   .mk { --m: 16px; --sec: 64px; font-size: 17px; }
   .mk-header-row { height: 64px; gap: 12px; }
+  .mk .mk-hero { --mk-head: 65px; }
+  .mk .mk-hero > .mk-wrap { padding-top: 40px; }
   .mk-nav { gap: 12px; }
   .mk-word { font-size: 24px; }
   .mk-logo img { width: 22px; height: 22px; }
-  .mk .mk-hero { padding-top: 40px; }
   .mk-display { font-size: clamp(40px, 12vw, 56px); }
   .mk-bench { padding: 24px 20px; }
   .mk-chapter { padding: 40px 0; }

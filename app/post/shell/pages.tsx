@@ -168,6 +168,9 @@ export interface StartCtx {
   six: SixSteps;
   /** Run a step's action (the same as its button on Home and the rail card). */
   run: (key: SixSteps["steps"][number]["key"]) => void;
+  /** The activation journey (app/post/journey.ts): Home leads with it, every page carries its next step. */
+  journey: import("../journey").Journey;
+  runJourney: (key: import("../journey").JourneyKey) => void;
   /** Getting started is closed (Home's "Hide"), or every step is done. */
   hidden: boolean;
   hide: () => void;

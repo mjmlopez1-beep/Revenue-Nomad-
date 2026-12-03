@@ -443,11 +443,14 @@ async function personaFree(r, device) {
   r.step("opens the email link");
   await r.shot("onboarding start");
   await r.look("onboarding");
-  await r.tap(p.getByRole("button", { name: /^Set it up for me$/ }), "Set it up for me");
+  await r.tap(p.getByRole("button", { name: /^Add your best fractional clients/ }), "Add your best fractional clients");
   await r.tap(p.getByRole("radio", { name: /^Marketing$/ }), "Marketing");
-  await r.fill(p.getByLabel("Past client 1"), `Brightwave Studio ${RUN_ID}${device[0]}`, "a past client");
+  const company1 = p.getByRole("combobox", { name: "Company 1" });
+  await r.fill(company1, `Brightwave Studio ${RUN_ID}${device[0]}`, "a past client");
+  // The company field takes what was typed on Enter (app/ui/CompanyField.tsx: never refused).
+  await company1.press("Enter");
   await r.tap(p.getByRole("radio", { name: /^United States$/ }), "United States");
-  await r.tap(p.getByRole("button", { name: /^Show me what Merlin worked out$/ }), "Show me what Merlin worked out");
+  await r.tap(p.getByRole("button", { name: /^Show me my matches$/ }), "Show me my matches");
   await p.waitForTimeout(1500);
   const setup = await r.look("onboarding: your setup");
   await r.shot("onboarding setup");
@@ -718,7 +721,10 @@ async function personaTrial(r, device) {
   if (/No (address|email) on file/i.test(draft)) r.deadEnd(`the note drafted on ${draftedOn} says no email on file for a CEO whose email is in the member's own file`);
   const noteGmail = (await sheet.locator('a[href^="https://mail.google.com/"]').first().getAttribute("href").catch(() => null)) ?? "";
   const noteTo = noteGmail ? new URL(noteGmail).searchParams.get("to") ?? "" : "";
-  if (ceoEmail && noteTo.toLowerCase() !== ceoEmail) r.deadEnd(`the note drafted on ${draftedOn} has no Open in Gmail to the CEO's own address`, { to: noteTo ? "(another address)" : "(none)" });
+  // Both companies she knows can fit now that related industries meet (SaaS meets Cybersecurity, owner beta 2026-12-03), so
+  // the page may lead with either. The note must go to the CEO of the company it is for, from her own file: either one.
+  const ceoEmails = [KNOWS.fit, KNOWS.other].map((k) => String(ceoOf(k).email ?? "").toLowerCase()).filter(Boolean);
+  if (ceoEmail && !ceoEmails.includes(noteTo.toLowerCase())) r.deadEnd(`the note drafted on ${draftedOn} has no Open in Gmail to the CEO's own address`, { to: noteTo ? "(another address)" : "(none)" });
   else if (ceoEmail) r.step(`the note drafted on ${draftedOn}: To is the CEO's address from the member's own file, and Open in Gmail carries it`);
   if (/It's been a little while|been a while/i.test(draft)) r.promise('the note to someone the member never wrote to opens "It\'s been a little while"');
   for (const [re, why] of COPY_RULES) if (re.test(draft)) r.once("copy", `${why}|note`, { where: "drafted note", why, line: draft.match(re)?.[0] ?? "" });

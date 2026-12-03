@@ -5,12 +5,21 @@
  * Without an email provider the member is signed in at once; with one, we email a one-time
  * link to finish joining, with a 6-digit code for finishing on another device.
  * Each step says what happens next, and the name step says what other members will see.
+ * While it waits on the email, the form checks every 3 seconds and signs itself in once the link is opened
+ * (linkWait.ts). An email that already has an account gets a sign-in link ("Welcome back", lib/signin.ts), and
+ * this page says the same words either way, so nobody can test which emails are members.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { post } from "../ui/shared";
 import { PERSON_NAME_RE } from "@/lib/tableFields";
 import type { Me } from "@/lib/tableTypes";
 import { betaNow, dropBeta } from "./beta";
+import { useLinkWait } from "./linkWait";
+
+/** Under the code box: what the first screen in Merlin will be (owner audit 2026-12-03). */
+export const LAND_LINE = "New to Merlin? You'll land on your first company with a note drafted for you.";
+/** In the "Check your inbox" words: a returning member's email signs them in, it never makes a second account. */
+export const RETURNING_LINE = "If this email already has an account, the link signs you in to it.";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 /** Server errors that mean "this email already has an account, use your link". */
@@ -46,9 +55,11 @@ export interface JoinFormProps {
   place: "hero" | "final";
   /** Helper line under the email field (what joining costs). The name step has its own. */
   hint?: string;
+  /** The email step's button. Unset: "Get <starter> credits". The new brand's page says "Find your way in" on every join button. */
+  cta?: string;
 }
 
-export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place, hint }: JoinFormProps) {
+export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place, hint, cta }: JoinFormProps) {
   const [step, setStep] = useState<"email" | "name" | "sent">("email");
   // The no-account email links here with the address filled in (?join=<email>#join).
   const [email, setEmail] = useState(() => {
@@ -64,6 +75,8 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
   const [codeErr, setCodeErr] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const id = useId();
+  // The link opened anywhere (this browser, or another device that approved it): this screen signs itself in.
+  useLinkWait(step === "sent" && emailOn, () => onSignedIn());
 
   useEffect(() => {
     if (step !== "name") return;
@@ -143,7 +156,7 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
         <p className="lp-join-sent-h">Check your inbox</p>
         <p>
           We sent a link to <strong className="mono">{email}</strong>. Open it and you&apos;re in. It works once, for 20 minutes. It can take a minute,
-          and it sometimes lands in spam.
+          and it sometimes lands in spam. {RETURNING_LINE}
         </p>
         <form className="lp-join-code" onSubmit={submitCode} noValidate>
           <label className="lp-join-label" htmlFor={`${id}-code`}>
@@ -174,6 +187,7 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
               <span>{codeErr}</span>
             </div>
           )}
+          <p className="lp-join-help lp-join-land">{LAND_LINE}</p>
         </form>
         <button type="button" className="lp-linkbtn" onClick={reset}>
           Use a different email
@@ -257,7 +271,7 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
           aria-describedby={error ? `${id}-err` : hint ? `${id}-help` : undefined}
         />
         <button type="submit" className="btn btn-primary btn-lg lp-join-btn num">
-          Get {starter} credits
+          {cta ?? `Get ${starter} credits`}
         </button>
       </div>
       {err}

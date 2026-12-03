@@ -974,6 +974,8 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .u3p .m-tr.tg-opened { background: var(--m-gold-wash); box-shadow: inset 3px 0 0 var(--m-gold); }
 /* Crystal Ball's Today with nothing dated today. */
 .u3p .cb-today-none { margin: 4px 0 12px; }
+/* Crystal Ball's Show more under the first cards (Crystal.tsx CB_PAGE): one big button, the count beside it. */
+.u3p .cb-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin: 16px 0 8px; }
 
 /* Warm Paths before any import: the past fractionals Merlin already knows (Warm.tsx pastRoutes). */
 .u3p .wp-past { margin-bottom: 16px; }
@@ -1044,3 +1046,22 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .u3p .h-finish { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; padding: 8px 0 10px; border-bottom: 1px solid var(--m-line); }
 .u3p .h-finish p { margin: 0; flex: 1 1 260px; min-width: 0; font-size: 14px; line-height: 20px; }
 .u3p .h-finish .m-small { color: var(--m-muted); }
+
+/* Crystal Ball: companies hiring in the member's function outside their ideal client, with the way to them. */
+.ui3 .cb-outside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--m-line-2);
+  background: var(--m-panel);
+  font-size: 15px;
+  color: var(--m-ink-2);
+}
+.ui3 .cb-outside strong {
+  color: var(--m-ink);
+}

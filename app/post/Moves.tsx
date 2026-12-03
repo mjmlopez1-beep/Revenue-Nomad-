@@ -685,7 +685,7 @@ function Find({ m, companyId, lead }: { m: Move; companyId: string; lead?: boole
           </a>
         )}
         <button type="button" className="mv-link" onClick={() => ui.openAdd({ companyId, mode: "person" })}>
-          Add them <span className="plus1">+1 credit</span>
+          Add them, <span className="plus1">earn 1 credit</span>
         </button>
       </span>
     </div>

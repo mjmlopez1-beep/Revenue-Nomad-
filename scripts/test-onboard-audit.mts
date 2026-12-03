@@ -339,6 +339,23 @@ async function main() {
   check("with no fact on file at their clients, the defaults say where they came from", bare.chips.some((c) => c.k === "countries" && c.why === "Your country" && !c.from.length) && bare.chips.filter((c) => c.k === "industries").every((c) => /^Common where fractional Sales is hired$/.test(c.why)) && bare.chips.some((c) => c.k === "industries"), bare.chips);
   check("who comes before them is the usual order for the function, said so", bare.before.picks.length === 3 && /usual order|hires on file/.test(bare.before.why), bare.before);
   check("answering the questions saved nothing", kept(await snap()) === nBefore);
+  // Build your ideal client (owner, 2026-12-03): the member's own AI app drafts it (lib/setupDraft.ts), and the review shows it first.
+  {
+    const SD = await import("../lib/setupDraft");
+    const { draft, dropped } = SD.cleanSetupDraft({ function: "sales", title: "Fractional VP Sales", best_clients: [{ name: "Nonesuch Works", website: "https://www.nonesuch.example/about" }, "brightly.example"], ideal_client: { industries: ["saas", "Moon rocks"], employees: ["51-200"], countries: ["United States"] }, client_count: 5, looking: true, hired_before: ["Marketing", "Sales"] });
+    check("an AI draft keeps values on Merlin's lists (any case, any dash), says what it left out, and names a bare website", draft.fn === "Sales" && draft.icp.industries?.join() === "SaaS" && draft.icp.employees?.join() === "51–200" && draft.clientCount === "4+" && draft.before.join() === "Marketing" && dropped.some((d) => /Moon rocks/.test(d)) && draft.clients[0].website === "nonesuch.example" && draft.clients[1].name !== "brightly.example", { draft, dropped });
+    let refused = "";
+    try {
+      SD.cleanSetupDraft({ function: "Sales", notes: "Pat said on Tuesday..." });
+    } catch (e) {
+      refused = (e as Error).message;
+    }
+    check("an AI draft with any other field is refused, nothing saved", /Only these fields/.test(refused), refused);
+    const dpr = A.auditProposal(ninfos, nv.me!, { fn: "Sales", roles: A.quickRoles(["Nonesuch Works"]), country: "United States", drafted: { icp: draft.icp, clientCount: draft.clientCount, looking: draft.looking } });
+    check("the review shows the drafted ideal client first, said as From your chats", dpr.chips[0]?.why === A.DRAFT_WHY && dpr.chips.some((c) => c.k === "industries" && c.v === "SaaS" && c.why === A.DRAFT_WHY) && dpr.chips.filter((c) => c.k === "countries").length === 1, dpr.chips);
+    const dplan = A.confirmPlan(ninfos, nv.me!, dpr).profile(null);
+    check("Looks right saves the drafted client count and looking with the profile", dplan.clientCount === "4+" && dplan.looking === true, dplan);
+  }
   const qp = A.confirmPlan(ninfos, nv.me!, quick);
   check("the plan claims the one and adds the other, with their name as the seat holder", qp.seats.map((a) => a.type).join() === "claimSeat,add" && (qp.seats[1] as { engagementFields: Record<string, string> }).engagementFields.operator === "Nia Nothingqa" && (qp.seats[1] as { engagementFields: Record<string, string> }).engagementFields.function === "Sales", qp.seats);
   for (const a of qp.seats) await t.perform(NIA, a as Act, BASE);
@@ -385,11 +402,14 @@ async function main() {
   check("the manual path's last step finishes on Home; the done screen is only for a member who must keep their sign-in link", /screen === LAST_MANUAL \? \(linkStep \? go\(7\) : void finish\(\)\)/.test(setup) && !/function Welcome\(/.test(setup));
   check("who you know and the first company are no longer steps in front of Home", !/"know", "first"\] as ScreenKey\[\]/.test(setup) && /MANUAL_SCREENS/.test(setup));
   const auto = src("AutoSetup.tsx");
-  check("one primary button, and Looks right sends the plan", /Set it up for me/.test(auto) && /Looks right/.test(auto) && /confirmPlan\(infos, me, pr, picks\)/.test(auto) && (auto.match(/m-btn-primary/g) ?? []).length === 3);
+  check("four ways to start (best clients, LinkedIn profile, Revenue Nomad profile, by hand), and Looks right sends the plan", /Add your best fractional clients/.test(auto) && /Use your LinkedIn profile/.test(auto) && /Use your Revenue Nomad profile/.test(auto) && /Build your ideal client</.test(auto) && !/as-file|resume/i.test(auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")) && /Looks right/.test(auto) && /confirmPlan\(infos, me, pr, picks\)/.test(auto) && (auto.match(/m-btn-primary/g) ?? []).length === 3);
   check("the hide-my-name choice stays in front of the member (their name on their seats)", /Hide my name on my seats/.test(auto) && /nameHidden: hide/.test(auto));
   const words = [auto, src("auto.css"), src("readFile.ts"), readFileSync("lib/onboardAudit.ts", "utf8").replace(/import Anthropic[^\n]*\n|Anthropic\.[A-Za-z.]+|new Anthropic|ANTHROPIC_API_KEY/g, ""), readFileSync("app/api/onboard/route.ts", "utf8")].join("\n");
   const shown = [auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|import [^\n]*\n/g, ""), OA.AI_CONSENT_AUDIT, OA.AUDIT_AI_OFF].join("\n");
-  check("the member reads Merlin, never a model's maker, and no source is named for their profile", !/claude|anthropic|openai|gpt|linkedin/i.test(shown), shown.match(/claude|anthropic|openai|gpt|linkedin/i)?.[0]);
+  // Owner decision 2026-12-03: the start names the member's own LinkedIn profile as one way in (CLAUDE.md: name the exact thing).
+  // Owner decision 2026-12-03: "Build your ideal client" names the apps the member connects (Claude, ChatGPT), never a maker.
+  check("the member reads Merlin and the apps they connect, never a model's maker", !/anthropic|openai|\bgpt-/i.test(shown), shown.match(/anthropic|openai|\bgpt-/i)?.[0]);
+  check("Build your ideal client opens the AI screen: connect Claude or ChatGPT, paste the ask, and the draft fills the review; answering by hand is one tap away", /setPhase\("ai"\)/.test(auto) && /Add Merlin in/.test(auto) && /DRAFT_PROMPT/.test(auto) && /setupDraft=1/.test(auto) && /Answer the questions myself/.test(auto) && /onClick=\{onManual\}/.test(auto));
   check("no em dashes, and none of the words we do not use", !/—/.test(shown) && !/\b(leverage|unlock|seamless|empower|insights?)\b/i.test(shown), shown.match(/—|\b(leverage|unlock|seamless|empower|insights?)\b/i)?.[0]);
   check("nothing in it opens a profile link: no request carries one", !/fetch\([^)]*link/.test(words) && !/href=\{link/.test(words));
 }

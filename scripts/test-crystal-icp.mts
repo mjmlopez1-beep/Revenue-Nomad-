@@ -5,9 +5,9 @@
  *   - the counts: Act now is a part of All (actNowRows), never more;
  *   - nothing in Crystal Ball or Act now is locked on the trial (named), Free stays described, and the trial's daily
  *     cap is said plainly (trialCap), never a silent lock;
- *   - Act now's buttons answer at once (Add to pipeline shown added before the server answers, busy words, Draft a note
+ *   - Act now's buttons answer at once (Add to target list shown added before the server answers, busy words, Draft a note
  *     never a dead disabled button);
- *   - the words: "Fits your ideal client", "Enrich +1" with its tooltip, "Not in the fit score", the tabs' plain names,
+ *   - the words: "Fits your ideal client", "Enrich +1" with its tooltip, "Not matched yet" (owner audit 2026-12-03), the tabs' plain names,
  *     "Still true as of <day>" for a state with no date (never "Ongoing", "No date" or "still the case"), Strong /
  *     Building / Early with the reason, the top section's one plain sentence, Home's trial card;
  *   - logos: every company avatar goes through the one logo component (CompanyLogo through CoLogo, CoMark or TileLogo,
@@ -204,7 +204,7 @@ async function main() {
   console.log("\nAct now's buttons answer at once");
   const an = src("app/post/ui3/ActNow.tsx");
   const pipeFn = an.slice(an.indexOf("const pipe = async"), an.indexOf("const write = async"));
-  check("Add to pipeline shows it added before the server answers, and takes it back on a failure", pipeFn.indexOf("setAdded(true)") >= 0 && pipeFn.indexOf("setAdded(true)") < pipeFn.indexOf("await acts.addPipe") && /if \(!x\.ok\) setAdded\(false\)/.test(pipeFn) && /r\.inPipe \|\| added/.test(an));
+  check("Add to target list shows it added before the server answers, and takes it back on a failure", pipeFn.indexOf("setAdded(true)") >= 0 && pipeFn.indexOf("setAdded(true)") < pipeFn.indexOf("await acts.addPipe") && /if \(!x\.ok\) setAdded\(false\)/.test(pipeFn) && /r\.inPipe \|\| added/.test(an));
   check("busy words while it works", /Adding to your pipeline/.test(an) && /Drafting your note/.test(an));
   check("Draft a note is never a dead button: disabled only while busy; a locked company opens with a word why", /disabled=\{!!busy\}\n\s+aria-busy=\{busy === "draft"/.test(an) && !/disabled=\{!!busy \|\| r\.locked\}/.test(an) && /if \(r\.locked\) \{\n\s+toast\("Open the company first/.test(an));
 
@@ -220,7 +220,7 @@ async function main() {
   check("strength in plain words, with the reason", st.word === "Strong" && /^2 signals, newest /.test(st.reason) && CM.strengthOf({ band: "Medium", sigs: [] }, today).word === "Building" && CM.strengthOf({ sigs: [] }, today).word === "Early");
   const ui3 = ["app/post/ui3/Crystal.tsx", "app/post/ui3/Company.tsx", "app/post/ui3/parts.tsx", "app/post/ui3/model.ts", "app/post/ui3/ActNow.tsx"].map(src).join("\n");
   check("never Fits your practice; Fits your ideal client", !/Fits your practice/.test(ui3) && M.FITS_IDEAL === "Fits your ideal client");
-  check("Enrich +1, with what it does in its tooltip; Not in the fit score for a fact not on file", M.ADD_WHAT_YOU_KNOW === "Enrich +1" && M.ENRICH_TIP === "Add what you know to earn 1 credit" && /\bENRICH_TIP\b/.test(src("app/post/ui3/Company.tsx")) && !/>Not counted</.test(ui3) && /NOT_IN_FIT/.test(src("app/post/ui3/Company.tsx")));
+  check("Enrich +1, with what it does in its tooltip; Not matched yet for a fact not on file", M.ADD_WHAT_YOU_KNOW === "Enrich +1" && M.ENRICH_TIP === "Add what you know to earn 1 credit" && /\bENRICH_TIP\b/.test(src("app/post/ui3/Company.tsx")) && !/>Not counted</.test(ui3) && /NOT_IN_FIT/.test(src("app/post/ui3/Company.tsx")));
   check("no bare Ongoing, No date or still the case on the page", !/"Ongoing"|No date: still the case|"No date"/.test(cs));
   check("the tabs in plain words", /adj: "Hired a fractional recently"/.test(cs) && /rep: "Hired fractionals before"/.test(cs) && !/"Fractional hires"/.test(cs));
   check("the top section says why these are at the top, in one sentence, and shows Strong / Building / Early", /show the most signs of needing a fractional/.test(cs) && /<Strength row=\{r\.row\}/.test(cs) && !/Signals pile up before a role is posted/.test(cs));

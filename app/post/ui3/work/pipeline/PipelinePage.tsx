@@ -5,7 +5,7 @@
  * feel precise: the money first, then today's moves, then the board.
  *
  *   The money          computed here from the member's own deals, as they typed each value a month
- *                      (or a Won deal's terms): Open pipeline is every open stage, To reach out to
+ *                      (or a Won deal's terms): Open pipeline is every open stage, Target to
  *                      Proposal; Proposals out is the Proposal column, a part of the open pipeline
  *                      and said so; Won is the Won deals' monthly terms. Deals with no value typed
  *                      are counted and said, never guessed. No probabilities anywhere.

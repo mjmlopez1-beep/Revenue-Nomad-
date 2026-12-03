@@ -22,6 +22,29 @@ export const FUNDING_SOURCE = "SEC filing";
 /** On when RN_FUNDING=1: the daily run reads EDGAR and Crystal Ball shows its events. Off, nothing reads EDGAR. */
 export const fundingEnabled = (): boolean => process.env.RN_FUNDING === "1";
 
+/**
+ * The smallest raise that is a growth signal in Crystal Ball (owner audit 2026-12-03: a $50K raise does not fund a
+ * fractional VP of Sales). A smaller raise stays a fact on the company's record, never a signal.
+ */
+export const FUNDING_SIGNAL_MIN_USD = 1_000_000;
+/**
+ * The first dollar amount in words such as "about $50K", "$4.75M", "Raised about $1.2B in Nov 2026" or a band
+ * "$1M–$5M" (its low end), in US dollars. Null when no amount is said.
+ */
+export function usdIn(text: string | null | undefined): number | null {
+  const m = (text ?? "").match(/\$\s?(\d+(?:[.,]\d+)*)\s?([KMB])?\b/i);
+  if (!m) return null;
+  const v = Number(m[1].replace(/,/g, ""));
+  if (!Number.isFinite(v)) return null;
+  const unit = (m[2] ?? "").toUpperCase();
+  return v * (unit === "B" ? 1e9 : unit === "M" ? 1e6 : unit === "K" ? 1e3 : 1);
+}
+/** A raise counts as a growth signal: its amount is at least FUNDING_SIGNAL_MIN_USD, or no amount is said (never guessed small). */
+export const raiseSignals = (amount: string | null | undefined): boolean => {
+  const usd = usdIn(amount);
+  return usd === null || usd >= FUNDING_SIGNAL_MIN_USD;
+};
+
 /** In this process: the history backfill is running (Pilot metrics reads it). */
 export const fundingProgress = { backfill: false };
 

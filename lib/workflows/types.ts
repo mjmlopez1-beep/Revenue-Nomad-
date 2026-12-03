@@ -261,7 +261,7 @@ export const STEPS: Record<WfStepKey, StepInfo> = {
   dm: { name: "Open who decides", sub: "The name and title of who decides there. The company opens first if it is locked", paid: true, fits: COMPANY_T, words: "open who decides" },
   draft: { name: "Draft a note", sub: "A draft in Messages, in your voice. Never sent", paid: true, fits: COMPANY_T, words: "draft a note" },
   email: { name: "Find their email", sub: "The email of who decides, where a fellow fractional added it. 1 credit on every plan. Who decides opens first", paid: true, fits: COMPANY_T, words: "find their email" },
-  pipe: { name: "Add it to my pipeline", sub: "At To reach out. A company still locked waits until it is open", paid: false, fits: COMPANY_T, words: "add it to my pipeline" },
+  pipe: { name: "Add it to my target list", sub: "Goes on your target list. A company still locked waits until it is open", paid: false, fits: COMPANY_T, words: "add it to my target list" },
   way: { name: "Find my way in", sub: "Your ways in there, strongest first", paid: false, fits: COMPANY_T, words: "find my way in" },
   evidence: { name: "Start an Evidence Bank draft", sub: "A draft case from the signed work. Client name hidden", paid: false, close: true, fits: ["signed"], words: "start an Evidence Bank draft" },
   proposal: { name: "Draft the proposal in Merlin", sub: "Your template for it, your closest case studies from Evidence Bank, your profile and voice. A draft, never sent", paid: false, proposals: true, fits: ["call"], words: "draft the proposal" },

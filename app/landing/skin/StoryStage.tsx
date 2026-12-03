@@ -19,6 +19,11 @@ import "./story.css";
 
 export const ANIME_SRC = "/vendor/anime-4.5.0.min.js";
 export const STAGE_SRC = "/brand/skin/stage3d.js";
+/**
+ * The seven chapters' names, as the rail shows them. Chapter 06 is Contracts (owner audit 2026-12-03): the story
+ * sells only what ships, and Contracts with e-signature is live while Proposals and Evidence Bank are "Coming soon".
+ */
+export const STORY_RAIL = ["The noise", "Find", "Your network", "The way in", "Workflows", "Contracts", "Signed"] as const;
 
 type Rec = { type: string; fn: EventListenerOrEventListenerObject; opts?: boolean | AddEventListenerOptions };
 
@@ -51,7 +56,7 @@ function StoryStage() {
           return orig.call(this, type, fn, opts);
         } as typeof window.addEventListener;
         try {
-          await load(`${STAGE_SRC}?v=1`);
+          await load(`${STAGE_SRC}?v=2`);
         } finally {
           window.addEventListener = orig;
           stageEl = document.querySelector(`script[src^="${STAGE_SRC}"]`);
@@ -115,17 +120,17 @@ function StoryStage() {
           </article>
           <article className="chapter" id="ch-6">
             <p className="label">
-              <span>06</span>&nbsp;&nbsp;Propose
+              <span>06</span>&nbsp;&nbsp;Contracts
             </p>
-            <h2 className="h1">Send a proposal that earns the yes.</h2>
-            <p className="lead">Merlin builds it from your discovery call, adds proof from your past work and recommends a price from what operators like you were paid.</p>
+            <h2 className="h1">Send your contract for signature.</h2>
+            <p className="lead">Drop in your own agreement. Merlin finds where everyone signs, places the fields and drafts the note that goes with it.</p>
           </article>
           <article className="chapter" id="ch-7">
             <p className="label">
-              <span>07</span>&nbsp;&nbsp;Sign and learn
+              <span>07</span>&nbsp;&nbsp;Signed
             </p>
-            <h2 className="h1">Get it signed and see what worked.</h2>
-            <p className="lead">Send the contract for signature. See which sections the client read and where they slowed down, then sharpen your next pitch.</p>
+            <h2 className="h1">Get it signed and know when to follow up.</h2>
+            <p className="lead">Merlin tells you when the client opens it and when to follow up. The signed copy is sealed and emailed to both sides.</p>
           </article>
         </div>
         <div className="card-note" aria-hidden="true">
@@ -157,17 +162,12 @@ function StoryStage() {
           </ul>
         </div>
         <div className="card-doc" aria-hidden="true">
-          <span className="label">Proposal · Larkspur</span>
+          <span className="label">Contract · Larkspur</span>
           <ul>
-            <li>Proof from your Evidence Bank</li>
-            <li>Price set against 76 operators</li>
-            <li>Addressed to the person who signs</li>
+            <li>Your own agreement, dropped in</li>
+            <li>Signature fields placed for you</li>
+            <li>Sent to the person who signs</li>
           </ul>
-          <div className="pricerow">
-            <span className="label">Your price</span>
-            <b>$8,500 a month</b>
-            <span>The middle half for fractional sales leaders is $4,000 to $12,000.</span>
-          </div>
           <div className="sigrow">
             <svg className="sig" viewBox="0 0 200 56" width="200" height="56">
               <path
@@ -180,7 +180,7 @@ function StoryStage() {
             </svg>
             <span className="signed">Signed by both</span>
           </div>
-          <p className="insight">Opened 3 times. Most time spent on pricing.</p>
+          <p className="insight">Opened by the client. Merlin says when to follow up.</p>
         </div>
         <div className="rail" aria-hidden="true">
           <div className="count">
@@ -190,7 +190,7 @@ function StoryStage() {
             <i className="rail-fill" />
           </div>
           <ol>
-            {["The noise", "Find", "Your network", "The way in", "Workflows", "Propose", "Sign and learn"].map((x, i) => (
+            {STORY_RAIL.map((x, i) => (
               <li key={x} className={i === 0 ? "on" : undefined}>
                 <span>{x}</span>
               </li>

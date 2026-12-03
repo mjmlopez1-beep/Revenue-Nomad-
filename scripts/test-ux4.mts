@@ -217,7 +217,7 @@ async function main() {
   const free3 = PM.cardOf({ me, co: coOpen, p: rec({ name: v("Dee Decider"), title: v("CEO"), relationship: v("Decision maker"), email: L, phone: E, linkedin: E }), clay: clayOn });
   check("Free, name open: name and title show, email costs 1 credit, a missing phone is Add it · +1 credit", free3.named && free3.label === "Dee Decider" && free3.title === "CEO" && free3.email.k === "locked" && (free3.email as { price: number }).price === 1 && free3.phone.k === "add" && (free3.phone as { earn: string }).earn === "credit", free3);
   check("Free, name open: the email is on Merlin, locked (\"On Merlin: unlock it\"); a missing phone never offers Clay (email only)", !free3.clay.phone && !free3.clay.email && PM.contactState(free3, "email", { clay: { on: true, connected: true }, site: true }).k === "unlock" && PM.contactHead(PM.contactState(free3, "phone", { clay: { on: true, connected: true }, site: true })) === "Phone not on file");
-  check("Free, name open: Draft a note, Add to pipeline, Open the company", free3.acts.message === "draft" && free3.acts.pipeline && free3.acts.openCo);
+  check("Free, name open: Draft a note, Add to target list, Open the company", free3.acts.message === "draft" && free3.acts.pipeline && free3.acts.openCo);
 
   // Pro (openAll): the server sends the name, title and LinkedIn as values, email and phone still 1 credit each.
   const pro = PM.cardOf({ me, co: coOpen, p: rec({ name: v("Dee Decider"), title: v("CEO"), relationship: v("Decision maker"), email: L, phone: L, linkedin: { s: "value", v: "https://www.linkedin.com/in/example-dee", ver: 1, system: true } }), clay: clayOn });
@@ -270,7 +270,8 @@ async function main() {
   check("earnOf: +1 credit where a fill earns", PM.earnOf(me, { entity: "contact", field: "email", companyId: "c1" }) === "credit");
   check("earnOf: nothing past the day's cap", PM.earnOf({ ...me, earned24h: 25 }, { entity: "contact", field: "email", companyId: "c1" }) === null && PM.earnOf({ ...me, earnResetsAt: ago(-3_600_000) }, { entity: "company", field: "website", companyId: "c1" }) === null);
   check("earnOf: a pick-list answer past the day's 5 earns nothing, except at the member's own company", PM.earnOf({ ...me, sellEarnLeft: 0 }, { entity: "company", field: "industry", companyId: "c1" }) === null && PM.earnOf({ ...me, sellEarnLeft: 0 }, { entity: "company", field: "industry", companyId: "c1", own: true }) === "credit" && PM.earnOf({ ...me, sellEarnLeft: 0 }, { entity: "company", field: "website", companyId: "c1" }) === "credit");
-  check("earnOf: at a company where the member's own seat waits, credit after it's checked", PM.earnOf({ ...me, waitCos: ["c1"] }, { entity: "company", field: "website", companyId: "c1" }) === "later" && PM.EARN_WORDS.later === "credit after it's checked" && PM.EARN_WORDS.credit === "+1 credit");
+  // Owner audit 2026-12-03: earning reads as earning ("Add it, earn 1 credit"), never "+1 credit".
+  check("earnOf: at a company where the member's own seat waits, credit after it's checked", PM.earnOf({ ...me, waitCos: ["c1"] }, { entity: "company", field: "website", companyId: "c1" }) === "later" && PM.EARN_WORDS.later === "earn 1 credit once it's checked" && PM.EARN_WORDS.credit === "earn 1 credit");
 
   check("Me.waitCos names the company where Fran's own new seat waits, and only there", JSON.stringify(view.me.waitCos) === JSON.stringify([WAIT]), view.me.waitCos);
   const owner = await T.buildView("tok-own-ux4", { asMember: true });
@@ -309,7 +310,7 @@ async function main() {
   // The pages: chips come from these rules only, and nothing offers a credit for confirming.
   const ui3Files = readdirSync(path.join(root, "app/post/ui3")).filter((f) => /\.(tsx|ts)$/.test(f));
   const all = ui3Files.map((f) => read(`app/post/ui3/${f}`)).join("\n");
-  check("Confirm chips come from the server's pay flag only (confirmEarnOf reads Cell.pay)", /confirmEarnOf\(me, companyId, cell\)/.test(read("app/post/ui3/personModel.ts")) && /cell\.pay/.test(read("app/post/ui3/personModel.ts")) && /Confirm · /.test(all));
+  check("Confirm chips come from the server's pay flag only (confirmEarnOf reads Cell.pay)", /confirmEarnOf\(me, companyId, cell\)/.test(read("app/post/ui3/personModel.ts")) && /cell\.pay/.test(read("app/post/ui3/personModel.ts")) && /Confirm it, /.test(all)); // owner audit 2026-12-03: "Confirm it, earn 1 credit"
 
   /* ---------- 4. paid confirmations ---------- */
   console.log("\nPaid confirmations");
@@ -495,7 +496,9 @@ try {
   check("44px targets: links and menus in Work pages, Workflows' checks, names, chips, switches and buttons", /\.ui3 \.w3 \.w-link::after \{ content: ""; position: absolute; inset: min\(0px, calc\(50% - 22px\)\); \}/.test(FX) && /\.ui3 \.w3 \.m-more::after \{ content: ""; position: absolute; inset: min\(0px, calc\(50% - 22px\)\); \}/.test(FX) && /\.ui3 \.w3-wf button\.al-check, \.ui3 \.w3-wf button\.al-check\.on \{ width: 44px; height: 44px;/.test(FX) && /\.ui3 \.w3-wf \.al-name \{ min-height: 44px;/.test(FX) && /min-height: 44px; \}/.test(FX));
   check("Workflows' trigger words wrap instead of being cut", /\.ui3 \.w3-wf \.al-trig, \.ui3 \.w3-wf \.al-trig-b \{ white-space: normal;/.test(FX));
   check("phones: Targets' quick filters and the credits tabs wrap; the breadcrumb keeps the page's name", /\.m-fchips\.tg-qf \{ flex-wrap: wrap;/.test(FX) && /\.ui3 \.m-crumb b \{ flex: 0 1 auto; min-width: min\(9em, 100%\); \}/.test(FX) && /\.cnu-tabs \{\s*flex-wrap: wrap;\s*overflow: visible;/.test(read("app/post/credits/credits.css")));
-  check("the invite button's chip on Fractionals says when the credits come (never a bare +10), the full rule its title", /title=\{INVITE_EARN_RULE\}>\{INVITE_EARN\}<\/span>/.test(read("app/post/ui3/work/community/CommunityPage.tsx")) && !/\+\{REFERRAL_BONUS\} credits/.test(read("app/post/ui3/work/community/CommunityPage.tsx")));
+  // Owner audit 2026-12-03: the credit rules on Fractionals sit behind one How credits work link, so the invite
+  // button carries the full rule as its title and How credits work says it, never a chip beside the button.
+  check("the invite button on Fractionals keeps the full rule on hover and in How credits work (never a bare +10)", /onClick=\{\(\) => setInvite\(true\)\} title=\{INVITE_EARN_RULE\}>/.test(read("app/post/ui3/work/community/CommunityPage.tsx")) && /<li>Invite a fractional\. \{INVITE_EARN_RULE\}<\/li>/.test(read("app/post/ui3/work/community/CommunityPage.tsx")) && !/\+\{REFERRAL_BONUS\} credits/.test(read("app/post/ui3/work/community/CommunityPage.tsx")));
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);

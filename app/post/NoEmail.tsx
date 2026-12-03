@@ -6,14 +6,20 @@
  * It says so plainly and offers the one right next step:
  *
  *   on Merlin, locked     Unlock it · 1 credit (the record's own unlock: it quotes, asks first, offers Undo)
- *   not on Merlin yet     Enrich with Clay (the member's own Clay, their credits, the result private to them),
- *                         or Connect Clay where it isn't connected; nothing when Clay is off for Merlin
+ *   not on Merlin yet     Find <first name> on LinkedIn (owner audit 2026-12-03): the note is copied and a LinkedIn
+ *                         people search for their name and company opens in a new tab, by the member's tap only;
+ *                         "Add their email, earn 1 credit" when the member knows it (the record's own add-a-fact
+ *                         editor); Enrich with Clay (the member's own Clay, their credits, the result private to
+ *                         them) where Clay is on for Merlin
  *   a fellow member       Message on Merlin, where the page has it
  *
- * Copy the note stays beside it on every page that shows this.
+ * Copy the note stays beside it on every page that shows this. Nothing is sent from here.
  */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { linkedinSearchLink } from "@/lib/moveNote";
 import { useUiMaybe } from "./ui";
+import { copyText } from "./hooks";
+import { EARN_WORDS, earnOf } from "./ui3/personModel";
 import { useClay } from "./clayClient";
 import { ClayButton, ClayValue, useClayFind } from "./clay/Clay";
 import "./noemail.css";
@@ -33,11 +39,21 @@ export interface NoEmailProps {
   also?: ReactNode;
   /** The new design's buttons (m-btn) or the classic ones (btn). */
   look?: "ui3" | "classic";
+  /**
+   * Find them on LinkedIn: their full name, the company as the member sees it (null at a locked one, never named), and the
+   * note as it reads now. The note is copied and a people search opens in a new tab.
+   */
+  find?: { name: string; company: string | null; note: string; /** Their LinkedIn profile, where the member can see it: opened instead of a search. */ profile?: string | null } | null;
+  /** The note was used (copied for LinkedIn): the page's own "used" (the company goes into the pipeline at Sent). */
+  onUsed?: () => void;
+  /** Their record's email is empty and the member may add it: the company's public id, for what adding it earns. */
+  addAt?: string | null;
 }
 
-export function NoEmail({ first, personId, locked, clay, also, look = "classic" }: NoEmailProps) {
+export function NoEmail({ first, personId, locked, clay, also, look = "classic", find, onUsed, addAt }: NoEmailProps) {
   const ui = useUiMaybe();
   const btn = look === "ui3" ? "m-btn m-btn-secondary m-btn-sm" : "btn";
+  const canAdd = !locked && !!personId && !!addAt && !!ui;
   return (
     <div className="ne" data-noemail role="status">
       <span className="ne-t">
@@ -52,12 +68,65 @@ export function NoEmail({ first, personId, locked, clay, also, look = "classic" 
           <button type="button" className={btn} title="It's on Merlin. Merlin quotes the price and asks before it spends, and you can undo it." onClick={() => void ui.unlock({ entity: "contact", id: personId, field: "email" })}>
             On Merlin: unlock it · 1 credit
           </button>
-        ) : !locked && clay && personId ? (
-          <NoEmailClay id={personId} first={first ?? null} />
         ) : null}
+        {!locked && find ? <FindOnLinkedIn find={find} first={first ?? null} btn={btn} onUsed={onUsed} /> : null}
+        {canAdd ? <AddEmail personId={personId!} companyId={addAt!} first={first ?? null} btn={btn} /> : null}
+        {!locked && clay && personId ? <NoEmailClay id={personId} first={first ?? null} /> : null}
         {also}
       </span>
     </div>
+  );
+}
+
+/** "Find Dana on LinkedIn": the note copied, a LinkedIn people search in a new tab (a plain link: nothing is sent), and a line saying so. */
+export function FindOnLinkedIn({ find, first, btn, onUsed }: { find: NonNullable<NoEmailProps["find"]>; first: string | null; btn: string; onUsed?: () => void }) {
+  const [copied, setCopied] = useState<boolean | null>(null);
+  const href = find.profile && /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\//i.test(find.profile) ? find.profile : linkedinSearchLink(find.name, find.company);
+  if (!href) return null;
+  const who = first?.trim() || find.name.trim().split(/\s+/)[0];
+  return (
+    <>
+      <a
+        className={btn}
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-find-linkedin
+        title={`Copies your note and opens ${find.profile ? `${who}'s LinkedIn` : `a LinkedIn search for ${find.name}`} in a new tab. Nothing is sent.`}
+        onClick={() => {
+          // The copy starts inside the tap, so the browser allows it; the link opens the search as it would anyway.
+          void copyText(find.note).then((ok) => {
+            setCopied(ok);
+            if (ok) onUsed?.();
+          });
+        }}
+      >
+        Find {who} on LinkedIn
+      </a>
+      {copied !== null && (
+        <span className="ne-sub ne-line" role="status" data-note-copied={copied ? "1" : "0"}>
+          {copied ? `Your note is copied. Paste it in a LinkedIn message to ${who}.` : "The note didn't copy. Use Copy note, then paste it in a LinkedIn message."}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** "Add their email, earn 1 credit": the record's own add-a-fact editor, in place. What it earns is what the server pays (earnOf). */
+function AddEmail({ personId, companyId, first, btn }: { personId: string; companyId: string; first: string | null; btn: string }) {
+  const ui = useUiMaybe();
+  if (!ui) return null;
+  const earn = earnOf(ui.me, { entity: "contact", field: "email", companyId });
+  return (
+    <button
+      type="button"
+      className={btn}
+      data-add-email
+      aria-label={`Add ${first ? `${first}'s` : "their"} email${earn ? `, ${EARN_WORDS[earn]}` : ""}`}
+      onClick={(e) => ui.edit(e.currentTarget, { entity: "contact", id: personId, field: "email" })}
+    >
+      Add their email{earn ? `, ${EARN_WORDS[earn]}` : ""}
+    </button>
   );
 }
 

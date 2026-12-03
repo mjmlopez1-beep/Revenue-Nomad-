@@ -26,7 +26,7 @@ import { dealMoves, type DealMove } from "@/lib/dealMoves";
 import type { PipelineView } from "@/lib/pipeline";
 import { useToast } from "../../ui/shared";
 import { useUi } from "../ui";
-import { loadPipeline } from "../pipelineStore";
+import { loadPipeline, pipelineAct } from "../pipelineStore";
 import { openPlans } from "../Billing";
 import { freeToday } from "../display";
 import { rowOpensFree } from "../todayModel";
@@ -118,9 +118,17 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
   const drafts = !!noteFacts(m, w.row, me);
   const opensFree = m.hidden && rowOpensFree(me);
 
+  // Mark as sent, or the note used: the move is done and the company goes into the pipeline at Sent (lib/table.ts "move").
+  // A company that left today's moves since (a new day's Crystal Ball) still goes in, as any drafted note does (pipeline.sent):
+  // the pipeline never stays at zero after a note went out (owner audit 2026-12-03).
   const log = async (op: "sent", mv: Move) => {
-    const r = await ui.act({ type: "move", id: mv.id, op, ...moveSent(mv) }, { quiet: true });
-    if (!r.ok) return;
+    const r = await ui.act({ type: "move", id: mv.id, op, ...moveSent(mv) }, { quiet: true, silentError: true });
+    if (!r.ok) {
+      if (mv.hidden) return;
+      const p = await pipelineAct({ type: "pipeline.sent", companyId: mv.id, from: "record", ...moveSent(mv) });
+      toast(p.message || (p.ok ? "In your pipeline." : "That didn't go through. Try again."), !p.ok);
+      return;
+    }
     if (r.moves) onWire(r.moves);
     void loadPipeline(true);
     toast(r.message);

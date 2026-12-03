@@ -58,6 +58,7 @@
  *  - intel.json (runtime, on the data volume): everything members do. Written by a group
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
+import type { SetupDraft } from "./setupDraft";
 import { publicBase } from "./links";
 import { promises as fs } from "fs";
 import path from "path";
@@ -141,6 +142,7 @@ import { addIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToRea
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
 import { forgetMergeMember, mergeDupesOn, mergeDuplicateCompanies, type CompanyMergeRecord } from "./companyMerge";
+import { clayOn } from "./clay/types";
 import { PersonDraftProblem, personDraftsOf, savePersonDraft, type PersonDraft, type PersonDraftsState } from "./personDrafts";
 import { NoteProblem, addNote, editNote, forgetCompany as forgetCompanyNotes, mergeCompany as mergeCompanyNotes, notesOf, removeNote, type CompanyNote, type CompanyNotesState } from "./companyNotes";
 import { forgetMember as forgetRoutes, type RouteStats, type RoutesState } from "./paths/plan";
@@ -171,6 +173,7 @@ import { ui2Me, ui2Setting } from "./ui2";
 import { ui3Me, ui3Setting } from "./ui3";
 import { nameMayShow } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY } from "./confirmWords";
+import { displayCompanyName } from "./companyDisplayName";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
 
@@ -723,6 +726,8 @@ export interface State extends MessagingState {
    * Private to them: never in another member's view, the shared table, the export or an admin's panel.
    */
   voice?: Record<string, VoiceProfile>;
+  /** Set-up drafts from the member's own AI app (lib/setupDraft.ts), by member id, until set-up ends. */
+  setupDrafts?: Record<string, SetupDraft>;
   /**
    * Your private notes on a company (lib/companyNotes.ts), by member id then internal company id,
    * newest first. Private to their writer: never in another member's view, the shared table, a
@@ -1317,11 +1322,11 @@ export async function loadState(): Promise<State> {
       if (n) console.log(`Kept ${n} paid Pro member${n === 1 ? "" : "s"} on Pro, with Close until their next renewal.`);
       s.flags.closeTier = true;
     }
-    // To reach out arrived (lib/pipeline.ts): peers' leads stored at Sent though nothing went out from the member yet move there. Once; every other deal stays.
+    // Target arrived (lib/pipeline.ts): peers' leads stored at Sent though nothing went out from the member yet move there. Once; every other deal stays.
     if (!s.flags.reachStage) {
       let n = 0;
       for (const log of Object.values(s.pipeline ?? {})) n += migrateLeadsToReach(log);
-      if (n) console.log(`Moved ${n} referral${n === 1 ? "" : "s"} from a peer, not written to yet, to To reach out.`);
+      if (n) console.log(`Moved ${n} referral${n === 1 ? "" : "s"} from a peer, not written to yet, to Target.`);
       s.flags.reachStage = true;
     }
     // Open data on paid plans: companies the trial, Pro or Close opened free under the old rules move to State.planOpens, once.
@@ -1663,10 +1668,11 @@ function graph(seed: Seed, s: State): Graph {
   };
   for (const c of seed.companies) if (!out.has(c.id) && placeholderOut(c.id, c.fields.name ?? "")) out.add(c.id);
   for (const c of s.companies) if (!out.has(c.id) && placeholderOut(c.id, c.name)) out.add(c.id);
-  for (const c of seed.companies) if (!out.has(c.id)) g.companies.set(c.id, { id: c.id, seedFields: c.fields, name: c.fields.name ?? "" });
+  // The name shown is the brand alone, capitalised (lib/companyDisplayName.ts, owner audit 2026-12-03): the stored name is kept as it was.
+  for (const c of seed.companies) if (!out.has(c.id)) g.companies.set(c.id, { id: c.id, seedFields: c.fields, name: displayCompanyName(c.fields.name ?? "") });
   for (const c of s.companies) {
     if (g.companies.has(c.id) || out.has(c.id)) continue;
-    const node: CompanyNode = { id: c.id, seedFields: { name: c.name }, name: c.name };
+    const node: CompanyNode = { id: c.id, seedFields: { name: c.name }, name: displayCompanyName(c.name) };
     if (c.by === "scan") researchFill(seed, s, node);
     g.companies.set(c.id, node);
   }
@@ -2862,13 +2868,24 @@ function milestoneOf(s: State, memberId: string, nowMs: number): Me["milestone"]
   const due = milestoneDue(s.pipeline?.[memberId]?.entries, s.profiles[memberId]?.milestones, nowMs);
   return due ? { kind: due.kind, company: pubId(due.companyId), at: due.at } : null;
 }
-function startedOf(s: State, memberId: string): NonNullable<Me["started"]> {
+function startedOf(s: State, memberId: string, email?: string | null): NonNullable<Me["started"]> {
   const note =
     (s.pipeline?.[memberId]?.entries ?? []).some((e) => !!e.dates?.sent) || (s.seatInvites ?? []).some((x) => x.by === memberId) || (s.conversations ?? []).some((c) => c.a === memberId);
   const net = s.network?.[memberId];
   const files = (s as State & { paths?: Record<string, { linkedin?: unknown; csv?: unknown }> }).paths?.[memberId];
   const network = !!net?.google || !!net?.gmail || !!files?.linkedin || !!files?.csv;
-  return { note, network, ...(networkOn() ? {} : { networkOff: true }), ...(process.env.RN_PATHS !== "off" ? { filesOn: true } : {}) };
+  // The activation journey's steps (app/post/journey.ts), each from what the member has done: nothing new is stored.
+  const pipeline = (s.pipeline?.[memberId]?.entries ?? []).length > 0;
+  const google = !!net?.google || !!net?.gmail;
+  const linkedin = !!files?.linkedin || !!files?.csv;
+  const drafted = Object.keys(s.personDrafts?.[memberId] ?? {}).length > 0 || note;
+  const cs = s as State & { clayFound?: Record<string, Record<string, unknown>> };
+  const emailFound = Object.keys(cs.clayFound?.[memberId] ?? {}).length > 0;
+  const invite = (s.seatInvites ?? []).some((x) => x.by === memberId);
+  return {
+    note, network, pipeline, google, linkedin, drafted, emailFound, invite,
+    ...(networkOn() ? {} : { networkOff: true }), ...(process.env.RN_PATHS !== "off" ? { filesOn: true } : {}), ...(clayOn(email) ? { emailOn: true } : {}),
+  };
 }
 /** Company unlocks from Crystal Ball (LedgerEntry.why): they cost nothing and the day's limit doesn't count them. */
 const CRYSTAL_WHY = new Set(["crystal", "crystalFull"]);
@@ -4659,6 +4676,25 @@ export async function saveVoice(memberId: string, raw: unknown, by: VoiceProfile
     return v;
   });
 }
+/** A set-up draft from the member's own AI app (set_up_my_merlin): kept for the set-up screen, never applied here. */
+export async function saveSetupDraft(memberId: string, draft: SetupDraft): Promise<void> {
+  await mutate((s) => {
+    (s.setupDrafts ??= {})[memberId] = draft;
+  });
+}
+/** GET /api/table?setupDraft=1: the member's own set-up draft, or null. Null result when the token is nobody's. */
+export async function setupDraftFor(token: string | null): Promise<{ draft: SetupDraft | null } | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  return { draft: s.setupDrafts?.[me.id] ?? null };
+}
+/** Whether the member finished set-up (their profile says onboarded and nothing is put off). */
+export async function setupDone(memberId: string): Promise<boolean> {
+  const s = await loadState();
+  const p = s.profiles?.[memberId];
+  return !!p?.onboarded && !p.setupLater;
+}
 /** A member's saved voice, or null. Only ever asked for the member themself. */
 export async function voiceOf(memberId: string): Promise<VoiceProfile | null> {
   const s = await loadState();
@@ -5193,7 +5229,7 @@ async function fullView(
       freeCompany: freeCompanyLeft(s, me.id, nowMs),
       ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)),
       ...planCounts(s, g, idx, me.id, nowMs),
-      started: startedOf(s, me.id),
+      started: startedOf(s, me.id, me.email),
       milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
       earned24h: earned,
@@ -5260,7 +5296,7 @@ async function fullView(
       // Who they hunt: what they chose and what their own clients have in common, together; the two parts apart; and their clients.
       ...((x) => ({ icp: x.icp, ideal: { stated: x.stated, learned: x.learned, dropped: x.dropped }, clients: clientMarks(x.clients) }))(idealFor(seed, s, me.id)),
       // A client of theirs offered as their ideal client: nothing filters by it until they say Yes.
-      icpSuggest: ((x) => (x ? { id: pubId(x.companyId), name: x.name, kind: x.kind, industry: x.industry, size: x.size, country: x.country, icp: x.icp } : null))(icpSuggestFor(seed, s, me)),
+      icpSuggest: ((x) => (x ? { id: pubId(x.companyId), name: x.name, kind: x.kind, industry: x.industry, size: x.size, country: x.country, ...(x.sells.length ? { sells: x.sells } : {}), icp: x.icp } : null))(icpSuggestFor(seed, s, me)),
       icpSource: prof.icpSource
         ? {
             how: prof.icpSource.how,
@@ -7629,7 +7665,7 @@ export async function perform(
           }
           const had: Icp = p.icp ? { ...p.icp } : { industries: [], employees: [], revenue: [], countries: [] };
           const next: Icp = { ...had };
-          for (const k of ["industries", "employees", "countries"] as const) next[k] = [...new Set([...(had[k] ?? []), ...(sug.icp[k] ?? [])])];
+          for (const k of ["industries", "employees", "countries", ...SUGGEST_SELL_KEYS] as const) if (sug.icp[k]?.length || had[k]?.length) next[k] = [...new Set([...(had[k] ?? []), ...(sug.icp[k] ?? [])])];
           p.icp = cleanIcp(next);
           p.icpAt = new Date().toISOString();
           p.icpSource = { how: "client", companyId: id, kind: sug.kind };
@@ -7693,6 +7729,7 @@ export async function perform(
           } else if (a.setupLater === false || !p.setupLater) {
             delete p.setupLater;
             delete p.draft;
+            if (s.setupDrafts) delete s.setupDrafts[me.id];
           }
           s.profiles[me.id] = p;
           // The reverse trial starts when onboarding is done (lib/billing), once.
@@ -8959,7 +8996,7 @@ export async function perform(
       ...(opts.workflow ? { spent: balBefore - balance(s, me.id) } : {}),
       me: {
         ...shownBalance(balance(s, me.id)), meter: meterFor(s, me.id, nowMs), earned24h: earned, earnResetsAt: resetsAt, held: heldFor(s, me.id), pending: pendingFor(s, me.id), ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)), added, unlocked, holdersUnlocked, companiesUnlocked,
-        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
+        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };
   }).catch((e) => {
@@ -9023,7 +9060,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // A member's outbox (lib/send: who they wrote to, the sealed permission to send) is theirs alone as well.
   // A member's My signals and Act now marks (lib/signals) are theirs alone too.
   // Remove my name requests (the name and email someone typed, the confirmation links) are worked in Pilot metrics and never leave.
-  const { signins: _signins, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { signins: _signins, signinWaits: _signinWaits, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -9274,6 +9311,13 @@ const CASE_MOTION: Record<string, string> = { "Product-led": "PLG", "Sales-led":
  * (Pipeline), or an Evidence Bank case of theirs that is ready. Each with its facts as of when the
  * member worked there: the seat's "revenue then" and "employees then", else what is on file today.
  */
+/** The internal ids of a member's own client companies (memberClients), for reading their websites when set-up ends. */
+export async function memberClientIds(token: string | null | undefined): Promise<string[]> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return [];
+  return [...new Set(memberClients(seed, s, me.id).map((c) => c.companyId).filter((x): x is string => !!x))];
+}
 function memberClients(seed: Seed, s: State, memberId: string): ClientFacts[] {
   // A state with no records of its own (a profile read on its own): nothing to learn from.
   if (!Array.isArray(s.companies) || !Array.isArray(s.engagements)) return [];
@@ -9350,7 +9394,9 @@ function idealFor(seed: Seed, s: State, memberId: string): { stated: Icp | null;
  * haven't dropped). Not one they answered "Not now" to. Null when there is none. The company is named only when the
  * member's table shows it.
  */
-function icpSuggestFor(seed: Seed, s: State, me: Member): { companyId: string; kind: "win" | "seat" | "case"; name: string | null; industry: string | null; size: string | null; country: string | null; icp: Icp } | null {
+/** How a client sells, offered with its industry, size and country (icpSuggestFor). */
+const SUGGEST_SELL_KEYS = ["sellsTo", "customerSize", "businessModel", "motion", "dealSize", "salesCycle"] as const satisfies readonly IcpKey[];
+function icpSuggestFor(seed: Seed, s: State, me: Member): { companyId: string; kind: "win" | "seat" | "case"; name: string | null; industry: string | null; size: string | null; country: string | null; sells: string[]; icp: Icp } | null {
   const prof = s.profiles[me.id] ?? {};
   const off = new Set(prof.icpSuggestOff ?? []);
   const g = viewGraph(seed, s);
@@ -9384,9 +9430,15 @@ function icpSuggestFor(seed: Seed, s: State, me: Member): { companyId: string; k
     if (industry && !has("industries", industry)) icp.industries.push(industry);
     if (size && !has("employees", size)) icp.employees.push(size);
     if (country && !has("countries", country)) icp.countries.push(country);
-    if (!icp.industries.length && !icp.employees.length && !icp.countries.length) continue;
+    // How the client sells (owner beta, 2026-12-03): who they sell to, their customers' size, model, motion, deal size and cycle.
+    const sells: string[] = [];
+    for (const k of SUGGEST_SELL_KEYS) {
+      const v = pick(k);
+      if (v && !has(k, v)) ((icp[k] ??= []).push(v), sells.push(v));
+    }
+    if (!icp.industries.length && !icp.employees.length && !icp.countries.length && !sells.length) continue;
     const hidden = identityHidden(g, s, memberIndex(seed, s), tracksOf(seed, s), me, c.id);
-    return { companyId: c.id, kind: x.kind, name: hidden ? null : c.name, industry, size, country, icp };
+    return { companyId: c.id, kind: x.kind, name: hidden ? null : c.name, industry, size, country, sells, icp };
   }
   return null;
 }

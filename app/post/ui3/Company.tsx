@@ -24,7 +24,8 @@ import { useKnown } from "../network/usePaths";
 import { useWayIn } from "../network/useWays";
 import { likeParts, likeShared, shown, type CoInfo } from "../model";
 import { defaultSeeds, profileOf } from "../find/lookalikes";
-import { kindLabel } from "../crystal/crystalModel";
+import { kindLabel, sigLine, sigWhen, strengthOf } from "../crystal/crystalModel";
+import { SIGNAL_FULL_DAYS } from "@/lib/radar/types";
 import { Ui3HeaderCtx, useUi3Head, useUi3Header } from "./head";
 import { isWarm, setWarmFocus, useCoActs, useTargets } from "./data";
 import { Ic } from "./icons";
@@ -183,7 +184,16 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
   }, [radar, i, fn, now]);
 
   const fund = fundingOf(i.c);
-  const need = role?.mine ? "Hiring now" : role ? "Hiring" : radar ? "An early signal" : i.c.friendly.fractional ? "Hired fractionals before" : "Quiet for now";
+  // Need reads Crystal Ball's own row for this company (one source, owner audit 2026-12-03): its strength, capped by how
+  // recent its signals are (lib/radar/types.ts bandByAge), so this page never says Quiet where Crystal Ball says Strong,
+  // or the other way round. Crystal Ball loaded with no row here: quiet. Not loaded yet: a dated fact from the last 30 days.
+  const radarDay = c.shell.radar.data?.today ?? new Date(now).toISOString().slice(0, 10);
+  const st = radar ? strengthOf(radar, radarDay) : null;
+  const sigWords = st ? (st.word === "Strong" ? "A strong signal" : st.word === "Building" ? "Signals building" : "An early signal") : null;
+  const recentFact = !c.shell.radar.data && events.some((e) => now - Date.parse(`${e.at}T12:00:00Z`) <= SIGNAL_FULL_DAYS * DAY);
+  const need = role?.mine ? "Hiring now" : role ? "Hiring" : sigWords ?? (recentFact ? "An early signal" : i.c.friendly.fractional ? "Hired fractionals before" : "Quiet for now");
+  const needHead = role?.mine ? "It needs your expertise now." : role ? "Demand is building." : st ? (st.word === "Strong" ? "Demand is strong right now." : st.word === "Building" ? "Demand is building." : "An early signal.") : recentFact ? "An early signal." : "Quiet, for now.";
+  const firstSig = radar?.sigs?.[0] ?? null;
   const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal on file";
   const via = best?.nodes.find((n) => n.role === "person");
   /** The route's first person is a fellow fractional on Merlin (not someone the member knows). */
@@ -195,7 +205,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
 
   const addPipe = async () => {
     const res = await acts.addPipe(id);
-    toast(res.message || (res.ok ? "Added to your pipeline, under To reach out." : "That didn't go through. Try again."), !res.ok);
+    toast(res.message || (res.ok ? "Added to your target list in your pipeline." : "That didn't go through. Try again."), !res.ok);
   };
   const ask = () => (setWarmFocus(id, true), c.openPage("warm"));
   const size = shown(i.c.cells.employees);
@@ -247,7 +257,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             ) : (
               <button type="button" className="m-btn m-btn-primary" onClick={() => void addPipe()}>
                 <Ic n="plus" />
-                Add to pipeline
+                Add to target list
               </button>
             )}
             <div className="cv-sec">
@@ -259,7 +269,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                 ) : (
                   <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void addPipe()}>
                     <Ic n="plus" />
-                    Add to pipeline
+                    Add to target list
                   </button>
                 ))}
               <button type="button" className="m-iconbtn" onClick={() => void acts.follow(id, !i.c.following)} aria-pressed={i.c.following} aria-label={i.c.following ? "Watching" : "Watch"} title={i.c.following ? "Watching. Merlin tells you when it moves." : "Watch: tell me when it moves"}>
@@ -361,7 +371,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                           <b>
                             {fit.n} of {fit.of}
                           </b>{" "}
-                          criteria of your ideal client, from what is on file
+                          criteria of your ideal client match
                         </>
                       ) : fit.asked ? (
                         "Nothing your ideal client asks about is on file here yet."
@@ -411,7 +421,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                             </td>
                             <td>
                               {tr.unknown ? (
-                                <span className="m-small" title="A fact not on file is left out of the fit score, never counted against it.">
+                                <span className="m-small" title="A fact not on file is not matched yet, never a miss. Add it and the count can rise.">
                                   {NOT_SCORED}
                                 </span>
                               ) : (
@@ -454,7 +464,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               <div>
                 <p className="m-eyebrow gold">Need over time</p>
                 <h2 className="m-h3" style={{ marginTop: 8 }}>
-                  {role?.mine ? "It needs your expertise now." : role || events.length >= 3 ? "Demand is building." : events.length ? "An early signal." : "Quiet, for now."}
+                  {needHead}
                 </h2>
               </div>
               {role && (
@@ -479,7 +489,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                   <p className="m-small">Point at or tap a signal to see where it came from.</p>
                 </>
               ) : (
-                <p className="m-sub">No dated signals on file in the last six months.</p>
+                <p className="m-sub">{firstSig ? `${sigLine(firstSig.line, sigWhen(firstSig, radarDay)).replace(/\.$/, "")}.` : "No dated signals on file in the last six months."}</p>
               )}
               {fund && (
                 <div className="cv-fund">
@@ -592,11 +602,11 @@ function EnrichBtn({ i, field, onRecord }: { i: CoInfo; field: string | null; on
       ref={ref}
       type="button"
       className="m-give sm"
-      title={earn === "later" ? `Add what you know: ${EARN_WORDS.later}` : earn ? ENRICH_TIP : "Add what you know. It earns no credit today."}
+      title={earn === "later" ? `Add what you know and ${EARN_WORDS.later}` : earn ? ENRICH_TIP : "Add what you know. It earns no credit today."}
       onClick={() => (field && !i.c.hidden && ref.current ? ui.edit(ref.current, { entity: "company", id: i.c.id, field }) : onRecord())}
     >
       <Ic n="plus" />
-      {earn === "credit" ? "Enrich +1" : "Enrich"}
+      {earn === "credit" ? "Enrich, earn 1 credit" : "Enrich"}
     </button>
   );
 }

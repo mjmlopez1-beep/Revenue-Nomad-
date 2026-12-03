@@ -15,6 +15,18 @@
  *
  * Rotation: a new personal token. A seed member's goes into State.tokens (the seed's stops
  * working), a joined member's replaces theirs. Every other device is signed out.
+ *
+ * The waiting browser (owner audit 2026-12-03: a sign-up on a laptop, the link opened on a phone, and the laptop
+ * stuck on "Check your inbox"). The browser that asks for a sign-in or join email holds a random key in an HttpOnly
+ * cookie (the route sets it for every address, member or not, so it says nothing about who is a member); the link's
+ * record keeps its hash. When the link is opened:
+ *   - in that same browser (it sends the same cookie), the session cookie it gets is the whole browser's, and the
+ *     waiting tab sees it signed in;
+ *   - on another device, that device is signed in as always and handed a one-time approve key (never a token). The
+ *     waiting browser follows only once the person there taps "Yes, sign it in" (approveWait), so opening a link
+ *     someone else asked for never signs in their browser. It asks with its own cookie (claimWait), and gets its own
+ *     session; no device ever sees another's token.
+ * A typed code needs no hand-off: it signs in the browser it is typed into.
  */
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
@@ -27,6 +39,13 @@ const LIVE_MAX = 3;
 
 /** A one-time link's token: "o" and 32 base64url characters (24 random bytes). A personal token is 16 characters. */
 export const isOneTimeToken = (t: string) => /^o[A-Za-z0-9_-]{32}$/.test(t);
+/** A waiting browser's key (the rn_wait cookie): "w" and 32 base64url characters. An approve key: "a" and 32. */
+export const isWaitKey = (t: unknown): t is string => typeof t === "string" && /^w[A-Za-z0-9_-]{32}$/.test(t);
+export const isApproveKey = (t: unknown): t is string => typeof t === "string" && /^a[A-Za-z0-9_-]{32}$/.test(t);
+/** A new waiting browser's key, for the cookie the route sets with the email. */
+export const newWaitKey = () => `w${randomBytes(24).toString("base64url")}`;
+const hashWait = (k: string) => createHash("sha256").update(`rn-wait:${k}`).digest("hex");
+const hashApprove = (k: string) => createHash("sha256").update(`rn-approve:${k}`).digest("hex");
 const hashToken = (t: string) => createHash("sha256").update(`rn-signin:${t}`).digest("hex");
 const hashCode = (recordId: string, code: string) => createHmac("sha256", T.ID_KEY).update(`rn-code:${recordId}:${code}`).digest("hex");
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -34,6 +53,7 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 /** Drop links that expired, and the spent email links once they would have expired anyway. */
 function cleanup(s: State, nowMs: number) {
   if (s.signins?.length) s.signins = s.signins.filter((x) => Date.parse(x.exp) > nowMs);
+  if (s.signinWaits?.length) s.signinWaits = s.signinWaits.filter((x) => Date.parse(x.exp) > nowMs);
   if (s.emailGrants) for (const [k, exp] of Object.entries(s.emailGrants)) if (!(Date.parse(exp) > nowMs)) delete s.emailGrants[k];
 }
 
@@ -68,7 +88,7 @@ const capGroup = (p: Purpose) => (p === "message" ? "message" : p === "email" ? 
  * sign-in link the member just asked for. `grant` (purpose "email" only): the email link it is
  * made from, and when that one expires. Using this link spends that email link (redeemLink).
  */
-export function addSignIn(s: State, memberId: string, purpose: Purpose, nowMs = Date.now(), grant?: { id: string; exp: string }): { token: string; code: string } {
+export function addSignIn(s: State, memberId: string, purpose: Purpose, nowMs = Date.now(), grant?: { id: string; exp: string }, wait?: string | null): { token: string; code: string } {
   const token = `o${randomBytes(24).toString("base64url")}`;
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   cleanup(s, nowMs);
@@ -88,37 +108,97 @@ export function addSignIn(s: State, memberId: string, purpose: Purpose, nowMs = 
     exp: new Date(nowMs + ttl).toISOString(),
     tries: 0,
     ...(purpose === "email" && grant ? { grant: grant.id, grantExp: grant.exp } : {}),
+    ...((purpose === "signin" || purpose === "join") && isWaitKey(wait) ? { wait: hashWait(wait) } : {}),
   });
   return { token, code };
 }
 
-/** A new one-time link and code for a member. Returns the token and the code (only their hashes are kept). */
-export async function createSignIn(memberId: string, purpose: "signin" | "join"): Promise<{ token: string; code: string }> {
-  return T.mutate((s) => addSignIn(s, memberId, purpose));
+/**
+ * A new one-time link and code for a member. Returns the token and the code (only their hashes are kept).
+ * `wait`: the key of the browser that asked (its rn_wait cookie), so that browser can follow once the link is opened.
+ */
+export async function createSignIn(memberId: string, purpose: "signin" | "join", wait?: string | null): Promise<{ token: string; code: string }> {
+  return T.mutate((s) => addSignIn(s, memberId, purpose, Date.now(), undefined, wait));
 }
 
 /** Use a one-time link. The member it signs in (with their personal token), or null when it expired, was used or never existed. */
 export async function redeemLink(token: string): Promise<Member | null> {
-  const m = await redeemLinkRaw(token);
-  return m && (await loadState()).closures?.[m.id] ? null : m;
+  return (await redeemLinkFrom(token, null)).member;
 }
-async function redeemLinkRaw(token: string): Promise<Member | null> {
-  if (!isOneTimeToken(token)) return null;
+
+/**
+ * Use a one-time link, opened in the browser whose waiting key is `wait` (its rn_wait cookie, or none). The member
+ * it signs in, and `handoff`: when a browser elsewhere is waiting on this link, the one-time key this device can
+ * approve it with (approveWait). No handoff when the link was opened in the browser that asked for it.
+ */
+export async function redeemLinkFrom(token: string, wait: string | null | undefined): Promise<{ member: Member | null; handoff: string | null }> {
+  const r = await redeemLinkRaw(token, wait);
+  if (!r.member || (await loadState()).closures?.[r.member.id]) return { member: null, handoff: null };
+  return r;
+}
+async function redeemLinkRaw(token: string, wait: string | null | undefined): Promise<{ member: Member | null; handoff: string | null }> {
+  if (!isOneTimeToken(token)) return { member: null, handoff: null };
   const id = hashToken(token);
+  const approveKey = `a${randomBytes(24).toString("base64url")}`;
   return T.mutate((s, seed) => {
     cleanup(s, Date.now());
     const rec = s.signins?.find((x) => x.id === id);
-    if (!rec) return null;
+    if (!rec) return { member: null, handoff: null };
     s.signins = s.signins!.filter((x) => x !== rec);
     // Made from an email link: that email link is spent now, and any other link made from it (a mail scanner's visit, say) goes too.
     if (rec.grant) {
-      if (s.emailGrants?.[rec.grant]) return null;
+      if (s.emailGrants?.[rec.grant]) return { member: null, handoff: null };
       s.emailGrants = { ...(s.emailGrants ?? {}), [rec.grant]: rec.grantExp ?? rec.exp };
       s.signins = s.signins.filter((x) => x.grant !== rec.grant);
     }
     finish(s, rec.memberId, rec.purpose);
-    return memberById(seed, s, rec.memberId);
+    // A browser elsewhere asked for this link and waits on it: it may follow once this device approves (approveWait).
+    let handoff: string | null = null;
+    if (rec.wait && !(isWaitKey(wait) && same(hashWait(wait), rec.wait))) {
+      s.signinWaits = [...(s.signinWaits ?? []).filter((x) => x.id !== rec.wait), { id: rec.wait, memberId: rec.memberId, exp: rec.exp, approved: false, approve: hashApprove(approveKey) }];
+      handoff = approveKey;
+    }
+    return { member: memberById(seed, s, rec.memberId), handoff };
   });
+}
+
+/**
+ * "Yes, sign it in": the device that opened the link (signed in now as `memberId`) lets the browser that asked for it
+ * follow. True when that browser is still waiting (within the link's 20 minutes). Works once.
+ */
+export async function approveWait(approveKey: unknown, memberId: string): Promise<boolean> {
+  if (!isApproveKey(approveKey)) return false;
+  const h = hashApprove(approveKey);
+  return T.mutate((s) => {
+    cleanup(s, Date.now());
+    const w = s.signinWaits?.find((x) => x.approve && same(x.approve, h));
+    if (!w || w.memberId !== memberId) return false;
+    w.approved = true;
+    delete w.approve;
+    return true;
+  });
+}
+
+/**
+ * The waiting browser asks (its rn_wait cookie's key): the member it signs in, once the link was opened on another
+ * device and approved there. Works once. Null while it waits, and for any key nobody waits on (an address with no
+ * account waits forever, the same as a member's not opened yet).
+ */
+export async function claimWait(wait: unknown): Promise<Member | null> {
+  if (!isWaitKey(wait)) return null;
+  const h = hashWait(wait);
+  // Asked every 3 seconds by each waiting browser: a read first, and a change only for the one approved.
+  const nowMs = Date.now();
+  if (!(await loadState()).signinWaits?.some((x) => x.approved && Date.parse(x.exp) > nowMs && same(x.id, h))) return null;
+  const m = await T.mutate((s, seed) => {
+    cleanup(s, Date.now());
+    const w = s.signinWaits?.find((x) => same(x.id, h));
+    if (!w?.approved) return null;
+    s.signinWaits = s.signinWaits!.filter((x) => x !== w);
+    return memberById(seed, s, w.memberId);
+  });
+  // A closed account signs in again only through its restore link (lib/account.ts).
+  return m && (await loadState()).closures?.[m.id] ? null : m;
 }
 
 /**
@@ -164,30 +244,40 @@ export async function rotateToken(token: string | null): Promise<string | null> 
     const joined = s.members.find((x) => x.id === me.id);
     if (joined) joined.token = fresh;
     else s.tokens = { ...(s.tokens ?? {}), [me.id]: fresh };
-    // Links waiting in an inbox somewhere stop working too.
+    // Links waiting in an inbox somewhere stop working too, and so does a browser waiting on one.
     if (s.signins?.length) s.signins = s.signins.filter((x) => x.memberId !== me.id);
+    if (s.signinWaits?.length) s.signinWaits = s.signinWaits.filter((x) => x.memberId !== me.id);
     return fresh;
   });
 }
 
 /* ---------- the email ---------- */
 
+/** The line over the code in the sign-in emails (owner audit 2026-12-03: the code first, then the link). */
+export const CODE_LINE = "Signing in on another device? Use this code";
+
 /**
- * The one-time sign-in email: a button that signs in once, and the code for another device.
- * `purpose` join: the same thing, worded as finishing joining.
+ * The one-time sign-in email: the code for another device first, then a button that signs in once.
+ * `purpose` join: the same thing, worded as finishing joining. `back`: someone joined with an address that already
+ * has an account: it says Welcome back and signs them in (only the inbox's owner reads it, so the join form's own
+ * answer stays the same for every address).
  */
-export function oneTimeEmail(name: string, link: string, code: string, purpose: "signin" | "join") {
+export function oneTimeEmail(name: string, link: string, code: string, purpose: "signin" | "join" | "back") {
   const first = oneLine(name).split(" ")[0].slice(0, 40) || "there";
   const url = oneLine(link);
   const digits = String(code).replace(/\D/g, "").slice(0, 6);
   const join = purpose === "join";
-  const subject = join ? "Finish joining Merlin" : "Your Merlin sign-in link";
-  const head = join ? "You're one tap from Merlin" : "Here's your sign-in link";
-  const lead = "The button works once, for the next 20 minutes.";
-  const codeLine = "On another device? Type this code in the sign-in box instead.";
+  const back = purpose === "back";
+  const subject = join ? "Finish joining Merlin" : back ? "Welcome back to Merlin" : "Your Merlin sign-in link";
+  const head = join ? "You're one tap from Merlin" : back ? "Welcome back" : "Here's your sign-in link";
+  const lead = back
+    ? "This email already has a Merlin account, so this signs you in to it. The button works once, for the next 20 minutes."
+    : "The button works once, for the next 20 minutes.";
   const why = join
     ? "You got this because someone joined Merlin with this email address. If it wasn't you, ignore this email and nothing happens."
-    : "You got this because someone asked to sign in to Merlin with this email address. If it wasn't you, ignore this email. Nobody gets in without the link or the code.";
+    : back
+      ? "You got this because someone tried to join Merlin with this email address. If it wasn't you, ignore this email. Nobody gets in without the link or the code."
+      : "You got this because someone asked to sign in to Merlin with this email address. If it wasn't you, ignore this email. Nobody gets in without the link or the code.";
   const from = "Merlin is a data exchange for fractional operators, from Revenue Nomad.";
   const note = footerNote();
   const text = [
@@ -195,10 +285,10 @@ export function oneTimeEmail(name: string, link: string, code: string, purpose: 
     "",
     `${head}. ${lead}`,
     "",
-    url,
-    "",
-    codeLine,
+    `${CODE_LINE}.`,
     digits,
+    "",
+    url,
     "",
     "--",
     why,
@@ -209,9 +299,9 @@ export function oneTimeEmail(name: string, link: string, code: string, purpose: 
     mailP(`Hi ${escHtml(first)},`),
     mailH(escHtml(head)),
     mailP(escHtml(lead), "margin-bottom:24px;"),
-    mailButton(url, join ? "Open Merlin" : "Sign in to Merlin", "margin:0 0 24px"),
-    mailSmall(escHtml(codeLine), "margin-bottom:8px;"),
+    mailSmall(escHtml(`${CODE_LINE}.`), "margin-bottom:8px;"),
     mailCode(digits),
+    mailButton(url, join ? "Open Merlin" : "Sign in to Merlin", "margin:24px 0 24px"),
     mailSmall("If the button doesn&#39;t work, paste this link into your browser."),
     mailLinkLine(url, "margin:0"),
   ].join("\n");

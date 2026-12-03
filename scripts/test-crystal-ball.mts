@@ -389,15 +389,20 @@ async function main() {
   const vn = await view(JOR, "7d");
   const rowOf = (c: string) => vn?.rows.find((r) => r.id === P[c]);
   const sigOf = (c: string, kind: string) => rowOf(c)?.sigs?.find((g) => g.kind === kind);
-  check("a kept row about an old hire reads its start month, not the day it was sent", sigOf("c", "adjacent")?.at === "2023-02-01", rowOf("c")?.sigs);
-  check("a kept row about a repeat hirer reads the month its seat ended", sigOf("l", "rehire")?.at === "2023-11-01", rowOf("l")?.sigs);
+  // Changed (owner audit 2026-12-03): a range lists only signals that happened in it (types.ts sigInRange). The old hire
+  // and the repeat hirer, dated by their events (Feb 2023, Nov 2023), are no longer listed at all, in 7 days or 30; the gap,
+  // a state true today with no event day, stays and reads Still true.
+  const v30 = await view(JOR, "30d");
+  const sigsIn = (v: typeof vn, c: string) => v?.rows.find((r) => r.id === P[c])?.sigs ?? [];
+  check("a kept row about an old hire is dated by its start month, so no range lists it", ![vn, v30].some((v) => sigsIn(v, "c").some((g) => g.at === "2023-02-01")), rowOf("c")?.sigs);
+  check("a kept row about a repeat hirer is dated by the month its seat ended, so no range lists it", ![vn, v30].some((v) => sigsIn(v, "l").some((g) => g.kind === "rehire")), rowOf("l")?.sigs);
   check("a kept gap reads Ongoing: no date at all", sigOf("h", "gap")?.ongoing === true && !sigOf("h", "gap")?.at, rowOf("h")?.sigs);
   const isNew = (c: string) => {
     const at = CM.latestAt(rowOf(c)?.sigs ?? []);
     return !!at && Date.parse(`${vn!.today}T12:00:00Z`) - Date.parse(`${at}T12:00:00Z`) < 7 * DAY;
   };
-  check("none of the three is new this week (the page's own count)", !isNew("c") && !isNew("l") && !isNew("h"));
-  check("the table's When column says Still true (as of the day Merlin checked) for a gap, and the old hire's month for the hire", /^Still true( as of .+)?$/.test(CM.whenWords(null, rowOf("h")?.sigs ?? [], vn!.today) ?? "") && CM.whenWords(null, [sigOf("c", "adjacent")!], vn!.today) === "Signal Feb 2023");
+  check("the gap is not new this week (the page's own count)", !isNew("h"));
+  check("the table's When column says Still true (as of the day Merlin checked) for a gap, and an old hire's month for a hire", /^Still true( as of .+)?$/.test(CM.whenWords(null, rowOf("h")?.sigs ?? [], vn!.today) ?? "") && CM.whenWords(null, [{ at: "2023-02-01" }], vn!.today) === "Signal Feb 2023");
   const ui3Src = readFileSync(new URL("../app/post/ui3/Crystal.tsx", import.meta.url), "utf8");
   check("the timeline never puts an undated signal at Now (it reads Ongoing) and keeps an old one at its left edge", /ongoing && \(/.test(ui3Src) && /Math\.max\(lx \+ 8, Math\.min\(rx - 8, x\(g\.at!\)\)\)/.test(ui3Src));
 

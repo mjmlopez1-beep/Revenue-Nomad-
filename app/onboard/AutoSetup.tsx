@@ -1,13 +1,16 @@
 "use client";
 
 /**
- * "Set it up for me": the start of first run in both looks (Onboarding.tsx), in the new design
- * system (app/post/ui3). One primary button. The member's name is known from sign-in; they may
- * paste their profile link, or pick a profile PDF, a resume or a past-seats file, and Merlin audits
- * what it already holds (audit.ts) and proposes everything on one review screen:
+ * The start of first run in both looks (Onboarding.tsx), in the new design system (app/post/ui3).
+ * The member's name is known from sign-in. They pick one of four ways to start (owner decision
+ * 2026-12-03: no resume or file), and Merlin audits what it already holds (audit.ts) and proposes
+ * everything on one review screen:
  *
- *   start    "Set it up for me", the optional link and file, and "Answer step by step" (the manual
- *            path: Setup.tsx or Classic.tsx, as before).
+ *   start    four ways: "Add your best fractional clients" (up to three companies, by name or
+ *            website, each registered to its website), "Use your LinkedIn profile" and "Use your
+ *            Revenue Nomad profile" (a link; Merlin reads the name in it and matches the seats and
+ *            engagements already on file), and "Build your ideal client by hand" (the manual path:
+ *            Setup.tsx or Classic.tsx, as before).
  *   quick    only when nothing is on file for them and their file named no role: three questions
  *            (the function, one to three past clients by name or website, the country).
  *   review   their function, their past and current clients (each one tap to take off, a missing
@@ -18,8 +21,7 @@
  *
  * Nothing is saved until "Looks right": the proposal lives in the tab (sessionStorage, so a reload
  * comes back to the review). A profile link is read on the device for the name in it and never
- * opened, sent or kept. A file is read on the device (readFile.ts); its text goes to Merlin
- * only when that is switched on and the member ticks the box (lib/onboardAudit.ts).
+ * opened, sent or kept.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import "@/app/post/ui3/fonts";
@@ -32,7 +34,10 @@ import { deriveAll, namedFn } from "@/app/post/model";
 import { Ic } from "@/app/post/ui3/icons";
 import { Art } from "@/app/post/ui3/illustrations";
 import { findCompany } from "../ui/find";
-import { Logo } from "../ui/Logo";
+import { BrandMark } from "../ui/BrandMark";
+import { CompanyField, type CompanyValue } from "../ui/CompanyField";
+import { DRAFT_PROMPT, type SetupDraft } from "@/lib/setupDraft";
+import { SKIN_ATTR } from "@/lib/skin";
 import { radioKeys, radioTab } from "../post/radioGroup";
 import { ICP_SKIPPED } from "@/app/post/getStarted";
 import { NAME_HIDDEN, TRIAL_RULE, REFERRAL_BONUS } from "@/lib/tableFields";
@@ -44,10 +49,10 @@ import { AccountMenu } from "./setupParts";
 import {
   NAME_RULE, QUICK_CLIENTS, signsWords, auditPreview, previewLine, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords,
   type AuditPicks, type ClientPick, type RoleRow,
+  type AuditInput,
 } from "./audit";
-import { FILE_ACCEPT, readPicked } from "./readFile";
 
-type Phase = "start" | "quick" | "review";
+type Phase = "start" | "ai" | "quick" | "review";
 interface Kept {
   id: string;
   phase: Phase;
@@ -57,6 +62,7 @@ interface Kept {
   country: string | null;
   picks: AuditPicks;
   hide: boolean;
+  drafted?: AuditInput["drafted"];
 }
 const KEY = "tp_auto";
 // Kept on this device (not just this tab), so Not now keeps where the member was for Finish setting up.
@@ -93,6 +99,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [roles, setRoles] = useState<RoleRow[]>(init?.roles ?? []);
   const [named, setNamed] = useState<CompanyRec[]>([]);
   const [link, setLink] = useState(init?.link ?? "");
+  /** The profile way the member opened on the start screen (owner, 2026-12-03: four ways in, no file). */
+  const [way, setWay] = useState<"linkedin" | "rn" | null>(null);
   /** The link field was left (or Set it up was asked) with a link that isn't a web address: said under it. */
   const [linkChecked, setLinkChecked] = useState(false);
   const linkBad = !linkShaped(link);
@@ -100,37 +108,34 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [country, setCountry] = useState<string | null>(init ? init.country : null);
   const [picks, setPicks] = useState<AuditPicks>(init?.picks ?? {});
   const [hide, setHide] = useState(init?.hide ?? !!me.nameHidden);
-  const [file, setFile] = useState<File | null>(null);
-  const [fileNote, setFileNote] = useState<string | null>(null);
-  const [ai, setAi] = useState<{ on: boolean; agreed: boolean; consent: string } | null>(null);
-  const [aiYes, setAiYes] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [fnOpen, setFnOpen] = useState(false);
   const [moreBefore, setMoreBefore] = useState(false);
-  const [addQ, setAddQ] = useState("");
-  const [quick, setQuick] = useState<string[]>(["", "", ""]);
+  const [quick, setQuick] = useState<(CompanyValue | null)[]>([null, null, null]);
+  /** What the member's own AI app drafted (set_up_my_merlin): its ideal client and preferences, shown on the review. */
+  const [drafted, setDrafted] = useState<AuditInput["drafted"]>(init?.drafted ?? null);
+  /** Which app the member connects on the AI screen. */
+  const [aiApp, setAiApp] = useState<"claude" | "chatgpt">("claude");
+  const [copied, setCopied] = useState<string | null>(null);
+  const [addCo, setAddCo] = useState<CompanyValue | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
   const headRef = useRef<HTMLHeadingElement>(null);
 
   const infos = useMemo(() => deriveAll(view.companies), [view.companies]);
+  /** The companies the member can see, for the company fields' suggestions. */
+  const known = useMemo(() => infos.filter((i) => !i.c.hidden && i.c.name).map((i) => ({ name: i.c.name, domain: i.domain })), [infos]);
   const ready = viewReady && view.companies.length > 0;
   const here = useMemo(() => localCountry(), []);
-  const input = useMemo(() => ({ fn, roles, named, link, country: country ?? here }), [fn, roles, named, link, country, here]);
+  const input = useMemo(() => ({ fn, roles, named, link, country: country ?? here, drafted }), [fn, roles, named, link, country, here, drafted]);
   const pr = useMemo(() => auditProposal(infos, me, input, picks), [infos, me, input, picks]);
   const pv = useMemo(() => (ready && phase === "review" ? auditPreview(infos, me, pr, picks) : null), [ready, phase, infos, me, pr, picks]);
   const order = useMemo(() => beforeOrder(infos, pr.fn), [infos, pr.fn]);
 
   useEffect(() => {
-    writeKept({ id: me.id, phase, roles, link, fn, country, picks, hide });
-  }, [me.id, phase, roles, link, fn, country, picks, hide]);
-  useEffect(() => {
-    void fetch("/api/onboard", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => j && typeof j.on === "boolean" && setAi(j))
-      .catch(() => {});
-  }, []);
+    writeKept({ id: me.id, phase, roles, link, fn, country, picks, hide, drafted });
+  }, [me.id, phase, roles, link, fn, country, picks, hide, drafted]);
   useEffect(() => {
     headRef.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
@@ -160,7 +165,6 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, phase]);
 
-  /** "Set it up for me": read the file if there is one, then look at what is on file. */
   /**
    * Not now, at any step: the app opens and set-up waits (Home's Finish setting up brings it back where they left it).
    * Nothing is answered or assumed for them: what they gave so far stays here, on this device, until they finish.
@@ -177,31 +181,16 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     }
     await onDone();
   };
+  /** A profile link: look at what is on file under the name in it. */
   const run = async () => {
     if (!linkShaped(link)) {
       setLinkChecked(true);
-      document.querySelector<HTMLInputElement>(".as-one input[type=url]")?.focus();
+      document.querySelector<HTMLInputElement>(".as-way-form input[type=url]")?.focus();
       return;
     }
     setErr(null);
     setBusy("Reading what Merlin has on file");
-    let found: RoleRow[] = [];
-    if (file) {
-      setBusy(`Reading ${file.name}`);
-      const r = await readPicked(file);
-      found = r.roles;
-      if (r.problem && !r.roles.length) setFileNote(r.problem);
-      // Merlin, only when it is on, the file has text and the member ticked the box.
-      if (r.text && ai?.on && (ai.agreed || aiYes)) {
-        setBusy("Merlin is reading your file");
-        try {
-          const res = await fetch("/api/onboard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "extract", text: r.text.slice(0, 24_000), agree: aiYes || ai.agreed }) });
-          const j = await res.json().catch(() => ({}));
-          if (res.ok && Array.isArray(j.roles) && j.roles.length) found = cleanRoles([...j.roles, ...found]);
-          else if (!res.ok && j.error) setFileNote(String(j.error));
-        } catch {}
-      } else if (r.roles.length) setFileNote(null);
-    }
+    const found: RoleRow[] = [];
     if (!ready) {
       setRoles(found);
       setWaiting(true);
@@ -226,53 +215,103 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting, ready]);
 
-  /** The three questions answered: find the clients typed, then the review. */
+  /**
+   * The three questions answered, then the review. Every company the member gives is taken: one
+   * Merlin can name is matched, and one it has never seen is added as theirs (CLAUDE.md).
+   */
+  const clientRow = async (v: CompanyValue): Promise<{ rec: CompanyRec | null; row: RoleRow }> => {
+    const local = infos.find((i) => !i.c.hidden && (coKey(i.c.name) === coKey(v.name) || (!!v.website && i.domain === v.website)));
+    if (local) return { rec: null, row: { company: local.c.name, title: "" } };
+    const f = await findCompany(v.website ?? v.name);
+    const rec = f?.recs.find((c) => c.found && !c.hidden) ?? null;
+    return { rec, row: { company: rec?.name ?? v.name, title: "", ...(rec || !v.website ? {} : { website: v.website }) } };
+  };
   const quickGo = async () => {
     setErr(null);
-    const typed = quick.map((q) => q.trim()).filter(Boolean).slice(0, QUICK_CLIENTS);
-    setBusy("Looking up your clients");
+    const typed = quick.filter((q): q is CompanyValue => !!q && q.name.trim().length > 1).slice(0, QUICK_CLIENTS);
+    setBusy("Looking up your companies");
     const cs: CompanyRec[] = [];
     const rs: RoleRow[] = [];
-    const missed: string[] = [];
-    for (const q of typed) {
-      const local = infos.find((i) => !i.c.hidden && coKey(i.c.name) === coKey(q));
-      const f = local ? null : await findCompany(q);
-      const rec = f?.recs.find((c) => c.found && !c.hidden) ?? null;
+    for (const v of typed) {
+      const { rec, row } = await clientRow(v);
       if (rec) cs.push(rec);
-      if (rec || local) rs.push({ company: rec?.name ?? local!.c.name, title: "" });
-      else if (looksLikeSite(q)) missed.push(q);
-      else rs.push({ company: q, title: "" });
+      rs.push(row);
     }
     setBusy(null);
-    if (missed.length) {
-      setErr(`Merlin has no company with the website ${missed.join(", ")}. Type the company's name instead.`);
-      return;
-    }
     again.current = true;
     setNamed((x) => [...x, ...cs]);
     setRoles(cleanRoles(rs));
     setPhase("review");
   };
 
-  /** A client Merlin missed, added on the review by name or website. */
-  const addClient = async () => {
-    const q = addQ.trim();
-    if (q.length < 2) return;
+  /**
+   * The AI screen (owner decision 2026-12-03): the member connects Merlin to the AI app they use, and it drafts
+   * their set-up (lib/setupDraft.ts). This page asks for the draft every few seconds and opens the review with it.
+   * Nothing is saved until "Looks right", the same as every other way in.
+   */
+  const applyDraft = async (d: SetupDraft) => {
     setErr(null);
-    setBusy("Looking up that client");
-    const local = infos.find((i) => !i.c.hidden && coKey(i.c.name) === coKey(q));
-    const f = local ? null : await findCompany(q);
-    const rec = f?.recs.find((c) => c.found && !c.hidden) ?? null;
-    setBusy(null);
-    if (!rec && !local && looksLikeSite(q)) {
-      setErr(`Merlin has no company with the website ${q}. Type the company's name instead.`);
-      return;
+    setBusy("Your draft is here. Opening it");
+    if (d.fn) setFn(d.fn);
+    setDrafted({ icp: d.icp, clientCount: d.clientCount, looking: d.looking });
+    if (d.before.length) setPicks((p) => ({ ...p, before: d.before }));
+    const cs: CompanyRec[] = [];
+    const rs: RoleRow[] = [];
+    for (const v of d.clients) {
+      const { rec, row } = await clientRow(v);
+      if (rec) cs.push(rec);
+      rs.push(row);
     }
+    setBusy(null);
+    again.current = true;
+    setNamed((x) => [...x, ...cs]);
+    setRoles(cleanRoles(rs));
+    setPhase("review");
+  };
+  useEffect(() => {
+    if (phase !== "ai" || !ready) return;
+    let live = true;
+    const look = async () => {
+      const j = await fetch("/api/table?setupDraft=1", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      if (live && j?.draft) {
+        live = false;
+        await applyDraft(j.draft as SetupDraft);
+      }
+    };
+    void look();
+    const t = setInterval(() => void (live && look()), 4000);
+    return () => ((live = false), clearInterval(t));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, ready]);
+  /** Copy, with the text selected for the member when the browser says no. */
+  const copyIt = async (text: string, what: string, el?: HTMLElement | null) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(what);
+      setTimeout(() => setCopied((c) => (c === what ? null : c)), 2500);
+    } catch {
+      if (el) {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(r);
+      }
+    }
+  };
+
+  /** A company the member adds on the review: taken as they gave it, the same way. */
+  const addClient = async (v: CompanyValue) => {
+    setErr(null);
+    setBusy("Adding that company");
+    const { rec, row } = await clientRow(v);
+    setBusy(null);
     if (rec) setNamed((x) => [...x, rec]);
-    const company = rec?.name ?? local?.c.name ?? q;
-    setRoles((rs) => cleanRoles([...rs, { company, title: "" }]));
-    setPicks((p) => ({ ...p, sel: { ...p.sel, [`a:${coKey(company)}`]: true } }));
-    setAddQ("");
+    setRoles((rs) => cleanRoles([...rs, row]));
+    setPicks((p) => ({ ...p, sel: { ...p.sel, [`a:${coKey(row.company)}`]: true } }));
+    setAddCo(null);
   };
 
   /** A locked client named by the member typing its exact name or website: the lookup Find your seats uses. Only that company's own name opens it. */
@@ -327,17 +366,17 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     await onDone();
   };
 
+  const address = `${typeof window === "undefined" ? "" : window.location.origin}/api/mcp`;
   const linkWho = linkName(link);
   const plan = me.plan;
   /** The trial starts when set-up ends (billing live, no trial yet): said before they confirm. */
   const trialAhead = !!plan && (plan.name === "trial" || (plan.name === "free" && !plan.hadTrial));
   const invited = me.invitedBy ? invitedParts(me.invitedBy.first, me.invitedBy.both, REFERRAL_BONUS) : null;
-  const fileIsText = !!file && /\.(pdf|txt)$/i.test(file.name);
 
   return (
-    <div className="ui3 u3 as">
+    <div className="ui3 u3 as" data-skin={me.skin ? SKIN_ATTR : undefined}>
       <header className="as-top">
-        <Logo height={28} />
+        <BrandMark skin={me.skin} height={28} />
         <span className="as-top-r">
           <button type="button" className="as-later" onClick={() => void notNow()} disabled={!!busy} title="Look around first. Your answers so far are kept, and Home has Finish setting up.">
             Not now
@@ -351,14 +390,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           <div className="as-hero">
             <span className="m-eyebrow forest">Welcome, {first}</span>
             <h1 className="m-display as-h1" tabIndex={-1} ref={headRef}>
-              Let Merlin set you up.
+              Let&apos;s set up your Merlin.
             </h1>
-            <p className="m-lede">Merlin looks at what it already has on file under your name, proposes your clients and your ideal client, and you confirm it on one screen.</p>
-            <button type="button" className="m-btn m-btn-primary as-go" onClick={() => void run()} disabled={!!busy || waiting} aria-busy={!!busy || waiting}>
-              <Ic n="sparkle" />
-              {busy ?? (waiting ? "Reading what Merlin has on file" : "Set it up for me")}
-            </button>
-            <p className="m-small as-fine">Nothing is saved until you say it looks right. Everything stays editable in Settings.</p>
+            <p className="m-lede">Pick one way to start. It takes about a minute, and you check everything on one screen before it is saved.</p>
             {invited ? (
               <p className="as-invite">
                 <span className="m-chip gold sm">+{REFERRAL_BONUS} credits</span>
@@ -369,90 +403,173 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             ) : null}
           </div>
           <Art name="trailhead" className="as-art" />
-          <section className="as-one" aria-label="Optional: help Merlin find you">
-            <h2 className="as-h2">Optional: one thing that helps Merlin find you</h2>
-            <label className="as-field">
-              <span>Your professional profile link</span>
-              <input
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                placeholder="Paste the link to your public profile"
-                value={link}
-                maxLength={300}
-                aria-invalid={linkChecked && linkBad}
-                aria-describedby="as-link-say"
-                onChange={(e) => {
-                  setLink(e.target.value);
-                  if (linkShaped(e.target.value)) setLinkChecked(false);
-                }}
-                onBlur={() => setLinkChecked(true)}
-              />
-              <span className={`m-small${linkChecked && linkBad ? " as-bad" : ""}`} id="as-link-say" role={linkChecked && linkBad ? "alert" : undefined}>
-                {linkChecked && linkBad
-                  ? LINK_SHAPE
-                  : link.trim()
-                    ? linkWho
-                      ? "Merlin reads the name in this link to check the seats it has under your name. It never opens the link or keeps it."
-                      : "That does not read as a profile link. You can leave it empty."
-                    : "Used only to match the seats Merlin already has on file for you."}
+          {/* Four ways in (owner, 2026-12-03): the clients, a profile link Merlin reads the name from, or by hand. No file. */}
+          <section className="as-ways" aria-label="How to start">
+            <button type="button" className="as-way as-way-top" onClick={() => (setWay(null), setPhase("quick"))} disabled={!!busy}>
+              <span className="as-way-ic" aria-hidden>
+                <Ic n="building" />
               </span>
-            </label>
-            <div className="as-field">
-              <span>Or your profile PDF, resume or past-seats file</span>
-              <label className="m-btn m-btn-secondary as-file">
-                <Ic n="doc" />
-                {file ? file.name : "Choose a file"}
-                <input
-                  type="file"
-                  accept={FILE_ACCEPT}
-                  onChange={(e) => {
-                    setFile(e.target.files?.[0] ?? null);
-                    setFileNote(null);
-                  }}
-                />
-              </label>
-              <span className="m-small">Read on this device. The file is never uploaded.</span>
-              {fileIsText && ai?.on && !ai.agreed ? (
-                <label className="as-check">
-                  <input type="checkbox" checked={aiYes} onChange={(e) => setAiYes(e.target.checked)} />
-                  <span>{ai.consent}</span>
-                </label>
-              ) : null}
-              {fileNote ? (
-                <span className="as-warn" role="status">
-                  {fileNote}
-                </span>
-              ) : null}
-            </div>
+              <span className="as-way-t">
+                <strong>Add your best fractional clients</strong>
+                <span>Type up to {QUICK_CLIENTS} companies, by name or website. Merlin finds the companies like them.</span>
+              </span>
+              <span className="m-chip soft sm">Fastest</span>
+            </button>
+            {(["linkedin", "rn"] as const).map((w) => (
+              <div key={w} className={`as-way-box${way === w ? " on" : ""}`}>
+                <button type="button" className="as-way" aria-expanded={way === w} onClick={() => (setWay(way === w ? null : w), setLink(""), setLinkChecked(false))} disabled={!!busy}>
+                  <span className="as-way-ic" aria-hidden>
+                    <Ic n={w === "linkedin" ? "link" : "user"} />
+                  </span>
+                  <span className="as-way-t">
+                    <strong>{w === "linkedin" ? "Use your LinkedIn profile" : "Use your Revenue Nomad profile"}</strong>
+                    <span>{w === "linkedin" ? "Paste your profile link. Merlin finds the seats it already has on file under your name." : "Paste your profile link. Merlin finds the engagements it has on file from your Revenue Nomad profile."}</span>
+                  </span>
+                </button>
+                {way === w ? (
+                  <form
+                    className="as-way-form"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void run();
+                    }}
+                  >
+                    <label className="as-field">
+                      <span>{w === "linkedin" ? "Your LinkedIn profile link" : "Your Revenue Nomad profile link"}</span>
+                      <input
+                        type="url"
+                        inputMode="url"
+                        autoComplete="url"
+                        autoFocus
+                        placeholder={w === "linkedin" ? "linkedin.com/in/your-name" : "revenuenomad.com/your-name"}
+                        value={link}
+                        maxLength={300}
+                        aria-invalid={linkChecked && linkBad}
+                        aria-describedby="as-link-say"
+                        onChange={(e) => {
+                          setLink(e.target.value);
+                          if (linkShaped(e.target.value)) setLinkChecked(false);
+                        }}
+                        onBlur={() => setLinkChecked(true)}
+                      />
+                      <span className={`m-small${linkChecked && linkBad ? " as-bad" : ""}`} id="as-link-say" role={linkChecked && linkBad ? "alert" : undefined}>
+                        {linkChecked && linkBad ? LINK_SHAPE : "Merlin reads only the name in the link. It never opens the page or keeps the link."}
+                      </span>
+                    </label>
+                    <button type="submit" className="m-btn m-btn-primary as-go" disabled={!link.trim() || !!busy || waiting} aria-busy={!!busy || waiting}>
+                      {busy ?? (waiting ? "Reading what Merlin has on file" : "Find my clients")}
+                    </button>
+                  </form>
+                ) : null}
+              </div>
+            ))}
+            <button type="button" className="as-way" onClick={() => (setWay(null), setPhase("ai"))} disabled={!!busy}>
+              <span className="as-way-ic" aria-hidden>
+                <Ic n="sparkle" />
+              </span>
+              <span className="as-way-t">
+                <strong>Build your ideal client</strong>
+                <span>Connect Claude or ChatGPT and it drafts your ideal client from what it knows about your work. Or pick each part yourself.</span>
+              </span>
+            </button>
           </section>
-          <button type="button" className="as-manual" onClick={onManual} disabled={!!busy}>
-            Answer step by step instead
-          </button>
+          <p className="m-small as-fine">Nothing is saved until you say it looks right. Everything stays editable in Settings.</p>
+        </main>
+      ) : phase === "ai" ? (
+        <main className="as-ai">
+          <span className="m-eyebrow forest">Build your ideal client</span>
+          <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
+            Let Claude or ChatGPT set this up for you.
+          </h1>
+          <p className="m-lede">The one you use already knows your work from your chats. Connect Merlin to it, and it drafts your ideal client, your best clients and how many clients you take on. You check every part here before anything is saved.</p>
+          <div className="as-ai-apps" role="radiogroup" aria-label="The app you use" onKeyDown={radioKeys}>
+            {(["claude", "chatgpt"] as const).map((k, i) => (
+              <button key={k} type="button" role="radio" aria-checked={aiApp === k} tabIndex={radioTab(i, aiApp === "claude" ? 0 : 1)} className={`as-ai-app${aiApp === k ? " on" : ""}`} onClick={() => setAiApp(k)}>
+                {k === "claude" ? "Claude" : "ChatGPT"}
+              </button>
+            ))}
+          </div>
+          <ol className="as-ai-steps">
+            <li>
+              <strong>Copy your Merlin address</strong>
+              <div className="as-ai-copy">
+                <code id="as-ai-addr">{address}</code>
+                <button type="button" className="m-btn" onClick={() => void copyIt(address, "address", document.getElementById("as-ai-addr"))}>
+                  <Ic n={copied === "address" ? "check" : "copy"} /> {copied === "address" ? "Copied" : "Copy"}
+                </button>
+              </div>
+            </li>
+            <li>
+              <strong>Add Merlin in {aiApp === "claude" ? "Claude" : "ChatGPT"}</strong>
+              <span>
+                {aiApp === "claude"
+                  ? "Open Settings, then Connectors. Pick Add custom connector, name it Merlin and paste the address. Pick Connect, then sign in to Merlin and allow it."
+                  : "Open Settings, then Apps and connectors. Under Advanced settings, turn on Developer mode. Pick Create, name it Merlin, paste the address and choose OAuth. Then sign in to Merlin and allow it."}
+              </span>
+              <a className="as-ai-open" href={aiApp === "claude" ? "https://claude.ai/settings/connectors" : "https://chatgpt.com/"} target="_blank" rel="noreferrer">
+                Open {aiApp === "claude" ? "Claude" : "ChatGPT"} <Ic n="arrow" />
+              </a>
+            </li>
+            <li>
+              <strong>Paste this into a new chat</strong>
+              <div className="as-ai-copy as-ai-prompt">
+                <p id="as-ai-ask">{DRAFT_PROMPT}</p>
+                <button type="button" className="m-btn" onClick={() => void copyIt(DRAFT_PROMPT, "ask", document.getElementById("as-ai-ask"))}>
+                  <Ic n={copied === "ask" ? "check" : "copy"} /> {copied === "ask" ? "Copied" : "Copy"}
+                </button>
+              </div>
+            </li>
+          </ol>
+          <p className="as-ai-wait" role="status" aria-live="polite">
+            <span className="as-ai-dot" aria-hidden />
+            {busy ?? (ready ? "Waiting for your draft. This page fills in on its own when it arrives." : "Loading Merlin's companies")}
+          </p>
+          {err ? (
+            <p className="as-warn" role="alert">
+              {err}
+            </p>
+          ) : null}
+          <div className="as-foot">
+            <button type="button" className="as-manual" onClick={() => setPhase("start")} disabled={!!busy}>
+              Back
+            </button>
+            <button type="button" className="as-manual" onClick={onManual} disabled={!!busy}>
+              Answer the questions myself
+            </button>
+          </div>
         </main>
       ) : phase === "quick" ? (
         <main className="as-quick">
-          <span className="m-eyebrow forest">Three questions</span>
+          <span className="m-eyebrow forest">Three quick questions</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
-            Merlin has nothing on file for you yet.
+            Tell Merlin about your work.
           </h1>
-          <p className="m-lede">Three answers and Merlin works out the rest.</p>
-          {fileNote ? <p className="as-warn">{fileNote}</p> : null}
+          <p className="m-lede">Three answers, and Merlin finds the companies that fit you.</p>
           <fieldset className="as-q">
-            <legend>1. Which function do you sell?</legend>
-            <div className="m-chips" role="radiogroup" aria-label="The function you sell" onKeyDown={radioKeys}>
+            <legend>1. What do you do as a fractional?</legend>
+            <div className="as-fn-grid" role="radiogroup" aria-label="What you do as a fractional" onKeyDown={radioKeys}>
               {fns.map((f, i) => (
-                <button key={f} type="button" role="radio" aria-checked={fn === f} tabIndex={radioTab(i, fns.indexOf(fn as (typeof fns)[number]))} className={`as-pick${fn === f ? " on" : ""}`} onClick={() => setFn(f)}>
+                <button key={f} type="button" role="radio" aria-checked={fn === f} tabIndex={radioTab(i, fns.indexOf(fn as (typeof fns)[number]))} className={`as-fn${fn === f ? " on" : ""}`} onClick={() => setFn(f)}>
                   {f}
                 </button>
               ))}
             </div>
           </fieldset>
           <fieldset className="as-q">
-            <legend>2. One to three past clients, by name or website</legend>
-            {quick.map((q, k) => (
-              <input key={k} type="text" className="as-input" value={q} maxLength={80} aria-label={`Past client ${k + 1}`} placeholder={k === 0 ? "A client you worked with" : "Another one (optional)"} onChange={(e) => setQuick((x) => x.map((v, j) => (j === k ? e.target.value : v)))} />
-            ))}
+            <legend>2. Your best fractional clients</legend>
+            <p className="m-small as-q-help">Add up to {QUICK_CLIENTS}. Start typing a name, or paste a website.</p>
+            <div className="as-cos">
+              {quick.map((q, k) => (
+                <CompanyField
+                  key={k}
+                  value={q}
+                  known={known}
+                  label={`Company ${k + 1}`}
+                  placeholder={k === 0 ? "Like Salesforce or salesforce.com" : "Another company (optional)"}
+                  onChange={(v) => setQuick((x) => x.map((old, j) => (j === k ? v : old)))}
+                />
+              ))}
+            </div>
           </fieldset>
           <fieldset className="as-q">
             <legend>3. Where are your clients?</legend>
@@ -476,13 +593,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             <button type="button" className="as-manual" onClick={() => setPhase("start")} disabled={!!busy}>
               Back
             </button>
-            <button type="button" className="m-btn m-btn-primary" onClick={() => void quickGo()} disabled={!fn || !quick.some((q) => q.trim()) || !!busy || !ready} aria-busy={!!busy} aria-describedby={!busy && ready && (!fn || !quick.some((q) => q.trim())) ? "as-quick-why" : undefined}>
-              {busy ?? (ready ? "Show me what Merlin worked out" : "Loading Merlin's companies")}
+            <button type="button" className="m-btn m-btn-primary" onClick={() => void quickGo()} disabled={!fn || !quick.some(Boolean) || !!busy || !ready} aria-busy={!!busy} aria-describedby={!busy && ready && (!fn || !quick.some(Boolean)) ? "as-quick-why" : undefined}>
+              {busy ?? (ready ? "Show me my matches" : "Loading Merlin's companies")}
             </button>
           </div>
-          {!busy && ready && (!fn || !quick.some((q) => q.trim())) ? (
+          {!busy && ready && (!fn || !quick.some(Boolean)) ? (
             <p className="m-small as-fine" id="as-quick-why">
-              {!fn && !quick.some((q) => q.trim()) ? "Pick your function and at least one past client." : !fn ? "Pick your function." : "Add at least one past client."}
+              {!fn && !quick.some(Boolean) ? "Pick what you do and add one company to continue." : !fn ? "Pick what you do to continue." : "Add one company you have worked with to continue."}
             </p>
           ) : null}
         </main>
@@ -589,18 +706,10 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   })}
                 </ul>
                 {pr.clients.some((c) => c.locked) ? <p className="m-small">{NAME_RULE}</p> : null}
-                <form
-                  className="as-add"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void addClient();
-                  }}
-                >
-                  <input type="text" className="as-input" value={addQ} maxLength={80} placeholder="Missing one? Its name or website" aria-label="Add a client by name or website" onChange={(e) => setAddQ(e.target.value)} />
-                  <button type="submit" className="m-btn m-btn-secondary m-btn-sm" disabled={addQ.trim().length < 2 || !!busy}>
-                    Add
-                  </button>
-                </form>
+                <div className="as-add">
+                  <span className="m-small">Missing one? Add it here.</span>
+                  <CompanyField value={addCo} known={known} label="Add a company you worked with" placeholder="Start typing a company or its website" onChange={(v) => (v ? void addClient(v) : setAddCo(null))} />
+                </div>
                 <label className="as-check">
                   <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
                   <span>
@@ -651,7 +760,10 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 <section className="as-sec" aria-label="Who is usually hired before you">
                   <div className="as-sec-h">
                     <h2 className="as-h2">Usually hired before you</h2>
-                    <span className="m-small">{pr.before.why}. Tap to change. These help Merlin spot companies about to need you.</span>
+                    <span className="m-small">
+                      {pr.before.why}. Pick up to {BEFORE_MAX}. Merlin watches for these hires, because a company that just made one often needs you next.
+                      {pr.before.picks.length >= BEFORE_MAX ? ` You have ${BEFORE_MAX}. Tap one to swap it.` : ""}
+                    </span>
                   </div>
                   <div className="m-chips">
                     {[...new Set([...pr.before.picks, ...order.suggested, ...(moreBefore ? order.order : [])])].map((f) => {

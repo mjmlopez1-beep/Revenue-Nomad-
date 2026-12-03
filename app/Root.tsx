@@ -28,11 +28,12 @@ import type { OnboardingProps } from "./onboard/Onboarding";
 import type { Me } from "@/lib/tableTypes";
 import { sigDayOf, yourFeature } from "@/lib/radar/types";
 import { Logo } from "./ui/Logo";
+import { NavMark } from "./ui/BrandMark";
 import { showPlans } from "@/lib/billing/rules";
 import { keepBeta } from "./landing/beta";
 import { SKIN_COOKIE } from "@/lib/skin";
 import { Problem } from "./ui/Problem";
-import type { RootStart } from "@/lib/rootStart";
+import type { RootLook, RootStart } from "@/lib/rootStart";
 import { LandingCtx } from "./landing/skin/landingCtx";
 import { consentPath, takeConnect } from "./oauth/consent/connectReturn";
 
@@ -71,6 +72,24 @@ const signedInHere = () => {
   } catch {
     return false;
   }
+};
+/**
+ * The look this browser last drew the app in ("u3s" the new design with the new brand, "u3" the new design, "-" the
+ * look before it): the loading frame draws the same sidebar and logo, so nothing snaps from one to the other.
+ */
+const LOOK = "tp_look";
+const readLook = (): string | null => {
+  try {
+    return window.localStorage.getItem(LOOK);
+  } catch {
+    return null;
+  }
+};
+const writeLook = (me: Me | null | undefined) => {
+  if (!me) return;
+  try {
+    window.localStorage.setItem(LOOK, me.ui2 && me.ui3 ? (me.skin ? "u3s" : "u3") : "-");
+  } catch {}
 };
 /** Draw and load the member's app first: the hint says so, or the server saw the sign-in cookie. */
 const likelyMember = () => readHint() || signedInHere();
@@ -125,6 +144,30 @@ const SKELETON_CSS = `
   .sk-hero{margin-top:40px}
 }
 @media (max-width:640px){.sk-lpbar{height:56px}.sk-lpbar-in{padding:0 16px}.sk-lpbar .logo-svg{height:40px!important;width:auto!important}}
+.sk-u3{background:#f7f3ec}
+.sk-u3s{background:#f3efe6}
+.sk-u3 .sk-rail{width:252px;border-right:0;background:#0f3a2f}
+.sk-u3s .sk-rail{background:#0b1d18}
+.sk-u3 .sk-rail-top{height:auto;padding:22px 24px 26px}
+.sk-u3 .sk-rail-lines{padding:8px 26px;gap:22px}
+.sk-u3 .sk-rail .sk-line{background:rgba(246,242,232,.13)}
+.sk-u3 .sk-col{background:transparent}
+.sk-u3 .sk-top{height:64px;padding:0 40px;background:transparent;border-bottom:0}
+.sk-u3 .sk-search{flex:0 1 340px;margin-left:auto;border-radius:99px;background:rgba(15,58,47,.07)}
+.sk-u3 .sk-main{padding:12px 40px}
+.sk-u3 .sk-line{background:rgba(15,58,47,.1)}
+.sk-u3 .sk-frame{border-color:rgba(15,58,47,.12);border-radius:16px;background:#fffdf9}
+.sk-u3 .sk-row{border-top-color:rgba(15,58,47,.08)}
+@media (max-width:1100px){.sk-u3 .sk-rail{width:212px}.sk-u3 .sk-top,.sk-u3 .sk-main{padding-left:28px;padding-right:28px}}
+@media (max-width:1023px){.sk-u3 .sk-top{height:58px;padding:0 16px;background:#0f3a2f}.sk-u3s .sk-top{background:#0b1d18}.sk-u3 .sk-search{display:none}.sk-u3 .sk-main{padding:12px 16px}}
+@media (prefers-color-scheme:dark){
+  .sk-u3{background:#0f1412}
+  .sk-u3 .sk-rail,.sk-u3s .sk-rail{background:#0a1f19}
+  .sk-u3 .sk-line{background:rgba(246,242,232,.09)}
+  .sk-u3 .sk-frame{background:#161d1a;border-color:#26302b}
+  .sk-u3 .sk-row{border-top-color:#26302b}
+  .sk-u3 .sk-search{background:rgba(246,242,232,.07)}
+}
 `;
 
 /**
@@ -133,10 +176,13 @@ const SKELETON_CSS = `
  * same frame, so a retry that works changes nothing around it.
  */
 const noSubscribe = () => () => {};
-function Skeleton({ member, problem }: { member?: boolean; problem?: React.ReactNode }) {
+function Skeleton({ member, problem, look = null }: { member?: boolean; problem?: React.ReactNode; look?: RootLook }) {
   // The server's HTML can't read the hint, so it draws the landing's bar; the browser corrects it as it hydrates.
   const hinted = useSyncExternalStore(noSubscribe, likelyMember, () => false);
   const app = member ?? hinted;
+  // The look: this browser's memory of the last one drawn, else what the server's switches say (lib/rootStart.ts rootLook).
+  const seen = useSyncExternalStore(noSubscribe, readLook, () => null);
+  const u3 = seen === "u3" || seen === "u3s" ? seen : seen === "-" ? null : look;
   const bars = (n: number, cls: string) =>
     Array.from({ length: n }, (_, k) => (
       <div key={k} className={cls}>
@@ -164,14 +210,14 @@ function Skeleton({ member, problem }: { member?: boolean; problem?: React.React
         )}
       </div>
     );
+  // The new design: its dark sidebar with the logo it draws (app/ui/BrandMark.tsx NavMark), never the old lockup on a light one.
+  const mark = (h: number) => (u3 ? <NavMark skin={u3 === "u3s"} height={h} /> : <Logo height={30} label={null} />);
   return (
-    <div className="sk" role={problem ? undefined : "status"} aria-busy={!problem}>
+    <div className={`sk${u3 ? ` sk-u3${u3 === "u3s" ? " sk-u3s" : ""}` : ""}`} role={problem ? undefined : "status"} aria-busy={!problem}>
       <style>{SKELETON_CSS}</style>
       <div className="sk-body">
         <div className="sk-rail" aria-hidden>
-          <div className="sk-rail-top">
-            <Logo height={30} label={null} />
-          </div>
+          <div className="sk-rail-top">{mark(28)}</div>
           <div className="sk-rail-lines">
             {Array.from({ length: 9 }, (_, k) => (
               <span key={k} className="sk-line" style={{ width: `${50 + ((k * 37) % 40)}%` }} />
@@ -180,9 +226,7 @@ function Skeleton({ member, problem }: { member?: boolean; problem?: React.React
         </div>
         <div className="sk-col">
           <div className="sk-top">
-            <span className="sk-top-logo">
-              <Logo height={30} />
-            </span>
+            <span className="sk-top-logo">{u3 ? mark(24) : <Logo height={30} />}</span>
             <span className="sk-search" aria-hidden />
           </div>
           {problem ?? (
@@ -342,6 +386,14 @@ const MESSAGE_NOTE = "Sign in to read your message.";
 /** A link to a day of the radar (?sig=, its email and Slack). Signed out, Sign in opens with this; the emailed sign-in link comes back to the same day. */
 const RADAR_NOTE = `Sign in to see the companies from ${yourFeature}.`;
 const MESSAGE_LINK_USED = "That link was already used, or it's more than 7 days old. Sign in to read your message.";
+/**
+ * Signed in by a link another browser asked for and is waiting on (lib/signin.ts approveWait): one question, and that
+ * browser signs in only on Yes. Long enough on screen to read and decide.
+ */
+export const HANDOFF_ASK = "Did you ask for this link on another device just now? Sign that one in too.";
+export const HANDOFF_YES = "Yes, sign it in";
+export const HANDOFF_DONE = "Done. Your other device is signing in now.";
+const HANDOFF_MS = 30_000;
 /** A link in the Crystal Ball or weekly email that was already used, or is more than 7 days old (?in=used, lib/emailIn.ts). */
 const EMAIL_LINK_USED = "That link from your email was already used, or it's more than 7 days old. Sign in to open it.";
 
@@ -377,7 +429,7 @@ function reuse(prev: View | null, next: View): View {
   return { ...next, me, companies: same ? prev.companies : companies };
 }
 
-function App({ start: drawn = null, beta = false, landing = null }: { start?: RootStart; beta?: boolean; landing?: React.ReactNode }) {
+function App({ start: drawn = null, beta = false, landing = null, look = null }: { start?: RootStart; beta?: boolean; landing?: React.ReactNode; look?: RootLook }) {
   const [view, setView] = useState<View | null>(null);
   /** Why the first load failed (nothing on screen yet). */
   const [failed, setFailed] = useState<{ text: string; status: number } | null>(null);
@@ -449,6 +501,7 @@ function App({ start: drawn = null, beta = false, landing = null }: { start?: Ro
       if (f?.view.me && g === gen.current && !loaded.current) {
         loaded.current = true;
         writeHint(true);
+        writeLook(f.view.me);
         setFailed(null);
         version.current = f.view.version ?? null;
         // The full view is owed at once, even when an action overtakes its download (see below).
@@ -513,6 +566,7 @@ function App({ start: drawn = null, beta = false, landing = null }: { start?: Ro
     fullTries.current = 0;
     setFullFailed(false);
     writeHint(!!r.view.me);
+    writeLook(r.view.me);
     setFailed(null);
     const v = r.view;
     // The first table on this page: what the app works out for each company is worked out a slice at a
@@ -639,13 +693,22 @@ function App({ start: drawn = null, beta = false, landing = null }: { start?: Ro
       if (spent && !k) setSignInError(EMAIL_LINK_USED);
       let signedInNow = false;
       if (k) {
-        const r = await post({ signIn: k });
+        const r = await post<{ handoff?: string }>({ signIn: k });
         const toThread = url.searchParams.get("p") === "messages";
         // A message email's link lasts 7 days, not the 20 minutes a sign-in email's link does.
         if (r.error) setSignInError(toThread && /expired or was already used/.test(r.error) ? MESSAGE_LINK_USED : r.error);
         else {
           signedInNow = true;
           if (toThread) fromMessageLink.current = true;
+          // The link was asked for in a browser elsewhere that is waiting on it (app/landing/linkWait.ts): sign that one in
+          // too, only on this tap (owner audit 2026-12-03). Left alone, it keeps waiting and the code still works there.
+          const handoff = r.handoff;
+          if (handoff)
+            toast(HANDOFF_ASK, false, {
+              ms: HANDOFF_MS,
+              only: true,
+              action: { label: HANDOFF_YES, onClick: () => void post<{ message?: string }>({ approveWait: handoff }).then((a) => toast(a.error ?? a.message ?? HANDOFF_DONE, !!a.error)) },
+            });
         }
       }
       if (k || ref || spent) {
@@ -857,11 +920,11 @@ function App({ start: drawn = null, beta = false, landing = null }: { start?: Ro
     return <LandingCtx.Provider value={{ view: view ?? null, onSignedIn: joined, signInError: view ? signInError : null, signInNote: linkNote, beta, hydrate }}>{landing}</LandingCtx.Provider>;
   if (!view)
     return failed ? (
-      <Skeleton member={member} problem={loadProblem(failed, load)} />
+      <Skeleton member={member} look={look} problem={loadProblem(failed, load)} />
     ) : guest ? (
       <Land view={null} onSignedIn={joined} signInNote={linkNote} beta={beta} hydrate={hydrate} />
     ) : (
-      <Skeleton member={member} />
+      <Skeleton member={member} look={look} />
     );
   if (!view.me) return <Land view={view} onSignedIn={joined} signInError={signInError} signInNote={linkNote} beta={beta} hydrate={hydrate} />;
   if (onboarding) {
@@ -884,10 +947,10 @@ function App({ start: drawn = null, beta = false, landing = null }: { start?: Ro
   return <Post view={view} act={act} refresh={refresh} signOut={signOut} start={start} partial={partial} onDrawn={partial ? onDrawn : undefined} fullFailed={partial && fullFailed ? retryFull : null} />;
 }
 
-export default function Root({ start = null, beta = false, landing = null }: { start?: RootStart; beta?: boolean; landing?: React.ReactNode }) {
+export default function Root({ start = null, beta = false, landing = null, look = null }: { start?: RootStart; beta?: boolean; landing?: React.ReactNode; look?: RootLook }) {
   return (
     <ToastProvider>
-      <App start={start} beta={beta} landing={landing} />
+      <App start={start} beta={beta} landing={landing} look={look} />
     </ToastProvider>
   );
 }

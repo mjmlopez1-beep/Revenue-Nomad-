@@ -349,11 +349,15 @@ console.log("Loading shell");
 {
   const root = readFileSync(join(ROOT, "app/Root.tsx"), "utf8");
   const skel = root.slice(root.indexOf("function Skeleton("), root.indexOf("const appLoading"));
-  check("the member's shell: the sidebar with the lockup, the white top bar with it under 1024px", skel.includes('<div className="sk-rail-top">\n            <Logo height={30}') && skel.includes('<span className="sk-top-logo">\n              <Logo height={30} />') && /\.sk-top\{height:56px;[^}]*background:var\(--surface\);border-bottom:1px solid var\(--line\)\}/.test(root));
+  // Owner audit 2026-12-03: the loading frame matches the app it opens. The look before the new design keeps the lockup on
+  // the light sidebar; the new design (Me.ui3) draws its dark sidebar with the mark it shows (app/ui/BrandMark.tsx NavMark).
+  check("the member's shell: the sidebar with the lockup, the white top bar with it under 1024px", skel.includes(': <Logo height={30} label={null} />') && skel.includes('<span className="sk-top-logo">{u3 ? mark(24) : <Logo height={30} />}</span>') && /\.sk-top\{height:56px;[^}]*background:var\(--surface\);border-bottom:1px solid var\(--line\)\}/.test(root));
+  check("owner audit 2026-12-03: the new design's shell is its dark sidebar with its own mark, never the old lockup", /<NavMark skin=\{u3 === "u3s"\}/.test(skel) && /\.sk-u3 \.sk-rail\{[^}]*background:#0f3a2f\}/.test(root) && /\.sk-u3s \.sk-rail\{background:#0b1d18\}/.test(root));
   check("nothing in the member's shell is pine (no pine bar to flash)", !/\.sk-(bar|top|rail)[^{]*\{[^}]*var\(--pine\)/.test(root));
   check("the visitor's shell: the landing's pine bar with the white lockup", skel.includes('<Logo tone="white" height={54} />'));
   // Phase 2: a 429 keeps the app's shell and says Merlin is busy, with one Try now, and tries again by itself.
-  check("did not load and too many requests use the error page's shape, in the member's shell", root.includes("<Skeleton member={member} problem={loadProblem(failed, load)} />") && /if \(f\.status === 429\)[\s\S]{0,120}<Problem title=\{BUSY_TITLE\} onRetry=\{retry\} retryLabel="Try now" reload=\{false\}>/.test(root) && !root.includes("Too many requests at once"));
+  // Owner audit 2026-12-03: the frame is told the look the server expects (look={look}), so it can draw the new design.
+  check("did not load and too many requests use the error page's shape, in the member's shell", root.includes("<Skeleton member={member} look={look} problem={loadProblem(failed, load)} />") && /if \(f\.status === 429\)[\s\S]{0,120}<Problem title=\{BUSY_TITLE\} onRetry=\{retry\} retryLabel="Try now" reload=\{false\}>/.test(root) && !root.includes("Too many requests at once"));
   const errorPage = readFileSync(join(ROOT, "app/error.tsx"), "utf8");
   const problem = readFileSync(join(ROOT, "app/ui/Problem.tsx"), "utf8");
   check("the error page: the pine bar with the white lockup, the offline spot at 128, pine then plain buttons", errorPage.includes("<PineBar />") && problem.includes('<Spot name="offline" size={128}') && problem.includes('<Logo tone="white" height={30} />') && /btn btn-pine[\s\S]*Reload the page/.test(problem));

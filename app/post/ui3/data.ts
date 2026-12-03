@@ -118,7 +118,7 @@ export function useTargets() {
   const visible = useMemo(() => rows.filter((r) => !r.hidden), [rows]);
   /**
    * Opportunities: hiring for the member's function now, or a good fit for their practice that is
-   * hiring or has a warm way in (someone between the member and the company). Best fit first.
+   * hiring or has a warm way in (someone between the member and the company). Best fit first, then hiring.
    * Kept as built for the owner's review (coordinator, 2026-11-25): a thin ideal client gives few
    * traits, so hiring in the member's own function always counts.
    */
@@ -127,8 +127,8 @@ export function useTargets() {
       visible
         // The member's own client is not an opportunity to win: it shows under All companies, marked as theirs.
         .filter((r) => !r.fit.client && (r.hire || (isGoodFit(r.fit) && (!!r.ways?.n || isWarm(r.warm) || r.lockedWay))))
-        // Hiring in the member's own function first, then fit.
-        .sort((a, b) => Number(b.hire) - Number(a.hire) || b.fit.order - a.fit.order || (b.ways?.n ?? 0) - (a.ways?.n ?? 0) || a.i.c.name.localeCompare(b.i.c.name)),
+        // Best fit first, then hiring in the member's own function (owner audit 2026-12-03: the top row is a top fit).
+        .sort((a, b) => b.fit.order - a.fit.order || Number(b.hire) - Number(a.hire) || (b.ways?.n ?? 0) - (a.ways?.n ?? 0) || a.i.c.name.localeCompare(b.i.c.name)),
     [visible],
   );
   const all = useMemo(() => [...visible].sort((a, b) => b.fit.order - a.fit.order || Number(!!b.role) - Number(!!a.role) || a.i.c.name.localeCompare(b.i.c.name)), [visible]);
@@ -144,7 +144,7 @@ export function useCoActs() {
   const save = useCallback((id: string, on: boolean) => c.act(ui3Action({ ui3Save: { id, on } })), [c]);
   const hide = useCallback((id: string, on: boolean) => c.act(ui3Action({ ui3Hide: { id, on } })), [c]);
   const follow = useCallback((id: string, on: boolean) => c.act({ type: "follow", companyId: id, on }), [c]);
-  /** Add to pipeline: a company the member can see goes in as To reach out. */
+  /** Add to target list: a company the member can see goes in as Target. */
   const addPipe = useCallback(
     async (id: string) => {
       setBusy(id);

@@ -188,7 +188,7 @@ console.log("\nEvery Open in Gmail");
     const s = src(f);
     // Each Open in Gmail renders only behind a non-null compose link, and the file says "No email on file" otherwise.
     const guarded = /\{gmail \?|\{gmail &&|gmailLink\(.*\) \? \(|gmailComposeUrl\(.*\) \? \(|\{v\.gmail \?|\|\| gmailLink\(/.test(s);
-    const honest = /<NoEmail |noEmailWords\(/.test(s);
+    const honest = /<NoEmail\b|noEmailWords\(/.test(s); // owner audit 2026-12-03: NoEmail now takes its props on several lines
     check(`${f}: Open in Gmail only with an address, "No email on file" otherwise`, guarded && honest, { guarded, honest });
   }
   check("Copy note stays on every drafted note: the note sheet, the follow-up, the send sheet, Warm Paths, Act now, the person view", ["app/post/MoveNote.tsx", "app/post/FollowUpSheet.tsx", "app/post/send/Send.tsx", "app/post/ui3/Warm.tsx", "app/post/ui3/ActNow.tsx", "app/post/ui3/PersonCard.tsx", "app/post/network/WarmPaths.tsx", "app/post/ui3/CompanyPeople.tsx"].every((f) => /Copy note/.test(src(f))));
@@ -199,7 +199,7 @@ console.log("\nEvery Open in Gmail");
   const card = src("app/post/ui3/PersonCard.tsx");
   check("the person view: Open in Gmail with the drafted note (the member's own version when they changed it), only when the email state is \"have\"", /const gmail = email && text \? gmailLink\(email, text\.subject, text\.body\) : null;/.test(card) && /const email = emailS\.k === "have" \? emailS\.v : null;/.test(card) && /usePersonDraft\(key\)/.test(card));
   const note = src("app/post/MoveNote.tsx");
-  check("the note sheet: an email the member has from any source (Clay included) becomes To, and with none Open in Gmail is \"No email on file\" with unlock or Enrich with Clay", /useRecipientEmail\(/.test(note) && /<NoEmail first=\{first\} personId=\{buyer\?\.personId \?\? null\} locked=\{buyer\?\.email === "locked"\}/.test(note));
+  check("the note sheet: an email the member has from any source (Clay included) becomes To, and with none Open in Gmail is \"No email on file\" with unlock or Enrich with Clay", /useRecipientEmail\(/.test(note) && /<NoEmail\s+first=\{first\}\s+personId=\{buyer\?\.personId \?\? null\}\s+locked=\{buyer\?\.email === "locked"\}/.test(note) /* owner audit 2026-12-03: plus LinkedIn with the note copied, and add their email */);
 
   const React = await import("react");
   (globalThis as { React?: unknown }).React = React;

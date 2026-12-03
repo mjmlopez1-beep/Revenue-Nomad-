@@ -216,7 +216,7 @@ function SlackVisual({ workflows = false }: { workflows?: boolean }) {
 
 /* ---------- Close it: a deal at Won, its proposal signed, and a result from the Evidence Bank ---------- */
 
-const STAGES = ["To reach out", "Meeting", "Proposal", "Won"];
+const STAGES = ["Target", "Meeting", "Proposal", "Won"];
 
 /** `soon`: Proposals and Evidence Bank "Coming soon" (lib/soon.ts): a contract signed, and Evidence Bank tagged Coming soon. */
 function CloseVisual({ soon = false }: { soon?: boolean }) {

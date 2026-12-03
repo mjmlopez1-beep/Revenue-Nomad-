@@ -87,11 +87,11 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
   const shownOthers = lqf ? others.filter(lqf.f) : others;
   const fn = me.function && me.function !== "Other" ? me.function : null;
   const seat = seed ? seed.engs.find((e) => e.yours) : null;
-  const seatLine = seat ? [shown(seat.cells.role) ?? (shown(seat.cells.function) ? `Fractional ${shown(seat.cells.function)}` : "Your seat"), [shown(seat.cells.start)?.slice(0, 4), ((e) => (e && /^\d{4}/.test(e) ? e.slice(0, 4) : e || shown(seat.cells.status) === "Active" ? "now" : null))(shown(seat.cells.end))].filter(Boolean).join(" to ")].filter(Boolean).join(", ") : null;
+  const seatLine = seat ? [shown(seat.cells.role) ?? (shown(seat.cells.function) ? `Fractional ${shown(seat.cells.function)}` : "Your seat"), [shown(seat.cells.start)?.slice(0, 4), ((e) => (e && /^\d{4}/.test(e) ? e.slice(0, 4) : e || shown(seat.cells.status) === "Active" ? "now" : null))(shown(seat.cells.end))].filter((x, n, all) => !!x && all.indexOf(x) === n).join(" to ")].filter(Boolean).join(", ") : null;
 
   const addPipe = async (id: string) => {
     const res = await acts.addPipe(id);
-    toast(res.message || (res.ok ? "Added to your pipeline, under To reach out." : "That didn't go through. Try again."), !res.ok);
+    toast(res.message || (res.ok ? "Added to your target list in your pipeline." : "That didn't go through. Try again."), !res.ok);
   };
 
   if (c.waiting && !c.infos.length) return <Wait />;
@@ -290,7 +290,7 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
                               </span>
                             ) : (
                               <button type="button" className="m-btn m-btn-primary" disabled={acts.busy === i.c.id} onClick={() => void addPipe(i.c.id)}>
-                                Add to pipeline
+                                Add to target list
                               </button>
                             )}
                             <RowMenu

@@ -94,7 +94,10 @@ export function Ui3Warm() {
   const routes: RouteView[] = useMemo(() => oneRoutePerTarget(way.data?.routes ?? []), [way.data]);
   const a = Math.min(alt, Math.max(0, routes.length - 1));
   const route = routes[a] ?? null;
-  const name = i ? coName(i) : way.data?.name ?? "this company";
+  const known = i ? coName(i) : way.data?.name ?? rows.find((r) => r.id === id)?.name ?? null;
+  const name = known ?? "this company";
+  // The picker while the company loads says so (owner audit 2026-12-03), never a lowercase "this company".
+  const pickName = known ?? (id && !way.off && !way.failed ? "Loading the company" : "Pick a company");
   useUi3Head([{ label: "Find" }], view === "all" ? "Warm Paths · Every way in" : view === "plan" ? `Warm Paths · ${name}` : "Warm Paths");
   useClayBack();
   /** A person on the path, for their card: someone at the company is the target; anyone in between is found by name in the member's own contacts. */
@@ -141,6 +144,10 @@ export function Ui3Warm() {
   const type: RouteType | null = route ? route.type ?? (between === 0 ? (route.src === "direct" || route.links[0]?.words === "You have never met" ? "Direct outreach" : "Direct connection") : route.way) : null;
   const cold = type === "Direct outreach";
   const direct = type === "Direct connection" || cold;
+  // One label scheme for one path (owner audit 2026-12-03): the chip names the kind of way in, the same words as
+  // Target Companies (routeTypeWord), and how warm each hand-off is stays on its step ("Good relationship").
+  // Never "Long shot" beside "Good relationship" for the same path. The band still orders the routes.
+  const kindWord: RouteType | null = type ? (direct ? type : "Warm intro") : null;
   // A decider whose name is still locked: "whoever decides", never "Write to their decision maker".
   const targetFirst = target ? (target.locked && !target.company ? "whoever decides" : target.company ? target.label.charAt(0).toLowerCase() + target.label.slice(1) : target.label.split(" ")[0]) : "them";
   const rowOf = rows.find((r) => r.id === id) ?? null;
@@ -313,7 +320,7 @@ export function Ui3Warm() {
                 <button type="button" className="wp-pick" aria-haspopup="listbox" aria-expanded={pick} onClick={() => setPick((x) => !x)}>
                   {i ? <CoLogo i={i} s={34} /> : <span />}
                   <span>
-                    <b>{name}</b>
+                    <b>{pickName}</b>
                     <small>{i ? coLine(i) : way.data?.facts ?? ""}</small>
                   </span>
                   <Ic n="down" />
@@ -355,10 +362,10 @@ export function Ui3Warm() {
                 </div>
               )}
               <div className="m-toolbar">
-                {route && type && (
-                  <Chip kind={direct ? "forest" : "cobalt"} sm title={ROUTE_TYPE_HINT[type]}>
+                {route && type && kindWord && (
+                  <Chip kind={direct ? "forest" : "cobalt"} sm title={ROUTE_TYPE_HINT[kindWord]}>
                     <span className="wp-type" data-route-type={type}>
-                      {type}
+                      {kindWord}
                     </span>
                   </Chip>
                 )}

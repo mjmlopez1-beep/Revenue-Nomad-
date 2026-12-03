@@ -530,3 +530,275 @@
   opacity: 0.55;
   cursor: default;
 }
+
+/* Every function on Merlin as a big button: one tap, no guessing. */
+.as-fn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.as-fn {
+  min-height: 56px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--m-line-2);
+  background: var(--m-panel);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--m-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.as-fn:hover {
+  border-color: var(--m-forest);
+}
+.as-fn.on {
+  background: var(--m-forest);
+  border-color: var(--m-forest);
+  color: var(--m-on-action);
+}
+.as-q-help {
+  margin: 0 0 10px;
+}
+.as-cos {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 560px;
+}
+.as-add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 560px;
+}
+
+/* The four ways in (owner, 2026-12-03): big cards, one tap each, the profile ways open their link box in place. */
+.as-ways {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 12px;
+  max-width: 960px;
+}
+.as-way-box {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--m-line-2);
+  border-radius: 14px;
+  background: var(--m-panel);
+}
+.as-way-box.on {
+  border-color: var(--m-forest);
+}
+.as-way {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--m-line-2);
+  border-radius: 14px;
+  background: var(--m-panel);
+  font: inherit;
+  text-align: left;
+  color: var(--m-ink);
+  cursor: pointer;
+}
+.as-way-box .as-way {
+  border: 0;
+  background: none;
+}
+.as-way:hover {
+  border-color: var(--m-forest);
+}
+.as-way-top {
+  border-color: var(--m-forest);
+  box-shadow: 0 0 0 1px var(--m-forest);
+}
+.as-way-ic {
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--m-forest-50, #eef6f1);
+  color: var(--m-forest);
+}
+.as-way-t {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.as-way-t strong {
+  font-size: 17px;
+}
+.as-way-t > span {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--m-ink-2);
+}
+.as-way-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 18px 18px;
+}
+.as-way-form input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--m-line-2);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 16px;
+}
+
+/* The AI screen (owner decision 2026-12-03): connect the AI app the member uses and it drafts the set-up. */
+.as-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 720px;
+  margin: 0 auto;
+  width: 100%;
+  padding: 8px clamp(16px, 4vw, 40px) 40px;
+}
+.as-ai-apps {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--m-line-2);
+  border-radius: 12px;
+  background: var(--m-panel);
+  align-self: flex-start;
+}
+.as-ai-app {
+  min-height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--m-ink-2);
+  cursor: pointer;
+}
+.as-ai-app.on {
+  background: var(--m-forest);
+  color: var(--m-on-action);
+}
+.as-ai-steps {
+  list-style: none;
+  counter-reset: aistep;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.as-ai-steps > li {
+  counter-increment: aistep;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 18px 18px 64px;
+  border: 1px solid var(--m-line-2);
+  border-radius: 14px;
+  background: var(--m-panel);
+  min-width: 0;
+}
+.as-ai-steps > li::before {
+  content: counter(aistep);
+  position: absolute;
+  left: 18px;
+  top: 16px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--m-forest-50, #eef6f1);
+  color: var(--m-forest);
+  font-weight: 700;
+}
+.as-ai-steps strong {
+  font-size: 17px;
+}
+.as-ai-steps > li > span {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--m-ink-2);
+}
+.as-ai-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.as-ai-copy code,
+.as-ai-copy p {
+  flex: 1 1 220px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--m-bg-2, var(--m-forest-50, #eef6f1));
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.as-ai-copy .m-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.as-ai-open {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--m-forest);
+}
+.as-ai-wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 15px;
+  color: var(--m-ink-2);
+}
+.as-ai-dot {
+  flex: 0 0 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--m-forest);
+  animation: as-ai-pulse 1.4s ease-in-out infinite;
+}
+@keyframes as-ai-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .as-ai-dot {
+    animation: none;
+  }
+}
+@media (max-width: 480px) {
+  .as-ai-steps > li {
+    padding: 16px 14px 16px 54px;
+  }
+  .as-ai-steps > li::before {
+    left: 12px;
+  }
+}

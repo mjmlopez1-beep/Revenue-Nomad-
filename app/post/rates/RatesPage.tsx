@@ -32,6 +32,7 @@ import { ShareRate } from "../Benchmarks";
 import { RangeBar } from "../Charge";
 import { ProTag, openPlans } from "../Billing";
 import { useApp, stripGone } from "../shell/pages";
+import { useUi3Header } from "../ui3/head";
 import { PageStrip } from "../shell/PageStrip";
 import { CardList } from "../Cards";
 import { Workbench } from "../workbench/Workbench";
@@ -248,6 +249,9 @@ export function RatesPage() {
     myFn && fns.includes(myFn) ? myFn : (fns[0] ?? "Sales"),
   );
   const [band, setBand] = useState<Band>("All");
+  // The new design keeps the page's own heading on screen once the figures load (owner audit 2026-12-03).
+  const ui3 = !!useUi3Header();
+  const pageH = ui3 ? <h1 className="m-display m-h1 rt-h1">Rate benchmarks</h1> : null;
   const [kind, setKind] = useState<RateKind>("monthly");
   const [pick, setPick] = useState<"fn" | "band" | null>(null);
   const [tab, setTab] = useState<RateTab>(() =>
@@ -385,6 +389,7 @@ export function RatesPage() {
   if (!b)
     return (
       <div className="rt-page">
+        {pageH}
         <p className="rt-lead">No rates yet. Yours can be the first.</p>
         <section className="rt-card rt-pad" id="rt-add">
           <ShareRate refresh={c.refresh} inline idp="rt-add" />
@@ -497,7 +502,8 @@ export function RatesPage() {
           onClick={() => setPick(pick === "band" ? null : "band")}
         >
           <span className="rt-pick-k">
-            Company size <ProTag plan={me.plan} />
+            {/* Only where it is locked (Free): the trial opens everything, so no Pro badge there (owner audit 2026-12-03). */}
+            Company size {b.limited && <ProTag plan={me.plan} />}
           </span>
           <span className="rt-pick-v">
             {bandName(band)} <IconChevron size={14} dir="down" />
@@ -550,7 +556,7 @@ export function RatesPage() {
           </span>
           <Need g={g.asked} label={needWords(g.asked)} />
           <button type="button" className="tp-flink" onClick={toAdd}>
-            Share yours privately · +1 credit
+            Share yours privately, earn 1 credit
           </button>
         </div>
       )}
@@ -676,7 +682,7 @@ export function RatesPage() {
           </span>
           <Need g={g.asked} label={needWords(g.asked) || "No reports yet"} />
           <button type="button" className="tp-flink" onClick={toAdd}>
-            Share yours privately · +1 credit
+            Share yours privately, earn 1 credit
           </button>
         </div>
       )}
@@ -891,7 +897,7 @@ export function RatesPage() {
               <strong>Add a rate you know</strong>
               <span>Private. It places you on the chart.</span>
             </span>
-            <span className="rt-pill rt-pill-earn">+1 credit</span>
+            <span className="rt-pill rt-pill-earn">Earn 1 credit</span>
           </button>
         </li>
         <li>
@@ -1034,7 +1040,7 @@ export function RatesPage() {
                   className="btn btn-sm btn-volt"
                   onClick={toAdd}
                 >
-                  Share yours · +1 credit
+                  Share yours, earn 1 credit
                 </button>
               )}
               <button
@@ -1083,7 +1089,7 @@ export function RatesPage() {
     if (!o)
       return (
         <button type="button" className="tp-flink" onClick={toAdd}>
-          Add yours · +1 credit
+          Add yours, earn 1 credit
         </button>
       );
     const s = sitsShort(o.amount, figureOf(r[kind], b));
@@ -1191,7 +1197,7 @@ export function RatesPage() {
                     {Math.min(x.row.monthly.min, x.row.hourly.min)} so far.
                   </span>{" "}
                   <button type="button" className="tp-flink" onClick={toAdd}>
-                    Share yours privately · +1 credit
+                    Share yours privately, earn 1 credit
                   </button>
                 </td>
               ) : (
@@ -1419,6 +1425,7 @@ export function RatesPage() {
 
   return (
     <div className="rt-page">
+      {pageH}
       <p className="rt-lead">
         What fractional work pays
         {b.total

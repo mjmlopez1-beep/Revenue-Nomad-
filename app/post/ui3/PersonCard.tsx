@@ -45,7 +45,7 @@ import { CLAY_SETTINGS, clayValueOf, rememberTap, useClay } from "../clayClient"
 import { ClayButton, ClayFill, ClaySource, useClayFind } from "../clay/Clay";
 import { copyText } from "../hooks";
 import { usePersonDraft } from "../personDraftStore";
-import { noEmailWords } from "../NoEmail";
+import { FindOnLinkedIn, noEmailWords } from "../NoEmail";
 import { useRecipientEmail } from "../recipient";
 import { shown, type CoInfo } from "../model";
 import { Ic } from "./icons";
@@ -314,7 +314,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
     setBusy(true);
     const res = await pipelineAct({ type: "pipeline.add", companyIds: [i.c.id] });
     setBusy(false);
-    toast(res.message || (res.ok ? "Added to your pipeline, under To reach out." : "That didn't go through. Try again."), !res.ok);
+    toast(res.message || (res.ok ? "Added to your target list in your pipeline." : "That didn't go through. Try again."), !res.ok);
   };
   const openName = async () => {
     if (!p) return;
@@ -326,10 +326,15 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
   };
   // Open in Gmail: To, the subject and the note as it reads now; only with their email on file for the member.
   const gmail = email && text ? gmailLink(email, text.subject, text.body) : null;
+  // The note used from the card (copied, or copied for LinkedIn): the company goes into the pipeline at Sent, as from the note itself.
+  const used = () => {
+    if (i && !i.c.hidden && note) void pipelineAct({ type: "pipeline.sent", companyId: i.c.id, from: "network", intro: false, to: { name: card.label, role: card.title } });
+  };
   const copyNote = async () => {
     if (!text) return;
     const ok = await copyText(`${text.subject}\n\n${text.body}`);
     toast(ok ? "Note copied. Paste it where you reach them." : "That didn't copy. Select the note and copy it yourself.", !ok);
+    if (ok) used();
   };
   const why = whyTheyMatter({
     known: k ? { why: k.why } : null,
@@ -400,7 +405,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
           <p className="m-small">Merlin has no record of them at {card.co?.words} yet.</p>
           <button type="button" className="m-give" onClick={() => (onClose(), ui.openAdd({ companyId: card.co!.id, mode: "person" }))}>
             <Ic n="plus" />
-            Add them{card.addThem ? ` · ${EARN_WORDS[card.addThem]}` : ""}
+            Add them{card.addThem ? `, ${EARN_WORDS[card.addThem]}` : ""}
           </button>
         </div>
       )}
@@ -454,10 +459,21 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
             Open in Gmail
           </a>
         ) : note ? (
-          <span className="pc-noemail" data-noemail>
-            <Ic n="mail" />
-            {noEmailWords(first)}
-          </span>
+          <>
+            <span className="pc-noemail" data-noemail>
+              <Ic n="mail" />
+              {noEmailWords(first)}
+            </span>
+            {/* No email: find them on LinkedIn with the note copied (owner audit 2026-12-03). Adding their email is the email line's "Add it". */}
+            {text && card.named && (
+              <FindOnLinkedIn
+                find={{ name: card.label, company: i && !i.c.hidden ? i.c.name : null, note: text.body, profile: card.linkedin.k === "value" || card.linkedin.k === "yours" ? card.linkedin.v : null }}
+                first={first}
+                btn="m-btn m-btn-secondary m-btn-sm"
+                onUsed={used}
+              />
+            )}
+          </>
         ) : null}
         {note && text && (
           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => void copyNote()}>
@@ -474,7 +490,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
           ) : (
             <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void addPipe()}>
               <Ic n="plus" />
-              Add to pipeline
+              Add to target list
             </button>
           ))}
         {card.acts.openCo && i && c.record?.info.c.id !== i.c.id && (
@@ -605,7 +621,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
         ) : (
           <>
             <Ic n="check" />
-            Confirm · {v.confirm === "later" ? EARN_WORDS.later : "+1"}
+            Confirm it, {v.confirm === "later" ? EARN_WORDS.later : EARN_WORDS.credit}
           </>
         )}
       </button>
@@ -647,7 +663,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
       parts.push(
         <button key="add" type="button" className="m-give" aria-label={`Add ${first ? `${first}'s` : "their"} ${label.toLowerCase()}${s.earn ? `, ${EARN_WORDS[s.earn]}` : ""}`} onClick={(e) => ui.edit(e.currentTarget, fact)}>
           <Ic n="plus" />
-          Add it{s.earn ? ` · ${EARN_WORDS[s.earn]}` : ""}
+          Add it{s.earn ? `, ${EARN_WORDS[s.earn]}` : ""}
         </button>,
       );
     act = parts.length ? <>{parts}</> : null;
@@ -676,7 +692,7 @@ function CoAdd({ label, earn, onEdit }: { label: string; earn: ReturnType<typeof
     <button type="button" className="m-give" onClick={(e) => onEdit(e.currentTarget)}>
       <Ic n="plus" />
       {label}
-      {earn ? ` · ${EARN_WORDS[earn]}` : ""}
+      {earn ? `, ${EARN_WORDS[earn]}` : ""}
     </button>
   );
 }
@@ -736,7 +752,7 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
             ) : (
               <>
                 <Ic n="check" />
-                Confirm · {v.confirm === "later" ? EARN_WORDS.later : "+1"}
+                Confirm it, {v.confirm === "later" ? EARN_WORDS.later : EARN_WORDS.credit}
               </>
             )}
           </button>
@@ -755,7 +771,7 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
     body = (
       <button ref={addRef} type="button" className="m-give" aria-label={`Add ${who ? `${who}'s` : "their"} ${label.toLowerCase()}${v.earn ? `, ${EARN_WORDS[v.earn]}` : ""}`} onClick={() => fact && addRef.current && ui.edit(addRef.current, fact)}>
         <Ic n="plus" />
-        Add it{v.earn ? ` · ${EARN_WORDS[v.earn]}` : ""}
+        Add it{v.earn ? `, ${EARN_WORDS[v.earn]}` : ""}
       </button>
     );
   else body = <small>Not on file</small>;
@@ -804,7 +820,7 @@ export function PersonContacts({ r, profile = false, compact = false }: { r: Per
   );
 }
 
-/** Give-to-get chips on a list row: "Add Owen's email · +1 credit" opens the fact editor in place; "Confirm revenue · +1 credit" confirms the value shown. At most two. */
+/** Give-to-get chips on a list row: "Add Owen's email, earn 1 credit" opens the fact editor in place; "Confirm revenue, earn 1 credit" confirms the value shown. At most two. */
 export function GiveChips({ gives, className = "" }: { gives: Give[]; className?: string }) {
   const ui = useUi();
   if (!gives.length) return null;
@@ -838,7 +854,7 @@ function GiveChip({ g, onAdd, onConfirm }: { g: Give; onAdd: (el: HTMLElement) =
       }}
     >
       <Ic n={g.kind === "confirm" ? "check" : "plus"} />
-      {g.label} · {EARN_WORDS[g.earn]}
+      {g.label}, {EARN_WORDS[g.earn]}
     </button>
   );
 }

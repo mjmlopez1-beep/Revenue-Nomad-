@@ -38,6 +38,9 @@ import { networkOn } from "../google/types"; // [google network]
 import { pathsOn } from "../paths";
 import { VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VOICE_LENGTHS, VOICE_NAMES, VOICE_OPENERS, VOICE_PHRASES_MAX, VOICE_PHRASE_CHARS, VOICE_SIGNOFFS } from "../voice";
 import { floorWords } from "../rates";
+import { CLIENT_COUNTS } from "../tableTypes";
+import { CUSTOMER_SIZES } from "../tableFields";
+import { DRAFT_CLIENTS_MAX, DRAFT_VALUES_MAX } from "../setupDraft";
 import { routedDescription, withNextMoves } from "./routing";
 import { registerJobTools } from "./jobs";
 
@@ -76,7 +79,7 @@ Using it well
 - A member's ideal client (their Ideal Fractional Profile, IFP) is the companies they want as clients: industries, company size, revenue and countries. my_account returns it. Use it to fill search_companies filters when they ask what fits them.
 - To see what's new, use list_open_roles with since_days 7. Saved searches (alerts) put new matches in the weekly email.
 - todays_moves gives the member's moves for today, as Merlin's Home shows them: for each company why now, the best way in, the one move, and the facts a note may use. Draft a note from those facts only, in the member's voice when my_voice has one, and hand it to the member to send themselves. A person from the member's Google account is never named there (their name is on Merlin's Home): don't guess it. Merlin never sends a note for a member, and never reads their email.
-- my_pipeline gives the member's own deals, which Merlin moves where it can see what happened (To reach out for a lead a peer passed, then Sent, Replied, Meeting, Proposal, Won, Went quiet). The member moves a deal to any stage but Went quiet themselves, marks it Lost or Not now, reopens it, or adds a note, with update_pipeline, only when they ask. Follow-ups due come with Merlin's words; draft one in the member's voice when asked, and the member sends it.
+- my_pipeline gives the member's own deals, which Merlin moves where it can see what happened (Target for a lead a peer passed, then Sent, Replied, Meeting, Proposal, Won, Went quiet). The member moves a deal to any stage but Went quiet themselves, marks it Lost or Not now, reopens it, or adds a note, with update_pipeline, only when they ask. Follow-ups due come with Merlin's words; draft one in the member's voice when asked, and the member sends it.
 - A member's writing voice is style conclusions only (greeting, sign-off, length, tone, a few stock phrases), never message text. To learn it, read the member's own sent mail on your side only when they ask, summarise it into save_my_voice's fields, show them the summary, and save it once they agree. Never send Merlin message text, subjects, names or addresses from their mail.
 - Proposals: when the member asks for a proposal from a call ("use my XYZ template and draft a proposal for Acme from my call with Dana"), read the call from their meeting notes or transcript tool (Granola, Google Drive) or what they paste, call get_proposal_kit once (the template, theirs or Merlin's, with its guidance, the patterns that win, the rate band, the company's facts, their voice), write the whole proposal in the buyer's own words with one price and day 30/60/90 decisions, and save it with create_or_update_proposal (paraphrase, never paste the transcript). When the member wants the client to choose, pass pricing there instead of one price: up to 3 named, priced options and up to 6 add-ons; the client picks one on the proposal's page, sees the total and signs that choice. Check get_proposal's checklist and risk flags with them, and send it only through send_proposal_for_signature after they say yes. The signing link works for 30 days unless the member asks for another length (link_days: 14, 30, 60 or 90, or 0 for no end date), and my_signature says how the member signs: now with their saved signature, after the client (they countersign on Merlin, and only then is it finished and the pipeline at Won), or none. After it goes out Merlin tells the member when it is opened and signed, and reminds the signer on day 2, day 7 and before the link closes unless the member turned those off on Merlin. When list_granola_calls is among your tools the member connected their Granola on Merlin: list their recent calls with the company or the person, ask which call, and pass its granola_note_id to draft_proposal_from_call, which reads that one transcript for the draft and keeps none of it. With the call's transcript in hand (from Granola or anywhere), draft_proposal_from_call saves a first draft from it in one step, with the blanks the call didn't settle and where each part came from. To change a proposal the way the member says it, use change_proposal: show them the changed sections and the numbers check, and pass apply: true only after they say yes (it saves a new version and keeps the one before). A contract the member uploaded in Merlin, its fields placed, goes out only through send_document_for_signature, which asks first like the proposal's send. Sending for signature, drafting with Merlin and every template are on Close and the trial; on Free and Pro a proposal is built and previewed only.
 - Evidence Bank (Close): list_evidence gives the member's own case studies, match_evidence ranks them for a company in words (Same, Close or Different, never a percentage), and save_evidence_case saves one only after the member says yes. A client reads as its label unless the member named it: never add or guess a client's name, and use only the numbers the member gave.
@@ -89,7 +92,7 @@ function text(out: unknown, isError = false): CallToolResult {
 }
 
 /** Run one tool call: the member's limits first, then the tool, with problems told to the model in words. */
-async function run(ctx: T.Ctx, work: () => Promise<T.ToolOut>): Promise<CallToolResult> {
+async function run(ctx: T.Ctx, work: () => Promise<T.ToolOut>, opts: { anyPlan?: boolean } = {}): Promise<CallToolResult> {
   const id = ctx.member.id;
   // Each trip is counted for admin Health (lib/usageGuard.ts), counts only.
   if (limited(`mcp-day:${id}`, PER_DAY, 24 * 60 * 60 * 1000)) return noteTrip(id, "mcp"), text({ error: `That's ${PER_DAY} requests today, which is the daily limit. It resets within 24 hours.` }, true);
@@ -98,7 +101,8 @@ async function run(ctx: T.Ctx, work: () => Promise<T.ToolOut>): Promise<CallTool
   const slow = memberRead(id, "mcp");
   if (slow) return text({ error: slow }, true);
   // Free, while billing is live: no agent access (lib/billing). Pro, Close and the trial keep the limits above.
-  if (!(await agentAccessOpen(id).catch(() => true))) return text({ error: `${AGENT_PLAN} ${upgradeUrl(ctx.origin, "agent")}`, upgrade: upgradeUrl(ctx.origin, "agent") }, true);
+  // set_up_my_merlin is open on every plan: a new member drafts their set-up before their trial starts.
+  if (!opts.anyPlan && !(await agentAccessOpen(id).catch(() => true))) return text({ error: `${AGENT_PLAN} ${upgradeUrl(ctx.origin, "agent")}`, upgrade: upgradeUrl(ctx.origin, "agent") }, true);
   // A visit, as in the app (written at most once per 6 hours).
   void touch(ctx.member.token).catch(() => {});
   void billingVisit(ctx.member.token, ctx.origin).catch(() => {});
@@ -478,13 +482,51 @@ export function makeServer(ctx: T.Ctx): McpServer {
     (a) => run(ctx, () => T.saveMyVoice(ctx, a)),
   );
 
+  // Set-up from the member's own AI app (lib/setupDraft.ts, owner decision 2026-12-03): a draft the set-up screen shows. Open on every plan.
+  server.registerTool(
+    "set_up_my_merlin",
+    {
+      title: "Draft my Merlin set-up",
+      description:
+        `Draft the member's Merlin set-up from what you already know about their fractional work from your conversations and memory: what they do, their best fractional clients, their ideal client and how many clients they take on. Use it when the member asks you to set up Merlin, or pastes the set-up request from Merlin's start screen. Send only what you know or can fairly conclude; leave out anything you would be guessing. Values must come from the lists below, spelled as listed; anything else is left out and said back. Never send people's names, emails, message text or anything confidential about a client beyond its company name. It saves a DRAFT only: Merlin's set-up screen fills in by itself and the member checks every part there; nothing reaches their profile until they say Looks right. Show the member the draft it returns. Costs and earns no credits. Only before they finish set-up.`,
+      inputSchema: {
+        function: z.string().optional().describe(`What they do as a fractional, one of: ${list(FUNCTIONS)}`),
+        title: z.string().optional().describe("Their fractional title as they say it, e.g. Fractional CMO. At most 80 characters."),
+        best_clients: z
+          .array(z.object({ name: z.string().describe("The company's name."), website: z.string().optional().describe("Its website, e.g. acme.com, when you know it.") }))
+          .optional()
+          .describe(`Up to ${DRAFT_CLIENTS_MAX} of their best fractional clients, companies they worked with as a fractional, best first.`),
+        ideal_client: z
+          .object({
+            industries: z.array(z.string()).optional().describe(`Industries they do their best work in, up to ${DRAFT_VALUES_MAX}, from: ${list(RN_INDUSTRIES)}`),
+            sellsTo: z.array(z.string()).optional().describe(`Who those companies sell to, from the same industry list.`),
+            customerSize: z.array(z.string()).optional().describe(`The size of those companies' customers, from: ${list(CUSTOMER_SIZES)}`),
+            businessModel: z.array(z.string()).optional().describe(`From: ${list(BUSINESS_MODELS)}`),
+            motion: z.array(z.string()).optional().describe(`Sales motion, from: ${list([...RN_MOTIONS, "Sales-led"])}`),
+            revenue: z.array(z.string()).optional().describe(`Annual revenue bands, from: ${list(RN_REVENUE)}`),
+            employees: z.array(z.string()).optional().describe(`Company size in employees, from: ${list(RN_EMPLOYEES)}`),
+            dealSize: z.array(z.string()).optional().describe(`Those companies' typical deal size, from: ${list(RN_DEAL_SIZES)}`),
+            salesCycle: z.array(z.string()).optional().describe(`Their sales cycle, from: ${list(RN_SALES_CYCLES)}`),
+            countries: z.array(z.string()).optional().describe("Countries where the companies are based, e.g. United States."),
+          })
+          .optional()
+          .describe("Their ideal client: the kind of company they want next. Each part optional."),
+        client_count: z.number().optional().describe(`How many fractional clients they have now (${CLIENT_COUNTS.join(", ")}; 4 means four or more).`),
+        looking: z.boolean().optional().describe("true when they want a new client now."),
+        hired_before: z.array(z.string()).optional().describe(`Which fractional functions are usually hired at a company before them, from: ${list(FUNCTIONS)}`),
+      },
+      annotations: { title: "Draft my Merlin set-up", ...WRITE },
+    },
+    (a) => run(ctx, () => T.setUpMyMerlin(ctx, a as Record<string, unknown>), { anyPlan: true }),
+  );
+
   // Your pipeline (lib/pipeline.ts): the member's own deals, moved by what Merlin sees and by the member. Reads and the member's own changes, never a credit.
   server.registerTool(
     "my_pipeline",
     {
       title: "My pipeline",
       description:
-        "The member's own pipeline on Merlin: each company they reached out to, its stage (To reach out for a company a peer referred to them, not written to yet; Sent, Replied, Meeting, Proposal, Won, Went quiet, Lost, Not now), how Merlin knows (from their note, Merlin messages, their calendar, their Gmail headers when connected), the channel, who it went to, the date of each stage, the next step and follow-up date, their private notes and a short log. Also the follow-ups due today with Merlin's words for them, the intros they asked for (and ones other members asked of them), the count in each stage and the month's value of what they won. Merlin moves the stages it can see; the member can move a deal to any stage but Went quiet themselves (update_pipeline). A company is named only where the member can see it, and a person from the member's Google account is never named: their name is on Merlin. Only ever the member's own. Costs and earns no credits.",
+        "The member's own pipeline on Merlin: each company they reached out to, its stage (Target for a company a peer referred to them, not written to yet; Sent, Replied, Meeting, Proposal, Won, Went quiet, Lost, Not now), how Merlin knows (from their note, Merlin messages, their calendar, their Gmail headers when connected), the channel, who it went to, the date of each stage, the next step and follow-up date, their private notes and a short log. Also the follow-ups due today with Merlin's words for them, the intros they asked for (and ones other members asked of them), the count in each stage and the month's value of what they won. Merlin moves the stages it can see; the member can move a deal to any stage but Went quiet themselves (update_pipeline). A company is named only where the member can see it, and a person from the member's Google account is never named: their name is on Merlin. Only ever the member's own. Costs and earns no credits.",
       inputSchema: {},
       annotations: { title: "My pipeline", ...READ },
     },
@@ -496,12 +538,12 @@ export function makeServer(ctx: T.Ctx): McpServer {
     {
       title: "Update my pipeline",
       description:
-        "Change one entry of the member's pipeline, only when the member asks: move it to a stage by hand (action move, with stage: To reach out, Sent, Replied, Meeting, Proposal, Won, Lost or Not now; recorded as the member's own), mark it Lost or Not now, reopen it (a Lost, Not now, Went quiet or Won back to where it was), or add a private note. Merlin still moves what it can see by itself (a reply on Merlin, the calendar, Gmail headers when connected, a signed proposal on Close); Went quiet is Merlin's alone. Pass entry_id from my_pipeline (or company_id). Notes are the member's alone. Costs and earns no credits.",
+        "Change one entry of the member's pipeline, only when the member asks: move it to a stage by hand (action move, with stage: Target, Sent, Replied, Meeting, Proposal, Won, Lost or Not now; recorded as the member's own), mark it Lost or Not now, reopen it (a Lost, Not now, Went quiet or Won back to where it was), or add a private note. Merlin still moves what it can see by itself (a reply on Merlin, the calendar, Gmail headers when connected, a signed proposal on Close); Went quiet is Merlin's alone. Pass entry_id from my_pipeline (or company_id). Notes are the member's alone. Costs and earns no credits.",
       inputSchema: {
         entry_id: z.string().optional().describe("The entry's id, from my_pipeline."),
         company_id: z.string().optional().describe("The company's id, when there is no entry_id."),
         action: z.enum(["move", "lost", "not_now", "reopen", "note"]).describe("move (with stage), lost, not_now, reopen, or note (with note)."),
-        stage: z.enum(["To reach out", "Sent", "Replied", "Meeting", "Proposal", "Won", "Lost", "Not now"]).optional().describe("For action move: the stage to move it to."),
+        stage: z.enum(["Target", "Sent", "Replied", "Meeting", "Proposal", "Won", "Lost", "Not now"]).optional().describe("For action move: the stage to move it to."),
         note: z.string().optional().describe("The note's text, for action note. Up to 1,000 characters."),
       },
       annotations: { title: "Update my pipeline", ...WRITE },

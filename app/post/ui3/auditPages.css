@@ -1,0 +1,32 @@
+/* Owner audit 2026-12-03: the app pages at a laptop window (1,024 to 1,040px wide).
+   Scoped with two classes on the page's own main, so these win over pages.css whatever the load order. */
+
+/* My Network: the four cards two by two until there is room for four (never a label under its number),
+   and the list takes the full width under 1,280px with the side cards below it (the tab row never clipped). */
+@media (max-width: 1440px) and (min-width: 761px) {
+  .u3p.u3-nw .m-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1280px) and (min-width: 761px) {
+  .u3p.u3-nw .nw-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.u3p.u3-nw .m-kpi > span:nth-child(2) { min-width: 0; }
+.u3p.u3-nw .nw-main .tg-bar { flex-wrap: wrap; row-gap: 8px; }
+.u3p.u3-nw .nw-main .m-tabs { flex-wrap: wrap; min-width: 0; }
+.u3p.u3-nw .nw-main .m-tab { flex: none; }
+.u3p.u3-nw .nw-none .m-sub { margin: 4px 0 6px; }
+.u3p.u3-nw .nw-none .nm-acts { justify-content: center; }
+
+/* Target Companies: no sideways scroll and no clipped Full table button at a laptop window.
+   The tab row wraps with its buttons on a line above; under 1,180px the actions sit on their own line
+   under each row, so the four columns share the width (names end in "..." rather than push the table wider). */
+@media (min-width: 761px) {
+  .u3p.u3-tg .tg-bar { flex-wrap: wrap-reverse; row-gap: 10px; }
+  .u3p.u3-tg .tg-bar .m-tabs { min-width: 0; }
+  .u3p.u3-tg .tg-bar .m-toolbar { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+}
+@media (max-width: 1180px) and (min-width: 761px) {
+  .u3p.u3-tg .tg .m-thead, .u3p.u3-tg .tg .m-tr { grid-template-columns: minmax(0, 1.3fr) 52px minmax(0, 1.2fr) minmax(0, 1fr) !important; column-gap: 12px; }
+  .u3p.u3-tg .tg .m-thead > span:last-child { display: none; }
+  .u3p.u3-tg .tg .m-tr > .m-rowact { grid-column: 1 / -1; justify-content: flex-end; }
+  .u3p.u3-tg .tg .m-tr > .tg-cocell { min-width: 0; }
+}

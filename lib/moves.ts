@@ -235,6 +235,8 @@ const upperFirst = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
 const stop = (v: string) => (/[.!?…]$/.test(v) ? v : `${v}.`);
 
 /** An open role nobody holds yet (app/post/model.ts isOpenRole, kept the same). */
+/** A recruiter, sourcer or talent acquisition title: a posting to hire for a company, not a fractional GTM seat. */
+export const RECRUITER_ROLE = /\b(recruit(er|ing)?|sourcer|talent acquisition|talent partner)\b/i;
 export const openRoleSeat = (e: EngagementRec) => (e.opened ? !e.closed : !e.closed && (e.source === "Demand scan" || cellV(e.cells.status) === "Open role"));
 
 /** The company's free facts in one line. */
@@ -302,7 +304,8 @@ function holderSeat(c: CompanyRec, me: MoveMe): EngagementRec | null {
 
 /** An open role in the member's function (any open role when Crystal Ball's signal is one and none names the function). */
 function openRole(c: CompanyRec, row: RadarRow, me: MoveMe): EngagementRec | null {
-  const open = c.engagements.filter((e) => openRoleSeat(e) && !e.unseen && !e.yours);
+  // A recruiter's posting is not a fractional seat (owner audit 2026-12-03): the same rule as Target Companies (app/post/ui3/model.ts).
+  const open = c.engagements.filter((e) => openRoleSeat(e) && !e.unseen && !e.yours && !RECRUITER_ROLE.test(cellV(e.cells.role) ?? ""));
   const mine = me.function ? open.filter((e) => cellV(e.cells.function) === me.function) : [];
   return mine[0] ?? (row.kinds.includes("role") ? open[0] ?? null : null);
 }

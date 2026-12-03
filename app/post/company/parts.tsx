@@ -580,7 +580,7 @@ export function StagePicker({ i, deal }: { i: CoInfo; deal: PipelineRec | null }
     let id = deal?.id ?? null;
     let msg = "";
     if (!id) {
-      // Not in the pipeline yet: it goes in at To reach out, then to the stage picked.
+      // Not in the pipeline yet: it goes in at Target, then to the stage picked.
       const r = await post<{ message?: string; pipeline?: PipelineView }>({ action: { type: "pipeline.add", companyIds: [i.c.id] } });
       if (r.error) {
         setBusy(null);

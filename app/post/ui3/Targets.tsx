@@ -7,7 +7,7 @@
  * company: name and "Industry · City", the fit ring (criteria of the ideal client matched, of the ones on file), the hiring
  * signal (an open role, its age, the rate only when posted; else Crystal Ball's signal or the past
  * hires), the warm introduction (who the best way in goes through), the functions it hired
- * fractionals for, Add to pipeline, and "..." with Save, Watch, Find my warmest introduction, Hide.
+ * fractionals for, Add to target list, and "..." with Save, Watch, Find my warmest introduction, Hide.
  *
  * The full Companies table (every column, filter, sort and saved view) is today's workbench, one
  * click away ("Full table"). The top bar's search narrows these lists too.
@@ -32,6 +32,7 @@ import { oppTitle } from "./Home";
 import { raisedWithin } from "@/lib/funding/types";
 import { DraftBtn, GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
 import { rowGives } from "./personModel";
+import "./auditPages.css";
 
 const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait /> });
 const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait /> });
@@ -149,7 +150,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
 
   const addPipe = async (r: TRow) => {
     const res = await acts.addPipe(r.i.c.id);
-    toast(res.message || (res.ok ? "Added to your pipeline, under To reach out." : "That didn't go through. Try again."), !res.ok);
+    toast(res.message || (res.ok ? "Added to your target list in your pipeline." : "That didn't go through. Try again."), !res.ok);
   };
   const hide = async (r: TRow) => {
     const res = await c.act(ui3Action({ ui3Hide: { id: r.i.c.id, on: true } }), { quiet: true });
@@ -160,7 +161,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   const cols = "minmax(240px,1.4fr) 84px minmax(220px,1.5fr) minmax(170px,1fr) minmax(110px,.7fr) auto";
 
   return (
-    <main className="tp-main tp-main-page u3 u3p" id="tp-page">
+    <main className="tp-main tp-main-page u3 u3p u3-tg" id="tp-page">
       <div className="u3-wrap">
         <Band art="titleSpy" title="Target Companies" lede="Find and prioritize the right companies for your next engagement." />
         <IcpSuggestCard />
@@ -505,7 +506,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
           </button>
         ) : (
           <button type="button" className="m-btn m-btn-primary" disabled={busy} aria-busy={busy} onClick={onPipe}>
-            Add to pipeline
+            Add to target list
           </button>
         )}
         <RowMenu

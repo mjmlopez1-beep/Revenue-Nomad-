@@ -163,9 +163,10 @@ async function stop(srv) {
 
 let ipN = 0;
 const ip = () => `10.77.${Math.floor(++ipN / 250)}.${ipN % 250}`;
-async function call(body, { token, ipAddr = ip(), method = "POST", q = "" } = {}) {
+async function call(body, { token, wait, ipAddr = ip(), method = "POST", q = "" } = {}) {
   const h = { "x-forwarded-for": ipAddr };
-  if (token) h.cookie = `rn_table=${token}`;
+  const jar = [token ? `rn_table=${token}` : "", wait ? `rn_wait=${wait}` : ""].filter(Boolean);
+  if (jar.length) h.cookie = jar.join("; ");
   if (body !== undefined) h["content-type"] = "application/json";
   const r = await fetch(`${BASE}/api/table${q}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await r.text();
@@ -174,7 +175,8 @@ async function call(body, { token, ipAddr = ip(), method = "POST", q = "" } = {}
     json = JSON.parse(text);
   } catch {}
   const cookie = (r.headers.getSetCookie?.() ?? []).map((c) => c.match(/^rn_table=([^;]+)/)?.[1]).find(Boolean) ?? null;
-  return { status: r.status, json, text, cookie };
+  const waitSet = (r.headers.getSetCookie?.() ?? []).find((c) => /^rn_wait=[^;]/.test(c)) ?? null;
+  return { status: r.status, json, text, cookie, wait: waitSet?.match(/^rn_wait=([^;]+)/)?.[1] ?? null, waitSet };
 }
 const view = async (token) => (await call(undefined, { token, method: "GET" })).json;
 const mailFor = async (to, n = 1) => {
@@ -300,13 +302,45 @@ async function emailOn() {
     const jmail = await mailFor("jo.joiner@example.com");
     const hmail = await mailFor("hana.holder@example.com");
     check("the new member gets a link to finish joining", jmail?.subject === "Finish joining Merlin" && !!linkIn(jmail));
-    check("the member gets a sign-in link instead", hmail?.subject === "Your Merlin sign-in link" && !!linkIn(hmail));
+    // Owner audit 2026-12-03: a returning email says Welcome back (was "Your Merlin sign-in link"), and it is a sign-in link.
+    check("the member gets a Welcome back sign-in link instead", hmail?.subject === "Welcome back to Merlin" && !!linkIn(hmail) && /Welcome back/.test(hmail.text) && !/Finish joining/.test(hmail.text));
     const state = () => JSON.parse(readFileSync(path.join(dataDir, "intel.json"), "utf8"));
     check("the new account is not proven before the link is used", state().members.find((m) => m.email === "jo.joiner@example.com")?.proven !== true);
     check("the state keeps no raw link token", !readFileSync(path.join(dataDir, "intel.json"), "utf8").includes(linkIn(hmail)));
     const joined = await call({ signIn: linkIn(jmail) });
     check("the link finishes joining", joined.status === 200 && !!joined.cookie && (await view(joined.cookie))?.me?.name === "Jo Joiner");
     check("and proves the address", state().members.find((m) => m.email === "jo.joiner@example.com")?.proven === true);
+
+    console.log("\nThe waiting screen signs itself in (owner audit 2026-12-03)");
+    check("both join answers set a waiting key, HttpOnly and only for this route", !!join.wait && !!existing.wait && join.wait !== existing.wait && /HttpOnly/i.test(join.waitSet) && /Path=\/api\/table/i.test(join.waitSet));
+    const lap = await call({ join: { name: "Wes Waiter", email: "wes.waiter@example.com" } });
+    const wmail = await mailFor("wes.waiter@example.com");
+    check("the email shows the code above the link, with the line for another device", !!wmail && wmail.text.indexOf("Signing in on another device? Use this code.") > 0 && wmail.text.indexOf(codeIn(wmail)) < wmail.text.indexOf("/?k=") && wmail.html.indexOf(codeIn(wmail)) < wmail.html.indexOf("Open Merlin"));
+    const poll0 = await call({ signInWait: true }, { wait: lap.wait });
+    check("the laptop waits: not in yet", poll0.status === 200 && poll0.json?.in === false && !poll0.cookie, poll0.json);
+    const phone = await call({ signIn: linkIn(wmail) });
+    check("the phone opens the link: signed in there, and handed a key to approve (never a token)", phone.status === 200 && !!phone.cookie && /^a[A-Za-z0-9_-]{32}$/.test(phone.json?.handoff ?? "") && !phone.text.includes(phone.cookie), phone.json);
+    check("the laptop still waits until the phone says yes", (await call({ signInWait: true }, { wait: lap.wait })).json?.in === false);
+    const wrong = await call({ approveWait: phone.json?.handoff }, { token: "tok-hana-000001" });
+    check("another member can't approve it", wrong.status === 400, wrong.json);
+    const nobodyApproves = await call({ approveWait: phone.json?.handoff });
+    check("nobody signed in can't approve it", nobodyApproves.status === 401);
+    const yes = await call({ approveWait: phone.json?.handoff }, { token: phone.cookie });
+    check("the phone says yes", yes.status === 200 && yes.json?.ok === true, yes.json);
+    const lapIn = await call({ signInWait: true }, { wait: lap.wait });
+    check("the laptop's next ask signs it in, with its own session", lapIn.json?.in === true && lapIn.cookie === phone.cookie && (await view(lapIn.cookie))?.me?.name === "Wes Waiter", lapIn.json);
+    check("the waiting key works once", (await call({ signInWait: true }, { wait: lap.wait })).json?.in === false);
+    check("the approve key works once", (await call({ approveWait: phone.json?.handoff }, { token: phone.cookie })).status === 400);
+    const same = await call({ join: { name: "Sam Samebrowser", email: "sam.same@example.com" } });
+    const smail = await mailFor("sam.same@example.com");
+    const sameIn = await call({ signIn: linkIn(smail) }, { wait: same.wait });
+    check("opened in the browser that asked: signed in, nothing to approve", sameIn.status === 200 && !!sameIn.cookie && !sameIn.json?.handoff, sameIn.json);
+    check("and that browser's waiting tab sees it signed in", (await call({ signInWait: true }, { token: sameIn.cookie, wait: same.wait })).json?.in === true);
+    const ghostWait = await call({ emailLink: "nobody.waits@example.com" });
+    const gpoll = await call({ signInWait: true }, { wait: ghostWait.wait });
+    check("an address with no account gets a waiting key too, and waits the same as a member not opened yet", !!ghostWait.wait && gpoll.text === poll0.text);
+    check("a made-up waiting key is just waiting", (await call({ signInWait: true }, { wait: "w" + "x".repeat(32) })).json?.in === false && (await call({ signInWait: true })).json?.in === false);
+    check("the state keeps no waiting or approve key, only hashes", !readFileSync(path.join(dataDir, "intel.json"), "utf8").includes(lap.wait) && !readFileSync(path.join(dataDir, "intel.json"), "utf8").includes(phone.json?.handoff));
 
     console.log("\nJoin emails, one each, to the right inbox");
     const countTo = (to) => outbox.filter((m) => m.to === to).length;
@@ -324,7 +358,8 @@ async function emailOn() {
     const gtag = await call({ join: { name: "Gia Gmail", email: "gia.gmail+merlin@gmail.com" } });
     check("a Gmail +tag address gets one email at the address typed", gtag.json?.sent === true && countTo("gia.gmail+merlin@gmail.com") === 1);
     const back = await call({ join: { name: "Nia Newcomer", email: "NIA.newcomer@example.com" } });
-    check("joining again as a member sends one sign-in link instead", back.json?.sent === true && countTo("nia.newcomer@example.com") === 2 && outbox.filter((m) => m.to === "nia.newcomer@example.com")[1].subject === "Your Merlin sign-in link");
+    // Owner audit 2026-12-03: the returning member's email says Welcome back.
+    check("joining again as a member sends one sign-in link instead", back.json?.sent === true && countTo("nia.newcomer@example.com") === 2 && outbox.filter((m) => m.to === "nia.newcomer@example.com")[1].subject === "Welcome back to Merlin");
 
     console.log("\nA closed account gets nothing");
     const cleo = await call({ join: { name: "Cleo Closer", email: "cleo.closer@example.com" } });

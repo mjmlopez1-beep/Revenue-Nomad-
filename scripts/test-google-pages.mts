@@ -412,7 +412,7 @@ async function main() {
   // Nobody who decides on file: where to look, as links out.
   const noBuyer = deriveAll([{ ...lark.c, people: [], engagements: lark.c.engagements.map((e) => ({ ...e, people: [] })) } as never])[0];
   const findHtml = render(fa.table.me, React.createElement(D.YourWayIn, { i: noBuyer, seats: D.wayInSeatsOf(noBuyer, "RevOps") }));
-  check("nobody who decides on file: Find who runs RevOps, a LinkedIn search and their site, and Add them +1 credit", /Find who runs RevOps at Larkfield Robotics/.test(text(findHtml)) && findHtml.includes("https://www.linkedin.com/search/results/people/?keywords=") && /Their (website|team page)/.test(text(findHtml)) && /Add them\s*\+1 credit/.test(text(findHtml)) && !/LinkedIn data|from LinkedIn/i.test(text(findHtml)), text(findHtml).slice(0, 500));
+  check("nobody who decides on file: Find who runs RevOps, a LinkedIn search and their site, and Add them +1 credit", /Find who runs RevOps at Larkfield Robotics/.test(text(findHtml)) && findHtml.includes("https://www.linkedin.com/search/results/people/?keywords=") && /Their (website|team page)/.test(text(findHtml)) && /Add them,\s*earn 1 credit/.test(text(findHtml)) /* owner audit 2026-12-03: earning reads as earning */ && !/LinkedIn data|from LinkedIn/i.test(text(findHtml)), text(findHtml).slice(0, 500));
   // A seat holder in the member's own contacts: the record says so, and the invite uses the address they have.
   const larkHeld = deriveAll([{ ...lark.c, engagements: lark.c.engagements.map((e) => (e.id === larkSeats[0].id ? { ...e, cells: { ...e.cells, operator: { s: "value", v: "Dana Whitfield", ver: 0 } }, invite: undefined } : e)) } as never])[0];
   served = { ...fa.view, companies: fa.view.companies.map((c) => (c.id === lark.c.id ? { ...c, people: c.people.map((p) => (p.name === "Dana Whitfield" ? { ...p, seat: { id: larkSeats[0].id, fn: "Marketing", now: true } } : p)) } : c)) };
@@ -487,7 +487,7 @@ async function main() {
   };
   const as = (fnName: string) => ({ ...fa.table.me!, function: fnName });
   const pSales = text(panel(as("Sales"), fa.table, "Larkfield Robotics"));
-  check("below the floor the panel says so, with the count it needs, and offers Share yours privately", /Not enough people have reported/.test(pSales) && /4 of the 5 people it needs/.test(pSales) && /Share yours privately · \+1 credit/.test(pSales), pSales);
+  check("below the floor the panel says so, with the count it needs, and offers Share yours privately", /Not enough people have reported/.test(pSales) && /4 of the 5 people it needs/.test(pSales) && /Share yours privately\s*,\s*earn 1 credit/.test(pSales) /* owner audit 2026-12-03; text() spaces tag edges */, pSales);
   check("and it prints no amount at all (none of the four rates, no median, no dollar sign)", !/\$\d/.test(noBands(pSales)) && ![31_100, 32_200, 33_300, 34_400].some((a) => pSales.includes(a.toLocaleString("en-US"))), pSales);
   const pMkt = text(panel(as("Marketing"), fa.table, "Larkfield Robotics"));
   check("at the floor: the median alone, and when the range will show", /were paid a median of \$\d/.test(pMkt) && /From 5 people/.test(pMkt) && /The range shows once 10 people have reported/.test(pMkt) && !/\$[\d,]+ – \$/.test(pMkt) && !/Middle half/.test(pMkt), pMkt);

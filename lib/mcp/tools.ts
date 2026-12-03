@@ -59,7 +59,8 @@ import { movesFor } from "../movesView";
 import { buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
 import { draftNote, noteFacts } from "../moveNote";
 import { VOICE_FIELDS, VoiceProblem, cleanVoice, styleOf, voiceRows } from "../voice";
-import { saveVoice, voiceOf } from "../table";
+import { saveSetupDraft, saveVoice, setupDone, voiceOf } from "../table";
+import { DraftProblem, cleanSetupDraft, draftRows } from "../setupDraft";
 // Your pipeline (lib/pipeline.ts, lib/pipelineActions.ts): the member's own deals, moved by what Merlin sees.
 import { CHANNEL_WORDS, MOVE_STAGES, STAGE_WORDS, monthWords, whoWords, type MoveStage, type PipelineView } from "../pipeline";
 import { dueFollowUpsFor, pipelineViewFor } from "../pipelineActions";
@@ -1412,6 +1413,30 @@ export async function myNetwork(ctx: Ctx): Promise<ToolOut> {
  * voice comes as one object so a field that isn't on the list reaches this check (the connector's
  * own schema would drop it unseen at the top level).
  */
+/**
+ * set_up_my_merlin (owner decision 2026-12-03): the member's own AI app drafts their set-up from what it
+ * knows about their work. A draft only: Merlin's set-up screen shows it and saves nothing until the
+ * member says Looks right. Only values on Merlin's lists, company names or websites and a title.
+ */
+export async function setUpMyMerlin(ctx: Ctx, a: Record<string, unknown>): Promise<ToolOut> {
+  if (await setupDone(ctx.member.id))
+    return { saved: false, note: "The member finished set-up already. They change their ideal client and preferences in Settings on Merlin, and add a seat with add_my_seat. Nothing was saved." };
+  let out;
+  try {
+    out = cleanSetupDraft(Object.fromEntries(Object.entries(a ?? {}).filter(([, v]) => v !== undefined)));
+  } catch (e) {
+    if (e instanceof DraftProblem) throw new ToolProblem(e.message);
+    throw e;
+  }
+  await saveSetupDraft(ctx.member.id, out.draft);
+  return {
+    saved: true,
+    draft: Object.fromEntries(draftRows(out.draft)),
+    ...(out.dropped.length ? { left_out: out.dropped } : {}),
+    note: "Saved as a draft only. Tell the member to go back to Merlin: the set-up screen fills in by itself, and they check every part there. Nothing reaches their profile until they say Looks right.",
+  };
+}
+
 export async function saveMyVoice(ctx: Ctx, a: { voice?: unknown; member_agreed?: unknown }): Promise<ToolOut> {
   const raw = a?.voice;
   const member_agreed = a?.member_agreed;
@@ -1488,12 +1513,12 @@ export async function myPipeline(ctx: Ctx): Promise<ToolOut> {
     won_month_value: monthWords(v.wonMonthly),
     merlin_sees: v.sees.gmail ? "notes and messages on Merlin, the calendar and Gmail headers" : v.sees.calendar ? "notes and messages on Merlin and the calendar (Gmail isn't connected, so replies by email aren't seen)" : "notes and messages on Merlin",
     how_to_use:
-      "This is the member's own pipeline. Merlin moves the stages it can see: a lead a peer passed waits at To reach out until the member writes to them, Sent when a drafted note or a message goes out, Replied when an email comes in from the company (when Gmail is connected) or they reply on Merlin, Meeting from the calendar, Proposal and Won from a proposal, and Went quiet after the follow-ups go unanswered where a reply could have been seen. Without Gmail a deal stays at Sent and its next step asks whether they replied by email. The member can move any deal to any stage but Went quiet by hand, mark it Lost or Not now, reopen it, or add a note: update_pipeline does that, only when the member asks. Never guess a locked company's name, and never name the person you know there: their name is on Merlin. Nothing here costs a credit.",
+      "This is the member's own pipeline. Merlin moves the stages it can see: a lead a peer passed waits at Target until the member writes to them, Sent when a drafted note or a message goes out, Replied when an email comes in from the company (when Gmail is connected) or they reply on Merlin, Meeting from the calendar, Proposal and Won from a proposal, and Went quiet after the follow-ups go unanswered where a reply could have been seen. Without Gmail a deal stays at Sent and its next step asks whether they replied by email. The member can move any deal to any stage but Went quiet by hand, mark it Lost or Not now, reopen it, or add a note: update_pipeline does that, only when the member asks. Never guess a locked company's name, and never name the person you know there: their name is on Merlin. Nothing here costs a credit.",
   };
 }
 
-/** The stage update_pipeline's move takes, from its words ("Replied") or its key ("replied"). Went quiet is Merlin's alone. */
-const MOVE_BY_WORDS: Record<string, MoveStage> = Object.fromEntries(MOVE_STAGES.flatMap((st) => [[STAGE_WORDS[st].toLowerCase(), st], [st, st]]));
+/** The stage update_pipeline's move takes, from its words ("Replied") or its key ("replied"). "To reach out", the old name of Target, still works. Went quiet is Merlin's alone. */
+const MOVE_BY_WORDS: Record<string, MoveStage> = Object.fromEntries([...MOVE_STAGES.flatMap((st) => [[STAGE_WORDS[st].toLowerCase(), st], [st, st]]), ["to reach out", "reach"]]);
 
 /** update_pipeline: the member's own changes to an entry: move it to a stage by hand, Lost or Not now, reopen it, or a private note. Merlin moves what it sees. */
 export async function updatePipeline(ctx: Ctx, a: { entry_id?: string; company_id?: string; action?: string; stage?: string; note?: string }): Promise<ToolOut> {
@@ -1503,7 +1528,7 @@ export async function updatePipeline(ctx: Ctx, a: { entry_id?: string; company_i
   if (!e) throw new ToolProblem("That isn't in the member's pipeline. Call my_pipeline for the entry ids.");
   const what = String(a.action ?? "");
   const to = MOVE_BY_WORDS[String(a.stage ?? "").trim().toLowerCase()];
-  if (what === "move" && !to) throw new ToolProblem("For move, give stage: one of To reach out, Sent, Replied, Meeting, Proposal, Won, Lost or Not now. Went quiet is Merlin's alone.");
+  if (what === "move" && !to) throw new ToolProblem("For move, give stage: one of Target, Sent, Replied, Meeting, Proposal, Won, Lost or Not now. Went quiet is Merlin's alone.");
   const act: Action | null =
     what === "move"
       ? { type: "pipeline.move", id: e.id, stage: to! }

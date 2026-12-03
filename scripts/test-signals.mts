@@ -1,7 +1,7 @@
 /**
  * Checks of My signal engine (RN_SIGNALS, lib/signals): My signals saved and cleaned (presets, each
  * kind's switch and fresh days, the rules); the rules (the fit band, at least N signals, freshness,
- * only where I have a way in, what is left out: clients, the pipeline past To reach out, hidden
+ * only where I have a way in, what is left out: clients, the pipeline past Target, hidden
  * companies, Not now and Not a fit); locked companies stay unnamed in the list, the API and the
  * workflow's bell and email lines; "A company enters my Act now list" fires once per entry and again
  * only after it left and a new signal brought it back; the weekly summary; the switch off is a 404
@@ -67,7 +67,7 @@ writeFileSync(
     follows: {},
     connector: { clients: [], grants: [], alerts: {} },
     billing: { members: { mem_jordan: { tier: "pro", proUntil: future }, mem_free: { tier: "free", trialEnds: iso(t0 - 20 * DAY) } }, events: [], payments: [], ended: [] },
-    // A Sales leader gone from the website at Cedar and Pine (locked), Halcyon (outside the ideal client), Larkspur (Jordan's client), Pinecrest (in his pipeline at Meeting), Maple Harbor (at To reach out).
+    // A Sales leader gone from the website at Cedar and Pine (locked), Halcyon (outside the ideal client), Larkspur (Jordan's client), Pinecrest (in his pipeline at Meeting), Maple Harbor (at Target).
     leaderDepartures: [
       { companyId: "c_cedar", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 3 * DAY) },
       { companyId: "c_halcyon", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 4 * DAY) },
@@ -188,7 +188,7 @@ async function main() {
   check("rule: a kind turned off doesn't count", ST.ruleMiss(base, ST.cleanPrefs({ kinds: { departure: { on: false } } }, P), "2026-11-30") === "no fresh signal");
   check("rule: only where I have a way in", ST.ruleMiss(base, { ...P, wayIn: true }, "2026-11-30") === "no way in" && ST.ruleMiss({ ...base, ways: 2 }, { ...P, wayIn: true }, "2026-11-30") === null);
   check("rule: my client is left out (and never scored)", ST.ruleMiss({ ...base, client: true }, P, "2026-11-30") === "your client" && ST.ruleMiss({ ...base, client: true }, { ...P, exclude: { ...P.exclude, clients: false } }, "2026-11-30") === "your client" && ST.ruleMiss({ ...base, client: true, band: "Worth watching" }, { ...P, fit: "any", exclude: { ...P.exclude, clients: false } }, "2026-11-30") === null);
-  check("rule: the pipeline past To reach out is left out, To reach out stays", ST.ruleMiss({ ...base, stage: "meeting" }, P, "2026-11-30") === "in your pipeline" && ST.ruleMiss({ ...base, stage: "reach" }, P, "2026-11-30") === null && ST.ruleMiss({ ...base, stage: "meeting" }, { ...P, exclude: { ...P.exclude, pipeline: false } }, "2026-11-30") === null);
+  check("rule: the pipeline past Target is left out, Target stays", ST.ruleMiss({ ...base, stage: "meeting" }, P, "2026-11-30") === "in your pipeline" && ST.ruleMiss({ ...base, stage: "reach" }, P, "2026-11-30") === null && ST.ruleMiss({ ...base, stage: "meeting" }, { ...P, exclude: { ...P.exclude, pipeline: false } }, "2026-11-30") === null);
   check("rule: a company I hid is left out", ST.ruleMiss({ ...base, hiddenByMember: true }, P, "2026-11-30") === "hidden");
   check("rule: Not a fit holds; Not now holds until its day or a new signal", ST.ruleMiss({ ...base, hide: { r: "nofit", at: "x" } }, P, "2026-11-30") === "not a fit" && ST.ruleMiss({ ...base, hide: { r: "notnow", at: "x", until: "2026-12-20", keys: ["a"] } }, P, "2026-11-30") === "not now" && ST.ruleMiss({ ...base, signals: [...base.signals, sig("c", "funding", "2026-11-29")], hide: { r: "notnow", at: "x", until: "2026-12-20", keys: ["a"] } }, P, "2026-11-30") === null && ST.ruleMiss({ ...base, hide: { r: "notnow", at: "x", until: "2026-11-29", keys: ["a"] } }, P, "2026-11-30") === null);
   check("Not now lasts as long as the freshest signal", ST.notNowUntil([sig("a", "departure", "2026-11-25")], P, "2026-11-30") === "2026-12-25");
@@ -228,7 +228,7 @@ async function main() {
   const ids = v1.rows.map((r) => r.id);
   check("on: Jordan's list has Northwind (seat ended and a raise) and Cedar and Pine (a leader left)", ids.includes(pub("c_north")) && ids.includes(pub("c_cedar")), v1.rows);
   check("newest signal first", v1.rows.map((r) => r.newest).join() === [...v1.rows.map((r) => r.newest)].sort().reverse().join());
-  check("left out: outside the ideal client (Halcyon), his client (Larkspur), past To reach out (Pinecrest), stale (Maple Harbor, 40 days)", ![pub("c_halcyon"), pub("c_lark"), pub("c_pine"), pub("c_maple")].some((x) => ids.includes(x)), ids);
+  check("left out: outside the ideal client (Halcyon), his client (Larkspur), past Target (Pinecrest), stale (Maple Harbor, 40 days)", ![pub("c_halcyon"), pub("c_lark"), pub("c_pine"), pub("c_maple")].some((x) => ids.includes(x)), ids);
   const north = v1.rows.find((r) => r.id === pub("c_north"))!;
   check("Northwind: two fresh signals as chips, newest first (by when they happened), dated in words", north.chips.length === 2 && north.chips[0].kind === "funding" && /^Raised a round (on \w+ \d+|\d+ days ago)$/.test(north.chips[0].words) && /^Sales seat ended (in \w+|this month)$/.test(north.chips[1].words), north.chips);
   check("Northwind is named for Jordan (his plan shows it), with its fit band in words", north.name === "Northwind Clinics" && north.fit.band === "Strong opportunity" && /^Strong opportunity, /.test(north.why), north);
@@ -289,7 +289,7 @@ async function main() {
   /* ---------- the workflow trigger ---------- */
   console.log("\nA company enters my Act now list");
   check("the trigger is in v1 (company steps fit it) and v2", WT.TRIGGERS.actnow.scopes.join() === "radar" && ["open", "dm", "email", "way", "pipe", "draft", "tell", "remind"].every((k) => WT.STEPS[k as keyof typeof WT.STEPS].fits.includes("actnow")) && "trig.actnow" in G.NODES);
-  check("the preset workflow reads as one sentence", WT.sayFlow(WT.RECIPES.find((r) => r.key === "actnow-way-pipe-draft")!) === "When a company enters my Act now list, add it to my pipeline, find my way in, draft a note and tell me.", WT.sayFlow(WT.RECIPES.find((r) => r.key === "actnow-way-pipe-draft")!));
+  check("the preset workflow reads as one sentence", WT.sayFlow(WT.RECIPES.find((r) => r.key === "actnow-way-pipe-draft")!) === "When a company enters my Act now list, add it to my target list, find my way in, draft a note and tell me.", WT.sayFlow(WT.RECIPES.find((r) => r.key === "actnow-way-pipe-draft")!));
   check("Simple mode says it plainly and compiles it to trig.actnow", SI.triggerLine({ ...SI.SIMPLE_DEFAULT, trigger: "actnow", scope: { kind: "radar" } }) === "A company enters my Act now list" && SI.compileSimple({ ...SI.SIMPLE_DEFAULT, trigger: "actnow", scope: { kind: "radar" } }).nodes[0].type === "trig.actnow");
   // Frankie (Free): one workflow of free steps, Tell me. The weekly summary on too.
   const fs = (await t.perform(FR, { type: "workflow.save", trigger: "actnow", scope: { kind: "radar" }, steps: [{ key: "tell" }] } as never)) as { workflows?: { flows: unknown[] } };

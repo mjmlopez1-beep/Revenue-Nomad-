@@ -215,14 +215,8 @@ async function main() {
     const pg = await ctx.newPage();
     await go(pg, "?p=pipeline");
     await pg.waitForSelector(".as-top", { timeout: 15000 }).catch(() => null);
-    const link = pg.locator(".as-one input[type=url]");
-    await link.fill("my profile");
-    await link.blur();
-    const said = await pg.evaluate(() => document.getElementById("as-link-say")?.textContent);
-    check("onboarding: words in the link box are said not to be a link", said === "That doesn't look like a link. Paste the address from your browser.", said);
-    await link.fill("example.com/in/someone-qa");
-    await link.blur();
-    check("…and a web address is fine", (await pg.evaluate(() => document.getElementById("as-link-say")?.textContent)) !== "That doesn't look like a link. Paste the address from your browser.");
+    // Owner, 2026-12-03: four ways in, no file; a profile link box opens only when its way is picked.
+    check("onboarding: four ways in, no file, and no link box until a profile way is picked", (await pg.locator(".as-way").count()) === 4 && (await pg.locator("input[type=file]").count()) === 0 && (await pg.locator(".as-way-form input[type=url]").count()) === 0);
     await pg.click(".ob-acct-btn");
     check("onboarding: the account menu has Sign out", await pg.locator(".ob-acct-menu [role=menuitem]", { hasText: "Sign out" }).isVisible());
     await pg.keyboard.press("Escape");

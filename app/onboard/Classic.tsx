@@ -56,7 +56,7 @@ import { moveWhy } from "@/lib/moves";
 import { FEATURE_NAME, type RadarRow } from "@/lib/radar/types";
 import { OnboardGoogle, startGoogle } from "@/app/post/network/Network"; // [google network]
 import { Glyph, Trail, WelcomeBanner } from "../ui/fractions/art";
-import { Logo } from "../ui/Logo";
+import { BrandMark } from "../ui/BrandMark";
 import { radioKeys, radioTab } from "../post/radioGroup";
 
 export interface OnboardingProps {
@@ -514,7 +514,7 @@ export default function Onboarding({ view, act, onDone, onSkip, viewReady = true
     <div className="ob">
       <header className="ob-top">
         <span className="ob-brand">
-          <Logo height={36} />
+          <BrandMark skin={view.me?.skin} height={36} />
         </span>
         <span className="ob-credits num" title="Your balance">
           <span className="ob-coin" aria-hidden>

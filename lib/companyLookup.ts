@@ -17,6 +17,7 @@ import { isIP } from "node:net";
 import type { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { industryOf } from "./industryMap";
+import { displayCompanyName } from "./companyDisplayName";
 
 export interface LookupResult {
   domain: string;
@@ -274,8 +275,9 @@ export async function lookupCompany(rawUrl: string): Promise<LookupResult | null
     /* site unreachable: still return the domain so the favicon and manual entry work */
   }
   const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
-  const name =
-    meta(html, "og:site_name") ?? meta(html, "application-name") ?? (title ? cleanTitle(decode(title), domain) : null);
+  // A site name can carry its tagline too ("WorkCompass - Easy to use Performance Management software"): the brand alone.
+  const siteName = meta(html, "og:site_name") ?? meta(html, "application-name");
+  const name = siteName ? displayCompanyName(siteName) : title ? cleanTitle(decode(title), domain) : null;
   const description = meta(html, "og:description") ?? meta(html, "description");
   const industry = suggestIndustry(`${title ?? ""} ${description ?? ""}`);
   // Site unreachable or untitled: fall back to the domain's name ("acme-robotics.com" -> "Acme Robotics").

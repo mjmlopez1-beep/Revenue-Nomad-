@@ -246,7 +246,8 @@ export function Ui3Contracts() {
     );
     return (
       <>
-        <Band density="none" title="Contracts." sub={sub} extra={send} />
+        {/* One Send for signature on screen (owner audit 2026-12-03): with nothing sent yet, the one inside the empty state. */}
+        <Band density="none" title="Contracts." sub={sub} extra={v.rows.length ? send : undefined} />
         {!v.canSend && (
           // Sending is Close (lib/proposals/store.ts PRO_SEND; onFree is "not Close"): Free and Pro are told so, by name (F34).
           <Gate title="Sending for signature is on Close" onPlans={() => openPlans("billing")}>

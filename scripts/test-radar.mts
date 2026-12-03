@@ -538,12 +538,15 @@ async function main() {
   check("a line says what happened and why", page?.rows[1]?.lines[0] === "Just hired a fractional Marketing leader · Marketing usually comes before Sales. No fractional Sales leader on Merlin. We haven't checked their team page yet", page?.rows[1]?.lines);
   check("the view names no company and no person", !named(page).length, named(page));
   check("and carries only the public ids of the member's own signal companies", pubLeaks(page).every((x) => x === pub("c_beta") || x === pub("c_acme")), pubLeaks(page));
-  check("the days: the last 7, today first, each with its companies", page?.days.length === 7 && page.days[0].day === page.today && page.days.find((d) => d.day === day0)?.companies === 2 && page.days.find((d) => d.day === day2)?.companies === 2, page?.days);
+  // Changed (owner audit 2026-12-03): a day counts only signals that happened in the last 30 days (types.ts sigInRange).
+  // day2's two (a Growth hire from Aug, a tenure mark from Aug) are months old, so it counts none; day0's are from this month and last.
+  check("the days: the last 7, today first, each with its companies", page?.days.length === 7 && page.days[0].day === page.today && page.days.find((d) => d.day === day0)?.companies === 2 && page.days.find((d) => d.day === day2)?.companies === 0, page?.days);
   check("the page says what it watches", page?.function === "Sales" && page.before.join() === "Marketing,RevOps,Finance" && page.ready && page.on && page.email && page.slack, page);
   const latest = await radar.radarView("tok-sal-0001", null, nowIso());
-  check("no day asked: the latest day with something in it", latest?.day === day2 && latest.rows.map((x) => x.id).sort().join() === [pub("c_acme"), pub("c_echo")].sort().join(), { day: latest?.day, rows: latest?.rows.map((x) => x.id) });
+  // Changed (owner audit 2026-12-03): the latest day with a recent signal in it, so Home never counts a months-old one.
+  check("no day asked: the latest day with something recent in it", latest?.day === day0 && latest.rows.map((x) => x.id).sort().join() === [pub("c_acme"), pub("c_beta")].sort().join(), { day: latest?.day, rows: latest?.rows.map((x) => x.id) });
   const old = await radar.radarView("tok-sal-0001", "2020-01-01", nowIso());
-  check("a day older than what is kept: the latest, and it says so", !!old?.expired && old.day === day2, old);
+  check("a day older than what is kept: the latest, and it says so", !!old?.expired && old.day === day0, old);
   check("a day that isn't one: the same", !!(await radar.radarView("tok-sal-0001", "../../x", nowIso()))?.expired);
   const moPage = await radar.radarView("tok-mo-0001", day0, nowIso());
   check("another member's link with the same day lists only their own companies", (moPage?.rows ?? []).every((x) => x.id !== pub("c_beta")) && (moPage?.rows.length ?? 0) === 2, moPage?.rows);
