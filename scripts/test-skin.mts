@@ -190,18 +190,22 @@ async function main() {
   const w1 = text(h1);
   check("the brand's root (.mk, data-skin)", /class="lp mk" data-skin="merlin"/.test(h1));
   check("two join forms (hero and closing)", (h1.match(/lp-join-input/g) ?? []).length === 2, (h1.match(/lp-join-input/g) ?? []).length);
-  check("the join button says what joining gets", (w1.match(/Get 25 credits/g) ?? []).length === 2);
+  // Owner audit 2026-12-03: one label on every button that starts joining, "Find your way in" (was "Get 25 credits" on the forms).
+  check("the join forms' buttons say Find your way in, like the header's", (h1.match(/lp-join-btn num">Find your way in</g) ?? []).length === 2 && !/Get 25 credits/.test(w1));
   check("Sign in is offered", /Sign in/.test(w1));
   check("the trial is the rules' (14 days, named after Pro while Close is hidden)", TRIAL_DAYS === 14 && w1.includes(`${TRIAL_DAYS}-day Pro trial`) && !/21-day/.test(w1), w1.match(/\d+-day [A-Za-z]+ trial/g));
   check("Close hidden: Free and Pro only, no Close anywhere", /data-plan="free"/.test(h1) && /data-plan="pro"/.test(h1) && !/data-plan="close"/.test(h1) && !/\bClose\b/.test(w1), w1.match(/.{40}\bClose\b.{40}/g));
   check("Pro's price, monthly first", w1.includes(`$${PRICES.month} a month, or $${PRICES.year} a year`));
   check("no beta price without the beta link", !/data-beta/.test(h1) && !w1.includes(betaLine("pro", "month")));
-  // The 3D story as built (owner: always all seven chapters, the Propose chapter included while Proposals is "Coming soon").
+  // The 3D story as built: always all seven chapters. Owner audit 2026-12-03: chapter 06 is Contracts (it ships), not the
+  // proposal from the Evidence Bank (both "Coming soon"), and 07 sells only what contracts do.
   check("the story's stage: one canvas.stage in the pinned story", (h1.match(/<canvas class="stage"/g) ?? []).length === 1 && /class="story-wrap"/.test(h1) && /class="story-pin"/.test(h1));
-  check("seven chapters, ch-1 to ch-7, Propose kept while Proposals is soon", [1, 2, 3, 4, 5, 6, 7].every((n) => h1.includes(`id="ch-${n}"`)) && (h1.match(/class="chapter"/g) ?? []).length === 7 && /Send a proposal that earns the yes\./.test(w1));
+  check("seven chapters, ch-1 to ch-7, 06 is Contracts, no proposal sold", [1, 2, 3, 4, 5, 6, 7].every((n) => h1.includes(`id="ch-${n}"`)) && (h1.match(/class="chapter"/g) ?? []).length === 7 && /Send your contract for signature\./.test(w1) && !/Send a proposal|Evidence Bank|Propose\b/.test(text(h1.slice(h1.indexOf('class="story-wrap"'), h1.indexOf('id="rates"')))));
   check("chapter 01's headline and lead are the owner's (2026-12-01)", w1.includes("Your next Fractional client is looking for you.") && w1.includes("More operators move into fractional work every year. Cut through noise and stand out.") && !w1.includes("you can’t see it") && !w1.includes("hundreds of replies"));
   check("the sample cards and the rail, as built", ["card-note", "tag-intro", "card-wf", "card-doc", "rail-fill", "class=\"sig\""].every((c) => h1.includes(c)));
-  check("the story's sample copy, as built", ["Cut through noise and stand out.", "ready the moment you ask", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times. Most time spent on pricing."].every((x) => w1.includes(x)), ["Cut through noise and stand out.", "ready the moment you ask", "50 to 150 people", "$8,500 a month", "Price set against 76 operators", "Opened 3 times"].filter((x) => !w1.includes(x)));
+  // Owner audit 2026-12-03: no made-up price or operator count in the story (the live benchmark is the one count shown).
+  const storyWant = ["Cut through noise and stand out.", "ready the moment you ask", "50 to 150 people", "Contract · Larkspur", "Signature fields placed for you", "Opened by the client. Merlin says when to follow up."];
+  check("the story's sample copy, as built", storyWant.every((x) => w1.includes(x)) && !/\$8,500|76 operators|Opened 3 times/.test(w1), storyWant.filter((x) => !w1.includes(x)));
   check("the sample company is made up (Larkspur), never the real one", !/upserve/i.test(h1) && /Larkspur/.test(w1));
   // Owner, 2026-12-02: nothing under the join button, and the record and warm path read as real records.
   check("nothing under the join button: no free plan or no card small print, no tagline", !/trial, no card\./.test(w1) && !/Free plan, \d+ credits to start/.test(w1) && !/A familiar way in · Run by/.test(w1) && !/Already a member\?/.test(w1), w1.match(/.{60}trial, no card\..{20}/g));
@@ -233,7 +237,8 @@ async function main() {
   // The plans' buttons (launch audit 2026-12-02): dark text on the light cards, light only on the dark best card; every account starts on the same trial.
   const ctas = (h: string) => [...h.matchAll(/<button type="button" class="mk-btn ([\w-]+)" data-plan-cta="(\w+)">([^<]+)</g)].map((m) => ({ cls: m[1], plan: m[2], say: m[3] }));
   const c3 = ctas(h3);
-  check("plans' buttons: Free Start free, Pro and Close Try free for 14 days", c3.length === 3 && c3[0].say === "Start free" && c3[1].say === `Try free for ${TRIAL_DAYS} days` && c3[2].say === `Try free for ${TRIAL_DAYS} days`, c3);
+  // Owner audit 2026-12-03: every plan card's button says Find your way in (was Start free and Try free for 14 days).
+  check("plans' buttons: every card says Find your way in", c3.length === 3 && c3.every((c) => c.say === "Find your way in"), c3);
   check("plans' buttons: the light cards (Free, Pro) dark on light, only the dark Close card on dark", c3[0]?.cls === "mk-btn-quiet" && c3[1]?.cls === "mk-btn-quiet" && c3[2]?.cls === "mk-btn-ondark" && /class="mk-plan mk-plan-best" data-plan="close"/.test(h3), c3);
   const c1 = ctas(h1);
   check("Close hidden: Pro is the dark best card, its button on dark", c1.length === 2 && c1[1].plan === "pro" && c1[1].cls === "mk-btn-ondark" && /class="mk-plan mk-plan-best" data-plan="pro"/.test(h1), c1);

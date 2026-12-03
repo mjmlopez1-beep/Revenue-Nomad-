@@ -399,10 +399,9 @@
   tl.add(S, { wf: 1, duration: 760, ease: "inOutCubic" }, 4 * CH + 200);
   dom(wf, { opacity: [0, 1], translateY: [24, 0], duration: 260, ease: "outQuad" }, 4 * CH + 380);
   dom(wf.querySelectorAll("li"), { opacity: [0.2, 1], duration: 140, delay: A.stagger(130) }, 4 * CH + 520);
-  // 6 propose: proof, a recommended price, and where it sits on the dial
+  // 6 contracts: your own agreement, fields placed, sent to the person who signs. No price dial (owner audit
+  // 2026-12-03: the story sells only what ships, and the dial's median and price were a made-up sample).
   dom(wf, { opacity: 0, translateY: -20, duration: 200 }, 5 * CH + 10);
-  tl.add(S, { gauge: 1, duration: 300, ease: "outQuad" }, 5 * CH + 200);
-  tl.add(S, { price: 1, duration: 320, ease: "outCubic" }, 5 * CH + 380);
   dom(doc, { opacity: [0, 1], translateY: [24, 0], duration: 260, ease: "outQuad" }, 5 * CH + 160);
   dom(doc.querySelectorAll("li"), { opacity: [0.25, 1], duration: 120, delay: A.stagger(90) }, 5 * CH + 360);
   // 7 sign and learn: signed, read, and every stair lines up to your seat
@@ -422,7 +421,7 @@
   // ---------- phones: stacked chapters, each with its own drawing
   if (stacked) {
     var FRAMES = [[1.12, 0.5, 0.92], [1.3, 0.5, 0.9], [1.0, 0.5, 1.0], [1.0, 0.52, 1.0], [1.08, 0.5, 0.9], [1.08, 0.48, 0.9], [1.12, 0.5, 1.0]];
-    var DESC = ["Pieces of a terraced tower drift apart.", "The pieces form a tower whose five terraces are labelled who is hiring, why they hired, who held the seat, what it paid and who decides.", "At night the tower closes and the operators you know appear on its terraces, linked to you.", "A gold path climbs the stairs from you to Tess, who holds the marketing seat at Larkspur.", "Seen from above the terraces are the rings of a clock, and they turn.", "On the outer ring your price sits on the rate gauge against a median of $7,500 a month.", "The stairs line up into one staircase from you to the top, which turns gold: your seat."];
+    var DESC = ["Pieces of a terraced tower drift apart.", "The pieces form a tower whose five terraces are labelled who is hiring, why they hired, who held the seat, what it paid and who decides.", "At night the tower closes and the operators you know appear on its terraces, linked to you.", "A gold path climbs the stairs from you to Tess, who holds the marketing seat at Larkspur.", "Seen from above the terraces are the rings of a clock, and they turn.", "Seen from above the rings of the clock hold still while your contract goes out.", "The stairs line up into one staircase from you to the top, which turns gold: your seat."];
     var cards = { 3: root.querySelector(".card-note"), 4: root.querySelector(".card-wf"), 5: root.querySelector(".card-doc") };
     var signedDoc = cards[5].cloneNode(true); signedDoc.classList.add("is-signed"); cards[6] = signedDoc;
     chapters.forEach(function (c, n) {

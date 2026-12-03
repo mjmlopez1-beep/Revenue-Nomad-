@@ -13,6 +13,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { IconX, post } from "../ui/shared";
 import { mailto, signInFailText } from "./contact";
 import { Doorway, NomadArt } from "../ui/fractions/lazy";
+import { useLinkWait } from "./linkWait";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 /** A bare 6-digit code from the sign-in email: it only works with the email it went to (POST signInCode). */
@@ -121,6 +122,11 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
   const panelRef = useRef<HTMLDivElement>(null);
   const id = useId();
   const leave = useBackCloses(open, onClose);
+  // Waiting on the emailed link: signs this browser in once it is opened here, or approved from another device (linkWait.ts).
+  useLinkWait(open && emailOn && mailState === "sent", async () => {
+    await leave();
+    await onSignedIn();
+  });
 
   useEffect(() => {
     if (!open) return;

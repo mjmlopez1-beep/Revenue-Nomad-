@@ -76,6 +76,22 @@ export interface StoredSignIn {
   grant?: string;
   /** "email": when that email link stops working. */
   grantExp?: string;
+  /** "signin" or "join": the hash of the waiting browser's key (lib/signin.ts), the browser that asked for this email. */
+  wait?: string;
+}
+
+/**
+ * A browser waiting on "Check your inbox" whose link was opened on another device (lib/signin.ts, owner audit
+ * 2026-12-03). It signs in when it next asks, once the device that opened the link approved it. Only hashes are
+ * kept: `id` of the waiting browser's key, `approve` of the key the other device approves with. Gone when used,
+ * and once the link would have expired.
+ */
+export interface StoredSignInWait {
+  id: string;
+  memberId: string;
+  exp: string;
+  approved: boolean;
+  approve?: string;
 }
 
 /** The state fields this feature adds (all optional, so an older state file loads as it is). */
@@ -85,6 +101,8 @@ export interface MessagingState {
   blocks?: Record<string, string[]>;
   messageReports?: StoredMessageReport[];
   signins?: StoredSignIn[];
+  /** Browsers waiting on an emailed link that was opened on another device (StoredSignInWait). */
+  signinWaits?: StoredSignInWait[];
   /** A seed member's personal sign-in token after "Sign out on other devices" (the seed's own stops working). */
   tokens?: Record<string, string>;
   /** Email links already used to sign in (lib/emailIn.ts): the link's hash, and when it would have expired. */
