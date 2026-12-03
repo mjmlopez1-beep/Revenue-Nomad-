@@ -10,3 +10,16 @@
   color: var(--m-ink, #0b1d18);
   letter-spacing: -0.01em;
 }
+/* NavMark: the logo on the dark sidebar of the loading frame. */
+.bm-nav {
+  gap: 0.4em;
+}
+.bm-word-dark {
+  color: #f3efe6;
+}
+.bm-word-u3 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 500;
+  color: #f6f2e8;
+  letter-spacing: -0.02em;
+}

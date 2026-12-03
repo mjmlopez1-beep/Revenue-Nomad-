@@ -14,7 +14,7 @@
  *   Ui3Top      the breadcrumb, the search, the bell, credits and Add what you know.
  *   Ui3MobileTop, Ui3TabBar, Ui3More   phones and tablets.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Me } from "@/lib/tableTypes";
 import type { NavItem2 } from "../navModel";
 import type { Crumb } from "../shell/Header";
@@ -24,8 +24,9 @@ import { store } from "../hooks";
 import { Art, MarkIcon } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { useTargets, useWarmShared, warmList } from "./data";
+import { usePipeline } from "../pipelineStore";
 import { initialsOf } from "./model";
-import { SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL } from "./navGroups";
+import { SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, showCrumb, splitSoon } from "./navGroups";
 export { UI3_GROUP_KEYS, UI3_LABEL } from "./navGroups";
 import "./fonts";
 import "./shell.css";
@@ -75,6 +76,8 @@ export interface U3Groups {
   community: U3Item[];
   /** Behind the gear (and in More on phones): the rest of Merlin. */
   more: U3Item[];
+  /** Pages marked Coming soon (Proposals, Evidence Bank): one "Coming soon" line at the foot of the nav, not slots in Work. */
+  soon: U3Item[];
 }
 
 const ICON: Record<string, IconName> = {
@@ -84,18 +87,36 @@ const ICON: Record<string, IconName> = {
 };
 const LABEL = UI3_LABEL;
 
-/** The nav's counts, from real data: people the member knows, Opportunities, companies with a way in. */
+/**
+ * The counts last shown, kept for the whole visit (a part drawn again, or the full table on its way,
+ * shows these instead of a partial count).
+ */
+let held: { network: number | null; companies: number | null; warm: number | null } = { network: null, companies: null, warm: null };
+
+/**
+ * The nav's counts, from real data: people the member knows, Opportunities, companies with a way in.
+ * Each has one source, the same list its page shows, and is worked out only once everything it reads
+ * has loaded (the whole table, ways in, Warm Paths' list, the pipeline). Until then the last count
+ * shown holds (holdCount), so a badge never reads 1, then 7, then 1 on one visit (owner audit 2026-12-03).
+ */
 function useCounts() {
-  const known = useKnown().known;
-  const { opps } = useTargets();
-  const warm = useWarmShared().data;
-  const { view: paths } = usePaths();
-  return {
-    network: known ? known.people.filter((p) => !p.away).length : null,
-    companies: opps.length,
+  const k = useKnown();
+  const t = useTargets();
+  const warm = useWarmShared();
+  const paths = usePaths();
+  const pipe = usePipeline(true);
+  const warmReady = !!warm.data || warm.off || warm.failed;
+  const targetsReady = !t.loading && paths.ready && warmReady && (!!pipe.view || pipe.failed);
+  const next = {
+    network: holdCount(held.network, !!k.known || k.off || k.failed, k.known ? k.known.people.filter((p) => !p.away).length : null),
+    companies: holdCount(held.companies, targetsReady, t.opps.length),
     // The same list Home and Warm Paths show (data.ts warmList): a locked company's way in is not counted while the page leaves it out.
-    warm: warm ? warmList(warm).length : paths ? Object.values(paths.counts).filter((c) => c.n > 0).length : null,
+    warm: holdCount(held.warm, warmReady, warm.data ? warmList(warm.data).length : null),
   };
+  useEffect(() => {
+    held = next;
+  });
+  return next;
 }
 
 export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (k: string) => string, billing = false): U3Groups {
@@ -132,12 +153,16 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
       billing: { count: null },
     };
     const group = (keys: readonly string[]) => list(keys.map((k) => mk(k, extra[k])));
+    // Coming soon pages leave their group for the one line at the foot (owner audit 2026-12-03, fix 15).
+    const work = splitSoon(group(UI3_GROUP_KEYS.work));
+    const community = splitSoon(group(UI3_GROUP_KEYS.community));
     return {
       top: group(UI3_GROUP_KEYS.top),
       find: group(UI3_GROUP_KEYS.find),
-      work: group(UI3_GROUP_KEYS.work),
-      community: group(UI3_GROUP_KEYS.community),
+      work: work.live,
+      community: community.live,
       more: group(UI3_GROUP_KEYS.more),
+      soon: [...work.soon, ...community.soon],
     };
   }, [nav2, current, hrefOf, billing, counts.network, counts.companies, counts.warm]);
 }
@@ -194,18 +219,18 @@ export function Ui3Nav({
       </>
     ) : null;
   const sub = me.title || (me.function ? `Fractional ${me.function}` : "Member");
-  // The sidebar folds to a 72px icon rail. The member's choice is kept in this browser; with none yet, Pipeline under 1440px opens folded (so its company names fit).
-  const onPipe = [...groups.work].some((x) => x.key === "pipeline" && x.current);
+  // The sidebar folds to a 72px icon rail only when the member folds it (kept in this browser). It is the same on every
+  // page: it never folds by itself on Pipeline (owner audit 2026-12-03, fix 14).
   const [pref, setPref] = useState<string | null>(null);
-  const [wide, setWide] = useState(true);
   useEffect(() => {
     setPref(store.get(RAIL_KEY));
-    const on = () => setWide(window.innerWidth >= 1440);
-    on();
-    window.addEventListener("resize", on);
-    return () => window.removeEventListener("resize", on);
   }, []);
-  const rail = pref ? pref === "rail" : onPipe && !wide;
+  const rail = pref === "rail";
+  const soonOn = groups.soon.some((x) => x.current);
+  const [soonOpen, setSoonOpen] = useState(soonOn);
+  useEffect(() => {
+    if (soonOn) setSoonOpen(true);
+  }, [soonOn]);
   useEffect(() => {
     document.documentElement.classList.toggle("u3-railed", rail);
     return () => document.documentElement.classList.remove("u3-railed");
@@ -241,6 +266,16 @@ export function Ui3Nav({
         {sec("Find", groups.find)}
         {sec("Work", groups.work)}
         {sec("Community", groups.community)}
+        {groups.soon.length > 0 && (
+          <>
+            <button type="button" className="m-nav-item u3-soon" aria-expanded={soonOpen} onClick={() => setSoonOpen((x) => !x)} title={SOON_LINE}>
+              <Ic n="sprout" />
+              <span className="u3-nl">{SOON_LINE}</span>
+              <span className="m-count">{groups.soon.length}</span>
+            </button>
+            {soonOpen && groups.soon.map((it) => <NavLink key={it.key} it={{ ...it, pill: null }} onNav={onNav} cls="m-nav-item u3-soon-item" />)}
+          </>
+        )}
       </nav>
       <div className="m-nav-foot m-account">
         <button type="button" className="m-user" ref={accountRef} onClick={onAccount} aria-haspopup="menu">
@@ -257,6 +292,9 @@ export function Ui3Nav({
     </aside>
   );
 }
+
+/** The one line Coming soon pages sit under, at the foot of the nav and in More. */
+const SOON_LINE = "Coming soon";
 
 /* ---------- the gear's menu: the rest of Merlin, and the theme ---------- */
 
@@ -300,10 +338,42 @@ export function Ui3GearMenu({ groups, anchor, onNav, onClose, theme, setTheme }:
 
 /* ---------- the top bar ---------- */
 
+/**
+ * The breadcrumb. Home has none. A parent with no room is left out whole (the page's own title stays),
+ * never cut to a letter: the parents' full width is measured, and they come back when the bar is wide
+ * enough again (owner audit 2026-12-03, fix 14).
+ */
 export function Crumbs({ crumbs, title }: { crumbs: Crumb[]; title: string }) {
+  const ref = useRef<HTMLElement>(null);
+  const [room, setRoom] = useState(true);
+  /** The width the whole breadcrumb needs with its parents, measured while they show. */
+  const need = useRef(0);
+  const key = crumbs.map((c) => c.label).join("\u0001") + "\u0002" + title;
+  useLayoutEffect(() => {
+    setRoom(true);
+    need.current = 0;
+  }, [key]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !crumbs.length || typeof ResizeObserver === "undefined") return;
+    const fit = () => {
+      if (room) {
+        const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+        const kids = [...el.children] as HTMLElement[];
+        need.current = kids.reduce((n, k) => n + k.scrollWidth, 0) + gap * Math.max(0, kids.length - 1);
+      }
+      const ok = need.current <= el.clientWidth + 1;
+      if (ok !== room) setRoom(ok);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [room, key, crumbs.length]);
+  if (!showCrumb(crumbs, title)) return <div className="m-crumb" aria-hidden />;
   return (
-    <nav className="m-crumb" aria-label="Breadcrumb">
-      {crumbs.map((c) => (
+    <nav className="m-crumb" aria-label="Breadcrumb" ref={ref}>
+      {crumbParents(crumbs, title, room).map((c) => (
         <span key={c.label} className="u3-cr">
           {c.href && c.go ? (
             <a
@@ -461,6 +531,7 @@ export function Ui3More({ groups, onNav, onClose, theme, setTheme }: { groups: U
         {sec("Work", groups.work)}
         {sec("Community", groups.community)}
         {sec("More", groups.more)}
+        {sec(SOON_LINE, groups.soon.map((it) => ({ ...it, pill: null })))}
         <div className="u3-more-sec">
           <h2 className="m-nav-sec">Theme</h2>
           <div className="m-seg u3-theme" role="group" aria-label="Theme">

@@ -21,6 +21,27 @@ const Warm = dynamic(() => import("./Warm").then((m) => m.Ui3Warm), { ssr: false
 const WorkPage = dynamic(() => import("./work/WorkPage").then((m) => m.WorkPage), { ssr: false, loading: wait });
 const Crystal = dynamic(() => import("./Crystal").then((m) => m.Ui3Crystal), { ssr: false, loading: wait });
 
+/**
+ * Fetch every page's code once the whole table is here and the page is idle (TradingPost), so a sidebar
+ * click draws the page at once instead of the loading drawing while its code downloads.
+ */
+export function preloadUi3() {
+  for (const f of [
+    () => import("./Home"),
+    () => import("./Crystal"),
+    () => import("./Targets"),
+    () => import("./Company"),
+    () => import("./Network"),
+    () => import("./Warm"),
+    () => import("./work/WorkPage"),
+    () => import("./work/pipeline/PipelinePage"),
+    () => import("./work/workflows/WorkflowsPage"),
+    () => import("./work/contracts/ContractsPage"),
+    () => import("./work/community/CommunityPage"),
+  ])
+    void f().catch(() => {});
+}
+
 export function Ui3Page({ k }: { k: Ui3PageKey }) {
   if (k === "home") return <Home />;
   if (k === "crystal") return <Crystal />;
