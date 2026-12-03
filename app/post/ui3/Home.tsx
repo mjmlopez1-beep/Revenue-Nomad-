@@ -431,13 +431,13 @@ export function Ui3Home() {
                     <span className="m-bignum" style={{ color: "var(--m-forest-ink)" }}>
                       {knownN ?? "·"}
                     </span>
-                    <span>people you already know</span>
+                    <span>{knownN === 1 ? "person you already know" : "people you already know"}</span>
                   </button>
                   <button type="button" onClick={() => goTargets(c)}>
                     <span className="m-bignum" style={{ color: "var(--m-co-ink)" }}>
                       {opps.length}
                     </span>
-                    <span>companies to talk to</span>
+                    <span>{opps.length === 1 ? "company to talk to" : "companies to talk to"}</span>
                   </button>
                   <button type="button" onClick={() => c.openPage("warm")}>
                     <span className="m-bignum" style={{ color: "var(--m-am-ink)" }}>

@@ -529,7 +529,7 @@ function Mine({ list, reload, open, onTemplates }: { list: ListView; reload: () 
                 <WIc n={x.mode === "simple" ? "bolt" : "canvas"} />
               </span>
               <div style={{ minWidth: 0 }}>
-                <div className="m-name">
+                <div className="m-name wf-rowname" title={x.name}>
                   <span>{x.name}</span>
                 </div>
                 <small>{x.mode === "simple" ? "Simple" : "Advanced"} · {x.ceiling ? `up to ${creditWords(x.ceiling)} a run` : "no credits a run"}</small>

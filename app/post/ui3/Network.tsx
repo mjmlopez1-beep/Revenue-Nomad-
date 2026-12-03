@@ -437,12 +437,24 @@ export function Ui3Network() {
                       })}
                     </ul>
                   ) : (
-                    <div className="empty">
-                      <b>Nobody here with these filters.</b>
-                      <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => (setGrp(null), setQf(null), setSrc(null), setTab("all"))}>
-                        Clear filters
-                      </button>
-                    </div>
+                    grp || qf || src ? (
+                      <div className="empty">
+                        <b>Nobody here with these filters.</b>
+                        <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => (setGrp(null), setQf(null), setSrc(null), setTab("all"))}>
+                          Clear filters
+                        </button>
+                      </div>
+                    ) : (
+                      // No filter is on: the list is empty because nobody is here yet, so say that and offer the way to fill it.
+                      <div className="empty">
+                        <b>Nobody here yet.</b>
+                        <span>Bring in who you know and Merlin shows them here, with the companies they can open.</span>
+                        <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => setImporting(true)}>
+                          <Ic n="plus" />
+                          Import contacts
+                        </button>
+                      </div>
+                    )
                   )}
                 </div>
               </section>

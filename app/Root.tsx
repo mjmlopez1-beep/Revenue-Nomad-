@@ -124,6 +124,12 @@ const SKELETON_CSS = `
   .sk-card .sk-line{width:80%}
   .sk-hero{margin-top:40px}
 }
+/* The new brand (rn_skin): the dark evergreen sidebar and its wordmark, as ui3 draws them, so the frame doesn't flip from the old light lockup when the app lands. */
+.sk-brand .sk-rail{width:212px;background:#0b1d18;border-right:0}
+.sk-brand .sk-rail .sk-line{background:#183329}
+.sk-brand .sk-col,.sk-brand .sk-top{background:#f8f6f0}
+.sk-brand .sk-top{border-bottom:0}
+.sk-word{font:400 28px/1 "Young Serif",Georgia,serif;color:#f6f2e8;letter-spacing:-.01em;padding-left:10px}
 @media (max-width:640px){.sk-lpbar{height:56px}.sk-lpbar-in{padding:0 16px}.sk-lpbar .logo-svg{height:40px!important;width:auto!important}}
 `;
 
@@ -137,6 +143,7 @@ function Skeleton({ member, problem }: { member?: boolean; problem?: React.React
   // The server's HTML can't read the hint, so it draws the landing's bar; the browser corrects it as it hydrates.
   const hinted = useSyncExternalStore(noSubscribe, likelyMember, () => false);
   const app = member ?? hinted;
+  const brand = useSyncExternalStore(noSubscribe, skinHere, () => false);
   const bars = (n: number, cls: string) =>
     Array.from({ length: n }, (_, k) => (
       <div key={k} className={cls}>
@@ -165,13 +172,11 @@ function Skeleton({ member, problem }: { member?: boolean; problem?: React.React
       </div>
     );
   return (
-    <div className="sk" role={problem ? undefined : "status"} aria-busy={!problem}>
+    <div className={`sk${brand ? " sk-brand" : ""}`} role={problem ? undefined : "status"} aria-busy={!problem}>
       <style>{SKELETON_CSS}</style>
       <div className="sk-body">
         <div className="sk-rail" aria-hidden>
-          <div className="sk-rail-top">
-            <Logo height={30} label={null} />
-          </div>
+          <div className="sk-rail-top">{brand ? <span className="sk-word">merlin</span> : <Logo height={30} label={null} />}</div>
           <div className="sk-rail-lines">
             {Array.from({ length: 9 }, (_, k) => (
               <span key={k} className="sk-line" style={{ width: `${50 + ((k * 37) % 40)}%` }} />

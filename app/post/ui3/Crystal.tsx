@@ -142,6 +142,14 @@ export function Ui3Crystal() {
       </main>
     );
 
+  // The list came back before the company details did: say it is loading, never "0 companies" for a moment.
+  if ((view.rows?.length ?? 0) > 0 && all.length === 0 && c.byId.size === 0)
+    return (
+      <main className="tp-main tp-main-page u3 u3p">
+        <Wait big line="Reading your Crystal Ball" />
+      </main>
+    );
+
   const icpWords = [fn && fn !== "Other" ? fn : null, "your ideal client"].filter(Boolean).join(" · ");
   const ranges = (view.ranges ?? []).filter((r) => RADAR_RANGES.some((x) => x.range === r.range));
 
