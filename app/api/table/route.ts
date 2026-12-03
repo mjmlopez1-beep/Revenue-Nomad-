@@ -36,7 +36,7 @@ import { googleConfigured } from "@/lib/google/config";
 import { granolaOn } from "@/lib/granola/types";
 import { sendOn } from "@/lib/send";
 import { tidy, wellFormed } from "@/lib/tableFields";
-import { createSignIn, isOneTimeToken, noAccountEmail, oneTimeEmail, redeemCode, redeemLink, rotateToken } from "@/lib/signin";
+import { SIGNIN_TTL_MS, approveWait, claimWait, createSignIn, isOneTimeToken, newWaitKey, noAccountEmail, oneTimeEmail, redeemCode, redeemLinkFrom, rotateToken } from "@/lib/signin";
 import { listConversations, unreadFor } from "@/lib/messages";
 import { PreviewError, preview } from "@/lib/preview";
 import { radarView, returnQuery } from "@/lib/radar";
@@ -50,6 +50,12 @@ import { quoteUnlock } from "@/lib/unlockQuote";
 export const dynamic = "force-dynamic";
 
 const COOKIE = "rn_table";
+/**
+ * The browser waiting on "Check your inbox" (lib/signin.ts, owner audit 2026-12-03): a random key set with every
+ * sign-in or join email this browser asks for, member or not. HttpOnly and only sent to this route; the page never
+ * reads it. It lets this browser sign itself in once its link is opened here, or approved on another device.
+ */
+const WAIT_COOKIE = "rn_wait";
 /** "See it as a member": an admin's view built as a member's (buildView's asMember). Does nothing for anyone else. */
 const AS_MEMBER_COOKIE = "rn_as_member";
 const gz = promisify(gzip);
@@ -65,6 +71,18 @@ function withSession(req: NextRequest, res: NextResponse, token: string) {
     secure: (req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")) === "https",
     path: "/",
     maxAge: 60 * 60 * 24 * 365,
+  });
+  return res;
+}
+
+/** Set a fresh waiting key on this browser, for the email this answer says was sent. */
+function withWait(req: NextRequest, res: NextResponse, key: string) {
+  res.cookies.set(WAIT_COOKIE, key, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: (req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")) === "https",
+    path: "/api/table",
+    maxAge: Math.round(SIGNIN_TTL_MS / 1000),
   });
   return res;
 }
@@ -91,6 +109,9 @@ const SIGNED_OUT_ALERTS = "You're signed out. Sign in again to see your alerts."
 /** The same answer whether or not the email belongs to a member, so nobody can test which emails are members. */
 const LINK_ON_ITS_WAY = "If that email is on Merlin, a link is on its way.";
 const LINK_USED = "That link has expired or was used. Type your email and Merlin sends a new one.";
+/** "Yes, sign it in" on the device that opened the link: done, or too late (the link's 20 minutes passed, or it was used). */
+const WAIT_APPROVED = "Done. Your other device is signing in now.";
+const WAIT_GONE = "That other device can't be signed in from here any more. Type the code from the email there instead.";
 const CODE_FAILED = "That code didn't work. A code works once, for 20 minutes, and stops after 5 wrong tries. Ask for a new email if you need one.";
 /** The key an email is counted under for the per-address limits (case and spaces don't make a new one). */
 const mailKey = (raw: unknown) => String(raw ?? "").trim().toLowerCase().slice(0, 120);
@@ -112,9 +133,10 @@ function logMail(kind: string, to: string, r: SendOutcome | { outcome: "error"; 
  * Resend has answered before the route does, so nothing is left to a promise nobody waits for.
  * `back`: returnQuery, so the link opens where the visitor asked from.
  */
-async function sendOneTime(req: NextRequest, m: { id: string; name: string; email: string }, purpose: "signin" | "join", back = ""): Promise<void> {
+async function sendOneTime(req: NextRequest, m: { id: string; name: string; email: string }, purpose: "signin" | "join" | "back", back = "", wait: string | null = null): Promise<void> {
   try {
-    const { token, code } = await createSignIn(m.id, purpose);
+    // "back": a member who joined again. Their link is a sign-in link, its email says Welcome back.
+    const { token, code } = await createSignIn(m.id, purpose === "join" ? "join" : "signin", wait);
     const e = oneTimeEmail(m.name, `${origin(req)}/?k=${encodeURIComponent(token)}${back}`, code, purpose);
     logMail(purpose, m.email, await sendEmailResult(m.email, e.subject, e.text, e.html));
   } catch (e) {
@@ -549,6 +571,9 @@ function sound<T>(x: T, depth = 0): T {
  *                                     A one-time link from a sign-in email (lib/signin.ts) works here once.
  * POST { emailLink: email }           email me a one-time sign-in link and code (email on). Same answer for any address.
  * POST { signInCode: { email, code } } sign in with the 6-digit code from that email.
+ * POST { signInWait: true }           the "Check your inbox" screen asks, every 3 seconds: { in: true } once its link
+ *                                     was opened in this browser or approved on another device (the rn_wait cookie).
+ * POST { approveWait: key }           signed in by a link another browser was waiting on: "Yes, sign it in" there too.
  * POST { emailMe: true }              signed in: email myself a one-time link (another device).
  * POST { rotateLink: true }           signed in: "Sign out on other devices" (a new personal token, set here).
  * POST { join: { name, email, ref, code } } join (code: a discount code from ?code=, kept for checkout). With email switched on, we email a sign-in link
@@ -578,12 +603,37 @@ export const POST = guarded(async (req: NextRequest) => {
     if (/^\d{6}$/.test(raw.replace(/\s/g, ""))) return err("Codes go in the box under your email. Type your email first.");
     // Tokens are base64url, so a link copied with a trailing "." or inside <…> still works.
     const token = raw.match(/[?&]k=([A-Za-z0-9_-]+)/)?.[1] ?? raw.replace(/[^A-Za-z0-9_-]/g, "");
-    // A personal link, else a one-time link from a sign-in email (lib/signin.ts), used up here.
-    const m = token ? (await memberForToken(token)) ?? (isOneTimeToken(token) ? await redeemLink(token) : null) : null;
+    // A personal link, else a one-time link from a sign-in email (lib/signin.ts), used up here. A one-time link
+    // another browser is waiting on hands this device a key to let that browser follow (handoff, approveWait below).
+    const personal = token ? await memberForToken(token) : null;
+    const used = !personal && isOneTimeToken(token) ? await redeemLinkFrom(token, req.cookies.get(WAIT_COOKIE)?.value) : null;
+    const m = personal ?? used?.member ?? null;
     if (!m) return err(isOneTimeToken(token) ? LINK_USED : "That sign-in link or code didn't work. Paste the whole thing, or type your email and Merlin sends a new one.", 401);
     // The network a member signs in from is kept (hashed) for the invite rule: see touch().
     await touch(m.token, ip).catch((e) => console.error("sign-in network not saved", e));
-    return withSession(req, NextResponse.json({ ok: true }), m.token);
+    return withSession(req, NextResponse.json({ ok: true, ...(used?.handoff ? { handoff: used.handoff } : {}) }), m.token);
+  }
+
+  // "Check your inbox" asks whether its link was opened. Signed in already (the link opened in this browser) or
+  // approved from another device: in. The same answer for every waiting browser until then, member or not.
+  if (body.signInWait === true) {
+    if (limited(`wait:${ip}`, 300, 60_000)) return err(SLOW, 429);
+    if (await memberForToken(req.cookies.get(COOKIE)?.value ?? null)) return NextResponse.json({ ok: true, in: true });
+    const m = await claimWait(req.cookies.get(WAIT_COOKIE)?.value);
+    if (!m) return NextResponse.json({ ok: true, in: false });
+    await touch(m.token, ip).catch((e) => console.error("sign-in network not saved", e));
+    const res = withSession(req, NextResponse.json({ ok: true, in: true }), m.token);
+    res.cookies.delete({ name: WAIT_COOKIE, path: "/api/table" });
+    return res;
+  }
+
+  // "Yes, sign it in": the device that opened the link lets the browser that asked for it follow.
+  if (typeof body.approveWait === "string") {
+    if (limited(`approve:${ip}`, 20, 10 * 60_000)) return err(SLOW, 429);
+    const me = await memberForToken(req.cookies.get(COOKIE)?.value ?? null);
+    if (!me) return err(SIGNED_OUT, 401);
+    if (!(await approveWait(body.approveWait, me.id))) return err(WAIT_GONE);
+    return NextResponse.json({ ok: true, message: WAIT_APPROVED });
   }
 
   // The 6-digit code from a sign-in email, typed with the email it went to.
@@ -608,10 +658,12 @@ export const POST = guarded(async (req: NextRequest) => {
       return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     const m = await memberByEmail(body.emailLink);
     // A member gets a one-time link and code (lib/signin.ts); an address with no account hears that it has none,
-    // with a link to join. Either way the inbox's owner is the only one told, and the answer here is the same.
-    if (m?.email) await sendOneTime(req, m, "signin", returnQuery(body.to));
+    // with a link to join. Either way the inbox's owner is the only one told, and the answer here is the same:
+    // this browser gets a waiting key either way (rn_wait), and only a member's link can ever make it sign in.
+    const wait = newWaitKey();
+    if (m?.email) await sendOneTime(req, m, "signin", returnQuery(body.to), wait);
     else if (/^[^\s@<>,]+@[^\s@<>,]+\.[a-z]{2,}$/i.test(String(body.emailLink).trim())) await sendNoAccount(req, String(body.emailLink).trim().slice(0, 120));
-    return NextResponse.json({ ok: true, sent: true, message: LINK_ON_ITS_WAY });
+    return withWait(req, NextResponse.json({ ok: true, sent: true, message: LINK_ON_ITS_WAY }), wait);
   }
 
   // Signed in: email myself a one-time link (to open Merlin on another device).
@@ -643,9 +695,11 @@ export const POST = guarded(async (req: NextRequest) => {
       // x-cron-secret: only so whoever runs the server can create the first admin while email is off (see joinMember).
       const m = await joinMember(body.join.name, body.join.email, body.join.ref, ip, req.headers.get("x-cron-secret"), body.join.code, body.join.beta);
       if (emailEnabled()) {
-        // A one-time link to finish joining (using it proves the address), or for a member, to sign in. Same answer either way.
-        await sendOneTime(req, m, m.existing ? "signin" : "join");
-        return NextResponse.json({ ok: true, sent: true });
+        // A one-time link to finish joining (using it proves the address), or for a member, a sign-in link whose
+        // email says Welcome back (owner audit 2026-12-03). Same answer here either way, waiting key included.
+        const wait = newWaitKey();
+        await sendOneTime(req, m, m.existing ? "back" : "join", "", wait);
+        return withWait(req, NextResponse.json({ ok: true, sent: true }), wait);
       }
       // The member's Me with it (viewPatch of no records, a few milliseconds), so onboarding opens at once and the table follows in the background.
       // A trial due to start lands first, as on the view's GET.

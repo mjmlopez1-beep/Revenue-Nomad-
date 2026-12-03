@@ -342,6 +342,14 @@ const MESSAGE_NOTE = "Sign in to read your message.";
 /** A link to a day of the radar (?sig=, its email and Slack). Signed out, Sign in opens with this; the emailed sign-in link comes back to the same day. */
 const RADAR_NOTE = `Sign in to see the companies from ${yourFeature}.`;
 const MESSAGE_LINK_USED = "That link was already used, or it's more than 7 days old. Sign in to read your message.";
+/**
+ * Signed in by a link another browser asked for and is waiting on (lib/signin.ts approveWait): one question, and that
+ * browser signs in only on Yes. Long enough on screen to read and decide.
+ */
+export const HANDOFF_ASK = "Did you ask for this link on another device just now? Sign that one in too.";
+export const HANDOFF_YES = "Yes, sign it in";
+export const HANDOFF_DONE = "Done. Your other device is signing in now.";
+const HANDOFF_MS = 30_000;
 /** A link in the Crystal Ball or weekly email that was already used, or is more than 7 days old (?in=used, lib/emailIn.ts). */
 const EMAIL_LINK_USED = "That link from your email was already used, or it's more than 7 days old. Sign in to open it.";
 
@@ -639,13 +647,22 @@ function App({ start: drawn = null, beta = false, landing = null }: { start?: Ro
       if (spent && !k) setSignInError(EMAIL_LINK_USED);
       let signedInNow = false;
       if (k) {
-        const r = await post({ signIn: k });
+        const r = await post<{ handoff?: string }>({ signIn: k });
         const toThread = url.searchParams.get("p") === "messages";
         // A message email's link lasts 7 days, not the 20 minutes a sign-in email's link does.
         if (r.error) setSignInError(toThread && /expired or was already used/.test(r.error) ? MESSAGE_LINK_USED : r.error);
         else {
           signedInNow = true;
           if (toThread) fromMessageLink.current = true;
+          // The link was asked for in a browser elsewhere that is waiting on it (app/landing/linkWait.ts): sign that one in
+          // too, only on this tap (owner audit 2026-12-03). Left alone, it keeps waiting and the code still works there.
+          const handoff = r.handoff;
+          if (handoff)
+            toast(HANDOFF_ASK, false, {
+              ms: HANDOFF_MS,
+              only: true,
+              action: { label: HANDOFF_YES, onClick: () => void post<{ message?: string }>({ approveWait: handoff }).then((a) => toast(a.error ?? a.message ?? HANDOFF_DONE, !!a.error)) },
+            });
         }
       }
       if (k || ref || spent) {
