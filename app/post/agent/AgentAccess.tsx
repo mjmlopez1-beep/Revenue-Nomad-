@@ -270,7 +270,7 @@ export function AgentAccess() {
   const fnWords = (c.me.title || "").replace(/^fractional\s+/i, "") || (c.me.function ? `${c.me.function} leader` : "leader");
   const firstQ = `Which companies are hiring a fractional ${fnWords} right now, and what is my best way in at each?`;
   // Free has no agent access: the upgrade prompt stands in for the prompts, the steps and the plugin.
-  const free = c.me.plan?.name === "free";
+  const free = !!view.locked; // the locked page above returns first while billing is live; same rule as lib/mcp run()
 
   const tiles = [
     ...connected.map((a) => ({ key: a.id, app: a, def: a.kind ? KINDS.find((k) => k.id === a.kind)! : null })),
