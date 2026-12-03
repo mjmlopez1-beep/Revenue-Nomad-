@@ -46,13 +46,14 @@ import { ClayButton, ClayFill, ClaySource, useClayFind } from "../clay/Clay";
 import { copyText } from "../hooks";
 import { usePersonDraft } from "../personDraftStore";
 import { noEmailWords } from "../NoEmail";
+import { useRecipientEmail } from "../recipient";
 import { shown, type CoInfo } from "../model";
 import { Ic } from "./icons";
 import { Av } from "./parts";
 import { coTitle, openRole, relOfWarmth, type RelBand } from "./model";
 import { personDraftKey } from "@/lib/personDrafts";
 import { EARN_WORDS, cardOf, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type Contact, type ContactState, type Give, type WhyIn } from "./personModel";
-import { isLeaderTitle } from "./coIntel";
+import { isLeaderTitle, nameKey } from "./coIntel";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
 
@@ -88,13 +89,19 @@ export function useResolved(r: PersonRef): { i: CoInfo | null; p: PersonRec | nu
     const people = known?.people ?? [];
     let k = r.knownKey ? people.find((x) => x.key === r.knownKey) ?? null : null;
     // Someone on a path by name: the member's own contact of that name (at that company first), wherever they work.
-    if (!k && r.named && r.label) k = people.find((x) => x.name === r.label && (!r.companyId || x.company === r.companyId)) ?? (r.companyId ? null : people.find((x) => x.name === r.label) ?? null);
+    // Names compared loosely (case, accents, spacing); a contact Merlin couldn't place at a company still matches by name there.
+    const nk = r.named && r.label ? nameKey(r.label) : "";
+    const same = (x: KnownPersonView) => !x.away && nameKey(x.name) === nk;
+    if (!k && nk) k = people.find((x) => same(x) && (!r.companyId || x.company === r.companyId)) ?? people.find((x) => same(x) && (!r.companyId || !x.company)) ?? null;
     const coId = r.companyId ?? k?.company ?? null;
     const i = coId ? c.byId.get(coId) ?? null : null;
     const recId = r.recordId ?? k?.record ?? null;
     let hit = i && recId ? i.people.find((x) => x.p.id === recId) ?? null : null;
-    if (!hit && i && r.named && r.label) hit = i.people.find((x) => x.p.cells.name?.s === "value" && x.p.cells.name.v === r.label) ?? null;
-    if (!k && hit) k = people.find((x) => x.record === hit!.p.id) ?? null;
+    if (!hit && i && nk) hit = i.people.find((x) => x.p.cells.name?.s === "value" && nameKey(x.p.cells.name.v) === nk) ?? null;
+    if (!k && hit) {
+      const hk = nameKey(hit.p.cells.name?.s === "value" ? hit.p.cells.name.v : "");
+      k = people.find((x) => x.record === hit!.p.id) ?? (hk ? people.find((x) => !x.away && nameKey(x.name) === hk && (!x.company || x.company === i!.c.id)) ?? null : null);
+    }
     return { i, p: hit?.p ?? null, k, e: hit?.e ?? null };
   }, [c.byId, known, r.companyId, r.recordId, r.knownKey, r.named, r.label]);
 }
@@ -526,7 +533,8 @@ export function DraftBtn({ r, className = "", children }: { r: PersonRef | null;
   const empty: PersonRef = { companyId: null };
   const { i, p, k } = useResolved(r ?? empty);
   const card = useMemo(() => cardOf({ me: c.me, co: i ? cardCo(i) : null, p, known: k, label: r?.label, named: r?.named, sub: r?.sub }), [c.me, i, p, k, r?.label, r?.named, r?.sub]);
-  const n = r ? noteOf(c.me, card, i, p, k) : null;
+  const own = useRecipientEmail({ companyId: i?.c.id ?? null, name: card.named ? card.label : null, personId: p?.id ?? null });
+  const n = r ? noteOf(c.me, card, i, p, k, own?.email ?? null) : null;
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -553,7 +561,8 @@ export function PersonDraftSheet({ r, onClose, onNone }: { r: PersonRef; onClose
   const c = useApp();
   const { i, p, k } = useResolved(r);
   const card = useMemo(() => cardOf({ me: c.me, co: i ? cardCo(i) : null, p, known: k, label: r.label, named: r.named, sub: r.sub }), [c.me, i, p, k, r.label, r.named, r.sub]);
-  const n = noteOf(c.me, card, i, p, k);
+  const own = useRecipientEmail({ companyId: i?.c.id ?? null, name: card.named ? card.label : null, personId: p?.id ?? null });
+  const n = noteOf(c.me, card, i, p, k, own?.email ?? null);
   const none = !n;
   useEffect(() => {
     if (none) onNone();

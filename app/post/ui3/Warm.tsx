@@ -20,6 +20,8 @@ import type { RouteStepView, RouteView } from "@/lib/paths/types";
 import { ROUTE_TYPE_HINT, type RouteType } from "@/lib/paths/rank";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
+import { useRecipientEmail } from "../recipient";
+import { loadKnown } from "../network/usePaths";
 import { personDraftKey } from "@/lib/personDrafts";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "../personDraftStore";
 import { useApp } from "../shell/pages";
@@ -493,7 +495,10 @@ export function Ui3Warm() {
 /** The drafted ask (the route's first step), editable, opened in the member's own mail or copied. Never sent from here. */
 function AskSheet({ route, company, companyId, onClose, onUsed }: { route: RouteView; company: string; companyId: string; onClose: () => void; onUsed: () => void }) {
   const step = route.steps.find((s) => s.note) ?? route.steps[0];
-  const note = step?.note ?? null;
+  const routeNote = step?.note ?? null;
+  // Their address: the route's own, else the member's own for them from any source (app/post/recipient.ts).
+  const own = useRecipientEmail({ given: routeNote?.email, companyId, name: routeNote && !/^(their|whoever)\b/i.test(routeNote.to) ? routeNote.to : null });
+  const note = routeNote ? { ...routeNote, email: own?.email ?? null } : null;
   // One note a person (lib/personDrafts.ts): the same note to them wherever the member opens it, as they left it.
   const key = note ? personDraftKey(companyId, note.to) : null;
   const kept = usePersonDraft(key);
@@ -628,6 +633,8 @@ export function LockedWays({ ids, n }: { ids: string[]; n: number }) {
         { cost },
       );
       void loadWarm(true);
+      // The member's own contacts at those companies show (and their addresses fill notes) once they are open.
+      void loadKnown(true);
     } finally {
       setBusy(false);
     }

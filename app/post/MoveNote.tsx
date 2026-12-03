@@ -40,7 +40,7 @@ import { SendIcon, SendPromise, ToInput, draftKey, useApprove } from "./send/Sen
 import { useSend, whenSent } from "./send/sendStore";
 import { loadPipeline } from "./pipelineStore";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "./personDraftStore";
-import { clayValueOf, useClay } from "./clayClient";
+import { RECIPIENT_WORDS, useRecipientEmail } from "./recipient";
 import { NoEmail } from "./NoEmail";
 import "./movenote.css";
 
@@ -126,12 +126,14 @@ export function NoteSheet({
   const [used, setUsed] = useState(false);
   const send = useSend();
   const approve = useApprove();
-  // An email the member's own Clay found for this person (private to them) is on file for them too: it lands here as soon as Clay answers.
-  const clayMine = useClay().mine;
-  const clayEmail = m.way.kind === "buyer" ? clayValueOf(clayMine, "p", m.way.personId, "email") : null;
-  const [toAddr, setToAddr] = useState(facts?.to?.email ?? clayEmail ?? "");
+  // The member's own address for this person when the note doesn't carry one (app/post/recipient.ts, the one lookup every note
+  // uses): their connections file or Google contacts, an email they added or unlocked, or one their Clay found (it lands here
+  // as soon as Clay answers). "No email on file" only when none of these has one.
+  const own = useRecipientEmail({ companyId: m.id, name: facts?.to?.name ?? null, personId: m.way.kind === "buyer" ? m.way.personId : null });
+  const ownEmail = own?.email ?? null;
+  const [toAddr, setToAddr] = useState(facts?.to?.email ?? ownEmail ?? "");
   // An address the member unlocked (or added, or their Clay found) while the note is open becomes its To, unless they typed one of their own.
-  const onFile = facts?.to?.email ?? clayEmail ?? "";
+  const onFile = facts?.to?.email ?? ownEmail ?? "";
   const lastFile = useRef(onFile);
   useEffect(() => {
     if (onFile && onFile !== lastFile.current && (!toAddr.trim() || toAddr === lastFile.current)) setToAddr(onFile);
@@ -209,7 +211,7 @@ export function NoteSheet({
   };
   const buyer = way.kind === "buyer" ? way : null;
   // Open in Gmail: To, the subject and the note as they read now, only with an address on file for them (or one typed into To).
-  const mailTo = sendable ? toAddr.trim() : to?.email ?? clayEmail ?? "";
+  const mailTo = sendable ? toAddr.trim() : to?.email ?? ownEmail ?? "";
   const gmail = gmailLink(mailTo, subject, body);
   // An open role's note says "I've applied": the posting comes first, then the note.
   const posting = m.do === "reply" && m.open?.posting && m.open.posting !== "locked" ? webLink(m.open.posting) : null;
@@ -335,19 +337,21 @@ export function NoteSheet({
               <ToInput id="mn-to" value={toAddr} onChange={setToAddr} name={to?.name ?? null} />
               {to?.email && toAddr.trim().toLowerCase() === to.email.toLowerCase() ? (
                 <span className="mn-from">{to.from === "your own contacts" ? "from your own contacts" : "a contact you unlocked"}</span>
+              ) : !to?.email && own && toAddr.trim().toLowerCase() === own.email.toLowerCase() ? (
+                <span className="mn-from">{RECIPIENT_WORDS[own.from]}</span>
               ) : !to?.email && buyer?.email === "locked" ? (
                 <span className="mn-from">{first}&apos;s email is on the record, 1 credit. Or type an address you have.</span>
               ) : null}
             </>
-          ) : !onMerlin || to?.email || clayEmail ? (
+          ) : !onMerlin || to?.email || ownEmail ? (
             <div className="mn-field">
               <span className="mn-k">To</span>
-              {to?.email || clayEmail ? (
+              {to?.email || ownEmail ? (
                 <>
                   <span className="mn-v">
-                    {to?.name} <span className="mn-addr">{to?.email ?? clayEmail}</span>
+                    {to?.name} <span className="mn-addr">{to?.email ?? ownEmail}</span>
                   </span>
-                  <span className="mn-from">{to?.email ? (to.from === "your own contacts" ? "from your own contacts" : "a contact you unlocked") : "found with your Clay, private to you"}</span>
+                  <span className="mn-from">{to?.email ? (to.from === "your own contacts" ? "from your own contacts" : "a contact you unlocked") : own ? RECIPIENT_WORDS[own.from] : ""}</span>
                 </>
               ) : (
                 <span className="mn-v mn-v-none">

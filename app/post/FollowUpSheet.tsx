@@ -25,6 +25,7 @@ import { loadPipeline, pipelineAct } from "./pipelineStore";
 import { SendIcon, SendPromise, ToInput, WhenPick, draftKey, useApprove, whenAt, type When } from "./send/Send";
 import { useSend, whenSent } from "./send/sendStore";
 import { NoEmail } from "./NoEmail";
+import { useRecipientEmail } from "./recipient";
 import "./movenote.css";
 
 export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void; /** Home's next move on a deal: the note is about this proposal or contract. */ paper?: "proposal" | "contract" }) {
@@ -47,7 +48,9 @@ export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec |
   // The last note Merlin sent to this company: the same person, and the follow-up in its thread.
   const thread = send.view?.threads[rec.company] ?? null;
   const [to, setTo] = useState<string | null>(null);
-  const toAddr = to ?? thread?.to ?? "";
+  // To: what the member typed, else the last note's address, else the member's own for them from any source (app/post/recipient.ts).
+  const own = useRecipientEmail({ companyId: rec.company, name: rec.to.name });
+  const toAddr = to ?? thread?.to ?? own?.email ?? "";
   const [when, setWhen] = useState<When>("now");
   const subjectOut = thread && subject === draft.subject ? `Re: ${thread.subject.replace(/^\s*re:\s*/i, "")}` : subject;
   const approveIt = () =>

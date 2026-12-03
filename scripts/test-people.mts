@@ -199,7 +199,7 @@ console.log("\nEvery Open in Gmail");
   const card = src("app/post/ui3/PersonCard.tsx");
   check("the person view: Open in Gmail with the drafted note (the member's own version when they changed it), only when the email state is \"have\"", /const gmail = email && text \? gmailLink\(email, text\.subject, text\.body\) : null;/.test(card) && /const email = emailS\.k === "have" \? emailS\.v : null;/.test(card) && /usePersonDraft\(key\)/.test(card));
   const note = src("app/post/MoveNote.tsx");
-  check("the note sheet: an email the member's Clay found becomes To, and with none Open in Gmail is \"No email on file\" with unlock or Enrich with Clay", /clayValueOf\(clayMine, "p", m\.way\.personId, "email"\)/.test(note) && /<NoEmail first=\{first\} personId=\{buyer\?\.personId \?\? null\} locked=\{buyer\?\.email === "locked"\}/.test(note));
+  check("the note sheet: an email the member has from any source (Clay included) becomes To, and with none Open in Gmail is \"No email on file\" with unlock or Enrich with Clay", /useRecipientEmail\(/.test(note) && /<NoEmail first=\{first\} personId=\{buyer\?\.personId \?\? null\} locked=\{buyer\?\.email === "locked"\}/.test(note));
 
   const React = await import("react");
   (globalThis as { React?: unknown }).React = React;
@@ -249,6 +249,42 @@ console.log("\nClay, email only");
   check("the page never asks for a phone: answered in words, nothing fetched", a.state === "error" && a.code === "email_only" && asked === 0, { a, asked });
   const card = src("app/post/ui3/PersonCard.tsx");
   check("the person view never offers Clay for a phone", /if \(s\.clay === "ready" && p\) parts\.push\(<ClayEnrich/.test(card) && /field === "email" && !!x\.clay\?\.on/.test(src("app/post/ui3/personModel.ts")));
+}
+
+/* ---------- 7. whose address a note goes to: one lookup, every source, every entry point ---------- */
+console.log("\nA note's To: the member's own address for that person, from any source");
+{
+  const RM = await import("../app/post/recipientModel.ts");
+  const CO = "c_qa_tx";
+  const kv = (o: Record<string, unknown>) => ({ key: "k", name: "Finley Dunmoreqa", title: "CEO", company: CO, src: ["linkedin"], warmth: null, why: "LinkedIn connection since 2025", last: null, lastKind: null, email: null, profile: null, record: null, member: null, away: false, ...o }) as never;
+  const finley = (cells: Record<string, unknown> = {}) => ({ p: rec("p_qa_fin", { name: cell("Finley Dunmoreqa"), title: cell("CEO"), email: { s: "locked" }, ...cells }) });
+  const base = { companyId: CO, name: "Finley Dunmoreqa", people: [finley()] };
+  const R = (x: Record<string, unknown>) => RM.recipientEmail({ ...base, ...x } as never);
+  check("the note's own address wins", R({ given: "finley@quill.example", known: [kv({ email: "other@quill.example" })] })?.from === "given");
+  check("their connections file: the member's own address, though the record's email is locked", (() => { const r = R({ known: [kv({ email: "finley@quill.example", src: ["linkedin"] })] }); return r?.email === "finley@quill.example" && r.from === "yours"; })());
+  check("their Google contacts: the same", R({ known: [kv({ email: "finley@quill.example", src: ["google"] })] })?.from === "yours");
+  check("a contact Merlin couldn't place at a company still matches by name there (the Warm Paths gap)", R({ known: [kv({ email: "finley@quill.example", company: null })] })?.email === "finley@quill.example");
+  check("names match loosely (case, accents, spacing)", R({ name: "finley  DUNMOREQA", known: [kv({ email: "finley@quill.example" })] })?.email === "finley@quill.example");
+  check("matched by record too, whatever the name says", R({ name: null, record: finley().p, known: [kv({ email: "finley@quill.example", record: "p_qa_fin", name: "F. D." })] })?.email === "finley@quill.example");
+  check("an email the member added themselves", (() => { const r = R({ people: [finley({ email: { s: "value", v: "fin@quill.example", ver: 0, mine: true } })] }); return r?.email === "fin@quill.example" && r.from === "added"; })());
+  check("an email the member unlocked", R({ people: [finley({ email: cell("fin@quill.example") })] })?.from === "unlocked");
+  check("an email the member's Clay found", (() => { const r = R({ clay: (id: string) => (id === "p_qa_fin" ? "fin@quill.example" : null) }); return r?.email === "fin@quill.example" && r.from === "clay"; })());
+  check("the order: their own contacts, then added or unlocked, then Clay", R({ known: [kv({ email: "own@quill.example" })], people: [finley({ email: cell("rec@quill.example") })], clay: () => "clay@quill.example" })?.email === "own@quill.example" && R({ people: [finley({ email: cell("rec@quill.example") })], clay: () => "clay@quill.example" })?.email === "rec@quill.example");
+  check("none of them has one: null (only then \"No email on file\")", R({ known: [kv({ email: null })] }) === null);
+  check("a contact the member set aside is never used", R({ known: [kv({ email: "finley@quill.example", away: true })] }) === null);
+  check("someone of that name at another company is never used", R({ known: [kv({ email: "finley@elsewhere.example", company: "c_other" })] }) === null);
+  check("a note that names them by first name: the one person by that name there", R({ name: "Finley", known: [kv({ email: "finley@quill.example" })] })?.email === "finley@quill.example");
+  check("two people by that first name there: no guess", R({ name: "Finley", people: [], known: [kv({ email: "a@quill.example" }), kv({ key: "k2", name: "Finley Otherqa", email: "b@quill.example" })] }) === null);
+  check("never an address that isn't one", R({ known: [kv({ email: "not an address" })] }) === null);
+
+  const uses = (f: string, re: RegExp) => re.test(src(f));
+  check("the note sheet (every entry point: the company page, the person view, Warm Paths, Home's first move, Moves, Target Companies, Crystal Ball, People) looks the address up with the one lookup", uses("app/post/MoveNote.tsx", /const own = useRecipientEmail\(\{ companyId: m\.id, name: facts\?\.to\?\.name \?\? null, personId: m\.way\.kind === "buyer" \? m\.way\.personId : null \}\)/) && uses("app/post/MoveNote.tsx", /const mailTo = sendable \? toAddr\.trim\(\) : to\?\.email \?\? ownEmail \?\? ""/));
+  check("the pages that open it all go through the note sheet", ["app/post/Moves.tsx", "app/post/ui3/HomeMoves.tsx", "app/post/ui3/Warm.tsx", "app/post/ui3/Targets.tsx", "app/post/ui3/CompanyPeople.tsx", "app/post/ui3/PersonCard.tsx"].every((f) => /NoteSheet|DraftSheet|DraftBtn/.test(src(f))));
+  check("the person view's Draft a note and Warm Paths' Discuss opportunity: the same lookup feeds the note", (src("app/post/ui3/PersonCard.tsx").match(/useRecipientEmail\(\{ companyId: i\?\.c\.id \?\? null, name: card\.named \? card\.label : null, personId: p\?\.id \?\? null \}\)/g) ?? []).length === 2);
+  check("Warm Paths' route note, the old look's Warm Paths and ways in, the send sheet and the follow-up: the same lookup", uses("app/post/ui3/Warm.tsx", /useRecipientEmail\(\{ given: routeNote\?\.email/) && uses("app/post/network/WarmPaths.tsx", /useRecipientEmail\(\{ given: ask0\?\.note\?\.email/) && uses("app/post/network/Ways.tsx", /useRecipientEmail\(\{ given: st0\.note\?\.email/) && uses("app/post/send/Send.tsx", /useRecipientEmail\(\{ given: d\.to/) && uses("app/post/FollowUpSheet.tsx", /useRecipientEmail\(\{ companyId: rec\.company, name: rec\.to\.name \}\)/));
+  check("the person view finds the member's own contact by name loosely, and one Merlin couldn't place", uses("app/post/ui3/PersonCard.tsx", /people\.find\(\(x\) => same\(x\) && \(!r\.companyId \|\| !x\.company\)\)/));
+  check("contacts read before a company opened are read again: after Warm Paths opens companies, and once for a named person a note can't find", /void loadKnown\(true\);/.test(src("app/post/ui3/Warm.tsx")) && /if \(!ask \|\| asked\.has\(ask\)\) return;\s*asked\.add\(ask\);\s*void loadKnown\(true\);/.test(src("app/post/recipient.ts")));
+  check("persona 2 walks the note drafted where value was reached (Warm Paths) and needs Open in Gmail to the CEO's own address", /has no Open in Gmail to the CEO's own address/.test(src("scripts/test-personas.mjs")) && /mustHave && state !== "You have their email"/.test(src("scripts/test-personas.mjs")));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

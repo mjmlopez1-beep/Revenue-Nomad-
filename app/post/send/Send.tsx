@@ -23,6 +23,7 @@ import { Sheet } from "../ui";
 import { approveDraft, cancelSend, dismissSend, loadSend, sendSnap, setToaster, stopSending, useSend, watchSent, whenSent } from "./sendStore";
 import { gmailLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
+import { useRecipientEmail } from "../recipient";
 import "../movenote.css";
 import "./send.css";
 
@@ -222,7 +223,15 @@ export function SendSheet({
   const s = useSend();
   const toast = useToast();
   const a = useApprove();
-  const [to, setTo] = useState(d.to ?? "");
+  // To: the note's own address, else the member's own for them from any source (app/post/recipient.ts); they can change it.
+  const own = useRecipientEmail({ given: d.to, companyId: d.company ?? null, name: d.toName ?? null });
+  const [to, setTo] = useState(own?.email ?? "");
+  const ownSeen = useRef(own?.email ?? "");
+  useEffect(() => {
+    if (own?.email && own.email !== ownSeen.current && (!to.trim() || to === ownSeen.current)) setTo(own.email);
+    ownSeen.current = own?.email ?? "";
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [own?.email]);
   const [subject, setSubject] = useState(d.subject);
   const [body, setBody] = useState(d.body);
   const [when, setWhen] = useState<When>("now");

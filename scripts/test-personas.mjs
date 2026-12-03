@@ -702,10 +702,9 @@ async function personaTrial(r, device) {
     if (!knownOnPage) r.promise("the opened company doesn't show the CEO the member knows", { ceo: "(made-up CEO)", routes: way?.routes?.map((x) => x.type) });
     else r.valued("an opened company shows the CEO they know, a direct way in");
   }
-  // The person view (owner request, branch people): the CEO's name in People to target opens who they are, how long, why
-  // they matter, and the email as one contact state with its one action; Open in Gmail only with their email, with To, subject and note.
-  if (knownOnPage) await personView(r, p, ceoOf(KNOWS.fit).name, co(KNOWS.fit)?.id ?? null);
-  // Draft a note: nothing goes without a tap.
+  // Draft a note: nothing goes without a tap. Drafted where value was reached (Warm Paths, or the company page), it goes to the
+  // CEO's address from the member's own connections file: To filled in, and Open in Gmail with it (app/post/recipient.ts).
+  const draftedOn = (await p.locator("[data-people]").filter({ visible: true }).count()) ? "the company page" : "Warm Paths";
   const sentBefore = gmailSent.length;
   const outBefore = ((await req("GET", "/api/send", { token: r.token })).json?.view?.items ?? []).length;
   await r.tap(p.getByRole("button", { name: /^(Draft a note|Write to .+|Draft the note|Start with a direct note|Reconnect|Discuss opportunity|Request an intro)$/ }), "Draft a note (the page's main button)");
@@ -715,7 +714,12 @@ async function personaTrial(r, device) {
   await r.shot("drafted note");
   if (!draft) r.deadEnd("Draft a note opens nothing");
   r.step(`the note: ${draft.length} characters`);
-  if (/No (address|email) on file/i.test(draft)) r.promise("the drafted note says no email on file for a CEO whose email is in the member's own file");
+  const ceoEmail = String(ceoOf(KNOWS.fit).email ?? "").toLowerCase();
+  if (/No (address|email) on file/i.test(draft)) r.deadEnd(`the note drafted on ${draftedOn} says no email on file for a CEO whose email is in the member's own file`);
+  const noteGmail = (await sheet.locator('a[href^="https://mail.google.com/"]').first().getAttribute("href").catch(() => null)) ?? "";
+  const noteTo = noteGmail ? new URL(noteGmail).searchParams.get("to") ?? "" : "";
+  if (ceoEmail && noteTo.toLowerCase() !== ceoEmail) r.deadEnd(`the note drafted on ${draftedOn} has no Open in Gmail to the CEO's own address`, { to: noteTo ? "(another address)" : "(none)" });
+  else if (ceoEmail) r.step(`the note drafted on ${draftedOn}: To is the CEO's address from the member's own file, and Open in Gmail carries it`);
   if (/It's been a little while|been a while/i.test(draft)) r.promise('the note to someone the member never wrote to opens "It\'s been a little while"');
   for (const [re, why] of COPY_RULES) if (re.test(draft)) r.once("copy", `${why}|note`, { where: "drafted note", why, line: draft.match(re)?.[0] ?? "" });
   await sleep(2500);
@@ -727,6 +731,9 @@ async function personaTrial(r, device) {
   await p.keyboard.press("Escape").catch(() => {});
   // Closing the sheet steps back in the page's history (Back closes a sheet): let that land before leaving.
   await p.waitForTimeout(800);
+  // The person view (owner request, branch people): the CEO's name in People to target opens who they are, how long, why
+  // they matter, and "You have their email" (their own file), with Open in Gmail carrying To, the subject and the note.
+  if (knownOnPage) await personView(r, p, ceoOf(KNOWS.fit).name, co(KNOWS.fit)?.id ?? null, true);
   // The next day: Home.
   await p.evaluate(() => localStorage.setItem("tp_last_visit", new Date(Date.now() - 86_400_000).toISOString()));
   await p.goto(`${BASE}/`).catch(async () => (await p.waitForTimeout(800), p.goto(`${BASE}/`)));
@@ -746,7 +753,7 @@ async function personaTrial(r, device) {
  * unlock it", "Not on Merlin yet"). Open in Gmail only with the email on file, and then with to, su and body; otherwise the view
  * says "No email on file for <first name>".
  */
-async function personView(r, p, name, companyId) {
+async function personView(r, p, name, companyId, mustHave = false) {
   const first = name.split(" ")[0];
   // Value reached on Warm Paths: open the company itself, where People to target is.
   if (!(await p.locator("[data-people]").filter({ visible: true }).count()) && companyId) {
@@ -766,6 +773,8 @@ async function personView(r, p, name, companyId) {
   if (!/(Since [A-Z][a-z]{2} \d{4}|Start date not on file)/.test(txt)) r.promise("the person view has no tenure line", txt.slice(0, 300));
   const state = /You have their email|On Merlin: unlock it|Not on Merlin yet/.exec(txt)?.[0] ?? null;
   if (!state) r.promise("the person view gives no contact state for the email", txt.slice(0, 300));
+  if (mustHave && state !== "You have their email") r.deadEnd(`${first}'s email is in the member's own file, but the person view says "${state ?? "nothing"}"`);
+  if (mustHave && !(await card.locator("a[data-gmail]").count())) r.deadEnd(`${first}'s person view has no Open in Gmail though their email is in the member's own file`);
   else r.step(`${first}'s person view: ${state}`);
   const gm = card.locator("a[data-gmail]");
   if (await gm.count()) {

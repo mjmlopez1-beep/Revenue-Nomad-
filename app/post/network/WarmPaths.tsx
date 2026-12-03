@@ -27,6 +27,7 @@ import { WAY_AXIS, WAY_BANDS, ZONES, betweenWords, wayBandIdx } from "@/lib/path
 import { EXPORT_STEPS, lockedWaysWords, namesOnlyShort, warmCounts, type RouteView, type SuggestRow, type WarmRow, type WarmView, type WaySource } from "@/lib/paths/types";
 import { gmailLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
+import { useRecipientEmail } from "../recipient";
 import { IconX, TileLogo, useToast } from "../../ui/shared";
 import { useCopy } from "../Credits";
 import { useUi } from "../ui";
@@ -840,7 +841,10 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
   const v = w.data;
   const routes = v?.routes ?? [];
   const rt = routes[Math.min(routeIdx, Math.max(0, routes.length - 1))] ?? null;
-  const ask = rt?.steps[0] ?? null;
+  const ask0 = rt?.steps[0] ?? null;
+  // Their address: the route's own, else the member's own for them from any source (app/post/recipient.ts).
+  const ownTo = useRecipientEmail({ given: ask0?.note?.email, companyId: r.id, name: ask0?.note && !/^(their|whoever)\b/i.test(ask0.note.to) ? ask0.note.to : null });
+  const ask = ask0?.note ? { ...ask0, note: { ...ask0.note, email: ownTo?.email ?? null } } : ask0;
   const sendOn = useSendOn();
   const [text, setText] = useState("");
   useEffect(() => setText(ask?.note?.body ?? ""), [ask?.note?.body]);

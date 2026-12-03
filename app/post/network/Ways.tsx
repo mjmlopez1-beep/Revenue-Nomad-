@@ -34,6 +34,7 @@ import { Chip, EmptyState, PageHead } from "../../ui/system";
 import { Prop } from "../../ui/fractions/lazy";
 import { gmailLink } from "@/lib/moveNote";
 import { NoEmail, noEmailWords } from "../NoEmail";
+import { useRecipientEmail } from "../recipient";
 import { HOW_ESTIMATED, WAY_AXIS, WAY_BANDS, ZONES, ZONE_WORDS, betweenWords, wayBandIdx, type Zone } from "@/lib/paths/rank";
 import type { GetInRow, GetInView, PlanLine, PlanView, RouteNote, RouteStepView, RouteView, WayInView } from "@/lib/paths/types";
 import { lockedWaysWords } from "@/lib/paths/types";
@@ -226,7 +227,12 @@ interface StepDo {
 }
 
 /** The step the member is on: its words, the drafted note and the buttons. */
-function NowStep({ v, st, plan, i, run }: { v: WayInView; st: RouteStepView; plan: PlanView; i: CoInfo | null; run: StepDo }) {
+function NowStep({ v, st: st0, plan, i, run }: { v: WayInView; st: RouteStepView; plan: PlanView; i: CoInfo | null; run: StepDo }) {
+  // Their address: the plan's own, else the member's own for them from any source (app/post/recipient.ts).
+  const who = (n: RouteNote | null) => (n && !/^(their|whoever)\b/i.test(n.to) ? n.to : null);
+  const ownNote = useRecipientEmail({ given: st0.note?.email, companyId: v.id, name: who(st0.note) });
+  const ownNudge = useRecipientEmail({ given: st0.nudge?.email, companyId: v.id, name: who(st0.nudge) });
+  const st: RouteStepView = { ...st0, note: st0.note ? { ...st0.note, email: ownNote?.email ?? null } : null, nudge: st0.nudge ? { ...st0.nudge, email: ownNudge?.email ?? null } : null };
   const ui = useUi();
   const copy = useCopy();
   const toast = useToast();

@@ -131,6 +131,7 @@ const CLAY_OK = new Set([
   "app/post/ui3/personModel.ts",
   "app/post/MoveNote.tsx",
   "app/post/NoEmail.tsx",
+  "app/post/recipientModel.ts",
   "app/post/clayClient.ts",
   "app/post/Integrations.tsx",
   "app/post/settings/Connections.tsx",
