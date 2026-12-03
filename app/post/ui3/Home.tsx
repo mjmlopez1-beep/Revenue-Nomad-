@@ -27,6 +27,7 @@ import { askOf, goTargets, useTargets, useWarmShared, setWarmFocus, warmList } f
 import { Art } from "./illustrations";
 import { useSkinArt } from "./skinArt";
 import { Ic } from "./icons";
+import { JourneyPanel } from "./Journey";
 import { Band, Chip, CoLogo, FitRing, ownClick } from "./parts";
 import { coFacts, coTitle, fit7, numWord, plural, predicted } from "./model";
 import { crystalButton, sinceWords } from "../todayModel";
@@ -172,7 +173,6 @@ export function Ui3Home() {
 
   const goRadar = () => c.openPage("radar");
   const radarHref = c.hrefOf("radar");
-  const six = c.start.hidden ? null : c.start.six;
 
   return (
     <main className="tp-main tp-main-page u3 u3p" id="tp-page">
@@ -198,6 +198,9 @@ export function Ui3Home() {
           </nav>
         ) : null}
 
+        {/* The activation journey (CLAUDE.md): the actions that make Merlin part of the member's week, until each is done. */}
+        <JourneyPanel />
+
         {/* A first: the member's first note sent, first reply or first win, marked once (lib/milestones.ts). */}
         <Firsts me={me} pipe={pipe} />
 
@@ -215,21 +218,6 @@ export function Ui3Home() {
         {/* Free: what is open to them today from their own numbers, and what the trial or Pro opens (HomeMoves.tsx FreeToday). */}
         <FreeToday me={me} />
 
-        {six && six.next && (
-          <section className="m-panel h-start">
-            <div>
-              <p className="m-eyebrow forest">
-                Getting started · {six.done} of {six.of}
-              </p>
-              <p className="h-start-t">{six.next.label}</p>
-              <p className="m-small">{six.next.gives}</p>
-            </div>
-            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => c.start.run(six.next!.key)}>
-              {six.next.go}
-              <Ic n="arrow" />
-            </button>
-          </section>
-        )}
 
         {/* The panels: two rows of two up to a laptop, one row on a wide screen (pages.css, wide screens). */}
         <div className="h-cols">

@@ -332,6 +332,20 @@ export interface Me {
     networkOff?: boolean;
     /** The LinkedIn connections file and a contacts CSV can be brought in (RN_PATHS on), with or without Google: the new look's step 3 stays. */
     filesOn?: boolean;
+    /** The activation journey (app/post/journey.ts): a company in their pipeline. */
+    pipeline?: boolean;
+    /** Google (Gmail or Calendar) connected for warm paths. */
+    google?: boolean;
+    /** Their LinkedIn connections file (or a contacts CSV) brought in. */
+    linkedin?: boolean;
+    /** A note drafted to a person, or one sent. */
+    drafted?: boolean;
+    /** An email found for a person through the email-finding tool they connected. */
+    emailFound?: boolean;
+    /** Finding emails is switched on for Merlin (RN_CLAY=1). */
+    emailOn?: boolean;
+    /** They invited a fractional to connect on a seat. */
+    invite?: boolean;
   };
   /**
    * How a company in their Crystal Ball opens from Crystal Ball and the Today card, while billing

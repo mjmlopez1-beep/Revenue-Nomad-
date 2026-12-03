@@ -57,6 +57,7 @@ import { alertView } from "../onboard/suggest"; // [ux ws3]
 import { ICP_SKIPPED, holderSeen, holderTarget, personSeen, personTarget, sameBuy, sixSteps, startSteps, stepOneKind, type SixKey, type StepTarget } from "./getStarted";
 import { wallBack, type WallBack } from "./earnBack";
 import { InvitePanel } from "./Invite";
+import { journeyLocal, journeySteps, tickJourney, type JourneyKey } from "./journey";
 import { atTime, useLayout, useMedia, useStable, useStoredFlag, store, plural } from "./hooks";
 import { UiCtx, CellUiCtx, FactEditor, Anchored, Pro, Sheet, askSpend, cellFlags, markSpent, needsSpendConfirm, showUndo, spendWhat, useAllFlags, useLayer, type AddOpts, type AppPage, type Ui } from "./ui";
 import { Seats } from "./Seats";
@@ -2822,6 +2823,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     const done = six.steps.filter((x) => x.done).map((x) => `six:${x.key}`);
     if (done.some((k) => !had.has(k))) store.set(sixDoneKey, [...new Set([...had, ...done])].join(","));
   }, [ui2, six, sixDoneKey]);
+  // The activation journey (journey.ts, CLAUDE.md): every step until each is done. `journeyTick` re-reads this device's ticks.
+  const [journeyTick, setJourneyTick] = useState(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const journey = useMemo(() => journeySteps(me, journeyLocal(me.id)), [me, journeyTick]);
   /** Home's props: today's Home (HomePage) and the new look's (Home2, shell/pages.tsx) read the same. */
   const homeProps: HomeProps = {
     me,
@@ -3272,6 +3277,22 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     }
     openPage(p as AppPage);
   });
+  /** Each journey step's button: the page where the member does it, opened at the right place. */
+  const runJourney = useStable((k: JourneyKey) => {
+    if (k === "pipeline") {
+      setRecordType("companies");
+      return openShellPage("table");
+    }
+    if (k === "google" || k === "linkedin") return openSettings(openShellPage, "conn", k);
+    if (k === "invite") {
+      tickJourney(me.id, "invite");
+      setJourneyTick((n) => n + 1);
+      return invite();
+    }
+    if (k === "enrich") return showFact("empty");
+    if (k === "unlock") return stepOne();
+    return openShellPage("warm" as ShellPage);
+  });
   // A page's link is its own address, whatever list the table is on; the table's own link keeps the table's place.
   const hrefOf = (p: ShellPage) => (p === "table" ? placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p, all: allFns }) : pageOnlyHref(p as Page));
   /** The top bar's search (search/GlobalSearch.tsx): a list of matches while typing, the results page on Enter. */
@@ -3377,6 +3398,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     start: {
       six,
       run: (k) => runSix(k),
+      journey,
+      runJourney: (k) => runJourney(k),
       hidden: checkOff || six.next === null,
       hide: hideCheck,
       stripOff: (k) => stripsGone.includes(k) || (me.stripsOff ?? []).includes(k),

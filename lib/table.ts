@@ -141,6 +141,7 @@ import { addIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToRea
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
 import { forgetMergeMember, mergeDupesOn, mergeDuplicateCompanies, type CompanyMergeRecord } from "./companyMerge";
+import { clayOn } from "./clay/types";
 import { PersonDraftProblem, personDraftsOf, savePersonDraft, type PersonDraft, type PersonDraftsState } from "./personDrafts";
 import { NoteProblem, addNote, editNote, forgetCompany as forgetCompanyNotes, mergeCompany as mergeCompanyNotes, notesOf, removeNote, type CompanyNote, type CompanyNotesState } from "./companyNotes";
 import { forgetMember as forgetRoutes, type RouteStats, type RoutesState } from "./paths/plan";
@@ -2862,13 +2863,24 @@ function milestoneOf(s: State, memberId: string, nowMs: number): Me["milestone"]
   const due = milestoneDue(s.pipeline?.[memberId]?.entries, s.profiles[memberId]?.milestones, nowMs);
   return due ? { kind: due.kind, company: pubId(due.companyId), at: due.at } : null;
 }
-function startedOf(s: State, memberId: string): NonNullable<Me["started"]> {
+function startedOf(s: State, memberId: string, email?: string | null): NonNullable<Me["started"]> {
   const note =
     (s.pipeline?.[memberId]?.entries ?? []).some((e) => !!e.dates?.sent) || (s.seatInvites ?? []).some((x) => x.by === memberId) || (s.conversations ?? []).some((c) => c.a === memberId);
   const net = s.network?.[memberId];
   const files = (s as State & { paths?: Record<string, { linkedin?: unknown; csv?: unknown }> }).paths?.[memberId];
   const network = !!net?.google || !!net?.gmail || !!files?.linkedin || !!files?.csv;
-  return { note, network, ...(networkOn() ? {} : { networkOff: true }), ...(process.env.RN_PATHS !== "off" ? { filesOn: true } : {}) };
+  // The activation journey's steps (app/post/journey.ts), each from what the member has done: nothing new is stored.
+  const pipeline = (s.pipeline?.[memberId]?.entries ?? []).length > 0;
+  const google = !!net?.google || !!net?.gmail;
+  const linkedin = !!files?.linkedin || !!files?.csv;
+  const drafted = Object.keys(s.personDrafts?.[memberId] ?? {}).length > 0 || note;
+  const cs = s as State & { clayFound?: Record<string, Record<string, unknown>> };
+  const emailFound = Object.keys(cs.clayFound?.[memberId] ?? {}).length > 0;
+  const invite = (s.seatInvites ?? []).some((x) => x.by === memberId);
+  return {
+    note, network, pipeline, google, linkedin, drafted, emailFound, invite,
+    ...(networkOn() ? {} : { networkOff: true }), ...(process.env.RN_PATHS !== "off" ? { filesOn: true } : {}), ...(clayOn(email) ? { emailOn: true } : {}),
+  };
 }
 /** Company unlocks from Crystal Ball (LedgerEntry.why): they cost nothing and the day's limit doesn't count them. */
 const CRYSTAL_WHY = new Set(["crystal", "crystalFull"]);
@@ -5193,7 +5205,7 @@ async function fullView(
       freeCompany: freeCompanyLeft(s, me.id, nowMs),
       ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)),
       ...planCounts(s, g, idx, me.id, nowMs),
-      started: startedOf(s, me.id),
+      started: startedOf(s, me.id, me.email),
       milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
       earned24h: earned,
@@ -8959,7 +8971,7 @@ export async function perform(
       ...(opts.workflow ? { spent: balBefore - balance(s, me.id) } : {}),
       me: {
         ...shownBalance(balance(s, me.id)), meter: meterFor(s, me.id, nowMs), earned24h: earned, earnResetsAt: resetsAt, held: heldFor(s, me.id), pending: pendingFor(s, me.id), ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)), added, unlocked, holdersUnlocked, companiesUnlocked,
-        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
+        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };
   }).catch((e) => {

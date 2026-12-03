@@ -9,6 +9,7 @@
  *   part "tabbar"  phones and tablets: the tab bar and the More sheet
  *   part "page"    one of the new design's own pages (ui3/pages.tsx), by key
  */
+import { JourneyStrip } from "./Journey";
 import { useCallback, useState, type ReactNode, type RefObject } from "react";
 import type { Me } from "@/lib/tableTypes";
 import type { NavItem2 } from "../navModel";
@@ -39,7 +40,18 @@ export interface Ui3FrameProps {
 }
 
 export function Ui3Frame(p: Ui3FrameProps) {
-  if (p.part === "page") return <Ui3Page k={p.page!} />;
+  // Every page but Home carries the journey's next step until each is done (Journey.tsx, CLAUDE.md).
+  if (p.part === "page")
+    return (
+      <>
+        {p.page !== "home" && (
+          <div className="jr-strip-wrap">
+            <JourneyStrip />
+          </div>
+        )}
+        <Ui3Page k={p.page!} />
+      </>
+    );
   if (p.part === "top") return <Ui3Top crumbs={(p.crumbs ?? []).filter((c) => c.label !== "Home")} title={p.title ?? ""} search={p.search} actions={p.actions} hosts={p.hosts} />;
   if (p.part === "mtop") return <Ui3MobileTop onHome={p.onHome!} search={p.search} actions={p.actions} onAccount={p.onAccount!} accountRef={p.accountRef!} hosts={p.hosts} />;
   return <NavParts {...p} />;

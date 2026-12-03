@@ -141,7 +141,9 @@ try {
     const HOME = rd("app/post/ui3/Home.tsx");
     const HMs = rd("app/post/ui3/HomeMoves.tsx");
     const first = HOME.indexOf("<FirstMove");
-    check("1. Home leads with the first move: after the greeting, before Free's banner, Getting started and the panels", first > HOME.indexOf("<Band") && first < HOME.indexOf("<FreeToday") && first < HOME.indexOf("{six && six.next") && first < HOME.indexOf('className="h-cols"'));
+    // The activation journey leads (CLAUDE.md, owner 2026-12-03), then the first move, before Free's banner and the panels.
+    const journey = HOME.indexOf("<JourneyPanel");
+    check("1. Home leads with the journey, then the first move: after the greeting, before Free's banner and the panels", journey > HOME.indexOf("<Band") && journey < first && first < HOME.indexOf("<FreeToday") && first < HOME.indexOf('className="h-cols"'));
     // leadMove: the best move Merlin can draft a note for, else the best move.
     const me = { name: "Nora New", title: "Fractional CMO", function: "Marketing", icp: null, voice: null } as never;
     const row = { id: "c1", kinds: ["role"], lines: ["Hiring a Fractional CMO"] } as never;
