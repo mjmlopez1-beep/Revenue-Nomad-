@@ -314,7 +314,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
     setBusy(true);
     const res = await pipelineAct({ type: "pipeline.add", companyIds: [i.c.id] });
     setBusy(false);
-    toast(res.message || (res.ok ? "Added to your pipeline, under To reach out." : "That didn't go through. Try again."), !res.ok);
+    toast(res.message || (res.ok ? "Added to your target list in your pipeline." : "That didn't go through. Try again."), !res.ok);
   };
   const openName = async () => {
     if (!p) return;
@@ -490,7 +490,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
           ) : (
             <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void addPipe()}>
               <Ic n="plus" />
-              Add to pipeline
+              Add to target list
             </button>
           ))}
         {card.acts.openCo && i && c.record?.info.c.id !== i.c.id && (

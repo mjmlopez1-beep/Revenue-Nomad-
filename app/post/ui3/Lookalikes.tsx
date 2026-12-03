@@ -91,7 +91,7 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
 
   const addPipe = async (id: string) => {
     const res = await acts.addPipe(id);
-    toast(res.message || (res.ok ? "Added to your pipeline, under To reach out." : "That didn't go through. Try again."), !res.ok);
+    toast(res.message || (res.ok ? "Added to your target list in your pipeline." : "That didn't go through. Try again."), !res.ok);
   };
 
   if (c.waiting && !c.infos.length) return <Wait />;
@@ -290,7 +290,7 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
                               </span>
                             ) : (
                               <button type="button" className="m-btn m-btn-primary" disabled={acts.busy === i.c.id} onClick={() => void addPipe(i.c.id)}>
-                                Add to pipeline
+                                Add to target list
                               </button>
                             )}
                             <RowMenu

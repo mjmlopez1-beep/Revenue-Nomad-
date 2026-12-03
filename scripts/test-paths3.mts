@@ -335,14 +335,14 @@ async function main() {
   check("a plan at step 1 of 3, with plan B and the decision", !!pl && pl.route === r1.id && pl.step === 1 && pl.steps === 3 && pl.decision === "Casey's route · chosen today" && /^Ana's route: (warm intro|good path|long shot), one more hand-off\.$/.test(pl.planB ?? ""), pl);
   check("the log: chose Casey's route", pl.log.length === 1 && pl.log[0].when === "Today" && /^Chose Casey's route \((warm intro|good path|long shot)\)$/.test(pl.log[0].what), pl.log);
   const deal0 = (await pipe0.pipelineViewFor(SAM))!.entries.find((x) => x.company === pub("c_halcyon"));
-  check("Go with created the pipeline deal at To reach out, nothing sent yet, the route on it", !!deal0 && deal0.stage === "reach" && !!deal0.dates.reach && !deal0.dates.sent && deal0.route === true && deal0.next === "Take the first step of your route" && deal0.due === null && deal0.follow === 0, deal0);
-  check("Go with says where the deal is, and that nothing is sent", /To reach out/.test(go1.message) && /Nothing is sent until you send it/.test(go1.message), go1.message);
+  check("Go with created the pipeline deal at Target, nothing sent yet, the route on it", !!deal0 && deal0.stage === "reach" && !!deal0.dates.reach && !deal0.dates.sent && deal0.route === true && deal0.next === "Take the first step of your route" && deal0.due === null && deal0.follow === 0, deal0);
+  check("Go with says where the deal is, and that nothing is sent", /target list/.test(go1.message) && /Nothing is sent until you send it/.test(go1.message), go1.message);
   const kept = JSON.parse(stateFile()).routes?.mem_sam?.c_halcyon;
   check("what is kept: the route and its hop ids, when, the step, plan B, the log, never a name", !!kept && kept.route === r1.id && kept.hops.length === 2 && kept.hops.every((x: string) => /^h[0-9a-f]{16}$/.test(x)) && kept.step === 1 && kept.planB === r2.id && !/Casey|Rita|Morgan|Vance|Ana|Brooks|Mark|Ellis|@/.test(JSON.stringify(kept)), kept);
   const s1 = await act("c_halcyon", { do: "step", step: 1, answer: "sent" });
   check("step 1 done: on to step 2, Waiting on Casey, logged", s1.view.plan!.step === 2 && s1.view.plan!.log.at(-1)!.what === "Asked Casey for an intro" && /checks back with you on/.test(s1.message), s1.view.plan);
   const deal1 = (await pipe0.pipelineViewFor(SAM))!.entries.find((x) => x.company === pub("c_halcyon"))!;
-  check("the first step's message went out: To reach out moves to Sent, its first send (no follow-up counted), a follow-up due", deal1.stage === "sent" && !!deal1.dates.sent && !!deal1.dates.reach && deal1.follow === 0 && !!deal1.due && deal1.route === true && deal1.next !== "Take the first step of your route", deal1);
+  check("the first step's message went out: Target moves to Sent, its first send (no follow-up counted), a follow-up due", deal1.stage === "sent" && !!deal1.dates.sent && !!deal1.dates.reach && deal1.follow === 0 && !!deal1.due && deal1.route === true && deal1.next !== "Take the first step of your route", deal1);
   check("still one deal at the company", (await pipe0.pipelineViewFor(SAM))!.entries.filter((x) => x.company === pub("c_halcyon")).length === 1);
   const hl = ((await W.planLines(SAM)) as { plans: import("../lib/paths/types.ts").PlanLine[] }).plans.find((x) => x.company === pub("c_halcyon"));
   check("the route line's next step keeps a name's capital: Next: Casey may introduce you to Rita", hl?.next === "Next: Casey may introduce you to Rita", hl?.next);

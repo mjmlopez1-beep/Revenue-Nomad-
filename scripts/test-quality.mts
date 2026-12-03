@@ -215,8 +215,8 @@ async function main() {
     const pg = await ctx.newPage();
     await go(pg, "?p=pipeline");
     await pg.waitForSelector(".as-top", { timeout: 15000 }).catch(() => null);
-    // Owner beta, 2026-12-03: the start asks for a resume, plainly, and has no profile link box.
-    check("onboarding: the start asks for a resume and has no profile link box", (await pg.locator(".as-one input[type=url]").count()) === 0 && (await pg.locator(".as-file").isVisible()));
+    // Owner, 2026-12-03: four ways in, no file; a profile link box opens only when its way is picked.
+    check("onboarding: four ways in, no file, and no link box until a profile way is picked", (await pg.locator(".as-way").count()) === 4 && (await pg.locator("input[type=file]").count()) === 0 && (await pg.locator(".as-way-form input[type=url]").count()) === 0);
     await pg.click(".ob-acct-btn");
     check("onboarding: the account menu has Sign out", await pg.locator(".ob-acct-menu [role=menuitem]", { hasText: "Sign out" }).isVisible());
     await pg.keyboard.press("Escape");

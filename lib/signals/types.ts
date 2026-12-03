@@ -88,7 +88,7 @@ export interface SignalPrefs {
   min: number;
   /** Only where I have a way in. */
   wayIn: boolean;
-  /** Leave out my clients (current and past), companies in my pipeline past To reach out, and companies I hid. */
+  /** Leave out my clients (current and past), companies in my pipeline past Target, and companies I hid. */
   exclude: { clients: boolean; pipeline: boolean; hidden: boolean };
   /** Every Monday, tell me who entered Act now this week (bell, and email and Slack where alerts go). */
   weekly: boolean;
@@ -209,7 +209,7 @@ export interface ActNowRow {
   why: string;
   /** The newest signal's day. */
   newest: string;
-  /** Already in the member's pipeline at To reach out. */
+  /** Already in the member's pipeline at Target. */
   inPipe?: true;
 }
 export interface ActNowView {
@@ -306,7 +306,7 @@ export interface RuleCompany {
   signals: RuleSignal[];
   band: FitBand;
   client: boolean;
-  /** In the member's pipeline: its stage ("reach" is To reach out), or null. */
+  /** In the member's pipeline: its stage ("reach" is Target), or null. */
   stage: string | null;
   hiddenByMember: boolean;
   /** Ways in through people the member knows. */

@@ -217,7 +217,7 @@ async function main() {
   const free3 = PM.cardOf({ me, co: coOpen, p: rec({ name: v("Dee Decider"), title: v("CEO"), relationship: v("Decision maker"), email: L, phone: E, linkedin: E }), clay: clayOn });
   check("Free, name open: name and title show, email costs 1 credit, a missing phone is Add it · +1 credit", free3.named && free3.label === "Dee Decider" && free3.title === "CEO" && free3.email.k === "locked" && (free3.email as { price: number }).price === 1 && free3.phone.k === "add" && (free3.phone as { earn: string }).earn === "credit", free3);
   check("Free, name open: the email is on Merlin, locked (\"On Merlin: unlock it\"); a missing phone never offers Clay (email only)", !free3.clay.phone && !free3.clay.email && PM.contactState(free3, "email", { clay: { on: true, connected: true }, site: true }).k === "unlock" && PM.contactHead(PM.contactState(free3, "phone", { clay: { on: true, connected: true }, site: true })) === "Phone not on file");
-  check("Free, name open: Draft a note, Add to pipeline, Open the company", free3.acts.message === "draft" && free3.acts.pipeline && free3.acts.openCo);
+  check("Free, name open: Draft a note, Add to target list, Open the company", free3.acts.message === "draft" && free3.acts.pipeline && free3.acts.openCo);
 
   // Pro (openAll): the server sends the name, title and LinkedIn as values, email and phone still 1 credit each.
   const pro = PM.cardOf({ me, co: coOpen, p: rec({ name: v("Dee Decider"), title: v("CEO"), relationship: v("Decision maker"), email: L, phone: L, linkedin: { s: "value", v: "https://www.linkedin.com/in/example-dee", ver: 1, system: true } }), clay: clayOn });

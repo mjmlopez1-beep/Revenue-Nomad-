@@ -23,6 +23,7 @@
  *
  * A profile link is read on the device only, for the name in it: it is never opened, sent or kept.
  */
+import type { SetupDraft } from "@/lib/setupDraft";
 import type { CompanyRec, EngagementRec, Icp, IcpKey, Me, SavedViewCriteria } from "@/lib/tableTypes";
 import { FUNCTIONS, functionOf } from "@/lib/tableFields";
 import { ICP_KEYS, ICP_WORDS, learnIcp, type ClientFacts } from "@/lib/idealClient";
@@ -75,7 +76,7 @@ const nameWords = (v: string) =>
 export function linkName(link: string | null | undefined): string[] | null {
   const t = String(link ?? "").trim();
   if (!t) return null;
-  const m = /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/(?:in|pub|profile|people|u)\/([^/?#\s]+)/i.exec(t) ?? /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/([a-z][a-z0-9.-]{2,60})\/?$/i.exec(t);
+  const m = /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/(?:in|pub|profile|people|u|operators?|talent|experts?|members?)\/([^/?#\s]+)/i.exec(t) ?? /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/([a-z][a-z0-9.-]{2,60})\/?$/i.exec(t);
   if (!m) return null;
   let slug = m[1];
   try {
@@ -263,6 +264,8 @@ export interface AuditInput {
   link?: string | null;
   /** The member's own country (their browser's), or the quick path's answer. "" is Anywhere. */
   country?: string | null;
+  /** A draft from the member's own AI app (lib/setupDraft.ts): its ideal client leads, said as "From your chats". */
+  drafted?: Pick<SetupDraft, "icp" | "clientCount" | "looking"> | null;
 }
 /** What the member changed on the review: clients ticked or not, values taken off, the function, who comes before. */
 export interface AuditPicks {
@@ -283,6 +286,8 @@ export interface Proposal {
   linkOk: boolean | null;
   /** Nothing is on file for them and their file named no role: the three questions. */
   empty: boolean;
+  /** How many clients now and whether they are looking, when their AI app's draft said. */
+  prefs: { clientCount?: string; looking?: boolean };
 }
 
 const chipKey = (c: Pick<IcpChip, "k" | "v">) => `${c.k}:${c.v.toLowerCase()}`;
@@ -431,7 +436,9 @@ export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: Au
   }
   const learned = learnIcp(facts);
   const chips: IcpChip[] = [];
-  for (const k of ICP_KEYS) for (const v of (learned[k] ?? []).slice(0, k === "industries" || k === "sellsTo" || k === "countries" ? 4 : 3)) chips.push({ k, v: v.v, from: v.from, why: fromWords(v.from) });
+  // What the member's own AI app drafted comes first: they check it here like any other value.
+  for (const k of ICP_KEYS) for (const v of a.drafted?.icp?.[k] ?? []) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.toLowerCase())) chips.push({ k, v, from: [], why: DRAFT_WHY });
+  for (const k of ICP_KEYS) for (const v of (learned[k] ?? []).slice(0, k === "industries" || k === "sellsTo" || k === "countries" ? 4 : 3)) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.v.toLowerCase())) chips.push({ k, v: v.v, from: v.from, why: fromWords(v.from) });
   // Defaults where the clients say nothing: the country, and the industries and sizes that most often hire the function.
   const has = (k: IcpKey) => chips.some((c) => c.k === k);
   if (!has("countries") && a.country) chips.push({ k: "countries", v: a.country, from: [], why: "Your country" });
@@ -453,7 +460,10 @@ export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: Au
     picks: p.before ?? (fn ? auto : []),
     why: p.before ? "You chose" : mineBefore.fns.length ? `${fromWords(mineBefore.from)}: hired there before you` : ord.fromData.length ? "From the hires on file" : fn ? `The usual order for fractional ${namedFn(fn) ?? "leaders"}` : "",
   };
-  return { fn, fnFrom, title, clients, chips: kept, before, linkOk, empty: !clients.length };
+  const prefs: Proposal["prefs"] = {};
+  if (a.drafted?.clientCount) prefs.clientCount = a.drafted.clientCount;
+  if (typeof a.drafted?.looking === "boolean") prefs.looking = a.drafted.looking;
+  return { fn, fnFrom, title, clients, chips: kept, before, linkOk, empty: !clients.length, prefs };
 }
 
 /** The ideal client the chips spell: what fit and the first view read. Null when there are none. */
@@ -547,7 +557,7 @@ export interface ConfirmPlan {
   /** The first saved view, saved before the profile so the table opens on it. */
   firstView: PlanAction | null;
   /** The profile, which ends onboarding and starts the trial: sent last, with the first view's id. */
-  profile: (firstViewId: string | null) => { type: "profile"; function?: string; goal?: string; title?: string; icp: Icp | null; before?: string[]; firstView?: string };
+  profile: (firstViewId: string | null) => { type: "profile"; function?: string; goal?: string; title?: string; icp: Icp | null; before?: string[]; firstView?: string; clientCount?: string; looking?: boolean };
 }
 
 /**
@@ -591,6 +601,7 @@ export function confirmPlan(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks
       icp,
       ...(pr.fn ? { before: pr.before.picks.slice(0, BEFORE_MAX) } : {}),
       ...(firstViewId ? { firstView: firstViewId } : {}),
+      ...pr.prefs,
     }),
   };
 }
@@ -605,6 +616,8 @@ export const HELD_BY_OTHER_WORDS = "Someone else holds this seat. Merlin will as
 
 /** The quick path asks for one to three past clients, by name or website. */
 export const QUICK_CLIENTS = 3;
+/** Beside a value the member's own AI app drafted. */
+export const DRAFT_WHY = "From your chats";
 /** A typed client that reads as a website ("larkspur.example", "https://…"): found by its site, never added under it. */
 export const looksLikeSite = (v: string) => /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(\/.*)?$/i.test(v.trim());
 /** The quick path's answers as the audit reads them: up to three clients by name (a website is swapped for the company's name once it is found). */

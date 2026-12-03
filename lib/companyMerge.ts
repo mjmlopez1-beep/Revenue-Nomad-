@@ -144,7 +144,7 @@ export function mergeDuplicateCompanies(s: MergeState, seed: MergeSeed, now: str
 }
 
 type Deal = { id: string; companyId: string; stage: string; dates?: Record<string, string>; via?: Record<string, unknown>; notes?: { at: string; text: string }[]; log?: { at: string; text: string }[]; follow?: number; updatedAt?: string; createdAt?: string } & Record<string, unknown>;
-/** How far a deal got: Won, then the open stages in order, then one that closed without a win, then To reach out. */
+/** How far a deal got: Won, then the open stages in order, then one that closed without a win, then Target. */
 const STAGE_RANK: Record<string, number> = { won: 9, proposal: 6, meeting: 5, replied: 4, sent: 3, quiet: 2, notnow: 2, lost: 2, reach: 1 };
 const byAt = (a: { at: string }, b: { at: string }) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
 const joinNotes = (a: { at: string; text: string }[] = [], b: { at: string; text: string }[] = []) => {

@@ -5,7 +5,7 @@
  * date, the proposal or contract), the filters and sorts, the totals, and the two Example cards of
  * a first visit.
  *
- * Columns: To reach out, Sent, Replied, Meeting, Proposal, Won, then Lost folded under Won (Lost,
+ * Columns: Target, Sent, Replied, Meeting, Proposal, Won, then Lost folded under Won (Lost,
  * Not now and Went quiet, each card saying which). Every stage is lib/pipeline.ts's own.
  *
  * Totals count the member's own deals only. The examples are wrapped (examples.ts Example<T>), so

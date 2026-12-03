@@ -42,8 +42,8 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
     {
       key: "pipeline",
       on: true,
-      label: "Put a company that fits into your pipeline",
-      why: "Your pipeline follows every company from your first note to a signed client. Start it with one company that fits you.",
+      label: "Add a company that fits to your target list",
+      why: "Target is the first stage of your pipeline. From there Merlin follows each company from your first note to a signed client.",
       go: "Pick a company",
       done: !!st.pipeline,
     },

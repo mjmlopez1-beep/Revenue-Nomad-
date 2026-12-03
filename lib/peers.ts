@@ -248,7 +248,7 @@ function leadRec(x: Ctx, q: LeadPass): LeadRec {
     ...(q.answeredAt ? { answeredAt: q.answeredAt } : {}),
     // The peer's deal there, for the passer: only whether it was won (never its stage, notes or who they wrote to).
     ...(entry?.stage === "won" ? { won: true } : {}),
-    // The recipient's own deal: its stage, To reach out until their note goes out. Never shown to the passer.
+    // The recipient's own deal: its stage, Target until their note goes out. Never shown to the passer.
     ...(toMe && entry ? { stage: STAGE_WORDS[entry.stage] } : {}),
     ...(q.conversationId ? { conversationId: q.conversationId } : {}),
     ...(!toMe && q.paid ? { credited: PASS_CREDIT } : {}),
@@ -717,7 +717,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
           had.log.push({ at: now, text: `${first} referred this to you` });
           q.entryId = had.id;
         } else {
-          // A peer's lead lands at To reach out: nothing went out from the member yet. Their note moves it to Sent (openEntry).
+          // A peer's lead lands at Target: nothing went out from the member yet. Their note moves it to Sent (openEntry).
           const { entry } = openLead(log, { id: newId("pl"), companyId: q.companyId, nowMs, lead: { passId: q.id, by: q.by }, ...(q.conversationId ? { conversationId: q.conversationId } : {}) });
           entry.log.push({ at: now, text: `${first} referred this to you` });
           q.entryId = entry.id;

@@ -13,7 +13,7 @@
  *       three of them, each opened as Crystal Ball opens it (Me.crystal: free on Trial and Pro, Free's
  *       one a day, else the company's own price, quoted first), or the first view's top three when
  *       Crystal Ball is empty. Opened, it says who held the seat (free once the company is open), who
- *       decides (name and title, 1 credit, asked first) and the way in, with Add to pipeline.
+ *       decides (name and title, 1 credit, asked first) and the way in, with Add to target list.
  */
 import { useEffect, useMemo, useState } from "react";
 import { IconCheck, type Act, type View } from "../ui/shared";
@@ -413,7 +413,7 @@ export function FirstScreen(p: {
   );
 }
 
-/** The company just opened: who held the seat (free), who decides (1 credit, asked first), the way in, Add to pipeline. */
+/** The company just opened: who held the seat (free), who decides (1 credit, asked first), the way in, Add to target list. */
 function Opened({ i, fn, act, credits, onPage }: { i: CoInfo; fn: string | null; act: Act; credits: number; onPage: () => void }) {
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -504,7 +504,7 @@ function Opened({ i, fn, act, credits, onPage }: { i: CoInfo; fn: string | null;
       </div>
       <div className="su-acts">
         <button type="button" className={piped ? "su-ghost" : "su-pine"} aria-pressed={piped} disabled={busy || piped} onClick={() => void pipe()}>
-          {piped ? "In your pipeline, at To reach out" : "Add to pipeline"}
+          {piped ? "On your target list" : "Add to target list"}
         </button>
         <button type="button" className="su-ghost" onClick={onPage}>
           See the full company page

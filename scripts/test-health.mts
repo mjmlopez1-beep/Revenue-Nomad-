@@ -325,7 +325,7 @@ async function main() {
       // Peers (lib/peers.ts): counts only.
       { label: "Referrals to a peer", n: 0 },
       { label: "Referrals a peer took", n: 0 },
-      { label: "Referrals waiting at To reach out", n: 0 },
+      { label: "Referrals waiting at Target", n: 0 },
       { label: "Referrals that were won", n: 0 },
       { label: "Teams formed", n: 0 },
       { label: "Teams active now", n: 0 },

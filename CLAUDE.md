@@ -37,3 +37,4 @@ The home page is not the end of onboarding. It is where the journey continues.
 ### Copy
 - No em dashes.
 - No AI or tool words in member-facing text outside the surfaces where a member connects or uses their own tool. The `copy` suite checks this.
+- Set-up's "Build your ideal client" is one of those surfaces. It asks the member to connect Claude or ChatGPT, which drafts their ideal client and preferences from what it knows about their work (`set_up_my_merlin`). Name the app ("Claude or ChatGPT"), never "AI". It is a draft only. The member checks every part before anything is saved.

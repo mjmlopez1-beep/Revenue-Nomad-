@@ -205,7 +205,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
 
   const addPipe = async () => {
     const res = await acts.addPipe(id);
-    toast(res.message || (res.ok ? "Added to your pipeline, under To reach out." : "That didn't go through. Try again."), !res.ok);
+    toast(res.message || (res.ok ? "Added to your target list in your pipeline." : "That didn't go through. Try again."), !res.ok);
   };
   const ask = () => (setWarmFocus(id, true), c.openPage("warm"));
   const size = shown(i.c.cells.employees);
@@ -257,7 +257,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             ) : (
               <button type="button" className="m-btn m-btn-primary" onClick={() => void addPipe()}>
                 <Ic n="plus" />
-                Add to pipeline
+                Add to target list
               </button>
             )}
             <div className="cv-sec">
@@ -269,7 +269,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                 ) : (
                   <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void addPipe()}>
                     <Ic n="plus" />
-                    Add to pipeline
+                    Add to target list
                   </button>
                 ))}
               <button type="button" className="m-iconbtn" onClick={() => void acts.follow(id, !i.c.following)} aria-pressed={i.c.following} aria-label={i.c.following ? "Watching" : "Watch"} title={i.c.following ? "Watching. Merlin tells you when it moves." : "Watch: tell me when it moves"}>

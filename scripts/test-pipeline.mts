@@ -351,7 +351,7 @@ async function main() {
     const L4 = P.emptyPipeline();
     const x4 = P.routeEntry(L4, { id: id(), companyId: "x4", channel: "email", source: "move", nowMs: t0 }).entry;
     P.detectEntry(x4, { seats: [] }, t0 + DAY);
-    check("probe 4: a route chosen, nothing sent for 31 days: still To reach out, not Went quiet", !P.detectEntry(x4, undefined, t0 + 31 * DAY) && x4.stage === "reach" && P.nextStep(x4, t0 + 31 * DAY) === "Take the first step of your route");
+    check("probe 4: a route chosen, nothing sent for 31 days: still Target, not Went quiet", !P.detectEntry(x4, undefined, t0 + 31 * DAY) && x4.stage === "reach" && P.nextStep(x4, t0 + 31 * DAY) === "Take the first step of your route");
     P.detectEntry(x4, { inAt: new Date(t0 + 2 * DAY).toISOString() }, t0 + 32 * DAY);
     check("probe 4: an email in from the company before anything went out isn't a reply", x4.stage === "reach");
   }
@@ -382,7 +382,7 @@ async function main() {
     P.setWonTerms(m1, { pricing: "monthly", rate: 9000, hours: null, start: null, months: null, merlin: false }, t0 + 4 * DAY);
     check("back to Replied: what lies past it goes (Meeting, Proposal, Won and its terms)", P.moveEntry(m1, "replied", t0 + 5 * DAY) && m1.stage === "replied" && !m1.dates.meeting && !m1.dates.proposal && !m1.dates.won && !m1.won && !!m1.dates.sent && !!m1.dates.replied);
     check("Lost keeps the line's dates; out of Lost, the close goes", P.moveEntry(m1, "lost", t0 + 6 * DAY) && !!m1.dates.replied && P.moveEntry(m1, "meeting", t0 + 7 * DAY) && !m1.dates.lost && m1.stage === "meeting" && !!m1.due);
-    check("To reach out: no follow-up, nothing sent, silence counts from now", P.moveEntry(m1, "reach", t0 + 8 * DAY) && m1.stage === "reach" && m1.due === null && !m1.dates.sent && m1.lastOut === new Date(t0 + 8 * DAY).toISOString());
+    check("Target: no follow-up, nothing sent, silence counts from now", P.moveEntry(m1, "reach", t0 + 8 * DAY) && m1.stage === "reach" && m1.due === null && !m1.dates.sent && m1.lastOut === new Date(t0 + 8 * DAY).toISOString());
     check("the same stage again changes nothing", !P.moveEntry(m1, "reach", t0 + 9 * DAY));
     check("the counts follow what the member says happened", (() => {
       const st = P.outcomeStats({ pipeline: { mem_m: M0 } });
@@ -821,13 +821,13 @@ async function main() {
   check("Undo twice is refused, nothing else changes", !!(await refused(PA.performPipeline(ANA, { type: "pipeline.unsent", id: outr!.id } as never))));
   await PA.performPipeline(ANA, { type: "pipeline.add", companyIds: [pub("c_outr")] } as never);
   outr = await at(ANA, "c_outr");
-  check("a deal waiting at To reach out", outr?.stage === "reach", outr?.stage);
+  check("a deal waiting at Target", outr?.stage === "reach", outr?.stage);
   r = await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_outr"), from: "record", mark: true } as never);
   const moved = await at(ANA, "c_outr");
   check("Mark as sent moves it to Sent, the same deal", moved?.id === outr!.id && moved?.stage === "sent" && r.message === "Moved to Sent.", [moved?.stage, r.message]);
   r = await PA.performPipeline(ANA, { type: "pipeline.unsent", id: outr!.id } as never);
   const back = await at(ANA, "c_outr");
-  check("Undo puts it back at To reach out, as it was", back?.id === outr!.id && back?.stage === "reach" && !back.dates.sent && /Back to To reach out/.test(r.message), [back?.stage, r.message]);
+  check("Undo puts it back at Target, as it was", back?.id === outr!.id && back?.stage === "reach" && !back.dates.sent && /Back to Target/.test(r.message), [back?.stage, r.message]);
   check("an Undo past its few minutes is refused", await (async () => {
     await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_outr"), from: "record", mark: true } as never);
     await T.tableInternals.mutate((s) => {

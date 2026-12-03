@@ -144,7 +144,7 @@ export function useCoActs() {
   const save = useCallback((id: string, on: boolean) => c.act(ui3Action({ ui3Save: { id, on } })), [c]);
   const hide = useCallback((id: string, on: boolean) => c.act(ui3Action({ ui3Hide: { id, on } })), [c]);
   const follow = useCallback((id: string, on: boolean) => c.act({ type: "follow", companyId: id, on }), [c]);
-  /** Add to pipeline: a company the member can see goes in as To reach out. */
+  /** Add to target list: a company the member can see goes in as Target. */
   const addPipe = useCallback(
     async (id: string) => {
       setBusy(id);

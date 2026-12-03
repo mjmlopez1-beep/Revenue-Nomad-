@@ -557,7 +557,7 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
           continue;
         }
         if (cx.test && k === "pipe") {
-          put(cx, n, "done", "Test: would add it to your pipeline at To reach out. Nothing was added.");
+          put(cx, n, "done", "Test: would add it to your target list in your pipeline. Nothing was added.");
           continue;
         }
         const r = k === "pipe" ? await stepPipe(m, run.event.company!) : await stepWay(now.seed, now.s, m, ev.companyId, cx.nowMs);

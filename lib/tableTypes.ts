@@ -1502,7 +1502,7 @@ export type Action =
   | { type: "pipeline.seat"; id: string; engagementId: string }
   | { type: "pipeline.intro"; conversationId: string }
   | { type: "pipeline.introMark"; id: string; status: "made" | "declined" | "asked" }
-  /** Add companies from a list (the workbench's "Add to pipeline"): each one the member can see waits at To reach out. Up to PIPELINE_ADD_MAX. */
+  /** Add companies from a list (the workbench's "Add to target list"): each one the member can see waits at Target. Up to PIPELINE_ADD_MAX. */
   | { type: "pipeline.add"; companyIds: string[] }
   /**
    * Your writing voice (lib/voice.ts): save the style conclusions the member typed in Your profile

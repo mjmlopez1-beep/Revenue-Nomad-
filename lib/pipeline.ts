@@ -3,7 +3,7 @@
  * Merlin itself where it can see what happened, and by the member wherever they know better: any
  * deal can be moved to any stage by hand ("Move to...", moveEntry, recorded as via "you").
  *
- *   To reach out  a lead a peer passed them (lib/peers.ts, openLead), or a route in the member went
+ *   Target  a lead a peer passed them (lib/peers.ts, openLead), or a route in the member went
  *             with (Your way in, routeEntry): theirs to write to. It moves to Sent by itself the
  *             same way a new deal lands there (the member's note or first step goes out, a message
  *             on Merlin, or their Gmail shows an email out to the company).
@@ -59,10 +59,10 @@
 
 export const STAGES = ["reach", "sent", "replied", "meeting", "proposal", "won", "lost", "notnow", "quiet"] as const;
 export type Stage = (typeof STAGES)[number];
-export const STAGE_WORDS: Record<Stage, string> = { reach: "To reach out", sent: "Sent", replied: "Replied", meeting: "Meeting", proposal: "Proposal", won: "Won", lost: "Lost", notnow: "Not now", quiet: "Went quiet" };
-/** The stages a deal moves through in order, to Won. To reach out comes first: a peer's lead, not written to yet. */
+export const STAGE_WORDS: Record<Stage, string> = { reach: "Target", sent: "Sent", replied: "Replied", meeting: "Meeting", proposal: "Proposal", won: "Won", lost: "Lost", notnow: "Not now", quiet: "Went quiet" };
+/** The stages a deal moves through in order, to Won. Target comes first: a peer's lead, not written to yet. */
 export const LINE: readonly Stage[] = ["reach", "sent", "replied", "meeting", "proposal", "won"];
-/** Still in play: these have a next step (To reach out's is the member's note; the others' a follow-up date). */
+/** Still in play: these have a next step (Target's is the member's note; the others' a follow-up date). */
 export const OPEN_STAGES: readonly Stage[] = ["reach", "sent", "replied", "meeting", "proposal"];
 /** What the member may say themselves (one tap). */
 export const MANUAL_STAGES = ["lost", "notnow"] as const;
@@ -324,7 +324,7 @@ function logLine(e: PipelineEntry, text: string, nowMs: number) {
   e.updatedAt = iso(nowMs);
 }
 
-/** The next follow-up after a change at `atMs`: FOLLOW_UP_BUSINESS_DAYS business days on, while the deal is open. To reach out has none: nothing went out yet. */
+/** The next follow-up after a change at `atMs`: FOLLOW_UP_BUSINESS_DAYS business days on, while the deal is open. Target has none: nothing went out yet. */
 const nextDue = (stage: Stage, atMs: number) => (isOpen(stage) && stage !== "reach" ? addBusinessDays(atMs, FOLLOW_UP_BUSINESS_DAYS) : null);
 
 /** The open entry at a company, or the latest one. */
@@ -352,7 +352,7 @@ export function openEntry(
     if (o.lead && !had.lead) had.lead = o.lead;
     if (o.conversationId && !had.conversationId) had.conversationId = o.conversationId;
     if (o.to?.memberId && !had.to.memberId) had.to = { ...had.to, ...o.to };
-    // A deal waiting at To reach out (a peer's lead, or a route the member went with, routeEntry): the member's
+    // A deal waiting at Target (a peer's lead, or a route the member went with, routeEntry): the member's
     // note or first step went out, so it moves to Sent, as a new deal would land there. Its first send, not a follow-up.
     if (had.stage === "reach") {
       had.channel = o.channel;
@@ -402,7 +402,7 @@ export function openEntry(
 }
 
 /**
- * A lead a peer passed (lib/peers.ts): a new entry at To reach out, with no follow-up due (nothing
+ * A lead a peer passed (lib/peers.ts): a new entry at Target, with no follow-up due (nothing
  * went out yet). A company with an open entry keeps it as it is; the caller notes the lead on it.
  */
 export function openLead(log: PipelineLog, o: { id: string; companyId: string; nowMs: number; lead: { passId: string; by: string }; conversationId?: string }): { entry: PipelineEntry; created: boolean } {
@@ -432,7 +432,7 @@ export function openLead(log: PipelineLog, o: { id: string; companyId: string; n
     createdAt: at,
     updatedAt: at,
   };
-  logLine(entry, "To reach out: a peer referred this to you", o.nowMs);
+  logLine(entry, "Target: a peer referred this to you", o.nowMs);
   log.entries.push(entry);
   if (log.entries.length > PIPELINE_LIMITS.entries) {
     const closed = log.entries.filter((e) => !isOpen(e.stage) && e.stage !== "won").sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
@@ -442,8 +442,8 @@ export function openLead(log: PipelineLog, o: { id: string; companyId: string; n
 }
 
 /**
- * Once (State.flags.reachStage): peers' leads stored before To reach out existed, opened at Sent
- * though nothing went out from the member yet, move to To reach out. Such an entry came from a lead
+ * Once (State.flags.reachStage): peers' leads stored before Target existed, opened at Sent
+ * though nothing went out from the member yet, move to Target. Such an entry came from a lead
  * (lead set, source peer), is still at Sent as it was opened (via message, no follow-up, nothing out
  * or seen since). Every other deal is left as it is. Returns how many moved.
  */
@@ -457,7 +457,7 @@ export function migrateLeadsToReach(log: PipelineLog | undefined): number {
     e.dates = { reach: e.dates.sent ?? e.createdAt };
     e.via = { reach: "peer" };
     e.due = null;
-    e.log.push({ at: e.updatedAt, text: "To reach out: a peer referred this to you" });
+    e.log.push({ at: e.updatedAt, text: "Target: a peer referred this to you" });
     n++;
   }
   return n;
@@ -465,7 +465,7 @@ export function migrateLeadsToReach(log: PipelineLog | undefined): number {
 
 /**
  * Go with a route (Your way in, lib/paths/plan.ts): the company's open deal takes the route, or a
- * new deal waits at To reach out (nothing sent yet, no follow-up due), as a peer's lead does, until
+ * new deal waits at Target (nothing sent yet, no follow-up due), as a peer's lead does, until
  * the member's first step goes out: openEntry (their note or message) or their Gmail (detectEntry)
  * then moves it to Sent by the same rules. Nothing is sent here.
  */
@@ -497,7 +497,7 @@ export function routeEntry(log: PipelineLog, o: { id: string; companyId: string;
     createdAt: at,
     updatedAt: at,
   };
-  logLine(entry, "To reach out: you chose a route in", o.nowMs);
+  logLine(entry, "Target: you chose a route in", o.nowMs);
   log.entries.push(entry);
   if (log.entries.length > PIPELINE_LIMITS.entries) {
     const closed = log.entries.filter((e) => !isOpen(e.stage) && e.stage !== "won").sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
@@ -506,12 +506,12 @@ export function routeEntry(log: PipelineLog, o: { id: string; companyId: string;
   return { entry, created: true };
 }
 
-/** The most companies one "Add to pipeline" takes (the workbench's selection, a page of rows). */
+/** The most companies one "Add to target list" takes (the workbench's selection, a page of rows). */
 export const PIPELINE_ADD_MAX = 100;
 
 /**
- * Add a company from a list (the workbench's "Add to pipeline", source "record"): a new deal waits
- * at To reach out, with nothing sent and no follow-up due, until the member's first note or email
+ * Add a company from a list (the workbench's "Add to target list", source "record"): a new deal waits
+ * at Target, with nothing sent and no follow-up due, until the member's first note or email
  * moves it to Sent by the usual rules (openEntry, detectEntry). A company with an open deal keeps
  * it as it is (`created` false), so adding twice never makes a second deal or moves one back.
  */
@@ -537,7 +537,7 @@ export function addEntry(log: PipelineLog, o: { id: string; companyId: string; n
     createdAt: at,
     updatedAt: at,
   };
-  logLine(entry, "To reach out: you added it from a list", o.nowMs);
+  logLine(entry, "Target: you added it from a list", o.nowMs);
   log.entries.push(entry);
   if (log.entries.length > PIPELINE_LIMITS.entries) {
     const closed = log.entries.filter((e) => !isOpen(e.stage) && e.stage !== "won").sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
@@ -547,7 +547,7 @@ export function addEntry(log: PipelineLog, o: { id: string; companyId: string; n
 }
 
 const LOG_WORDS: Record<Stage, string> = {
-  reach: "To reach out",
+  reach: "Target",
   sent: "Back to Sent",
   replied: "They replied",
   meeting: "Meeting",
@@ -604,7 +604,7 @@ export function closeEntry(e: PipelineEntry, stage: ManualStage, nowMs: number) 
  * can't see (a reply by email without Gmail, a call, a signature on paper). Recorded as via "you".
  * Back along the line, the stages past it are taken off (they didn't happen, the member says); a
  * close (Went quiet, Lost, Not now) goes when the deal opens again or closes another way. A Won
- * left keeps no terms and confirms no seat. At To reach out or Sent, silence counts from now.
+ * left keeps no terms and confirms no seat. At Target or Sent, silence counts from now.
  * Returns whether it changed.
  */
 export function moveEntry(e: PipelineEntry, stage: MoveStage, nowMs: number): boolean {
@@ -804,7 +804,7 @@ export function dealMonthly(e: Pick<PipelineEntry, "stage" | "won" | "value">): 
 }
 
 /**
- * Add a deal by hand (Add a deal): the company waits at To reach out, as one added from a list does
+ * Add a deal by hand (Add a deal): the company waits at Target, as one added from a list does
  * (addEntry), then moves to the stage the member picked (moveEntry, as "You marked it"), with the
  * value and the seat pitched they typed. A company with an open deal keeps it as it is (`created`
  * false): nothing is moved or changed there.
@@ -815,7 +815,7 @@ export function addDeal(
 ): { entry: PipelineEntry; created: boolean } {
   const r = addEntry(log, { id: o.id, companyId: o.companyId, nowMs: o.nowMs, source: "record" });
   if (!r.created) return r;
-  r.entry.log[r.entry.log.length - 1].text = "To reach out: you added the deal";
+  r.entry.log[r.entry.log.length - 1].text = "Target: you added the deal";
   if (o.value) r.entry.value = o.value;
   if (o.pitch) r.entry.pitch = o.pitch;
   if (o.stage && o.stage !== "reach" && isMoveStage(o.stage)) moveEntry(r.entry, o.stage, o.nowMs);
@@ -1318,7 +1318,7 @@ export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" |
 
 /** The next step on an entry, in a few words ("Follow up Nov 24", "Book a meeting", "Add it as your seat"), or null when there is none. */
 export function nextStep(e: Pick<PipelineEntry, "stage" | "due" | "seatId"> & Partial<Pick<PipelineEntry, "route">>, nowMs: number): string | null {
-  // A route chosen and not acted on yet (it waits at To reach out): its first step (the words name nobody, so the connector can read them too).
+  // A route chosen and not acted on yet (it waits at Target): its first step (the words name nobody, so the connector can read them too).
   if (e.route && e.stage === "reach") return "Take the first step of your route";
   const today = dayOf(nowMs);
   const when = e.due ? (e.due < today ? "overdue" : e.due === today ? "today" : shortDay(e.due)) : null;

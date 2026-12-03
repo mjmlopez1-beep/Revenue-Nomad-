@@ -107,7 +107,7 @@ export async function leadsPassedToMe(ctx: Ctx): Promise<ToolOut> {
     passed_to_you: v.inbox.map(leadOut),
     you_passed: v.sent.map(leadOut),
     how_to_use:
-      "A company a peer referred opens free for the member: no credits. The member takes it into their pipeline, or not, in Peers on Merlin. A referral they took waits at To reach out (pipeline_stage) until their note goes out, then Merlin moves it to Sent by itself.",
+      "A company a peer referred opens free for the member: no credits. The member takes it into their pipeline, or not, in Peers on Merlin. A referral they took waits at Target (pipeline_stage) until their note goes out, then Merlin moves it to Sent by itself.",
   };
 }
 
@@ -146,7 +146,7 @@ export function registerPeerTools(server: McpServer, ctx: Ctx, run: Run): void {
     "leads_passed_to_me",
     {
       title: "Referrals for you",
-      description: "Referrals for the member: companies peers referred to them (each opens free for them), and the referrals the member sent, with what came of each. A referral the member took shows its stage in their pipeline: To reach out until their note goes out, then Sent and on. Costs nothing.",
+      description: "Referrals for the member: companies peers referred to them (each opens free for them), and the referrals the member sent, with what came of each. A referral the member took shows its stage in their pipeline: Target until their note goes out, then Sent and on. Costs nothing.",
       inputSchema: {},
       annotations: { title: "Referrals for you", ...READ },
     },

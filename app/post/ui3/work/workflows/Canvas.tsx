@@ -457,7 +457,7 @@ function Settings({ n, set }: { n: GNode; set: (s: Record<string, unknown>) => v
           <select className="w-sel" value={String(s.stage ?? "replied")} onChange={(e) => set({ ...s, stage: e.target.value })}>
             {["reach", "sent", "replied", "meeting", "proposal", "won", "lost", "notnow"].map((x) => (
               <option key={x} value={x}>
-                {x === "reach" ? "To reach out" : x === "notnow" ? "Not now" : x[0].toUpperCase() + x.slice(1)}
+                {x === "reach" ? "Target" : x === "notnow" ? "Not now" : x[0].toUpperCase() + x.slice(1)}
               </option>
             ))}
           </select>

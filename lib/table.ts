@@ -58,6 +58,7 @@
  *  - intel.json (runtime, on the data volume): everything members do. Written by a group
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
+import type { SetupDraft } from "./setupDraft";
 import { publicBase } from "./links";
 import { promises as fs } from "fs";
 import path from "path";
@@ -725,6 +726,8 @@ export interface State extends MessagingState {
    * Private to them: never in another member's view, the shared table, the export or an admin's panel.
    */
   voice?: Record<string, VoiceProfile>;
+  /** Set-up drafts from the member's own AI app (lib/setupDraft.ts), by member id, until set-up ends. */
+  setupDrafts?: Record<string, SetupDraft>;
   /**
    * Your private notes on a company (lib/companyNotes.ts), by member id then internal company id,
    * newest first. Private to their writer: never in another member's view, the shared table, a
@@ -1319,11 +1322,11 @@ export async function loadState(): Promise<State> {
       if (n) console.log(`Kept ${n} paid Pro member${n === 1 ? "" : "s"} on Pro, with Close until their next renewal.`);
       s.flags.closeTier = true;
     }
-    // To reach out arrived (lib/pipeline.ts): peers' leads stored at Sent though nothing went out from the member yet move there. Once; every other deal stays.
+    // Target arrived (lib/pipeline.ts): peers' leads stored at Sent though nothing went out from the member yet move there. Once; every other deal stays.
     if (!s.flags.reachStage) {
       let n = 0;
       for (const log of Object.values(s.pipeline ?? {})) n += migrateLeadsToReach(log);
-      if (n) console.log(`Moved ${n} referral${n === 1 ? "" : "s"} from a peer, not written to yet, to To reach out.`);
+      if (n) console.log(`Moved ${n} referral${n === 1 ? "" : "s"} from a peer, not written to yet, to Target.`);
       s.flags.reachStage = true;
     }
     // Open data on paid plans: companies the trial, Pro or Close opened free under the old rules move to State.planOpens, once.
@@ -4673,6 +4676,25 @@ export async function saveVoice(memberId: string, raw: unknown, by: VoiceProfile
     return v;
   });
 }
+/** A set-up draft from the member's own AI app (set_up_my_merlin): kept for the set-up screen, never applied here. */
+export async function saveSetupDraft(memberId: string, draft: SetupDraft): Promise<void> {
+  await mutate((s) => {
+    (s.setupDrafts ??= {})[memberId] = draft;
+  });
+}
+/** GET /api/table?setupDraft=1: the member's own set-up draft, or null. Null result when the token is nobody's. */
+export async function setupDraftFor(token: string | null): Promise<{ draft: SetupDraft | null } | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  return { draft: s.setupDrafts?.[me.id] ?? null };
+}
+/** Whether the member finished set-up (their profile says onboarded and nothing is put off). */
+export async function setupDone(memberId: string): Promise<boolean> {
+  const s = await loadState();
+  const p = s.profiles?.[memberId];
+  return !!p?.onboarded && !p.setupLater;
+}
 /** A member's saved voice, or null. Only ever asked for the member themself. */
 export async function voiceOf(memberId: string): Promise<VoiceProfile | null> {
   const s = await loadState();
@@ -7707,6 +7729,7 @@ export async function perform(
           } else if (a.setupLater === false || !p.setupLater) {
             delete p.setupLater;
             delete p.draft;
+            if (s.setupDrafts) delete s.setupDrafts[me.id];
           }
           s.profiles[me.id] = p;
           // The reverse trial starts when onboarding is done (lib/billing), once.

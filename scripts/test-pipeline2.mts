@@ -76,11 +76,11 @@ async function main() {
   const a = P.addDeal(log, { id: "d1", companyId: "c_x", nowMs: t0, stage: "sent", value: { amount: 9000, per: "month" }, pitch: "Fractional CRO" });
   check("Add a deal at Sent: a new deal, marked by you, its follow-up in 3 business days", a.created && a.entry.stage === "sent" && a.entry.via.sent === "you" && a.entry.due === "2026-11-26" && a.entry.source === "record", a.entry);
   check("it keeps the value and the seat the member typed", a.entry.value?.amount === 9000 && a.entry.pitch === "Fractional CRO");
-  check("its log says you added the deal, then moved it", a.entry.log.some((l) => l.text === "To reach out: you added the deal") && a.entry.log.some((l) => l.text === "You moved it to Sent"));
+  check("its log says you added the deal, then moved it", a.entry.log.some((l) => l.text === "Target: you added the deal") && a.entry.log.some((l) => l.text === "You moved it to Sent"));
   const again = P.addDeal(log, { id: "d2", companyId: "c_x", nowMs: t0, stage: "won", value: { amount: 1, per: "month" } });
   check("adding again at the same company keeps the one deal as it was", !again.created && log.entries.length === 1 && again.entry.stage === "sent" && again.entry.value?.amount === 9000);
   const b = P.addDeal(log, { id: "d3", companyId: "c_y", nowMs: t0 });
-  check("no stage given: To reach out, nothing due, no value", b.entry.stage === "reach" && b.entry.due === null && !b.entry.value && !b.entry.pitch);
+  check("no stage given: Target, nothing due, no value", b.entry.stage === "reach" && b.entry.due === null && !b.entry.value && !b.entry.pitch);
   check("setDeal changes and logs the value", P.setDeal(b.entry, { value: { amount: 7500, per: "month" } }, t0) && b.entry.value?.amount === 7500 && b.entry.log.at(-1)!.text === "Value: $7,500 a month");
   check("the same value again changes nothing", !P.setDeal(b.entry, { value: { amount: 7500, per: "month" } }, t0));
   check("null takes it off; undefined leaves it", P.setDeal(b.entry, { value: null, pitch: undefined }, t0) && !b.entry.value && b.entry.log.at(-1)!.text === "Value taken off");
@@ -122,7 +122,7 @@ async function main() {
     ...o,
   });
   check("next move at Sent names who it went to", M.nextOf(rec({ due: "2026-11-23" }), "2026-11-23").title === "Follow up with Dana" && M.nextOf(rec({ due: "2026-11-23" }), "2026-11-23").hot);
-  check("a locked deal at To reach out opens first", M.nextOf(rec({ stage: "reach", name: null }), "2026-11-23").title === "Open the company, then write your note");
+  check("a locked deal at Target opens first", M.nextOf(rec({ stage: "reach", name: null }), "2026-11-23").title === "Open the company, then write your note");
   check("a proposal waiting on the member is due today", M.nextOf(rec({ stage: "proposal", paper: { kind: "proposal", id: "p", title: "t", state: "Signed by Dana. You sign next", tone: "you", log: [] } }), "2026-11-23").title === "Countersign the proposal");
   check("the way in: an intro, a lead, a route; none chosen is null", M.wayOf(rec({ intro: { id: "i", by: "Rita Okafor", status: "made" } })) === "Through Rita Okafor's intro" && M.wayOf(rec({ lead: { id: "l", by: "Ana Lindqvist" } })) === "Referred to you by Ana" && M.wayOf(rec({}), { via: "via Casey → Rita" }) === "Your route via Casey → Rita" && M.wayOf(rec({})) === null);
   const list = [rec({ id: "1", name: "Bravo", monthly: 9000, due: "2026-11-30" }), rec({ id: "2", name: "Alpha", monthly: 12000, due: "2026-11-20" }), rec({ id: "3", name: null, monthly: 0, due: null })];
@@ -161,7 +161,7 @@ async function main() {
   check("adding the same company again keeps its deal and says where it is", /already, at Sent/.test(r.message) && r.pipeline!.entries.filter((e) => e.company === pub("c_wren")).length === 1 && r.pipeline!.entries.find((e) => e.company === pub("c_wren"))!.value === 9000, r.message);
   r = await act(JOR, { type: "pipeline.deal", companyId: pub("c_moss") });
   const moss = r.pipeline!.entries.find((e) => e.company === pub("c_moss"))!;
-  check("no stage, no value: To reach out, no value yet", moss.stage === "reach" && moss.value === null && moss.monthly === 0 && r.pipeline!.openMonthly === 9000);
+  check("no stage, no value: Target, no value yet", moss.stage === "reach" && moss.value === null && moss.monthly === 0 && r.pipeline!.openMonthly === 9000);
   r = await act(JOR, { type: "pipeline.value", id: moss.id, value: "11000", pitch: "Fractional CRO" });
   check("the value changed on the card counts in the totals", r.pipeline!.entries.find((e) => e.id === moss.id)!.value === 11000 && r.pipeline!.openMonthly === 20000 && r.pipeline!.valued === 2 && r.message === "Saved: $11,000 a month.", r.message);
   check("its log says so", r.pipeline!.entries.find((e) => e.id === moss.id)!.log.some((l) => l.text === "Value: $11,000 a month"));

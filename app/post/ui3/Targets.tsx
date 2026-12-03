@@ -7,7 +7,7 @@
  * company: name and "Industry · City", the fit ring (criteria of the ideal client matched, of the ones on file), the hiring
  * signal (an open role, its age, the rate only when posted; else Crystal Ball's signal or the past
  * hires), the warm introduction (who the best way in goes through), the functions it hired
- * fractionals for, Add to pipeline, and "..." with Save, Watch, Find my warmest introduction, Hide.
+ * fractionals for, Add to target list, and "..." with Save, Watch, Find my warmest introduction, Hide.
  *
  * The full Companies table (every column, filter, sort and saved view) is today's workbench, one
  * click away ("Full table"). The top bar's search narrows these lists too.
@@ -150,7 +150,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
 
   const addPipe = async (r: TRow) => {
     const res = await acts.addPipe(r.i.c.id);
-    toast(res.message || (res.ok ? "Added to your pipeline, under To reach out." : "That didn't go through. Try again."), !res.ok);
+    toast(res.message || (res.ok ? "Added to your target list in your pipeline." : "That didn't go through. Try again."), !res.ok);
   };
   const hide = async (r: TRow) => {
     const res = await c.act(ui3Action({ ui3Hide: { id: r.i.c.id, on: true } }), { quiet: true });
@@ -506,7 +506,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
           </button>
         ) : (
           <button type="button" className="m-btn m-btn-primary" disabled={busy} aria-busy={busy} onClick={onPipe}>
-            Add to pipeline
+            Add to target list
           </button>
         )}
         <RowMenu

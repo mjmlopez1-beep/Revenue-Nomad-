@@ -281,7 +281,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       name: nameOf(e.companyId),
       stage: e.stage,
       channel: e.channel,
-      // A peer's lead at To reach out: nobody written to yet.
+      // A peer's lead at Target: nobody written to yet.
       to: { label: e.stage === "reach" && !toName && !e.to.role ? "nobody yet" : P.whoWords({ ...e.to, name: toName }, e.channel, "all"), name: toName, role: e.to.role ?? null, google: !!e.to.google },
       source: e.source,
       merlinDefault: P.merlinByDefault(e),
@@ -487,7 +487,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         return created ? "In your pipeline. Merlin moves it when they reply, and nudges you to follow up in 3 business days." : "Logged in your pipeline.";
       }
       case "pipeline.add": {
-        // From a list (the workbench): each company the member can see waits at To reach out. A locked one is skipped and said.
+        // From a list (the workbench): each company the member can see waits at Target. A locked one is skipped and said.
         const raw = Array.isArray(a.companyIds) ? a.companyIds.filter((x): x is string => typeof x === "string") : [];
         const ids = [...new Set(raw)].slice(0, P.PIPELINE_ADD_MAX);
         if (!ids.length) throw new ActionError("Pick the companies to add first.");
@@ -509,7 +509,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           else had++;
         }
         const parts = [
-          added ? `Added ${added === 1 ? "1 company" : `${added} companies`} to your pipeline at To reach out.` : "",
+          added ? `Added ${added === 1 ? "1 company" : `${added} companies`} to your target list in your pipeline.` : "",
           had ? `${had === 1 ? "1 was" : `${had} were`} in it already.` : "",
           locked ? `${locked === 1 ? "1 is" : `${locked} are`} still locked: open ${locked === 1 ? "it" : "them"} first.` : "",
           gone ? `${gone === 1 ? "1 isn't" : `${gone} aren't`} on Merlin anymore.` : "",
@@ -524,7 +524,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (T.identityHidden(g, s, idx, tracks, me, cid)) throw new ActionError("Open the company first. Then add the deal.");
         const v = P.cleanValue(a.value);
         if (v.error) throw new ActionError(v.error);
-        if (a.stage !== undefined && !P.isMoveStage(a.stage)) throw new ActionError("Pick a stage: To reach out, Sent, Replied, Meeting, Proposal, Won, Lost or Not now.");
+        if (a.stage !== undefined && !P.isMoveStage(a.stage)) throw new ActionError("Pick a stage: Target, Sent, Replied, Meeting, Proposal, Won, Lost or Not now.");
         const { entry: e, created } = P.addDeal(log, { id: newId(), companyId: cid, nowMs, stage: a.stage, value: v.value ?? null, pitch: P.cleanPitch(a.pitch) });
         if (!created) return `It's in your pipeline already, at ${P.STAGE_WORDS[e.stage]}.`;
         return `Added at ${P.STAGE_WORDS[e.stage]}. Adding a deal never spends a credit.`;
@@ -581,7 +581,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       case "pipeline.move": {
         // The member moves it by hand, to any stage but Went quiet (Merlin's), on every plan.
         const e = entry(a.id);
-        if (!P.isMoveStage(a.stage)) throw new ActionError("Pick a stage: To reach out, Sent, Replied, Meeting, Proposal, Won, Lost or Not now.");
+        if (!P.isMoveStage(a.stage)) throw new ActionError("Pick a stage: Target, Sent, Replied, Meeting, Proposal, Won, Lost or Not now.");
         if (e.stage === a.stage) return `It's at ${P.STAGE_WORDS[e.stage]} already.`;
         P.moveEntry(e, a.stage, nowMs);
         return a.stage === "won" ? "Moved to Won. Add the terms and your seat when you're ready." : a.stage === "notnow" ? "Moved to Not now. Merlin won't nudge you about it." : `Moved to ${P.STAGE_WORDS[a.stage]}.`;

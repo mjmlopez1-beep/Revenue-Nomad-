@@ -23,7 +23,7 @@
  *     on the way stops before it, spending nothing more;
  *   - Tools: the cost words, the left-out items, and each Enrich run's row needs (company first,
  *     name before email, nothing to buy is skipped);
- *   - pipeline.add: open companies wait at To reach out, a locked one is skipped and said, adding
+ *   - pipeline.add: open companies wait at Target, a locked one is skipped and said, adding
  *     twice keeps one deal, another member sees nothing of it.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -301,10 +301,10 @@ async function main() {
   const PIA = tok("m_pia");
   await T.perform(PIA, { type: "unlock", entity: "company", id: pub(cid(0)), field: "identity" } as never, ORIGIN);
   const added = await T.perform(PIA, { type: "pipeline.add", companyIds: [pub(cid(0)), pub(cid(1))] } as never, ORIGIN);
-  check("an open company is added, a locked one is skipped and said", /Added 1 company to your pipeline at To reach out\./.test(added.message) && /1 is still locked: open it first\./.test(added.message), added.message);
+  check("an open company is added, a locked one is skipped and said", /Added 1 company to your target list in your pipeline\./.test(added.message) && /1 is still locked: open it first\./.test(added.message), added.message);
   const pv = (await PA.pipelineViewFor(PIA))!;
   const e = pv.entries.filter((x) => x.company === pub(cid(0)));
-  check("…it waits at To reach out, from a list, with no follow-up due", e.length === 1 && e[0].stage === "reach" && !pv.entries.some((x) => x.company === pub(cid(1))), e);
+  check("…it waits at Target, from a list, with no follow-up due", e.length === 1 && e[0].stage === "reach" && !pv.entries.some((x) => x.company === pub(cid(1))), e);
   const twice = await T.perform(PIA, { type: "pipeline.add", companyIds: [pub(cid(0))] } as never, ORIGIN);
   check("adding twice keeps one deal", /1 was in it already/.test(twice.message) && (await PA.pipelineViewFor(PIA))!.entries.filter((x) => x.company === pub(cid(0))).length === 1, twice.message);
   const onlyLocked = await T.perform(PIA, { type: "pipeline.add", companyIds: [pub(cid(1))] } as never, ORIGIN).then(() => null, (x: Error) => x.message);

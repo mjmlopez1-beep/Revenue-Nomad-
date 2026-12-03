@@ -14,7 +14,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { promisify } from "util";
 import { brotliCompress, constants as zc, gzip } from "zlib";
 import {
-  ABOUT_MAX, ActionError, aboutCells, billingVisit, companyNotesFor, personDraftsFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, touch, viewPatch, viewVersion, type Action,
+  ABOUT_MAX, ActionError, aboutCells, billingVisit, companyNotesFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, touch, viewPatch, viewVersion, type Action,
 } from "@/lib/table";
 import { stateVersion, memberClientIds } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
@@ -453,6 +453,11 @@ export const GET = guarded(async (req: NextRequest) => {
     const n = await companyNotesFor(token, notesId);
     if (n === null) return err("You're signed out. Sign in again to see your notes.", 401);
     return n ? sendJson(req, n) : err("That company isn't on Merlin anymore.", 404);
+  }
+  // The member's own set-up draft from their AI app (lib/setupDraft.ts): the set-up screen waits for it.
+  if (req.nextUrl.searchParams.get("setupDraft") !== null) {
+    const d = await setupDraftFor(token);
+    return d ? sendJson(req, d) : err("You're signed out. Sign in again.", 401);
   }
   // The one drafted note to each person (lib/personDrafts.ts): the member's own, never anyone else's.
   if (req.nextUrl.searchParams.get("drafts") !== null) {

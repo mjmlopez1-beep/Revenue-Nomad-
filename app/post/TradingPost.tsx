@@ -3138,7 +3138,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     hiringN: hiringNav,
     hiringHot,
     radarN: today.data ? today.data.newCount || today.data.total || null : null,
-    // The new look's rail counts the open deals as Pipeline's board and Home's funnel do: To reach out included.
+    // The new look's rail counts the open deals as Pipeline's board and Home's funnel do: Target included.
     pipelineN: pipe && pipelineOpen !== null ? pipelineOpen + pipe.counts.reach : pipelineOpen,
     proposalsN: liveProposals,
     unread,

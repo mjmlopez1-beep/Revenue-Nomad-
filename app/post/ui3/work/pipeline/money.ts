@@ -8,7 +8,7 @@
 import type { PipelineRec } from "@/lib/pipeline";
 
 type Deal = Pick<PipelineRec, "stage" | "won" | "monthly"> & { value?: number | null };
-/** The open stages, To reach out to Proposal. */
+/** The open stages, Target to Proposal. */
 export const OPEN_STAGES = ["reach", "sent", "replied", "meeting", "proposal"] as const;
 /** What a deal counts a month: a Won deal's terms, else the value typed (the server's dealMonthly, in PipelineRec.monthly). */
 const monthly = (r: Deal) => r.monthly;
