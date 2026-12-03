@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "merlin": {
+      "type": "http",
+      "url": "https://merlin.revenuenomad.com/api/mcp"
+    }
+  }
+}

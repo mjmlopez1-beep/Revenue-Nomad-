@@ -24,11 +24,12 @@
  */
 import { ServiceIcon, type Service } from "../../ui/ServiceIcon";
 import { ConnToggle } from "../../ui/ConnToggle";
-import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { COST_WORDS, LIMIT_CHOICES, TOOL_BY_KEY, askWords, rowWords, tabOf, type AgentGroup, type AgentLogRow, type AgentView, type LogTab } from "@/lib/mcp/agentTools";
 import type { VoiceProfile } from "@/lib/voice";
 import { errorText, timeAgo, useToast } from "../../ui/shared";
-import { copyText } from "../hooks";
+import { CopyButton, PluginInstall, Starters, WeekStrip } from "./AgentStart";
+import { AgentFree } from "./AgentFree";
 import { useApp, stripGone, type ShellPage } from "../shell/pages";
 import { useNetwork } from "../network/useNetwork";
 import { CreditsMeterBar } from "../credits/Meter";
@@ -49,7 +50,7 @@ interface KindDef {
 }
 const KINDS: KindDef[] = [
   { id: "claude", name: "Claude", where: "On claude.ai and in the desktop app", how: "Open Settings, then Connectors. Pick Add custom connector, name it Merlin and paste the address.", tip: "You have 30 minutes to allow it. In a chat, turn Merlin on from the tools menu if Claude does not use it on its own." },
-  { id: "chatgpt", name: "ChatGPT", where: "On chatgpt.com, with developer mode on", how: "Open Settings, then Apps and connectors. Under Advanced settings, turn on Developer mode. Pick Create, name it Merlin, paste the address and choose OAuth for sign-in.", tip: "You have 30 minutes to allow it. Developer mode is a ChatGPT setting, and Merlin needs nothing else from it." },
+  { id: "chatgpt", name: "ChatGPT", where: "On chatgpt.com", how: "Go to chatgpt.com/plugins. Pick the plus button, then Add custom MCP server. Name it Merlin, paste the address under Connection and choose OAuth. Tick I understand and want to continue, then pick Create as a plugin.", tip: "You have 30 minutes to allow it. If your workspace hides custom plugins, ask its admin to allow them." },
   { id: "code", name: "Claude Code", where: "In your terminal", how: "Run this command. Then type /mcp in Claude Code and pick merlin.", code: (a) => `claude mcp add --transport http merlin ${a}`, tip: "You have 30 minutes to allow it. The sign-in opens in your browser, not in the terminal." },
   { id: "cursor", name: "Cursor", where: "In Cursor Settings, under MCP", how: "Pick Add new MCP server, or add this to your mcp.json. Then pick Connect next to merlin.", code: (a) => JSON.stringify({ mcpServers: { merlin: { url: a } } }), tip: "You have 30 minutes to allow it. If merlin shows a red dot, pick Connect again." },
 ];
@@ -104,25 +105,6 @@ const Tick = ({ cross }: { cross?: boolean }) => (
     <path d={cross ? "M6 6l12 12M18 6L6 18" : "M5 12.5l4.5 4.5L19 7.5"} />
   </svg>
 );
-
-function CopyButton({ text, done, label, hot, children = "Copy" }: { text: string; done: string; label?: string; hot?: boolean; children?: ReactNode }) {
-  const toast = useToast();
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      className={`btn btn-sm ${copied ? "ag-copied" : hot ? "btn-pine" : ""}`}
-      aria-label={label}
-      onClick={async () => {
-        const ok = await copyText(text);
-        toast(ok ? done : "That didn't copy. Select it and copy it yourself.", !ok);
-        if (ok) setCopied(true);
-      }}
-    >
-      {copied ? "Copied" : children}
-    </button>
-  );
-}
 
 /* ---------- what the page reads ---------- */
 
@@ -286,7 +268,9 @@ export function AgentAccess() {
   const spendOn = view.groups.find((g) => g.id === "spend")?.on ?? true;
   const stripOn = !stripGone(c, "agent") && view.log.length === 0;
   const fnWords = (c.me.title || "").replace(/^fractional\s+/i, "") || (c.me.function ? `${c.me.function} leader` : "leader");
-  const firstQ = `Which companies are the best fit for me to prospect as a fractional ${fnWords}?`;
+  const firstQ = `Which companies are hiring a fractional ${fnWords} right now, and what is my best way in at each?`;
+  // Free has no agent access: the upgrade prompt stands in for the prompts, the steps and the plugin.
+  const free = c.me.plan?.name === "free";
 
   const tiles = [
     ...connected.map((a) => ({ key: a.id, app: a, def: a.kind ? KINDS.find((k) => k.id === a.kind)! : null })),
@@ -336,6 +320,13 @@ export function AgentAccess() {
           </CreditsMeterBar>
         </section>
       )}
+
+      {free ? (
+        <AgentFree />
+      ) : (
+        <>
+      <WeekStrip view={view} />
+      <Starters connected={!!connected.length} />
 
       {/* Your agents */}
       <section className="ag-card" aria-labelledby="ag-conn">
@@ -416,7 +407,7 @@ export function AgentAccess() {
           <div className="ag-steps">
             <div className="ag-steps-head">
               <strong>{curOn ? `${cur.name} is connected` : `Connect ${cur.name} in three steps`}</strong>
-              <span className="ag-sub">{curOn ? "" : "About 2 minutes. "}Pick another agent above to see its steps.</span>
+              <span className="ag-sub">{curOn ? "" : "Under a minute. "}Pick another agent above to see its steps.</span>
               {!first && (
                 <button type="button" className="btn btn-sm" aria-expanded onClick={() => setStepsOpen(false)}>
                   Hide the steps
@@ -453,6 +444,10 @@ export function AgentAccess() {
           </div>
         )}
       </section>
+
+      <PluginInstall />
+        </>
+      )}
 
       <div className="ag-cols">
         <div className="ag-main">

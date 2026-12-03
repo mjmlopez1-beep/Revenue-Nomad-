@@ -1,0 +1,15 @@
+{
+  "name": "merlin",
+  "displayName": "Merlin",
+  "version": "1.0.0",
+  "description": "Find your next fractional client with Merlin: who is hiring fractionals now, who held each seat and what it paid, your way in, call prep, outreach in your voice and proposals from your calls.",
+  "author": {
+    "name": "Revenue Nomad",
+    "email": "hello@revenuenomad.com",
+    "url": "https://merlin.revenuenomad.com"
+  },
+  "homepage": "https://merlin.revenuenomad.com",
+  "repository": "https://github.com/mjmlopez1-beep/Revenue-Nomad-",
+  "license": "UNLICENSED",
+  "keywords": ["fractional", "sales", "prospecting", "proposals", "rates", "mcp"]
+}

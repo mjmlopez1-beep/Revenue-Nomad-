@@ -106,6 +106,8 @@ const CLAUDE_OK = new Set([
   "app/post/Integrations.tsx",
   "app/post/ConnectedApps.tsx",
   "app/post/agent/AgentAccess.tsx",
+  "app/post/agent/AgentStart.tsx",
+  "app/post/agent/AgentFree.tsx",
   "app/post/Voice.tsx",
   "app/post/network/Network.tsx",
   "app/post/evidence/BuildForMe.tsx",

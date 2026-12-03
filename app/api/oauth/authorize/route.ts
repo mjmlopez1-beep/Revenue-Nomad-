@@ -13,7 +13,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { notNow } from "@/lib/apiGuard";
 import { emailEnabled } from "@/lib/email";
 import { clientIp, limited } from "@/lib/rateLimit";
-import { contactInfo, memberForToken } from "@/lib/table";
+import { contactInfo, loadState, memberForToken } from "@/lib/table";
 import { mcpUrl, publicOrigin, readText } from "@/lib/mcp/http";
 import { decide, pendingRequest, startAuthorization } from "@/lib/mcp/oauth";
 
@@ -42,6 +42,8 @@ export async function GET(req: NextRequest) {
           returnsTo: host,
           signedIn: !!me,
           firstName: me ? me.name.trim().split(/\s+/)[0] : null,
+          // Set up yet: the trial starts when set-up's profile is in, so a member who isn't is offered set-up first (and Allow).
+          onboarded: me ? !!(await loadState()).profiles[me.id]?.onboarded : false,
           email: emailEnabled(),
           support: contactInfo().support,
         },

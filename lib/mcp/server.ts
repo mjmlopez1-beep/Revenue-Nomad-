@@ -38,6 +38,8 @@ import { networkOn } from "../google/types"; // [google network]
 import { pathsOn } from "../paths";
 import { VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VOICE_LENGTHS, VOICE_NAMES, VOICE_OPENERS, VOICE_PHRASES_MAX, VOICE_PHRASE_CHARS, VOICE_SIGNOFFS } from "../voice";
 import { floorWords } from "../rates";
+import { routedDescription, withNextMoves } from "./routing";
+import { registerJobTools } from "./jobs";
 
 export const PER_MINUTE = 60;
 export { AGENT_PLAN };
@@ -48,7 +50,10 @@ const fn = z.string().describe(`A function: ${list(FUNCTIONS)}`);
 const many = (what: string, xs: readonly string[]) => z.array(z.string()).describe(`${what}, any of: ${list(xs)}`);
 const company = z.string().describe("The company's id (from search_companies or list_open_roles). The exact name or domain works too for a company the member has unlocked.");
 
-export const INSTRUCTIONS = `Merlin is a data exchange for fractional operators, run by Revenue Nomad for its members. Members share what they know about fractional work to earn credits, and spend credits to see which companies hire fractionals (sales, marketing, RevOps, customer success, finance, technology and more), for which seat, who held each seat, what it paid, who decides there (where members have added them), and which fractional roles are open now. You act as the signed-in member.
+export const INSTRUCTIONS = `When to use Merlin
+Use Merlin whenever the member asks about finding fractional work: which companies hire fractionals and for which seat, who held a seat and what it paid, open fractional roles, who decides at a company and how to reach them, what to charge, prepping a call, drafting outreach or a proposal, their pipeline, or what changed this week. Start with the bundled jobs: find_clients, prep_meeting, draft_outreach and weekly_changes; todays_moves for "what should I do today". A good first question, one only Merlin can answer: "Which companies are hiring a fractional in my function right now, and what is my best way in at each?" (find_clients).
+
+Merlin is a data exchange for fractional operators, run by Revenue Nomad for its members. Members share what they know about fractional work to earn credits, and spend credits to see which companies hire fractionals (sales, marketing, RevOps, customer success, finance, technology and more), for which seat, who held each seat, what it paid, who decides there (where members have added them), and which fractional roles are open now. You act as the signed-in member.
 
 How the exchange works
 - Plans: ${OPEN_LINE} On Pro and Close every company, seat, holder, rate, end month, posting and person (name, title and LinkedIn profile) shows with no credit and no daily cap, and only a person's email and phone cost 1 credit each. The trial is the same for up to ${TRIAL_OPENS_DAILY} companies a UTC day, each opened in full for 0 credits (past that, more open tomorrow; nothing is spent). On Free the rules below apply. my_account says which plan the member is on. The email finder is a member's private tool in the Merlin app: what it finds is never in the exchange, never sold, and never shown to anyone else, here included.
@@ -124,8 +129,10 @@ export function makeServer(ctx: T.Ctx): McpServer {
   // (the tool, when, credits, outcome and app; never the arguments or what came back).
   const page = `${(publicBase() ?? ctx.origin).replace(/\/$/, "")}/?p=agent`;
   const register = server.registerTool.bind(server) as (name: string, config: unknown, cb: (...a: unknown[]) => Promise<CallToolResult>) => unknown;
+  // Each description leads with what the tool returns and when to use it (lib/mcp/routing.ts), and each answer ends
+  // with up to two next moves (static words, never data), so assistants pick the right tool and keep going.
   (server as unknown as { registerTool: typeof register }).registerTool = (name, config, cb) =>
-    register(name, config, (...a: unknown[]) => agentCall({ memberId: ctx.member.id, app: ctx.app, page, base: publicBase() ?? ctx.origin }, name, a.length > 1 ? a[0] : undefined, () => cb(...a)));
+    register(name, routed(name, config), (...a: unknown[]) => agentCall({ memberId: ctx.member.id, app: ctx.app, page, base: publicBase() ?? ctx.origin }, name, a.length > 1 ? a[0] : undefined, () => cb(...a)).then((r) => nextMoves(name, r)));
 
   server.registerTool(
     "search_companies",
@@ -532,6 +539,21 @@ export function makeServer(ctx: T.Ctx): McpServer {
   if (callTriggersOn()) registerCallTools(server, ctx, run);
   // Approve, then send (lib/mcp/send.ts): an agent queues a note for the member's tap, never sends one. Only with RN_SEND=1.
   if (sendOn()) registerSendTools(server, ctx, run);
+  // The bundled jobs (lib/mcp/jobs.ts): a call brief, the next clients, a first note and the week's changes, each one
+  // call built on the tools above (same locks, plan rules and log), read only.
+  registerJobTools(server, ctx, run);
 
   return server;
+}
+
+function routed(name: string, config: unknown): unknown {
+  if (!config || typeof config !== "object") return config;
+  const c = config as { description?: unknown };
+  return { ...c, description: routedDescription(name, c.description) };
+}
+
+function nextMoves(name: string, r: CallToolResult): CallToolResult {
+  const first = r.content?.[0];
+  if (r.isError || !first || first.type !== "text") return r;
+  return { ...r, content: [{ ...first, text: withNextMoves(name, first.text) }, ...r.content.slice(1)] };
 }

@@ -181,3 +181,11 @@
     min-height: 44px;
   }
 }
+
+/* New to Merlin, or not set up yet: start the trial, then come back here (connectReturn.ts). */
+.cs-new {
+  margin-top: 16px;
+}
+.cs-new .cs-small {
+  margin-bottom: 8px;
+}
