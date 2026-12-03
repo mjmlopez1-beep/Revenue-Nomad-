@@ -6,10 +6,17 @@
  * chunk of its own that a member's page never names. Root gives it its props through LandingCtx.
  */
 import { useContext } from "react";
+import { showPlans } from "@/lib/billing/rules";
+import type { PlanShow } from "@/lib/soon";
 import SkinLanding from "./SkinLanding";
 import { LandingCtx } from "./landingCtx";
 
-export default function ServerLanding() {
+/**
+ * plans: the server's own switches (RN_CLOSE_HIDDEN, RN_SOON), handed over in the page so the browser's first draw of the
+ * plan cards matches the server's HTML before the view arrives (the browser can't read those switches itself).
+ */
+export default function ServerLanding({ plans }: { plans?: PlanShow }) {
   const p = useContext(LandingCtx);
+  if (plans && !p?.view) showPlans(plans);
   return p ? <SkinLanding {...p} /> : null;
 }

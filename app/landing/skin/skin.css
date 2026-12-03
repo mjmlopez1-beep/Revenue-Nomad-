@@ -186,6 +186,9 @@
 .mk-plan ul { margin: 18px 0 26px; flex: 1; }
 .mk-plan li { padding: 12px 0; border-top: 1px solid var(--line-light); font-size: 15px; line-height: 1.4; }
 .mk-plan li strong { display: block; font: 600 15px/1.3 var(--sans); color: var(--evergreen); }
+.mk-plan .mk-plus { margin-top: 18px; font: 700 13px/1.3 var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--moss); }
+.mk-plan .mk-plus + ul { margin-top: 10px; }
+.mk-plan-best .mk-plus { color: var(--sage); }
 .mk-plan-best { background: var(--evergreen); border-color: var(--evergreen); color: var(--mist); }
 .mk .mk-plan-best :is(h3, li strong) { color: var(--bone); }
 .mk-plan-best .mk-price { color: var(--sage); }

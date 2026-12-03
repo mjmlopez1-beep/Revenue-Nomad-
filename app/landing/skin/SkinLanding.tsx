@@ -26,7 +26,7 @@ import "./skin.css";
 import type { View } from "../../ui/shared";
 import { FUNCTIONS, REFERRAL_BONUS } from "@/lib/tableFields";
 import { OPENS_RULE } from "@/lib/tableFields";
-import { LANDING_ROWS, landingMoreRows, plansShown, rowsShown } from "@/lib/billing/compare";
+import { LANDING_ROWS, PLANS, landingMoreRows, planLadder, plansShown, rowsShown } from "@/lib/billing/compare";
 import { TRIAL_DAYS, TRIAL_LABEL, betaLine, betaOffer, proStory } from "@/lib/billing/rules";
 import { planShow } from "@/lib/soon";
 import { betaNow } from "../beta";
@@ -251,8 +251,9 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
   const plans = plansShown(show);
   const rows = rowsShown(allRows, show);
   // While Close is hidden, the homepage still shows Close as a third card, "Coming soon", with no price or button.
-  const soonClose = show.closeHidden ? plansShown({ ...show, closeHidden: false }).find((p) => p.key === "close") ?? null : null;
-  const closeCells = soonClose ? rowsShown(allRows, { ...show, closeHidden: false }).map((r) => [r[0], r[3]] as const) : [];
+  // Each card lists only what its plan has, never the trial's: Free's own, then "Everything in <the one before>, plus" (planLadder).
+  const soonClose = show.closeHidden ? PLANS.find((p) => p.key === "close") ?? null : null;
+  const ladder = planLadder(plans, rows, !!soonClose);
   // The browser tab's icon: the mark alone (brand guideline 27), only while this page is up.
   useEffect(() => {
     const link = document.createElement("link");
@@ -438,14 +439,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                   </p>
                   {beta && p.key !== "free" ? <p className="mk-beta num" data-beta-line>{betaLine(p.key, "month")}. {betaLine(p.key, "year")}.</p> : null}
                   <p className="mk-sum num">{p.key === "free" ? `${starter} credits to start, and 1 for each fact you add.` : p.line}</p>
-                  <ul>
-                    {rows.map(([what, ...cells]) => (
-                      <li key={what}>
-                        <strong>{what}</strong>
-                        {cells[i]}
-                      </li>
-                    ))}
-                  </ul>
+                  <PlanItems step={ladder[i]} />
                   {/* Dark text on the light cards, light text only on the dark (best) card. Every account starts on the same trial, so the paid cards say only that. */}
                   <button type="button" className={`mk-btn ${best ? "mk-btn-ondark" : "mk-btn-quiet"}`} onClick={toJoin} data-plan-cta={p.key}>
                     {p.key === "free" ? "Start free" : TRY_FREE}
@@ -460,14 +454,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                     <b>Coming soon</b>
                   </p>
                   <p className="mk-sum num">{soonClose.line}</p>
-                  <ul>
-                    {closeCells.map(([what, cell]) => (
-                      <li key={what}>
-                        <strong>{what}</strong>
-                        {cell}
-                      </li>
-                    ))}
-                  </ul>
+                  <PlanItems step={ladder[ladder.length - 1]} />
                 </article>
               ) : null}
             </div>
@@ -535,5 +522,23 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
         onJoin={toJoin}
       />
     </div>
+  );
+}
+
+/** One card's list: "Everything in <the plan before>, plus" first, then only what this plan adds. */
+function PlanItems({ step }: { step: { plus: string | null; items: [string, string][] } | undefined }) {
+  if (!step) return null;
+  return (
+    <>
+      {step.plus && step.items.length ? <p className="mk-plus">Everything in {step.plus}, plus</p> : null}
+      <ul>
+        {step.items.map(([what, cell]) => (
+          <li key={what}>
+            <strong>{what}</strong>
+            {cell}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

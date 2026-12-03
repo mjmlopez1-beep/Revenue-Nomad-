@@ -10,7 +10,8 @@
  *   STRIPE_PRICE_CLOSE_MONTH  the price id of Close monthly ($79)
  *   STRIPE_PRICE_CLOSE_YEAR   the price id of Close yearly ($790). Without both there is no Close checkout.
  *   STRIPE_PRICE_TOPUP      the price id of the one-time top-up ($19 for 50 credits). Without it there is no top-up.
- *   STRIPE_PRICE_AIPACK     the price id of the one-time proposal pack (10 more proposals, PRICES.aiPack). Without it there is none.
+ *   (The one-time proposal pack has no price id: its Checkout charges PRICES.aiPack inline, so the button and the charge
+ *    never disagree. STRIPE_PRICE_AIPACK is no longer read.)
  *   RN_SURVEY_CODE          the code survey respondents type (e.g. RN-SURVEY10). Members can type any promotion code at checkout.
  *   STRIPE_PROMO_SURVEY     optional: that code's promotion code id (promo_...), so a member who arrives with
  *                           ?code=RN-SURVEY10 gets it applied without typing it.
@@ -21,7 +22,7 @@
  *   STRIPE_API_URL          tests only: where requests go instead of https://api.stripe.com
  */
 import { createHmac, timingSafeEqual } from "crypto";
-import { BETA_COUPON_ID, BETA_COUPON_YEAR_ID, BETA_MONTHS, BETA_OFF } from "./rules";
+import { BETA_COUPON_ID, BETA_COUPON_YEAR_ID, BETA_MONTHS, BETA_OFF, PACK_PROPOSALS, PRICES } from "./rules";
 
 export class StripeError extends Error {}
 
@@ -59,11 +60,12 @@ async function call(method: "GET" | "POST", path: string, params: Record<string,
   return data;
 }
 
-type PriceKey = "month" | "year" | "closeMonth" | "closeYear" | "topup" | "aipack";
-const PRICE_ENV: Record<PriceKey, string> = { month: "STRIPE_PRICE_MONTH", year: "STRIPE_PRICE_YEAR", closeMonth: "STRIPE_PRICE_CLOSE_MONTH", closeYear: "STRIPE_PRICE_CLOSE_YEAR", topup: "STRIPE_PRICE_TOPUP", aipack: "STRIPE_PRICE_AIPACK" };
+type PriceKey = "month" | "year" | "closeMonth" | "closeYear" | "topup";
+const PRICE_ENV: Record<PriceKey, string> = { month: "STRIPE_PRICE_MONTH", year: "STRIPE_PRICE_YEAR", closeMonth: "STRIPE_PRICE_CLOSE_MONTH", closeYear: "STRIPE_PRICE_CLOSE_YEAR", topup: "STRIPE_PRICE_TOPUP" };
 const price = (k: PriceKey) => process.env[PRICE_ENV[k]]?.trim() ?? "";
 export const topupReady = () => !!price("topup");
-export const aiPackReady = () => !!price("aipack");
+/** The pack is open whenever Stripe is: its price is PRICES.aiPack, charged inline (checkoutAiPack). */
+export const aiPackReady = () => !!key();
 /** Close can be bought: both its prices are set up. */
 export const closeReady = () => !!price("closeMonth") && !!price("closeYear");
 /** The price id for a tier and interval. */
@@ -209,11 +211,16 @@ export async function checkoutTopup(who: Who, base: string): Promise<string> {
   return s.url;
 }
 
-/** Checkout for the one-time proposal pack. The same pattern as the top-up. */
+/** The pack's line on Checkout: PRICES.aiPack in cents, said the way the app says it (no stored price to drift from it). */
+export const AI_PACK_ITEM = { cents: PRICES.aiPack * 100, name: `Proposal pack: ${PACK_PROPOSALS} more proposals` };
+
+/** Checkout for the one-time proposal pack. The same pattern as the top-up, with the price given inline (AI_PACK_ITEM). */
 export async function checkoutAiPack(who: Who, base: string): Promise<string> {
   const s = await call("POST", "checkout/sessions", {
     mode: "payment",
-    "line_items[0][price]": price("aipack"),
+    "line_items[0][price_data][currency]": "usd",
+    "line_items[0][price_data][unit_amount]": AI_PACK_ITEM.cents,
+    "line_items[0][price_data][product_data][name]": AI_PACK_ITEM.name,
     "line_items[0][quantity]": 1,
     success_url: `${base}/?p=billing&aipack=1`,
     cancel_url: `${base}/?p=billing`,

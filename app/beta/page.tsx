@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Root from "../Root";
+import { closeHiddenOn, soonList } from "@/lib/soon";
 import ServerLanding from "../landing/skin/ServerLanding";
 import { rootStart, type SearchParams } from "@/lib/rootStart";
 
@@ -15,5 +16,5 @@ export const metadata: Metadata = { alternates: { canonical: "/beta" } };
 export default async function Beta({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const jar = await cookies();
   const start = rootStart(await searchParams, (n) => jar.get(n)?.value);
-  return <Root start={start} beta landing={start === "landing" ? <ServerLanding /> : undefined} />;
+  return <Root start={start} beta landing={start === "landing" ? <ServerLanding plans={{ closeHidden: closeHiddenOn(), soon: soonList() }} /> : undefined} />;
 }

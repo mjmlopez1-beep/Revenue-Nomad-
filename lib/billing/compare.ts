@@ -171,3 +171,36 @@ export function proLeavesOut(show: PlanShow = planShow()): string[] {
   if (show.soon.includes("proposals")) return ["Sending your contracts for signature", "The pipeline moving to Won when they sign"];
   return [...PRO_LEAVES_OUT];
 }
+
+/* ---------- the homepage's plan cards: each plan's own list, growing from Free to Close ---------- */
+
+/** A cell that is not something the plan has: only in the trial, not included, Close's, or not built yet. */
+const NOT_HAD = new Set(["In your trial only", FREE_NO, PRO_NO, SOON_TAG, "You move it"]);
+/** What each "Coming soon" row will be on Close, for the Close card while it is coming soon. */
+const SOON_SAY: Record<string, string> = {
+  Proposals: "Every template, sent and signed, unlimited",
+  "Merlin drafting from your call": `${CLOSE_PROPOSALS} new proposals a month drafted from your calls`,
+  "Evidence Bank": "Your past results, matched to a proposal",
+};
+
+/**
+ * The homepage's cards as a ladder (owner, 2026-12-03: no trial features on any card, and you get more
+ * as you move along): Free lists what Free has; each later card says "Everything in <the one before>,
+ * plus" and lists only what it adds. Rows are rowsShown's for the shown plans; with soonClose, Close is
+ * added last from its "Coming soon" rows, said as what they will be.
+ */
+export function planLadder(plans: ShownPlan[], rows: ShownRow[], soonClose: boolean): { key: string; plus: string | null; items: [string, string][] }[] {
+  const out = plans.map((p, i) => ({
+    key: p.key as string,
+    plus: i ? plans[i - 1].name : null,
+    items: rows.filter((r) => !NOT_HAD.has(r[i + 1]) && (i === 0 || r[i + 1] !== r[i])).map((r) => [r[0], r[i + 1]] as [string, string]),
+  }));
+  if (soonClose && plans.length) {
+    const last = plans.length;
+    const items = rows
+      .filter((r) => r[last] === SOON_TAG && SOON_SAY[r[0]])
+      .map((r) => [r[0], SOON_SAY[r[0]]] as [string, string]);
+    out.push({ key: "close", plus: plans[last - 1].name, items });
+  }
+  return out;
+}

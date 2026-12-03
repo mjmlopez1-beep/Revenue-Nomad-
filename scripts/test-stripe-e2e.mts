@@ -123,9 +123,11 @@ const fake = createServer((req, res) => {
     const p = r.path;
     if (p === "/v1/checkout/sessions" && r.method === "POST") {
       const price = form.get("line_items[0][price]");
-      if (!price || !Object.values(PRICES).includes(price)) return json(400, { error: { message: `No such price: '${price}'` } });
+      const inline = form.has("line_items[0][price_data][unit_amount]") && form.get("line_items[0][price_data][currency]") === "usd" && !price;
+      if (!inline && (!price || !Object.values(PRICES).includes(price))) return json(400, { error: { message: `No such price: '${price}'` } });
       const mode = form.get("mode");
-      const oneTime = price === PRICES.STRIPE_PRICE_TOPUP || price === PRICES.STRIPE_PRICE_AIPACK;
+      // An inline price (the proposal pack) has no recurring part: one-time.
+      const oneTime = inline || price === PRICES.STRIPE_PRICE_TOPUP;
       if ((mode === "payment") !== oneTime) return json(400, { error: { message: "mode and price type disagree" } });
       if (form.has("discounts[0][promotion_code]") && form.has("allow_promotion_codes")) return json(400, { error: { message: "You may only specify one of these parameters: allow_promotion_codes, discounts." } });
       const id = `cs_test_e2e_${++seq}`;
@@ -317,7 +319,7 @@ async function fakeRun() {
   eq("Close: plan pro (paid), tier close, Close's features open", [cmA.plan?.name, cmA.plan?.tier, cmA.plan?.canClose], ["pro", "close", true]);
   const pk = await billing("m_cm", { op: "aipack" });
   const pf = lastSession();
-  eq("Checkout for the pack: one-time payment, the pack's price, kind aipack, back to billing", [pk.status, pf.get("mode"), pf.get("line_items[0][price]"), pf.get("metadata[kind]"), pf.get("customer"), pf.get("success_url")], [200, "payment", PRICES.STRIPE_PRICE_AIPACK, "aipack", "cus_cm", `${BASE}/?p=billing&aipack=1`]);
+  eq("Checkout for the pack: one-time payment, the pack's price, kind aipack, back to billing", [pk.status, pf.get("mode"), pf.get("line_items[0][price_data][unit_amount]"), pf.get("metadata[kind]"), pf.get("customer"), pf.get("success_url")], [200, "payment", "1500", "aipack", "cus_cm", `${BASE}/?p=billing&aipack=1`]);
   const packEv = evt("checkout.session.completed", completed(pk.url!, "cus_cm", null, { amount_total: 1500 }));
   await hook(packEv);
   const packs = () => t.loadState().then((s) => ({ packs: (s.billing?.aiPacks ?? []).filter((x) => x.memberId === "m_cm").length, pay: (s.billing?.payments ?? []).filter((x) => x.memberId === "m_cm" && x.kind === "aipack").length }));
@@ -432,7 +434,6 @@ async function realRun(key: string) {
     ["STRIPE_PRICE_CLOSE_MONTH", "merlin_e2e_close_month", 7900, "month"],
     ["STRIPE_PRICE_CLOSE_YEAR", "merlin_e2e_close_year", 79000, "year"],
     ["STRIPE_PRICE_TOPUP", "merlin_e2e_topup", 1900, null],
-    ["STRIPE_PRICE_AIPACK", "merlin_e2e_aipack15", 1500, null],
   ];
   const found = (await call("GET", `prices?${WANT.map((w) => `lookup_keys[]=${w[1]}`).join("&")}&limit=10`)).data as { id: string; lookup_key: string }[];
   let product: string | null = null;
@@ -470,8 +471,10 @@ async function realRun(key: string) {
     const list = (await call("GET", "checkout/sessions", { limit: 20 })).data as { id: string; mode: string; metadata: Record<string, string>; url: string; discounts?: { promotion_code?: string }[] }[];
     const mine = list.filter((x) => x.metadata?.ref === ref("m_r1")).slice(0, 7).reverse();
     const priceOf = async (id: string) => (((await call("GET", `checkout/sessions/${id}/line_items`)).data as { price: { id: string } }[])[0]?.price.id);
-    const got = await Promise.all(mine.map((x) => priceOf(x.id)));
-    eq("each session holds the price it was opened for", got, [ids.STRIPE_PRICE_MONTH, ids.STRIPE_PRICE_YEAR, ids.STRIPE_PRICE_CLOSE_MONTH, ids.STRIPE_PRICE_CLOSE_YEAR, ids.STRIPE_PRICE_MONTH, ids.STRIPE_PRICE_TOPUP, ids.STRIPE_PRICE_AIPACK]);
+    const got = await Promise.all(mine.slice(0, 6).map((x) => priceOf(x.id)));
+    eq("each session holds the price it was opened for", got, [ids.STRIPE_PRICE_MONTH, ids.STRIPE_PRICE_YEAR, ids.STRIPE_PRICE_CLOSE_MONTH, ids.STRIPE_PRICE_CLOSE_YEAR, ids.STRIPE_PRICE_MONTH, ids.STRIPE_PRICE_TOPUP]);
+    const packAmount = mine[6] ? (((await call("GET", `checkout/sessions/${mine[6].id}/line_items`)).data as { price: { unit_amount: number } }[])[0]?.price.unit_amount) : null;
+    eq("the proposal pack's session charges $15, from the price list", packAmount, 1500);
     check("the survey session carries the promotion code", mine[4]?.discounts?.some((d) => d.promotion_code === promo) === true, mine[4]?.discounts);
 
     console.log("\nReal Stripe test mode: a subscription's real events, through the webhook");

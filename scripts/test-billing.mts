@@ -786,7 +786,7 @@ async function main() {
     calls.length = 0;
     const apk = await server.billingAction(AL, "aipack", {}, "https://post.example.com");
     const apBody = new URLSearchParams(calls[0]?.body ?? "");
-    check("checkout on the trial: a one-time payment for the pack's price, kind aipack, our ref only", apk.url === "https://checkout.stripe.test/c/cs_test_1" && apBody.get("mode") === "payment" && apBody.get("line_items[0][price]") === "price_aipack_test" && apBody.get("metadata[kind]") === "aipack" && apBody.get("client_reference_id") === t.tableInternals.billingRef("mem_al") && !/mem_al|Al Trialson/.test(calls[0]?.body ?? ""), calls[0]?.body);
+    check("checkout on the trial: a one-time payment for the pack's price, kind aipack, our ref only", apk.url === "https://checkout.stripe.test/c/cs_test_1" && apBody.get("mode") === "payment" && apBody.get("line_items[0][price_data][unit_amount]") === "1500" && apBody.get("line_items[0][price_data][currency]") === "usd" && !apBody.has("line_items[0][price]") && apBody.get("metadata[kind]") === "aipack" && apBody.get("client_reference_id") === t.tableInternals.billingRef("mem_al") && !/mem_al|Al Trialson/.test(calls[0]?.body ?? ""), calls[0]?.body);
     const alRef = t.tableInternals.billingRef("mem_al");
     const pack = (id: string, session: string, status = "paid") => ({ id, type: "checkout.session.completed", data: { object: { id: session, mode: "payment", client_reference_id: alRef, payment_status: status, amount_total: 1500, metadata: { ref: alRef, kind: "aipack" } } } });
     const al0 = (await meOf(AL)).credits;

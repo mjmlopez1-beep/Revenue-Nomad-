@@ -142,7 +142,7 @@ async function main() {
   const rootSrc = read("app/Root.tsx");
   check("Root draws SkinLanding only when the server drew it, on the cookie or live.skin, else Landing", /const Land = drawn === "landing" \|\| skinHere\(\) \|\| !!view\?\.live\?\.skin \? SkinLanding : Landing;/.test(rootSrc));
   // Phase 2: the server draws the landing page for a visitor (lib/rootStart.ts), so its words are in the HTML.
-  check("the server places the landing page itself for a visitor (ServerLanding), Root gives it its props, the same node before and after the view", /landing=\{start === "landing" \? <ServerLanding \/> : undefined\}/.test(read("app/page.tsx")) && /landing=\{start === "landing" \? <ServerLanding \/> : undefined\}/.test(read("app/beta/page.tsx")) && /<LandingCtx\.Provider value=\{\{ view: view \?\? null, onSignedIn: joined/.test(rootSrc));
+  check("the server places the landing page itself for a visitor (ServerLanding), Root gives it its props, the same node before and after the view", /landing=\{start === "landing" \? <ServerLanding plans=\{\{ closeHidden: closeHiddenOn\(\), soon: soonList\(\) \}\} \/> : undefined\}/.test(read("app/page.tsx")) && /landing=\{start === "landing" \? <ServerLanding plans=\{\{ closeHidden: closeHiddenOn\(\), soon: soonList\(\) \}\} \/> : undefined\}/.test(read("app/beta/page.tsx")) && /<LandingCtx\.Provider value=\{\{ view: view \?\? null, onSignedIn: joined/.test(rootSrc));
   {
     const RS = await import("../lib/rootStart");
     const ck = (m: Record<string, string>) => (n: string) => m[n];
@@ -193,7 +193,13 @@ async function main() {
   check("the join button says what joining gets", (w1.match(/Get 25 credits/g) ?? []).length === 2);
   check("Sign in is offered", /Sign in/.test(w1));
   check("the trial is the rules' (14 days, named after Pro while Close is hidden)", TRIAL_DAYS === 14 && w1.includes(`${TRIAL_DAYS}-day Pro trial`) && !/21-day/.test(w1), w1.match(/\d+-day [A-Za-z]+ trial/g));
-  check("Close hidden: Free and Pro only, no Close anywhere", /data-plan="free"/.test(h1) && /data-plan="pro"/.test(h1) && !/data-plan="close"/.test(h1) && !/\bClose\b/.test(w1), w1.match(/.{40}\bClose\b.{40}/g));
+  // Owner, 2026-12-03: Close is back on the homepage as "Coming soon", with no price and no button.
+  const soonCard = h1.match(/<article[^>]*data-plan="close"[^>]*>[\s\S]*?<\/article>/)?.[0] ?? "";
+  check("Close hidden: Free and Pro priced, Close shown as Coming soon with no price or button", /data-plan="free"/.test(h1) && /data-plan="pro"/.test(h1) && /data-soon/.test(soonCard) && /Coming soon/.test(soonCard) && !/\$\d/.test(text(soonCard)) && !/<button/.test(soonCard), text(soonCard).slice(0, 200));
+  // Owner, 2026-12-03: no trial features on any card, and each card adds to the one before.
+  const cards = [...h1.matchAll(/<article[^>]*data-plan="(\w+)"[^>]*>([\s\S]*?)<\/article>/g)].map((m) => [m[1], text(m[2])] as const);
+  check("no card mentions the trial's features", cards.every(([, c]) => !/In your trial only|Not included|Close only/.test(c)), cards.map(([k, c]) => [k, c.match(/.{30}(In your trial only|Not included|Close only).{10}/)?.[0]]));
+  check("Pro and Close each start from the plan before", /Everything in Free, plus/.test(cards.find(([k]) => k === "pro")?.[1] ?? "") && /Everything in Pro, plus/.test(cards.find(([k]) => k === "close")?.[1] ?? ""));
   check("Pro's price, monthly first", w1.includes(`$${PRICES.month} a month, or $${PRICES.year} a year`));
   check("no beta price without the beta link", !/data-beta/.test(h1) && !w1.includes(betaLine("pro", "month")));
   // The 3D story as built (owner: always all seven chapters, the Propose chapter included while Proposals is "Coming soon").
@@ -239,7 +245,8 @@ async function main() {
   check("Close hidden: Pro is the dark best card, its button on dark", c1.length === 2 && c1[1].plan === "pro" && c1[1].cls === "mk-btn-ondark" && /class="mk-plan mk-plan-best" data-plan="pro"/.test(h1), c1);
   check("no Start the 14-day Close trial button any more", !/Start the \d+-day/.test(w1 + w3));
   const proCol = (h: string) => text(h.slice(h.indexOf('data-plan="pro"'), h.indexOf("</article>", h.indexOf('data-plan="pro"'))));
-  check("Close shown: Pro's proposal and Evidence Bank rows say Close only, never In your trial only", /Close only/.test(proCol(h3)) && !/In your trial only/.test(proCol(h3)), proCol(h3).slice(0, 600));
+  // Owner, 2026-12-03: a card lists only what its plan has, so Pro says neither Close only nor In your trial only.
+  check("Close shown: Pro lists only what Pro has, never Close only or In your trial only", !/Close only|In your trial only/.test(proCol(h3)) && /Everything in Free, plus/.test(proCol(h3)), proCol(h3).slice(0, 600));
   check("the monthly credits said one way: 100 credits each paid month", proCol(h3).includes("100 credits each paid month") && !/credits a month/.test(w1 + w3));
   showPlans({ closeHidden: false, soon: [] });
 
