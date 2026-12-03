@@ -1046,7 +1046,7 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .u3p .h-finish .m-small { color: var(--m-muted); }
 
 /* Crystal Ball: companies hiring in the member's function outside their ideal client, with the way to them. */
-.cb-outside {
+.ui3 .cb-outside {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1060,6 +1060,6 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
   font-size: 15px;
   color: var(--m-ink-2);
 }
-.cb-outside strong {
+.ui3 .cb-outside strong {
   color: var(--m-ink);
 }

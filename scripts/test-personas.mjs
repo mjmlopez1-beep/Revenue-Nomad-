@@ -445,9 +445,12 @@ async function personaFree(r, device) {
   await r.look("onboarding");
   await r.tap(p.getByRole("button", { name: /^Set it up for me$/ }), "Set it up for me");
   await r.tap(p.getByRole("radio", { name: /^Marketing$/ }), "Marketing");
-  await r.fill(p.getByLabel("Past client 1"), `Brightwave Studio ${RUN_ID}${device[0]}`, "a past client");
+  const company1 = p.getByRole("combobox", { name: "Company 1" });
+  await r.fill(company1, `Brightwave Studio ${RUN_ID}${device[0]}`, "a past client");
+  // The company field takes what was typed on Enter (app/ui/CompanyField.tsx: never refused).
+  await company1.press("Enter");
   await r.tap(p.getByRole("radio", { name: /^United States$/ }), "United States");
-  await r.tap(p.getByRole("button", { name: /^Show me what Merlin worked out$/ }), "Show me what Merlin worked out");
+  await r.tap(p.getByRole("button", { name: /^Show me my matches$/ }), "Show me my matches");
   await p.waitForTimeout(1500);
   const setup = await r.look("onboarding: your setup");
   await r.shot("onboarding setup");

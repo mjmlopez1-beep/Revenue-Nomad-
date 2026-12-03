@@ -17,7 +17,7 @@ export function JourneyPanel() {
     <section className="m-panel jr" aria-labelledby="jr-h">
       <div className="jr-head">
         <p className="m-eyebrow forest">
-          Get the most from Merlin · {j.done} of {j.of} done
+          Your first steps · {j.done} of {j.of} done
         </p>
         <span className="jr-bar" role="progressbar" aria-valuemin={0} aria-valuemax={j.of} aria-valuenow={j.done} aria-label={`${j.done} of ${j.of} steps done`}>
           <span style={{ width: `${pct}%` }} />

@@ -1,66 +1,66 @@
 /* The activation journey (Journey.tsx): big, plain, one obvious next tap. */
-.jr {
+.ui3 .jr {
   display: flex;
   flex-direction: column;
   gap: 18px;
   padding: 22px 24px;
   border: 1px solid var(--m-forest);
 }
-.jr-head {
+.ui3 .jr-head {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-.jr-head .m-eyebrow {
+.ui3 .jr-head .m-eyebrow {
   margin: 0;
 }
-.jr-bar {
+.ui3 .jr-bar {
   display: block;
   height: 8px;
   border-radius: 4px;
   background: var(--m-line);
   overflow: hidden;
 }
-.jr-bar > span {
+.ui3 .jr-bar > span {
   display: block;
   height: 100%;
   background: var(--m-forest);
   transition: width 0.4s ease;
 }
-.jr-now {
+.ui3 .jr-now {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 14px 24px;
 }
-.jr-now > div {
+.ui3 .jr-now > div {
   flex: 1 1 320px;
   min-width: 0;
 }
-.jr-t {
+.ui3 .jr-t {
   margin: 0;
   font-size: 22px;
   line-height: 1.25;
   color: var(--m-ink);
   text-wrap: balance;
 }
-.jr-why {
+.ui3 .jr-why {
   margin: 6px 0 0;
   font-size: 15px;
   line-height: 1.5;
   color: var(--m-ink-2);
   max-width: 62ch;
 }
-.jr-steps {
+.ui3 .jr-steps {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
   gap: 8px;
 }
-.jr-steps button {
+.ui3 .jr-steps button {
   width: 100%;
   min-height: 48px;
   display: flex;
@@ -76,15 +76,15 @@
   text-align: left;
   cursor: pointer;
 }
-.jr-steps li.now button {
+.ui3 .jr-steps li.now button {
   border-color: var(--m-forest);
   color: var(--m-ink);
   font-weight: 600;
 }
-.jr-steps li.done button {
+.ui3 .jr-steps li.done button {
   color: var(--m-muted);
 }
-.jr-n {
+.ui3 .jr-n {
   flex: 0 0 26px;
   height: 26px;
   border-radius: 13px;
@@ -96,20 +96,20 @@
   border: 1px solid var(--m-line-2);
   color: var(--m-ink-2);
 }
-.jr-steps li.now .jr-n {
+.ui3 .jr-steps li.now .jr-n {
   background: var(--m-forest);
   border-color: var(--m-forest);
   color: var(--m-on-action);
 }
-.jr-steps li.done .jr-n {
+.ui3 .jr-steps li.done .jr-n {
   background: var(--m-forest-50, #eef6f1);
   border-color: transparent;
   color: var(--m-forest);
 }
-.jr-l {
+.ui3 .jr-l {
   min-width: 0;
 }
-.jr-strip {
+.ui3 .jr-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -122,24 +122,53 @@
   font-size: 14px;
   color: var(--m-ink-2);
 }
-.jr-strip-n {
+.ui3 .jr-strip-n {
   font-weight: 700;
   color: var(--m-forest);
   font-variant-numeric: tabular-nums;
 }
-.jr-strip-t {
+.ui3 .jr-strip-t {
   flex: 1 1 240px;
   min-width: 0;
 }
-.jr-strip-t strong {
+.ui3 .jr-strip-t strong {
   color: var(--m-ink);
 }
-.jr-strip-wrap {
+.ui3 .jr-strip-wrap {
   padding: 12px clamp(16px, 3vw, 32px) 0;
 }
-.jr-strip-wrap:empty {
+.ui3 .jr-strip-wrap:empty {
   display: none;
 }
-.jr-strip-wrap .jr-strip {
+.ui3 .jr-strip-wrap .jr-strip {
   margin: 0;
+}
+
+/* Phones: nothing in the journey may push the page wider than the screen. */
+.ui3 .jr,
+.ui3 .jr-head,
+.ui3 .jr-now,
+.ui3 .jr-steps {
+  min-width: 0;
+  max-width: 100%;
+}
+.ui3 .jr-head .m-eyebrow {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ui3 .jr-now .m-btn {
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 480px) {
+  .ui3 .jr {
+    padding: 16px;
+  }
+  .ui3 .jr-t {
+    font-size: 19px;
+  }
+  .ui3 .jr-now .m-btn {
+    width: 100%;
+    justify-content: center;
+  }
 }

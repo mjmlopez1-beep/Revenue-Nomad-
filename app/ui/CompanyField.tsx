@@ -116,7 +116,7 @@ export function CompanyField({
   if (value) {
     return (
       <span className="cf-picked">
-        <CompanyLogo name={value.name} domain={value.website} />
+        <CompanyLogo name={value.name} domain={value.website} /* typed: no id yet */ />
         <span className="cf-text">
           <strong>{value.name}</strong>
           {value.website ? <span className="cf-sub">{value.website}</span> : null}
@@ -185,7 +185,7 @@ export function CompanyField({
               onMouseEnter={() => setAt(i)}
               onClick={() => pick(o)}
             >
-              <CompanyLogo name={o.name} domain={o.website} />
+              <CompanyLogo name={o.name} domain={o.website} /* typed: no id yet */ />
               <span className="cf-text">
                 <strong>{o.name}</strong>
                 <span className="cf-sub">{o.sub}</span>

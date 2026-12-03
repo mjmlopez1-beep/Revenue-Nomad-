@@ -215,14 +215,8 @@ async function main() {
     const pg = await ctx.newPage();
     await go(pg, "?p=pipeline");
     await pg.waitForSelector(".as-top", { timeout: 15000 }).catch(() => null);
-    const link = pg.locator(".as-one input[type=url]");
-    await link.fill("my profile");
-    await link.blur();
-    const said = await pg.evaluate(() => document.getElementById("as-link-say")?.textContent);
-    check("onboarding: words in the link box are said not to be a link", said === "That doesn't look like a link. Paste the address from your browser.", said);
-    await link.fill("example.com/in/someone-qa");
-    await link.blur();
-    check("…and a web address is fine", (await pg.evaluate(() => document.getElementById("as-link-say")?.textContent)) !== "That doesn't look like a link. Paste the address from your browser.");
+    // Owner beta, 2026-12-03: the start asks for a resume, plainly, and has no profile link box.
+    check("onboarding: the start asks for a resume and has no profile link box", (await pg.locator(".as-one input[type=url]").count()) === 0 && (await pg.locator(".as-file").isVisible()));
     await pg.click(".ob-acct-btn");
     check("onboarding: the account menu has Sign out", await pg.locator(".ob-acct-menu [role=menuitem]", { hasText: "Sign out" }).isVisible());
     await pg.keyboard.press("Escape");
