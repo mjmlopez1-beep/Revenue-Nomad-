@@ -167,11 +167,14 @@ function noteOf(me: Pick<Me, "function">, card: Card, i: CoInfo | null, p: Perso
  * The popover (wider screens) or sheet (phones) every person view sits in: placed beside the name that opened it,
  * Escape and the scrim close it. `dep`: re-place it when its content changes height.
  */
-export function PopCard({ at, label, onClose, dep, children, after }: { at: HTMLElement; label: string; onClose: () => void; dep?: unknown; children: ReactNode; /** Drawn after the card (a sheet it opens). */ after?: ReactNode }) {
+export function PopCard({ at, label, onClose, dep, children, after }: { at: HTMLElement; label: string; onClose: () => void; dep?: unknown; children: ReactNode; /** Drawn instead of the card while it is open (a sheet the card opened, e.g. the drafted note): the card steps aside, and comes back when it closes. */ after?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  useLayer(box, { onEscape: () => closeRef.current(), first: (root) => root.querySelector<HTMLElement>(".pc-x") });
+  const asideRef = useRef(false);
+  asideRef.current = !!after;
+  // While a sheet it opened is up, Escape is the sheet's: the card waits under it.
+  useLayer(box, { onEscape: () => (asideRef.current ? undefined : closeRef.current()), first: (root) => root.querySelector<HTMLElement>(".pc-x") });
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   useLayoutEffect(() => {
     const place = () => {
@@ -199,8 +202,8 @@ export function PopCard({ at, label, onClose, dep, children, after }: { at: HTML
   if (!root) return null;
   return createPortal(
     <>
-      <div className="pc-scrim" aria-hidden onClick={onClose} />
-      <div ref={box} className="pc u3" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} style={pos ? { top: pos.top, left: pos.left } : { top: -9999, left: -9999 }} onClick={(e) => e.stopPropagation()}>
+      {!after && <div className="pc-scrim" aria-hidden onClick={onClose} />}
+      <div ref={box} className="pc u3" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} hidden={!!after} style={pos ? { top: pos.top, left: pos.left } : { top: -9999, left: -9999 }} onClick={(e) => e.stopPropagation()}>
         {children}
       </div>
       {after}
