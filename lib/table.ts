@@ -172,6 +172,7 @@ import { ui2Me, ui2Setting } from "./ui2";
 import { ui3Me, ui3Setting } from "./ui3";
 import { nameMayShow } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY } from "./confirmWords";
+import { displayCompanyName } from "./companyDisplayName";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
 
@@ -1664,10 +1665,11 @@ function graph(seed: Seed, s: State): Graph {
   };
   for (const c of seed.companies) if (!out.has(c.id) && placeholderOut(c.id, c.fields.name ?? "")) out.add(c.id);
   for (const c of s.companies) if (!out.has(c.id) && placeholderOut(c.id, c.name)) out.add(c.id);
-  for (const c of seed.companies) if (!out.has(c.id)) g.companies.set(c.id, { id: c.id, seedFields: c.fields, name: c.fields.name ?? "" });
+  // The name shown is the brand alone, capitalised (lib/companyDisplayName.ts, owner audit 2026-12-03): the stored name is kept as it was.
+  for (const c of seed.companies) if (!out.has(c.id)) g.companies.set(c.id, { id: c.id, seedFields: c.fields, name: displayCompanyName(c.fields.name ?? "") });
   for (const c of s.companies) {
     if (g.companies.has(c.id) || out.has(c.id)) continue;
-    const node: CompanyNode = { id: c.id, seedFields: { name: c.name }, name: c.name };
+    const node: CompanyNode = { id: c.id, seedFields: { name: c.name }, name: displayCompanyName(c.name) };
     if (c.by === "scan") researchFill(seed, s, node);
     g.companies.set(c.id, node);
   }

@@ -264,7 +264,8 @@ export function seatDates(x: Pick<SeatLine, "start" | "end" | "active">): string
   const s = monthWords(x.start);
   const e = monthWords(x.end);
   if (x.active) return s ? `since ${s}` : "now";
-  if (s && e) return `${s} to ${e}`;
+  // One year or month at both ends ("2025 to 2025") reads as that year alone (owner audit 2026-12-03).
+  if (s && e) return s === e ? s : `${s} to ${e}`;
   if (e) return `until ${e}`;
   if (s) return `from ${s}`;
   return null;

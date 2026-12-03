@@ -482,7 +482,7 @@ export function Benchmarks({ view, refresh }: { view: View; refresh: () => Promi
                     </span>{" "}
                     ·{" "}
                     <button type="button" className="tp-flink bm-ownempty-go" aria-expanded={sharing} aria-controls="tp-bmi-form" onClick={() => setSharing((x) => !x)}>
-                      Share yours privately <span className="plus1">+1 credit</span>
+                      Share yours privately, <span className="plus1">earn 1 credit</span>
                     </button>
                   </td>
                 ) : (

@@ -15,7 +15,7 @@
  *               holds it, and people in California are never on the record), the member's own
  *               contacts (theirs alone), the company as the member may see it (a locked company is
  *               described, never named), and which actions there are.
- *   rowGives    at most two "Add · +1 credit" or "Confirm · +1 credit" chips for a list row, the
+ *   rowGives    at most two "Add, earn 1 credit" or "Confirm, earn 1 credit" chips for a list row, the
  *               most valuable first, and only where it really earns now.
  */
 import type { Cell, Me, PersonRec } from "@/lib/tableTypes";
@@ -37,7 +37,8 @@ export function confirmEarnOf(me: EarnMe, companyId: string, cell: Cell | undefi
   return "credit";
 }
 /** The chip's words for what adding earns. */
-export const EARN_WORDS: Record<Earn, string> = { credit: "+1 credit", later: "credit after it's checked" };
+/** What adding or confirming earns, said as earning (owner audit 2026-12-03: "Add it, earn 1 credit", never "+1 credit", which reads as a cost). */
+export const EARN_WORDS: Record<Earn, string> = { credit: "earn 1 credit", later: "earn 1 credit once it's checked" };
 
 export interface FactAt {
   entity: "company" | "contact";
@@ -202,7 +203,7 @@ export function cardOf(x: CardIn): Card {
   };
 }
 
-/** One give-to-get chip: "Add Owen's email · +1 credit" (an empty fact) or "Confirm Owen's email · +1 credit" (a fact another member added). */
+/** One give-to-get chip: "Add Owen's email, earn 1 credit" (an empty fact) or "Confirm Owen's email, earn 1 credit" (a fact another member added). */
 export interface Give {
   kind: "add" | "confirm";
   t: { entity: "company" | "contact"; id: string; field: string };
@@ -404,7 +405,7 @@ export function tenureLine(start: string | null | undefined, end: string | null 
   const to = e ?? now.getUTCFullYear() * 12 + now.getUTCMonth();
   const fmt = (n: number) => `${MONTHS[n % 12]} ${Math.floor(n / 12)}`;
   const span = to >= s ? spanWords(to - s) : null;
-  return `${e != null ? `${fmt(s)} to ${fmt(e)}` : `Since ${fmt(s)}`}${span ? ` · ${span}` : ""}`;
+  return `${e != null ? (e === s ? fmt(s) : `${fmt(s)} to ${fmt(e)}`) : `Since ${fmt(s)}`}${span ? ` · ${span}` : ""}`;
 }
 
 /** What the person view knows about why someone matters as a way in. */

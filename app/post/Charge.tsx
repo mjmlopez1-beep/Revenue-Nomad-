@@ -218,7 +218,7 @@ export function Charge({ i, benchmarks, seats = [] }: { i: CoInfo; benchmarks?: 
         <div className="ch-share">
           {offerShare && !sharing && <span className="ch-muted">Yours would count toward it.</span>}
           <button type="button" className="tp-flink ch-share-go" aria-expanded={sharing} aria-controls="ch-share-form" onClick={() => setSharing((x) => !x)}>
-            {shareLabel} {room && <span className="plus1">· +1 credit</span>}
+            {shareLabel} {room && <span className="plus1">, earn 1 credit</span>}
           </button>
         </div>
       )}

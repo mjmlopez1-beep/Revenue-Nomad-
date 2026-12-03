@@ -592,11 +592,11 @@ function EnrichBtn({ i, field, onRecord }: { i: CoInfo; field: string | null; on
       ref={ref}
       type="button"
       className="m-give sm"
-      title={earn === "later" ? `Add what you know: ${EARN_WORDS.later}` : earn ? ENRICH_TIP : "Add what you know. It earns no credit today."}
+      title={earn === "later" ? `Add what you know and ${EARN_WORDS.later}` : earn ? ENRICH_TIP : "Add what you know. It earns no credit today."}
       onClick={() => (field && !i.c.hidden && ref.current ? ui.edit(ref.current, { entity: "company", id: i.c.id, field }) : onRecord())}
     >
       <Ic n="plus" />
-      {earn === "credit" ? "Enrich +1" : "Enrich"}
+      {earn === "credit" ? "Enrich, earn 1 credit" : "Enrich"}
     </button>
   );
 }

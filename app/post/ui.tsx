@@ -1464,7 +1464,7 @@ export function FactSheet({ t, cell, label, company, onClose }: { t: FactRef; ce
 export function earnNote(me: Me): { text: string; capped: boolean } {
   if (me.earnResetsAt || me.earned24h >= me.earnCap)
     return { text: `This earns no credit today. You can earn again ${atTime(me.earnResetsAt)}`, capped: true }; // no closing period: callers add their own
-  return { text: "+1 credit", capped: false };
+  return { text: "Earns 1 credit", capped: false };
 }
 
 export const labelFor = (f: FieldDef) => f.label;
@@ -1882,7 +1882,7 @@ export function FactEditor({
     : capped
       ? "No credit today"
       : earns
-        ? "+1 credit"
+        ? "Earns 1 credit"
         : "No credit for this one today";
   const seat = t.entity === "engagement" && t.field === "operator";
   const dirty = !saving && value.trim() !== "" && value.trim() !== (initial ?? "").trim();

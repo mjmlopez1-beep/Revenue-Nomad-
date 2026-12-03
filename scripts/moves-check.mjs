@@ -413,7 +413,8 @@ async function flows() {
   // A voice set by hand from the note rewrites it (it was still as drafted).
   await draft(page, "Message the seat holder");
   out.plainFirst = /^Hi Hana,/.test(await page.locator("#mn-body").inputValue());
-  await page.locator(".mn-sheet .vo-line").getByText("Set it by hand").click();
+  // Owner audit 2026-12-03: the line reads "Default voice · Edit" until a voice is set.
+  await page.locator(".mn-sheet .vo-line").getByRole("button", { name: "Edit your writing voice" }).click();
   await page.waitForSelector(".vo-sheet", { timeout: 10_000 });
   await page.locator(".vo-sheet").getByRole("radio", { name: "Formal" }).click();
   await page.locator(".vo-sheet").getByRole("radio", { name: "Dear Dana," }).click();

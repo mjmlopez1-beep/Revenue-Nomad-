@@ -1188,7 +1188,7 @@ function Sources({ v, first, open, onOpen, onRead }: { v: WarmView; first: boole
       name: "Your LinkedIn data export",
       on: !!lx,
       status: lx ? `Brought in ${fmtDay(lx.at)}` : "Not added",
-      count: lx ? [lx.counts.warm ? `Warmth for ${n(lx.counts.warm)} people` : "", lx.counts.invites ? `${n(lx.counts.invites)} invited` : "", lx.counts.vouch ? `${n(lx.counts.vouch)} who vouched` : ""].filter(Boolean).join(" · ") || "Nothing ticked" : "The whole .zip from your LinkedIn.",
+      count: lx ? [lx.counts.warm ? `Warmth for ${n(lx.counts.warm)} ${lx.counts.warm === 1 ? "person" : "people"}` : "", lx.counts.invites ? `${n(lx.counts.invites)} invited` : "", lx.counts.vouch ? `${n(lx.counts.vouch)} who vouched` : ""].filter(Boolean).join(" · ") || "Nothing ticked" : "The whole .zip from your LinkedIn.",
       meta: lx ? "Read on your device. A message's words never leave it." : "Request it early. Newer LinkedIn files have names and profile links only.",
       btn: lx ? { t: "Manage your export", go: () => (onOpen(null), setLxOpen(!lxOpen)) } : undefined,
       sw: { name: "Your LinkedIn data export", turnOn: () => (setPend("export"), onOpen(null), setLxOpen(true)), ask: OFF_ASK.lix, removes: [REMOVE.lix] },

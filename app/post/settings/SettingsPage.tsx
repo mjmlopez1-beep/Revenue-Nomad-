@@ -26,7 +26,7 @@ import type { AlertsView } from "@/lib/inbox";
 import { FUNCTIONS, NAME_HIDDEN } from "@/lib/tableFields";
 import { DISPLAY_NAME_MAX, NAME_CHANGES_MAX, displayNameProblem, nameForOthers, seeLine, tidyDisplayName } from "@/lib/memberName";
 import { planName } from "@/lib/billing/rules";
-import { NEUTRAL_VOICE, VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VOICE_LENGTHS, VOICE_NAMES, VOICE_OPENERS, VOICE_PHRASES_MAX, VOICE_PHRASE_CHARS, VOICE_SIGNOFFS, greetingWords, phraseProblem, styleOf, type VoiceStyle } from "@/lib/voice";
+import { NEUTRAL_VOICE, chosenVoice, VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VOICE_LENGTHS, VOICE_NAMES, VOICE_OPENERS, VOICE_PHRASES_MAX, VOICE_PHRASE_CHARS, VOICE_SIGNOFFS, greetingWords, phraseProblem, styleOf, type VoiceStyle } from "@/lib/voice";
 import { IconCheck, IconChevron, IconX, initials } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { useApp } from "../shell/pages";
@@ -217,7 +217,8 @@ export function SettingsPage() {
       case "ideal":
         return icpEmpty(me.icp) ? "Not set yet" : `${me.function ?? "Any function"} · saved`;
       case "voice":
-        return me.voice ? (me.voice.by === "claude" ? "Saved · by your own agent" : "Saved · set by you") : "Not set · neutral voice";
+        // A saved voice that is the default word for word reads as the default (owner audit 2026-12-03).
+        return chosenVoice(me.voice) ? (me.voice!.by === "claude" ? "Saved · by your own agent" : "Saved · set by you") : "Default voice";
       case "conn":
         return `${onConn} of ${allConn} on`;
       case "notif":
