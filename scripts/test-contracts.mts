@@ -350,7 +350,9 @@ async function main() {
     "app/sign/ProposalView.tsx", "app/sign/Sign.tsx", "app/sign/DocSign.tsx", "app/sign/doc.tsx", "app/signed/DocCopy.tsx", "app/signed/[token]/page.tsx", "app/check/CheckView.tsx", "app/post/PricingEditor.tsx", "app/post/MySignature.tsx", "app/post/LinkDays.tsx",
     "lib/proposals/emails.ts", "lib/documents/emails.ts", "lib/proposals/pricing.ts", "lib/proposals/sections.ts", "lib/proposals/pdf.ts", "lib/seal.ts",
     "app/post/GranolaCallPicker.tsx", "app/post/GranolaSection.tsx", "app/post/granolaWords.ts", "app/post/granolaClient.ts", "lib/granola/types.ts",
-  ].map((f) => [f, strip(f)] as const);
+  ]
+    // The "Ask Claude" button on alerts opens the member's own Claude, like Use it in Claude: allowed (lib/agentAsk.ts).
+    .map((f) => [f, strip(f).replace(/button\("Ask Claude"[^)]*\)/g, "")] as const);
   check("  nor does anything after it goes out, on the client's page or in Granola's picker", closeUi.every(([, src]) => !AIW.test(src)), closeUi.filter(([, src]) => AIW.test(src)).map(([f, src]) => [f, src.match(new RegExp(`.{0,60}(Claude|Anthropic).{0,60}`))?.[0]]));
   const ownPlaces = ["app/post/Integrations.tsx", "app/post/UseInClaude.tsx", "app/post/ConnectedApps.tsx"].map((f) => strip(f));
   check("  Claude is named where the member connects their own: Integrations, Use it in Claude, Connected apps", ownPlaces.every((src) => /Claude/.test(src)) && ownPlaces.every((src) => !/Anthropic/.test(src)));
