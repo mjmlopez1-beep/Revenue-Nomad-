@@ -1,23 +1,26 @@
 "use client";
 
 /**
- * Community in the new design (RN_UI3; find-design/v5/work.html, Community): one page, four tabs.
+ * Community in the new design (RN_UI3; find-design/v5/work.html, Community): one page, two tabs
+ * (owner audit 2026-12-03: Find fractionals and Referrals, every feature of the four tabs before kept).
  * Relationships should feel human: the page leads with people and the work they pass each other.
  *
- *   Fractionals        referrals for you (Take it, Not for me), team-up asks (Team up, Not now) and
- *                      the referrals you sent; the views (All, Serve the same clients as you, You
- *                      know, Referred you a company) and chips with counts; Ask Merlin sets them
- *                      from plain words (askFx); Cards (expertise, how they complement you,
- *                      availability, shared clients, how you know them) or the compact Directory. A
- *                      card opens today's card panel (Message, Refer a company, Team up, Mute; Seats,
- *                      Evidence, Connection). Initials only: a photo shows only where someone added
- *                      one, and the directory has none, so none is drawn.
- *   Peers              your circle, your teams, peers who serve your kind of client, fellow
- *                      fractionals you know, muted.
- *   Referral partners  who held seats in other functions at companies that fit your ideal client,
- *                      from your own view of the table (locks hold); Invite to connect.
- *   Messages           today's Messages (conversations, the composer with Draft with Merlin, the
- *                      context column), unchanged inside the new page.
+ *   Find fractionals   the views (All, Serve the same clients as you, You know, Referred you a
+ *                      company) and chips with counts; Ask Merlin sets them from plain words (askFx);
+ *                      Cards (expertise, how they complement you, availability, shared clients, how
+ *                      you know them) or the compact Directory. A card opens today's card panel
+ *                      (Message, Refer a company, Team up, Mute; Seats, Evidence, Connection). Muted
+ *                      fractionals at the foot. Initials only: a photo shows only where someone added
+ *                      one, and the directory has none, so none is drawn. (Peers who serve your kind
+ *                      of client and fellow fractionals you know are the views of those names.)
+ *   Referrals          referrals for you (Take it, Not for me), team-up asks (Team up, Not now) and
+ *                      the referrals you sent; your circle and your teams; referral partners: who held
+ *                      seats in other functions at companies that fit your ideal client, from your
+ *                      own view of the table (locks hold), Invite to connect.
+ *   Messages           its own page in the sidebar (page key "messages"): today's Messages, unchanged
+ *                      inside the new page, with no tabs over it.
+ *
+ * The credit rules sit behind one "How credits work" link, never spread over the screen.
  *
  * Free on every plan; nothing here spends a credit but a locked company's own open, which asks first.
  * Other members' networks stay private: "You know" is built from the member's own sources only.
@@ -25,7 +28,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { FractionalRec } from "@/lib/tableTypes";
 import { KNOWN_WORDS, type LeadRec, type PeerRec, type TeamRec } from "@/lib/peersCore";
-import { INVITE_EARN, INVITE_EARN_RULE } from "@/lib/tableFields";
+import { INVITE_EARN_RULE } from "@/lib/tableFields";
+import { PASS_CREDIT, PASS_DAILY } from "@/lib/peersCore";
 import { useToast, timeAgo } from "../../../../ui/shared";
 import { useApp } from "../../../shell/pages";
 import { ConnectButton, MessagesPage } from "../../../Messages";
@@ -44,7 +48,7 @@ import "../../../workbench/workbench.css";
 import "../../../fractionals/fractionals2.css";
 import "./community.css";
 
-export type CommunityTab = "fractionals" | "peers" | "partners" | "messages";
+export type CommunityTab = "fractionals" | "referrals" | "messages";
 const STEP = 60;
 const nameOf = (r: FractionalRec) => r.name ?? "A fractional";
 const firstOf = (r: FractionalRec) => r.first ?? "them";
@@ -78,14 +82,14 @@ export function Ui3Community({ tab: tab0 }: { tab: CommunityTab }) {
   }, [data, peers]);
   const partners = useMemo(() => partnerGroups(c.infos, c.me), [c.infos, c.me]);
   const partnerN = partners.groups.reduce((n, g) => n + g.seats.length, 0);
-  const unread = c.me.unread ?? 0;
+  // Waiting for the member on Referrals: a referral to take or leave, a team-up to answer.
+  const waitingN = peers ? peers.inbox.filter((l) => l.status === "new").length + peers.teams.filter((t) => !t.invited && t.status === "invited").length : 0;
   const go = (t: CommunityTab) => {
     setTab(t);
-    // The address follows the tab, so a reload and Back land here.
-    const key = t === "messages" ? "messages" : t === "partners" ? "partners" : t === "peers" ? "peers" : "fractionals";
-    if (key === "messages" || c.page === "messages") c.openPage(key as never);
+    // Back from Messages (its own page) lands on Find fractionals.
+    if (c.page === "messages" && t !== "messages") c.openPage("fractionals" as never);
   };
-  const titles: Record<CommunityTab, string> = { fractionals: "Fractionals", peers: "Peers", partners: "Referral partners", messages: "Messages" };
+  const titles: Record<CommunityTab, string> = { fractionals: "Find fractionals", referrals: "Referrals", messages: "Messages" };
   const mine = records.find((r) => r.you) ?? null;
   const openTeam = (peers?.teams ?? []).find((t) => t.id === space) ?? null;
 
@@ -98,34 +102,55 @@ export function Ui3Community({ tab: tab0 }: { tab: CommunityTab }) {
           sub={tab === "messages" ? "Intros, referrals and questions with other fractionals. Their email and phone never show here." : "Fractionals who serve your kind of client, the ones you know, and the work you pass each other. Free on every plan."}
           extra={
             <div className="w-row" style={{ marginTop: 6, flexWrap: "wrap" }}>
-              <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => setInvite(true)}>
-                <WIc n="plus" /> Invite a fractional <span className="m-chip gold sm" title={INVITE_EARN_RULE}>{INVITE_EARN}</span>
+              <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => setInvite(true)} title={INVITE_EARN_RULE}>
+                <WIc n="plus" /> Invite a fractional
               </button>
               <button type="button" className="m-btn m-btn-sm m-btn-ghost" onClick={() => setYou(true)}>
                 <WIc n="user" /> Your card
               </button>
+              {tab !== "messages" && <HowCredits />}
             </div>
           }
         />
       )}
-      <Tabs
-        label="Community"
-        on={tab}
-        set={go}
-        items={[
-          { k: "fractionals", label: "Fractionals", n: data ? records.filter((r) => !r.you).length : undefined },
-          { k: "peers", label: "Peers" },
-          { k: "partners", label: "Referral partners", n: partnerN || undefined },
-          { k: "messages", label: "Messages", n: unread || undefined },
-        ]}
-      />
+      {/* Two tabs (owner audit 2026-12-03). Messages is its own sidebar item, so it is never a tab here. */}
+      {tab !== "messages" && (
+        <Tabs
+          label="Community"
+          on={tab}
+          set={go}
+          items={[
+            { k: "fractionals", label: "Find fractionals", n: data ? records.filter((r) => !r.you).length : undefined },
+            { k: "referrals", label: "Referrals", n: waitingN || undefined },
+          ]}
+        />
+      )}
       <div className="cm3-body">
         {tab === "fractionals" ? (
-          <Fractionals records={records} data={data} failed={failed} load={load} peers={peers} openTeam={setSpace} />
-        ) : tab === "peers" ? (
-          <Peers peers={peers} openTeam={setSpace} />
-        ) : tab === "partners" ? (
-          <Partners groups={partners.groups} fits={partners.fits} />
+          <>
+            <Fractionals records={records} data={data} failed={failed} load={load} peers={peers} openTeam={setSpace} />
+            {peers && peers.muted.length > 0 && (
+              <section className="m-panel cm3-pan cm3-muted">
+                <div className="m-panel-h">
+                  <h2 className="m-h3">Muted</h2>
+                </div>
+                <div className="m-panel-b w3-host">
+                  <MutedList list={peers.muted} />
+                </div>
+              </section>
+            )}
+          </>
+        ) : tab === "referrals" ? (
+          <>
+            <Referrals peers={peers} openTeam={setSpace} />
+            <Circle peers={peers} openTeam={setSpace} />
+            <section className="cm3-partners" aria-labelledby="cm3-partners-h">
+              <h2 className="m-h2" id="cm3-partners-h">
+                Referral partners {partnerN > 0 && <span className="m-small">{partnerN}</span>}
+              </h2>
+              <Partners groups={partners.groups} fits={partners.fits} />
+            </section>
+          </>
         ) : (
           <div className="w3-host cm3-msgs">
             <MessagesPage onBack={() => go("fractionals")} openCompany={(id) => c.openCompany(id)} />
@@ -212,7 +237,6 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
 
   return (
     <>
-      <Referrals peers={peers} openTeam={openTeam} />
       <div className="w-toolbar cm3-tools">
         <Chips items={FX_VIEWS.map((v) => ({ k: v.key, label: v.label, n: data ? counts[v.key] : undefined }))} on={view} set={(k) => (setView(k), setAsked(null))} label="Views" cls="cm3-views" />
         <form
@@ -448,10 +472,11 @@ function Referrals({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["vi
   const c = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
-  if (!peers) return null;
+  const [allSent, setAllSent] = useState(false);
+  if (!peers) return <Skel rows={2} />;
   const lead = [...peers.inbox].filter((l) => l.status === "new").sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
   const ask = peers.teams.filter((t) => !t.invited && t.status === "invited")[0] ?? null;
-  const sent = peers.sent.slice(0, 2);
+  const sent = allSent ? peers.sent : peers.sent.slice(0, 2);
   const answer = async (l: LeadRec, take: boolean) => {
     setBusy(l.id);
     const r = await peersAct({ type: "peer.answer", id: l.id, take });
@@ -548,12 +573,13 @@ function Referrals({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["vi
             </p>
           ))
         ) : (
-          <p>None yet. Refer a company that isn&apos;t your fit from a fractional&apos;s card. You earn 5 credits when it is taken.</p>
+          <p>None yet. Refer a company that isn&apos;t your fit from a fractional&apos;s card.</p>
         )}
-        <span className="m-small">{peers.passesLeft} of 10 referrals left today</span>
-        {peers.sent.length > 0 && (
-          <button type="button" className="w-link" onClick={() => c.openPage("peers")}>
-            See all <WIc n="arrow" />
+        {/* The daily limit at the moment it applies, never as a standing rule (the rule is in How credits work). */}
+        {peers.passesLeft <= 3 && <span className="m-small">{peers.passesLeft === 0 ? "No referrals left today. More tomorrow." : `${peers.passesLeft} of ${PASS_DAILY} referrals left today`}</span>}
+        {peers.sent.length > 2 && (
+          <button type="button" className="w-link" aria-expanded={allSent} onClick={() => setAllSent((x) => !x)}>
+            {allSent ? "Show fewer" : `See all ${peers.sent.length}`} <WIc n="arrow" />
           </button>
         )}
       </div>
@@ -561,70 +587,58 @@ function Referrals({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["vi
   );
 }
 
-/* ---------------- Peers ---------------- */
+/* ---------------- Your circle and your teams (on Referrals) ---------------- */
 
-function Peers({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["view"]; openTeam: (id: string) => void }) {
-  if (!peers) return <Skel rows={3} />;
-  const person = (p: PeerRec) => (
-    <div key={p.id} className="cm-post">
-      <Av name={p.name} s={36} />
-      <div style={{ minWidth: 0 }}>
-        <div className="w-row" style={{ gap: 8 }}>
-          <b style={{ fontSize: 15 }}>{p.name}</b>
-          <span className="m-small">{p.title}</span>
+function Circle({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["view"]; openTeam: (id: string) => void }) {
+  if (!peers) return <Skel rows={2} />;
+  return (
+    <div className="cm-peer-grid cm3-circle">
+      <section className="m-panel cm3-pan">
+        <div className="m-panel-h">
+          <h2 className="m-h3">Your circle</h2>
         </div>
-        <p>{p.known ? `${p.known.from.map((x) => KNOWN_WORDS[x]).join(", ")}. ${p.known.why}` : p.why ?? (p.both.length ? `Both at ${p.both.slice(0, 2).join(", ")}` : "A fellow fractional on Merlin")}</p>
-        {p.memberId && (
-          <div style={{ marginTop: 6 }}>
-            <ConnectButton member={{ id: p.memberId, first: p.first }} conversationId={p.thread?.id} label={p.thread ? "Open the thread" : "Message"} className="m-btn m-btn-sm m-btn-secondary" />
-          </div>
-        )}
-      </div>
+        <div className="m-panel-b w3-host">
+          <CircleSection circle={peers.circle ?? null} offer={peers.offer ?? null} />
+        </div>
+      </section>
+      <section className="m-panel cm3-pan">
+        <div className="m-panel-h">
+          <h2 className="m-h3">Your teams</h2>
+        </div>
+        <div className="m-panel-b w3-host">{peers.teams.length ? <Teams teams={peers.teams} onOpen={openTeam} /> : <p className="w-help">No teams yet. Open a fractional&apos;s card and choose Team up: a shared space for one company, its note and its thread.</p>}</div>
+      </section>
     </div>
   );
+}
+
+/* ---------------- How credits work ---------------- */
+
+/**
+ * Every credit rule on this page in one place, behind one link (owner audit 2026-12-03), from the same
+ * constants the server uses. A local disclosure until the shared How credits work lands.
+ */
+function HowCredits() {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="cm-peer-grid">
-      <div className="w-stack">
-        <section className="m-panel cm3-pan">
-          <div className="m-panel-h">
-            <h2 className="m-h3">Your circle</h2>
-          </div>
-          <div className="m-panel-b w3-host">
-            <CircleSection circle={peers.circle ?? null} offer={peers.offer ?? null} />
-          </div>
-        </section>
-        <section className="m-panel cm3-pan">
-          <div className="m-panel-h">
-            <h2 className="m-h3">Your teams</h2>
-          </div>
-          <div className="m-panel-b w3-host">{peers.teams.length ? <Teams teams={peers.teams} onOpen={openTeam} /> : <p className="w-help">No teams yet. Open a fractional&apos;s card and choose Team up: a shared space for one company, its note and its thread.</p>}</div>
-        </section>
-      </div>
-      <div className="w-stack">
-        <section className="m-panel cm3-pan">
-          <div className="m-panel-h">
-            <h2 className="m-h3">Fellow fractionals you know</h2>
-          </div>
-          <div className="m-panel-b">{peers.know.length ? peers.know.slice(0, 8).map(person) : <p className="w-help">From your own sources only. Bring in who you know from Your network; no other member sees it.</p>}</div>
-        </section>
-        <section className="m-panel cm3-pan">
-          <div className="m-panel-h">
-            <h2 className="m-h3">Peers who serve your kind of client</h2>
-          </div>
-          <div className="m-panel-b">{peers.serve.length ? peers.serve.slice(0, 6).map(person) : <p className="w-help">Set your ideal client and Merlin lists the fractionals who serve the same kind.</p>}</div>
-        </section>
-        {peers.muted.length > 0 && (
-          <section className="m-panel cm3-pan">
-            <div className="m-panel-h">
-              <h2 className="m-h3">Muted</h2>
-            </div>
-            <div className="m-panel-b w3-host">
-              <MutedList list={peers.muted} />
-            </div>
-          </section>
-        )}
-      </div>
-    </div>
+    <span className="cm3-how">
+      <button type="button" className="w-link" aria-expanded={open} onClick={() => setOpen((x) => !x)}>
+        How credits work
+      </button>
+      {open && (
+        <div className="m-panel cm3-how-p" role="region" aria-label="How credits work">
+          <ul>
+            <li>Seeing fellow fractionals and messaging them never costs a credit.</li>
+            <li>Invite a fractional. {INVITE_EARN_RULE}</li>
+            <li>
+              Refer a company that isn&apos;t your fit to a fractional. You earn {PASS_CREDIT} credits when they take it. Up to {PASS_DAILY} referrals a day.
+            </li>
+          </ul>
+          <button type="button" className="m-btn m-btn-sm m-btn-ghost" onClick={() => setOpen(false)}>
+            Close
+          </button>
+        </div>
+      )}
+    </span>
   );
 }
 

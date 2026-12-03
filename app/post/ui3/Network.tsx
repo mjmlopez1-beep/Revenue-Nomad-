@@ -39,6 +39,7 @@ import { latestAt } from "../crystal/crystalModel";
 import { oppTitle } from "./Home";
 import { GiveChips, PersonBtn, cardCo, personNote, useClayBack, type PersonRef } from "./PersonCard";
 import { personGives } from "./personModel";
+import "./auditPages.css";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
 // Import contacts: the three sources, each started in place (ImportPicker.tsx), never the whole Settings table.
@@ -174,6 +175,8 @@ export function Ui3Network() {
   const sf = SRC.find((x) => x.k === src);
   if (sf) base = base.filter(sf.f);
   const q = QFS.find((x) => x.k === qf);
+  /** A filter the member set: a card, a quick filter or a source. The Opportunities tab alone is not one. */
+  const filtered = !!(g || sf || q);
   const list = (q ? base.filter(q.f) : base).slice().sort((a, b) => (sort === "name" ? a.p.name.localeCompare(b.p.name) : sort === "recent" ? lastMs(b) - lastMs(a) : due(a) - due(b) || lastMs(b) - lastMs(a)));
   const cos = useMemo(() => {
     const m = new Map<string, Person[]>();
@@ -436,12 +439,29 @@ export function Ui3Network() {
                         );
                       })}
                     </ul>
-                  ) : (
+                  ) : filtered ? (
                     <div className="empty">
                       <b>Nobody here with these filters.</b>
                       <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => (setGrp(null), setQf(null), setSrc(null), setTab("all"))}>
                         Clear filters
                       </button>
+                    </div>
+                  ) : (
+                    // No filter on (owner audit 2026-12-03): never "these filters". Bring in more of who they know.
+                    <div className="empty nw-none">
+                      <b>Bring in who you know.</b>
+                      {tab === "opps" && <p className="m-sub">None of your contacts are at a company with open demand yet.</p>}
+                      <div className="nm-acts">
+                        <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => setImporting(true)}>
+                          <Ic n="plus" />
+                          Import contacts
+                        </button>
+                        {tab === "opps" && (
+                          <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setTab("all")}>
+                            All contacts ({people.length})
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

@@ -230,9 +230,15 @@ export interface OpenRole {
   mine: boolean;
 }
 const isOpen = (e: EngagementRec) => (e.opened ? !e.closed : isOpenSeat(e));
+/**
+ * A posting to hire a recruiter ("GTM Recruiter", "Talent Acquisition Partner") is not a fractional GTM seat,
+ * whatever function the posting was filed under: never a hiring signal (owner audit 2026-12-03).
+ */
+export const RECRUITER_TITLE = /\b(?:recruit(?:er|ers|ing|ment)?|talent (?:acquisition|partner|sourcer|sourcing)|sourcer|headhunt\w*)\b/i;
+export const isRecruiterPosting = (e: Pick<EngagementRec, "cells">) => RECRUITER_TITLE.test(shown(e.cells.role) ?? "");
 export function openRole(i: CoInfo, myFn: string | null): OpenRole | null {
   const fn = namedFn(myFn);
-  const open = i.engs.filter(isOpen);
+  const open = i.engs.filter((e) => isOpen(e) && !isRecruiterPosting(e));
   if (!open.length) return null;
   const mineFirst = [...open].sort((a, b) => Number(shown(b.cells.function) === fn) - Number(shown(a.cells.function) === fn) || String(openSince(b) ?? "").localeCompare(String(openSince(a) ?? "")));
   const e = mineFirst[0];

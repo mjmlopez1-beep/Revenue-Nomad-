@@ -155,3 +155,11 @@
 /* Deal desk's five templates, under the others. */
 .ui3 .w3 .wf3-desk { margin-top: 28px; }
 .ui3 .w3 .wf3-desk > .w-help { margin: 4px 0 0; max-width: 680px; }
+
+/* Owner audit 2026-12-03: a workflow's name wraps to two lines (never "When a seat ends a..."), and the page title
+   and the line under it have room between them. */
+.ui3 .w3 .wf3-head .m-sub { margin-top: 10px; }
+.ui3 .w3 .wf-mine .m-co .m-name span,
+.ui3 .w3 .wf-runs-t .m-co .m-name span,
+.ui3 .w3 .wf3-name { white-space: normal; overflow: hidden; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: break-word; }
+.ui3 .w3 .wf3-name { max-width: 560px; min-width: 0; }

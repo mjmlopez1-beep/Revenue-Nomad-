@@ -429,6 +429,8 @@ run company-page npx tsx scripts/test-company-page.mts
 run lookalikes npx tsx scripts/test-lookalikes.mts
 run sources npx tsx scripts/test-sources.mts
 run workbench npx tsx scripts/test-workbench.mts
+# The owner's first-time audit, the app pages (scripts/test-audit-pages.mts): a recruiter posting is never a hiring signal and Target Companies sorts by fit first; My Network and Target Companies at a 1,040px laptop; My Network's empty list with no filter on; Warm Paths' one label a path and its loading picker; Rate benchmarks' heading and no Pro badge in the trial; Add from a list and Send for signature once; Workflows' names wrap; Fractionals' two tabs and How credits work. In process.
+run audit-pages npx tsx scripts/test-audit-pages.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 

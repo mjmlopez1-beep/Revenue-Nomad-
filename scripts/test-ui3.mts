@@ -322,7 +322,8 @@ async function main() {
     check("P2.3 each row says what it holds now", im.importStatus("linkedin", st) === "3 people, 2 at companies on Merlin" && im.importStatus("csv", st) === "Any list with a name and a company" && im.importStatus("google", st) === "Contacts and calendar, read-only" && im.importStatus("google", { ...st, googleConnected: true }) === "Connected" && im.importStatus("google", { ...st, googleOn: false }) === "Not on for Merlin yet");
     const nw = read("app/post/ui3/Network.tsx");
     const ip = read("app/post/ui3/ImportPicker.tsx");
-    check("P2.3 My Network's Import contacts opens the picker, never the Settings table", !/openPage\("settings"\)/.test(nw) && (nw.match(/onClick=\{\(\) => setImporting\(true\)\}/g) ?? []).length === 2 && /<ImportPicker onClose=/.test(nw));
+    // Owner audit 2026-12-03: the empty list with no filter on has its own Import contacts too (three in all), each the picker.
+    check("P2.3 My Network's Import contacts opens the picker, never the Settings table", !/openPage\("settings"\)/.test(nw) && (nw.match(/onClick=\{\(\) => setImporting\(true\)\}/g) ?? []).length === 3 && /<ImportPicker onClose=/.test(nw));
     check("P2.3 a pick starts in place: Google's consent screen, a file's picker in the panel, or that exact Settings row", /return startGoogle\(\)/.test(ip) && /<ConnectPanel key=\{pick\} start=\{pick\} variant="inline" autoPick=\{pick !== "google"\}/.test(ip) && /openSettings\(c\.openPage, "conn", k\)/.test(ip));
     // 8. Warm Paths before any import: seat-holder routes first; its Import contacts is the same picker.
     const wp = read("app/post/ui3/Warm.tsx");

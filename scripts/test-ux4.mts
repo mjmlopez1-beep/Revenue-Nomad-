@@ -495,7 +495,9 @@ try {
   check("44px targets: links and menus in Work pages, Workflows' checks, names, chips, switches and buttons", /\.ui3 \.w3 \.w-link::after \{ content: ""; position: absolute; inset: min\(0px, calc\(50% - 22px\)\); \}/.test(FX) && /\.ui3 \.w3 \.m-more::after \{ content: ""; position: absolute; inset: min\(0px, calc\(50% - 22px\)\); \}/.test(FX) && /\.ui3 \.w3-wf button\.al-check, \.ui3 \.w3-wf button\.al-check\.on \{ width: 44px; height: 44px;/.test(FX) && /\.ui3 \.w3-wf \.al-name \{ min-height: 44px;/.test(FX) && /min-height: 44px; \}/.test(FX));
   check("Workflows' trigger words wrap instead of being cut", /\.ui3 \.w3-wf \.al-trig, \.ui3 \.w3-wf \.al-trig-b \{ white-space: normal;/.test(FX));
   check("phones: Targets' quick filters and the credits tabs wrap; the breadcrumb keeps the page's name", /\.m-fchips\.tg-qf \{ flex-wrap: wrap;/.test(FX) && /\.ui3 \.m-crumb b \{ flex: 0 1 auto; min-width: min\(9em, 100%\); \}/.test(FX) && /\.cnu-tabs \{\s*flex-wrap: wrap;\s*overflow: visible;/.test(read("app/post/credits/credits.css")));
-  check("the invite button's chip on Fractionals says when the credits come (never a bare +10), the full rule its title", /title=\{INVITE_EARN_RULE\}>\{INVITE_EARN\}<\/span>/.test(read("app/post/ui3/work/community/CommunityPage.tsx")) && !/\+\{REFERRAL_BONUS\} credits/.test(read("app/post/ui3/work/community/CommunityPage.tsx")));
+  // Owner audit 2026-12-03: the credit rules on Fractionals sit behind one How credits work link, so the invite
+  // button carries the full rule as its title and How credits work says it, never a chip beside the button.
+  check("the invite button on Fractionals keeps the full rule on hover and in How credits work (never a bare +10)", /onClick=\{\(\) => setInvite\(true\)\} title=\{INVITE_EARN_RULE\}>/.test(read("app/post/ui3/work/community/CommunityPage.tsx")) && /<li>Invite a fractional\. \{INVITE_EARN_RULE\}<\/li>/.test(read("app/post/ui3/work/community/CommunityPage.tsx")) && !/\+\{REFERRAL_BONUS\} credits/.test(read("app/post/ui3/work/community/CommunityPage.tsx")));
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);

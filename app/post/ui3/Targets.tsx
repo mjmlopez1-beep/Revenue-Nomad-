@@ -32,6 +32,7 @@ import { oppTitle } from "./Home";
 import { raisedWithin } from "@/lib/funding/types";
 import { DraftBtn, GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
 import { rowGives } from "./personModel";
+import "./auditPages.css";
 
 const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait /> });
 const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait /> });
@@ -160,7 +161,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   const cols = "minmax(240px,1.4fr) 84px minmax(220px,1.5fr) minmax(170px,1fr) minmax(110px,.7fr) auto";
 
   return (
-    <main className="tp-main tp-main-page u3 u3p" id="tp-page">
+    <main className="tp-main tp-main-page u3 u3p u3-tg" id="tp-page">
       <div className="u3-wrap">
         <Band art="titleSpy" title="Target Companies" lede="Find and prioritize the right companies for your next engagement." />
         <IcpSuggestCard />

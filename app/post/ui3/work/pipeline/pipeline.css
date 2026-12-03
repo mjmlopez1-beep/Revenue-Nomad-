@@ -6,7 +6,10 @@
 .ui3 .w3 .pl-card .m-more svg { width: 17px; height: 17px; }
 .ui3 .w3 .pl3-way { font-size: 12.5px; color: var(--m-co-ink); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui3 .w3 .pl3-open { height: 30px; padding: 0 10px; font-size: 12.5px; }
-.ui3 .w3 .pl3-pick { align-self: flex-start; }
+/* Add from a list once on screen (owner audit 2026-12-03): the toolbar's beside Add a deal, and on a phone (where the
+   toolbar's is hidden) the one under To reach out. */
+.ui3 .w3 .pl3-pick { align-self: flex-start; display: none; }
+@media (max-width: 760px) { .ui3 .w3 .pl3-pick { display: inline-flex; } }
 .ui3 .w3 .pl3-pick svg { width: 14px; height: 14px; }
 .ui3 .w3 .pl3-fold { margin-left: auto; }
 .ui3 .w3 .pl3-chips { margin: 0 0 16px; }
