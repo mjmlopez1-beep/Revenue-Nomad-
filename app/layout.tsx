@@ -6,8 +6,10 @@ import "./globals.css";
 // Sortable table headers (app/ui/sortable.tsx), here so the component stays free of a CSS import (the in-process tests load it).
 import "./ui/sortable.css";
 import { siteUrl } from "@/lib/site";
+import { PUBLIC_TITLE } from "./landing/title";
 
-const TITLE = "Merlin · The data exchange for fractional operators";
+/** The public page's one title, shared with the landing page (app/landing/title.ts). */
+const TITLE = PUBLIC_TITLE;
 const DESCRIPTION =
   "Merlin is a data exchange for fractional operators. Share what you know about fractional work to earn credits, and see which companies hire fractionals, what they've paid and which roles are open now. From Revenue Nomad.";
 

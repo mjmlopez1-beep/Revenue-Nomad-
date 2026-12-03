@@ -13,8 +13,9 @@
  *
  * Kept from Landing.tsx: the join form and sign-in dialog, the beta link's panel (beta.ts), the
  * inviter's note, the account note (?closed=1, ?restore=gone), and the counts filling in when the
- * view lands. One lime button in view at a time: the join form's when a form is on screen, the
- * header's when none is. The story (StoryStage) is the owner's 3D story as built. Nothing sits under the join button (owner, 2026-12-02: less is more);
+ * view lands. The header's button is solid lime at every scroll (owner audit 2026-12-03), and every button that
+ * starts joining says the same words (JOIN_CTA). The hero fills the first screen with Works with at its foot.
+ * The story (StoryStage) is the owner's 3D story as built. Nothing sits under the join button (owner, 2026-12-02: less is more);
  * Sign in stays in the header at every width and in the footer.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -26,9 +27,10 @@ import "./skin.css";
 import type { View } from "../../ui/shared";
 import { FUNCTIONS, REFERRAL_BONUS } from "@/lib/tableFields";
 import { OPENS_RULE } from "@/lib/tableFields";
-import { LANDING_ROWS, landingMoreRows, plansShown, rowsShown } from "@/lib/billing/compare";
-import { TRIAL_DAYS, TRIAL_LABEL, betaLine, betaOffer, proStory } from "@/lib/billing/rules";
-import { planShow } from "@/lib/soon";
+import { LANDING_ROWS, landingMoreRows, plansShown, rowsShown, type ShownRow } from "@/lib/billing/compare";
+import { TRIAL_LABEL, betaLine, betaOffer, proStory } from "@/lib/billing/rules";
+import { SOON_TAG, planShow } from "@/lib/soon";
+import { PUBLIC_TITLE } from "../title";
 import { betaNow } from "../beta";
 import JoinForm from "../JoinForm";
 import SignIn from "../SignIn";
@@ -41,8 +43,25 @@ import type { PublicBench } from "@/lib/tableTypes";
 
 /** The server's default starter balance, until the view arrives. */
 const STARTER_FALLBACK = 25;
-/** The paid cards' button: every new account starts on the same no-card trial (lib/billing/rules.ts startTrial), whichever card is clicked. */
-export const TRY_FREE = `Try free for ${TRIAL_DAYS} days`;
+/**
+ * Every button that starts joining says this, the header's, the join forms' and the plan cards' (owner audit 2026-12-03:
+ * one label, the brand's own words). Every new account starts on the same no-card trial (lib/billing/rules.ts startTrial).
+ */
+export const JOIN_CTA = "Find your way in";
+/** Said after the plans' rule (OPENS_RULE): the trial's daily companies are a cap that Pro doesn't have. */
+export const PRO_NO_CAP = "Pro has no daily cap.";
+
+/**
+ * The plans' rows on the landing page (owner audit 2026-12-03): only the rows where the plans shown differ, and the
+ * rows that are "Coming soon" on every plan named once on a line under the cards instead.
+ */
+export function landingPlanRows(all: ShownRow[]): { rows: ShownRow[]; soon: string[] } {
+  const soonRow = (r: ShownRow) => r.slice(1).every((c) => c === SOON_TAG);
+  return { rows: all.filter((r) => !soonRow(r) && new Set(r.slice(1)).size > 1), soon: all.filter(soonRow).map((r) => r[0]) };
+}
+/** The line under the cards that names what is coming: "Coming soon. Proposals and Evidence Bank." */
+export const soonLine = (names: string[]) =>
+  names.length ? `${SOON_TAG}. ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]}.` : null;
 const FAQ_FIRST = 6;
 const fmt = (n: number) => n.toLocaleString("en-US");
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -81,27 +100,6 @@ function useInviter(): string | null {
     return () => ctl.abort();
   }, []);
   return inviter;
-}
-
-/** Which of these elements are on screen now. Before the observer reports, all of them count as in view. */
-function useInView(...refs: React.RefObject<HTMLElement | null>[]): boolean[] {
-  const [seen, setSeen] = useState<boolean[]>(() => refs.map(() => true));
-  useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return;
-    const els = refs.map((r) => r.current);
-    const now = els.map(() => false);
-    const io = new IntersectionObserver((entries) => {
-      for (const e of entries) {
-        const at = els.indexOf(e.target as HTMLElement);
-        if (at >= 0) now[at] = e.isIntersecting;
-      }
-      setSeen([...now]);
-    });
-    for (const el of els) if (el) io.observe(el);
-    return () => io.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return seen;
 }
 
 function Count({ n }: { n: number | undefined }) {
@@ -237,8 +235,6 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
   const { support, intro } = contactOf(view);
   const starter = s?.starter ?? STARTER_FALLBACK;
   const inviter = useInviter();
-  const [heroIn, finalIn] = useInView(heroForm, finalForm);
-  const formInView = heroIn || finalIn;
   // Came through the beta link (/beta): what beta members get, over the join form, and the beta price on the plans.
   // Drawn on the server (hydrate): the address the server saw first, then this browser's own mark (beta.ts) once it is up.
   const [beta, setBeta] = useState(() => (hydrate ? betaPage : betaPage || betaHere()));
@@ -248,7 +244,12 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
   const live = { workflows: !!view?.live?.workflows, google: !!view?.live?.google, granola: !!view?.live?.granola, send: !!view?.live?.send };
   const show = planShow();
   const plans = plansShown(show);
-  const rows = rowsShown([...LANDING_ROWS, ...landingMoreRows(live.workflows)], show);
+  const { rows, soon: soonRows } = landingPlanRows(rowsShown([...LANDING_ROWS, ...landingMoreRows(live.workflows)], show));
+  const soonSay = soonLine(soonRows);
+  // One title for the public page, the site's own (app/layout.tsx): a member who signs out leaves the app's "Home · Merlin" behind.
+  useEffect(() => {
+    document.title = PUBLIC_TITLE;
+  }, []);
   // The browser tab's icon: the mark alone (brand guideline 27), only while this page is up.
   useEffect(() => {
     const link = document.createElement("link");
@@ -307,8 +308,8 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
               Sign in
             </button>
           </nav>
-          <button type="button" className={`mk-btn mk-btn-sm ${formInView ? "mk-btn-ghost" : "mk-btn-primary"}`} onClick={toJoin}>
-            Find your way in
+          <button type="button" className="mk-btn mk-btn-sm mk-btn-primary" onClick={toJoin}>
+            {JOIN_CTA}
           </button>
         </div>
       </header>
@@ -342,7 +343,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                   </div>
                 ) : null}
                 <div className="mk-join" ref={heroForm}>
-                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="hero" />
+                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="hero" cta={JOIN_CTA} />
                 </div>
               </div>
               <div className="mk-hero-art">
@@ -356,11 +357,9 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
               </div>
             </div>
           </div>
-        </section>
-
-        <div className="mk-works">
+          {/* Works with sits at the foot of the hero, so the first screen ends on it (owner audit 2026-12-03). */}
           <WorksWith live={{ google: live.google, granola: live.granola }} />
-        </div>
+        </section>
 
         <StoryStage />
 
@@ -444,13 +443,20 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                   </ul>
                   {/* Dark text on the light cards, light text only on the dark (best) card. Every account starts on the same trial, so the paid cards say only that. */}
                   <button type="button" className={`mk-btn ${best ? "mk-btn-ondark" : "mk-btn-quiet"}`} onClick={toJoin} data-plan-cta={p.key}>
-                    {p.key === "free" ? "Start free" : TRY_FREE}
+                    {JOIN_CTA}
                   </button>
                 </article>
                 );
               })}
             </div>
-            <p className="mk-body mk-opens">{OPENS_RULE}</p>
+            {soonSay ? (
+              <p className="mk-body mk-soon" data-soon>
+                {soonSay}
+              </p>
+            ) : null}
+            <p className="mk-body mk-opens num">
+              {OPENS_RULE} {PRO_NO_CAP}
+            </p>
           </div>
         </section>
 
@@ -475,7 +481,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
               <div>
                 <p className="mk-lead">Have more clients than you can take.</p>
                 <div className="mk-join" ref={finalForm}>
-                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="final" />
+                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="final" cta={JOIN_CTA} />
                 </div>
               </div>
             </div>
