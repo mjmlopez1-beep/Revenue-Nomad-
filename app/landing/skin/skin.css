@@ -94,7 +94,9 @@
 :is(.mk-light, .mk-bone) .mk-linkbtn { color: var(--evergreen); }
 
 /* hero */
-.mk .mk-hero { padding: 72px 0 0; overflow: hidden; }
+.mk .mk-hero { padding: 72px 0 0; overflow: hidden; min-height: calc(100vh - 80px); min-height: calc(100svh - 80px); display: flex; flex-direction: column; }
+.mk .mk-hero > .mk-wrap { flex: 1; display: flex; flex-direction: column; width: 100%; }
+.mk .mk-hero .mk-hero-grid { flex: 1; }
 .mk-hero-grid { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 24px; align-items: end; margin-top: 32px; }
 .mk-hero-copy { padding-bottom: 96px; position: relative; z-index: 2; }
 .mk-hero-copy .mk-display { margin-right: -18%; }
@@ -178,6 +180,7 @@
 .mk-plan h3 { font: 800 28px/1.1 var(--sans); letter-spacing: -.02em; color: var(--evergreen); }
 .mk-price { margin-top: 16px; font-size: 15px; color: var(--moss); }
 .mk-price b { font: 800 52px/1 var(--sans); letter-spacing: -.03em; color: var(--evergreen); margin-right: 8px; }
+.mk-plan-soon .mk-price b { font-size: 36px; color: var(--moss); }
 .mk-beta { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border-left: 3px solid var(--gold); background: var(--paper); font-size: 14.5px; line-height: 1.4; color: var(--evergreen); }
 .mk-sum { margin-top: 14px; font-size: 16px; line-height: 1.5; min-height: 4.5em; }
 .mk-plan ul { margin: 18px 0 26px; flex: 1; }

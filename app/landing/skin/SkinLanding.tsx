@@ -247,8 +247,12 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
   }, [hydrate]);
   const live = { workflows: !!view?.live?.workflows, google: !!view?.live?.google, granola: !!view?.live?.granola, send: !!view?.live?.send };
   const show = planShow();
+  const allRows = [...LANDING_ROWS, ...landingMoreRows(live.workflows)];
   const plans = plansShown(show);
-  const rows = rowsShown([...LANDING_ROWS, ...landingMoreRows(live.workflows)], show);
+  const rows = rowsShown(allRows, show);
+  // While Close is hidden, the homepage still shows Close as a third card, "Coming soon", with no price or button.
+  const soonClose = show.closeHidden ? plansShown({ ...show, closeHidden: false }).find((p) => p.key === "close") ?? null : null;
+  const closeCells = soonClose ? rowsShown(allRows, { ...show, closeHidden: false }).map((r) => [r[0], r[3]] as const) : [];
   // The browser tab's icon: the mark alone (brand guideline 27), only while this page is up.
   useEffect(() => {
     const link = document.createElement("link");
@@ -418,7 +422,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                 <p className="mk-body">{proStory()}</p>
               </div>
             </div>
-            <div className={`mk-plan-grid${plans.length === 2 ? " mk-plan-grid-2" : ""}`}>
+            <div className={`mk-plan-grid${plans.length + (soonClose ? 1 : 0) === 2 ? " mk-plan-grid-2" : ""}`}>
               {plans.map((p, i) => {
                 const best = p.key !== "free" && i === plans.length - 1;
                 return (
@@ -449,6 +453,23 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                 </article>
                 );
               })}
+              {soonClose ? (
+                <article className="mk-plan mk-plan-soon" data-plan="close" data-soon>
+                  <h3>{soonClose.name}</h3>
+                  <p className="mk-price">
+                    <b>Coming soon</b>
+                  </p>
+                  <p className="mk-sum num">{soonClose.line}</p>
+                  <ul>
+                    {closeCells.map(([what, cell]) => (
+                      <li key={what}>
+                        <strong>{what}</strong>
+                        {cell}
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+              ) : null}
             </div>
             <p className="mk-body mk-opens">{OPENS_RULE}</p>
           </div>
