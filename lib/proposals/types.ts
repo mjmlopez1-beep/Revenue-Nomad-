@@ -443,10 +443,15 @@ export interface ProposalsView {
   /** They agreed once that a transcript may go to Anthropic's API to write a draft. */
   aiAgreed: boolean;
   /**
-   * Their AI usage is all used (lib/proposals/aiUsage.ts): what the draft explains, the pack's
-   * button and where it goes. Never a number of dollars or tokens. Left out while some is left.
+   * No new proposal can be drafted now (lib/proposals/aiUsage.ts): none of the month's, the trial's or a
+   * pack's proposals is left, or the hidden safety cap is reached. What the draft explains, the pack's
+   * button and where it goes. Never dollars or percentages. Left out while one is left.
    */
   aiUsedUp?: { words: string; pack: string; button: string };
+  /** The hidden safety cap is reached: changes by Merlin wait (they never use the member's proposals). */
+  aiCapped?: { words: string; pack: string; button: string };
+  /** New proposals left: "4 of 15 proposals left this month" (Close and the trial). */
+  proposalsLeft?: import("./aiUsage").AiMeter;
   /** Sending for signature: Close and the trial (canClose in lib/billing/rules.ts; every plan while billing is off). */
   canSend: boolean;
   /** Building proposals at all (new, edit, a saved template): Close and the trial (canClose). Else read only, with the upgrade prompt. */

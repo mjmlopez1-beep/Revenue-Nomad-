@@ -11,9 +11,10 @@
  * log: only the draft is kept. The member agrees once, first, that a transcript goes to Anthropic
  * to write a draft (State.aiDrafts). With the switch off, nothing here runs.
  *
- * Each call is metered from the API's usage against the member's AI budget (lib/proposals/aiUsage.ts):
- * allowed while any is left, charged only once the draft is saved (a failure or a refusal costs
- * nothing), and refused with what to do instead once it is all used. One draft at a time a member.
+ * A new draft counts as one of the member's proposals (lib/proposals/aiUsage.ts: 15 a month on Close, 3 in
+ * the trial, then packs), counted only once the draft is saved (a failure or a refusal counts nothing),
+ * and refused with what to do instead once none is left. Each call is also charged from the API's usage
+ * to the hidden safety cap. One draft at a time a member.
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
@@ -25,7 +26,7 @@ import { aiConfigured, aiModel, aiTestBase } from "./aiConfig";
 import { proposalKit, type ProposalKit } from "./kit";
 import { ProposalProblem, createProposal } from "./store";
 import type { ProposalRec } from "./types";
-import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "./aiUsage";
+import { AI_PACK_LINK, budgetOf, chargeIn, countProposalIn, newProposalGate, usedUpWords } from "./aiUsage";
 import { blanksOf, docFields } from "./library";
 import { extract } from "./extract";
 import { properCase, signerInCall, siteFromCall } from "./startCall";
@@ -197,7 +198,9 @@ export async function draftWithClaude(token: string | null, a: DraftArgs, origin
   const templateId = a.templateId === "blank" || a.templateId === "" || a.templateId == null ? null : String(a.templateId);
   const companyId = typeof a.companyId === "string" && a.companyId ? a.companyId : null;
   const companyName = properCase(clip(String(a.companyName ?? "").trim(), 120));
-  // The AI budget: refused only once nothing of it (or a pack) is left. Never a number in the words.
+  // New proposals left (the month's, the trial's or a pack's), then the hidden safety cap. Never a percentage in the words.
+  const none = newProposalGate(s, me.id, nowMs);
+  if (none) throw new ProposalProblem(none, 402, AI_PACK_LINK);
   const budget = budgetOf(s, me.id, nowMs);
   if (!budget.open) throw new ProposalProblem(usedUpWords(nowMs, budget.trial), 402, AI_PACK_LINK);
   if (drafting.has(me.id)) throw new ProposalProblem(AI_BUSY, 409);
@@ -340,8 +343,11 @@ async function draftNow(
     origin,
     nowMs,
   );
-  // Saved: now it costs what the API says it used.
-  await T.mutate((s) => void chargeIn(s, me.id, nowMs, { inTok: msg.usage?.input_tokens ?? 0, outTok: msg.usage?.output_tokens ?? 0 }));
+  // Saved: now it counts as one new proposal, and costs what the API says it used.
+  await T.mutate((s) => {
+    chargeIn(s, me.id, nowMs, { inTok: msg.usage?.input_tokens ?? 0, outTok: msg.usage?.output_tokens ?? 0 });
+    countProposalIn(s, me.id, proposal.id, nowMs);
+  });
   if (progress) {
     progress.step("write", "Writing the draft", "done");
     const blanks = blanksOf(proposal.blocks, docFields(proposal)).length;

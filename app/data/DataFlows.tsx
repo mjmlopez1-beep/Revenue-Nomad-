@@ -123,8 +123,8 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
               from a template in the member&apos;s voice, with no AI model. An unsent draft stays in the member&apos;s own browser.
             </p>
             <p className="cl-p">
-              To meter each member&apos;s monthly drafting allowance, Merlin keeps for each draft only how much it used, as numbers: never a word of the call or the draft. You see
-              the share of this month&apos;s drafting allowance you have used in Plan and billing.
+              To count each member&apos;s new proposals and keep drafting within fair limits, Merlin keeps for each draft only numbers: which proposal it was for and how much it
+              used, never a word of the call or the draft. You see how many new proposals you have left this month in Plan and billing.
             </p>
             <p className="cl-p">
               Otherwise an AI model comes in only when a member adds Merlin to their own assistant, such as Claude or ChatGPT, with Merlin&apos;s connector. The assistant then asks
@@ -312,8 +312,8 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
               A call workflow runs when a call ends in your call recorder (Granola or Fathom). Merlin matches the company by the email of who was on the
               call, reads the transcript for that run and never keeps it, and builds what you agreed to send as drafts for you: a proposal or an SOW in
               Proposals, a follow-up email or a deck outline in Messages, or a summary and a prompt for your own Claude. Nothing goes to your client. Where
-              Merlin reads the call, the transcript goes to Anthropic&apos;s API for that request alone, as with a proposal draft, and it counts against your
-              drafting allowance. For Claude, Merlin keeps the call&apos;s summary and what was agreed for 30 days, and the transcript only reaches your Claude if you
+              Merlin reads the call, the transcript goes to Anthropic&apos;s API for that request alone, as with a proposal draft, and a new proposal it drafts counts
+              as one of your proposals. For Claude, Merlin keeps the call&apos;s summary and what was agreed for 30 days, and the transcript only reaches your Claude if you
               tick it, read from your recorder at that moment.
             </p>
           </section>

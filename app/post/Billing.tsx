@@ -29,7 +29,7 @@ import { FEATURE_NAME } from "@/lib/radar/types";
 import { PLAN_ROWS, PRO_NO, TRIAL_SAY, landingMoreRows, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
 import { COMPANY_PRICE, OPEN_LINE, OPEN_SHORT } from "@/lib/tableFields";
-import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_STOPS, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
+import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_STOPS, PACK_BUTTON, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
 
 /**
  * The plan the trial nudges toward (PlanView.keep, lib/billing/rules.ts keepTier): Pro by default,
@@ -252,7 +252,7 @@ function leadFor(plan: PlanView, a: Ask): string {
   if (a.from === "bench") return "Free shows the median for each function. Pro shows the range, by function and by client size.";
   if (a.from === "credits") return `Buy ${plan.prices.topupCredits} credits once, or get Pro. ${OPEN_SHORT}`;
   if (a.from === "slack") return "Free posts the weekly roles to Slack. Pro posts every alert: messages, your seats, and new roles as they open.";
-  if (a.from === "claude") return "Free gives Claude 20 requests a day. Pro has no daily cap.";
+  if (a.from === "claude") return "Agent access is on Pro and Close. Move to Pro to connect your assistant, such as Claude, with no daily cap.";
   if (a.from === "radar") return `Everyone gets every ${FEATURE_NAME} signal each morning, and Free opens one of its companies a day, fully. ${OPEN_SHORT} Pro also posts signals to Slack as they happen.`;
   if (a.from === "crystal") return `Free opens one ${FEATURE_NAME} company a day, with everything on it. ${OPEN_SHORT}`;
   if (a.from === "proposals" && closeHidden()) return `Pro sends your own contracts for e-signature, and gets them signed. ${OPEN_SHORT}`;
@@ -429,13 +429,13 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
 }
 
 /**
- * The drafting pack: $10, once (POST /api/billing/ai-pack). On Close and the trial a button;
- * anyone else is shown the Close upgrade instead. Nothing until its price is set up. No amount or limit is said.
+ * The proposal pack: 10 more proposals for $15, once (POST /api/billing/ai-pack). On Close and the trial a
+ * button; anyone else is shown the Close upgrade instead. Nothing until its price is set up.
  */
 export function AiPackLine({ plan }: { plan: PlanView }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  // The pack is for Merlin drafting proposals: nothing while Proposals is coming soon (lib/soon.ts).
+  // The pack is for new proposals: nothing while Proposals is coming soon (lib/soon.ts).
   if (!plan.aiPack || planShow().soon.includes("proposals")) return null;
   const buy = async () => {
     setBusy(true);
@@ -456,7 +456,7 @@ export function AiPackLine({ plan }: { plan: PlanView }) {
       </p>
       {plan.canClose ? (
         <button type="button" className="btn btn-sm" disabled={busy} aria-busy={busy} onClick={() => void buy()}>
-          {busy ? "Opening checkout" : `Add a pack for ${usd(PRICES.aiPack)}`}
+          {busy ? "Opening checkout" : PACK_BUTTON}
         </button>
       ) : (
         <button type="button" className="btn btn-sm btn-pine" onClick={() => openPlans("proposals")}>
@@ -925,18 +925,16 @@ export function CreditsWall({ plan }: { plan: PlanView }) {
 /** What a paid plan's end takes away, said before it ends (the cancel confirm): the companies it opened lock again, but not a client you won. */
 export const LOCKS_AGAIN = "On Free, the companies you opened on your plan lock again: their names, people and rates cost credits once more. A company you won in your pipeline, or where a proposal or contract was signed, stays open.";
 
-/** Where "Add a drafting pack, $10" posts (the billing branch builds it: lib/proposals/aiUsage.ts AI_PACK_ROUTE). */
+/** Where "Add 10 proposals for $15" posts (lib/proposals/aiUsage.ts AI_PACK_ROUTE). */
 const AI_PACK_ROUTE = "/api/billing/ai-pack";
 
 /**
- * AI usage this month (PlanView.ai, lib/proposals/aiUsage.ts aiMeter): a percentage and the day it
- * resets, never dollars or tokens. On paid Pro, the usage pack.
+ * New proposals left (PlanView.ai, lib/proposals/aiUsage.ts aiMeter): "4 of 15 proposals left this month"
+ * (and from packs), and when none is left the words and the pack. Never dollars or percentages.
  */
 export function AiUsageCard({ ai }: { ai: NonNullable<PlanView["ai"]> }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
-  const reset = ai.resetsOn ? new Date(`${ai.resetsOn}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : null;
-  const line = ai.trial ? `${ai.percent}% of your trial's drafting allowance used` : `${ai.percent}% used${reset ? `, resets ${reset}` : ""}`;
   const buy = async () => {
     setBusy(true);
     setSaid(null);
@@ -944,7 +942,7 @@ export function AiUsageCard({ ai }: { ai: NonNullable<PlanView["ai"]> }) {
       const r = await fetch(AI_PACK_ROUTE, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       const j = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
       if (r.ok && j.url) return void (window.location.href = j.url);
-      setSaid(r.status === 404 ? "Usage packs aren't on sale yet." : j.error ?? "That didn't go through. Try again.");
+      setSaid(r.status === 404 ? "Proposal packs aren't on sale yet." : j.error ?? "That didn't go through. Try again.");
     } catch {
       setSaid("That didn't go through. Try again.");
     } finally {
@@ -954,21 +952,16 @@ export function AiUsageCard({ ai }: { ai: NonNullable<PlanView["ai"]> }) {
   return (
     <section className="tp-card bl-ai" aria-labelledby="bl-ai-h">
       <h2 className="tp-card-h" id="bl-ai-h">
-        {ai.trial ? "Drafting on your trial" : "Drafting this month"}
+        {ai.trial ? "Proposals in your trial" : "Proposals this month"}
       </h2>
-      <div className="bl-ai-meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={ai.percent} aria-label={line}>
-        <span style={{ width: `${ai.percent}%` }} />
-      </div>
-      <p className="cr-note bl-ai-line">{line}</p>
-      {ai.usedUp ? (
-        <p className="cr-note">You&apos;ve used it all. Add a pack to keep Merlin drafting, or edit your proposals by hand.</p>
-      ) : ai.onPack ? (
-        <p className="cr-note">This month&apos;s is used: your usage pack keeps you drafting.</p>
-      ) : null}
+      <p className="cr-note bl-ai-line" data-proposals-left>
+        {ai.line}
+      </p>
+      {ai.usedUp && <p className="cr-note">You can still edit your proposals by hand.</p>}
       {ai.canAddPack && (
         <div className="bl-acts">
           <button type="button" className="btn" disabled={busy} aria-busy={busy} onClick={() => void buy()}>
-            Add a drafting pack, $10
+            {PACK_BUTTON}
           </button>
           <span className="tp-small muted" role="status">
             {said}
@@ -1135,8 +1128,8 @@ export function PlanStatusCard({ plan, refresh, art = true, className }: { plan:
 
 /**
  * What a member does with a plan they pay for: cancel before it starts, pause or cancel ("Book
- * full?"), the drafting pack, the top-up, and the card and invoices in Stripe's portal. `ai`: the
- * AI usage card too (Credits and usage draws the allowance on its Overview instead).
+ * full?"), the proposal pack, the top-up, and the card and invoices in Stripe's portal. `ai`: the
+ * proposals-left card too (Credits and usage draws it on its Overview instead).
  */
 export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; refresh: () => Promise<void>; ai?: boolean }) {
   const { busy, run } = useBilling();
@@ -1148,9 +1141,9 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
       {plan.aiPackKept && (
         <section className="tp-card bl-ai" aria-labelledby="bl-ai-kept-h" data-ai-kept>
           <h2 className="tp-card-h" id="bl-ai-kept-h">
-            Your drafting pack is kept
+            Your proposal pack is kept
           </h2>
-          <p className="cr-note">Drafting with Merlin is on Close. Your pack never expires: it&apos;s used once you&apos;re on Close.</p>
+          <p className="cr-note">New proposals are on Close. Your pack never expires: it&apos;s used once you&apos;re on Close.</p>
         </section>
       )}
 
@@ -1213,7 +1206,7 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
       {plan.aiPack && (
         <section className="tp-card" aria-labelledby="bl-aipack-h">
           <h2 className="tp-card-h" id="bl-aipack-h">
-            Drafts from Merlin
+            Proposals from Merlin
           </h2>
           <AiPackLine plan={plan} />
         </section>

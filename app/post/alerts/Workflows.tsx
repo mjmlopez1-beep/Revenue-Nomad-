@@ -418,7 +418,7 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
   if (b.trigger === "call")
     lines.push(
       v.calls?.ai
-        ? "No credits. Merlin reads the call and writes the drafts, from your drafting allowance. The transcript is read for the run and never kept."
+        ? "No credits. Merlin reads the call and writes the drafts. A new proposal uses one of your proposals. The transcript is read for the run and never kept."
         : "No credits. Merlin's own rules read the call and fill your template. The transcript is read for the run and never kept.",
     );
   lines.push(ceil.total ? `Each run is quoted just before it spends, and spends exactly that. Merlin's daily limits still apply. You have ${creditWords(v.credits)}.` : "Every step here is free. Nothing ever spends a credit.");

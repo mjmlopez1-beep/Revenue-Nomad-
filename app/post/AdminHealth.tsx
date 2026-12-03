@@ -285,7 +285,7 @@ export function Health({ h }: { h: Health }) {
                     ["Tokens in", n0(h.ai.inTok)],
                     ["Tokens out", n0(h.ai.outTok)],
                     ["Estimated Claude cost", `$${(h.ai.micros / 1_000_000).toFixed(2)}`],
-                    ["Usage packs sold", n0(h.ai.packsSold)],
+                    ["Proposal packs sold", n0(h.ai.packsSold)],
                     ["Members past 50%", n0(h.ai.past50)],
                     ["Members past 90%", n0(h.ai.past90)],
                     ["Members at 100%", n0(h.ai.past100)],

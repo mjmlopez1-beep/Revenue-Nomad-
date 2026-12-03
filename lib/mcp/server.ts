@@ -3,8 +3,10 @@
  * Tool descriptions are written for the model: they say what the table holds and how to use it
  * well (warm paths, what "fractional friendly" means, and that every unlock asks first).
  *
- * Limits: 60 tool calls a minute and 2,000 a day per member (in memory, one server process). On
- * Free while billing is live, 20 a day (lib/billing/rules.ts FREE_MCP_PER_DAY), counted the same way.
+ * Limits: 60 tool calls a minute and 2,000 a day per member (in memory, one server process).
+ * Agent access is on Pro, Close and the trial. On Free while billing is live, sign-in still works, and
+ * every tool call is refused with AGENT_PLAN and the upgrade link. Merlin's AI isn't used here, so
+ * agent access itself costs no credits; unlocks through it keep their prices.
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -12,8 +14,9 @@ import { z } from "zod";
 import { BUSY_MESSAGE, DOWN_MESSAGE, isBusy, isDown } from "../apiGuard";
 import { limited } from "../rateLimit";
 import { memberRead, noteTrip } from "../usageGuard";
-import { billingVisit, claudePerDay, touch } from "../table";
+import { agentAccessOpen, billingVisit, touch } from "../table";
 import { upgradeUrl } from "../plan";
+import { AGENT_PLAN } from "../billing/rules";
 import { BUSINESS_MODELS, OWNERSHIP_TYPES, WHY_NOW, END_REASONS, ENGAGEMENT_TYPES, FUNCTIONS, HIRE_REASONS, PRICING_MODELS, RELATIONSHIPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, SOURCED_VIA, STATUSES, OPEN_LINE, TRIAL_OPENS_DAILY } from "../tableFields";
 import { COUNTRIES_FIRST } from "../geo";
 import { ALERT_EVERY, ALERT_TRIGGERS, LIST_KINDS } from "./alerts";
@@ -37,6 +40,7 @@ import { VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VOICE_LENGTHS, VO
 import { floorWords } from "../rates";
 
 export const PER_MINUTE = 60;
+export { AGENT_PLAN };
 export const PER_DAY = 2000;
 
 const list = (xs: readonly string[]) => xs.join(", ");
@@ -88,10 +92,8 @@ async function run(ctx: T.Ctx, work: () => Promise<T.ToolOut>): Promise<CallTool
   // The same per-member read limits as the app's (an hour's worth), so the connector can't page through what a plan opens.
   const slow = memberRead(id, "mcp");
   if (slow) return text({ error: slow }, true);
-  // Free, while billing is live: FREE_MCP_PER_DAY requests a day (lib/billing). Pro keeps the limits above.
-  const cap = await claudePerDay(id).catch(() => null);
-  if (cap !== null && limited(`mcp-free:${id}`, cap, 24 * 60 * 60 * 1000))
-    return text({ error: `That's ${cap} requests today, the most on Merlin's Free plan. It resets within 24 hours. Pro has no daily cap: ${upgradeUrl(ctx.origin, "claude")}` }, true);
+  // Free, while billing is live: no agent access (lib/billing). Pro, Close and the trial keep the limits above.
+  if (!(await agentAccessOpen(id).catch(() => true))) return text({ error: `${AGENT_PLAN} ${upgradeUrl(ctx.origin, "agent")}`, upgrade: upgradeUrl(ctx.origin, "agent") }, true);
   // A visit, as in the app (written at most once per 6 hours).
   void touch(ctx.member.token).catch(() => {});
   void billingVisit(ctx.member.token, ctx.origin).catch(() => {});

@@ -5,13 +5,14 @@
  * scripts/test-billing.mts runs them on their own.
  *
  *   Free   25 starting credits, 1 per fact (25 a day), 1 saved view with the weekly email, medians
- *          only in the rate benchmarks, Slack gets the weekly roles post only, 20 Claude requests a day.
- *   Pro    $59 a month or $590 a year: unlimited saved views, every alert in Slack, the Claude
- *          connector without the daily cap, the benchmarks' ranges by client size, the radar's signals
+ *          only in the rate benchmarks, Slack gets the weekly roles post only, no agent access (the connector).
+ *   Pro    $59 a month or $590 a year: unlimited saved views, every alert in Slack, agent access (the
+ *          member's own assistant over the connector, no daily cap), the benchmarks' ranges by client size, the radar's signals
  *          in Slack as they happen (everyone gets every signal each morning), and 100 credits each paid month.
  *   Close  $79 a month or $790 a year: everything in Pro, plus proposals end to end (Claude
  *          drafting from a call, your own templates and contracts, unlimited send for signature,
- *          the pipeline moving to Won on a signature). The same 100 credits a month. canClose() is
+ *          the pipeline moving to Won on a signature), CLOSE_PROPOSALS new proposals a month drafted by
+ *          Merlin (the trial: TRIAL_PROPOSALS in all; a pack adds PACK_PROPOSALS). The same 100 credits a month. canClose() is
  *          the one gate. Pro and Close move into each other on the same subscription (prorated).
  *   Top-up $19 for 50 credits, once, on any plan.
  *   Trial  the 14-day Close trial (TRIAL_LABEL, the top tier; 21 days before 2026-11-30, and a trial already running keeps its end date), no card, from the end of onboarding. Extended once by 7 days when, in its
@@ -24,10 +25,20 @@
 import { billingLive, planOf, pausedAt, type PlanRecord } from "../plan";
 import { closeHiddenOn, planShow, setPlanShow, type PlanShow } from "../soon";
 
-export const PRICES = { month: 59, year: 590, closeMonth: 79, closeYear: 790, topup: 19, aiPack: 10 } as const;
-/** The plans page's lines under Close: what it does, then (smaller) the drafting pack, once, on Close or the trial. No amount or limit is stated. */
-export const CLOSE_AI_LINE = "Merlin drafts your proposals from your calls";
-export const AI_PACK_LINE = `Need more drafts from Merlin? Add a pack for $${PRICES.aiPack}.`;
+export const PRICES = { month: 59, year: 590, closeMonth: 79, closeYear: 790, topup: 19, aiPack: 15 } as const;
+/** New proposals Merlin drafts on Close each UTC calendar month (edits and changes don't count). */
+export const CLOSE_PROPOSALS = 15;
+/** New proposals an active trial gets, in all. */
+export const TRIAL_PROPOSALS = 3;
+/** What one proposal pack adds (PRICES.aiPack, once, never expires, used after the month's). */
+export const PACK_PROPOSALS = 10;
+/** The plans page's lines under Close: what it does, then (smaller) the proposal pack, once, on Close or the trial. */
+export const CLOSE_AI_LINE = `Merlin drafts ${CLOSE_PROPOSALS} new proposals a month from your calls`;
+export const AI_PACK_LINE = `Need more proposals? Add ${PACK_PROPOSALS} for $${PRICES.aiPack}.`;
+/** The pack's button, everywhere it is offered (the proposals page, Settings, Plan and the plans). */
+export const PACK_BUTTON = `Add ${PACK_PROPOSALS} proposals for $${PRICES.aiPack}`;
+/** Agent access (the member's own assistant over the connector) is on Pro and Close: said to a Free member's assistant on every tool call, with the upgrade link. */
+export const AGENT_PLAN = "Agent access is on Pro and Close. Move to Pro to connect your assistant.";
 /**
  * The paid tiers: Pro ($59, $590 a year) and Close ($79, $790 a year), the same 100 credits
  * a month. Close adds proposals end to end: Claude drafting from a call, your own templates, your
@@ -153,8 +164,6 @@ export const WORKFLOW_PLAN = {
 export type WorkflowPlan = (typeof WORKFLOW_PLAN)[keyof typeof WORKFLOW_PLAN];
 /** The gates for a tier ("free", "pro", "close"; the trial is Close, and everything is open while billing isn't live). */
 export const workflowPlan = (tier: "free" | Tier): WorkflowPlan => WORKFLOW_PLAN[tier];
-/** Free gets this many Claude connector requests a day (Pro: the normal limits, 2,000 a day). */
-export const FREE_MCP_PER_DAY = 20;
 /** A pause is one month. */
 export const PAUSE_MONTHS = 1;
 /** Subscribing during the trial keeps its days when more than this is left (Stripe wants trial_end at least 48 hours out). */
@@ -175,7 +184,7 @@ export interface BillingState {
   events: string[];
   /** Money in, for Pilot metrics: one row per paid invoice or top-up. Cents only, never card data. */
   payments: { memberId: string; at: string; cents: number; kind: "month" | "year" | "topup" | "aipack"; ref: string }[];
-  /** drafting packs paid for (onAiPackPaid), once per payment ref, newest last. */
+  /** proposal packs paid for (onAiPackPaid), once per payment ref, newest last. */
   /** `kept`: paid when the member could no longer draft (a Checkout opened in the trial, paid after it ended): the pack waits for Close. */
   aiPacks?: { memberId: string; ref: string; at: string; kept?: true }[];
   /** Subscriptions that ended (Stripe deleted them), for churn. */
@@ -410,7 +419,7 @@ export interface EventOutcome {
   memberId?: string;
   /** Credits to put on the ledger (each ref at most once). */
   grants: { memberId: string; delta: number; reason: "plan" | "topup"; ref: string }[];
-  /** An drafting pack was paid for: hand it to onAiPackPaid (each ref once). */
+  /** A proposal pack was paid for: hand it to onAiPackPaid (each ref once). */
   aiPack?: { memberId: string; ref: string };
   /** A renewal: send the value receipt for the period that just ended. */
   receipt?: { memberId: string; from: string; to: string };
@@ -542,7 +551,7 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
         }
         return done({ handled: true, memberId: id, grants: [] });
       }
-      // The drafting pack: the same pattern as the top-up, handed on (onAiPackPaid) instead of credits.
+      // The proposal pack: the same pattern as the top-up, handed on (onAiPackPaid) instead of credits.
       if (o.mode === "payment" && meta.kind === "aipack") {
         if (o.payment_status !== "paid") return done(none("unpaid"));
         const ref = `aipack.${str(o.id) ?? ev.id}`;

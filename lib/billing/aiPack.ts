@@ -1,9 +1,9 @@
 /**
- * The drafting pack ($10, once, on Close or the trial): what happens when its payment goes
+ * The proposal pack ($15 for 10 more proposals, once, on Close or the trial): what happens when its payment goes
  * through. It records the event, once per payment ref, in State.billing.aiPacks, and grants the
- * member the pack's Claude usage (lib/proposals/aiUsage.ts grantAiPack: PACK_MICROS, 4,700,000
- * micro-dollars, once per ref). Pure: it changes the billing state (and the usage state) it is given (the webhook calls it inside the table's write
- * queue, lib/billing/server.ts handleWebhook). No usage amount is said to members anywhere.
+ * member the pack (lib/proposals/aiUsage.ts grantAiPackIn: PACK_PROPOSALS new proposals and PACK_MICROS
+ * of the hidden safety cap, once per ref). Pure: it changes the billing state (and the usage state) it is given (the webhook calls it inside the table's write
+ * queue, lib/billing/server.ts handleWebhook).
  */
 import { canClose, type BillingState } from "./rules";
 import type { State } from "../table";
@@ -13,7 +13,7 @@ import { PACK_MICROS, grantAiPackIn } from "../proposals/aiUsage";
  * An AI pack was paid for: `memberKey` (the member's id) and the payment's ref (the Checkout
  * session's). Idempotent on paymentRef: a repeat records and grants nothing. True when it recorded.
  * `usage`: the state that holds the members' AI usage (the webhook passes the whole state), where
- * grantAiPack's PACK_MICROS go, once per paymentRef.
+ * the pack goes, once per paymentRef.
  */
 export function onAiPackPaid(b: BillingState, memberKey: string, paymentRef: string, nowMs = Date.now(), usage?: State): boolean {
   const list = (b.aiPacks ??= []);

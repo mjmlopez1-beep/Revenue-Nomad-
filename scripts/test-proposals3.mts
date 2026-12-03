@@ -312,6 +312,15 @@ console.log("3. RN_PROPOSALS3 unset: nothing changes");
 /* ---------- 4. intake to outline ---------- */
 console.log("4. Intake to a short outline");
 mails.length = 0;
+// The trial counts 3 new proposals; this file starts many more, so the member has proposals from packs
+// (without a pack's share of the hidden cap). The count itself is checked in test-proposals.mts.
+{
+  const AU = await import("../lib/proposals/aiUsage.ts");
+  await T.tableInternals.mutate((s) => {
+    AU.grantAiPackIn(s, "mem_jor", AU.PACK_MICROS, "qa-pack-p3");
+    Object.assign(s.aiUsage!.mem_jor, { propPack: 50, packMicros: 0, packs: [] });
+  });
+}
 const u0 = await usage("mem_jor");
 let v = await P3.start3(JOR, { text: CALL, kind: "call", companyName: "Northwind Analytics", site: "northwind-analytics.example" }, O);
 const ID = v.proposal.id;

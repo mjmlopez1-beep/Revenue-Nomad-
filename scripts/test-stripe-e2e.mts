@@ -1,7 +1,7 @@
 /**
  * The paid path end to end, through the app's own routes (POST /api/billing, POST
  * /api/billing/webhook), for every price: Pro monthly and yearly, Close monthly and yearly, the
- * top-up, the drafting (AI usage) pack and the survey promotion code. For each: the Checkout
+ * top-up, the proposal pack (10 more proposals for $15) and the survey promotion code. For each: the Checkout
  * session Stripe is asked for, the signed webhook events that follow (checkout.session.completed,
  * invoice.paid, invoice.payment_failed, customer.subscription.updated and .deleted), and what the
  * member then has (plan, tier, credits, access over time). Duplicate deliveries change nothing, a
@@ -304,8 +304,8 @@ async function fakeRun() {
   eq("Pro, yearly, to the year's end, this month's credits now", [pyA.plan?.name, pyA.plan?.interval, near(pyA.plan!.proUntil, yEnd), pyA.credits - py0], ["pro", "year", true, R.PRO_CREDITS]);
   check("a yearly plan's later months grant again, once each (dueGrantRef by month)", R.dueGrantRef(await recOf("m_py"), Date.now() + 40 * DAY) === "plan.in_py1.1" && R.dueGrantRef(await recOf("m_py"), Date.now() + 70 * DAY) === "plan.in_py1.2");
 
-  /* ---------- Close monthly, then the drafting pack ---------- */
-  console.log("\nClose monthly, then the drafting (AI usage) pack");
+  /* ---------- Close monthly, then the proposal pack ---------- */
+  console.log("\nClose monthly, then the proposal pack (10 more proposals for $15)");
   const noPack = await billing("m_cm", { op: "aipack" });
   check("on Free the pack isn't sold (Close or the trial only)", noPack.status === 400 && !!noPack.error, noPack);
   const cc = await billing("m_cm", { op: "checkout", interval: "month", tier: "close" });
@@ -318,13 +318,15 @@ async function fakeRun() {
   const pk = await billing("m_cm", { op: "aipack" });
   const pf = lastSession();
   eq("Checkout for the pack: one-time payment, the pack's price, kind aipack, back to billing", [pk.status, pf.get("mode"), pf.get("line_items[0][price]"), pf.get("metadata[kind]"), pf.get("customer"), pf.get("success_url")], [200, "payment", PRICES.STRIPE_PRICE_AIPACK, "aipack", "cus_cm", `${BASE}/?p=billing&aipack=1`]);
-  const packEv = evt("checkout.session.completed", completed(pk.url!, "cus_cm", null, { amount_total: 1000 }));
+  const packEv = evt("checkout.session.completed", completed(pk.url!, "cus_cm", null, { amount_total: 1500 }));
   await hook(packEv);
   const packs = () => t.loadState().then((s) => ({ packs: (s.billing?.aiPacks ?? []).filter((x) => x.memberId === "m_cm").length, pay: (s.billing?.payments ?? []).filter((x) => x.memberId === "m_cm" && x.kind === "aipack").length }));
   eq("paid: the pack is recorded and paid for, once", await packs(), { packs: 1, pay: 1 });
   await hook(packEv);
   await hook({ ...packEv, id: "evt_e2e_pack_again" });
   eq("delivered twice more (same event, new event id): still one pack", await packs(), { packs: 1, pay: 1 });
+  const props = await t.loadState().then((s) => ({ pack: s.aiUsage?.m_cm?.propPack ?? 0, cents: (s.billing?.payments ?? []).find((x) => x.memberId === "m_cm" && x.kind === "aipack")?.cents }));
+  eq("the pack is $15 and gives 10 proposals, once", props, { pack: 10, cents: 1500 });
   const unpaidPack = evt("checkout.session.completed", { ...completed(pk.url!, "cus_cm", null), id: "cs_unpaid_pack", payment_status: "unpaid" });
   eq("a pack session that isn't paid grants nothing", [(await hook(unpaidPack)).body.why, await packs()], ["unpaid", { packs: 1, pay: 1 }]);
 
@@ -430,7 +432,7 @@ async function realRun(key: string) {
     ["STRIPE_PRICE_CLOSE_MONTH", "merlin_e2e_close_month", 7900, "month"],
     ["STRIPE_PRICE_CLOSE_YEAR", "merlin_e2e_close_year", 79000, "year"],
     ["STRIPE_PRICE_TOPUP", "merlin_e2e_topup", 1900, null],
-    ["STRIPE_PRICE_AIPACK", "merlin_e2e_aipack", 1000, null],
+    ["STRIPE_PRICE_AIPACK", "merlin_e2e_aipack15", 1500, null],
   ];
   const found = (await call("GET", `prices?${WANT.map((w) => `lookup_keys[]=${w[1]}`).join("&")}&limit=10`)).data as { id: string; lookup_key: string }[];
   let product: string | null = null;

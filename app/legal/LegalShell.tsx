@@ -9,10 +9,10 @@ import type { ReactNode } from "react";
 import { Brand } from "../ui/shared";
 
 /** The day both documents took effect (ISO) and how it reads. Bump the versions with any change. */
-export const LEGAL_EFFECTIVE = "2026-12-02";
-export const LEGAL_EFFECTIVE_WORDS = "December 2, 2026";
+export const LEGAL_EFFECTIVE = "2026-12-03";
+export const LEGAL_EFFECTIVE_WORDS = "December 3, 2026";
 export const PRIVACY_VERSION = "1.5";
-export const TERMS_VERSION = "1.2";
+export const TERMS_VERSION = "1.3";
 
 /** Where people write to Revenue Nomad: RN_SUPPORT_EMAIL, read when the page is served. Null when it isn't set. */
 export function supportAddress(): string | null {

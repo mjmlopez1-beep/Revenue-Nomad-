@@ -161,13 +161,14 @@ export function ChangeItPanel({
         <p className="ci-note">{p.status === "signed" || p.status === "client_signed" ? "It's signed, so it stays as it was signed." : "It's out for signature. Press Change it above the document to make a new version first."}</p>
       </section>
     );
-  if (data.aiUsedUp && !preview)
+  // Changes never use the member's proposals: only the hidden safety cap stops them.
+  if (data.aiCapped && !preview)
     return (
       <section className="ci-card" aria-label="Change it">
         {head}
-        <p className="ci-note">{data.aiUsedUp.words}</p>
-        <a className="btn btn-sm" href={data.aiUsedUp.pack}>
-          {data.aiUsedUp.button}
+        <p className="ci-note">{data.aiCapped.words}</p>
+        <a className="btn btn-sm" href={data.aiCapped.pack}>
+          {data.aiCapped.button}
         </a>
       </section>
     );

@@ -488,8 +488,8 @@ async function main() {
   await settle();
   const st4 = await t.loadState();
   check("AI usage used up: no request to Anthropic, Merlin's rules built it", aiCalls.length === ai1 && st4.workflows!.mem_jordan.runs.some((r) => r.at === iso(t0 + 40 * MIN) && /Merlin's rules read the call/.test(r.line) && r.built?.proposal), aiCalls.length - ai1);
-  const { aiMeter } = await import("../lib/proposals/aiUsage");
-  check("the member's AI usage meter says used up, as the app shows it", aiMeter(st4, "mem_jordan", t0).usedUp === true && ((await W.workflowsFor(JT)) as import("../lib/workflows/types").WorkflowsView).calls?.ai === false);
+  const { budgetOf } = await import("../lib/proposals/aiUsage");
+  check("the hidden cap is closed for the member, as the app reads it", budgetOf(st4, "mem_jordan", t0).open === false && ((await W.workflowsFor(JT)) as import("../lib/workflows/types").WorkflowsView).calls?.ai === false);
   for (const k of ["RN_AI_DRAFTS", "ANTHROPIC_API_KEY", "RN_AI_MODEL", "RN_AI_TEST_BASE_URL"]) delete process.env[k];
 
   /* ---------- a plan that changed ---------- */

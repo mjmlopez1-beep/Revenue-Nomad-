@@ -12,7 +12,7 @@
 import { sendOn } from "@/lib/send";
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
-import { claudePerDay, loadState, memberForToken } from "@/lib/table";
+import { agentAccessOpen, loadState, memberForToken } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { connectedApps } from "@/lib/mcp/oauth";
 import { AgentPrefsProblem, agentViewIn, setPrefs } from "@/lib/mcp/log";
@@ -26,8 +26,8 @@ const noStore = { "cache-control": "no-store" };
 const SIGNED_OUT = "You're signed out. Sign in again to see your agents.";
 
 async function viewFor(memberId: string) {
-  const [s, apps, cap] = await Promise.all([loadState(), connectedApps(memberId), claudePerDay(memberId).catch(() => null)]);
-  return agentViewIn(s, memberId, apps, { network: networkOn(), paths: pathsOn(), granola: granolaOn(), calls: callTriggersOn(), send: sendOn() }, cap);
+  const [s, apps, open] = await Promise.all([loadState(), connectedApps(memberId), agentAccessOpen(memberId).catch(() => true)]);
+  return agentViewIn(s, memberId, apps, { network: networkOn(), paths: pathsOn(), granola: granolaOn(), calls: callTriggersOn(), send: sendOn() }, !open);
 }
 
 export const GET = guarded(async (req: NextRequest) => {

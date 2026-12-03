@@ -710,7 +710,7 @@ console.log("\nThe API's routes");
     // Agent access (lib/mcp/log.ts): the member's cookie for their own agents' switches, spend limit and log.
     "api/agent",
     "api/ask",
-    // api/billing/ai-pack: the AI usage pack's checkout, the member's cookie (Close and the trial).
+    // api/billing/ai-pack: the proposal pack's checkout, the member's cookie (Close and the trial).
     "api/billing", "api/billing/ai-pack", "api/billing/webhook",
     // Check a copy (/check, lib/seal.ts): public on purpose; the PDF is hashed in memory and kept nowhere, and the answer names only who signed and when.
     "api/check", "api/contracts",

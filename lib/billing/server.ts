@@ -93,8 +93,8 @@ export function tierChangeWords(tier: Tier, interval: "month" | "year", cents: n
   if (cents !== null) return `Upgrade to Close: nothing is charged today. Then ${per}${renews}.`;
   return `Upgrade to Close: Close is $${diff} a ${interval} more than Pro. Today your card on file is charged the difference for the rest of this ${interval}. Then ${per}${renews}.`;
 }
-/** Said when someone not on Close (or the trial) asks for the drafting pack. */
-export const AI_PACK_CLOSE = "The drafting pack is for Close, where Merlin drafts your proposals from your calls. Move to Close first.";
+/** Said when someone not on Close (or the trial) asks for the proposal pack. */
+export const AI_PACK_CLOSE = "The proposal pack is for Close, where Merlin drafts your proposals from your calls. Move to Close first.";
 
 /**
  * One billing action for the signed-in member. Checkout, top-up and portal answer with a Stripe
@@ -174,7 +174,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
       case "aipack":
         // Only on Close or the trial (canClose): anyone else is shown the Close upgrade.
         if (!canClose(rec, nowMs)) throw new ActionError(AI_PACK_CLOSE);
-        if (!stripe.aiPackReady()) throw new ActionError("The drafting pack isn't open yet.");
+        if (!stripe.aiPackReady()) throw new ActionError("The proposal pack isn't open yet.");
         return { url: await stripe.checkoutAiPack(who, base) };
       case "portal":
         if (!rec?.customerId) throw new ActionError("There's nothing to manage yet: no card is on file.");
@@ -265,7 +265,7 @@ export async function handleWebhook(raw: string, signature: string | null, origi
     const o = applyEvent(s.billing, ev, { nowMs, memberOf: memberOf(s, idx.all), tierOf: stripe.tierOfPrice });
     const at = new Date(nowMs).toISOString();
     for (const gr of o.grants) if (!s.ledger.some((l) => l.reason === gr.reason && l.ref === gr.ref)) s.ledger.push({ ...gr, at });
-    // An drafting pack paid for: the hook records it and grants the member its usage (lib/proposals/aiUsage.ts), once per payment ref.
+    // A proposal pack paid for: the hook records it and grants the member its 10 proposals (lib/proposals/aiUsage.ts), once per payment ref.
     if (o.aiPack) onAiPackPaid(s.billing, o.aiPack.memberId, o.aiPack.ref, nowMs, s);
     let mail: { to: string; first: string; link: string; interval: "month" | "year"; tier: Tier; from: string; till: string } | null = null;
     if (o.receipt && emailEnabled() && base) {

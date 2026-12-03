@@ -36,7 +36,7 @@ import { CLOSE_BUILD, blocksOfMine, isMineId, sourceNamesOf, templatesOf, titleO
 import { oldClientIn } from "./scrub";
 import { problemsInWords, sendProblems } from "./sendCheck";
 import { aiConfigured } from "./aiConfig";
-import { AI_PACK_LINK, PACK_PRICE_USD, budgetOf, usedUpWords } from "./aiUsage";
+import { AI_PACK_LINK, PACK_BUTTON, aiMeter, budgetOf, newProposalGate, usedUpWords } from "./aiUsage";
 import { pipelineEvent } from "./pipelineHook";
 import { PricingProblem, choiceRec, cleanPricing, validChoice } from "./pricing";
 import { commitClientSignature, commitSendSignature, dropStaged, readClientSignature, readSealedPdf, readSendSignature, saveSealedPdf, stageClientSignature, stageSendSignature } from "./files";
@@ -302,8 +302,13 @@ export async function listProposals(token: string | null, origin?: string, nowMs
     mySignature: await signatureViewOf(s, me.id, { name: me.name, title: titleOf(s, me) }),
     ai: !aiConfigured() ? "off" : free ? "plan" : "on",
     aiAgreed: !!s.aiDrafts?.[me.id],
-    // The AI usage all used: the words the draft gives (no numbers), and the pack's button and link.
-    ...(aiConfigured() && !free && !budgetOf(s, me.id, nowMs).open ? { aiUsedUp: { words: usedUpWords(nowMs, budgetOf(s, me.id, nowMs).trial), pack: AI_PACK_LINK, button: `Add a $${PACK_PRICE_USD} usage pack` } } : {}),
+    // New proposals left (the new-proposal button says it), and when none is: the words, the pack's button and link.
+    ...(!free ? { proposalsLeft: aiMeter(s, me.id, nowMs) } : {}),
+    ...((u) => (u ? { aiUsedUp: { words: u, pack: AI_PACK_LINK, button: PACK_BUTTON } } : {}))(
+      free ? null : newProposalGate(s, me.id, nowMs) ?? (aiConfigured() && !budgetOf(s, me.id, nowMs).open ? usedUpWords(nowMs, budgetOf(s, me.id, nowMs).trial) : null),
+    ),
+    // The hidden safety cap reached: Change it says so (changes don't use the member's proposals).
+    ...(aiConfigured() && !free && !budgetOf(s, me.id, nowMs).open ? { aiCapped: { words: usedUpWords(nowMs, budgetOf(s, me.id, nowMs).trial), pack: AI_PACK_LINK, button: PACK_BUTTON } } : {}),
     canSend: !free,
     canBuild: !free,
     templatesOpen: free ? [] : TEMPLATES.map((t) => t.id),

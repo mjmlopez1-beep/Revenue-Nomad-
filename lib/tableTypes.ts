@@ -597,7 +597,7 @@ export interface PlanView {
   closeEnding?: { at: string; days: number };
   /** Close can be bought (its prices are set up). */
   closeOpen: boolean;
-  /** The drafting pack can be bought (its price is set up). Only on Close or the trial (canClose). */
+  /** The proposal pack can be bought (its price is set up). Only on Close or the trial (canClose). */
   aiPack: boolean;
   /**
    * The survey code the member arrived with (?code=RN-SURVEY10, kept from the landing page
@@ -630,8 +630,8 @@ export interface PlanView {
   payFailed?: { at: string; retrying: boolean };
   /** A paid plan ended (cancelled, or its payments failed) and the member is on Free: which plan, and the day it ended. */
   paidEnded?: { tier: "pro" | "close"; at: string };
-  /** What Free allows now (null: no limit, on Pro). */
-  limits: { savedViews: number | null; claudePerDay: number | null };
+  /** What Free allows now (null: no limit, on Pro). agentAccess: the member's own assistant over the connector (Pro, Close and the trial; not Free). */
+  limits: { savedViews: number | null; agentAccess: boolean };
   /** The trial ended without a paid plan and the member hasn't closed Today's trial-ended card yet (PlanRecord.notices.trialEndedSeen). */ // [ux ws1]
   trialEnded?: boolean; // [ux ws1]
   /** The member is on paid Pro and hasn't closed Home's one-time Pro welcome yet (PlanRecord.notices.proWelcomeSeen). */
@@ -639,12 +639,11 @@ export interface PlanView {
   /** The trial started in the last few days and the member hasn't closed Home's one-time trial card yet (PlanRecord.notices.trialStartedSeen). */
   trialStarted?: boolean;
   /**
-   * Settings, Plan's "Drafting this month" (lib/proposals/aiUsage.ts aiMeter), while drafting with
-   * Claude is on for them: a percentage and the day it resets, never dollars or tokens. `notice`:
-   * the one-time "You've used 75% of this month's drafting allowance" (noticeSeen kind "aiUsage" closes it).
+   * New proposals left (lib/proposals/aiUsage.ts aiMeter), on Close and the trial: "4 of 15 proposals left
+   * this month" (and from packs), the day the month's start again, and the used-up words. Never dollars or percentages.
    */
-  ai?: { percent: number; resetsOn: string | null; trial: boolean; usedUp: boolean; onPack: boolean; canAddPack: boolean; notice: 50 | 75 | 90 | null };
-  /** An drafting pack the member paid for is waiting: drafting with Claude is on Close, and the pack is used once they're on it (BI-06). */
+  ai?: { trial: boolean; of: number; left: number; pack: number; resetsOn: string | null; usedUp: boolean; canAddPack: boolean; line: string };
+  /** A proposal pack the member paid for is waiting: proposals are on Close, and the pack is used once they're on it (BI-06). */
   aiPackKept?: true;
 }
 

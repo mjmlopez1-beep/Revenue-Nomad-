@@ -684,7 +684,7 @@ function unsavedText(body: Record<string, unknown>, now: ProposalRec, base: Prop
 const AI_STATE_WORDS = {
   off: "Merlin is off for drafting today. Paste your notes and fill in each section yourself.",
   plan: "Merlin reads calls on Close.",
-  usedup: "You've used this month's drafting allowance.",
+  usedup: "No new proposals are left for now. Add more on Plan and billing.",
 } as const;
 
 function Editor({

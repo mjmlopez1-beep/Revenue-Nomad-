@@ -254,7 +254,7 @@ async function main() {
     const ev = on.find((r) => r[0] === "Evidence Bank");
     check("Evidence Bank is Close's: the trial only on Free, Close only on Pro", !!ev && ev[1] === "In your trial only" && ev[2] === "Close only" && /past results/.test(ev[3]));
     const ag = on.find((r) => /Agent access/.test(r[0]));
-    check("Agent access follows FREE_MCP_PER_DAY, Pro and Close the app's Claude row", !!ag && ag[1] === `${R0.FREE_MCP_PER_DAY} requests a day` && JSON.stringify(ag.slice(1)) === JSON.stringify(CP0.PLAN_ROWS.find((r) => r[0] === "Claude")!.slice(1)));
+    check("Agent access: not on Free, Pro and Close as the app's Claude row", !!ag && ag[1] === "Not included" && /no daily cap/i.test(ag[2]) && JSON.stringify(ag.slice(1)) === JSON.stringify(CP0.PLAN_ROWS.find((r) => r[0] === "Claude")!.slice(1)) && !("FREE_MCP_PER_DAY" in R0));
     const al = on.find((r) => r[0] === "Alerts on your lists");
     check("alerts: Free one list by email and the bell, each morning or weekly; Pro as it happens with Slack", !!al && al[1].startsWith(`${R0.FREE_SAVED_VIEWS} list, by email and the bell`) && R0.FREE_ALERT_EVERY.join() === "daily,weekly" && /as it happens, in Slack too/.test(al[2]));
     check("the rate row is the app's own", JSON.stringify(on.at(-1)) === JSON.stringify(CP0.PLAN_ROWS.find((r) => r[0] === "Rate benchmarks")));

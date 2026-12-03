@@ -239,7 +239,7 @@ async function main() {
   const ch = await CH.proposeChange(JOR, pr.id, { instruction: "Make it two phases. Phase 1 a 45-day assessment at $24k fixed, Phase 2 the fractional CRO at $11k a month, only if they opt in.", agree: true }, BASE);
   check("one request: the model from the env, the proposal's sections and the instruction, no transcript", aiCalls.length === 1 && aiCalls[0].body.model === "model-from-the-env" && aiCalls[0].body.messages[0].content.includes(scope.id) && aiCalls[0].body.messages[0].content.includes("<instruction>") && !/transcript/i.test(aiCalls[0].body.messages[0].content), aiCalls[0]?.body.model);
   check("  only the sections that change, a line each, the numbers checked", ch.changes.length === 2 && ch.changes[0].summary.startsWith("is now two phases") && ch.check.ok && ch.check.line.startsWith("Checked: $24,000 + 6 months × $11,000 = $90,000."), ch);
-  check("  nothing saved until it's accepted; the use counted against the AI allowance", (await PS.getProposal(JOR, pr.id, BASE)).version === 1 && ((await T.loadState()).aiUsage?.mem_jor?.trialMicros ?? 0) > usedBefore);
+  check("  nothing saved until it's accepted; the use charged to the hidden safety cap", (await PS.getProposal(JOR, pr.id, BASE)).version === 1 && ((await T.loadState()).aiUsage?.mem_jor?.trialMicros ?? 0) > usedBefore);
   const acc = await CH.acceptChange(JOR, pr.id, { changes: ch.changes, fields: ch.fields, instruction: ch.instruction }, BASE);
   check("accept: a new version, the one before kept", acc.saved.version === 2 && acc.saved.previous === 1 && acc.proposal.version === 2 && acc.proposal.versions?.[0]?.version === 1 && acc.proposal.fields["pricing.monthlyFee"] === "$11,000" && acc.proposal.blocks.some((b) => b.title === "Scope in two phases"), acc.saved);
   const vs = await CH.versionsOf(JOR, pr.id, BASE);
@@ -252,6 +252,16 @@ async function main() {
   aiAnswer = () => ({ id: "msg_fake", type: "message", role: "assistant", model: "m", content: [{ type: "text", text: JSON.stringify({ changes: [], fields: [], unclear: "There's no Phase 3 in this proposal to remove." }) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 5, output_tokens: 5 } });
   const unclear = await CH.proposeChange(JOR, pr.id, { instruction: "Remove phase 3" }, BASE);
   check("an instruction that can't be done: no changes, the reason in a sentence", unclear.changes.length === 0 && unclear.unclear === "There's no Phase 3 in this proposal to remove.");
+  // Changes never use the member's proposals: they are counted per proposal, with a quiet cap at 30.
+  {
+    const AU = await import("../lib/proposals/aiUsage");
+    const rec = (await T.loadState()).aiUsage?.mem_jor;
+    check("changes don't count as new proposals: none counted, 2 changes on this proposal", !(rec?.counted ?? []).includes(pr.id) && (rec?.propTrial ?? 0) === 0 && (rec?.propUsed ?? 0) === 0 && rec?.changes?.[pr.id] === 2, rec && { counted: rec.counted, changes: rec.changes });
+    await T.tableInternals.mutate((s) => void (s.aiUsage!.mem_jor.changes![pr.id] = AU.CHANGES_PER_PROPOSAL));
+    const calls0 = aiCalls.length;
+    check("past 30 changes on one proposal: refused with a plain sentence, the model isn't called", (await refused(CH.proposeChange(JOR, pr.id, { instruction: "Make it three phases" }, BASE))) === `429 ${AU.CHANGES_CAPPED}` && aiCalls.length === calls0 && AU.CHANGES_PER_PROPOSAL === 30);
+    await T.tableInternals.mutate((s) => void (s.aiUsage!.mem_jor.changes![pr.id] = 2));
+  }
 
   /* ---------- 6. the connector ---------- */
   const jctx = { member: (await T.memberForToken(JOR))!, origin: BASE };
@@ -410,6 +420,11 @@ async function main() {
         if (e.t === "done" || e.t === "error") stop(), res(seen);
       });
     });
+  // The trial's 3 new proposals are used by now: a proposal pack (10 more) keeps the live drafts below going.
+  {
+    const AU = await import("../lib/proposals/aiUsage");
+    await AU.grantAiPack("mem_jor", AU.PACK_MICROS, "qa-pack-live");
+  }
   aiAnswer = () => sse(JSON.stringify(draftJson), { chunk: 25 });
   const before = (await PS.listProposals(JOR, BASE)).proposals.length;
   const j1 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { templateId: "fractional-sales-leader", companyName: "seven figure agency", transcript: call, agree: true }, BASE, Date.now(), pr));

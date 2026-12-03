@@ -32,6 +32,7 @@ import { copyText } from "../hooks";
 import { useApp, stripGone, type ShellPage } from "../shell/pages";
 import { useNetwork } from "../network/useNetwork";
 import { CreditsMeterBar } from "../credits/Meter";
+import { openPlans } from "../Billing";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
 import "./agent.css";
 
@@ -234,6 +235,20 @@ export function AgentAccess() {
     return (
       <div className="tp-allwait" role="status" aria-busy>
         <p className="tp-allwait-t">Loading your agents…</p>
+      </div>
+    );
+  // Free: agent access is on Pro and Close, so the upgrade instead of the steps (an assistant signed in on Free is told the same).
+  if (view.locked)
+    return (
+      <div className="ag-page">
+        <p className="ag-lead">Use Merlin from your own agent, such as Claude. It works as you, and it asks before it spends or sends.</p>
+        <section className="ag-card ag-pad" aria-labelledby="ag-locked" data-agent-locked>
+          <h2 id="ag-locked">Agent access is on Pro and Close</h2>
+          <p className="ag-sub">Move to Pro to connect your assistant. It finds companies, adds what you know and drafts proposals, as you. Connecting costs no credits. Unlocks through it cost what they cost in Merlin, and it asks first.</p>
+          <button type="button" className="btn btn-pine" onClick={() => openPlans("claude")}>
+            See Pro
+          </button>
+        </section>
       </div>
     );
 
@@ -800,7 +815,7 @@ function Limit({ view, spendOn, setLimit }: { view: AgentView; spendOn: boolean;
         <span>
           <span>Agent requests today</span>
           <strong>
-            {view.requestsToday.toLocaleString("en-US")} of {(view.freeCap ?? 2000).toLocaleString("en-US")}
+            {view.requestsToday.toLocaleString("en-US")} of 2,000
           </strong>
         </span>
         {opens && (
@@ -816,7 +831,7 @@ function Limit({ view, spendOn, setLimit }: { view: AgentView; spendOn: boolean;
           <strong>60 requests a minute</strong>
         </span>
         <span className="ag-caps-foot">
-          <span>{view.freeCap ? `Free allows ${view.freeCap} questions a day. Pro, Close and the trial have no daily cap on questions.` : "No daily cap on questions on your plan beyond fair use."}</span>
+          <span>No daily cap on questions on your plan beyond fair use. Connecting costs no credits.</span>
           <a
             href={c.hrefOf("credits")}
             onClick={(e) => {

@@ -107,7 +107,7 @@ import { billingLive, gated, hasPro, pastDueHold, planOf, trialDaysLeft, type Pl
 import { usageStats } from "./usageGuard";
 import { healthStats } from "./health";
 import {
-  ENDING_DAYS, SUMMARY_DAYS, canClose, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_MCP_PER_DAY, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
+  ENDING_DAYS, SUMMARY_DAYS, canClose, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
   type BillingState,
 } from "./billing/rules";
 import { aiPackReady, closeReady, surveyCode } from "./billing/stripe";
@@ -156,7 +156,7 @@ import type { PeersState } from "./peersCore";
 
 import type { MyTemplate, SavedSignature, StoredProposal } from "./proposals/types";
 import { isMilestoneKind, milestoneDue, milestonesSeen, type MilestoneKind } from "./milestones";
-import { aiMeter, budgetOf as aiBudgetOf, noticeSeenIn as aiNoticeSeenIn, type AiUsageRec } from "./proposals/aiUsage";
+import { aiMeter, budgetOf as aiBudgetOf, noticeSeenIn as aiNoticeSeenIn, proposalCountOf, type AiUsageRec } from "./proposals/aiUsage";
 import type { CloseState } from "./close/types";
 import { aiConfigured } from "./proposals/aiConfig";
 import type { StoredDocument } from "./documents/types";
@@ -10353,7 +10353,7 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     ...(closeTrialLeft(rec, nowMs) && !(rec?.closeUntil && Date.parse(rec.closeUntil) > Date.parse(closeTrialLeft(rec, nowMs)!)) ? { closeUntil: closeTrialLeft(rec, nowMs)!, closeFromTrial: true as const } : {}),
     closeOpen: closeReady(),
     aiPack: aiPackReady(),
-    limits: { savedViews: free ? FREE_SAVED_VIEWS : null, claudePerDay: free ? FREE_MCP_PER_DAY : null },
+    limits: { savedViews: free ? FREE_SAVED_VIEWS : null, agentAccess: !free },
     // A payment that didn't go through and hasn't been paid since: the banner and Plan and billing say so, with Update your card.
     ...(rec?.payFailedAt && rec.subscriptionId ? { payFailed: { at: rec.payFailedAt, retrying: pastDueHold(rec, nowMs) || name === "pro" } } : {}),
     // A paid plan that ended (not paused): "Your Close plan ended on ...", never "Your trial is over".
@@ -10361,9 +10361,10 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     ...(free && rec?.trialStartedAt && !rec.paidSince && !rec.notices?.trialEndedSeen ? { trialEnded: true } : {}), // [ux ws1] Today's one-time trial-ended card
     ...(proWelcomeDue(rec, name, nowMs) ? { proWelcome: true } : {}),
     ...(trialCardDue(rec, name, nowMs) ? { trialStarted: true } : {}),
-    ...(aiConfigured() && canClose(rec, nowMs) ? { ai: aiMeter(s, memberId, nowMs) } : {}),
-    // A pack paid for after drafting closed for them (paid after the trial ended): kept for Close.
-    ...(aiConfigured() && !canClose(rec, nowMs) && aiBudgetOf(s, memberId, nowMs).pack > 0 ? { aiPackKept: true as const } : {}),
+    // New proposals left (15 a month on Close, 3 in the trial, then packs): Plan and billing, Credits and the proposals page.
+    ...(canClose(rec, nowMs) ? { ai: aiMeter(s, memberId, nowMs) } : {}),
+    // A pack paid for after proposals closed for them (paid after the trial ended): kept for Close.
+    ...(!canClose(rec, nowMs) && (aiBudgetOf(s, memberId, nowMs).pack > 0 || proposalCountOf(s, memberId, nowMs).pack > 0) ? { aiPackKept: true as const } : {}),
   };
 }
 
@@ -10494,9 +10495,9 @@ export async function savedViewsFull(memberId: string, have: number): Promise<bo
 }
 /** The member is on Free now (billing live), in a state in hand: the connector's alerts pass the app's plan gate with it (lib/hunt.ts alertPlanProblem). */
 export const onFreePlan = (s: State, memberId: string, nowMs = Date.now()): boolean => freeNow(s, memberId, nowMs);
-/** The Claude connector's requests a day on this member's plan: FREE_MCP_PER_DAY on Free, null for no extra limit. */
-export async function claudePerDay(memberId: string): Promise<number | null> {
-  return freeNow(await loadState(), memberId) ? FREE_MCP_PER_DAY : null;
+/** Agent access (the member's own assistant over the connector) is on Pro, Close and the trial: false on Free while billing is live. */
+export async function agentAccessOpen(memberId: string): Promise<boolean> {
+  return !freeNow(await loadState(), memberId);
 }
 /** Slack and webhooks: Free gets the weekly roles post only. Message and seat alerts are Pro's. */
 export function alertKindOpen(s: State, memberId: string, kind: string): boolean {

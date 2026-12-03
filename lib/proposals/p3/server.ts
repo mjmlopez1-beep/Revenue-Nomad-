@@ -27,6 +27,7 @@ import { signerInCall, siteFromCall, SHARED_MAIL } from "../startCall";
 import type { LiveProblem, Progress } from "../live";
 import type { LinkDays, ProposalRec, SignerInfo, StoredProposal } from "../types";
 import { ASK_SCHEMA, ASK_SYSTEM, BUILD_SCHEMA, BUILD_SYSTEM, EDIT_SCHEMA, EDIT_SYSTEM, OUTLINE_SCHEMA, OUTLINE_SYSTEM, aiGate, aiStateOf, ask, type AiState, type BuildOut, type EditOut, type OutlineOut } from "./ai";
+import { changeGate, countChangeIn, countProposalIn, newProposalGate } from "../aiUsage";
 import { domainOf, readBrand } from "./brand";
 import { blocking, checkBlocks, norm, readyCheck, type ReadyItem } from "./check";
 import { acceptIn, client3, legacyBlocks, legacyPricing, state3, type Step3 } from "./client";
@@ -283,8 +284,8 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   const ruled = signerInCall(call, me);
   const callFigures = figuresIn(call);
   const allowed = new Set(callFigures);
-  let ai = a.manual === true ? ("off" as AiState) : aiStateOf(s, me.id, nowMs);
-  let why = a.manual === true ? "You chose to write this one yourself." : ai === "off" ? "Merlin is off for drafting today." : ai === "plan" ? "Drafting with Merlin is on Close." : ai === "used" ? "This month's drafting allowance is used up." : "";
+  let ai = a.manual === true ? ("off" as AiState) : aiStateOf(s, me.id, nowMs, true);
+  let why = a.manual === true ? "You chose to write this one yourself." : ai === "off" ? "Merlin is off for drafting today." : ai === "plan" ? "Drafting with Merlin is on Close." : ai === "used" ? `${newProposalGate(s, me.id, nowMs) ?? "Merlin has done a lot of drafting for you this month."} This one is a manual outline.` : "";
   if (ai === "consent") {
     await aiGate(token, s, me.id, a.agree, nowMs);
     ai = "on";
@@ -368,6 +369,8 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   if (x.brand?.source === "site") log(x, now, `Brand read from ${x.brand.domain}`);
   audit(x, now, "created", `${out ? "Outline drafted by Merlin" : "Manual outline"} from ${FROM[kind].toLowerCase()}`);
   await T.mutate((d) => {
+    // Merlin wrote its outline: one new proposal, counted once (writing its page later doesn't count again).
+    if (out) countProposalIn(d, me.id, rec.id, nowMs);
     const p = (d.proposals ?? []).find((y) => y.id === rec.id && y.memberId === me.id);
     if (!p) return;
     p.p3 = x;
@@ -391,6 +394,8 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
   let said = "";
   const ai = aiStateOf(s, me.id, nowMs);
   if (ai === "on" || (ai === "consent" && a.agree === true)) {
+    const capped = changeGate(s, me.id, id);
+    if (capped) throw new ProposalProblem(capped, 429);
     await aiGate(token, s, me.id, a.agree, nowMs);
     const x = p0.p3;
     const out = await ask<EditOut>(me.id, EDIT_SYSTEM, JSON.stringify({ outline: { role: x.role, start: x.start ?? "", days_a_week: x.daysAWeek ?? "", term_months: x.money.termMonths ?? 0, notice_days: x.money.noticeDays ?? 0, sections: x.outline.filter((o) => !CODE_KINDS.includes(o.kind)).map((o) => ({ kind: o.kind, title: o.title, line: o.line })), options: (x.money.options ?? []).map((o) => ({ name: o.name, about: o.about ?? "" })), money_rows: x.money.rows.map((r) => ({ label: r.label, amount: r.amount ?? 0, cadence: r.cadence, from_month: r.fromMonth ?? 0, to_month: r.toMonth ?? 0, optional: !!r.optional, default_on: !!r.defaultOn, credit: !!r.credit, said_at: "", option: x.money.options?.find((o) => o.id === r.option)?.name ?? "" })) }, request: ins }), EDIT_SCHEMA, nowMs, { maxTokens: 4000 }).catch((e) => {
@@ -398,6 +403,7 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
       return null;
     });
     if (out) {
+      await T.mutate((d) => void countChangeIn(d, me.id, id, nowMs));
       const allowed = new Set([...x.src.figures, ...x.money.rows.flatMap((r) => (r.amount ? [r.amount] : []))]);
       const term = out.term_months > 0 && (out.term_months === x.money.termMonths || typed.has(out.term_months) || allowed.has(out.term_months)) ? out.term_months : x.money.termMonths;
       const notice = out.notice_days > 0 && (out.notice_days === x.money.noticeDays || typed.has(out.notice_days) || allowed.has(out.notice_days)) ? out.notice_days : x.money.noticeDays;
@@ -736,8 +742,11 @@ export async function ask3(token: string | null, id: string, a: { block?: unknow
   if (!b0 || CODE_KINDS.includes(b0.kind)) throw new ProposalProblem(b0 ? `${b0.title} is built from your fee rows and cases. Change those, and it follows.` : "That block isn't there anymore.");
   const ins = text(a.instruction, 600);
   if (ins.length < 3) throw new ProposalProblem("Tell Merlin what to change in this block.");
+  const capped = changeGate(s, me.id, id);
+  if (capped) throw new ProposalProblem(capped, 429);
   await aiGate(token, s, me.id, a.agree, nowMs);
   const out = await ask<{ heading: string; body: string }>(me.id, ASK_SYSTEM, JSON.stringify({ client: p0.companyName, block: { title: b0.title, heading: b0.heading, body: b0.body }, lines_from_the_call: p0.p3.quotes, request: ins }), ASK_SCHEMA, nowMs, { maxTokens: 3000 });
+  await T.mutate((d) => void countChangeIn(d, me.id, id, nowMs));
   return change(token, id, a.rev, origin, nowMs, (p, _s, now) => {
     const x = p.p3;
     const b = x.blocks.find((q) => q.id === b0.id);

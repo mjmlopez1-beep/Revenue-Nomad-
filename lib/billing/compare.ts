@@ -9,7 +9,7 @@
  */
 import { FEATURE_NAME } from "../radar/types";
 import { COMPANY_PRICE, OPEN_LINE, TRIAL_OPENS_DAILY } from "../tableFields";
-import { FREE_MCP_PER_DAY, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TIER_NAME, WORKFLOW_PLAN } from "./rules";
+import { CLOSE_PROPOSALS, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TIER_NAME, WORKFLOW_PLAN } from "./rules";
 import { SOON_TAG, planShow, type PlanShow } from "../soon";
 
 /** The one line on what the paid plans open (tableFields OPEN_LINE), and the trial's daily companies, for the plan pages. */
@@ -18,6 +18,10 @@ export const TRIAL_SAY = `Your trial is like Pro for up to ${TRIAL_OPENS_DAILY} 
 
 /** Pro's cell on a row only Close has: Free gets it in the trial, Pro does not get it at all. */
 export const PRO_NO = "Close only";
+/** Free's cell on a row Free doesn't have at all (not even in the trial's days after it ends). */
+export const FREE_NO = "Not included";
+/** Agent access: the member's own assistant over the connector. Pro and Close, never Free (lib/mcp/server.ts AGENT_PLAN). */
+export const AGENT_ROW: [string, string, string, string] = ["Your own assistant, such as Claude (Agent access)", FREE_NO, "Included, no daily cap", "Included, no daily cap"];
 /** The monthly credits, said one way wherever plans are described: they come with each paid month (lib/table.ts grantPlanCredits), not in the trial. */
 export const CREDITS_SAY = `${PRO_CREDITS} credits each paid month`;
 
@@ -35,7 +39,7 @@ export const PLAN_ROWS: [string, string, string, string][] = [
   ["Email and phone numbers", "1 credit each, from fellow fractionals", "1 credit each, from fellow fractionals", "1 credit each, from fellow fractionals"],
   ["Fellow fractionals", "Free", "Free", "Free"],
   ["Proposals and e-signature", "In your trial only", PRO_NO, "Every template, send and get signed, unlimited"],
-  ["Merlin drafting and your own contracts", "In your trial only", PRO_NO, "Drafted from your call, your own templates and contracts with signature fields"],
+  ["Merlin drafting and your own contracts", "In your trial only", PRO_NO, `${CLOSE_PROPOSALS} new proposals a month drafted from your calls, your own templates and contracts with signature fields`],
   ["Pipeline after a signature", "You move it", "You move it", "Moves to Won when they sign"],
   ["Drop in a contract, fields placed for you", "In your trial only", PRO_NO, "Merlin finds where everyone signs, places the fields and drafts the note"],
   ["Change it by talking", "In your trial only", PRO_NO, "Say or type a change: Merlin rewrites the sections, checks the numbers and keeps each version"],
@@ -51,7 +55,7 @@ export const PLAN_ROWS: [string, string, string, string][] = [
   [FEATURE_NAME, "Every signal each morning, one company a day fully open", "Every company in it open, signals in Slack as they happen", "Every company in it open, signals in Slack as they happen"],
   ["Rate benchmarks", "Medians by function", "Ranges by function and client size", "Ranges by function and client size"],
   ["Slack", "The weekly roles post", "Every alert", "Every alert"],
-  ["Claude", `${FREE_MCP_PER_DAY} requests a day`, "No daily cap", "No daily cap"],
+  ["Claude", FREE_NO, AGENT_ROW[2], AGENT_ROW[3]],
   ["Credits", "1 for each fact you add", `Plus ${CREDITS_SAY}`, `Plus ${CREDITS_SAY}`],
   ["Messages, Recently hired", "Included", "Included", "Included"],
 ];
@@ -73,7 +77,7 @@ export const PRO_LEAVES_OUT = ["Sending for signature", "Your own templates", "M
 /**
  * The landing page's rows after LANDING_ROWS: what came with alerts, workflows, Evidence Bank and
  * Agent access, read from the same rules the app gates them with (lib/billing/rules.ts
- * FREE_SAVED_VIEWS, FREE_ALERT_EVERY and alertOnPlan, WORKFLOW_PLAN, FREE_MCP_PER_DAY; Evidence Bank
+ * FREE_SAVED_VIEWS, FREE_ALERT_EVERY and alertOnPlan, WORKFLOW_PLAN, AGENT_ROW; Evidence Bank
  * is Close's, like proposals), and the app's own Rate benchmarks row. Workflows are Beta, behind
  * RN_WORKFLOWS: the row shows only when the server says they are on. Not part of PLAN_ROWS, so the
  * plans sheet and the Terms read as before.
@@ -94,7 +98,7 @@ export function landingMoreRows(workflows: boolean): [string, string, string, st
         ] as [string, string, string, string][])
       : []),
     ["Evidence Bank", "In your trial only", PRO_NO, "Your past results, matched to a proposal"],
-    ["Your own assistant, such as Claude (Agent access)", `${FREE_MCP_PER_DAY} requests a day`, "No daily cap", "No daily cap"],
+    AGENT_ROW,
     ...(rates ? [rates] : []),
   ];
 }

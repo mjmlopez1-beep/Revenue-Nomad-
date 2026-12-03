@@ -10,7 +10,7 @@
  *   STRIPE_PRICE_CLOSE_MONTH  the price id of Close monthly ($79)
  *   STRIPE_PRICE_CLOSE_YEAR   the price id of Close yearly ($790). Without both there is no Close checkout.
  *   STRIPE_PRICE_TOPUP      the price id of the one-time top-up ($19 for 50 credits). Without it there is no top-up.
- *   STRIPE_PRICE_AIPACK     the price id of the one-time drafting pack ($10). Without it there is none.
+ *   STRIPE_PRICE_AIPACK     the price id of the one-time proposal pack (10 more proposals, PRICES.aiPack). Without it there is none.
  *   RN_SURVEY_CODE          the code survey respondents type (e.g. RN-SURVEY10). Members can type any promotion code at checkout.
  *   STRIPE_PROMO_SURVEY     optional: that code's promotion code id (promo_...), so a member who arrives with
  *                           ?code=RN-SURVEY10 gets it applied without typing it.
@@ -209,7 +209,7 @@ export async function checkoutTopup(who: Who, base: string): Promise<string> {
   return s.url;
 }
 
-/** Checkout for the one-time drafting pack. The same pattern as the top-up. */
+/** Checkout for the one-time proposal pack. The same pattern as the top-up. */
 export async function checkoutAiPack(who: Who, base: string): Promise<string> {
   const s = await call("POST", "checkout/sessions", {
     mode: "payment",

@@ -217,8 +217,8 @@ export interface AgentView {
   limit: number | null;
   spentToday: number;
   requestsToday: number;
-  /** Free's 20 a day while billing is live; null without a cap. */
-  freeCap: number | null;
+  /** On Free while billing is live: agent access is on Pro and Close, so the page shows the upgrade, not the steps. */
+  locked: boolean;
   /** Newest first, at most 200 of the last 90 days. */
   log: AgentLogRow[];
   /** The last 7 days, by tab. */

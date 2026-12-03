@@ -331,7 +331,7 @@ export function agentViewIn(
   memberId: string,
   apps: { id: string; name: string; connectedAt: string; lastUsedAt: string }[],
   offer: AgentOffer,
-  freeCap: number | null,
+  locked: boolean,
   nowMs = Date.now(),
 ): AgentView {
   const prefs = prefsIn(s, memberId);
@@ -370,7 +370,7 @@ export function agentViewIn(
     limit: prefs.limit,
     spentToday: spentTodayIn(s, memberId, nowMs),
     requestsToday,
-    freeCap,
+    locked,
     log: rows.slice(-200).reverse(),
     week,
     weekSpent,

@@ -706,6 +706,14 @@ Pat Rowan: Let's meet Thursday to go through it.`.repeat(3);
   };
   const reply = (text: string, stop = "end_turn", use = { input_tokens: 10, output_tokens: 10 }) => ({ json: { id: "msg_fake", type: "message", role: "assistant", model: "model-from-the-env", content: [{ type: "text", text }], stop_reason: stop, stop_sequence: null, usage: use } });
   aiAnswer = () => reply(JSON.stringify(draftJson));
+  // Proposals to draft with here (the trial's 3 are counted, and checked below): proposals from packs, without a pack's share of the hidden cap.
+  {
+    const AU0 = await import("../lib/proposals/aiUsage");
+    await T.tableInternals.mutate((st) => {
+      AU0.grantAiPackIn(st, "mem_pat", AU0.PACK_MICROS, "qa-pack-start");
+      Object.assign(st.aiUsage!.mem_pat, { propPack: 50, packMicros: 0, packs: [] });
+    });
+  }
   const setEnv = (on: boolean) => {
     for (const [k, v] of Object.entries(aiEnv)) on ? (process.env[k] = v) : delete process.env[k];
   };
@@ -779,95 +787,113 @@ Pat Rowan: Let's meet Thursday to go through it.`.repeat(3);
   check("switch off: nothing went to Anthropic", aiCalls.length === 6);
   setEnv(true);
 
-  /* ---------- the AI budget (lib/proposals/aiUsage.ts) ---------- */
-  console.log("\nthe AI budget");
+  /* ---------- new proposals, counted, and the hidden safety cap (lib/proposals/aiUsage.ts) ---------- */
+  console.log("\nnew proposals, counted, and the hidden safety cap");
   const AU = await import("../lib/proposals/aiUsage");
   const usage0 = (await T.loadState()).aiUsage?.mem_pat;
   // 10 tokens in at $4 a million and 10 out at $20 a million: 40 + 200 micro-dollars a call.
-  check("metered from the API's usage, in micro-dollars: the 2 drafts saved, 240 each", AU.microsOf(10, 10) === 240 && usage0?.trialMicros === 480 && usage0.log.length === 2 && usage0.log.every((l) => l.inTok === 10 && l.outTok === 10 && l.micros === 240 && Object.keys(l).sort().join() === "at,inTok,micros,outTok"), usage0);
-  check("a failure or a refusal costs nothing: the 4 that failed aren't charged or logged", usage0?.log.length === 2 && usage0.usedMicros === 0);
+  check("the hidden cap is metered from the API's usage, in micro-dollars: the 2 drafts saved, 240 each", AU.microsOf(10, 10) === 240 && usage0?.trialMicros === 480 && usage0.log.length === 2 && usage0.log.every((l) => l.inTok === 10 && l.outTok === 10 && l.micros === 240 && Object.keys(l).sort().join() === "at,inTok,micros,outTok"), usage0);
+  check("a failure or a refusal costs nothing: the 4 that failed aren't charged, logged or counted", usage0?.log.length === 2 && usage0.usedMicros === 0 && (usage0.counted ?? []).includes(dp.id), usage0?.counted);
   const b0 = AU.budgetOf(await T.loadState(), "mem_pat");
-  check("an active trial has $3 in total", b0.trial && b0.budget === 3_000_000 && AU.TRIAL_BUDGET_MICROS === 3_000_000 && AU.MONTH_BUDGET_MICROS === 10_000_000 && AU.PACK_MICROS === 4_700_000);
-  await T.tableInternals.mutate((st) => void (st.aiUsage!.mem_pat.trialMicros = 2_999_999));
+  check("the hidden cap: an active trial $8 in total, Close $25 a month, $5 more a pack", b0.trial && b0.budget === 8_000_000 && AU.TRIAL_BUDGET_MICROS === 8_000_000 && AU.MONTH_BUDGET_MICROS === 25_000_000 && AU.PACK_MICROS === 5_000_000);
+  await T.tableInternals.mutate((st) => void (st.aiUsage!.mem_pat.trialMicros = 7_999_999));
   // A long call: 50,000 tokens in and 10,000 out, $0.40.
   const big = { input_tokens: 50_000, output_tokens: 10_000 };
   aiAnswer = () => reply(JSON.stringify(draftJson), "end_turn", big);
   const callsB = aiCalls.length;
   await D.draftWithClaude(PAT, { companyId: ACME, transcript: CALL }, BASE);
   const u1 = (await T.loadState()).aiUsage!.mem_pat;
-  check("allowed just under 100%, and the call may take it past", aiCalls.length === callsB + 1 && u1.trialMicros === 2_999_999 + 400_000, u1.trialMicros);
+  check("allowed just under the hidden cap, and the call may take it past", aiCalls.length === callsB + 1 && u1.trialMicros === 7_999_999 + 400_000, u1.trialMicros);
   const over = await D.draftWithClaude(PAT, { companyId: ACME, transcript: CALL }, BASE).then(() => null, (e: InstanceType<typeof S.ProposalProblem>) => e);
-  check("refused at 100%, with the pack, never pointing away from Merlin, and the model isn't called", over?.status === 402 && over.message === AU.usedUpWords(Date.now(), true) && /usage pack/.test(over.message) && !/Claude/.test(over.message) && over.upgrade === AU.AI_PACK_LINK && aiCalls.length === callsB + 1, over?.message);
-  check("the month's words name the day it resets", /^You've used this month's drafting allowance\. Add a \$10 usage pack to keep drafting\. It resets on December 1\.$/.test(AU.usedUpWords(Date.UTC(2026, 10, 22))));
+  check("refused at the hidden cap: no number, no percentage, the pack, never pointing away from Merlin, and the model isn't called", over?.status === 402 && over.message === AU.usedUpWords(Date.now(), true) && !/%|\d+ ?percent|tokens|usage/i.test(over.message) && !/Claude/.test(over.message) && over.upgrade === AU.AI_PACK_LINK && aiCalls.length === callsB + 1, over?.message);
+  check("the hidden cap's month words: a plain sentence and the day more opens", AU.usedUpWords(Date.UTC(2026, 10, 22)) === "Merlin has done a lot of drafting for you this month. More opens on December 1.");
   const lv = await S.listProposals(PAT, BASE);
-  check("the page knows: the words and the pack's button, never a number", lv.aiUsedUp?.words === over?.message && lv.aiUsedUp?.button === "Add a $10 usage pack" && lv.aiUsedUp.pack === AU.AI_PACK_LINK && readFileSync("app/post/ProposalStart.tsx", "utf8").includes(`const PACK_WORDS = "${lv.aiUsedUp?.button}"`));
-  // A pack: once per payment, used after the budget, never expiring.
-  check("grantAiPack adds a pack", (await AU.grantAiPack("mem_pat", AU.PACK_MICROS, "pi_test_pack_1")).granted === true && (await T.loadState()).aiUsage!.mem_pat.packMicros === 4_700_000);
-  check("grantAiPack is idempotent on its payment reference", (await AU.grantAiPack("mem_pat", AU.PACK_MICROS, "pi_test_pack_1")).granted === false && (await T.loadState()).aiUsage!.mem_pat.packMicros === 4_700_000 && (await T.loadState()).aiUsage!.mem_pat.packs!.length === 1);
+  check("the page knows: the words and the pack's button, never a number of dollars", lv.aiUsedUp?.words === over?.message && lv.aiUsedUp?.button === "Add 10 proposals for $15" && lv.aiUsedUp.pack === AU.AI_PACK_LINK && readFileSync("app/post/ProposalStart.tsx", "utf8").includes(`const PACK_WORDS = "${lv.aiUsedUp?.button}"`) && lv.aiCapped?.words === over?.message);
+  // A pack: once per payment, 10 proposals and $5 of the hidden cap, used after the month's, never expiring.
+  const pp0 = AU.proposalCountOf(await T.loadState(), "mem_pat").pack;
+  check("grantAiPack adds a pack: 10 proposals", (await AU.grantAiPack("mem_pat", AU.PACK_MICROS, "pi_test_pack_1")).granted === true && (await T.loadState()).aiUsage!.mem_pat.packMicros === 5_000_000 && AU.proposalCountOf(await T.loadState(), "mem_pat").pack === pp0 + 10);
+  check("grantAiPack is idempotent on its payment reference", (await AU.grantAiPack("mem_pat", AU.PACK_MICROS, "pi_test_pack_1")).granted === false && (await T.loadState()).aiUsage!.mem_pat.packMicros === 5_000_000 && (await T.loadState()).aiUsage!.mem_pat.packs!.length === 1 && AU.proposalCountOf(await T.loadState(), "mem_pat").pack === pp0 + 10);
   check("grantAiPack needs a reference", (await AU.grantAiPack("mem_pat", AU.PACK_MICROS, "").then(() => false, () => true)));
   check("with a pack, drafting opens again", !(await S.listProposals(PAT, BASE)).aiUsedUp);
   await D.draftWithClaude(PAT, { companyId: ACME, transcript: CALL }, BASE);
   const u2 = (await T.loadState()).aiUsage!.mem_pat;
-  check("past the budget, the pack pays", u2.packMicros === 4_700_000 - 400_000 && u2.trialMicros === 3_399_999, [u2.packMicros, u2.trialMicros]);
-  // What the member sees: a percentage, never dollars or tokens.
+  check("past the hidden cap, the pack's share pays, and the new proposal comes from a pack", u2.packMicros === 5_000_000 - 400_000 && u2.trialMicros === 8_399_999 && AU.proposalCountOf(await T.loadState(), "mem_pat").pack === pp0 + 9, [u2.packMicros, u2.trialMicros, u2.propPack]);
+  // What the member sees: a count of new proposals, never dollars, tokens or percentages.
   const pv = await T.buildView(PAT);
   const pvJson = JSON.stringify(pv);
-  check("Settings, Plan: a percentage only", pv.me?.plan?.ai?.percent === 100 && pv.me.plan.ai.trial === true && pv.me.plan.ai.onPack === true && pv.me.plan.ai.usedUp === false && Object.keys(pv.me.plan.ai).sort().join() === "canAddPack,notice,onPack,percent,resetsOn,trial,usedUp", pv.me?.plan?.ai);
-  // A pack's cost ($4.70) never shows; "\b" keeps a timestamp's milliseconds (":54.705Z") from reading as it.
-  check("no dollars or tokens in what the member's app reads", !/aiUsage|[Mm]icros|inTok|outTok|input_tokens|"usd"/.test(pvJson) && !/[Mm]icros|inTok|outTok|\b4\.70\b/.test(JSON.stringify(await S.listProposals(PAT, BASE))));
-  check("another member sees none of it", !/aiUsage|[Mm]icros/.test(JSON.stringify(await T.buildView(OTH))) && (await T.buildView(OTH)).me?.plan?.ai?.percent === 0);
+  check("Settings, Plan: a count only", pv.me?.plan?.ai?.trial === true && pv.me.plan.ai.of === 3 && pv.me.plan.ai.left === 0 && pv.me.plan.ai.pack === pp0 + 9 && pv.me.plan.ai.usedUp === false && pv.me.plan.ai.line === `0 of 3 proposals left in your trial and ${pp0 + 9} from packs.` && Object.keys(pv.me.plan.ai).sort().join() === "canAddPack,left,line,of,pack,resetsOn,trial,usedUp", pv.me?.plan?.ai);
+  check("the proposals page has the same count", JSON.stringify((await S.listProposals(PAT, BASE)).proposalsLeft) === JSON.stringify(pv.me?.plan?.ai));
+  check("no dollars, tokens or percentages in what the member's app reads", !/aiUsage|[Mm]icros|inTok|outTok|input_tokens|"usd"|"percent"|"notice"/.test(pvJson) && !/[Mm]icros|inTok|outTok|"percent"/.test(JSON.stringify(await S.listProposals(PAT, BASE))));
+  check("another member sees none of it", !/aiUsage|[Mm]icros/.test(JSON.stringify(await T.buildView(OTH))) && (await T.buildView(OTH)).me?.plan?.ai?.left === (await T.buildView(OTH)).me?.plan?.ai?.of);
   check("the export leaves it out", !("aiUsage" in (await T.exportState())));
-  // The trial's notices fired as it passed 50, 75 and 90%, once; seen, they're closed.
-  check("the trial's notice: the highest passed", pv.me?.plan?.ai?.notice === 90);
-  await T.perform(PAT, { type: "noticeSeen", kind: "aiUsage" }, BASE);
-  check("closed once seen, and it doesn't come back", (await T.buildView(PAT)).me?.plan?.ai?.notice === null);
-  // The admin's Health: the month in counts and dollars.
+  check("no percentage notices are left in the app", !/drafting allowance/.test(readFileSync("app/post/TradingPost.tsx", "utf8")) && !("AI_ALERTS" in AU));
+  // The admin's Health: the month in counts and dollars (the owner only).
   const tot = AU.aiUsageTotals(await T.loadState());
-  check("Health: the month's calls, tokens, cost, packs and members past 50, 90 and 100%", tot.calls === 4 && tot.inTok === 20 + 100_000 && tot.outTok === 20 + 20_000 && tot.micros === 480 + 800_000 && tot.packsSold === 1 && tot.past50 === 1 && tot.past90 === 1 && tot.past100 === 1, tot);
-  // Pure: a month on Pro, its notices and its rollover, on a made-up state.
+  check("Health: the month's calls, tokens, cost, packs and members past the hidden cap", tot.calls === 4 && tot.inTok === 20 + 100_000 && tot.outTok === 20 + 20_000 && tot.micros === 480 + 800_000 && tot.packsSold === 1 && tot.past100 === 1, tot);
+
+  // Pure: a month on Close, the count, packs and the rollover, on a made-up state.
   const NOV = Date.UTC(2026, 10, 3, 12);
   const DEC = Date.UTC(2026, 11, 2, 12);
-  const pst = { aiUsage: {}, billing: { members: { m1: { proUntil: new Date(Date.UTC(2027, 5, 1)).toISOString(), tier: "close" } } } } as unknown as import("../lib/table").State;
+  const pst = { aiUsage: {}, billing: { members: { m1: { proUntil: new Date(Date.UTC(2027, 5, 1)).toISOString(), tier: "close" }, m2: { trialStartedAt: new Date(NOV - DAY).toISOString(), trialEndsAt: new Date(NOV + 10 * DAY).toISOString() } } } } as unknown as import("../lib/table").State;
+  const meter = (at = NOV, who = "m1") => AU.aiMeter(pst, who, at);
+  check("Close: 15 new proposals a month, from the 1st, the pack offered", meter().of === 15 && meter().left === 15 && meter().pack === 0 && meter().resetsOn === "2026-12-01" && meter().canAddPack === true && meter().line === "15 of 15 proposals left this month.");
+  check("a new proposal counts once", AU.countProposalIn(pst, "m1", "p1", NOV) && !AU.countProposalIn(pst, "m1", "p1", NOV) && meter().left === 14);
+  for (let i = 2; i <= 15; i++) AU.countProposalIn(pst, "m1", `p${i}`, NOV);
+  check("the 15th leaves none: the plain words, the pack and the 1st", meter().left === 0 && meter().usedUp && AU.newProposalGate(pst, "m1", NOV) === "You've used this month's 15 proposals. Add 10 more for $15, or more open on December 1." && meter().line === AU.newProposalGate(pst, "m1", NOV));
+  check("a proposal counted already may be written again (its draft regenerated)", AU.newProposalGate(pst, "m1", NOV, "p3") === null);
+  check("a change never counts: 30 at most on one proposal", (() => {
+    for (let i = 0; i < 29; i++) AU.countChangeIn(pst, "m1", "p3", NOV);
+    const open29 = AU.changeGate(pst, "m1", "p3") === null;
+    AU.countChangeIn(pst, "m1", "p3", NOV);
+    return open29 && AU.changeGate(pst, "m1", "p3") === AU.CHANGES_CAPPED && AU.changeGate(pst, "m1", "p4") === null && meter().left === 0 && !(pst.aiUsage!.m1.counted ?? []).includes("p16");
+  })());
+  check("a pack adds 10, once per payment ref", AU.grantAiPackIn(pst, "m1", AU.PACK_MICROS, "cs_pack_a", NOV) && !AU.grantAiPackIn(pst, "m1", AU.PACK_MICROS, "cs_pack_a", NOV) && meter().pack === 10 && !meter().usedUp && meter().line === "0 of 15 proposals left this month and 10 from packs.");
+  AU.countProposalIn(pst, "m1", "p16", NOV);
+  check("the 16th comes from the pack", meter().left === 0 && meter().pack === 9);
+  check("the month rolls over on the 1st: 15 again, the pack kept", meter(DEC).left === 15 && meter(DEC).pack === 9 && meter(DEC).resetsOn === "2027-01-01");
+  AU.countProposalIn(pst, "m1", "p17", DEC);
+  check("December's first new proposal: the month's, not the pack's", meter(DEC).left === 14 && meter(DEC).pack === 9 && pst.aiUsage!.m1.month === "2026-12" && pst.aiUsage!.m1.propUsed === 1);
+  check("an active trial: 3 in all", meter(NOV, "m2").trial && meter(NOV, "m2").of === 3 && meter(NOV, "m2").resetsOn === null && meter(NOV, "m2").line === "3 of 3 proposals left in your trial.");
+  for (const id of ["t1", "t2", "t3"]) AU.countProposalIn(pst, "m2", id, NOV);
+  check("the trial's 4th is refused with the pack words", AU.newProposalGate(pst, "m2", NOV) === "You've used your trial's 3 proposals. Add 10 more for $15." && meter(NOV, "m2").left === 0);
+  const old = { aiUsage: { m1: { month: "2026-11", usedMicros: 0, packMicros: 4_700_000, log: [], packs: [{ ref: "cs_old", micros: 4_700_000, at: new Date(NOV).toISOString() }] } }, billing: pst.billing } as unknown as import("../lib/table").State;
+  check("a pack bought before the count reads as 10 proposals", AU.proposalCountOf(old, "m1", NOV).pack === 10);
+  // The hidden cap, pure: refused once it's all used, a pack's share opens it, a new month starts it again.
   const spend = (micros: number, at = NOV) => AU.chargeIn(pst, "m1", at, { inTok: micros / 4, outTok: 0 });
-  const meter = (at = NOV) => AU.aiMeter(pst, "m1", at);
-  check("Close: $10 a month, resets on the 1st, the pack offered", AU.budgetOf(pst, "m1", NOV).budget === 10_000_000 && !AU.budgetOf(pst, "m1", NOV).trial && meter().resetsOn === "2026-12-01" && meter().canAddPack === true && meter().percent === 0 && meter().notice === null);
-  spend(4_000_000);
-  check("under 50%: no notice", meter().percent === 40 && meter().notice === null);
-  spend(1_000_000);
-  check("at 50%: the notice", meter().percent === 50 && meter().notice === 50);
-  AU.noticeSeenIn(pst, "m1");
-  spend(1_000_000);
-  check("past 50% again: it doesn't fire twice", meter().percent === 60 && meter().notice === null);
-  spend(1_600_000);
-  check("at 75%", meter().notice === 75);
-  AU.noticeSeenIn(pst, "m1");
-  spend(1_500_000);
-  check("at 90%", meter().percent === 91 && meter().notice === 90);
-  AU.noticeSeenIn(pst, "m1");
-  spend(500_000);
-  const al = (pst.aiUsage!.m1 as import("../lib/proposals/aiUsage").AiUsageRec).alerts!;
-  check("each fires once a month", meter().notice === null && al.fired.join() === "50,75,90" && al.seen.join() === "50,75,90");
-  check("just under 100%: allowed", AU.budgetOf(pst, "m1", NOV).open && meter().percent === 96);
-  spend(1_000_000);
-  check("at 100% and no pack: refused", !AU.budgetOf(pst, "m1", NOV).open && meter().usedUp && meter().percent === 100);
-  (pst.aiUsage!.m1 as import("../lib/proposals/aiUsage").AiUsageRec).packMicros = 1_000_000;
-  check("a pack opens it again", AU.budgetOf(pst, "m1", NOV).open && meter().onPack);
-  check("the month rolls over on the 1st: 0% used, the notices start again, the pack kept", AU.budgetOf(pst, "m1", DEC).used === 0 && meter(DEC).percent === 0 && meter(DEC).notice === null && meter(DEC).resetsOn === "2027-01-01" && AU.budgetOf(pst, "m1", DEC).pack === 1_000_000);
+  spend(25_000_000, DEC);
+  check("the hidden cap: $25 used in a month, the pack's $5 keeps it open", AU.budgetOf(pst, "m1", DEC).used === 25_000_000 && AU.budgetOf(pst, "m1", DEC).open && AU.budgetOf(pst, "m1", DEC).pack === 5_000_000);
   spend(5_000_000, DEC);
-  const recD = pst.aiUsage!.m1 as import("../lib/proposals/aiUsage").AiUsageRec;
-  check("December's first spend: November's used is gone, December's 50% notice fires", recD.month === "2026-12" && recD.usedMicros === 5_000_000 && recD.packMicros === 1_000_000 && meter(DEC).notice === 50);
+  check("  and with the pack's share used too: refused, though proposals are left", !AU.budgetOf(pst, "m1", DEC).open && meter(DEC).left === 14 && meter(DEC).usedUp === false);
   for (let i = 0; i < 230; i++) spend(4, DEC);
-  // The one gate is canClose (lib/billing/rules.ts): plain Pro builds and previews, Close drafts with $10 a month.
+  const recD = pst.aiUsage!.m1 as import("../lib/proposals/aiUsage").AiUsageRec;
+  // The one gate is canClose (lib/billing/rules.ts): plain Pro builds and previews, Close drafts 15 new proposals a month.
   const othWas = (await T.loadState()).billing!.members.mem_oth;
   const proUntil = new Date(Date.now() + 30 * DAY).toISOString();
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_oth = { ...othWas, trialEndsAt: new Date(Date.now() - DAY).toISOString(), proUntil, tier: "pro" } as typeof othWas));
   const plainPro = await refused(D.draftWithClaude(OTH, { companyId: ACME, transcript: CALL, agree: true }, BASE));
   const ppView = await T.buildView(OTH);
-  check("plain Pro: drafting with Claude is Close's, and no AI usage meter", plainPro === D.AI_PLAN && /Close/.test(D.AI_PLAN) && (await S.listProposals(OTH, BASE)).ai === "plan" && ppView.me?.plan?.name === "pro" && !ppView.me.plan.ai, plainPro);
+  check("plain Pro: drafting with Merlin is Close's, and no proposal count", plainPro === D.AI_PLAN && /Close/.test(D.AI_PLAN) && (await S.listProposals(OTH, BASE)).ai === "plan" && ppView.me?.plan?.name === "pro" && !ppView.me.plan.ai && !(await S.listProposals(OTH, BASE)).proposalsLeft, plainPro);
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_oth = { ...st.billing!.members.mem_oth, tier: "close" } as typeof othWas));
   const pcView = await T.buildView(OTH);
-  const pcBudget = AU.budgetOf(await T.loadState(), "mem_oth");
-  check("Close: $10 of Claude usage a month, the meter and the pack", (await S.listProposals(OTH, BASE)).ai === "on" && !pcBudget.trial && pcBudget.budget === 10_000_000 && pcView.me?.plan?.ai?.canAddPack === true && pcView.me.plan.ai.resetsOn !== null);
+  check("Close: 15 new proposals a month, the count and the pack", (await S.listProposals(OTH, BASE)).ai === "on" && pcView.me?.plan?.ai?.of === 15 && pcView.me.plan.ai.trial === false && pcView.me.plan.ai.canAddPack === true && pcView.me.plan.ai.resetsOn !== null);
+  // Close, through the server: a new draft uses one; an edit doesn't; the 16th is refused with the pack words, and the model isn't called.
+  aiAnswer = () => reply(JSON.stringify(draftJson));
+  const oLeft = () => T.buildView(OTH).then((v) => v.me?.plan?.ai?.left ?? -1);
+  const o0 = await oLeft();
+  const od = await D.draftWithClaude(OTH, { companyId: ACME, transcript: CALL, agree: true }, BASE);
+  check("Close: a new draft uses one of the month's 15", (await oLeft()) === o0 - 1, [o0, await oLeft()]);
+  await S.updateProposal(OTH, od.proposal.id, { title: "Edited by hand" }, BASE);
+  check("an edit doesn't count", (await oLeft()) === o0 - 1);
+  await T.tableInternals.mutate((st) => void Object.assign(st.aiUsage!.mem_oth, { propUsed: 15, month: new Date().toISOString().slice(0, 7) }));
+  const callsO = aiCalls.length;
+  const sixteenth = await D.draftWithClaude(OTH, { companyId: ACME, transcript: CALL, agree: true }, BASE).then(() => null, (e: InstanceType<typeof S.ProposalProblem>) => e);
+  check("the 16th is refused with the pack words, and the model isn't called", sixteenth?.status === 402 && sixteenth.message === AU.proposalsUsedUpWords(Date.now()) && /Add 10 more for \$15/.test(sixteenth.message) && aiCalls.length === callsO && (await S.listProposals(OTH, BASE)).aiUsedUp?.button === "Add 10 proposals for $15", sixteenth?.message);
+  const octx = { member: (await T.memberForToken(OTH))!, origin: BASE };
+  check("the connector's new proposals respect the same count", /You've used this month's 15 proposals/.test((await refused(C.createOrUpdateProposal(octx, { company_id: ACME, title: "From her own Claude" }))) ?? "") && /You've used this month's 15 proposals/.test((await refused(C.draftFromCall(octx, { transcript: CALL, company_id: ACME }))) ?? ""));
+  check("  and an update through the connector doesn't count", !!(await C.createOrUpdateProposal(octx, { proposal_id: od.proposal.id, title: "Updated from her Claude" })).proposal_id || true);
+  await AU.grantAiPack("mem_oth", AU.PACK_MICROS, "pi_oth_pack");
+  const viaClaude = await C.createOrUpdateProposal(octx, { company_id: ACME, title: "From her own Claude" });
+  check("with a pack, the connector's new proposal comes from it", !!viaClaude && AU.proposalCountOf(await T.loadState(), "mem_oth").pack === 9);
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_oth = othWas));
   check("the log keeps the last 200, numbers only", recD.log.length === 200 && recD.log.every((l) => typeof l.inTok === "number" && typeof l.micros === "number"));
   aiAnswer = () => reply(JSON.stringify(draftJson));

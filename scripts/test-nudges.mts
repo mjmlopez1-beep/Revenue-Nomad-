@@ -38,7 +38,7 @@ const plan = (x: Partial<PlanView>): PlanView =>
     annualLine: null,
     prices: { month: 49, year: 490, topup: 10, topupCredits: 20, proCredits: 100 },
     code: null,
-    limits: { savedViews: null, claudePerDay: null },
+    limits: { savedViews: null, agentAccess: true },
     ...x,
   }) as PlanView;
 const step = { label: "Find your seats", hint: "up to ~12 credits a seat", action: "seats" };

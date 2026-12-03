@@ -40,7 +40,7 @@ const NETWORK = "Merlin couldn't be reached. Check your connection and try again
 /** What ticking the box agrees to, in plain words (the Privacy page names the provider). */
 const AI_CONSENT = "To write the draft, Merlin sends this transcript to its drafting service. The transcript isn't kept after, only the draft.";
 
-const PACK_WORDS = "Add a $10 usage pack";
+const PACK_WORDS = "Add 10 proposals for $15";
 
 async function post<T>(body: Record<string, unknown>): Promise<T & { error?: string; upgrade?: string }> {
   try {
@@ -691,7 +691,7 @@ export function StartSheet({
                 <button type="button" className="btn btn-pine btn-lg" aria-busy={busy === "draft"} disabled={!!busy || (!company && !pick) || aiOut} onClick={() => void draft()}>
                   {busy === "draft" ? (ai ? "Merlin is drafting it" : "Drafting") : hasCall ? "Draft it" : mode === "blank" ? "Start blank" : "Start from the template"}
                 </button>
-                <span className="pz-note">{!company && !pick ? "Type who it's for first." : ai ? "About 30 seconds. Uses your Merlin allowance, no credits. You review everything before it is sent." : "No credits. You review everything before it is sent."}</span>
+                <span className="pz-note">{!company && !pick ? "Type who it's for first." : ai ? `About 30 seconds. Uses one of your proposals${data.proposalsLeft ? ` (${data.proposalsLeft.left + data.proposalsLeft.pack} left)` : ""}, no credits. You review everything before it is sent.` : "No credits. You review everything before it is sent."}</span>
               </div>
             </div>
           </div>

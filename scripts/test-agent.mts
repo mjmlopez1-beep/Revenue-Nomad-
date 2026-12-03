@@ -203,7 +203,7 @@ async function main() {
   console.log("\nThe page's view");
   {
     const apps = [{ id: "g1", name: "Claude", connectedAt: iso(-3 * DAY), lastUsedAt: iso(-60_000) }, { id: "g2", name: "Cursor", connectedAt: iso(-DAY), lastUsedAt: iso(-60_000) }];
-    const v = L.agentViewIn(await state(), "mem_jordan", apps, { network: false, paths: true, granola: false }, null);
+    const v = L.agentViewIn(await state(), "mem_jordan", apps, { network: false, paths: true, granola: false }, false);
     check("today's spend by all agents: 6 credits", v.spentToday === 6, v.spentToday);
     check("each tool's use in 30 days", (v.tools.find((x) => x.key === "unlock:company")?.used30 ?? 0) >= 6 && (v.tools.find((x) => x.key === "search_companies")?.used30 ?? 0) >= 3);
     check("each agent's requests and credits today", v.apps[0].requestsToday > 5 && v.apps[0].creditsToday === 6 && v.apps[1].requestsToday === 1 && v.apps[1].creditsToday === 0, v.apps);

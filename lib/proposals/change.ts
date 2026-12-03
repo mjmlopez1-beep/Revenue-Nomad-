@@ -26,7 +26,7 @@ import { PRICES } from "../billing/rules";
 import { styleOf, voiceSummary } from "../voice";
 import { docFields, fill } from "./library";
 import { aiConfigured, aiModel, aiTestBase } from "./aiConfig";
-import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "./aiUsage";
+import { AI_PACK_LINK, budgetOf, changeGate, chargeIn, countChangeIn, usedUpWords } from "./aiUsage";
 import { agreeToAi, agreedAt } from "./draft";
 import { ProposalProblem, getProposal, proposalInternals as PI, recOf } from "./store";
 import { checkNumbers, type NumberCheck } from "./numbers";
@@ -141,8 +141,11 @@ export async function proposeChange(token: string | null, id: string, a: { instr
     if (a.agree !== true) throw new ProposalProblem(CHANGE_CONSENT, 428);
     await agreeToAi(token, nowMs);
   }
+  // Changes don't use the member's proposals. A quiet cap per proposal, then the hidden safety cap.
+  const capped = changeGate(s, me.id, p.id);
+  if (capped) throw new ProposalProblem(capped, 429);
   const budget = budgetOf(s, me.id, nowMs);
-  if (!budget.open) throw new ProposalProblem(usedUpWords(nowMs, budget.trial).replace("keep drafting", "keep asking for changes"), 402, AI_PACK_LINK);
+  if (!budget.open) throw new ProposalProblem(usedUpWords(nowMs, budget.trial), 402, AI_PACK_LINK);
   if (changing.has(me.id)) throw new ProposalProblem(CHANGE_BUSY, 409);
   changing.add(me.id);
   try {
@@ -208,7 +211,10 @@ export async function proposeChange(token: string | null, id: string, a: { instr
     const out = cleanChange(p, { changes: parsed.changes.map((c) => ({ id: c.section_id, title: c.title, body: c.body, summary: c.summary })), fields: parsed.fields }, instruction);
     progress?.step("check", out.check.line);
     // It answered: it costs what the API says it used, whether or not the member accepts it.
-    await T.mutate((st) => void chargeIn(st, me.id, nowMs, { inTok: msg.usage?.input_tokens ?? 0, outTok: msg.usage?.output_tokens ?? 0 }));
+    await T.mutate((st) => {
+      chargeIn(st, me.id, nowMs, { inTok: msg.usage?.input_tokens ?? 0, outTok: msg.usage?.output_tokens ?? 0 });
+      countChangeIn(st, me.id, p.id, nowMs);
+    });
     return { ...out, unclear: parsed.unclear.trim() ? clip(parsed.unclear.trim(), 400) : out.changes.length || Object.keys(out.fields).length ? null : "Merlin didn't find anything to change for that. Say it another way, or edit the section directly." };
   } finally {
     changing.delete(me.id);

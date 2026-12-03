@@ -57,7 +57,7 @@ async function main() {
   const pt = textOf(p.html);
   check("/privacy answers 200", p.status === 200, p.status);
   check("its title and heading", /<title>Privacy Policy · Merlin<\/title>/.test(p.html) && pt.includes("Privacy Policy"));
-  check("the effective date and version", pb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && pt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && pt.includes(`Version ${PRIVACY_VERSION}`) && LEGAL_EFFECTIVE === "2026-12-02");
+  check("the effective date and version", pb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && pt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && pt.includes(`Version ${PRIVACY_VERSION}`) && LEGAL_EFFECTIVE === "2026-12-03");
   check(
     "Google's Limited Use sentence, word for word",
     LIMITED_USE === "Merlin's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements." && pt.includes(LIMITED_USE),
@@ -150,7 +150,13 @@ async function main() {
   check("the effective date and version", tb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && tt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && tt.includes(`Version ${TERMS_VERSION}`));
   // The Terms changed again for Close (reading activity and reminders, options, sealed PDFs, the member's own signature, contracts, Merlin's drafting by Anthropic, Granola): version 1.2, effective the same day.
   // Both documents share one effective date: Privacy 1.4 (Clay) moved it to November 25, 2026; the Terms stay 1.2.
-  check("the Terms stay 1.2, effective with Privacy 1.5 on December 2, 2026", TERMS_VERSION === "1.2" && LEGAL_EFFECTIVE === "2026-12-02" && LEGAL_EFFECTIVE_WORDS === "December 2, 2026" && tt.includes("Version 1.2") && !tt.includes("Version 1.1"));
+  // Terms 1.3 (December 3, 2026): agent access is on Pro and Close (none on Free), and Close counts new proposals (15 a month, 3 in a trial, a pack of 10 for $15).
+  check("the Terms are 1.3, effective with Privacy 1.5 on December 3, 2026", TERMS_VERSION === "1.3" && LEGAL_EFFECTIVE === "2026-12-03" && LEGAL_EFFECTIVE_WORDS === "December 3, 2026" && tt.includes("Version 1.3") && !tt.includes("Version 1.2"));
+  check(
+    "Terms 1.3: agent access is not on Free, and the proposal count and pack are stated",
+    tt.includes("Agent access, connecting your own assistant to Merlin, is not included") && !/requests a day/.test(tt) && tt.includes("15 new proposals drafted by Merlin each calendar month") && tt.includes("A pack adds 10 more for $15"),
+    [...tt.matchAll(/[^.]*(Agent access|requests a day|new proposals)[^.]*\./g)].map((m) => m[0]),
+  );
   // Privacy 1.5 (December 2, 2026): backup storage holds data and uploaded files, its copies are kept, a deleted account's files leave it.
   check("Privacy 1.5: backups say what they hold and how long", PRIVACY_VERSION === "1.5" && pt.includes("files members upload") && pt.includes("kept and not deleted") && pt.includes("removed from backup storage too"));
   check(
@@ -227,8 +233,8 @@ async function main() {
   );
   const flat = (f: string) => src(f).replace(/\s+/g, " ");
   check(
-    "the data page and its notes say the AI usage metering: numbers only, never a word of the call or the draft",
-    flat("app/data/DataFlows.tsx").includes("Merlin keeps for each draft only how much it used, as numbers: never a word of the call or the draft") && src("docs/data-flows.md").includes("never a word of the call or the draft") && src("docs/data-flows.md").includes("`State.aiUsage`"),
+    "the data page and its notes say what counting new proposals keeps: numbers only, never a word of the call or the draft",
+    flat("app/data/DataFlows.tsx").includes("Merlin keeps for each draft only numbers: which proposal it was for and how much it used, never a word of the call or the draft") && src("docs/data-flows.md").includes("never a word of the call or the draft") && src("docs/data-flows.md").includes("`State.aiUsage`"),
   );
   check(
     "the data page and its notes say Peers: shown to the members in it, nothing outside but the email, the export without what members wrote",

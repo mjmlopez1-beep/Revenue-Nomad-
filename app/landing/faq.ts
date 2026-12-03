@@ -6,7 +6,7 @@
 import { CONFIRM_RULE } from "@/lib/confirmWords";
 import { planShow } from "@/lib/soon";
 import { COMPANY_PRICE_SAY, EARN_CAP, NAME_HIDDEN_SAY, OPEN_SHORT, TRIAL_OPENS_DAILY, REFERRAL_BONUS, seatNameWho } from "@/lib/tableFields";
-import { FREE_MCP_PER_DAY, FREE_SAVED_VIEWS, PRICES, TOPUP_CREDITS, TRIAL_LABEL, WORKFLOW_PLAN } from "@/lib/billing/rules";
+import { FREE_SAVED_VIEWS, PRICES, TOPUP_CREDITS, TRIAL_LABEL, WORKFLOW_PLAN } from "@/lib/billing/rules";
 import { SCAN_ROLE_FREE } from "./prices";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { RATE_FLOOR, RATE_INDEX_FLOOR } from "@/lib/rates";
@@ -112,7 +112,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "Can I use Merlin from Claude or another assistant?",
-      `Yes. Agent access connects Merlin to an assistant you use, such as Claude, so it can search, read and add to Merlin as you. A switch for each kind of action says what it may do. It uses your credits at the same prices as the app, tells you the cost and asks before it spends one. There is no daily spend limit unless you set one. Free allows ${FREE_MCP_PER_DAY} requests a day, and ${hidden ? "Pro has" : "Pro and Close have"} no daily cap.`,
+      `Yes. Agent access connects Merlin to an assistant you use, such as Claude, so it can search, read and add to Merlin as you. A switch for each kind of action says what it may do. Connecting it costs nothing: your assistant does the work, not Merlin. Unlocks through it use your credits at the same prices as the app, and it tells you the cost and asks before it spends one. There is no daily spend limit unless you set one. Agent access is on ${hidden ? "Pro" : "Pro and Close"}, with no daily cap. It is not included on Free.`,
     ],
     [
       "What is the Evidence Bank?",

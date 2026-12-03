@@ -83,7 +83,7 @@ const kindOfName = (n: string) => (/\.pdf$/i.test(n) ? "pdf" : /\.docx$/i.test(n
 function gate(s: Awaited<ReturnType<typeof loadState>>, memberId: string, nowMs: number): string | null {
   if (!aiConfigured()) return "Merlin isn't switched on for drafting on your account yet, so it read the headings only.";
   if (!agreedAt(s, memberId)) return "Merlin needs your OK once before it reads files. It read the headings only.";
-  if (!budgetOf(s, memberId, nowMs).open) return "You've used this month's drafting allowance, so Merlin read the headings only.";
+  if (!budgetOf(s, memberId, nowMs).open) return "Merlin has done a lot of drafting for you this month, so it read the headings only.";
   return null;
 }
 

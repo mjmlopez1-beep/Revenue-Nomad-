@@ -20,6 +20,10 @@
  * Claude reads the call there, calls get_proposal_kit once, writes the whole proposal, saves it
  * with create_or_update_proposal and, after the member says yes, sends it. Only ever the member's
  * own proposals. Here Merlin calls no model: what comes in is what Claude wrote.
+ *
+ * A NEW proposal saved here (create_or_update_proposal without proposal_id, draft_proposal_from_call)
+ * counts as one of the member's proposals, like one Merlin drafts in the app (lib/proposals/aiUsage.ts:
+ * 15 a month on Close, 3 in the trial, then packs). Updates and changes never count.
  */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -42,6 +46,7 @@ import { extract, MAX_TRANSCRIPT } from "../proposals/extract";
 import { readTerms, siteFromCall } from "../proposals/startCall";
 import { CHANGE_CONSENT, CHANGE_OFF, acceptChange, checkChange, proposeChange, type ChangeProposal } from "../proposals/change";
 import { aiConfigured } from "../proposals/aiConfig";
+import { countProposal, newProposalGate } from "../proposals/aiUsage";
 import { getDocument, sendDocument, notReadyOf } from "../documents/store";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
 
@@ -56,6 +61,12 @@ const wrap = async <T>(work: () => Promise<T>): Promise<T> => {
     throw e;
   }
 };
+
+/** A new proposal needs one of the member's proposals left (the month's, the trial's or a pack's). */
+async function proposalsLeft(ctx: Ctx): Promise<void> {
+  const none = newProposalGate(await loadState(), ctx.member.id);
+  if (none) throw new ToolProblem(`${none} Plans: ${upgradeUrl(publicBase() ?? ctx.origin, "ai-pack")}`);
+}
 
 export async function listProposalTemplates(ctx: Ctx): Promise<ToolOut> {
   const v = await wrap(() => listProposals(ctx.member.token, ctx.origin));
@@ -274,9 +285,11 @@ export async function createOrUpdateProposal(ctx: Ctx, a: UpsertArgs): Promise<T
     }
   }
   if (!a.proposal_id) {
+    await proposalsLeft(ctx);
     p = await wrap(() =>
       createProposal(token, { templateId: a.template_id ?? null, companyId: a.company_id, companyName: a.company_name, title: a.title, signer: a.signer, fields: a.fields, blocks: blocksFrom(a.blocks), notes, signerOnCall: a.signer_on_call, source: "claude" }, ctx.origin),
     );
+    await countProposal(ctx.member.id, p.id);
     if (a.pricing !== undefined || a.link_days !== undefined) p = await wrap(() => updateProposal(token, p.id, extras(p), ctx.origin));
   } else {
     const cur = await wrap(() => getProposal(token, a.proposal_id!, ctx.origin));
@@ -416,6 +429,7 @@ export async function draftFromCall(ctx: Ctx, a: FromCallArgs): Promise<ToolOut>
   // Read here for this call only: never stored, never logged. Only the lines found are kept.
   transcript = transcript.replace(/\r\n?/g, "\n").slice(0, MAX_TRANSCRIPT);
   if (transcript.trim().length < 40) throw new ToolProblem("Pass the call's transcript (or the notes on what was agreed) as transcript, or a granola_note_id. A few words isn't enough to draft from.");
+  await proposalsLeft(ctx);
   const templateId = await templateIdOf(ctx, a.template);
   const ex = extract(transcript, ctx.member.name);
   const terms = readTerms(transcript);
@@ -444,6 +458,7 @@ export async function draftFromCall(ctx: Ctx, a: FromCallArgs): Promise<ToolOut>
       ctx.origin,
     ),
   );
+  await countProposal(ctx.member.id, p.id);
   const out = await proposalOut(ctx, p);
   const blanks = out.blanks as string[];
   const fromCall = Object.keys(p.fields).filter((k) => p.sources[k] === "discovery" && !k.startsWith("client.signer"));

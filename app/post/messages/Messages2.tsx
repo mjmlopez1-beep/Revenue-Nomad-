@@ -1212,7 +1212,7 @@ function Composer({
         <p className="ms2-small ms2-muted">
           {ai.usedUp.words} Draft with Merlin uses the template until then.{" "}
           <a href={ai.usedUp.link} className="ms2-link">
-            Add a usage pack
+            Add proposals
           </a>
         </p>
       )}

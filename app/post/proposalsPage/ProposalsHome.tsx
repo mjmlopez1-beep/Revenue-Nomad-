@@ -338,7 +338,8 @@ export function ProposalsHome({
         <div className="pz-start-h">
           <h2 id="pz-st">Start a proposal</h2>
           <span className="pz-sub">Merlin drafts it in your words. Nothing is sent until you send it.</span>
-          {data.ai === "on" && <span className="pz-ai">{data.aiUsedUp ? "Merlin allowance used up this month" : "Drafting with Merlin is on"}</span>}
+          {data.ai === "on" && <span className="pz-ai">{data.aiUsedUp ? "No new proposals left" : "Drafting with Merlin is on"}</span>}
+          {data.proposalsLeft && <span className="pz-ai" data-proposals-left>{data.proposalsLeft.line}</span>}
           <button type="button" className="tp-flink pz-ct" onClick={onContracts}>
             Send a contract to sign
           </button>

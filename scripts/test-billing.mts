@@ -336,7 +336,7 @@ async function main() {
   check("any number of saved views", v1.ok && v2.ok && v3.ok && (await meOf(CY)).savedViews?.length === 3, [v1, v2, v3]);
   const benchOff = (await t.buildView(CY)).benchmarks;
   check("the benchmarks are whole: every client-size row, never limited", !!benchOff && !benchOff.limited && benchOff.rows.some((r) => r.revenue !== "All"));
-  check("no Claude cap, every Slack alert", (await t.claudePerDay("mem_cy")) === null && t.alertKindOpen(await state(), "mem_cy", "message"));
+  check("agent access open, every Slack alert", (await t.agentAccessOpen("mem_cy")) === true && t.alertKindOpen(await state(), "mem_cy", "message"));
   await t.billingVisit(BO);
   check("a visit starts no trial", !(await state()).billing);
   check("the webhook answers 400 and changes nothing", (await server.handleWebhook("{}", null)).status === 400 && !(await state()).billing);
@@ -354,7 +354,7 @@ async function main() {
   process.env.RN_BILLING = "1";
   check("billing is not live", plan.billingOn() && !plan.billingLive());
   await t.billingVisit(BO);
-  check("no trial, no plan, nothing gated", !(await state()).billing && (await meOf(BO)).plan === undefined && (await t.claudePerDay("mem_cy")) === null);
+  check("no trial, no plan, nothing gated", !(await state()).billing && (await meOf(BO)).plan === undefined && (await t.agentAccessOpen("mem_cy")) === true);
 
   /* ---------- 4. billing live ---------- */
   console.log("\nBilling live: the trial");
@@ -397,7 +397,7 @@ async function main() {
     s.billing!.members.mem_ad = { trialStartedAt: iso(now - 30 * DAY), trialEndsAt: iso(now - 16 * DAY) };
   });
   const cy = await meOf(CY);
-  check("after the trial: Free, quietly, with the limits, charged at checkout", cy.plan?.name === "free" && cy.plan.hadTrial && cy.plan.firstChargeAt === null && cy.plan.limits.savedViews === 1 && cy.plan.limits.claudePerDay === 20, cy.plan);
+  check("after the trial: Free, quietly, with the limits, charged at checkout", cy.plan?.name === "free" && cy.plan.hadTrial && cy.plan.firstChargeAt === null && cy.plan.limits.savedViews === 1 && cy.plan.limits.agentAccess === false, cy.plan);
   const ed = await meOf(ED);
   check("the last 3 days: the trial-ending moment; 2 days left, so buying now is charged at once", ed.plan?.ending === true && ed.plan.firstChargeAt === null && ed.plan.trialDaysLeft === 2 && ed.plan.notLooking);
   // Today's one-time trial-ended card (UX round, WS1): on until closed, then kept closed with the plan's notices.
@@ -425,9 +425,40 @@ async function main() {
   check("alerts and the weekly email use the first saved view only", firstOnly.length === 1 && firstOnly[0].id === s4.connector!.alerts.mem_cy[0].id);
   const bench = (await t.buildView(CY)).benchmarks!;
   check("benchmarks on Free: medians by function, no ranges, no client-size rows", bench.limited === true && bench.rows.every((r) => r.revenue === "All" && r.monthly.p25 === undefined && r.hourly.p75 === undefined));
-  check("Claude: 20 requests a day on Free", (await t.claudePerDay("mem_cy")) === 20);
+  check("agent access: not on Free", (await t.agentAccessOpen("mem_cy")) === false && !("FREE_MCP_PER_DAY" in R));
+  // Agent access over the connector: Free is refused on every tool call in plain words, with the upgrade link (sign-in itself still works);
+  // the trial and Pro keep it. Merlin's AI isn't used, so it costs no credits.
+  {
+    const MS = await import("../lib/mcp/server.ts");
+    const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+    const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
+    const callAs = async (tok: string, name: string) => {
+      const server = MS.makeServer({ member: (await t.memberForToken(tok))!, origin: "https://post.example.com", app: "Claude" });
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      await server.connect(b);
+      const client = new Client({ name: "qa-agent", version: "1" });
+      await client.connect(a);
+      const r = (await client.callTool({ name, arguments: {} })) as { content: { text: string }[]; isError?: boolean };
+      await client.close();
+      return { text: r.content?.[0]?.text ?? "", isError: !!r.isError };
+    };
+    const cyCredits = (await meOf(CY)).credits;
+    const free = await callAs(CY, "my_account");
+    check("agent access on Free: refused with the plain words and the upgrade link, no credits used", free.isError && free.text.includes("Agent access is on Pro and Close. Move to Pro to connect your assistant.") && free.text.includes("/?p=billing&plans=1&from=agent") && (await meOf(CY)).credits === cyCredits, free.text);
+    const free2 = await callAs(CY, "search_companies");
+    check("  every tool, the same refusal", free2.isError && free2.text.includes(R.AGENT_PLAN), free2.text);
+    const trialCall = await callAs(BO, "my_account");
+    check("the trial keeps agent access", !trialCall.isError && !trialCall.text.includes(R.AGENT_PLAN), trialCall.text.slice(0, 200));
+    const adBefore = structuredClone((await state()).billing!.members.mem_ad);
+    await t.tableInternals.mutate((s) => void (s.billing!.members.mem_ad = { ...s.billing!.members.mem_ad, subscriptionId: "sub_ad_pro", proUntil: iso(Date.now() + 20 * DAY), tier: "pro" }));
+    const proCall = await callAs(AD, "my_account");
+    check("Pro keeps agent access", !proCall.isError && !proCall.text.includes(R.AGENT_PLAN) && (await t.agentAccessOpen("mem_ad")) === true, proCall.text.slice(0, 200));
+    await t.tableInternals.mutate((s) => void (s.billing!.members.mem_ad = adBefore));
+    const { agentViewIn } = await import("../lib/mcp/log.ts");
+    check("the Agent access page on Free: locked, the upgrade instead of the steps", agentViewIn(await state(), "mem_cy", [], {}, !(await t.agentAccessOpen("mem_cy"))).locked === true && agentViewIn(await state(), "mem_bo", [], {}, !(await t.agentAccessOpen("mem_bo"))).locked === false);
+  }
   check("Slack: the weekly roles post on Free, nothing else", t.alertKindOpen(s4, "mem_cy", "roles") && !t.alertKindOpen(s4, "mem_cy", "message") && !t.alertKindOpen(s4, "mem_cy", "seat"));
-  check("the trial has everything", (await t.claudePerDay("mem_bo")) === null && t.alertKindOpen(s4, "mem_bo", "message") && !(await t.buildView(BO)).benchmarks!.limited);
+  check("the trial has everything", (await t.agentAccessOpen("mem_bo")) === true && t.alertKindOpen(s4, "mem_bo", "message") && !(await t.buildView(BO)).benchmarks!.limited);
   const bv1 = await save(BO, 11);
   const bv2 = await save(BO, 12);
   check("saved views on the trial are unlimited", bv1.ok && bv2.ok);
@@ -746,9 +777,9 @@ async function main() {
     const noSub = await server.billingAction(CY, "tier", { tier: "close" }).then(() => null, (e: Error) => e.message);
     check("no subscription to move: refused", /no paid plan/.test(noSub ?? ""), noSub);
 
-    // The AI usage pack: $10, once, on Close or the trial; the top-up's pattern.
-    console.log("\nThe AI usage pack");
-    check("its price and the plans' words, with no amount or limit", R.PRICES.aiPack === 10 && R.CLOSE_AI_LINE === "Merlin drafts your proposals from your calls" && R.AI_PACK_LINE === "Need more drafts from Merlin? Add a pack for $10." && !/\d+ (drafts|requests|tokens)|limit/i.test(R.AI_PACK_LINE + R.CLOSE_AI_LINE));
+    // The proposal pack: 10 more proposals for $15, once, on Close or the trial; the top-up's pattern.
+    console.log("\nThe proposal pack");
+    check("its price and the plans' words: 15 new proposals a month on Close, 10 more for $15", R.PRICES.aiPack === 15 && R.CLOSE_PROPOSALS === 15 && R.TRIAL_PROPOSALS === 3 && R.PACK_PROPOSALS === 10 && R.CLOSE_AI_LINE === "Merlin drafts 15 new proposals a month from your calls" && R.AI_PACK_LINE === "Need more proposals? Add 10 for $15." && !/tokens|usage|credits|%/i.test(R.AI_PACK_LINE + R.CLOSE_AI_LINE));
     const refusedFree = await server.billingAction(CY, "aipack", {}).then(() => null, (e: Error) => e.message);
     const refusedPro = await server.billingAction(DI, "aipack", {}).then(() => null, (e: Error) => e.message);
     check("refused on Free and on plain Pro, with the Close upgrade's words", refusedFree === server.AI_PACK_CLOSE && refusedPro === server.AI_PACK_CLOSE, [refusedFree, refusedPro]);
@@ -757,7 +788,7 @@ async function main() {
     const apBody = new URLSearchParams(calls[0]?.body ?? "");
     check("checkout on the trial: a one-time payment for the pack's price, kind aipack, our ref only", apk.url === "https://checkout.stripe.test/c/cs_test_1" && apBody.get("mode") === "payment" && apBody.get("line_items[0][price]") === "price_aipack_test" && apBody.get("metadata[kind]") === "aipack" && apBody.get("client_reference_id") === t.tableInternals.billingRef("mem_al") && !/mem_al|Al Trialson/.test(calls[0]?.body ?? ""), calls[0]?.body);
     const alRef = t.tableInternals.billingRef("mem_al");
-    const pack = (id: string, session: string, status = "paid") => ({ id, type: "checkout.session.completed", data: { object: { id: session, mode: "payment", client_reference_id: alRef, payment_status: status, amount_total: 1000, metadata: { ref: alRef, kind: "aipack" } } } });
+    const pack = (id: string, session: string, status = "paid") => ({ id, type: "checkout.session.completed", data: { object: { id: session, mode: "payment", client_reference_id: alRef, payment_status: status, amount_total: 1500, metadata: { ref: alRef, kind: "aipack" } } } });
     const al0 = (await meOf(AL)).credits;
     const unpaid = await hook(pack("evt_ai0", "cs_ai0", "unpaid"));
     check("an unpaid session gives nothing", unpaid.status === 200 && !((await state()).billing!.aiPacks ?? []).length);
@@ -767,16 +798,16 @@ async function main() {
     await hook(pack("evt_ai1", "cs_ai1"));
     await hook(pack("evt_ai2", "cs_ai1"));
     check("the same event again, or the same payment under another event: nothing more", ((await state()).billing!.aiPacks ?? []).length === 1);
-    // The pack's usage goes to the member's AI budget (lib/proposals/aiUsage.ts grantAiPack), once per payment.
+    // The pack goes to the member (lib/proposals/aiUsage.ts grantAiPackIn): 10 proposals, and its share of the hidden cap, once per payment.
     const alUsage = (await state()).aiUsage?.mem_al;
-    check("paid: the member's AI usage gets the pack (4,700,000 micro-dollars), once per payment ref", alUsage?.packMicros === 4_700_000 && alUsage.packs?.length === 1 && alUsage.packs[0].ref === "aipack.cs_ai1", alUsage);
-    check("money in, as an AI pack, once", (await state()).billing!.payments.filter((x) => x.kind === "aipack").length === 1 && (await state()).billing!.payments.find((x) => x.kind === "aipack")?.cents === 1000);
+    check("paid: the member gets 10 proposals (and the hidden cap its $5), once per payment ref", alUsage?.propPack === 10 && alUsage?.packMicros === 5_000_000 && alUsage.packs?.length === 1 && alUsage.packs[0].ref === "aipack.cs_ai1", alUsage);
+    check("money in, as a proposal pack, once", (await state()).billing!.payments.filter((x) => x.kind === "aipack").length === 1 && (await state()).billing!.payments.find((x) => x.kind === "aipack")?.cents === 1500);
     const AI = await import("../lib/billing/aiPack.ts");
     const ab = R.emptyBilling();
     check("the hook itself is idempotent on the payment ref", AI.onAiPackPaid(ab, "m1", "aipack.x") && !AI.onAiPackPaid(ab, "m1", "aipack.x") && AI.aiPacksBought(ab, "m1") === 1);
     const us = { aiUsage: {} } as unknown as Parameters<typeof AI.onAiPackPaid>[4] & object;
     const ab2 = R.emptyBilling();
-    check("with the state, the hook grants the usage once per ref", AI.onAiPackPaid(ab2, "m2", "aipack.y", Date.now(), us) && !AI.onAiPackPaid(ab2, "m2", "aipack.y", Date.now(), us) && us.aiUsage!.m2.packMicros === 4_700_000);
+    check("with the state, the hook grants 10 proposals once per ref", AI.onAiPackPaid(ab2, "m2", "aipack.y", Date.now(), us) && !AI.onAiPackPaid(ab2, "m2", "aipack.y", Date.now(), us) && us.aiUsage!.m2.propPack === 10 && us.aiUsage!.m2.packMicros === 5_000_000);
     check("the plan says the pack can be bought", (await meOf(AL)).plan!.aiPack === true);
     // BI-06: a Checkout opened in the trial and paid after it ended. The plan is checked on payment: the pack is granted and kept for Close, and Plan and billing says so.
     const cyRef = t.tableInternals.billingRef("mem_cy");
@@ -784,13 +815,13 @@ async function main() {
     Object.assign(process.env, { RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "made-up-key-for-tests", RN_AI_MODEL: "made-up-model" });
     try {
       check("set-up: Cy's trial has ended, so drafting is closed for him", !(await meOf(CY)).plan!.canClose && !(await meOf(CY)).plan!.aiPackKept);
-      const late = await hook({ id: "evt_ai_late", type: "checkout.session.completed", data: { object: { id: "cs_ai_late", mode: "payment", client_reference_id: cyRef, payment_status: "paid", amount_total: 1000, metadata: { ref: cyRef, kind: "aipack" } } } });
+      const late = await hook({ id: "evt_ai_late", type: "checkout.session.completed", data: { object: { id: "cs_ai_late", mode: "payment", client_reference_id: cyRef, payment_status: "paid", amount_total: 1500, metadata: { ref: cyRef, kind: "aipack" } } } });
       const cyPack = ((await state()).billing!.aiPacks ?? []).find((x) => x.memberId === "mem_cy");
-      check("BI-06: paid after the trial ended: recorded once, marked kept for Close, the usage granted (it never expires)", late.status === 200 && cyPack?.kept === true && (await state()).aiUsage?.mem_cy?.packMicros === 4_700_000, cyPack);
+      check("BI-06: paid after the trial ended: recorded once, marked kept for Close, the 10 proposals granted (they never expire)", late.status === 200 && cyPack?.kept === true && (await state()).aiUsage?.mem_cy?.propPack === 10, cyPack);
       const cyPlan = (await meOf(CY)).plan!;
       check("BI-06: Plan and billing says the pack is kept, with no meter (drafting is Close's)", cyPlan.aiPackKept === true && !cyPlan.ai, cyPlan);
       const billingSrc = readFileSync(path.join(process.cwd(), "app/post/Billing.tsx"), "utf8");
-      check("BI-06: the Plan page's note", /plan\.aiPackKept &&/.test(billingSrc) && billingSrc.includes("Your drafting pack is kept") && billingSrc.includes("used once you&apos;re on Close"));
+      check("BI-06: the Plan page's note", /plan\.aiPackKept &&/.test(billingSrc) && billingSrc.includes("Your proposal pack is kept") && billingSrc.includes("used once you&apos;re on Close"));
       check("a pack paid on the trial is not marked kept", !((await state()).billing!.aiPacks ?? []).find((x) => x.memberId === "mem_al")?.kept);
     } finally {
       for (const [k, v] of [["RN_AI_DRAFTS", env0.d], ["ANTHROPIC_API_KEY", env0.k], ["RN_AI_MODEL", env0.m]] as const) if (v === undefined) delete process.env[k];
@@ -1040,7 +1071,7 @@ async function main() {
   console.log("\nSwitched off again: everything as before");
   clearBilling();
   const cyOff = await meOf(CY);
-  check("no plan, nothing gated, the stored plans kept for later", cyOff.plan === undefined && (await t.claudePerDay("mem_cy")) === null && !(await t.buildView(CY)).benchmarks!.limited && !!(await state()).billing);
+  check("no plan, nothing gated, the stored plans kept for later", cyOff.plan === undefined && (await t.agentAccessOpen("mem_cy")) === true && !(await t.buildView(CY)).benchmarks!.limited && !!(await state()).billing);
   const v5 = await save(CY, 5);
   check("saved views open again", v5.ok);
 }

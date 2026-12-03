@@ -12,7 +12,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { tableInternals as T, type State } from "../../table";
 import { aiConfigured, aiModel, aiTestBase } from "../aiConfig";
-import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "../aiUsage";
+import { AI_PACK_LINK, budgetOf, chargeIn, newProposalGate, usedUpWords } from "../aiUsage";
 import { AI_CONSENT, AI_OFF, AI_PLAN, agreeToAi, agreedAt } from "../draft";
 import { ProposalProblem } from "../store";
 import { sectionsSoFar } from "../streamParse";
@@ -103,11 +103,11 @@ ${RULES}
 - Do not write prices, fees or totals.`;
 
 export type AiState = "on" | "off" | "plan" | "consent" | "used";
-/** Can Merlin write for this member now, and if not, why. */
-export function aiStateOf(s: State, memberId: string, nowMs: number): AiState {
+/** Can Merlin write for this member now, and if not, why. `fresh`: for a new proposal, which needs one of their proposals left. */
+export function aiStateOf(s: State, memberId: string, nowMs: number, fresh = false): AiState {
   if (!aiConfigured()) return "off";
   if (!T.closeNow(s, memberId, nowMs)) return "plan";
-  if (!budgetOf(s, memberId, nowMs).open) return "used";
+  if (!budgetOf(s, memberId, nowMs).open || (fresh && newProposalGate(s, memberId, nowMs))) return "used";
   return agreedAt(s, memberId) ? "on" : "consent";
 }
 /** The gate every request passes first: switched on, on their plan, their OK given (or given now), budget left. */

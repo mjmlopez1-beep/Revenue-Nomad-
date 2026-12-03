@@ -18,7 +18,8 @@
  *                   each section in only where the member hasn't changed it; if the app is gone, the
  *                   server puts them in a few seconds later on the same rule.
  *
- * Consent, the AI budget and the Close gate are the draft's own (lib/proposals/draft.ts, aiUsage.ts).
+ * Consent, the proposal count, the hidden cap and the Close gate are the draft's own (lib/proposals/draft.ts,
+ * aiUsage.ts). The proposal counts once, when Merlin first reads the call for it.
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
@@ -32,7 +33,7 @@ import { bestTemplate, properCase, statedTerms } from "./startCall";
 import { ProposalProblem, buildGate, companyFor, createProposal, recOf, refuseOldClient, touch } from "./store";
 import { sourceNamesOf, titleOfMine } from "./mine";
 import { aiConfigured, aiModel, aiTestBase } from "./aiConfig";
-import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "./aiUsage";
+import { budgetOf, countProposalIn, newProposalGate } from "./aiUsage";
 import { AI_OFF, AI_PLAN, agreeToAi, agreedAt } from "./draft";
 import { sectionsSoFar } from "./streamParse";
 import { ensurePrep, keptCall, pastePrep, prepFor, prepFrom, type CallPrep } from "./recent";
@@ -160,11 +161,11 @@ const role = (s: State, me: Member, pitch?: string | null) => {
 };
 
 /** The AI pass's state for this member now (no model call). */
-export function aiState(s: State, memberId: string, nowMs: number, hasCall: boolean): QuickResult["ai"]["state"] {
+export function aiState(s: State, memberId: string, nowMs: number, hasCall: boolean, proposalId?: string | null): QuickResult["ai"]["state"] {
   if (!hasCall) return "none";
   if (!aiConfigured()) return "off";
   if (!T.closeNow(s, memberId, nowMs)) return "plan";
-  if (!budgetOf(s, memberId, nowMs).open) return "usedup";
+  if (!budgetOf(s, memberId, nowMs).open || newProposalGate(s, memberId, nowMs, proposalId)) return "usedup";
   return agreedAt(s, memberId) ? "ready" : "consent";
 }
 
@@ -328,7 +329,7 @@ export async function quickProposal(token: string | null, a: QuickArgs, origin?:
   const s2 = await loadState();
   const written = isOperatorTemplate(templateId) ? BRIEF_BLOCKS : AI_BLOCKS;
   const ids = proposal.blocks.filter((b) => (written as readonly string[]).includes(b.blockId)).map((b) => b.id);
-  return { proposal, opened: false, ai: { blocks: ids, state: aiState(s2, me.id, nowMs, talk) }, prepared: !!prep };
+  return { proposal, opened: false, ai: { blocks: ids, state: aiState(s2, me.id, nowMs, talk, proposal.id) }, prepared: !!prep };
 }
 
 /* ---------- the AI pass: the call brief, then the sections it writes ---------- */
@@ -430,14 +431,18 @@ export async function writeSections(token: string | null, id: string, a: { agree
       const miss: BriefMiss = { code: "short", message: p.fromCall ? "Merlin couldn't get the call from your recorder just now." : "Merlin doesn't keep pasted calls, and this one is gone. Paste it again to have Merlin read it." };
       return finish(p, me, s, null, miss, t0, progress);
     }
+    // A new proposal Merlin writes counts once (a proposal already counted reads its call again for free).
+    const none = aiConfigured() ? newProposalGate(s, me.id, nowMs, p.id) : null;
+    if (none) return finish(p, me, s, null, { code: "usedup", message: none }, t0, progress);
     const kept = p.fromCall ? keptCall(me.id, p.fromCall.recorder, p.fromCall.id) : null;
     const c = cleanCall(text);
     progress?.step("read", `Read the call · ${c.words.toLocaleString("en-US")} words${c.dropped ? `, ${c.dropped} lines of small talk and audio trouble left out` : ""}`, "done");
     progress?.step("brief", "Working out who's who and what they said", "active");
     const v = s.voice?.[me.id];
     const r = await readBrief(me.id, text, { me: { name: me.name, email: me.email }, company: p.companyName, people: kept?.people, voice: v ? voiceSummary(styleOf(v), me.name) : null, signal: progress?.signal }, nowMs);
-    // Read: the pasted text is dropped now (a recorder's call can be read again).
+    // Read: the pasted text is dropped now (a recorder's call can be read again), and the proposal counts.
     if (r.ai && !p.fromCall) pasteKept.drop(me.id, p.id);
+    if (r.ai) await T.mutate((d) => void countProposalIn(d, me.id, p.id, nowMs));
     return finish(p, me, s, r.brief, r.miss, t0, progress);
   } finally {
     writing.delete(me.id);

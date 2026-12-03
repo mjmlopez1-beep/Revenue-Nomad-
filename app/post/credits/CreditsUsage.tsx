@@ -669,26 +669,8 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       )}
       {plan?.ai && (
         <div className="cnu-ai">
-          <span className="cnu-ai-t">
-            <strong>Merlin drafting allowance.</strong>{" "}
-            {plan.ai.trial
-              ? `${plan.ai.percent}% of your trial allowance used.`
-              : `${plan.ai.percent}% used${plan.ai.resetsOn ? `, resets ${new Date(`${plan.ai.resetsOn}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}` : ""}.`}
-            {plan.ai.usedUp
-              ? " It is used up: add a pack, or edit proposals by hand."
-              : plan.ai.onPack
-                ? " Your usage pack keeps you drafting."
-                : ""}
-          </span>
-          <span
-            className="cnu-bar"
-            role="meter"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={plan.ai.percent}
-            aria-label="Merlin drafting allowance used"
-          >
-            <span style={{ width: `${plan.ai.percent}%` }} />
+          <span className="cnu-ai-t" data-proposals-left>
+            <strong>New proposals.</strong> {plan.ai.line}
           </span>
           {plan.aiPack && <AiPackLine plan={plan} />}
         </div>
