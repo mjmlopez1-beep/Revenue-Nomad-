@@ -704,7 +704,7 @@ async function personaTrial(r, device) {
   }
   // The person view (owner request, branch people): the CEO's name in People to target opens who they are, how long, why
   // they matter, and the email as one contact state with its one action; Open in Gmail only with their email, with To, subject and note.
-  if (knownOnPage) await personView(r, p, ceoOf(KNOWS.fit).name);
+  if (knownOnPage) await personView(r, p, ceoOf(KNOWS.fit).name, co(KNOWS.fit)?.id ?? null);
   // Draft a note: nothing goes without a tap.
   const sentBefore = gmailSent.length;
   const outBefore = ((await req("GET", "/api/send", { token: r.token })).json?.view?.items ?? []).length;
@@ -746,8 +746,14 @@ async function personaTrial(r, device) {
  * unlock it", "Not on Merlin yet"). Open in Gmail only with the email on file, and then with to, su and body; otherwise the view
  * says "No email on file for <first name>".
  */
-async function personView(r, p, name) {
+async function personView(r, p, name, companyId) {
   const first = name.split(" ")[0];
+  // Value reached on Warm Paths: open the company itself, where People to target is.
+  if (!(await p.locator("[data-people]").filter({ visible: true }).count()) && companyId) {
+    await p.goto(`${BASE}/?c=${companyId}`);
+    await settle(p);
+    await p.locator("[data-people]").first().waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
+  }
   const btn = p.locator("[data-people] .m-person", { hasText: first }).filter({ visible: true }).first();
   if (!(await btn.count())) return r.note(`People to target doesn't list ${first} on the opened company`);
   await r.tap(btn, `${first}'s name in People to target`);
@@ -756,7 +762,7 @@ async function personView(r, p, name) {
   const txt = (await card.innerText().catch(() => "")).replace(/\s+/g, " ");
   await r.shot("person view");
   if (!txt) return r.deadEnd(`${first}'s name in People to target opens nothing`);
-  if (!/What they do/.test(txt) || !/How long/.test(txt) || !/Why they matter/.test(txt)) r.promise("the person view doesn't say what they do, how long, and why they matter", txt.slice(0, 300));
+  if (!/What they do/i.test(txt) || !/How long/i.test(txt) || !/Why they matter/i.test(txt)) r.promise("the person view doesn't say what they do, how long, and why they matter", txt.slice(0, 300));
   if (!/(Since [A-Z][a-z]{2} \d{4}|Start date not on file)/.test(txt)) r.promise("the person view has no tenure line", txt.slice(0, 300));
   const state = /You have their email|On Merlin: unlock it|Not on Merlin yet/.exec(txt)?.[0] ?? null;
   if (!state) r.promise("the person view gives no contact state for the email", txt.slice(0, 300));
