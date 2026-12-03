@@ -84,10 +84,10 @@ import { dayOf, rowsOf, viewLine, type CardContext, type MemberSignal } from "./
 import { EMAIL_FOLLOW_UPS, renderRadarEmail, type EmailFollowUp } from "./format";
 import { followUpsOf } from "../pipelineActions";
 import { fundingSource, type FundingSource } from "./sources/funding";
-import { FUNDING_HISTORY_MAX } from "../funding/types";
+import { FUNDING_HISTORY_MAX, raiseSignals } from "../funding/types";
 import { isDue, settingOf } from "../schedule";
 import {
-  FEATURE_NAME, RADAR_CARRY_DAYS, RADAR_COMPANY_QUIET_DAYS, RADAR_DAY_MAX, RADAR_HOUR_UTC, RADAR_KEEP_DAYS, RADAR_KEEP_VIEW_DAYS, RADAR_MAX_WINDOW_DAYS, RADAR_RANGES, RADAR_ROLLUP_MAX, RADAR_VIEW_DAYS, SIG_DAY_RE, emptyRadar, radarEmailDue, radarOpenPath, radarPath, radarPrefs, radarRangeOf,
+  FEATURE_NAME, RADAR_CARRY_DAYS, RADAR_COMPANY_QUIET_DAYS, RADAR_DAY_MAX, RADAR_DEFAULT_RANGE, RADAR_HOUR_UTC, RADAR_KEEP_DAYS, RADAR_KEEP_VIEW_DAYS, RADAR_MAX_WINDOW_DAYS, RADAR_RANGES, RADAR_ROLLUP_MAX, RADAR_VIEW_DAYS, SIG_DAY_RE, bandByAge, emptyRadar, sigInRange, radarEmailDue, radarOpenPath, radarPath, radarPrefs, radarRangeOf,
   type RadarDay, type RadarEmail, type RadarRange, type RadarSentRow, type RadarState, type RadarView,
 } from "./types";
 import { NOTIFICATIONS_PATH, emailLinker, grantQuery, safePath } from "../emailIn";
@@ -539,8 +539,8 @@ function rangeRows(byDay: Map<string, RadarSentRow[]>, days: string[]): { rows: 
  *
  * `rangeAsked` (&range=, the page): Crystal Ball as ranges. Every kept day is read (the same days
  * crystalCompanyIds reads, so whatever a range lists opens from it), and the view lists the range
- * asked for (RADAR_RANGES), or by default Today if it has companies, else Last 7 days, else Last 30
- * days. A kept day asked for (an email's or Slack's link) lists that day alone, as before, with
+ * asked for (RADAR_RANGES), or by default the last 30 days (RADAR_DEFAULT_RANGE, owner audit 2026-12-03),
+ * each by the signals that happened in it (types.ts sigInRange). A kept day asked for (an email's or Slack's link) lists that day alone, as before, with
  * `range` null; one that isn't kept opens the default range with `expired`.
  */
 export async function radarView(token: string | null, dayAsked?: string | null, nowIso?: string, rangeAsked?: string | null): Promise<RadarView | null> {
@@ -559,16 +559,28 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   // The page's ranges read today's open roles too (and, on a member's first day, what is still true today); a day asked
   // for by its link (an email's, Slack's) lists what it listed, and the latest day Home reads is the deliveries' and events'.
   const { p, ready, byDay, raw } = dayRows(c, m, ranged ? kept : inKeep && !list.includes(asked!) ? [...list, asked!] : list, { standing: ranged });
-  const count = (d: string) => new Set((byDay.get(d) ?? []).map((x) => x.c)).size;
+  // How recent a signal must be (types.ts sigInRange, bandByAge; owner audit 2026-12-03): every row reads the strength its
+  // age allows, and the page's ranges and the latest day Home reads list only signals that happened in the last 30 days (or
+  // are true today: an open role, a gap). A raise under FUNDING_SIGNAL_MIN_USD kept before that rule is no signal either.
+  // A day asked for by its link (an email's, Slack's) still lists what it listed, at the strength its age allows.
+  const aged = (x: RadarSentRow): RadarSentRow => {
+    const b = bandByAge(x.b, x, today);
+    return b === x.b ? x : { ...x, ...(b ? { b } : {}) };
+  };
+  const recent = (x: RadarSentRow, days: number) => sigInRange(x, today, days) && (x.kind !== "funding" || raiseSignals(x.l));
+  const widest = Math.max(...RADAR_RANGES.map((r) => r.days));
+  const byDayIn = (days: number) => new Map([...byDay].map(([d, rows]) => [d, rows.filter((x) => recent(x, days)).map(aged)] as const));
+  const current = byDayIn(widest);
+  const count = (d: string) => new Set((current.get(d) ?? []).map((x) => x.c)).size;
   const latest = list.find((d) => count(d) > 0) ?? today;
   const day = inKeep ? asked! : ranged ? today : latest;
-  // The page's ranges: each company once, at its latest day in the range.
-  const cut = (n: number) => rangeRows(byDay, kept.slice(0, n));
+  // The page's ranges: each company once, at its latest day in the range, by the signals that happened in it.
+  const cut = (n: number) => rangeRows(n === widest ? current : byDayIn(n), kept.slice(0, n));
   const ranges = ranged ? RADAR_RANGES.map((r) => ({ range: r.range, companies: cut(r.days).dayOf.size })) : [];
   /** The oldest day a range could list from: the page says so when the last 30 days hold only a few days of picks. */
-  const since = ranged ? [...kept].reverse().find((d) => (byDay.get(d) ?? []).length > 0) ?? null : null;
-  const range: RadarRange | null = !ranged || inKeep ? null : (radarRangeOf(rangeAsked) ?? ranges.find((r) => r.companies > 0)?.range ?? "30d");
-  const shown = range ? cut(RADAR_RANGES.find((r) => r.range === range)!.days) : { rows: byDay.get(day) ?? [], dayOf: null };
+  const since = ranged ? [...kept].reverse().find((d) => (current.get(d) ?? []).length > 0) ?? null : null;
+  const range: RadarRange | null = !ranged || inKeep ? null : (radarRangeOf(rangeAsked) ?? RADAR_DEFAULT_RANGE);
+  const shown = range ? cut(RADAR_RANGES.find((r) => r.range === range)!.days) : { rows: inKeep ? (byDay.get(day) ?? []).map(aged) : current.get(day) ?? [], dayOf: null };
   // Nothing in Crystal Ball is locked on the trial, Pro or Close (owner, 2026-12-01): every company is named here, the
   // table keeps it as the plan has it, and opening it is free (the trial's up to TRIAL_OPENS_DAILY a day). Once the trial
   // has opened today's companies, the rest are described again and the page says why (trialCap). Free names none.

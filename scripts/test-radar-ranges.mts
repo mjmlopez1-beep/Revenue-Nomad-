@@ -9,8 +9,8 @@
  * rule is about UTC days. Covered:
  *   - each range's companies and counts, a company on several days once at its latest day with
  *     that day's lines, most likely first then newest;
- *   - the range that opens by default: Today when it has companies, else Last 7 days, else Last
- *     30 days; a range asked for by name; a name that isn't one;
+ *   - the range that opens by default: Last 30 days, every time (owner audit 2026-12-03); a range
+ *     asked for by name; a name that isn't one;
  *   - old links: a kept day (?sig=, &day=) opens that day alone, exactly what was kept, with the
  *     ranges beside it; a day 30 days back (kept, outside Last 30 days) too; one older than what is
  *     kept opens the default range and says so; without &range= the view is the one Home, Today's
@@ -213,15 +213,17 @@ async function main() {
 
   console.log("\nThe range that opens by default");
   const auto = await view(RAE, "auto");
-  check("Today has companies: Today", auto?.range === "today" && ids(auto).join() === ids(today).join(), auto?.range);
+  // Changed (owner audit 2026-12-03): the page opens on the last 30 days every time (types.ts RADAR_DEFAULT_RANGE), never on
+  // Today's zero while Home and the menu count companies. It used to open on Today when Today had companies, else 7, else 30.
+  check("the default is the last 30 days, even when Today has companies", auto?.range === "30d" && ids(auto).join() === ids(month).join() && types.RADAR_DEFAULT_RANGE === "30d", auto?.range);
   const quiet = await view("tok-qui-ranges", "auto");
-  check("a quiet day: Last 7 days, never a zero", quiet?.range === "7d" && quiet.rows.length === 2 && counts(quiet).today === 0, { range: quiet?.range, counts: counts(quiet) });
+  check("a quiet day: Last 30 days, never a zero", quiet?.range === "30d" && quiet.rows.length === 2 && counts(quiet).today === 0, { range: quiet?.range, counts: counts(quiet) });
   check("its rows: most likely first", ids(quiet).join() === [P.e, P.d].join(), ids(quiet));
   const older = await view("tok-uma-ranges", "auto");
   check("nothing this week: Last 30 days", older?.range === "30d" && ids(older).join() === P.k && counts(older)["7d"] === 0, { range: older?.range, counts: counts(older) });
   const none = await view("tok-nil-ranges", "auto");
   check("nothing at all: Last 30 days, empty", none?.range === "30d" && none.rows.length === 0 && Object.values(counts(none)).every((n) => n === 0), none);
-  check("a range that isn't one opens the default", (await view(RAE, "90d"))?.range === "today" && (await view("tok-qui-ranges", ""))?.range === "7d");
+  check("a range that isn't one opens the default", (await view(RAE, "90d"))?.range === "30d" && (await view("tok-qui-ranges", ""))?.range === "30d");
   check("a range asked for by name opens it, even an empty one", (await view("tok-qui-ranges", "today"))?.range === "today" && (await view("tok-qui-ranges", "today"))?.rows.length === 0);
 
   console.log("\nOld links: a day");
@@ -235,7 +237,7 @@ async function main() {
   const d30 = await view(RAE, "auto", ago(30));
   check("a day 30 back is still kept: its link opens it", d30?.range === null && ids(d30).join() === P.i && !d30.expired, d30);
   const d33 = await view(RAE, "auto", ago(33));
-  check("a day older than what is kept: the default range, and it says so", !!d33?.expired && d33.range === "today" && !ids(d33).includes(P.j), { expired: d33?.expired, range: d33?.range });
+  check("a day older than what is kept: the default range, and it says so", !!d33?.expired && d33.range === "30d" && !ids(d33).includes(P.j), { expired: d33?.expired, range: d33?.range });
   check("a day that isn't one: the same", !!(await view(RAE, "auto", "../../x"))?.expired);
   const place = (q: string) => parsePlace({} as never, q, new Set());
   check("an email's link (?p=table&sig=) still opens Crystal Ball on that day", place(`?p=table&sig=${ago(1)}`).p === "radar" && place(`?p=table&sig=${ago(1)}`).sig === ago(1) && !place(`?p=table&sig=${ago(1)}`).range);

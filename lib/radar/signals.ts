@@ -46,6 +46,7 @@ import { titleWithout } from "../scan/clean";
 import { siteKey } from "../tableFields";
 import type { RadarKind } from "./types";
 import type { FundingCompany, FundingEvent } from "./sources/funding";
+import { raiseSignals } from "../funding/types";
 import {
   GAP_FUNCTIONS, GAP_MIN_BAND, GAP_MIN_SHARE, GAP_STAGES, GAP_STARTS, HEADCOUNT_PRIORS, REHIRE_MONTHS, SIZE_BANDS, TENURE_MARKS, TENURE_UNTIL, countTransitions, dayInMonthMs, isStage, monthIndex, monthSpan, propensity, windowOpensMs,
   type SeatPoint, type TransitionCounts,
@@ -528,6 +529,8 @@ export function detectSignals(seed: Seed, s: State, sinceMs: number, nowMs: numb
   for (const f of funding) {
     const at = Date.parse(f.at);
     if (!inWindow(at) || !g.companies.has(f.companyId)) continue;
+    // A raise under FUNDING_SIGNAL_MIN_USD is no growth signal (owner audit 2026-12-03): it stays a fact on the record.
+    if (!raiseSignals(f.amount)) continue;
     // Dated by the day the raise happened (its first sale, else its filing) where the source says, else the day it was reported.
     const on = f.on && /^\d{4}-\d{2}-\d{2}$/.test(f.on) && Date.parse(`${f.on}T12:00:00Z`) <= nowMs + 86_400_000 ? f.on : f.at.slice(0, 10);
     push({ key: `fund:${T.pubId(f.companyId)}:${on}`, kind: "funding", at: new Date(at).toISOString(), atMs: at, happened: on, companyId: f.companyId, engagementId: null, fn: null, title: null, round: f.round, amount: f.amount, ...(f.note ? { fundNote: f.note } : {}), ...(f.history ? { history: true as const } : {}) });

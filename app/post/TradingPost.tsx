@@ -840,8 +840,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /*
    * The radar's list (page "radar", Radar.tsx): a range of the member's signals (Today, Last 7
    * days, Last 30 days), or one day, the page the email's and Slack's links open (?sig=). Both
-   * null: the range that opens by default (Today if it has companies, else Last 7 days, else Last
-   * 30 days). The record opened from it steps through the same companies (navRows).
+   * null: the range that opens by default (the last 30 days, lib/radar/types.ts RADAR_DEFAULT_RANGE). The record opened from it steps through the same companies (navRows).
    */
   const [sigDay, setSigDayRaw] = useState<string | null>(place0.sig);
   const [radarRange, setRadarRange] = useState<RadarRange | null>(place0.range ?? null);
@@ -850,7 +849,13 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** The page on screen: the table's own place, except under a record opened from Home or Crystal Ball, which opens over that page. */
   const onScreen: Page = page === "table" && drawer?.over ? drawer.over : page;
   // A record opened from Crystal Ball (or an email's card straight to it) keeps the day's companies loaded: its Open reads them.
-  const radar = useRadarDay(onScreen === "radar" || drawer?.returnTo === "radar", sigDay, radarRange, [me.function, me.icp, me.before]);
+  // A record open anywhere reads Crystal Ball's companies once too, so its Need says what Crystal Ball says (owner audit
+  // 2026-12-03: Strong there, Quiet here). Once loaded it stays; the page itself reads them again when it opens.
+  const [radarSeen, setRadarSeen] = useState(false);
+  const radar = useRadarDay(onScreen === "radar" || drawer?.returnTo === "radar" || (!!drawer && !radarSeen), sigDay, radarRange, [me.function, me.icp, me.before]);
+  useEffect(() => {
+    if (radar.stale && !radarSeen) setRadarSeen(true);
+  }, [radar.stale, radarSeen]);
   // [google network] Crystal Ball cut to the companies where the member knows someone (the connect moment's button).
   const [radarKnow, setRadarKnow] = useState(false);
   // [google network] Your network opened at one of its parts (Crystal Ball's "Where you know someone" leads to its warm paths), for that visit.

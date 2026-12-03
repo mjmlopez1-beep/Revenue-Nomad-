@@ -245,13 +245,19 @@ export function fitWords(icp: Icp | null | undefined, facts: { industry?: string
 
 /** Room kept at each end of the timeline, as a share of its width, so a dot today stays inside. */
 export const TL_EDGE = 0.03;
-/** The timeline: the last 12 months up to today, each signal's dot as a share of the width (today at 1 - TL_EDGE). Dated facts only: no window ahead. */
+/**
+ * The timeline: the last 12 months up to today, each signal's dot as a share of the width (today at 1 - TL_EDGE). Dated
+ * facts only: no window ahead. A signal from before the 12 months is no dot (null), never one at the left edge as if it
+ * were 12 months ago (owner audit 2026-12-03).
+ */
 export function timeline(sigs: readonly Pick<RadarSigView, "at">[], today: string): { dots: (number | null)[] } {
   const now = Date.parse(`${today}T12:00:00Z`);
   const MONTH = 30.44 * 86_400_000;
   const dots = sigs.map((s) => {
     if (!s.at) return null;
-    const back = Math.min(12, Math.max(0, (now - Date.parse(`${s.at}T12:00:00Z`)) / MONTH));
+    const ago = (now - Date.parse(`${s.at}T12:00:00Z`)) / MONTH;
+    if (!(ago <= 12)) return null;
+    const back = Math.max(0, ago);
     return TL_EDGE + (1 - 2 * TL_EDGE) * ((12 - back) / 12);
   });
   return { dots };

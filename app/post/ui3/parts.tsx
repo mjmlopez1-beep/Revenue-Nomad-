@@ -68,8 +68,8 @@ export function CoLogo({ i, s = 40, name }: { i: CoInfo; s?: number; name?: stri
 }
 
 /**
- * What a fit ring counts: criteria matched out of the ones on file (or traits shared, for a
- * lookalike), each named. A trait marked `unknown` is "Not on file": listed, never counted.
+ * What a fit ring counts: criteria matched out of the ones the ideal client names (or traits shared,
+ * for a lookalike), each named. A trait marked `unknown` is "Not on file": not matched yet, never a miss.
  * `signals`: the buying signals, listed apart. `client`: the member's own client, never scored.
  */
 export interface FitLike {
@@ -93,7 +93,7 @@ const fitWords = (f: FitLike) => {
   const sig = (f.signals ?? []).filter((t) => t.on).map((t) => t.label);
   // No ideal client set at all: said the same on the ring, the company page and the record (model.ts fitCount).
   const noIcp = practice && !of && f.asked === 0;
-  const count = practice ? (of ? `${f.n} of ${of} on file match` : noIcp ? "set your ideal client to see fit" : "nothing on file to compare yet") : `${f.n} of ${of} traits match`;
+  const count = practice ? (of ? `${f.n} of ${of} match` : noIcp ? "set your ideal client to see fit" : "nothing on file to compare yet") : `${f.n} of ${of} traits match`;
   const head = noIcp ? "Set your ideal client to see fit." : `${practice ? FITS_IDEAL : "Fit"}: ${count}${f.band && of ? `, ${f.band.toLowerCase()}` : ""}.`;
   const list = [on.length ? `Matched: ${on.join(", ")}.` : "", off.length ? `Not matched: ${off.join(", ")}.` : "", none.length ? `Not on file: ${none.join(", ")}.` : "", sig.length ? `Buying signals: ${sig.join(", ")}.` : ""].filter(Boolean).join(" ");
   return { of, head, list, practice, count };
