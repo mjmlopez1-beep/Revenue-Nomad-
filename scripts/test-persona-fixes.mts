@@ -168,7 +168,7 @@ async function main() {
   check("the rate choice's line no longer says 1 more to see your name", !/1 more to see your name/.test(src("app/post/ui.tsx")));
   check("Add what you know is in the phone's top bar too", /phone \? \(\s*<button type="button" className="ws-add ws-add-phone" onClick=\{onAdd\} aria-label="Add what you know"/.test(src("app/post/shell/Header.tsx")));
   const CW = await import("../lib/confirmWords");
-  check('the confirm says "no credit" before the tap where it pays nothing', CW.confirmPrice({}) === "no credit" && CW.confirmPrice({ pay: true }) === "+1 credit" && /Confirm\{cell\.s === "value" && cell\.pay \? " · \+1" : " · no credit"\}/.test(src("app/post/company/sections/Facts.tsx")));
+  check('the confirm says "no credit" before the tap where it pays nothing', CW.confirmPrice({}) === "no credit" && CW.confirmPrice({ pay: true }) === "earn 1 credit" && /cell\.s === "value" && cell\.pay \? "Confirm it, earn 1 credit" : "Confirm · no credit"/.test(src("app/post/company/sections/Facts.tsx"))); // owner audit 2026-12-03: earning reads as earning
   // A fact from Merlin's own records (the seed's industry): confirming earns nothing, and the answer says so.
   const CON = tok(84);
   const c0 = (await t.buildView(CON)).me.credits;

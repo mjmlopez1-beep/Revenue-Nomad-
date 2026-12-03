@@ -87,4 +87,4 @@
 .ui3 .m-top > .m-crumb + .m-sp { display: none; }
 .ui3 .m-crumb .u3-cr { flex: none; }
 .ui3 .m-crumb .u3-cr > svg { flex: none; }
-.ui3 .m-crumb b { flex: 0 1 auto; min-width: 0; }
+.ui3 .m-crumb b { flex: 0 1 auto; min-width: min(9em, 100%); }

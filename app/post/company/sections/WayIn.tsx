@@ -218,7 +218,7 @@ export function YourWayIn({ i, seats }: { i: CoInfo; seats: EngagementRec[] }) {
                 <span className="tp-notyet">Nobody named yet</span>
                 {!hidden && (
                   <button type="button" className="btn btn-sm btn-ghost tp-addlink" onClick={() => setAdding(e.id)}>
-                    Know who held it? Add them <span className="plus1">+1</span>
+                    Know who held it? Add them, <span className="plus1">earn 1 credit</span>
                   </button>
                 )}
               </span>
