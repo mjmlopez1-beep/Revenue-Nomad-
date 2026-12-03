@@ -247,34 +247,12 @@ async function main() {
     check("Free: since the start of the UTC month, 100% of 10", free.meter?.basis === "month" && free.meter.since === new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1)).toISOString() && free.meter.leftPct === 100 && free.meter.balance === 10 && free.meter.nextGrantAt === null, free.meter);
   }
 
-  console.log("\nThe connector after a spend");
+  console.log("\nThe connector on Free");
   {
+    // Agent access is on Pro and Close (and the trial): a Free member's assistant is told so, and nothing is spent.
     const j = await agent("mem_jordan");
-    const ids = ((await j.call("search_companies", { limit: 10 })).out.companies as { id: string }[]).map((x) => x.id);
-    check("setup: five locked companies to open (2 credits each on Free)", ids.length >= 5, ids.length);
-    const quote = await j.call("unlock", { entity: "company", id: ids[0], field: "identity" });
-    check("a quote spends nothing: no credits line", quote.out.confirmed === false && quote.texts.length === 1, quote.texts);
-    const one = await j.call("unlock", { entity: "company", id: ids[0], field: "identity", confirm: true });
-    check("a spend: the answer adds one line, \"8 credits left (80% of this month's).\"", one.out.confirmed === true && one.texts.length === 2 && one.texts[1] === "8 credits left (80% of this month's).", one.texts);
-    await j.call("unlock", { entity: "company", id: ids[1], field: "identity", confirm: true });
-    await j.call("unlock", { entity: "company", id: ids[2], field: "identity", confirm: true });
-    const low = await j.call("unlock", { entity: "company", id: ids[3], field: "identity", confirm: true });
-    check(
-      "at 20%: how to get more, with the connector's billing link",
-      low.texts[1] === "2 credits left (20% of this month's). To keep going, top up 50 credits for $19, or move to Pro for 100 credits each month. https://post.example.com/?p=billing&plans=1&from=claude_credits",
-      low.texts[1],
-    );
-    const box = (await t.loadState()).inbox?.mem_jordan ?? [];
-    check("the bell: one line at 80% used, to Credits and usage Plans", box.filter((x) => x.kind === "credits").length === 1 && box[0].line === "You've used 80% of this month's credits · Top up or upgrade" && box[0].href === "/?p=billing&plans=1", box.map((x) => x.line));
-    await j.call("unlock", { entity: "company", id: ids[4], field: "identity", confirm: true });
-    const after = (await t.loadState()).inbox?.mem_jordan ?? [];
-    const lines = after.filter((x) => x.kind === "credits").map((x) => x.line);
-    check("at 0: the second line, and the 80% line only once", lines.length === 2 && lines.filter((l) => /80%/.test(l)).length === 1 && lines.includes("You've used all of this month's credits · Top up or upgrade"), lines);
-    const prof = ((await t.loadState()).profiles as Record<string, { meterBell?: { since: string; told: string[] } }>).mem_jordan;
-    check("the stored mark: the period's start and what was said, nothing else", JSON.stringify(Object.keys(prof.meterBell ?? {})) === '["since","told"]' && JSON.stringify(prof.meterBell?.told) === '["80","0"]', prof.meterBell);
-    const me = await meOf("mem_jordan");
-    check("Me.meter at 0: 0%, low", me.meter?.leftPct === 0 && me.meter.low && me.meter.spent === 10, me.meter);
-    check("a read call adds nothing", (await j.call("my_account")).texts.length === 1);
+    const r = await j.call("search_companies", { limit: 10 });
+    check("Free: the connector refuses with the plan words, nothing spent", r.isError && /Agent access is on Pro and Close/.test(r.texts.join(" ")) && (await meOf("mem_jordan")).meter?.balance === 10, r.texts.join(" ").slice(0, 200));
     await j.client.close();
   }
 

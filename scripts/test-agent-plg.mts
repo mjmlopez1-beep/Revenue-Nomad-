@@ -151,22 +151,13 @@ async function main() {
     await j.client.close();
   }
 
-  console.log("\nFree: locked stays locked");
+  console.log("\nFree: no agent access (Pro and Close only)");
   {
     const j = await agent("mem_free");
-    const p = await j.call("prep_meeting", { company: CEDAR });
-    const pid = String(p.out.company_id ?? "");
-    check("prep_meeting on a locked company describes it, never names it", !p.isError && p.out.locked === true && p.out.company === "Locked company" && !/Cedar|cedarandpine/.test(p.text), p.text.slice(0, 400));
-    check("  and says what opening it costs", /unlock with entity company, field identity \(2 credits/.test(String(p.out.locked_note)));
-    check("  no person's name or email leaks", !/Dana|Whitfield|dana@/.test(p.text));
-    check("  the questions never name it", ((p.out.questions_to_ask as string[]) ?? []).every((q) => !/Cedar/.test(q)));
-    const f = await j.call("find_clients", {});
-    check("find_clients answers and never names a locked company", !f.isError && Array.isArray(f.out.clients) && !/Cedar and Pine|Halcyon Freight|Larkspur Learning/.test(f.text), f.text.slice(0, 400));
-    check("  each client has a reason", ((f.out.clients as { reason?: string }[]) ?? []).every((c) => typeof c.reason === "string"), f.out.clients);
-    const d = await j.call("draft_outreach", { company: pid });
-    check("draft_outreach at a locked company: no draft, no Gmail link, the unlock said", !d.isError && d.out.locked === true && !("open_in_gmail" in d.out) && !/Cedar|Dana/.test(d.text), d.text.slice(0, 300));
-    const w = await j.call("weekly_changes");
-    check("weekly_changes answers with counts and items", !w.isError && typeof w.out.counts === "object" && Array.isArray(w.out.items), w.text.slice(0, 300));
+    for (const [tool, args] of [["prep_meeting", { company: CEDAR }], ["find_clients", {}], ["draft_outreach", { company: CEDAR }], ["weekly_changes", {}]] as [string, Record<string, unknown>][]) {
+      const r = await j.call(tool, args);
+      check(`${tool} on Free: refused with the plan words and an upgrade link, nothing named`, r.isError && /Agent access is on Pro and Close/.test(r.text) && /from=agent/.test(r.text) && !/Cedar|Dana/.test(r.text), r.text.slice(0, 300));
+    }
     await j.client.close();
   }
 
@@ -205,8 +196,8 @@ async function main() {
   {
     const v = L.agentViewIn(await t.loadState(), "mem_pro", [], { network: false, paths: false, granola: false, calls: false, send: false }, null);
     check("asks, company searches, proposals and credits are counts from the log", v.strip.asks >= 5 && v.strip.searches === 0 && v.strip.proposals === 0 && v.strip.spent === v.weekSpent, v.strip);
-    const vf = L.agentViewIn(await t.loadState(), "mem_free", [], { network: false, paths: false, granola: false, calls: false, send: false }, null);
-    check("  find_clients counts as a company search", vf.strip.searches >= 1, vf.strip);
+    const vt = L.agentViewIn(await t.loadState(), "mem_trial", [], { network: false, paths: false, granola: false, calls: false, send: false }, null);
+    check("  find_clients counts as a company search", vt.strip.searches >= 1, vt.strip);
   }
 
   console.log("\nAsk Claude and Ask ChatGPT links");
