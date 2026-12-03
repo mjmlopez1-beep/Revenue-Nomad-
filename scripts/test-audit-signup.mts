@@ -226,7 +226,7 @@ async function main() {
   check("the join form waits on its link every 3 seconds and signs itself in", /useLinkWait\(step === "sent" && emailOn, \(\) => onSignedIn\(\)\)/.test(jf) && /useLinkWait\(open && emailOn && mailState === "sent"/.test(src("app/landing/SignIn.tsx")));
   const LW = await import("../app/landing/linkWait");
   check("every 3 seconds, for the link's 20 minutes, with signInWait", LW.WAIT_POLL_MS === 3000 && LW.WAIT_FOR_MS === S.SIGNIN_TTL_MS && /post<\{ in\?: boolean \}>\(\{ signInWait: true \}\)/.test(src("app/landing/linkWait.ts")));
-  check("under the code box: where they will land", JF.LAND_LINE === "You'll land on your first company and a note drafted for you." && /<p className="lp-join-help lp-join-land">\{LAND_LINE\}<\/p>\s*<\/form>/.test(jf));
+  check("under the code box: where they will land", JF.LAND_LINE === "New to Merlin? You'll land on your first company with a note drafted for you." && /<p className="lp-join-help lp-join-land">\{LAND_LINE\}<\/p>\s*<\/form>/.test(jf));
   check("Check your inbox says plainly a returning email signs in, the same words for everyone", JF.RETURNING_LINE === "If this email already has an account, the link signs you in to it." && /\{RETURNING_LINE\}/.test(jf));
   const rootSrc = src("app/Root.tsx");
   check("the device that opened the link asks before it signs the other one in", /if \(handoff\)\s*toast\(HANDOFF_ASK/.test(rootSrc) && /approveWait: handoff/.test(rootSrc));
