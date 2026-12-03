@@ -33,8 +33,8 @@ export interface DrawerEnv {
 export const EnvCtx = createContext<DrawerEnv>({ touch: false, phone: false, contact: null, company: "", hidden: false, exempt: false });
 export const useEnv = () => useContext(EnvCtx);
 
-/** An overlay sits above the record (a popover, the fact editor, a sheet or the Add modal): Esc is its to take. */
-export const overlayAbove = () => !!document.querySelector(".tp-pop, .tp-modal-wrap, .tp-sheet-wrap");
+/** An overlay sits above the record (a popover, the fact editor, a sheet, the Add modal, or the new design's person view): Esc is its to take. */
+export const overlayAbove = () => !!document.querySelector(".tp-pop, .tp-modal-wrap, .tp-sheet-wrap, .ui3 .pc:not([hidden])");
 
 /**
  * Esc for something open inside the record (a form, a confirm step, the fact sheet). It runs

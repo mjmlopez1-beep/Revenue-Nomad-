@@ -884,7 +884,7 @@
 .ui3 .pc-about .pc-dl > div { grid-template-columns: 96px minmax(0, 1fr); }
 .ui3 .pc-why-h { margin-top: 12px; }
 /* A sheet a person view opens (the drafted note, a seat holder's message) goes above the view, never under it. */
-body:has(.ui3 .pc) .tp-sheet-wrap { z-index: 80; }
+html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .ui3 .pc-why { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
 .ui3 .pc-why li { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.4; color: var(--m-ink-2); }
 .ui3 .pc-why svg { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--m-forest-3); }
