@@ -165,7 +165,8 @@ export function parsePlace(me: Me, search: string, off: Set<string>, from?: stri
   // and so does an older email's "See who" (?upgrade=radar).
   // A day still to come, or one that is no date (?sig=2099-12-31, 2026-13-45), is no day of the radar: a future day reads as today.
   const sig = sigDayOf(q.get("sig"));
-  const raw = q.get("p");
+  // Workflows' address is ?p=workflows (its one name, owner audit 2026-12-03); the old ?p=alerts, in emails and Slack, opens it too.
+  const raw = q.get("p") === "workflows" ? "alerts" : q.get("p");
   // Proposals' old Contracts screen (?p=proposals&ct=1) is the page Contracts in the new look, and so is a contract
   // an old link names there (?p=proposals&dc=<id>, the alerts' and emails' links): Contracts opens it (contracts/ContractsPage.tsx).
   // Google's return from connecting (?p=network&google=connected) and the short addresses (?p=voice) are Settings in the new look (settingsSecOf).

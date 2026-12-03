@@ -51,8 +51,8 @@ export async function pathsAct(op: "import" | "delete" | "importCsv" | "deleteCs
   }
 }
 
-/** The member's ways in, or null while loading, signed out, or with the feature off. */
-export function usePaths(): { view: PathsView | null; failed: boolean; version: number } {
+/** The member's ways in, or null while loading, signed out, or with the feature off. `ready`: the answer (or its failure) is in. */
+export function usePaths(): { view: PathsView | null; failed: boolean; version: number; ready: boolean } {
   const [s, setS] = useState<Snap>(snap);
   useEffect(() => {
     subs.add(setS);
@@ -63,7 +63,7 @@ export function usePaths(): { view: PathsView | null; failed: boolean; version: 
     };
   }, []);
   const a = s.answer;
-  return { view: a && a.on ? a : null, failed: s.failed, version: s.version };
+  return { view: a && a.on ? a : null, failed: s.failed, version: s.version, ready: !!a || s.failed };
 }
 
 /** How many ways in the member has at a company (its public id): { n, first }, or null. */

@@ -21,3 +21,27 @@ export const UI3_GROUP_KEYS = {
   community: ["fractionals", "messages"],
   more: ["find", "settings", "billing", "credits", "agent", "metrics"],
 } as const;
+
+/**
+ * A nav count that holds still (owner audit 2026-12-03: Warm Paths read 1, then 7, then 1). The count
+ * shows only once everything it is worked out from has loaded (`ready`); until then the last value
+ * shown stays, or none on a fresh page. It changes only when the loaded data changes.
+ */
+export const holdCount = (shown: number | null, ready: boolean, value: number | null): number | null => (ready ? value : shown);
+
+/**
+ * Pages marked Coming soon leave the sidebar's groups for one "Coming soon" line at the foot of the nav
+ * (owner audit 2026-12-03, fix 15): two slots that lead to nothing are not two choices. Their pages
+ * stay reachable from that line.
+ */
+export const SOON_PILL = "Coming soon";
+export function splitSoon<T extends { pill?: string | null }>(items: T[]): { live: T[]; soon: T[] } {
+  return { live: items.filter((x) => x.pill !== SOON_PILL), soon: items.filter((x) => x.pill === SOON_PILL) };
+}
+
+/**
+ * The breadcrumb's parents. Home shows no breadcrumb at all (owner audit 2026-12-03, fix 14), and a
+ * parent that has no room is left out whole, never cut to one letter ("C.", "W.").
+ */
+export const crumbParents = <C extends { label: string }>(crumbs: C[], title: string, room: boolean): C[] => (title === "Home" || !room ? [] : crumbs.filter((c) => c.label !== title));
+export const showCrumb = (crumbs: unknown[], title: string) => !(title === "Home" && !crumbs.length);

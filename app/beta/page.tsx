@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Root from "../Root";
 import ServerLanding from "../landing/skin/ServerLanding";
-import { rootStart, type SearchParams } from "@/lib/rootStart";
+import { rootLook, rootStart, type SearchParams } from "@/lib/rootStart";
 
 /** The canonical address (lib/site.ts gives the host). */
 export const metadata: Metadata = { alternates: { canonical: "/beta" } };
@@ -15,5 +15,5 @@ export const metadata: Metadata = { alternates: { canonical: "/beta" } };
 export default async function Beta({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const jar = await cookies();
   const start = rootStart(await searchParams, (n) => jar.get(n)?.value);
-  return <Root start={start} beta landing={start === "landing" ? <ServerLanding /> : undefined} />;
+  return <Root start={start} beta look={start === "member" ? rootLook() : null} landing={start === "landing" ? <ServerLanding /> : undefined} />;
 }

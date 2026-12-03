@@ -53,6 +53,13 @@ async function alertsInbox(ids?: string[] | "all"): Promise<InboxView | { error:
   }
 }
 
+/**
+ * What the bell last read, kept for the whole visit. The bell is drawn again when a page with its own
+ * header opens (Rate benchmarks, Workflows), and it starts from these, so its number never drops to the
+ * messages alone and climbs back while the inbox loads again (owner audit 2026-12-03: 13, then 1, then 13).
+ */
+const kept: { v: CloseInboxView | null; mine: InboxView | null; vIn: boolean; mineIn: boolean; n: number | null } = { v: null, mine: null, vIn: false, mineIn: false, n: null };
+
 /** Where an inbox line opens, from its in-app address: a company's record, or a page. */
 function goHref(href: string, ui: { openCompany: (id: string) => void; openPage: (p: never) => void } | null, go: { hiring: () => void; radar: () => void; messages: () => void; alerts: () => void }) {
   const q = new URLSearchParams(href.startsWith("/?") ? href.slice(2) : "");
@@ -62,7 +69,7 @@ function goHref(href: string, ui: { openCompany: (id: string) => void; openPage:
   const p = q.get("p");
   if (p === "radar" || q.get("sig")) return go.radar();
   if (p === "messages") return go.messages();
-  if (p === "alerts" || !p || !ui) return go.alerts();
+  if (p === "alerts" || p === "workflows" || !p || !ui) return go.alerts();
   ui.openPage(p as never);
 }
 
@@ -109,8 +116,11 @@ export function Bell({
   fn,
   go,
   ember,
+  ready = true,
 }: {
   counts: BellCounts;
+  /** Everything the counts are worked out from has loaded (the whole table). Until then the number last shown holds. */
+  ready?: boolean;
   /** The member's function, to name the roles ("3 new Sales roles"). */
   fn: string | null;
   go: { messages: () => void; peers: () => void; following: () => void; hiring: () => void; radar: () => void; alerts: () => void };
@@ -120,13 +130,26 @@ export function Bell({
   const ui = useContext(UiCtx);
   const toast = useToast();
   const [asking, setAsking] = useState<string | null>(null);
-  const [v, setV] = useState<CloseInboxView | null>(null);
-  const [mine, setMine] = useState<InboxView | null>(null);
+  const [v, setV0] = useState<CloseInboxView | null>(kept.v);
+  const [mine, setMine0] = useState<InboxView | null>(kept.mine);
+  const [vIn, setVIn] = useState(kept.vIn);
+  const [mineIn, setMineIn] = useState(kept.mineIn);
+  const setV = (x: CloseInboxView) => ((kept.v = x), setV0(x));
+  const setMine = (x: InboxView) => ((kept.mine = x), setMine0(x));
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const load = useCallback(() => {
-    void inbox().then((r) => !("error" in r) && setV(r));
-    void alertsInbox().then((r) => !("error" in r) && setMine(r));
+    void inbox().then((r) => {
+      if (!("error" in r)) setV(r);
+      kept.vIn = true;
+      setVIn(true);
+    });
+    void alertsInbox().then((r) => {
+      if (!("error" in r)) setMine(r);
+      kept.mineIn = true;
+      setMineIn(true);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     load();
@@ -184,7 +207,13 @@ export function Bell({
       },
     });
   lines.push(...dated.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20));
-  const n = lines.filter((l) => l.fresh).length;
+  const nNow = lines.filter((l) => l.fresh).length;
+  // One number, worked out once the table and both inboxes are in; until then the one last shown (or none).
+  const settled = ready && vIn && mineIn;
+  const n = settled ? nNow : kept.n ?? 0;
+  useEffect(() => {
+    if (settled) kept.n = nNow;
+  }, [settled, nNow]);
   const inboxUnread = (v?.open ? v.unread : 0) + (mine?.unread ?? 0);
   return (
     <>

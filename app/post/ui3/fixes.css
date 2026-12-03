@@ -79,10 +79,12 @@
 /* A trigger's words wrap instead of being cut off. */
 .ui3 .w3-wf .al-trig, .ui3 .w3-wf .al-trig-b { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 
-/* The breadcrumb in a narrow top bar: the trail before the page gives way first (to an ellipsis), and the page's own
-   name keeps at least 9em, so it never comes down to one letter at 1280. */
+/* The breadcrumb takes the bar's free width, so it can tell when its parents fit (Shell.tsx Crumbs). A parent never
+   shrinks to a letter: with no room it is left out whole, and only the page's own title ever ends in an ellipsis
+   (owner audit 2026-12-03, fix 14). */
 .ui3 .m-crumb { min-width: 0; }
-.ui3 .m-crumb .u3-cr { flex: 0 4 auto; min-width: 2.5em; overflow: hidden; }
-.ui3 .m-crumb .u3-cr > a, .ui3 .m-crumb .u3-cr > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ui3 .m-top > .m-crumb { flex: 1 1 auto; }
+.ui3 .m-top > .m-crumb + .m-sp { display: none; }
+.ui3 .m-crumb .u3-cr { flex: none; }
 .ui3 .m-crumb .u3-cr > svg { flex: none; }
-.ui3 .m-crumb b { flex: 0 1 auto; min-width: min(9em, 100%); }
+.ui3 .m-crumb b { flex: 0 1 auto; min-width: 0; }
