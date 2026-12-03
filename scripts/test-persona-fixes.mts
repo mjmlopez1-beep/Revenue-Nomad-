@@ -74,6 +74,8 @@ async function main() {
     ["Marketing", US([])],
     ["Finance", US(["Fintech", "SaaS", "Health Care"])],
     ["RevOps", US(["SaaS", "IT Services"])],
+    // An industry the made-up seed has no hiring in: the "none" side (SaaS now meets its related software industries).
+    ["RevOps", US(["Veterinary & Animal Health"])],
     ["Sales", null],
   ];
   const NEW = tok(81);

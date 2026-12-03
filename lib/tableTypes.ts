@@ -730,6 +730,8 @@ export interface IcpSuggest {
   industry: string | null;
   size: string | null;
   country: string | null;
+  /** How the client sells, as Yes adds it ("B2B", "Mid-market", "Inside sales"). Left out when none is on file. */
+  sells?: string[];
   /** The values Yes adds to the ideal client. */
   icp: Icp;
 }

@@ -23,10 +23,10 @@ import { dateWords, kindLabel, latestAt, sigLine, sigParts, sigWhen, sourcesLine
 import { crystalButton } from "../todayModel";
 import type { CoInfo } from "../model";
 import { useUi3Head } from "./head";
-import { useCoActs } from "./data";
+import { goTargets, useCoActs } from "./data";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, Traits, Wait } from "./parts";
-import { FITS_IDEAL, NOT_IN_FIT, coFacts, coLine, coTitle, fit7, fitCount, plural } from "./model";
+import { FITS_IDEAL, NOT_IN_FIT, coFacts, coLine, coTitle, fit7, fitCount, openRole, plural } from "./model";
 import { oppTitle } from "./Home";
 import { ActNowPanel, MySignalsSheet, actNowRows, loadActNow, useActNow } from "./ActNow";
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
@@ -106,6 +106,9 @@ export function Ui3Crystal() {
   // Act now is the part of All that passes the member's signal rules: counted from the same companies All lists.
   const inBall = useMemo(() => new Set(rows.map((r) => r.row.id)), [rows]);
   const actN = actNowRows(act.data, inBall).length;
+  // Hiring in the member's function now, but outside their ideal client: Target companies lists them, Crystal Ball doesn't.
+  // Said here, so a short list here never reads as "nobody is hiring" (owner beta, 2026-12-03: 0 here, 19 there).
+  const outside = useMemo(() => (fn ? c.infos.filter((i) => !inBall.has(i.c.id) && openRole(i, fn)?.mine).length : 0), [c.infos, inBall, fn]);
 
   const crystalClick = useCrystalClick();
   const explore = useCallback((r: CRow) => void crystalClick(r.row.id, !!r.i.c.hidden, () => c.openCompany(r.row.id)), [crystalClick, c]);
@@ -210,6 +213,16 @@ export function Ui3Crystal() {
             {todayCut?.none && (
               <p className="m-small cb-today-none" role="status" data-today-none>
                 {NO_SIGNALS_TODAY}
+              </p>
+            )}
+            {outside > 0 && (
+              <p className="cb-outside" data-outside>
+                <span>
+                  <strong>{plural(outside, "more company is", "more companies are")} hiring for {fn} right now</strong>, outside your ideal client.
+                </span>
+                <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => goTargets(c)}>
+                  See them in Target Companies
+                </button>
               </p>
             )}
             {rows.length > 0 && <River rows={rows} today={today} fn={fn} only={only} setOnly={setOnly} />}

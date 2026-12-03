@@ -5260,7 +5260,7 @@ async function fullView(
       // Who they hunt: what they chose and what their own clients have in common, together; the two parts apart; and their clients.
       ...((x) => ({ icp: x.icp, ideal: { stated: x.stated, learned: x.learned, dropped: x.dropped }, clients: clientMarks(x.clients) }))(idealFor(seed, s, me.id)),
       // A client of theirs offered as their ideal client: nothing filters by it until they say Yes.
-      icpSuggest: ((x) => (x ? { id: pubId(x.companyId), name: x.name, kind: x.kind, industry: x.industry, size: x.size, country: x.country, icp: x.icp } : null))(icpSuggestFor(seed, s, me)),
+      icpSuggest: ((x) => (x ? { id: pubId(x.companyId), name: x.name, kind: x.kind, industry: x.industry, size: x.size, country: x.country, ...(x.sells.length ? { sells: x.sells } : {}), icp: x.icp } : null))(icpSuggestFor(seed, s, me)),
       icpSource: prof.icpSource
         ? {
             how: prof.icpSource.how,
@@ -7629,7 +7629,7 @@ export async function perform(
           }
           const had: Icp = p.icp ? { ...p.icp } : { industries: [], employees: [], revenue: [], countries: [] };
           const next: Icp = { ...had };
-          for (const k of ["industries", "employees", "countries"] as const) next[k] = [...new Set([...(had[k] ?? []), ...(sug.icp[k] ?? [])])];
+          for (const k of ["industries", "employees", "countries", ...SUGGEST_SELL_KEYS] as const) if (sug.icp[k]?.length || had[k]?.length) next[k] = [...new Set([...(had[k] ?? []), ...(sug.icp[k] ?? [])])];
           p.icp = cleanIcp(next);
           p.icpAt = new Date().toISOString();
           p.icpSource = { how: "client", companyId: id, kind: sug.kind };
@@ -9274,6 +9274,13 @@ const CASE_MOTION: Record<string, string> = { "Product-led": "PLG", "Sales-led":
  * (Pipeline), or an Evidence Bank case of theirs that is ready. Each with its facts as of when the
  * member worked there: the seat's "revenue then" and "employees then", else what is on file today.
  */
+/** The internal ids of a member's own client companies (memberClients), for reading their websites when set-up ends. */
+export async function memberClientIds(token: string | null | undefined): Promise<string[]> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return [];
+  return [...new Set(memberClients(seed, s, me.id).map((c) => c.companyId).filter((x): x is string => !!x))];
+}
 function memberClients(seed: Seed, s: State, memberId: string): ClientFacts[] {
   // A state with no records of its own (a profile read on its own): nothing to learn from.
   if (!Array.isArray(s.companies) || !Array.isArray(s.engagements)) return [];
@@ -9350,7 +9357,9 @@ function idealFor(seed: Seed, s: State, memberId: string): { stated: Icp | null;
  * haven't dropped). Not one they answered "Not now" to. Null when there is none. The company is named only when the
  * member's table shows it.
  */
-function icpSuggestFor(seed: Seed, s: State, me: Member): { companyId: string; kind: "win" | "seat" | "case"; name: string | null; industry: string | null; size: string | null; country: string | null; icp: Icp } | null {
+/** How a client sells, offered with its industry, size and country (icpSuggestFor). */
+const SUGGEST_SELL_KEYS = ["sellsTo", "customerSize", "businessModel", "motion", "dealSize", "salesCycle"] as const satisfies readonly IcpKey[];
+function icpSuggestFor(seed: Seed, s: State, me: Member): { companyId: string; kind: "win" | "seat" | "case"; name: string | null; industry: string | null; size: string | null; country: string | null; sells: string[]; icp: Icp } | null {
   const prof = s.profiles[me.id] ?? {};
   const off = new Set(prof.icpSuggestOff ?? []);
   const g = viewGraph(seed, s);
@@ -9384,9 +9393,15 @@ function icpSuggestFor(seed: Seed, s: State, me: Member): { companyId: string; k
     if (industry && !has("industries", industry)) icp.industries.push(industry);
     if (size && !has("employees", size)) icp.employees.push(size);
     if (country && !has("countries", country)) icp.countries.push(country);
-    if (!icp.industries.length && !icp.employees.length && !icp.countries.length) continue;
+    // How the client sells (owner beta, 2026-12-03): who they sell to, their customers' size, model, motion, deal size and cycle.
+    const sells: string[] = [];
+    for (const k of SUGGEST_SELL_KEYS) {
+      const v = pick(k);
+      if (v && !has(k, v)) ((icp[k] ??= []).push(v), sells.push(v));
+    }
+    if (!icp.industries.length && !icp.employees.length && !icp.countries.length && !sells.length) continue;
     const hidden = identityHidden(g, s, memberIndex(seed, s), tracksOf(seed, s), me, c.id);
-    return { companyId: c.id, kind: x.kind, name: hidden ? null : c.name, industry, size, country, icp };
+    return { companyId: c.id, kind: x.kind, name: hidden ? null : c.name, industry, size, country, sells, icp };
   }
   return null;
 }

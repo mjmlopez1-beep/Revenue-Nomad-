@@ -143,6 +143,8 @@ serve onboard npx tsx scripts/test-onboard.mts
 run onboard-audit npx tsx scripts/test-onboard-audit.mts
 # The company field and set-up's companies (scripts/test-company-field.mts): suggestions as you type from a bundled directory, any website shape, and a company new to Merlin added with its website, never refused. In process.
 run company-field npx tsx scripts/test-company-field.mts
+# The owner's beta walk fixed at the root (scripts/test-beta-fixes.mts): related software industries meet a SaaS ideal client, the strict size and country rules stand, Crystal Ball points to companies hiring outside the ideal client, the suggested ideal client carries how the client sells, and set-up reads the new member's clients' websites. In process.
+run beta-fixes npx tsx scripts/test-beta-fixes.mts
 # Crystal Ball on a member's first day (scripts/test-crystal-day1.mts): filled the moment onboarding ends, open roles counted first, a new function or ideal client changes it, a seat just filled is no opening, the trial names companies. In process, on a made-up seed.
 run crystal-day1 npx tsx scripts/test-crystal-day1.mts
 # The persona walk's findings fixed at the root (scripts/test-persona-fixes.mts): onboarding's hiring count and Crystal Ball's

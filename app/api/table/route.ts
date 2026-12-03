@@ -16,7 +16,7 @@ import { brotliCompress, constants as zc, gzip } from "zlib";
 import {
   ABOUT_MAX, ActionError, aboutCells, billingVisit, companyNotesFor, personDraftsFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, touch, viewPatch, viewVersion, type Action,
 } from "@/lib/table";
-import { stateVersion } from "@/lib/table";
+import { stateVersion, memberClientIds } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
 import { emailEnabled, mailTag, sendEmailResult, type SendOutcome } from "@/lib/email";
 import { clientIp, limited } from "@/lib/rateLimit";
@@ -693,6 +693,8 @@ export const POST = guarded(async (req: NextRequest) => {
     // Anything the action writes to the credit history is dated after this.
     const since = new Date().toISOString();
     const out = await perform(token, action, origin(req), { asMember });
+    // Set-up done: read the member's clients' websites now, so their ideal client learns how those clients sell.
+    if (action.type === "profile") void memberClientIds(token).then((ids) => import("@/lib/about/run").then((m) => m.readClientsNow(ids))).catch(() => {});
     if (patchless(action)) return sendJson(req, { ...out, version: viewVersion() });
     // What changed, as the member now sees it (viewPatch). Without it the answer still stands, and the page loads the table again.
     const patch = await viewPatch(token, touchedIds(action, out), { asMember, since, benchmarks: BENCH_ACTIONS.has(action.type), found: action.type === "find" }).catch((e) => {
