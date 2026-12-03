@@ -214,7 +214,7 @@ export function RowMore({ t, cell, f, label, setStep }: { t: FactRef; cell: Cell
               </div>
             ) : (
               <button type="button" role="menuitem" className="tp-menu-item" title={f.confirmHelp} onClick={() => pick(() => void ui.act({ type: "verify", ...t }))}>
-                <span>Confirm{cell.s === "value" && cell.pay ? " · +1" : " · no credit"}</span>
+                <span>{cell.s === "value" && cell.pay ? "Confirm it, earn 1 credit" : "Confirm · no credit"}</span>
                 <span className="tp-menu-hint">{cell.s === "value" && !cell.pay && cell.from ? "Merlin's research" : "It's right"}</span>
               </button>
             ))}

@@ -7,3 +7,4 @@
 .ne-clay { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
 .ne-sub { color: var(--m-muted, var(--muted, #5b6661)); font-weight: 400; }
 .ne .cy-line { flex-basis: 100%; }
+.ne-line { flex-basis: 100%; }

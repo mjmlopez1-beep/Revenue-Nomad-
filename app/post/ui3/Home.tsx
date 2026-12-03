@@ -419,7 +419,7 @@ export function Ui3Home() {
                     <span className="m-bignum" style={{ color: "var(--m-forest-ink)" }}>
                       {knownN ?? "·"}
                     </span>
-                    <span>people you already know</span>
+                    <span>{knownN === 1 ? "person you already know" : "people you already know"}</span>
                   </button>
                   <button type="button" onClick={() => goTargets(c)}>
                     <span className="m-bignum" style={{ color: "var(--m-co-ink)" }}>

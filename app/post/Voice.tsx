@@ -7,8 +7,8 @@
  * Claude, which reads their sent mail on its side and saves conclusions only (the connector's
  * save_my_voice), or from their own hand here. Merlin never reads email. Only the member sees it.
  *
- *   VoiceLine     the one quiet line under a drafted note: how to get a voice, or "In your voice"
- *                 with Edit and Remove.
+ *   VoiceLine     the one quiet line under a drafted note: "Default voice · Edit" until the member
+ *                 sets one, then "In your voice" with Edit and Remove.
  *   VoiceSection  Your profile's "Your writing voice": the saved fields, Edit and Remove.
  *   VoiceSheet    the fields, editable by hand (the "voice" action checks every value on the server).
  */
@@ -16,7 +16,7 @@ import { useContext, useState } from "react";
 import type { Me } from "@/lib/tableTypes";
 import {
   NEUTRAL_VOICE, VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VOICE_LENGTHS, VOICE_NAMES, VOICE_OPENERS, VOICE_PHRASES_MAX, VOICE_PHRASE_CHARS, VOICE_SIGNOFFS,
-  greetingWords, phraseProblem, styleOf, voiceRows, type VoiceProfile, type VoiceStyle,
+  chosenVoice, greetingWords, phraseProblem, styleOf, voiceRows, type VoiceProfile, type VoiceStyle,
 } from "@/lib/voice";
 import "./moves.css";
 import "./movenote.css";
@@ -42,20 +42,11 @@ function useVoiceActs() {
   return { ui, busy, remove };
 }
 
-/** Under a drafted note: one quiet line. */
-export function VoiceLine({ me, onClaude }: { me: Me; onClaude?: () => void }) {
+/** Under a drafted note: one quiet line. "Default voice · Edit" until the member sets one, then "In your voice" with Edit and Remove. */
+export function VoiceLine({ me }: { me: Me; /** Kept for the pages that pass it: how a voice is learned now lives in Settings. */ onClaude?: () => void }) {
   const { busy, remove } = useVoiceActs();
   const [edit, setEdit] = useState(false);
-  const v = me.voice ?? null;
-  const how = onClaude ? (
-    <button type="button" className="mv-link" onClick={onClaude}>
-      How it works
-    </button>
-  ) : (
-    <a className="mv-link" href={CLAUDE_HREF}>
-      How it works
-    </a>
-  );
+  const v = chosenVoice(me.voice ?? null);
   return (
     <>
       {v ? (
@@ -72,14 +63,12 @@ export function VoiceLine({ me, onClaude }: { me: Me; onClaude?: () => void }) {
           </button>
         </p>
       ) : (
-        <p className="vo-line vo-muted">
-          <span>
-            Want these in your voice? Show Merlin a few emails you've sent. It never reads your inbox. {how}
-            {" · "}
-            <button type="button" className="mv-link" onClick={() => setEdit(true)}>
-              Set it by hand
-            </button>
-          </span>
+        <p className="vo-line vo-muted" data-voice="default">
+          <span>Default voice</span>
+          <span aria-hidden="true">·</span>
+          <button type="button" className="mv-link" onClick={() => setEdit(true)} aria-label="Edit your writing voice">
+            Edit
+          </button>
         </p>
       )}
       {edit && <VoiceSheet me={me} onClose={() => setEdit(false)} />}

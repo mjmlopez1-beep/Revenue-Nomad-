@@ -9,7 +9,7 @@
  * a guess. Workflows (lib/workflows, Beta) write unlock lines that carry the workflow's name
  * (`wf`), or a reason that starts "Workflow": both read as the Workflows kind.
  */
-import { CONFIRM_RULE } from "@/lib/confirmWords";
+import { CONFIRM_FIRST, CONFIRM_RULE } from "@/lib/confirmWords";
 import type { LedgerRow, Me } from "@/lib/tableTypes";
 import {
   COMPANY_PRICE,
@@ -341,6 +341,22 @@ export function threeLines(
       t: "You earn by adding.",
       s: `Each fact Merlin does not have earns 1 credit, up to ${me.earnCap} a day.`,
     },
+  ];
+}
+
+/**
+ * Every credit rule in one list, for "How credits work" (app/post/ui3/HowCredits.tsx; owner audit 2026-12-03): what the
+ * member's plan spends on, what adding and confirming earn, and their own daily cap. Numbers from the rules only.
+ */
+export function creditRules(
+  me: Pick<Me, "earnCap" | "proOpens" | "crystal"> & Partial<Pick<Me, "openAll">>,
+): { t: string; s: string }[] {
+  const [, spend, earn] = threeLines(me, 0);
+  return [
+    { t: spend.t, s: spend.s },
+    { t: earn.t, s: earn.s },
+    { t: "You earn by confirming.", s: `A fact another member added pays its first ${CONFIRM_FIRST} members who confirm it 1 credit each.` },
+    { t: "Nothing is spent without a yes.", s: "Merlin asks before it spends a credit, and you can undo it." },
   ];
 }
 

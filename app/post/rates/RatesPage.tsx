@@ -556,7 +556,7 @@ export function RatesPage() {
           </span>
           <Need g={g.asked} label={needWords(g.asked)} />
           <button type="button" className="tp-flink" onClick={toAdd}>
-            Share yours privately · +1 credit
+            Share yours privately, earn 1 credit
           </button>
         </div>
       )}
@@ -682,7 +682,7 @@ export function RatesPage() {
           </span>
           <Need g={g.asked} label={needWords(g.asked) || "No reports yet"} />
           <button type="button" className="tp-flink" onClick={toAdd}>
-            Share yours privately · +1 credit
+            Share yours privately, earn 1 credit
           </button>
         </div>
       )}
@@ -897,7 +897,7 @@ export function RatesPage() {
               <strong>Add a rate you know</strong>
               <span>Private. It places you on the chart.</span>
             </span>
-            <span className="rt-pill rt-pill-earn">+1 credit</span>
+            <span className="rt-pill rt-pill-earn">Earn 1 credit</span>
           </button>
         </li>
         <li>
@@ -1040,7 +1040,7 @@ export function RatesPage() {
                   className="btn btn-sm btn-volt"
                   onClick={toAdd}
                 >
-                  Share yours · +1 credit
+                  Share yours, earn 1 credit
                 </button>
               )}
               <button
@@ -1089,7 +1089,7 @@ export function RatesPage() {
     if (!o)
       return (
         <button type="button" className="tp-flink" onClick={toAdd}>
-          Add yours · +1 credit
+          Add yours, earn 1 credit
         </button>
       );
     const s = sitsShort(o.amount, figureOf(r[kind], b));
@@ -1197,7 +1197,7 @@ export function RatesPage() {
                     {Math.min(x.row.monthly.min, x.row.hourly.min)} so far.
                   </span>{" "}
                   <button type="button" className="tp-flink" onClick={toAdd}>
-                    Share yours privately · +1 credit
+                    Share yours privately, earn 1 credit
                   </button>
                 </td>
               ) : (

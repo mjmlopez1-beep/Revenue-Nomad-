@@ -121,7 +121,7 @@ export function WayInFind({ i }: { i: CoInfo }) {
             </a>
           )}
           <button type="button" className="btn btn-sm btn-ghost tp-addlink" onClick={() => setAdding(true)}>
-            Add them <span className="plus1">+1 credit</span>
+            Add them, <span className="plus1">earn 1 credit</span>
           </button>
           <span className="tp-reach-note">These open in a new tab. Add who you find and earn a credit for each fact.</span>
         </div>

@@ -589,5 +589,16 @@ export function gmailLink(to: string | null | undefined, subject: string, body: 
   if (!a) return null;
   return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(a)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
+/**
+ * "Find Dana on LinkedIn" where no email is on file (owner audit 2026-12-03): a plain LinkedIn people search for their
+ * name and company, opened in a new tab by the member's own tap. Nothing is sent and Merlin reads nothing back. Null
+ * without a name. `company` only where the member can see it (a locked company is never named).
+ */
+export function linkedinSearchLink(name: string | null | undefined, company?: string | null): string | null {
+  const who = (name ?? "").replace(/\s+/g, " ").trim();
+  if (!who) return null;
+  const q = [who, (company ?? "").replace(/\s+/g, " ").trim()].filter(Boolean).join(" ");
+  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(q)}`;
+}
 /** One address the member can write to, or null (the same rule as the links). */
 export const mailAddress = (to: string | null | undefined): string | null => addr(to) || null;

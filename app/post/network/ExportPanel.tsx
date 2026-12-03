@@ -38,7 +38,7 @@ export function exportLine(info: ExportInfo): string {
   const parts = [
     c.connections ? `${n(c.connections)} connections` : "",
     c.invites ? `${n(c.invites)} invited` : "",
-    c.warm ? `warmth for ${n(c.warm)} people` : "",
+    c.warm ? `warmth for ${n(c.warm)} ${c.warm === 1 ? "person" : "people"}` : "",
     c.vouch ? `${n(c.vouch)} who vouched` : "",
     c.positions ? `${n(c.positions)} roles` : "",
     c.follows ? `${n(c.follows)} companies to follow` : "",
@@ -55,7 +55,7 @@ function usesOf(r: ExportRead, v: ExportView | null): { k: UseKey; line: string 
   if (p.connections || p.invites)
     out.push({ k: "know", line: [p.connections ? `${n(p.connections)} connections${p.namesOnly ? ", names and profile links only" : ""}` : "", p.invites ? `${n(p.invites)} pending invitations` : ""].filter(Boolean).join(" and ") });
   if (p.positions) out.push({ k: "seats", line: `${n(p.positions)} roles${p.fractionalPositions ? `, ${n(p.fractionalPositions)} of them fractional, interim, advisor or consulting` : ""}` });
-  if (p.warmPeople) out.push({ k: "warm", line: `${n(p.warmPeople)} people, from ${n(p.messages)} messages. The words stay on this device.` });
+  if (p.warmPeople) out.push({ k: "warm", line: `${n(p.warmPeople)} ${p.warmPeople === 1 ? "person" : "people"}, from ${n(p.messages)} ${p.messages === 1 ? "message" : "messages"}. The words stay on this device.` });
   if (p.vouch || p.recsReceived) out.push({ k: "vouch", line: `${n(p.vouch)} of your connections recommended or endorsed you, or you them` });
   if (p.follows) out.push({ k: "follows", line: `${n(p.follows)} companies you follow` });
   if (p.skills && v && (v.emptyProfile.function || v.emptyProfile.title)) out.push({ k: "skills", line: `${n(p.skills)} skills. Fills only what your profile leaves empty.` });

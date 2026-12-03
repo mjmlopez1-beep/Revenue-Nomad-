@@ -21,7 +21,7 @@ const when = (f: FoundSeat) => {
   const y = (d: string | null) => (d ? d.slice(0, 4) : "");
   const from = y(f.start);
   const to = f.now ? "now" : y(f.end);
-  return from && to ? `${from} to ${to}` : from || to || "";
+  return from && to ? (from === to ? from : `${from} to ${to}`) : from || to || "";
 };
 
 /** The seat in a line: its role (or function), and its company or what is known about it. */

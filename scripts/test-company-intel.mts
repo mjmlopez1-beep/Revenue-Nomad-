@@ -244,7 +244,8 @@ async function main() {
   console.log("\nThe words");
   const modelSrc = read("app/post/ui3/model.ts");
   check("Fits your ideal client, never Fits your practice, on this page", /"Fits your ideal client"/.test(modelSrc) && /\bFITS_IDEAL\b/.test(company) && !/Fits your practice/.test(company.replace(/\/\*[\s\S]*?\*\//g, "")));
-  check("Enrich +1, with the tooltip Add what you know to earn 1 credit", /"Enrich \+1"/.test(company) && /"Add what you know to earn 1 credit"/.test(modelSrc) && /\bENRICH_TIP\b/.test(company) && !/ADD_WHAT_YOU_KNOW/.test(company));
+  // Owner audit 2026-12-03: earning reads as earning, "Enrich, earn 1 credit" (was "Enrich +1").
+  check("Enrich, earn 1 credit, with the tooltip Add what you know to earn 1 credit", /"Enrich, earn 1 credit"/.test(company) && /"Add what you know to earn 1 credit"/.test(modelSrc) && /\bENRICH_TIP\b/.test(company) && !/ADD_WHAT_YOU_KNOW/.test(company));
   // Changed (owner audit 2026-12-03): the fit counts out of every criterion asked, so a fact not on file reads "Not matched yet".
   check("Not counted says what it means: Not matched yet", /"Not matched yet"/.test(modelSrc) && /\bNOT_IN_FIT\b/.test(company) && !/>Not counted</.test(company));
   const words = [company, people, read("app/post/ui3/coIntel.ts")].join("\n").replace(/\/\*[\s\S]*?\*\//g, "");

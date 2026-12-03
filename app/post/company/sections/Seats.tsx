@@ -146,7 +146,9 @@ export function claimLine(c: NonNullable<ActionResult["claim"]>, company: string
       ? c.status === "Ended"
         ? `from ${fmtMonth(c.start)}`
         : `${fmtMonth(c.start)} to now`
-      : `${fmtMonth(c.start)} to ${fmtMonth(c.end!)}`
+      : fmtMonth(c.start) === fmtMonth(c.end!)
+        ? fmtMonth(c.start)
+        : `${fmtMonth(c.start)} to ${fmtMonth(c.end!)}`
     : !ongoing
       ? `until ${fmtMonth(c.end!)}`
       : "";

@@ -9,8 +9,9 @@
  *
  * Merlin drafts, the member sends: Copy, Open in Gmail (a compose link with the subject and the
  * note, and the address only when the member already has it: their own contacts, or a contact they
- * unlocked) or another mail app, and Message on Merlin for a seat holder who is a member. Nothing
- * here sends on its own. What they edit stays in this sheet. "Mark as sent", or using the note,
+ * unlocked) or another mail app, and Message on Merlin for a seat holder who is a member. With no
+ * address on file: Find them on LinkedIn (the note copied, a search in a new tab) and Add their
+ * email for a credit (app/post/NoEmail.tsx). Nothing here sends on its own. What they edit stays in this sheet. "Mark as sent", or using the note,
  * puts the company in the member's pipeline at Sent (lib/pipeline.ts) and the move leaves today's.
  *
  * With Approve and send on (lib/send, RN_SEND): To is a field (the address on file, or one they
@@ -245,8 +246,17 @@ export function NoteSheet({
                 <IconExternal size={14} /> Open in Gmail
               </a>
             ) : (
-              // No address on file for them: say so, with the one next step (unlock it, Enrich with Clay), never a bare Gmail.
-              <NoEmail first={first} personId={buyer?.personId ?? null} locked={buyer?.email === "locked"} clay={!!buyer?.name} />
+              // No address on file for them: say so, with the next steps (unlock it; or find them on LinkedIn with the note
+              // copied, add their email for a credit, Enrich with Clay), never a bare Gmail. Nothing is sent from here.
+              <NoEmail
+                first={first}
+                personId={buyer?.personId ?? null}
+                locked={buyer?.email === "locked"}
+                clay={!!buyer?.name}
+                find={to?.name ? { name: to.name, company: m.hidden ? null : m.name, note: body } : null}
+                onUsed={record}
+                addAt={buyer?.name && buyer.email === null && !m.hidden ? m.id : null}
+              />
             )}
             <button type="button" className="btn mn-go" onClick={() => void copy()}>
               Copy note

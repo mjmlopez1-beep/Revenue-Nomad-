@@ -19,6 +19,7 @@
  * Nothing goes out without the member's tap: Message on Merlin and Invite to connect open the note
  * first, and every spend is the record's own unlock (it quotes and asks first).
  */
+import { chosenVoice } from "@/lib/voice";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { RadarRow } from "@/lib/radar/types";
 import type { Move } from "@/lib/moves";
@@ -128,7 +129,7 @@ function PersonRow({ i, x, tags, line, fn }: { i: CoInfo; x: CoPerson; tags: Pat
         ) : (
           <button type="button" className="m-give sm" onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })} title="They aren't on Merlin's record yet. Adding them earns a credit.">
             <Ic n="plus" />
-            Add them{addEarn ? ` · ${EARN_WORDS[addEarn]}` : ""}
+            Add them{addEarn ? `, ${EARN_WORDS[addEarn]}` : ""}
           </button>
         )}
         {!i.c.hidden && x.name && (
@@ -202,7 +203,7 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
         {!i.c.hidden && (
           <button type="button" className="m-give" onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })} title="Add someone who works here. Each fact you add earns a credit.">
             <Ic n="plus" />
-            Add a person{addEarn ? ` · ${EARN_WORDS[addEarn]}` : ""}
+            Add a person{addEarn ? `, ${EARN_WORDS[addEarn]}` : ""}
           </button>
         )}
       </div>
@@ -566,7 +567,7 @@ export function NoPath({ i, steps, line, fn, radar }: { i: CoInfo; steps: NoPath
   const addRef = useRef<HTMLButtonElement>(null);
   const L = steps.leader;
   const addEarn = earnOf(c.me, { entity: "contact", field: "name", companyId: i.c.id, own: cardCo(i).own });
-  const plus = addEarn ? ` · ${EARN_WORDS[addEarn]}` : "";
+  const plus = addEarn ? `, ${EARN_WORDS[addEarn]}` : "";
   const r = L ? refOf(i, L) : null;
   const openDirect = () => {
     const row: RadarRow = radar ?? { id: i.c.id, kinds: [], lines: [] };
@@ -637,7 +638,7 @@ export function NoPath({ i, steps, line, fn, radar }: { i: CoInfo; steps: NoPath
             <span className="cvn-n">3</span>
             <div>
               <b>Draft a direct note{steps.draftTo?.name ? ` to ${first(steps.draftTo.name)}` : ""}.</b>
-              <small>In your voice, from what is on file. Nothing goes out until you send it.</small>
+              <small>{chosenVoice(c.me.voice) ? "In your voice, from what is on file." : "Drafted from what is on file."} Nothing goes out until you send it.</small>
               <span className="cvn-acts">
                 {steps.draftTo && r ? (
                   <DraftBtn r={r} className="m-btn m-btn-primary m-btn-sm">
