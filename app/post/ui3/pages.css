@@ -974,6 +974,8 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .u3p .m-tr.tg-opened { background: var(--m-gold-wash); box-shadow: inset 3px 0 0 var(--m-gold); }
 /* Crystal Ball's Today with nothing dated today. */
 .u3p .cb-today-none { margin: 4px 0 12px; }
+/* Crystal Ball's Show more under the first cards (Crystal.tsx CB_PAGE): one big button, the count beside it. */
+.u3p .cb-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin: 16px 0 8px; }
 
 /* Warm Paths before any import: the past fractionals Merlin already knows (Warm.tsx pastRoutes). */
 .u3p .wp-past { margin-bottom: 16px; }

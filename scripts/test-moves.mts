@@ -237,6 +237,9 @@ writeFileSync(
         mem_old: ballOf("mem_old", ballOld("mem_old")),
         // Finn's Crystal Ball has two companies today.
         mem_few: ballOf("mem_few", [hired("mem_few", "c_nort", "High"), hired("mem_few", "c_salt", "Medium")]),
+        // Hana's Crystal Ball: nothing in the last 7 days, two hires from 12 days back. Changed (owner audit 2026-12-03): her
+        // ball used to hold the months-old hires the table's seats stand for; a range now lists only signals from inside it.
+        mem_han: { sent: {}, days: { [iso(-12 * DAY).slice(0, 10)]: [{ ...hired("mem_han", "c_copp", "High"), a: iso(-12 * DAY).slice(0, 10) }, { ...hired("mem_han", "c_out", "Medium"), a: iso(-12 * DAY).slice(0, 10) }] } },
       },
       stats: { runs: 0, sent: 0, emails: 0, slack: 0, instant: 0 },
     },

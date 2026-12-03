@@ -228,6 +228,64 @@ export const RADAR_RANGES: { range: RadarRange; days: number; label: string }[] 
   { range: "7d", days: 7, label: "Last 7 days" },
   { range: "30d", days: 30, label: "Last 30 days" },
 ];
+/**
+ * The range Crystal Ball opens on when none is asked for (owner audit 2026-12-03): the last 30 days, every time, so the
+ * page never opens on Today's zero while Home and the menu count companies.
+ */
+export const RADAR_DEFAULT_RANGE: RadarRange = "30d";
+
+/*
+ * How recent a signal must be (owner audit 2026-12-03: a fractional marketing hire from a year ago read as a fresh
+ * Strong signal). One rule for the page, its ranges, Home and the company page:
+ *   - a range lists a signal only when it happened inside the range, or is a state true today (an open role still open,
+ *     a leadership gap with no event day); a signal with no day at all stays where its day's list put it;
+ *   - a signal keeps the strength Merlin scored for SIGNAL_FULL_DAYS; older it is at most Building (Medium), and past
+ *     SIGNAL_EARLY_DAYS it is Early (Low).
+ */
+export const SIGNAL_FULL_DAYS = 30;
+export const SIGNAL_EARLY_DAYS = 90;
+/** A signal as the rule reads it: its kind, its event day (`a`, YYYY-MM-DD) or that it is an ongoing state (`o`). */
+export interface SigAgeOf {
+  kind: string;
+  a?: string;
+  o?: 1;
+}
+/** Whole days from a signal's day to today (0 today, negative ahead), or null when it has no day. */
+export function sigAgeDays(at: string | null | undefined, today: string): number | null {
+  if (!at || !/^\d{4}-\d{2}-\d{2}/.test(at)) return null;
+  const d = Date.parse(`${at.slice(0, 10)}T12:00:00Z`);
+  const t = Date.parse(`${today.slice(0, 10)}T12:00:00Z`);
+  return Number.isFinite(d) && Number.isFinite(t) ? Math.round((t - d) / 86_400_000) : null;
+}
+/**
+ * How old a signal is for the rule: many events are known only by their month (a seat's start or end, a tenure mark),
+ * kept as the month's first day, so one of those counts from the month's last day (never after today): a hire "in Nov"
+ * is not called 35 days old on Dec 5.
+ */
+export function sigRuleAge(at: string | null | undefined, today: string): number | null {
+  const age = sigAgeDays(at, today);
+  if (age === null || !at || at.slice(8, 10) !== "01") return age;
+  const [y, m] = [Number(at.slice(0, 4)), Number(at.slice(5, 7))];
+  const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  return Math.max(0, sigAgeDays(end < today ? end : today, today) ?? age);
+}
+/** A state true today: an open role still open, or an ongoing state with no event day. */
+const trueToday = (x: SigAgeOf) => !!x.o || x.kind === "role";
+/** The signal counts in the last `days` days (today is the first of them). */
+export function sigInRange(x: SigAgeOf, today: string, days: number): boolean {
+  if (trueToday(x)) return true;
+  const age = sigRuleAge(x.a, today);
+  return age === null || age < days;
+}
+/** The band Merlin scored, capped by how long ago the signal happened. */
+export function bandByAge(band: RadarBand | undefined, x: SigAgeOf, today: string): RadarBand | undefined {
+  if (!band || trueToday(x)) return band;
+  const age = sigRuleAge(x.a, today);
+  if (age === null || age <= SIGNAL_FULL_DAYS) return band;
+  if (age > SIGNAL_EARLY_DAYS) return "Low";
+  return band === "High" ? "Medium" : band;
+}
+
 /** A range as ?range= carries it (the page's address and GET ?radar=1&range=), or null. */
 export const radarRangeOf = (x: unknown): RadarRange | null => RADAR_RANGES.find((r) => r.range === x)?.range ?? null;
 /** "Today", "Last 7 days", "Last 30 days". */
