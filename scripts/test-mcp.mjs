@@ -967,7 +967,7 @@ async function main() {
     check("SDK client: after sign-in it completes the handshake", !!c2c.getServerVersion()?.name && c2c.getServerVersion().name === "merlin");
     const tl = await c2c.listTools();
     // 25 with RN_GOOGLE off (as this test runs): the base 15, my_pipeline and update_pipeline (Your pipeline), the five proposal tools, and the three peer tools (list_peers, pass_lead, leads_passed_to_me), and the three Evidence Bank tools (list_evidence, match_evidence, save_evidence_case). RN_GOOGLE=1 adds save_my_network and my_network (27).
-    check("SDK client: it lists the tools (ways_in with ways in on, RN_PATHS)", tl.tools.length === 36, tl.tools.length); // 32 plus the four bundled jobs (lib/mcp/jobs.ts): prep_meeting, find_clients, draft_outreach, weekly_changes.
+    check("SDK client: it lists the tools (ways_in with ways in on, RN_PATHS)", tl.tools.length === 37, tl.tools.length); // 33 (set_up_my_merlin joined) plus the four bundled jobs (lib/mcp/jobs.ts): prep_meeting, find_clients, draft_outreach, weekly_changes.
     const res = await c2c.callTool({ name: "search_companies", arguments: { hiring_now: true, limit: 3 } });
     const parsed = JSON.parse(res.content?.[0]?.text ?? "{}");
     check("SDK client: it calls a tool and reads the answer", Array.isArray(parsed.companies) && parsed.companies.length > 0, res);

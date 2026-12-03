@@ -7,7 +7,7 @@
  *     the hero's foot, two columns down to 900px (one column only below it).
  *  2. Chapter 06 is Contracts (it ships), nothing sells a proposal or the Evidence Bank, no made-up price or
  *     operator count in the story (the live benchmark's is the only one), and the stage draws no price dial.
- *  3. Plans: the two cards centred, only the rows that differ, what is Coming soon on one line under them, and the
+ *  3. Plans: Free, Pro, and Close as a Coming soon card with no price, only the rows that differ, and the
  *     trial's 40 a day said beside Pro's no daily cap (the real constants).
  *  4. One label on every join button ("Find your way in"), the header's button solid lime, one public title.
  *  5. The sign-in emails: the 6-digit code above the link with "Signing in on another device? Use this code", and
@@ -132,7 +132,9 @@ async function main() {
 
   /* ---------- 3. plans ---------- */
   console.log("\n3. Plans");
-  check("two cards centred", /\.mk-plan-grid-2 \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); max-width: 960px; margin: 0 auto; \}/.test(css) && /class="mk-plan-grid mk-plan-grid-2"/.test(h));
+  // Owner 2026-12-03: Close is back on Plans as its own card, "Coming soon" and no price (replaces the line under two cards).
+  const closeCard = h.slice(h.indexOf('data-plan="close"'), h.indexOf("</article>", h.indexOf('data-plan="close"')));
+  check("three cards: Free, Pro, and Close as Coming soon", /class="mk-plan-grid"/.test(h) && !/mk-plan-grid-2/.test(h) && /class="mk-plan mk-plan-soon" data-plan="close" data-soon/.test(h));
   const { LANDING_ROWS, landingMoreRows, rowsShown } = await import("../lib/billing/compare");
   const { SOON_TAG } = await import("../lib/soon");
   const shown = { closeHidden: true, soon: ["proposals", "evidence"] as ("proposals" | "evidence")[] };
@@ -141,8 +143,8 @@ async function main() {
   check("only the rows that differ between Free and Pro", pr.rows.length > 0 && pr.rows.every((r) => r[1] !== r[2]) && pr.rows.length < all.length, pr.rows.map((r) => r[0]));
   check("the rows the same on both are gone (email and phone, fellow fractionals)", !pr.rows.some((r) => r[0] === "Fellow fractionals" || r[0] === "Email and phone numbers"));
   check("no Coming soon cell left in a card", !pr.rows.some((r) => r.includes(SOON_TAG)) && !/<li><strong>[^<]*<\/strong>Coming soon<\/li>/.test(h));
-  check("what is coming named once, on one line under the cards", pr.soon.length >= 2 && SL.soonLine(pr.soon) === `Coming soon. ${pr.soon.slice(0, -1).join(", ")} and ${pr.soon[pr.soon.length - 1]}.` && (h.match(/data-soon/g) ?? []).length === 1 && w.includes(SL.soonLine(pr.soon)!), pr.soon);
-  check("nothing soon: no line", SL.soonLine([]) === null && !/data-soon/.test(render({ workflows: false, google: false, closeHidden: true, soon: [], skin: true })));
+  check("Close says Coming soon once, with no price", (h.match(/data-soon/g) ?? []).length === 1 && closeCard.includes(SOON_TAG) && !/\$\d/.test(closeCard), closeCard.slice(0, 300));
+  check("Close on sale: no Coming soon card", !/data-soon/.test(render({ workflows: false, google: false, closeHidden: false, soon: [], skin: true })));
   check(`the trial's cap and Pro's none, from the constants (${TF.TRIAL_OPENS_DAILY} a day)`, w.includes(`${TF.OPENS_RULE} ${SL.PRO_NO_CAP}`) && TF.OPENS_RULE.includes(`up to ${TF.TRIAL_OPENS_DAILY} companies a day`) && SL.PRO_NO_CAP === "Pro has no daily cap.");
 
   /* ---------- 4. one label, one button style, one title ---------- */
