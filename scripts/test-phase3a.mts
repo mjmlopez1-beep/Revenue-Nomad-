@@ -281,5 +281,7 @@ try {
   rmSync(dir, { recursive: true, force: true });
 }
 
+// Home on Free always says so: the title band's eyebrow carries "Free plan" (the day banner can be hidden for the day, and shows only after load).
+check("Home's title band says Free plan for a Free member, always", /eyebrow=\{planKind\(me\) === "free" \? `\$\{today\} · Free plan` : today\}/.test(readFileSync(path.join(import.meta.dirname, "..", "app/post/ui3/Home.tsx"), "utf8")));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

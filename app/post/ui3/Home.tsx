@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { buildMove, type MovesWire } from "@/lib/moves";
 import { DealMoves, FirstMove, Firsts, FreeToday, leadMove, useDealMoves } from "./HomeMoves";
 import { FEATURE_NAME } from "@/lib/radar/types";
+import { planKind } from "../display";
 import type { RadarRow } from "@/lib/radar/types";
 import { useApp } from "../shell/pages";
 import { usePipeline } from "../pipelineStore";
@@ -177,7 +178,7 @@ export function Ui3Home() {
     <main className="tp-main tp-main-page u3 u3p" id="tp-page">
       <div className="u3-wrap">
         {/* The terrace band (RN_SKIN): a door lit while Crystal Ball shows companies below. */}
-        <Band art="titleHome" eyebrow={today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={ledeText} terrace={{ lit: ball.length > 0, arches: 3 }} />
+        <Band art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={ledeText} terrace={{ lit: ball.length > 0, arches: 3 }} />
         {/* Set-up put off (Not now): a quiet way back, where they left it. */}
         <FinishSetup me={me} />
 
