@@ -598,7 +598,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
             How do you want to build it?
           </h1>
-          <p className="m-lede">Three short steps. You check every part before anything is saved.</p>
+          <p className="m-lede">You check every part before anything is saved.</p>
           <button type="button" className="m-btn m-btn-primary as-go as-ai-main" onClick={onManual} disabled={!!busy}>
             Answer the questions myself
           </button>

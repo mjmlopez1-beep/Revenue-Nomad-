@@ -12,7 +12,10 @@
  * Every number is a real count. No discount and no offer: Pro at its own price (lib/billing/rules.ts).
  */
 import { useMemo } from "react";
-import { PRICES, proStory } from "@/lib/billing/rules";
+import { PRICES } from "@/lib/billing/rules";
+
+/** Pro only: Close is a separate step, so this card never mentions it. */
+const PRO_LINE = "Find the company before it posts and get in through the person who held the seat.";
 import { EARN_LEAD } from "@/lib/afterTrial";
 import { COMPANY_FILL, type CoInfo, type FactRef } from "../model";
 import { EditPill } from "../ui";
@@ -80,7 +83,7 @@ function ProBlock({ after, primary }: { after: After; primary: boolean }) {
         </ul>
       ) : null}
       <p className="at-lead">
-        {proStory()} {PRO_PRICE_LINE}
+        {PRO_LINE} {PRO_PRICE_LINE}
       </p>
       <div className="at-acts">
         <button type="button" className={`m-btn ${primary ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => openPlans("trial")}>

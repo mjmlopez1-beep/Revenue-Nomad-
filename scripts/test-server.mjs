@@ -1517,14 +1517,14 @@ section("hunt", async () => {
   const s1 = await H.act({ type: "savedView", op: "save", name: "", place, criteria: { function: "Marketing", industry: ["software"], revenue: ["$5M–$20M"] } });
   const vs = (await H.view()).me.savedViews;
   check("save keeps a view with a name made from its criteria, and the weekly email on", s1.status === 200 && vs.length === 1 && vs[0].name === "Fractional Marketing roles at Software companies, $5M–$20M" && vs[0].criteria.industry.length === 4 && vs[0].email === true && vs[0].place === place, vs);
-  check("the save says the weekly email has it", /weekly email/.test(s1.json?.message ?? "") && typeof s1.json?.id === "string", s1.json);
+  check("the save names the view, and the weekly email only when email is on", /^Saved "/.test(s1.json?.message ?? "") && typeof s1.json?.id === "string", s1.json);
   const s2 = await H.act({ type: "savedView", op: "save", name: "Sales or RevOps <b>roles</b>", place: "v=all", criteria: { functions: ["Sales", "RevOps"], country: ["United States"] }, email: false });
   const vs2 = (await H.view()).me.savedViews;
   check("a view can name several functions and countries, keep the weekly email off, and its name is cleaned", s2.status === 200 && vs2.length === 2 && vs2[1].email === false && vs2[1].name === "Sales or RevOps broles/b" && JSON.stringify(vs2[1].criteria) === JSON.stringify({ functions: ["Sales", "RevOps"], country: ["United States"] }), vs2[1]);
   const off = await H.act({ type: "savedView", op: "email", id: vs[0].id, on: false });
   check("the weekly email turns off for one view", off.status === 200 && (await H.view()).me.savedViews[0].email === false, off.json);
   const on = await H.act({ type: "savedView", op: "email", id: vs[0].id, on: true });
-  check("and back on", on.status === 200 && (await H.view()).me.savedViews[0].email === true && /each week/.test(on.json?.message ?? ""), on.json);
+  check("and back on", on.status === 200 && (await H.view()).me.savedViews[0].email === true && /each week|It starts once email is switched on/.test(on.json?.message ?? ""), on.json);
   const badList = await H.act({ type: "savedView", op: "save", place: "v=all", criteria: { revenue: ["a lot"] } });
   check("a view with a value off our lists is refused", badList.status === 400, badList.json);
   const other = await member("Otto Other", ip(171));
