@@ -365,7 +365,7 @@ console.log("Loading shell");
   check("the 404's pine bar has the white lockup", nf.includes('<Logo tone="white" height={30} />'));
   if (process.env.BASE) {
     const page = await fetch(`${process.env.BASE}/`).then((r) => r.text());
-    check("served: the page's first HTML is the shell with the lockup in it", page.includes('class="sk sk-lp"') && /<svg class="logo-svg" viewBox="0 0 811 240" width="182" height="54"/.test(page), page.slice(0, 300));
+    check("served: the page's first HTML is the shell with the new mark in it, never the old lockup", page.includes('class="sk sk-lp"') && /class="sk-lpbar"[\s\S]{0,400}\/brand\/skin\/mark-on-dark\.svg/.test(page) && !/class="sk-lpbar"[\s\S]{0,400}viewBox="0 0 811 240"/.test(page), page.slice(0, 300));
     check("served: the link preview in the page's metadata", /<meta property="og:image" content="[^"]*\/brand\/merlin-og-banner\.png"/.test(page));
     const og = await fetch(`${process.env.BASE}/brand/merlin-og-banner.png`);
     check("served: the link preview image", og.ok && og.headers.get("content-type") === "image/png");

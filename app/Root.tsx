@@ -123,7 +123,7 @@ const SKELETON_CSS = `
 .sk-row .sk-line:first-child{width:22%}
 .sk-row .sk-line{width:12%}
 .sk-cards{display:none}
-.sk-lpbar{height:64px;background:var(--pine)}
+.sk-lpbar{height:64px;background:#0b1d18}
 .sk-lpbar-in{max-width:1180px;height:100%;margin:0 auto;padding:0 32px;display:flex;align-items:center}
 .sk-hero{max-width:720px;margin:72px auto 0;padding:0 24px;display:grid;gap:16px}
 .sk-hero .sk-line{height:20px}
@@ -197,7 +197,8 @@ function Skeleton({ member, problem, look = null }: { member?: boolean; problem?
         <style>{SKELETON_CSS}</style>
         <div className="sk-lpbar">
           <div className="sk-lpbar-in">
-            <Logo tone="white" height={54} />
+            {/* The public page's own logo (landing/skin SkinLogo): the new mark and "merlin", never the old lockup. */}
+            <NavMark skin height={30} />
           </div>
         </div>
         {problem ?? (
