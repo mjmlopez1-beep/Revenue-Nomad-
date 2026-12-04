@@ -77,7 +77,7 @@ export function ConnectContacts({ className = "m-btn m-btn-secondary m-btn-sm" }
         <Ic n="plus" />
         Connect your network to see who you know here
       </button>
-      {open && <ImportPicker assistant title="Connect your network" lede="Merlin shows who you know at each company. Only you see it, and it never costs a credit." backLabel="Back to the company" onClose={() => setOpen(false)} />}
+      {open && <ImportPicker assistant title="Connect your network" lede="Merlin shows who you know at each company." backLabel="Back to the company" onClose={() => setOpen(false)} />}
     </>
   );
 }
