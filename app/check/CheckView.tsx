@@ -33,7 +33,7 @@ export function CheckView() {
       if (!r.ok) setErr(j.error || "That didn't go through. Try again.");
       else setAnswer(j as Answer);
     } catch {
-      setErr("We couldn't reach the server. Check your connection and try again.");
+      setErr("Merlin couldn't be reached. Check your connection and try again.");
     }
     setBusy(false);
     if (input.current) input.current.value = "";

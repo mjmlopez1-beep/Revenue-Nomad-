@@ -1,0 +1,101 @@
+/*
+ * The public pages (Terms, Privacy, Where your data goes, Remove my name, a claim link, the 404) in the
+ * "A familiar way in" brand, so a visitor who taps a footer link on the landing page stays in the same look
+ * (owner audit 2026-12-04). Only while the brand is on for this browser: app/layout.tsx marks <html> with
+ * data-brand="merlin" from the rn_skin cookie middleware.ts sets (RN_SKIN, lib/skin.ts). Off, nothing here applies.
+ * The pages keep their layout (claim.css, data.css, legal.css); the brand's tokens, type and wordmark replace the old ones.
+ */
+html[data-brand="merlin"] :is(.cl, .nf) {
+  --pine: #0b1d18;
+  --pine-hover: #183329;
+  --pine-8: rgba(11, 29, 24, 0.06);
+  --pine-14: rgba(11, 29, 24, 0.12);
+  --volt: #c9f24d;
+  --volt-hover: #d5f56e;
+  --volt-soft: #f3efe6;
+  --volt-ink: #3c4b43;
+  --bg: #fbf9f4;
+  --surface: #ffffff;
+  --surface-2: #f3efe6;
+  --line: #dfd9ca;
+  --line-strong: #b9b2a0;
+  --ink: #0b1d18;
+  --body-ink: #3c4b43;
+  --muted: #55655c;
+  --faint: #55655c;
+  --focus: #0b1d18;
+  --font: "Plus Jakarta Sans", "Plus Jakarta Sans Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font);
+  --font-num: var(--font);
+  --mono: "Geist Mono", "Geist Mono Variable", ui-monospace, Menlo, monospace;
+  font-family: var(--font);
+  background: var(--bg);
+}
+html[data-brand="merlin"] body:has(> .cl, > .nf) {
+  background: #fbf9f4;
+}
+html[data-brand="merlin"] :is(.cl, .nf) :is(button, input, select, textarea) {
+  font-family: inherit;
+}
+/* The top bar: evergreen, the mark and "merlin" in Young Serif, as the landing page's header. */
+html[data-brand="merlin"] :is(.cl-top, .nf .pine-bar) {
+  height: 64px;
+  background: var(--pine);
+  border-bottom: 1px solid #26453a;
+  --focus: #c9f24d;
+}
+html[data-brand="merlin"] :is(.cl-brand, .nf .pine-bar-home) > img,
+html[data-brand="merlin"] .nf .pine-bar-home > svg {
+  /* the old wordmark sets display on itself (app/ui/shared.tsx Brand), so this one wins with !important */
+  display: none !important;
+}
+html[data-brand="merlin"] :is(.cl-brand, .nf .pine-bar-home) {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #f3efe6;
+  text-decoration: none;
+}
+html[data-brand="merlin"] :is(.cl-brand, .nf .pine-bar-home)::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  background: url("/brand/skin/mark-on-dark.svg") center / contain no-repeat;
+}
+html[data-brand="merlin"] :is(.cl-brand, .nf .pine-bar-home)::after {
+  content: "merlin";
+  font: 400 26px/1 "Young Serif", Georgia, serif;
+  letter-spacing: -0.01em;
+  transform: translateY(-2px);
+}
+html[data-brand="merlin"] :is(.cl, .nf) .cl-h,
+html[data-brand="merlin"] .nf h1 {
+  letter-spacing: -0.03em;
+}
+/* One primary button, the brand's: lime with evergreen words (the old pine button turns lime). */
+html[data-brand="merlin"] :is(.cl, .nf) .btn-pine {
+  background: var(--volt);
+  border-color: var(--volt);
+  color: var(--pine);
+}
+html[data-brand="merlin"] :is(.cl, .nf) .btn-pine:hover {
+  background: var(--volt-hover);
+  border-color: var(--volt-hover);
+}
+html[data-brand="merlin"] :is(.cl, .nf) a:not(.btn, .cl-brand, .pine-bar-home) {
+  color: var(--pine);
+}
+/* The 404's picture: the brand's archway in place of the old scene. */
+html[data-brand="merlin"] .nf .nf-old {
+  display: none;
+}
+.nf .nf-brand {
+  display: none;
+}
+html[data-brand="merlin"] .nf .nf-brand {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  border-radius: 12px;
+}

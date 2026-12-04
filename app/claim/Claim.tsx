@@ -30,7 +30,7 @@ import { foundLine, seatLine } from "./seatLine";
 type Done = { title: string; text: string; seats?: boolean; messages?: boolean };
 /** A claim's answer from the server: claimed now, or waiting for an admin (the name on the seat isn't theirs). */
 type ClaimAnswer = { message?: string; claimed?: boolean; waiting?: boolean };
-const NETWORK = "We couldn't reach Merlin. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: \p{L}[\p{L}'’.-]*)+$/u;
 /** The server's answer for an email that already has an account: offer Sign in. */
@@ -53,7 +53,7 @@ function after(message: string, lead: string): string {
 
 /** What the page says once a claim went through: the seat is theirs, or an admin checks it first. */
 function settled(r: ClaimAnswer, fresh: ClaimPage | null): Done {
-  if (r.waiting || fresh?.status === "waiting") return { title: "We'll check your claim", text: after(r.message ?? "", "Thanks.") };
+  if (r.waiting || fresh?.status === "waiting") return { title: "Your claim is being checked", text: after(r.message ?? "", "Thanks.") };
   // Through an invite: the conversation with whoever sent the link is open (lib/table.ts connectedNote).
   const messages = /conversation is open in Messages/.test(r.message ?? "");
   const text = after(after(r.message ?? "", "It's yours."), "This seat is yours already.") || "It's on Your seats, where you can fill in what's missing. Each answer earns a credit.";
@@ -144,7 +144,7 @@ function Activate({
     const r = await names<{ message?: string; done?: boolean }>({ op, t: token });
     setBusy(null);
     if (r.error) return setError(r.error);
-    onDone({ title: op === "remove" ? (r.done ? "Your name is off" : "Nothing to take off") : "Thanks for telling us", text: r.message ?? "" });
+    onDone({ title: op === "remove" ? (r.done ? "Your name is off" : "Nothing to take off") : "Thanks for saying so", text: r.message ?? "" });
   };
   const line = waitingLine(p);
 
@@ -153,7 +153,7 @@ function Activate({
       <div className="cl-box" role="status">
         <p className="cl-box-h">Check your inbox</p>
         <p className="cl-p cl-p-flush">
-          We sent a link to <span className="mono">{email}</span>. Open it and your profile is activated with the seats you ticked. It works once, for 20 minutes, and it sometimes lands in spam.
+          Merlin sent a link to <span className="mono">{email}</span>. Open it and your profile is activated with the seats you ticked. It works once, for 20 minutes, and it sometimes lands in spam.
         </p>
       </div>
     );
@@ -182,7 +182,7 @@ function Activate({
         </div>
       )}
       <h2 className="cl-h2">
-        We found {p.seats.length} fractional seats that look like yours
+        Merlin found {p.seats.length} fractional seats that look like yours
       </h2>
       <p className="cl-from" data-found="public">
         {foundLine("public")}
@@ -389,7 +389,7 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
     e.preventDefault();
     if (busy) return;
     const v = link.trim();
-    if (!v) return setError("Paste the whole sign-in link we sent you.");
+    if (!v) return setError("Paste the whole sign-in link from your email.");
     setBusy("link");
     setError(null);
     const r = await post({ signIn: v });
@@ -446,7 +446,7 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
     if (r.error) return setError(r.error);
     const fresh = await fetchInfo();
     if (fresh) setInfo(fresh);
-    setDone({ title: op === "remove" ? (r.done ? "Your name is off" : "Nothing to take off") : "Thanks for telling us", text: r.message ?? "" });
+    setDone({ title: op === "remove" ? (r.done ? "Your name is off" : "Nothing to take off") : "Thanks for saying so", text: r.message ?? "" });
   };
 
   const supportHref = support ? `mailto:${support}?subject=${encodeURIComponent("My seat on Merlin")}` : null;
@@ -475,7 +475,7 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
   } else if (!info) {
     body = (
       <>
-        <h1 className="cl-h">We couldn&apos;t open this link just now</h1>
+        <h1 className="cl-h">This link couldn&apos;t open just now</h1>
         <p className="cl-p">Merlin may be busy for a moment. Try again in a few minutes.</p>
         <button type="button" className="btn btn-pine btn-lg cl-wide" onClick={() => window.location.reload()}>
           Try again
@@ -519,7 +519,7 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
   } else if (info.status === "waiting") {
     body = (
       <>
-        <h1 className="cl-h">We&apos;re checking your claim</h1>
+        <h1 className="cl-h">Your claim is being checked</h1>
         <p className="cl-seat">{seatLine(info.seat)}</p>
         <p className="cl-p">You said this seat is yours, and an admin is checking it. Your name goes on it once they agree.</p>
         <a className="btn btn-lg cl-wide" href="/">
@@ -536,10 +536,10 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
           A member holds it on Merlin now.{" "}
           {supportHref ? (
             <>
-              If it&apos;s yours, write to <a href={supportHref}>{support}</a> and we&apos;ll sort it out.
+              If it&apos;s yours, write to <a href={supportHref}>{support}</a> to sort it out.
             </>
           ) : (
-            "If it's yours, write to us and we'll sort it out."
+            "If it's yours, write to Revenue Nomad from revenuenomad.com to sort it out."
           )}
         </p>
         <a className="btn btn-lg cl-wide" href="/">
@@ -579,7 +579,7 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
           <div className="cl-box" role="status">
             <p className="cl-box-h">Check your inbox</p>
             <p className="cl-p cl-p-flush">
-              We sent a link to <span className="mono">{email}</span>. Open it and the seat is yours. It works once, for 20 minutes, and it sometimes lands in spam.
+              Merlin sent a link to <span className="mono">{email}</span>. Open it and the seat is yours. It works once, for 20 minutes, and it sometimes lands in spam.
             </p>
             <form className="cl-form" onSubmit={typeCode} noValidate>
               <label className="cl-label" htmlFor={`${id}-code`}>

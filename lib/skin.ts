@@ -25,3 +25,10 @@ export const skinFor = (email: string | null | undefined, mode: SkinMode = skinM
 export const SKIN_COOKIE = "rn_skin";
 /** The attribute value on the new design's root that selects the brand's tokens (app/post/ui3/skin.css). */
 export const SKIN_ATTR = "merlin";
+/**
+ * The public pages' brand (app/legal/brand.css): app/layout.tsx runs this in <head> before the first paint. It marks <html>
+ * with data-brand="merlin" when the SKIN_COOKIE that middleware.ts sends with the same answer says the brand is on for this
+ * browser (everyone under RN_SKIN=1, a preview under optin, never when off). Static pages (the 404, Remove my name) read it too.
+ */
+export const BRAND_ATTR = "data-brand";
+export const BRAND_SCRIPT = `try{if(/(?:^|;\\s*)${SKIN_COOKIE}=1(?:;|$)/.test(document.cookie))document.documentElement.setAttribute("${BRAND_ATTR}","${SKIN_ATTR}")}catch(e){}`;

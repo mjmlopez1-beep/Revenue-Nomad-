@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "../legal/brand";
 import { RemoveView } from "./Remove";
 
 export const metadata: Metadata = {

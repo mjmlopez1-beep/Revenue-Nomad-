@@ -160,6 +160,18 @@ check('"Revenue Nomad" in the app only as a source or the network members publis
 const WE = /\bWe couldn['’]t\b|\bWe['’]ll\b|\bTell us\b|\bAsk us\b|\bwrite to us\b|\bon our side\b|\bWe (?:have|found|already|check|never|didn(?:['’]|&apos;)t)\b/;
 const we = scan([...APP, ...MAIL], WE);
 check("no \"we\" or \"us\" in Merlin's own system lines", we.length === 0, we);
+// The public audit (2026-12-04): the landing page, sign-up, sign-in and the public forms (Remove my name, a claim link,
+// Check a copy) speak as Merlin too, in JSX text as well ("we&apos;ll"). The legal pages (Terms, Privacy) keep "we": there
+// it is defined as Revenue Nomad, the company that makes the promises.
+const WE_PUBLIC = /\bwe(?:['’]|&apos;)(?:ll|re|ve|d)\b|\bwe (?:sent|send|found|check|couldn|have|never)\b|\btell us\b|\bfrom us\b|\bto us\b|\basked us\b|\bwe can\b/i;
+// Whole lines with their tags and {code} taken out, so a sentence of JSX text that starts or ends at a tag is read too.
+const wePublic: Hit[] = [];
+for (const f of [...LANDING, ...files("app/remove", "app/claim", "app/check"), "app/not-found.tsx"])
+  code(readFileSync(path.join(ROOT, f), "utf8")).forEach((l, i) => {
+    const t = l.replace(/<[^<>]*>/g, " ").replace(/\{[^{}]*\}/g, " ");
+    if (WE_PUBLIC.test(t)) wePublic.push(`${f}:${i + 1}: ${t.trim().slice(0, 140)}`);
+  });
+check("no \"we\" or \"us\" on the landing page, sign-up, sign-in or the public forms", wePublic.length === 0, wePublic);
 
 console.log("\n5. LinkedIn never named on the public pages");
 const li = scan([...PUBLIC, ...LANDING], /LinkedIn/);

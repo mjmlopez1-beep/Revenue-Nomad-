@@ -155,7 +155,7 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
       <div className="lp-join-sent" role="status" data-place={place}>
         <p className="lp-join-sent-h">Check your inbox</p>
         <p>
-          We sent a link to <strong className="mono">{email}</strong>. Open it and you&apos;re in. It works once, for 20 minutes. It can take a minute,
+          Merlin sent a link to <strong className="mono">{email}</strong>. Open it and you&apos;re in. It works once, for 20 minutes. It can take a minute,
           and it sometimes lands in spam. {RETURNING_LINE}
         </p>
         <form className="lp-join-code" onSubmit={submitCode} noValidate>

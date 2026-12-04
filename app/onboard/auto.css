@@ -195,9 +195,13 @@
   font-weight: 500;
   color: var(--m-ink-2);
 }
+/*
+ * A picked chip takes the action pair (--m-action under --m-on-action), never forest under on-action: in the new brand
+ * forest and on-action are both evergreen, which left a picked chip's word invisible (owner audit 2026-12-04).
+ */
 .as-pick.on {
-  background: var(--m-forest);
-  border-color: var(--m-forest);
+  background: var(--m-action);
+  border-color: var(--m-action);
   color: var(--m-on-action);
 }
 .as-foot {
@@ -554,8 +558,8 @@
   border-color: var(--m-forest);
 }
 .as-fn.on {
-  background: var(--m-forest);
-  border-color: var(--m-forest);
+  background: var(--m-action);
+  border-color: var(--m-action);
   color: var(--m-on-action);
 }
 .as-q-help {
@@ -578,9 +582,17 @@
 .as-ways {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  /* Four ways: two by two on a wide screen (three across left the fourth alone on its row), one column on a phone. */
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  /* a way that opens its link box grows alone; the card beside it keeps its own height */
+  align-items: start;
   gap: 12px;
   max-width: 960px;
+}
+.as-way-chip {
+  vertical-align: 2px;
+  margin-left: 6px;
+  white-space: nowrap;
 }
 .as-way-box {
   display: flex;
@@ -690,7 +702,7 @@
   cursor: pointer;
 }
 .as-ai-app.on {
-  background: var(--m-forest);
+  background: var(--m-action);
   color: var(--m-on-action);
 }
 .as-ai-steps {

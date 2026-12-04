@@ -6,6 +6,7 @@ import "./globals.css";
 // Sortable table headers (app/ui/sortable.tsx), here so the component stays free of a CSS import (the in-process tests load it).
 import "./ui/sortable.css";
 import { siteUrl } from "@/lib/site";
+import { BRAND_SCRIPT } from "@/lib/skin";
 import { PUBLIC_TITLE } from "./landing/title";
 
 /** The public page's one title, shared with the landing page (app/landing/title.ts). */
@@ -51,7 +52,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    // data-brand: the public pages' brand (app/legal/brand.css), set before the first paint from the cookie middleware.ts
+    // sends with this very answer while RN_SKIN is on for this browser. Static pages read it too; nothing else does.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: BRAND_SCRIPT }} />
+      </head>
       <body>{children}</body>
     </html>
   );

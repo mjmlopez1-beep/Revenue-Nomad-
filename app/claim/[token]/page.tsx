@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { STARTER_CREDITS, claimPage, contactInfo, type ClaimPage } from "@/lib/table";
+import "../../legal/brand";
 import { ClaimView } from "../Claim";
 
 export const dynamic = "force-dynamic";

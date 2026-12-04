@@ -50,7 +50,7 @@ export function RemoveView() {
         setTimeout(() => head.current?.focus());
       }
     } catch {
-      setError("We couldn't reach Merlin. Check your connection and try again.");
+      setError("Merlin couldn't be reached. Check your connection and try again.");
     }
     setBusy(false);
   };
@@ -70,7 +70,7 @@ export function RemoveView() {
         setTimeout(() => head.current?.focus());
       }
     } catch {
-      setError("We couldn't reach Merlin. Check your connection and try again.");
+      setError("Merlin couldn't be reached. Check your connection and try again.");
     }
     setBusy(false);
   };
@@ -112,7 +112,7 @@ export function RemoveView() {
           ) : confirm ? (
             <>
               <h1 className="cl-h">Remove my name</h1>
-              <p className="cl-p">You asked us to take your name off Merlin. Confirm and it comes off at once, and stays off.</p>
+              <p className="cl-p">You asked Merlin to take your name off. Confirm and it comes off at once, and stays off.</p>
               {error && (
                 <p className="cl-err" role="alert">
                   {error}
@@ -130,7 +130,7 @@ export function RemoveView() {
               <h1 className="cl-h">Remove my name</h1>
               <p className="cl-p">
                 Merlin lists seats fractional leaders hold at their clients, and the leaders a company names on its own website. If your name is on Merlin and you&apos;d
-                rather it wasn&apos;t, tell us where. Give an email at that company and we send a link that takes it off at once. Without one, we check by hand. Either way
+                rather it wasn&apos;t, say where. Give an email at that company and Merlin sends a link that takes it off at once. Without one, it is checked by hand. Either way
                 it stays off, with any email Merlin read from your own website. You don&apos;t need an account.
               </p>
               <form className="cl-form" onSubmit={submit} noValidate>
@@ -158,7 +158,7 @@ export function RemoveView() {
                   aria-describedby={`${id}-mail-help`}
                 />
                 <p className="cl-help" id={`${id}-mail-help`}>
-                  We send the link there to confirm it&apos;s you. Your own email works too, if it&apos;s the one we have for you.
+                  The link goes there to confirm it&apos;s you. Your own email works too, if it&apos;s the one Merlin has for you.
                 </p>
                 {error && (
                   <p className="cl-err" role="alert">
@@ -169,7 +169,7 @@ export function RemoveView() {
                   {busy ? "Sending" : "Remove my name"}
                 </button>
               </form>
-              <p className="cl-help">Got a link from us about your seat? It has a Remove my name button too.</p>
+              <p className="cl-help">Got an email from Merlin about your seat? It has a Remove my name button too.</p>
             </>
           )}
         </section>
