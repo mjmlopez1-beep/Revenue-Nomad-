@@ -450,10 +450,11 @@ export function hiringManager(list: CoPerson[], fn: string | null, size: string 
   // Never the head of another function (a CTO marked as a decision maker, for a Marketing fractional: owner beta 2026-12-04).
   const fits = (x: CoPerson) => deciderRank(x.title, fn, small, largeCompany(size)) !== null;
   const onFile = leaders.find((x) => /^hiring for the seat$/i.test(x.rel ?? "") && fits(x)) ?? leaders.find((x) => /^decision maker$/i.test(x.rel ?? "") && fits(x)) ?? null;
-  // The head of the member's function first; the CEO only at a small company, or where the size is not on file (owner beta
+  // At a small company (up to 50 people) the CEO first: they hire and manage the fractional (lib/decidesTitle.ts deciderRank).
+  // Elsewhere the head of the member's function first, then the CEO where the company is not an enterprise (owner beta
   // 2026-12-04: at a company of 1,000+, a Marketing fractional writes to the CMO, never the CEO or the CTO).
   const large = largeCompany(size);
-  const person = head ?? (large ? null : top) ?? onFile;
+  const person = (small ? (top ?? head) : (head ?? (large ? null : top))) ?? onFile;
   const role = person ? (person === head ? `the head of ${fn}` : person === top ? "the top of the company" : "their decision maker on file") : fn && large ? `the head of ${fn}` : fn && !small ? `the head of ${fn}, or the CEO` : "the CEO or founder";
   const why = fn ? (fromRoles ? `Their open roles are in ${fn}.` : `You work in ${fn}.`) : null;
   return { person, role, why };

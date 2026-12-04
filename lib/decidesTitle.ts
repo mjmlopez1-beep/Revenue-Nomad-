@@ -57,8 +57,8 @@ export function largeCompany(size: string | null | undefined): boolean {
 
 /**
  * Where someone on file stands as the person a fractional in `fn` writes to: lower is better, null for the head of another
- * function (the CTO, for a Marketing fractional) who never is. The head of the member's function first (in FN_HEADS order),
- * then the top of a small company, then someone on file as deciding with no title that says otherwise, then the top of a
+ * function (the CTO, for a Marketing fractional) who never is. At a small company (up to 50 people) the top of the company
+ * first; then the head of the member's function (in FN_HEADS order), then someone on file as deciding with no title that says otherwise, then the top of a
  * mid-size company or one whose size is not on file. The top of a company of 1,000 or more is not who a fractional writes to (null). With no function, everyone stands the same (0) and the caller's own order holds.
  */
 export function deciderRank(title: string | null | undefined, fn: string | null | undefined, small: boolean, large = false): number | null {
@@ -67,9 +67,10 @@ export function deciderRank(title: string | null | undefined, fn: string | null 
   const t = (title ?? "").replace(/\b(fractional|interim)\b/gi, "");
   if (NOT_DECIDER.test(title ?? "")) return 40;
   const k = heads.findIndex((r) => r.test(t));
-  if (k >= 0 && !isTopTitle(t)) return k;
-  // The CEO only at a small company; at a larger one, never (whoever decides there instead); size not on file, last.
-  if (isTopTitle(t)) return small ? 10 : large ? null : 30;
+  // At a small company the CEO hires and manages the fractional directly: first, then the head of the function.
+  if (k >= 0 && !isTopTitle(t)) return small ? k + 1 : k;
+  // The CEO first at a small company; at a larger one, never (whoever decides there instead); mid-size or size not on file, after the heads.
+  if (isTopTitle(t)) return small ? 0 : large ? null : 30;
   if (ANY_HEAD.test(t)) return null;
   return 20;
 }

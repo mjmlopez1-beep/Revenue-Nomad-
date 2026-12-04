@@ -122,7 +122,9 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
   eq("Marketing, size not on file, only the CEO and the CTO: the CEO", pick([intuitLike[0], intuitLike[1]], "Marketing", null), "Ezra Vantly");
   eq("Marketing at a small company with only the CEO and the CTO: the CEO", pick([intuitLike[0], intuitLike[1]], "Marketing", "11-50"), "Ezra Vantly");
   eq("Marketing with only the CTO on file: nobody named (whoever decides)", pick([intuitLike[0]], "Marketing", "1,001-5,000"), null);
-  eq("Marketing at a small company: the head of Marketing still first, then the CEO", pick([intuitLike[1], { name: "Val Prent", title: "VP Marketing" }], "Marketing", "11-50"), "Val Prent");
+  eq("Marketing at a small company: the CEO first (they hire the fractional), as the company page says", pick([intuitLike[1], { name: "Val Prent", title: "VP Marketing" }], "Marketing", "11-50"), "Ezra Vantly");
+  eq("Marketing at a small company with no CEO on file: the head of Marketing", pick([intuitLike[0], { name: "Val Prent", title: "VP Marketing" }], "Marketing", "11-50"), "Val Prent");
+  eq("Marketing at a mid-size company: the head of Marketing before the CEO", pick([intuitLike[1], { name: "Val Prent", title: "VP Marketing" }], "Marketing", "51-200"), "Val Prent");
   eq("Sales: the CRO", pick(intuitLike, "Sales", "10,001+"), "Rob Senn");
   eq("Sales with no CRO: the VP of Sales", pick([intuitLike[2], { name: "Sid Harl", title: "VP of Sales" }, intuitLike[1]], "Sales", "201-500"), "Sid Harl");
   eq("Finance: the CFO", pick(intuitLike, "Finance", "10,001+"), "Fen Okoro");
