@@ -32,6 +32,7 @@ import { ClaySource } from "./clay/Clay";
 import { clayValueOf, useClay } from "./clayClient";
 import { fmtStamp } from "./RoleDate";
 import { freeCompanyNow } from "./display";
+import { useOpenSay } from "./ui3/head";
 import { FR_TABS, ballChip, startPlace, takeWantSeat, choiceCounts, frDefaults, frRows, headline, leadTitle, levelLine, tabCounts, type FrFilters, type FrTab } from "./fractionalsModel";
 import { SortHeader, useSort, type SortCol } from "../ui/sortable";
 import "./fractionals.css";
@@ -934,6 +935,8 @@ function companyFacts(i: CoInfo): string {
 /** One seat on the record, from the member's own table: a locked company shows only its free facts, and its own unlock. */
 export function SeatCard({ at, now }: { at: SeatAt | null; now: boolean }) {
   const ui = useUi();
+  // The new design says Open where today's look says Unlock (ui3/head.ts openSay).
+  const say = useOpenSay();
   if (!at) return <div className="fr-seat fr-seat-gone">A seat that isn&apos;t on your table right now.</div>;
   const { i, e } = at;
   const hidden = !!i.c.hidden;
@@ -960,7 +963,7 @@ export function SeatCard({ at, now }: { at: SeatAt | null; now: boolean }) {
       {hidden && (
         <div className="fr-seat-unlock">
           <button type="button" className="btn btn-sm fr-unlock" onClick={() => void ui.unlock({ entity: "company", id: i.c.id, field: "identity" })}>
-            <IconLock size={12} /> Unlock company <span className="fr-unlock-c">· {freeCompanyNow(ui.me) ? "free today" : `${COMPANY_PRICE} credits`}</span>
+            <IconLock size={12} /> {say("Unlock company")} <span className="fr-unlock-c">· {freeCompanyNow(ui.me) ? "free today" : `${COMPANY_PRICE} credits`}</span>
           </button>
         </div>
       )}

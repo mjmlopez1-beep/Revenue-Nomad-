@@ -164,7 +164,7 @@ export function Ui3Community({ tab: tab0 }: { tab: CommunityTab }) {
       )}
       {invite && (
         <Sheet title="Invite a fractional" onClose={() => setInvite(false)}>
-          <p className="w-help">A fractional you trust, to swap the clients that aren&apos;t your fit. You both get credits once they add their first fact.</p>
+          <p className="w-help">A fractional you trust, to swap the clients that aren&apos;t your fit.</p>
           <div className="w3-host">
             <InvitePanel fn={c.me.function ?? null} code={c.me.inviteCode} />
           </div>
@@ -177,6 +177,16 @@ export function Ui3Community({ tab: tab0 }: { tab: CommunityTab }) {
 
 /** Today's card panels (a fractional's card, Your card) in a panel from the right. */
 function Side({ onClose, label, children }: { onClose: () => void; label: string; children: ReactNode }) {
+  // Esc closes the panel (the page stays: the new design's pages are places, not layers).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
     <>
       <div className="w-drawer-scrim" onClick={onClose} />
@@ -619,6 +629,17 @@ function Circle({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["view"
  */
 function HowCredits() {
   const [open, setOpen] = useState(false);
+  // Esc closes the panel (and nothing else).
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setOpen(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open]);
   return (
     <span className="cm3-how">
       <button type="button" className="w-link" aria-expanded={open} onClick={() => setOpen((x) => !x)}>

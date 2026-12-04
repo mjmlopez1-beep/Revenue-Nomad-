@@ -82,12 +82,14 @@ export function SkinLogo({ dark = true }: { dark?: boolean }) {
 function useInviter(): string | null {
   const [inviter, setInviter] = useState<string | null>(null);
   useEffect(() => {
-    let ref: string | null = null;
-    try {
-      ref = localStorage.getItem("tp_ref");
-    } catch {
-      ref = null;
-    }
+    // The link's own ?ref= first: on the first visit this runs before Root has saved it (a child's effect runs before its parent's).
+    let ref: string | null = new URLSearchParams(window.location.search).get("ref");
+    if (!ref)
+      try {
+        ref = localStorage.getItem("tp_ref");
+      } catch {
+        ref = null;
+      }
     if (!ref) return;
     const ctl = new AbortController();
     fetch(`/api/table?ref=${encodeURIComponent(ref)}`, { cache: "no-store", signal: ctl.signal })

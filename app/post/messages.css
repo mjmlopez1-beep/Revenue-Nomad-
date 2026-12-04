@@ -641,6 +641,8 @@
 .ms2-earn {
   align-self: flex-start;
   max-width: 100%;
+  /* One line, never a lone word on a second one (audit 2026-12-04). */
+  white-space: nowrap;
   font-size: 12px;
   line-height: 16px;
   font-weight: 700;

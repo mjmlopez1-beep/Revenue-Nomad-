@@ -27,7 +27,7 @@ import { WorkflowDrafts } from "../alerts/Workflows";
 import { Outbox } from "../send/Send";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ConversationRec, FractionalRec, FractionalsView } from "@/lib/tableTypes";
-import type { LeadRec, PeerRec } from "@/lib/peersCore";
+import { PASS_CREDIT, type LeadRec, type PeerRec } from "@/lib/peersCore";
 import { STAGE_WORDS, type PipelineRec } from "@/lib/pipeline";
 import { bestBuyer } from "@/lib/moves";
 import { clientKinds, seatWords } from "@/lib/partners";
@@ -38,6 +38,7 @@ import { FactCell, askSpend, needsSpendConfirm, spendWhat, useFocusTrap, useUi }
 import type { FactRef } from "../model";
 import { useApp } from "../shell/pages";
 import { PageStrip } from "../shell/PageStrip";
+import { useUi3Header } from "../ui3/head";
 import { usePeers, peersAct } from "../peersStore";
 import { usePipeline, pipelineAct } from "../pipelineStore";
 import { PassSheet } from "../PeerSheets";
@@ -143,6 +144,8 @@ export function Messages2() {
   const dir = useDirectory();
   const [ai, setAi] = useMessageAi();
   const drafts = useDrafts(me.id);
+  // The new design's Community band already says what this page is for (CommunityPage): no second box saying it again.
+  const inUi3 = !!useUi3Header();
   const [sel, setSel] = useState<string | null>(() => readM());
   const [mode, setMode] = useState<Mode | null>(null);
   const [filter, setFilter] = useState<FilterKey>("all");
@@ -617,7 +620,22 @@ export function Messages2() {
     </aside>
   );
 
-  const bar = (
+  /*
+   * With no conversation yet there is nothing to filter or search: no row of nine zeros. On a wide
+   * screen the new message is already open beside the examples, so New message is left out too; a
+   * phone keeps it, as it opens the draft over the list.
+   */
+  const bar = first ? (
+    phone ? (
+      <div className="ms2-bar ms2-bar-first">
+        <span className="ms2-grow" />
+        <button type="button" className={`ms2-new${m === "compose" ? " on" : ""}`} aria-pressed={m === "compose"} onClick={newMessage}>
+          <IconPlus size={15} />
+          New message
+        </button>
+      </div>
+    ) : null
+  ) : (
     <div className="ms2-bar">
       <div role="tablist" aria-label="Show conversations" className="ms2-filters">
         {FILTERS.map((f) => (
@@ -639,7 +657,7 @@ export function Messages2() {
     </div>
   );
 
-  const strip = (
+  const strip = inUi3 ? null : (
     <PageStrip page="messages" own={all.length}>
       Writing to fellow fractionals on Merlin. Ask for an intro, refer a company that is not your fit to a peer, or ask about a seat. Sending costs no credits, and nobody sees your email or phone.
     </PageStrip>
@@ -995,7 +1013,7 @@ function ComposePane({
                 </span>
                 <span className="ms2-small ms2-body">{r.b}</span>
                 <span className="ms2-small ms2-muted">{r.eg}</span>
-                {r.earn && <span className="ms2-earn">Earn 5 credits when they take it</span>}
+                {r.earn && <span className="ms2-earn">+{PASS_CREDIT} credits when they take it</span>}
                 <button type="button" aria-pressed={on} className={`ms2-btn ms2-btn-l ms2-reason-go${on ? " ms2-btn-on" : !reason && i === 0 ? " ms2-btn-pine" : " ms2-btn-line"}`} onClick={() => onReason(r.key)}>
                   {on ? "Draft open below" : r.btn}
                 </button>

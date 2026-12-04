@@ -1476,7 +1476,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     else if (addOpts) setAddOpts(null);
     else if (drawer) closeDrawer();
     else if (sideOverlay) setSideOverlay(false);
-    else if (page !== "table" && page !== "today") setPage(baseRef.current);
+    // The new design's pages are places in the sidebar, not layers over the table: Esc with nothing open stays put.
+    else if (page !== "table" && page !== "today" && !ui3) setPage(baseRef.current);
   });
 
   /*
