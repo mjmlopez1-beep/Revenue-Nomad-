@@ -79,6 +79,9 @@ export const ART_KEY = "rn_art3";
 export function ArtVariantFlag(): null {
   const eff = (React as unknown as { useEffect?: (f: () => void, d: unknown[]) => void }).useEffect;
   eff?.(() => {
+    // The brand on the whole page, sheets and toasts drawn outside the app's root included (globals.css, html[data-skin]).
+    // app/layout.tsx sets it before the first paint from the cookie; this covers a member who has the brand without it (optin).
+    document.documentElement.dataset.skin = "merlin";
     const ok = (x: string | null): x is string => !!x && (ART_VARIANTS as readonly string[]).includes(x);
     const q = new URLSearchParams(window.location.search).get("art");
     let v: string | null = ok(q) ? q : null;

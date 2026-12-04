@@ -55,10 +55,10 @@ html[data-theme="dark"]:has(.tp-app.ui3) body { background: #0f1412; }
 .ui3 .u3-acts { display: flex; align-items: center; gap: 8px; }
 /* the new look's bell, credits pill and Add, in the new colors */
 .ui3 .u3-acts .ws-hacts, .ui3 .u3-macts .ws-hacts { display: flex; align-items: center; gap: 8px; }
-.ui3 .u3-acts .ws-add { height: 40px; padding: 0 14px; border-radius: 10px; background: var(--m-action); color: var(--m-on-action); border: 0; font: 600 14px var(--m-f-text); display: inline-flex; align-items: center; gap: 8px; box-shadow: var(--m-sh-1); }
+.ui3 .u3-acts .ws-add { height: 44px; padding: 0 16px; border-radius: 10px; background: var(--m-action); color: var(--m-on-action); border: 0; font: 600 14px var(--m-f-text); display: inline-flex; align-items: center; gap: 8px; box-shadow: var(--m-sh-1); }
 .ui3 .u3-acts .ws-add:hover { background: var(--m-action-hover); }
 @media (max-width: 1360px) { .ui3 .m-search { width: 300px; } }
-@media (max-width: 1180px) { .ui3 .m-search { width: 240px; } .ui3 .u3-acts .ws-add { width: 40px; padding: 0; justify-content: center; font-size: 0; gap: 0; } }
+@media (max-width: 1180px) { .ui3 .m-search { width: 240px; } .ui3 .u3-acts .ws-add { width: 44px; padding: 0; justify-content: center; font-size: 0; gap: 0; } }
 
 /* ---------- menus ---------- */
 .ui3 .u3-gear { z-index: 120; max-height: calc(100vh - 40px); overflow-y: auto; }
@@ -111,6 +111,8 @@ html[data-theme="dark"]:has(.tp-app.ui3) body { background: #0f1412; }
 
 /* ---------- the sidebar folds to a 72px icon rail (Ui3Nav; the choice is kept in this browser) ---------- */
 .ui3 .m-nav { position: relative; }
+/* The lockup is a link as wide as itself, so the collapse button beside it never sits on top of it. */
+.ui3 .m-nav .m-brand { width: fit-content; }
 .ui3 .u3-railbtn { position: absolute; top: 24px; right: 12px; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--m-nav-ink); z-index: 2; }
 .ui3 .u3-railbtn:hover { background: rgba(246, 242, 232, .1); color: var(--m-nav-hi); }
 .ui3 .u3-railbtn svg { width: 17px; height: 17px; }
@@ -131,8 +133,9 @@ html[data-theme="dark"]:has(.tp-app.ui3) body { background: #0f1412; }
 @media (max-height: 760px) { .ui3 .m-nav-art { display: none; } .ui3 .m-nav-foot { padding-top: 6px; border-top: 1px solid rgba(246, 242, 232, .12); } }
 
 /* the bell and the credits pill, quiet in the top bars */
-.ui3 .u3-acts .ws-hbtn { width: 40px; height: 40px; border-radius: 99px; background: var(--m-panel); border: 1px solid var(--m-line); color: var(--m-ink-2); box-shadow: var(--m-sh-1); }
-.ui3 .u3-acts .tp-credits { height: 40px; border-radius: 10px; background: var(--m-panel); border: 1px solid var(--m-line); color: var(--m-ink); box-shadow: var(--m-sh-1); }
+/* The top bar's controls are one height, the system button's 44, beside the 44 tall search. */
+.ui3 .u3-acts .ws-hbtn { width: 44px; height: 44px; border-radius: 99px; background: var(--m-panel); border: 1px solid var(--m-line); color: var(--m-ink-2); box-shadow: var(--m-sh-1); }
+.ui3 .u3-acts .tp-credits { height: 44px; border-radius: 10px; background: var(--m-panel); border: 1px solid var(--m-line); color: var(--m-ink); box-shadow: var(--m-sh-1); }
 .ui3 .u3-macts .ws-hbtn, .ui3 .u3-macts .tp-credits { background: rgba(246, 242, 232, .1); border: 0; box-shadow: none; color: var(--m-nav-hi); height: 40px; }
 .ui3 .u3-macts .ws-hbtn { width: 40px; border-radius: 99px; }
 .ui3 .u3-macts .tp-credits { border-radius: 99px; padding: 0 12px; }

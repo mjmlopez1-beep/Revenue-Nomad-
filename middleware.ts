@@ -37,7 +37,8 @@ export function middleware(req: NextRequest) {
 }
 
 /**
- * The root address, the beta link that draws the same page (app/beta/page.tsx), and the public pages its footer links to,
- * so a visitor who opens one of those first gets them in the brand too (app/legal/brand.css). In the Node.js server, as everything else.
+ * Every page (the root address, the beta link that draws the same page, the public and signing pages, the 404), so the
+ * brand's cookie is there for each one's first paint (app/layout.tsx). Not the API, Next's files or the static files
+ * (anything with a dot). In the Node.js server, as everything else.
  */
-export const config = { matcher: ["/", "/beta", "/terms", "/privacy", "/data", "/remove", "/claim/:path*"], runtime: "nodejs" };
+export const config = { matcher: ["/", "/((?!api/|_next/|.*\\.).*)"], runtime: "nodejs" };

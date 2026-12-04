@@ -78,9 +78,10 @@
 .mk-nav a:hover, .mk-nav-signin:hover { text-decoration: underline; text-decoration-thickness: 2px; }
 
 /* buttons: lime is the one primary, with evergreen text */
-.mk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; font: 600 17px/1 var(--sans); padding: 17px 24px; border-radius: 12px; border: 1px solid transparent; cursor: pointer; text-decoration: none; white-space: nowrap; transition: background-color 150ms var(--enter), border-color 150ms var(--enter), transform 100ms var(--enter); }
+/* One height per size, the app's: 48 (.mk-btn), 44 (.mk-btn-sm). */
+.mk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; font: 600 17px/1 var(--sans); min-height: 48px; padding: 0 24px; border-radius: 12px; border: 1px solid transparent; cursor: pointer; text-decoration: none; white-space: nowrap; transition: background-color 150ms var(--enter), border-color 150ms var(--enter), transform 100ms var(--enter); }
 .mk-btn:active { transform: scale(.98); }
-.mk-btn-sm { font-size: 15px; padding: 13px 18px; }
+.mk-btn-sm { font-size: 15px; min-height: 44px; padding: 0 18px; }
 .mk-btn-primary { background: var(--lime); color: var(--evergreen); }
 .mk-btn-primary:hover { background: var(--lime-hover); }
 .mk-btn-ghost { background: transparent; border-color: var(--line-dark-strong); color: var(--bone); }
@@ -208,6 +209,8 @@
 .mk .lp-qa p, .mk .lp-faq-more { color: var(--ink); font-family: var(--sans); }
 .mk .lp-qa { border-color: var(--line-light-strong); }
 .mk .lp-faq-more a, .mk .lp-faq-all { color: var(--evergreen); }
+/* Show all questions is the quiet button, in the landing's one shape */
+.mk .lp-faq-all.mk-btn { border-radius: 12px; font-weight: 600; margin: 24px auto 0; }
 
 /* join and footer */
 .mk .mk-final { padding-bottom: 0; overflow: hidden; }
@@ -261,7 +264,9 @@
   .mk-chapter { padding: 40px 0; }
   .mk-card { padding: 18px; }
   .mk-foot { margin-top: 72px; }
-  .mk-btn-sm { padding: 11px 14px; font-size: 14.5px; }
+  .mk-btn-sm { padding: 0 14px; font-size: 14.5px; }
+  /* every target 44 tall on a phone */
+  .mk-logo-link, .mk-nav-signin { display: inline-flex; align-items: center; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mk-btn { transition: none; }

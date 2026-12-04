@@ -78,8 +78,12 @@ function StoryStage() {
     <section className="story-wrap" id="story" aria-label="How Merlin gets you to your next client">
       <div className="story-pin">
         <nav className="story-skip" aria-label="Jump ahead">
-          <a href="#ch-4">See the way in</a>
-          <a href="#plans">View plans</a>
+          <a className="mk-btn mk-btn-sm mk-btn-quiet" href="#ch-4">
+            See the way in
+          </a>
+          <a className="mk-btn mk-btn-sm mk-btn-primary" href="#plans">
+            View plans
+          </a>
         </nav>
         <canvas className="stage" aria-hidden="true" />
         <div className="chapters">

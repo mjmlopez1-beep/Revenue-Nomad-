@@ -52,7 +52,7 @@ export function Questions({ starter, support, intro = false, first, live }: Ques
         </details>
       ))}
       {light && !all && ordered.length > shown.length ? (
-        <button type="button" className="lp-faq-all num" onClick={() => setAll(true)}>
+        <button type="button" className="lp-faq-all mk-btn mk-btn-quiet num" onClick={() => setAll(true)}>
           Show all {ordered.length} questions
         </button>
       ) : null}

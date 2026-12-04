@@ -426,6 +426,15 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on se
 # 404 in the Merlin brand (and the old look with no skin cookie), 44px phone header and footer targets, the hero's join error and the
 # picked onboarding chips at 4.5:1, the sign-in dialog's arch, a bad ?k= link's note, and onboarding's Back and Forward.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve public-bar env PUBLIC_NEW=tok-ci-qa02-2l130000 npx tsx scripts/test-public-bar.mts
+# The quality bar in Chromium (scripts/test-bar.mts, docs/QUALITY-BAR.md "How it's checked"): every public page and every page in the
+# signed-in navigation, for Free, Pro, the trial and a member not set up yet, at 1440 and 390, on the journey's made-up seed and state with
+# the brand, the new design and billing on. Fails on console, page and hydration errors, failed requests, broken images, internal links
+# that 404, sideways scroll, the copy rules (scripts/copyRules.mts), a button outside the one system or off its sizes, a font outside the
+# brand's, an empty state with no button, a phone target under 44, words cut off and controls drawn over each other.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN_CLOSE_HIDDEN=1 RN_SOON=proposals,evidence RN_WORKFLOWS=1 RN_PROPOSALS2=1 RN_CONTRACTS2=1 RN_SCHEDULER=0 \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
+  STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
+  serve bar npx tsx scripts/test-bar.mts
 
 # Five personas walk the value loop in Chromium (scripts/test-personas.mjs), at 1440 px and on an iPhone 13, on the journey's made-up
 # seed and a state made for them, the new brand and design on, billing live against a fake Stripe, email and Google against the fakes

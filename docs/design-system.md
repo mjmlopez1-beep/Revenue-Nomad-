@@ -78,6 +78,28 @@ the title of a problem page; the landing page keeps its display sizes).
 - **One filled button a view.** Pine for the primary action. Volt only where the click earns a
   credit. Everything else is outline or ghost.
 
+### Under the Merlin brand (RN_SKIN, `html[data-skin="merlin"]`)
+
+The brand is set on `<html>` before the first paint (the rn_skin cookie, read by an inline script in
+`app/layout.tsx`), so every page, old or new, draws in one system. `app/globals.css` maps the older
+tokens onto the brand's: `--font` is Plus Jakarta Sans, `--mono` Geist Mono, `--pine` evergreen
+`#0b1d18`, `--volt` lime `#c9f24d`, paper and line colours from `app/landing/skin/tokens.css`.
+Young Serif is the wordmark's alone.
+
+One button, three looks, the same height, corners, font and casing everywhere:
+
+| | Signed-in app | Older pages | Landing |
+| --- | --- | --- | --- |
+| Primary (lime, one a view) | `.m-btn.m-btn-primary` | `.btn-pine`, `.btn-volt`, `.btn-primary` | `.mk-btn.mk-btn-primary` |
+| Secondary (panel, line) | `.m-btn.m-btn-secondary` | `.btn`, `.btn-outline` | `.mk-btn.mk-btn-quiet` |
+| Quiet (no box) | `.m-btn.m-btn-ghost` | `.btn-ghost` | `.mk-btn-ghost` on dark |
+
+- Heights: 44 (default), 36 (`-sm`, raised to 44 on phones), 48 (`.btn-lg`, `.mk-btn`; `.mk-btn-sm` 44).
+- Corners 10px (12 on the landing), weight 600, sentence case, never capitals.
+- Chips are not buttons: `.m-chip`, `.m-fchip`, `.m-give` (earn), `.wb-askchip` (ask), round ends.
+- Phones: every control 44 by 44, or a 44 hit area around a small round icon button (`app/post/ui3/ui3.css`).
+- `scripts/test-bar.mts` checks all of this on every page.
+
 ## Components (`app/ui/system.tsx`)
 
 ```tsx

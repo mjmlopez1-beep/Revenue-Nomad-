@@ -698,7 +698,7 @@ function AlertRow({
       </span>
       <span role="cell" className="al-c-often">
         {opts && next && r.canSwitch ? (
-          <button type="button" className="al-often-b" aria-label={`How often for ${r.name}: ${r.every.label}. Change it to ${next.label}${next.pro ? ", part of Pro" : ""}`} disabled={busy} onClick={() => onEvery(r, next.key, next.pro)}>
+          <button type="button" className="al-often-b m-btn m-btn-secondary m-btn-sm" aria-label={`How often for ${r.name}: ${r.every.label}. Change it to ${next.label}${next.pro ? ", part of Pro" : ""}`} disabled={busy} onClick={() => onEvery(r, next.key, next.pro)}>
             {r.every.label}
             <ChevDown open />
           </button>

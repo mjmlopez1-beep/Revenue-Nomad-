@@ -332,7 +332,7 @@ export function FractionalsPage() {
         </span>
       )}
       {!phone && !cards && (
-        <button type="button" className="wb-tb" aria-pressed={showKnow} disabled={viewNow === "know"} onClick={() => setKnowCol(!knowCol)}>
+        <button type="button" className="wb-tb m-btn m-btn-secondary m-btn-sm" aria-pressed={showKnow} disabled={viewNow === "know"} onClick={() => setKnowCol(!knowCol)}>
           {showKnow ? 8 : 7} of 8 columns
         </button>
       )}

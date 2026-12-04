@@ -56,31 +56,31 @@ export function Toolbar(o: {
   const close = () => setMenu(null);
   return (
     <div className="wb-toolbar" role="toolbar" aria-label="Table">
-      <button ref={refs.view} type="button" className="wb-tb wb-tb-strong" aria-haspopup="menu" aria-expanded={menu === "view"} onClick={() => toggle("view")}>
+      <button ref={refs.view} type="button" className="wb-tb wb-tb-strong m-btn m-btn-secondary m-btn-sm" aria-haspopup="menu" aria-expanded={menu === "view"} onClick={() => toggle("view")}>
         View: {cur?.label ?? "All"}
         <IconChevron size={12} />
       </button>
-      <button ref={refs.cols} type="button" className="wb-tb" aria-haspopup="dialog" aria-expanded={menu === "cols"} onClick={() => toggle("cols")}>
+      <button ref={refs.cols} type="button" className="wb-tb m-btn m-btn-secondary m-btn-sm" aria-haspopup="dialog" aria-expanded={menu === "cols"} onClick={() => toggle("cols")}>
         {columnCount(o.type, o.shownCols)}
       </button>
-      <button ref={refs.rows} type="button" className="wb-tb wb-tb-quiet" aria-haspopup="menu" aria-expanded={menu === "rows"} onClick={() => toggle("rows")}>
+      <button ref={refs.rows} type="button" className="wb-tb wb-tb-quiet m-btn m-btn-ghost m-btn-sm" aria-haspopup="menu" aria-expanded={menu === "rows"} onClick={() => toggle("rows")}>
         <span className="num">{`${o.inView.toLocaleString("en-US")} of ${o.total.toLocaleString("en-US")} rows`}</span>
       </button>
-      <button ref={refs.filter} type="button" className={`wb-tb${o.filterN ? " on" : ""}`} aria-haspopup="dialog" aria-expanded={menu === "filter"} onClick={() => toggle("filter")}>
+      <button ref={refs.filter} type="button" className={`m-btn m-btn-secondary m-btn-sm wb-tb${o.filterN ? " on" : ""}`} aria-haspopup="dialog" aria-expanded={menu === "filter"} onClick={() => toggle("filter")}>
         <IconFilter size={14} /> Filter{o.filterN ? ` · ${o.filterN}` : ""}
       </button>
-      <button ref={refs.sort} type="button" className="wb-tb" aria-haspopup="menu" aria-expanded={menu === "sort"} onClick={() => toggle("sort")} title={`Sorted by ${sortLabel}`}>
+      <button ref={refs.sort} type="button" className="wb-tb m-btn m-btn-secondary m-btn-sm" aria-haspopup="menu" aria-expanded={menu === "sort"} onClick={() => toggle("sort")} title={`Sorted by ${sortLabel}`}>
         <span>
           Sort<span className="wb-tb-sub">: {sortLabel}</span>
         </span>
       </button>
       <span className="wb-tb-sp" />
       {o.onAlert && (
-        <button type="button" className="wb-tb" onClick={o.onAlert}>
+        <button type="button" className="wb-tb m-btn m-btn-secondary m-btn-sm" onClick={o.onAlert}>
           {o.alertText}
         </button>
       )}
-      <button type="button" className={`wb-tb wb-tools-btn${o.toolsOpen ? " on" : ""}`} aria-pressed={o.toolsOpen} onClick={o.onTools}>
+      <button type="button" className={`m-btn m-btn-secondary m-btn-sm wb-tb wb-tools-btn${o.toolsOpen ? " on" : ""}`} aria-pressed={o.toolsOpen} onClick={o.onTools}>
         {o.toolsText}
       </button>
 

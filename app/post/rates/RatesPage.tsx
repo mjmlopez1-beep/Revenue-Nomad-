@@ -172,7 +172,7 @@ function StatCells({
         ) : f.rangeLocked ? (
           <button
             type="button"
-            className="rt-lock"
+            className="rt-lock m-btn m-btn-secondary m-btn-sm"
             onClick={onPro}
             aria-label={`${cap}, low to high: Pro. See Pro`}
           >
@@ -1186,7 +1186,7 @@ export function RatesPage() {
               </th>
               {!x.row ? (
                 <td colSpan={6} className="rt-td rt-locked">
-                  <button type="button" className="rt-lock" onClick={onPro}>
+                  <button type="button" className="rt-lock m-btn m-btn-secondary m-btn-sm" onClick={onPro}>
                     <IconLock size={12} /> Client size is Pro. See Pro
                   </button>
                 </td>

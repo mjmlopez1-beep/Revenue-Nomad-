@@ -86,7 +86,7 @@ export function AskBar({
           aria-describedby={typed ? `${id}-plan` : undefined}
         />
         {variant !== "pane" && (
-          <button type="button" className={`ak-go${typed ? " on" : ""}`} onClick={go} disabled={!typed} aria-label={`${goLabel}: ask Merlin`}>
+          <button type="button" className={`ak-go m-btn ${typed ? "m-btn-primary on" : "m-btn-secondary"}`} onClick={go} disabled={!typed} aria-label={`${goLabel}: ask Merlin`}>
             {goLabel}
           </button>
         )}

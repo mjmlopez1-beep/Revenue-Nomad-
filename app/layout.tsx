@@ -2,6 +2,9 @@ import type { Metadata, Viewport } from "next";
 // Self-hosted type: one family for everything, mono only for domains and links.
 import "@fontsource-variable/schibsted-grotesk/wght.css";
 import "@fontsource-variable/red-hat-mono/wght.css";
+// The brand's faces (RN_SKIN): declared here so every page can use them; a face downloads only where a rule uses it.
+import "@fontsource-variable/plus-jakarta-sans/wght.css";
+import "@fontsource-variable/geist-mono/wght.css";
 import "./globals.css";
 // Sortable table headers (app/ui/sortable.tsx), here so the component stays free of a CSS import (the in-process tests load it).
 import "./ui/sortable.css";
@@ -50,6 +53,13 @@ export const viewport: Viewport = {
   themeColor: "#073F2F",
 };
 
+/**
+ * The brand (RN_SKIN, lib/skin.ts) on every page before the first paint: middleware.ts sets the rn_skin cookie while it is
+ * on, and this marks the page so globals.css (html[data-skin]) draws it in the brand's type, colours and buttons. Off: no
+ * cookie, no mark, nothing changes. The attribute is added before React starts, so <html> takes no hydration warning.
+ */
+const SKIN_MARK = `try{if(/(?:^|;\\s*)rn_skin=1(?:;|$)/.test(document.cookie))document.documentElement.setAttribute("data-skin","merlin")}catch(e){}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // data-brand: the public pages' brand (app/legal/brand.css), set before the first paint from the cookie middleware.ts
@@ -57,6 +67,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: BRAND_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: SKIN_MARK }} />
       </head>
       <body>{children}</body>
     </html>

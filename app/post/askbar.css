@@ -13,7 +13,7 @@
   height: 48px; box-sizing: border-box; padding: 0 22px; border-radius: 10px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
   border: 1px solid var(--pine); background: var(--surface); color: var(--pine);
 }
-.ak-go.on { background: var(--pine); color: #fff; }
+.ak-go.on:not(.m-btn) { background: var(--pine); color: #fff; }
 .ak-go:disabled { cursor: default; }
 .ak-sugs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ak-sugs-l { flex-basis: 100%; font-size: 12px; font-weight: 700; color: var(--muted); }
@@ -47,4 +47,4 @@
 .ak-line .ak-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ak-line .ak-row { gap: 8px; flex-wrap: nowrap; }
 .ak-line .ak-text { flex: 1 1 auto; height: 40px; padding: 8px 12px; resize: none; font-size: 14px; line-height: 22px; overflow: hidden; white-space: nowrap; }
-.ak-line .ak-go { height: 40px; padding: 0 16px; font-size: 14px; }
+.ak-line .ak-go { height: 44px; padding: 0 16px; font-size: 14px; }

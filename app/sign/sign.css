@@ -431,7 +431,9 @@
 .sg-legal a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-height: 44px;
+  min-width: 44px;
   color: var(--muted);
   text-decoration: underline;
   text-underline-offset: 2px;

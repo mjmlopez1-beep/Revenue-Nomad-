@@ -529,22 +529,22 @@ export function PeoplePage() {
             })}
           </div>
           <span className="wb-tb-sp" />
-          <button type="button" className="wb-tb" aria-pressed={!!savedHere?.email || alerted} onClick={() => setSaveOpen(true)}>
+          <button type="button" className="wb-tb m-btn m-btn-secondary m-btn-sm" aria-pressed={!!savedHere?.email || alerted} onClick={() => setSaveOpen(true)}>
             {savedHere?.email || alerted ? "Alert on · new deciders" : "Save as alert"}
           </button>
-          <button type="button" className={`wb-tb wb-tools-btn${side === "tools" ? " on" : ""}`} aria-pressed={side === "tools"} onClick={() => (setSide(side === "tools" ? "none" : "tools"), setRun(null))}>
+          <button type="button" className={`m-btn m-btn-secondary m-btn-sm wb-tb wb-tools-btn${side === "tools" ? " on" : ""}`} aria-pressed={side === "tools"} onClick={() => (setSide(side === "tools" ? "none" : "tools"), setRun(null))}>
             Tools
           </button>
         </div>
 
         <div className="ppl-bar ppl-bar2">
-          <button type="button" className="wb-tb" aria-pressed={slim} onClick={() => setSlim(!slim)}>
+          <button type="button" className="wb-tb m-btn m-btn-secondary m-btn-sm" aria-pressed={slim} onClick={() => setSlim(!slim)}>
             {cols.length} of {order.length} columns · {slim ? "show more" : "show fewer"}
           </button>
-          <button type="button" className={`wb-tb${chips.size ? " on" : ""}`} aria-expanded={fOpen} onClick={() => setFOpen(!fOpen)}>
+          <button type="button" className={`m-btn m-btn-secondary m-btn-sm wb-tb${chips.size ? " on" : ""}`} aria-expanded={fOpen} onClick={() => setFOpen(!fOpen)}>
             Filter{chips.size ? ` · ${chips.size}` : ""}
           </button>
-          <button type="button" className="wb-tb" onClick={() => (colSort.key ? colSort.clear() : setSort((x) => (x + 1) % 3))}>
+          <button type="button" className="wb-tb m-btn m-btn-secondary m-btn-sm" onClick={() => (colSort.key ? colSort.clear() : setSort((x) => (x + 1) % 3))}>
             <span>
               Sort<span className="wb-tb-sub">: {colSort.words ?? PEOPLE_SORTS[sort]}</span>
             </span>
