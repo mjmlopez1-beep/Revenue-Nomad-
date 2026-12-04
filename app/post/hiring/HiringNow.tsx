@@ -606,23 +606,23 @@ export function HiringNow() {
               </button>
             ))}
           </div>
-          <button type="button" className="wb-tb" aria-expanded={panel === "cols"} onClick={() => setPanel(panel === "cols" ? null : "cols")}>
+          <button type="button" className="wb-tb m-btn m-btn-secondary m-btn-sm" aria-expanded={panel === "cols"} onClick={() => setPanel(panel === "cols" ? null : "cols")}>
             {cols.length} of {allCols.length} columns
           </button>
           <span className="wb-tb-quiet num">
             {n(rows.length)} of {words(base.length)}
           </span>
-          <button ref={filterRef} type="button" className={`wb-tb${filterN ? " on" : ""}`} aria-haspopup="dialog" aria-expanded={panel === "filter"} onClick={() => setPanel(panel === "filter" ? null : "filter")}>
+          <button ref={filterRef} type="button" className={`m-btn m-btn-secondary m-btn-sm wb-tb${filterN ? " on" : ""}`} aria-haspopup="dialog" aria-expanded={panel === "filter"} onClick={() => setPanel(panel === "filter" ? null : "filter")}>
             <IconFilter size={14} /> Filter{filterN ? ` · ${filterN}` : ""}
           </button>
-          <button type="button" className="wb-tb" aria-expanded={panel === "sort"} onClick={() => setPanel(panel === "sort" ? null : "sort")}>
+          <button type="button" className="wb-tb m-btn m-btn-secondary m-btn-sm" aria-expanded={panel === "sort"} onClick={() => setPanel(panel === "sort" ? null : "sort")}>
             <span>
               Sort<span className="wb-tb-sub">: {colSort.words ?? HIRE_SORTS.find((s) => s.key === sort)?.label.toLowerCase().replace("hq", "HQ").replace("a to z", "A to Z")}</span>
             </span>
           </button>
           <span className="wb-tb-sp" />
           {canAlert && (
-            <button type="button" className={`wb-tb hn-alert-btn${alertOn ? " on" : ""}`} aria-expanded={aside === "alert"} onClick={openAlert}>
+            <button type="button" className={`m-btn m-btn-secondary m-btn-sm wb-tb hn-alert-btn${alertOn ? " on" : ""}`} aria-expanded={aside === "alert"} onClick={openAlert}>
               {alertOn ? `Alert on · ${savedHere?.alert?.slack ? "email and Slack" : "weekly email"}` : "Save view with an alert"}
             </button>
           )}
@@ -798,7 +798,7 @@ export function HiringNow() {
             <div className="hn-foot">
               <span>{foot.text}</span>
               {foot.go && (
-                <button type="button" className="hn-mini" onClick={() => footGo(foot.go!.to)}>
+                <button type="button" className="hn-mini m-btn m-btn-ghost m-btn-sm" onClick={() => footGo(foot.go!.to)}>
                   {foot.go.label}
                 </button>
               )}

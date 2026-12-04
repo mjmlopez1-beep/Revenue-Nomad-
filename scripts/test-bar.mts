@@ -1,0 +1,412 @@
+/**
+ * The quality bar, checked in a real browser (docs/QUALITY-BAR.md, "How it's checked"). It walks every public page
+ * and every page in the signed-in app's navigation for several plans, at 1440 and at 390 (an iPhone 13), and fails on:
+ *
+ *   1. console errors, page errors and hydration warnings;
+ *   2. failed requests (4xx and 5xx, except the 401s a signed-out page expects);
+ *   3. broken images;
+ *   4. internal links that answer 404;
+ *   5. a page wider than the screen (horizontal scroll);
+ *   6. em dashes, AI words, tired words or "we" in the words on screen (scripts/copyRules.mts, the copy suite's rules);
+ *   7. a button outside the one button system (.m-btn in the app, .btn on the older pages, .mk-btn on the landing: one primary, one secondary,
+ *      one quiet) or a system button off its height, corners, font or casing;
+ *   8. a font family outside the brand's (one for the interface and headings, one for labels and figures, the wordmark's);
+ *   9. an empty state on screen with no button or link to fix it;
+ *  10. a tap target under 44 by 44 on the phone;
+ *  11. words cut off or spilling out of their box;
+ *  12. controls or words drawn over each other.
+ *
+ *   BASE=http://localhost:PORT SEED_FILE=<the made-up seed> npx tsx scripts/test-bar.mts
+ *
+ * The server runs on the journey's made-up seed and state (scripts/make-test-seed.mjs, node scripts/test-journey.mjs
+ * --state), with RN_SKIN=1, RN_UI3=on and billing on; scripts/test-all.sh starts it. The members are the journey's:
+ * Free, Pro, Close, the trial and one not set up yet. Optional: BAR_PLANS=free,pro to walk fewer plans, BAR_ONLY=<regex>
+ * to walk only matching paths, BAR_SHOTS=<dir> to keep a screenshot of every page, BAR_JSON=<file> for every finding.
+ * Every person and company on screen is made up.
+ */
+import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { AI_NAMES, AI_WORD, EM_DASH, MODEL_WORDS, NOT_NETWORK_WORDS, TIRED, TOOL_WORDS, WE_ANY } from "./copyRules.mts";
+
+const BASE = (process.env.BASE || "").replace(/\/$/, "");
+const SEED_FILE = process.env.SEED_FILE || "";
+const SHOTS = process.env.BAR_SHOTS || "";
+const ONLY = process.env.BAR_ONLY ? new RegExp(process.env.BAR_ONLY) : null;
+let passes = 0;
+let failures = 0;
+const findings: { check: string; where: string; detail: unknown }[] = [];
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passes++;
+  else failures++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${JSON.stringify(detail).slice(0, 1600)}`}`);
+};
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+async function playwright(): Promise<any> {
+  const { createRequire } = await import("node:module");
+  const { execSync } = await import("node:child_process");
+  const req = createRequire(import.meta.url);
+  try {
+    return req("playwright");
+  } catch {
+    return req(path.join(execSync("npm root -g", { encoding: "utf8" }).trim(), "playwright"));
+  }
+}
+
+/* ---------- what is allowed ---------- */
+
+/** The pages outside the app. A missing page shows the 404 (its status is expected). */
+const PUBLIC = ["/", "/privacy", "/terms", "/data", "/beta", "/remove", "/check", "/no-such-page-bar"];
+/** Pages every member can reach from the gear menu and the account menu, besides the sidebar's links. */
+const MENU_PAGES = ["?p=settings", "?p=credits", "?p=billing", "?p=notifications", "?p=integrations", "?p=proposals", "?p=evidence", "?p=alerts", "?p=fractionals"];
+/** The journey's members (scripts/test-journey.mjs ROLES): each plan the screens differ by, and one not set up yet. */
+const PLANS: Record<string, number> = { free: 60, pro: 61, close: 62, trial: 63, new: 2 };
+
+/**
+ * The brand's families (app/post/ui3/skin.css, app/landing/skin/skin.css): Plus Jakarta Sans for the interface and
+ * headings, Geist Mono for labels and figures, Young Serif for the wordmark only. The first family a box asks for is
+ * what is checked; a family a browser falls back to (system-ui, monospace) means a font that never loaded.
+ */
+const FONTS = ["Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Geist Mono Variable", "Geist Mono", "Young Serif"];
+/** Young Serif is the wordmark's alone. */
+const WORDMARK = ".m-brand, .mk-wordmark, .mk-logo, .bm-word, [data-wordmark]";
+
+/**
+ * The one button system. In the app: .m-btn with .m-btn-primary (lime, one a view), .m-btn-secondary (outlined) or
+ * .m-btn-ghost (quiet), and .m-btn-sm for a row; the older pages' .btn tones draw the same three under the brand
+ * (skin.css). On the landing page: .mk-btn (primary, quiet). On the other public pages: .btn. A control drawn as a button
+ * (a fill or an outline, words on it) carries one of these classes, or is one of the components below, which are not
+ * buttons: a filter chip, a tab or segment, a menu row, a nav item, a card that opens, a form field.
+ */
+const SYSTEM_BTN = /(^|\s)(m-btn|mk-btn|btn)(\s|$)/;
+const NOT_BUTTONS = [
+  ".m-nav-item", ".m-tab", "[role=tab]", "[role=menuitem]", "[role=menuitemradio]", "[role=option]", "[role=switch]", "[role=checkbox]", "[role=radio]",
+  "[aria-pressed]", ".m-fchip", ".m-chip", ".m-iconbtn", ".m-user", ".m-gear", ".m-crumb a", "[role=tablist] *", "[role=radiogroup] *", "[role=menu] *",
+  "input", "select", "textarea", "summary", "label",
+  // The chips (docs/design-system.md, Chip): the filter chip, the chip, the earning chip ("Add · +1 credit").
+  ".m-give",
+  // The ask and earn chips of the workbenches (Try: deciders I already know; + Add a person, earn 1 credit): the chip shape, round ends.
+  ".wb-askchip",
+  ".ppl-earn",
+  ".hn-earn",
+  // The credits meter in the top bar: a count with its bar that opens Credits (TopBar.tsx), drawn in the secondary button's box.
+  ".tp-credits",
+];
+/** Heights of a system button: 36 (.m-btn-sm, .btn-sm), 44 (the default, and every button on a phone), 48 (.btn-lg). */
+const BTN_HEIGHTS = [36, 44, 48];
+/** Corners: 10px for the app's buttons; the landing page's .mk-btn keeps the landing's 12px. */
+const BTN_RADIUS = (cls: string) => (/\bmk-btn\b/.test(cls) ? "12px" : "10px");
+
+/**
+ * The legal pages (Privacy, Terms, Where your data goes) are Revenue Nomad's disclosures: they name the model provider
+ * and the member's own tools, and speak as the company ("we"). Every other page is Merlin speaking.
+ */
+const LEGAL = /^\/(privacy|terms|data)$/;
+/** Pages outside the app, where LinkedIn is never named (the member's own export is "a connections file you upload"). */
+const NO_LINKEDIN = /^\/(|privacy|terms|data|remove|beta|check)$/;
+/** Where a member connects or uses their own Claude or Clay (scripts/test-copy.mts CLAUDE_OK and CLAY_OK, by page). */
+const TOOL_PAGES = /[?&]p=(integrations|settings|workflows|billing|evidence|network|warm)\b|^\/(beta)?$/;
+
+/** The empty states: their classes (app/ui/system.tsx EmptyState, and each page's own). */
+const EMPTY = "[class~=empty], [class*='-empty '], [class$='-empty'], .empty-state, [data-empty]";
+
+/* ---------- the probe that runs in the page (a string, so no bundler helper reaches the page) ---------- */
+const PROBE = `(${String.raw`(cfg) => {
+  const out = { text: "", buttons: [], fonts: {}, empty: [], small: [], overflow: [], overlap: [], images: [], links: [], wide: 0, sysbtn: [] };
+  const vis = (e) => {
+    if (!e.getClientRects().length) return false;
+    const s = getComputedStyle(e);
+    if (s.visibility === "hidden" || +s.opacity === 0) return false;
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const label = (e) => ((e.getAttribute("aria-label") || e.innerText || e.getAttribute("title") || e.value || "").trim().replace(/\s+/g, " ").slice(0, 40));
+  const where = (e) => {
+    const c = (e.className && e.className.baseVal === undefined ? String(e.className) : "").trim().split(/\s+/).slice(0, 3).join(".");
+    return e.tagName.toLowerCase() + (c ? "." + c : "") + (label(e) ? ' "' + label(e) + '"' : "");
+  };
+  out.wide = document.documentElement.scrollWidth - window.innerWidth;
+
+  // Words on screen, with quotes and members' own words taken out (they are not Merlin speaking).
+  const words = [];
+  const QUOTE = "blockquote, q, [data-own-words], [contenteditable], textarea, script, style, noscript, svg";
+
+  // Fonts: the first family of every box that draws words.
+  const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const seen = new Set();
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+    if (!n.nodeValue.trim()) continue;
+    const e = n.parentElement;
+    if (!e || seen.has(e) || !vis(e)) continue;
+    seen.add(e);
+    if (!e.closest(QUOTE)) words.push(e.innerText && e.children.length === 0 ? e.innerText : [...e.childNodes].filter((c) => c.nodeType === 3).map((c) => c.nodeValue).join(" "));
+    const s = getComputedStyle(e);
+    const fam = s.fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, "");
+    const k = fam + (fam === "Young Serif" && !e.closest(cfg.wordmark) ? " (outside the wordmark)" : "");
+    (out.fonts[k] = out.fonts[k] || []).length < 3 && out.fonts[k].push(where(e));
+    // Words cut off: a box that clips its words without an ellipsis, or words wider than the box they sit in.
+    const cs = s;
+    const er = e.getBoundingClientRect();
+    if (er.width <= 2 || er.height <= 2 || cs.clip !== "auto" || cs.clipPath !== "none") continue; // words for screen readers only
+    if (e.scrollWidth > e.clientWidth + 2 && e.clientWidth > 0 && /hidden|clip/.test(cs.overflowX) && cs.textOverflow !== "ellipsis" && cs.display !== "inline") out.overflow.push(where(e) + " clips " + (e.scrollWidth - e.clientWidth) + "px");
+    else if (e.scrollHeight > e.clientHeight + 4 && e.clientHeight > 0 && /hidden|clip/.test(cs.overflowY) && !cs.webkitLineClamp?.match?.(/^\d/) && cs.display !== "inline" && !/auto|scroll/.test(cs.overflowY)) out.overflow.push(where(e) + " clips " + (e.scrollHeight - e.clientHeight) + "px below");
+  }
+
+  out.text = words.join("\n");
+
+  // Buttons: anything drawn as a button with words on it.
+  const drawn = (e, s) => {
+    const bg = s.backgroundColor;
+    const filled = bg && bg !== "transparent" && !/rgba\([^)]*,\s*0\)$/.test(bg);
+    const lined = ["Top", "Right", "Bottom", "Left"].filter((x) => parseFloat(s["border" + x + "Width"]) > 0 && !/rgba\([^)]*,\s*0\)$/.test(s["border" + x + "Color"])).length >= 3 || /inset 0px 0px 0px 1px/.test(s.boxShadow);
+    return filled || lined;
+  };
+  for (const e of document.querySelectorAll("button, a[href], [role=button], input[type=submit], input[type=button]")) {
+    if (!vis(e)) continue;
+    const s = getComputedStyle(e);
+    const r = e.getBoundingClientRect();
+    const words = (e.innerText || e.value || "").trim();
+    if (r.bottom <= 0 || r.right <= 0 || r.left >= document.documentElement.scrollWidth) continue; // off screen until focused (a skip link)
+    const cls = typeof e.className === "string" ? e.className : "";
+    const sys = cfg.sys.test(cls);
+    if (sys) {
+      out.sysbtn.push({ w: where(e), cls, h: Math.round(r.height), radius: s.borderTopLeftRadius, font: s.fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, ""), weight: s.fontWeight, case: s.textTransform, size: s.fontSize });
+    } else if (words && r.height >= 24 && drawn(e, s) && !e.closest(cfg.notButtons) && !e.matches(cfg.notButtons) && !(e.tagName === "A" && s.display === "inline")) {
+      // A card or a row that opens (two lines of words, or taller than any button) and a disclosure row are not buttons.
+      if (/\n/.test(words) || r.height >= 56 || (e.hasAttribute("aria-expanded") && r.width >= 240)) continue;
+      out.buttons.push(where(e) + " " + Math.round(r.height) + "px " + s.borderTopLeftRadius);
+    }
+  }
+
+  // Empty states on screen with nothing to tap.
+  for (const e of document.querySelectorAll(cfg.empty)) {
+    if (!vis(e)) continue;
+    const cls = typeof e.className === "string" ? e.className : "";
+    if (!/(^|[\s-])empty($|[\s])|empty-state/.test(cls)) continue;
+    // A line of words in an empty column or list ("A deal lands here when your note goes out") is a hint, not an empty state.
+    if (/^(P|SPAN|LI|SMALL|EM)$/.test(e.tagName)) continue;
+    if (e.parentElement && e.parentElement.closest(cfg.empty) && /(^|[\s-])empty($|[\s])|empty-state/.test(String(e.parentElement.closest(cfg.empty).className))) continue;
+    const r = e.getBoundingClientRect();
+    if (r.height < 72) continue;
+    const act = [...e.querySelectorAll("button, a[href], [role=button]")].some(vis);
+    if (!act) out.empty.push(where(e).slice(0, 120));
+  }
+
+  // Tap targets on a phone: every control at least 44 by 44, or a hit area that size around it (probed at its edges).
+  if (cfg.phone) {
+    for (const e of document.querySelectorAll("button, a[href], [role=button], [role=tab], [role=switch], [role=checkbox], input:not([type=hidden]), select, summary, textarea")) {
+      if (!vis(e) || e.closest("[aria-hidden=true], [inert]")) continue;
+      const s = getComputedStyle(e);
+      if (s.pointerEvents === "none") continue;
+      // A link inside a sentence is part of the words (WCAG 2.5.8's inline exception).
+      if (e.tagName === "A" && s.display === "inline" && e.parentElement && (e.parentElement.innerText || "").trim().length > (e.innerText || "").trim().length + 12) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width >= 44 && r.height >= 44) continue;
+      // Off screen (a sheet's hidden rows, a carousel's next card): checked when it is on screen.
+      if (r.bottom < 0 || r.top > innerHeight * 3 || r.right < 0 || r.left > innerWidth) continue;
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      if (cy < 22 || cy > innerHeight - 22) { e.scrollIntoView({ block: "center", behavior: "instant" }); }
+      const b = e.getBoundingClientRect();
+      const x = b.left + b.width / 2, y = b.top + b.height / 2;
+      const pts = [[x - 21, y], [x + 21, y], [x, y - 21], [x, y + 21]];
+      const ok = pts.every(([px, py]) => { const h = document.elementFromPoint(px, py); return !!h && (h === e || e.contains(h) || (e.labels && [...e.labels].some((l) => l.contains(h)))); });
+      if (!ok) out.small.push(where(e) + " " + Math.round(r.width) + "x" + Math.round(r.height));
+    }
+    window.scrollTo(0, 0);
+  }
+
+  // Overlaps: two controls, or a control and words, drawn over each other.
+  const boxes = [];
+  for (const e of document.querySelectorAll("button, a[href], [role=button], input:not([type=hidden]), select, textarea, h1, h2, h3, h4, p, label")) {
+    if (!vis(e) || e.closest("[aria-hidden=true], [role=dialog], [role=menu], [role=tooltip], [role=listbox], .toast, [aria-live]")) continue;
+    // What floats over the page on purpose (a fixed or sticky bar, a side panel or popover over a list) is left out with all inside it.
+    let floats = false;
+    for (let a = e; a && a !== document.body && !floats; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      floats = s.position === "fixed" || s.position === "sticky" || (s.position === "absolute" && s.zIndex !== "auto" && +s.zIndex > 0);
+    }
+    if (floats || e.closest("header, nav")) continue;
+    // What is drawn is the box cut by every ancestor that clips (a scrolling table, a panel with overflow hidden).
+    const b0 = e.getBoundingClientRect();
+    let r = { left: b0.left, top: b0.top, right: b0.right, bottom: b0.bottom };
+    for (let a = e.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (s.overflowX === "visible" && s.overflowY === "visible") continue;
+      const c = a.getBoundingClientRect();
+      if (s.overflowX !== "visible") { r.left = Math.max(r.left, c.left); r.right = Math.min(r.right, c.right); }
+      if (s.overflowY !== "visible") { r.top = Math.max(r.top, c.top); r.bottom = Math.min(r.bottom, c.bottom); }
+    }
+    if (r.right - r.left < 4 || r.bottom - r.top < 4) continue;
+    boxes.push([e, r]);
+  }
+  for (let i = 0; i < boxes.length && out.overlap.length < 20; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const [a, ra] = boxes[i], [b, rb] = boxes[j];
+    if (a.contains(b) || b.contains(a)) continue;
+    const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
+    const h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+    if (w > 3 && h > 3) {
+      // Only what is really drawn on top of something: the point in the middle of the overlap belongs to one of them only.
+      const px = Math.max(ra.left, rb.left) + w / 2, py = Math.max(ra.top, rb.top) + h / 2;
+      const top = document.elementFromPoint(px, py);
+      if (!top) continue;
+      const onA = a.contains(top), onB = b.contains(top);
+      if (onA === onB) continue;
+      out.overlap.push(where(a).slice(0, 60) + " / " + where(b).slice(0, 60) + " (" + Math.round(w) + "x" + Math.round(h) + ")");
+    }
+  }
+
+  for (const i of document.images) if (i.complete && i.naturalWidth === 0 && i.getAttribute("src") && vis(i)) out.images.push(i.currentSrc || i.src);
+  for (const a of document.querySelectorAll("a[href]")) {
+    const u = new URL(a.getAttribute("href"), location.href);
+    if (u.origin === location.origin && !/^\/(api|_next)\//.test(u.pathname)) out.links.push(u.pathname + u.search);
+  }
+  return out;
+}`})`;
+
+/* ---------- the walk ---------- */
+
+type Ctx = { name: string; token: string | null; phone: boolean };
+
+async function main() {
+  if (!BASE) {
+    console.log("SKIP: set BASE (and SEED_FILE for the signed-in pages)");
+    return;
+  }
+  const pw = await playwright();
+  const br = await pw.chromium.launch();
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+  const seed = SEED_FILE ? JSON.parse(readFileSync(SEED_FILE, "utf8")) : null;
+  if (seed && !seed.members.every((x: any) => /@example\.com$/.test(x.email))) throw new Error("refusing to run: the seed is not the made-up one");
+  const want = (process.env.BAR_PLANS || Object.keys(PLANS).join(",")).split(",").map((x) => x.trim()).filter(Boolean);
+  const plans: [string, string | null][] = [["public", null], ...(seed ? want.filter((p) => PLANS[p] !== undefined).map((p) => [p, seed.members[PLANS[p]].token] as [string, string]) : [])];
+  if (!seed) console.log("note: no SEED_FILE, so only the public pages are walked");
+
+  const links = new Map<string, { token: string | null; from: string }>();
+  const all: Record<string, string[]> = {};
+  const add = (k: string, w: string) => (all[k] = all[k] || []).push(w);
+
+  const newCtx = async (c: Ctx) => {
+    const ctx = await br.newContext(c.phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true } : { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    if (c.token) await ctx.addCookies([{ name: "rn_table", value: c.token, url: BASE }]);
+    return ctx;
+  };
+
+  for (const [plan, token] of plans) {
+    // The pages: the public list, or the sidebar's links (harvested at 1440), the gear's pages and Home.
+    let pages = PUBLIC;
+    if (token) {
+      const ctx = await newCtx({ name: plan, token, phone: false });
+      const pg = await ctx.newPage();
+      await pg.goto(`${BASE}/`, { waitUntil: "networkidle" });
+      await pg.waitForTimeout(1200);
+      const nav: string[] = await pg.evaluate(`[...document.querySelectorAll(".m-nav a[href], nav a[href]")].map((a) => a.getAttribute("href")).filter((h) => h && h.startsWith("/") && !h.startsWith("//"))`);
+      await ctx.close();
+      pages = [...new Set(["/", ...nav, ...(nav.length ? MENU_PAGES.map((p) => `/${p}`) : [])])];
+    }
+    if (ONLY) pages = pages.filter((p) => ONLY.test(p));
+    for (const phone of [false, true]) {
+      const vp = phone ? "390" : "1440";
+      const ctx = await newCtx({ name: plan, token, phone });
+      const pg = await ctx.newPage();
+      let errs: string[] = [];
+      let bad: string[] = [];
+      pg.on("console", (m: any) => {
+        const t = m.text();
+        if (m.type() === "error" || /hydrat|did not match|Minified React error #(418|423|425)/i.test(t)) errs.push(`${m.type()}: ${t.slice(0, 200)}`);
+      });
+      pg.on("pageerror", (e: any) => errs.push(`pageerror: ${String(e.message || e).slice(0, 200)}`));
+      pg.on("response", (r: any) => {
+        const s = r.status();
+        const u = r.url();
+        if (s < 400 || !u.startsWith(BASE)) return;
+        if (s === 401 && !token) return; // a signed-out page asks who you are
+        if (s === 404 && /\/no-such-page-bar$/.test(u)) return; // the 404 page itself (its own console line is dropped below)
+        bad.push(`${s} ${u.replace(BASE, "")}`);
+      });
+      pg.on("requestfailed", (r: any) => {
+        const f = r.failure()?.errorText || "";
+        if (/ERR_ABORTED|NS_BINDING_ABORTED/.test(f)) return; // left the page
+        if (r.url().startsWith(BASE)) bad.push(`failed ${r.url().replace(BASE, "")} ${f}`);
+      });
+      for (const p of pages) {
+        const where = `${plan} ${vp} ${p}`;
+        errs = [];
+        bad = [];
+        try {
+          await pg.goto(`${BASE}${p}`, { waitUntil: "networkidle", timeout: 30000 });
+        } catch (e) {
+          add("loads", `${where}: ${String(e).slice(0, 120)}`);
+          continue;
+        }
+        await pg.waitForTimeout(1200);
+        const res: any = await pg.evaluate(`(${PROBE})({ phone: ${phone}, sys: ${SYSTEM_BTN}, notButtons: ${JSON.stringify(NOT_BUTTONS.join(", "))}, empty: ${JSON.stringify(EMPTY)}, wordmark: ${JSON.stringify(WORDMARK)} })`);
+        if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, `${plan}-${vp}-${p.replace(/[^a-z0-9]+/gi, "_") || "home"}.png`), fullPage: false });
+        await pg.waitForTimeout(300);
+        for (const e of errs) if (!(p === "/no-such-page-bar" && /status of 404/.test(e))) add("console", `${where}: ${e}`);
+        for (const b of bad) add("requests", `${where}: ${b}`);
+        for (const i of res.images) add("images", `${where}: ${i}`);
+        if (res.wide > 1) add("scroll", `${where}: ${res.wide}px wider than the screen`);
+        // The words.
+        const text: string = res.text;
+        const lines = text.split(/\n+/);
+        const hit = (re: RegExp, k: string, skip?: (l: string) => boolean) => {
+          for (const l of lines) if (re.test(l) && !(skip && skip(l))) add(k, `${where}: ${l.trim().slice(0, 120)}`);
+        };
+        const page = p.replace(/[?#].*$/, "");
+        hit(EM_DASH, "copy: em dash");
+        hit(TIRED, "copy: tired words");
+        hit(NOT_NETWORK_WORDS, 'copy: "Connect your network", never "Connect your contacts"');
+        if (!LEGAL.test(page)) {
+          hit(AI_WORD, "copy: AI words", (l) => !AI_WORD.test(l.replace(AI_NAMES, "")));
+          hit(MODEL_WORDS, "copy: AI words");
+          if (!TOOL_PAGES.test(p)) hit(TOOL_WORDS, "copy: Claude or Clay outside a member's own tool");
+          hit(WE_ANY, "copy: we");
+        }
+        if (!token && NO_LINKEDIN.test(page)) hit(/LinkedIn/, "copy: LinkedIn on a public page");
+        // The design system.
+        for (const b of res.buttons) add("buttons: outside the system", `${where}: ${b}`);
+        for (const b of res.sysbtn) {
+          const off = [
+            !BTN_HEIGHTS.includes(b.h) && !/\bbtn-wrap\b/.test(b.cls) && `height ${b.h}`,
+            b.radius !== BTN_RADIUS(b.cls) && `corners ${b.radius}`,
+            b.weight !== "600" && `weight ${b.weight}`,
+            b.case !== "none" && `casing ${b.case}`,
+            !FONTS.includes(b.font) && `font ${b.font}`,
+          ].filter(Boolean);
+          if (off.length) add("buttons: off the system's sizes", `${where}: ${b.w} ${off.join(", ")}`);
+        }
+        const fams = Object.keys(res.fonts);
+        for (const f of fams) if (!FONTS.includes(f)) add("fonts", `${where}: ${f} (${res.fonts[f].join("; ")})`);
+        for (const e of res.empty) add("empty states without an action", `${where}: ${e}`);
+        if (phone) for (const s of res.small) add("tap targets under 44 on the phone", `${where}: ${s}`);
+        for (const o of res.overflow) add("words cut off", `${where}: ${o}`);
+        for (const o of res.overlap) add("overlaps", `${where}: ${o}`);
+        for (const l of res.links) if (!links.has(l)) links.set(l, { token, from: where });
+      }
+      await ctx.close();
+    }
+  }
+
+  // Internal links: every one found answers something other than a 404.
+  for (const [l, { token, from }] of links) {
+    if (/^\/no-such-page-bar/.test(l)) continue;
+    const r = await fetch(`${BASE}${l}`, { headers: token ? { cookie: `rn_table=${token}` } : {}, redirect: "manual" }).catch(() => null);
+    if (!r || r.status === 404 || r.status >= 500) add("links", `${l} (on ${from}): ${r ? r.status : "no answer"}`);
+  }
+  await br.close();
+
+  const KINDS = ["loads", "console", "requests", "images", "links", "scroll", "copy: em dash", "copy: AI words", "copy: Claude or Clay outside a member's own tool", "copy: tired words", 'copy: "Connect your network", never "Connect your contacts"', "copy: we", "copy: LinkedIn on a public page", "buttons: outside the system", "buttons: off the system's sizes", "fonts", "empty states without an action", "tap targets under 44 on the phone", "words cut off", "overlaps"];
+  for (const k of KINDS) {
+    const w = [...new Set(all[k] || [])];
+    for (const x of w) findings.push({ check: k, where: x, detail: null });
+    check(`${k}: none on any page (${w.length})`, w.length === 0, w.slice(0, 40));
+  }
+  if (process.env.BAR_JSON) writeFileSync(process.env.BAR_JSON, JSON.stringify(findings, null, 1));
+  console.log(`\n${passes} passed, ${failures} failed (${links.size} links checked)`);
+  process.exit(failures ? 1 : 0);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

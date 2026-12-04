@@ -84,7 +84,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
   const { view: net } = useNetwork();
   const close = me.plan?.canClose ?? true;
   // Evidence Bank (Close): each seat's case, and a seat added during the visit starts its draft.
-  const evOn = seatEvidenceOn(c.ui2, me.plan);
+  const evOn = seatEvidenceOn(c.ui2, me.plan, me.soon?.keys);
   // The first visit is read once, when the page opens: confirming a guess here moves the strip on to "Step 2 done".
   const [first] = useState(() => seats.length === 0);
   const [cur, setCur] = useState<string | null>(() => c.shell.seatFocus ?? null);

@@ -18,6 +18,7 @@
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { AI_NAMES, NOT_NETWORK_WORDS, TIRED, WE } from "./copyRules.mts";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 let pass = 0;
@@ -91,10 +92,9 @@ const dash = scan([...MEMBER, ...PUBLIC], /—/, () => false, (l) => REGEXY.test
 check("no em dash in member-facing strings", dash.length === 0, dash);
 
 console.log("\n2. No AI words in the app's own copy");
-const NAMES = /\bAI GTM\b|Deep Tech \/ AI|AI go-to-market|AI program/g;
+const NAMES = AI_NAMES;
 const ai = scan(MEMBER, /\bAI\b/, (w) => !/\bAI\b/.test(w.replace(NAMES, "")));
 check('no "AI" in member-facing copy (the public disclosure pages may say "AI model")', ai.length === 0, ai);
-const TIRED = /\bleverag(e|es|ing)\b|\bseamless(ly)?\b|unlock the power|\belevate[sd]?\b|\bsupercharg|\bgame[- ]changer|\bdelve\b|\bcutting[- ]edge\b|\bharness the\b/i;
 const tired = scan([...MEMBER, ...PUBLIC], TIRED);
 check("no tired words (leverage, seamless, unlock the power, elevate, supercharge, game-changer, delve)", tired.length === 0, tired);
 
@@ -157,9 +157,12 @@ const RN_OK = /Revenue Nomad research|Revenue Nomad records|Revenue Nomad's reco
 const rn = scan(APP, /Revenue Nomad/, (w) => RN_OK.test(w));
 check('"Revenue Nomad" in the app only as a source or the network members published on', rn.length === 0, rn);
 // Merlin's own system lines never say "we": "We couldn't reach Merlin", "We'll email you", "Tell us".
-const WE = /\bWe couldn['’]t\b|\bWe['’]ll\b|\bTell us\b|\bAsk us\b|\bwrite to us\b|\bon our side\b|\bWe (?:have|found|already|check|never|didn(?:['’]|&apos;)t)\b/;
 const we = scan([...APP, ...MAIL], WE);
 check("no \"we\" or \"us\" in Merlin's own system lines", we.length === 0, we);
+
+// The owner's wording (2026-12-04): the prompt to bring in who you know is "Connect your network" everywhere.
+const contacts = scan([...MEMBER, ...PUBLIC], NOT_NETWORK_WORDS);
+check('"Connect your network", never "Connect your contacts"', contacts.length === 0, contacts);
 
 console.log("\n5. LinkedIn never named on the public pages");
 const li = scan([...PUBLIC, ...LANDING], /LinkedIn/);

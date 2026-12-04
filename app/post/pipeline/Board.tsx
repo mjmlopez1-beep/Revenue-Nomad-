@@ -206,10 +206,10 @@ export function PipelineBoard() {
           </button>
         ))}
       </div>
-      <button type="button" className={`wb-tb${filter !== "all" ? " on" : ""}`} aria-expanded={fOpen || filter !== "all"} onClick={() => (setFOpen(!fOpen), fOpen && setFilter("all"))}>
+      <button type="button" className={`m-btn m-btn-secondary m-btn-sm wb-tb${filter !== "all" ? " on" : ""}`} aria-expanded={fOpen || filter !== "all"} onClick={() => (setFOpen(!fOpen), fOpen && setFilter("all"))}>
         {filter === "all" ? "Filter" : `Filter · ${FILTERS.find((f) => f.key === filter)!.label}`}
       </button>
-      <button type="button" className="wb-tb" onClick={() => (mode === "table" && tableSort.state ? tableSort.set(null) : setSort(SORTS[(SORTS.findIndex((s) => s.key === sort) + 1) % SORTS.length].key))}>
+      <button type="button" className="wb-tb m-btn m-btn-secondary m-btn-sm" onClick={() => (mode === "table" && tableSort.state ? tableSort.set(null) : setSort(SORTS[(SORTS.findIndex((s) => s.key === sort) + 1) % SORTS.length].key))}>
         {(mode === "table" && pipeSortWords(tableSort.state)) || SORTS.find((s) => s.key === sort)!.label}
       </button>
       <span className="pl2-sum" role="status">

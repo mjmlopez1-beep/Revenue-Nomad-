@@ -10,7 +10,11 @@ import type { Me } from "@/lib/tableTypes";
 import { SOON_CONTRACTS, SOON_ON_WAY, SOON_PAGE, SOON_TAG, type SoonKey } from "@/lib/soon";
 import { EmptyState, PageHead } from "../ui/system";
 
-export function ComingSoon({ k, me, contractsHref, onContracts }: { k: SoonKey; me: Me; contractsHref?: string; onContracts?: () => void }) {
+/**
+ * Every empty state ends in one button (docs/QUALITY-BAR.md 3): Proposals' page opens Contracts; Evidence Bank's goes back
+ * to Home, where the member's next step is.
+ */
+export function ComingSoon({ k, me, contractsHref, onContracts, onHome }: { k: SoonKey; me: Me; contractsHref?: string; onContracts?: () => void; onHome?: () => void }) {
   const page = SOON_PAGE[k];
   const kept = page.kept(me.soon?.kept[k] ?? 0);
   return (
@@ -20,7 +24,11 @@ export function ComingSoon({ k, me, contractsHref, onContracts }: { k: SoonKey; 
         spot={k === "proposals" ? "inviteSent" : "factAdded"}
         title={`${page.name} is coming soon`}
         role="status"
-        action={k === "proposals" && (contractsHref || onContracts) ? { label: "Open Contracts", href: contractsHref, onClick: onContracts ? (e?: unknown) => ((e as { preventDefault?: () => void })?.preventDefault?.(), onContracts()) : undefined } : undefined}
+        action={
+          k === "proposals" && (contractsHref || onContracts)
+            ? { label: "Open Contracts", href: contractsHref, onClick: onContracts ? (e?: unknown) => ((e as { preventDefault?: () => void })?.preventDefault?.(), onContracts()) : undefined }
+            : { label: "Back to Home", href: onHome ? undefined : "/", onClick: onHome ? (e?: unknown) => ((e as { preventDefault?: () => void })?.preventDefault?.(), onHome()) : undefined }
+        }
       >
         {page.does} {SOON_ON_WAY}
         {kept ? (

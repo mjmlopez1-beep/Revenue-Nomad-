@@ -3643,7 +3643,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
 
         {soonKey ? (
           <main className="tp-main tp-main-page" id="tp-page">
-            <ComingSoon k={soonKey} me={me} contractsHref={ui2 ? undefined : proposalsHref(true)} onContracts={soonContracts} />
+            <ComingSoon k={soonKey} me={me} contractsHref={ui2 ? undefined : proposalsHref(true)} onContracts={soonContracts} onHome={() => openPage("today" as AppPage)} />
           </main>
         ) : resultsShown ? (
           <SearchResults

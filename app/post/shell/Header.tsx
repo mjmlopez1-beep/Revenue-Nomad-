@@ -37,7 +37,7 @@ export function HeaderActions({ bell, credits, onAdd, phone, hideAdd }: { bell: 
             <IconPlus size={18} />
           </button>
         ) : (
-          <button type="button" className="ws-add" onClick={onAdd} title="Add a seat, a rate or a hiring contact (A)">
+          <button type="button" className="ws-add m-btn m-btn-secondary" onClick={onAdd} title="Add a seat, a rate or a hiring contact (A)">
             <IconPlus size={16} /> Add what you know
           </button>
         ))}

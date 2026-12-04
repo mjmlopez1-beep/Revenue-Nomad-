@@ -70,3 +70,14 @@
   align-items: center;
   min-height: 44px;
 }
+/* Phones: each contents link is a 44 tall target (docs/QUALITY-BAR.md 4). */
+@media (max-width: 767px) {
+  .lg-toc li {
+    padding: 0;
+  }
+  .lg-toc a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

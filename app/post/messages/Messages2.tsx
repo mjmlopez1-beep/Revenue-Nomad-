@@ -1222,14 +1222,14 @@ function Composer({
         </p>
       )}
       <div className="ms2-composer-acts">
-        <button type="button" className="ms2-merlin" disabled={!!busy} aria-busy={busy === "ai"} onClick={() => draft(false)}>
+        <button type="button" className="ms2-merlin m-btn m-btn-secondary" disabled={!!busy} aria-busy={busy === "ai"} onClick={() => draft(false)}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
             <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" />
           </svg>
           {busy === "ai" ? "Drafting" : "Draft with Merlin"}
         </button>
         <span className="ms2-privacy">{to ? `${to} sees your name and title, never your email or phone. ` : ""}Drafting and sending cost no credits. Ctrl and Enter sends.</span>
-        <button type="submit" className="ms2-send" aria-disabled={!ok} disabled={busy === "send"} aria-busy={busy === "send"}>
+        <button type="submit" className="ms2-send m-btn m-btn-primary" aria-disabled={!ok} disabled={busy === "send"} aria-busy={busy === "send"}>
           {busy === "send" ? "Sending" : sendText ?? "Send"}
         </button>
       </div>

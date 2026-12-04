@@ -163,7 +163,7 @@
 .ui3 .m-btn-secondary:hover { border-color: var(--m-faint); }
 .ui3 .m-btn-ghost { color: var(--m-ink); padding: 0 12px; }
 .ui3 .m-btn-ghost:hover { background: var(--m-bg-2); }
-.ui3 .m-btn-sm { height: 36px; padding: 0 14px; font-size: 14px; border-radius: 9px; }
+.ui3 .m-btn-sm { height: 36px; padding: 0 14px; font-size: 14px; border-radius: 10px; }
 .ui3 .m-btn-done { background: var(--m-forest-wash); color: var(--m-forest-ink); cursor: default; }
 .ui3 .m-iconbtn { width: 40px; height: 40px; flex: none; display: inline-grid; place-items: center; border-radius: 99px; background: var(--m-panel); border: 1px solid var(--m-line); color: var(--m-ink); box-shadow: var(--m-sh-1); transition: border-color .15s, background .15s; }
 .ui3 .m-iconbtn:hover { border-color: var(--m-line-2); background: var(--m-panel-2); }
@@ -296,7 +296,7 @@
 .ui3 .m-fchip[disabled] { opacity: .45; cursor: default; }
 /* row action: one visible primary action, everything else behind the overflow */
 .ui3 .m-rowact { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
-.ui3 .m-rowact .m-btn { height: 36px; padding: 0 14px; font-size: 14px; border-radius: 9px; }
+.ui3 .m-rowact .m-btn { height: 36px; padding: 0 14px; font-size: 14px; border-radius: 10px; }
 .ui3 .m-more { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 99px; color: var(--m-ink-2); }
 .ui3 .m-more:hover, .ui3 .m-more[aria-expanded="true"] { background: var(--m-bg-2); color: var(--m-ink); }
 .ui3 .m-more svg { width: 20px; height: 20px; }
@@ -467,3 +467,19 @@
 .ui3 .m-fitpop li.none svg { color: var(--m-muted); }
 .ui3 .m-fitpop li.none small { font-style: normal; }
 .ui3 .m-chip.m-client { white-space: nowrap; flex: none; }
+
+/* ---------- phones: every control a 44 by 44 target (docs/QUALITY-BAR.md 4; scripts/test-bar.mts checks it) ----------
+   Buttons, chips, tabs and fields grow to 44 tall. A round icon button keeps its drawn size where a bar has no room
+   and takes a 44 by 44 hit area around it instead (centred, so the tap lands on it, never on a neighbour). */
+@media (max-width: 760px) {
+  .ui3 :is(.m-btn, .m-fchip, button.m-chip, .m-give, .m-tab, .m-rowact .m-btn) { min-height: 44px; }
+  .ui3 .u3 :is(select, input:not([type=checkbox]):not([type=radio]):not([type=range])) { min-height: 44px; }
+  .ui3 :is(.m-iconbtn, .ws-hbtn, .ws-add-phone, .m-more, .pc-btn) { position: relative; }
+  .ui3 :is(.m-iconbtn, .ws-hbtn, .ws-add-phone, .pc-btn)::after { content: ""; position: absolute; inset: min(0px, calc(50% - 22px)); }
+  .ui3 .m-more::after { content: ""; position: absolute; inset: min(0px, calc(50% - 22px)); }
+  .ui3 .m-mtop .m-brand { min-height: 44px; display: inline-flex; align-items: center; }
+  /* Every other control on a page, whatever its page drew it at (segments, chips, a row's name, a disclosure): 44 by 44.
+     Doubled .ui3 so a page's own smaller size (.m-give.sm, a 32px segment) gives way on a phone only. */
+  .ui3.ui3 :is(button, select, summary, [role=button], [role=tab]):not(.m-iconbtn, .ws-hbtn, .ws-add-phone, .m-more, [role=switch], [role=checkbox], [role=radio]) { min-height: 44px; min-width: 44px; }
+  .ui3.ui3 :is(.st-feed, .rt-chip, .rt-lock, .rt-name-b) { display: inline-flex; align-items: center; }
+}

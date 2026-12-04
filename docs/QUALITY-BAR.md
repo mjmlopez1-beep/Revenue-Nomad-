@@ -92,8 +92,8 @@ it fails.
 
 | Check | Automated by |
 |---|---|
-| Em dashes, AI words, "we" | scripts/test-copy.mts |
-| Console errors, failed requests, broken images, 404 links, horizontal scroll, button classes, font families, empty states without an action, tap targets | scripts/test-bar.mts (every page, desktop and phone) |
+| Em dashes, AI words, "we", "Connect your network" (never "Connect your contacts") | scripts/test-copy.mts in the source; scripts/test-bar.mts on screen. Both read one set of rules, scripts/copyRules.mts |
+| Console errors, page errors and hydration warnings; failed requests (4xx and 5xx, except a signed-out page's 401s); broken images; internal links that 404; horizontal scroll; buttons outside the system (.m-btn, .btn, .mk-btn) or off its sizes (36, 44, 48 tall, 10px corners, 12 on the landing, weight 600, no capitals); fonts outside the brand's (Plus Jakarta Sans, Geist Mono, Young Serif in the wordmark only); empty states with no button; phone targets under 44 by 44; words cut off; controls drawn over each other | scripts/test-bar.mts (serve suite "bar"): every public page and every page in the signed-in navigation, for Free, Pro, the trial and a member not set up yet, at 1440 and 390 |
 | Accessibility | journey suite (axe) |
 | Privacy rules | california, leaders, names, rates-credits suites |
 | Prices | prices, billing, skin suites |

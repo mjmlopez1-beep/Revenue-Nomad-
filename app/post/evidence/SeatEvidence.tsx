@@ -44,8 +44,11 @@ export function useSeatCases(seatIds: readonly string[], on: boolean): Map<strin
   return on ? m : null;
 }
 
-/** Whether Evidence Bank's seat column applies: the new look on, and the plan's Close. */
-export const seatEvidenceOn = (ui2: boolean, plan: { canClose: boolean } | null | undefined) => ui2 && evidenceOpen(plan);
+/**
+ * Whether Evidence Bank's seat column applies: the new look on, the plan's Close, and Evidence Bank not "Coming soon"
+ * for the member (Me.soon, lib/soon.ts: the bank answers 403 then, so nothing is asked).
+ */
+export const seatEvidenceOn = (ui2: boolean, plan: { canClose: boolean } | null | undefined, soon?: readonly string[] | null) => ui2 && evidenceOpen(plan) && !soon?.includes("evidence");
 
 /** The fill line under the column's head. */
 export function seatCasesFill(m: Map<string, EvidenceStatus> | null, seatIds: readonly string[], close: boolean): string {

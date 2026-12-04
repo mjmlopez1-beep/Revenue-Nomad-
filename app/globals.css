@@ -1355,6 +1355,8 @@ body:has(.m-tabbar) .toasts {
 }
 .pine-bar-home {
   display: flex;
+  align-items: center;
+  min-height: 44px;
   border-radius: 4px;
 }
 
@@ -1371,3 +1373,86 @@ body:has(.m-tabbar) .toasts {
   box-sizing: border-box;
 }
 .fd-tile, .wp-tile, .pz-ini, .ct-tile, .nw-ini, .ms2-tile { position: relative; overflow: hidden; }
+
+/* ---------- the brand everywhere (RN_SKIN, lib/skin.ts) ----------
+ * html[data-skin="merlin"] is set before the first paint from the rn_skin cookie (app/layout.tsx, set by middleware.ts on
+ * every page while the brand is on) and by the app for a member who has it (TradingPost). Under it the older pages, what
+ * is drawn outside the new design's root (sheets, the person card, toasts) and the public pages take the brand's type,
+ * colours and buttons (app/post/ui3/skin.css, app/landing/skin/skin.css), so no page mixes two looks or two button
+ * systems. Off: nothing here matches, and today's look is unchanged.
+ *
+ * Type: Plus Jakarta Sans for the interface and headings, Geist Mono for labels. Colour: pine becomes the evergreen,
+ * volt (earning) the lime, the mint tint the evergreen wash. Buttons: one primary (lime, evergreen words: .btn-pine,
+ * .btn-volt, .btn-primary), one secondary (.btn, .btn-outline), one quiet (.btn-ghost); 44 tall (.btn-sm 36, 44 on a
+ * phone), 10px corners, 600, sentence case, the same as the new design's .m-btn. */
+html[data-skin="merlin"] {
+  --font: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font);
+  --font-num: var(--font);
+  --mono: "Geist Mono Variable", "Geist Mono", ui-monospace, Menlo, monospace;
+  --pine: #0b1d18;
+  --pine-hover: #183329;
+  --pine-8: rgba(11, 29, 24, 0.08);
+  --pine-14: rgba(11, 29, 24, 0.14);
+  --volt: #c9f24d;
+  --volt-hover: #d5f56e;
+  --volt-soft: #e7ede8;
+  --volt-ink: #3f6b5a;
+  --bg: #f3efe6;
+  --surface: #fffdf9;
+  --surface-2: #ebe5d8;
+  --line: #d6cfbe;
+  --line-strong: #bfb6a2;
+  --ink: #0b1d18;
+  --body-ink: #3c4b43;
+  --muted: #55655c;
+  --focus: #0b1d18;
+  --row-hover: #f7f4ec;
+  --row-on: #e7ede8;
+  --r-btn: 10px;
+}
+html[data-skin="merlin"] .num {
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="merlin"] .btn {
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 10px;
+  border-color: var(--line-strong);
+  font-size: 15px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+}
+html[data-skin="merlin"] .btn.btn-sm {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+html[data-skin="merlin"] .btn.btn-lg {
+  min-height: 48px;
+  padding: 0 24px;
+  font-size: 16px;
+}
+html[data-skin="merlin"] .btn:is(.btn-pine, .btn-volt, .btn-primary) {
+  background: var(--volt);
+  border-color: var(--volt);
+  color: var(--pine);
+}
+html[data-skin="merlin"] .btn:is(.btn-pine, .btn-volt, .btn-primary):hover:not(:disabled) {
+  background: var(--volt-hover);
+  border-color: var(--volt-hover);
+}
+html[data-skin="merlin"] .btn.btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  padding: 0 12px;
+}
+html[data-skin="merlin"] .btn.btn-ghost:hover {
+  background: var(--surface-2);
+}
+@media (max-width: 767px) {
+  html[data-skin="merlin"] .btn.btn-sm {
+    min-height: 44px;
+  }
+}
