@@ -251,6 +251,8 @@ export function AlertsPage() {
   /* ---- first visit: the strip and the starter gallery ---- */
   const watched = (me.savedViews ?? []).find(alertOn)?.name ?? null;
   const stripOn = first && !stripGone(c, "alerts");
+  /** The strip holds the screen's one primary (Write a case, Watch your ideal client): then New alert is secondary. */
+  const stripPrimary = stripOn && (watched ? !!me.plan?.canClose : starters.some((s) => s.key === "icp"));
   const hasSources = !!av?.sources;
   const recipeList = recipes(me, starters, hasSources);
   const useRecipe = async (key: string) => {
@@ -322,11 +324,7 @@ export function AlertsPage() {
                 <button type="button" className="btn btn-sm btn-pine" disabled={busy} onClick={() => void useRecipe("icp-role")}>
                   Watch your ideal client
                 </button>
-              ) : (
-                <button type="button" className="btn btn-sm btn-pine" onClick={() => openBuilder()}>
-                  New alert
-                </button>
-              )}
+              ) : null /* New alert is the tab bar's button below: never a second one on the same screen. */}
             </span>
             <button type="button" className="ws-strip-x" aria-label="Dismiss" onClick={() => c.start.dismissStrip("alerts")}>
               <IconX size={16} />
@@ -396,7 +394,7 @@ export function AlertsPage() {
             {slackOn ? "Goes to email, Slack and the bell" : "Goes to email and the bell. Slack is not connected"}
           </button>
           {tab === "alerts" && (
-            <button type="button" className={`btn ${first && !watched ? "btn-outline" : "btn-pine"} al-new`} onClick={() => openBuilder()}>
+            <button type="button" className={`btn ${stripPrimary ? "btn-outline" : "btn-pine"} al-new`} onClick={() => openBuilder()}>
               New alert
             </button>
           )}

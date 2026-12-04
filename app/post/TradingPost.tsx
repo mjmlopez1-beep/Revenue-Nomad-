@@ -3583,7 +3583,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         {ui2 ? (
           <>
             {ui3 ? (
-              navSide && (ui3Page || !headOwn) && <Ui3Frame part="top" crumbs={ui3Page && ui3Head ? ui3Head.crumbs : headCrumbs} title={ui3Page && ui3Head ? ui3Head.title : headTitle} search={searchField} actions={headerActions} />
+              navSide && (ui3Page || !headOwn) && <Ui3Frame part="top" crumbs={(ui3Page || soonKey) && ui3Head ? ui3Head.crumbs : headCrumbs} title={(ui3Page || soonKey) && ui3Head ? ui3Head.title : headTitle} search={searchField} actions={headerActions} />
             ) : !headOwn && (
               <ShellHeader
                 crumbs={headCrumbs}

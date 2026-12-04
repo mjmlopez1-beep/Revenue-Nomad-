@@ -354,7 +354,7 @@ export function CompanyName({ i, following, tagged = true, quiet }: { i: CoInfo;
           {tagged && i.c.unlocked && i.c.friendly.open > 0 && <UnlockedTag />}
         </span>
         {i.domain && (
-          <span className="tp-co-dom mono" title={i.domain}>
+          <span className="tp-co-dom tp-co-site" title={i.domain}>
             {i.domain}
           </span>
         )}

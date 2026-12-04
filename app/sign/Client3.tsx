@@ -38,7 +38,7 @@ const NETWORK = "Merlin couldn't be reached. Check your connection and try again
 const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
 async function call<T = SignerView>(body: Record<string, unknown>): Promise<T & { error?: string }> {
   try {
-    const r = await fetch("/api/sign", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch("/api/sign", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     return r.ok ? j : { ...j, error: j.error || "That didn't go through. Try again." };
   } catch {

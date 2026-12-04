@@ -1291,6 +1291,8 @@ function PlanSec() {
 function DataSec({ onConn }: { onConn: () => void }) {
   const c = useApp();
   const me = c.me;
+  // Granola is named only while it is on for this member (its status says on: false when the flag is off).
+  const granolaOn = !!useGranola().status?.on;
   const [copied, setCopied] = useState(false);
   const link = typeof window === "undefined" ? "" : `${window.location.origin}/?k=${me.token}`;
   return (
@@ -1322,7 +1324,7 @@ function DataSec({ onConn }: { onConn: () => void }) {
         <div className="st-act">
           <span className="st-two">
             <strong>Delete what a connection gave Merlin</strong>
-            <span>Google, your LinkedIn connections file, a contacts file and Granola each delete on their own, at once.</span>
+            <span>{granolaOn ? "Google, your LinkedIn connections file, a contacts file and Granola each delete on their own, at once." : "Google, your LinkedIn connections file and a contacts file each delete on their own, at once."}</span>
           </span>
           <button type="button" className="btn btn-sm" onClick={onConn}>
             Open Connections

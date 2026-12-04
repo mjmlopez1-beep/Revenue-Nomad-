@@ -591,7 +591,7 @@ export function leadEmail(o: { line: string; first: string; note: string; link: 
   const body = [
     mailH(escHtml(line)),
     mailP(escHtml(lead), "margin-bottom:24px;"),
-    ...(note ? [`<p style="margin:0 0 24px;padding:12px 16px;border-left:3px solid ${MAIL.volt};background:${MAIL.page};font-family:${MAIL.font};font-size:16px;line-height:24px;color:${MAIL.ink}">${escHtml(note)}</p>`] : []),
+    ...(note ? [`<p style="margin:0 0 24px;padding:12px 16px;border-left:3px solid ${MAIL.ember};background:${MAIL.page};font-family:${MAIL.font};font-size:16px;line-height:24px;color:${MAIL.ink}">${escHtml(note)}</p>`] : []),
     mailButton(link, "See the referral", "margin:0 0 16px"),
   ].join("\n");
   const html = mailShell({ title: subject, preheader: lead, body, link, footer: [escHtml(why), settingsLink(settings), escHtml(from), foot ? escHtml(foot) : ""] });
@@ -612,7 +612,7 @@ export function teamEmail(o: { first: string; company: string; pair: string; not
   const body = [
     mailH(escHtml(subject)),
     mailP(escHtml(lead), "margin-bottom:24px;"),
-    ...(note ? [`<p style="margin:0 0 24px;padding:12px 16px;border-left:3px solid ${MAIL.volt};background:${MAIL.page};font-family:${MAIL.font};font-size:16px;line-height:24px;color:${MAIL.ink}">${escHtml(note)}</p>`] : []),
+    ...(note ? [`<p style="margin:0 0 24px;padding:12px 16px;border-left:3px solid ${MAIL.ember};background:${MAIL.page};font-family:${MAIL.font};font-size:16px;line-height:24px;color:${MAIL.ink}">${escHtml(note)}</p>`] : []),
     mailButton(link, "Open the team space", "margin:0 0 16px"),
   ].join("\n");
   const html = mailShell({ title: subject, preheader: lead, body, link, footer: [escHtml(why), settingsLink(settings), escHtml(from), foot ? escHtml(foot) : ""] });

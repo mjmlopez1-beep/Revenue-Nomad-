@@ -848,6 +848,11 @@
 .ui3 .m-give.sm { min-height: 24px; padding: 2px 9px; font-size: 12.5px; font-weight: 500; }
 .ui3 .m-give.later { border-color: var(--m-gold); background: var(--m-gold-wash); color: var(--m-gold-ink); }
 .u3p .tg-cocell { display: grid; gap: 0; min-width: 0; }
+/* The name and its earn chips stay inside the company column: the name ends in an ellipsis, a long chip wraps (never over Fit). */
+.u3p .tg-cocell { grid-template-columns: minmax(0, 1fr); }
+.u3p .tg-cocell > .m-co { min-width: 0; max-width: 100%; }
+.u3p .tg-cocell .m-gives { min-width: 0; }
+.u3p .tg-cocell .m-gives .m-give { max-width: 100%; white-space: normal; text-align: left; }
 .u3p .tg-cocell .m-gives { padding-left: 56px; margin-top: 4px; }
 .u3p .tg-quick { display: inline-flex; gap: 6px; }
 .u3p .nw-ev .m-gives { margin-top: 6px; }
@@ -1065,3 +1070,4 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .ui3 .cb-outside strong {
   color: var(--m-ink);
 }
+.u3p .empty .m-btn { margin-top: 12px; }

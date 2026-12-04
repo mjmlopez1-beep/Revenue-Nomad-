@@ -491,6 +491,22 @@ export function forgetIcons(): void {
  */
 export const NO_LOGO = (keep: boolean) => new Response(null, { status: 204, headers: { "cache-control": keep ? "public, max-age=3600" : "no-store" } });
 
+/** A 1 by 1 transparent GIF: "no logo" in a form an <img> loads cleanly. */
+const BLANK_GIF = Uint8Array.from(Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"));
+/**
+ * No logo, for the page's own <img> and SVG <image> (Sec-Fetch-Dest: image): Chromium logs a 204 to an image as a
+ * failed request, so the picture gets a 1 by 1 transparent GIF instead, which loads, and the image layer (CompanyLogo,
+ * TileLogo: a picture under 16 px wide is no logo) draws the initial tile. The same caching as the 204; any other
+ * caller (a fetch, a test) still gets the 204.
+ */
+export const noLogoFor = (req: Request, keep: boolean): Response =>
+  req.headers.get("sec-fetch-dest") === "image"
+    ? new Response(BLANK_GIF.slice(0), {
+        status: 200,
+        headers: { "content-type": "image/gif", "content-length": String(BLANK_GIF.byteLength), "cache-control": keep ? "public, max-age=3600" : "no-store", "x-logo": "none", "x-content-type-options": "nosniff" },
+      })
+    : NO_LOGO(keep);
+
 /** An icon as we send it: the bytes and our own headers only (never the site's), kept by browsers for a day. */
 export function iconResponse(img: Img): Response {
   return new Response(img.body.slice(0), {
@@ -506,13 +522,13 @@ export function iconResponse(img: Img): Response {
   });
 }
 
-/** The answer to GET /api/logo/<id>: the image, a 204 for no logo, or a 429 past the per-address limit. */
+/** The answer to GET /api/logo/<id>: the image, no logo (noLogoFor: a blank GIF to a picture, else a 204), or a 429 past the per-address limit. */
 export async function logoResponse(req: Request, publicId: string): Promise<Response> {
   if (limited(`logo:${clientIp(req)}`, LOGO_PER_MINUTE, 60_000)) return new Response(null, { status: 429, headers: { "retry-after": "60", "cache-control": "no-store" } });
   const domain = publicId.startsWith(PREVIEW_LOGO_PREFIX) ? await (await import("./preview")).previewLogoDomain(publicId) : await logoDomain(publicId);
   const img = domain ? await logoImage(domain) : null;
   // Busy is not "no logo": a 503 the page asks again shortly (app/ui/shared.tsx logoFailed), never cached.
   if (img === BUSY) return new Response(null, { status: 503, headers: { "retry-after": "2", "cache-control": "no-store" } });
-  if (!img) return NO_LOGO(true);
+  if (!img) return noLogoFor(req, true);
   return iconResponse(img);
 }

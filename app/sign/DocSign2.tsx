@@ -28,6 +28,7 @@ import { dayOf } from "./doc";
 import "../ui/pdf.css";
 import "./sign.css";
 import "./sign2.css";
+import { LinkGone } from "./LinkGone";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
@@ -50,7 +51,7 @@ const SAY: Record<DocSignerView["status"], { h: string; p: string }> = {
 
 async function call<T = DocSignerView>(body: Record<string, unknown>): Promise<T & { error?: string }> {
   try {
-    const r = await fetch("/api/sign", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch("/api/sign", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     return r.ok ? j : { ...j, error: j.error || "That didn't go through. Try again." };
   } catch {
@@ -97,8 +98,7 @@ export function DocSign2({ token }: { token: string }) {
     return (
       <div className="s2">
         <main className="s2-state">
-          <h1 className="sg-h">This link doesn&#39;t work</h1>
-          <p className="sg-p">{fatal}</p>
+          <LinkGone message={fatal} />
           <SignLegal />
         </main>
       </div>

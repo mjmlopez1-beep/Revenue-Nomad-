@@ -24,7 +24,7 @@ const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
 
 async function call<T = DocSignerView>(body: Record<string, unknown>): Promise<T & { error?: string }> {
   try {
-    const r = await fetch("/api/sign", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch("/api/sign", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     return r.ok ? j : { ...j, error: j.error || "That didn't go through. Try again." };
   } catch {
@@ -52,6 +52,7 @@ const initialsOf = (n: string) =>
 /** The drawing pad lives in DrawPad.tsx (the proposal's signing page uses it too); kept exported here for the pages that import it from here. */
 export { DrawPad } from "./DrawPad";
 import { DrawPad } from "./DrawPad";
+import { LinkGone } from "./LinkGone";
 
 export function DocSignView({ token }: { token: string }) {
   const [v, setV] = useState<DocSignerView | null>(null);
@@ -104,8 +105,7 @@ export function DocSignView({ token }: { token: string }) {
         <SignTop />
         <main className="sg-main">
           <div className="sg-card sg-state">
-            <h1 className="sg-h">This link doesn&#39;t work</h1>
-            <p className="sg-p">{fatal}</p>
+            <LinkGone message={fatal} />
           </div>
           <SignLegal />
         </main>

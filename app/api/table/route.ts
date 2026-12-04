@@ -92,6 +92,14 @@ const origin = (req: NextRequest) =>
   `${req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")}://${req.headers.get("x-forwarded-host") ?? req.headers.get("host")}`;
 
 const err = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
+/**
+ * A wrong sign-in code or link is an expected answer, not a failure: the app's own forms (app/ui/shared.tsx post) send
+ * SOFT_HEADER, and then hear it as 200 { ok: false, error, status } so the browser logs no failed request. Any other
+ * caller still gets the status itself.
+ */
+const SOFT_HEADER = "x-rn-answer";
+const answer = (req: NextRequest, message: string, status = 400) =>
+  req.headers.get(SOFT_HEADER) === "soft" ? NextResponse.json({ ok: false, error: message, status }, { headers: { "cache-control": "no-store" } }) : err(message, status);
 /** GET /api/table answers a minute, per signed-in member and per address signed out. */
 const PAGE_LOADS_MEMBER = 600;
 const PAGE_LOADS_IP = 120;
@@ -602,10 +610,10 @@ export const POST = guarded(async (req: NextRequest) => {
   const ip = clientIp(req);
 
   if (typeof body.signIn === "string") {
-    if (limited(`signin:${ip}`, 30, 10 * 60_000)) return err("That's 30 sign-in tries in 10 minutes, which is the limit. Wait 10 minutes, then try again.", 429);
+    if (limited(`signin:${ip}`, 30, 10 * 60_000)) return answer(req, "That's 30 sign-in tries in 10 minutes, which is the limit. Wait 10 minutes, then try again.", 429);
     const raw = body.signIn.trim();
     // The 6-digit code from a sign-in email is not a token: it goes with its email (signInCode below).
-    if (/^\d{6}$/.test(raw.replace(/\s/g, ""))) return err("Codes go in the box under your email. Type your email first.");
+    if (/^\d{6}$/.test(raw.replace(/\s/g, ""))) return answer(req, "Codes go in the box under your email. Type your email first.");
     // Tokens are base64url, so a link copied with a trailing "." or inside <…> still works.
     const token = raw.match(/[?&]k=([A-Za-z0-9_-]+)/)?.[1] ?? raw.replace(/[^A-Za-z0-9_-]/g, "");
     // A personal link, else a one-time link from a sign-in email (lib/signin.ts), used up here. A one-time link
@@ -613,7 +621,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const personal = token ? await memberForToken(token) : null;
     const used = !personal && isOneTimeToken(token) ? await redeemLinkFrom(token, req.cookies.get(WAIT_COOKIE)?.value) : null;
     const m = personal ?? used?.member ?? null;
-    if (!m) return err(isOneTimeToken(token) ? LINK_USED : "That sign-in link or code didn't work. Paste the whole thing, or type your email and Merlin sends a new one.", 401);
+    if (!m) return answer(req, isOneTimeToken(token) ? LINK_USED : "That sign-in link or code didn't work. Paste the whole thing, or type your email and Merlin sends a new one.", 401);
     // The network a member signs in from is kept (hashed) for the invite rule: see touch().
     await touch(m.token, ip).catch((e) => console.error("sign-in network not saved", e));
     return withSession(req, NextResponse.json({ ok: true, ...(used?.handoff ? { handoff: used.handoff } : {}) }), m.token);
@@ -643,14 +651,14 @@ export const POST = guarded(async (req: NextRequest) => {
 
   // The 6-digit code from a sign-in email, typed with the email it went to.
   if (body.signInCode && typeof body.signInCode === "object") {
-    if (!emailEnabled()) return err("Email sign-in isn't on yet. Use the personal link Merlin sent you.");
+    if (!emailEnabled()) return answer(req, "Email sign-in isn't on yet. Use the personal link Merlin sent you.");
     const key = mailKey(body.signInCode.email);
     if (limited(`code:${ip}`, 20, 10 * 60_000) || limited(`code:${key}`, 10, 10 * 60_000))
-      return err("That's a lot of tries in 10 minutes. Wait 10 minutes, or open the link in the email instead.", 429);
+      return answer(req, "That's a lot of tries in 10 minutes. Wait 10 minutes, or open the link in the email instead.", 429);
     const code = String(body.signInCode.code ?? "").replace(/\s/g, "");
-    if (!/^\d{6}$/.test(code)) return err("Type the 6 digits from the email.");
+    if (!/^\d{6}$/.test(code)) return answer(req, "Type the 6 digits from the email.");
     const m = await redeemCode(key, code);
-    if (!m) return err(CODE_FAILED, 401);
+    if (!m) return answer(req, CODE_FAILED, 401);
     await touch(m.token, ip).catch((e) => console.error("sign-in network not saved", e));
     return withSession(req, NextResponse.json({ ok: true }), m.token);
   }

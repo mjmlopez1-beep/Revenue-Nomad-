@@ -1108,12 +1108,12 @@ check("text has the app link", d.text.includes("See this week's roles\nhttps://t
 check("unsubscribe link is in the text", d.text.includes(base.unsubscribeUrl));
 check("unsubscribe link is in the HTML", d.html.includes('href="https://table-pilot.up.railway.app/api/table?unsubscribe=tok_123&amp;m=1"') && />Unsubscribe<\/a>/.test(d.html));
 check("says why they got it", d.text.includes("because you're a Merlin member") && d.html.includes("because you&#39;re a Merlin member"));
-// The header (lib/emailArt.ts): on pine, "Merlin" in live white text, then the weekly email's Fractions strip as the
+// The header (lib/emailArt.ts): on evergreen, "Merlin" in live bone text, then the weekly email's garden strip as the
 // background of a cell of its own height, from the site the email links to. No <img>: with pictures off or still
-// loading, the header is solid pine and the strip its solid colour, never a broken-image box.
-const WORDMARK = /<td bgcolor="#073F2F"[^>]*>[\s\S]*?color:#FFFFFF[^>]*>Merlin<\/span>/;
+// loading, the header is solid evergreen and the strip its solid colour, never a broken-image box.
+const WORDMARK = /<td bgcolor="#0B1D18"[^>]*>[\s\S]*?color:#F3EFE6[^>]*>Merlin<\/span>/;
 const BANNER = /<td height="120" bgcolor="[^"]+" background="[^"]+" style="[^"]*background-image:url\('([^']+\/email\/header\/week@2x\.png)\?v=\d+'\)/;
-check("header is the name in text and the week's strip on pine, from the app's own site", WORDMARK.test(d.html) && d.html.match(BANNER)?.[1] === "https://table-pilot.up.railway.app/email/header/week@2x.png", d.html.slice(0, 1600));
+check("header is the name in text and the week's strip on evergreen, from the app's own site", WORDMARK.test(d.html) && d.html.match(BANNER)?.[1] === "https://table-pilot.up.railway.app/email/header/week@2x.png", d.html.slice(0, 1600));
 check("no <img> anywhere: the strip is a cell background, so nothing can show as a broken image", !d.html.includes("<img"));
 check("the text part has no header", d.text.startsWith("Hi "));
 {
@@ -1128,8 +1128,8 @@ check("the text part has no header", d.text.startsWith("Hi "));
   if (was === undefined) delete process.env.RN_PUBLIC_URL;
   else process.env.RN_PUBLIC_URL = was;
 }
-check("button is pine with white text", /bgcolor="#073F2F" class="cb-cta"[^>]*><a [^>]*color:#FFFFFF/.test(d.html));
-eq("ember is used once, on the count", (d.html.match(/#FF5A1F/gi) ?? []).length, 1);
+check("button is the brand's lime with evergreen text", /bgcolor="#C9F24D" class="cb-cta"[^>]*><a [^>]*color:#0B1D18/.test(d.html));
+eq("gold (the live mark) is used once, on the count", (d.html.match(/#F2B63A/gi) ?? []).length, 1);
 check("max width is 600px", d.html.includes("max-width:600px"));
 // Tables and inline styles; the one <style> block only adds dark mode and a phone's gutters (the email reads the same without it).
 const styleOnly = (html: string) => {
@@ -1192,8 +1192,8 @@ check("greets by first name", si.text.startsWith("Hi Maya,") && si.html.includes
 check("an empty name still gets a greeting", signInEmail("", "https://example.com/?k=a").text.startsWith("Hi there,"));
 check("text carries the link on its own line", si.text.split("\n").includes("https://table-pilot.up.railway.app/?k=abc123&x=<1>"));
 check("same frame as the weekly email: the name in text, its own strip (the door)", WORDMARK.test(si.html) && /<td height="120"[^>]*background-image:url\('https:\/\/table-pilot\.up\.railway\.app\/email\/header\/door@2x\.png\?v=\d+'\)/.test(si.html) && si.html.includes("max-width:600px") && !si.html.includes("<img"), si.html.slice(0, 1600));
-check("one pine button with white text, to the link", (si.html.match(/class="cb-cta"/g) ?? []).length === 1 && /bgcolor="#073F2F" class="cb-cta"[^>]*><a href="https:\/\/table-pilot\.up\.railway\.app\/\?k=abc123&amp;x=&lt;1&gt;"[^>]*color:#FFFFFF[^>]*>Sign in to Merlin</.test(si.html), si.html.match(/<a [^>]*>/g));
-check("no ember in the sign-in email", !/#FF5A1F/i.test(si.html));
+check("one lime button with evergreen text, to the link", (si.html.match(/class="cb-cta"/g) ?? []).length === 1 && /bgcolor="#C9F24D" class="cb-cta"[^>]*><a href="https:\/\/table-pilot\.up\.railway\.app\/\?k=abc123&amp;x=&lt;1&gt;"[^>]*color:#0B1D18[^>]*>Sign in to Merlin</.test(si.html), si.html.match(/<a [^>]*>/g));
+check("no gold (the live mark) in the sign-in email", !/#F2B63A/i.test(si.html));
 check("the link is also shown as text, in mono", /font-family:ui-monospace[^>]*><a [^>]*>https:\/\/table-pilot\.up\.railway\.app\/\?k=abc123&amp;x=&lt;1&gt;<\/a>/.test(si.html));
 check("tables and inline styles (a <style> block only for dark mode and phones), system fonts", !/<link|<script|googleapis|@font-face|Schibsted|Figtree/i.test(si.html) && si.html.includes('role="presentation"') && styleOnly(si.html));
 check("says to keep the link private and what to do if they did not ask", si.text.includes("It works like a password.") && si.text.includes("If it wasn't you, ignore this email."));

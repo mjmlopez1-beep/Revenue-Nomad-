@@ -9,6 +9,7 @@
 import type { Me } from "@/lib/tableTypes";
 import { SOON_CONTRACTS, SOON_ON_WAY, SOON_PAGE, SOON_TAG, type SoonKey } from "@/lib/soon";
 import { EmptyState, PageHead } from "../ui/system";
+import { useUi3Head } from "./ui3/head";
 
 /**
  * Every empty state ends in one button (docs/QUALITY-BAR.md 3): Proposals' page opens Contracts; Evidence Bank's goes back
@@ -17,6 +18,8 @@ import { EmptyState, PageHead } from "../ui/system";
 export function ComingSoon({ k, me, contractsHref, onContracts, onHome }: { k: SoonKey; me: Me; contractsHref?: string; onContracts?: () => void; onHome?: () => void }) {
   const page = SOON_PAGE[k];
   const kept = page.kept(me.soon?.kept[k] ?? 0);
+  // The breadcrumb every page has in the new top bar: the sidebar's group, then the page (nothing when the new design is off).
+  useUi3Head([{ label: "Coming soon" }], page.name);
   return (
     <div className="soon-page" data-soon={k}>
       <PageHead title={page.name} lead={SOON_TAG} />

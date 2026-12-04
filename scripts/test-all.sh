@@ -467,6 +467,8 @@ run workbench npx tsx scripts/test-workbench.mts
 run audit-pages npx tsx scripts/test-audit-pages.mts
 # The screen-by-screen audit of the find area (scripts/test-find-bar.mts): Find examples read in full, notes per plan, a company not opened yet described; People strip per plan; saved views name only live channels; Target Companies Watching tab, empty states with a button, one grid; Seats opens every seat, no Evidence call while Coming soon; Connect your network. In process.
 run find-bar npx tsx scripts/test-find-bar.mts
+# The shared fixes of the screen-by-screen audit (scripts/test-shared-bar.mts): every member email in the Merlin brand; a signing link that doesn't work says what to do, with a button; a wrong sign-in or signing step is an expected answer, never a failed request; a missing logo answers an image with a 1 by 1 picture; toasts off open panels' controls; Coming soon's breadcrumb and sidebar; Account, Workflows, Hiring now, Find, Crystal Ball and Target Companies fixes. In process.
+run shared-bar npx tsx scripts/test-shared-bar.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 

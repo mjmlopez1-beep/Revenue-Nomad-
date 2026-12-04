@@ -273,7 +273,7 @@ function leadFor(plan: PlanView, a: Ask): string {
  * leads. In the trial (which is Close) the Pro card lists what Pro leaves out (PRO_LEAVES_OUT), so
  * choosing Pro says what stops when the trial ends.
  */
-export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansFrom; onDone?: () => void }) {
+export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; from: PlansFrom; onDone?: () => void; /** The plan status card above already says when the first charge is: the trial's note is not repeated. */ chargeSaid?: boolean }) {
   const { busy, run } = useBilling();
   const [code, setCode] = useState("");
   const [codeOpen, setCodeOpen] = useState(false);
@@ -401,7 +401,7 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
         </div>
       )}
       {yearly && plan.annualLine ? <p className="bl-charge">{plan.annualLine}</p> : null}
-      {plan.name === "trial" && (
+      {plan.name === "trial" && !(chargeSaid && plan.firstChargeAt) && (
         <p className="bl-charge" role="note">
           <IconCheck size={14} />
           {plan.firstChargeAt
@@ -1092,8 +1092,17 @@ export function useStripeReturn(plan: PlanView | undefined, refresh: () => Promi
 }
 
 /** The plan now, with its one button: See Pro, Keep Pro or Close, Keep a cancelled plan, End the pause. `art`: Plan and billing's picture of the trial's last days. */
-export function PlanStatusCard({ plan, refresh, art = true, className }: { plan: PlanView; refresh: () => Promise<void>; art?: boolean; className?: string }) {
+export function PlanStatusCard({ plan, refresh, art = true, className, cardsHere }: { plan: PlanView; refresh: () => Promise<void>; art?: boolean; className?: string; /** The plan cards are on this page: the button goes to its card there, never a sheet that repeats them. */ cardsHere?: boolean }) {
   const { busy, run } = useBilling();
+  // With the cards on the page, Choose Pro (or See Pro) scrolls to that plan's card and puts focus on its button, and is
+  // the secondary style there: the card's own button is the one primary.
+  const choose = (from: PlansFrom, tier: "pro" | "close") => {
+    const card = cardsHere && typeof document !== "undefined" ? document.querySelector<HTMLElement>(`[data-plan-card="${tier}"]`) : null;
+    const btn = card?.querySelector<HTMLButtonElement>("button:not([disabled])");
+    if (!card || !btn) return openPlans(from);
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    btn.focus({ preventScroll: true });
+  };
   return (
     <section className={`tp-card bl-status bl-status-${plan.name}${className ? ` ${className}` : ""}`} aria-label="Your plan">
       <div className="bl-status-t">
@@ -1108,12 +1117,12 @@ export function PlanStatusCard({ plan, refresh, art = true, className }: { plan:
           </button>
         )}
         {plan.name === "free" && plan.pause !== "now" && !plan.payFailed && (
-          <button type="button" className={`btn${plan.notLooking ? "" : " btn-pine"}`} onClick={() => openPlans("billing")}>
+          <button type="button" className={`btn${plan.notLooking || cardsHere ? "" : " btn-pine"}`} onClick={() => choose("billing", plan.paidEnded?.tier === "close" && !closeHidden() ? "close" : "pro")}>
             {plan.paidEnded ? `Back to ${paidName(plan.paidEnded.tier)}` : "See Pro"}
           </button>
         )}
         {plan.name === "trial" && (
-          <button type="button" className={`btn${plan.notLooking ? "" : " btn-pine"}`} onClick={() => openPlans("trial")}>
+          <button type="button" className={`btn${plan.notLooking || cardsHere ? "" : " btn-pine"}`} onClick={() => choose("trial", keepOf(plan))}>
             {plan.notLooking ? "See plans" : keepCta(plan)}
           </button>
         )}

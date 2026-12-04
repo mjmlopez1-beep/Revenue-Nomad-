@@ -90,6 +90,10 @@
 @media (max-width: 760px) {
   .u3p .op .op-sig { display: flex; flex-direction: row; flex-wrap: wrap; grid-column: 1 / -1; }
   .u3p .cbs-tip { max-width: min(280px, calc(100vw - 48px)); }
+  /* Watch and Why it matters: each a full 44 by 44 button on the phone, side by side with room between (no shared hit area). */
+  .u3p .op-acts { gap: 8px; }
+  .u3p .op-acts .m-iconbtn.sm { width: 44px; height: 44px; }
+  .u3p .op-acts .m-iconbtn.sm::after { content: none; }
 }
 
 /* ---------- the strongest companies: the list and its timeline, row for row ---------- */

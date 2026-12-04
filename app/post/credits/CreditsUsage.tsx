@@ -1007,6 +1007,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
         refresh={c.refresh}
         art={false}
         className="cnu-plan-now"
+        cardsHere={showCards}
       />
       {showCards && (
         <section className="cnu-card cnu-pad" aria-labelledby="cnu-pl">
@@ -1017,7 +1018,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
             </span>
           </div>
           {!plan.notLooking && <p className="cnu-note">{valueLine()}</p>}
-          <PlanCards plan={plan} from="billing" onDone={c.refresh} />
+          <PlanCards plan={plan} from="billing" onDone={c.refresh} chargeSaid={!plan.notLooking} />
         </section>
       )}
       <PlanManageCards plan={plan} refresh={c.refresh} ai={false} />

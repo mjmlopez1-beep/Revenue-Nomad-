@@ -1918,8 +1918,8 @@ body:has(.tp-drawer) .pro-foot {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A domain is the one place a row uses mono. */
-.tp-co-dom.mono {
+/* A company's website in a row: the interface face, as every other word in the cell (audit 2026-12-04: no mono in cells). */
+.tp-co-dom.tp-co-site {
   font-size: 12px;
 }
 .tp-new {
@@ -5756,7 +5756,7 @@ button.tp-fsheet-row:disabled {
  * domain under a name, the counts in the view chips, "You added this", confirmation counts and
  * the editor's credit note. Card values stay at the scale's 13.5px.
  */
-.tp-phone .tp-co-dom.mono {
+.tp-phone .tp-co-dom.tp-co-site {
   font-size: 13px;
   line-height: 18px;
 }

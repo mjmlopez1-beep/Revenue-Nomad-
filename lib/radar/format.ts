@@ -322,7 +322,7 @@ export function countWords(d: RadarDay, every: RadarEvery = "daily"): string {
 
 const CHIP: Record<RadarBand, { bg: string; ink: string; cls: string }> = {
   High: { bg: MAIL.volt, ink: MAIL.pine, cls: "" },
-  Medium: { bg: "#F5ECD9", ink: MAIL.pine, cls: "cb-chip-med" },
+  Medium: { bg: MAIL.sand, ink: MAIL.pine, cls: "cb-chip-med" },
   Low: { bg: MAIL.line, ink: MAIL.body, cls: "cb-chip-med" },
 };
 
@@ -405,19 +405,19 @@ export function renderRadarEmail(m: RadarMail): { subject: string; text: string;
   /* ---- HTML ---- */
   const origin = artOrigin(m.appUrl);
   const F = MAIL.font;
-  // Pine as a colour and as a one-colour background image: Gmail's apps recolour the first in dark mode, not the second.
+  // Evergreen as a colour and as a one-colour background image: Gmail's apps recolour the first in dark mode, not the second.
   const pineBg = `background-color:${MAIL.pine};background-image:linear-gradient(${MAIL.pine},${MAIL.pine})`;
   const heroArt = HERO_ART[fresh.length ? "morning" : "quiet"];
-  const lockup = mailWordmark();
+  const lockup = mailWordmark(origin);
   const top = `<tr><td bgcolor="${MAIL.pine}" class="cb-gut" style="padding:20px 24px 0;${pineBg};border-radius:14px 14px 0 0">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td valign="middle" style="font-family:${F};font-size:17px;line-height:24px;font-weight:800;color:#FFFFFF">${lockup}</td>
-<td valign="middle" align="right" style="font-family:${F};font-size:13px;line-height:18px;color:#C9D9D1">${esc(date)}</td>
+<td valign="middle" style="font-family:${F};font-size:17px;line-height:24px;font-weight:800;color:${MAIL.bone}">${lockup}</td>
+<td valign="middle" align="right" style="font-family:${F};font-size:13px;line-height:18px;color:${MAIL.onPine}">${esc(date)}</td>
 </tr></table>
 </td></tr>
 <tr><td bgcolor="${MAIL.pine}" class="cb-gut" style="padding:24px 24px 0;${pineBg}">
-<p style="margin:0 0 6px;font-family:${F};font-size:15px;line-height:20px;color:#C9D9D1">Hi ${esc(first)},</p>
-<h1 class="cb-h1" style="margin:0 0 10px;font-family:${F};font-size:28px;line-height:34px;font-weight:800;letter-spacing:-0.02em;color:#FFFFFF">${esc(hero)}</h1>
+<p style="margin:0 0 6px;font-family:${F};font-size:15px;line-height:20px;color:${MAIL.onPine}">Hi ${esc(first)},</p>
+<h1 class="cb-h1" style="margin:0 0 10px;font-family:${F};font-size:28px;line-height:34px;font-weight:800;letter-spacing:-0.02em;color:${MAIL.bone}">${esc(hero)}</h1>
 <p style="margin:0;font-family:${F};font-size:15px;line-height:22px;font-weight:700;color:${MAIL.volt}">${count.split(" · ").map((x) => `<span style="white-space:nowrap">${esc(x)}</span>`).join(" · ")}</p>
 </td></tr>
 <tr><td bgcolor="${MAIL.pine}" style="padding:${origin ? "8px 0 0" : "24px 0 0"};${pineBg};line-height:0;font-size:0;border-radius:0 0 14px 14px;overflow:hidden">${mailBanner(origin, heroArt, "0 0 14px 14px")}</td></tr>`;
@@ -438,7 +438,7 @@ export function renderRadarEmail(m: RadarMail): { subject: string; text: string;
 <td valign="top" width="${icon.width}" style="width:${icon.width}px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="${icon.width}" height="${icon.height}" bgcolor="${icon.bg}" style="width:${icon.width}px;height:${icon.height}px;background-color:${icon.bg};line-height:0;font-size:0">${img}</td></tr></table></td>
 <td valign="top" style="padding-left:14px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td valign="middle" class="cb-label" style="font-family:${F};font-size:13px;line-height:18px;font-weight:700;color:${quiet ? MAIL.muted : "#0B6B45"}">${esc(kindLabel(c))}</td>
+<td valign="middle" class="cb-label" style="font-family:${F};font-size:13px;line-height:18px;font-weight:700;color:${quiet ? MAIL.muted : MAIL.voltInk}">${esc(kindLabel(c))}</td>
 <td valign="middle" align="right" style="padding-left:8px">${c.band ? chip(c.band) : ""}</td>
 </tr></table>
 <p class="cb-ink" style="margin:6px 0 2px;font-family:${F};font-size:${quiet ? 16 : 18}px;line-height:${quiet ? 22 : 24}px;font-weight:800;letter-spacing:-0.01em;color:${MAIL.ink}">${esc(companyLine(c))}</p>
@@ -446,7 +446,7 @@ export function renderRadarEmail(m: RadarMail): { subject: string; text: string;
 <p class="cb-muted" style="margin:0 0 ${facts ? 6 : 14}px;font-family:${F};font-size:14px;line-height:20px;color:${MAIL.muted}">${esc(reason)}</p>
 ${facts ? `<p class="cb-muted" style="margin:0 0 14px;font-family:${F};font-size:12px;line-height:18px;color:${MAIL.muted}">${facts.split(" · ").map((x) => `<span style="white-space:nowrap">${esc(x)}</span>`).join(" · ")}</p>` : ""}
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td class="cb-btn" bgcolor="${quiet ? MAIL.voltSoft : MAIL.pine}" style="border-radius:8px;background-color:${quiet ? MAIL.voltSoft : MAIL.pine}"><a href="${esc(href(c))}" style="display:inline-block;padding:9px 16px;font-family:${F};font-size:14px;line-height:18px;font-weight:700;color:${quiet ? MAIL.pine : "#FFFFFF"};text-decoration:none;border-radius:8px">${esc(label(c))}</a></td>
+<td class="cb-btn" bgcolor="${quiet ? MAIL.voltSoft : MAIL.pine}" style="border-radius:8px;background-color:${quiet ? MAIL.voltSoft : MAIL.pine}"><a href="${esc(href(c))}" style="display:inline-block;padding:9px 16px;font-family:${F};font-size:14px;line-height:18px;font-weight:700;color:${quiet ? MAIL.pine : MAIL.bone};text-decoration:none;border-radius:8px">${esc(label(c))}</a></td>
 ${how ? `<td class="cb-muted" style="padding-left:12px;font-family:${F};font-size:12px;line-height:16px;color:${MAIL.muted}">${esc(how)}</td>` : ""}
 </tr></table>
 </td>
