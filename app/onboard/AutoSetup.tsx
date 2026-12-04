@@ -37,6 +37,7 @@ import { findCompany } from "../ui/find";
 import { BrandMark } from "../ui/BrandMark";
 import { CompanyField, type CompanyValue } from "../ui/CompanyField";
 import { DRAFT_PROMPT, type SetupDraft } from "@/lib/setupDraft";
+import { CONNECT_PAGE, CONNECT_POLL_MS, NEW_CHAT, appName, type App } from "./connectApps";
 import { SKIN_ATTR } from "@/lib/skin";
 import { radioKeys, radioTab } from "../post/radioGroup";
 import { ICP_SKIPPED } from "@/app/post/getStarted";
@@ -52,7 +53,8 @@ import {
   type AuditInput,
 } from "./audit";
 
-type Phase = "start" | "ai" | "quick" | "review";
+/** "ai" is Build your ideal client's choice (by hand first, or Claude or ChatGPT); "connect" is the Claude or ChatGPT steps. */
+type Phase = "start" | "ai" | "connect" | "quick" | "review";
 interface Kept {
   id: string;
   phase: Phase;
@@ -68,7 +70,8 @@ const KEY = "tp_auto";
 /** The set-up screen a history entry holds, and how many set-up entries sit above the start's. */
 const AS_PHASE = "asPhase";
 const AS_DEPTH = "asDepth";
-const PHASES: readonly unknown[] = ["start", "ai", "quick", "review"];
+const PHASES: readonly unknown[] = ["start", "ai", "connect", "quick", "review"];
+
 const asDepth = () => Math.max(0, Number(window.history.state?.[AS_DEPTH]) || 0);
 // Kept on this device (not just this tab), so Not now keeps where the member was for Finish setting up.
 function readKept(id: string): Kept | null {
@@ -133,6 +136,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     if (next !== "start") window.history.pushState({ ...(window.history.state ?? {}), [AS_PHASE]: next, [AS_DEPTH]: depth + 1 }, "");
     setScreen(next);
   };
+  /** Back from the Claude or ChatGPT steps to Build your ideal client's choice: one history entry back when there is one. */
+  const backToChoice = () => {
+    const depth = asDepth();
+    if (depth > 1 && window.history.state?.[AS_PHASE] === "connect") return window.history.back();
+    window.history.replaceState({ ...(window.history.state ?? {}), [AS_PHASE]: "ai", [AS_DEPTH]: Math.max(1, depth) }, "");
+    setScreen("ai");
+  };
   /** Take this set-up's entries back off history before the app opens. */
   const rewind = () =>
     new Promise<void>((done) => {
@@ -170,7 +180,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   /** What the member's own AI app drafted (set_up_my_merlin): its ideal client and preferences, shown on the review. */
   const [drafted, setDrafted] = useState<AuditInput["drafted"]>(init?.drafted ?? null);
   /** Which app the member connects on the AI screen. */
-  const [aiApp, setAiApp] = useState<"claude" | "chatgpt">("claude");
+  const [aiApp, setAiApp] = useState<App>("claude");
+  /**
+   * Whether Merlin is connected in the member's Claude or ChatGPT (GET /api/table?setupConnected=1), null until known.
+   * `already` is true when it was connected the first time this screen asked: then the connect step isn't shown at all.
+   */
+  const [conn, setConn] = useState<{ connected: boolean; app: App | null; already: boolean } | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [addCo, setAddCo] = useState<CompanyValue | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
@@ -323,7 +338,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     setPhase("review");
   };
   useEffect(() => {
-    if (phase !== "ai" || !ready) return;
+    if ((phase !== "ai" && phase !== "connect") || !ready) return;
     let live = true;
     const look = async () => {
       const j = await fetch("/api/table?setupDraft=1", { cache: "no-store" })
@@ -339,6 +354,49 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     return () => ((live = false), clearInterval(t));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, ready]);
+  /*
+   * Fix 1 and 2 (owner, 2026-12-04): on the connect screen, ask whether Merlin is connected yet. Asked at once, then
+   * every CONNECT_POLL_MS while the page is in view (paused while hidden, asked again the moment it shows), and no
+   * more once it is connected.
+   */
+  useEffect(() => {
+    if (phase !== "ai" && phase !== "connect") return;
+    if (conn?.connected) return;
+    let live = true;
+    let t: ReturnType<typeof setInterval> | null = null;
+    const ask = async () => {
+      const j = await fetch("/api/table?setupConnected=1", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      if (!live || !j || typeof j.connected !== "boolean") return;
+      const app: App | null = j.app === "claude" || j.app === "chatgpt" ? j.app : null;
+      setConn((c) => ({ connected: j.connected, app, already: c ? c.already : j.connected }));
+      if (j.connected && app) setAiApp(app);
+    };
+    const stop = () => {
+      if (t) clearInterval(t);
+      t = null;
+    };
+    const start = () => {
+      stop();
+      if (phase !== "connect" || document.hidden) return;
+      t = setInterval(() => void ask(), CONNECT_POLL_MS);
+    };
+    const onShow = () => {
+      if (document.hidden) return stop();
+      void ask();
+      start();
+    };
+    void ask();
+    start();
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      live = false;
+      stop();
+      document.removeEventListener("visibilitychange", onShow);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, conn?.connected]);
   /** Copy, with the text selected for the member when the browser says no. */
   const copyIt = async (text: string, what: string, el?: HTMLElement | null) => {
     try {
@@ -527,60 +585,124 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
               </span>
               <span className="as-way-t">
                 <strong>Build your ideal client</strong>
-                <span>Connect Claude or ChatGPT and it drafts your ideal client from what it knows about your work. Or pick each part yourself.</span>
+                <span>Answer a few questions, or let Claude or ChatGPT draft it.</span>
               </span>
             </button>
           </section>
           <p className="m-small as-fine">Nothing is saved until you say it looks right. Everything stays editable in Settings.</p>
         </main>
       ) : phase === "ai" ? (
+        /* Fix 3 (owner, 2026-12-04): answering by hand is the main path; Claude or ChatGPT is the second choice. */
         <main className="as-ai">
           <span className="m-eyebrow forest">Build your ideal client</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
-            Let Claude or ChatGPT set this up for you.
+            How do you want to build it?
           </h1>
-          <p className="m-lede">The one you use already knows your work from your chats. Connect Merlin to it, and it drafts your ideal client, your best clients and how many clients you take on. You check every part here before anything is saved.</p>
-          <div className="as-ai-apps" role="radiogroup" aria-label="The app you use" onKeyDown={radioKeys}>
-            {(["claude", "chatgpt"] as const).map((k, i) => (
-              <button key={k} type="button" role="radio" aria-checked={aiApp === k} tabIndex={radioTab(i, aiApp === "claude" ? 0 : 1)} className={`as-ai-app${aiApp === k ? " on" : ""}`} onClick={() => setAiApp(k)}>
-                {k === "claude" ? "Claude" : "ChatGPT"}
-              </button>
-            ))}
+          <p className="m-lede">Three short steps. You check every part before anything is saved.</p>
+          <button type="button" className="m-btn m-btn-primary as-go as-ai-main" onClick={onManual} disabled={!!busy}>
+            Answer the questions myself
+          </button>
+          <button type="button" className="as-way as-ai-alt" onClick={() => setPhase("connect")} disabled={!!busy}>
+            <span className="as-way-ic" aria-hidden>
+              <Ic n="sparkle" />
+            </span>
+            <span className="as-way-t">
+              <strong>Let Claude or ChatGPT draft it</strong>
+              <span>It drafts your ideal client from what it knows about your work. You check it here.</span>
+            </span>
+            <Ic n="arrow" />
+          </button>
+          {busy ? (
+            <p className="as-ai-wait" role="status" aria-live="polite">
+              <span className="as-ai-dot" aria-hidden />
+              {busy}
+            </p>
+          ) : null}
+          <div className="as-foot">
+            <button type="button" className="as-manual" onClick={() => setPhase("start")} disabled={!!busy}>
+              Back
+            </button>
           </div>
+        </main>
+      ) : phase === "connect" ? (
+        <main className="as-ai">
+          <span className="m-eyebrow forest">Build your ideal client</span>
+          <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
+            {conn?.connected ? `Ask ${conn.app ? appName(conn.app) : "Claude or ChatGPT"} for your draft.` : "Let Claude or ChatGPT draft it."}
+          </h1>
+          {conn?.connected && conn.already ? (
+            <p className="as-ai-done" data-connected="already">
+              <Ic n="check" /> Merlin is already connected{conn.app ? ` to ${appName(conn.app)}` : ""}.
+            </p>
+          ) : null}
+          {conn?.connected && conn.app ? null : (
+            <div className="as-ai-apps" role="radiogroup" aria-label="The app you use" onKeyDown={radioKeys}>
+              {(["claude", "chatgpt"] as const).map((k, i) => (
+                <button key={k} type="button" role="radio" aria-checked={aiApp === k} tabIndex={radioTab(i, aiApp === "claude" ? 0 : 1)} className={`as-ai-app${aiApp === k ? " on" : ""}`} onClick={() => setAiApp(k)}>
+                  {appName(k)}
+                </button>
+              ))}
+            </div>
+          )}
           <ol className="as-ai-steps">
-            <li>
-              <strong>Copy your Merlin address</strong>
-              <div className="as-ai-copy">
-                <code id="as-ai-addr">{address}</code>
-                <button type="button" className="m-btn" onClick={() => void copyIt(address, "address", document.getElementById("as-ai-addr"))}>
-                  <Ic n={copied === "address" ? "check" : "copy"} /> {copied === "address" ? "Copied" : "Copy"}
-                </button>
-              </div>
-            </li>
-            <li>
-              <strong>Add Merlin in {aiApp === "claude" ? "Claude" : "ChatGPT"}</strong>
-              <span>
-                {aiApp === "claude"
-                  ? "Open Settings, then Connectors. Pick Add custom connector, name it Merlin and paste the address. Pick Connect, then sign in to Merlin and allow it."
-                  : "Open Settings, then Apps and connectors. Under Advanced settings, turn on Developer mode. Pick Create, name it Merlin, paste the address and choose OAuth. Then sign in to Merlin and allow it."}
-              </span>
-              <a className="as-ai-open" href={aiApp === "claude" ? "https://claude.ai/settings/connectors" : "https://chatgpt.com/"} target="_blank" rel="noreferrer">
-                Open {aiApp === "claude" ? "Claude" : "ChatGPT"} <Ic n="arrow" />
-              </a>
-            </li>
-            <li>
-              <strong>Paste this into a new chat</strong>
-              <div className="as-ai-copy as-ai-prompt">
-                <p id="as-ai-ask">{DRAFT_PROMPT}</p>
-                <button type="button" className="m-btn" onClick={() => void copyIt(DRAFT_PROMPT, "ask", document.getElementById("as-ai-ask"))}>
-                  <Ic n={copied === "ask" ? "check" : "copy"} /> {copied === "ask" ? "Copied" : "Copy"}
-                </button>
-              </div>
+            {conn?.connected && conn.already ? null : conn?.connected ? (
+              <li className="as-ai-step done" data-step="connect">
+                <strong>
+                  <Ic n="check" /> Connected
+                </strong>
+                <span>Merlin is connected to {appName(conn.app ?? aiApp)}.</span>
+              </li>
+            ) : (
+              <li className="as-ai-step" data-step="connect">
+                <strong>Add Merlin to {appName(aiApp)}</strong>
+                <code id="as-ai-addr" className="as-ai-addr">
+                  {address}
+                </code>
+                <div className="as-ai-acts">
+                  <button type="button" className="m-btn m-btn-primary as-ai-btn" data-copy="address" onClick={() => void copyIt(address, "address", document.getElementById("as-ai-addr"))}>
+                    <Ic n={copied === "address" ? "check" : "copy"} /> {copied === "address" ? "Copied" : "Copy address"}
+                  </button>
+                  <a className="m-btn m-btn-secondary as-ai-btn as-ai-open" data-open="connectors" href={CONNECT_PAGE[aiApp]} target="_blank" rel="noreferrer">
+                    Open {appName(aiApp)} <Ic n="arrow" />
+                  </a>
+                </div>
+                <span className="as-ai-how">
+                  {aiApp === "claude"
+                    ? "In Claude, pick + Add, then Add custom connector. Name it Merlin, paste the address and sign in."
+                    : "In ChatGPT, pick +, then Add custom MCP server. Name it Merlin, paste the address and sign in."}
+                </span>
+              </li>
+            )}
+            <li className={`as-ai-step${conn?.connected ? "" : " later"}`} data-step="prompt" aria-disabled={conn?.connected ? undefined : true}>
+              <strong>Ask for your draft</strong>
+              {conn?.connected ? (
+                <>
+                  <p id="as-ai-ask" className="as-ai-ask">
+                    {DRAFT_PROMPT}
+                  </p>
+                  <div className="as-ai-acts">
+                    <button type="button" className="m-btn m-btn-primary as-ai-btn" data-copy="prompt" onClick={() => void copyIt(DRAFT_PROMPT, "ask", document.getElementById("as-ai-ask"))}>
+                      <Ic n={copied === "ask" ? "check" : "copy"} /> {copied === "ask" ? "Copied" : "Copy message"}
+                    </button>
+                    <a className="m-btn m-btn-secondary as-ai-btn as-ai-open" data-open="chat" href={NEW_CHAT[conn.app ?? aiApp]} target="_blank" rel="noreferrer">
+                      Open a new chat <Ic n="arrow" />
+                    </a>
+                  </div>
+                  <span className="as-ai-how">Paste the message into the new chat and send it.</span>
+                </>
+              ) : (
+                <span className="as-ai-how">Opens here once Merlin is connected.</span>
+              )}
             </li>
           </ol>
           <p className="as-ai-wait" role="status" aria-live="polite">
             <span className="as-ai-dot" aria-hidden />
-            {busy ?? (ready ? "Waiting for your draft. This page fills in on its own when it arrives." : "Loading Merlin's companies")}
+            {busy ??
+              (!ready
+                ? "Loading Merlin's companies"
+                : conn?.connected
+                  ? "Waiting for your draft. This page fills in on its own when it arrives."
+                  : "Waiting for Merlin to connect. This page moves on by itself.")}
           </p>
           {err ? (
             <p className="as-warn" role="alert">
@@ -588,7 +710,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             </p>
           ) : null}
           <div className="as-foot">
-            <button type="button" className="as-manual" onClick={() => setPhase("start")} disabled={!!busy}>
+            <button type="button" className="as-manual" onClick={backToChoice} disabled={!!busy}>
               Back
             </button>
             <button type="button" className="as-manual" onClick={onManual} disabled={!!busy}>
