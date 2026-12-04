@@ -19,6 +19,14 @@
   color: var(--body-ink);
   min-width: 0;
 }
+/* The page's name on a phone (no breadcrumb there): Settings' section heading on a phone. */
+.cnu-h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 800;
+  color: var(--ink);
+}
 .cnu-lead {
   margin: 0;
   font-size: 15px;

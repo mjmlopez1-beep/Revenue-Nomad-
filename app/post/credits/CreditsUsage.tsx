@@ -55,6 +55,8 @@ import {
   PlanStatusCard,
   TopupLine,
   valueLine,
+  yourColumn,
+  aiLeftShown,
   buyTopup,
   planDay,
   useStripeReturn,
@@ -667,12 +669,12 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
           ))}
         </ul>
       )}
-      {plan?.ai && (
+      {aiLeftShown(plan) && (
         <div className="cnu-ai">
           <span className="cnu-ai-t" data-proposals-left>
             <strong>New proposals.</strong> {plan.ai.line}
           </span>
-          {plan.aiPack && <AiPackLine plan={plan} />}
+          <AiPackLine plan={plan} />
         </div>
       )}
     </section>
@@ -751,9 +753,8 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
         opening={bal.opening}
         starter={starter}
         showOpening={
-          (tab === "ledger" &&
-            filter === "all" &&
-            !q.trim() &&
+          // Every line is on screen (the Ledger tab unfiltered, or Overview with 8 lines or fewer): the balance they start from, so the running balance adds up.
+          ((tab === "overview" || (filter === "all" && !q.trim())) &&
             cut.length === shownLines.length) ||
           first
         }
@@ -1025,7 +1026,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
           <h2 id="cnu-cmp">Row by row</h2>
           <span className="cnu-sub">
             {plan.name === "pro"
-              ? `Everything in the ${planName(plan)} column is yours.`
+              ? `Everything in the ${yourColumn(plan)} column is yours.`
               : `On a paid plan you can pause for a month when your book is full${closeHidden() ? " and cancel any month." : ", cancel any month, and switch between Pro and Close."}`}
           </span>
         </div>
@@ -1105,6 +1106,8 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
   if (billingPage)
     return (
       <div className="cnu-page cnu-billing" data-page="billing">
+        {/* Phones have no breadcrumb: the page's name heads it, as Settings' sections do. */}
+        {phone && <h1 className="cnu-h1">Plan and billing</h1>}
         <p className="cnu-lead">Your plan, what it costs, and changing or pausing it. Your credits are in Credits and usage.</p>
         {plansPanel}
         <p className="cnu-settings">
@@ -1126,6 +1129,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
 
   return (
     <div className="cnu-page" data-tab={tab}>
+      {phone && <h1 className="cnu-h1">Credits and usage</h1>}
       <p className="cnu-lead">
         What you earned, what you spent and what your plan gives you.
       </p>

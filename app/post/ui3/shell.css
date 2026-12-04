@@ -27,8 +27,9 @@ html[data-theme="dark"]:has(.tp-app.ui3) body { background: #0f1412; }
 .ui3 .m-nav-foot { margin-top: 10px; padding-top: 60px; flex: none; }
 .ui3 .m-user .u3-ellip { min-width: 0; }
 .ui3 .m-user .u3-ellip b, .ui3 .m-user .u3-ellip small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Laptops (1280x800, 1366x768): every nav item fits above the account, and the art stays behind the account, never over a link. */
+/* Laptops (1280x800, 1366x768) and up to 1080 tall: every nav item fits above the account, and the art stays behind the account, never over a link. At 901 to 1065 the full rows left Fractionals and Messages under the account with nothing to say so (account audit 2026-12-04). */
 @media (max-height: 900px) { .ui3 .m-brand { padding-bottom: 12px; } .ui3 .m-nav-sec { padding: 10px 12px 4px; } .ui3 .m-nav-item { height: 35px; } .ui3 .m-nav-foot { padding-top: 14px; } .ui3 .m-nav-art { height: 150px; } }
+@media (min-height: 901px) and (max-height: 1080px) { .ui3 .m-brand { padding-bottom: 12px; } .ui3 .m-nav-sec { padding: 10px 12px 4px; } .ui3 .m-nav-item { height: 35px; } .ui3 .m-nav-foot { padding-top: 14px; } .ui3 .m-nav-art { height: 150px; } }
 /* 1280x800 and 1366x768 with Find and Work holding the data pages (17 items): tighter rows, the art behind the account. */
 @media (max-height: 820px) { .ui3 .m-nav { padding-top: 14px; } .ui3 .m-brand { padding-bottom: 10px; } .ui3 .u3-navlist { gap: 1px; padding-bottom: 4px; } .ui3 .m-nav-sec { padding: 8px 12px 3px; } .ui3 .m-nav-item { height: 31px; } .ui3 .m-nav-foot { margin-top: 6px; padding-top: 8px; } .ui3 .m-nav-art { height: 118px; } }
 @media (max-height: 780px) { .ui3 .u3-navlist { padding-bottom: 2px; } .ui3 .m-nav-item { height: 29px; } .ui3 .m-nav-sec { padding: 7px 12px 3px; } }

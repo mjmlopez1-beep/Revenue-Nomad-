@@ -13,6 +13,14 @@
   gap: 20px;
   color: var(--body-ink);
 }
+/* The page's name on a phone (no breadcrumb there), as Settings' section heading on a phone. */
+.ag-h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 800;
+  color: var(--ink);
+}
 .ag-lead {
   margin: 0;
   font-size: 15px;
@@ -936,4 +944,12 @@
   flex-wrap: wrap;
   gap: 8px 18px;
   align-items: baseline;
+}
+
+/* The locked card (Free): its line is a paragraph, not a row's flexible column (flex 1 1 240px made it 240px tall), and the button sits at its own width. */
+.ag-pad > .ag-sub-block {
+  flex: none;
+}
+.ag-pad > .ag-btn-start {
+  align-self: flex-start;
 }

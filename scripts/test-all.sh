@@ -336,6 +336,8 @@ run agentplg npx tsx scripts/test-agent-plg.mts
 run meter npx tsx scripts/test-meter.mts
 # Settings (Stage 8, app/post/settings): the sections, the old addresses that land on one (?p=integrations, Google's return, ?p=voice), no export or download anywhere, each Connections Remove making its source's own delete, Your setup's counts, Notifications on Alerts and workflows' own switches, the sample note, the words, every section drawn for a made-up member. In process, no seed.
 run settings npx tsx scripts/test-settings.mts
+# The account area's quality bar (audit 2026-12, scripts/test-account-bar.mts): tier words with Close hidden and features Coming soon, no proposal pack or proposals left while soon, the Pro column for a Close member, Settings Plan, Privacy and Your agents on Free, Agent access locked card, Your seats asking Evidence Bank nothing while soon, the meter, the Overview ledger opening line, phone titles, Plan and billing in the account menu, the compact nav, Merlin never "we". No seed.
+run account-bar npx tsx scripts/test-account-bar.mts
 run svcicons npx tsx scripts/test-service-icons.mts
 # The Stage 7a merge's wiring (lib/notify/knownView.ts, KnownMoves.tsx): Someone you know on Home and Warm paths from the LinkedIn file and CSV only (never Google, no Californian named, a locked company described), and the connector setting an alert's triggers and how often through the app's plan gate. In process, on a made-up seed.
 run known npx tsx scripts/test-known.mts

@@ -7,6 +7,7 @@
  */
 import { useState, type ReactNode } from "react";
 import { STARTERS } from "@/lib/agentStarters";
+import { planShow } from "@/lib/soon";
 import type { AgentView } from "@/lib/mcp/agentTools";
 import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
@@ -31,14 +32,17 @@ export function CopyButton({ text, done, label, hot, children = "Copy" }: { text
 }
 
 /** The six jobs, each a prompt to copy into Claude or ChatGPT once Merlin is connected. */
+const WORDS = ["None", "One", "Two", "Three", "Four", "Five", "Six"];
 export function Starters({ connected }: { connected: boolean }) {
+  // Call to proposal waits while Proposals is coming soon (lib/soon.ts): no prompt for a page that isn't live.
+  const list = STARTERS.filter((s) => s.id !== "call-to-proposal" || !planShow().soon.includes("proposals"));
   return (
     <section className="ag-card ag-pad" aria-labelledby="ag-start-h">
       <div className="ag-head ag-head-flat">
-        <h2 id="ag-start-h">Six things to ask</h2>
+        <h2 id="ag-start-h">{WORDS[list.length] ?? list.length} things to ask</h2>
         <span className="ag-sub">{connected ? "Copy one into your assistant. Fill in [brackets] first." : "Connect below first, then copy one into your assistant. Fill in [brackets] first."}</span>
       </div>
-      {STARTERS.map((s) => (
+      {list.map((s) => (
         <div key={s.id} className="ag-q">
           <span className="ag-q-body">
             <strong>{s.name}</strong>

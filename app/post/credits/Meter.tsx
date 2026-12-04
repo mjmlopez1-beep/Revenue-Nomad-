@@ -14,12 +14,18 @@ import "./meter.css";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-/** The meter's small line: "38 credits · 25 spent since Nov 5" and, on a plan that renews, "Next 100 on Dec 5". */
+/**
+ * The meter's small line: "38 credits · 25 spent since Nov 5" and, on a plan that renews, "Next 100 on Dec 5".
+ * Nothing spent yet: the head already says the count and "none spent", so the line keeps only the next grant
+ * (never "125 credits, none spent yet · 125 credits · nothing spent since Dec 3").
+ */
+export const noneSpent = (m: CreditsMeter) => m.spent <= 0 && m.balance > 0;
 export function meterSub(m: CreditsMeter, proCredits?: number): string {
+  const next = m.nextGrantAt && proCredits ? `next ${proCredits} on ${day(m.nextGrantAt)}` : "";
+  if (noneSpent(m)) return next ? next[0].toUpperCase() + next.slice(1) : "";
   const n = `${m.balance} credit${m.balance === 1 ? "" : "s"}`;
   const spent = m.spent ? ` · ${m.spent} spent since ${day(m.since)}` : ` · nothing spent since ${day(m.since)}`;
-  const next = m.nextGrantAt && proCredits ? ` · next ${proCredits} on ${day(m.nextGrantAt)}` : "";
-  return `${n}${spent}${next}`;
+  return `${n}${spent}${next ? ` · ${next}` : ""}`;
 }
 
 /** The low moment in words: how to keep going on this plan. Never a word asking them to use less. */
@@ -92,7 +98,7 @@ export function CreditsMeterBar({ me, variant = "card", lead, from = "credits", 
       <div className="cm-head">
         <strong className="cm-pct">
           {/* Nothing spent yet: the count, never "100% of your credits left" beside more credits than the month's. */}
-          {m.spent <= 0 && m.balance > 0 ? (
+          {noneSpent(m) ? (
             <>
               <span className="num">{m.balance}</span> credits, none spent yet
             </>
@@ -102,7 +108,7 @@ export function CreditsMeterBar({ me, variant = "card", lead, from = "credits", 
             </>
           )}
         </strong>
-        <span className="cm-sub num">{meterSub(m, me.plan?.prices.proCredits)}</span>
+        {meterSub(m, me.plan?.prices.proCredits) && <span className="cm-sub num">{meterSub(m, me.plan?.prices.proCredits)}</span>}
       </div>
       <span className="cm-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.leftPct} aria-label={`${leftWords(m)}: ${m.balance} credits`}>
         <span style={{ width: `${m.leftPct}%` }} />
