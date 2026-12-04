@@ -235,3 +235,5 @@ span.pe-ed { display: inline-block; min-width: 60px; }
 .pe-act-foot { margin: 2px 4px 8px; font-size: 12.5px; }
 .pl3-desk { display: block; font-size: 12.5px; color: var(--m-co-ink, var(--m-muted)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .pl3-tr > span.pl3-seen { white-space: normal; line-height: 1.3; }
+/* The earlier-way list says it counts in the tabs above (trust audit, 2026-12-04). */
+.pl3-legacy .pl3-legacy-sub { margin: 0 0 8px; color: var(--m-muted); font-size: 15px; line-height: 22px; }

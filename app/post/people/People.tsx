@@ -52,9 +52,10 @@ import { profileLink } from "../workbench/cells";
 import { fillRate, visibleColumns, type ColumnDef } from "../workbench/columns";
 import type { ToolDo, ToolTab } from "../workbench/tools";
 import {
-  CHIPS, EXAMPLE_PEOPLE, PEOPLE_SORTS, PEOPLE_VIEWS, hayOf, peopleStripWords, inView, knows, nameOf, ownFill, ownRows, passesChips, sortPeople, titleOf, withKnown,
-  type Chip, type PeopleRow, type PeopleView,
+  CHIPS, EXAMPLE_PEOPLE, PEOPLE_SORTS, PEOPLE_VIEWS, SCOPE_WORDS, emailOnFile, hayOf, peopleStripWords, inView, knows, nameOf, ownFill, ownRows, passesChips, scopeWords, sortPeople, titleOf, withKnown,
+  type Chip, type PeopleRow, type PeopleScope, type PeopleView,
 } from "./peopleModel";
+import { Count, ListFailed, ListLoading, countText } from "../loadState";
 import { takePeopleStart } from "./start";
 
 const WARM_RANK: Record<string, number> = { Hot: 4, Warm: 3, Fading: 2, Cold: 1 };
@@ -66,7 +67,7 @@ const PAGE = 50;
 const COLS_ALL = ["name", "company", "relationship", "know", "email", "phone", "linkedin", "last", "pipe"];
 const COLS_KNOWN = ["name", "company", "know", "last", "pipe", "relationship", "email", "phone", "linkedin"];
 const SLIM_OUT = new Set(["phone", "linkedin", "last"]);
-type Scope = "all" | "ideal" | "pipe";
+type Scope = PeopleScope;
 type Side = "tools" | "step" | "none";
 const n = (x: number) => x.toLocaleString("en-US");
 
@@ -94,6 +95,11 @@ export function PeoplePage() {
   const t = c.table;
   const hasIcp = !icpEmpty(me.icp);
   const known = useKnown();
+  // Loading, error, empty and ready kept apart (trust audit, 2026-12-04): until the whole table is here, no count and no
+  // "No one matches"; until who the member knows is here, nothing counted from it.
+  const tableLoading = c.waiting;
+  const tableFailed = c.fullFailed;
+  const knownLoading = !known.known && !known.off && !known.failed;
   const { view: paths } = usePaths();
   const { view: pipeline } = usePipeline();
   const startAt = useRef(takePeopleStart());
@@ -146,16 +152,24 @@ export function PeoplePage() {
   }, [merlin, own, eff, t.tab, me, scope, pipeIds]);
   const aside = chips.has("aside");
   const words = q.trim().toLowerCase();
+  /** Every filter on, by its name: the chips and the search (the list in use is said apart, by its own name). */
+  const filterNames = [...CHIPS.filter((x) => chips.has(x.key) && x.key !== "aside").map((x) => x.label), ...(words ? [`"${q.trim()}"`] : [])];
   const counts = useMemo(() => {
     const out = { dm: 0, hired: 0, known: 0, all: 0 } as Record<PeopleView, number>;
     for (const r of scoped) for (const v of PEOPLE_VIEWS) if (inView(r, v.key, false)) out[v.key]++;
     return out;
   }, [scoped]);
+  /** A view's count once its answer is here, else null (a skeleton): Everyone and People I know also wait for who the member knows. */
+  const countFor = (v: PeopleView): number | null => (tableLoading || (knownLoading && (v === "all" || v === "known")) ? null : counts[v]);
+  /** This view's rows are still on their way. */
+  const listLoading = tableLoading || (knownLoading && (view === "all" || view === "known"));
   const listed = useMemo(
     () => sortPeople(scoped.filter((r) => inView(r, view, aside) && passesChips(r, chips, { pipe: pipeIds }) && (!words || hayOf(r).includes(words))), sort, ways),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [scoped, view, aside, chips, pipeIds, words, sort, paths],
   );
+  /** Rows in this view with an email Merlin already holds (shown or locked): a real count, never a guess at what a find could turn up. */
+  const emailsHere = useMemo(() => listed.filter((r) => emailOnFile(r)).length, [listed]);
   /* ----- the columns ----- */
   const order = view === "known" ? COLS_KNOWN : COLS_ALL;
   const reg = visibleColumns("people", order);
@@ -428,19 +442,19 @@ export function PeoplePage() {
               <select value={view} onChange={(e) => setView(e.target.value as PeopleView)}>
                 {PEOPLE_VIEWS.map((v) => (
                   <option key={v.key} value={v.key}>
-                    {v.label} · {n(counts[v.key])}
+                    {v.label} · {countText(countFor(v.key))}
                   </option>
                 ))}
               </select>
             </label>
-            <span className="wb-phone-n num">{n(listed.length)} people</span>
+            <span className="wb-phone-n num">{listLoading ? "Loading people" : `${n(listed.length)} people`}</span>
           </div>
           {lockedNote}
           {view === "known" && !hasSources ? (
             <ConnectPanel variant="inline" start={src} step={first ? netStep : null} onSeeKnown={() => setView("known")} onNext={() => t.setRecordType("companies")} />
           ) : (
             <>
-              <CardList type="people" rows={shown.filter((r) => !r.own)} me={me} onOpen={(r) => openWho(r, document.activeElement as HTMLElement | null)} />
+              {listLoading && tableFailed ? <ListFailed what="People" retry={tableFailed} /> : listLoading ? <ListLoading line="Loading people" rows={3} /> : <CardList type="people" rows={shown.filter((r) => !r.own)} me={me} onOpen={(r) => openWho(r, document.activeElement as HTMLElement | null)} />}
               {shown.some((r) => r.own) && (
                 <ul className="ppl-cards" aria-label="People you know">
                   {shown
@@ -531,7 +545,7 @@ export function PeoplePage() {
                   }}
                 >
                   {v.label}
-                  <span className="ppl-view-n num">{n(counts[v.key])}</span>
+                  <Count n={countFor(v.key)} className="ppl-view-n num" />
                 </button>
               );
             })}
@@ -561,8 +575,19 @@ export function PeoplePage() {
             + Add a person · earn 1 credit
           </button>
           <span className="ppl-rows num" role="status">
-            {aside ? `${n(listed.length)} set aside` : examples ? "4 example rows" : `${n(shown.length)} of ${n(listed.length)} rows`}
+            {aside ? `${n(listed.length)} set aside` : examples ? "4 example rows" : listLoading ? "Loading people" : `${n(shown.length)} of ${n(listed.length)} people`}
           </span>
+          {/* What the count is of, beside it: the view, the list in use and every filter on (trust audit, 2026-12-04). */}
+          {!examples && !aside && (
+            <span className="ppl-scope" data-scope>
+              {scopeWords({ view: PEOPLE_VIEWS.find((v) => v.key === view)!.label, scope, filters: filterNames })}
+              {filterNames.length > 0 && (
+                <button type="button" className="tp-flink" onClick={() => (setChips(new Set()), setQ(""))}>
+                  Clear filters
+                </button>
+              )}
+            </span>
+          )}
           {scope === "ideal" && hasIcp && (
             <span className="ppl-ideal">
               <span>{first ? `Already filtered to your ideal client, ${icpSourceWords(me)}.` : "People at your ideal client."}</span>
@@ -606,6 +631,16 @@ export function PeoplePage() {
             <IconSearch size={16} />
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people by name, company or title" placeholder="Search a name, company or title" />
           </label>
+          {/* How you know them leads (trust audit, 2026-12-04): relationship discovery first, where Merlin has evidence. */}
+          {hasSources ? (
+            <button type="button" className="wb-askchip ppl-lead" onClick={() => (setView("known"), setChips(new Set()), setMsg("The view is People I know: how you know each one, and when you last spoke."))}>
+              How you know them · <Count n={knownLoading || tableLoading ? null : counts.known} />
+            </button>
+          ) : (
+            <button type="button" className="wb-askchip ppl-lead" onClick={() => openStep()}>
+              How you know them: connect your network
+            </button>
+          )}
           <button
             type="button"
             className="wb-askchip"
@@ -620,16 +655,22 @@ export function PeoplePage() {
               setMsg("The view is Decision makers, with 1 filter: strong or good. Change either above the table.");
             }}
           >
-            Try: deciders I already know
+            Deciders I already know
           </button>
           <button type="button" className="wb-askchip" onClick={() => (setSide("tools"), setRun("name"))}>
             Find the decider
           </button>
-          <button type="button" className="wb-askchip" onClick={() => (setSide("tools"), setRun("email"))}>
-            Find an email
-          </button>
-          <button type="button" className="wb-askchip" onClick={() => openStep()}>
-            Match to my contacts
+          {/* An email on file is one Merlin already holds (1 credit to open). It never promises a find: the count is real. */}
+          <button
+            type="button"
+            className="wb-askchip"
+            onClick={() => {
+              if (listLoading) return;
+              if (emailsHere > 0) return void (setSide("tools"), setRun("email"));
+              say("Merlin has no email on file for anyone in this view, so nothing here costs a credit. On a person, Find email looks for one: it is free, only you see it, and it may come back empty.");
+            }}
+          >
+            {listLoading ? <>Emails on file · <Count n={null} /></> : emailsHere > 0 ? `Emails on file · ${n(emailsHere)} · 1 credit each` : "No emails on file in this view"}
           </button>
         </div>
 
@@ -654,6 +695,10 @@ export function PeoplePage() {
                 </div>
                 <ExampleTable />
               </div>
+            ) : listLoading && tableFailed ? (
+              <ListFailed what="People" retry={tableFailed} />
+            ) : listLoading ? (
+              <ListLoading line={tableLoading ? "Loading people" : "Loading who you know"} />
             ) : listed.length ? (
               <Workbench
                 type="people"
@@ -688,7 +733,9 @@ export function PeoplePage() {
                       ? hasSources
                         ? "Nobody you know is at a company in this list yet. Try All people below."
                         : "Connect your network, and the people you know show here."
-                      : "Clear the filters, or pick another list below."}
+                      : filterNames.length
+                        ? "Clear the filters, or pick another list below."
+                        : `No one in ${SCOPE_WORDS[scope]} fits this view yet. Pick another list below.`}
                 <button type="button" className="tp-flink" onClick={() => (setChips(new Set()), setQ(""), setScope("all"))}>
                   Show everyone again
                 </button>
@@ -732,9 +779,10 @@ export function PeoplePage() {
           <div role="tablist" aria-label="Lists" className="wb-bottom-tabs">
             {(
               [
-                ["all", `All people · ${n(merlin.length)}`],
-                ...(hasIcp ? [["ideal", "Your ideal client"] as [Scope, string]] : []),
-                ["pipe", "In my pipeline"],
+                // The list's own name, no count: the count is the view's, beside the rows (scopeWords).
+                ["all", SCOPE_WORDS.all],
+                ...(hasIcp ? [["ideal", SCOPE_WORDS.ideal] as [Scope, string]] : []),
+                ["pipe", SCOPE_WORDS.pipe],
               ] as [Scope, string][]
             ).map(([k, label]) => (
               <button key={k} type="button" role="tab" aria-selected={scope === k} className={`wb-btab${scope === k ? " on" : ""}`} onClick={() => setScope(k)}>

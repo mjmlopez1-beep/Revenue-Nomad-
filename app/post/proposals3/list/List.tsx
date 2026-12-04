@@ -7,15 +7,17 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "../../../ui/shared";
-import type { ProposalsView } from "@/lib/proposals/types";
+import type { ProposalStatus, ProposalsView } from "@/lib/proposals/types";
 import type { Row3, View3 } from "@/lib/proposals/p3/server";
 import type { P3Library } from "@/lib/proposals/p3/types";
 import { api, day, dotOf, open3, usd, when } from "../api";
 import { Ic } from "../icons";
 import { DealPicker } from "../builder/Builder";
+import "../../loadState.css";
 
-type Tab = "all" | "draft" | "live" | "accepted" | "declined" | "archived";
-const groupOf = (r: Row3): Exclude<Tab, "all" | "archived"> => (r.state === "draft" ? "draft" : r.state === "live" ? "live" : r.state === "declined" || r.state === "expired" ? "declined" : "accepted");
+import { groupOf, legacyGroupOf, tabCounts, type Tab } from "./counts";
+export { legacyGroupOf, tabCounts };
+const LEGACY_WORDS: Record<ProposalStatus, string> = { draft: "Draft", sent: "Sent", viewed: "Viewed", client_signed: "Signed by the client", signed: "Signed", declined: "Declined", void: "Withdrawn", expired: "Expired" };
 
 export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; onOpen: (v: View3) => void; onAsk: () => void; onLegacy: (id: string) => void }) {
   const toast = useToast();
@@ -62,10 +64,11 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
     if (v.error) return setErr(v.error);
     onOpen(v);
   };
-  const live = (rows ?? []).filter((r) => !r.archived);
   const shown = (rows ?? []).filter((r) => (tab === "archived" ? r.archived : !r.archived && (tab === "all" || groupOf(r) === tab)));
-  const count = (t: Tab) => (t === "archived" ? (rows ?? []).filter((r) => r.archived).length : t === "all" ? live.length : live.filter((r) => groupOf(r) === t).length);
   const legacy = list.proposals.filter((p) => !p.p3);
+  // The counts hold the ones made the earlier way too, and that list follows the tab, so every count is a list you can see.
+  const counts = tabCounts(rows ?? [], legacy);
+  const legacyShown = tab === "archived" ? [] : legacy.filter((p) => tab === "all" || legacyGroupOf(p.status) === tab);
   return (
     <div className="pl3">
       <header className="pl3-head">
@@ -85,7 +88,7 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
         </div>
       </header>
       <div className="pl3-tabs" role="tablist" aria-label="Status">
-        {(["all", "draft", "live", "accepted", "declined", "archived"] as Tab[]).map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)} <i>{count(t)}</i></button>)}
+        {(["all", "draft", "live", "accepted", "declined", "archived"] as Tab[]).map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)} <i>{rows === null ? <span className="ld-count" role="img" aria-label="Loading"><span aria-hidden /></span> : counts[t]}</i></button>)}
       </div>
       {err ? <p className="p3-err" role="alert">{err}</p> : null}
       {rows === null ? (
@@ -120,16 +123,17 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
             </div>
           ))}
         </div>
-      ) : (
+      ) : legacyShown.length ? null : (
         <div className="pl3-empty">
           <p>{tab === "all" ? "No proposals yet." : `Nothing under ${tab[0].toUpperCase() + tab.slice(1)}.`}</p>
           {tab === "all" ? <button type="button" className="m-btn m-btn-primary" onClick={onAsk}>Ask Merlin to write the first one</button> : null}
         </div>
       )}
-      {legacy.length ? (
-        <section className="pl3-legacy">
-          <h2>Made the earlier way</h2>
-          <ul>{legacy.map((p) => <li key={p.id}><button type="button" onClick={() => onLegacy(p.id)}><b>{p.company.name || p.title}</b><span>{p.title}</span><i className="m-chip">{p.status === "draft" ? "Draft" : p.status}</i></button></li>)}</ul>
+      {legacyShown.length ? (
+        <section className="pl3-legacy" aria-label="Made the earlier way">
+          <h2>Made the earlier way · {legacyShown.length}</h2>
+          <p className="pl3-legacy-sub">{legacyShown.length === 1 ? "It counts" : "They count"} in the tabs above. Open one to keep working on it.</p>
+          <ul>{legacyShown.map((p) => <li key={p.id}><button type="button" onClick={() => onLegacy(p.id)}><b>{p.company.name || p.title}</b><span>{p.title}</span><i className="m-chip">{LEGACY_WORDS[p.status] ?? p.status}</i></button></li>)}</ul>
         </section>
       ) : null}
       {start ? (

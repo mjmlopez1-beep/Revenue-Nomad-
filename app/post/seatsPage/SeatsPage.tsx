@@ -17,6 +17,7 @@
  * Phones keep today's pages: the card list for the data tabs, and today's Your seats (Seats.tsx),
  * under the same three tabs.
  */
+import { Count, ListFailed, ListLoading } from "../loadState";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { IconPlus } from "../../ui/shared";
 import { CardList } from "../Cards";
@@ -92,7 +93,8 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
       {(["all", "ended", "mine"] as SeatTab[]).map((k) => (
         <button key={k} type="button" role="tab" aria-selected={k === tab} className={`wb-btab${k === tab ? " on" : ""}`} onClick={() => go(k)}>
           {c.phone ? <span aria-hidden>{SHORT[k]}</span> : TITLE[k]}
-          {c.phone && <span className="sr-only">{TITLE[k]}</span>} · <span className="num">{counts[k].toLocaleString("en-US")}</span>
+          {/* Every seat on Merlin waits for the whole table: a skeleton until then, never a low number (trust audit, 2026-12-04). */}
+          {c.phone && <span className="sr-only">{TITLE[k]}</span>} · <Count n={c.waiting && k !== "mine" ? null : counts[k]} className="num" />
         </button>
       ))}
     </div>
@@ -114,7 +116,7 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
         {tab === "mine" ? (
           <Seats seats={seats} infos={c.infos} focus={c.shell.seatFocus} search={c.shell.seatSearch} back={c.shell.seatBack} />
         ) : (
-          <PhoneList ended={tab === "ended"} />
+          c.waiting ? <ListLoading line="Loading every seat" rows={3} /> : <PhoneList ended={tab === "ended"} />
         )}
         {/* The main action in thumb reach, as on today's phone table. Not over Your seats' empty card, whose own field adds the first seat. */}
         {!(tab === "mine" && !seats.length) && (
@@ -128,7 +130,16 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
   return (
     <div className="wb sp">
       <h1 className="sr-only">Seats: {TITLE[tab]}</h1>
-      {tab === "mine" ? <YourSeats bottom={bottom} /> : <SeatsData tab={tab} bottom={bottom} />}
+      {tab === "mine" ? (
+        <YourSeats bottom={bottom} />
+      ) : c.waiting ? (
+        <>
+          {c.fullFailed ? <ListFailed what="Seats" retry={c.fullFailed} /> : <ListLoading line="Loading every seat" />}
+          {bottom(null)}
+        </>
+      ) : (
+        <SeatsData tab={tab} bottom={bottom} />
+      )}
     </div>
   );
 }

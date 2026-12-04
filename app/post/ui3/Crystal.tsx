@@ -135,10 +135,18 @@ export function Ui3Crystal() {
       </>
     );
 
-  if (!view)
+  // Its companies are matched to the whole table (c.byId): until that is here, every count would read low (trust audit, 2026-12-04).
+  if (!view || c.waiting)
     return (
       <main className="tp-main tp-main-page u3 u3p">
-        {s.radar.failed ? (
+        {c.waiting && c.fullFailed ? (
+          <div className="u3-wrap empty" role="alert">
+            <b>Crystal Ball didn&apos;t load.</b>
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={c.fullFailed}>
+              Try again
+            </button>
+          </div>
+        ) : !view && s.radar.failed ? (
           <div className="u3-wrap empty">
             <b>Crystal Ball didn&apos;t load.</b>
             <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={s.radar.reload}>

@@ -686,7 +686,11 @@
 .wb-cost {
   font-size: 12px;
   font-weight: 700;
-  white-space: nowrap;
+  /* The price and the balance it spends from ("1 credit a row · 24 left") wrap at the dot, never cut. */
+  white-space: normal;
+  text-align: right;
+  max-width: 140px;
+  flex: none;
   border-radius: 999px;
   padding: 2px 8px;
 }

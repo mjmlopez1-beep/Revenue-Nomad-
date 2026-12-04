@@ -12,7 +12,8 @@ import type { UnlockQuote } from "@/lib/tableTypes";
 import { useToast } from "../../ui/shared";
 import type { FactRef, RecordType, Row } from "../model";
 import { useUi } from "../ui";
-import { columnOf, costWords, rowNeed } from "./columns";
+import { columnOf, rowNeed } from "./columns";
+import { companyPriceWords, rowPriceWords } from "../display";
 import { appDeps, creditWords, fetchQuote } from "./quote";
 import { runUnlock } from "./run";
 
@@ -45,7 +46,7 @@ const DESC: Record<string, { title: string; desc: string; wait: string }> = {
 const PEOPLE_DESC: Record<string, { title: string; desc: string; wait: string }> = {
   company: { title: "Open these companies", desc: "Opens each company: its name, website and who held the seat. Its people can then be opened.", wait: "" },
   name: { title: "Who decides", desc: "Opens the name and title of each locked person in this view. One unlock shows both. A locked company has to be open first.", wait: "need the company opened first" },
-  email: { title: "Work email", desc: "Opens the email for each person whose name you can see, where a member added one. Coverage is still growing: where none is on file nothing is spent, and you can add it to earn 1 credit.", wait: "need the company or the name opened first" },
+  email: { title: "Emails on file", desc: "Opens the email Merlin already has on file for each person whose name you can see. 1 credit each. Where none is on file, nothing is spent: this opens what is on file, it doesn't search for one.", wait: "need the company or the name opened first" },
   phone: { title: "Phone number", desc: "Opens the phone for each person whose name you can see. Where none is on file nothing is spent.", wait: "need the company or the name opened first" },
   linkedin: { title: "Public profile", desc: "Opens the link to the public profile of each person whose name you can see. Where none is on file nothing is spent.", wait: "need the company or the name opened first" },
 };
@@ -104,7 +105,8 @@ export function RunConfig({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig]);
-  const per = col === "company" ? (ui.me.proOpens && ui.me.proOpens.left > 0 ? `Free in your trial, up to ${ui.me.proOpens.of} a day` : costWords(def?.cost ?? 1).replace("/ row", "credits a row")) : "1 credit a row";
+  // The price and the allowance it uses, the same words as the Tools list (display.ts): "1 credit a row · 24 left".
+  const per = col === "company" ? companyPriceWords(ui.me).cost : rowPriceWords(ui.me, typeof def?.cost === "number" ? def.cost : 1);
   const run = async () => {
     if (!q) return;
     setBusy("run");

@@ -30,7 +30,7 @@ import { DESK_PRESETS, type DeskPreset } from "@/lib/workflows/desk";
 import { compileSimple, kindOf, parseSimple, SIMPLE_CALL, SIMPLE_DEFAULT, SIMPLE_OPENED, STAGE_OF, TRIGGER_SAY, triggerLine, type SimpleCfg, type SimpleTrigger } from "@/lib/workflows/simple";
 import type { GraphVersion, GraphWorkflow, GraphCheck, GraphRun, GNode, NodeType } from "@/lib/workflows/graph";
 import type { StepPrices } from "@/lib/workflows/types";
-import { Chips, Gate, MatchCount, NoMatch, Sheet, Skel, St, Switch, Tabs, WorkMain, type Tone } from "../parts";
+import { Chips, Failed, Gate, MatchCount, NoMatch, Sheet, Skel, St, Switch, Tabs, WorkMain, type Tone } from "../parts";
 import { openPlans } from "../../../Billing";
 import { WIc, type WIconName } from "../icons";
 import { Canvas } from "./Canvas";
@@ -1239,11 +1239,14 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
   const toast = useToast();
   const c = useApp();
   const [rows, setRows] = useState<RunRow[] | null>(null);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "waiting" | "failed" | "done">("all");
   const [open, setOpen] = useState<RunView | null>(null);
   const load = useCallback(async () => {
     const r = await wf<{ runs: RunRow[] }>("GET", `?id=${encodeURIComponent(id)}&runs=1`);
-    if (r.error) return toast(r.error, true);
+    // A failed read is its own state (trust audit, 2026-12-04): Try again, never a skeleton that waits for ever, never "No runs yet".
+    if (r.error) return setLoadErr(r.error), toast(r.error, true);
+    setLoadErr(null);
     setRows(r.runs);
   }, [id, toast]);
   useEffect(() => {
@@ -1264,6 +1267,7 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
     [id, toast],
   );
   const list = useMemo(() => (rows ?? []).filter((r) => filter === "all" || (filter === "waiting" ? r.status === "waiting" : filter === "failed" ? r.status === "failed" : r.status === "done")), [rows, filter]);
+  if (!rows && loadErr) return <Failed what="The runs" error={loadErr} retry={() => void load()} />;
   if (!rows) return <Skel rows={3} />;
   if (!rows.length) return <div className="pr3-empty"><b className="w-h4">No runs yet</b><p className="w-help">Runs show here once it is live and Merlin sees the moment, or when you test it.</p></div>;
   const TONE: Record<string, Tone> = { waiting: "hot", failed: "hot", done: "forest", running: "co", stopped: "" };

@@ -26,6 +26,7 @@
  * last scan, the filters, the sorts, Ask Merlin, the other lists with the same filters, the record
  * on a row (open the company page), and on phones the card list. No export anywhere.
  */
+import { Count, ListFailed, ListLoading } from "../loadState";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AskVocab } from "@/lib/ask";
 import { buildMove, moveSent } from "@/lib/moves";
@@ -487,6 +488,31 @@ export function HiringNow() {
       )}
     </section>
   );
+
+  /*
+   * ----- the whole table on its way, or failed (trust audit, 2026-12-04) -----
+   * The first screen holds only a few companies, so every count here would read low: "0" first, then "18 Sales roles".
+   * Until the whole table is here, the views and the list say Loading, never a number and never "No open roles".
+   */
+  if (c.waiting)
+    return (
+      <main className="tp-main tp-main-page wb-host hn-host">
+        {header}
+        <div className="wb hn">
+          <h1 className="sr-only">Hiring now: {title}</h1>
+          <div className="wb-toolbar hn-toolbar" role="toolbar" aria-label="Table">
+            <div role="tablist" aria-label="Views" className="hn-views">
+              {(myFn ? (["mine", "all"] as HireView[]) : (["all"] as HireView[])).map((v) => (
+                <button key={v} type="button" role="tab" aria-selected={view === v} className={`hn-vtab${view === v ? " on" : ""}`} onClick={() => setView(v)}>
+                  {v === "mine" ? `${myFn} for me` : "All functions"} · <Count n={null} />
+                </button>
+              ))}
+            </div>
+          </div>
+          {c.fullFailed ? <ListFailed what="Open roles" retry={c.fullFailed} /> : <ListLoading line="Loading open roles" />}
+        </div>
+      </main>
+    );
 
   /* ----- phones: the card list, as today ----- */
   if (c.phone)

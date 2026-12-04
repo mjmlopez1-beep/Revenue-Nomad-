@@ -19,8 +19,21 @@ export const PEOPLE_VIEWS: { key: PeopleView; label: string }[] = [
   { key: "dm", label: "Decision makers" },
   { key: "hired", label: "Hired a fractional" },
   { key: "known", label: "People I know" },
-  { key: "all", label: "All" },
+  // "Everyone": Merlin's people at the companies in the list in use, and your own people there (trust audit, 2026-12-04).
+  { key: "all", label: "Everyone" },
 ];
+/** The lists a People view is drawn from (the bottom tabs), by the companies they hold. */
+export type PeopleScope = "all" | "ideal" | "pipe";
+export const SCOPE_WORDS: Record<PeopleScope, string> = { all: "All companies", ideal: "Your ideal client", pipe: "In my pipeline" };
+/**
+ * What the row count is of, said beside it so a member can explain the number without help: the view, the list in
+ * use, and every filter on. "Decision makers · All companies · No filters".
+ */
+export function scopeWords(o: { view: string; scope: PeopleScope; filters: string[] }): string {
+  return `${o.view} · ${SCOPE_WORDS[o.scope]} · ${o.filters.length ? `Filters: ${o.filters.join(", ")}` : "No filters"}`;
+}
+/** A row's email as Merlin holds it: on file (shown or locked), or none. Never a guess at whether one could be found. */
+export const emailOnFile = (r: PeopleRow) => (r.own ? !!r.k?.email : !!r.p?.cells.email && r.p.cells.email.s !== "empty");
 /** Their part in hiring a fractional: hired the seat or managed it (free facts). */
 export const HIRED_RELS = ["Hiring for the seat", "Reported to"];
 
@@ -98,7 +111,7 @@ export interface ChipCtx {
 }
 export function passesChips(r: PeopleRow, on: ReadonlySet<Chip>, cx: ChipCtx): boolean {
   if (on.has("warm") && !strongOrGood(r)) return false;
-  if (on.has("email") && !(r.own ? !!r.k?.email : r.p?.cells.email && r.p.cells.email.s !== "empty")) return false;
+  if (on.has("email") && !emailOnFile(r)) return false;
   if (on.has("nopipe") && cx.pipe.has(r.i.c.id)) return false;
   const sizes = (["s1", "s2", "s3"] as const).filter((s) => on.has(s));
   if (sizes.length && !sizes.some((s) => sizeOf(r.i) === Number(s.slice(1)))) return false;

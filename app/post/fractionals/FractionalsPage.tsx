@@ -26,6 +26,7 @@
  * never listed. Free on every plan; nothing here spends a credit but a locked company's own unlock, which
  * asks first (ui.unlock). No export.
  */
+import { Count, countText } from "../loadState";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { FractionalRec, Me } from "@/lib/tableTypes";
 import { KNOWN_WORDS, type LeadRec, type PeerRec, type TeamRec } from "@/lib/peersCore";
@@ -307,7 +308,7 @@ export function FractionalsPage() {
           <select value={viewNow} onChange={(e) => (setView(e.target.value as FxView), setBottom("dir"))}>
             {FX_VIEWS.map((v) => (
               <option key={v.key} value={v.key}>
-                {v.label} · {counts[v.key].toLocaleString("en-US")}
+                {v.label} · {countText(data ? counts[v.key] : null)}
               </option>
             ))}
           </select>
@@ -316,7 +317,7 @@ export function FractionalsPage() {
         <div role="tablist" aria-label="Views" className="fy-tabs">
           {FX_VIEWS.map((v) => (
             <button key={v.key} type="button" role="tab" aria-selected={viewNow === v.key && bottom === "dir"} className={`fy-tab${viewNow === v.key && bottom === "dir" ? " on" : ""}`} onClick={() => (setView(v.key), setBottom("dir"))}>
-              {v.label} <span className="fy-tab-n num">{data ? counts[v.key].toLocaleString("en-US") : ""}</span>
+              {v.label} {data || !failed ? <Count n={data ? counts[v.key] : null} className="fy-tab-n num" /> : null}
             </button>
           ))}
         </div>
@@ -649,11 +650,12 @@ export function FractionalsPage() {
   /* ----- the bottom tabs ----- */
   const teams = peers?.teams ?? [];
   const circleN = peers?.circle?.size ?? 0;
+  // A count only once its answer is here: "Loading" before, never "0" (trust audit, 2026-12-04).
   const bottoms: [Bottom, string][] = [
-    ["dir", `Directory · ${(data ? records.filter((r) => !r.you).length : 0).toLocaleString("en-US")}`],
-    ["teams", `Your teams · ${teams.length}`],
-    ["circle", peers?.circle ? `Your circle · ${circleN}` : "Join a circle"],
-    ["muted", `Muted · ${peers?.muted.length ?? 0}`],
+    ["dir", `Directory · ${countText(data ? records.filter((r) => !r.you).length : null)}`],
+    ["teams", `Your teams · ${countText(peers ? teams.length : null)}`],
+    ["circle", !peers ? "Your circle · Loading" : peers.circle ? `Your circle · ${circleN}` : "Join a circle"],
+    ["muted", `Muted · ${countText(peers ? peers.muted.length : null)}`],
   ];
   const openTeam = teams.find((t) => t.id === space) ?? null;
   const extra =
@@ -707,7 +709,9 @@ export function FractionalsPage() {
               ? "Free on every plan"
               : first
                 ? "Fellow fractionals are free to see on every plan. A message never costs a credit."
-                : `Showing ${Math.min(n, rows.length).toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")}. Free on every plan${peers ? ` · ${peers.passesLeft} of 10 referrals left today` : ""}`}
+                : !data
+                  ? failed ?? "Loading fractionals"
+                  : `Showing ${Math.min(n, rows.length).toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")}. Free on every plan${peers ? ` · ${peers.passesLeft} of 10 referrals left today` : ""}`}
           </span>
         </div>
       </div>

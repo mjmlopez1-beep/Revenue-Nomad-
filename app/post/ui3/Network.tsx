@@ -24,7 +24,8 @@ import type { RadarRow } from "@/lib/radar/types";
 import type { Move } from "@/lib/moves";
 import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
-import { awayAct, useKnown } from "../network/usePaths";
+import { awayAct, loadKnown, useKnown } from "../network/usePaths";
+import { ListFailed } from "../loadState";
 import { useWayIn } from "../network/useWays";
 import { loadPipeline, markAsSent, pipelineAct } from "../pipelineStore";
 import { defaultSeeds } from "../find/lookalikes";
@@ -199,10 +200,18 @@ export function Ui3Network() {
   const popP = pop ? people.find((x) => x.p.key === pop.key) ?? null : null;
 
   const importer = importing ? <ImportPicker onClose={() => setImporting(false)} /> : null;
-  if (!k.known && !k.off && !k.failed)
+  // Loading, error, empty and ready kept apart (trust audit, 2026-12-04): its counts match people to the whole table, so
+  // they wait for it too; a failed read says so with Try again, never "Your contacts aren't here yet".
+  if ((!k.known && !k.off && !k.failed) || c.waiting)
     return (
       <main className="tp-main tp-main-page u3 u3p">
-        <Wait line="Reading who you know" />
+        {c.waiting && c.fullFailed ? <ListFailed what="Your network" retry={c.fullFailed} /> : <Wait line="Reading who you know" />}
+      </main>
+    );
+  if (k.failed && !k.known)
+    return (
+      <main className="tp-main tp-main-page u3 u3p">
+        <ListFailed what="Your network" retry={() => void loadKnown(true)} />
       </main>
     );
 

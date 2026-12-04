@@ -19,9 +19,10 @@
  * from GET /api/evidence/closest, free); on Free and Pro they show with the Close pill and open the
  * upgrade, never hidden.
  */
-import { COMPANY_PRICE, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
+import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import type { Me } from "@/lib/tableTypes";
 import type { RecordType } from "../model";
+import { companyPriceWords, rowPriceWords } from "../display";
 
 export type ToolTab = "you" | "sources" | "enrich" | "signals" | "actions";
 export const TOOL_TABS: { key: ToolTab; label: string }[] = [
@@ -97,10 +98,10 @@ function peopleItems(ctx: ToolCtx): ToolItem[] {
   const any = src.google || src.linkedin !== null || src.csv !== null;
   const pro = proNow(ctx.me);
   return [
-    { id: "pp-dm", tab: "enrich", label: "Who decides", sub: "Name and title of who hires, where members added them. One unlock for both", cost: "1 / row", tone: "paid", do: { kind: "run", col: "name" } },
-    { id: "pp-email", tab: "enrich", label: "Work email", sub: "Where a member added one. Needs the name first. Know it? Add it and earn a credit", cost: "1 / row", tone: "paid", do: { kind: "run", col: "email" } },
-    { id: "pp-phone", tab: "enrich", label: "Phone number", sub: "A direct line, where a member shared one", cost: "1 / row", tone: "paid", do: { kind: "run", col: "phone" } },
-    { id: "pp-profile", tab: "enrich", label: "Public profile", sub: "A link to their public profile, where one is on file", cost: "1 / row", tone: "paid", do: { kind: "run", col: "linkedin" } },
+    { id: "pp-dm", tab: "enrich", label: "Who decides", sub: "Name and title of who hires, where members added them. One unlock for both", cost: rowPriceWords(ctx.me), tone: "paid", do: { kind: "run", col: "name" } },
+    { id: "pp-email", tab: "enrich", label: "Work email", sub: "Where a member added one. Needs the name first. Know it? Add it and earn a credit", cost: rowPriceWords(ctx.me), tone: "paid", do: { kind: "run", col: "email" } },
+    { id: "pp-phone", tab: "enrich", label: "Phone number", sub: "A direct line, where a member shared one", cost: rowPriceWords(ctx.me), tone: "paid", do: { kind: "run", col: "phone" } },
+    { id: "pp-profile", tab: "enrich", label: "Public profile", sub: "A link to their public profile, where one is on file", cost: rowPriceWords(ctx.me), tone: "paid", do: { kind: "run", col: "linkedin" } },
     { id: "pp-open", tab: "enrich", label: "Open these companies", sub: "Their people open after the company", cost: co.cost, tone: co.tone, do: { kind: "run", col: "company" } },
     { id: "pp-match", tab: "enrich", label: "Match to my contacts", sub: "Fills How you know them and Last touch", cost: any ? "Free" : "Connect first", tone: any ? "free" : "gate", do: { kind: "connect", source: src.googleOn && !src.google ? "google" : "linkedin" } },
     {
@@ -132,10 +133,13 @@ export const opensFree = (me: Pick<Me, "proOpens">) => !!me.proOpens && me.proOp
 /** The member's plan has Pro's features (the trial does). Billing off: nothing is gated. */
 export const proNow = (me: Pick<Me, "plan">) => !me.plan || me.plan.tier !== "free";
 
-/** "Free on trial", "Free today" (Pro), or "2 / row". */
-export function companyCost(me: Pick<Me, "proOpens" | "plan">): { cost: string; tone: CostTone } {
-  if (!opensFree(me)) return { cost: `${COMPANY_PRICE} / row`, tone: "paid" };
-  return { cost: "Free on trial", tone: "free" };
+/**
+ * The price at the action and the allowance it uses (trust audit, 2026-12-04): "Free in your trial · 39 left today",
+ * or "2 credits a row · 24 left". The same words the ledger then adds up to (scripts/test-trustfix.mts).
+ */
+export function companyCost(me: Pick<Me, "proOpens" | "plan" | "credits">): { cost: string; tone: CostTone } {
+  const w = companyPriceWords(me);
+  return { cost: w.cost, tone: w.free ? "free" : "paid" };
 }
 
 export function toolItems(type: RecordType, ctx: ToolCtx): ToolItem[] {
@@ -145,7 +149,7 @@ export function toolItems(type: RecordType, ctx: ToolCtx): ToolItem[] {
   const gate = (ok: boolean, name: string): { cost: string; tone: CostTone } => (ok ? { cost: "On", tone: "free" } : { cost: name, tone: "gate" });
   const items: ToolItem[] = [
     // For you: short recipes that start the right drill-in.
-    { id: "you-dm", tab: "you", label: "Who decides", sub: "The decision maker, where members added one", cost: "1 / row", tone: "paid", do: { kind: "run", col: "decider" } },
+    { id: "you-dm", tab: "you", label: "Who decides", sub: "The decision maker, where members added one", cost: rowPriceWords(ctx.me), tone: "paid", do: { kind: "run", col: "decider" } },
     { id: "you-open", tab: "you", label: "Open these companies", sub: `See each name, website and job posting${opensFree(ctx.me) ? `, free in your trial, up to ${TRIAL_OPENS_DAILY} a day` : ""}`, cost: co.cost, tone: co.tone, do: { kind: "run", col: "company" } },
     { id: "you-watch", tab: "you", label: "Watch this list", sub: "Tell me when a company on it posts a fractional role", cost: "Free", tone: "free", do: { kind: "alert", trigger: "role" } },
     // Sources: other record types over the same filters, and the member's own contacts.
@@ -160,9 +164,9 @@ export function toolItems(type: RecordType, ctx: ToolCtx): ToolItem[] {
       ? [
           { id: "en-company", tab: "enrich" as const, label: "Company name and website", sub: "Opens the company and its job postings", cost: co.cost, tone: co.tone, do: { kind: "run" as const, col: "company" } },
           { id: "en-held", tab: "enrich" as const, label: "Who held the seat", sub: "Free once the company is open", cost: "Free", tone: "free" as const, do: { kind: "column" as const, col: "heldBy" } },
-          { id: "en-dm", tab: "enrich" as const, label: "Decision maker", sub: "Name and title of who hires, where on file. One purchase", cost: "1 / row", tone: "paid" as const, do: { kind: "run" as const, col: "decider" } },
-          { id: "en-email", tab: "enrich" as const, label: "Work email", sub: "Where a member added one. Needs the decision maker's name first", cost: "1 / row", tone: "paid" as const, do: { kind: "run" as const, col: "email" } },
-          { id: "en-rate", tab: "enrich" as const, label: "Rate paid", sub: "What the latest seat paid, where a member shared it", cost: "1 / row", tone: "paid" as const, do: { kind: "run" as const, col: "rate" } },
+          { id: "en-dm", tab: "enrich" as const, label: "Decision maker", sub: "Name and title of who hires, where on file. One purchase", cost: rowPriceWords(ctx.me), tone: "paid" as const, do: { kind: "run" as const, col: "decider" } },
+          { id: "en-email", tab: "enrich" as const, label: "Work email", sub: "Where a member added one. Needs the decision maker's name first", cost: rowPriceWords(ctx.me), tone: "paid" as const, do: { kind: "run" as const, col: "email" } },
+          { id: "en-rate", tab: "enrich" as const, label: "Rate paid", sub: "What the latest seat paid, where a member shared it", cost: rowPriceWords(ctx.me), tone: "paid" as const, do: { kind: "run" as const, col: "rate" } },
           {
             id: "en-evidence",
             tab: "enrich" as const,
@@ -180,12 +184,12 @@ export function toolItems(type: RecordType, ctx: ToolCtx): ToolItem[] {
       ? [
           { id: "seat-company", tab: "enrich" as const, label: "Company name and website", sub: "Opens the company and who held its seats", cost: co.cost, tone: co.tone, do: { kind: "run" as const, col: "company" } },
           { id: "seat-held", tab: "enrich" as const, label: "Who held the seat", sub: "Free once the company is open", cost: "Free", tone: "free" as const, do: { kind: "column" as const, col: "operator" } },
-          { id: "seat-hidden", tab: "enrich" as const, label: "A holder out of the directory", sub: "Their name and role, one unlock", cost: "1 / row", tone: "paid" as const, do: { kind: "run" as const, col: "operator" } },
-          { id: "seat-rate", tab: "enrich" as const, label: "Rate paid", sub: "Where a member shared it", cost: "1 / row", tone: "paid" as const, do: { kind: "run" as const, col: "rate" } },
-          { id: "seat-end", tab: "enrich" as const, label: "Month it ended", sub: "The dated end of a seat that ended", cost: "1 / row", tone: "paid" as const, do: { kind: "run" as const, col: "end" } },
+          { id: "seat-hidden", tab: "enrich" as const, label: "A holder out of the directory", sub: "Their name and role, one unlock", cost: rowPriceWords(ctx.me), tone: "paid" as const, do: { kind: "run" as const, col: "operator" } },
+          { id: "seat-rate", tab: "enrich" as const, label: "Rate paid", sub: "Where a member shared it", cost: rowPriceWords(ctx.me), tone: "paid" as const, do: { kind: "run" as const, col: "rate" } },
+          { id: "seat-end", tab: "enrich" as const, label: "Month it ended", sub: "The dated end of a seat that ended", cost: rowPriceWords(ctx.me), tone: "paid" as const, do: { kind: "run" as const, col: "end" } },
           { id: "seat-hours", tab: "enrich" as const, label: "Hours a week", sub: "Free where a member added it", cost: "Free", tone: "free" as const, do: { kind: "column" as const, col: "hours" } },
           { id: "seat-reason", tab: "enrich" as const, label: "Why they hired", sub: "Free where a member added it", cost: "Free", tone: "free" as const, do: { kind: "column" as const, col: "reason" } },
-          { id: "seat-you-rate", tab: "you" as const, label: "What these seats paid", sub: "Rate paid on the rows in view", cost: "1 / row", tone: "paid" as const, do: { kind: "run" as const, col: "rate" } },
+          { id: "seat-you-rate", tab: "you" as const, label: "What these seats paid", sub: "Rate paid on the rows in view", cost: rowPriceWords(ctx.me), tone: "paid" as const, do: { kind: "run" as const, col: "rate" } },
           { id: "seat-you-end", tab: "you" as const, label: "Watch for seats that end", sub: "An email the week one on this list ends", cost: "Free", tone: "free" as const, do: { kind: "alert" as const, trigger: "seat" as const } },
         ]
       : []),

@@ -428,6 +428,14 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on se
 # shown whole, an empty inbox with no row of zero filters and its purpose said once, Warm Paths saying who is missing with Connect your
 # contacts, the invite's honest credit line, and the person invited seeing who invited them on the first visit.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve community-bar env COMMUNITY_TOKEN=tok-ci-qa60-cffh0000 npx tsx scripts/test-community-bar.mts
+# Trust at the moment of decision (scripts/test-trustfix.mts, outside audit 2026-12-04), in process and in Chromium at 1440 and 390 on
+# the journey's made-up seed and state: a slow table never shows "0" or "No one matches" (People, Hiring now), the pipeline's summary and
+# cards on the member's own day across zones and midnight, People's scope and filters beside the count, How you know them before emails,
+# credit labels at the action matching the ledger after it, one credits pill, and Proposals' counts including the earlier-way drafts.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN_PROPOSALS2=1 RN_PROPOSALS3=on RN_CONTRACTS2=1 RN_WORKFLOWS=1 RN_SCHEDULER=0 \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
+  STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
+  serve trustfix npx tsx scripts/test-trustfix.mts
 # The public audit's bar (scripts/test-public-bar.mts) on the same seed with RN_SKIN=1: legal pages, /data, /remove, /claim and the
 # 404 in the Merlin brand (and the old look with no skin cookie), 44px phone header and footer targets, the hero's join error and the
 # picked onboarding chips at 4.5:1, the sign-in dialog's arch, a bad ?k= link's note, and onboarding's Back and Forward.

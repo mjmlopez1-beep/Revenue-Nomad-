@@ -177,9 +177,9 @@ async function main() {
   const ctxTrial = { me: { proOpens: { left: 15, of: 15 }, plan: { name: "trial", tier: "close" } as never, credits: 25 }, network: false, close: true };
   const ctxFree = { me: { plan: { name: "free", tier: "free" } as never, credits: 25 }, network: false, close: false };
   const it = (ctx: typeof ctxTrial | typeof ctxFree, id: string) => TL.toolItems("companies", ctx as never).find((x) => x.id === id);
-  check("Company name and website: Free on trial while opens are left", it(ctxTrial, "en-company")?.cost === "Free on trial" && it(ctxTrial, "en-company")?.tone === "free");
-  check("…2 / row on Free", it(ctxFree, "en-company")?.cost === "2 / row");
-  check("Who held the seat is free, Decision maker, Work email and Rate paid 1 / row", it(ctxFree, "en-held")?.cost === "Free" && ["en-dm", "en-email", "en-rate"].every((id) => it(ctxFree, id)?.cost === "1 / row"));
+  check("Company name and website: free in the trial, with the day's opens left", it(ctxTrial, "en-company")?.cost === "Free in your trial · 15 left today" && it(ctxTrial, "en-company")?.tone === "free");
+  check("…2 credits a row on Free, with the balance", it(ctxFree, "en-company")?.cost === "2 credits a row · 25 left");
+  check("Who held the seat is free, Decision maker, Work email and Rate paid 1 credit a row with the balance", it(ctxFree, "en-held")?.cost === "Free" && ["en-dm", "en-email", "en-rate"].every((id) => it(ctxFree, id)?.cost === "1 credit a row · 25 left"));
   check("New executive and funding are Pro on Free and say where they come from", it(ctxFree, "sig-leader")?.cost === "Pro" && /company websites Merlin reads/.test(it(ctxFree, "sig-leader")!.sub) && /SEC/.test(it(ctxFree, "sig-funding")!.label));
   const words = JSON.stringify(TL.toolItems("companies", ctxTrial as never));
   check("left out: the research column, Import a CSV, Export, Send to Slack, any AI allowance", !/researches|Import a CSV|Export|Slack|AI allowance|download/i.test(words));

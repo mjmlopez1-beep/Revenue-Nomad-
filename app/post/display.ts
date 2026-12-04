@@ -116,8 +116,27 @@ export function companyLater(me: Pick<Me, "freeCompany" | "unlocksLeft" | "credi
 export const UNLOCK_FREE = "Unlock free · 1 left today";
 /** The same, said once near the balance and on Get started. */
 export const FREE_COMPANY_TODAY = "1 free company today";
-/** The unlock button's words while a free open is left: Pro's count, else the free company of the day. */
-export const unlockFreeWords = (me: Partial<Pick<Me, "proOpens">>) => (me.proOpens ? `Open free · ${me.proOpens.left} of ${me.proOpens.of} left today` : UNLOCK_FREE);
+/** The unlock button's words while a free open is left: the trial's price and its day's allowance, else the free company of the day. */
+export const unlockFreeWords = (me: Partial<Pick<Me, "proOpens">>) => (me.proOpens ? `Open company · free in your trial · ${me.proOpens.left} left today` : UNLOCK_FREE);
+
+/* ---------- the price at the action (trust audit, 2026-12-04) ---------- */
+
+const creditN = (n: number) => `${n} ${n === 1 ? "credit" : "credits"}`;
+/** The header pill: one label, the word credits next to the number. Never the day's companies beside it. */
+export const creditsLabel = (credits: number) => creditN(Math.max(0, credits));
+/**
+ * The price of a paid fact at the action, and the balance it spends from: "1 credit a row · 24 left".
+ * `n` is the price of one row. The balance is the member's own (Me.credits), the one the ledger adds up to.
+ */
+export const rowPriceWords = (me: Pick<Me, "credits">, n = 1) => `${creditN(n)} a row · ${Math.max(0, me.credits)} left`;
+/**
+ * The price of opening a company at the action, and the allowance it uses: "Free in your trial · 39 left today" while the
+ * trial's opens are left, else "2 credits a row · 24 left".
+ */
+export function companyPriceWords(me: Pick<Me, "credits"> & Partial<Pick<Me, "proOpens">>): { cost: string; free: boolean } {
+  if (me.proOpens && me.proOpens.left > 0) return { cost: `Free in your trial · ${me.proOpens.left} left today`, free: true };
+  return { cost: rowPriceWords(me, COMPANY_PRICE), free: false };
+}
 /** Near the balance and on Get started: the trial's "39 of 40 companies left today", else the free company of the day. */
 export const freeTodayWords = (me: Partial<Pick<Me, "proOpens">>) =>
   me.proOpens ? `${me.proOpens.left} of ${me.proOpens.of} companies left today` : FREE_COMPANY_TODAY;

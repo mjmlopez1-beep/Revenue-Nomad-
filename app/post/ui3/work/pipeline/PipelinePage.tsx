@@ -29,9 +29,10 @@ import { COMPANY_PRICE } from "@/lib/tableFields";
 import { useToast } from "../../../../ui/shared";
 import { useUi } from "../../../ui";
 import { useApp } from "../../../shell/pages";
+import { unlockFreeWords } from "../../../display";
 import { loadPipeline, pipelineAct, usePipeline } from "../../../pipelineStore";
 import { usePlans } from "../../../network/useWays";
-import { COL_NONE, FILTERS, proposalsSoon, SORTS, colOf, dropStage, nextOf, passes, sortDeals, toWords, wayLine, wayOf, closedWords, type ColKey, type FilterKey, type RouteHint, type SortKey } from "../../../pipeline/model";
+import { COL_NONE, FILTERS, proposalsSoon, SORTS, colOf, dropStage, dueCounts, dueSummaryWords, memberToday, nextOf, passes, sortDeals, toWords, wayLine, wayOf, closedWords, type ColKey, type FilterKey, type RouteHint, type SortKey } from "../../../pipeline/model";
 import { DealDrawer } from "../../../pipeline/DealDrawer";
 import { AddDeal, AddFromList } from "../../../pipeline/AddDeal";
 import { Band, Chips, CoMark, Failed, MatchCount, More, NoMatch, Skel, St, Tabs, WorkMain, money, type MenuItem, type Tone } from "../parts";
@@ -94,7 +95,8 @@ export function Ui3Pipeline() {
   const [over, setOver] = useState<ColKey | null>(null);
   const pendingOpen = useRef<string | null>(null);
 
-  const today = view?.today ?? new Date().toISOString().slice(0, 10);
+  // One "today" for the summary and every card: the member's own calendar day (lib/localDay.ts), never the server's UTC day.
+  const today = memberToday();
   const deals = useMemo(() => view?.entries ?? [], [view]);
   const shown = useMemo(() => sortDeals(deals.filter((r) => passes(filter, r, today, routes.get(r.company))), sort), [deals, filter, sort, today, routes]);
   const cur = panel?.kind === "deal" ? deals.find((r) => r.id === panel.id) ?? null : null;
@@ -177,7 +179,8 @@ export function Ui3Pipeline() {
   const hot = deals.filter((r) => (OPEN as readonly string[]).includes(r.stage) && nextOf(r, today).hot);
   const nFilter = (k: FilterKey) => deals.filter((r) => passes(k, r, today, routes.get(r.company))).length;
   const openCount = deals.filter((r) => (OPEN as readonly string[]).includes(r.stage)).length;
-  const sub = !deals.length ? "Every company you are trying to win, from the first note to signed." : hot.length ? `${hot.length} next ${hot.length === 1 ? "move is" : "moves are"} due today.` : "Nothing is due today. Every next move is on its way.";
+  // Counted from the cards' own words (dueCounts): "due today" only of a card that says "Due today", "late" of one that says late.
+  const sub = !deals.length ? "Every company you are trying to win, from the first note to signed." : dueSummaryWords(dueCounts(deals, today)) ?? "Nothing is due today. Every next move is on its way.";
   const first = deals.length === 0;
   /** No money in the pipeline yet: nothing open with a value, nothing proposed, nothing won. The full cards wait for it. */
   const noMoney = m.open === 0 && m.props === 0 && m.won === 0;
@@ -236,7 +239,8 @@ export function Ui3Pipeline() {
         <div className="pl-cfoot" onClick={(e) => e.stopPropagation()}>
           {lock ? (
             <button type="button" className="m-btn m-btn-sm m-btn-secondary pl3-open" onClick={() => void openLocked(r)}>
-              Open · {c.me.proOpens && c.me.proOpens.left > 0 ? "free" : `${COMPANY_PRICE} credits`}
+              {/* The price at the action and the allowance it uses (display.ts unlockFreeWords). */}
+              {c.me.proOpens && c.me.proOpens.left > 0 ? unlockFreeWords(c.me) : `Open company · ${COMPANY_PRICE} credits · ${Math.max(0, c.me.credits)} left`}
             </button>
           ) : (
             <span className="pl-val">{r.monthly ? <>{money(r.monthly)}<small>/mo</small></> : <small>{r.stage === "won" ? "No terms yet" : "No value yet"}</small>}</span>
