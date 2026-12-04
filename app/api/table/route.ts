@@ -20,6 +20,7 @@ import { stateVersion, memberClientIds } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
 import { emailEnabled, mailTag, sendEmailResult, type SendOutcome } from "@/lib/email";
 import { clientIp, limited } from "@/lib/rateLimit";
+import { connectionOf } from "@/lib/mcp/oauth";
 import { OWN_READS, memberRead } from "@/lib/usageGuard";
 import { guarded } from "@/lib/apiGuard";
 import { shared } from "@/lib/viewQueue";
@@ -461,6 +462,14 @@ export const GET = guarded(async (req: NextRequest) => {
     const n = await companyNotesFor(token, notesId);
     if (n === null) return err("You're signed out. Sign in again to see your notes.", 401);
     return n ? sendJson(req, n) : err("That company isn't on Merlin anymore.", 404);
+  }
+  // Whether the member's Merlin connector is connected in Claude or ChatGPT (lib/mcp/oauth.ts connectionOf): set-up skips
+  // the steps already done. Only the yes or no, and which app when known.
+  if (req.nextUrl.searchParams.get("setupConnected") !== null) {
+    const me = await memberForToken(token);
+    if (!me) return err("You're signed out. Sign in again.", 401);
+    const c = await connectionOf(me.id);
+    return NextResponse.json({ connected: c.connected, app: c.app }, { headers: { "cache-control": "no-store" } });
   }
   // The member's own set-up draft from their AI app (lib/setupDraft.ts): the set-up screen waits for it.
   if (req.nextUrl.searchParams.get("setupDraft") !== null) {

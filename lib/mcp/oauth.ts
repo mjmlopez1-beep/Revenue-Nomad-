@@ -529,6 +529,32 @@ export async function connectedApps(memberId: string): Promise<ConnectedApp[]> {
     .sort((a, b) => b.connectedAt.localeCompare(a.connectedAt));
 }
 
+/** Claude's hosts: a client id or return address on one of these is Claude. */
+const CLAUDE_HOST = /(^|\.)(claude\.ai|claude\.com|anthropic\.com)$/i;
+export type ConnectedVia = "claude" | "chatgpt" | null;
+/** Which app a grant is for, from its client id and the addresses it registered (no request made); null when they don't say. */
+export function appOf(g: Pick<Grant, "clientId" | "clientName">, client: Pick<OAuthClient, "redirectUris"> | null | undefined): ConnectedVia {
+  const hosts = [g.clientId, ...(client?.redirectUris ?? [])].map(hostOf);
+  if (hosts.some((h) => OPENAI_HOST.test(h))) return "chatgpt";
+  if (hosts.some((h) => CLAUDE_HOST.test(h))) return "claude";
+  if (/chatgpt|openai/i.test(g.clientName)) return "chatgpt";
+  if (/claude/i.test(g.clientName)) return "claude";
+  return null;
+}
+/**
+ * Set-up's "Let Claude or ChatGPT draft it" (GET /api/table?setupConnected=1): whether the member has a live grant
+ * for Merlin's connector, and which app the newest one is for when that is known. Only the yes or no and the app:
+ * never a token, a grant id or when it was used.
+ */
+export async function connectionOf(memberId: string): Promise<{ connected: boolean; app: ConnectedVia }> {
+  const st = await connectorState();
+  const t = now();
+  const mine = st.grants.filter((g) => g.memberId === memberId && Date.parse(g.refresh.exp) > t).sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt));
+  if (!mine.length) return { connected: false, app: null };
+  const g = mine[0];
+  return { connected: true, app: appOf(g, st.clients.find((c) => c.id === g.clientId)) };
+}
+
 /** Revoke one connected app. False when it isn't this member's. */
 export async function disconnectApp(memberId: string, grantId: string): Promise<boolean> {
   return updateConnector((c) => {

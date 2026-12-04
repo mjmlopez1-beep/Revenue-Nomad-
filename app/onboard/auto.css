@@ -778,12 +778,11 @@
   gap: 6px;
 }
 .as-ai-open {
-  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-weight: 600;
-  color: var(--m-forest);
+  text-decoration: none;
   /* "Open Claude" and its arrow on one line, the arrow at the words' size (audit 2026-12-04). */
   white-space: nowrap;
 }
@@ -816,6 +815,80 @@
   .as-ai-dot {
     animation: none;
   }
+}
+/* Build your ideal client's choice (owner, 2026-12-04): by hand is the big button, Claude or ChatGPT the card under it. */
+.as-ai .as-ai-main {
+  align-self: stretch;
+  height: 60px;
+  margin-top: 4px;
+  font-size: 18px;
+}
+.as-ai-alt {
+  align-items: center;
+}
+.as-ai-alt > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--m-forest);
+}
+/* The connect steps: one Copy and one Open on each step, the how-to as one line under them. */
+.as-ai-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--m-forest-wash, var(--m-forest-50, #eef6f1));
+  color: var(--m-forest-ink, var(--m-forest));
+  font-size: 16px;
+  font-weight: 600;
+}
+.as-ai-done svg,
+.as-ai-step.done strong svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.as-ai-step.done {
+  border-color: var(--m-forest);
+}
+.as-ai-step.done strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--m-forest-ink, var(--m-forest));
+}
+.as-ai-step.later {
+  opacity: 0.6;
+}
+.as-ai-addr,
+.as-ai-ask {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--m-bg-2, var(--m-forest-50, #eef6f1));
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: all;
+  min-width: 0;
+}
+.as-ai-acts {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ui3 .as-ai-acts .as-ai-btn {
+  flex: 1 1 180px;
+  height: 52px;
+  font-size: 16px;
+}
+.as-ai-how {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--m-ink-2);
 }
 @media (max-width: 480px) {
   .as-ai-steps > li {

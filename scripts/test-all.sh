@@ -145,6 +145,8 @@ serve onboard npx tsx scripts/test-onboard.mts
 run onboard-audit npx tsx scripts/test-onboard-audit.mts
 # The company field and set-up's companies (scripts/test-company-field.mts): suggestions as you type from a bundled directory, any website shape, and a company new to Merlin added with its website, never refused. In process.
 run company-field npx tsx scripts/test-company-field.mts
+# Build your ideal client (scripts/test-setup-connect.mts, owner 2026-12-04): Answer the questions myself is the big button; Let Claude or ChatGPT draft it is one Copy and one Open, asks whether Merlin is connected while the page is in view (GET /api/table?setupConnected=1, signed in, only { connected, app }), marks step one Connected when it appears and skips it when it already is; the copy rules, 44px taps and 375px. Its own server, a made-up seed, Chromium.
+run setup-connect env SETUP_CONNECT_PORT="$PORT" npx tsx scripts/test-setup-connect.mts
 # The owner's beta walk fixed at the root (scripts/test-beta-fixes.mts): related software industries meet a SaaS ideal client, the strict size and country rules stand, Crystal Ball points to companies hiring outside the ideal client, the suggested ideal client carries how the client sells, and set-up reads the new member's clients' websites. In process.
 run beta-fixes npx tsx scripts/test-beta-fixes.mts
 # The activation journey (scripts/test-activation.mts, app/post/journey.ts, ui3/Journey.tsx): the owner's order, each step ticked from what the member did, steps whose tool is off left out, Home leads with it and every other page carries the next step, with nothing to hide it. In process.
