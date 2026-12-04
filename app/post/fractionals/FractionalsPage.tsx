@@ -269,7 +269,7 @@ export function FractionalsPage() {
       ) : stage === 1 ? (
         <>
           <span className="wb-strip-t">
-            <strong>{me.fractionals ? `Your card is live. Members see ${cardName(me).name}.` : "Your choice is saved. You are out of the directory."}</strong> Next, bring in who you know. The You know view then fills with the fractionals you have already met.
+            <strong>{me.fractionals ? `Your card is live. Members see ${cardName(me).name}.` : "Your choice is saved. You are out of the directory."}</strong> Next, connect your network. The You know view then fills with the fractionals you have already met.
           </span>
           <button type="button" className="btn btn-pine" onClick={() => (setBottom("dir"), setView("know"))}>
             Connect your network

@@ -42,6 +42,7 @@ import { ConnectPanel, warmWord, type SourceKey } from "../network/ConnectPanel"
 import { useKnown, usePaths } from "../network/usePaths";
 import { openWay } from "../network/useWays";
 import { stripGone, useApp } from "../shell/pages";
+import { stepDoneWord, stepOf } from "../journey";
 import { Workbench } from "../workbench/Workbench";
 import { useWorkbenchSort, type ExtraSorts } from "../workbench/useWorkbenchSort";
 import { ToolsPanel } from "../workbench/ToolsPanel";
@@ -83,6 +84,8 @@ function usePeopleRows(infos: CoInfo[], known: KnownPersonView[] | undefined) {
 
 export function PeoplePage() {
   const c = useApp();
+  // The network step's place on the journey (journey.ts, the one source of every step number), or null when it is left out.
+  const netStep = stepOf(c.start.journey, "network");
   const ui = useUi();
   const toast = useToast();
   const layout = useLayout();
@@ -434,7 +437,7 @@ export function PeoplePage() {
           </div>
           {lockedNote}
           {view === "known" && !hasSources ? (
-            <ConnectPanel variant="inline" start={src} step={first ? { n: 3, of: c.start.six.of } : null} onSeeKnown={() => setView("known")} onNext={() => t.setRecordType("companies")} />
+            <ConnectPanel variant="inline" start={src} step={first ? netStep : null} onSeeKnown={() => setView("known")} onNext={() => t.setRecordType("companies")} />
           ) : (
             <>
               <CardList type="people" rows={shown.filter((r) => !r.own)} me={me} onOpen={(r) => openWho(r, document.activeElement as HTMLElement | null)} />
@@ -489,12 +492,17 @@ export function PeoplePage() {
             ) : (
               <>
                 <span className="wb-strip-t">
-                  <strong>Step 3 done. {knownN ? `Merlin found ${n(knownN)} ${knownN === 1 ? "person" : "people"} you know.` : "Your contacts are in."}</strong> Each one is now a warm path. Next, open your first company.
-                  {live.plan?.name === "trial" ? " It is free on the trial." : ""}
+                  <strong>
+                    {stepDoneWord(c.start.journey, "network")}
+                    {knownN ? `Merlin found ${n(knownN)} ${knownN === 1 ? "person" : "people"} you know.` : "Your contacts are in."}
+                  </strong>{" "}
+                  Each one is now a warm path.{c.start.journey.next ? ` Next, ${c.start.journey.next.label.replace(/^./, (x) => x.toLowerCase())}.` : ""}
                 </span>
-                <button type="button" className="btn btn-pine" onClick={() => t.setRecordType("companies")}>
-                  Open your first company
-                </button>
+                {c.start.journey.next ? (
+                  <button type="button" className="btn btn-pine" onClick={() => c.start.runJourney(c.start.journey.next!.key)}>
+                    {c.start.journey.next.go}
+                  </button>
+                ) : null}
                 <button type="button" className="tp-flink wb-strip-link" onClick={() => c.openPage("warm")}>
                   See your warm paths
                 </button>
@@ -604,7 +612,7 @@ export function PeoplePage() {
             onClick={() => {
               if (!hasSources) {
                 openStep();
-                return say("Merlin needs who you know to answer that. Step 3 is open beside the table.");
+                return say("Merlin needs who you know to answer that. Connect your network is open beside the table.");
               }
               setView("dm");
               setChips(new Set(["warm"]));
@@ -635,13 +643,13 @@ export function PeoplePage() {
           <section aria-label="People" className="wb-main">
             {examples ? (
               <div className="ppl-first">
-                {side !== "step" && <ConnectPanel variant="inline" start={src} step={first ? { n: 3, of: c.start.six.of } : null} onSeeKnown={() => setView("known")} onNext={() => t.setRecordType("companies")} />}
+                {side !== "step" && <ConnectPanel variant="inline" start={src} step={first ? netStep : null} onSeeKnown={() => setView("known")} onNext={() => t.setRecordType("companies")} />}
                 <div className="ppl-ex-head">
                   <span>
                     <strong>These 4 rows are examples.</strong> This view fills with your own people once you bring in who you know: how you know them, when you last spoke and which of them decide. Only you see it.
                   </span>
                   {side !== "step" ? null : (
-                    <span className="ppl-muted">Step 3 is open beside the table.</span>
+                    <span className="ppl-muted">Connect your network is open beside the table.</span>
                   )}
                 </div>
                 <ExampleTable />
@@ -712,7 +720,7 @@ export function PeoplePage() {
               <ConnectPanel
                 key={src}
                 start={src}
-                step={first && !hasSources ? { n: 3, of: c.start.six.of, onClose: () => setSide(first ? "none" : "tools") } : { n: 3, of: c.start.six.of, onClose: () => setSide("tools") }}
+                step={netStep ? { ...netStep, onClose: () => setSide(first && !hasSources ? "none" : "tools") } : null}
                 onSeeKnown={() => (setView("known"), setChips(new Set()))}
                 onNext={() => t.setRecordType("companies")}
               />

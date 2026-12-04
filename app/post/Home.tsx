@@ -467,8 +467,11 @@ export function HomePage(p: HomeProps) {
 
 /* ---------- the trial's one-time card ---------- */
 
-/** Once, when the trial starts: every Crystal Ball company opens free for its days, and the way there. */
-export function TrialStarted({ days, opens, crystal, radar, onSeen }: { days: number | null; opens?: { left: number; of: number }; crystal: number; radar: Go; onSeen: () => void }) {
+/**
+ * Once, when the trial starts: how many target companies it identifies a day, what Crystal Ball has
+ * found for them, and the way there. `m`: the new design's buttons (ui3 Home), the app's one button system there.
+ */
+export function TrialStarted({ days, opens, crystal, radar, onSeen, m = false }: { days: number | null; opens?: { left: number; of: number }; crystal: number; radar: Go; onSeen: () => void; m?: boolean }) {
   return (
     <section className="td-trial hm-trialcard" aria-labelledby="hm-trialcard-h">
       <p className="td-trial-h" id="hm-trialcard-h">
@@ -476,10 +479,10 @@ export function TrialStarted({ days, opens, crystal, radar, onSeen }: { days: nu
       </p>
       <p>{trialCardLine(days, opens, crystal)}</p>
       <div className="td-acts">
-        <GoLink to={{ href: radar.href, go: () => (onSeen(), radar.go()) }} className="btn btn-pine">
-          Open {FEATURE_NAME}
+        <GoLink to={{ href: radar.href, go: () => (onSeen(), radar.go()) }} className={m ? "m-btn m-btn-primary m-btn-sm" : "btn btn-pine"}>
+          {crystal > 0 ? `See ${crystal === 1 ? "it" : "them"} in ${FEATURE_NAME}` : `Open ${FEATURE_NAME}`}
         </GoLink>
-        <button type="button" className="btn" onClick={onSeen}>
+        <button type="button" className={m ? "m-btn m-btn-secondary m-btn-sm" : "btn"} onClick={onSeen}>
           Got it
         </button>
       </div>

@@ -6,7 +6,7 @@
 import type { Me, PlanView } from "@/lib/tableTypes";
 import type { RadarRow, RadarView } from "@/lib/radar/types";
 import { FEATURE_NAME } from "@/lib/radar/types";
-import { COMPANY_PRICE, OPEN_LINE, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
+import { COMPANY_PRICE, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { TRIAL_DAYS, TRIAL_NAME, closeHidden } from "@/lib/billing/rules";
 import type { MovesWire } from "@/lib/moves";
 import { isFirm, isOpenRole, namedFn, shown, type CoInfo } from "./model";
@@ -139,22 +139,20 @@ export function roleTermsLine(cells: Record<string, { s: string; v?: unknown } |
 }
 
 /**
- * Home's one-time card when the trial starts: "Your trial runs 14 more days. On Pro, Close and the
- * trial, any company opens free, … 15 of 15 free opens left today. 18 companies are in your Crystal
- * Ball today." (OPENS_RULE). `opens` is Me.proOpens (left out: no count); `crystal` the Crystal Ball's
- * companies today, said apart with its own words so the two numbers never read as one.
+ * Home's one-time card when the trial starts, in the words of the journey (owner beta feedback: no
+ * talk of credits here): "Identify up to 40 target companies a day. Crystal Ball has found 18 target
+ * companies for you." `opens` is Me.proOpens (left out: no count; said only once some are used);
+ * `crystal` the companies in the member's Crystal Ball, said in its own sentence so the two numbers
+ * never read as one. The plans' full sentence (OPENS_RULE) stays under the plans.
  */
-/** OPEN_LINE's second half: what credits are for, on every paid plan and the trial. */
-const TRIAL_CREDITS = OPEN_LINE.replace(/^Pro opens everything\.\s*/, "").replace(/, which come from fellow fractionals\.$/, ".");
 export function trialCardLine(daysLeft: number | null, opens: { left: number; of: number } | null | undefined, crystal = 0): string {
   const days = daysLeft && daysLeft > 0 ? daysLeft : TRIAL_DAYS;
-  const left = opens ? (opens.left > 0 ? ` ${opens.left} of ${opens.of} companies left to open today.` : ` Today's ${opens.of} companies are open. More open tomorrow.`) : "";
-  const ball = crystal > 0 ? ` ${crystal === 1 ? "1 company is" : `${crystal} companies are`} in your ${FEATURE_NAME} today.` : "";
-  // The trial is Close: it says what the trial opens, never "Pro opens everything" to a Close trial (acceptance F27). OPENS_RULE is the plans' sentence elsewhere.
-  // Close hidden (lib/soon.ts): the trial is named after Pro, and opens everything on Pro.
+  const of = opens?.of ?? TRIAL_OPENS_DAILY;
+  const left = opens ? (opens.left <= 0 ? ` You have identified today's ${of}. ${of} more tomorrow.` : opens.left < of ? ` ${opens.left} left today.` : "") : "";
+  const ball = crystal > 0 ? ` ${FEATURE_NAME} has found ${crystal === 1 ? "1 target company" : `${crystal.toLocaleString("en-US")} target companies`} for you.` : "";
   // Said once, plainly (the heading says the trial is on): days left only once some have passed.
   const ends = days >= TRIAL_DAYS ? "" : days === 1 ? "It ends tomorrow. " : `${days} days left. `;
-  return `${ends}Open up to ${TRIAL_OPENS_DAILY} companies a day free. ${TRIAL_CREDITS}${left}${ball}`;
+  return `${ends}Identify up to ${of} target companies a day.${left}${ball}`;
 }
 /** The trial on Home, for a phone (the top bar's pill is in its More sheet there): "Close trial · 18 days left". Null off the trial. */
 export function trialPillWords(plan: Pick<PlanView, "name" | "trialDaysLeft"> | null | undefined): string | null {

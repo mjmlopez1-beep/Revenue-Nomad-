@@ -40,7 +40,7 @@ import { useToast } from "../../ui/shared";
 import { useApp } from "../shell/pages";
 import { useLayer, useUi } from "../ui";
 import { useKnown } from "../network/usePaths";
-import { loadPipeline, markAsSent, pipelineAct, usePipeline } from "../pipelineStore";
+import { addTargets, loadPipeline, markAsSent, pipelineAct, useAddingTargets, usePipeline } from "../pipelineStore";
 import { CLAY_SETTINGS, clayValueOf, rememberTap, useClay } from "../clayClient";
 import { ClayButton, ClayFill, ClaySource, useClayFind } from "../clay/Clay";
 import { copyText } from "../hooks";
@@ -293,7 +293,8 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
     [c.me, i, p, k, r.label, r.named, r.sub, r.how, clay.status],
   );
   const band: RelBand | null = relOfWarmth(k?.warmth);
-  const inPipe = !!i && (pipe?.entries ?? []).some((e) => e.company === i.c.id && !["lost", "notnow"].includes(e.stage));
+  const adding = useAddingTargets();
+  const inPipe = !!i && (adding.has(i.c.id) || (pipe?.entries ?? []).some((e) => e.company === i.c.id && !["lost", "notnow"].includes(e.stage)));
   // The contact states, with what the member's own Clay found: a value it finds lands here without a reload.
   const ctx = contactCtx(clay, i, p);
   const emailS = contactState(card, "email", { ...ctx, clayValue: p ? clayValueOf(clay.mine, "p", p.id, "email") : null });
@@ -311,10 +312,9 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
   const fact = (field: string) => ({ entity: "contact" as const, id: p!.id, field });
   const addPipe = async () => {
     if (!i) return;
-    setBusy(true);
-    const res = await pipelineAct({ type: "pipeline.add", companyIds: [i.c.id] });
-    setBusy(false);
-    toast(res.message || (res.ok ? "Added to your target list in your pipeline." : "That didn't go through. Try again."), !res.ok);
+    // Optimistic (pipelineStore addTargets): "In pipeline" at once, rolled back with the reason on a refusal.
+    const res = await addTargets([i.c.id]);
+    toast(res.ok ? res.message || "Added to your target list in your pipeline." : `${res.message || "That didn't go through."} It is not on your target list yet.`, !res.ok);
   };
   const openName = async () => {
     if (!p) return;

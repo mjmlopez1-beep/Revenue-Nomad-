@@ -301,7 +301,7 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
         <div className="pr3-empty">
           <b className="w-h4">{view === "know" ? "Nobody you know is here yet" : view === "passed" ? "No fractional has referred you a company yet" : view === "same" && !hasIcp ? "Say who your clients are" : "Nobody matches"}</b>
           <p className="w-help">
-            {view === "know" ? "Connect your network and the fellow fractionals you've met show here." : view === "same" && !hasIcp ? "Set your ideal client and this view fills with the fractionals who serve the same kind." : "Try fewer chips."}
+            {view === "know" ? "Connect your network and the fellow fractionals you've met show here. Only you see it." : view === "same" && !hasIcp ? "Set your ideal client and this view fills with the fractionals who serve the same kind." : "Try fewer chips."}
           </p>
           {fxAny(f) && (
             <button type="button" className="w-link" onClick={() => (setF(fxNone()), setAsked(null))}>

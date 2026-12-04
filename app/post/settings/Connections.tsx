@@ -273,7 +273,7 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
         <div className="st-detail">
           <div className="st-detail-main">
             <strong className="st-detail-h">Connect Google to bring in who you know</strong>
-            <span>Merlin reads your contacts and calendar, read only, and matches them to companies on Merlin. This is step 3 of getting started, and it turns into warm paths. Only you see it.</span>
+            <span>Merlin reads your contacts and calendar, read only, and matches them to companies on Merlin. This is part of Connect your network, and it turns into warm paths. Only you see it.</span>
             <ol className="st-steps">
               <li>Pick your Google account.</li>
               <li>Google shows what Merlin asks for: contacts and calendar, read only. No Gmail.</li>

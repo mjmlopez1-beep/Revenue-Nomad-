@@ -83,7 +83,7 @@ export interface SetupItem {
 /** The order "Next" walks: the ones that change what Merlin shows first. */
 const SETUP: { key: SetupKey; label: string; next: string; why: string; go: SetupItem["go"] }[] = [
   { key: "ideal", label: "Ideal client", next: "Say who you want as clients", why: "Find, Crystal Ball and your lists start from it.", go: { sec: "ideal" } },
-  { key: "source", label: "A source connected", next: "Connect your network", why: "Step 3 of getting started. It turns into warm paths.", go: { sec: "conn" } },
+  { key: "source", label: "A source connected", next: "Connect your network", why: "Merlin shows who can introduce you at each company.", go: { sec: "conn" } },
   { key: "seats", label: "Seats", next: "Add the seats you held", why: "Each fact Merlin does not have earns a credit.", go: { page: "seats" } },
   { key: "alerts", label: "Alerts", next: "Turn on an alert", why: "Merlin watches a list for you.", go: { page: "alerts" } },
   { key: "voice", label: "Voice", next: "Set how Merlin writes as you", why: "So drafts sound like you.", go: { sec: "voice" } },
@@ -191,7 +191,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       sub: "Contacts and calendar",
       on: !!g,
       status: !g ? (x.google.configured ? "Not connected" : "Not set up on Merlin") : stopped ? "Needs reconnecting" : "Connected",
-      since: g ? `Since ${day(g.connectedAt)}${x.google.gmail ? " · Gmail too" : ""}` : "Step 3 of getting started",
+      since: g ? `Since ${day(g.connectedAt)}${x.google.gmail ? " · Gmail too" : ""}` : "Part of getting started",
       trouble: stopped,
       reads: "Names, companies and titles in your contacts. Who you met, and when, from your calendar.",
       never: "Read email text or subjects, keep meeting titles or notes, or show your contacts to anyone.",
@@ -219,7 +219,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       sub: "Your own file from LinkedIn",
       on: !!li,
       status: li ? "Added" : "Not added",
-      since: li ? (li.namesOnly ? `${n(li.rows)} people · ${n(li.byLink ?? 0)} matched by profile link` : `${n(li.rows)} people · ${n(li.matched)} at companies on Merlin`) : "Step 3 of getting started",
+      since: li ? (li.namesOnly ? `${n(li.rows)} people · ${n(li.byLink ?? 0)} matched by profile link` : `${n(li.rows)} people · ${n(li.matched)} at companies on Merlin`) : "Part of getting started",
       trouble: false,
       // LinkedIn's files from December 2026 have names and profile links only.
       reads: "Names, profile links and the date you connected, and companies and titles where the file has them.",

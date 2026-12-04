@@ -125,7 +125,7 @@ export interface PersonBubbleProps {
   onPipeline?: () => void;
   /** Draft a note to them (only once their name shows). */
   onDraft?: () => void;
-  /** Bring in who you know (step 3), when Merlin has nothing of the member's for them. */
+  /** Connect your network (the journey's network step), when Merlin has nothing of the member's for them. */
   onConnect?: () => void;
   /** Add them (or their missing facts) to earn credits. */
   onAdd?: () => void;
@@ -239,7 +239,7 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
               <span className="pb-muted">Shows once the company is open</span>
             ) : onConnect ? (
               <button type="button" className="tp-flink" onClick={onConnect}>
-                Not brought in yet. Connect your network
+                Not in your network yet. Connect your network
               </button>
             ) : (
               <span className="pb-muted">No one you know yet</span>

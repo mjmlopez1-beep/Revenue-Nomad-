@@ -465,7 +465,7 @@ export function HiringNow() {
       {anyAlert ? (
         <>
           <span className="hn-band-t">
-            <strong>Step 5 done. Merlin is watching for you.</strong> New roles come to your email each week, and to Slack once it is connected. Next, open a company to read its posting.{opens && opens.left > 0 ? " It is free on your trial." : ""}
+            <strong>Merlin is watching for you.</strong> New roles come to your email each week, and to Slack once it is connected. Next, open a company to read its posting.{opens && opens.left > 0 ? " It is free on your trial." : ""}
           </span>
           {rows[0] && (
             <button type="button" className="btn btn-pine hn-band-btn" onClick={() => (c.phone ? c.openCompany(rows[0].i.c.id, rows[0].key) : openRow(rows[0]))}>
@@ -476,7 +476,7 @@ export function HiringNow() {
       ) : (
         <>
           <span className="hn-band-t">
-            <strong>Tell me when {what}.</strong> Merlin checks job boards every week. Save as alert and the new roles come to your email, so you do not have to look. It is free and spends no credits. This is step 5 of getting started.
+            <strong>Tell me when {what}.</strong> Merlin checks job boards every week. Save as alert and the new roles come to your email, so you do not have to look. It is free and spends no credits.
           </span>
           {aside !== "alert" && (
             <button type="button" className="btn btn-pine hn-band-btn" onClick={() => (myFn && view !== "mine" && setView("mine"), openAlert())}>

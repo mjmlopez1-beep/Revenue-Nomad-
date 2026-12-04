@@ -199,7 +199,7 @@ async function inProcess() {
   console.log("\nHome's trial card");
   const TM = await import("../app/post/todayModel");
   const card = TM.trialCardLine(21, { left: 40, of: 40 }, 18);
-  check("the trial's companies left of 40, then Crystal Ball's 18 in its own words", /40 of 40 companies left to open today\. 18 companies are in your Crystal Ball today\.$/.test(card) && !/ 18 left today/.test(card), card);
+  check("the trial's 40 a day, then Crystal Ball's 18 in its own words", /up to 40 target companies a day\. Crystal Ball has found 18 target companies for you\.$/.test(card) && !/ 18 left today/.test(card), card);
 
   /* ---------- one balance ---------- */
   console.log("\nThe table's credits line");

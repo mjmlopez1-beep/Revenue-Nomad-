@@ -6,7 +6,7 @@
  * intro's line in Messages. Every pipeline action answers with the whole view, which takes its
  * place here, so each of them redraws at once. The member's own, from their own session only.
  */
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { post, type Action } from "../ui/shared";
 import type { PipelineView } from "@/lib/pipeline";
 
@@ -61,6 +61,49 @@ export function usePipeline(load = true): { view: PipelineView | null; failed: b
     if (load) void loadPipeline();
   }, [load]);
   return { view: v, failed: f };
+}
+
+/* ---------- Add to target list, at once ---------- */
+
+/**
+ * Companies on their way onto the target list: shown as added the moment the member taps (beta
+ * feedback: the button felt dead while the server answered, so it was tapped three times). A
+ * company here can't be added twice. On a refusal it leaves again and the caller says why.
+ */
+let adding: ReadonlySet<string> = new Set();
+const addingSnap = () => adding;
+const emptySet: ReadonlySet<string> = new Set();
+
+/** The companies being added to the target list right now (before the server answers). */
+export function useAddingTargets(): ReadonlySet<string> {
+  return useSyncExternalStore(sub, addingSnap, () => emptySet);
+}
+
+/** Every company on the target list (an open deal), and those on their way there: what "Added" buttons read. */
+export function useTargetIds(load = false): ReadonlySet<string> {
+  const { view: v } = usePipeline(load);
+  const a = useAddingTargets();
+  return useMemo(() => new Set([...(v?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company), ...a]), [v, a]);
+}
+
+/**
+ * Add companies to the target list, optimistically: they read as added at once, a company already
+ * on its way is never sent twice, and on a refusal they come off again with the server's reason.
+ */
+export async function addTargets(ids: string[]): Promise<{ ok: boolean; message: string }> {
+  const on = new Set((view?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company));
+  const fresh = [...new Set(ids)].filter((id) => !adding.has(id) && !on.has(id));
+  if (!fresh.length) return { ok: true, message: "Already on your target list." };
+  adding = new Set([...adding, ...fresh]);
+  tell();
+  try {
+    return await pipelineAct({ type: "pipeline.add", companyIds: fresh });
+  } finally {
+    const left = new Set(adding);
+    for (const id of fresh) left.delete(id);
+    adding = left;
+    tell();
+  }
 }
 
 /** Run a pipeline action. The answer's view takes the place of the one here. */

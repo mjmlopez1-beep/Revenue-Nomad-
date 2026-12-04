@@ -102,7 +102,7 @@ function peopleItems(ctx: ToolCtx): ToolItem[] {
     { id: "pp-phone", tab: "enrich", label: "Phone number", sub: "A direct line, where a member shared one", cost: "1 / row", tone: "paid", do: { kind: "run", col: "phone" } },
     { id: "pp-profile", tab: "enrich", label: "Public profile", sub: "A link to their public profile, where one is on file", cost: "1 / row", tone: "paid", do: { kind: "run", col: "linkedin" } },
     { id: "pp-open", tab: "enrich", label: "Open these companies", sub: "Their people open after the company", cost: co.cost, tone: co.tone, do: { kind: "run", col: "company" } },
-    { id: "pp-match", tab: "enrich", label: "Match to my contacts", sub: "Fills How you know them and Last touch", cost: any ? "Free" : "Step 3", tone: any ? "free" : "gate", do: { kind: "connect", source: src.googleOn && !src.google ? "google" : "linkedin" } },
+    { id: "pp-match", tab: "enrich", label: "Match to my contacts", sub: "Fills How you know them and Last touch", cost: any ? "Free" : "Connect first", tone: any ? "free" : "gate", do: { kind: "connect", source: src.googleOn && !src.google ? "google" : "linkedin" } },
     {
       id: "src-google",
       tab: "sources",

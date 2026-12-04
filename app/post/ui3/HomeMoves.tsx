@@ -161,12 +161,19 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
         <Ic n="arrow" />
       </button>
     )
+  ) : m.do === "find" && m.find ? (
+    // "Find who runs Marketing": the search that does it, not a page that says it (owner beta feedback). A link out; nothing is read back.
+    <a className="m-btn m-btn-primary" href={m.find.linkedin} target="_blank" rel="noopener noreferrer">
+      <Ic n="search" />
+      {m.find.fn ? `Search LinkedIn for their ${m.find.fn} leader` : "Search LinkedIn for who decides"}
+    </a>
   ) : (
     <button type="button" className="m-btn m-btn-primary" onClick={() => c.openCompany(m.id)}>
       {m.title}
       <Ic n="arrow" />
     </button>
   );
+  const findSite = !drafts && !m.hidden && m.do === "find" ? m.find?.site ?? null : null;
 
   return (
     <section className="m-panel h-first" aria-labelledby="h-first">
@@ -189,9 +196,15 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
       </p>
       <div className="nm-acts">
         {primary}
-        {drafts || (m.hidden && opensFree) ? (
+        {findSite ? (
+          <a className="m-btn m-btn-secondary" href={findSite.href} target="_blank" rel="noopener noreferrer">
+            {findSite.label}
+            <Ic n="arrow" />
+          </a>
+        ) : null}
+        {drafts || (m.hidden && opensFree) || (m.do === "find" && m.find) ? (
           <button type="button" className="m-btn m-btn-ghost" onClick={() => c.openCompany(m.id)}>
-            See the company
+            {m.do === "find" && !drafts ? "Add who you find" : "See the company"}
             <Ic n="arrow" />
           </button>
         ) : null}

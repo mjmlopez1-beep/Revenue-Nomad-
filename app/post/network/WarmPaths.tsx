@@ -34,6 +34,7 @@ import { useUi } from "../ui";
 import { UnlockCompany } from "../company/sections/Unlock";
 import { rowsFor, type Row } from "../model";
 import { stripGone, useApp } from "../shell/pages";
+import { stepWords } from "../journey";
 import { Workbench } from "../workbench/Workbench";
 import { COMPANY_COLUMNS, type ColumnDef } from "../workbench/columns";
 import { useWorkbenchSort, type ExtraSorts } from "../workbench/useWorkbenchSort";
@@ -350,7 +351,7 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
                       <div className="wp-empty">
                         Nobody is named yet. Open a company with a path and the fellow fractional who held the seat shows here, free.{" "}
                         <button type="button" className="wp-link" onClick={() => goSources()}>
-                          Or bring in who you know
+                          Or connect your network
                         </button>
                       </div>
                     )}
@@ -1232,7 +1233,7 @@ function Sources({ v, first, open, onOpen, onRead }: { v: WarmView; first: boole
   return (
     <section id="wp-sources" className={cx("wp-src", first && "wp-src-first")} aria-label="Sources">
       <div className="wp-src-head">
-        <h2>{first ? `Step 3 of ${c.start.six.of}. Connect your network` : "Sources"}</h2>
+        <h2>{first ? [stepWords(c.start.journey, "network"), "Connect your network"].filter(Boolean).join(". ") : "Sources"}</h2>
         <span className="wp-sub">
           {first
             ? "Each person you know at a company that fits you becomes a warm path on the map. Only you see them. Each source works on its own."

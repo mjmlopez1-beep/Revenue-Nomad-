@@ -134,7 +134,8 @@ export function Ui3Home() {
 
   /* what needs you today: the rest of today's moves, then the follow-ups due */
   const moves = useMemo(() => {
-    const out: { id: string; i: CoInfo; title: string; line: string }[] = [];
+    // `find`: the move is "Find who runs Marketing", so its button is the search that finds them (lib/moves.ts findBuyer).
+    const out: { id: string; i: CoInfo; title: string; line: string; find?: string | null }[] = [];
     // The lead's own "open it" counts as Free's one a day.
     let opens = lead?.m.hidden ? 1 : 0;
     for (const { w, i, m } of built) {
@@ -142,10 +143,12 @@ export function Ui3Home() {
       // A locked company is its free facts, never "Locked company"; and on Free only one "open it" move a day (Free opens one free).
       if (m.hidden) {
         if (opens++ && me.crystal !== "all") continue;
-        out.push({ id: w.id, i, title: `${m.title}: ${coTitle(i).replace(/^./, (x) => x.toLowerCase())}`, line: [coFacts(i), m.line].filter(Boolean).join(". ") });
+        // "Open the company: a SaaS company" lower-cases the description; a name shown on the trial keeps its own capital.
+        const t = coTitle(i);
+        out.push({ id: w.id, i, title: `${m.title}: ${i.c.shownName ? t : t.replace(/^./, (x) => x.toLowerCase())}`, line: [coFacts(i), m.line].filter(Boolean).join(". ") });
         continue;
       }
-      out.push({ id: w.id, i, title: m.name ? `${m.title} at ${m.name}`.replace(/ at (.+) at \1$/, " at $1") : m.title, line: m.line });
+      out.push({ id: w.id, i, title: m.name ? `${m.title} at ${m.name}`.replace(/ at (.+) at \1$/, " at $1") : m.title, line: m.line, ...(m.do === "find" && m.find ? { find: m.find.linkedin } : {}) });
     }
     return out.slice(0, 3);
   }, [built, lead, me]);
@@ -205,7 +208,7 @@ export function Ui3Home() {
         <Firsts me={me} pipe={pipe} />
 
         <TrialSummaryCard plan={me.plan} />
-        {hp.trialStarted && me.plan?.name === "trial" ? <TrialStarted days={me.plan.trialDaysLeft} opens={me.proOpens} crystal={newN} radar={hp.radar} onSeen={hp.onTrialStartSeen} /> : null}
+        {hp.trialStarted && me.plan?.name === "trial" ? <TrialStarted m days={me.plan.trialDaysLeft} opens={me.proOpens} crystal={data?.total || newN} radar={hp.radar} onSeen={hp.onTrialStartSeen} /> : null}
         {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
         {hp.proWelcome && me.plan ? <ProWelcome plan={me.plan} onSeen={hp.onProSeen} /> : null}
 
@@ -326,11 +329,11 @@ export function Ui3Home() {
                     <h2 className="m-h2" id="h-nm">
                       {skin ? "Turn your network into opportunity." : "Find your warmest way in."}
                     </h2>
-                    <p className="m-sub">{skin ? "Find the right mutual connections and get introduced." : "Bring in who you know and Merlin shows who can introduce you at the companies you want."}</p>
+                    <p className="m-sub">{skin ? "Find the right mutual connections and get introduced." : "Connect your network and Merlin shows who can introduce you at the companies you want."}</p>
                     <div className="nm-acts">
                       <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("warm")}>
                         {skin ? null : <Ic n="route" />}
-                        {skin ? "Find warm paths" : "Open Warm Paths"}
+                        {skin ? "Find your warm intros" : "Open Warm Paths"}
                         {skin ? <Ic n="arrow" /> : null}
                       </button>
                     </div>
@@ -357,9 +360,16 @@ export function Ui3Home() {
                         <b>{m.title}</b>
                         <small>{m.line}</small>
                       </div>
-                      <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => c.openCompany(m.id)}>
-                        Open
-                      </button>
+                      {m.find ? (
+                        <a className="m-btn m-btn-secondary m-btn-sm" href={m.find} target="_blank" rel="noopener noreferrer" aria-label={`Search LinkedIn for ${m.title.replace(/^Find /, "")}`}>
+                          <Ic n="search" />
+                          Search LinkedIn
+                        </a>
+                      ) : (
+                        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => c.openCompany(m.id)}>
+                          Open
+                        </button>
+                      )}
                     </li>
                   ))}
                   {due.map((d) => {
@@ -381,6 +391,17 @@ export function Ui3Home() {
               ) : (
                 <div className="m-panel-b">
                   <p className="m-sub">{!data && !hp.failed ? "Finding your moves for today." : "Nothing is due today. Your Crystal Ball and Target Companies have what is next."}</p>
+                  {data || hp.failed ? (
+                    // What Home suggests comes with the button that does it (owner beta feedback).
+                    <div className="nm-acts" style={{ marginTop: 10 }}>
+                      <a className="m-btn m-btn-secondary m-btn-sm" href={radarHref} onClick={(e) => ownClick(e) && (e.preventDefault(), goRadar())}>
+                        Open Crystal Ball
+                      </a>
+                      <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => goTargets(c)}>
+                        Open Target Companies
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               )}
             </section>

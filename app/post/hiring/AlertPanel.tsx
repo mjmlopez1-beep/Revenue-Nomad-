@@ -163,7 +163,6 @@ export function AlertPanel({
         )}
         <p className="hn-note hn-note-quiet">
           <strong>An alert never spends a credit.</strong>{" "}
-          {first ? "Saving this view is step 5 of getting started. " : ""}
           {free ? "The Free plan keeps 1 saved view." : "Your plan has no limit on saved views. The Free plan keeps 1."} Your agent can open this view too.
         </p>
         <div className="hn-alert-foot">

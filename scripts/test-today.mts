@@ -210,9 +210,12 @@ async function firstSession(t: typeof import("../lib/table"), radar: typeof impo
   check("a row click spends nothing after Free's is used, or with billing off (the record states the cost)", !m.rowOpensFree({ crystal: "used" }) && !m.rowOpensFree({}));
 
   // The trial's one-time card and the phone's pill.
-  check("the trial card's line: companies left of 40, then Crystal Ball's count in its own words", m.trialCardLine(21, { left: 40, of: 40 }, 18) === "Open up to 40 companies a day free. Credits are only for email and phone numbers. 40 of 40 companies left to open today. 18 companies are in your Crystal Ball today.", m.trialCardLine(21, { left: 40, of: 40 }, 18));
-  check("with no counts it leaves them out", m.trialCardLine(20, null, 0) === "Open up to 40 companies a day free. Credits are only for email and phone numbers." && m.trialCardLine(9, null, 0) === "9 days left. Open up to 40 companies a day free. Credits are only for email and phone numbers." && !/Pro opens everything/.test(m.trialCardLine(20, null, 0)), m.trialCardLine(20, null, 0));
-  check("today's opens used: it says so, not 0 left", /Today's 40 companies are open\. More open tomorrow\.$/.test(m.trialCardLine(20, { left: 0, of: 40 })), m.trialCardLine(20, { left: 0, of: 40 }));
+  // Owner beta feedback: the trial card talks targets, never credits, and names what Crystal Ball found with the real count.
+  check("the trial card's line: up to 40 target companies a day, then what Crystal Ball found in its own words", m.trialCardLine(21, { left: 40, of: 40 }, 18) === "Identify up to 40 target companies a day. Crystal Ball has found 18 target companies for you.", m.trialCardLine(21, { left: 40, of: 40 }, 18));
+  check("one company found: singular", m.trialCardLine(21, { left: 40, of: 40 }, 1) === "Identify up to 40 target companies a day. Crystal Ball has found 1 target company for you.", m.trialCardLine(21, { left: 40, of: 40 }, 1));
+  check("some used today: how many are left", m.trialCardLine(21, { left: 39, of: 40 }, 0) === "Identify up to 40 target companies a day. 39 left today.", m.trialCardLine(21, { left: 39, of: 40 }, 0));
+  check("with no counts it leaves them out, and never says credits", m.trialCardLine(20, null, 0) === "Identify up to 40 target companies a day." && m.trialCardLine(9, null, 0) === "9 days left. Identify up to 40 target companies a day." && ![m.trialCardLine(20, null, 0), m.trialCardLine(21, { left: 3, of: 40 }, 5)].some((x) => /credit|Pro opens everything|open today/i.test(x)), m.trialCardLine(20, null, 0));
+  check("today's used: it says so, not 0 left", /You have identified today's 40\. 40 more tomorrow\.$/.test(m.trialCardLine(20, { left: 0, of: 40 })), m.trialCardLine(20, { left: 0, of: 40 }));
   check("the phone's trial pill", m.trialPillWords({ name: "trial", trialDaysLeft: 18 }) === "Close trial · 18 days left" && m.trialPillWords({ name: "trial", trialDaysLeft: 1 }) === "Close trial · last day");
   check("no pill off the trial", m.trialPillWords({ name: "free", trialDaysLeft: null }) === null && m.trialPillWords({ name: "pro", trialDaysLeft: null }) === null && m.trialPillWords(undefined) === null);
 

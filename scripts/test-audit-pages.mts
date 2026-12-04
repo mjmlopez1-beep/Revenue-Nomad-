@@ -10,7 +10,7 @@
  *      open role or a hiring signal (ui3/model.ts openRole); Opportunities sort by fit first (data.ts).
  *   2. Laptop width (1,024 to 1,040px): My Network's four cards go two by two and its list takes the
  *      width; Target Companies' table shares the width (no sideways scroll) and its buttons wrap.
- *   3. My Network with no filter on says "Bring in who you know" with Import contacts, never "these filters".
+ *   3. My Network with no filter on says "Connect your network" with its button, never "these filters" (renamed 2026-12-04, owner).
  *   4. Warm Paths: one label scheme for a path; the picker says "Loading the company" while it loads.
  *   5. Rate benchmarks: the page heading stays; no Pro badge on Company size outside Free.
  *   6. Pipeline: Add from a list once on screen. Workflows: names wrap to two lines, room under the title.
