@@ -39,6 +39,12 @@ export const AI_PACK_LINE = `Need more proposals? Add ${PACK_PROPOSALS} for $${P
 export const PACK_BUTTON = `Add ${PACK_PROPOSALS} proposals for $${PRICES.aiPack}`;
 /** Agent access (the member's own assistant over the connector) is on Pro and Close: said to a Free member's assistant on every tool call, with the upgrade link. */
 export const AGENT_PLAN = "Agent access is on Pro and Close. Move to Pro to connect your assistant.";
+/** The plan that holds the Close features (signature, contracts, drafting from a call), by name: Pro while Close is hidden (canClose opens them on Pro then), else Close. */
+export const closeTierName = () => (planShow().closeHidden ? TIER_NAME.pro : TIER_NAME.close);
+/** The plans agent access is on, as the member sees them: "Pro" while Close is hidden (lib/soon.ts), else "Pro and Close". */
+export const agentPlans = () => (planShow().closeHidden ? TIER_NAME.pro : `${TIER_NAME.pro} and ${TIER_NAME.close}`);
+/** What the member's assistant does for them, in the app's words: proposals only while Proposals is live. */
+export const agentDoes = () => `finds companies, adds what you know and drafts ${planShow().soon.includes("proposals") ? "outreach" : "proposals"}, as you`;
 /**
  * The paid tiers: Pro ($59, $590 a year) and Close ($79, $790 a year), the same 100 credits
  * a month. Close adds proposals end to end: Claude drafting from a call, your own templates, your

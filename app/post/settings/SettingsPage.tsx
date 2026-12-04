@@ -25,7 +25,7 @@ import type { CloseInboxView } from "@/lib/close/types";
 import type { AlertsView } from "@/lib/inbox";
 import { FUNCTIONS, NAME_HIDDEN } from "@/lib/tableFields";
 import { DISPLAY_NAME_MAX, NAME_CHANGES_MAX, displayNameProblem, nameForOthers, seeLine, tidyDisplayName } from "@/lib/memberName";
-import { planName } from "@/lib/billing/rules";
+import { agentDoes, agentPlans, closeHidden, closeTierName, planName } from "@/lib/billing/rules";
 import { NEUTRAL_VOICE, chosenVoice, VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VOICE_LENGTHS, VOICE_NAMES, VOICE_OPENERS, VOICE_PHRASES_MAX, VOICE_PHRASE_CHARS, VOICE_SIGNOFFS, greetingWords, phraseProblem, styleOf, type VoiceStyle } from "@/lib/voice";
 import { IconCheck, IconChevron, IconX, initials } from "../../ui/shared";
 import { copyText } from "../hooks";
@@ -51,7 +51,7 @@ import { planLine } from "../navModel";
 import { CARD_LINE_MAX, CARD_CITY_MAX } from "../fractionalsModel";
 import { alertGroups, type ChanKey, type Row } from "../alerts/model";
 import { onSettingsAt, takeSettingsAt, takeSlackNotice, atOf, type ConnKey } from "./at";
-import { RADAR_FREQ, SECTIONS, SEC_LEAD, chipCall, connRows, listsLine, notifRows, sampleNote, secName, setupMeter, type SecKey, type NotifCall } from "./model";
+import { RADAR_FREQ, SECTIONS, secLead, chipCall, connRows, listsLine, notifRows, sampleNote, secName, setupMeter, type SecKey, type NotifCall } from "./model";
 import { Connections, googleNoticeWords, type ConnData } from "./Connections";
 import { useClay } from "../clayClient";
 import { closePref, send } from "./calls";
@@ -224,11 +224,11 @@ export function SettingsPage() {
       case "notif":
         return integ?.slack ? "Email, Slack and the bell" : "Email and the bell";
       case "sig":
-        return !canClose ? "Part of Close" : sigSt.sig ? "Saved" : "Not set";
+        return !canClose ? `Part of ${closeTierName()}` : sigSt.sig ? "Saved" : "Not set";
       case "priv":
         return me.nameHidden ? "Name hidden on seats" : me.fractionals === true ? "In the directory" : me.fractionals === false ? "Out of the directory" : "Not chosen yet";
       case "agents":
-        return apps?.length ? `${apps.length} connected` : "Agent access";
+        return apps?.length ? `${apps.length} connected` : planKind(me) === "free" ? `On ${agentPlans()}` : "Agent access";
       case "plan":
         return me.plan ? planLine(me.plan) ?? planName(me.plan) : "Credits and usage";
       case "data":
@@ -240,7 +240,7 @@ export function SettingsPage() {
     voice: me.voice ? (me.voice.by === "claude" ? "Saved by your own agent" : "Saved by you") : "Not set yet · Merlin writes plain and neutral",
     conn: `${onConn} of ${allConn} on · none of these spend a Merlin credit`,
     notif: "Saves at once",
-    sig: canClose ? (me.plan?.name === "trial" ? "Part of Close · yours on the trial" : "Part of Close") : "Part of Close",
+    sig: canClose && me.plan?.name === "trial" ? `Part of ${closeTierName()} · yours on the trial` : `Part of ${closeTierName()}`,
     priv: "Saves at once",
     plan: me.plan ? planLine(me.plan) ?? planName(me.plan) : "",
   };
@@ -325,7 +325,7 @@ export function SettingsPage() {
       <div className="st-head">
         <div>
           <h1 id="st-h">{secName(sec)}</h1>
-          <span className="st-lead">{SEC_LEAD[sec]}</span>
+          <span className="st-lead">{secLead(sec, !!me.soon?.keys.includes("proposals"))}</span>
         </div>
         {pill[sec] ? <span className="st-hpill">{pill[sec]}</span> : null}
       </div>
@@ -1032,7 +1032,7 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
         label="Where it goes"
         foot={
           // Each plan reads its own rule only.
-          ((k) => (k === "trial" ? "Pro and Close alerts are yours on the trial." : k === "free" ? "On Free, Slack gets the weekly post of new roles only." : k === "pro" || k === "close" ? `Every alert is yours on ${k === "close" ? "Close" : "Pro"}.` : undefined))(planKind(me))
+          ((k) => (k === "trial" ? `Every ${closeHidden() ? "Pro" : "Pro and Close"} alert is yours on the trial.` : k === "free" ? "On Free, Slack gets the weekly post of new roles only." : k === "pro" || k === "close" ? `Every alert is yours on ${k === "close" ? "Close" : "Pro"}.` : undefined))(planKind(me))
         }
       >
         <SideLines
@@ -1059,10 +1059,10 @@ function SigSec({ canClose, st, setSig }: { canClose: boolean; st: ReturnType<ty
         <div className="st-col">
           <div className="st-callout">
             <span>
-              <strong>Your signature is part of Close.</strong> With Close you sign a proposal as it goes out, or countersign in one tap after your client signs.
+              <strong>Your signature is part of {closeTierName()}.</strong> With {closeTierName()} you sign {c.me.soon?.keys.includes("proposals") ? "a contract" : "a proposal"} as it goes out, or countersign in one tap after your client signs.
             </span>
             <button type="button" className="btn btn-sm btn-pine" onClick={() => openPlans("proposals")}>
-              See the Close plan
+              See the {closeTierName()} plan
             </button>
           </div>
         </div>
@@ -1098,6 +1098,9 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
     say(r.message || (r.ok ? "Saved." : "That didn't go through. Try again."), !r.ok);
   };
   const dir = me.fractionals === true && !me.nameHidden;
+  // Coming soon (lib/soon.ts): no row that leads to a page that isn't live, and the client is sent a contract, not a proposal.
+  const evidenceSoon = !!me.soon?.keys.includes("evidence");
+  const sent = me.soon?.keys.includes("proposals") ? "contract" : "proposal";
   const closeOn = me.plan?.canClose ?? true;
   return (
     <div className="st-body">
@@ -1125,6 +1128,7 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
           busy={busy === "leads"}
           onFlip={() => void flip("leads", { type: "settings", leads: me.leads === false })}
         />
+        {!evidenceSoon && (
         <div className="st-act">
           <span className="st-two">
             <strong>Evidence on your card</strong>
@@ -1134,14 +1138,15 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
             Open Evidence Bank
           </button>
         </div>
+        )}
       </div>
-      <Side kicker="WHAT OTHER MEMBERS SEE" label="What other members see" foot="Clients never see your card. They see only the proposal you send them.">
+      <Side kicker="WHAT OTHER MEMBERS SEE" label="What other members see" foot={`Clients never see your card. They see only the ${sent} you send them.`}>
         <CardPreview />
         <SideLines
           lines={[
             { k: "Your email", v: "Never shown" },
             { k: "Contacts and calendar", v: "Only you" },
-            { k: "Pipeline and proposals", v: "You, and the client you send to" },
+            { k: `Pipeline and ${sent}s`, v: "You, and the client you send to" },
             { k: "Your voice", v: "Only you" },
           ]}
         />
@@ -1154,6 +1159,22 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
 
 function AgentsSec({ apps }: { apps: ConnData["apps"] }) {
   const c = useApp();
+  // Free has no agent access (lib/mcp/server.ts refuses every tool): the way to Pro, never prompts an assistant would refuse.
+  if (planKind(c.me) === "free")
+    return (
+      <div className="st-body">
+        <div className="st-col st-agents">
+          <div className="st-callout" data-agents-locked>
+            <span>
+              <strong>Agent access is on {agentPlans()}.</strong> Move to Pro to connect your assistant, such as Claude or ChatGPT. It {agentDoes()}, and it asks before it spends or sends.
+            </span>
+            <button type="button" className="btn btn-sm btn-pine" onClick={() => openPlans("claude")}>
+              See Pro
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   return (
     <div className="st-body">
       <div className="st-col st-agents">
@@ -1195,12 +1216,16 @@ function PlanSec() {
         </div>
       </div>
     );
-  const cur = p.name === "trial" ? "close" : p.tier;
-  const plans: { k: "free" | "pro" | "close"; n: string; price: string; lines: string[] }[] = [
-    { k: "free", n: "Free", price: "$0", lines: ["Spend and earn credits", "A company costs 2 credits to open", "1 Crystal Ball company a day, in full", "Slack: a weekly post of new roles"] },
-    { k: "pro", n: "Pro", price: `$${p.prices.month}`, lines: ["Everything opens: every company, seat, rate and person", "Credits only for email and phone numbers", "Every alert in Slack, as it happens", "Your agent: no daily cap"] },
+  // The trial is Close; while Close is hidden (lib/soon.ts) it, and a Close plan kept from before, read as Pro.
+  const cur = closeHidden() ? (p.name === "free" ? "free" : "pro") : p.name === "trial" ? "close" : p.tier;
+  type PlanCol = { k: "free" | "pro" | "close"; n: string; price: string; lines: string[] };
+  const allPlans: PlanCol[] = [
+    { k: "free", n: "Free", price: "$0", lines: ["Spend and earn credits", `A company costs ${COMPANY_PRICE} credits to open`, "1 Crystal Ball company a day, in full", "Slack: a weekly post of new roles"] },
+    // While Close is hidden Pro holds what Close would (canClose opens it on Pro): contracts and your signature.
+    { k: "pro", n: "Pro", price: `$${p.prices.month}`, lines: ["Everything opens: every company, seat, rate and person", "Credits only for email and phone numbers", "Every alert in Slack, as it happens", "Your agent: no daily cap", ...(closeHidden() ? ["Contracts and signing, with your signature"] : [])] },
     { k: "close", n: "Close", price: `$${p.prices.closeMonth}`, lines: ["Everything in Pro", "Proposals from a call or a template", "Contracts and signing, with your signature", "Alerts when a client opens or signs"] },
   ];
+  const plans = allPlans.filter((x) => !(closeHidden() && x.k === "close"));
   return (
     <div className="st-body">
       <div className="st-col">

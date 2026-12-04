@@ -58,7 +58,7 @@ export function ImportPicker({ onClose }: { onClose: () => void }) {
         </div>
         {!pick ? (
           <>
-            <p className="m-sub">Pick where your contacts are. Only you see them, and nothing costs a credit.</p>
+            <p className="m-sub">Merlin shows how to use your network to get connected to companies.</p>
             <ul className="u3-imp-list" data-picker="import">
               {IMPORT_SOURCES.map((x) => (
                 <li key={x.k}>

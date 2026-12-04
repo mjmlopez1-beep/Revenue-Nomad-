@@ -29,7 +29,7 @@ import { FEATURE_NAME } from "@/lib/radar/types";
 import { PLAN_ROWS, PRO_NO, TRIAL_SAY, landingMoreRows, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
 import { COMPANY_PRICE, OPEN_LINE, OPEN_SHORT } from "@/lib/tableFields";
-import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_STOPS, PACK_BUTTON, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
+import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_STOPS, PACK_BUTTON, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, agentPlans, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
 
 /**
  * The plan the trial nudges toward (PlanView.keep, lib/billing/rules.ts keepTier): Pro by default,
@@ -47,6 +47,8 @@ export const paidThanks = (plan: PlanView | undefined) => {
 export const keepSay = (plan: PlanView) => keepVerb(keepOf(plan));
 /** The paid plan a subscription is on, paused or not: "Pro" or "Close" (PlanView.paidTier, else the tier now). */
 export const paidOf = (plan: PlanView) => paidName(plan.paidTier ?? plan.tier);
+/** The compare table's column that is the member's: the Pro column while Close is hidden (the table has no Close column then, and a Close plan kept from before reads as Pro there). */
+export const yourColumn = (plan: PlanView) => (closeHidden() ? TIER_NAME.pro : planName(plan));
 import { EARN_ONE, PRO_COMPANIES_FREE, topupWords, useMarkTrialShowing, useTrialShowing } from "./nudges";
 import "./billing.css";
 import { radioKeys, radioTab } from "./radioGroup";
@@ -252,7 +254,7 @@ function leadFor(plan: PlanView, a: Ask): string {
   if (a.from === "bench") return "Free shows the median for each function. Pro shows the range, by function and by client size.";
   if (a.from === "credits") return `Buy ${plan.prices.topupCredits} credits once, or get Pro. ${OPEN_SHORT}`;
   if (a.from === "slack") return "Free posts the weekly roles to Slack. Pro posts every alert: messages, your seats, and new roles as they open.";
-  if (a.from === "claude") return "Agent access is on Pro and Close. Move to Pro to connect your assistant, such as Claude, with no daily cap.";
+  if (a.from === "claude") return `Agent access is on ${agentPlans()}. Move to Pro to connect your assistant, such as Claude, with no daily cap.`;
   if (a.from === "radar") return `Everyone gets every ${FEATURE_NAME} signal each morning, and Free opens one of its companies a day, fully. ${OPEN_SHORT} Pro also posts signals to Slack as they happen.`;
   if (a.from === "crystal") return `Free opens one ${FEATURE_NAME} company a day, with everything on it. ${OPEN_SHORT}`;
   if (a.from === "proposals" && closeHidden()) return `Pro sends your own contracts for e-signature, and gets them signed. ${OPEN_SHORT}`;
@@ -375,7 +377,7 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
                   {busy === op ? (paying ? "Changing" : "Opening checkout") : label}
                 </button>
               ) : p.key === "free" ? (
-                <p className="bl-plan-note">{plan.name === "free" ? "Your plan" : "Where a plan ends"}</p>
+                <p className="bl-plan-note">{plan.name === "free" ? "Your plan" : plan.name === "trial" ? "Where you land when the trial ends, with no card" : "Where you land if you cancel"}</p>
               ) : (
                 <p className="bl-plan-note">Opens soon</p>
               )}
@@ -432,11 +434,15 @@ export function PlanCards({ plan, from, onDone }: { plan: PlanView; from: PlansF
  * The proposal pack: 10 more proposals for $15, once (POST /api/billing/ai-pack). On Close and the trial a
  * button; anyone else is shown the Close upgrade instead. Nothing until its price is set up.
  */
+/** The proposal pack is offered: Stripe has its price, and Proposals is live (nothing while it is coming soon, lib/soon.ts). Its card and its line follow this one test. */
+export const aiPackShown = (plan: PlanView) => !!plan.aiPack && !planShow().soon.includes("proposals");
+/** New proposals left (PlanView.ai) is said only while Proposals is live: never "15 of 15 proposals left" beside a Coming soon page. */
+export const aiLeftShown = (plan: PlanView | undefined | null): plan is PlanView & { ai: NonNullable<PlanView["ai"]> } => !!plan?.ai && !planShow().soon.includes("proposals");
+
 export function AiPackLine({ plan }: { plan: PlanView }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  // The pack is for new proposals: nothing while Proposals is coming soon (lib/soon.ts).
-  if (!plan.aiPack || planShow().soon.includes("proposals")) return null;
+  if (!aiPackShown(plan)) return null;
   const buy = async () => {
     setBusy(true);
     try {
@@ -1137,7 +1143,7 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
   const paidPlan = plan.subscribed && (plan.name === "pro" || plan.pause === "now");
   return (
     <>
-      {ai && plan.ai && <AiUsageCard ai={plan.ai} />}
+      {ai && aiLeftShown(plan) && <AiUsageCard ai={plan.ai} />}
       {plan.aiPackKept && (
         <section className="tp-card bl-ai" aria-labelledby="bl-ai-kept-h" data-ai-kept>
           <h2 className="tp-card-h" id="bl-ai-kept-h">
@@ -1203,7 +1209,7 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
         </section>
       )}
 
-      {plan.aiPack && (
+      {aiPackShown(plan) && (
         <section className="tp-card" aria-labelledby="bl-aipack-h">
           <h2 className="tp-card-h" id="bl-aipack-h">
             Proposals from Merlin
@@ -1264,7 +1270,7 @@ export function BillingPage({ view, refresh }: { view: View; refresh: () => Prom
         <CompareTable current={plan.tier} />
         {plan.name === "pro" && (
           <p className="tp-small muted bl-check">
-            <IconCheck size={13} /> Everything in the {planName(plan)} column is yours.
+            <IconCheck size={13} /> Everything in the {yourColumn(plan)} column is yours.
           </p>
         )}
       </section>

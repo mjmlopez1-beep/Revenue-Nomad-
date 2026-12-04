@@ -34,6 +34,7 @@ import { useApp, stripGone, type ShellPage } from "../shell/pages";
 import { useNetwork } from "../network/useNetwork";
 import { CreditsMeterBar } from "../credits/Meter";
 import { openPlans } from "../Billing";
+import { agentDoes, agentPlans } from "@/lib/billing/rules";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
 import "./agent.css";
 
@@ -204,6 +205,7 @@ export function AgentAccess() {
   if (failed && !view)
     return (
       <div className="ag-page">
+        {c.phone && <h1 className="ag-h1">Agent access</h1>}
         <p className="ag-lead">Use Merlin from your own agent, such as Claude. It works as you, and it asks before it spends or sends.</p>
         <section className="ag-card ag-pad" role="alert">
           <p>{failed}</p>
@@ -223,11 +225,12 @@ export function AgentAccess() {
   if (view.locked)
     return (
       <div className="ag-page">
+        {c.phone && <h1 className="ag-h1">Agent access</h1>}
         <p className="ag-lead">Use Merlin from your own agent, such as Claude. It works as you, and it asks before it spends or sends.</p>
         <section className="ag-card ag-pad" aria-labelledby="ag-locked" data-agent-locked>
-          <h2 id="ag-locked">Agent access is on Pro and Close</h2>
-          <p className="ag-sub">Move to Pro to connect your assistant. It finds companies, adds what you know and drafts proposals, as you. Connecting costs no credits. Unlocks through it cost what they cost in Merlin, and it asks first.</p>
-          <button type="button" className="btn btn-pine" onClick={() => openPlans("claude")}>
+          <h2 id="ag-locked">Agent access is on {agentPlans()}</h2>
+          <p className="ag-sub ag-sub-block">Move to Pro to connect your assistant. It {agentDoes()}. Connecting costs no credits. Unlocks through it cost what they cost in Merlin, and it asks first.</p>
+          <button type="button" className="btn btn-pine ag-btn-start" onClick={() => openPlans("claude")}>
             See Pro
           </button>
         </section>
@@ -286,7 +289,8 @@ export function AgentAccess() {
 
   return (
     <div className="ag-page">
-      <p className="ag-lead">Use Merlin from your own agent, such as Claude. It works as you, and it asks before it spends or sends.</p>
+      {c.phone && <h1 className="ag-h1">Agent access</h1>}
+        <p className="ag-lead">Use Merlin from your own agent, such as Claude. It works as you, and it asks before it spends or sends.</p>
 
       {stripOn && (
         <section className={`ag-strip${connected.length ? " ag-strip-on" : ""}`} aria-label="About this page">
@@ -301,7 +305,7 @@ export function AgentAccess() {
             </>
           ) : (
             <span className="ag-strip-t">
-              <strong>What this page is for.</strong> Connect your own agent, such as Claude, to Merlin. Then ask in your own words: it finds companies, adds what you know and drafts proposals, as you. It always asks before it spends a credit or sends anything for signature.
+              <strong>What this page is for.</strong> Connect your own agent, such as Claude, to Merlin. Then ask in your own words: it {agentDoes()}. It always asks before it spends a credit or sends anything for signature.
             </span>
           )}
           <button type="button" className="ag-strip-x" aria-label="Dismiss" onClick={() => c.start.dismissStrip("agent")}>

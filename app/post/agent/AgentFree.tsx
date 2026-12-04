@@ -6,6 +6,7 @@
  * Pro and Close have agent access.
  */
 import { UPGRADE_PATH } from "@/lib/plan";
+import { agentPlans } from "@/lib/billing/rules";
 
 export function AgentFree() {
   return (
@@ -14,7 +15,7 @@ export function AgentFree() {
         <h2 id="ag-free-h">Use Merlin from Claude or ChatGPT</h2>
         <span className="ag-sub">Your own assistant can find your next clients, prep your calls and draft outreach in your voice, as you. It asks before it spends a credit and never sends anything without your tap.</span>
       </div>
-      <p>Assistant access comes with Pro and Close, and with the trial. Free does not include it.</p>
+      <p>Assistant access comes with {agentPlans()}, and with the trial. Free does not include it.</p>
       <a className="btn btn-pine" href={`${UPGRADE_PATH}&from=agent`}>
         See plans
       </a>

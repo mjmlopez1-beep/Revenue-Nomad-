@@ -95,7 +95,7 @@ import { COMPANY_PRICE, COMPANY_PRICE_SAY, FIND_HINT, FIND_MIN, FIND_NONE, FOUND
 import { joinedLine } from "@/lib/notify/format";
 import { unlockLimitLine } from "./ledger";
 import { BillingPage, CloseEndingBanner, PaymentBanner, PlansHost, ProTag, TrialBanner, TrialSummaryCard, buyTopup, openPlans, paidThanks } from "./Billing";
-import { FREE_SAVED_VIEWS } from "@/lib/billing/rules";
+import { FREE_SAVED_VIEWS, planName } from "@/lib/billing/rules";
 import { freeCompanyNow } from "./display";
 import { NetworkPage } from "./network/Network"; // [google network]
 import { GetInPage, WayInPage } from "./network/Ways";
@@ -3869,6 +3869,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
             items={[
               // The new look: Settings at Profile and card (settings/SettingsPage.tsx); the old look keeps the profile sheet.
               { label: "Your profile", hint: me.function ?? undefined, onClick: () => (ui2 ? openSettings(openShellPage, "profile") : setIcpOpen(true)) },
+              // Your plan is your account's: where a member looks for it first (the gear and More have it too), while billing is live.
+              ...(me.plan ? [{ label: "Plan and billing", hint: planName(me.plan), current: page === "billing", onClick: () => openShellPage("billing") }] : []),
               // Every email and Slack post, and how often (the sidebar's foot has it too).
               { label: "Notifications", current: page === "notifications", onClick: () => openPage("notifications") },
               // One way to get signed in elsewhere: emailed when email is on, else the link copied.

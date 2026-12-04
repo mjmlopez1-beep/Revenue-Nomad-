@@ -36,6 +36,7 @@ import { connectKey, loadGranola, startGranola, useGranolaNotice } from "../gran
 import { GRANOLA_READS } from "../GranolaSection";
 import "../granola.css";
 import { openPlans } from "../Billing";
+import { closeTierName } from "@/lib/billing/rules";
 import { useApp } from "../shell/pages";
 import type { ConnKey } from "./at";
 import { REMOVE, connectStep, dayWords, staysOff, type ConnRow, type Feed } from "./model";
@@ -600,9 +601,9 @@ function GranolaDetail({ row, status, flash }: { row: ConnRow; status: GranolaSt
             {status.broken && <span className="st-warn">{oauth ? "Granola stopped letting Merlin read your calls. Disconnect, then connect Granola again." : "Granola stopped accepting this key. Remove it, make a new key in Granola and connect that one."}</span>}
             {!status.canDraft && (
               <span className="st-acts">
-                <span className="st-faint">Drafting a proposal from a call is part of Close. {oauth ? "Granola stays connected." : "Your key stays connected."}</span>
+                <span className="st-faint">Drafting a proposal from a call is part of {closeTierName()}. {oauth ? "Granola stays connected." : "Your key stays connected."}</span>
                 <button type="button" className="btn btn-sm" onClick={() => openPlans("proposals")}>
-                  See the Close plan
+                  See the {closeTierName()} plan
                 </button>
               </span>
             )}
@@ -635,8 +636,8 @@ function GranolaDetail({ row, status, flash }: { row: ConnRow; status: GranolaSt
         title={status.connected ? "ON FILE NOW" : "GOOD TO KNOW"}
         rows={
           status.connected
-            ? [[oauth ? "Access" : "Key", oauth ? "Your Granola account, kept sealed" : status.last4 ? `Ends ${status.last4}, kept sealed` : "Kept sealed"], ["Part of", "Close"]]
-            : [["Without it", "Paste a transcript instead"], ["Part of", onTrial ? "Close, yours on the trial" : "Close"]]
+            ? [[oauth ? "Access" : "Key", oauth ? "Your Granola account, kept sealed" : status.last4 ? `Ends ${status.last4}, kept sealed` : "Kept sealed"], ["Part of", closeTierName()]]
+            : [["Without it", "Paste a transcript instead"], ["Part of", closeTierName() === "Pro" ? (onTrial ? "Pro, yours on the trial" : "Pro") : onTrial ? "Close, yours on the trial" : "Close"]]
         }
       />
       <FeedsBox row={row} />

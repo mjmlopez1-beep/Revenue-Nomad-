@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import * as api from "./api";
 import { openEvidence } from "./open";
 import { evidenceOpen } from "./evidenceModel";
+import { planShow } from "@/lib/soon";
 import type { EvidenceStatus } from "./types";
 
 /** Each seat's case: "ready", "draft", or absent (none yet). Null while it loads, or when Evidence Bank is not the member's. */
@@ -45,7 +46,8 @@ export function useSeatCases(seatIds: readonly string[], on: boolean): Map<strin
 }
 
 /** Whether Evidence Bank's seat column applies: the new look on, and the plan's Close. */
-export const seatEvidenceOn = (ui2: boolean, plan: { canClose: boolean } | null | undefined) => ui2 && evidenceOpen(plan);
+/** Each seat's case study: on Close, and only while Evidence Bank is live (while it is Coming soon its API answers 403, so nothing is asked and no column shows). */
+export const seatEvidenceOn = (ui2: boolean, plan: { canClose: boolean } | null | undefined) => ui2 && evidenceOpen(plan) && !planShow().soon.includes("evidence");
 
 /** The fill line under the column's head. */
 export function seatCasesFill(m: Map<string, EvidenceStatus> | null, seatIds: readonly string[], close: boolean): string {

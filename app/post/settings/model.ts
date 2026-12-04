@@ -34,6 +34,8 @@ export const SECTIONS: { key: SecKey; name: string }[] = [
   { key: "plan", name: "Plan" },
   { key: "data", name: "Your account" },
 ];
+/** A section's lead as the member reads it: while Proposals is coming soon (lib/soon.ts) the signature goes on a contract. */
+export const secLead = (k: SecKey, proposalsSoon: boolean) => (proposalsSoon && k === "sig" ? SEC_LEAD.sig.replace("send a proposal signed", "send a contract signed") : SEC_LEAD[k]);
 export const secName = (k: SecKey) => SECTIONS.find((s) => s.key === k)?.name ?? "Settings";
 
 /** Each section's lead under its title. */
