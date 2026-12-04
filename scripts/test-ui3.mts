@@ -330,7 +330,7 @@ async function main() {
     // 8. Warm Paths before any import: seat-holder routes first; its Import contacts is the same picker.
     const wp = read("app/post/ui3/Warm.tsx");
     check("P2.8 Warm Paths' Import contacts is the picker too", !/openPage\("settings"\)/.test(wp) && /<ImportPicker onClose=/.test(wp));
-    check("P2.8 before any import it lists the past fractionals Merlin knows", /beforeImportWays\(fits\.map\(\(r\) => r\.i\), myFn, 5\)/.test(wp) && /data-past-routes/.test(wp) && /!rows\.length && !id && pastRoutes\.length > 0/.test(wp));
+    check("P2.8 before any import it lists the past fractionals Merlin knows", /beforeImportWays\(fits\.map\(\(r\) => r\.i\), myFn, 5\)/.test(wp) && /data-past-routes/.test(wp) && /!rows\.length && !id && (!lockedN && )?pastRoutes\.length > 0/.test(wp));
     // 5. Crystal Ball: one scale, Today means today, no stray period, a date said once.
     const rt = await import("../lib/radar/types");
     const cm = await import("../app/post/crystal/crystalModel");

@@ -21,13 +21,13 @@ import { ROUTE_TYPE_HINT, type RouteType } from "@/lib/paths/rank";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
 import { useClayTarget, useRecipientEmail } from "../recipient";
-import { loadKnown } from "../network/usePaths";
+import { loadKnown, useKnown, usePaths } from "../network/usePaths";
 import { personDraftKey } from "@/lib/personDrafts";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "../personDraftStore";
 import { useApp } from "../shell/pages";
 import { useUi } from "../ui";
 import { COMPANY_PRICE } from "@/lib/tableFields";
-import { freeCompanyNow } from "../display";
+import { freeCompanyNow, planStateWords } from "../display";
 import { useToast } from "../../ui/shared";
 import { WAY_EVENT, useWayIn, wayPost } from "../network/useWays";
 import { useUi3Head } from "./head";
@@ -37,6 +37,7 @@ import { HolderAct } from "./CompanyPeople";
 import { howWords, isGoodFit, mapStateOf, routeLines, type MapState } from "./model";
 import { icpEmpty } from "../model";
 import { ImportPicker } from "./ImportPicker";
+import { warmSourceLine } from "./importModel";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, Wait } from "./parts";
 import { coFacts, coLine, coName, coTitle, initialsOf, numWord, oneRoutePerTarget } from "./model";
@@ -62,6 +63,27 @@ export function Ui3Warm() {
   useEffect(() => {
     void loadWarm(true);
   }, []);
+  // And again when the member comes back to the tab (owner beta 2026-12-04: Google connected in another tab, a file added
+  // in Settings): never the page from before a source was connected. At most once every 20 seconds.
+  useEffect(() => {
+    let last = Date.now();
+    const back = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < 20_000) return;
+      last = Date.now();
+      void loadWarm(true);
+      void loadKnown(true);
+    };
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => (window.removeEventListener("focus", back), document.removeEventListener("visibilitychange", back));
+  }, []);
+  // A file imported or removed on this page (the Connect your network picker): the ways in changed, so the list is read again.
+  const { version: pathsV } = usePaths();
+  const firstV = useRef(pathsV);
+  useEffect(() => {
+    if (pathsV !== firstV.current) void loadWarm(true);
+  }, [pathsV]);
+  const kn = useKnown();
   const [focus] = useState(() => takeWarmFocus());
   const [co, setCoRaw] = useState<string | null>(() => focus?.id ?? c.shell.wayCo ?? lastCo);
   const setCo = (id: string) => ((lastCo = id), setCoRaw(id), setAlt(0));
@@ -89,6 +111,14 @@ export function Ui3Warm() {
   // The one list (data.ts warmList) behind the nav's count, Home and My Network: companies that need the member first.
   const rows = useMemo(() => warmList(warm.data), [warm.data]);
   const lockedN = lockedWarm(warm.data);
+  /** Every company Every way in lists: all that fit, warm or cold, locked or open. */
+  const allN = warm.data?.rows.length ?? rows.length;
+  const srcLine = warmSourceLine(kn.known?.sources ?? { google: !!warm.data?.own?.google, linkedin: warm.data?.own?.linkedin ? 1 : null, csv: warm.data?.own?.csv ? 1 : null }, {
+    fit: rows.length,
+    locked: lockedN,
+    fellows: rows.some((r) => r.src === "fellow" || r.src === "seat"),
+    knownCos: new Set((kn.known?.people ?? []).filter((p) => !p.away && p.company).map((p) => p.company)).size,
+  });
   // Before any import: the past fractionals Merlin already knows at the companies that fit the member's ideal client
   // (best fit first), as ways in, by the name rules (coIntel.ts beforeImportWays). With no ideal client set, the best
   // fits Merlin can tell; with one set and none of its fits holding a past fractional, the nearest, said so.
@@ -182,7 +212,10 @@ export function Ui3Warm() {
   const title = !route ? "You're closer than you think." : cold ? "Start with a direct note." : direct ? "One note away." : "You're closer than you think.";
   const whoAt = target?.company || target?.locked ? name : `${target?.label}${target?.sub && !target.sub.startsWith("Decides") ? `, ${target.sub.replace(/ · decides$/, "").replace(/^decides$/, "")}` : ""}`.replace(/, $/, "");
   const lede = !route ? (
-    pastRoutes.length && !rows.length && !id ? (
+    lockedN && !rows.length ? (
+      // Their own contacts are in, at companies not opened yet (owner beta 2026-12-04): never "Connect your network" again.
+      "People you know can get you into these companies. Open them to see who."
+    ) : pastRoutes.length && !rows.length && !id ? (
       "Fellow fractionals who held seats at companies you want already know who decides. Connect your network, and Merlin adds who can introduce you."
     ) : (
       "Connect your network, and Merlin shows who can get you in the room."
@@ -234,7 +267,7 @@ export function Ui3Warm() {
         />
 
         {importing && <ImportPicker onClose={() => setImporting(false)} />}
-        {!rows.length && !id && pastRoutes.length > 0 && (
+        {!rows.length && !id && !lockedN && pastRoutes.length > 0 && (
           <section className="m-panel wp-past" aria-labelledby="wp-past-h" data-past-routes={pastRoutes.length}>
             <div className="m-panel-h">
               <div>
@@ -313,6 +346,10 @@ export function Ui3Warm() {
         ) : !rows.length && !id ? (
           <section className="m-panel">
             <div className="empty">
+              {/* Where paths come from, and what to connect for more (owner beta 2026-12-04). */}
+              <p className="m-sub wp-sum-l" data-warm-source>
+                {srcLine.line}
+              </p>
               <b>{lockedN ? `${lockedN === 1 ? "A warm path waits" : `${numWord(lockedN)} warm paths wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.` : pastRoutes.length ? "Your own contacts aren't here yet." : "No warm paths yet: Merlin doesn't know who you know."}</b>
               {lockedN ? (
                 <LockedWays ids={warm.data?.lockedAt ?? []} n={lockedN} />
@@ -345,6 +382,23 @@ export function Ui3Warm() {
                 </div>
               </section>
             )}
+            {/* Where the paths come from and how many there are, with every one a tap away (owner beta 2026-12-04). */}
+            <section className="m-panel wp-sum" aria-label="Your warm paths" data-warm-count={rows.length}>
+              <p className="wp-sum-l">{srcLine.line}</p>
+              <div className="wp-sum-acts">
+                <button type="button" className="m-btn m-btn-primary" onClick={() => setView("all")} data-see-all>
+                  {/* Every way in lists every company that fits, cold ways in too: its own count, never the warm list's. */}
+                  {`See every way in (${allN.toLocaleString("en-US")} ${allN === 1 ? "company" : "companies"})`}
+                  <Ic n="arrow" />
+                </button>
+                {srcLine.missing.length > 0 && (
+                  <button type="button" className="m-btn m-btn-secondary" onClick={() => setImporting(true)}>
+                    <Ic n="plus" />
+                    Connect more
+                  </button>
+                )}
+              </div>
+            </section>
             <div className="wp-bar">
               <div className="wp-pickbox">
                 <button type="button" className="wp-pick" aria-haspopup="listbox" aria-expanded={pick} onClick={() => setPick((x) => !x)}>
@@ -358,8 +412,8 @@ export function Ui3Warm() {
                 {pick && (
                   <>
                     <div className="m-menu-scrim" onClick={() => setPick(false)} />
-                    <div className="m-menu wp-menu" role="listbox" aria-label="Companies with a warm path">
-                      {rows.slice(0, 40).map((r) => {
+                    <div className="m-menu wp-menu" role="listbox" aria-label={`Companies with a warm path: ${rows.length}`}>
+                      {rows.map((r) => {
                         const ri = c.byId.get(r.id);
                         return (
                           <button key={r.id} type="button" role="option" aria-selected={r.id === id} onClick={() => (setCo(r.id), setPick(false))}>
@@ -519,7 +573,7 @@ export function Ui3Warm() {
                 </button>
               )}
               <button type="button" className="m-btn m-btn-ghost" onClick={() => setView("all")}>
-                Every company&apos;s way in
+                Every way in ({allN.toLocaleString("en-US")})
                 <Ic n="arrow" />
               </button>
             </p>
@@ -739,8 +793,10 @@ export function LockedWays({ ids, n }: { ids: string[]; n: number }) {
   const c = useApp();
   const ui = useUi();
   const [busy, setBusy] = useState(false);
+  const [allShown, setAllShown] = useState(false);
   const me = c.me;
   const cos = ids.map((id) => c.byId.get(id)).filter((i): i is NonNullable<typeof i> => !!i && !!i.c.hidden);
+  const shownCos = allShown ? cos : cos.slice(0, 5);
   if (!cos.length)
     return <span className="m-sub">Open the company to see who can introduce you. Target Companies lists it, and says what opening it costs before anything is spent.</span>;
   const trialLeft = me.proOpens ? me.proOpens.left : null;
@@ -766,15 +822,26 @@ export function LockedWays({ ids, n }: { ids: string[]; n: number }) {
   return (
     <>
       <span className="m-sub">Someone you know is at {cos.length === 1 ? "this company" : "these companies"}. Open {cos.length === 1 ? "it" : "them"} to see who can introduce you.</span>
-      <ul className="wp-locked-list">
-        {cos.slice(0, 5).map((i) => (
+      <ul className="wp-locked-list" data-locked-shown={shownCos.length}>
+        {shownCos.map((i) => (
           <li key={i.c.id}>
             <b>{coTitle(i)}</b>
             {coFacts(i) ? <span className="m-small"> · {coFacts(i)}</span> : null}
           </li>
         ))}
-        {n > Math.min(5, cos.length) ? <li className="m-small">and {n - Math.min(5, cos.length)} more in Target Companies, under Warm ways in</li> : null}
+        {n > cos.length ? <li className="m-small">and {n - cos.length} more in Target Companies, under Warm ways in</li> : null}
       </ul>
+      {/* Every one of them, in place (owner beta 2026-12-04: never a list cut at five with nowhere to see the rest). */}
+      {cos.length > 5 ? (
+        <button type="button" className="m-btn m-btn-secondary m-btn-sm" aria-expanded={allShown} onClick={() => setAllShown((x) => !x)} data-see-all-locked>
+          {allShown ? "Show fewer" : `Show all ${cos.length.toLocaleString("en-US")}`}
+          <Ic n="down" />
+        </button>
+      ) : null}
+      {/* The member's plan, beside what opening them takes: "Trial: 38 opens left today". */}
+      <span className="wp-plan3" data-plan-state>
+        {planStateWords(me)}
+      </span>
       {take.length ? (
         <button type="button" className="m-btn m-btn-primary m-btn-sm" disabled={busy} aria-busy={busy || undefined} onClick={() => void go()}>
           <Ic n="building" />

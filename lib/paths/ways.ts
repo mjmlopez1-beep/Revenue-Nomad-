@@ -39,6 +39,7 @@ import {
 import { networkOn } from "../google/types";
 import * as Plan from "./plan";
 import { lockedMatchesHidden, routeTextOf } from "./types";
+import { pickDecider } from "../decidesTitle";
 import {
   GETIN_MAX, LOCKED_AT_MAX, ROUTES_MAX, WAY_SOURCE_WORDS,
   type GetInRow, type GetInView, type WarmLine, type WarmRow, type WarmView, type WaySource, type PathView, type PlanLine, type PlanView, type RouteAct, type RouteLink, type RouteNode, type RouteNote, type RouteStepView, type RouteView, type WayInView,
@@ -114,7 +115,10 @@ function cxOf(seed: Seed, s: State, m: Member, nowMs: number): Cx {
 
 /* ---------- names, as the member may see them ---------- */
 
-const firstOf = (name: string) => name.trim().split(/\s+/)[0] || name;
+const firstOf = (name: string) => {
+  const w = name.trim().split(/\s+/)[0] || name;
+  return w.replace(/^['‘’"“”`]+|['‘’"“”`]+$/gu, "") || w;
+};
 const lc = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
 /** A step's title after "Next: ": a verb or "their ..." goes lower case ("Next: ask Casey for an intro"), a name keeps its capital ("Next: Casey introduces you to Rita"). */
 const lcStep = (x: string) => (/^(Ask|Send|Meet|Write|Their|Whoever|You)\b/.test(x) ? lc(x) : x);
@@ -211,14 +215,25 @@ const hiredBy = (cx: Cx, leaderId: string) => {
   for (const seat of a) if (!b.has(seat)) n++;
   return n;
 };
-/** The company's decider: who hired the most fractionals there, else a decision maker on file. */
+/**
+ * The company's decider for the member's function (lib/decidesTitle.ts pickDecider): the head of their function first (a
+ * Marketing fractional writes to the CMO, never the CTO), the CEO first only at a small company; then who hired the most
+ * fractionals there, else a decision maker on file.
+ */
 function deciderAt(cx: Cx, companyId: string): Decider | null {
   const leaders = cx.w.leadersAt.get(companyId) ?? [];
   const ranked = leaders
     .filter((x) => x.rel === "Decision maker" || (x.rel && HIRE_RELS.has(x.rel)))
     .map((l) => ({ l, n: hiredBy(cx, l.id) }))
     .sort((a, b) => b.n - a.n || Number(b.l.rel === "Decision maker") - Number(a.l.rel === "Decision maker") || a.l.id.localeCompare(b.l.id));
-  const top = ranked[0];
+  const co = cx.g.companies.get(companyId);
+  const titleOf = (id: string) => {
+    const p = cx.g.contacts.get(id);
+    return p ? (T.live(p, cx.s, "title") ?? null) : null;
+  };
+  // Someone on file under a seat in the member's own function (who it reported to, who hired for it) decides for it, whatever their title.
+  const ownSeat = (l: WLeader) => !!l.seat && !!l.rel && HIRE_RELS.has(l.rel) && cx.w.seats.get(l.seat)?.fn === cx.fn;
+  const top = pickDecider(ranked, (x) => titleOf(x.l.id), cx.fn, co ? (T.live(co, cx.s, "employees") ?? null) : null, (x) => ownSeat(x.l));
   if (!top) return null;
   return { id: top.l.id, ...personOf(cx, top.l.id), hired: top.n };
 }

@@ -1030,8 +1030,8 @@ function typeInto(el: TextField, v: string) {
 export const openSheetIds = () => openSheets.filter((x) => x.pushed).map((x) => x.id);
 
 /**
- * A bottom sheet on phones. With `dialog`, the same content is a centered dialog on wider
- * screens. `onClose` runs for the X, a tap on the dimmed page, Escape and Back (the back gesture:
+ * A bottom sheet on phones and a centered dialog on wider screens (720px and up). `dialog` is kept
+ * for callers and changes nothing now. `onClose` runs for the X, a tap on the dimmed page, Escape and Back (the back gesture:
  * see above). `history={false}`: the app counts this sheet in its own history, so Back is its.
  */
 export function Sheet({
@@ -1053,7 +1053,7 @@ export function Sheet({
   children: ReactNode;
   footer?: ReactNode;
   full?: boolean;
-  /** A centered dialog above 767px (phones keep the sheet). */
+  /** Kept for callers: every sheet is a centered dialog above phone width (720px and up); phones keep the bottom sheet. */
   dialog?: boolean;
   className?: string;
   restore?: () => HTMLElement | null;
@@ -1176,7 +1176,7 @@ export function Sheet({
   const dragOn = {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
       if (e.button !== 0 || (e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
-      if (dialog && window.matchMedia("(min-width: 768px)").matches) return; // a centered dialog has no grabber
+      if (window.matchMedia("(min-width: 720px)").matches) return; // above phone width every sheet is a centered dialog, with no grabber
       drag.current = { y: e.clientY, id: e.pointerId };
       try {
         e.currentTarget.setPointerCapture(e.pointerId);

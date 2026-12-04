@@ -22,7 +22,7 @@
  */
 import type { Cell, CompanyRec, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
-import { decidesByTitle } from "@/lib/decidesTitle";
+import { FN_HEADS, decidesByTitle, deciderRank, largeCompany, smallCompany } from "@/lib/decidesTitle";
 
 /** What these read of a company (CoInfo's own fields). */
 export interface CoLike {
@@ -105,31 +105,17 @@ export function leadersFirst(list: CoPerson[]): CoPerson[] {
 /** The top of the company: CEO first, then president, then a founder or owner. */
 const TOP = /\b(ceo|chief executive|president|founder|co-?founder|owner|managing director)\b/i;
 const TOP_RANK = [/\b(ceo|chief executive)\b/i, /\bpresident\b/i, /\b(co-?founder|founder)\b/i, /\b(owner|managing director)\b/i];
-/** The head of each function, by title. */
-const HEAD: Record<string, RegExp> = {
-  Sales: /\b(cro|chief revenue|chief sales|vp,? (of )?sales|head of sales)\b/i,
-  Marketing: /\b(cmo|chief marketing|vp,? (of )?marketing|head of marketing)\b/i,
-  RevOps: /\b(cro|chief revenue|coo|chief operating)\b/i,
-  "Customer Success": /\b(cco|chief customer|cro|chief revenue)\b/i,
-  Partnerships: /\b(cro|chief revenue|chief partner|vp,? (of )?partnerships)\b/i,
-  Growth: /\b(cmo|cgo|chief growth|chief marketing)\b/i,
-  "Product Marketing": /\b(cmo|chief marketing|cpo|chief product)\b/i,
-  Enablement: /\b(cro|chief revenue|vp,? (of )?sales)\b/i,
-  "AI GTM": /\b(cro|chief revenue)\b/i,
-  Technology: /\b(cto|chief technology|vp,? (of )?engineering)\b/i,
-  Finance: /\b(cfo|chief financial|vp,? (of )?finance)\b/i,
-  Operations: /\b(coo|chief operating|vp,? (of )?operations)\b/i,
-  People: /\b(chro|chief people|chief human|vp,? (of )?people)\b/i,
-  Product: /\b(cpo|chief product|vp,? (of )?product)\b/i,
-  Legal: /\b(general counsel|clo|chief legal)\b/i,
+/** The best head of `fn` on file, by the one list Warm Paths' routes use (lib/decidesTitle.ts FN_HEADS) (a CMO before a VP of Marketing before a CRO, for Marketing), never the top of the company. */
+const headOf = (leaders: CoPerson[], fn: string | null): CoPerson | null => {
+  const list = fn ? FN_HEADS[fn] : undefined;
+  if (!list) return null;
+  const rank = (x: CoPerson) => list.findIndex((r) => r.test(x.title ?? ""));
+  return leaders.filter((x) => rank(x) >= 0 && !TOP.test(x.title ?? "")).sort((p, q) => rank(p) - rank(q))[0] ?? null;
 };
 /** A C-level or top title: someone in it reports to the CEO. */
 const C_LEVEL = /\b(c[a-z]{1,2}o|chief)\b/i;
 /** Sizes where the CEO hires and manages a fractional directly: up to 50 people. */
-const smallCo = (size: string | null) => {
-  const m = /(\d[\d,]*)\s*[–-]\s*(\d[\d,]*)/.exec(size ?? "");
-  return !!m && Number(m[2].replace(/,/g, "")) <= 50;
-};
+const smallCo = (size: string | null) => smallCompany(size);
 
 export interface ReportLine {
   /** Who decides there: the top of the company where it is on file, else the first leader. */
@@ -150,7 +136,7 @@ export function reportLine(list: CoPerson[], fn: string | null, title: string | 
   const tops = leaders.filter((x) => TOP.test(x.title ?? ""));
   const topOf = (re: RegExp) => tops.find((x) => re.test(x.title ?? "")) ?? null;
   const top = TOP_RANK.map(topOf).find(Boolean) ?? tops[0] ?? null;
-  const head = fn && HEAD[fn] ? leaders.find((x) => HEAD[fn].test(x.title ?? "") && !TOP.test(x.title ?? "")) ?? null : null;
+  const head = headOf(leaders, fn);
   const cLevel = !!title && C_LEVEL.test(title.replace(/\bfractional\b|\binterim\b/gi, ""));
   const small = smallCo(size);
   let to: CoPerson | null = null;
@@ -455,15 +441,20 @@ export interface HiringManager {
 /** The likely hiring manager for the function the signals point to, from leaders on file only (never a guess at a name). */
 export function hiringManager(list: CoPerson[], fn: string | null, size: string | null, fromRoles: boolean): HiringManager {
   const leaders = list.filter((x) => x.leader);
-  const head = fn && HEAD[fn] ? leaders.find((x) => HEAD[fn].test(x.title ?? "") && !TOP.test(x.title ?? "")) ?? null : null;
+  const head = headOf(leaders, fn);
   const top = TOP_RANK.map((re) => leaders.find((x) => re.test(x.title ?? ""))).find(Boolean) ?? null;
   const small = smallCo(size);
   // With no head or top of the company by title: who is on file as hiring for the seat or as a decision maker, the same
   // people Warm Paths' routes end on (lib/paths/ways.ts deciderAt), so this page never says Merlin doesn't know who hires
   // while a route there names their decision maker (owner release gate 2026-12-04).
-  const onFile = leaders.find((x) => /^hiring for the seat$/i.test(x.rel ?? "")) ?? leaders.find((x) => /^decision maker$/i.test(x.rel ?? "")) ?? null;
-  const person = (small ? (top ?? head) : (head ?? top)) ?? onFile;
-  const role = person ? (person === head ? `the head of ${fn}` : person === top ? "the top of the company" : "their decision maker on file") : fn && !small ? `the head of ${fn}, or the CEO` : "the CEO or founder";
+  // Never the head of another function (a CTO marked as a decision maker, for a Marketing fractional: owner beta 2026-12-04).
+  const fits = (x: CoPerson) => deciderRank(x.title, fn, small, largeCompany(size)) !== null;
+  const onFile = leaders.find((x) => /^hiring for the seat$/i.test(x.rel ?? "") && fits(x)) ?? leaders.find((x) => /^decision maker$/i.test(x.rel ?? "") && fits(x)) ?? null;
+  // The head of the member's function first; the CEO only at a small company, or where the size is not on file (owner beta
+  // 2026-12-04: at a company of 1,000+, a Marketing fractional writes to the CMO, never the CEO or the CTO).
+  const large = largeCompany(size);
+  const person = head ?? (large ? null : top) ?? onFile;
+  const role = person ? (person === head ? `the head of ${fn}` : person === top ? "the top of the company" : "their decision maker on file") : fn && large ? `the head of ${fn}` : fn && !small ? `the head of ${fn}, or the CEO` : "the CEO or founder";
   const why = fn ? (fromRoles ? `Their open roles are in ${fn}.` : `You work in ${fn}.`) : null;
   return { person, role, why };
 }

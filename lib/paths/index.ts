@@ -197,7 +197,8 @@ export async function deleteConnections(token: string | null): Promise<PathsAnsw
 /** A name as it reads: pronouns, nicknames and credentials out ("Pat Sample, CPA" is Pat Sample). */
 export const shownName = (raw: string) => {
   const c = cleanPersonName(raw);
-  return "name" in c ? c.name : raw.replace(/\s+/g, " ").trim();
+  // Never a stray quote or possessive from a page around what is left ("Tosh'", owner beta 2026-12-04).
+  return "name" in c ? c.name : raw.replace(/\s+/g, " ").trim().replace(/^['‘’"“”`]+/u, "").replace(/['’]s$/iu, "").replace(/['‘’"“”`]+$/u, "");
 };
 const linkedinUrl = (slug: string) => `https://www.linkedin.com/in/${encodeURIComponent(slug)}`;
 const lastWords = (iso: string | undefined, nowMs: number) => (iso ? whenWords(iso.slice(0, 10), nowMs) : null);

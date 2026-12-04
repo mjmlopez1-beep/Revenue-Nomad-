@@ -127,19 +127,38 @@ export const levelRank = (l: LeaderLevel) => LEADER_LEVELS.indexOf(l);
 const NAME_STOP =
   /\b(?:chief|officer|president|vp|vice|head|director|manager|lead|leader|team|leadership|management|board|our|the|meet|about|company|sales|marketing|revenue|growth|operations|finance|people|product|customer|success|partner|partners|founder|co-founder|advisor|advisors|contact|news|press|read|more|view|bio|email|careers|executive|executives|services|solutions|home|blog|global|inc|llc|ltd)\b/i;
 const PARTICLE = /^(?:de|da|del|della|di|du|van|von|der|den|la|le|al|el|bin|ibn|st\.?|mc|mac)$/i;
-/** A person's name: 2 to 4 words, each capitalised (or a particle), letters only. */
+/**
+ * A name without the quotes and possessives a page wraps it in (owner beta 2026-12-04: "Write to Tosh' at Navigator
+ * Medicines"): quotes around a word go ("‘Tosh’ Kumar" is Tosh Kumar), and so does a possessive on the last word ("Jane
+ * Doe's", "Jane Jones'"). An apostrophe inside a name stays (O'Brien, D’Angelo).
+ */
+export function tidyName(raw: string): string {
+  const ws = String(raw ?? "").trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
+  return ws
+    .map((w, i) => {
+      let x = w.replace(/^['‘’"“”`´]+/u, "");
+      if (i === ws.length - 1) x = x.replace(/['’]s$/iu, "");
+      return x.replace(/['‘’"“”`´]+$/u, "");
+    })
+    .filter(Boolean)
+    .join(" ");
+}
+/** A word that is only an initial ("J", "J."). */
+const initialOnly = (w: string) => /^\p{L}\.?$/u.test(w);
+/** A person's name: 2 to 4 words, each capitalised (or a particle), letters only, with a first and a last name of 2 letters or more (never a fragment). */
 export function looksLikeName(s: string): boolean {
-  const t = s.trim().replace(/\s+/g, " ");
+  const t = tidyName(s);
   // A page's words (NAME_STOP), a greeting or a heading ("Welcome Read", lib/nameWords.ts) is no name.
   if (t.length < 4 || t.length > 40 || NAME_STOP.test(t) || neverAName(t)) return false;
   const words = t.split(" ");
   if (words.length < 2 || words.length > 4) return false;
-  return words.every((w) => PARTICLE.test(w) || /^\p{Lu}[\p{L}'’.-]*$/u.test(w) || /^\p{Lu}\.$/u.test(w)) && /^\p{Lu}/u.test(words[words.length - 1]);
+  if (initialOnly(words[0]) || initialOnly(words[words.length - 1])) return false;
+  return words.every((w) => PARTICLE.test(w) || /^\p{Lu}(?:[\p{L}'’.-]*[\p{L}.])?$/u.test(w)) && /^\p{Lu}/u.test(words[words.length - 1]);
 }
 
 /** A name as kept: as the page prints it, spaces tidied, when it reads as a person's first and last name. Else undefined. */
 export function keptName(raw: string | undefined): string | undefined {
-  const t = cleanText(raw ?? "").replace(/\s+/g, " ").trim();
+  const t = tidyName(cleanText(raw ?? ""));
   return t && looksLikeName(t) && PERSON_NAME_RE.test(t) ? t : undefined;
 }
 /** A title as kept: as the page prints it, without a date after it ("Chief Revenue Officer March 12, 2024"). */

@@ -86,7 +86,9 @@ html[data-theme="dark"]:has(.tp-app.ui3) body { background: #0f1412; }
 .ui3 .m-tabbar .bd { position: absolute; top: 2px; left: calc(50% + 10px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: var(--m-amethyst); color: #fff; font-size: 10px; display: grid; place-items: center; }
 .tp-app.ui3.tp-navbar { padding-bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
 .ui3 .u3-more { max-height: 86vh; overflow-y: auto; align-self: end; border-radius: 22px 22px 0 0; padding: 14px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
-.ui3 .m-scrim { place-items: end center; padding: 0; z-index: 110; }
+.ui3 .m-scrim { z-index: 110; }
+/* Only the phone's More menu rises from the bottom; every other sheet opens centered above phone width (ui3.css). */
+.ui3 .m-scrim:has(> .u3-more) { place-items: end center; padding: 0; }
 .ui3 .u3-more .m-nav-sec { color: var(--m-faint); padding: 14px 4px 8px; }
 .ui3 .u3-more-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ui3 .u3-more-grid a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border-radius: 12px; background: var(--m-panel-2); border: 1px solid var(--m-line); color: var(--m-ink); text-decoration: none; font-size: 14.5px; font-weight: 500; }

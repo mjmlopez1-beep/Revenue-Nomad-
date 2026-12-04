@@ -34,6 +34,7 @@ import { IconX, TileLogo, useToast } from "../../ui/shared";
 import { useCopy } from "../Credits";
 import { useUi } from "../ui";
 import { UnlockCompany } from "../company/sections/Unlock";
+import { planStateWords } from "../display";
 import { rowsFor, type Row } from "../model";
 import { stripGone, useApp } from "../shell/pages";
 import { stepWords } from "../journey";
@@ -126,6 +127,18 @@ export function WarmPaths() {
   useEffect(() => {
     if (fileAt !== firstFile.current) (firstFile.current = fileAt), void w.reload();
   }, [fileAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Back to the tab after connecting a source elsewhere (owner beta 2026-12-04): read again, at most every 20 seconds.
+  useEffect(() => {
+    let last = Date.now();
+    const back = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < 20_000) return;
+      last = Date.now();
+      void w.reload();
+    };
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => (window.removeEventListener("focus", back), document.removeEventListener("visibilitychange", back));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!w.data)
     return (
       <div className="wp-wait" role="status">
@@ -259,6 +272,12 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
           ))}
         </span>
         <span className="wp-grow" />
+        {/* The member's plan, where they open companies (owner beta 2026-12-04): "Trial: 38 opens left today". */}
+        {rows.some((r) => r.locked) && (
+          <span className="wp-plan wp-plan-bar" data-plan-state>
+            {planStateWords(c.me)}
+          </span>
+        )}
         <button type="button" className="wp-srclink" onClick={() => goSources()}>
           Sources <strong>{onCount} of 6 on</strong>
         </button>
@@ -930,11 +949,16 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
       {head}
       {chips}
       {r.locked ? (
-        <div className="wp-as-box">
+        <div className="wp-as-box wp-as-open">
           <span>
-            Open it to see its name{r.best !== null ? " and who can get you in" : " and who held each seat"}.{r.best !== null && r.src === "fellow" ? " A fellow fractional held a seat there." : ""} Nothing is spent until you press Unlock.
+            Open it to see its name{r.best !== null ? " and who can get you in" : " and who held each seat"}.{r.best !== null && r.src === "fellow" ? " A fellow fractional held a seat there." : ""}{" "}
+            {ui.me.proOpens ? "Opening it is free in your trial." : ui.me.openAll ? "" : "Nothing is spent until you tap to open it."}
           </span>
-          <UnlockCompany id={r.id} rate={false} roles={r.hiringNow} />
+          {/* The member's plan, beside the button (owner beta 2026-12-04): "Trial: 38 opens left today". */}
+          <span className="wp-plan" data-plan-state>
+            {planStateWords(ui.me)}
+          </span>
+          <UnlockCompany id={r.id} rate={false} roles={r.hiringNow} short />
         </div>
       ) : r.best === null ? (
         <div className="wp-as-box">

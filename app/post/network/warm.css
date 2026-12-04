@@ -871,6 +871,43 @@
   font-size: 13px;
   color: var(--body-ink);
 }
+/* The side panel never lets a button's words run past its edge (owner beta 2026-12-04): buttons wrap inside the panel. */
+.wp-aside .btn,
+.wp-aside button {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+  min-height: 44px;
+  line-height: 1.25;
+}
+.wp-aside .wp-as-link {
+  min-height: 0;
+}
+.wp-as-open .btn {
+  align-self: stretch;
+  justify-content: center;
+  text-align: center;
+}
+.wp-aside .wp-acts > * {
+  flex: 1 1 auto;
+}
+/* The member's plan beside what they can open: "Trial: 38 opens left today". */
+.wp-plan {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #eef6f1;
+  color: var(--pine);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+}
+.wp-plan-bar {
+  align-self: center;
+  white-space: nowrap;
+}
 .wp-way {
   display: flex;
   flex-direction: column;

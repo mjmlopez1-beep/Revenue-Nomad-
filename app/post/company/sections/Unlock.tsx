@@ -10,7 +10,7 @@ import { COMPANY_FILL, OPEN_ROLE_BUNDLE, cellKey, seatBundled, type CoInfo, type
 import { Sheet, ZeroCredits, GET_COMPANY_CREDITS, needsSpendConfirm, useUi, usePine } from "../../ui";
 import { sendSignal } from "../../ProOffer";
 import { plural } from "../../hooks";
-import { companyLater, freeCompanyNow, openAllCost, proOpensUsed, unlockFreeWords } from "../../display";
+import { OPEN_FREE_SHORT, companyLater, freeCompanyNow, openAllCost, proOpensUsed, unlockFreeWords } from "../../display";
 import { useOpenSay } from "../../ui3/head";
 import { EnvCtx, UNLOCK_COMPANY, UNLOCK_ROLE_SAY, UNLOCK_ROLE_SHORT, earnLine, listOf, openRole, pickExempt, useEnv, useEscape } from "./env";
 import { AddFact } from "./Facts";
@@ -252,7 +252,8 @@ export function MissingFacts({ i, title = true, skip = [] }: { i: CoInfo; title?
  * Pine, because it spends. Short of the price it shows how to earn instead (and counts the wall).
  * The day's companies from the radar (Radar.tsx) put it on each locked row and card too.
  */
-export function UnlockCompany({ id, rate, roles, bar }: { id: string; rate: boolean; roles: boolean; bar?: boolean }) {
+/** `short`: a narrow panel (Every way in): "Open free" in the trial, its allowance shown beside it (display.ts planStateWords). */
+export function UnlockCompany({ id, rate, roles, bar, short }: { id: string; rate: boolean; roles: boolean; bar?: boolean; short?: boolean }) {
   const ui = useUi();
   const pine = usePine();
   const ref = useRef<HTMLButtonElement>(null);
@@ -265,7 +266,7 @@ export function UnlockCompany({ id, rate, roles, bar }: { id: string; rate: bool
   const broke = !free && !trialUsed && ui.me.credits < COMPANY_PRICE;
   // Today's unlocks are used up (a company counts as COMPANY_PRICE of them, the free one too): the button says when, and spends nothing.
   const later = companyLater(ui.me) || trialUsed;
-  const label = free ? unlockFreeWords(ui.me) : UNLOCK_COMPANY;
+  const label = free ? (short && ui.me.proOpens ? OPEN_FREE_SHORT : unlockFreeWords(ui.me)) : UNLOCK_COMPANY;
   const included = !roles ? "Name, website and logo" : rate ? "Job posting and rate included" : "Job posting included";
   // Short of the price: "Get 2 credits" opens the ways to get them (earn one, the top-up, Pro).
   const say = useOpenSay();
