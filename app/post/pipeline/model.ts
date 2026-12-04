@@ -14,6 +14,7 @@
 import { CHANNEL_WORDS, LINE, STAGE_WORDS, shortDay, type PipelineRec, type PipelineView, type Stage } from "@/lib/pipeline";
 import { example, realOnly, type Example } from "../examples";
 import { planShow } from "@/lib/soon";
+import { localDay } from "@/lib/localDay";
 
 /** Proposals "Coming soon" for the member (lib/soon.ts planShow, set from Me before the app draws): the next move is their contract. */
 export const proposalsSoon = () => planShow().soon.includes("proposals");
@@ -64,8 +65,46 @@ export function dueWords(due: string | null, today: string): { text: string; hot
 /** Who it went to, in the card's words: their first name as the member saw it, else "the CEO", else "them". */
 const whoOf = (r: PipelineRec) => (r.to.name ? first(r.to.name) : r.to.label && r.to.label !== "nobody yet" ? r.to.label : "them");
 
-/** The deal's next move and when, as the card and the drawer say it. */
-export function nextOf(r: PipelineRec, today: string): { title: string; due: string; hot: boolean } {
+/**
+ * The member's own calendar day (lib/localDay.ts), the one "today" for the pipeline's summary, every card, the
+ * drawer and the filters. Never the server's UTC day: on Thu Dec 3 at 8pm in New York that is already Dec 4.
+ */
+export const memberToday = (nowMs: number = Date.now(), tz?: string) => localDay(nowMs, tz);
+
+/** The deal's next move and when, as the card and the drawer say it. `late`: how many days late the card says it is (0 when not). */
+export function nextOf(r: PipelineRec, today: string): { title: string; due: string; hot: boolean; late: number } {
+  const n = nextOfRaw(r, today);
+  const d = dueWords(r.due, today);
+  return { ...n, late: n.hot && n.due === d.text ? d.late : 0 };
+}
+
+/**
+ * Today's moves, counted from the very words the cards say (nextOf): due today, and late. The summary above the
+ * board reads these, so it can never say "due today" of a card that says "1 day late".
+ */
+export function dueCounts(deals: readonly PipelineRec[], today: string): { today: number; late: number } {
+  let t = 0;
+  let late = 0;
+  for (const r of deals) {
+    if (colOf(r.stage) === "closed" || r.stage === "won") continue;
+    const n = nextOf(r, today);
+    if (!n.hot) continue;
+    if (n.late > 0) late++;
+    else t++;
+  }
+  return { today: t, late };
+}
+
+/** The summary's words: "1 next move is due today and 2 are late." Null when nothing is due or late. */
+export function dueSummaryWords(c: { today: number; late: number }): string | null {
+  const moves = (n: number) => `${n} next ${n === 1 ? "move" : "moves"}`;
+  if (c.today && c.late) return `${moves(c.today)} ${c.today === 1 ? "is" : "are"} due today and ${c.late} ${c.late === 1 ? "is" : "are"} late.`;
+  if (c.today) return `${moves(c.today)} ${c.today === 1 ? "is" : "are"} due today.`;
+  if (c.late) return `${moves(c.late)} ${c.late === 1 ? "is" : "are"} late.`;
+  return null;
+}
+
+function nextOfRaw(r: PipelineRec, today: string): { title: string; due: string; hot: boolean } {
   const d = dueWords(r.due, today);
   const who = whoOf(r);
   switch (r.stage) {
@@ -189,10 +228,12 @@ export function colTotal(k: ColKey, list: readonly PipelineRec[]): ColTotal {
 }
 
 /** The toolbar's line: "8 open · $71,500 a month in play · 3 next moves due". Examples never count. */
-export function summaryWords(v: Pick<PipelineView, "entries" | "openMonthly" | "today">, routes?: Map<string, RouteHint>): string {
+export function summaryWords(v: Pick<PipelineView, "entries" | "openMonthly" | "today">, routes?: Map<string, RouteHint>, day?: string): string {
   const open = v.entries.filter((r) => LINE.includes(r.stage) && r.stage !== "won");
   if (!v.entries.length) return "No deals yet. The 2 cards marked Example show how one works.";
-  const due = open.filter((r) => passes("due", r, v.today, routes?.get(r.company))).length;
+  // The member's own day, as every card reads it (memberToday), never the server's UTC day.
+  const today = day ?? memberToday();
+  const due = open.filter((r) => passes("due", r, today, routes?.get(r.company))).length;
   return `${open.length} open · ${v.openMonthly > 0 ? `${money(v.openMonthly)} a month in play` : "no values yet"} · ${due} ${due === 1 ? "next move due" : "next moves due"}`;
 }
 

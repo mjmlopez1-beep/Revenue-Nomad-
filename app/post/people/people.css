@@ -60,8 +60,27 @@
 }
 .ppl-rows {
   margin-left: auto;
-  font-size: 13px;
-  color: var(--muted);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+/* What the count is of, beside it: the view, the list in use and the filters on (trust audit, 2026-12-04). */
+.ppl-scope {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--body-ink);
+}
+/* How you know them leads the asks: relationship discovery first. */
+.wb-askchip.ppl-lead {
+  background: var(--pine);
+  border-color: var(--pine);
+  color: #fff;
+}
+.wb-askchip.ppl-lead .ld-count > span {
+  background: rgba(255, 255, 255, 0.4);
 }
 .ppl-ideal {
   flex: 1 1 100%;

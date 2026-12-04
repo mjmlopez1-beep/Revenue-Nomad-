@@ -81,7 +81,7 @@ export function FindEmail({ p, unseen }: { p: PersonRec; unseen: boolean }) {
       >
         {busy ? "Finding" : "Find email"}
       </button>{" "}
-      Free. Only you see what it finds.
+      Free. It looks for one and may come back empty. Only you see what it finds.
     </p>
   );
 }

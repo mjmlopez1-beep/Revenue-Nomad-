@@ -7,6 +7,7 @@
  * (the pipeline by stage, people you know, companies to talk to, warm ways in). Every number is a
  * count of real things. The one-time trial and Pro cards and Getting started stay, as on Home today.
  */
+import { memberToday } from "../pipeline/model";
 import { useEffect, useMemo, useState } from "react";
 import { buildMove, type MovesWire } from "@/lib/moves";
 import { DealMoves, FirstMove, Firsts, FreeToday, leadMove, useDealMoves } from "./HomeMoves";
@@ -152,7 +153,9 @@ export function Ui3Home() {
     }
     return out.slice(0, 3);
   }, [built, lead, me]);
-  const dueAll = (pipe?.due ?? []).filter((d) => !dealCos.has(d.company));
+  // Due on the member's own calendar day (pipeline/model.ts memberToday), the day the Pipeline page's cards read too.
+  const localToday = memberToday();
+  const dueAll = (pipe?.due ?? []).filter((d) => !dealCos.has(d.company) && (!d.due || d.due <= localToday));
   const due = dueAll.slice(0, Math.max(0, 4 - moves.length));
   const todoN = moves.length + dueAll.length;
 

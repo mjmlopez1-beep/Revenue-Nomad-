@@ -23,6 +23,7 @@
  * draft, example rows labelled Example (never sent, never counted) and suggested fractionals.
  * Phones: one column. The list, then a conversation or a new message fills the screen.
  */
+import { countText } from "../loadState";
 import { WorkflowDrafts } from "../alerts/Workflows";
 import { Outbox } from "../send/Send";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -545,8 +546,9 @@ export function Messages2() {
         {(
           [
             ["about", m === "compose" ? "This draft" : "This thread"],
-            ["sug", `Suggested · ${picks.length}`],
-            ["leads", `Referrals · ${leads.length}`],
+            // A count once its answer is here, "Loading" before, never "0" (trust audit, 2026-12-04).
+            ["sug", `Suggested · ${countText(peers && dir ? picks.length : null)}`],
+            ["leads", `Referrals · ${countText(peers ? leads.length : null)}`],
           ] as [Ctab, string][]
         ).map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={`ms2-ctab${tab === k ? " on" : ""}`} onClick={() => setCtab(k)}>

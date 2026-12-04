@@ -142,7 +142,7 @@ async function main() {
   const ctx = { me: { proOpens: null, plan: null, credits: 25 } as never, network: false, close: true };
   const items = TL.toolItems("engagements", ctx);
   const enrich = items.filter((x) => x.tab === "enrich").map((x) => `${x.label}=${x.cost}`);
-  check("Tools on Seats: the seat columns with their price a row", ["Rate paid=1 / row", "Month it ended=1 / row", "A holder out of the directory=1 / row", "Who held the seat=Free"].every((x) => enrich.includes(x)), enrich);
+  check("Tools on Seats: the seat columns with their price a row", ["Rate paid=1 credit a row · 25 left", "Month it ended=1 credit a row · 25 left", "A holder out of the directory=1 credit a row · 25 left", "Who held the seat=Free"].every((x) => enrich.includes(x)), enrich);
   check("Tools on Seats: no export, CSV or download anywhere", !items.some((x) => /export|csv|download/i.test(`${x.label} ${x.sub}`)));
   check("the companies list keeps its own Enrich items, no seat ones", !TL.toolItems("companies", ctx).some((x) => x.id.startsWith("seat-")));
 

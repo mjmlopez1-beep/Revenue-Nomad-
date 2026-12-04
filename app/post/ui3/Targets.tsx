@@ -12,6 +12,7 @@
  * The full Companies table (every column, filter, sort and saved view) is today's workbench, one
  * click away ("Full table"). The top bar's search narrows these lists too.
  */
+import { Count, ListFailed } from "../loadState";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import { useApp } from "../shell/pages";
@@ -163,8 +164,9 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   // Back from a company opened here, or one just opened in its row: the row scrolls into view and is highlighted for a moment (keepOpened.ts).
   const { flashId, flash } = useFlashRow("targets", rows.length > 0);
 
-  const head =
-    tab === "saved"
+  const head = t.loading
+    ? "Loading every company."
+    : tab === "saved"
       ? n
         ? `${numWord(n)} saved ${n === 1 ? "company" : "companies"}${chip ? `, ${chip.l.toLowerCase()}` : ""}.`
         : "Nothing saved here yet."
@@ -221,7 +223,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           <button type="button" className="m-qcard am" aria-pressed={tile === "hiring"} onClick={() => (setTile(tile === "hiring" ? "all" : "hiring"), setTab("all"))}>
             <Ic n="brief" className="m-qi" />
             <h3 className="m-h3">Who&apos;s hiring for my expertise?</h3>
-            <p>{hiringMine.length ? `${plural(hiringMine.length, "company", "companies")} with an open ${fn ? `${fn} ` : ""}role now.` : "Companies with an open role in your function."}</p>
+            <p>{hiringMine.length && !t.loading ? `${plural(hiringMine.length, "company", "companies")} with an open ${fn ? `${fn} ` : ""}role now.` : "Companies with an open role in your function."}</p>
             <Art name="doorway" className="m-qart" />
             <span className="m-iconbtn m-go" aria-hidden="true">
               <Ic n="arrow" />
@@ -231,7 +233,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           <button type="button" className="m-qcard co" aria-pressed={hasIcp ? tile === "ideal" : undefined} onClick={() => (hasIcp ? (setTile(tile === "ideal" ? "all" : "ideal"), setTab("all")) : openIcp())}>
             <Ic n="star" className="m-qi" />
             <h3 className="m-h3">Who fits my ideal client?</h3>
-            <p>{!hasIcp ? "Say who you want as clients, and Merlin lists the companies that match." : ideal.length ? `${plural(ideal.length, "company", "companies")} match most of what is on file against your ideal client.` : "Companies that match most of your ideal client, from the facts on file."}</p>
+            <p>{!hasIcp ? "Say who you want as clients, and Merlin lists the companies that match." : ideal.length && !t.loading ? `${plural(ideal.length, "company", "companies")} match most of what is on file against your ideal client.` : "Companies that match most of your ideal client, from the facts on file."}</p>
             <Art name="summit" className="m-qart" />
             <span className="m-iconbtn m-go" aria-hidden="true">
               <Ic n="arrow" />
@@ -259,7 +261,8 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
               ] as const
             ).map(([k, l, cnt]) => (
               <button key={k} type="button" className="m-tab" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
-                {l} <span className="m-tc">{cnt.toLocaleString("en-US")}</span>
+                {/* Until every company is here a count would read low: a skeleton, never a number (trust audit, 2026-12-04). */}
+                {l} <Count n={t.loading ? null : cnt} className="m-tc" />
               </button>
             ))}
           </div>
@@ -289,9 +292,9 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           {QFS.map((x) => {
             const cnt = base.filter(x.f).length;
             return (
-              <button key={x.k} type="button" className="m-fchip" aria-pressed={qf === x.k} disabled={!cnt && qf !== x.k} onClick={() => (setQf(qf === x.k ? null : x.k), setLimit(PAGE))}>
+              <button key={x.k} type="button" className="m-fchip" aria-pressed={qf === x.k} disabled={(t.loading || !cnt) && qf !== x.k} onClick={() => (setQf(qf === x.k ? null : x.k), setLimit(PAGE))}>
                 <Ic n={x.ic} />
-                {x.l} ({cnt})
+                {x.l} (<Count n={t.loading ? null : cnt} />)
               </button>
             );
           })}
@@ -308,14 +311,16 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           </button>
         </div>
         <p className="m-eyebrow" style={{ marginTop: 22 }}>
-          {tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Watching" : "Saved"} · {n.toLocaleString("en-US")}
+          {tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Watching" : "Saved"} · <Count n={t.loading ? null : n} />
         </p>
         <h2 className="m-h2 tg-h">{head}</h2>
-        {tab === "opps" && !t.opps.length && (
+        {tab === "opps" && !t.opps.length && !t.loading && (
           <p className="m-sub tg-why">Opportunities are companies hiring in your function, or a good fit for your practice with a way in. {c.me.icp ? "Widen your ideal client, or" : "Set your ideal client, or"} bring in who you know on Warm Paths.</p>
         )}
 
-        {t.loading && !t.all.length ? (
+        {t.loading && c.fullFailed ? (
+          <ListFailed what="Every company" retry={c.fullFailed} />
+        ) : t.loading ? (
           <Wait line="Loading every company" />
         ) : (
           // A table to assistive technology (table, rows, column headers, cells), laid out by the grid as before.

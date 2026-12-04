@@ -42,7 +42,7 @@ export function BellFocus({ children }: { children: ReactNode }) {
     </span>
   );
 }
-import { UNLOCKS_LEFT_TIP, onPaidPlan, planRuleLine, trialPillWords, unlocksLeft, unlocksLeftWords } from "./display";
+import { UNLOCKS_LEFT_TIP, creditsLabel, onPaidPlan, planRuleLine, trialPillWords, unlocksLeftWords } from "./display";
 import { TRIAL_RULE } from "@/lib/tableFields";
 import { Questions } from "../landing/Questions";
 import { mailto } from "../landing/contact";
@@ -67,11 +67,9 @@ export const lostLinkText = (support: string | null | undefined, emailOn: boolea
  * and already says so, and a screen carries one urgent thing at a time. A change in the balance
  * is read out ("24 credits") for screen readers.
  *
- * When the day's unlock limit binds before the balance (Me.unlocksLeft below credits, an account's
- * first day most of all), a second line says so: "25 unlocks left today" ("25 unlocks today" on
- * the narrowest phones), so the wall is never a surprise. `unlockTip` says why, in its tooltip. On a
- * phone beside the Upgrade chip or the Messages button the line gives way (billing.css, post.css): the
- * record's unlock line says it, and so does the pill's spoken name.
+ * One label, "12 credits", on every plan and width (trust audit, 2026-12-04). The day's unlock limit and the
+ * trial's companies left today are in its tooltip (`unlockTip` says why the limit binds) and said at the
+ * action they apply to, never beside the balance.
  */
 export function CreditsPill({
   me,
@@ -89,10 +87,9 @@ export function CreditsPill({
 }) {
   const low = me.credits <= 3 && !quiet;
   const owed = me.owed ?? 0;
-  // One credits story per plan (owner audit, 2026-12-02): the trial says its companies left today and the credits, never
-  // "unlocks"; Pro and Close say the credits alone; Free (and billing off) say the day's unlocks where they bind.
+  // The pill is the balance alone (trust audit, 2026-12-04). The trial's companies left today and Free's day's unlocks are
+  // in its title here, and said at the action they apply to.
   const trialPill = trialPillWords(me);
-  const left = trialPill ? null : unlocksLeft(me);
   const trialLeft = trialPill ? me.proOpens! : null;
   const leftWords = trialPill ?? unlocksLeftWords(me);
   const [delta, setDelta] = useState<{ n: number; id: number } | null>(null);
@@ -113,11 +110,12 @@ export function CreditsPill({
       <button
         ref={btnRef}
         type="button"
-        className={`tp-credits${low ? " low" : ""}${leftWords ? " has-cap" : ""}`}
+        className={`tp-credits${low ? " low" : ""}`}
+        data-label={creditsLabel(me.credits)}
         onClick={onClick}
         aria-haspopup="dialog"
         aria-expanded={false}
-        aria-label={trialPill ? `${trialPill}${owed > 0 ? `, and you owe ${owed}` : ""}. Show where they came from.` : `You have ${plural(me.credits, "credit")}${owed > 0 ? ` and owe ${owed}` : ""}${me.meter ? `, ${me.meter.leftPct}% of this month's left` : ""}${leftWords ? `, ${leftWords.charAt(0).toLowerCase()}${leftWords.slice(1)}` : ""}. Show where they came from.`}
+        aria-label={`${creditsLabel(me.credits)}${owed > 0 ? `, and you owe ${owed}` : ""}${me.meter ? `, ${me.meter.leftPct}% of this month's left` : ""}. Show where they came from.`}
         title={
           owed > 0
             ? owedText(owed)
@@ -134,33 +132,16 @@ export function CreditsPill({
                     : undefined
         }
       >
-        {/* One line: the balance. With the day's limit binding, a second line under it (the pill then stacks the two). */}
+        {/* One clear label (trust audit, 2026-12-04): the number with the word credits beside it, on every plan and every
+            width. The trial's companies left today and the day's unlocks are said at the action they apply to, never here. */}
         <span className="tp-credits-top">
           <span className="tp-credits-i" aria-hidden>
             {/* A credit is a coin seen edge on: the ball stays the only circle. */}
             <Glyph name="credit" size={14} />
           </span>
-          {trialLeft ? (
-            // The trial: "40 companies left today · 12 credits", one line.
-            <>
-              <span className="num tp-credits-n">{trialLeft.left}</span>
-              <span className="tp-credits-l">
-                {trialLeft.left === 1 ? "company" : "companies"} left today · <span className="num">{me.credits}</span> credit{me.credits === 1 ? "" : "s"}
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="num tp-credits-n">{me.credits}</span>
-              <span className="tp-credits-l">credit{me.credits === 1 ? "" : "s"}</span>
-            </>
-          )}
+          <span className="num tp-credits-n">{Math.max(0, me.credits)}</span>
+          <span className="tp-credits-l">credit{me.credits === 1 ? "" : "s"}</span>
         </span>
-        {left !== null && (
-          <span className="tp-credits-cap" aria-hidden>
-            {left === 0 ? "No unlocks" : <><span className="num">{left}</span> {left === 1 ? "unlock" : "unlocks"}</>}
-            <span className="tp-credits-cap-left"> left</span> today
-          </span>
-        )}
         {/* The credits meter, thin, in the new look's pill (credits/Meter.tsx; its percent is in the title and the spoken name). */}
         {me.meter && (
           <span className={`tp-credits-meter${me.meter.low ? " low" : ""}`} aria-hidden>

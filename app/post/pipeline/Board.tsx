@@ -47,6 +47,7 @@ import {
   colTotal,
   dropStage,
   money,
+  memberToday,
   nextOf,
   passes,
   shownMonthly,
@@ -116,7 +117,8 @@ export function PipelineBoard() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [panel, moving]);
 
-  const today = view?.today ?? new Date().toISOString().slice(0, 10);
+  // The member's own day for every card and the summary (lib/localDay.ts), never the server's UTC day.
+  const today = memberToday();
   const deals = view?.entries ?? [];
   const first = !!view && deals.length === 0;
   const showEx = first && !exGone && !c.start.stripOff(EX_KEY) && !(c.me.stripsOff ?? []).includes(EX_KEY);
@@ -213,7 +215,7 @@ export function PipelineBoard() {
         {(mode === "table" && pipeSortWords(tableSort.state)) || SORTS.find((s) => s.key === sort)!.label}
       </button>
       <span className="pl2-sum" role="status">
-        <span>{last ? `Moved ${last.name} to ${STAGE_WORDS[last.to]}. You marked it.` : summaryWords(view, routes)}</span>
+        <span>{last ? `Moved ${last.name} to ${STAGE_WORDS[last.to]}. You marked it.` : summaryWords(view, routes, today)}</span>
         {last && (
           <button type="button" className="pl2-undo" onClick={() => void undo()} disabled={busy}>
             Undo
