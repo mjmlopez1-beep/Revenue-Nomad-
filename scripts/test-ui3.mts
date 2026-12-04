@@ -286,7 +286,7 @@ async function main() {
     check("F17: Opportunities put hiring in the member's function first", /Number\(b\.hire\) - Number\(a\.hire\)/.test(read("app/post/ui3/data.ts")));
     // F1 in the pages: the band only from RouteLink.rel; F28 headline; F32 one fellow count; F33 who you know.
     const wp = read("app/post/ui3/Warm.tsx");
-    check("F1: Warm Paths says a band only from rel, else how the two are connected", /l0\.rel \?/.test(wp) && !/\.band\} relationship/.test(wp) && /\{l\.rel && \(/.test(wp));
+    check("F1: Warm Paths says a band only from rel, else how the two are connected", (/l0\.rel \?/.test(wp) || (/howWords\(route\?\.links\[0\]\)/.test(wp) && /l\.rel \? `\$\{l\.rel\} relationship/.test(read("app/post/ui3/model.ts")))) && !/\.band\} relationship/.test(wp) && /\{l\.rel && \(/.test(wp));
     check("F1: the graph weighs a link by rel only; any other link is drawn as connected", /l\.rel \? SW\[l\.rel\]/.test(read("app/post/ui3/Graph.tsx")) && !/SW\[l\.band\]/.test(read("app/post/ui3/Graph.tsx")));
     check("F28: the headline never reads 'the company at <company>', and a cold route is not 'closer than you think'", !/"the company" :/.test(wp) && /cold \? "Start with a direct note\."/.test(wp));
     check("F32: My Network's card, chip and line count fellow fractionals one way", /fellow: !!p\.member,/.test(net) && /k: "member", l: "Fellow fractionals", f: \(x\) => x\.fellow/.test(net) && !/plural\(warm\.directory/.test(net));

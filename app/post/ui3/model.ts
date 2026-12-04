@@ -20,7 +20,7 @@ import { coFitFacts, isOpenSeat, namedFn, openSince, regionOf, repeatHirer, show
 import type { EngagementRec } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { raiseMonth, raisedWithin } from "@/lib/funding/types";
-import type { WarmRow, WarmView } from "@/lib/paths/types";
+import type { RouteLink, RouteText, WarmRow, WarmView } from "@/lib/paths/types";
 
 export type TraitKey = IcpKey;
 export type SignalKey = "fractional" | "yourFn" | "repeat" | "hiringNow" | "raised";
@@ -299,6 +299,42 @@ export function warmList(v: WarmView | null | undefined): WarmRow[] {
     .filter((r) => isWarm(r) && !r.locked && !!r.name)
     .sort((a, b) => Number(b.hiringNow) - Number(a.hiringNow) || (ODDS_RANK[b.odds] ?? 0) - (ODDS_RANK[a.odds] ?? 0) || b.fit - a.fit || (b.best ?? 0) - (a.best ?? 0) || a.rank - b.rank);
 }
+/**
+ * The path Home calls ready: the first of the warm list (the company Warm Paths opens on), and only when its route is
+ * there in words (WarmRow.route: who to go through, how the member knows them, who decides). Warm Paths shows that same
+ * text before its drawing, so Home never says a path is ready that Warm Paths can't show.
+ */
+export function readyPath(v: WarmView | null | undefined): WarmRow | null {
+  const r = warmList(v)[0];
+  return r && r.route ? r : null;
+}
+/**
+ * How the member knows the first person on a route, in one line: the band only where Merlin derives one, else how the two
+ * are connected, and where it comes from when the words don't already say it ("From your LinkedIn since 2023, not met").
+ */
+export function howWords(l: Pick<RouteLink, "rel" | "words" | "from"> | RouteText["how"] | null | undefined): string | null {
+  if (!l) return null;
+  const from = l.from ? `${l.from.charAt(0).toLowerCase()}${l.from.slice(1)}` : null;
+  const tail = from && !/^from /i.test(l.words) && !(/Merlin/.test(l.words) && /Merlin/.test(from)) ? from : null;
+  return l.rel ? `${l.rel} relationship: ${l.words.charAt(0).toLowerCase()}${l.words.slice(1)}${tail ? `, from ${tail}` : ""}.` : `${l.words}${tail ? `. From ${tail}` : ""}.`;
+}
+
+/** A route's three lines and its one action, as Warm Paths writes them above the drawing (and when the drawing is slow or fails). */
+export function routeLines(t: RouteText, company: string): { who: string; whoSub: string | null; how: string; decider: string; act: string; to: "through" | "decider" } {
+  const first = (x: string) => x.trim().split(/\s+/)[0];
+  const dSub = t.decider.sub ? t.decider.sub.replace(/ · decides$/, "").replace(/^decides$/, "") : "";
+  const decider = t.decider.company ? `Nobody who decides at ${company} is on file yet.` : `${t.decider.label}${dSub ? `, ${dSub},` : ""} decides at ${company}.`;
+  const howLine = howWords(t.how) ?? "";
+  if (t.through)
+    return { who: `Go through ${t.through.label}.`, whoSub: t.through.sub, how: howLine, decider, act: t.through.locked ? "Draft a note" : `Draft a note to ${first(t.through.label)}`, to: "through" };
+  const named = !t.decider.locked && !t.decider.company;
+  return { who: t.cold || !named ? `Write to ${named ? t.decider.label : "whoever decides"} directly.` : `Write to ${t.decider.label} yourself.`, whoSub: null, how: howLine, decider, act: named ? `Draft a note to ${first(t.decider.label)}` : "Draft a note", to: "decider" };
+}
+
+/** Where Warm Paths' drawing is: on its way, slow (past Warm.tsx MAP_SLOW_MS), failed (Try again), off, or drawn. */
+export type MapState = "loading" | "slow" | "failed" | "off" | "ready";
+export const mapStateOf = (way: { data: unknown; failed: boolean; off: boolean }, slow: boolean): MapState => (way.data ? "ready" : way.failed ? "failed" : way.off ? "off" : slow ? "slow" : "loading");
+
 /** Ways in at companies still locked for the member: a count, said apart ("open the company to see who"). */
 /** The server's own count (WarmView.lockedWays) when it is higher: a way in at a locked company outside the ranked rows still counts. */
 export const lockedWarm = (v: WarmView | null | undefined) => Math.max((v?.rows ?? []).filter((r) => isWarm(r) && (r.locked || !r.name)).length, v?.lockedWays ?? 0);

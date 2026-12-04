@@ -16,7 +16,7 @@ import { useSkinArt } from "./skinArt";
 import { TerraceDoor } from "./terrace";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
-import type { RouteStepView, RouteView } from "@/lib/paths/types";
+import { routeTextOf, type RouteStepView, type RouteText, type RouteView } from "@/lib/paths/types";
 import { ROUTE_TYPE_HINT, type RouteType } from "@/lib/paths/rank";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
@@ -34,7 +34,7 @@ import { useUi3Head } from "./head";
 import { askOf, loadWarm, lockedWarm, takeWarmFocus, useTargets, useWarmShared, warmList } from "./data";
 import { beforeImportWays } from "./coIntel";
 import { HolderAct } from "./CompanyPeople";
-import { isGoodFit } from "./model";
+import { howWords, isGoodFit, mapStateOf, routeLines, type MapState } from "./model";
 import { icpEmpty } from "../model";
 import { ImportPicker } from "./ImportPicker";
 import { Ic } from "./icons";
@@ -115,6 +115,17 @@ export function Ui3Warm() {
   useEffect(() => {
     if (ask && directNamed && !noneRef.current) (setAsk(false), setNoteTo(true));
   }, [ask, directNamed]);
+  // The drawing waits on the company's way in (GET /api/paths?way=): past MAP_SLOW_MS the page says so, the route in words still up.
+  const [slow, setSlow] = useState(false);
+  const waiting = !!id && !way.data && !way.failed && !way.off;
+  useEffect(() => {
+    setSlow(false);
+    if (!waiting) return;
+    const t = setTimeout(() => setSlow(true), MAP_SLOW_MS);
+    return () => clearTimeout(t);
+  }, [waiting, id]);
+  // "Draft a note" from the route in words, before the drawing is here: the person's own note (PersonCard.tsx PersonDraftSheet).
+  const [textNote, setTextNote] = useState<PersonRef | null>(null);
 
   if (view === "all" || view === "plan")
     return (
@@ -177,12 +188,15 @@ export function Ui3Warm() {
       away from {target?.company || target?.locked ? name : `${whoAt} at ${name}`}.
     </>
   );
-  /** How the first link reads: its band only where Merlin derives one, else how the two are connected. */
-  const l0 = route?.links[0] ?? null;
-  const fromWords = l0?.from ? `${l0.from.charAt(0).toLowerCase()}${l0.from.slice(1)}` : null;
-  // Where it comes from only when the words don't already say it ("From your LinkedIn since 2023, not met").
-  const fromTail = fromWords && !/^from /i.test(l0?.words ?? "") && !(/Merlin/.test(l0?.words ?? "") && /Merlin/.test(fromWords)) ? fromWords : null;
-  const firstLine = l0 ? (l0.rel ? `${l0.rel} relationship: ${l0.words.charAt(0).toLowerCase()}${l0.words.slice(1)}${fromTail ? `, from ${fromTail}` : ""}.` : `${l0.words}${fromTail ? `. From ${fromTail}` : ""}.`) : route?.why;
+  /** How the first link reads: its band only where Merlin derives one, else how the two are connected (model.ts howWords). */
+  const firstLine = howWords(route?.links[0]) ?? route?.why;
+  /**
+   * The route in words, before any drawing: from the route itself once it is here, else from Warm paths' own list
+   * (WarmRow.route, loaded with the page and the row Home's "ready" reads), so who to approach shows even while the
+   * drawing is slow or failed.
+   */
+  const text: RouteText | null = route ? routeTextOf(route) : rowOf?.route ?? null;
+  const mapState: MapState = mapStateOf(way, slow);
 
   const skinArt = useSkinArt();
   return (
@@ -369,12 +383,6 @@ export function Ui3Warm() {
                     </span>
                   </Chip>
                 )}
-                {route && (
-                  <button type="button" className="m-btn m-btn-primary" onClick={() => (directNamed && !noneRef.current ? setNoteTo(true) : setAsk(true))}>
-                    <Ic n={askAct?.k === "discuss" || askAct?.k === "reconnect" ? "cal" : "send"} />
-                    {askAct?.l ?? "Request an intro"}
-                  </button>
-                )}
                 {routes.length > 1 && (
                   <button type="button" className="m-btn m-btn-secondary" onClick={() => setAlt(a === 0 ? 1 : 0)}>
                     {a === 0 ? `Explore ${routes.length - 1} alternative ${routes.length > 2 ? "paths" : "path"}` : "Back to the warmest path"}
@@ -383,11 +391,31 @@ export function Ui3Warm() {
               </div>
             </div>
 
-            {way.data === null && !way.off && !way.failed ? (
-              <Wait line="Drawing your way in" />
+            {text && id && (
+              <TextRoute
+                t={text}
+                company={name}
+                act={
+                  route
+                    ? { label: askAct?.l ?? "Request an intro", icon: askAct?.k === "discuss" || askAct?.k === "reconnect" ? "cal" : "send", go: () => (directNamed && !noneRef.current ? setNoteTo(true) : setAsk(true)) }
+                    : {
+                        label: routeLines(text, name).act,
+                        icon: "send",
+                        go: () => {
+                          const p = text.through ?? (text.decider.company ? null : text.decider);
+                          if (!p) return c.openCompany(id);
+                          const at = !text.through;
+                          setTextNote({ companyId: at ? id : null, label: p.label, named: !p.locked, sub: p.sub, how: [howWords(text.how) ?? ""] });
+                        },
+                      }
+                }
+              />
+            )}
+            {mapState === "loading" || mapState === "slow" || mapState === "failed" ? (
+              <MapWait state={mapState} hasText={!!text} onRetry={() => void way.reload()} />
             ) : route ? (
               <>
-                <section className="m-panel gr-panel">
+                <section className="m-panel gr-panel" data-map-state="ready">
                   <Graph routes={routes} act={a} onPick={setAlt} youInitials={initialsOf(me.name)} youSub={me.title || "You"} />
                   <GraphLegend hint="Point at or tap a person to see their path. Tap the other path to switch." />
                 </section>
@@ -482,6 +510,8 @@ export function Ui3Warm() {
       </div>
       {/* Someone named at the company, nobody in between: the same note as the company page's Draft a note to them. */}
       {noteTo && target && <PersonDraftSheet r={nodeRef(target)} onClose={() => setNoteTo(false)} onNone={() => ((noneRef.current = true), setNoteTo(false), setAsk(true))} />}
+      {/* Before the drawing: the note to the first person on the route in words. With no note to draft, their company's page has every way to reach them. */}
+      {textNote && !route && <PersonDraftSheet r={textNote} onClose={() => setTextNote(null)} onNone={() => (setTextNote(null), id ? c.openCompany(id) : undefined)} />}
       {ask && route && id && (
         <AskSheet
           route={route}
@@ -496,6 +526,72 @@ export function Ui3Warm() {
         />
       )}
     </main>
+  );
+}
+
+/** How long the drawing may take before the page says so (the route in words stays up). */
+export const MAP_SLOW_MS = 4000;
+export const MAP_SLOW_TEXT = "The map is taking a while. Here is your way in.";
+export const MAP_SLOW_NO_TEXT = "The map is taking a while.";
+
+/**
+ * The route in words, above the drawing: who to go through, how the member knows them, who decides, and the one next
+ * action. It never waits on the drawing. Nothing is sent from here: the action drafts a note the member sends themself.
+ */
+export function TextRoute({ t, company, act }: { t: RouteText; company: string; act: { label: string; icon: "send" | "cal"; go: () => void } }) {
+  const l = routeLines(t, company);
+  return (
+    <section className="m-panel wp-text" aria-label={`Your way in at ${company}`} data-text-route={l.to}>
+      <ol className="wp-text-l">
+        <li>
+          <span className="m-eyebrow muted">Who to approach</span>
+          <b data-route-who>{l.who}</b>
+          {l.whoSub ? <span className="m-small">{l.whoSub}</span> : null}
+        </li>
+        <li>
+          <span className="m-eyebrow muted">How you know them</span>
+          <span data-route-how>{l.how}</span>
+        </li>
+        <li>
+          <span className="m-eyebrow muted">Who decides</span>
+          <span data-route-decider>{l.decider}</span>
+        </li>
+      </ol>
+      <button type="button" className="m-btn m-btn-primary" data-route-act onClick={act.go}>
+        <Ic n={act.icon} />
+        {act.label}
+      </button>
+    </section>
+  );
+}
+
+/** Where the drawing goes while it isn't here: on its way, slow (the route in words stays above), or failed with Try again. */
+export function MapWait({ state, hasText, onRetry }: { state: "loading" | "slow" | "failed"; hasText: boolean; onRetry: () => void }) {
+  if (state === "failed")
+    return (
+      <section className="m-panel wp-mapwait" data-map-state="failed" role="alert">
+        <div className="empty">
+          <b>{hasText ? "The map didn't load. Your way in is above." : "The map didn't load."}</b>
+          <span className="m-sub">Check your connection and try again.</span>
+          <div className="nm-acts">
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onRetry}>
+              Try again
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  return (
+    <section className="m-panel wp-mapwait" data-map-state={state} aria-live="polite">
+      {state === "slow" ? (
+        <div className="empty">
+          <b>{hasText ? MAP_SLOW_TEXT : MAP_SLOW_NO_TEXT}</b>
+          <span className="m-sub">The drawing shows here when it is ready.</span>
+        </div>
+      ) : (
+        <Wait line="Drawing your way in" />
+      )}
+    </section>
   );
 }
 

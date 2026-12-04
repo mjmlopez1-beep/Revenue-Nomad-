@@ -607,6 +607,37 @@ export interface WarmRow {
   plan: boolean;
   /** The order of the ranked list (1 is best). */
   rank: number;
+  /**
+   * The best route as text (routeTextOf), for a company the member can see: Warm Paths shows it before the drawing, and
+   * Home says a path is ready only when there is one. Null while locked or with no route. Older servers leave it out.
+   */
+  route?: RouteText | null;
+}
+
+/** A route in words: who to go through, how the member knows them, and who decides there. */
+export interface RouteText {
+  /** The person to go through, or null with nobody in between (the member writes to who decides themself). */
+  through: { label: string; sub: string | null; locked: boolean } | null;
+  /** How the member knows the first person on it: the first link's words, its band where Merlin derives one, where it comes from. */
+  how: { words: string; rel: PathBand | null; from: string | null };
+  /** Who decides there, as the member may see them (a role while their name is locked; the company when nobody is on file). */
+  decider: { label: string; sub: string | null; locked: boolean; company: boolean };
+  /** Nobody in between and the member has never met them: a note out of the blue. */
+  cold: boolean;
+}
+
+/** A route's text (RouteText) from the route itself: the same words whether Warm Paths has the drawing or only the list. */
+export function routeTextOf(v: Pick<RouteView, "nodes" | "links" | "between" | "src">): RouteText | null {
+  const last = v.nodes[v.nodes.length - 1];
+  const l0 = v.links[0];
+  if (!last || !l0 || v.nodes.length < 2) return null;
+  const p1 = v.between > 0 ? v.nodes[1] : null;
+  return {
+    through: p1 ? { label: p1.label, sub: p1.sub, locked: !!p1.locked } : null,
+    how: { words: l0.words, rel: l0.rel, from: l0.from ?? null },
+    decider: { label: last.label, sub: last.sub, locked: !!last.locked, company: !!last.company },
+    cold: v.between === 0 && (v.src === "direct" || !!l0.none),
+  };
 }
 
 /** Where a quadrant line sits, from the companies on the page, and the words for it. */

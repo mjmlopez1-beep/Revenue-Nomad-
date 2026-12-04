@@ -22,12 +22,21 @@ export function openWay(company: string) {
 
 type Got<T> = { data: T | null; off: boolean; failed: boolean };
 
+/**
+ * A read that never waits for good: past GET_TIMEOUT_MS it is given up and reads as failed, so the page shows its Try
+ * again instead of a loader that never ends (the audit's "Drawing your way in").
+ */
+export const GET_TIMEOUT_MS = 25_000;
 async function getJson<T>(q: string): Promise<{ ok: boolean; j: T | null }> {
+  const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const t = ac ? setTimeout(() => ac.abort(), GET_TIMEOUT_MS) : null;
   try {
-    const r = await fetch(`/api/paths?${q}`, { cache: "no-store" });
+    const r = await fetch(`/api/paths?${q}`, { cache: "no-store", ...(ac ? { signal: ac.signal } : {}) });
     return { ok: r.ok, j: (await r.json().catch(() => null)) as T | null };
   } catch {
     return { ok: false, j: null };
+  } finally {
+    if (t) clearTimeout(t);
   }
 }
 
@@ -68,6 +77,8 @@ export function useWayIn(company: string | null): Got<WayInView> & { reload: () 
   const [s, setS] = useState<Got<WayInView>>({ data: null, off: false, failed: false });
   const reload = useCallback(async () => {
     if (!company) return;
+    // Try again reads as loading again, not as the failure it is answering.
+    setS((x) => (x.failed ? { ...x, failed: false } : x));
     const { ok, j } = await getJson<{ way?: WayInView | { on: false } | { none: true } }>(`way=${encodeURIComponent(company)}`);
     const w = j?.way;
     if (!ok || !w) setS((x) => ({ ...x, failed: true }));
