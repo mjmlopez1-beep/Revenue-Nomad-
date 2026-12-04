@@ -346,3 +346,18 @@
   font-size: 13px;
   color: #28322d;
 }
+
+/* "I asked for it": the day the member asked LinkedIn for their download. */
+.cp-asked {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f1f8f4;
+  border: 1px solid #d3e8dc;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink);
+}
+.cp-asked-btn {
+  min-height: 44px;
+}

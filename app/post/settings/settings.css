@@ -708,12 +708,278 @@
   color: var(--ink);
 }
 
-/* ----- Connections ----- */
+/* ----- Connections: one column of big cards, in groups (owner beta, 2026-12-04) ----- */
 .st-conn {
   margin: 0 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.st-cgroup {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.st-cgroup-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+.st-cgroup-h h2 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 26px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.st-cgroup-h > span {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.st-ccards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.st-ccard {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
+  background: var(--surface);
   overflow: hidden;
+}
+.st-ccard.open {
+  border-color: #b9d6c8;
+  box-shadow: 0 1px 0 rgba(11, 29, 24, 0.04);
+}
+.st-ccard-top {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 20px;
+  min-height: 92px;
+}
+.st-ccard-top .st-tile {
+  width: 52px;
+  height: 52px;
+  flex-basis: 52px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+.st-ccard-t {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.st-ccard-name {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.st-ccard-gives {
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--ink);
+}
+.st-ccard-st {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 13px;
+}
+.st-ccard-st .st-pill {
+  align-self: center;
+}
+.st-ccard-act {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.st-ccard-act .st-manage {
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 14px;
+}
+.st-ccard .st-conn-ask > div,
+.st-ccard .st-conn-detail > div {
+  border-bottom: 0;
+  border-top: 1px solid var(--line);
+  padding: 18px 20px;
+}
+.st-more {
+  align-self: flex-start;
+  min-height: 44px;
+  font-size: 14px;
+}
+.st-fb-t {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--ink);
+  padding-bottom: 10px;
+}
+.st-feedsbox .st-kicker {
+  padding-top: 2px;
+}
+/* Claude and ChatGPT: the three steps, the wait, and what to ask once connected (AppConnect.tsx). */
+.st-app-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.st-app-steps > li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.st-app-n {
+  flex: 0 0 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--m-forest, #0b1d18);
+  color: var(--m-on-forest, #f3efe6);
+  font-weight: 800;
+  font-size: 13px;
+}
+.st-app-b {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.st-app-b > strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+.st-app-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+.st-app-code code {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f7f8f7;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.st-app .btn,
+.st-payoff .btn {
+  min-height: 44px;
+}
+.st-app-wait {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding-top: 4px;
+}
+/* The one bright button while a card waits, or for the next step: the volt (the skin's action colour). */
+.st-volt {
+  background: var(--m-action, #c9f24d) !important;
+  border-color: var(--m-action, #c9f24d) !important;
+  color: var(--m-on-action, #0b1d18) !important;
+  font-weight: 800;
+  padding: 0 20px;
+}
+.st-volt:hover {
+  background: var(--m-action-hover, #d5f56e) !important;
+}
+.st-pulse {
+  animation: st-pulse 2.2s ease-in-out infinite;
+}
+@keyframes st-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(201, 242, 77, 0.6); }
+  50% { box-shadow: 0 0 0 9px rgba(201, 242, 77, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-pulse { animation: none; }
+}
+.st-dev {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--body-ink);
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+.st-dev .tp-flink {
+  min-height: 32px;
+}
+.st-payoff {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #f1f8f4;
+  border: 1px solid #d3e8dc;
+}
+.st-payoff-h {
+  font-size: 17px;
+  line-height: 23px;
+  color: var(--ink);
+}
+.st-payoff-q {
+  margin: 0;
+  padding: 12px 14px;
+  border-left: 4px solid var(--m-action, #c9f24d);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink);
+}
+.st-payoff-counts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+.st-payoff-counts dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+.st-payoff-counts dl > div {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.st-payoff-counts dt {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--body-ink);
+}
+.st-payoff-counts dd {
+  margin: 2px 0 0;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.st-payoff-counts dd em {
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0b6b45;
 }
 .st-conn-row {
   display: grid;
@@ -788,6 +1054,12 @@
 }
 .st-tile-clay {
   background: #fff4e0;
+}
+.st-tile-claude {
+  background: #fbe3d6;
+}
+.st-tile-chatgpt {
+  background: #eef1ef;
 }
 .st-tile-csv {
   background: #eef1ef;
@@ -1272,6 +1544,23 @@
 .tp-phone .st-conn {
   margin: 0 16px;
 }
+.tp-phone .st-ccard-top {
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 12px 14px;
+  padding: 16px;
+}
+.tp-phone .st-ccard-top .st-tile {
+  width: 44px;
+  height: 44px;
+}
+.tp-phone .st-ccard-act {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+}
+.tp-phone .st-ccard .st-conn-ask > div,
+.tp-phone .st-ccard .st-conn-detail > div {
+  padding: 16px;
+}
 .tp-phone .st-main > .st-note {
   padding: 12px 16px 0;
 }
@@ -1326,3 +1615,12 @@
 .st-src-x:focus-visible, .st-src-back:focus-visible { outline: 2px solid var(--pine); outline-offset: 2px; }
 .st-src-off { margin: 0; font-size: 13px; color: var(--muted); }
 .st-src-back { padding: 0; border: 0; background: none; color: var(--pine); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+@media (max-width: 640px) {
+  .st-ccard-top {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .st-ccard-act {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+}

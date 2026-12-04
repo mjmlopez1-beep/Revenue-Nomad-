@@ -39,7 +39,9 @@ import { openPlans } from "../Billing";
 import { closeTierName } from "@/lib/billing/rules";
 import { useApp } from "../shell/pages";
 import type { ConnKey } from "./at";
-import { REMOVE, connectStep, dayWords, staysOff, type ConnRow, type Feed } from "./model";
+import { REMOVE, appsOf, connectStep, csvTucked, dayWords, staysOff, type ConnRow, type Feed } from "./model";
+import { AppDetail } from "./AppConnect";
+import { ConnCard } from "./ConnCard";
 import { runRemove, send } from "./calls";
 import { FathomRow } from "./FathomRow";
 import { ClayConnRow } from "./ClayConnRow";
@@ -53,20 +55,33 @@ export interface ConnData {
   setInteg: (v: IntegrationsView) => void;
   granola: GranolaStatus | null;
   apps: { id: string; name: string; connectedAt: string; lastUsedAt: string }[] | null;
-  reloadApps: () => void;
+  reloadApps: () => Promise<unknown>;
 }
 
 /** Each row's icon: the service's own (LinkedIn's on these signed-in pages only), a plain glyph for a webhook or a file. */
-export const CONN_ICON: Record<ConnKey, Service> = { google: "google", linkedin: "linkedin", lix: "linkedin", csv: "csv", slack: "slack", hook: "webhook", granola: "granola", agent: "claude" };
+export const CONN_ICON: Record<ConnKey, Service> = { google: "google", linkedin: "linkedin", lix: "linkedin", csv: "csv", slack: "slack", hook: "webhook", granola: "granola", claude: "claude", chatgpt: "chatgpt" };
+
+/** The four kinds of connection, each under its own heading so the page reads top to bottom. */
+type Group = "know" | "alerts" | "calls";
+const GROUP_OF: Record<ConnKey, Group> = { google: "know", linkedin: "know", lix: "know", claude: "know", chatgpt: "know", csv: "know", slack: "alerts", hook: "alerts", granola: "calls" };
+const GROUPS: { k: Group; h: string; lead: string }[] = [
+  { k: "know", h: "Who you know", lead: "Each one turns the people you know into warm paths. Only you see them." },
+  { k: "alerts", h: "Where your alerts go", lead: "Merlin posts the alerts you pick. It reads nothing there." },
+  { k: "calls", h: "Your calls", lead: "Draft from a call you pick." },
+];
+/** Who you know, in the order the owner asked for: Google, LinkedIn, Claude and ChatGPT, then any other contacts file. */
+const KNOW_ORDER: ConnKey[] = ["google", "linkedin", "lix", "claude", "chatgpt", "csv"];
 
 export function Connections({ rows, open, setOpen, data, onNotif, flash }: { rows: ConnRow[]; open: ConnKey | null; setOpen: (k: ConnKey | null) => void; data: ConnData; onNotif: () => void; flash: (t: string, err?: boolean) => void }) {
   const c = useApp();
   const [asking, setAsking] = useState<ConnKey | null>(null);
   const [busy, setBusy] = useState<ConnKey | null>(null);
-  // A switch turned on whose connect flow is open (the row below it, or a file picker).
+  // A switch turned on whose connect flow is open (the card below it, or a file picker).
   const [pending, setPending] = useState<ConnKey | null>(null);
+  // Other contacts files, once Google, LinkedIn and Claude or ChatGPT are in: behind a small link (model.ts csvTucked).
+  const [showCsv, setShowCsv] = useState(false);
   const nameOf = (k: ConnKey) => rows.find((r) => r.key === k)?.name ?? "It";
-  // Connected: the switch is simply on. Its row closed with nothing connected: back to off, said plainly.
+  // Connected: the switch is simply on. Its card closed with nothing connected: back to off, said plainly.
   const wasOpen = useRef(open);
   useEffect(() => {
     if (pending && rows.find((r) => r.key === pending)?.on) setPending(null);
@@ -80,14 +95,19 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash }: { row
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+  // Landing on a card (?open=, or openSettings with a row): it comes into view.
+  useEffect(() => {
+    if (open) document.getElementById(`conn-${open}`)?.scrollIntoView({ block: "nearest" });
+  }, [open]);
   /** The flow ended with nothing connected (the picker closed, the file failed): the switch is back to off. */
   const stop = (k: ConnKey) => (why?: string) => {
     setPending((p) => (p === k ? null : p));
     flash(staysOff(nameOf(k), why), !!why);
   };
+  const appsFor = (k: ConnKey) => (k === "claude" || k === "chatgpt" ? appsOf(data.apps ?? [], k) : []);
   const remove = async (r: ConnRow) => {
     setBusy(r.key);
-    const res = await runRemove(REMOVE[r.key], data.apps ?? []);
+    const res = await runRemove(REMOVE[r.key], appsFor(r.key));
     setBusy(null);
     setAsking(null);
     if (!res.ok) return flash(res.error, true);
@@ -95,7 +115,7 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash }: { row
       const v = (res.data as { view?: IntegrationsView } | undefined)?.view;
       if (v) data.setInteg(v);
     }
-    if (r.key === "agent") data.reloadApps();
+    if (r.key === "claude" || r.key === "chatgpt") data.reloadApps();
     if (r.key === "linkedin" || r.key === "csv" || r.key === "lix") void loadKnown(true);
     if (r.key === "granola") void loadGranola(true);
     if (open === r.key) setOpen(null);
@@ -116,8 +136,6 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash }: { row
       case "granola-oauth":
         setPending(r.key);
         return startGranola(step.back);
-      case "page":
-        return c.openPage(step.page);
       case "open":
         setPending(r.key);
         setAsking(null);
@@ -135,86 +153,79 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash }: { row
     if (r.on) return setAsking(asking === r.key ? null : r.key);
     turnOn(r);
   };
+  const tucked = csvTucked(rows) && !showCsv && open !== "csv";
+  const card = (r: ConnRow) => {
+    const op = open === r.key;
+    const waiting = pending === r.key && !r.on;
+    return (
+      <ConnCard
+        key={r.key}
+        id={r.key}
+        tile={r.key}
+        icon={<ServiceIcon service={CONN_ICON[r.key]} size={24} />}
+        name={r.name}
+        gives={r.sub}
+        status={waiting ? (r.key === "claude" || r.key === "chatgpt" ? `Waiting for ${r.name}` : "Connecting") : r.status}
+        tone={r.trouble ? "warn" : r.on ? "on" : ""}
+        since={r.since}
+        toggle={<ConnToggle name={r.name} on={r.on} pending={waiting} busy={busy === r.key} disabled={(!!busy && busy !== r.key) || r.status === "Loading" || r.status === "Not set up on Merlin"} onFlip={() => flip(r)} />}
+        open={op}
+        onOpen={() => (setOpen(op ? null : r.key), setAsking(null))}
+      >
+        {r.remove && asking === r.key && (
+          <div className="st-conn-ask">
+            <div className="st-ask" role="group" aria-label="Please confirm">
+              <span>{r.remove.ask}</span>
+              <span className="st-ask-acts">
+                <button type="button" className="btn btn-sm st-btn-red" disabled={busy === r.key} aria-busy={busy === r.key} onClick={() => void remove(r)}>
+                  {busy === r.key ? "Turning off" : r.remove.yes}
+                </button>
+                <button type="button" className="btn btn-sm btn-pine" autoFocus onClick={() => setAsking(null)}>
+                  Keep it on
+                </button>
+              </span>
+            </div>
+          </div>
+        )}
+        {op && (
+          <div className="st-conn-detail">
+            <Detail k={r.key} row={r} data={data} onNotif={onNotif} flash={flash} pick={waiting} onStop={stop(r.key)} onDone={() => setPending((p) => (p === r.key ? null : p))} />
+          </div>
+        )}
+      </ConnCard>
+    );
+  };
   return (
     <>
-      <div className="st-conn" role="table" aria-label="Connections">
-        <div className="st-conn-row st-conn-headrow" role="row">
-          <span role="columnheader">Connection</span>
-          <span role="columnheader">Status</span>
-          <span role="columnheader">What it can read, and never</span>
-          <span role="columnheader">What it feeds</span>
-          <span role="columnheader">Last activity</span>
-          <span role="columnheader">On or off</span>
-        </div>
-        {rows.map((r) => {
-          const op = open === r.key;
-          const waiting = pending === r.key && !r.on;
+      <div className="st-conn" aria-label="Connections">
+        {GROUPS.map((g) => {
+          const list = rows.filter((r) => GROUP_OF[r.key] === g.k).sort((a, b) => KNOW_ORDER.indexOf(a.key) - KNOW_ORDER.indexOf(b.key));
+          const shown = list.filter((r) => !(r.key === "csv" && tucked));
+          const fathom = g.k === "calls" ? <FathomRow flash={flash} /> : null;
+          if (!shown.length && !fathom) return null;
           return (
-            <div key={r.key} className="st-conn-group" role="rowgroup">
-              <div className={`st-conn-row${op ? " open" : ""}`} role="row" data-conn={r.key}>
-                <span role="cell" className="st-conn-name">
-                  <span className={`st-tile st-tile-${r.key}`} aria-hidden>
-                    <ServiceIcon service={CONN_ICON[r.key]} size={18} />
-                  </span>
-                  <span className="st-two">
-                    <strong>{r.name}</strong>
-                    <span>{r.sub}</span>
-                  </span>
-                </span>
-                <span role="cell" className="st-two">
-                  <span className={`st-pill${r.on && !r.trouble ? " on" : ""}${r.trouble ? " warn" : ""}`}>{waiting ? "Connecting" : r.status}</span>
-                  <span className="st-faint">{r.since}</span>
-                </span>
-                <span role="cell" className="st-reads">
-                  <span>{r.reads}</span>
-                  <span className="st-never">
-                    <strong>Never:</strong> {r.never}
-                  </span>
-                </span>
-                <span role="cell" className="st-feeds">
-                  <Feeds feeds={r.feeds} />
-                </span>
-                <span role="cell" className="st-last">
-                  {r.last}
-                </span>
-                <span role="cell" className="st-conn-acts">
-                  <ConnToggle name={r.name} on={r.on} pending={waiting} busy={busy === r.key} disabled={(!!busy && busy !== r.key) || r.status === "Loading" || r.status === "Not set up on Merlin"} onFlip={() => flip(r)} />
-                  <button type="button" className="st-manage" aria-expanded={op} aria-label={`${op ? "Close" : r.on ? "Manage" : "Details of"} ${r.name}`} onClick={() => (setOpen(op ? null : r.key), setAsking(null))}>
-                    {op ? "Close" : r.on ? "Manage" : "Details"}
-                  </button>
-                </span>
+            <section key={g.k} className="st-cgroup" aria-label={g.h}>
+              <div className="st-cgroup-h">
+                <h2>{g.h}</h2>
+                <span>{g.lead}</span>
               </div>
-              {r.remove && asking === r.key && (
-                <div className="st-conn-ask" role="row">
-                  <div role="cell" className="st-ask" aria-label="Please confirm">
-                    <span>{r.remove.ask}</span>
-                    <span className="st-ask-acts">
-                      <button type="button" className="btn btn-sm st-btn-red" disabled={busy === r.key} aria-busy={busy === r.key} onClick={() => void remove(r)}>
-                        {busy === r.key ? "Turning off" : r.remove.yes}
-                      </button>
-                      <button type="button" className="btn btn-sm btn-pine" autoFocus onClick={() => setAsking(null)}>
-                        Keep it on
-                      </button>
-                    </span>
-                  </div>
-                </div>
+              <div className="st-ccards">
+                {shown.map(card)}
+                {/* Fathom, a call recorder for the call workflows (RN_FATHOM): a card beside Granola's. */}
+                {fathom}
+              </div>
+              {g.k === "know" && list.some((r) => r.key === "csv") && tucked && (
+                <button type="button" className="tp-flink st-more" onClick={() => (setShowCsv(true), c.phone || setOpen(null))}>
+                  Add another contacts file
+                </button>
               )}
-              {op && (
-                <div className="st-conn-detail" role="row">
-                  <div role="cell">
-                    <Detail k={r.key} row={r} data={data} onNotif={onNotif} flash={flash} pick={waiting} onStop={stop(r.key)} onDone={() => setPending((p) => (p === r.key ? null : p))} />
-                  </div>
-                </div>
-              )}
-            </div>
+            </section>
           );
         })}
-        {/* Enrich with Clay (RN_CLAY, optin: admins): a row like the others, never a banner of its own. */}
+        {/* Enrich with Clay (RN_CLAY, optin: admins): a card like the others, with the same switch. */}
         <ClayConnRow />
-        {/* Fathom, a call recorder for the call workflows (RN_FATHOM): its own small row, beside Granola's. */}
-        <FathomRow flash={flash} />
       </div>
-      <p className="st-note">Merlin never reads the text of an email or a message, through any connection. Turn one off and what it gave Merlin is deleted as its row says. Connections never spend a credit.</p>
+      <p className="st-note">Merlin never reads the text of an email or a message, through any connection. Turn one off and what it gave Merlin is deleted as its card says. Connections never spend a credit.</p>
     </>
   );
 }
@@ -384,7 +395,7 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
           <strong className="st-detail-h">{k === "linkedin" ? (info ? "Your LinkedIn connections file is in" : "Add your LinkedIn connections file") : info ? "Your contacts file is in" : "Add a contacts file"}</strong>
           <span>
             {k === "linkedin"
-              ? "Your own copy of your connections, a file LinkedIn gives you. Merlin matches the people in it to companies on Merlin, by profile link when the file has no companies. It never asks for your LinkedIn sign-in. Only you see them."
+              ? "Your own copy of your connections, a file LinkedIn gives you. It has each person's name and profile link, and Merlin matches them to the people on Merlin by both. It never asks for your LinkedIn sign-in. Only you see them."
               : "Any list with a name and a company. You match the columns and see a preview before anything is saved. Only the columns you pick reach Merlin."}
           </span>
           {k === "linkedin" ? (
@@ -404,7 +415,7 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
                   ["Added", dayWords(info.at, nowMs)],
                   ["Seen by", "Only you"],
                 ]
-              : [["Per person", k === "linkedin" ? "Name, profile link, and company and title where the file has them" : "Name, company, title"], ["Seen by", "Only you"], ["Cost", "Free, no credits"]]
+              : [["Per person", k === "linkedin" ? "Name, profile link, the date you connected" : "Name, company, title"], ["Seen by", "Only you"], ["Cost", "Free, no credits"]]
           }
         />
         <FeedsBox row={row} />
@@ -500,38 +511,20 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
     );
   }
   if (k === "granola") return <GranolaDetail row={row} status={data.granola} flash={flash} />;
-  // An agent, such as Claude: connecting, the tools' switches and the limit are Agent access's.
-  const apps = data.apps ?? [];
-  return (
-    <div className="st-detail">
-      <div className="st-detail-main">
-        <strong className="st-detail-h">{apps.length ? `${apps.length === 1 ? "1 app can" : `${apps.length} apps can`} use your Merlin account` : "Use Merlin from your own agent"}</strong>
-        <span>
-          {apps.length
-            ? "An agent asks Merlin in your own words and acts as you. It sees what you can see, and it asks before it spends a credit."
-            : "Add the Merlin connector to Claude or another agent, then ask in your own words. It asks before it spends a credit."}
-        </span>
-        {!apps.length && (
-          <ol className="st-steps">
-            <li>Open Agent access and copy the connector address.</li>
-            <li>Add it in your agent, and sign in to Merlin when it asks.</li>
-          </ol>
-        )}
-        <span className="st-acts">
-          <button type="button" className={`btn btn-sm${apps.length ? "" : " btn-pine"}`} onClick={() => c.openPage("agent")}>
-            {apps.length ? "Open Agent access" : "Set up in Agent access"}
-          </button>
-        </span>
-      </div>
-      <Facts title={apps.length ? "CONNECTED APPS" : "LIMITS"} rows={apps.length ? apps.map((a) => [a.name, `Since ${dayWords(a.connectedAt, nowMs)} · used ${dayWords(a.lastUsedAt, nowMs).toLowerCase()}`] as [string, string]) : [["Spending", "Always asks first"], ["Cost", "No credits to connect"]]} />
-      <FeedsBox row={row} />
-    </div>
-  );
+  // Claude or ChatGPT: the steps, the wait, and what to ask once it is connected (AppConnect.tsx).
+  return <AppDetail kind={k} apps={data.apps} reloadApps={data.reloadApps} flash={flash} side={<FeedsBox row={row} />} />;
 }
 
+/** Under every card: what it reads, what it never does, its last activity and what it feeds. */
 function FeedsBox({ row }: { row: ConnRow }) {
   return (
     <div className="st-facts st-feedsbox">
+      <span className="st-kicker">WHAT IT READS</span>
+      <span className="st-fb-t">{row.reads}</span>
+      <span className="st-kicker">NEVER</span>
+      <span className="st-fb-t">{row.never}</span>
+      <span className="st-kicker">LAST ACTIVITY</span>
+      <span className="st-fb-t">{row.last}</span>
       <span className="st-kicker">WHAT IT FEEDS</span>
       <Feeds feeds={row.feeds} />
     </div>

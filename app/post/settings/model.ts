@@ -17,6 +17,7 @@ import type { GranolaStatus } from "@/lib/granola/types";
 import { greetingWords, expandContractions, phraseSlot, asSentence, type VoiceStyle } from "@/lib/voice";
 import type { SettingsSection } from "../place";
 import type { ConnKey } from "./at";
+import { APP_NAME, kindOf, type AppKind } from "../agent/kinds";
 import type { ChanKey, Group, Row } from "../alerts/model";
 
 export type SecKey = SettingsSection;
@@ -188,7 +189,7 @@ export function connRows(x: ConnInput): ConnRow[] {
     rows.push({
       key: "google",
       name: "Google",
-      sub: "Contacts and calendar",
+      sub: "Who you know, from your contacts and calendar",
       on: !!g,
       status: !g ? (x.google.configured ? "Not connected" : "Not set up on Merlin") : stopped ? "Needs reconnecting" : "Connected",
       since: g ? `Since ${day(g.connectedAt)}${x.google.gmail ? " · Gmail too" : ""}` : "Part of getting started",
@@ -216,13 +217,13 @@ export function connRows(x: ConnInput): ConnRow[] {
     rows.push({
       key: "linkedin",
       name: "LinkedIn connections file",
-      sub: "Your own file from LinkedIn",
+      sub: "Your connections, matched by their profile link",
       on: !!li,
       status: li ? "Added" : "Not added",
       since: li ? (li.namesOnly ? `${n(li.rows)} people · ${n(li.byLink ?? 0)} matched by profile link` : `${n(li.rows)} people · ${n(li.matched)} at companies on Merlin`) : "Part of getting started",
       trouble: false,
       // LinkedIn's files from December 2026 have names and profile links only.
-      reads: "Names, profile links and the date you connected, and companies and titles where the file has them.",
+      reads: "Each connection's name, profile link and the date you connected. Nothing else: LinkedIn's file has no emails, companies or titles.",
       never: "Ask for your LinkedIn sign-in, contact anyone in it, or show it to another member.",
       last: li ? `Added ${day(li.at)}` : "Nothing yet",
       feeds: [
@@ -239,7 +240,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       rows.push({
         key: "lix",
         name: "LinkedIn data export",
-        sub: "Your own export, read on your device",
+        sub: "Who you message most, your roles and who vouched for you",
         on: !!lx,
         status: lx ? "Brought in" : "Not added",
         since: lx ? [c.connections ? `${n(c.connections)} connections` : "", c.warm ? `warmth for ${n(c.warm)}` : "", c.positions ? `${n(c.positions)} roles` : "", c.follows ? `${n(c.follows)} to follow` : ""].filter(Boolean).join(" · ") || "Nothing ticked" : "Request it early",
@@ -259,8 +260,8 @@ export function connRows(x: ConnInput): ConnRow[] {
     const cv = x.paths.csv;
     rows.push({
       key: "csv",
-      name: "A contacts file",
-      sub: "Any list with a name and a company",
+      name: "Other contacts files",
+      sub: "People from any list with a name and a company",
       on: !!cv,
       status: cv ? "Added" : "Not added",
       since: cv ? `${n(cv.rows)} people · ${n(cv.matched)} at companies on Merlin` : "Optional",
@@ -282,7 +283,7 @@ export function connRows(x: ConnInput): ConnRow[] {
     rows.push({
       key: "slack",
       name: "Slack",
-      sub: "Alerts in a channel you pick",
+      sub: "Your alerts, in a channel you pick",
       on: !!s,
       status: !integ ? "Loading" : s ? (s.broken ? "Stopped" : "Connected") : "Not connected",
       since: s ? (s.channel ? `${s.channel}${s.team ? ` in ${s.team}` : ""}` : `Since ${day(s.addedAt)}`) : "Email alerts still reach you",
@@ -298,7 +299,7 @@ export function connRows(x: ConnInput): ConnRow[] {
     rows.push({
       key: "hook",
       name: "Other tools",
-      sub: "A webhook for Zapier, Make or n8n",
+      sub: "Your alerts, sent to Zapier, Make or n8n",
       on: !!h,
       status: !integ ? "Loading" : h ? (h.broken ? "Stopped" : "Connected") : "Not connected",
       since: h ? `URL ends ${h.masked.slice(-4)}` : "Optional",
@@ -332,28 +333,31 @@ export function connRows(x: ConnInput): ConnRow[] {
       remove: gr.connected ? { ask: gr.via === "oauth" ? "Turn off Granola? Merlin ends its access and deletes it. Proposals you already drafted stay." : "Turn off Granola? Merlin deletes your key. Proposals you already drafted stay.", yes: "Turn off" } : null,
     });
   }
-  const apps = x.apps ?? [];
-  const lastUsed = [...apps].sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt))[0];
-  rows.push({
-    key: "agent",
-    name: "An agent, such as Claude",
-    sub: "Ask Merlin in your own words",
-    on: apps.length > 0,
-    status: !x.apps ? "Loading" : apps.length ? "Connected" : "Not connected",
-    since: apps.length ? (apps.length === 1 ? apps[0].name : `${apps.length} apps`) : "Optional",
-    trouble: false,
-    reads: "What you can already see in Merlin. It acts as you.",
-    never: "Spend a credit or send for signature without asking you first.",
-    last: lastUsed ? `Used ${day(lastUsed.lastUsedAt)}` : "Nothing yet",
-    feeds: [
-      { label: "Agent access", why: "Set up, switches and limits", page: "agent" },
-      { label: "Credits and usage", why: "What each ask spent", page: "credits" },
-    ],
-    go: apps.length ? "Manage" : "Connect",
-    remove: apps.length
-      ? { ask: apps.length === 1 ? `Turn off ${apps[0].name}? Its access stops at once.` : `Turn off all ${apps.length} apps? Their access stops at once.`, yes: apps.length === 1 ? "Turn off" : "Turn off all" }
-      : null,
-  });
+  // Claude and ChatGPT: a card each, each with its own status (owner beta, 2026-12-04). Claude Code and Cursor sit under Claude's, for developers.
+  for (const k of ["claude", "chatgpt"] as AppKind[]) {
+    const nm = APP_NAME[k];
+    const apps = appsOf(x.apps ?? [], k);
+    const lastUsed = [...apps].sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt))[0];
+    rows.push({
+      key: k,
+      name: nm,
+      sub: x.google ? `Ask Merlin in ${nm}, and let it bring in who you know from your email` : `Ask Merlin in ${nm}, in your own words`,
+      on: apps.length > 0,
+      status: !x.apps ? "Loading" : apps.length ? "Connected" : "Not connected",
+      since: apps.length ? `Since ${day(apps[0].connectedAt)}${lastUsed ? ` · used ${day(lastUsed.lastUsedAt)}` : ""}` : "Optional",
+      trouble: false,
+      reads: "What you can already see in Merlin. It acts as you.",
+      never: "Spend a credit or send for signature without asking you first.",
+      last: lastUsed ? `Used ${day(lastUsed.lastUsedAt)}` : "Nothing yet",
+      feeds: [
+        ...(x.google ? [{ label: "Warm paths", why: "Who it saves from your email", page: "warm" } as Feed] : []),
+        { label: "Agent access", why: "Switches and limits", page: "agent" },
+        { label: "Credits and usage", why: "What each ask spent", page: "credits" },
+      ],
+      go: apps.length ? "Manage" : "Connect",
+      remove: apps.length ? { ask: `Turn off ${nm}? Its access stops at once.`, yes: "Turn off" } : null,
+    });
+  }
   // Until Google finishes checking Merlin (RN_GOOGLE_VERIFIED), it may turn accounts away: the member's own files come first, Google after them.
   if (x.google && x.google.verified === false && !x.google.link) {
     const at = rows.findIndex((r) => r.key === "google");
@@ -361,6 +365,21 @@ export function connRows(x: ConnInput): ConnRow[] {
     if (at >= 0 && after > at) rows.splice(after, 0, ...rows.splice(at, 1));
   }
   return rows;
+}
+
+/** The connected apps of one kind (Claude, ChatGPT, Claude Code or Cursor), by the name each registered. */
+export function appsOf<T extends { name: string }>(apps: readonly T[], k: AppKind | "code" | "cursor"): T[] {
+  return apps.filter((a) => kindOf(a.name) === k);
+}
+
+/**
+ * The contacts-file card steps back once the main sources are in (owner beta, 2026-12-04): Google,
+ * LinkedIn (the file or the export) and Claude or ChatGPT all on, and no contacts file added. A
+ * small link still opens it.
+ */
+export function csvTucked(rows: readonly Pick<ConnRow, "key" | "on">[]): boolean {
+  const on = (k: ConnKey) => rows.some((r) => r.key === k && r.on);
+  return !on("csv") && on("google") && (on("linkedin") || on("lix")) && (on("claude") || on("chatgpt"));
 }
 
 /** What each source's Remove calls: the very call its own delete makes today. */
@@ -384,8 +403,9 @@ export const REMOVE: Record<ConnKey, RemoveCall> = {
   hook: { via: "integrations", body: { op: "remove", field: "webhook" } },
   // Granola's Disconnect (GranolaSection.tsx): POST /api/integrations/granola/disconnect.
   granola: { via: "granola", op: "disconnect" },
-  // Connected apps' Disconnect (ConnectedApps.tsx, Agent access): POST /api/oauth/apps { revoke: id }, for each app.
-  agent: { via: "oauth", op: "revoke" },
+  // Connected apps' Disconnect (ConnectedApps.tsx, Agent access): POST /api/oauth/apps { revoke: id }, for each app of that kind (appsOf).
+  claude: { via: "oauth", op: "revoke" },
+  chatgpt: { via: "oauth", op: "revoke" },
 };
 
 /**
@@ -399,14 +419,14 @@ export const REMOVE: Record<ConnKey, RemoveCall> = {
  *             when Granola's sign-in isn't available
  *   linkedin, lix, csv   the row opens and its file picker opens at once (LinkedInAct, ExportPanel,
  *             CsvAct): Connections.csv, the whole .zip, a contacts CSV
- *   agent     Agent access, which shows the connect steps
+ *   claude, chatgpt   the card opens on its steps (copy the link, add it in the app, Check the
+ *             connection), and waits: it asks every few seconds until the app shows up
  */
 export type ConnectStep =
   | { go: "google" }
   | { go: "slack-oauth"; url: "/api/integrations/slack/start" }
   | { go: "granola-oauth"; back: string }
   | { go: "open"; pick: boolean }
-  | { go: "page"; page: "agent" }
   | { go: "none"; why: string };
 export function connectStep(key: ConnKey, x: { googleConfigured: boolean; slackApp: boolean; granolaOauth: boolean }): ConnectStep {
   switch (key) {
@@ -422,8 +442,9 @@ export function connectStep(key: ConnKey, x: { googleConfigured: boolean; slackA
     case "lix":
     case "csv":
       return { go: "open", pick: true };
-    case "agent":
-      return { go: "page", page: "agent" };
+    case "claude":
+    case "chatgpt":
+      return { go: "open", pick: false };
   }
 }
 /** The plain words when a connect flow ends with nothing connected: the switch is back to off. */

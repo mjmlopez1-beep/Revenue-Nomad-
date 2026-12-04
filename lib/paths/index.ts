@@ -320,7 +320,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()):
     const dom = email ? workDomain(email, own) : null;
     let companyId = (dom ? matchDomain(dir, dom) : null) ?? matchOrg(dir, r.c);
     let member = email ? (w.memberByEmail.get(email) ?? null) : null;
-    const link = !r.c && !email && r.u ? linkMatch(w, r.u, m.id) : null;
+    const link = !r.c && !email && r.u ? linkMatch(w, r.u, m.id, personKey(name) ?? undefined) : null;
     if (link) {
       companyId = link.companyId;
       member = link.member;
@@ -390,13 +390,19 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()):
  * records: their name, title, email and LinkedIn cells keep their own locks, and the contact keeps
  * the member's own words (the name in their file, and no title).
  */
-export function linkMatch(w: World, slug: string, selfId: string): { companyId: string | null; member: string | null } | null {
+export function linkMatch(w: World, slug: string, selfId: string, nameKey?: string): { companyId: string | null; member: string | null } | null {
   if (w.caSlugs.has(slug)) return null;
   const recs = w.leadersBySlug.get(slug) ?? [];
   const mem = w.memberBySlug.get(slug) ?? null;
   const member = mem && mem !== selfId ? mem : null;
   if (!recs.length && !member) return null;
   const at = new Set(recs.map((l) => l.companyId));
+  // The same profile link on records at more than one company: the file's name settles it when it is the name on exactly one of them.
+  // Never the name alone: a row is placed only through its profile link.
+  if (at.size > 1 && nameKey) {
+    const named = new Set(recs.filter((l) => l.nameKey === nameKey).map((l) => l.companyId));
+    if (named.size === 1) return { companyId: [...named][0], member };
+  }
   return { companyId: at.size === 1 ? [...at][0] : null, member };
 }
 

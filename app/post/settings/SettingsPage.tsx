@@ -157,10 +157,11 @@ export function SettingsPage() {
   const [integ, setInteg] = useState<IntegrationsView | null>(null);
   const [apps, setApps] = useState<ConnData["apps"]>(null);
   const loadInteg = () => void send<{ view: IntegrationsView }>("/api/integrations").then((r) => r.ok && r.data && setInteg(r.data.view));
-  const loadApps = () => void send<{ apps?: NonNullable<ConnData["apps"]> }>("/api/oauth/apps").then((r) => setApps(r.ok ? r.data?.apps ?? [] : []));
+  // Agent access's list of connected apps. A failed read while a card waits keeps what was there.
+  const loadApps = () => send<{ apps?: NonNullable<ConnData["apps"]> }>("/api/oauth/apps").then((r) => setApps((was) => (r.ok ? r.data?.apps ?? [] : was ?? [])));
   useEffect(() => {
     loadInteg();
-    loadApps();
+    void loadApps();
   }, []);
   const canClose = me.plan?.canClose ?? true;
   const [sigSt, setSig] = useMySignature();

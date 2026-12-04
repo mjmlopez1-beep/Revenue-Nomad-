@@ -390,6 +390,8 @@ interface Profile {
   peerEmailOff?: boolean;
   /** Asked to hear about Pro. */
   proInterest?: boolean;
+  /** When they last said they asked LinkedIn for their data download (Connections, "I asked for it"): ISO. Home reminds them while the file isn't in. */
+  linkedinRequestedAt?: string;
   /** A seed member's discount code from the address (?code=), for checkout. Joined members keep theirs on their member record. */
   promo?: string;
   /** Who they hunt: their ideal client as they chose it (lib/hunt.ts). What their clients add is read from the state (idealFor), never written here. */
@@ -5427,6 +5429,7 @@ async function fullView(
       radarEmail: radarPrefs(prof).email,
       radarSlack: radarPrefs(prof).slack,
       proInterest: !!prof.proInterest,
+      ...(prof.linkedinRequestedAt ? { linkedinRequestedAt: prof.linkedinRequestedAt } : {}),
       // Who they hunt, and their saved views (one list with the connector's saved searches).
       // Who they hunt: what they chose and what their own clients have in common, together; the two parts apart; and their clients.
       ...((x) => ({ icp: x.icp, ideal: { stated: x.stated, learned: x.learned, dropped: x.dropped }, clients: clientMarks(x.clients) }))(idealFor(seed, s, me.id)),
@@ -8984,6 +8987,12 @@ export async function perform(
           }
           all[me.id] = { ...style, at: now, by: "you" };
           return { message: "Saved. Your notes are drafted in this voice." };
+        }
+        case "linkedinRequested": {
+          // Connections' "I asked for it": the member asked LinkedIn for their data download. Kept on their own profile (Me.linkedinRequestedAt) for Home's reminder.
+          const prof = (s.profiles[me.id] ??= {});
+          prof.linkedinRequestedAt = now;
+          return { message: "Noted. LinkedIn emails you when your file is ready, usually in about a day." };
         }
         case "milestoneSeen": {
           // Home's moment for a first was shown: it and the firsts before it are kept as seen on the member's own profile.

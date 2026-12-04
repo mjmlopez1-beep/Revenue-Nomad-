@@ -37,10 +37,10 @@ import { openPlans } from "../Billing";
 import { agentDoes, agentPlans } from "@/lib/billing/rules";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
 import "./agent.css";
+import { APP_POLL_FOR_MS, APP_POLL_MS, APP_STEPS, CLAUDE_ALREADY, DEV_LINE, kindOf, type Kind } from "./kinds";
 
 /* ---------- the agents Merlin knows how to connect ---------- */
 
-type Kind = "claude" | "chatgpt" | "code" | "cursor";
 interface KindDef {
   id: Kind;
   name: string;
@@ -48,23 +48,20 @@ interface KindDef {
   how: string;
   code?: (addr: string) => string;
   tip: string;
+  /** Claude Code and Cursor: under the small "For developers" line, not beside Claude and ChatGPT. */
+  dev?: boolean;
 }
+// Claude's and ChatGPT's steps in their apps' current words (agent/kinds.ts APP_STEPS, checked December 2026).
 const KINDS: KindDef[] = [
-  { id: "claude", name: "Claude", where: "On claude.ai and in the desktop app", how: "Open Settings, then Connectors. Pick Add custom connector, name it Merlin and paste the address.", tip: "You have 30 minutes to allow it. In a chat, turn Merlin on from the tools menu if Claude does not use it on its own." },
-  { id: "chatgpt", name: "ChatGPT", where: "On chatgpt.com", how: "Go to chatgpt.com/plugins. Pick the plus button, then Add custom MCP server. Name it Merlin, paste the address under Connection and choose OAuth. Tick I understand and want to continue, then pick Create as a plugin.", tip: "You have 30 minutes to allow it. If your workspace hides custom plugins, ask its admin to allow them." },
-  { id: "code", name: "Claude Code", where: "In your terminal", how: "Run this command. Then type /mcp in Claude Code and pick merlin.", code: (a) => `claude mcp add --transport http merlin ${a}`, tip: "You have 30 minutes to allow it. The sign-in opens in your browser, not in the terminal." },
-  { id: "cursor", name: "Cursor", where: "In Cursor Settings, under MCP", how: "Pick Add new MCP server, or add this to your mcp.json. Then pick Connect next to merlin.", code: (a) => JSON.stringify({ mcpServers: { merlin: { url: a } } }), tip: "You have 30 minutes to allow it. If merlin shows a red dot, pick Connect again." },
+  { id: "claude", name: "Claude", where: "On claude.ai and in the desktop app", how: `${APP_STEPS.claude[0]} ${APP_STEPS.claude[1]}`, tip: `You have 30 minutes to allow it. ${CLAUDE_ALREADY}` },
+  { id: "chatgpt", name: "ChatGPT", where: "On chatgpt.com", how: `${APP_STEPS.chatgpt[0]} ${APP_STEPS.chatgpt[1]} Choose OAuth if it asks how to sign in.`, tip: "You have 30 minutes to allow it. If your workspace hides custom connectors, ask its admin to allow them." },
+  { id: "code", name: "Claude Code", where: "In your terminal", how: "Run this command. Then type /mcp in Claude Code and pick merlin.", code: (a) => `claude mcp add --transport http merlin ${a}`, tip: "You have 30 minutes to allow it. The sign-in opens in your browser, not in the terminal.", dev: true },
+  { id: "cursor", name: "Cursor", where: "In Cursor Settings, under MCP", how: "Pick Add new MCP server, or add this to your mcp.json. Then pick Connect next to merlin.", code: (a) => JSON.stringify({ mcpServers: { merlin: { url: a } } }), tip: "You have 30 minutes to allow it. If merlin shows a red dot, pick Connect again.", dev: true },
 ];
 /** Each agent's icon, read from its own site (ServiceIcon). */
 const AGENT_ICON: Record<Kind, Service> = { claude: "claude", chatgpt: "chatgpt", code: "claude-code", cursor: "cursor" };
-/** Which kind a connected app is, by the name it registered. */
-export function kindOf(name: string): Kind | null {
-  if (/claude\s*code/i.test(name)) return "code";
-  if (/cursor/i.test(name)) return "cursor";
-  if (/chatgpt|openai/i.test(name)) return "chatgpt";
-  if (/claude/i.test(name)) return "claude";
-  return null;
-}
+/** Which kind a connected app is, by the name it registered (agent/kinds.ts). */
+export { kindOf };
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(new Date(iso).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -172,6 +169,9 @@ export function AgentAccess() {
   const [logTab, setLogTab] = useState<LogTab>("all");
   const [askTab, setAskTab] = useState<"find" | "add" | "close" | "teach">("find");
   const [checking, setChecking] = useState(false);
+  // The agents whose switch the member turned on and that haven't connected yet: each waits on its own, so starting ChatGPT never turns Claude off.
+  const [started, setStarted] = useState<Kind[]>([]);
+  const [waitSince, setWaitSince] = useState(0);
 
   const addr = `${typeof window === "undefined" ? "" : window.location.origin}/api/mcp`;
 
@@ -197,10 +197,28 @@ export function AgentAccess() {
     return (view?.apps ?? []).map((a) => ({ ...a, kind: kindOf(a.name) })).sort((a, b) => rank(a.kind) - rank(b.kind));
   }, [view]);
   const kindOn = (k: Kind) => connected.some((a) => a.kind === k);
-  const curKind: Kind = pick ?? KINDS.find((k) => !kindOn(k.id))?.id ?? "claude";
+  const curKind: Kind = pick ?? KINDS.find((k) => !k.dev && !kindOn(k.id))?.id ?? "claude";
   const cur = KINDS.find((k) => k.id === curKind)!;
   const curOn = kindOn(curKind);
   const open = stepsOpen ?? (!!first && !connected.length);
+  const waiting = started.filter((k) => !kindOn(k));
+
+  // While an agent waits: ask every few seconds (only while the page is in view), so its switch turns on by itself.
+  useEffect(() => {
+    if (!waiting.length) return;
+    const t = setInterval(() => {
+      if (document.visibilityState !== "visible" || Date.now() - waitSince > APP_POLL_FOR_MS) return;
+      void reload().then((v) => {
+        const got = (v?.apps ?? []).map((a) => kindOf(a.name)).filter((k): k is Kind => !!k && waiting.includes(k));
+        if (got.length) {
+          setStarted((s) => s.filter((k) => !got.includes(k)));
+          const nm = KINDS.find((k) => k.id === got[0])?.name ?? "Your agent";
+          setSaid(`${nm} is connected. It reads and adds as you, and it still asks before it spends or sends.`);
+        }
+      });
+    }, APP_POLL_MS);
+    return () => clearInterval(t);
+  }, [waiting.join(","), waitSince, reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (failed && !view)
     return (
@@ -261,6 +279,7 @@ export function AgentAccess() {
   };
   const check = async () => {
     setChecking(true);
+    setWaitSince(Date.now());
     const v = await reload();
     setChecking(false);
     const now = (v?.apps ?? []).some((a) => kindOf(a.name) === curKind);
@@ -275,10 +294,19 @@ export function AgentAccess() {
   // Free has no agent access: the upgrade prompt stands in for the prompts, the steps and the plugin.
   const free = !!view.locked; // the locked page above returns first while billing is live; same rule as lib/mcp run()
 
+  // Claude and ChatGPT side by side, each with its own switch and status; Claude Code and Cursor under "For developers" until one is connected.
   const tiles = [
     ...connected.map((a) => ({ key: a.id, app: a, def: a.kind ? KINDS.find((k) => k.id === a.kind)! : null })),
-    ...KINDS.filter((k) => !kindOn(k.id)).map((k) => ({ key: k.id, app: null, def: k })),
+    ...KINDS.filter((k) => !k.dev && !kindOn(k.id)).map((k) => ({ key: k.id, app: null, def: k })),
   ];
+  const devLeft = KINDS.filter((k) => k.dev && !kindOn(k.id));
+  /** Off to on for an agent not connected yet: it waits on its own, and its steps show below. */
+  const startKind = (def: KindDef) => {
+    if (started.includes(def.id) && pick === def.id && open) return setStarted((s) => s.filter((k) => k !== def.id)), setStepsOpen(false);
+    setStarted((s) => (s.includes(def.id) ? s : [...s, def.id]));
+    setWaitSince(Date.now());
+    return setPick(def.id), setStepsOpen(true);
+  };
 
   const steps = [
     { n: 1, t: "Copy your address", d: "It works in every agent. You sign in to Merlin in your browser, so there is no key to paste.", done: addrCopied || curOn, code: addr, codeLabel: "Connector address", hot: !!first && !addrCopied && !curOn, onCopy: () => setAddrCopied(true) },
@@ -347,6 +375,7 @@ export function AgentAccess() {
         <div className="ag-tiles">
           {tiles.map(({ key, app, def }) => {
             const picked = !app && def?.id === curKind && open;
+            const isWaiting = !app && !!def && started.includes(def.id);
             const isAsking = app && asking === app.id;
             return (
               <div key={key} className={`ag-tile${picked ? " ag-picked" : ""}`}>
@@ -372,9 +401,9 @@ export function AgentAccess() {
                     <ConnToggle
                       name={app?.name ?? def?.name ?? "Agent"}
                       on={!!app}
-                      pending={!!picked}
+                      pending={isWaiting}
                       disabled={!!busy}
-                      onFlip={() => (app ? setAsking(app.id) : picked ? setStepsOpen(false) : def && (setPick(def.id), setStepsOpen(true)))}
+                      onFlip={() => (app ? setAsking(app.id) : def && startKind(def))}
                     />
                   )}
                   {app && isAsking && (
@@ -388,12 +417,25 @@ export function AgentAccess() {
                       </button>
                     </span>
                   )}
-                  {!isAsking && <span className={`ag-pill ag-right ${app ? "ag-pill-free" : "ag-pill-grey"}`}>{app ? "Connected" : picked ? "Steps below" : "Not connected"}</span>}
+                  {!isAsking && <span className={`ag-pill ag-right ${app ? "ag-pill-free" : "ag-pill-grey"}`}>{app ? "Connected" : isWaiting ? "Waiting for you to allow it" : picked ? "Steps below" : "Not connected"}</span>}
                 </div>
               </div>
             );
           })}
         </div>
+        {devLeft.length > 0 && (
+          <p className="ag-dev">
+            <strong>For developers.</strong> {DEV_LINE}{" "}
+            {devLeft.map((k, i) => (
+              <span key={k.id}>
+                {i > 0 ? " or " : ""}
+                <button type="button" className="tp-flink" onClick={() => (setPick(k.id), setStepsOpen(true))}>
+                  {k.name} steps
+                </button>
+              </span>
+            ))}
+          </p>
+        )}
         {!open ? (
           <div className="ag-another">
             <strong>Connect another agent</strong>
@@ -436,7 +478,7 @@ export function AgentAccess() {
                       </span>
                     )}
                     {s.go && (
-                      <button type="button" className="btn btn-sm ag-check" onClick={() => void check()} aria-busy={checking} disabled={checking}>
+                      <button type="button" className={`btn ag-check ag-volt${waiting.includes(curKind) ? " ag-pulse" : ""}`} onClick={() => void check()} aria-busy={checking} disabled={checking}>
                         {checking ? "Checking" : "Check the connection"}
                       </button>
                     )}

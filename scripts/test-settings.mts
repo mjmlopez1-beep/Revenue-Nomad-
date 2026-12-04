@@ -119,12 +119,16 @@ async function main() {
     ],
     nowMs: NOW,
   });
-  check("every source has a row: Google, the LinkedIn file, a contacts file, Slack, other tools, Granola, an agent", on.map((r) => r.key).join(",") === "google,linkedin,csv,slack,hook,granola,agent", on.map((r) => r.key));
+  check("every source has a card: Google, the LinkedIn file, a contacts file, Slack, other tools, Granola, Claude and ChatGPT each their own", on.map((r) => r.key).join(",") === "google,linkedin,csv,slack,hook,granola,claude,chatgpt", on.map((r) => r.key));
+  const cl = on.find((r) => r.key === "claude")!;
+  const cg = on.find((r) => r.key === "chatgpt")!;
+  check("Claude and ChatGPT: each its own status (Claude connected, ChatGPT not: Claude Code counts for neither)", cl.on && cl.status === "Connected" && !cg.on && cg.status === "Not connected" && cg.remove === null && /^Since /.test(cl.since), [cl, cg]);
+  check("the contacts file steps back once Google, LinkedIn and Claude or ChatGPT are in, and not while it holds a file", !model.csvTucked(on) && model.csvTucked(on.map((r) => (r.key === "csv" ? { ...r, on: false } : r))) && !model.csvTucked(on.map((r) => (r.key === "csv" || r.key === "claude" ? { ...r, on: false } : r))));
   check("each row says what it reads, what it never does, its last activity and what it feeds", on.every((r) => r.reads.length > 10 && r.never.length > 10 && r.last && r.feeds.length > 0));
-  check("connected rows can be removed, each asking first", on.every((r) => r.on && !!r.remove && r.remove.ask.endsWith(".") && !!r.remove.yes));
+  check("connected rows can be removed, each asking first", on.filter((r) => r.key !== "chatgpt").every((r) => r.on && !!r.remove && r.remove.ask.endsWith(".") && !!r.remove.yes));
   check("last activity from what each source says: Google read today, Slack posted yesterday", on[0].last === "Read today" && on[3].last === "Posted yesterday", [on[0].last, on[3].last]);
   const off = model.connRows({ google: null, paths: null, integ: { allowed: true, slackApp: false, slack: null, webhook: null }, granola: { on: false, connected: false, canDraft: false }, apps: [], nowMs: NOW });
-  check("Google off on this Merlin (RN_GOOGLE): no Google row; files off: no file rows; Granola off (RN_GRANOLA): no Granola row", off.map((r) => r.key).join(",") === "slack,hook,agent", off.map((r) => r.key));
+  check("Google off on this Merlin (RN_GOOGLE): no Google row; files off: no file rows; Granola off (RN_GRANOLA): no Granola row", off.map((r) => r.key).join(",") === "slack,hook,claude,chatgpt", off.map((r) => r.key));
   check("nothing connected: nothing to remove, and each row's button connects", off.every((r) => !r.on && r.remove === null && r.go === "Connect"));
   const fresh = model.connRows({ google: { configured: true, link: null, gmail: null, claude: null, syncing: false, companies: 0 }, paths: { linkedin: null, csv: null }, integ: null, granola: null, apps: null, nowMs: NOW });
   // Changed 2026-12-04 (owner): one step count, the journey's (journey.ts); Settings no longer types its own "Step 3".
@@ -135,9 +139,9 @@ async function main() {
   const lixRow = withLix.find((r) => r.key === "lix");
   check("the LinkedIn data export has its own row after the connections file: what came in, when, and Remove", withLix.map((r) => r.key).slice(0, 3).join(",") === "linkedin,lix,csv" && !!lixRow && lixRow.since === "40 connections · warmth for 12" && lixRow.last === "Brought in yesterday" && !!lixRow.remove && /messages' words/.test(lixRow.never) && /upload the archive/.test(lixRow.never), lixRow);
   check("Google stays the member's own: only they see it", /Only you see it, and it never feeds another member/.test(code("Connections.tsx")) && /Seen by", "Only you"/.test(code("Connections.tsx")));
-  check("each Remove is that source's own delete", JSON.stringify(model.REMOVE) === JSON.stringify({ google: { via: "google", op: "disconnect" }, linkedin: { via: "paths", op: "delete" }, lix: { via: "export", op: "remove" }, csv: { via: "paths", op: "deleteCsv" }, slack: { via: "integrations", body: { op: "remove", field: "slack" } }, hook: { via: "integrations", body: { op: "remove", field: "webhook" } }, granola: { via: "granola", op: "disconnect" }, agent: { via: "oauth", op: "revoke" } }));
+  check("each Remove is that source's own delete", JSON.stringify(model.REMOVE) === JSON.stringify({ google: { via: "google", op: "disconnect" }, linkedin: { via: "paths", op: "delete" }, lix: { via: "export", op: "remove" }, csv: { via: "paths", op: "deleteCsv" }, slack: { via: "integrations", body: { op: "remove", field: "slack" } }, hook: { via: "integrations", body: { op: "remove", field: "webhook" } }, granola: { via: "granola", op: "disconnect" }, claude: { via: "oauth", op: "revoke" }, chatgpt: { via: "oauth", op: "revoke" } }));
   check("the deletes they mirror are still those (Your network, the files, Integrations, Granola, Connected apps)", /netAct\("disconnect"\)/.test(src("app/post/network/Network.tsx")) && /pathsAct\("delete"\)/.test(cp) && /pathsAct\("deleteCsv"\)/.test(cp) && /op: "remove", field: "slack"/.test(src("app/post/Integrations.tsx")) && /op: "remove", field: "webhook"/.test(src("app/post/Integrations.tsx")) && /disconnectKey\(\)/.test(src("app/post/GranolaSection.tsx")) && /revoke: app\.id/.test(src("app/post/ConnectedApps.tsx")));
-  check("the table's Remove runs runRemove(REMOVE[key])", /runRemove\(REMOVE\[r\.key\], data\.apps \?\? \[\]\)/.test(code("Connections.tsx")));
+  check("a card's Remove runs runRemove(REMOVE[key]), Claude's and ChatGPT's on that app's grants only", /runRemove\(REMOVE\[r\.key\], appsFor\(r\.key\)\)/.test(code("Connections.tsx")) && JSON.stringify(model.appsOf([{ name: "Claude" }, { name: "Claude Code" }, { name: "ChatGPT" }], "claude")) === JSON.stringify([{ name: "Claude" }]));
   // Each Remove, run against a recorded fetch: the request each one makes.
   const sent: { url: string; body: unknown }[] = [];
   const realFetch = globalThis.fetch;
@@ -156,7 +160,11 @@ async function main() {
     slack: [{ url: "/api/integrations", body: { op: "remove", field: "slack" } }],
     hook: [{ url: "/api/integrations", body: { op: "remove", field: "webhook" } }],
     granola: [{ url: "/api/integrations/granola/disconnect", body: {} }],
-    agent: [
+    claude: [
+      { url: "/api/oauth/apps", body: { revoke: "g1" } },
+      { url: "/api/oauth/apps", body: { revoke: "g2" } },
+    ],
+    chatgpt: [
       { url: "/api/oauth/apps", body: { revoke: "g1" } },
       { url: "/api/oauth/apps", body: { revoke: "g2" } },
     ],
@@ -228,7 +236,9 @@ async function main() {
   const flat = words.filter((w) => w !== "!" && !/\$\{bang\}/.test(w));
   check("no exclamation marks, no dashes as punctuation", words.length > 200 && !flat.some((w) => /!|—|–| - /.test(w)), flat.filter((w) => /!|—|–| - /.test(w)).slice(0, 4));
   check("never Anthropic; Claude only as an app the member connects", !/Anthropic/.test(all) && words.filter((w) => /Claude/.test(w)).every((w) => /such as Claude|Claude, ChatGPT|Claude or another agent|"Claude"|Claude Code/.test(`"${w}"`) || /Connect Claude/.test(w)), words.filter((w) => /Claude/.test(w)));
-  check("the volt is never used here (nothing on Settings earns)", !/volt|#2ee59d/i.test(code("settings.css")) && !/btn-volt/.test(all));
+  // Owner beta (2026-12-04): the one exception is a Claude or ChatGPT card's Check the connection while it waits, and its Copy this request (AppConnect.tsx).
+  const voltUsers = ["Connections.tsx", "SettingsPage.tsx", "ClayConnRow.tsx", "FathomRow.tsx", "ConnCard.tsx"].filter((f) => /st-volt/.test(code(f)));
+  check("the volt only on a Claude or ChatGPT card's Check the connection and Copy this request (nothing else on Settings)", !/#2ee59d/i.test(code("settings.css")) && !/btn-volt/.test(all) && voltUsers.length === 0 && (code("AppConnect.tsx").match(/st-volt/g) ?? []).length === 2, voltUsers);
 
   /* ---------- 9. drawn on the server ---------- */
   console.log("\nEvery section, drawn for a made-up member");
@@ -252,7 +262,7 @@ async function main() {
     profile: [/One line about you/, /YOUR CARD IN FRACTIONALS/, /Save profile/],
     ideal: [/Your function/, /Industries/, /WHAT THIS CHANGES/, /Save ideal client/],
     voice: [/Greeting/, /Opens with/, /SAMPLE NOTE IN YOUR VOICE/, /Example · To Dana/],
-    conn: [/aria-label="Connections"/, /Slack/, /Other tools/, /An agent, such as Claude/, /What it feeds/],
+    conn: [/aria-label="Connections"/, /Slack/, /Other tools/, /Claude/, /ChatGPT/, /Who you know/, /data-conn="claude"/, /data-conn="chatgpt"/],
     notif: [/Crystal Ball email/, /aria-label="What Merlin sends you"/, /Open Alerts and workflows/, /WHERE IT GOES/],
     sig: [/HOW IT IS USED/],
     priv: [/Show me in the Fractionals directory/, /Hide my name on my seats/, /Open to leads/],

@@ -426,6 +426,8 @@ export interface Me {
   digest: boolean;
   /** Asked to be told when Pro is ready. */
   proInterest: boolean;
+  /** When they last said they asked LinkedIn for their data download (Connections' "I asked for it", the linkedinRequested action): ISO. Absent until then. */
+  linkedinRequestedAt?: string;
   /** Rates this member shared for the benchmarks only. Never shown on a record or to anyone else. */
   benchRates: BenchRate[];
   /** Conversations with a message the member hasn't read yet (Messages). */
@@ -1505,6 +1507,8 @@ export type Action =
   | { type: "noticeSeen"; kind: "trialEnded" | "proWelcome" | "trialStarted" | "aiUsage" } // [ux ws1]
   /** Home's one-time moment for a first (lib/milestones.ts): it was shown. It and the firsts before it don't come back. */
   | { type: "milestoneSeen"; kind: "sent" | "replied" | "won" }
+  /** Connections' "I asked for it": the member asked LinkedIn for their data download. Sets Me.linkedinRequestedAt to now (asked again, the new date). */
+  | { type: "linkedinRequested" }
   /**
    * Your three moves today (lib/moves.ts): the member did the move at this company (it leaves the
    * list for DONE_DAYS and counts for the month), snoozed it (hidden for SNOOZE_DAYS), or took

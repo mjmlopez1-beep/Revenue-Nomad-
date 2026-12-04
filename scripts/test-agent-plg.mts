@@ -301,7 +301,9 @@ async function main() {
     const starts = page.indexOf("<Starters"), conn = page.indexOf('aria-labelledby="ag-conn"'), plug = page.indexOf("<PluginInstall");
     check("the page: the six prompts, then connecting, then the plugin", starts > 0 && conn > starts && plug > conn);
     check("  Free sees the upgrade prompt instead", /free \? \(\s*<AgentFree \/>/.test(page));
-    check("  ChatGPT's steps in its current words", /chatgpt\.com\/plugins.*Add custom MCP server.*Create as a plugin/.test(page));
+    // Owner beta (2026-12-04): Settings, Apps & Connectors (Plugins), Add custom connector (MCP), paste the link, sign in.
+    const kinds = readFileSync(path.join(ROOT, "app/post/agent/kinds.ts"), "utf8");
+    check("  ChatGPT's steps in its current words", /APP_STEPS\.chatgpt\[0\]/.test(page) && /Settings, then Apps & Connectors \(Plugins\)/.test(kinds) && /Add custom connector \(MCP\)/.test(kinds) && /chatgpt\.com\/plugins/.test(kinds));
     const consent = readFileSync(path.join(ROOT, "app/oauth/consent/Consent.tsx"), "utf8");
     const root = readFileSync(path.join(ROOT, "app/Root.tsx"), "utf8");
     check("consent: a new person can start the trial and is brought back", /Start your free trial/.test(consent) && /keepConnect\(req\)/.test(consent) && /takeConnect\(\)/.test(root) && /consentPath\(r\)/.test(root));

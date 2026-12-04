@@ -332,12 +332,18 @@ export const linkedInInWords = (info: Pick<LinkedInInfo, "rows" | "matched">) =>
 export const contactsInWords = (info: Pick<LinkedInInfo, "rows" | "matched">) =>
   `Your contacts file is in: ${info.rows.toLocaleString("en-US")} ${info.rows === 1 ? "person" : "people"}, ${info.matched.toLocaleString("en-US")} at companies on Merlin.`;
 
-/** The three steps to LinkedIn's own export. */
+/**
+ * The steps to LinkedIn's own download, as LinkedIn has them in December 2026 (Me menu, Settings &
+ * Privacy, Data privacy, Download your data). It takes about a day: LinkedIn emails when it is ready.
+ */
 export const EXPORT_STEPS = [
-  "On LinkedIn, open Settings, then Data privacy.",
-  "Pick Get a copy of your data, tick Connections, and request the archive.",
-  "LinkedIn emails you a link, usually within minutes. Download it and pick Connections.csv here.",
+  "On LinkedIn, open the Me menu, then Settings & Privacy.",
+  "Pick Data privacy, then Download your data.",
+  "Pick the larger archive, or just Connections, then Request archive.",
+  "LinkedIn emails you when it is ready, in about a day. Download it and pick the file here.",
 ] as const;
+/** What LinkedIn's file has, said the same everywhere: names and profile links only (no emails, companies or titles since December 2026). */
+export const LI_FILE_HAS = "Each connection's name, profile link and the date you connected";
 
 /* ---------- Your way into a company (lib/paths/ways.ts, estimated by lib/paths/rank.ts, planned by lib/paths/plan.ts) ---------- */
 

@@ -28,7 +28,7 @@ export type ExportFile =
 
 /** The files Merlin reads: its key, the name it has in the export, and what Merlin takes from it. */
 export const READS: { key: ExportFile; name: string; takes: string }[] = [
-  { key: "connections", name: "Connections.csv", takes: "Names, profile links and the day you connected (companies and titles where the file has them)" },
+  { key: "connections", name: "Connections.csv", takes: "Names, profile links and the day you connected" },
   { key: "invitations", name: "Invitations.csv", takes: "Who you invited or who invited you, by profile link. Never the note" },
   { key: "positions", name: "Positions.csv", takes: "Your own roles: company, title and dates. Never the description" },
   { key: "messages", name: "messages.csv", takes: "Who you write to, how often and when. The words are dropped on your device" },

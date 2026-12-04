@@ -405,9 +405,38 @@
 }
 .ag-check {
   align-self: flex-start;
-  border-color: var(--pine) !important;
-  color: var(--pine) !important;
+  min-height: 44px;
   font-weight: 700;
+}
+/* Check the connection: the one bright button while an agent waits (the volt), with a gentle pulse. */
+.ag-volt {
+  background: var(--m-action, #c9f24d) !important;
+  border-color: var(--m-action, #c9f24d) !important;
+  color: var(--m-on-action, #0b1d18) !important;
+}
+.ag-volt:hover {
+  background: var(--m-action-hover, #d5f56e) !important;
+}
+.ag-pulse {
+  animation: ag-pulse 2.2s ease-in-out infinite;
+}
+@keyframes ag-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(201, 242, 77, 0.55); }
+  50% { box-shadow: 0 0 0 8px rgba(201, 242, 77, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ag-pulse { animation: none; }
+}
+/* Claude Code and Cursor: one small line under the two apps. */
+.ag-dev {
+  margin: 0;
+  padding: 0 16px 14px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--body-ink);
+}
+.ag-dev .tp-flink {
+  min-height: 32px;
 }
 
 /* two columns */

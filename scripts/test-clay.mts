@@ -1008,18 +1008,19 @@ async function main() {
   check("the company's Intelligence view lists its people with their email, phone and public profile (PersonContacts)", /<PeoplePanel /.test(src("app/post/ui3/Company.tsx")) && /<PersonContacts r=\{r\} profile compact \/>/.test(src("app/post/ui3/CompanyPeople.tsx")));
   check("the full record's table, the old look's person bubble and Fractionals use the same ClayFill; Each person uses the same ClayButton", /<ClayFill kind="p" id=\{p\.id\} field="email"[^>]*cell=\{p\.cells\.email\}/.test(src("app/post/company/parts.tsx")) && /<ClayFill kind="p"/.test(src("app/post/PersonBubble.tsx")) && /<ClayFill kind="f"/.test(src("app/post/fractionals/FractionalsPage.tsx")) && /<ClayButton f=\{k\}/.test(src("app/post/company/sections/Facts.tsx")));
   check("no Clay mark pinned to the far end of a row any more", !/cy-markwrap|tp-frow-clay"|tail=\{k\.mark\}/.test(src("app/post/company/sections/Facts.tsx") + src("app/post/clay/clay.css") + src("app/post/clay/Clay.tsx")));
-  // Settings, Connections: Clay is a row in the same list as Google, Slack, Granola and the others, never a banner of its own.
+  // Settings, Connections: Clay is a card in the same list as Google, Slack, Granola and the others, never a banner of its own.
   const conn = src("app/post/settings/Connections.tsx");
-  const tableAt = conn.indexOf('<div className="st-conn" role="table" aria-label="Connections">');
+  const listAt = conn.indexOf('<div className="st-conn" aria-label="Connections">');
   const clayAt = conn.indexOf("<ClayConnRow />");
-  check("Settings, Connections: Clay renders inside the connections list (the st-conn table), not as a standalone banner", tableAt > 0 && clayAt > tableAt && clayAt < conn.indexOf("</div>\n      <p className=\"st-note\">") && !/ClayCard/.test(src("app/post/settings/SettingsPage.tsx")));
+  check("Settings, Connections: Clay renders inside the connections list (the st-conn cards), not as a standalone banner", listAt > 0 && clayAt > listAt && clayAt < conn.indexOf("</div>\n      <p className=\"st-note\">") && !/ClayCard/.test(src("app/post/settings/SettingsPage.tsx")));
   const CR = await import("../app/post/settings/ClayConnRow.tsx");
   await statusAs({ on: true, connected: false, ready: true });
   const rowOff = renderToStaticMarkup(React.createElement(CR.ClayConnRow));
-  check("not connected: a row like the others (logo, one line on what it does, status, Connect)", /class="st-conn-row" role="row" data-conn="clay"/.test(rowOff) && /cy-icon/.test(rowOff) && /<strong>Clay<\/strong>/.test(rowOff) && />Not connected</.test(rowOff) && />Connect</.test(rowOff) && !/cy-card|cy-section/.test(rowOff), rowOff);
+  // Owner beta (2026-12-04): Clay has the same on/off switch as every other source, never a Connect button of its own.
+  check("not connected: a card like the others (logo, one line on what it does, status, the same switch, off)", /class="st-ccard" data-conn="clay"/.test(rowOff) && /cy-icon/.test(rowOff) && /<strong class="st-ccard-name">Clay<\/strong>/.test(rowOff) && />Not connected</.test(rowOff) && /role="switch" aria-checked="false" aria-label="Clay"/.test(rowOff) && !/>Connect</.test(rowOff) && !/cy-card|cy-section/.test(rowOff), rowOff);
   await statusAs({ on: true, connected: true, connectedAt: iso(NOW), account: "H••••• RevOps" });
   const rowOn = renderToStaticMarkup(React.createElement(CR.ClayConnRow));
-  check("connected: Connected, the masked workspace, and Disconnect", />Connected</.test(rowOn) && rowOn.includes("H••••• RevOps") && />Disconnect</.test(rowOn), rowOn);
+  check("connected: Connected, the masked workspace, and the switch on (off asks first, then disconnects)", />Connected</.test(rowOn) && rowOn.includes("H••••• RevOps") && /role="switch" aria-checked="true" aria-label="Clay"/.test(rowOn) && /disconnectClay\(\)/.test(src("app/post/settings/ClayConnRow.tsx")) && /setAsking\(!asking\)/.test(src("app/post/settings/ClayConnRow.tsx")), rowOn);
   await statusAs({ on: false, connected: false });
   check("Clay off for the member (RN_CLAY off, or optin and not an admin): no row at all", renderToStaticMarkup(React.createElement(CR.ClayConnRow)) === "");
   const PM = await import("../app/post/ui3/personModel.ts");

@@ -122,6 +122,9 @@ const CLAUDE_OK = new Set([
   "app/post/settings/Connections.tsx",
   "app/post/settings/SettingsPage.tsx",
   "app/post/settings/model.ts",
+  // Settings › Connections: Claude's and ChatGPT's own cards, their steps and what to ask once connected (owner beta, 2026-12-04).
+  "app/post/settings/AppConnect.tsx",
+  "app/post/agent/kinds.ts",
   "app/landing/faq.ts",
   "app/landing/WorksWith.tsx",
   "app/landing/Features.tsx",

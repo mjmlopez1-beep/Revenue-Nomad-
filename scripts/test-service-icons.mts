@@ -224,17 +224,17 @@ async function main() {
   const al = code("app/post/alerts/Alerts.tsx");
   check("Alerts' destinations: only Slack has a brand icon (email, the bell and a webhook their glyphs)", /<Dest t="Email" svc="email"/.test(al) && /<Dest t="The bell" svc="bell"/.test(al) && (al.match(/svc="webhook"/g) ?? []).length === 2 && (al.match(/svc="slack"/g) ?? []).length === 3);
   const C = await import("../app/post/settings/Connections.tsx");
-  check("Connections' icons: each service its own, LinkedIn on its two rows (signed in), a plain glyph for the webhook and the contacts file", JSON.stringify(C.CONN_ICON) === JSON.stringify({ google: "google", linkedin: "linkedin", lix: "linkedin", csv: "csv", slack: "slack", hook: "webhook", granola: "granola", agent: "claude" }));
+  check("Connections' icons: each service its own, LinkedIn on its two rows (signed in), a plain glyph for the webhook and the contacts file", JSON.stringify(C.CONN_ICON) === JSON.stringify({ google: "google", linkedin: "linkedin", lix: "linkedin", csv: "csv", slack: "slack", hook: "webhook", granola: "granola", claude: "claude", chatgpt: "chatgpt" }));
 
   /* ---------- 3. the switches ---------- */
   console.log("\nThe switches");
   const model = await import("../app/post/settings/model.ts");
   const ctx = { googleConfigured: true, slackApp: true, granolaOauth: true };
-  const steps = Object.fromEntries((["google", "linkedin", "lix", "csv", "slack", "hook", "granola", "agent"] as const).map((k) => [k, model.connectStep(k, ctx)]));
+  const steps = Object.fromEntries((["google", "linkedin", "lix", "csv", "slack", "hook", "granola", "claude", "chatgpt"] as const).map((k) => [k, model.connectStep(k, ctx)]));
   check(
-    "off to on starts each source's own connect flow: Google's OAuth, Add to Slack, Connect Granola back to its row, the file pickers at once, the webhook form, Agent access",
+    "off to on starts each source's own connect flow: Google's OAuth, Add to Slack, Connect Granola back to its row, the file pickers at once, the webhook form, Claude's and ChatGPT's own steps on their cards",
     JSON.stringify(steps) ===
-      JSON.stringify({ google: { go: "google" }, linkedin: { go: "open", pick: true }, lix: { go: "open", pick: true }, csv: { go: "open", pick: true }, slack: { go: "slack-oauth", url: "/api/integrations/slack/start" }, hook: { go: "open", pick: false }, granola: { go: "granola-oauth", back: "/?p=settings&sec=conn&open=granola" }, agent: { go: "page", page: "agent" } }),
+      JSON.stringify({ google: { go: "google" }, linkedin: { go: "open", pick: true }, lix: { go: "open", pick: true }, csv: { go: "open", pick: true }, slack: { go: "slack-oauth", url: "/api/integrations/slack/start" }, hook: { go: "open", pick: false }, granola: { go: "granola-oauth", back: "/?p=settings&sec=conn&open=granola" }, claude: { go: "open", pick: false }, chatgpt: { go: "open", pick: false } }),
     steps,
   );
   const lean = { googleConfigured: false, slackApp: false, granolaOauth: false };
@@ -245,10 +245,10 @@ async function main() {
   check("cancelled or failed, plain words: it stays off and nothing was connected", model.staysOff("Slack") === "Slack stays off. Nothing was connected." && model.staysOff("Your contacts file", "That file is too large.") === "That file is too large. Your contacts file stays off. Nothing was connected.");
   const cx = code("app/post/settings/Connections.tsx");
   check(
-    "Connections runs those same flows: startGoogle(), Add to Slack's address, startGranola(back), the row opened with its picker, Agent access",
-    /return startGoogle\(\);/.test(cx) && /window\.location\.assign\(step\.url\)/.test(cx) && /return startGranola\(step\.back\);/.test(cx) && /return setOpen\(r\.key\);/.test(cx) && /return c\.openPage\(step\.page\);/.test(cx) && /autoPick=\{pick\}/.test(cx),
+    "Connections runs those same flows: startGoogle(), Add to Slack's address, startGranola(back), the card opened with its picker or its steps",
+    /return startGoogle\(\);/.test(cx) && /window\.location\.assign\(step\.url\)/.test(cx) && /return startGranola\(step\.back\);/.test(cx) && /return setOpen\(r\.key\);/.test(cx) && /autoPick=\{pick\}/.test(cx) && /<AppDetail kind=\{k\}/.test(cx),
   );
-  check("on to off asks first, then runs the very remove it always did: runRemove(REMOVE[key])", /if \(r\.on\) return setAsking\(/.test(cx) && /runRemove\(REMOVE\[r\.key\], data\.apps \?\? \[\]\)/.test(cx));
+  check("on to off asks first, then runs the very remove it always did: runRemove(REMOVE[key])", /if \(r\.on\) return setAsking\(/.test(cx) && /runRemove\(REMOVE\[r\.key\], appsFor\(r\.key\)\)/.test(cx));
   const NOW = Date.parse("2026-11-20T15:00:00Z");
   const d = (days: number) => new Date(NOW - days * 86_400_000).toISOString();
   const file = { at: d(1), rows: 40, matched: 12, skipped: 0 };
@@ -257,13 +257,13 @@ async function main() {
     paths: { linkedin: file as never, csv: file as never, lix: { at: d(1), uses: ["know"], files: ["connections"], counts: { connections: 40 } } },
     integ: { allowed: true, slackApp: true, slack: { masked: "…abcd", addedAt: d(3), lastOkAt: d(0), channel: "#deals", team: "Avery Revenue" } as never, webhook: { masked: "…wxyz", addedAt: d(2), lastOkAt: null } as never },
     granola: { on: true, connected: true, canDraft: true, via: "oauth", connectedAt: d(4) } as never,
-    apps: [{ id: "g1", name: "Claude", connectedAt: d(5), lastUsedAt: d(0) }],
+    apps: [{ id: "g1", name: "Claude", connectedAt: d(5), lastUsedAt: d(0) }, { id: "g2", name: "ChatGPT", connectedAt: d(3), lastUsedAt: d(1) }],
     nowMs: NOW,
   });
-  check("every on row asks \"Turn off ...?\" before its delete", on.length === 8 && on.every((r) => r.on && !!r.remove && /^Turn off .+\?/.test(r.remove.ask) && /^Turn off/.test(r.remove.yes)), on.map((r) => r.remove?.ask.slice(0, 40)));
+  check("every on row asks \"Turn off ...?\" before its delete", on.length === 9 && on.every((r) => r.on && !!r.remove && /^Turn off .+\?/.test(r.remove.ask) && /^Turn off/.test(r.remove.yes)), on.map((r) => r.remove?.ask.slice(0, 40)));
   check("Google's question says Merlin deletes what it read from it", /^Turn off Google\? .*deletes what it read from it/.test(on[0].remove!.ask));
   // The Remove calls behind the switch: unchanged.
-  check("the remove behind each switch is unchanged", JSON.stringify(model.REMOVE) === JSON.stringify({ google: { via: "google", op: "disconnect" }, linkedin: { via: "paths", op: "delete" }, lix: { via: "export", op: "remove" }, csv: { via: "paths", op: "deleteCsv" }, slack: { via: "integrations", body: { op: "remove", field: "slack" } }, hook: { via: "integrations", body: { op: "remove", field: "webhook" } }, granola: { via: "granola", op: "disconnect" }, agent: { via: "oauth", op: "revoke" } }));
+  check("the remove behind each switch is unchanged", JSON.stringify(model.REMOVE) === JSON.stringify({ google: { via: "google", op: "disconnect" }, linkedin: { via: "paths", op: "delete" }, lix: { via: "export", op: "remove" }, csv: { via: "paths", op: "deleteCsv" }, slack: { via: "integrations", body: { op: "remove", field: "slack" } }, hook: { via: "integrations", body: { op: "remove", field: "webhook" } }, granola: { via: "granola", op: "disconnect" }, claude: { via: "oauth", op: "revoke" }, chatgpt: { via: "oauth", op: "revoke" } }));
   // Warm paths and the set-up: the same removes, through the shared off switch.
   const sw = code("app/post/network/sourceSwitch.tsx");
   const wp = code("app/post/network/WarmPaths.tsx");
@@ -298,7 +298,7 @@ async function main() {
   const data = { net: { view: { configured: true, google: null }, off: false }, paths: null, lix: null, integ: null, setInteg: noop, granola: null, apps: [], reloadApps: noop };
   const html = draw(React.createElement(AppCtxProvider, { value: app as never }, React.createElement(C.Connections, { rows: on, open: null, setOpen: noop, data: data as never, onNotif: noop, flash: noop })));
   const sws = html.match(/role="switch"/g) ?? [];
-  check("Connections draws one switch a row (on for every connected row), a Manage link each, and no Connect or Remove button", sws.length === 8 && (html.match(/aria-checked="true"/g) ?? []).length === 8 && (html.match(/>Manage</g) ?? []).length === 8 && !/>Remove</.test(html) && !/>Connect</.test(html), { switches: sws.length });
+  check("Connections draws one switch a card (on for every connected card), a Details link each, and no Connect or Remove button", sws.length === 9 && (html.match(/aria-checked="true"/g) ?? []).length === 9 && (html.match(/>Details</g) ?? []).length === 9 && !/>Remove</.test(html) && !/>Connect</.test(html), { switches: sws.length });
   check("each row's icon is the service's own: from our origin, Slack's drawn in", ["google", "granola", "claude", "linkedin"].every((k) => html.includes(`/api/logo/svc/${k}`)) && /#E01E5A/.test(html) && !html.includes("/api/logo/svc/slack") && !html.includes("/api/logo/svc/webhook"));
 }
 

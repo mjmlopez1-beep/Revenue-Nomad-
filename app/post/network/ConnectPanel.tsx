@@ -22,7 +22,8 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAutoPick } from "./useAutoPick";
-import { IconX, useToast } from "../../ui/shared";
+import { IconX, post, useToast } from "../../ui/shared";
+import { useAppMaybe } from "../shell/pages";
 import {
   CONTACTS_PROBLEM_WORDS, CSV_PROBLEM_WORDS, looksLikeConnections, mapProblem, parseConnections, pickColumns, readContacts, type ColumnMap, type ContactField, type ContactsFile,
 } from "@/lib/paths/csv";
@@ -51,8 +52,8 @@ export const SOURCE_TEXT: Record<SourceKey, { name: string; sub: string; reads: 
   },
   linkedin: {
     name: "Your LinkedIn connections file",
-    sub: "Connections.csv, from your own export",
-    reads: ["Name, profile link and the date you connected", "Company and position, where the file has them"],
+    sub: "Connections.csv, from your own LinkedIn download",
+    reads: ["Each connection's name and profile link", "The date you connected"],
     never: ["Contact or message anyone in it", "Show it to another member", "Keep the file itself"],
     foot: "Delete the connections at any time. Only you see them.",
   },
@@ -285,6 +286,17 @@ export function LinkedInAct({ paths, onAdded, autoPick, onStop }: { paths: Paths
   const [whole, setWhole] = useState<File[] | null>(null);
   const li = paths?.linkedin ?? null;
   const left = paths?.importsLeft ?? 0;
+  // "I asked for it": the day the member asked LinkedIn for their download, kept on the server (Me.linkedinRequestedAt) for Home's reminder.
+  const app = useAppMaybe();
+  const [askedAt, setAskedAt] = useState<string | null>(app?.me.linkedinRequestedAt ?? null);
+  const [noting, setNoting] = useState(false);
+  const noteAsked = async () => {
+    setNoting(true);
+    const r = app ? await app.act({ type: "linkedinRequested" }, { quiet: true, silentError: true }) : await post<{ message?: string }>({ action: { type: "linkedinRequested" } }).then((x) => ({ ok: !x.error, message: x.error ?? x.message ?? "" }));
+    setNoting(false);
+    if (!r.ok) return toast(r.message || "That didn't go through. Try again.", true);
+    setAskedAt(new Date().toISOString());
+  };
   useAutoPick(file, autoPick, onStop);
   const fail = (why: string) => (setErr(why), onStop?.(why));
   const pickMany = async (fs: File[]) => {
@@ -332,6 +344,19 @@ export function LinkedInAct({ paths, onAdded, autoPick, onStop }: { paths: Paths
           ))}
         </ol>
       )}
+      {!li &&
+        (askedAt ? (
+          <p className="cp-asked" role="status">
+            You asked LinkedIn on {fmtDay(askedAt)}. When its email comes, download the file and pick it here.
+          </p>
+        ) : (
+          <div className="cp-row">
+            <button type="button" className="btn cp-go cp-asked-btn" disabled={noting} aria-busy={noting} onClick={() => void noteAsked()}>
+              {noting ? "Saving" : "I asked for it"}
+            </button>
+            <span className="cp-note">Tap it once you have pressed Request archive. Merlin keeps the date.</span>
+          </div>
+        ))}
       <NamesOnlyNote li={li} google={google} />
       {err && (
         <p className="cp-err" role="alert">

@@ -11,8 +11,8 @@ import "../granolaNotice";
 // Clay's way back (?clay=connected) too (clayClient reads it when it loads).
 import "../clayClient";
 
-export type ConnKey = "google" | "linkedin" | "lix" | "csv" | "slack" | "hook" | "granola" | "agent";
-export const CONN_KEYS: readonly ConnKey[] = ["google", "linkedin", "lix", "csv", "slack", "hook", "granola", "agent"];
+export type ConnKey = "google" | "linkedin" | "lix" | "csv" | "slack" | "hook" | "granola" | "claude" | "chatgpt";
+export const CONN_KEYS: readonly ConnKey[] = ["google", "linkedin", "lix", "csv", "slack", "hook", "granola", "claude", "chatgpt"];
 export type SlackNotice = "connected" | "denied" | "failed";
 
 export interface SettingsAt {
@@ -23,7 +23,8 @@ export interface SettingsAt {
 /** Where an address lands: its section and the Connections row it opens (open=, or the source an old address came back from). */
 export function atOf(search: string): SettingsAt {
   const q = new URLSearchParams(search);
-  const want = q.get("open");
+  // An older address's open=agent (one row for every agent) opens Claude's card.
+  const want = q.get("open") === "agent" ? "claude" : q.get("open");
   const open: ConnKey | null =
     want && (CONN_KEYS as readonly string[]).includes(want)
       ? (want as ConnKey)

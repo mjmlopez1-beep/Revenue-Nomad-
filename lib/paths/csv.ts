@@ -3,7 +3,7 @@
  * page reads a file in the browser to say what it found before anything is sent, and the server
  * reads it again the same way.
  *
- *  1. LinkedIn's own Connections.csv (Settings, Data privacy, Get a copy of your data, Connections):
+ *  1. LinkedIn's own Connections.csv (Me, Settings & Privacy, Data privacy, Download your data):
  *     parseConnections, below.
  *  2. Any contacts CSV (a CRM export, Google or Outlook contacts, a spreadsheet): readContacts finds
  *     the header and guesses which column is the name, company, title and email (guessColumns); the

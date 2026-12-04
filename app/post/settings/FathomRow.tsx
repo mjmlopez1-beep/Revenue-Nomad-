@@ -8,6 +8,8 @@
  */
 import { useEffect, useState } from "react";
 import type { FathomStatus } from "@/lib/calls/fathom";
+import { ConnToggle } from "../../ui/ConnToggle";
+import { ConnCard } from "./ConnCard";
 
 async function call(op: string, body?: unknown): Promise<{ status?: FathomStatus; message?: string; error?: string }> {
   try {
@@ -54,63 +56,40 @@ export function FathomRow({ flash }: { flash: (t: string, err?: boolean) => void
     flash(r.message ?? "Fathom is disconnected.");
   };
   const on = st.connected;
+  // The switch: off to on opens the key form below; on to off asks first. Fathom's card has no Details of its own beyond that.
+  const flip = () => (on ? (setAsking(!asking), setOpen(false)) : (setOpen(!open), setAsking(false)));
   return (
-    <div className="st-conn-group" role="rowgroup">
-      <div className={`st-conn-row${open ? " open" : ""}`} role="row" data-conn="fathom">
-        <span role="cell" className="st-conn-name">
-          <span className="st-tile st-tile-fathom" aria-hidden>
-            Fa
-          </span>
-          <span className="st-two">
-            <strong>Fathom</strong>
-            <span>Call recorder</span>
-          </span>
-        </span>
-        <span role="cell" className="st-two">
-          <span className={`st-pill${on && !st.broken ? " on" : ""}${st.broken ? " warn" : ""}`}>{on ? (st.broken ? "Key stopped working" : "Connected") : "Not set up"}</span>
-          <span className="st-faint">{on && st.connectedAt ? `Since ${day(st.connectedAt)}` : "For your call workflows"}</span>
-        </span>
-        <span role="cell" className="st-reads">
-          <span>When a call ends: who was on it, and its transcript for that run</span>
-          <span className="st-never">
-            <strong>Never:</strong> keeps a transcript, or sends anything to your client
-          </span>
-        </span>
-        <span role="cell" className="st-feeds">
-          <span className="st-feed">Workflows</span>
-        </span>
-        <span role="cell" className="st-last">
-          {on ? "Read after your calls" : "None yet"}
-        </span>
-        <span role="cell" className="st-conn-acts">
-          <button type="button" className={`btn btn-sm${!on && !open ? " st-go-off" : ""}`} aria-expanded={open} aria-label={`${open ? "Close" : on ? "Manage" : "Connect"} Fathom`} onClick={() => (setOpen(!open), setAsking(false))}>
-            {open ? "Close" : on ? "Manage" : "Connect"}
-          </button>
-          {on && !asking && (
-            <button type="button" className="btn btn-sm btn-ghost st-remove" aria-label="Remove Fathom" disabled={busy} onClick={() => setAsking(true)}>
-              Remove
-            </button>
-          )}
-        </span>
-      </div>
+    <ConnCard
+      id="fathom"
+      tile="fathom"
+      icon="Fa"
+      name="Fathom"
+      gives="Your call recordings, for the workflows that run when a call ends"
+      status={on ? (st.broken ? "Key stopped working" : "Connected") : open ? "Connecting" : "Not connected"}
+      tone={st.broken ? "warn" : on ? "on" : ""}
+      since={on && st.connectedAt ? `Since ${day(st.connectedAt)}` : "Optional"}
+      toggle={<ConnToggle name="Fathom" on={on} pending={!on && open} busy={busy && asking} onFlip={flip} />}
+      open={on ? open : null}
+      onOpen={() => (setOpen(!open), setAsking(false))}
+    >
       {asking && (
-        <div className="st-conn-ask" role="row">
-          <div role="cell" className="st-ask" aria-label="Please confirm">
-            <span>Disconnect Fathom? Merlin deletes your key. Call workflows stop reading Fathom.</span>
+        <div className="st-conn-ask">
+          <div className="st-ask" role="group" aria-label="Please confirm">
+            <span>Turn off Fathom? Merlin deletes your key. Call workflows stop reading Fathom.</span>
             <span className="st-ask-acts">
               <button type="button" className="btn btn-sm st-btn-red" disabled={busy} aria-busy={busy} onClick={() => void remove()}>
-                {busy ? "Removing" : "Disconnect"}
+                {busy ? "Turning off" : "Turn off"}
               </button>
               <button type="button" className="btn btn-sm btn-pine" autoFocus onClick={() => setAsking(false)}>
-                Keep it
+                Keep it on
               </button>
             </span>
           </div>
         </div>
       )}
       {open && (
-        <div className="st-conn-detail" role="row">
-          <div role="cell">
+        <div className="st-conn-detail">
+          <div>
             <div className="st-detail">
               <div className="st-detail-main">
                 {on ? (
@@ -155,6 +134,6 @@ export function FathomRow({ flash }: { flash: (t: string, err?: boolean) => void
           </div>
         </div>
       )}
-    </div>
+    </ConnCard>
   );
 }
