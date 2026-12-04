@@ -126,7 +126,14 @@ async function main() {
     slack.status === 200 && slack.headers.get("content-type") === "image/png" && slackBytes.length === 40 && slack.headers.get("cache-control") === "public, max-age=86400" && slack.headers.get("cross-origin-resource-policy") === "same-origin",
     { status: slack.status, headers: Object.fromEntries(slack.headers.entries()) },
   );
-  check("only slack.com was asked: robots.txt, the homepage, the icon; never the SVG or the CDN's", hostsSince(from).join() === "slack.com" && asked.slice(from).map((x) => x.path).join(" ") === "/robots.txt / /robots.txt /img/touch-180.png", asked.slice(from));
+  check(
+    "only slack.com was asked: robots.txt once and first, the homepage with /favicon.ico beside it, the icon; never the SVG or the CDN's",
+    hostsSince(from).join() === "slack.com" &&
+      asked[from]?.path === "/robots.txt" &&
+      asked.slice(from).map((x) => x.path).sort().join(" ") === "/ /favicon.ico /img/touch-180.png /robots.txt" &&
+      asked.slice(from).at(-1)?.path === "/img/touch-180.png",
+    asked.slice(from),
+  );
   check("none of the site's headers come through", !slack.headers.has("etag") && !slack.headers.has("x-upstream") && !slack.headers.has("location"), Object.fromEntries(slack.headers.entries()));
   from = asked.length;
   const again = await ask("slack");

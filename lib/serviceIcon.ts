@@ -18,7 +18,7 @@
  * variable is read.
  */
 import { testAllowance, type FetchOpts } from "./about/fetch";
-import { BUSY, LOGO_PER_MINUTE, iconResponse, logoImage, noLogoFor } from "./logo";
+import { BUSY, LOGO_PER_MINUTE, RETRY_LATER, iconResponse, logoImage, noLogoFor } from "./logo";
 import { clientIp, limited } from "./rateLimit";
 
 /** Every service with an icon, and the service's own domains its icon is read from, in order. */
@@ -49,7 +49,7 @@ export async function serviceIcon(key: ServiceKey, opts = serviceFetchOpts()) {
   let busy = false;
   for (const domain of SERVICE_SITES[key]) {
     const img = await logoImage(domain, Date.now(), opts);
-    if (img === BUSY) busy = true;
+    if (img === BUSY || img === RETRY_LATER) busy = true;
     else if (img) return img;
   }
   return busy ? BUSY : null;

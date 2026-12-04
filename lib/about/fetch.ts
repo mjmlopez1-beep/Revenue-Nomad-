@@ -52,6 +52,12 @@ export interface FetchOpts {
   robotsCheck?: (url: URL) => Promise<boolean>;
   /** Refuse a redirect to another registrable domain (lib/logo.ts: a company's icon comes from its own site only). */
   sameSite?: boolean;
+  /**
+   * fetchImageAt: "icon" also reads SVG and a body sent as application/octet-stream or with no type (a favicon.ico often
+   * is), and says the type from the bytes themselves (sniffIcon), never from the header. lib/logo.ts checks an SVG before
+   * it is kept (safeSvg). Raster only by default.
+   */
+  images?: "raster" | "icon";
 }
 
 /** A refusal for safety (a private address, a bad port or scheme, a redirect elsewhere): never retried sooner than any other failure. */
@@ -202,7 +208,7 @@ function charsetOf(type: string, head: Buffer): string {
 }
 
 /** One GET of `url` (already checked): status, type and at most `max` bytes of the body, decompressed. */
-function getOnce(url: URL, o: Required<Pick<FetchOpts, "timeoutMs">> & FetchOpts, max: number, wantBody: (status: number, type: string) => boolean): Promise<Raw> {
+function getOnce(url: URL, o: Required<Pick<FetchOpts, "timeoutMs">> & FetchOpts, max: number, wantBody: (status: number, type: string) => boolean, accept = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1"): Promise<Raw> {
   const resolve = o.resolve ?? systemResolve;
   const lib = url.protocol === "https:" ? https : http;
   return new Promise<Raw>((done, fail) => {
@@ -221,7 +227,7 @@ function getOnce(url: URL, o: Required<Pick<FetchOpts, "timeoutMs">> & FetchOpts
         lookup: safeLookup(resolve, !!o.allow?.loopback),
         headers: {
           "User-Agent": ABOUT_UA,
-          Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
+          Accept: accept,
           "Accept-Encoding": "gzip, deflate, br",
           "Accept-Language": "en;q=1, *;q=0.5",
         },
@@ -322,10 +328,15 @@ async function follow(start: URL, o: FetchOpts, max: number, kind: "html" | "rob
     const release = o.hostGate ? await o.hostGate(url.hostname) : () => {};
     let raw: Raw;
     try {
-      raw = await getOnce(url, opts, max, (status, type) =>
-        // A bot wall answers 403 or 503 with a page: read it, to tell a challenge from a plain refusal.
-        ((status >= 200 && status < 300) || (kind === "html" && CHALLENGE_STATUS.has(status))) &&
-        (kind === "robots" || (kind === "image" ? IMAGE_TYPE.test(type) : /text\/html|application\/xhtml\+xml/.test(type))),
+      raw = await getOnce(
+        url,
+        opts,
+        max,
+        (status, type) =>
+          // A bot wall answers 403 or 503 with a page: read it, to tell a challenge from a plain refusal.
+          ((status >= 200 && status < 300) || (kind === "html" && CHALLENGE_STATUS.has(status))) &&
+          (kind === "robots" || (kind === "image" ? (o.images === "icon" ? ICON_TYPE : IMAGE_TYPE).test(type) : /text\/html|application\/xhtml\+xml/.test(type))),
+        kind === "image" ? IMAGE_ACCEPT : undefined,
       );
     } finally {
       release();
@@ -549,6 +560,26 @@ export async function fetchJsonAt(address: string, opts: FetchOpts = {}): Promis
 
 /** Raster image types fetchImageAt reads. No SVG: it can carry script. */
 const IMAGE_TYPE = /^\s*image\/(png|x-icon|vnd\.microsoft\.icon|ico|gif|jpeg|webp)\s*(;|$)/;
+/** What fetchImageAt reads with images: "icon": any image (SVG too), or a body that doesn't say (its bytes are checked). */
+const ICON_TYPE = /^\s*(image\/[\w.+-]+|application\/octet-stream|binary\/octet-stream|application\/x-icon|text\/xml|application\/xml|text\/plain)?\s*(;|$)/;
+/** What an image request asks for. */
+const IMAGE_ACCEPT = "image/webp,image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5";
+
+/**
+ * An icon's type by its bytes (PNG, ICO, GIF, JPEG, WebP, or SVG text), else null. Whatever the site said it was, this
+ * is what it is sent on as (fetchImageAt with images: "icon").
+ */
+export function sniffIcon(b: Uint8Array): string | null {
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b.length >= 6 && b[0] === 0 && b[1] === 0 && (b[2] === 1 || b[2] === 2) && b[3] === 0) return "image/x-icon";
+  if (b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return "image/gif";
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length >= 12 && String.fromCharCode(...b.subarray(0, 4)) === "RIFF" && String.fromCharCode(...b.subarray(8, 12)) === "WEBP") return "image/webp";
+  // SVG: text whose first element is <svg (after a BOM, an XML declaration, comments and a DOCTYPE).
+  const head = Buffer.from(b.subarray(0, 4096)).toString("utf8").replace(/^\uFEFF/, "");
+  if (/^\s*(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>[]*>\s*)*<svg[\s>]/i.test(head)) return "image/svg+xml";
+  return null;
+}
 
 /**
  * An image by its full address (a company's icon, lib/logo.ts), under the same rules as
@@ -571,9 +602,13 @@ export async function fetchImageAt(address: string, opts: FetchOpts = {}): Promi
     // One byte past the cap tells a body that is too big from one that is exactly the cap.
     const { raw, url } = await follow(start, o, max + 1, "image");
     if (raw.status < 200 || raw.status >= 300) return { ok: false, kind: "failed", reason: `http ${raw.status}` };
-    if (!IMAGE_TYPE.test(raw.type)) return { ok: false, kind: "skipped", reason: "not an image" };
+    if (!(o.images === "icon" ? ICON_TYPE : IMAGE_TYPE).test(raw.type)) return { ok: false, kind: "skipped", reason: "not an image" };
     if (raw.truncated || raw.bytes.length > max) return { ok: false, kind: "skipped", reason: "too big" };
     if (!raw.bytes.length) return { ok: false, kind: "skipped", reason: "empty" };
+    if (o.images === "icon") {
+      const type = sniffIcon(raw.bytes);
+      return type ? { ok: true, url: url.href, type, bytes: raw.bytes } : { ok: false, kind: "skipped", reason: "not an image" };
+    }
     return { ok: true, url: url.href, type: raw.type.split(";")[0].trim(), bytes: raw.bytes };
   } catch (e) {
     if (e instanceof Refused) return { ok: false, kind: "skipped", reason: e.message };
@@ -595,7 +630,7 @@ export async function fetchHomepage(domain: string, opts: FetchOpts = {}): Promi
   let lastErr: unknown = null;
   for (const start of tries) {
     try {
-      if (!(await robotsAllows(start, o))) return { ok: false, kind: "skipped", reason: "robots.txt disallows" };
+      if (!(await (o.robotsCheck ? o.robotsCheck(start) : robotsAllows(start, o)))) return { ok: false, kind: "skipped", reason: "robots.txt disallows" };
       const { raw, url } = await follow(start, o, max, "html");
       if (CHALLENGE_STATUS.has(raw.status) && raw.body && pageJunk(raw.body) === "bot challenge") return { ok: false, kind: "skipped", reason: "bot challenge" };
       if (raw.status === 401 || raw.status === 403) return { ok: false, kind: "skipped", reason: "access denied" };
