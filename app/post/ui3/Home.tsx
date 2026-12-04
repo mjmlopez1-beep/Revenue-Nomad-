@@ -36,6 +36,7 @@ import { coFacts, coTitle, fit7, numWord, plural, predicted, readyPath } from ".
 import { crystalButton, sinceWords } from "../todayModel";
 import { FinishSetup } from "./FinishSetup";
 import type { CoInfo } from "../model";
+import { InviteJoins } from "../HomePeers";
 
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
 
@@ -191,6 +192,8 @@ export function Ui3Home() {
         <Band art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={ledeText} terrace={{ lit: ball.length > 0, arches: 3 }} />
         {/* Set-up put off (Not now): a quiet way back, where they left it. */}
         <FinishSetup me={me} />
+        {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
+        <InviteJoins />
 
         {/* Since your last visit: real counts only (new roles in their function, alerts, follows with news, Crystal Ball, conversations), each opening its place; hidden when all are zero. */}
         {since.length ? (

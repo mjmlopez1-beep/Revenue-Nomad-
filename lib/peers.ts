@@ -27,7 +27,8 @@
  */
 import { randomBytes } from "crypto";
 import { publicBase } from "./links";
-import { ActionError, fractionalInternals as F, isAdmin, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { ActionError, fractionalInternals as F, isAdmin, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { nameMayShow, type PersonPlace } from "./california";
 import { HIDDEN_COMPANY, functionOf } from "./tableFields";
 import { fractionalRecords } from "./fractionals";
 import { crystalCompanyIds } from "./radar";
@@ -43,7 +44,9 @@ import type { StoredConversation } from "./messageState";
 import type { Action, ActionResult, FractionalRec } from "./tableTypes";
 import {
   CIRCLE_MAX, CIRCLE_POSTS_DAILY, DRAFT_MAX, KNOWN_WORDS, NOTE_MAX, PASS_CREDIT, PASS_DAILY, PASS_FROM, POST_MAX, SECTION_MAX, TEAMS_OPEN, TEAM_DAILY,
-  agoWords, circleFit, circleName, cleanText, complements, emptyPeers, firstOf, leadLine, monthOf, overlapOf, passMessage, promptFor, teamDraft, teamMessage, threadWords,
+  FIND_MAX, FIND_MIN, INVITE_DAILY, INVITE_VIA,
+  agoWords, circleFit, circleName, cleanText, complements, emptyPeers, firstOf, inviteNote, joinedWords, leadLine, looksLikeTestAccount, monthOf, overlapOf, passMessage, promptFor, teamDraft, teamMessage, threadWords,
+  type InviteIntent, type InviteTo, type InviteVia, type JoinRec, type PeerFind, type PeerFindResult, type PeerInvite,
   type Circle, type CircleOffer, type CircleRec, type ClientShape, type KnownFrom, type LeadPass, type LeadRec, type PassFrom, type PeerPick, type PeerPicks, type PeerRec,
   type PeersHome, type PeersState, type PeersView, type TeamRec, type TeamUp, type ThreadState,
 } from "./peersCore";
@@ -108,7 +111,11 @@ function ctxOf(seed: Seed, s: State, me: Member, nowMs: number) {
    * no block either way, and in the directory unless the two already work together.
    */
   // A test member (lib/testMembers.ts) is nobody's peer, and sees no real members as peers.
-  const peerOk = (id: string) => id !== me.id && idx.byId.has(id) && idx.test.has(id) === idx.test.has(me.id) && !isAdmin(idx.byId.get(id)!) && T.signedIn(s, idx, id) && !blocked(id, me.id) && !blocked(me.id, id) && (!hidden(id) || related(id));
+  // An account that reads as a test one (a "Test T." name, an address at a test domain: peersCore looksLikeTestAccount) is treated the same way.
+  const madeUp = madeUpSeed(seed);
+  const testish = (id: string) => idx.test.has(id) || ((m) => !!m && looksLikeTestAccount(m, madeUp))(idx.byId.get(id));
+  const meTest = testish(me.id);
+  const peerOk = (id: string) => id !== me.id && idx.byId.has(id) && testish(id) === meTest && !isAdmin(idx.byId.get(id)!) && T.signedIn(s, idx, id) && !blocked(id, me.id) && !blocked(me.id, id) && (!hidden(id) || related(id));
   /**
    * The name the viewer sees: the way the member chose to show to other members (lib/memberName.ts,
    * one rule with the directory, the seats and Messages): in full only when they show in the
@@ -129,7 +136,18 @@ function ctxOf(seed: Seed, s: State, me: Member, nowMs: number) {
   const pubSeat = new Map<string, string>();
   for (const id of g.engagements.keys()) pubSeat.set(T.pubId(id), id);
   const memberByPub = new Map(idx.all.map((m) => [T.pubId(m.id), m] as const));
-  return { seed, s, me, nowMs, g, idx, tracks, p, hiddenCo, blocked, mutedBy, prof, fnOfMember, titleOf, shapeOf, hidden, leadsOff, convWith, related, workedWith, peerOk, nameOf, companyKind, companyName, pubCompany, pubSeat, memberByPub, lastAt };
+  return { seed, s, me, nowMs, g, idx, tracks, p, testish, hiddenCo, blocked, mutedBy, prof, fnOfMember, titleOf, shapeOf, hidden, leadsOff, convWith, related, workedWith, peerOk, nameOf, companyKind, companyName, pubCompany, pubSeat, memberByPub, lastAt };
+}
+
+/** The seed is made up (the checks' seeds: every member at example.com), so example.com is no sign of a test account. */
+const madeUpSeeds = new WeakMap<object, boolean>();
+function madeUpSeed(seed: Seed): boolean {
+  let v = madeUpSeeds.get(seed);
+  if (v === undefined) {
+    v = seed.members.length > 0 && seed.members.every((m) => /@example\.com$/i.test(m.email ?? ""));
+    madeUpSeeds.set(seed, v);
+  }
+  return v;
 }
 
 const initialsOf = (name: string) =>
@@ -469,9 +487,12 @@ function viewOf(seed: Seed, s: State, me: Member, nowMs: number): PeersView {
 
 /** GET ?peers=1. Null when signed out. */
 export async function peersView(token: string | null, nowMs = Date.now()): Promise<PeersView | null> {
-  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  let [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
-  return me ? viewOf(seed, s, me, nowMs) : null;
+  if (!me) return null;
+  // A fractional they invited joined, or they joined from an invite: the team-up or referral waits first.
+  if (await settleJoinsFor(seed, s, me.id)) [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  return viewOf(seed, s, me, nowMs);
 }
 
 function homeOf(seed: Seed, s: State, me: Member, nowMs: number): PeersHome {
@@ -484,6 +505,7 @@ function homeOf(seed: Seed, s: State, me: Member, nowMs: number): PeersHome {
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 5);
   const teams = x.p.teams.filter((t) => t.with === me.id && t.status === "invited").map((t) => teamRec(x, t)).slice(0, 3);
+  const joins = joinsOf(x);
   const c = circleOfMember(x.p, me.id);
   let circle: PeersHome["circle"] = null;
   if (c) {
@@ -493,14 +515,16 @@ function homeOf(seed: Seed, s: State, me: Member, nowMs: number): PeersHome {
     const last = fresh[fresh.length - 1];
     if (fresh.length) circle = { id: c.id, name: c.name, unread: fresh.length, latest: last ? { first: firstOf(x.idx.byId.get(last.by)?.name ?? ""), text: oneLine(last.text).slice(0, 160) } : null, prompt: promptFor(monthOf(nowMs)) };
   }
-  return { leads, teams, circle };
+  return { ...(joins.length ? { joins } : {}), leads, teams, circle };
 }
 
 /** GET ?peers=home: Home's From your peers. Null when signed out. */
 export async function peersHome(token: string | null, nowMs = Date.now()): Promise<PeersHome | null> {
-  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  let [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
-  return me ? homeOf(seed, s, me, nowMs) : null;
+  if (!me) return null;
+  if (await settleJoinsFor(seed, s, me.id)) [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  return homeOf(seed, s, me, nowMs);
 }
 
 /* ---------- who to refer a company to, or team up with ---------- */
@@ -570,6 +594,308 @@ export async function peerPicks(token: string | null, companyPub: string, rolePu
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   return me ? picksOf(seed, s, me, companyPub, rolePub, forTeam, nowMs) : null;
+}
+
+/* ---------- search in the sheets, and inviting a fractional who isn't on Merlin yet ---------- */
+
+/** The function a company needs, as Merlin reads it: the open role's, else its first open role's, else the viewer's own. */
+function needsOf(x: Ctx, companyId: string, roleId: string | undefined): string | null {
+  const roles = openRolesAt(x, companyId);
+  const role = roleId && roles.some((e) => e.id === roleId) ? roleOf(x, roleId) : null;
+  const firstRole = roles.map((e) => roleOf(x, e.id)).find((r) => r?.fn);
+  return role?.fn ?? firstRole?.fn ?? x.fnOfMember(x.me.id);
+}
+
+/** How well a search matches a name: 6 the whole name, 5 its start, 4 the start of a word, 2 inside it, 0 not at all. */
+export function nameScore(name: string, q: string): number {
+  const n = normName(name);
+  const t = normName(q);
+  if (!n || !t) return 0;
+  if (n === t) return 6;
+  if (n.startsWith(t)) return 5;
+  if (` ${n}`.includes(` ${t}`)) return 4;
+  return n.includes(t) ? 2 : 0;
+}
+/** A search for a function or title ("cmo", "finance"): 1 when it matches either. */
+const fnScore = (fn: string | null, title: string, q: string) => {
+  const t = q.trim().toLowerCase();
+  return !!t && ((!!fn && fn.toLowerCase().includes(t)) || title.toLowerCase().includes(t)) ? 1 : 0;
+};
+
+/**
+ * A fractional not on Merlin yet whom the viewer may find by name and invite, and the seat the invite is
+ * for. Every rule here holds as well as the directory's own (lib/fractionals.ts: a name shows only from
+ * public profiles on US seats, never a Californian's, never one taken off with Remove my name):
+ *  - the viewer sees their name and has a link to invite them, by a seat at a company the viewer can see
+ *    (so on Free, someone known only from locked companies is never named);
+ *  - that seat is at a company in the United States, its name is still on file (not taken off), and
+ *    the person isn't in California by what the seat's value knows of them;
+ *  - every seat of theirs is in the United States (someone outside it is never shown);
+ *  - the name doesn't read as a test account's.
+ */
+function inviteSeat(x: Ctx, rec: FractionalRec): { seatId: string; name: string } | null {
+  if (rec.onMerlin || rec.you || rec.locked || !rec.name || !rec.invite) return null;
+  const seatId = x.pubSeat.get(rec.invite.seat);
+  const e = seatId ? x.g.engagements.get(seatId) : undefined;
+  if (!e || x.hiddenCo(e.companyId)) return null;
+  if (x.s.names?.removed?.[e.id]) return null;
+  const op = T.valueOf(e, x.s, "operator");
+  if (!op || op.status !== "live" || !nameMayShow(op as PersonPlace)) return null;
+  const us = (coPub: string) => T.geoOf(x.g.companies.get(x.pubCompany.get(coPub) ?? ""), x.s).country === "United States";
+  if (!us(T.pubId(e.companyId)) || !rec.seats.every((st) => us(st.co))) return null;
+  if (looksLikeTestAccount({ name: rec.name })) return null;
+  return { seatId: e.id, name: rec.name };
+}
+
+/** Searches each member ran in the last window, in this process: a search shows at most FIND_MAX, and this many a window. */
+const FIND_WINDOW_MS = 10 * 60_000;
+const FIND_PER_WINDOW = 80;
+const findTimes = new Map<string, number[]>();
+function findAllowed(memberId: string, nowMs: number): boolean {
+  const list = (findTimes.get(memberId) ?? []).filter((t) => nowMs - t < FIND_WINDOW_MS);
+  if (list.length >= FIND_PER_WINDOW) return false;
+  list.push(nowMs);
+  findTimes.set(memberId, list);
+  if (findTimes.size > 5000) findTimes.clear();
+  return true;
+}
+export const TOO_MANY_FINDS = "That's a lot of searches. Try again in a few minutes.";
+
+function findOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: string | null, intent: InviteIntent, qRaw: string, nowMs: number): PeerFindResult | null {
+  const x = ctxOf(seed, s, me, nowMs);
+  const companyId = x.pubCompany.get(companyPub);
+  if (!companyId) return null;
+  const q = String(qRaw ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (q.length < FIND_MIN || x.hiddenCo(companyId)) return { q, results: [], more: false };
+  const myFn = x.fnOfMember(me.id);
+  const needs = intent === "refer" ? needsOf(x, companyId, rolePub ? x.pubSeat.get(rolePub) : undefined) : null;
+  // Functions that work beside the member's come first (as the picks rank them), then how well the name matches.
+  const bestFor = (fn: string | null) => (intent === "team" ? complements(myFn, fn) : !!needs && fn === needs);
+  const hits: (PeerFind & { score: number })[] = [];
+  for (const m of x.idx.all) {
+    if (!x.peerOk(m.id) || x.mutedBy(m.id, me.id)) continue;
+    if (intent === "refer" && x.leadsOff(m.id)) continue;
+    const name = x.nameOf(m.id);
+    const fn = x.fnOfMember(m.id);
+    const title = x.titleOf(m.id);
+    const match = Math.max(nameScore(name, q), fnScore(fn, title, q));
+    if (!match) continue;
+    const best = bestFor(fn);
+    const passed = x.p.passes.some((y) => y.by === me.id && y.to === m.id && y.companyId === companyId);
+    const teamed = x.p.teams.some((t) => t.companyId === companyId && (t.status === "active" || t.status === "invited") && ((t.by === me.id && t.with === m.id) || (t.with === me.id && t.by === m.id)));
+    hits.push({
+      id: T.pubId(m.id),
+      name,
+      first: firstOf(name),
+      initials: initialsOf(name),
+      title,
+      fn,
+      why: fn ? (best && intent === "team" ? `A ${fn} fractional to pitch with` : `A ${fn} fractional`) : "A fractional on Merlin",
+      best,
+      onMerlin: true,
+      ...(passed ? { passed: true } : {}),
+      ...(teamed ? { teamed: true } : {}),
+      score: (best ? 100 : 0) + match * 10 + 1,
+    });
+  }
+  const mine = (x.p.invites ?? []).filter((i) => i.by === me.id && i.companyId === companyId);
+  for (const rec of fractionalRecords(seed, s, me, nowMs)) {
+    const ok = inviteSeat(x, rec);
+    if (!ok) continue;
+    const title = rec.title ?? "";
+    const match = Math.max(nameScore(ok.name, q), fnScore(rec.fn, title, q));
+    if (!match) continue;
+    const best = bestFor(rec.fn);
+    const invited = mine.some((i) => i.seat === ok.seatId || i.nameKey === normName(ok.name));
+    hits.push({
+      id: `r:${rec.id}`,
+      name: ok.name,
+      first: firstOf(ok.name),
+      initials: initialsOf(ok.name),
+      title,
+      fn: rec.fn,
+      why: rec.fn ? `A ${rec.fn} fractional` : "A fractional",
+      best,
+      onMerlin: false,
+      ...(invited ? { invited: true } : {}),
+      score: (best ? 100 : 0) + match * 10,
+    });
+  }
+  hits.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  return { q, results: hits.slice(0, FIND_MAX).map(({ score: _score, ...h }) => h), more: hits.length > FIND_MAX }; // eslint-disable-line @typescript-eslint/no-unused-vars
+}
+
+/** GET ?peers=find&c=ID&q=…[&for=team|refer][&role=ID]. Null when signed out or the company isn't on Merlin. */
+export async function peerFind(token: string | null, companyPub: string, q: string, intent: InviteIntent, rolePub: string | null = null, nowMs = Date.now()): Promise<PeerFindResult | { error: string } | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  if (String(q ?? "").trim().length >= FIND_MIN && !findAllowed(me.id, nowMs)) return { error: TOO_MANY_FINDS };
+  return findOf(seed, s, me, companyPub, rolePub, intent, q, nowMs);
+}
+
+/** The fractional a result's id names ("r:<record id>"), as the viewer may invite them, or null. */
+function inviteeOf(seed: Seed, s: State, x: Ctx, whoRaw: unknown, nowMs: number) {
+  const who = String(whoRaw ?? "");
+  if (!who.startsWith("r:")) return null;
+  const rec = fractionalRecords(seed, s, x.me, nowMs).find((r) => r.id === who.slice(2));
+  const ok = rec ? inviteSeat(x, rec) : null;
+  return rec && ok ? { rec, ...ok } : null;
+}
+
+/**
+ * Their address and LinkedIn profile, only where the viewer has them already: their own contact
+ * (Google or LinkedIn, matched to this fractional as Fractionals you already know matches it), or a
+ * person on file at the seat's company by the same name whose email or LinkedIn the viewer unlocked.
+ */
+function reachOf(seed: Seed, s: State, x: Ctx, rid: string, seatId: string, name: string, nowMs: number): { to: string | null; profile: string | null } {
+  let to: string | null = null;
+  let profile: string | null = null;
+  try {
+    const contacts = contactsOf(seed, s, x.me, nowMs).contacts;
+    if (contacts.length) {
+      const w = worldOf(seed, s, nowMs);
+      const groups = F.personIndex(F.viewGraph(seed, s), s).groups;
+      for (const c of contacts) {
+        const person = c.member ? null : personOfContact(w, c);
+        const gr = person ? groups[Number(person.slice(1))] : undefined;
+        if (!gr || gr.member || gr.rid !== rid) continue;
+        to ??= c.email;
+        profile ??= c.linkedin;
+      }
+    }
+  } catch {
+    /* their own contacts couldn't be read: no address from them */
+  }
+  const e = x.g.engagements.get(seatId);
+  if (e && (!to || !profile)) {
+    const key = normName(name);
+    for (const pn of x.g.contacts.values()) {
+      if (pn.companyId !== e.companyId || normName(T.live(pn, s, "name") ?? "") !== key) continue;
+      const cell = (f: string) => {
+        const c = T.cellOf(s, x.me, pn, "contact", f, x.idx);
+        return c.s === "value" ? c.v : null;
+      };
+      to ??= cell("email");
+      profile ??= cell("linkedin");
+    }
+  }
+  return { to: to && /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(to) ? to : null, profile: profile && /linkedin\.com\/in\//i.test(profile) ? profile : null };
+}
+
+/** GET ?peers=invite&c=ID&who=r:…&for=team|refer[&role=ID]: what the invite step needs. Null when it can't be invited from here. */
+export async function peerInviteTo(token: string | null, companyPub: string, who: string, intent: InviteIntent, rolePub: string | null = null, nowMs = Date.now()): Promise<InviteTo | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  const x = ctxOf(seed, s, me, nowMs);
+  const companyId = x.pubCompany.get(companyPub);
+  if (!companyId || x.hiddenCo(companyId)) return null;
+  const hit = inviteeOf(seed, s, x, who, nowMs);
+  if (!hit) return null;
+  const company = x.companyName(companyId);
+  const { to, profile } = reachOf(seed, s, x, hit.rec.id, hit.seatId, hit.name, nowMs);
+  const needs = intent === "refer" ? needsOf(x, companyId, rolePub ? x.pubSeat.get(rolePub) : undefined) : null;
+  return {
+    id: who,
+    name: hit.name,
+    first: firstOf(hit.name),
+    company,
+    link: hit.rec.invite!.path,
+    profile,
+    to,
+    intent,
+    note: inviteNote({ first: firstOf(hit.name), company: company ?? "", intent, myFn: x.fnOfMember(me.id), theirFn: hit.rec.fn, needs }),
+  };
+}
+
+/**
+ * Who joined from an invite and is on Merlin now: the holder of the invited seat (they claimed it), or a
+ * member who joined through the inviter's invite code with the invited name. `only`: invites by or to
+ * this member. Read only.
+ */
+function joinMatches(seed: Seed, s: State, only: string | null): { inv: PeerInvite; member: Member }[] {
+  const list = (s.peers?.invites ?? []).filter((i) => !i.joined);
+  if (!list.length) return [];
+  const g = T.graph(seed, s);
+  const idx = T.memberIndex(seed, s);
+  const out: { inv: PeerInvite; member: Member }[] = [];
+  for (const inv of list) {
+    let m: Member | null = null;
+    const e = g.engagements.get(inv.seat);
+    const op = e ? T.valueOf(e, s, "operator") : null;
+    const holder = e && op ? T.seatHolder(s, idx, e.id, op) : null;
+    if (holder && holder.id !== inv.by) m = holder;
+    // Their name came off the seat (Remove my name): only their own claim of it matches now.
+    if (!m && s.names?.removed?.[inv.seat]) continue;
+    if (!m) {
+      const j = s.members.find((y) => y.referredBy === inv.by && !y.test && y.at >= inv.at && normName(y.name) === inv.nameKey);
+      m = j ? idx.byId.get(j.id) ?? null : null;
+    }
+    if (!m || idx.test.has(m.id) || !T.signedIn(s, idx, m.id) || !idx.byId.has(inv.by)) continue;
+    if (only && inv.by !== only && m.id !== only) continue;
+    out.push({ inv, member: m });
+  }
+  return out;
+}
+
+/**
+ * An invited fractional joined: the team-up or the referral the inviter wanted waits for them, the
+ * inviter's note its first message (no email: Merlin sends nothing for an invite). Not when either
+ * blocked or muted the other. Changes the draft.
+ */
+function settleJoin(seed: Seed, s: State, inv: PeerInvite, member: Member, nowMs: number): void {
+  const now = new Date(nowMs).toISOString();
+  inv.joined = member.id;
+  inv.joinedAt = now;
+  const inviter = T.memberIndex(seed, s).byId.get(inv.by);
+  if (!inviter) return;
+  const x = ctxOf(seed, s, inviter, nowMs);
+  if (x.blocked(member.id, inviter.id) || x.blocked(inviter.id, member.id) || x.mutedBy(member.id, inviter.id) || !x.g.companies.has(inv.companyId)) return;
+  const p = peersOf(s);
+  if (inv.intent === "team") {
+    const had = p.teams.find((t) => t.companyId === inv.companyId && (t.status === "invited" || t.status === "active") && ((t.by === inviter.id && t.with === member.id) || (t.by === member.id && t.with === inviter.id)));
+    inv.teamId = had?.id ?? startTeam(x, member, inv.companyId, inv.note, now).t.id;
+  } else {
+    const had = p.passes.find((q) => q.by === inviter.id && q.to === member.id && q.companyId === inv.companyId && q.status === "new");
+    const roleOk = inv.roleId && openRolesAt(x, inv.companyId).some((e) => e.id === inv.roleId) ? inv.roleId : undefined;
+    inv.passId = had?.id ?? startPass(x, member, inv.companyId, roleOk, roleOk ? "role" : "record", inv.note, now).q.id;
+  }
+}
+
+/** Settle every invite by or to this member whose fractional joined. True when something changed. */
+async function settleJoinsFor(seed: Seed, s: State, memberId: string): Promise<boolean> {
+  if (!joinMatches(seed, s, memberId).length) return false;
+  await T.mutate((d, sd) => {
+    const nowMs = Date.now();
+    for (const { inv, member } of joinMatches(sd, d, memberId)) settleJoin(sd, d, inv, member, nowMs);
+  });
+  return true;
+}
+
+/** The inviter's alerts: fractionals they invited who joined, until they close each (the last 30 days). */
+function joinsOf(x: Ctx): JoinRec[] {
+  return (x.p.invites ?? [])
+    .filter((i) => i.by === x.me.id && i.joined && !i.seen && x.idx.byId.has(i.joined) && x.nowMs - Date.parse(i.joinedAt ?? i.at) < 30 * DAY)
+    .map((i) => {
+      const name = x.nameOf(i.joined!);
+      const coName = x.companyName(i.companyId);
+      const kind = x.companyKind(i.companyId);
+      return {
+        id: i.id,
+        intent: i.intent,
+        who: { id: T.pubId(i.joined!), name, first: firstOf(name) },
+        company: T.pubId(i.companyId),
+        name: coName,
+        kind,
+        line: joinedWords({ name, company: coName ?? (kind ? `a ${kind}` : "a company"), intent: i.intent }),
+        note: i.note,
+        at: i.joinedAt ?? i.at,
+        ...(i.teamId ? { teamId: i.teamId } : {}),
+        ...(i.passId ? { passId: i.passId } : {}),
+      };
+    })
+    .sort((a, b) => b.at.localeCompare(a.at));
 }
 
 /* ---------- the emails ---------- */
@@ -646,6 +972,41 @@ function writeIn(c: StoredConversation, by: string, text: string, nowIso: string
   c.readAt[c.a === by ? "a" : "b"] = nowIso;
 }
 
+/**
+ * A referral from the viewer (x.me) to `them`: the company opens for them alone, free and outside their
+ * limits, with its open roles' postings (the gift), the line and note go into the pair's conversation,
+ * and the pass is kept. The checks (who may pass what to whom) are the caller's.
+ */
+function startPass(x: Ctx, them: Member, coId: string, roleId: string | undefined, fromWhere: PassFrom, note: string, now: string) {
+  const s = x.s;
+  const opened = T.identityHidden(x.g, s, x.idx, x.tracks, them, coId);
+  if (opened) T.giftCompany(x.g, s, x.tracks, them.id, coId);
+  // Written as the passer sees the role (they chose to share it): the name is theirs to give, and it opens for the peer.
+  const role = roleOf(x, roleId);
+  const name = x.g.companies.get(coId)!.name;
+  const c = pairThread(s, x.me.id, them.id, now);
+  writeIn(c, x.me.id, passMessage({ from: x.me.name, company: name, role: role?.fn, rate: role?.rate, note }), now);
+  const q: LeadPass = { id: newId("lp"), by: x.me.id, to: them.id, companyId: coId, ...(roleId ? { roleId } : {}), from: fromWhere, note, at: now, status: "new", ...(opened ? { opened: true } : {}), conversationId: c.id };
+  peersOf(s).passes.push(q);
+  return { q, c, name, role };
+}
+
+/** A team-up ask from the viewer (x.me) to `them`: the shared thread with the note first, and the team, invited. The checks are the caller's. */
+function startTeam(x: Ctx, them: Member, coId: string, note: string, now: string) {
+  const s = x.s;
+  // The invitee sees the company as they may: named only when they can see it, else by its free facts.
+  const theirName = T.identityHidden(x.g, s, x.idx, x.tracks, them, coId) ? (x.companyKind(coId) ? `a ${x.companyKind(coId)}` : "a company") : x.g.companies.get(coId)!.name;
+  const myFn = x.fnOfMember(x.me.id);
+  const theirFn = x.fnOfMember(them.id);
+  const c: StoredConversation = { id: newId("cv"), a: x.me.id, b: them.id, about: { companyId: coId, engagementId: "" }, kind: "team", messages: [], readAt: {}, status: "open", createdAt: now };
+  const t: TeamUp = { id: newId("tm"), companyId: coId, by: x.me.id, with: them.id, status: "invited", at: now, conversationId: c.id, draft: null };
+  c.teamId = t.id;
+  (s.conversations ??= []).push(c);
+  writeIn(c, x.me.id, teamMessage({ from: x.me.name, company: theirName, myFn, theirFn, note }), now);
+  peersOf(s).teams.push(t);
+  return { t, c, theirName, myFn, theirFn };
+}
+
 export async function performPeer(token: string | null, raw: Action, origin?: string): Promise<ActionResult> {
   const a = raw as PeerAction;
   const base = (publicBase() || origin || "").replace(/\/$/, "");
@@ -682,16 +1043,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         if (a.roleId && (!roleId || !openRolesAt(x, coId).some((e) => e.id === roleId))) throw new ActionError("That role isn't open anymore.");
         const note = cleanText(a.note, NOTE_MAX);
         const fromWhere: PassFrom = PASS_FROM.includes(a.from as PassFrom) ? (a.from as PassFrom) : roleId ? "role" : "record";
-        // The gift: the company opens for them alone, free and outside their limits, with its open roles' postings.
-        const opened = T.identityHidden(x.g, s, x.idx, x.tracks, them, coId);
-        if (opened) T.giftCompany(x.g, s, x.tracks, them.id, coId);
-        // Written as the passer sees the role (they chose to share it): the name is theirs to give, and it opens for the peer.
-        const role = roleOf(x, roleId);
-        const name = x.g.companies.get(coId)!.name;
-        const c = pairThread(s, me.id, them.id, now);
-        writeIn(c, me.id, passMessage({ from: me.name, company: name, role: role?.fn, rate: role?.rate, note }), now);
-        const q: LeadPass = { id: newId("lp"), by: me.id, to: them.id, companyId: coId, ...(roleId ? { roleId } : {}), from: fromWhere, note, at: now, status: "new", ...(opened ? { opened: true } : {}), conversationId: c.id };
-        p.passes.push(q);
+        const { q, c, name, role } = startPass(x, them, coId, roleId, fromWhere, note, now);
         const line = leadLine({ from: me.name, company: name, role: role?.fn, rate: role?.rate });
         const mail = emailOk(them.id)
           ? { to: them.email, ...leadEmail({ line, first: firstOf(me.name), note, link: link(them.id, `/?p=peers&lead=${q.id}`), settingsUrl: link(them.id, NOTIFICATIONS_PATH) }) }
@@ -751,17 +1103,8 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         if (p.teams.some((t) => t.companyId === coId && pair(t) && (t.status === "invited" || t.status === "active"))) throw new ActionError(`You and ${first} are on this one already.`);
         if (p.teams.filter((t) => t.by === me.id && nowMs - Date.parse(t.at) < DAY).length >= TEAM_DAILY) throw new ActionError(`You can ask ${TEAM_DAILY} peers a day to team up. Ask more tomorrow.`);
         if (p.teams.filter((t) => t.status === "active" && (t.by === me.id || t.with === me.id)).length >= TEAMS_OPEN) throw new ActionError(`You're on ${TEAMS_OPEN} teams, which is the limit. Leave one first.`);
-        // The invitee sees the company as they may: named only when they can see it, else by its free facts.
-        const theirName = T.identityHidden(x.g, s, x.idx, x.tracks, them, coId) ? (x.companyKind(coId) ? `a ${x.companyKind(coId)}` : "a company") : x.g.companies.get(coId)!.name;
         const note = cleanText(a.note, NOTE_MAX);
-        const myFn = x.fnOfMember(me.id);
-        const theirFn = x.fnOfMember(them.id);
-        const c: StoredConversation = { id: newId("cv"), a: me.id, b: them.id, about: { companyId: coId, engagementId: "" }, kind: "team", messages: [], readAt: {}, status: "open", createdAt: now };
-        const t: TeamUp = { id: newId("tm"), companyId: coId, by: me.id, with: them.id, status: "invited", at: now, conversationId: c.id, draft: null };
-        c.teamId = t.id;
-        (s.conversations ??= []).push(c);
-        writeIn(c, me.id, teamMessage({ from: me.name, company: theirName, myFn, theirFn, note }), now);
-        p.teams.push(t);
+        const { t, c, theirName, myFn, theirFn } = startTeam(x, them, coId, note, now);
         const pairWords = myFn && theirFn ? `A ${myFn} and ${theirFn} pitch, together.` : "Two fractionals, one pitch.";
         const mail = emailOk(them.id)
           ? { to: them.email, ...teamEmail({ first: firstOf(me.name), company: theirName, pair: pairWords, note, link: link(them.id, `/?p=peers&team=${t.id}`), settingsUrl: link(them.id, NOTIFICATIONS_PATH) }) }
@@ -849,6 +1192,38 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
       case "peer.circleRead": {
         const c = circleOfMember(p, me.id);
         if (c) c.readAt[me.id] = now;
+        return { message: "", me: me.id };
+      }
+      case "peer.invite": {
+        // Inviting a fractional who isn't on Merlin yet: the member sends the note themselves (Copy invite,
+        // LinkedIn, Gmail). Merlin keeps the invite, with the company and why, and sends nothing.
+        const coId = company(a.companyId);
+        if (x.hiddenCo(coId)) throw new ActionError("Open the company first. Then you can invite someone to it.");
+        const hit = inviteeOf(seed, s, x, a.who, nowMs);
+        if (!hit) throw new ActionError("That fractional can't be invited from here.");
+        const intent: InviteIntent = a.intent === "refer" ? "refer" : "team";
+        const note = cleanText(a.note, NOTE_MAX);
+        const via = INVITE_VIA.includes(a.via as InviteVia) ? (a.via as InviteVia) : null;
+        const list = (p.invites ??= []);
+        const first = firstOf(hit.name);
+        let inv = list.find((i) => i.by === me.id && i.companyId === coId && i.seat === hit.seatId);
+        if (inv) {
+          if (!inv.joined) {
+            if (note) inv.note = note;
+            inv.intent = intent;
+          }
+        } else {
+          if (list.filter((i) => i.by === me.id && nowMs - Date.parse(i.at) < DAY).length >= INVITE_DAILY) throw new ActionError(`You can invite ${INVITE_DAILY} fractionals a day. Invite more tomorrow.`);
+          const roleId = intent === "refer" && a.roleId ? x.pubSeat.get(String(a.roleId)) : undefined;
+          inv = { id: newId("pi"), by: me.id, companyId: coId, intent, ...(roleId ? { roleId } : {}), seat: hit.seatId, nameKey: normName(hit.name), note, at: now, via: [] };
+          list.push(inv);
+        }
+        if (via && !inv.via.includes(via)) inv.via.push(via);
+        return { message: intent === "team" ? `Invite saved. When ${first} joins from your link, your team-up is waiting for them.` : `Invite saved. When ${first} joins from your link, your referral is waiting for them.`, me: me.id };
+      }
+      case "peer.inviteSeen": {
+        const inv = (p.invites ?? []).find((i) => i.id === String(a.id ?? "") && i.by === me.id);
+        if (inv && !inv.seen) inv.seen = now;
         return { message: "", me: me.id };
       }
       case "peer.seen": {

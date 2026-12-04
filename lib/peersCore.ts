@@ -115,9 +115,43 @@ export interface Circle {
   readAt: Record<string, string>;
 }
 
+/** Why a member invites a fractional who isn't on Merlin yet: to team up on a company, or to refer it to them. */
+export type InviteIntent = "team" | "refer";
+
+/**
+ * A fractional the member invited to Merlin from the Team up or Refer it sheet. Merlin sends nothing:
+ * the member copies the note with their own link, or opens LinkedIn or Gmail themselves. Who it is: the
+ * seat whose holder they invited (internal id), and the holder's name as a key (lib/table.ts normName)
+ * to match a join through the member's invite code. When that person joins, `joined` is their member id,
+ * and the team-up or referral is waiting for them (`teamId`, `passId`), the note its first message.
+ */
+export interface PeerInvite {
+  id: string;
+  by: string;
+  companyId: string;
+  intent: InviteIntent;
+  roleId?: string;
+  seat: string;
+  nameKey: string;
+  note: string;
+  at: string;
+  /** How the member sent it themselves, each way once: the copied invite, LinkedIn, Gmail. */
+  via: InviteVia[];
+  joined?: string;
+  joinedAt?: string;
+  teamId?: string;
+  passId?: string;
+  /** The inviter closed the joined alert. */
+  seen?: string;
+}
+export type InviteVia = "copy" | "linkedin" | "gmail";
+export const INVITE_VIA: readonly InviteVia[] = ["copy", "linkedin", "gmail"];
+
 export interface PeersState {
   passes: LeadPass[];
   teams: TeamUp[];
+  /** Fractionals invited to Merlin from the sheets (older states have none). */
+  invites?: PeerInvite[];
   circles: Circle[];
   /** Member id -> members they muted: no leads, team-up invites or circle posts from them reach them. */
   mutes: Record<string, string[]>;
@@ -125,7 +159,7 @@ export interface PeersState {
   seen: Record<string, string>;
 }
 
-export const emptyPeers = (): PeersState => ({ passes: [], teams: [], circles: [], mutes: {}, seen: {} });
+export const emptyPeers = (): PeersState => ({ passes: [], teams: [], invites: [], circles: [], mutes: {}, seen: {} });
 
 /* ---------- functions that work together ---------- */
 
@@ -475,9 +509,107 @@ export interface PeersView {
 
 /** GET ?peers=home: From your peers on Home. */
 export interface PeersHome {
+  /** Fractionals the member invited who joined: the alert, until they close it. */
+  joins?: JoinRec[];
   leads: LeadRec[];
   teams: TeamRec[];
   circle: { id: string; name: string; unread: number; latest: { first: string; text: string } | null; prompt: string } | null;
+}
+
+/* ---------- search in the sheets ---------- */
+
+/** Most people one search shows. More than this: "Type more of the name to narrow it". */
+export const FIND_MAX = 20;
+/** Characters a search needs before it runs. */
+export const FIND_MIN = 2;
+/** New invites a member can record in any 24 hours (one person, one company, one invite). */
+export const INVITE_DAILY = 20;
+export const FIND_PLACEHOLDER = "Search fractionals by name or function";
+export const MORE_WORDS = "Type more of the name to narrow it.";
+
+/**
+ * One person a search in the Team up or Refer it sheet found: a member (Ask them to team up, Refer it)
+ * or a fractional who held seats Merlin knows of and isn't on Merlin yet (Invite). Never an email.
+ * `id`: a member's public id, or "r:" and the fractional's record id.
+ */
+export interface PeerFind {
+  id: string;
+  name: string;
+  first: string;
+  initials: string;
+  title: string;
+  fn: string | null;
+  why: string;
+  best: boolean;
+  onMerlin: boolean;
+  passed?: boolean;
+  teamed?: boolean;
+  /** The member invited them for this company already. */
+  invited?: boolean;
+}
+
+export interface PeerFindResult {
+  q: string;
+  results: PeerFind[];
+  /** More people match than FIND_MAX. */
+  more: boolean;
+}
+
+/**
+ * What the invite step needs, for one person: the member's own invite link for them (a path: the seat's
+ * claim link with the member's invite code), their LinkedIn profile when the member can see it, and
+ * their address only when the member has it (their own contact, or an email they unlocked): it goes
+ * into the Gmail link and is never shown.
+ */
+export interface InviteTo {
+  id: string;
+  name: string;
+  first: string;
+  company: string | null;
+  link: string;
+  profile: string | null;
+  to: string | null;
+  intent: InviteIntent;
+  /** The note to start from (inviteNote): the member changes it before it goes. */
+  note: string;
+}
+
+/** "Hi Lena, I'd like to pursue Acme Robotics together…": the invite note the member starts from (they change it before it goes). */
+export function inviteNote(o: { first: string; company: string; intent: InviteIntent; theirFn?: string | null; myFn?: string | null; needs?: string | null }): string {
+  const hi = `Hi ${firstOf(o.first)},`;
+  const co = flat(o.company) || "a company I'm looking at";
+  if (o.intent === "refer") {
+    const need = o.needs ? ` They need ${/^[aeiou]/i.test(o.needs) ? "an" : "a"} ${o.needs} leader, and I thought of you.` : " I thought of you for it.";
+    return `${hi} I'd like to refer ${co} to you.${need} I use Merlin to pass companies to other fractionals. Join with my link and the referral is waiting for you there.`;
+  }
+  const pair = o.myFn && o.theirFn && o.myFn !== o.theirFn ? ` You'd lead ${o.theirFn} and I'd lead ${o.myFn}.` : "";
+  return `${hi} I'd like to pursue ${co} together.${pair} I use Merlin to work on companies with other fractionals. Join with my link and we can team up there.`;
+}
+
+/** The invite as it is copied: the note, then the link on its own line. */
+export const inviteText = (note: string, link: string) => `${note.trim()}\n\n${link}`;
+
+/** "Sam joined Merlin. Team up on Acme Robotics." The inviter's alert. */
+export function joinedWords(o: { name: string; company: string; intent: InviteIntent }): string {
+  const who = flat(o.name) || "A fractional";
+  const co = flat(o.company) || "the company";
+  return o.intent === "team" ? `${who} joined Merlin. Team up on ${co}.` : `${who} joined Merlin. Your referral of ${co} is waiting for them.`;
+}
+
+/** An invitee who joined, as the inviter's Home shows it. */
+export interface JoinRec {
+  id: string;
+  intent: InviteIntent;
+  who: { id: string; name: string; first: string };
+  company: string;
+  name: string | null;
+  kind: string | null;
+  line: string;
+  note: string;
+  at: string;
+  /** The team-up or referral waiting for them, to open. */
+  teamId?: string;
+  passId?: string;
 }
 
 /** A peer suggested in the Refer it to a peer or Team up sheet. */
@@ -506,4 +638,35 @@ export interface PeerPicks {
   roles: { id: string; fn: string | null; title: string | null }[];
   picks: PeerPick[];
   passesLeft: number;
+}
+
+/* ---------- test accounts ---------- */
+
+/** Domains no real member signs up with: reserved for tests and documentation, or throwaway inboxes. */
+const TEST_TLDS = /\.(invalid|test|example|localhost|local)$/i;
+const THROWAWAY = new Set(["mailinator.com", "yopmail.com", "guerrillamail.com", "sharklasers.com", "10minutemail.com", "tempmail.com", "test.com", "testing.com"]);
+const EXAMPLE = new Set(["example.com", "example.org", "example.net"]);
+
+/**
+ * An account that is for trying Merlin out, not a fractional, read from what it signed up with (an
+ * admin's test member is marked already, lib/testMembers.ts):
+ *  - a name that is "Test" or starts with it ("Test", "Test T.", "Test Member 3", "test account"), or
+ *    has "Test" or "Tester" as a word of its own;
+ *  - an email at a domain kept for tests (.invalid, .test, .example, .localhost), a throwaway inbox,
+ *    or a local part that says test ("test@", "ana+test@", "qa.test1@").
+ * example.com, .org and .net count unless the seed is made up (every seed member is at example.com,
+ * as the checks' seeds are): `madeUpSeed`.
+ */
+export function looksLikeTestAccount(m: { name?: string | null; email?: string | null }, madeUpSeed = false): boolean {
+  const name = String(m.name ?? "").normalize("NFKD").replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  const words = name.split(" ").filter(Boolean);
+  if (words[0] === "test" || words.includes("test") || words.includes("tester")) return true;
+  const email = String(m.email ?? "").trim().toLowerCase();
+  const at = email.lastIndexOf("@");
+  if (at < 1) return false;
+  const local = email.slice(0, at);
+  const domain = email.slice(at + 1);
+  if (TEST_TLDS.test(domain) || THROWAWAY.has(domain)) return true;
+  if (!madeUpSeed && EXAMPLE.has(domain)) return true;
+  return /(^|[+._-])test\d*($|[+._-])/.test(local);
 }

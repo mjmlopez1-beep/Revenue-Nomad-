@@ -9161,6 +9161,8 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
     ...s.peers,
     passes: s.peers.passes.map((p) => ({ ...p, note: "" })),
     teams: s.peers.teams.map((t) => ({ ...t, draft: null })),
+    // Invites to Merlin from the sheets: who invited and why stay; the note and whom (a seat, a name) do not.
+    ...(s.peers.invites ? { invites: s.peers.invites.map((i) => ({ ...i, note: "", nameKey: "", seat: "" })) } : {}),
     circles: s.peers.circles.map((c) => ({ ...c, posts: c.posts.map((x) => ({ ...x, text: "" })) })),
   };
   const conversations = s.conversations?.map((c) => ({ ...c, messages: c.messages.map((m) => ({ ...m, text: "" })) }));
@@ -9317,6 +9319,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   if (s.peers) {
     for (const q of s.peers.passes) if (q.by === id) q.note = "";
     s.peers.teams = s.peers.teams.filter((t) => t.by !== id && t.with !== id);
+    // Their invites to Merlin go, and so does a joined mark that points at them.
+    if (s.peers.invites) s.peers.invites = s.peers.invites.filter((i) => i.by !== id && i.joined !== id);
     for (const c of s.peers.circles) {
       c.members = c.members.filter((m) => m.id !== id);
       c.posts = c.posts.filter((x) => x.by !== id);

@@ -45,7 +45,7 @@ import { yourFeature } from "@/lib/radar/types";
 import { runDueJobs } from "@/lib/jobs";
 import { fractionalsHome, fractionalsView } from "@/lib/fractionals";
 import { pipelineViewFor } from "@/lib/pipelineActions";
-import { peerPicks, peersHome, peersView } from "@/lib/peers";
+import { peerFind, peerInviteTo, peerPicks, peersHome, peersView } from "@/lib/peers";
 import { quoteUnlock } from "@/lib/unlockQuote";
 
 export const dynamic = "force-dynamic";
@@ -318,7 +318,7 @@ const patchless = (a: Action) =>
  *                  a person, email, phone, posting link or rate (lib/preview.ts). 400 on a value not on its list.
  * GET ?messages=1  { conversations, unread }: the viewer's conversations (lib/messages.ts). 401 signed out.
  * GET ?unread=1    { unread }: conversations with something unread, for the badge.
- * GET ?peers=1     PeersView: the Peers page (lib/peers.ts). ?peers=home: PeersHome, Home's From your peers. ?peers=picks&c=ID[&role=ID][&for=team]:
+ * GET ?peers=1     PeersView: the Peers page (lib/peers.ts). ?peers=home: PeersHome, Home's From your peers. ?peers=find&c=ID&q=…[&for=team]: a search in the sheets (PeerFindResult). ?peers=invite&c=ID&who=r:…: the invite step (InviteTo). ?peers=picks&c=ID[&role=ID][&for=team]:
  *                  PeerPicks, who to pass a company to or team up with. 401 signed out.
  * GET ?notes=ID   { notes }: the member's own private notes on that company, newest first (lib/companyNotes.ts). 404 for an id
  *                  that names no company, 401 signed out.
@@ -452,7 +452,18 @@ export const GET = guarded(async (req: NextRequest) => {
   const pr = req.nextUrl.searchParams.get("peers");
   if (pr !== null) {
     const q = req.nextUrl.searchParams;
-    const out = pr === "home" ? await peersHome(token) : pr === "picks" ? await peerPicks(token, q.get("c") ?? "", q.get("role"), q.get("for") === "team") : await peersView(token);
+    const intent = q.get("for") === "team" ? "team" : "refer";
+    const out =
+      pr === "home"
+        ? await peersHome(token)
+        : pr === "picks"
+          ? await peerPicks(token, q.get("c") ?? "", q.get("role"), q.get("for") === "team")
+          : pr === "find"
+            ? await peerFind(token, q.get("c") ?? "", q.get("q") ?? "", intent, q.get("role"))
+            : pr === "invite"
+              ? await peerInviteTo(token, q.get("c") ?? "", q.get("who") ?? "", intent, q.get("role"))
+              : await peersView(token);
+    if (out && "error" in out) return err(out.error, 429);
     if (out) return sendJson(req, out);
     return (await memberForToken(token)) ? err("That company isn't on Merlin anymore.", 404) : err("You're signed out. Sign in again to see your peers.", 401);
   }

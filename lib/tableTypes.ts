@@ -1607,6 +1607,8 @@ export type Action =
   | { type: "peer.circlePost"; text: string }
   | { type: "peer.circleRead" }
   | { type: "peer.seen" }
+  | { type: "peer.invite"; companyId: string; who: string; intent: "team" | "refer"; note?: string; via?: "copy" | "linkedin" | "gmail"; roleId?: string | null }
+  | { type: "peer.inviteSeen"; id: string }
   /**
    * Admins, seat-holder names from public profiles (Pilot metrics). show: the switch "Show names
    * from public profiles until we reach N seats" (`on`). approve or decline: a member's claim

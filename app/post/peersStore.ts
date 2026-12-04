@@ -8,7 +8,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { post, type Action, errorText } from "../ui/shared";
-import type { PeerPicks, PeersHome, PeersView } from "@/lib/peersCore";
+import type { InviteIntent, InviteTo, PeerFindResult, PeerPicks, PeersHome, PeersView } from "@/lib/peersCore";
 import { loadPipeline } from "./pipelineStore";
 
 let view: PeersView | null = null;
@@ -130,4 +130,28 @@ export function usePeersNew(): number {
   }, []);
   if (v) return v.inbox.filter((l) => l.status === "new").length + v.teams.filter((t) => !t.invited && t.status === "invited").length;
   return home;
+}
+
+/** A search in the Team up or Refer it sheet (GET ?peers=find): members, and fractionals not on Merlin yet, at most FIND_MAX. */
+export async function findPeers(company: string, q: string, intent: InviteIntent, role: string | null): Promise<PeerFindResult | { error: string }> {
+  try {
+    const p = new URLSearchParams({ peers: "find", c: company, q, for: intent, ...(role ? { role } : {}) });
+    const r = await fetch(`/api/table?${p}`, { cache: "no-store" });
+    const j = await r.json().catch(() => null);
+    return r.ok && j ? (j as PeerFindResult) : { error: errorText(r.status, j?.error, "That search didn't load. Try again.") };
+  } catch {
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
+  }
+}
+
+/** What the invite step needs for one fractional not on Merlin yet (GET ?peers=invite). */
+export async function loadInviteTo(company: string, who: string, intent: InviteIntent, role: string | null): Promise<InviteTo | { error: string }> {
+  try {
+    const p = new URLSearchParams({ peers: "invite", c: company, who, for: intent, ...(role ? { role } : {}) });
+    const r = await fetch(`/api/table?${p}`, { cache: "no-store" });
+    const j = await r.json().catch(() => null);
+    return r.ok && j ? (j as InviteTo) : { error: errorText(r.status, j?.error, "That fractional can't be invited from here.") };
+  } catch {
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
+  }
 }
