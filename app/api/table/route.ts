@@ -45,7 +45,7 @@ import { yourFeature } from "@/lib/radar/types";
 import { runDueJobs } from "@/lib/jobs";
 import { fractionalsHome, fractionalsView } from "@/lib/fractionals";
 import { pipelineViewFor } from "@/lib/pipelineActions";
-import { peerFind, peerInviteTo, peerPicks, peersHome, peersView } from "@/lib/peers";
+import { joinFind, joinInviteTo, peerFind, peerInviteTo, peerPicks, peersHome, peersView } from "@/lib/peers";
 import { quoteUnlock } from "@/lib/unlockQuote";
 
 export const dynamic = "force-dynamic";
@@ -318,7 +318,7 @@ const patchless = (a: Action) =>
  *                  a person, email, phone, posting link or rate (lib/preview.ts). 400 on a value not on its list.
  * GET ?messages=1  { conversations, unread }: the viewer's conversations (lib/messages.ts). 401 signed out.
  * GET ?unread=1    { unread }: conversations with something unread, for the badge.
- * GET ?peers=1     PeersView: the Peers page (lib/peers.ts). ?peers=home: PeersHome, Home's From your peers. ?peers=find&c=ID&q=…[&for=team]: a search in the sheets (PeerFindResult). ?peers=invite&c=ID&who=r:…: the invite step (InviteTo). ?peers=picks&c=ID[&role=ID][&for=team]:
+ * GET ?peers=1     PeersView: the Peers page (lib/peers.ts). ?peers=home: PeersHome, Home's From your peers. ?peers=find&c=ID&q=…[&for=team]: a search in the sheets (PeerFindResult). ?peers=invite&c=ID&who=r:…: the invite step (InviteTo). ?peers=join&q=…: Home's invite search (any fractional by name), ?peers=joinTo&who=r:…: one of them, ready to invite (JoinInvite). ?peers=picks&c=ID[&role=ID][&for=team]:
  *                  PeerPicks, who to pass a company to or team up with. 401 signed out.
  * GET ?notes=ID   { notes }: the member's own private notes on that company, newest first (lib/companyNotes.ts). 404 for an id
  *                  that names no company, 401 signed out.
@@ -462,10 +462,14 @@ export const GET = guarded(async (req: NextRequest) => {
             ? await peerFind(token, q.get("c") ?? "", q.get("q") ?? "", intent, q.get("role"))
             : pr === "invite"
               ? await peerInviteTo(token, q.get("c") ?? "", q.get("who") ?? "", intent, q.get("role"))
-              : await peersView(token);
+              : pr === "join"
+                ? await joinFind(token, q.get("q") ?? "")
+                : pr === "joinTo"
+                  ? await joinInviteTo(token, q.get("who") ?? "")
+                  : await peersView(token);
     if (out && "error" in out) return err(out.error, 429);
     if (out) return sendJson(req, out);
-    return (await memberForToken(token)) ? err("That company isn't on Merlin anymore.", 404) : err("You're signed out. Sign in again to see your peers.", 401);
+    return (await memberForToken(token)) ? err(pr === "joinTo" ? "That fractional can't be invited from here." : "That company isn't on Merlin anymore.", 404) : err("You're signed out. Sign in again to see your peers.", 401);
   }
   // Your notes on a company (lib/companyNotes.ts): the member's own, never anyone else's.
   const notesId = req.nextUrl.searchParams.get("notes");

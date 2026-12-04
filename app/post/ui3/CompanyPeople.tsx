@@ -607,6 +607,14 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
   );
 }
 
+/** The drafted note to whoever decides at a company, with nobody named yet (the company page's Draft a note). */
+export function CompanyNoteSheet({ i, radar, onClose }: { i: CoInfo; radar: RadarRow | null; onClose: () => void }) {
+  const c = useApp();
+  const row: RadarRow = radar ?? { id: i.c.id, kinds: [], lines: [] };
+  const m: Move = { id: i.c.id, name: i.c.name, hidden: false, facts: "", hiring: false, open: null, band: null, why: "", title: "", line: "", way: { kind: "none" as const }, do: "buyer" as const } as Move;
+  return <DraftSheet draft={{ m, row }} facts={directFacts(i, c.me, row)} to={null} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
+}
+
 /** The note to whoever decides, when nobody there is named yet: the company's free facts, no name, nothing sent. */
 function directFacts(i: CoInfo, me: ReturnType<typeof useApp>["me"], row: RadarRow): NoteFacts {
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
@@ -625,12 +633,11 @@ function directFacts(i: CoInfo, me: ReturnType<typeof useApp>["me"], row: RadarR
 }
 
 /** No warm path: the terraces up to a door not open yet, and the next three steps, each one tap. */
-export function NoPath({ i, steps, line, fn, radar }: { i: CoInfo; steps: NoPathSteps; line: ReportLine | null; fn: string | null; radar: RadarRow | null }) {
+export function NoPath({ i, steps, line, fn, onDraft }: { i: CoInfo; steps: NoPathSteps; line: ReportLine | null; fn: string | null; /** The page's one Draft a note (Company.tsx openDraft): the same note its top button opens. */ onDraft: () => void }) {
   const c = useApp();
   myTitle = c.me.title ?? null;
   const ui = useUi();
   const skin = useSkinArt();
-  const [draft, setDraft] = useState<{ m: Move; row: RadarRow; facts: NoteFacts } | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const L = steps.leader;
   const addEarn = earnOf(c.me, { entity: "contact", field: "name", companyId: i.c.id, own: cardCo(i).own });
@@ -638,11 +645,6 @@ export function NoPath({ i, steps, line, fn, radar }: { i: CoInfo; steps: NoPath
   const r = L ? refOf(i, L) : null;
   // Only links that are really there: a step about pages Merlin has no address for is never shown.
   const looks = [steps.page, steps.site].filter((x): x is { href: string; label: string } => !!x).filter((x, n, a) => a.findIndex((y) => y.href === x.href) === n).slice(0, 2);
-  const openDirect = () => {
-    const row: RadarRow = radar ?? { id: i.c.id, kinds: [], lines: [] };
-    const base = { id: i.c.id, name: i.c.name, hidden: false, facts: "", hiring: false, open: null, band: null, why: "", title: "", line: "", way: { kind: "none" as const }, do: "buyer" as const };
-    setDraft({ m: base, row, facts: directFacts(i, c.me, row) });
-  };
   return (
     <div className="m-panel-b nopath cvn" data-nopath>
       <div className={`np-art${skin ? " np-door" : ""}`}>{skin ? <TerraceDoor /> : <Art name="trailhead" />}</div>
@@ -703,23 +705,15 @@ export function NoPath({ i, steps, line, fn, radar }: { i: CoInfo; steps: NoPath
               <b>Draft a note{steps.draftTo?.name ? ` to ${first(steps.draftTo.name)}` : ""}.</b>
               <small>{chosenVoice(c.me.voice) ? "In your voice." : "From what is on file."} Nothing goes out until you send it.</small>
               <span className="cvn-acts">
-                {steps.draftTo && r ? (
-                  <DraftBtn r={r} className="m-btn m-btn-primary m-btn-sm">
-                    <Ic n="send" />
-                    Draft a note
-                  </DraftBtn>
-                ) : (
-                  <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={openDirect}>
-                    <Ic n="send" />
-                    Draft a note
-                  </button>
-                )}
+                <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={onDraft} data-draft-note>
+                  <Ic n="send" />
+                  Draft a note
+                </button>
               </span>
             </div>
           </li>
         </ol>
       </div>
-      {draft && <DraftSheet draft={{ m: draft.m, row: draft.row }} facts={draft.facts} to={null} hideWarmth onClose={() => setDraft(null)} onAgent={() => (setDraft(null), c.openPage("agent"))} />}
     </div>
   );
 }

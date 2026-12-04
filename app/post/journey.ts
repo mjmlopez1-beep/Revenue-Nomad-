@@ -10,11 +10,14 @@
  * side panel, Settings and the banners that say a step is done all come from `stepOf` and
  * `stepDoneWord` below, so no two places can disagree.
  *
- * Each step says what it gives before what it takes, and is ticked only from what the member really
- * did (Me.started, Me.added, Me.unlocked, Me.invited, their pipeline as the page holds it, the seats
- * they held). Nothing new is stored, except that sending the invite message from Merlin's invite
- * sheet (share, email or copy) counts for the invite step on this device: an invite shared by text
- * has no record until the invitee joins. Opening the sheet alone never ticks it.
+ * Each step says what it gives before what it takes, and is ticked only from what this member really
+ * did (Me.started, Me.added, Me.invited, the email or phone they spent a credit on, their pipeline as
+ * the page holds it). An invite they copied or sent from Home's invite sheet is kept on their own
+ * profile (the journeyMark action: an invite sent by text has no other record until the invitee
+ * joins; opening the sheet never ticks it). "I asked LinkedIn for my data" is Connections' own
+ * linkedinRequested action (Me.linkedinRequestedAt): the file takes about a day, so the step waits,
+ * the path moves on, and after a day Home asks for the file.
+ * Once a step is done it says what changed, from real counts only (JourneyStep.result).
  *
  * Words from the owner's beta notes: "Pick your first target" (never "Pick a company"), "Connect
  * your network" (never "Connect Google" or "warm paths"), "Build your fractional community" (never
@@ -30,31 +33,51 @@ export type JourneyKey = "pipeline" | "network" | "invite" | "enrich" | "unlock"
 /** The order CLAUDE.md asks for them in. A step whose tool is off is left out; the rest keep this order. */
 export const JOURNEY_ORDER: readonly JourneyKey[] = ["pipeline", "network", "invite", "enrich", "unlock", "draft", "email"];
 
-/** The line that frames the whole path, above the steps. */
-export const JOURNEY_LINE = "Pick the companies you want, get in through people you know, and reach out to win the client.";
+/**
+ * The line that frames the whole path, above the steps: what finishing it gets the member, before step 1 asks
+ * for anything (owner beta notes 2026-12-04: "before step 1 the member doesn't know the goal").
+ */
+export const journeyLine = (of: number) => `Finish these ${of} steps and Merlin shows every warm way into the companies that fit you.`;
+/** The line as it reads with all seven steps (tests and the copy suite). */
+export const JOURNEY_LINE = journeyLine(JOURNEY_ORDER.length);
+
+/** "I asked LinkedIn for my data": LinkedIn's email with the file takes about a day. After this, Home asks for the file. */
+export const LINKEDIN_WAIT_MS = 24 * 3_600_000;
 
 export interface JourneyStep {
   key: JourneyKey;
   n: number;
+  /** What it gets the member, said first (CLAUDE.md: each step shows the payoff before it asks for the work). */
+  gets: string;
   /** What to do, in plain words. */
   label: string;
-  /** What it gives, in one line. */
+  /** How, in one line. */
   why: string;
   /** The button. */
   go: string;
   done: boolean;
+  /**
+   * Once done, what changed because of it, from real counts only (never a number Merlin doesn't have): "Google
+   * added 49 people and 7 warm paths." Without a count, what it unlocked. Null while not done.
+   */
+  result: string | null;
+  /**
+   * The network step while the member waits for LinkedIn's file: "waiting" (asked less than a day ago: the path
+   * moves on to the next step) or "due" (a day or more: Home asks for the file again, with Upload).
+   */
+  wait?: "waiting" | "due";
 }
 
 export interface Journey {
   steps: JourneyStep[];
   done: number;
   of: number;
-  /** The first step not done, or null when every one is. */
+  /** The first step not done (one waiting on LinkedIn's file is passed over while it waits), or null when every one is. */
   next: JourneyStep | null;
 }
 
 export type JourneyMe = Pick<Me, "started" | "added" | "invited"> &
-  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "openAll" | "crystal" | "plan">>;
+  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "openAll" | "crystal" | "plan" | "linkedinRequestedAt">>;
 
 /** What the page knows beyond Me, read live so a step ticks the moment the member does it. */
 export interface JourneyLive {
@@ -71,89 +94,143 @@ export interface JourneyLive {
    * file brought in from Home's picker ticks the step at once, before Me is read again.
    */
   network?: boolean;
+  /**
+   * Notes marked sent (or sent from Gmail), as the page's pipeline holds them: deals with a Sent date. Mark as sent
+   * answers with the pipeline, so the draft step ticks the moment it is tapped, with no reload.
+   */
+  sent?: number | null;
+  /** What the member's network brought in, as the page has it, for the network step's result. Counts only. */
+  net?: { googlePeople?: number | null; warm?: number | null; linkedinRows?: number | null; linkedinMatched?: number | null; csvRows?: number | null };
 }
 
 /** Pro, Close or the trial: every company opens with no credit, so credits are for email and phone. */
 export const journeyPaid = (me: Pick<JourneyMe, "openAll" | "crystal" | "plan">) => !!me.openAll || me.crystal === "all" || (!!me.plan && me.plan.tier !== "free");
 
-/** Steps done on this device (the invite message sent from the invite sheet). */
-export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new Set(), live: JourneyLive = {}): Journey {
+const many = (n: number, one: string, more: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : more}`;
+/** "a, b and c". */
+const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/** The network step's result, from what the page has: real counts, or what it unlocked. */
+function netResult(st: NonNullable<Me["started"]>, live: JourneyLive): string {
+  const n = live.net ?? {};
+  const parts: string[] = [];
+  if ((st.google || n.googlePeople != null) && (n.googlePeople ?? 0) > 0) parts.push(`Google added ${many(n.googlePeople!, "person", "people")}`);
+  if ((n.linkedinRows ?? 0) > 0) parts.push(`your LinkedIn file added ${many(n.linkedinRows!, "connection", "connections")}`);
+  if ((n.csvRows ?? 0) > 0) parts.push(`your contacts file added ${many(n.csvRows!, "contact", "contacts")}`);
+  const warm = (n.warm ?? 0) > 0 ? many(n.warm!, "warm path", "warm paths") : null;
+  if (!parts.length) return warm ? `${warm[0].toUpperCase()}${warm.slice(1)} into your target companies.` : "Merlin now shows who you know at each target, and who can introduce you.";
+  const line = andList(warm ? [...parts, warm] : parts);
+  return `${line[0].toUpperCase()}${line.slice(1)}.`;
+}
+
+/** Steps done on this device (the invite message sent from the invite sheet). `nowMs`: for the wait on LinkedIn's file. */
+export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new Set(), live: JourneyLive = {}, nowMs = Date.now()): Journey {
   const st = me.started ?? { note: false, network: false };
   const targetsOn = live.targets != null ? live.targets > 0 : !!st.pipeline;
   const paid = journeyPaid(me);
+  const netDone = !!st.network || !!st.google || !!st.linkedin || !!live.network;
+  // Connections' or Home's "I asked LinkedIn for my data" (Me.linkedinRequestedAt, the linkedinRequested action), while the file isn't in.
+  const asked = !netDone && me.linkedinRequestedAt ? Date.parse(me.linkedinRequestedAt) : NaN;
+  const wait: JourneyStep["wait"] = Number.isFinite(asked) ? (nowMs - asked < LINKEDIN_WAIT_MS ? "waiting" : "due") : undefined;
+  const sent = live.sent ?? 0;
+  const opened = (me.holdersUnlocked ?? 0) + (me.companiesUnlocked ?? 0);
   const all: (Omit<JourneyStep, "n"> & { on: boolean })[] = [
     {
       key: "pipeline",
       on: true,
+      gets: "A pipeline of companies likely to hire you now",
       label: "Pick your first target",
-      why: `${FEATURE_NAME} shows the companies likely to hire you now. Add one to your target list, the first stage of your pipeline.`,
+      why: `${FEATURE_NAME} lists them. Add one to your target list, the first stage of your pipeline.`,
       go: "Find a target",
       done: targetsOn,
+      result: live.targets ? `${many(live.targets, "company", "companies")} on your target list. Merlin watches each one for you.` : "Your target list has started. Merlin watches each company on it for you.",
     },
     {
       key: "network",
       on: !st.networkOff || !!st.filesOn,
+      gets: "Who you know at each target, and who can introduce you",
       label: "Connect your network",
-      why: "See who you know at each target and who can introduce you. Google, your LinkedIn connections or a contacts file. Only you see it.",
-      go: "Connect your network",
-      done: !!st.network || !!st.google || !!st.linkedin || !!live.network,
+      why:
+        wait === "waiting"
+          ? "Waiting for LinkedIn. Upload the file when their email arrives."
+          : wait === "due"
+            ? "LinkedIn's email with your file should be in by now. Upload it to see who you know."
+            : "Google, your LinkedIn connections or a contacts file. Only you see it.",
+      go: wait ? "Upload the file" : "Connect your network",
+      done: netDone,
+      result: netResult(st, live),
+      ...(wait ? { wait } : {}),
     },
     {
       key: "invite",
       on: true,
+      gets: `${REFERRAL_BONUS} credits for you and each fractional who joins, and more warm intros`,
       label: "Build your fractional community",
-      why: `Every fractional who joins brings more warm intros, and you both get ${REFERRAL_BONUS} credits when they add their first fact.`,
+      why: `Invite a fractional you know. You both get ${REFERRAL_BONUS} credits when they add their first fact.`,
       go: "Invite a fractional",
       done: !!st.invite || (me.invited ?? 0) > 0 || local.has("invite"),
+      result: (me.invited ?? 0) > 0 ? `${many(me.invited!, "fractional", "fractionals")} joined from your invites.` : `Your invite is out. You both get ${REFERRAL_BONUS} credits when they add their first fact.`,
     },
     {
       key: "enrich",
       on: true,
+      gets: "A credit for each fact Merlin doesn't have",
       label: "Share a seat you held",
-      why: "Each fact Merlin doesn't have earns you a credit. Members share what they know about past clients to help each other get in.",
+      why: "Share what you know about a past client. Members share what they know to help each other get in.",
       go: "Add a seat you held",
       // A fact they added (a seat they share is its facts). A seat merely linked to their name, with nothing added, is not done.
       done: (me.added ?? 0) > 0,
+      result: (me.added ?? 0) > 0 ? `You shared ${many(me.added, "fact", "facts")}. Each new fact earns you a credit.` : null,
     },
     paid
       ? {
           key: "unlock",
           on: true,
+          gets: "The email of the person who decides",
           label: "Use a credit to get a decision maker's email",
-          why: "Companies open without credits on your plan. A credit opens an email or phone number a fellow fractional added.",
+          why: "A credit opens an email or phone number a fellow fractional added. Companies open without credits on your plan.",
           go: "Find a decision maker",
-          done: (me.unlocked ?? 0) > 0,
+          // Only an email or phone this member spent a credit on: a company opened free on the plan is not this step.
+          done: (me.contactsUnlocked ?? 0) > 0,
+          result: (me.contactsUnlocked ?? 0) > 0 ? `You opened ${many(me.contactsUnlocked!, "email or phone number", "emails and phone numbers")}. ${me.contactsUnlocked === 1 ? "It stays" : "They stay"} open for you.` : null,
         }
       : {
           key: "unlock",
           on: true,
+          gets: "A company's name, website and who held each seat",
           // Any open ticks it, the free company of the day as much as one paid for in credits: the step never says credits
           // were spent when none were (owner release gate 2026-12-04).
           label: "Open a company",
-          why: "Its name, its website and who held each seat show, and it stays open for you.",
+          why: "It stays open for you.",
           go: "Open a company",
-          done: (me.unlocked ?? 0) > 0 || (me.holdersUnlocked ?? 0) + (me.companiesUnlocked ?? 0) > 0,
+          done: (me.unlocked ?? 0) > 0 || opened > 0,
+          result: opened > 0 ? `${andList([(me.companiesUnlocked ?? 0) > 0 ? many(me.companiesUnlocked!, "company", "companies") : "", (me.holdersUnlocked ?? 0) > 0 ? many(me.holdersUnlocked!, "seat holder", "seat holders") : ""].filter(Boolean))} open for you, for good.` : "It stays open for you, for good.",
         },
     {
       key: "draft",
       on: true,
+      gets: "A note in your voice, ready to send",
       label: "Draft a note to someone at a company you want as a client",
-      why: "Merlin drafts it in your voice, to the person who would hire you or a fractional who held a seat there. You send it yourself.",
+      why: "To the person who would hire you, or a fractional who held a seat there. You send it yourself.",
       go: "Draft a note",
-      done: !!st.drafted || !!st.note,
+      done: !!st.drafted || !!st.note || sent > 0,
+      result: sent > 0 ? `${many(sent, "note", "notes")} sent. Merlin moved ${sent === 1 ? "it" : "them"} to Sent in your pipeline and reminds you to follow up.` : "Your note is drafted. Mark it as sent once it goes, and Merlin tracks the reply.",
     },
     {
       key: "email",
       on: !!st.emailOn,
+      gets: "Your note lands in their inbox",
       label: "Find the email of the person you are writing to",
-      why: "Your note lands in their inbox. Merlin finds their work email through the email tool you connect.",
+      why: "Merlin finds their work email through the email tool you connect. Only you see it.",
       go: "Find their email",
       done: !!st.emailFound,
+      result: (st.emailsFound ?? 0) > 0 ? `${many(st.emailsFound!, "email", "emails")} found. Each is on the person's card, for you only.` : "Their email is on their card, for you only.",
     },
   ];
-  const steps = all.filter((s) => s.on).map(({ on: _on, ...s }, k) => ({ ...s, n: k + 1 }));
+  const steps = all.filter((s) => s.on).map(({ on: _on, ...s }, k) => ({ ...s, n: k + 1, result: s.done ? s.result : null }));
   const done = steps.filter((s) => s.done).length;
-  return { steps, done, of: steps.length, next: steps.find((s) => !s.done) ?? null };
+  const open = steps.filter((s) => !s.done);
+  return { steps, done, of: steps.length, next: open.find((s) => s.wait !== "waiting") ?? open[0] ?? null };
 }
 
 /** A step's place on the path, or null when it is left out for this member. */

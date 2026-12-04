@@ -29,7 +29,7 @@ import { randomBytes } from "crypto";
 import { publicBase } from "./links";
 import { ActionError, fractionalInternals as F, isAdmin, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { nameMayShow, type PersonPlace } from "./california";
-import { HIDDEN_COMPANY, functionOf } from "./tableFields";
+import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
 import { fractionalRecords } from "./fractionals";
 import { crystalCompanyIds } from "./radar";
 import { contactsOf } from "./paths";
@@ -45,8 +45,8 @@ import type { Action, ActionResult, FractionalRec } from "./tableTypes";
 import {
   CIRCLE_MAX, CIRCLE_POSTS_DAILY, DRAFT_MAX, KNOWN_WORDS, NOTE_MAX, PASS_CREDIT, PASS_DAILY, PASS_FROM, POST_MAX, SECTION_MAX, TEAMS_OPEN, TEAM_DAILY,
   FIND_MAX, FIND_MIN, INVITE_DAILY, INVITE_VIA,
-  agoWords, circleFit, circleName, cleanText, complements, emptyPeers, firstOf, inviteNote, joinedWords, leadLine, looksLikeTestAccount, monthOf, overlapOf, passMessage, promptFor, teamDraft, teamMessage, threadWords,
-  type InviteIntent, type InviteTo, type InviteVia, type JoinRec, type PeerFind, type PeerFindResult, type PeerInvite,
+  agoWords, circleFit, circleName, cleanText, complements, emptyPeers, firstOf, inviteNote, joinNote, joinedWords, leadLine, looksLikeTestAccount, monthOf, overlapOf, passMessage, promptFor, teamDraft, teamMessage, threadWords,
+  type InviteIntent, type InviteTo, type InviteVia, type JoinInvite, type JoinRec, type PeerFind, type PeerFindResult, type PeerInvite,
   type Circle, type CircleOffer, type CircleRec, type ClientShape, type KnownFrom, type LeadPass, type LeadRec, type PassFrom, type PeerPick, type PeerPicks, type PeerRec,
   type PeersHome, type PeersState, type PeersView, type TeamRec, type TeamUp, type ThreadState,
 } from "./peersCore";
@@ -807,6 +807,66 @@ export async function peerInviteTo(token: string | null, companyPub: string, who
     intent,
     note: inviteNote({ first: firstOf(hit.name), company: company ?? "", intent, myFn: x.fnOfMember(me.id), theirFn: hit.rec.fn, needs }),
   };
+}
+
+/**
+ * Home's invite step (the activation journey, app/post/ui3/JourneyInvite.tsx): a fractional found by name, at no
+ * company in particular. The same people the Team up and Refer sheets find (findOf), by the same rules: members who
+ * signed in (On Merlin already) and fractionals not on Merlin yet whom the viewer may see and invite (inviteSeat).
+ */
+function joinFindOf(seed: Seed, s: State, me: Member, qRaw: string, nowMs: number): PeerFindResult {
+  const x = ctxOf(seed, s, me, nowMs);
+  const q = String(qRaw ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (q.length < FIND_MIN) return { q, results: [], more: false };
+  const hits: (PeerFind & { score: number })[] = [];
+  for (const m of x.idx.all) {
+    if (m.id === me.id || !x.peerOk(m.id) || x.mutedBy(m.id, me.id)) continue;
+    const name = x.nameOf(m.id);
+    const fn = x.fnOfMember(m.id);
+    const title = x.titleOf(m.id);
+    const match = nameScore(name, q);
+    if (!match) continue;
+    hits.push({ id: T.pubId(m.id), name, first: firstOf(name), initials: initialsOf(name), title, fn, why: "On Merlin already", best: false, onMerlin: true, score: match * 10 + 1 });
+  }
+  const mine = (x.p.invites ?? []).filter((i) => i.by === me.id);
+  const marked = new Set(s.profiles[me.id]?.journey?.invited ?? []);
+  for (const rec of fractionalRecords(seed, s, me, nowMs)) {
+    const ok = inviteSeat(x, rec);
+    if (!ok) continue;
+    const match = nameScore(ok.name, q);
+    if (!match) continue;
+    const invited = marked.has(rec.id) || mine.some((i) => i.seat === ok.seatId || i.nameKey === normName(ok.name));
+    hits.push({ id: `r:${rec.id}`, name: ok.name, first: firstOf(ok.name), initials: initialsOf(ok.name), title: rec.title ?? "", fn: rec.fn, why: rec.fn ? `A ${rec.fn} fractional` : "A fractional", best: false, onMerlin: false, ...(invited ? { invited: true } : {}), score: match * 10 });
+  }
+  hits.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  return { q, results: hits.slice(0, FIND_MAX).map(({ score: _score, ...h }) => h), more: hits.length > FIND_MAX }; // eslint-disable-line @typescript-eslint/no-unused-vars
+}
+
+/** GET ?peers=join&q=…: Home's invite search. Null when signed out. */
+export async function joinFind(token: string | null, q: string, nowMs = Date.now()): Promise<PeerFindResult | { error: string } | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  if (String(q ?? "").trim().length >= FIND_MIN && !findAllowed(me.id, nowMs)) return { error: TOO_MANY_FINDS };
+  return joinFindOf(seed, s, me, q, nowMs);
+}
+
+/**
+ * One fractional from Home's invite search, ready to invite: the member's own link for them (the seat's claim link
+ * with the member's invite code), their LinkedIn profile when the member can see it, and their address only when the
+ * member has it already (reachOf): it goes into the Gmail link and is never shown. Null when they can't be invited.
+ */
+export async function joinInviteTo(token: string | null, who: string, nowMs = Date.now()): Promise<JoinInvite | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  const x = ctxOf(seed, s, me, nowMs);
+  const hit = inviteeOf(seed, s, x, who, nowMs);
+  if (!hit) return null;
+  const e = x.g.engagements.get(hit.seatId);
+  const company = e ? x.companyName(e.companyId) : null;
+  const { to, profile } = reachOf(seed, s, x, hit.rec.id, hit.seatId, hit.name, nowMs);
+  return { id: who, name: hit.name, first: firstOf(hit.name), company, link: hit.rec.invite!.path, profile, to, note: joinNote(firstOf(hit.name), company, REFERRAL_BONUS) };
 }
 
 /**

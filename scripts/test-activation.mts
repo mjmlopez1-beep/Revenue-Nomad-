@@ -30,6 +30,7 @@ check("no ideal client step and no stage eyebrows (set-up and Crystal Ball ask f
 const paidJ = did({ plan: { tier: "pro" } });
 const freeJ = did({ plan: { tier: "free" } });
 check("Free spends credits to open a company; Pro and the trial spend them on a decision maker's email (the plan rules)", /open a company/i.test(step(freeJ, "unlock").label) && /email/.test(step(paidJ, "unlock").label) && step(did({ crystal: "all" }), "unlock").label === step(paidJ, "unlock").label && step(did({ openAll: true }), "unlock").label === step(paidJ, "unlock").label);
+check("on Pro and the trial only an email or phone bought ticks the credit step, never companies that opened free", !step(did({ plan: { tier: "pro" }, unlocked: 5, companiesUnlocked: 5 }), "unlock").done && step(did({ plan: { tier: "pro" }, contactsUnlocked: 1 }), "unlock").done);
 check("a credit spent ticks the credit step; on Free a company or seat holder opened does too", step(did({ unlocked: 1 }), "unlock").done && step(did({ companiesUnlocked: 1 }), "unlock").done && !step(did({ plan: { tier: "pro" }, companiesUnlocked: 1 }), "unlock").done);
 
 /* ---------- one step count ---------- */
@@ -90,7 +91,7 @@ const tp = readFileSync("app/post/TradingPost.tsx", "utf8");
 check("Home leads with the journey", home.indexOf("<JourneyPanel") > 0 && home.indexOf("<JourneyPanel") < home.indexOf("<FirstMove"));
 check("every other page carries the next step", /p\.page !== "home"/.test(frame) && /<JourneyStrip \/>/.test(frame));
 check("nothing hides it: no Hide or dismiss on the journey", !/Hide|dismiss|Not now/.test(ui));
-check("the panel says the framing line", /\{JOURNEY_LINE\}/.test(ui));
+check("the panel says the framing line, one goal line for the whole path", /journeyLine\(j\.of\)/.test(ui) && /data-journey-goal/.test(ui));
 check("every step not done has the same button, one size and width; only the next step's is the lime primary (one primary per panel)", /className=\{`m-btn \$\{now \? "m-btn-primary" : "m-btn-secondary"\} m-btn-sm jr-go`\}/.test(ui) && /\.jr \.jr-go \{[^}]*width: 100%/.test(css) && /grid-template-columns: 36px minmax\(0, 1fr\) 232px/.test(css));
 check("a done step says Done with a check, a step to do shows its number in a ring (never a solid block)", /jr-done/.test(ui) && /Done/.test(ui) && /\.jr-step\.now \.jr-mark \{[^}]*border-color/.test(css) && !/\.jr-step\.now \.jr-mark \{[^}]*background: var\(--m-forest\)/.test(css));
 check("the panel keeps its distance from the card under it", /\.ui3 \.jr \{[^}]*margin-bottom: 18px/.test(css));

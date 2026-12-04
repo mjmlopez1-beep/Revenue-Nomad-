@@ -586,6 +586,25 @@ export function inviteNote(o: { first: string; company: string; intent: InviteIn
   return `${hi} I'd like to pursue ${co} together.${pair} I use Merlin to work on companies with other fractionals. Join with my link and we can team up there.`;
 }
 
+/** One fractional from Home's invite search, ready to invite (lib/peers.ts joinInviteTo). `to` goes into the Gmail link only. */
+export interface JoinInvite {
+  id: string;
+  name: string;
+  first: string;
+  /** The company of the seat their link claims, as the member sees it, or null. */
+  company: string | null;
+  link: string;
+  profile: string | null;
+  to: string | null;
+  note: string;
+}
+
+/** Home's invite to one fractional: their seat is on Merlin already, and the reward for both (REFERRAL_BONUS credits, said plainly). */
+export function joinNote(first: string, company: string | null, bonus = 10): string {
+  const seat = flat(company ?? "") ? ` Your seat at ${flat(company ?? "")} is on it already.` : "";
+  return `Hi ${firstOf(first)}, I use Merlin from Revenue Nomad to see which companies hire fractionals, who held each seat and which roles are open now.${seat} Join with my link and add your first fact, and we both get ${bonus} credits.`;
+}
+
 /** The invite as it is copied: the note, then the link on its own line. */
 export const inviteText = (note: string, link: string) => `${note.trim()}\n\n${link}`;
 

@@ -191,7 +191,7 @@ console.log("\nEvery Open in Gmail");
   check("one place builds Gmail's compose link (lib/moveNote.ts gmailLink); every other page and the server call it", composeHere.join() === "lib/moveNote.ts", composeHere);
   check("nothing asks for a compose link with no address", files.every((f) => !/gmailLink\(null|gmailComposeUrl\(null|gmailLink\(""|gmailComposeUrl\(""/.test(src(f))), files.filter((f) => /gmailLink\(null|gmailComposeUrl\(null/.test(src(f))));
   const sites = files.filter((f) => /Open in Gmail/.test(src(f).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")) && f.startsWith("app/"));
-  const expected = ["app/post/MoveNote.tsx", "app/post/FollowUpSheet.tsx", "app/post/send/Send.tsx", "app/post/Activity.tsx", "app/post/ui3/Warm.tsx", "app/post/ui3/ActNow.tsx", "app/post/ui3/PersonCard.tsx", "app/post/ui3/CompanyPeople.tsx", "app/post/ui3/work/workflows/WorkflowsPage.tsx", "app/post/network/WarmPaths.tsx", "app/post/PeerSheets.tsx"];
+  const expected = ["app/post/MoveNote.tsx", "app/post/FollowUpSheet.tsx", "app/post/send/Send.tsx", "app/post/Activity.tsx", "app/post/ui3/Warm.tsx", "app/post/ui3/ActNow.tsx", "app/post/ui3/PersonCard.tsx", "app/post/ui3/CompanyPeople.tsx", "app/post/ui3/work/workflows/WorkflowsPage.tsx", "app/post/network/WarmPaths.tsx", "app/post/PeerSheets.tsx", "app/post/ui3/JourneyInvite.tsx"];
   check("the call sites are the ones audited (no new Open in Gmail without this check)", expected.every((f) => sites.includes(f)) && sites.every((f) => expected.includes(f)), { sites, expected });
   for (const f of sites) {
     const s = src(f);
