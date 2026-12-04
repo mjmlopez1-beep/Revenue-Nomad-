@@ -27,6 +27,7 @@ import { Art } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Wait, ownClick } from "./parts";
 import { markOpened, useFlashRow } from "../keepOpened";
+import { icpEmpty } from "../model";
 import { FIT_TIP, coLine, coName, coTitle, isGoodFit, isStrong, keepPlace, numWord, plural, predicted } from "./model";
 import { oppTitle } from "./Home";
 import { raisedWithin } from "@/lib/funding/types";
@@ -37,7 +38,7 @@ import "./auditPages.css";
 const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait /> });
 const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait /> });
 
-type TabK = "opps" | "all" | "saved";
+type TabK = "opps" | "all" | "saved" | "watching";
 type Tile = "all" | "hiring" | "ideal";
 type QF = "fit" | "hiring" | "warm" | "new" | "raised12" | "raised36";
 const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
@@ -91,13 +92,38 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   const t = useTargets();
   const acts = useCoActs();
   const toast = useToast();
-  const [tab, setTabRaw] = useState<TabK>(lastTab);
-  const setTab = (k: TabK) => ((lastTab = k), setTabRaw(k), setLimit(PAGE));
+  const ui = useUi();
+  // "My ideal client" opens the profile at its ideal client, not at the title and function above it.
+  const openIcp = () => {
+    c.openProfile();
+    let n = 0;
+    const go = () => {
+      const el = document.getElementById("hunt-icp");
+      if (el) el.scrollIntoView({ block: "start" });
+      else if (n++ < 20) requestAnimationFrame(go);
+    };
+    requestAnimationFrame(go);
+  };
+  // Watching is the table's "following" view: ?v=following (the bell, an email, the old Following link) opens it here.
+  const [tab, setTabRaw] = useState<TabK>(() => (c.table.tab === "following" ? "watching" : lastTab));
+  const setTab = (k: TabK) => {
+    lastTab = k;
+    setTabRaw(k);
+    setLimit(PAGE);
+    // The address says which list is on screen, so a reload or a shared link opens the same one.
+    if (k === "watching" && c.table.tab !== "following") c.table.setTab("following");
+    else if (k !== "watching" && c.table.tab === "following") c.table.setTab("all");
+  };
+  useEffect(() => {
+    if (c.table.tab === "following" && tab !== "watching") (lastTab = "watching"), setTabRaw("watching");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.table.tab]);
   const [tile, setTile] = useState<Tile>("all");
   const [qf, setQf] = useState<QF | null>(null);
   const [limit, setLimit] = useState(PAGE);
   const q = c.table.query.trim().toLowerCase();
   const fn = c.me.function && c.me.function !== "Other" ? c.me.function : null;
+  const hasIcp = !icpEmpty(c.me.icp);
 
   // Crystal Ball's rows, for a company's signal when it isn't hiring.
   const radar = useMemo(() => {
@@ -110,12 +136,12 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   const hiringMine = t.all.filter((r) => r.hire);
   const ideal = t.all.filter((r) => isGoodFit(r.fit));
   const base = useMemo(() => {
-    let xs = tab === "opps" ? t.opps : tab === "saved" ? t.saved : t.all;
+    let xs = tab === "opps" ? t.opps : tab === "saved" ? t.saved : tab === "watching" ? t.watching : t.all;
     if (tile === "hiring") xs = xs.filter((r) => r.hire);
     if (tile === "ideal") xs = xs.filter((r) => isGoodFit(r.fit));
     if (q) xs = xs.filter((r) => r.i.hay.toLowerCase().includes(q));
     return xs;
-  }, [tab, tile, q, t.opps, t.saved, t.all]);
+  }, [tab, tile, q, t.opps, t.saved, t.watching, t.all]);
   const chip = QFS.find((x) => x.k === qf);
   // A company opened from this list keeps its row (and is marked) until the list itself changes, back from its page too.
   const listKey = JSON.stringify([tab, tile, q, qf]);
@@ -142,11 +168,34 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
       ? n
         ? `${numWord(n)} saved ${n === 1 ? "company" : "companies"}${chip ? `, ${chip.l.toLowerCase()}` : ""}.`
         : "Nothing saved here yet."
+      : tab === "watching"
+        ? n
+          ? `Watching ${numWord(n).toLowerCase()} ${n === 1 ? "company" : "companies"}${chip ? `, ${chip.l.toLowerCase()}` : ""}. Merlin tells you when ${n === 1 ? "it moves" : "one moves"}.`
+          : "You're not watching any companies yet."
       : tab === "all"
-        ? `${plural(n, "company", "companies")} you could talk to${chip ? `, ${chip.l.toLowerCase()}` : ""}.`
+        ? n
+          ? `${plural(n, "company", "companies")} you could talk to${chip ? `, ${chip.l.toLowerCase()}` : ""}.`
+          : tile === "ideal" && !hasIcp
+            ? "Say who your ideal client is first."
+            : "No companies match this yet."
         : n
           ? `${n === 1 ? "One company is" : `${numWord(n)} companies are`} hiring for your expertise or ${n === 1 ? "fits" : "fit"} well with a way in.`
           : "No opportunities yet.";
+
+  // Every empty list says why and gives the one button that fixes it.
+  const clearAll = () => (setTile("all"), setQf(null), c.table.setQuery(""));
+  const empty: { b: string; s: string; l: string; go: () => void } =
+    tile === "ideal" && !hasIcp
+      ? { b: "No ideal client yet.", s: "Say who you want as clients and Merlin finds the companies that match.", l: "Set your ideal client", go: openIcp }
+      : q || chip || tile !== "all"
+        ? { b: "Nothing matches.", s: "Take a filter off to see more.", l: "Clear filters", go: clearAll }
+        : tab === "saved"
+          ? { b: "Nothing saved yet.", s: "Save a company with the … menu on its row, and it waits for you here.", l: "See all companies", go: () => setTab("all") }
+          : tab === "watching"
+            ? { b: "Not watching any companies yet.", s: "Watch a company with the … menu on its row, and Merlin tells you when it hires or changes.", l: "See all companies", go: () => setTab("all") }
+            : tab === "opps"
+              ? { b: "No opportunities yet.", s: "See every company, or bring in who you know so more of them have a way in.", l: "See all companies", go: () => setTab("all") }
+              : { b: "No companies yet.", s: "Add a company you know, and Merlin keeps it here.", l: "Add a company", go: () => ui.openAdd() };
 
   const addPipe = async (r: TRow) => {
     const res = await acts.addPipe(r.i.c.id);
@@ -158,7 +207,8 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
     toast("Hidden from these lists.", false, { action: { label: "Undo", onClick: () => void c.act(ui3Action({ ui3Hide: { id: r.i.c.id, on: false } }), { quiet: true }) } });
   };
 
-  const cols = "minmax(240px,1.4fr) 84px minmax(220px,1.5fr) minmax(170px,1fr) minmax(110px,.7fr) auto";
+  // One set of columns for the header and every row (auditPages.css lays the table out as a subgrid at 1,301px and up).
+  const cols = "minmax(190px,1.4fr) 64px minmax(190px,1.5fr) minmax(140px,1fr) minmax(100px,.7fr) auto";
 
   return (
     <main className="tp-main tp-main-page u3 u3p u3-tg" id="tp-page">
@@ -177,10 +227,11 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
               <Ic n="arrow" />
             </span>
           </button>
-          <button type="button" className="m-qcard co" aria-pressed={tile === "ideal"} onClick={() => (setTile(tile === "ideal" ? "all" : "ideal"), setTab("all"))}>
+          {/* With no ideal client yet nothing can match: the card opens it to set instead of an empty list. */}
+          <button type="button" className="m-qcard co" aria-pressed={hasIcp ? tile === "ideal" : undefined} onClick={() => (hasIcp ? (setTile(tile === "ideal" ? "all" : "ideal"), setTab("all")) : openIcp())}>
             <Ic n="star" className="m-qi" />
             <h3 className="m-h3">Who fits my ideal client?</h3>
-            <p>{ideal.length ? `${plural(ideal.length, "company", "companies")} match most of what is on file against your ideal client.` : "Companies that match most of your ideal client, from the facts on file."}</p>
+            <p>{!hasIcp ? "Say who you want as clients, and Merlin lists the companies that match." : ideal.length ? `${plural(ideal.length, "company", "companies")} match most of what is on file against your ideal client.` : "Companies that match most of your ideal client, from the facts on file."}</p>
             <Art name="summit" className="m-qart" />
             <span className="m-iconbtn m-go" aria-hidden="true">
               <Ic n="arrow" />
@@ -204,6 +255,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
                 ["opps", "Opportunities", t.opps.length],
                 ["all", "All Companies", t.all.length],
                 ["saved", "Saved", t.saved.length],
+                ["watching", "Watching", t.watching.length],
               ] as const
             ).map(([k, l, cnt]) => (
               <button key={k} type="button" className="m-tab" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
@@ -222,7 +274,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
                 &ldquo;{c.table.query}&rdquo; <Ic n="x" />
               </button>
             )}
-            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={c.openProfile}>
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={openIcp}>
               <Ic n="target" />
               My ideal client
             </button>
@@ -246,7 +298,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
         </div>
 
         <div className="ph-only tg-phtools">
-          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={c.openProfile}>
+          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={openIcp}>
             <Ic n="target" />
             My ideal client
           </button>
@@ -256,7 +308,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           </button>
         </div>
         <p className="m-eyebrow" style={{ marginTop: 22 }}>
-          {tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : "Saved"} · {n.toLocaleString("en-US")}
+          {tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Watching" : "Saved"} · {n.toLocaleString("en-US")}
         </p>
         <h2 className="m-h2 tg-h">{head}</h2>
         {tab === "opps" && !t.opps.length && (
@@ -267,7 +319,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           <Wait line="Loading every company" />
         ) : (
           // A table to assistive technology (table, rows, column headers, cells), laid out by the grid as before.
-          <div className="m-table tg" role="table" aria-label={tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : "Saved companies"} aria-rowcount={rows.length + 1}>
+          <div className="m-table tg" role="table" aria-label={tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Companies you watch" : "Saved companies"} aria-rowcount={rows.length + 1} style={{ "--cols": cols } as CSSProperties}>
             <div className="m-thead" role="row" style={{ "--cols": cols } as CSSProperties}>
               <span role="columnheader">Company</span>
               <span role="columnheader" title={FIT_TIP}>
@@ -303,9 +355,12 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
               ))
             ) : (
               <div className="empty" role="row">
-                <span role="cell">
-                  <b>Nothing here yet.</b>
-                  <span className="m-sub">{tab === "saved" ? "Save companies from the other tabs with the … menu on a row." : "Try another quick filter or tab."}</span>
+                <span role="cell" className="tg-empty">
+                  <b>{empty.b}</b>
+                  <span className="m-sub">{empty.s}</span>
+                  <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={empty.go}>
+                    {empty.l}
+                  </button>
                 </span>
               </div>
             )}

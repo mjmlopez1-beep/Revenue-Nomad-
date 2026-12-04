@@ -80,7 +80,7 @@ const R = await import("../lib/billing/rules");
   check("seat cases never load while Evidence Bank is coming soon (no 403 from its route, on the phone's Seats too)", !S.seatEvidenceOn(true, { canClose: true }));
   soon.setPlanShow({ closeHidden: false, soon: [] });
   const ys = src("app/post/seatsPage/YourSeats.tsx");
-  check("Your seats: Evidence coming soon turns the case column and its fetch off", /evSoon/.test(ys) && /seatEvidenceOn\([^)]*\)\s*&&\s*!evSoon/.test(ys) && /"Coming soon"/.test(ys));
+  check("Your seats: Evidence coming soon turns the case column and its fetch off", /evSoon/.test(ys) && /seatEvidenceOn\([^)]*\)\s*&&\s*!evSoon/.test(ys) && /evCol = !evSoon/.test(ys));
   check("Your seats phone: the add button is not drawn over the empty card", /!\(tab === "mine" && !seats\.length\)/.test(src("app/post/seatsPage/SeatsPage.tsx")));
 }
 

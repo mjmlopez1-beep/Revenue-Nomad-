@@ -133,7 +133,9 @@ export function useTargets() {
   );
   const all = useMemo(() => [...visible].sort((a, b) => b.fit.order - a.fit.order || Number(!!b.role) - Number(!!a.role) || a.i.c.name.localeCompare(b.i.c.name)), [visible]);
   const savedRows = useMemo(() => rows.filter((r) => r.saved), [rows]);
-  return { rows, opps, all, saved: savedRows, hiddenN: rows.length - visible.length, loading: c.waiting, pathsOn: !!paths };
+  // Watching: the companies the member follows (the table's "following" view), hidden from the lists or not.
+  const watching = useMemo(() => rows.filter((r) => r.i.c.following), [rows]);
+  return { rows, opps, all, saved: savedRows, watching, hiddenN: rows.length - visible.length, loading: c.waiting, pathsOn: !!paths };
 }
 
 /* ---------- the actions on a company ---------- */

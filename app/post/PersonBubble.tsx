@@ -239,7 +239,7 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
               <span className="pb-muted">Shows once the company is open</span>
             ) : onConnect ? (
               <button type="button" className="tp-flink" onClick={onConnect}>
-                Not brought in yet. Bring in who you know
+                Not brought in yet. Connect your network
               </button>
             ) : (
               <span className="pb-muted">No one you know yet</span>

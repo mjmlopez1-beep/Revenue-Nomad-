@@ -162,3 +162,5 @@
 @media (max-width: 767px) {
   .fd-kind { height: 44px; }
 }
+.fd-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.fd-empty p { margin: 0; }

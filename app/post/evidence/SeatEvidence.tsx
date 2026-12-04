@@ -45,9 +45,10 @@ export function useSeatCases(seatIds: readonly string[], on: boolean): Map<strin
   return on ? m : null;
 }
 
-/** Whether Evidence Bank's seat column applies: the new look on, and the plan's Close. */
-// Never while Evidence Bank is "Coming soon" (lib/soon.ts): its route refuses (403), and the seat would promise a case it can't build.
-export const seatEvidenceOn = (ui2: boolean, plan: { canClose: boolean } | null | undefined) => ui2 && evidenceOpen(plan) && !planShow().soon.includes("evidence");
+/** Evidence Bank is "Coming soon" for this member (Me.soon): no seat column, and nothing asked of its API (it answers 403). */
+export const evidenceSoon = (soon: { keys: readonly string[] } | null | undefined) => !!soon?.keys.includes("evidence");
+/** Whether Evidence Bank's seat column applies: the new look on, the plan's Close, and Evidence Bank not Coming soon. */
+export const seatEvidenceOn = (ui2: boolean, plan: { canClose: boolean } | null | undefined, soon?: { keys: readonly string[] } | null) => ui2 && evidenceOpen(plan) && !evidenceSoon(soon) && !planShow().soon.includes("evidence");
 
 /** The fill line under the column's head. */
 export function seatCasesFill(m: Map<string, EvidenceStatus> | null, seatIds: readonly string[], close: boolean, planWord = "On the Close plan"): string {

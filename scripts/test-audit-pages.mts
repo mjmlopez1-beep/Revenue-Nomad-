@@ -58,7 +58,7 @@ console.log("\n2. Laptop width (1,024 to 1,040px)");
   check("both pages load the styles", /import "\.\/auditPages\.css";/.test(read("app/post/ui3/Network.tsx")) && /import "\.\/auditPages\.css";/.test(read("app/post/ui3/Targets.tsx")));
   // At 1,040px: 212px navigation, 28px padding a side, the table's own 18px padding a side. Columns that can shrink to nothing
   // (minmax(0, ...)) plus the fixed fit column and the gaps must fit, so nothing scrolls sideways.
-  const m = css.match(/@media \(max-width: 1180px\) and \(min-width: 761px\) \{\s*\.u3p\.u3-tg \.tg \.m-thead, \.u3p\.u3-tg \.tg \.m-tr \{ grid-template-columns: ([^!]+) !important; column-gap: (\d+)px; \}/);
+  const m = css.match(/@media \(max-width: 1300px\) and \(min-width: 761px\) \{\s*\.u3p\.u3-tg \.tg \.m-thead, \.u3p\.u3-tg \.tg \.m-tr \{ grid-template-columns: ([^!]+) !important; column-gap: (\d+)px; \}/);
   const cols = m ? m[1].trim().split(/\s(?![^(]*\))/) : [];
   const minW = cols.reduce((n, c) => n + (/^\d+px$/.test(c) ? parseInt(c, 10) : /^minmax\(0,/.test(c) ? 0 : 9999), 0) + (cols.length - 1) * Number(m?.[2] ?? 0) + 36;
   check("Target Companies at 1,040px: the four columns fit the 772px beside the navigation (no sideways scroll)", !!m && cols.length === 4 && minW < 1040 - 212 - 56, { cols, minW });

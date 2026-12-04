@@ -17,16 +17,36 @@
 .u3p.u3-nw .nw-none .nm-acts { justify-content: center; }
 
 /* Target Companies: no sideways scroll and no clipped Full table button at a laptop window.
-   The tab row wraps with its buttons on a line above; under 1,180px the actions sit on their own line
+   The tab row wraps with its buttons on a line above; under 1,300px the actions sit on their own line
    under each row, so the four columns share the width (names end in "..." rather than push the table wider). */
 @media (min-width: 761px) {
   .u3p.u3-tg .tg-bar { flex-wrap: wrap-reverse; row-gap: 10px; }
   .u3p.u3-tg .tg-bar .m-tabs { min-width: 0; }
   .u3p.u3-tg .tg-bar .m-toolbar { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 }
-@media (max-width: 1180px) and (min-width: 761px) {
+@media (max-width: 1300px) and (min-width: 761px) {
   .u3p.u3-tg .tg .m-thead, .u3p.u3-tg .tg .m-tr { grid-template-columns: minmax(0, 1.3fr) 52px minmax(0, 1.2fr) minmax(0, 1fr) !important; column-gap: 12px; }
   .u3p.u3-tg .tg .m-thead > span:last-child { display: none; }
   .u3p.u3-tg .tg .m-tr > .m-rowact { grid-column: 1 / -1; justify-content: flex-end; }
   .u3p.u3-tg .tg .m-tr > .tg-cocell { min-width: 0; }
 }
+
+/* Screen-by-screen audit (find), Target Companies: the header and every row share one set of columns (a subgrid),
+   so "Your way in" and "Hired fractionals for" sit over their cells, and the actions column is as wide as the
+   widest row's buttons ("Not opened yet · Open company" on Free) without pushing the ... menu out of the table.
+   1,440px and up: six columns; 1,301 to 1,439px: five (Hired fractionals for hidden); under that the actions
+   sit under each row (above). */
+@media (min-width: 1301px) {
+  .u3p.u3-tg .tg.m-table { display: grid; grid-template-columns: minmax(180px, 1.4fr) 52px minmax(170px, 1.5fr) minmax(130px, 1fr) auto; column-gap: 12px; }
+  .u3p.u3-tg .tg.m-table > * { grid-column: 1 / -1; min-width: 0; }
+  .u3p.u3-tg .tg.m-table > .m-thead, .u3p.u3-tg .tg.m-table > .m-tr { grid-template-columns: subgrid !important; column-gap: 12px; }
+  .u3p.u3-tg .tg.m-table .tg-exp { display: none; }
+  .u3p.u3-tg .tg.m-table > .m-tr > *, .u3p.u3-tg .tg.m-table > .m-tr > .u3-cellc > * { min-width: 0; }
+}
+@media (min-width: 1440px) {
+  .u3p.u3-tg .tg.m-table { grid-template-columns: var(--cols); }
+  .u3p.u3-tg .tg.m-table .tg-exp { display: flex; }
+  .u3p.u3-tg .tg.m-table .m-thead > .tg-exp { display: block; }
+}
+.u3p.u3-tg .tg-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.u3p.u3-tg .tg-empty .m-btn { margin-top: 6px; }

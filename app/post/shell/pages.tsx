@@ -572,6 +572,7 @@ function FindP() {
   return (
     <Find
       me={c.me}
+      emailOn={!!c.view.email}
       infos={c.infos}
       waiting={c.waiting}
       first={first}

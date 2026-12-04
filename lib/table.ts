@@ -7753,7 +7753,9 @@ export async function perform(
           s.connector.alerts ??= {};
           try {
             const had = (s.connector.alerts[me.id] ?? []).length;
-            const r = savedViewAction(s.connector.alerts[me.id] ?? [], a, () => `al_${randomBytes(6).toString("base64url")}`, now, { free: freeNow(s, me.id, nowMs) });
+            // live: the save's words name only the ways its alert can reach the member now (email switched on, their Slack connected).
+            const live = { email: emailEnabled(), slack: [s.integrations?.members[me.id]?.slack, s.integrations?.members[me.id]?.webhook].some((d) => !!d && !d.broken) };
+            const r = savedViewAction(s.connector.alerts[me.id] ?? [], a, () => `al_${randomBytes(6).toString("base64url")}`, now, { free: freeNow(s, me.id, nowMs), live });
             // Free keeps one saved view (onboarding's own views aside). A view they saved already still comes back as that view.
             if (r.list.length > had && r.list.length > FREE_SAVED_VIEWS && s.profiles[me.id]?.onboarded && freeNow(s, me.id, nowMs)) throw new ActionError(SAVED_VIEW_FREE);
             s.connector.alerts[me.id] = r.list;
