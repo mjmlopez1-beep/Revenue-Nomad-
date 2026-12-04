@@ -56,18 +56,56 @@ const fillPath = (d: string, fill: string) => `<path d="${d}" fill="${fill}"/>`;
 /** A stroked line in the line art's own weight. */
 const line = (p: [number, number][], color = BONE, w = 2.6) => `<path d="M${pts(p)}" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
 
-// ---- The bottom archway. The path goes in through the opening and on, toward the back and to the right,
-// behind the arch's right pillar; it comes out above the arch's shoulder (the source's own piece). Inside
-// the opening it is drawn under the arch's lines and clipped to the opening, so the masonry is always in front.
+// ---- The bottom archway. From the You ring the path curves into the middle of the opening and runs straight
+// back through it, narrowing with distance, until the arch's top hides it; behind the arch it bends right and
+// comes out past the arch's outer ring. It is drawn under the line art and clipped to the opening and the
+// ground in front of it, so the jambs and the arch are always in front.
 const ARCH_OPENING = "M500 918 L500 832 C500 790 536 762 579 762 C620 762 643 792 643 832 L643 918 Z";
 // Out from behind the arch's outer ring, on the ground between the foot of the flight and the arcade's top
 // edge, to the foot of the lower stairs. Drawn under the line art and clipped to the right of the ring.
 const ARCH_OUTSIDE = "M621.7 744 L630 748 L638 752 L644.5 756 L650.4 760 L655 764 L659.6 768 L663.5 772 L666.7 776 L669.7 780 L672 784 L674 788 L676 792 L676 800 L800 800 L800 700 L621.7 700 Z";
-const groundRibbon = `<path d="M636 780 C656 764 700 752 772 738" stroke="${GOLD}" stroke-width="25" stroke-linecap="round" fill="none" clip-path="url(#archOutside)"/>`;
+const groundRibbon = `<path d="M590 770 C625 768 690 754 772 738" stroke="${GOLD}" stroke-width="25" stroke-linecap="round" fill="none" clip-path="url(#archOutside)"/>`;
 const emergeCut: [number, number][] = [[618, 742], [705, 722], [705, 798], [618, 798]];
 // The path goes behind the top arch's right jamb: nothing of it shows past the jamb's line.
 const jambCut: [number, number][] = [[1265, 255], [1290, 255], [1290, 305], [1265, 305]];
-const archInside = `<path d="M540 876 C570 875 594 868 607 850 C618 834 622 812 634 782" stroke="${GOLD}" stroke-width="28" stroke-linecap="butt" fill="none" clip-path="url(#archOpening)"/>`;
+type Pt = [number, number];
+const bez = (a: Pt, b: Pt, c: Pt, d: Pt, t: number): Pt => {
+  const u = 1 - t;
+  return [0, 1].map((i) => u * u * u * a[i] + 3 * u * u * t * b[i] + 3 * u * t * t * c[i] + t * t * t * d[i]) as Pt;
+};
+/** A ribbon along cubic segments; ws gives its width at each segment's ends, eased linearly between. */
+const ribbon = (segs: [Pt, Pt, Pt, Pt][], ws: number[]) => {
+  const c: Pt[] = [];
+  const cw: number[] = [];
+  segs.forEach((s, i) => {
+    for (let k = i ? 1 : 0; k <= 24; k++) {
+      c.push(bez(...s, k / 24));
+      cw.push(ws[i] + (ws[i + 1] - ws[i]) * (k / 24));
+    }
+  });
+  const left: Pt[] = [];
+  const right: Pt[] = [];
+  c.forEach((p, i) => {
+    const a = c[Math.max(0, i - 1)];
+    const b = c[Math.min(c.length - 1, i + 1)];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const n = Math.hypot(dx, dy);
+    const h = cw[i] / 2;
+    left.push([p[0] + (dy / n) * h, p[1] - (dx / n) * h]);
+    right.push([p[0] - (dy / n) * h, p[1] + (dx / n) * h]);
+  });
+  return poly([...left, ...right.reverse()]);
+};
+const TUNNEL = ribbon(
+  [
+    [[452, 1040], [480, 1010], [500, 990], [519, 980]],
+    [[519, 980], [546, 966], [570, 942], [572, 905]],
+    [[572, 905], [574, 860], [577, 805], [580, 760]],
+  ],
+  [52, 34, 26, 13],
+);
+const archInside = `<path d="${TUNNEL}" fill="${GOLD}" clip-path="url(#tunnel)"/>`;
 
 // ---- The cypress at the top arch stands in front of the path: filled with the ground so the gold behind it
 // is hidden, its outline drawn over.
@@ -127,13 +165,15 @@ const loCut: [number, number][] = [
   [900, 596],
   [900, 850],
 ];
-// Inside the bottom arch, the source's path ran flat into the right pillar; that end is cut and the path
-// turns back toward the arch's far side instead.
+// From the right of the You ring up through the bottom arch, the source's path snaked left and back again;
+// all of it is cut and redrawn as the one ribbon above (TUNNEL).
 const archCut: [number, number][] = [
-  [562, 815],
-  [648, 815],
-  [648, 887],
-  [562, 887],
+  [478, 770],
+  [660, 770],
+  [660, 1024],
+  [400, 1024],
+  [400, 940],
+  [478, 940],
 ];
 const loLines: string[] = [];
 const loTread = ([x, y]: [number, number]) => (at: number) => y + LO_SLOPE * (at - x);
@@ -172,9 +212,9 @@ const rings = STOPS.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="17" fill="${
 const holes = STOPS.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9" fill="#000"/>`).join("");
 
 const defs = `<defs>
-<mask id="holes" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${holes}</mask>
+<mask id="holes" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${holes}<circle cx="519" cy="979.5" r="10.5" fill="#000"/></mask>
 <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${fillPath(poly(loCut), "#000")}${fillPath(poly(archCut), "#000")}${fillPath(poly(emergeCut), "#000")}${fillPath(poly(jambCut), "#000")}${fillPath(poly(upCut), "#000")}</mask>
-<clipPath id="archOpening"><path d="${ARCH_OPENING}"/></clipPath><clipPath id="archOutside"><path d="${ARCH_OUTSIDE}"/></clipPath>
+<clipPath id="tunnel"><path d="${ARCH_OPENING}"/><rect x="400" y="915" width="270" height="109"/></clipPath><clipPath id="archOutside"><path d="${ARCH_OUTSIDE}"/></clipPath>
 <clipPath id="runners"><path d="${poly(loRunner)} ${poly(upRunner)}"/></clipPath>
 <clipPath id="cypress"><rect x="1212" y="212" width="50" height="114"/></clipPath>
 </defs>`;
