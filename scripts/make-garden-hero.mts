@@ -9,13 +9,15 @@
  * so they stay crisp and readable on a phone. Here:
  *   - the line art in bone and the accents in lime, both opaque, on a transparent ground (the hero's
  *     evergreen shows through);
- *   - the gold path as one ribbon: it runs up the upper staircase, through the bottom archway and
- *     behind the cypress at the top arch, and the ragged edge on the lower staircase is smoothed.
+ *   - the gold path as one ribbon that sits right in the scene: it goes through the bottom archway
+ *     under its arch and comes out from behind it, climbs both staircases as a runner laid on the
+ *     steps (the treads drawn across it in darker gold), and ends behind the cypress and the right
+ *     jamb of the top arch.
  *
  * Needs Chromium through Playwright (resolved from node_modules or NODE_PATH) and sharp.
  */
 import { createRequire } from "node:module";
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -47,36 +49,145 @@ const lime = paths.filter((p) => fillOf(p) === "#93AB9F").map((p) => recolor(p, 
 const gold = paths.filter((p) => fillOf(p) === "#F2B63A");
 if (bone.length !== 2 || lime.length !== 2 || gold.length !== 1) throw new Error(`unexpected garden source: ${bone.length} bone, ${lime.length} lime, ${gold.length} gold`);
 
-/** A stretch of ribbon: a stroked centre line, butt ends tucked under the ribbon it joins. */
-const ribbon = (d: string, w: number) => `<path d="${d}" stroke="${GOLD}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
-const patch = (d: string) => `<path d="${d}" fill="${GOLD}"/>`;
+const f = (n: number) => Math.round(n * 10) / 10;
+const pts = (p: [number, number][]) => p.map(([x, y]) => `${f(x)} ${f(y)}`).join(" L");
+const poly = (p: [number, number][]) => `M${pts(p)}Z`;
+const fillPath = (d: string, fill: string) => `<path d="${d}" fill="${fill}"/>`;
+/** A stroked line in the line art's own weight. */
+const line = (p: [number, number][], color = BONE, w = 2.6) => `<path d="M${pts(p)}" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
 
-// Under the line art, where something stands in front of the path.
-const behind = [
-  // the cypress at the top arch: the path runs on to the threshold behind it
-  patch("M1204 278 L1258 268 L1262 283 L1206 295 Z"),
-  // through the bottom archway: out of the arch and up onto the terrace above it, the arch in front
-  ribbon("M636 862 C662 858 676 838 678 812 C679 796 676 784 670 772", 19),
+// ---- The bottom archway. The path goes in through the opening and on, toward the back and to the right,
+// behind the arch's right pillar; it comes out above the arch's shoulder (the source's own piece). Inside
+// the opening it is drawn under the arch's lines and clipped to the opening, so the masonry is always in front.
+const ARCH_OPENING = "M500 918 L500 832 C500 790 536 762 579 762 C620 762 643 792 643 832 L643 918 Z";
+// Out from behind the arch's outer ring, on the ground between the foot of the flight and the arcade's top
+// edge, to the foot of the lower stairs. Drawn under the line art and clipped to the right of the ring.
+const ARCH_OUTSIDE = "M621.7 744 L630 748 L638 752 L644.5 756 L650.4 760 L655 764 L659.6 768 L663.5 772 L666.7 776 L669.7 780 L672 784 L674 788 L676 792 L676 800 L800 800 L800 700 L621.7 700 Z";
+const groundRibbon = `<path d="M636 780 C656 764 700 752 772 738" stroke="${GOLD}" stroke-width="25" stroke-linecap="round" fill="none" clip-path="url(#archOutside)"/>`;
+const emergeCut: [number, number][] = [[618, 742], [705, 722], [705, 798], [618, 798]];
+// The path goes behind the top arch's right jamb: nothing of it shows past the jamb's line.
+const jambCut: [number, number][] = [[1265, 255], [1290, 255], [1290, 305], [1265, 305]];
+const archInside = `<path d="M540 876 C570 875 594 868 607 850 C618 834 622 812 634 782" stroke="${GOLD}" stroke-width="28" stroke-linecap="butt" fill="none" clip-path="url(#archOpening)"/>`;
+
+// ---- The cypress at the top arch stands in front of the path: filled with the ground so the gold behind it
+// is hidden, its outline drawn over.
+const CYPRESS = "M1235.6 220 L1238.9 224 L1240.2 227 L1241.4 230 L1242.5 233 L1243.1 236 L1243.9 239 L1244.4 242 L1245.1 245 L1245.6 248 L1246.2 251 L1246.8 254 L1247.1 257 L1247.6 260 L1247.9 263 L1248.1 266 L1248.2 269 L1248.5 272 L1248.6 275 L1248.9 278 L1248.9 281 L1249.2 284 L1249.4 287 L1249.4 293 L1249.2 299 L1248.9 305 L1248.5 311 L1248 317 L1247.5 322 L1222.5 322 L1223.1 317 L1222.9 311 L1222.4 305 L1222.1 299 L1221.9 293 L1222 287 L1222.5 281 L1222.6 275 L1222.9 269 L1223.4 263 L1224.2 257 L1225 251 L1226.2 245 L1227.5 239 L1229 233 L1231 227 L1232.2 224 Z";
+const GROUND = "#0B1D18";
+
+// ---- The upper staircase: a gold runner up the left of the flight, its edges parallel to the stair's sides
+// (the line through the steps' outer corners, 0.817 across for every 1 down), the treads drawn across it in
+// darker gold. It meets the path's ground at the foot and the landing at the top.
+const upSide = (y: number) => 938 - 0.8167 * (y - 471);
+const UP_IN = 12;
+const UP_W = 46;
+const upRunner: [number, number][] = [
+  [upSide(341) + UP_IN, 341],
+  [upSide(347) + UP_IN + UP_W, 347],
+  [upSide(497) + UP_IN + UP_W, 497],
+  [upSide(497) + UP_IN, 497],
 ];
-// Laid over the line art, the way the path lies on the terraces.
-const over = [
-  // up the upper staircase, from the foot of the stairs to where the path comes off them
-  ribbon("M948 489 C972 470 990 440 1004 412 C1016 388 1026 368 1031 340", 32),
-  // the lower staircase: a smooth inner edge where the steps bit into the ribbon
-  patch("M682 648 C716 654 748 668 766 684 C780 696 784 708 778 722 L805 722 L800 690 L760 660 L700 640 Z"),
+// At the top the runner narrows and turns right into the path on the landing, toward the top arch.
+const UP_LANDING = `M${upSide(341) + UP_IN} 341 C1066 329 1088 296 1116 290 L1116 309.5 C1105 312 1100 335 ${upSide(347) + UP_IN + UP_W} 347 Z`;
+// The source's top piece trailed down beside the stair's top steps; up to the landing's end it is cut away.
+const upCut: [number, number][] = [
+  [990, 280],
+  [1116, 280],
+  [1116, 400],
+  [990, 400],
 ];
+
+// ---- The lower staircase. The source's path ran round the right end of this flight with the steps bitten
+// out of it; now it comes out from behind the arch, crosses the ground in front of the flight, climbs a
+// runner up the flight and comes off at the top onto the left terrace, where the source's path carries on.
+// The flight as drawn: each tread starts at its riser on the left and rises 0.145 to the right; the starts
+// step 1.18 across for every 1 down. Its right side was under the source's gold; it is drawn here.
+const LO_TREADS: [number, number][] = [
+  [649, 660],
+  [661, 671],
+  [677, 683],
+  [692, 695],
+  [705, 707],
+  [719, 720],
+];
+const LO_FOOT: [number, number] = [717, 731.5];
+const LO_SLOPE = -0.145;
+const LO_W = 95;
+const loStart = (y: number) => 661 + 1.18 * (y - 671);
+const LO_IN = 17; // clear of each step's riser on the left
+const LO_RW = 40;
+const loEdge = (y: number, off: number): [number, number] => [loStart(y) + off, y];
+const loRunner: [number, number][] = [loEdge(636, LO_IN), loEdge(636, LO_IN + LO_RW), loEdge(727, LO_IN + LO_RW), loEdge(733, LO_IN)];
+// Everything of the source's gold right of the arch, from its shoulder to the top of the flight, is cut away;
+// what is left is the piece coming out from behind the arch and the stretch on the left terrace.
+const loCut: [number, number][] = [
+  [702, 850],
+  [702, 676],
+  loEdge(676, LO_IN + LO_RW),
+  loEdge(596, LO_IN + LO_RW),
+  [900, 596],
+  [900, 850],
+];
+// Inside the bottom arch, the source's path ran flat into the right pillar; that end is cut and the path
+// turns back toward the arch's far side instead.
+const archCut: [number, number][] = [
+  [562, 815],
+  [648, 815],
+  [648, 887],
+  [562, 887],
+];
+const loLines: string[] = [];
+const loTread = ([x, y]: [number, number]) => (at: number) => y + LO_SLOPE * (at - x);
+[...LO_TREADS, LO_FOOT].forEach((t, i, all) => {
+  const y = loTread(t);
+  const x1 = t[0] + LO_W;
+  loLines.push(line([[t[0] + 20, y(t[0] + 20)], [x1, y(x1)]]));
+  const next = all[i + 1];
+  if (next) loLines.push(line([[x1, y(x1)], [x1, loTread(next)(x1)]]));
+});
+// Behind the flight's right side: the arcade's foot runs on to it, and its jambs come down to the foot or the flight.
+loLines.push(line([[802, 669.8], [772, 673.4]]), line([[791.5, 660], [791.5, 671.2]]), line([[772.5, 650], [772.5, 669]]), line([[735.6, 635], [735.6, 647.5]]));
+
+const SVG_DEBUG = process.env.GARDEN_SVG;
+
+const restored = [...loLines, ...(process.env.GARDEN_EXTRA ? [process.env.GARDEN_EXTRA] : [])];
+
+const newGold = [
+  // from behind the arch's shoulder to the foot of the lower stairs
+  // on the ground between the foot of the flight and the arcade's top edge
+  fillPath(poly(loRunner), GOLD),
+  fillPath(poly(upRunner), GOLD),
+  fillPath(UP_LANDING, GOLD),
+];
+const DARK_GOLD = "#B57D1C";
+const dark = (p: string) => p.replace(/ fill="#[0-9A-Fa-f]{6}"/, ` fill="${DARK_GOLD}"`).replace(/ stroke="#[0-9A-Fa-f]{6}"/, ` stroke="${DARK_GOLD}"`);
 
 // The two new stops on the path, rings like the source's own (gold, 17 across the outside, a 9 hole the
-// hero's evergreen shows through): Fractional need signal and Introduction. Keep in step with HERO_STOPS
+// hero's evergreen shows through): Fractional need signal and Introduction. Keep in step with GARDEN_STOPS
 // in app/landing/skin/SkinLanding.tsx, which draws the labels and leader lines to them.
 const STOPS: [number, number][] = [
   [553, 604],
-  [1031, 350],
+  [1080, 326],
 ];
 const rings = STOPS.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="17" fill="${GOLD}"/>`).join("");
 const holes = STOPS.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9" fill="#000"/>`).join("");
 
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="none"><defs><mask id="holes" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${holes}</mask></defs><g mask="url(#holes)">${behind.join("")}${bone.join("")}${lime.join("")}${gold.join("")}${over.join("")}${rings}</g></svg>`;
+const defs = `<defs>
+<mask id="holes" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${holes}</mask>
+<mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${fillPath(poly(loCut), "#000")}${fillPath(poly(archCut), "#000")}${fillPath(poly(emergeCut), "#000")}${fillPath(poly(jambCut), "#000")}${fillPath(poly(upCut), "#000")}</mask>
+<clipPath id="archOpening"><path d="${ARCH_OPENING}"/></clipPath><clipPath id="archOutside"><path d="${ARCH_OUTSIDE}"/></clipPath>
+<clipPath id="runners"><path d="${poly(loRunner)} ${poly(upRunner)}"/></clipPath>
+<clipPath id="cypress"><rect x="1212" y="212" width="50" height="114"/></clipPath>
+</defs>`;
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="none">${defs}<g mask="url(#holes)">
+${archInside}${groundRibbon}
+${fillPath("M1204 278 L1258 268 L1267 266.6 L1267 282.4 L1206 295 Z", GOLD)}
+${bone.join("")}${restored.join("")}${lime.join("")}
+<g mask="url(#cut)">${gold.join("")}</g>
+${newGold.join("")}
+<g clip-path="url(#runners)">${[...bone, ...restored].map(dark).join("")}</g>
+${fillPath(CYPRESS, GROUND)}<g clip-path="url(#cypress)">${lime.join("")}</g>
+${rings}</g></svg>`;
+if (SVG_DEBUG) writeFileSync(SVG_DEBUG, svg);
 
 // Drawn at 2x and averaged down to 1386 by 1024: clean edges, and a file about the size of the old one.
 const browser = await pw.chromium.launch();

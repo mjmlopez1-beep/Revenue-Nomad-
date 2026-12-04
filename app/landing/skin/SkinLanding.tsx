@@ -83,8 +83,8 @@ const GARDEN_STOPS: GardenStop[] = [
   { lines: ["You"], ring: [518, 980], at: [430, 938], via: [[480, 938]], you: true },
   { lines: ["Fractional need", "signal"], ring: [553, 604], at: [553, 480] },
   { lines: ["Mutual", "contact"], ring: [655, 565], at: [655, 345] },
-  { lines: ["Introduction"], ring: [1031, 350], at: [1031, 181] },
-  { lines: ["Contract signed"], ring: [1145, 293], at: [1062, 100] },
+  { lines: ["Introduction"], ring: [1080, 326], at: [1080, 232] },
+  { lines: ["Contract signed"], ring: [1145, 293], at: [1062, 72] },
 ];
 const pctOf = (v: number, of: number) => `${((v / of) * 100).toFixed(3)}%`;
 /** A stop's leader: from the end of its underline, through any bend, to the edge of its ring. */
