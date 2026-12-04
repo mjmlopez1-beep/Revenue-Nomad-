@@ -439,6 +439,8 @@ run sources npx tsx scripts/test-sources.mts
 run workbench npx tsx scripts/test-workbench.mts
 # The owner's first-time audit, the app pages (scripts/test-audit-pages.mts): a recruiter posting is never a hiring signal and Target Companies sorts by fit first; My Network and Target Companies at a 1,040px laptop; My Network's empty list with no filter on; Warm Paths' one label a path and its loading picker; Rate benchmarks' heading and no Pro badge in the trial; Add from a list and Send for signature once; Workflows' names wrap; Fractionals' two tabs and How credits work. In process.
 run audit-pages npx tsx scripts/test-audit-pages.mts
+# The screen-by-screen audit of the find area (scripts/test-find-bar.mts): Find examples read in full, notes per plan, a company not opened yet described; People strip per plan; saved views name only live channels; Target Companies Watching tab, empty states with a button, one grid; Seats opens every seat, no Evidence call while Coming soon; Connect your network. In process.
+run find-bar npx tsx scripts/test-find-bar.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 

@@ -461,7 +461,8 @@ export function IcpSheet({
         </fieldset>
         <BeforeFields fn={f} companies={companies} value={nb} onChange={setB} />
       </div>
-      <div className="hunt-sub">
+      {/* id: "My ideal client" (Target Companies) opens the sheet scrolled to here. */}
+      <div className="hunt-sub" id="hunt-icp">
         <div className="hunt-h">Your ideal client</div>
         <p className="hunt-lead">The companies you want as clients. The table leads with companies like these. Pick as many as fit, and leave a part empty for any.</p>
         {!icpEmpty(v) && (
@@ -602,10 +603,10 @@ export function SaveViewSheet({
         </button>
         <p className="hunt-note">
           {!emailOn
-            ? "Email isn't switched on for the pilot yet. Your view is saved, and the weekly email starts once it is. If you connect your own agent to Merlin (Integrations), it can open this view too."
+            ? "Email isn't switched on for the pilot yet. Your view is saved, and the weekly email starts once it is. A tool you connect to Merlin (Integrations) can open this view too."
             : hires
               ? "The weekly email lists the companies that newly match this view, when a hire like this one is added. Slack gets them too if you connect it (Integrations)."
-              : "The weekly email lists the open roles that came in matching this view. If you connect your own agent to Merlin (Integrations), it can open this view too."}
+              : "The weekly email lists the open roles that came in matching this view. A tool you connect to Merlin (Integrations) can open this view too."}
         </p>
       </form>
     </Sheet>

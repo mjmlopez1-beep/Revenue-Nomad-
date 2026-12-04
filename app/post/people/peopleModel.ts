@@ -155,3 +155,18 @@ export const EXAMPLE_PEOPLE: readonly Example<ExamplePerson>[] = [
   example({ name: "Casey Holt", title: "Founder", seat: "Had a Fractional CMO", rel: "Decision maker", warm: "Fading", why: "1 meeting last year", last: "Oct 2025", lastKind: "Meeting" }),
   example({ name: "Jamie Okoro", title: "VP Sales", seat: "No seat on file yet", rel: "", warm: "Cold", why: "A saved contact only", last: "None yet", lastKind: "" }),
 ];
+
+/**
+ * The People page's "What this page is for" line, by plan (screen-by-screen audit, find): on Pro and Close every
+ * name and title shows with no credit; the trial opens a company's people with the company (up to the day's
+ * opens); on Free a name and title open together for 1 credit once the company is open. Email and phone are 1
+ * credit each on every plan. `plan` is display.ts planKind.
+ */
+export function peopleStripWords(plan: "free" | "trial" | "pro" | "close" | "off", n: number): string {
+  const lead = "The people at companies that hire fractionals: who decides, who hired the seat and who you already know.";
+  const all = `${n.toLocaleString("en-US")} ${n === 1 ? "person is" : "people are"} on file.`;
+  if (plan === "pro" || plan === "close") return `${lead} Every name and title is open on your plan. An email or a phone number is 1 credit each. ${all}`;
+  if (plan === "trial") return `${lead} A company's people open with the company, free on your trial. An email or a phone number is 1 credit each. ${all}`;
+  if (plan === "off") return `${lead} Add columns, and tick rows to send them to your pipeline. ${all}`;
+  return `${lead} Once a company is open, a name and title open together for 1 credit. Tick rows to send them to your pipeline. ${all}`;
+}

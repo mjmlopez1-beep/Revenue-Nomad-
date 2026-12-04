@@ -33,10 +33,16 @@ export function kindOfList(v: SavedListRec): ListKind {
 }
 export const kindLabel = (k: ListKind) => LIST_KIND_LABEL[k];
 
-/** The alert in a few words: "On · weekly email", "On · email and Slack", "Off". */
-export function alertWords(a: ListAlert): string {
+/**
+ * The alert in a few words: "On · weekly email", "On · weekly email and Slack", "Off". With `live`
+ * it names only what works for the member now (email switched on, Slack connected), and "in the
+ * bell" when neither does, so a card never promises an email or a Slack post that won't come.
+ */
+export function alertWords(a: ListAlert, live?: { email: boolean; slack?: boolean }): string {
   if (!a.on) return "Off";
-  return `On · ${[a.email ? "weekly email" : "", a.slack ? "Slack" : ""].filter(Boolean).join(" and ") || "weekly email"}`;
+  const email = a.email && (!live || live.email);
+  const slack = a.slack && (!live || !!live.slack);
+  return `On · ${[email ? "weekly email" : "", slack ? "Slack" : ""].filter(Boolean).join(" and ") || (live ? "in the bell" : "weekly email")}`;
 }
 
 /** A list not saved yet (a starter): what it would save. */

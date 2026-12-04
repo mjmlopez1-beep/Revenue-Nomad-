@@ -23,7 +23,7 @@ import type { AskPlan, AskVocab } from "@/lib/ask";
 import { AskBar } from "../AskBar";
 import { planKind } from "../display";
 import { useUi, type AppPage, type Ui } from "../ui";
-import { TileLogo, useToast, type Action, type ToastFn } from "../../ui/shared";
+import { IconLock, TileLogo, useToast, type Action, type ToastFn } from "../../ui/shared";
 import { findCompany, type Found } from "../../ui/find";
 import { usePipeline } from "../pipelineStore";
 import { useGetIn } from "../network/useWays";
@@ -33,7 +33,7 @@ import {
   type CoInfo, type Filters, type Row, type SortKey,
 } from "../model";
 import {
-  HEADS, KIND_LABEL, KIND_TYPE, NOTES, deciderRefs, filterGroups, filtersFromAsk, findRun, fractionalRow, icpLine, insideStats, nounOf, previewRow, quickGroups, runCompanies, saveCost,
+  HEADS, KIND_LABEL, KIND_TYPE, NOTES, examples, deciderRefs, filterGroups, filtersFromAsk, findRun, fractionalRow, icpLine, insideStats, nounOf, previewRow, quickGroups, runCompanies, saveCost,
   type FilterValue, type FindKind, type PreviewRow,
 } from "./findModel";
 import { alertWords, kindOfList, listAct, listsOf } from "./lists";
@@ -65,6 +65,8 @@ export interface FindProps {
   /** "What Find is for" is still showing (not dismissed: Profile.stripsOff), and dismissing it. */
   stripOn: boolean;
   onStripOff: () => void;
+  /** Email is switched on for the app (View.email): saved searches name the weekly email only when it is. */
+  emailOn?: boolean;
 }
 
 const word = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -189,7 +191,7 @@ export function Find(p: FindProps) {
         </button>
       </div>
 
-      {panel === "saved" && <SavedPanel me={me} openList={(v) => (setPanel(""), p.openList(v))} onKeep={() => (setPanel(""), setStep("save"))} openAgent={() => p.openPage("integrations")} />}
+      {panel === "saved" && <SavedPanel me={me} emailOn={!!p.emailOn} openList={(v) => (setPanel(""), p.openList(v))} onKeep={() => (setPanel(""), setStep("save"))} openAgent={() => p.openPage("integrations")} />}
 
       {p.first && p.stripOn && (
         <div role="note" className="fd-strip">
@@ -326,7 +328,7 @@ export function Find(p: FindProps) {
               </select>
             </label>
           </div>
-          <Preview kind={kind} run={run} me={me} ranked={ranked} store={pvSort} openCompany={p.openCompany} openFractionals={() => p.openPage("fractionals")} />
+          <Preview kind={kind} run={run} me={me} ranked={ranked} store={pvSort} openCompany={p.openCompany} openFractionals={() => p.openPage("fractionals")} onClear={activeCount(f) || q ? () => (setF(clearedFilters({ ...f, icp: false })), setQ("")) : null} />
           {kind === "lookalikes" && !like.length && <p className="fd-note fd-pad">Pick a past client in the filters column and Merlin lists the companies most like it.</p>}
           {kind === "companies" && run && found > 0 && (
             <div className="fd-inside">
@@ -352,22 +354,6 @@ export function Find(p: FindProps) {
       </div>
     </div>
   );
-}
-
-/** Three examples to start with, in the member's function. */
-function examples(me: Me, first: boolean): { t: string }[] {
-  const fn = (me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : "sales").toLowerCase();
-  return first
-    ? [
-        { t: `SaaS companies of 11 to 500 people that have a fractional CMO or CFO and no fractional ${fn} leader yet` },
-        { t: `Companies where a fractional ${fn} seat ended in the last 90 days` },
-        { t: `US companies that are hiring a fractional ${fn} leader right now` },
-      ]
-    : [
-        { t: `SaaS companies under 500 people that hired a fractional ${fn} leader and are hiring again` },
-        { t: `Companies where a fractional ${fn} leader left in the last three months` },
-        { t: "Repeat hirers I already have a way into" },
-      ];
 }
 
 function Chip({ v, f, setF, count }: { v: FilterValue; f: Filters; setF: (f: Filters) => void; count?: boolean }) {
@@ -772,7 +758,7 @@ function Check({ on, set, name, sub, cost, free, fixed }: { on: boolean; set?: (
 
 /* ---------- saved searches ---------- */
 
-function SavedPanel({ me, openList, onKeep, openAgent }: { me: Me; openList: (v: SavedViewRec) => void; onKeep: () => void; openAgent: () => void }) {
+function SavedPanel({ me, emailOn, openList, onKeep, openAgent }: { me: Me; emailOn: boolean; openList: (v: SavedViewRec) => void; onKeep: () => void; openAgent: () => void }) {
   const ui = useUi();
   const toast = useToast();
   const lists = listsOf(me);
@@ -803,8 +789,8 @@ function SavedPanel({ me, openList, onKeep, openAgent }: { me: Me; openList: (v:
               <>
                 <strong>{v.name}</strong>
                 <span className="fd-note">
-                  {kindOfList(v) === "companies" ? "Companies" : kindOfList(v) === "roles" ? "Open roles" : kindOfList(v) === "seats" ? "Seats" : "People"} · alert {alertWords(v.alert).toLowerCase()}
-                  {v.place ? "" : " · saved by your agent"}
+                  {kindOfList(v) === "companies" ? "Companies" : kindOfList(v) === "roles" ? "Open roles" : kindOfList(v) === "seats" ? "Seats" : "People"} · alert {alertWords(v.alert, { email: emailOn }).toLowerCase()}
+                  {v.place ? "" : " · saved by a tool you connected"}
                 </span>
                 <div className="fd-saved-acts">
                   <button type="button" className="fd-outline fd-sm" onClick={() => openList(v)}>
@@ -834,7 +820,7 @@ function SavedPanel({ me, openList, onKeep, openAgent }: { me: Me; openList: (v:
         ))}
         {!lists.length && (
           <div className="fd-saved-card fd-saved-none">
-            <strong>No saved searches yet.</strong> A saved search keeps your filters so you can open them in one tap, and Merlin can email you new matches each week.
+            <strong>No saved searches yet.</strong> A saved search keeps your filters so you can open them in one tap, and Merlin {emailOn ? "can email you new matches each week" : "tells you about new matches in the bell"}.
           </div>
         )}
       </div>
@@ -845,9 +831,9 @@ function SavedPanel({ me, openList, onKeep, openAgent }: { me: Me; openList: (v:
         <span className="fd-note">
           {cap != null ? `Free keeps ${cap} saved search. Pro and the trial keep as many as you like.` : "Keep as many as you like."}{" "}
           <button type="button" className="fd-inl" onClick={openAgent}>
-            An agent you connect
+            A tool you connect
           </button>{" "}
-          can open them too.
+          to Merlin can open them too.
         </span>
       </div>
     </section>
@@ -880,7 +866,7 @@ function previewSortCols(kind: FindKind, head: readonly string[]): SortCol<Previ
   ];
 }
 
-function Preview({ kind, run, me, ranked, store, openCompany, openFractionals }: { kind: FindKind; run: ReturnType<typeof findRun> | null; me: Me; ranked: Map<string, LikeRow> | null; store: SortStore; openCompany: (id: string) => void; openFractionals: () => void }) {
+function Preview({ kind, run, me, ranked, store, openCompany, openFractionals, onClear }: { kind: FindKind; run: ReturnType<typeof findRun> | null; me: Me; ranked: Map<string, LikeRow> | null; store: SortStore; openCompany: (id: string) => void; openFractionals: () => void; /** Clear every filter and the search: the empty preview's one button (null: nothing to clear). */ onClear: (() => void) | null }) {
   const head = HEADS[kind];
   const raw = useMemo(() => (!run ? [] : kind === "fractionals" ? (run.fractionals ?? []).slice(0, PREVIEW).map(fractionalRow) : run.rows.slice(0, PREVIEW).map((r) => previewRow(kind, r, me, ranked?.get(r.key) ?? null))), [run, kind, me, ranked]);
   // Click a header to sort the preview by it, both ways; a locked name or a price word sorts last.
@@ -909,7 +895,16 @@ function Preview({ kind, run, me, ranked, store, openCompany, openFractionals }:
             </div>
           ))}
         {run && kind === "fractionals" && !run.fractionals && <p className="fd-note fd-pad">Loading the directory…</p>}
-        {run && !rows.length && (kind !== "fractionals" || run.fractionals) && <p className="fd-note fd-pad">Nothing matches all of these. Take a filter off to see more.</p>}
+        {run && !rows.length && (kind !== "fractionals" || run.fractionals) && (
+          <div className="fd-note fd-pad fd-empty">
+            <p>Nothing matches all of these. Take a filter off to see more.</p>
+            {onClear && (
+              <button type="button" className="fd-outline" onClick={onClear}>
+                Clear filters
+              </button>
+            )}
+          </div>
+        )}
         {rows.map((r, k) => (
           <div key={r.key} role="row" className="fd-grow-r">
             <span role="cell" className="fd-num">
@@ -917,7 +912,7 @@ function Preview({ kind, run, me, ranked, store, openCompany, openFractionals }:
             </span>
             <span role="cell" className="fd-namecell">
               <span className="fd-tile" style={{ background: r.open ? TINTS[k % 6] : "#EEF1EF" }} aria-hidden>
-                {r.open ? ini(r.name) : "?"}
+                {r.open ? ini(r.name) : <IconLock size={13} />}
                 {kind !== "people" && kind !== "fractionals" && <TileLogo seed={r.companyId} locked={!r.open} />}
               </span>
               <span className="fd-namebox">

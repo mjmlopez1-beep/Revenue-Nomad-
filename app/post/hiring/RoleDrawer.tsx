@@ -13,7 +13,7 @@
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import type { Me, PersonRec } from "@/lib/tableTypes";
 import { bestBuyer } from "@/lib/moves";
-import { IconX } from "../../ui/shared";
+import { IconLock, IconX } from "../../ui/shared";
 import { NameAndTitle, engCell } from "../Tables";
 import { UnlockCompany } from "../company/sections/Unlock";
 import { bundleLead, isOpenRole, shown, type CoInfo, type Row } from "../model";
@@ -22,6 +22,7 @@ import { useClosest } from "../useClosest";
 import { closestOf, labelWords } from "../workbench/closest";
 import { useAppMaybe } from "../shell/pages";
 import { plural } from "../hooks";
+import { coLine } from "../find/findModel";
 
 /**
  * The member's Evidence Bank case most like this company (GET /api/evidence/closest), with why: it
@@ -160,10 +161,10 @@ export function RoleDrawer({
         <h2 className="hn-dr-role">{roleTitle(r)}</h2>
         <div className="hn-dr-co">
           <span className={`hn-tile${open ? "" : " locked"}`} aria-hidden>
-            {open ? c.name.split(/\s+/).filter((w) => w !== "and").map((w) => w[0]).join("").slice(0, 2) : "?"}
+            {open ? c.name.split(/\s+/).filter((w) => w !== "and").map((w) => w[0]).join("").slice(0, 2) : <IconLock size={13} />}
           </span>
           <span className="hn-dr-co-t">
-            <strong>{open ? c.name : "Locked company"}</strong>
+            <strong>{open ? c.name : (c.shownName ?? coLine(i).name)}</strong>
             <span>{facts || i.teaser || "Industry, size and HQ not on file yet"}</span>
           </span>
         </div>

@@ -59,10 +59,11 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
   const seats = c.shell.seats;
   const [first] = useState(() => firstOf("seats", ownOf("seats", c.me, c.view, { seats: seats.length })).first);
 
-  // First visit: the table's Seats lands on Your seats, once.
+  // First visit: the table's Seats lands on Your seats, once. Not in the new design, whose sidebar lists Your seats
+  // on its own: there Seats always opens every seat (screen-by-screen audit, find: two items led to one page).
   useEffect(() => {
     if (at === "mine") return markLanded(c.me.id);
-    if (!first || landed(c.me.id) || t.filters.endedWithin > 0) return;
+    if (!first || landed(c.me.id) || t.filters.endedWithin > 0 || c.me.ui3) return;
     markLanded(c.me.id);
     c.openSeats();
     // eslint-disable-next-line react-hooks/exhaustive-deps

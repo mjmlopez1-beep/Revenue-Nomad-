@@ -321,11 +321,15 @@ export function icpLine(infos: CoInfo[], me: Me): { match: number; maybe: number
 
 /* ---------- preview cells ---------- */
 
-/** A company as the member may see it: its name once open, else "Locked company" and its free facts. Never the hidden name. */
+/**
+ * A company as the member may see it: its name once open, else described by its industry ("A SaaS company", as Target
+ * Companies and Crystal Ball describe it) and its free facts. Never the hidden name.
+ */
 export function coLine(i: CoInfo): { open: boolean; name: string; facts: string } {
   const c = i.c;
-  const facts = [shown(c.cells.industry), shown(c.cells.employees) ? `${shown(c.cells.employees)} people` : null].filter(Boolean).join(" · ");
-  return c.hidden ? { open: false, name: "Locked company", facts } : { open: true, name: c.name, facts };
+  const ind = shown(c.cells.industry);
+  const facts = [ind, shown(c.cells.employees) ? `${shown(c.cells.employees)} people` : null].filter(Boolean).join(" · ");
+  return c.hidden ? { open: false, name: ind ? `${/^[AEIOU]/i.test(ind) ? "An" : "A"} ${ind} company` : "A company not opened yet", facts } : { open: true, name: c.name, facts };
 }
 
 const yearOf = (v: string | null) => (v ? v.slice(0, 4) : null);
@@ -456,14 +460,25 @@ export const NOTES: Record<FindKind, (first: boolean, plan?: "free" | "trial" | 
   // Each plan reads its own rule only (owner audit, 2026-12-02).
   companies: (first, plan) =>
     plan === "pro" || plan === "close"
-      ? `Save the list and every company in it is open on ${plan === "close" ? "Close" : "Pro"}.`
+      ? "Every company here is open on your plan, with no credit. Save the list to keep it and get its alert."
       : first
         ? plan === "trial"
           ? "Names stay hidden in the preview. Save the list, then open your first company from the table. Your trial opens up to 40 a day free."
           : "Names stay hidden in the preview. Save the list, then open your first company from the table."
         : "Names stay hidden in the preview. Saving the list keeps them locked until you choose what to open.",
-  people: () => "A name and title open together for 1 credit, once the company is open. An email or a phone number is 1 credit each.",
-  seats: () => "Function, dates and hours are free. Who held a seat opens with the company. A rate is 1 credit where a member shared one.",
+  // Pro and Close show every name, title, holder and rate with no credit; the trial opens them with the company (screen-by-screen audit, find).
+  people: (_first, plan) =>
+    plan === "pro" || plan === "close"
+      ? "Every name and title is open on your plan. An email or a phone number is 1 credit each."
+      : plan === "trial"
+        ? "Names and titles open with the company, free on your trial. An email or a phone number is 1 credit each."
+        : "A name and title open together for 1 credit, once the company is open. An email or a phone number is 1 credit each.",
+  seats: (_first, plan) =>
+    plan === "pro" || plan === "close"
+      ? "Every seat, who held it and what it paid are open on your plan."
+      : plan === "trial"
+        ? "Function, dates and hours are free. Who held a seat and what it paid open with the company, free on your trial."
+        : "Function, dates and hours are free. Who held a seat opens with the company. A rate is 1 credit where a member shared one.",
   roles: () => "Titles and dates are free. The job posting, with its rate and hours when they were posted, opens with the company.",
   fractionals: () => "Fellow fractionals are free to see on every plan. These are the ones who held seats at companies that match your filters.",
   lookalikes: () => "Companies that share at least 3 traits with your past clients, never one of them and never one already in your pipeline. Names stay hidden until you open one.",
@@ -545,3 +560,21 @@ export function fillRate(rows: Row[], type: RecordType, cap = 400): number | nul
   }
   return all ? Math.round((have / all) * 100) : null;
 }
+
+/** Three examples to start with, in the member's function. */
+export function examples(me: { function?: string | null }, first: boolean): { t: string }[] {
+  const fn = (me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : "sales").toLowerCase();
+  return first
+    ? [
+        { t: "SaaS companies of 11 to 500 people that hired a fractional CMO or CFO" },
+        { t: `Companies where a fractional ${fn} seat ended in the last 90 days` },
+        { t: `US companies that are hiring a fractional ${fn} leader right now` },
+      ]
+    : [
+        { t: `SaaS companies under 500 people that hired a fractional ${fn} leader and are hiring again` },
+        // Every example reads in full with Ask's own words (scripts/test-find-bar.mts): "in the last 90 days", never "three months".
+        { t: `Companies where a fractional ${fn} leader left in the last 90 days` },
+        { t: "Repeat hirers I already have a way into" },
+      ];
+}
+

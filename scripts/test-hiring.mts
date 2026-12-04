@@ -18,7 +18,7 @@
  *   - fit: another function is "Not your function"; the ideal client gives Strong, Good or Possible with
  *     a short why; without an ideal client, the member's own function is Good;
  *   - way in: Warm paths' route when the company is open; a seat the member held; a fellow fractional;
- *     else "No path yet" (on a first visit, "Bring in who you know");
+ *     else "No path yet" (on a first visit, "Connect your network");
  *   - status: Pitched from the pipeline (Sent or later), New since the last visit and not opened here, else Seen;
  *   - chips and sorts; the heading words; the foot line;
  *   - the alert: its title and name, what it keeps, the save body (a list of open roles, alert on by
@@ -164,7 +164,7 @@ async function main() {
   check("Warm paths' route, with how warm it is in words, never a percentage", H.wayOf(rCp, new Map([["c_cp", { via: "Through Casey Morgan, then Rita Vance", best: 35, locked: false }]])).sub === "Warm intro" && H.wayOf(rCp, new Map([["c_cp", { via: "Through Casey Morgan", best: 10, locked: false }]])).sub === "Long shot");
   const own = co("c_own", "Larkspur Learning", [role("e_own_role", "Sales"), seat("e_own_seat", "Sales", v("Jordan Avery"), { yours: true })]);
   check("a seat the member held there", H.wayOf(rowOf(own), null).text === "You held a seat here");
-  check("no path: says so, and on a first visit the next step", H.wayOf(rNw, null).text === "No path yet" && H.wayOf(rNw, null, true).sub === "Bring in who you know" && !H.wayOf(rNw, null).has);
+  check("no path: says so, and on a first visit the next step", H.wayOf(rNw, null).text === "No path yet" && H.wayOf(rNw, null, true).sub === "Connect your network" && !H.wayOf(rNw, null).has);
   const keptOut = co("c_ko", "Cedar and Pine", [role("e_ko_role", "Sales"), seat("e_ko_seat", "Sales", locked)]);
   check("a holder who keeps out of the directory: a fractional, 1 credit shows who", H.wayOf(rowOf(keptOut), null).text === "Through a fractional" && /1 credit/.test(H.wayOf(rowOf(keptOut), null).sub));
 

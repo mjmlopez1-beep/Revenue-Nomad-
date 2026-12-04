@@ -34,7 +34,7 @@ import { ExportSeats } from "../network/ExportPanel";
 import { load as loadNetwork, monthYear, netAct, useNetwork } from "../network/useNetwork";
 import { stripGone, useApp } from "../shell/pages";
 import { earnedAt, onFileUnderName, stepWords, verificationOf, whenWords } from "./seatsModel";
-import { SeatCaseCell, seatCasesFill, seatEvidenceOn, useSeatCases } from "../evidence/SeatEvidence";
+import { SeatCaseCell, seatCasesFill, evidenceSoon, seatEvidenceOn, useSeatCases } from "../evidence/SeatEvidence";
 import { FoundSeats } from "../FoundSeats";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
 
@@ -83,8 +83,10 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
   const sl = useSeatList(seats);
   const { view: net } = useNetwork();
   const close = me.plan?.canClose ?? true;
-  // Evidence Bank (Close): each seat's case, and a seat added during the visit starts its draft.
-  const evOn = seatEvidenceOn(c.ui2, me.plan);
+  // Evidence Bank (Close): each seat's case, and a seat added during the visit starts its draft. While it is Coming soon
+  // the column is left out and its API never asked (it answers 403: a console error on every visit).
+  const evOn = seatEvidenceOn(c.ui2, me.plan, me.soon);
+  const evCol = !evidenceSoon(me.soon);
   // The first visit is read once, when the page opens: confirming a guess here moves the strip on to "Step 2 done".
   const [first] = useState(() => seats.length === 0);
   const [cur, setCur] = useState<string | null>(() => c.shell.seatFocus ?? null);
@@ -208,7 +210,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
     { name: "Verification", fill: list.length ? `${verN} of ${list.length} verified` : `${gSum} to confirm` },
     { name: "Earned", fill: `${plural(earnedAll, "credit")} so far` },
     { name: "Ways in it created", fill: plural(waysAll, "way") + " in" },
-    { name: "Evidence case", fill: seatCasesFill(cases, seatIds, close) },
+    ...(evCol ? [{ name: "Evidence case", fill: seatCasesFill(cases, seatIds, close) }] : []),
     { name: "Your rate", fill: "You choose who sees it" },
   ];
   // Click a header to sort your seats by it, both ways (the guesses to confirm stay on top).
@@ -218,7 +220,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
     { key: "Verification", label: "Verification", get: (x) => (x.s ? verificationOf(x.s.e, earnedAt(c.view.ledger, x.s.i.c.name).waiting).word : null) },
     { key: "Earned", label: "Earned", kind: "number", get: (x) => (x.s ? earnedAt(c.view.ledger, x.s.i.c.name).paid : null) },
     { key: "Ways in it created", label: "Ways in it created", kind: "number", get: (x) => (x.s ? x.s.e.people.length || null : null) },
-    { key: "Evidence case", label: "Evidence case", get: (x) => (x.s && close ? cases?.get(x.s.e.id) ?? null : null) },
+    ...(evCol ? [{ key: "Evidence case", label: "Evidence case", get: (x: { id: string; s: SeatInfo | undefined }) => (x.s && close ? cases?.get(x.s.e.id) ?? null : null) }] : []),
     { key: "Your rate", label: "Your rate", kind: "money", get: (x) => (x.s ? shown(x.s.e.cells.rate) : null) },
   ];
   const ysSort = useSort(
@@ -281,7 +283,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
         <td>
           <Two t={x.kind === "cal" ? (x.g.with.length ? plural(x.g.with.length, "person", "people") + " you met" : "None on file yet") : plural(x.e.people.length, "person", "people") + " on file"} tone="muted" />
         </td>
-        <td>{guessCase}</td>
+        {evCol && <td>{guessCase}</td>}
         <td>
           <Two t="Yours to share or not" tone="muted" />
         </td>
@@ -307,7 +309,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
         : `Claiming earns nothing by itself, and you can claim 3 seats a day. Each fact you add to it after earns 1 credit.`;
     return (
       <tr key={`${x.id}:d`} className="sp-detail-tr">
-        <td colSpan={8}>
+        <td colSpan={evCol ? 8 : 7}>
           <div className="sp-guess-d">
             <div className="sp-points">
               {[
@@ -388,7 +390,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
             <Two t="None yet" sub={v.ok ? "Add who hired you" : "Opens when confirmed"} tone="muted" />
           )}
         </td>
-        <td>{seatCase(e, name)}</td>
+        {evCol && <td>{seatCase(e, name)}</td>}
         <td>
           {rate ? (
             <Two t={rate} sub="On the seat. 1 credit to others" />
@@ -426,10 +428,10 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
             <>
               <span className="wb-strip-t">
                 <strong>{stepN ? `Step ${stepN} done. ` : ""}{s0?.i.c.name ?? "Your seat"} is on your seats.</strong>{" "}
-                {s0Earned && s0Earned.waiting && !s0Earned.paid ? "Its credits arrive when another member confirms a fact on it." : `It earned ${plural(s0Earned?.paid ?? 0, "credit")} so far.`} Next, bring in who you know. It turns into warm paths.
+                {s0Earned && s0Earned.waiting && !s0Earned.paid ? "Its credits arrive when another member confirms a fact on it." : `It earned ${plural(s0Earned?.paid ?? 0, "credit")} so far.`} Next, connect your network. It turns into warm paths.
               </span>
               <button type="button" className="btn btn-pine" onClick={() => c.start.run("network")}>
-                Bring in who you know
+                Connect your network
               </button>
             </>
           )}
@@ -525,7 +527,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
                   if (note !== undefined)
                     return (
                       <tr key={id} className="sp-gone">
-                        <td colSpan={8} role="status">
+                        <td colSpan={evCol ? 8 : 7} role="status">
                           <IconCheck size={12} /> {note || "Got it. That seat is no longer linked to you."}
                         </td>
                       </tr>
@@ -536,7 +538,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
                     seatRow(s),
                     open === id ? (
                       <tr key={`${id}:d`} className="sp-detail-tr">
-                        <td colSpan={8}>
+                        <td colSpan={evCol ? 8 : 7}>
                           <SeatRowDetail sl={sl} s={s} startAt={startAt} onGone={() => setCur("")} />
                         </td>
                       </tr>

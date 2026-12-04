@@ -159,7 +159,7 @@ export function ConnectPanel({
           )}
         </div>
       )}
-      <strong className="cp-title">Bring in who you know</strong>
+      <strong className="cp-title">Connect your network</strong>
       <span className="cp-lead">Merlin matches them to the people on file. Each one you know becomes a warm path. Only you see them.</span>
       <div className="cp-body">
         <div role="radiogroup" aria-label="Where from" className="cp-sources">

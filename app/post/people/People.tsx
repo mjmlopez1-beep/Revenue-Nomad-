@@ -34,6 +34,7 @@ import { useLayout } from "../hooks";
 import { CompanyName, NameAndTitle, None } from "../Tables";
 import { absolutePlace, applyFilters, criteriaOf, EMPTY_FILTERS, icpEmpty, icpSourceWords, rowsFor, withIcpSpelled, type CoInfo, type Filters, type Row } from "../model";
 import { useUi } from "../ui";
+import { planKind } from "../display";
 import { pipelineAct, usePipeline } from "../pipelineStore";
 import { firstOf, ownOf } from "../firstVisit";
 import { PersonBubble, dayWords, shownPerson, srcLine, useKnownByRecord } from "../PersonBubble";
@@ -50,7 +51,7 @@ import { profileLink } from "../workbench/cells";
 import { fillRate, visibleColumns, type ColumnDef } from "../workbench/columns";
 import type { ToolDo, ToolTab } from "../workbench/tools";
 import {
-  CHIPS, EXAMPLE_PEOPLE, PEOPLE_SORTS, PEOPLE_VIEWS, hayOf, inView, knows, nameOf, ownFill, ownRows, passesChips, sortPeople, titleOf, withKnown,
+  CHIPS, EXAMPLE_PEOPLE, PEOPLE_SORTS, PEOPLE_VIEWS, hayOf, peopleStripWords, inView, knows, nameOf, ownFill, ownRows, passesChips, sortPeople, titleOf, withKnown,
   type Chip, type PeopleRow, type PeopleView,
 } from "./peopleModel";
 import { takePeopleStart } from "./start";
@@ -477,11 +478,11 @@ export function PeoplePage() {
             {stage === 0 ? (
               <>
                 <span className="wb-strip-t">
-                  <strong>What this page is for.</strong> The people at companies that hire fractionals: who decides, who hired the seat and who you already know. Open a name for 1 credit, add columns, and tick rows to send them to your pipeline. Merlin&apos;s {n(merlin.length)} people are here now, locked.
+                  <strong>What this page is for.</strong> {peopleStripWords(planKind(me), merlin.length)}
                 </span>
                 {side !== "step" && (
                   <button type="button" className="btn btn-pine" onClick={() => openStep()}>
-                    Bring in who you know
+                    Connect your network
                   </button>
                 )}
               </>
@@ -678,7 +679,7 @@ export function PeoplePage() {
                     : view === "known"
                       ? hasSources
                         ? "Nobody you know is at a company in this list yet. Try All people below."
-                        : "Bring in who you know, and the people you know show here."
+                        : "Connect your network, and the people you know show here."
                       : "Clear the filters, or pick another list below."}
                 <button type="button" className="tp-flink" onClick={() => (setChips(new Set()), setQ(""), setScope("all"))}>
                   Show everyone again
@@ -707,7 +708,7 @@ export function PeoplePage() {
             />
           )}
           {side === "step" && (
-            <aside className="wb-tools ppl-side" aria-label="Bring in who you know">
+            <aside className="wb-tools ppl-side" aria-label="Connect your network">
               <ConnectPanel
                 key={src}
                 start={src}
