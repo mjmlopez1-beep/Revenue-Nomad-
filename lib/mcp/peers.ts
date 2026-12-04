@@ -112,7 +112,7 @@ export async function leadsPassedToMe(ctx: Ctx): Promise<ToolOut> {
 }
 
 export function registerPeerTools(server: McpServer, ctx: Ctx, run: Run): void {
-  const READ = { readOnlyHint: true, openWorldHint: false } as const;
+  const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const;
   const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
   server.registerTool(
     "list_peers",
@@ -138,7 +138,7 @@ export function registerPeerTools(server: McpServer, ctx: Ctx, run: Run): void {
         note: z.string().optional().describe("A short note in the member's own words. Up to 600 characters."),
         confirm: z.boolean().optional().describe("true only after the member said yes."),
       },
-      annotations: { title: "Refer it to a peer", ...WRITE },
+      annotations: { title: "Refer it to a peer", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     (a) => run(ctx, () => passLead(ctx, a)),
   );

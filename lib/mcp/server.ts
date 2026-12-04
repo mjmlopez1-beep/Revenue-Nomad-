@@ -123,8 +123,10 @@ function onlyTools(server: McpServer, keep: string[]): McpServer {
   return new Proxy(server, { get: (t, k, r) => (k === "registerTool" ? (name: string, ...rest: unknown[]) => (keep.includes(name) ? reg(name, ...rest) : undefined) : Reflect.get(t, k, r)) });
 }
 
-const READ = { readOnlyHint: true, openWorldHint: false } as const;
+const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
+/** Writes that spend, send, overwrite or delete: clients ask the member before each call. */
+const CHANGE = { readOnlyHint: false, destructiveHint: true, openWorldHint: false } as const;
 
 export function makeServer(ctx: T.Ctx): McpServer {
   const server = new McpServer({ name: "merlin", title: "Merlin", version: "1.0.0", websiteUrl: ctx.origin }, { instructions: sendWords(INSTRUCTIONS) });
@@ -269,7 +271,7 @@ export function makeServer(ctx: T.Ctx): McpServer {
         field: z.string().describe('The field to unlock, or "everything".'),
         confirm: z.boolean().optional().describe("true only after the member said yes to the cost."),
       },
-      annotations: { title: "Unlock", ...WRITE },
+      annotations: { title: "Unlock", ...CHANGE },
     },
     (a) => run(ctx, () => T.unlock(ctx, a)),
   );
@@ -392,7 +394,7 @@ export function makeServer(ctx: T.Ctx): McpServer {
           .optional()
           .describe("The list's alert, as the Alerts page in the app sets it: on or off, what sets it off, how often, and where (email, Slack, the bell). Given in part, the rest stays as it was. On Free, instant and the leader trigger are part of Pro and are refused in plain words."),
       },
-      annotations: { title: "Saved searches", ...WRITE },
+      annotations: { title: "Saved searches", ...CHANGE },
     },
     (a) => run(ctx, () => T.alerts(ctx, a)),
   );
@@ -477,7 +479,7 @@ export function makeServer(ctx: T.Ctx): McpServer {
           .describe("The style conclusions. Only the fields listed: anything else refuses the call."),
         member_agreed: z.boolean().optional().describe("true only after the member saw the summary and said yes. Without it nothing is saved."),
       },
-      annotations: { title: "Save my writing voice", ...WRITE },
+      annotations: { title: "Save my writing voice", ...CHANGE },
     },
     (a) => run(ctx, () => T.saveMyVoice(ctx, a)),
   );
@@ -546,7 +548,7 @@ export function makeServer(ctx: T.Ctx): McpServer {
         stage: z.enum(["Target", "Sent", "Replied", "Meeting", "Proposal", "Won", "Lost", "Not now"]).optional().describe("For action move: the stage to move it to."),
         note: z.string().optional().describe("The note's text, for action note. Up to 1,000 characters."),
       },
-      annotations: { title: "Update my pipeline", ...WRITE },
+      annotations: { title: "Update my pipeline", ...CHANGE },
     },
     (a) => run(ctx, () => T.updatePipeline(ctx, a)),
   );

@@ -70,7 +70,7 @@ function scan(fs: string[], bad: RegExp, keep: (w: string, f: string, line: stri
 /** Member-facing source: the app's pages and onboarding, the landing page, the emails and the plan words. Admin pages are the owner's. */
 const APP = files("app/post", "app/onboard").filter((f) => !/\/Admin[A-Za-z]*\.tsx$/.test(f));
 const LANDING = files("app/landing");
-const PUBLIC = [...files("app/privacy", "app/terms", "app/data", "app/legal", "app/remove"), "app/not-found.tsx", "app/error.tsx", "app/global-error.tsx"];
+const PUBLIC = [...files("app/privacy", "app/terms", "app/data", "app/legal", "app/remove", "app/connector"), "app/not-found.tsx", "app/error.tsx", "app/global-error.tsx"];
 const MAIL = [
   "lib/email.ts",
   "lib/signin.ts",
@@ -167,7 +167,7 @@ check("no \"we\" or \"us\" in Merlin's own system lines", we.length === 0, we);
 const WE_PUBLIC = /\bwe(?:['’]|&apos;)(?:ll|re|ve|d)\b|\bwe (?:sent|send|found|check|couldn|have|never)\b|\btell us\b|\bfrom us\b|\bto us\b|\basked us\b|\bwe can\b/i;
 // Whole lines with their tags and {code} taken out, so a sentence of JSX text that starts or ends at a tag is read too.
 const wePublic: Hit[] = [];
-for (const f of [...LANDING, ...files("app/remove", "app/claim", "app/check"), "app/not-found.tsx"])
+for (const f of [...LANDING, ...files("app/remove", "app/claim", "app/check", "app/connector"), "app/not-found.tsx"])
   code(readFileSync(path.join(ROOT, f), "utf8")).forEach((l, i) => {
     const t = l.replace(/<[^<>]*>/g, " ").replace(/\{[^{}]*\}/g, " ");
     if (WE_PUBLIC.test(t)) wePublic.push(`${f}:${i + 1}: ${t.trim().slice(0, 140)}`);

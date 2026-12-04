@@ -19,6 +19,17 @@ export function publicOrigin(req: Request): string {
   return `${proto}://${host}`;
 }
 export const mcpUrl = (req: Request) => publicOrigin(req) + MCP_PATH;
+/** The public page for the connector: how to add Merlin to Claude or ChatGPT, what it can do, and where to get help. */
+export const CONNECTOR_PAGE = "/connector";
+
+/**
+ * A link to the app's plans page with the plans open (lib/plan.ts upgradeUrl), anywhere in an answer. For ChatGPT it
+ * becomes the public plans on the home page, which only describe them: OpenAI's directory allows that, and not a link
+ * that starts an upgrade.
+ */
+const PLANS_LINK = /(https?:\/\/[^\s"'\\<>?#]+?)\/?\?p=billing&plans=1(?:&from=[A-Za-z0-9_-]*)?/g;
+export const plansInfoOnly = (text: string): string => text.replace(PLANS_LINK, "$1/#pricing");
+
 export const resourceMetadataUrl = (req: Request) => `${publicOrigin(req)}/.well-known/oauth-protected-resource${MCP_PATH}`;
 
 /** CORS for the endpoints a browser-based client calls with a bearer token (no cookies). */

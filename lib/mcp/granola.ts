@@ -74,7 +74,7 @@ export function registerGranolaTools(server: McpServer, ctx: Ctx, run: Run): voi
         company_id: z.string().optional().describe("The company's id, from search_companies or get_company. The company must be open for the member."),
         email: z.string().optional().describe("Or one person's email address."),
       },
-      annotations: { title: "My recent Granola calls", readOnlyHint: true, openWorldHint: true },
+      annotations: { title: "My recent Granola calls", readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
     (a) => run(ctx, () => listGranolaCalls(ctx, a)),
   );
