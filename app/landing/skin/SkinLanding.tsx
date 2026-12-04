@@ -68,6 +68,68 @@ const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
 /** Every function Merlin covers, as Landing.tsx counts them. */
 const COVERED = FUNCTIONS.filter((f) => f !== "Other");
 
+/**
+ * The hero garden's stops, bottom to top, in the picture's own units (1386 by 1024). The rings are part
+ * of the picture (scripts/make-garden-hero.mts, which keeps the new ones in step with these); the
+ * words and their thin lime leader lines are drawn over it here, so they stay crisp and readable at
+ * phone width. `at` is where the label's underline ends (for You, where its line starts) and the
+ * leader runs from there to the ring.
+ */
+const GARDEN_W = 1386;
+const GARDEN_H = 1024;
+const GARDEN_RING = 17;
+type GardenStop = { lines: string[]; ring: [number, number]; at: [number, number]; via?: [number, number][]; you?: boolean };
+const GARDEN_STOPS: GardenStop[] = [
+  { lines: ["You"], ring: [518, 980], at: [430, 938], via: [[480, 938]], you: true },
+  { lines: ["Fractional need", "signal"], ring: [553, 604], at: [553, 480] },
+  { lines: ["Mutual", "contact"], ring: [655, 565], at: [655, 345] },
+  { lines: ["Introduction"], ring: [1031, 350], at: [1031, 181] },
+  { lines: ["Contract signed"], ring: [1145, 293], at: [1062, 100] },
+];
+const pctOf = (v: number, of: number) => `${((v / of) * 100).toFixed(3)}%`;
+/** A stop's leader: from the end of its underline, through any bend, to the edge of its ring. */
+function gardenLeader({ ring, at, via = [] }: GardenStop) {
+  const pts = [at, ...via];
+  const [px, py] = pts[pts.length - 1];
+  const len = Math.hypot(px - ring[0], py - ring[1]);
+  pts.push([ring[0] + ((px - ring[0]) / len) * GARDEN_RING, ring[1] + ((py - ring[1]) / len) * GARDEN_RING]);
+  return pts.map(([x, y]) => `${Math.round(x * 10) / 10},${Math.round(y * 10) / 10}`).join(" ");
+}
+
+function GardenArt() {
+  return (
+    <div className="mk-hero-art">
+      <img
+        src="/brand/skin/garden.webp"
+        width={GARDEN_W}
+        height={GARDEN_H}
+        alt="A terraced garden. A golden path climbs from a point marked You, past a fractional need signal and a mutual contact, up the stairs to an introduction, and on to an archway marked Contract signed."
+        fetchPriority="high"
+      />
+      <svg className="mk-garden-leads" viewBox={`0 0 ${GARDEN_W} ${GARDEN_H}`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        {GARDEN_STOPS.map((s) => (
+          <polyline key={s.lines.join(" ")} points={gardenLeader(s)} />
+        ))}
+      </svg>
+      {GARDEN_STOPS.map((s) => (
+        <span
+          key={s.lines.join(" ")}
+          className={s.you ? "mk-garden-stop mk-garden-you" : "mk-garden-stop"}
+          aria-hidden="true"
+          style={s.you ? { right: pctOf(GARDEN_W - s.at[0], GARDEN_W), top: pctOf(s.at[1], GARDEN_H) } : { right: pctOf(GARDEN_W - s.at[0], GARDEN_W), bottom: pctOf(GARDEN_H - s.at[1], GARDEN_H) }}
+        >
+          {s.lines.map((l, i) => (
+            <span key={l}>
+              {i > 0 ? <br /> : null}
+              {l}
+            </span>
+          ))}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** The wordmark: the mark, then "merlin" in Young Serif (the only place it is used). */
 export function SkinLogo({ dark = true }: { dark?: boolean }) {
   return (
@@ -352,15 +414,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                   <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="hero" cta={JOIN_CTA} />
                 </div>
               </div>
-              <div className="mk-hero-art">
-                <img
-                  src="/brand/skin/garden.webp"
-                  width={1386}
-                  height={1024}
-                  alt="A terraced garden. A golden path winds from a point marked You, past a mutual contact, up to an archway marked Introduction."
-                  fetchPriority="high"
-                />
-              </div>
+              <GardenArt />
             </div>
           </div>
           {/* Works with sits at the foot of the hero, so the first screen ends on it (owner audit 2026-12-03). */}
