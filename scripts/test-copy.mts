@@ -105,6 +105,8 @@ const CLAUDE_OK = new Set([
   "app/post/UseInClaude.tsx",
   // Set-up's "Build your ideal client": connect Claude or ChatGPT and it drafts the set-up (owner, 2026-12-03).
   "app/onboard/AutoSetup.tsx",
+  // "Connect your network to see who you know here" on a company: Google, the LinkedIn file, or their own Claude or ChatGPT (owner beta, 2026-12-03).
+  "app/post/ui3/ImportPicker.tsx",
   "app/post/Integrations.tsx",
   "app/post/ConnectedApps.tsx",
   "app/post/agent/AgentAccess.tsx",

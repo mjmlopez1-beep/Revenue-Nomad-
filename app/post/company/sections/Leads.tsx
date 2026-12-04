@@ -7,6 +7,17 @@
 import type { CompanyRec } from "@/lib/tableTypes";
 import { checkedWords, leadItems, leadsReadAt } from "@/lib/leaders/types";
 
+/** A page's site, as its front page ("https://acme.com/"), else null. */
+export function siteRoot(u: string | null | undefined): string | null {
+  if (!u) return null;
+  try {
+    const x = new URL(u);
+    return x.protocol === "https:" || x.protocol === "http:" ? `${x.origin}/` : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Who leads each function, from the company's own website (lib/leaders): "Sales: full-time CRO
  * since Nov 2024 · Marketing: fractional CMO · from the company's website, checked Nov 18". Roles
@@ -16,7 +27,9 @@ import { checkedWords, leadItems, leadsReadAt } from "@/lib/leaders/types";
 export function LeadsLine({ c }: { c: CompanyRec }) {
   const leads = c.leads;
   if (!leads?.fns.length) return null;
-  const url = c.hidden ? null : leads.fns.map((l) => l.url).find((u): u is string => !!u && /^https?:\/\//i.test(u));
+  // The site itself, never the deep page it was read from (owner beta 2026-12-03: a 404 under "Why it fits"; a team or
+  // leadership page moves, the site's front page doesn't).
+  const url = c.hidden ? null : siteRoot(leads.fns.map((l) => l.url).find((u): u is string => !!u && /^https?:\/\//i.test(u)));
   // Only members' word on file ("Sales: full-time CRO (members say)"): no website to name as the source.
   const site = leads.fns.some((l) => l.how !== "members");
   return (

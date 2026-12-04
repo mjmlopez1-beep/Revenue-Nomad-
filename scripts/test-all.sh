@@ -200,6 +200,8 @@ run crystal-icp npx tsx scripts/test-crystal-icp.mts
 run icp-sells npx tsx scripts/test-icp-sells.mts
 # The owner's first-time-user audit of Crystal Ball (scripts/test-crystal-audit.mts, 2026-12-03): opens on the last 30 days, ranges and Home filter by the day each signal happened, strength by age (Strong for 30 days), no raise under $1M as a signal, no dot drawn outside its timeline, 20 cards then Show more, the company page's Need from Crystal Ball's row, fit out of every criterion asked. In process, on a made-up seed.
 run crystal-audit npx tsx scripts/test-crystal-audit.mts
+# The owner's Crystal Ball and company record beta notes (scripts/test-crystal-beta.mts, 2026-12-03): the whole card opens the record, every signal chip explains itself (tooltip and legend, its own color, contrast), the Dropbox-style logo on its own asset domain, the warm-paths empty state with its connect button, Who decides here, open roles with their postings, no 404 on the record. In process.
+run crystal-beta npx tsx scripts/test-crystal-beta.mts
 # The shared table (lib/table.ts memberView): every member's table, admins' included, the same JSON as the table built whole after each kind of action; nothing one member did in another's; a change in everyone's next table; built once per state. In process.
 run viewcache npx tsx scripts/test-viewcache.mts
 # Automatic jobs (lib/schedule.ts, lib/scheduler.ts, lib/jobs.ts, app/api/table/jobs, instrumentation.ts): each cadence's due and next run across day and week boundaries, env switches that keep a job off, a running job never started twice, cadence changes admin-only and checked, the timer never during a build or on a test server. In process, homepage reads replaced.

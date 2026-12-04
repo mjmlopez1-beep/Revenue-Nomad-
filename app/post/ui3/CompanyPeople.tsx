@@ -42,7 +42,8 @@ import { Av, Chip } from "./parts";
 import { coName, numWord } from "./model";
 import { DraftBtn, DraftSheet, GiveChips, PcAbout, PcHead, PersonBtn, PersonContacts, PopCard, cardCo, type PersonRef } from "./PersonCard";
 import { EARN_WORDS, earnOf, personGives, tenureLine, whyTheyMatter, type WhyIn } from "./personModel";
-import { coPeople, leadersFirst, openRolesApart, openRolesN, pathsIn, reportLine, seatWays, seatsOf, profileSearch, seatDates, type CoPerson, type NoPathSteps, type PathPerson, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
+import { ImportPicker } from "./ImportPicker";
+import { coPeople, hireFnOf, hiringManager, leadersFirst, linkedInPeople, openRolesApart, openRolesN, openRolesOf, pathsIn, reportLine, seatWays, seatsOf, profileSearch, seatDates, webLink, type CoPerson, type NoPathSteps, type PathPerson, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
 
 const SHOW = 8;
 /** "fractional CTO" from the member's own title where it says so, else "fractional Sales lead". */
@@ -64,23 +65,30 @@ export const refOf = (i: CoInfo, x: CoPerson): PersonRef => ({
   sub: x.title,
 });
 
-/** Who decides there and who the role would report to, in one line. */
-function DecidesLine({ i, line, fn }: { i: CoInfo; line: ReportLine | null; fn: string | null }) {
-  if (!line) return <p className="m-sub cvp-dec">{i.c.hidden ? "Who decides opens with the company." : "Merlin has no leader on file here yet."}</p>;
-  const t = line.top;
-  const to = line.to;
-  const nm = (x: CoPerson) => x.name ?? (x.title ? `their ${x.title}` : "a leader on file (name locked)");
+/**
+ * Nobody the member knows is on file there: the one way to fix it, connecting their contacts through the flows Merlin
+ * already has (Google, the LinkedIn connections file, a contacts file, or their own Claude or ChatGPT on Agent access).
+ */
+export function ConnectContacts({ className = "m-btn m-btn-secondary m-btn-sm" }: { className?: string }) {
+  const [open, setOpen] = useState(false);
   return (
-    <p className="m-sub cvp-dec">
-      <b>Who decides:</b> {nm(t!)}
-      {t?.name && t.title ? `, ${t.title}` : ""}.
-      {to && fn ? (
-        <>
-          {" "}
-          A {roleOf(fn)} here would report to {to === t ? (to.name ? first(to.name) : "them") : `${nm(to)}${to.name && to.title ? `, ${to.title}` : ""}`}.
-        </>
-      ) : null}
-    </p>
+    <>
+      <button type="button" className={className} data-connect-contacts onClick={() => setOpen(true)}>
+        <Ic n="plus" />
+        Connect your network to see who you know here
+      </button>
+      {open && <ImportPicker assistant title="Connect your network" lede="Merlin shows how to use your network to get connected to companies." backLabel="Back to the company" onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** The warm-paths empty state: what is true, and the button that changes it. */
+export function NobodyKnown() {
+  return (
+    <div className="cvp-none cvp-act" data-warm-empty>
+      <p className="m-sub">Nobody you know is here yet.</p>
+      <ConnectContacts />
+    </div>
   );
 }
 
@@ -181,63 +189,116 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
   const co = useMemo(() => cardCo(i), [i]);
   const g = useMemo(() => pathsIn(list, line, ways), [list, line, ways]);
   const addEarn = !i.c.hidden ? earnOf(c.me, { entity: "contact", field: "name", companyId: i.c.id, own: co.own }) : null;
-  const warmN = g.warm.length + g.seats.length;
+  const plus = addEarn ? `, ${EARN_WORDS[addEarn]}` : "";
+  // Who hires for the function the signals point to (their open roles, else the member's own function): owner beta
+  // 2026-12-03, "We don't know who the hiring manager was or who the marketing team reports into".
+  const hireFn = useMemo(() => hireFnOf(i, fn), [i, fn]);
+  const fromRoles = !!hireFn && openRolesOf(i).some((r) => r.fn === hireFn);
+  const hm = useMemo(() => hiringManager(list, hireFn, shown(i.c.cells.employees), fromRoles), [list, hireFn, i.c.cells.employees, fromRoles]);
+  const deciders = g.direct.filter((p) => p.x.key !== hm.person?.key);
+  const hmKnown = !!hm.person && g.warm.some((p) => p.x.key === hm.person!.key);
   const rest = all ? g.rest : g.rest.slice(0, SHOW);
+  const headOf = /^the head of /.test(hm.role) && hireFn && hireFn !== "Executive" && hireFn !== "Other";
+  const find = linkedInPeople(shown(i.c.cells.linkedin), headOf ? hireFn : null);
+  // With no LinkedIn page on file, their website (its front page, never a deep page that may have moved).
+  const site = find ? null : webLink(shown(i.c.cells.website));
   return (
-    <section className="m-panel cv-onfile cvp" aria-labelledby="cvp-h" data-people>
+    <section className="m-panel cv-onfile cvp" aria-labelledby="cvp-h" data-people data-who-decides>
       <div className="m-panel-h">
         <div>
-          <p className="m-eyebrow forest">People to target</p>
+          <p className="m-eyebrow forest">Who decides here</p>
           <h2 className="m-h3" id="cvp-h" style={{ marginTop: 8 }}>
-            {warmN || g.direct.length
-              ? `${warmN ? `${numWord(warmN)} warm ${warmN === 1 ? "path" : "paths"} in` : "No warm path in yet"}, ${g.direct.length ? `${numWord(g.direct.length).toLowerCase()} direct` : "no direct path on file"}.`
-              : list.length
-                ? "Nobody here is a way in yet."
-                : "Nobody here is on file yet."}
+            {i.c.hidden
+              ? "Who decides opens with the company."
+              : hm.person?.name
+                ? `${hm.person.name}${hm.person.title ? `, ${hm.person.title},` : ""} most likely hires ${hireFn ? `for ${hireFn}` : "here"}.`
+                : hm.person
+                  ? `Their ${hm.person.title ?? "leader on file"} most likely hires ${hireFn ? `for ${hireFn}` : "here"}.`
+                  : `Merlin doesn't know who hires ${hireFn ? `for ${hireFn} ` : ""}here yet.`}
           </h2>
-          <DecidesLine i={i} line={line} fn={fn} />
-          <p className="m-small" style={{ marginTop: 6 }}>
-            {i.c.hidden ? "Their names, titles and contact details open with the company." : "Tap a name: who they are, how long they've been there, why they matter, and how to reach them."}
-          </p>
+          {!i.c.hidden && <p className="m-sub cvp-dec">{[hm.why, hm.person ? null : `Look for ${hm.role}.`].filter(Boolean).join(" ")}</p>}
         </div>
         {!i.c.hidden && (
           <button type="button" className="m-give" onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })} title="Add someone who works here. Each fact you add earns a credit.">
             <Ic n="plus" />
-            Add a person{addEarn ? `, ${EARN_WORDS[addEarn]}` : ""}
+            Add a person{plus}
           </button>
         )}
       </div>
 
+      <div className="cvp-g" data-group="hiring">
+        <p className="m-eyebrow forest">Likely hiring manager</p>
+        {hm.person && !hmKnown ? (
+          <ul className="m-list cv-of cvp-list">
+            <PersonRow i={i} x={hm.person} tags={pathsIn([hm.person], line, []).direct[0]?.tags ?? []} line={line} fn={fn} />
+          </ul>
+        ) : hm.person ? (
+          <p className="m-sub cvp-none">You know them: they are under People you know.</p>
+        ) : i.c.hidden ? (
+          <div className="cvp-none cvp-act">
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onRecord}>
+              <Ic n="lock" />
+              See what opens the company
+            </button>
+          </div>
+        ) : (
+          <div className="cvp-none cvp-act" data-find-leader>
+            {find && (
+              <a className="m-btn m-btn-secondary m-btn-sm" href={find} target="_blank" rel="noopener noreferrer" title="Their people on LinkedIn, in a new tab">
+                <Ic n="search" />
+                {headOf ? `Find their head of ${hireFn} on LinkedIn` : "Find their CEO on LinkedIn"}
+              </a>
+            )}
+            {site && (
+              <a className="m-btn m-btn-secondary m-btn-sm" href={site} target="_blank" rel="noopener noreferrer">
+                <Ic n="globe" />
+                Website
+              </a>
+            )}
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })}>
+              <Ic n="plus" />
+              Add the leader you know{plus}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {deciders.length > 0 && (
+        <div className="cvp-g" data-group="direct">
+          <p className="m-eyebrow forest">Decision makers</p>
+          <ul className="m-list cv-of cvp-list">
+            {deciders.map((p) => (
+              <PersonRow key={p.x.key} i={i} x={p.x} tags={p.tags} line={line} fn={fn} />
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="cvp-g" data-group="warm">
-        <p className="m-eyebrow cobalt">Warm paths in</p>
-        <p className="m-small">People you know there, and fellow fractionals who held a seat there.</p>
-        {warmN ? (
+        <p className="m-eyebrow cobalt">People you know here</p>
+        {g.warm.length ? (
           <ul className="m-list cv-of cvp-list">
             {g.warm.map((p) => (
               <PersonRow key={p.x.key} i={i} x={p.x} tags={p.tags} line={line} fn={fn} />
             ))}
+          </ul>
+        ) : i.c.hidden ? (
+          <p className="m-sub cvp-none">Who you know here shows once the company is open.</p>
+        ) : (
+          <NobodyKnown />
+        )}
+      </div>
+
+      {g.seats.length > 0 && (
+        <div className="cvp-g" data-group="seats">
+          <p className="m-eyebrow gold">Fractionals who held seats here</p>
+          <ul className="m-list cv-of cvp-list">
             {g.seats.map((w) => (
               <SeatRow key={w.s.id} i={i} w={w} onRecord={onRecord} />
             ))}
           </ul>
-        ) : (
-          <p className="m-sub cvp-none">{i.c.hidden ? "Ways in open with the company." : "Nobody you know is on file here yet. Bring in your contacts, or reach who decides directly."}</p>
-        )}
-      </div>
-
-      <div className="cvp-g" data-group="direct">
-        <p className="m-eyebrow forest">Direct paths in</p>
-        <p className="m-small">Who decides, the hiring leader, and who {fn ? `a ${roleOf(fn)}` : "your role"} would report to.</p>
-        {g.direct.length ? (
-          <ul className="m-list cv-of cvp-list">
-            {g.direct.map((p) => (
-              <PersonRow key={p.x.key} i={i} x={p.x} tags={p.tags} line={line} fn={fn} />
-            ))}
-          </ul>
-        ) : (
-          <p className="m-sub cvp-none">{i.c.hidden ? "Who decides opens with the company." : "Merlin has no leader on file here yet. Add who you find, and it earns a credit."}</p>
-        )}
-      </div>
+        </div>
+      )}
 
       {g.rest.length > 0 && (
         <div className="cvp-g" data-group="rest">
@@ -359,7 +420,7 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
                 ? "Who held this seat is on Merlin. 1 credit opens who it is and their role. Merlin asks before it spends."
                 : w.act === "company"
                   ? "Who held this seat opens with the company."
-                  : `${noEmailWords(firstName)} ${s.member ? "Message them on Merlin instead." : s.invite ? "Invite them to connect: the note carries their seat's claim link, and you send it yourself." : "Their public profile is the way to reach them."}`}
+                  : `${noEmailWords(firstName)} ${s.member ? "Message them on Merlin instead." : s.invite ? "Invite them to connect: the note carries their seat's claim link, and you send it yourself." : "Find them on LinkedIn to reach them."}`}
             </small>
           </div>
         )}
@@ -418,9 +479,9 @@ export function HolderAct({ i, w, onRecord }: { i: CoInfo; w: Pick<SeatWay, "s" 
   if (!name) return null;
   if (w.act === "profile")
     return (
-      <a className="m-btn m-btn-secondary m-btn-sm" href={profileSearch(name, i.c.hidden ? null : i.c.name)} target="_blank" rel="noopener noreferrer" title={`${first(name)} isn't on Merlin yet. This opens a search for their public profile.`}>
+      <a className="m-btn m-btn-secondary m-btn-sm" href={profileSearch(name, i.c.hidden ? null : i.c.name)} target="_blank" rel="noopener noreferrer" title={`${first(name)} isn't on Merlin yet. This opens a LinkedIn search for them, in a new tab.`}>
         <Ic n="link" />
-        Their public profile
+        Find on LinkedIn
       </a>
     );
   return (
@@ -495,7 +556,13 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
                 <small>
                   {s.you
                     ? "Your seat"
-                    : s.name
+                    : s.name && w
+                      ? (
+                          <HolderBtn i={i} w={w} onRecord={onRecord} className="cvs-who">
+                            {s.name}
+                          </HolderBtn>
+                        )
+                      : s.name
                       ? s.name
                       : s.holder === "company"
                         ? "Who held it opens with the company"
@@ -569,6 +636,8 @@ export function NoPath({ i, steps, line, fn, radar }: { i: CoInfo; steps: NoPath
   const addEarn = earnOf(c.me, { entity: "contact", field: "name", companyId: i.c.id, own: cardCo(i).own });
   const plus = addEarn ? `, ${EARN_WORDS[addEarn]}` : "";
   const r = L ? refOf(i, L) : null;
+  // Only links that are really there: a step about pages Merlin has no address for is never shown.
+  const looks = [steps.page, steps.site].filter((x): x is { href: string; label: string } => !!x).filter((x, n, a) => a.findIndex((y) => y.href === x.href) === n).slice(0, 2);
   const openDirect = () => {
     const row: RadarRow = radar ?? { id: i.c.id, kinds: [], lines: [] };
     const base = { id: i.c.id, name: i.c.name, hidden: false, facts: "", hiring: false, open: null, band: null, why: "", title: "", line: "", way: { kind: "none" as const }, do: "buyer" as const };
@@ -588,7 +657,7 @@ export function NoPath({ i, steps, line, fn, radar }: { i: CoInfo; steps: NoPath
                     Reach {L.name ?? (L.title ? `their ${L.title}` : "who decides")}
                     {L.name && L.title ? `, ${L.title}` : ""}.
                   </b>
-                  <small>{line?.to === L && fn ? `A ${roleOf(fn)} here would report to them${steps.leaderWhy ? `: ${steps.leaderWhy}` : ""}.` : "Who decides here, from Merlin's data."}</small>
+                  <small>{line?.to === L && fn ? `A ${roleOf(fn)} here would report to them.` : "Who decides here, on file."}</small>
                   <span className="cvn-acts">
                     <PersonBtn r={r} className="m-btn m-btn-secondary m-btn-sm">
                       <Ic n="person" />
@@ -599,8 +668,8 @@ export function NoPath({ i, steps, line, fn, radar }: { i: CoInfo; steps: NoPath
                 </>
               ) : (
                 <>
-                  <b>Merlin has no leader on file here yet.</b>
-                  <small>{fn ? `Find who a ${roleOf(fn)} would report to (the CEO, at a small company) and add them.` : "Find the CEO or who decides, and add them."}</small>
+                  <b>Find who decides.</b>
+                  <small>Merlin has no leader on file here yet.</small>
                   <span className="cvn-acts">
                     <button ref={addRef} type="button" className="m-give" onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })}>
                       <Ic n="plus" />
@@ -611,34 +680,28 @@ export function NoPath({ i, steps, line, fn, radar }: { i: CoInfo; steps: NoPath
               )}
             </div>
           </li>
-          <li data-step="look">
-            <span className="cvn-n">2</span>
-            <div>
-              <b>Look at their own pages for the right person.</b>
-              <small>Their team page and public company page usually name who leads each team. Add who you find to Merlin, and it earns a credit.</small>
-              <span className="cvn-acts">
-                {[steps.team, steps.site, steps.page]
-                  .filter((x): x is { href: string; label: string } => !!x)
-                  .filter((x, n, a) => a.findIndex((y) => y.href === x.href) === n)
-                  .slice(0, 2)
-                  .map((x) => (
+          {looks.length > 0 && (
+            <li data-step="look">
+              <span className="cvn-n">2</span>
+              <div>
+                <b>Check their own pages.</b>
+                <small>They usually name who leads each team.</small>
+                <span className="cvn-acts">
+                  {looks.map((x) => (
                     <a key={x.href} className="m-btn m-btn-secondary m-btn-sm" href={x.href} target="_blank" rel="noopener noreferrer">
-                      <Ic n={x.label === "Their company page" ? "building" : "globe"} />
+                      <Ic n={x.label.startsWith("LinkedIn") ? "link" : "globe"} />
                       {x.label}
                     </a>
                   ))}
-                <button type="button" className="m-give" onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })}>
-                  <Ic n="plus" />
-                  Add who you find{plus}
-                </button>
-              </span>
-            </div>
-          </li>
+                </span>
+              </div>
+            </li>
+          )}
           <li data-step="draft">
-            <span className="cvn-n">3</span>
+            <span className="cvn-n">{looks.length > 0 ? 3 : 2}</span>
             <div>
-              <b>Draft a direct note{steps.draftTo?.name ? ` to ${first(steps.draftTo.name)}` : ""}.</b>
-              <small>{chosenVoice(c.me.voice) ? "In your voice, from what is on file." : "Drafted from what is on file."} Nothing goes out until you send it.</small>
+              <b>Draft a note{steps.draftTo?.name ? ` to ${first(steps.draftTo.name)}` : ""}.</b>
+              <small>{chosenVoice(c.me.voice) ? "In your voice." : "From what is on file."} Nothing goes out until you send it.</small>
               <span className="cvn-acts">
                 {steps.draftTo && r ? (
                   <DraftBtn r={r} className="m-btn m-btn-primary m-btn-sm">

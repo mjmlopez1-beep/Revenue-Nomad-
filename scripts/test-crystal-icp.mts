@@ -222,7 +222,9 @@ async function main() {
   check("never Fits your practice; Fits your ideal client", !/Fits your practice/.test(ui3) && M.FITS_IDEAL === "Fits your ideal client");
   check("Enrich +1, with what it does in its tooltip; Not matched yet for a fact not on file", M.ADD_WHAT_YOU_KNOW === "Enrich +1" && M.ENRICH_TIP === "Add what you know to earn 1 credit" && /\bENRICH_TIP\b/.test(src("app/post/ui3/Company.tsx")) && !/>Not counted</.test(ui3) && /NOT_IN_FIT/.test(src("app/post/ui3/Company.tsx")));
   check("no bare Ongoing, No date or still the case on the page", !/"Ongoing"|No date: still the case|"No date"/.test(cs));
-  check("the tabs in plain words", /adj: "Hired a fractional recently"/.test(cs) && /rep: "Hired fractionals before"/.test(cs) && !/"Fractional hires"/.test(cs));
+  // The words moved to signalWords.ts with their sentences (owner beta 2026-12-03); Crystal.tsx reads them from there.
+  const swords = src("app/post/ui3/signalWords.ts");
+  check("the tabs in plain words", /adj: "Hired a fractional recently"/.test(swords) && /rep: "Hired fractionals before"/.test(swords) && /from ".\/signalWords"/.test(cs) && !/"Fractional hires"/.test(cs + swords));
   check("the top section says why these are at the top, in one sentence, and shows Strong / Building / Early", /show the most signs of needing a fractional/.test(cs) && /<Strength row=\{r\.row\}/.test(cs) && !/Signals pile up before a role is posted/.test(cs));
   check("a short list fills the page with what Merlin watches, not blank space", /list\.length < 6 && <Watching/.test(cs));
   check("the page's first load: the big centered loader", /<Wait big line="Reading your Crystal Ball" \/>/.test(cs) && /\.u3-wait\.big \{ min-height/.test(src("app/post/ui3/loader.css")));
