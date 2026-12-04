@@ -58,7 +58,7 @@ export function ImportPicker({ onClose, title = "Import contacts", lede, assista
         </div>
         {!pick ? (
           <>
-            <p className="m-sub">{lede ?? "Pick where your contacts are. Only you see them, and nothing costs a credit."}</p>
+            <p className="m-sub">{lede ?? "Pick where your network is. Only you see it, and nothing costs a credit."}</p>
             <ul className="u3-imp-list" data-picker="import">
               {IMPORT_SOURCES.map((x) => (
                 <li key={x.k}>

@@ -75,9 +75,9 @@ export function ConnectContacts({ className = "m-btn m-btn-secondary m-btn-sm" }
     <>
       <button type="button" className={className} data-connect-contacts onClick={() => setOpen(true)}>
         <Ic n="plus" />
-        Connect your contacts to see who you know here
+        Connect your network to see who you know here
       </button>
-      {open && <ImportPicker assistant title="Connect your contacts" lede="Pick where your contacts are. Only you see them, and nothing costs a credit." backLabel="Back to the company" onClose={() => setOpen(false)} />}
+      {open && <ImportPicker assistant title="Connect your network" lede="Pick where your network is. Only you see it, and nothing costs a credit." backLabel="Back to the company" onClose={() => setOpen(false)} />}
     </>
   );
 }

@@ -161,7 +161,7 @@ console.log("\nWhy they matter, and warm and direct paths in");
   // Owner beta 2026-12-03: the panel is "Who decides here": the likely hiring manager, decision makers, people the member knows,
   // fellow fractionals who held seats, then others on file.
   check("the page groups them under Who decides here: Likely hiring manager, Decision makers, People you know here, Fractionals who held seats here, with Others on file after", /<p className="m-eyebrow forest">Who decides here<\/p>/.test(people) && /<p className="m-eyebrow forest">Likely hiring manager<\/p>/.test(people) && /<p className="m-eyebrow forest">Decision makers<\/p>/.test(people) && /<p className="m-eyebrow cobalt">People you know here<\/p>/.test(people) && /Fractionals who held seats here/.test(people) && /Others on file/.test(people) && /pathsIn\(list, line, ways\)/.test(people));
-  check("a group with nobody says so honestly, never a guess, and ends in its button", /Nobody you know is here yet\./.test(people) && /Connect your contacts to see who you know here/.test(people) && /Merlin has no leader on file here yet/.test(people) && /Merlin doesn't know who hires/.test(people) && /Add the leader you know\{plus\}/.test(people));
+  check("a group with nobody says so honestly, never a guess, and ends in its button", /Nobody you know is here yet\./.test(people) && /Connect your network to see who you know here/.test(people) && /Merlin has no leader on file here yet/.test(people) && /Merlin doesn't know who hires/.test(people) && /Add the leader you know\{plus\}/.test(people));
 }
 
 /* ---------- 4. every Open in Gmail ---------- */

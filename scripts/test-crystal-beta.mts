@@ -12,7 +12,7 @@
  *      4.5:1 contrast on its fill, in light and dark.
  *   3. Logos: a homepage icon on the brand's own asset domain counts (dropbox.com's icon lives on dropboxstatic.com), a
  *      lookalike or any other host never does; the tile falls back to initials, never a blank.
- *   4. Warm paths empty: "Nobody you know is here yet." with "Connect your contacts to see who you know here", which
+ *   4. Warm paths empty: "Nobody you know is here yet." with "Connect your network to see who you know here", which
  *      opens the existing import picker (Google, the LinkedIn file, a contacts file) and the member's own Claude or
  *      ChatGPT (Agent access). Every empty state on the record ends in a button.
  *   5. Who decides here: the likely hiring manager from leaders on file only (the head of the function the open roles
@@ -104,9 +104,9 @@ check("only a homepage-declared icon may use it (manifests stay on the site)", /
 
 /* ---------- 4. warm paths empty ---------- */
 console.log("\n4. An empty warm-paths state shows the connect button");
-check("the words, as the owner wrote them", /Nobody you know is here yet\./.test(people) && /Connect your contacts to see who you know here/.test(people));
+check("the words, as the owner wrote them", /Nobody you know is here yet\./.test(people) && /Connect your network to see who you know here/.test(people));
 check("PeoplePanel's People you know here: the empty state is NobodyKnown, with the button", /\) : \(\s*<NobodyKnown \/>\s*\)\}/.test(people) && /export function NobodyKnown\(\)[\s\S]{0,300}<ConnectContacts \/>/.test(people));
-check("the button opens the existing import picker, with the member's own Claude or ChatGPT", /<ImportPicker assistant title="Connect your contacts"/.test(people) && /data-connect-contacts/.test(people));
+check("the button opens the existing import picker, with the member's own Claude or ChatGPT", /<ImportPicker assistant title="Connect your network"/.test(people) && /data-connect-contacts/.test(people));
 check("the picker: Google, the LinkedIn file and a contacts file (as before), plus Agent access when asked", /IMPORT_SOURCES\.map/.test(picker) && /\{assistant && \(/.test(picker) && /c\.openPage\("agent"\)/.test(picker) && /Your Claude or ChatGPT/.test(picker));
 check("Who you know on the Intelligence view: its empty state is the same button (a locked company says what opens it)", /data-warm-empty>\s*\{i\.c\.hidden \? <span className="m-sub">Who you know here shows once the company is open\.<\/span> : <ConnectContacts \/>\}/.test(company));
 check("no empty state on the record is words alone: Bring in your contacts (no button) is gone", !/Bring in your contacts to see who you know here\./.test(company) && !/Nobody you know is on file here yet/.test(people));
