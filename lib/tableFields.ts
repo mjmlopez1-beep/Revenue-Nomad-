@@ -851,3 +851,16 @@ export function cleanValue(f: FieldDef, raw: unknown): { value?: string; error?:
       return v.length >= 2 ? { value: v } : { error: "That's too short. Use at least 2 characters." };
   }
 }
+
+/**
+ * Fixing a fact (perform "fix"): a company fact a member can see and didn't add themselves. It shows for them at
+ * once, and for everyone once one other member agrees. The quiet limit a member meets only at the moment it applies.
+ */
+export const FIX_DAILY_MAX = 5;
+export const FIX_LIMIT_SAY = `You've fixed ${FIX_DAILY_MAX} facts today. You can fix more tomorrow.`;
+/** A fact that takes a fix: any company fact a member could add (not its name, not its About). */
+export function fixable(entity: Entity, key: string): boolean {
+  if (entity !== "company") return false;
+  const f = fieldDef(entity, key);
+  return !!f && !f.identity && !f.system;
+}

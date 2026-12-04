@@ -36,6 +36,9 @@ import { DraftBtn, GiveChips, PersonBtn, useClayBack, type PersonRef } from "./P
 import { rowGives } from "./personModel";
 import "./auditPages.css";
 import { LockedPairCell, lockedPairOn } from "../LockedPair";
+import { FactTap } from "./FactTap";
+import { factTappable } from "../company/sections/Facts";
+import { shown } from "../model";
 
 const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait /> });
 const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait /> });
@@ -437,6 +440,9 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
   const deciderRef: PersonRef | null = decider ? { companyId: i.c.id, recordId: decider.p.id, label: cellV(decider.p.cells.name), named: true } : null;
   const personRef: PersonRef | null = person ? { companyId: null, label: person.name, named: true, sub: person.sub, how: warm?.via ? [warm.via] : [] } : null;
   // Give to get: at most two facts missing here, the most valuable first, only where adding earns now.
+  // A company open to the member whose industry they can act on: its line sits under the link, with the industry a button.
+  const indNow = !i.c.hidden ? shown(i.c.cells.industry) : null;
+  const tapInd = indNow && coLine(i).startsWith(indNow) && factTappable(i.c.id, "industry", i.c.cells.industry, ui) ? indNow : null;
   const gives = rowGives(c.me, { id: i.c.id, hidden: !!i.c.hidden, own: !!i.c.added || i.engs.some((e) => e.yours), cells: i.c.cells, people: i.people, fitMissing: r.fit.traits.filter((t) => t.unknown && t.fact).map((t) => t.fact!) });
   return (
     <div className={`m-tr${opened ? " tg-opened" : ""}${flashing ? " row-flash" : ""}`} role="row" style={{ "--cols": cols } as CSSProperties} data-opened={opened ? "1" : undefined} data-row={i.c.id}>
@@ -456,9 +462,18 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
             {/* A locked company says so in its name and its lock: no second "Locked" chip to squeeze the name (F29). */}
             <span title={i.c.hidden ? (i.c.shownName ? "Not opened yet. Open it free to see its website and job postings." : "Not opened yet. Open it to see its name, website and job postings.") : undefined}>{name}</span>
           </span>
-          <small>{coLine(i)}</small>
+          {!tapInd && <small>{coLine(i)}</small>}
         </div>
       </a>
+      {/* The industry opens its fact sheet right here (confirm, fix or report), so the full record is optional. */}
+      {tapInd && (
+        <small className="tg-coline">
+          <FactTap companyId={i.c.id} field="industry" cell={i.c.cells.industry}>
+            {tapInd}
+          </FactTap>
+          {coLine(i).slice(tapInd.length)}
+        </small>
+      )}
       <GiveChips gives={gives} />
       </div>
       <span className="m-ph-z" role="cell">

@@ -80,6 +80,7 @@ import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, cleanValue, fieldDef, functionOf,
   stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
   SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, PAID_DETAILS, PEERS_FREE, NAME_HIDDEN, OPENS_RULE, type Entity,
+  FIX_DAILY_MAX, FIX_LIMIT_SAY, fixable,
 } from "./tableFields";
 import { normalizeHq, type Geo } from "./geo";
 import { STANDARD_FIELDS, toStandard } from "./industryMap";
@@ -310,6 +311,22 @@ export interface FieldValue {
    */
   pub?: true;
 }
+export interface FixRec {
+  value: string;
+  by: string;
+  at: string;
+  was: string;
+  wasAt: string;
+  status: "open" | "agreed" | "kept";
+  pickedBy?: string;
+  pickedAt?: string;
+}
+/** A fix to this fact waiting for a second member: only while the fact is live and still reads what the fix fixed. */
+export function openFix(s: Pick<State, "fixes">, k: string, cur: FieldValue | null | undefined): FixRec | null {
+  const x = s.fixes?.[k];
+  if (!x || x.status !== "open" || !cur || cur.status !== "live" || cur.value !== x.was || cur.value === x.value) return null;
+  return x;
+}
 export interface LedgerEntry {
   memberId: string;
   delta: number;
@@ -342,7 +359,7 @@ export interface LedgerEntry {
    * opens): opened in full in the trial (delta 0, State.planOpens holds the open), not counted
    * toward the day's unlock limit; only TRIAL_OPENS_DAILY bounds those.
    */
-  why?: "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong";
+  why?: "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong" | "fixed";
   /**
    * A confirmation's credit taken back because the fact was proven wrong (why "wrong", on the
    * reversal), and on the verify row it took back: `back` marks it so it is never taken twice.
@@ -556,6 +573,14 @@ export interface State extends MessagingState {
   referralPaid: string[];
   /** Every report, for the daily report limit and the admin review list. */
   reportLog: { memberId: string; ref: string; at: string }[];
+  /**
+   * Fixes to company facts, keyed like values (perform "fix" and "pickFix"). `was` is the value it fixes (and `wasAt` its
+   * own `at`): a fix counts only while the fact still reads that (openFix). open: shown to its maker alone, waiting for
+   * one other member to pick. agreed: that member picked the fix, so it became the value. kept: they picked the value as it was.
+   */
+  fixes?: Record<string, FixRec>;
+  /** Fixes made, for the daily limit (FIX_DAILY_MAX a UTC day). Kept two days. */
+  fixLog?: { memberId: string; ref: string; at: string }[];
   /** Bonus credits earned while at the daily cap, paid as the rolling window frees room. */
   held: { memberId: string; delta: number; reason: "referral" | "confirm" | "fill" | "verify" | "peer"; ref: string; at: string }[];
   /** Rates shared for the benchmarks only. Never sent to anyone but the member who shared them. */
@@ -3375,6 +3400,10 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
       (entity === "engagement" && (key === "operator" || (key === "role" && seatBundled(node, s))) && personHeld(s, me, node)));
   if (!f.gated || mine || free || paid) {
     const out: Cell = { s: "value", v: v.value, mine, ver, iv: !!me && vers.includes(me.id), ...from, ...(paid ? { paid: true } : {}) };
+    // A fix waiting for a second member: its maker sees their value now; everyone else sees the fact as it is, and the fix to pick.
+    const fx = me && entity === "company" ? openFix(s, fkey(node!.id, f.key), v) : null;
+    if (fx && fx.by === me!.id) return { s: "value", v: fx.value, ver: 0, ...from, fix: { v: fx.value, mine: true, was: v.value } };
+    if (fx) out.fix = { v: fx.value };
     // A member's fact: when it last counted as verified ("Verified Nov 2026"), and whether confirming it pays this member now.
     if (!isSystem(v.by)) {
       const ck = fkey(node!.id, f.key);
@@ -3832,8 +3861,14 @@ const hideIdentity = (key: string, c: Cell, _co?: { name: string; sites: (string
       : IDENTITY_FIELDS.has(key)
         ? { s: "locked", ver: 0 }
         : key === "hq"
-          ? { ...c, v: hqRegion(c.v) }
+          ? noFix({ ...c, v: hqRegion(c.fix?.mine && c.fix.was ? c.fix.was : c.v) })
           : c;
+/** A cell without its fix (a hidden company's HQ region says no more than the region). */
+const noFix = (c: Cell): Cell => {
+  if (c.s !== "value" || !c.fix) return c;
+  const { fix: _fix, ...rest } = c;
+  return rest;
+};
 /**
  * One purchase on an open role: its job posting and its posted rate. "Unlock company" opens both
  * on each open role at a locked company for the same credit. An open role's title is free (see
@@ -4270,6 +4305,8 @@ function warmShared() {
 const NOBODY_BLIND = new Set([
   "ledger", "held", "unlocks", "follows", "referralPaid", "reportLog", "signals", "lockedViews", "digest", "connector", "integrations", "radar", "inviteJoins",
   "billing", "found", "findMisses", "seatInvites", "seatPrivate", "benchRates", "n", "at", "firstAt", "hist",
+  // A fix waiting for a second member shows to its maker alone (signed out, nobody sees it); one agreed changes values.
+  "fixes", "fixLog",
   // A member's Granola key (lib/granola) is theirs alone, and Merlin's own client at Granola's sign-in names nobody.
   "granola", "granolaApp",
   // A member's Clay connection and what their Clay found (lib/clay) are theirs alone; Merlin's own client at Clay names nobody.
@@ -4467,6 +4504,8 @@ function ownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<str
   for (const [engId, note] of Object.entries(s.seatPrivate ?? {})) if (note.by === me.id) add(engId);
   for (const [co, byFn] of Object.entries(s.leaderReports ?? {})) if (Object.values(byFn).some((list) => (list ?? []).some((x) => x.by === me.id))) add(co);
   for (const r of s.reportLog) if (r.memberId === me.id) add(nodeOfKey(r.ref));
+  // A fix waiting for a second member reads differently for every member (its maker sees it, the rest can pick), never for Nobody.
+  for (const k in s.fixes ?? {}) if (s.fixes![k].status === "open") add(nodeOfKey(k));
   for (const l of s.ledger) if (l.memberId === me.id) add(nodeOfKey(l.ref));
   for (const e of s.engagements) if (e.by === me.id) add(e.id);
   for (const c of s.companies) if (c.by === me.id) out.add(c.id);
@@ -5293,6 +5332,11 @@ async function fullView(
       // A fact the member took back (retract): "Took back the HQ", then "at Acme".
       if (l.reason === "reversal" && l.why === "wrong") {
         put(l, { at: l.at, delta: l.delta, reason: `${CONFIRM_WRONG_LINE}: ${l.delta || "-1"}${l.short ? ", nothing left to take" : ""}`, company: companyNameOf(id), field: "" });
+        continue;
+      }
+      // A fix a second member agreed with: the fixer's credit, and the credit the member who added the old value lost.
+      if (l.why === "fixed" && (l.reason === "fill" || l.reason === "reversal")) {
+        put(l, { at: l.at, delta: l.delta, reason: l.reason === "fill" ? `Fixed ${say(entityOf(id), field)}` : `Credit taken back: members fixed ${say(entityOf(id), field)}`, company: companyNameOf(id), field: "" });
         continue;
       }
       if (l.reason === "reversal" && l.why === "retract") {
@@ -7982,6 +8026,121 @@ export async function perform(
           const tail = pays ? `${credits(paidNow)}${verifiedNow ? " It counts as verified now." : ""}${capNote()}` : isSystem(cur.by) ? ` ${CONFIRM_SYSTEM_SAY}` : " It's already verified, so confirming earns nothing until it opens again.";
           return { message: `Confirmed ${say(a.entity, f.key)}. That makes ${n} confirmation${n > 1 ? "s" : ""}.${tail}`, cells: [changed(a.entity, node, f.key)] };
         }
+        case "fix":
+        case "pickFix": {
+          // Fix a company fact (fix), or pick which of a fact and another member's fix is right (pickFix).
+          const node = nodeOf(a.entity, a.id);
+          const f = fieldOf(a.entity, a.field);
+          if (!fixable(a.entity, f.key)) throw new ActionError(a.type === "fix" ? "Only a company's facts take a fix." : "There's nothing here to pick.");
+          const k = fkey(node.id, f.key);
+          const cur = valueOf(node, s, f.key);
+          const co = node as CompanyNode;
+          const nothing = a.type === "fix" ? "There's nothing here to fix. You can only fix a fact you can see." : "There's nothing here to pick. You can only pick on a fact you can see.";
+          // A hidden company's website, LinkedIn and full HQ are not on show to this member (the same rule as Confirm and Report).
+          if ((IDENTITY_FIELDS.has(f.key) || f.key === "hq") && hiddenFor(node.id)) throw new ActionError(nothing);
+          if (!cur || cur.status !== "live" || cur.reporters?.includes(me.id)) throw new ActionError(nothing);
+          const fixes = (s.fixes ??= {});
+          const open = openFix(s, k, cur);
+          if (a.type === "fix") {
+            if (cur.by === me.id) throw new ActionError("You added this one. Edit it instead.");
+            const { value, error } = cleanValue(f, a.value);
+            if (error) throw new ActionError(`${f.label}. ${error}`);
+            if (open && open.by !== me.id) throw new ActionError("Another member already fixed this. Pick which one is right.");
+            if (value === cur.value) {
+              if (!open) throw new ActionError(`That's what it says already. If it's right, tap This is right.`);
+              // Their own fix put back to the fact as it is: the fix is taken back (it still counts toward today's fixes).
+              delete fixes[k];
+              return { message: `Your fix is taken back. ${capital(say(a.entity, f.key))} reads ${cur.value} again.`, cells: [changed(a.entity, node, f.key)] };
+            }
+            if (open) {
+              if (open.value === value) return { message: "That's your fix already.", cells: [changed(a.entity, node, f.key)] };
+              open.value = value!;
+              open.at = now;
+              return { message: `Changed your fix. You see ${value} now. Everyone else sees it once one more member agrees.`, cells: [changed(a.entity, node, f.key)] };
+            }
+            // The quiet limit: FIX_DAILY_MAX new fixes a UTC day, said at the moment it applies.
+            const today = now.slice(0, 10);
+            s.fixLog = (s.fixLog ?? []).filter((x) => nowMs - Date.parse(x.at) < 2 * DAY);
+            if (s.fixLog.filter((x) => x.memberId === me.id && x.at.slice(0, 10) === today).length >= FIX_DAILY_MAX) throw new ActionError(FIX_LIMIT_SAY);
+            s.fixLog.push({ memberId: me.id, ref: k, at: now });
+            fixes[k] = { value: value!, by: me.id, at: now, was: cur.value, wasAt: cur.at, status: "open" };
+            return {
+              message: `Fixed ${say(a.entity, f.key)}. You see ${value} now. Everyone else sees it once one more member agrees, and you earn 1 credit then.`,
+              cells: [changed(a.entity, node, f.key)],
+            };
+          }
+          // pickFix
+          if (!open) throw new ActionError("That fix is settled already. Refresh to see what it says now.");
+          if (open.by === me.id) throw new ActionError("You fixed this one, so another member has to agree.");
+          if (cur.by === me.id) throw new ActionError("You added this one, so another member has to pick.");
+          if (a.pick !== "fix" && a.pick !== "old") throw new ActionError("Pick one of the two.");
+          const fixer = open.by;
+          const coName = co.name;
+          open.status = a.pick === "fix" ? "agreed" : "kept";
+          open.pickedBy = me.id;
+          open.pickedAt = now;
+          if (a.pick === "fix") {
+            // The fix becomes the value for everyone. The old value was wrong: the member who added it loses what it earned
+            // in the last CONFIRM_CLAWBACK_DAYS, and so does each member paid for confirming it (clawConfirms).
+            if (!isSystem(cur.by)) {
+              const cut = nowMs - CONFIRM_CLAWBACK_DAYS * DAY;
+              const paid = s.ledger
+                .filter((l) => l.memberId === cur.by && l.ref === k && (l.reason === "fill" || l.reason === "confirm") && !l.undone && Date.parse(l.at) >= cut)
+                .reduce((n, l) => n + l.delta, 0);
+              const back = s.ledger.filter((l) => l.memberId === cur.by && l.ref === k && l.reason === "reversal" && Date.parse(l.at) >= cut).reduce((n, l) => n + l.delta, 0);
+              const taken = Math.max(0, paid + back);
+              s.held = s.held.filter((h) => !(h.memberId === cur.by && h.ref === k && (h.reason === "fill" || h.reason === "confirm")));
+              if (taken > 0) {
+                s.ledger.push({ memberId: cur.by, delta: -taken, reason: "reversal", ref: k, at: now, why: "fixed" });
+                pushInbox(s, cur.by, [
+                  {
+                    id: `fixed:${k}:${now}`,
+                    at: now,
+                    kind: "credits",
+                    line: `Two members fixed ${say(a.entity, f.key)} you added at ${coName}. It reads ${open.value} now, so the credit you earned for it was taken back.`,
+                    sub: `Credit taken back: -${taken}`,
+                    href: "/?p=credits",
+                  },
+                ]);
+              }
+            }
+            clawConfirms(k);
+            delete s.verifications[k];
+            if (s.confirms) delete s.confirms[k];
+            s.values[k] = { value: open.value, by: fixer, at: now, status: "live", ...(f.key === "hq" ? { geo: normalizeHq(open.value) } : {}) };
+            // The fixer earns 1 now (not before: a fix alone earns nothing), within their day's cap; past it, held and paid later.
+            const room = EARN_CAP - earning(s, fixer, nowMs).earned;
+            if (room > 0) s.ledger.push({ memberId: fixer, delta: 1, reason: "fill", ref: k, at: now, why: "fixed" });
+            else {
+              s.ledger.push({ memberId: fixer, delta: 0, reason: "fill", ref: k, at: now, why: "fixed" });
+              s.held.push({ memberId: fixer, delta: 1, reason: "fill", ref: k, at: now });
+            }
+            pushInbox(s, fixer, [
+              {
+                id: `fixok:${k}:${now}`,
+                at: now,
+                kind: "credits",
+                line: `Another member agreed with your fix at ${coName}. ${capital(say(a.entity, f.key))} reads ${open.value} for everyone now.`,
+                sub: room > 0 ? "Fixed a fact: +1" : `Fixed a fact: +1 once you're under today's ${EARN_CAP}`,
+                href: "/?p=credits",
+              },
+            ]);
+          } else {
+            // The fact as it is: a confirmation of it.
+            if (!(s.verifications[k] ?? []).includes(me.id)) s.verifications[k] = [...(s.verifications[k] ?? []), me.id];
+            trustNow = null;
+          }
+          // The member who picked earns 1, as a confirmation does (within the day's cap, never on their own fact or fix).
+          const paidNow = EARN_CAP - earning(s, me.id, nowMs).earned > 0 ? 1 : 0;
+          if (!paidNow) capped = true;
+          s.ledger.push({ memberId: me.id, delta: paidNow, reason: "verify", ref: k, at: now });
+          const which = a.pick === "fix" ? open.value : cur.value;
+          return {
+            message: `${a.pick === "fix" ? `Thanks. ${capital(say(a.entity, f.key))} reads ${which} for everyone now.` : `Thanks. ${capital(say(a.entity, f.key))} stays ${which}.`}${credits(paidNow)}${capNote()}`,
+            capped,
+            cells: [changed(a.entity, node, f.key)],
+          };
+        }
         case "review": {
           if (!isAdmin(me)) throw new ActionError("Only admins can review reports.");
           const k = fkey(inId(a.entity, a.id), String(a.field));
@@ -9299,6 +9458,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   for (const k of Object.keys(s.verifications)) if (s.verifications[k].includes(id)) s.verifications[k] = s.verifications[k].filter((x) => x !== id);
   for (const r of Object.values(s.confirms ?? {})) if (r.win.includes(id)) r.win = r.win.filter((x) => x !== id);
   s.reportLog = s.reportLog.filter((r) => r.memberId !== id);
+  if (s.fixes) for (const [k, x] of Object.entries(s.fixes)) if (x.by === id && x.status === "open") delete s.fixes[k];
+  if (s.fixLog) s.fixLog = s.fixLog.filter((r) => r.memberId !== id);
   s.signals = s.signals.filter((x) => x.memberId !== id);
   s.referralPaid = s.referralPaid.filter((x) => x !== id);
   if (s.roleClaims) s.roleClaims = s.roleClaims.filter((x) => x.memberId !== id);

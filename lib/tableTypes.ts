@@ -87,6 +87,12 @@ export type Cell =
        * table used to carry it (lib/table.ts aboutCells, which server-side readers call too).
        */
       lazy?: true;
+      /**
+       * A company fact a member fixed, waiting for one other member to agree (perform "fix" and "pickFix").
+       * `mine`: the viewer made the fix, so `v` above is already their value and `was` is what everyone else
+       * still sees. Otherwise `v` here is the fix, and the viewer can pick which of the two is right.
+       */
+      fix?: { v: string; mine?: true; was?: string };
     }
   | { s: "reported"; mine: boolean; byMe?: boolean };
 
@@ -1426,6 +1432,13 @@ export type Action =
   | { type: "report"; entity: Entity; id: string; field: string }
   /** Confirm a value you can see is correct (one confirmation per member per value). */
   | { type: "verify"; entity: Entity; id: string; field: string }
+  /**
+   * Fix a company fact you can see: put the right value in. It shows for you at once and for everyone else once one
+   * other member agrees (pickFix). FIX_DAILY_MAX a UTC day. Your own fix again changes it (no new fix); its old value takes it back.
+   */
+  | { type: "fix"; entity: Entity; id: string; field: string; value: string }
+  /** "Which is right?": pick the fact as it is ("old") or another member's fix ("fix"). The first other member to pick settles it. */
+  | { type: "pickFix"; entity: Entity; id: string; field: string; pick: "fix" | "old" }
   | { type: "review"; entity: Entity; id: string; field: string; decision: "keep" | "remove" }
   /** Admins: remove a fact a member added, with no report needed. Credits go back the way a review removal does. */
   | { type: "adminRemove"; entity: Entity; id: string; field: string }

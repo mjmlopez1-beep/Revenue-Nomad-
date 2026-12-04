@@ -5,12 +5,12 @@
  * Moved out of Drawer.tsx: the record drawer (phones, RN_UI2 off) and the company page (company/CompanyPage.tsx) both draw these.
  */
 import { confirmHelp as confirmHelpOf, confirmPrice, verifiedWords } from "@/lib/confirmWords";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Action, Cell } from "@/lib/tableTypes";
-import { fieldDef, type Entity } from "@/lib/tableFields";
-import { AddPill, IconCheck, IconChevron, LockPill, val } from "../../../ui/shared";
+import { cleanValue, fieldDef, fixable, type Entity } from "@/lib/tableFields";
+import { AddPill, IconCheck, IconChevron, LockPill, fmtValue, val } from "../../../ui/shared";
 import { cellKey, shown, waitWords, type FactRef } from "../../model";
-import { Anchored, FactCell, FactValue, QuietLock, Sheet, ZeroCredits, shortLabel, useUi, type Ui } from "../../ui";
+import { Anchored, FactCell, FactValue, FieldInput, QuietLock, Sheet, ZeroCredits, shortLabel, useUi, type Ui } from "../../ui";
 import { sendSignal } from "../../ProOffer";
 import { websiteSourceWords } from "@/lib/leaders/types";
 import { OWNSITE_SAY } from "@/lib/ownsites/types";
@@ -51,9 +51,11 @@ export const REPORT_BLOCKED = "Reporting opens once you've added a fact of your 
 export function factInfo(t: FactRef, cell: Cell, ui: Ui, own: boolean, listed: boolean, fixed: boolean) {
   const v = cell.s === "value" && !cell.system ? cell : null;
   const gated = !!fieldDef(t.entity, t.field)?.gated;
+  // A fix waiting for a second member (Cell.fix): its maker sees their value, so nothing here is theirs to confirm or report.
+  const fixMine = !!v?.fix?.mine;
   // Their own name on their own seat is not theirs to confirm or report ("This isn't me" on Your seats unlinks it).
   // A name from public profiles nobody verified has its own three choices instead (Verify, app/post/Verify.tsx).
-  const canCheck = !!v && !v.mine && !v.member?.you && !v.unverified;
+  const canCheck = !!v && !v.mine && !v.member?.you && !v.unverified && !fixMine;
   // A free fact can be reported once the member has added one of their own. A fact they paid for, or one on their own seat, always.
   const reportBlocked = canCheck && !gated && !own && ui.me.added === 0;
   const admin = !!v && ui.me.admin && !v.from;
@@ -63,6 +65,9 @@ export function factInfo(t: FactRef, cell: Cell, ui: Ui, own: boolean, listed: b
   // What the company's website says about how it sells: any member who knows better can put their own answer in its place.
   const fromSite = !!v && t.entity === "company" && v.from === "website";
   const canEdit = (!!v?.mine || (!!v && ownFn) || fromSite) && !fixed;
+  // Fix it: a company fact the member can see and didn't add. While another member's fix waits, they pick between the two instead.
+  const canPick = !!v?.fix && !fixMine && canCheck;
+  const canFix = (canCheck && fixable(t.entity, t.field) && !canEdit && !v?.fix) || fixMine;
   const source = !v
     ? ""
     : v.from === "pattern"
@@ -91,10 +96,20 @@ export function factInfo(t: FactRef, cell: Cell, ui: Ui, own: boolean, listed: b
     : listed && v?.from === "posting"
       ? `It hides for you now. Others still see it while the posting is listed.${back}`
       : `It hides for you now and for everyone after a second report.${back}`;
-  return { canCheck, canEdit, reportBlocked, admin, source, confirmHelp, reportHelp, tappable: !!v && (canCheck || canEdit || admin) };
+  return { canCheck, canEdit, canFix, canPick, fixMine, reportBlocked, admin, source, confirmHelp, reportHelp, tappable: !!v && (canCheck || canEdit || admin || fixMine || !!v.fix) };
 }
 export type FactInfo = ReturnType<typeof factInfo>;
 export type Step = null | "report" | "blocked" | "remove";
+/** The fact sheet's steps: Report and Remove's question, and Fix it's input. */
+type SheetStep = Step | "fix";
+
+/** A fix waiting for a second member, in plain words under the value: what is pending, and for whom. */
+export function fixLine(cell: Cell): string | null {
+  if (cell.s !== "value" || !cell.fix) return null;
+  if (cell.fix.mine) return "Your fix. Others see it once 1 more member agrees.";
+  if (cell.mine) return `A member says it's ${cell.fix.v}. Waiting on 1 more member.`;
+  return "A member fixed this. Pick which is right.";
+}
 
 /**
  * At rest: how many members confirmed it, else, for a fact the posting gave, "From the posting".
@@ -189,7 +204,7 @@ export function RowAsk({ t, f, step, onDone }: { t: FactRef; f: FactInfo; step: 
  * [ux ws3] Confirm and Report (and an admin's Remove) in one "⋯" menu at the end of the row: one
  * button a row instead of two or three, a real menu (Up, Down, Esc), and a tap opens it the same.
  */
-export function RowMore({ t, cell, f, label, setStep }: { t: FactRef; cell: Cell; f: FactInfo; label: string; setStep: (s: Step) => void }) {
+export function RowMore({ t, cell, f, label, setStep, onSheet }: { t: FactRef; cell: Cell; f: FactInfo; label: string; setStep: (s: Step) => void; onSheet?: (start?: "fix") => void }) {
   const ui = useUi();
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
@@ -207,7 +222,14 @@ export function RowMore({ t, cell, f, label, setStep }: { t: FactRef; cell: Cell
       </button>
       {open && btn.current && (
         <Anchored anchor={btn.current} onClose={() => setOpen(false)} width={260} className="tp-menu tp-rowmore-menu" align="end" label={what}>
+          {f.canPick && onSheet && (
+            <button type="button" role="menuitem" className="tp-menu-item" onClick={() => pick(() => onSheet())}>
+              <span>Which is right?</span>
+              <span className="tp-menu-hint">A member fixed it</span>
+            </button>
+          )}
           {f.canCheck &&
+            !(cell.s === "value" && cell.fix) &&
             (confirmed ? (
               <div className="tp-menu-group" role="presentation">
                 You confirmed this
@@ -218,6 +240,12 @@ export function RowMore({ t, cell, f, label, setStep }: { t: FactRef; cell: Cell
                 <span className="tp-menu-hint">{cell.s === "value" && !cell.pay && cell.from ? "Merlin's research" : "It's right"}</span>
               </button>
             ))}
+          {f.canFix && onSheet && (
+            <button type="button" role="menuitem" className="tp-menu-item" onClick={() => pick(() => onSheet("fix"))}>
+              <span>Fix it</span>
+              <span className="tp-menu-hint">Put in the right one</span>
+            </button>
+          )}
           {f.canCheck && (
             <button
               type="button"
@@ -244,7 +272,7 @@ export function RowMore({ t, cell, f, label, setStep }: { t: FactRef; cell: Cell
 }
 
 /** Desktop: "You added this · Edit", and the row's "⋯" (Confirm and Report) on its hover and focus. */
-export function Meta({ t, cell, f, step, setStep, label }: { t: FactRef; cell: Cell; f: FactInfo; step: Step; setStep: (s: Step) => void; label: string }) {
+export function Meta({ t, cell, f, step, setStep, label, onSheet }: { t: FactRef; cell: Cell; f: FactInfo; step: Step; setStep: (s: Step) => void; label: string; onSheet?: (start?: "fix") => void }) {
   const ui = useUi();
   if (cell.s !== "value" || cell.system) return null;
   // Where the fact came from and Confirm and Report share one place at the end of the row: in the
@@ -253,115 +281,243 @@ export function Meta({ t, cell, f, step, setStep, label }: { t: FactRef; cell: C
     <span className="tp-meta">
       <span className="tp-meta-info">
         <Provenance cell={cell} source={f.source} />
-        {cell.mine && <span className="tp-yours">{cell.claimed ? "You claimed this" : "You added this"}</span>}
+        {cell.mine && !cell.fix && <span className="tp-yours">{cell.claimed ? "You claimed this" : "You added this"}</span>}
+        {fixLine(cell) && <span className="tp-yours tp-fixnote">{fixLine(cell)}</span>}
       </span>
       {f.canEdit && (
         <button type="button" className="tp-tbtn" onClick={(e) => ui.edit(e.currentTarget, t, cell.v)}>
           Edit
         </button>
       )}
+      {f.fixMine && onSheet && (
+        <button type="button" className="tp-tbtn" onClick={() => onSheet("fix")}>
+          Change your fix
+        </button>
+      )}
       {(f.canCheck || f.admin) && (
         <span className={`tp-meta-acts${step ? " off" : ""}`}>
-          <RowMore t={t} cell={cell} f={f} label={label} setStep={setStep} />
+          <RowMore t={t} cell={cell} f={f} label={label} setStep={setStep} onSheet={onSheet} />
         </span>
       )}
     </span>
   );
 }
 
-/** Touch screens: the fact, where it came from, and what the member can do about it, in 44px rows. */
-export function FactSheet({ t, cell, label, f, display, anchor, onClose }: { t: FactRef; cell: Cell; label: string; f: FactInfo; display: ReactNode; anchor: HTMLElement | null; onClose: () => void }) {
+/**
+ * The fact sheet (touch screens, and on desktop from the row's menu as a dialog): the fact, where it came from, and
+ * what the member can do about it, in big rows. This is right (confirm), Fix it (the same input as adding the fact,
+ * every choice shown), This is wrong (report, for a value with no replacement). While another member's fix waits for
+ * a second member, "Which is right?" shows both values to pick from. `start`: open straight at Fix it.
+ */
+export function FactSheet({
+  t,
+  cell,
+  label,
+  f,
+  display,
+  anchor,
+  onClose,
+  dialog,
+  start,
+}: {
+  t: FactRef;
+  cell: Cell;
+  label: string;
+  f: FactInfo;
+  display: ReactNode;
+  anchor: HTMLElement | null;
+  onClose: () => void;
+  dialog?: boolean;
+  start?: "fix";
+}) {
   const ui = useUi();
-  const [step, setStep] = useState<Step>(null);
+  const [step, setStep] = useState<SheetStep>(start ?? null);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const def = fieldDef(t.entity, t.field);
+  const [draft, setDraft] = useState(cell.s === "value" && cell.fix?.mine ? cell.v : "");
   const ref = useRef<HTMLDivElement>(null);
-  useEscape(true, () => (step ? setStep(null) : onClose()), ref);
+  const qid = useId();
+  useEscape(true, () => (step && step !== start ? (setStep(null), setErr(null)) : onClose()), ref);
   // Focus moves into the sheet, and back to the row when it closes.
   useEffect(() => {
-    (ref.current?.querySelector<HTMLElement>("button.tp-fs-row") ?? ref.current?.closest(".tp-sheet")?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
+    (ref.current?.querySelector<HTMLElement>("button.tp-fs-pickbtn, button.tp-fs-row") ?? ref.current?.closest(".tp-sheet")?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
     return () => {
       if (anchor?.isConnected && (document.activeElement === document.body || !document.activeElement)) anchor.querySelector<HTMLElement>(".tp-frow-btn")?.focus({ preventScroll: true });
     };
   }, [anchor]);
   if (cell.s !== "value") return null;
-  const run = async (a: Action) => {
+  const run = async (a: Action, keepOpen = false) => {
     setBusy(true);
-    const r = await ui.act(a);
+    setErr(null);
+    // Fix it and Which is right? say a refusal (the day's fixes used, say) right here in the sheet, never a silent stop.
+    const r = await ui.act(a, keepOpen ? { silentError: true } : undefined);
     setBusy(false);
     if (r.ok) onClose();
+    else if (keepOpen) setErr(r.message || "That didn't go through. Try again.");
+  };
+  const fix = (raw: string) => {
+    if (!def) return;
+    const { error, value } = cleanValue(def, raw);
+    if (error) return setErr(error);
+    if (!f.fixMine && value === cell.v) return setErr("That's what it says now. If it's right, tap This is right.");
+    void run({ type: "fix", entity: t.entity, id: t.id, field: t.field, value: value! }, true);
   };
   const remove = step === "remove";
+  const shown = (v: string) => fmtValue(t.entity, t.field, v);
+  // One tap saves a single choice; text and several picks save with the button.
+  const oneTap = def?.kind === "choice" && !def.multi;
+  const was = cell.fix?.mine ? cell.fix.was : null;
   return (
-    <Sheet title={label} onClose={onClose}>
+    <Sheet title={label} onClose={onClose} dialog={dialog} className="tp-fsheet-fix">
       <div ref={ref} className="tp-fs">
-        <div className="tp-fs-val">{display}</div>
-        <p className="tp-fs-src">
-          {f.source}
-          {cell.ver > 0 ? `. Confirmed by ${plural(cell.ver, "member")}.` : "."}
-          {verifiedWords(cell.vat) ? ` ${verifiedWords(cell.vat)}.` : ""}
-        </p>
-        <div className="tp-fs-rows">
-          {f.canEdit && (
-            <button
-              type="button"
-              className="tp-fs-row"
-              onClick={() => {
-                onClose();
-                if (anchor) ui.edit(anchor, t, cell.v);
-              }}
-            >
-              <b>Edit</b>
-              <span>Fix it or bring it up to date. Edits earn no credit.</span>
+        {step !== "fix" && (
+          <>
+            <div className="tp-fs-val">{display}</div>
+            <p className="tp-fs-src">
+              {f.fixMine && was
+                ? `Your fix. Everyone else sees ${shown(was)} until 1 more member agrees. You earn 1 credit then.`
+                : cell.mine && cell.fix
+                  ? `${f.source}. A member says it's ${shown(cell.fix.v)}. It changes for everyone if 1 more member agrees.`
+                  : `${f.source}${cell.ver > 0 ? `. Confirmed by ${plural(cell.ver, "member")}.` : "."}${verifiedWords(cell.vat) ? ` ${verifiedWords(cell.vat)}.` : ""}`}
+            </p>
+          </>
+        )}
+        {f.canPick && cell.fix && !step && (
+          <div className="tp-fs-pick" role="group" aria-labelledby={qid}>
+            <p className="tp-fs-pick-q" id={qid}>
+              Which is right?
+            </p>
+            <button type="button" className="tp-fs-pickbtn" disabled={busy} aria-busy={busy} onClick={() => void run({ type: "pickFix", entity: t.entity, id: t.id, field: t.field, pick: "old" }, true)}>
+              <b>{shown(cell.v)}</b>
+              <span>What it says now · earn 1 credit</span>
             </button>
-          )}
-          {f.canCheck &&
-            (cell.iv && !cell.pay ? (
-              <div className="tp-fs-row is-done">
-                <b>
-                  <IconCheck size={13} /> You confirmed this
-                </b>
-              </div>
-            ) : (
-              <button type="button" className="tp-fs-row" disabled={busy} aria-busy={busy} onClick={() => run({ type: "verify", ...t })}>
-                <b>This is right · {confirmPrice(cell)}</b>
-                <span>{f.confirmHelp}</span>
-              </button>
-            ))}
-          {f.canCheck &&
-            (f.reportBlocked ? (
-              <div className="tp-fs-row is-off" aria-disabled="true">
-                <b>This is wrong</b>
-                <span>{REPORT_BLOCKED}</span>
-              </div>
-            ) : step === "report" ? null : (
-              <button type="button" className="tp-fs-row" onClick={() => setStep("report")}>
-                <b>This is wrong</b>
-                <span>{f.reportHelp}</span>
-              </button>
-            ))}
-          {f.admin && step !== "remove" && step !== "report" && (
-            <button type="button" className="tp-fs-row tp-fs-red" onClick={() => setStep("remove")}>
-              <b>Remove this fact</b>
-              <span>Admins only. The field opens again and the credits it moved go back.</span>
+            <button type="button" className="tp-fs-pickbtn" disabled={busy} aria-busy={busy} onClick={() => void run({ type: "pickFix", entity: t.entity, id: t.id, field: t.field, pick: "fix" }, true)}>
+              <b>{shown(cell.fix.v)}</b>
+              <span>A member&apos;s fix · earn 1 credit</span>
             </button>
-          )}
-          {(step === "report" || remove) && (
-            <div className="tp-fs-ask" role="group">
-              <p>{remove ? "Remove this fact? The member who added it loses the credit it earned, and anyone who paid to see it gets theirs back." : `Report this as wrong? ${f.reportHelp}`}</p>
-              <div className="tp-fs-ask-acts">
-                <button type="button" className="btn btn-lg" onClick={() => setStep(null)}>
-                  Cancel
+          </div>
+        )}
+        {step === "fix" && def && (
+          <div className="tp-fs-fix" role="group" aria-labelledby={qid}>
+            <p className="tp-fs-pick-q" id={qid}>
+              {f.fixMine ? "Change your fix" : `What's the right ${label.toLowerCase()}?`}
+            </p>
+            <p className="tp-fs-src">
+              {f.fixMine && was ? `Everyone else sees ${shown(was)}.` : `It says ${shown(cell.v)} now.`} You see your fix right away. Everyone else sees it once 1 more member agrees.
+            </p>
+            <FieldInput f={def} value={draft} onChange={(v) => (setDraft(v), setErr(null))} onSave={(v) => (setDraft(v), fix(v))} autoFocus big aria={{ "aria-labelledby": qid }} />
+            {err && (
+              <p className="tp-ed-err" role="alert">
+                {err}
+              </p>
+            )}
+            <div className="tp-fs-ask-acts">
+              <button type="button" className="btn btn-lg" onClick={() => (start ? onClose() : (setStep(null), setErr(null)))}>
+                Cancel
+              </button>
+              {!oneTap && (
+                <button type="button" className="btn btn-lg btn-volt" disabled={busy || !draft.trim()} aria-busy={busy} onClick={() => fix(draft)}>
+                  {busy ? "Saving" : "Save fix"}
                 </button>
-                <button type="button" className="btn btn-lg tp-btn-red" autoFocus disabled={busy} aria-busy={busy} onClick={() => run({ type: remove ? "adminRemove" : "report", ...t })}>
-                  {busy ? (remove ? "Removing" : "Reporting") : remove ? "Remove it" : "Report it"}
-                </button>
-              </div>
+              )}
             </div>
-          )}
-        </div>
+          </div>
+        )}
+        {step !== "fix" && err && (
+          <p className="tp-ed-err" role="alert">
+            {err}
+          </p>
+        )}
+        {step !== "fix" && (
+          <div className="tp-fs-rows">
+            {f.canEdit && (
+              <button
+                type="button"
+                className="tp-fs-row"
+                onClick={() => {
+                  onClose();
+                  if (anchor) ui.edit(anchor, t, cell.v);
+                }}
+              >
+                <b>Edit</b>
+                <span>Fix it or bring it up to date. Edits earn no credit.</span>
+              </button>
+            )}
+            {f.canCheck &&
+              !cell.fix &&
+              (cell.iv && !cell.pay ? (
+                <div className="tp-fs-row is-done">
+                  <b>
+                    <IconCheck size={13} /> You confirmed this
+                  </b>
+                </div>
+              ) : (
+                <button type="button" className="tp-fs-row" disabled={busy} aria-busy={busy} onClick={() => run({ type: "verify", ...t })}>
+                  <b>This is right · {confirmPrice(cell)}</b>
+                  <span>{f.confirmHelp}</span>
+                </button>
+              ))}
+            {f.canFix && !step && (
+              <button type="button" className="tp-fs-row" onClick={() => (setErr(null), setStep("fix"))}>
+                <b>{f.fixMine ? "Change your fix" : "Fix it"}</b>
+                <span>{f.fixMine ? "Pick or type the right one." : "Put in the right one. You earn 1 credit once another member agrees."}</span>
+              </button>
+            )}
+            {f.canCheck &&
+              (f.reportBlocked ? (
+                <div className="tp-fs-row is-off" aria-disabled="true">
+                  <b>This is wrong</b>
+                  <span>{REPORT_BLOCKED}</span>
+                </div>
+              ) : step === "report" ? null : (
+                <button type="button" className="tp-fs-row" onClick={() => setStep("report")}>
+                  <b>{f.canFix || f.canPick ? "Wrong, and I don't know the right one" : "This is wrong"}</b>
+                  <span>{f.reportHelp}</span>
+                </button>
+              ))}
+            {f.admin && step !== "remove" && step !== "report" && (
+              <button type="button" className="tp-fs-row tp-fs-red" onClick={() => setStep("remove")}>
+                <b>Remove this fact</b>
+                <span>Admins only. The field opens again and the credits it moved go back.</span>
+              </button>
+            )}
+            {(step === "report" || remove) && (
+              <div className="tp-fs-ask" role="group">
+                <p>{remove ? "Remove this fact? The member who added it loses the credit it earned, and anyone who paid to see it gets theirs back." : `Report this as wrong? ${f.reportHelp}`}</p>
+                <div className="tp-fs-ask-acts">
+                  <button type="button" className="btn btn-lg" onClick={() => setStep(null)}>
+                    Cancel
+                  </button>
+                  <button type="button" className="btn btn-lg tp-btn-red" autoFocus disabled={busy} aria-busy={busy} onClick={() => run({ type: remove ? "adminRemove" : "report", ...t })}>
+                    {busy ? (remove ? "Removing" : "Reporting") : remove ? "Remove it" : "Report it"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </Sheet>
   );
+}
+
+/**
+ * The same sheet for a company fact shown outside the full record (the company view, Targets): tapping the fact opens it.
+ * `cell` as the view has it. Nothing opens for a fact the member can't act on (a lock, an empty field, Merlin's own text).
+ */
+export function CompanyFactSheet({ companyId, field, cell, label, onClose }: { companyId: string; field: string; cell: Cell; label?: string; onClose: () => void }) {
+  const ui = useUi();
+  const t: FactRef = { entity: "company", id: companyId, field };
+  const def = fieldDef("company", field);
+  if (cell.s !== "value" || !def) return null;
+  const f = factInfo(t, cell, ui, false, false, false);
+  return <FactSheet t={t} cell={cell} label={label ?? shortLabel(def)} f={f} display={<FactValue t={t} v={cell.v} />} anchor={null} onClose={onClose} dialog />;
+}
+/** A company fact the member can tap to act on (CompanyFactSheet opens for it). */
+export function factTappable(companyId: string, field: string, cell: Cell | undefined, ui: Ui): boolean {
+  if (!cell || cell.s !== "value") return false;
+  return factInfo({ entity: "company", id: companyId, field }, cell, ui, false, false, false).tappable;
 }
 
 /**
@@ -397,7 +553,8 @@ export function FieldRow({
   const ui = useUi();
   const env = useEnv();
   const [step, setStep] = useState<Step>(null);
-  const [sheet, setSheet] = useState(false);
+  // The fact sheet: open (a tap on a phone, Which is right? on desktop), or open at Fix it.
+  const [sheet, setSheet] = useState<false | "view" | "fix">(false);
   const rowRef = useRef<HTMLDivElement>(null);
   const f = factInfo(t, cell, ui, own, listed, fixed);
   useEscape(step !== null, () => setStep(null));
@@ -424,7 +581,8 @@ export function FieldRow({
         <span className="tp-frow-v">
           {value}
           {note}
-          {cell.s === "value" && cell.mine && <span className="tp-frow-cap">{cell.claimed ? "You claimed this" : "You added this"}</span>}
+          {cell.s === "value" && cell.mine && !cell.fix && <span className="tp-frow-cap">{cell.claimed ? "You claimed this" : "You added this"}</span>}
+          {fixLine(cell) && <span className="tp-frow-cap tp-fixnote">{fixLine(cell)}</span>}
         </span>
         {(tap || ticked) && (
           <span className="tp-meta" aria-hidden>
@@ -441,8 +599,8 @@ export function FieldRow({
             type="button"
             className="tp-frow-btn"
             aria-haspopup="dialog"
-            aria-label={`${label}, ${text}. ${f.canEdit ? (cell.s === "value" && cell.mine ? "You added this. Open to edit it." : "Open to edit it.") : f.canCheck ? "Open to confirm or report it." : "Open it."}`}
-            onClick={() => setSheet(true)}
+            aria-label={`${label}, ${text}. ${f.fixMine ? "Your fix. Open to change it." : f.canPick ? "A member fixed this. Open to pick which is right." : f.canEdit ? (cell.s === "value" && cell.mine ? "You added this. Open to edit it." : "Open to edit it.") : f.canFix ? "Open to confirm, fix or report it." : f.canCheck ? "Open to confirm or report it." : "Open it."}`}
+            onClick={() => setSheet("view")}
           />
         )}
         {sheet && (
@@ -459,6 +617,19 @@ export function FieldRow({
       </div>
     );
   }
+  const sheetNow = sheet && cell.s === "value" && (
+    <FactSheet
+      t={t}
+      cell={cell}
+      label={label}
+      f={f}
+      display={render ? render(cell.v) : <FactValue t={t} v={cell.v} />}
+      anchor={rowRef.current}
+      onClose={() => setSheet(false)}
+      dialog
+      start={sheet === "fix" ? "fix" : undefined}
+    />
+  );
   return (
     <div className={`tp-frow${step ? " tp-frow-asking" : ""}`} ref={rowRef}>
       <span className="tp-frow-l">{label}</span>
@@ -466,8 +637,9 @@ export function FieldRow({
         {value}
         {note}
       </span>
-      <Meta t={t} cell={cell} f={f} step={step} setStep={open} label={label} />
+      <Meta t={t} cell={cell} f={f} step={step} setStep={open} label={label} onSheet={(st) => setSheet(st ?? "view")} />
       {step && <RowAsk t={t} f={f} step={step} onDone={done} />}
+      {sheetNow}
     </div>
   );
 }
