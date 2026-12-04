@@ -322,8 +322,10 @@ export function howWords(l: Pick<RouteLink, "rel" | "words" | "from"> | RouteTex
 /** A route's three lines and its one action, as Warm Paths writes them above the drawing (and when the drawing is slow or fails). */
 export function routeLines(t: RouteText, company: string): { who: string; whoSub: string | null; how: string; decider: string; act: string; to: "through" | "decider" } {
   const first = (x: string) => x.trim().split(/\s+/)[0];
-  const dSub = t.decider.sub ? t.decider.sub.replace(/ · decides$/, "").replace(/^decides$/, "") : "";
-  const decider = t.decider.company ? `Nobody who decides at ${company} is on file yet.` : `${t.decider.label}${dSub ? `, ${dSub},` : ""} decides at ${company}.`;
+  // A decider whose name is locked has the sub "Decides · their name opens on the record": said once, after the line.
+  const opens = /^decides · their name opens on the record$/i.test(t.decider.sub ?? "");
+  const dSub = t.decider.sub && !opens ? t.decider.sub.replace(/ · decides$/, "").replace(/^decides$/, "") : "";
+  const decider = t.decider.company ? `Nobody who decides at ${company} is on file yet.` : `${t.decider.label}${dSub ? `, ${dSub},` : ""} decides at ${company}.${opens ? " Their name opens on the record." : ""}`;
   const howLine = howWords(t.how) ?? "";
   if (t.through)
     return { who: `Go through ${t.through.label}.`, whoSub: t.through.sub, how: howLine, decider, act: t.through.locked ? "Draft a note" : `Draft a note to ${first(t.through.label)}`, to: "through" };

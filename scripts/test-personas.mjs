@@ -715,7 +715,7 @@ async function personaTrial(r, device) {
   const draftedOn = (await p.locator("[data-people]").filter({ visible: true }).count()) ? "the company page" : "Warm Paths";
   const sentBefore = gmailSent.length;
   const outBefore = ((await req("GET", "/api/send", { token: r.token })).json?.view?.items ?? []).length;
-  await r.tap(p.getByRole("button", { name: /^(Draft a note|Write to .+|Draft the note|Start with a direct note|Reconnect|Discuss opportunity|Request an intro)$/ }), "Draft a note (the page's main button)");
+  await r.tap(p.getByRole("button", { name: /^(Draft a note|Draft a note to .+|Write to .+|Draft the note|Start with a direct note|Reconnect|Discuss opportunity|Request an intro)$/ }), "Draft a note (the page's main button)");
   await p.waitForTimeout(1200);
   const sheet = p.locator("[role=dialog]:visible").last();
   const draft = (await sheet.innerText().catch(() => "")).replace(/\s+/g, " ");

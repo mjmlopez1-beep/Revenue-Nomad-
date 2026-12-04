@@ -14,7 +14,7 @@
  *  - Shares, Comments, Rich_Media: read for the voice only (lib/linkedin/voice.ts), on the device.
  *    Only the style conclusions leave it.
  */
-import { connectedDay, parseConnections, profileSlug } from "../paths/csv";
+import { connectedDay, looksLikeConnections, parseConnections, profileSlug } from "../paths/csv";
 import { functionOf } from "../tableFields";
 import { cleanVoice, type VoiceStyle } from "../voice";
 import { classify, readableEntries, shownFileName, type ExportFile } from "./files";
@@ -448,12 +448,22 @@ export async function readExport(picked: { name: string; size: number; slice: Zi
       }
       continue;
     }
-    const k = classify(f.name);
+    const whole = f.text ?? (async () => new TextDecoder().decode(await f.slice(0, f.size).arrayBuffer()));
+    let k = classify(f.name);
+    // A CSV under another name that reads as the connections export (its header row, never its name) is that file.
+    if (!k && /\.csv$/i.test(f.name.trim()) && !files.has("connections")) {
+      const start = await f
+        .slice(0, Math.min(f.size, 8000))
+        .arrayBuffer()
+        .then((b) => new TextDecoder().decode(b))
+        .catch(() => "");
+      if (looksLikeConnections(start)) k = "connections";
+    }
     if (!k || files.has(k)) {
       skipped.push(shownFileName(f.name));
       continue;
     }
-    files.set(k, { name: f.name, text: f.text ?? (async () => new TextDecoder().decode(await f.slice(0, f.size).arrayBuffer())) });
+    files.set(k, { name: f.name, text: whole });
   }
   const text = async (k: ExportFile) => {
     const r = files.get(k);
@@ -469,7 +479,7 @@ export async function readExport(picked: { name: string; size: number; slice: Zi
   // Connections first: its profile links tell accepted invitations apart.
   const connText = await text("connections");
   const conn = connText ? parseConnections(connText) : null;
-  if (connText && conn && !conn.ok) problems.push("Connections.csv didn't read as LinkedIn's connections file, so it is left out.");
+  if (connText && conn && !conn.ok) problems.push(`${shownFileName(files.get("connections")?.name ?? "Connections.csv")} didn't read as LinkedIn's connections file, so it is left out.`);
   const conns = conn && conn.ok ? conn.rows : [];
   if (conn?.ok) found.connections = conns.length;
   const connSlugs = new Set(conns.map((r) => r.u).filter(Boolean) as string[]);

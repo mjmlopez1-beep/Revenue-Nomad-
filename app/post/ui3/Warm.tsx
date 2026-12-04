@@ -31,7 +31,7 @@ import { freeCompanyNow } from "../display";
 import { useToast } from "../../ui/shared";
 import { useWayIn, wayPost } from "../network/useWays";
 import { useUi3Head } from "./head";
-import { askOf, loadWarm, lockedWarm, takeWarmFocus, useTargets, useWarmShared, warmList } from "./data";
+import { loadWarm, lockedWarm, takeWarmFocus, useTargets, useWarmShared, warmList } from "./data";
 import { beforeImportWays } from "./coIntel";
 import { HolderAct } from "./CompanyPeople";
 import { howWords, isGoodFit, mapStateOf, routeLines, type MapState } from "./model";
@@ -162,7 +162,6 @@ export function Ui3Warm() {
   // A decider whose name is still locked: "whoever decides", never "Write to their decision maker".
   const targetFirst = target ? (target.locked && !target.company ? "whoever decides" : target.company ? target.label.charAt(0).toLowerCase() + target.label.slice(1) : target.label.split(" ")[0]) : "them";
   const rowOf = rows.find((r) => r.id === id) ?? null;
-  const askAct = route ? askOf({ direct, hiringNow: !!rowOf?.hiringNow, src: cold ? "direct" : (route.src ?? null) }, direct ? targetFirst : null) : null;
   const title = !route ? "You're closer than you think." : cold ? "Start with a direct note." : direct ? "One note away." : "You're closer than you think.";
   const whoAt = target?.company || target?.locked ? name : `${target?.label}${target?.sub && !target.sub.startsWith("Decides") ? `, ${target.sub.replace(/ · decides$/, "").replace(/^decides$/, "")}` : ""}`.replace(/, $/, "");
   const lede = !route ? (
@@ -397,7 +396,9 @@ export function Ui3Warm() {
                 company={name}
                 act={
                   route
-                    ? { label: askAct?.l ?? "Request an intro", icon: askAct?.k === "discuss" || askAct?.k === "reconnect" ? "cal" : "send", go: () => (directNamed && !noneRef.current ? setNoteTo(true) : setAsk(true)) }
+                    ? // The button says what it opens, a note drafted to the person ("Draft a note to Pat"), in the same words as
+                      // before the drawing is here: never "Discuss opportunity" for a draft (owner release gate 2026-12-04).
+                      { label: routeLines(text, name).act, icon: "send", go: () => (directNamed && !noneRef.current ? setNoteTo(true) : setAsk(true)) }
                     : {
                         label: routeLines(text, name).act,
                         icon: "send",

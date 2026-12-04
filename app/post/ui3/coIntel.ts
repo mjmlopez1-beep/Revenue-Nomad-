@@ -22,6 +22,7 @@
  */
 import type { Cell, CompanyRec, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
+import { decidesByTitle } from "@/lib/decidesTitle";
 
 /** What these read of a company (CoInfo's own fields). */
 export interface CoLike {
@@ -189,6 +190,8 @@ export interface SeatLine {
   active: boolean;
   start: string | null;
   end: string | null;
+  /** It ended and its end month is a locked fact (the member may open it): never "not on file". */
+  endLocked?: boolean;
   endYear: string | null;
   /** A member on Merlin now (Message on Merlin). */
   member: boolean;
@@ -230,7 +233,10 @@ export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
     const role = val(e.cells.role);
     const status = val(e.cells.status);
     const endRaw = val(e.cells.end);
-    const active = status === "Active" || endRaw === "Ongoing" || (!endRaw && status !== "Ended" && !!val(e.cells.start));
+    const endLocked = e.cells.end?.s === "locked";
+    // Past only where it ended: an end month (shown or locked) or the record says Ended. A seat with no end and nothing
+    // saying it ended is going, never "Past ... from Jun 2026" (owner release gate 2026-12-04).
+    const active = status === "Active" || endRaw === "Ongoing" || (!endRaw && !endLocked && status !== "Ended");
     const end = endRaw && endRaw !== "Ongoing" ? endRaw : null;
     const opV = op?.s === "value" ? op.v.trim() : "";
     const you = !!e.yours || (op?.s === "value" && !!op.member?.you);
@@ -248,6 +254,7 @@ export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
       active,
       start: val(e.cells.start),
       end,
+      ...(!active && !end && endLocked ? { endLocked: true } : {}),
       endYear: end ? (/^(\d{4})/.exec(end)?.[1] ?? null) : null,
       member: !!name && op?.s === "value" && !!op.member && !op.member.you,
       you,
@@ -260,15 +267,16 @@ export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
 }
 
 /** "Mar 2024 to Jun 2026", "since Mar 2024", "until 2026". */
-export function seatDates(x: Pick<SeatLine, "start" | "end" | "active">): string | null {
+export function seatDates(x: Pick<SeatLine, "start" | "end" | "active"> & { endLocked?: boolean }): string | null {
   const s = monthWords(x.start);
   const e = monthWords(x.end);
   if (x.active) return s ? `since ${s}` : "now";
   // One year or month at both ends ("2025 to 2025") reads as that year alone (owner audit 2026-12-03).
   if (s && e) return s === e ? s : `${s} to ${e}`;
   if (e) return `until ${e}`;
-  if (s) return `from ${s}`;
-  return null;
+  // It ended with no end month to show: say so, never a bare "from Jun 2026" under Past.
+  const noEnd = x.endLocked ? "end date locked" : "end date not on file";
+  return s ? `from ${s}, ${noEnd}` : noEnd.charAt(0).toUpperCase() + noEnd.slice(1);
 }
 
 export type SeatAct = "merlin" | "invite" | "profile" | "see" | "company";
@@ -450,8 +458,12 @@ export function hiringManager(list: CoPerson[], fn: string | null, size: string 
   const head = fn && HEAD[fn] ? leaders.find((x) => HEAD[fn].test(x.title ?? "") && !TOP.test(x.title ?? "")) ?? null : null;
   const top = TOP_RANK.map((re) => leaders.find((x) => re.test(x.title ?? ""))).find(Boolean) ?? null;
   const small = smallCo(size);
-  const person = small ? (top ?? head) : (head ?? top);
-  const role = person ? (person === head ? `the head of ${fn}` : "the top of the company") : fn && !small ? `the head of ${fn}, or the CEO` : "the CEO or founder";
+  // With no head or top of the company by title: who is on file as hiring for the seat or as a decision maker, the same
+  // people Warm Paths' routes end on (lib/paths/ways.ts deciderAt), so this page never says Merlin doesn't know who hires
+  // while a route there names their decision maker (owner release gate 2026-12-04).
+  const onFile = leaders.find((x) => /^hiring for the seat$/i.test(x.rel ?? "")) ?? leaders.find((x) => /^decision maker$/i.test(x.rel ?? "")) ?? null;
+  const person = (small ? (top ?? head) : (head ?? top)) ?? onFile;
+  const role = person ? (person === head ? `the head of ${fn}` : person === top ? "the top of the company" : "their decision maker on file") : fn && !small ? `the head of ${fn}, or the CEO` : "the CEO or founder";
   const why = fn ? (fromRoles ? `Their open roles are in ${fn}.` : `You work in ${fn}.`) : null;
   return { person, role, why };
 }
@@ -494,13 +506,15 @@ export interface PathPerson {
  *
  * Someone the member knows who also decides is a warm path (tagged Decides). From what is on file only.
  */
-export function pathsIn(list: CoPerson[], line: ReportLine | null, ways: SeatWay[]): { warm: PathPerson[]; seats: SeatWay[]; direct: PathPerson[]; rest: CoPerson[] } {
+export function pathsIn(list: CoPerson[], line: ReportLine | null, ways: SeatWay[], fn: string | null = null): { warm: PathPerson[]; seats: SeatWay[]; direct: PathPerson[]; rest: CoPerson[] } {
   const tagsOf = (x: CoPerson): PathPerson["tags"] => {
     const t: PathPerson["tags"] = [];
     if (x.k) t.push("known");
     if (line?.top?.key === x.key && TOP.test(x.title ?? "")) t.push("top");
     if (/^hiring for the seat$/i.test(x.rel ?? "")) t.push("hiring");
-    else if (x.leader) t.push("decides");
+    // Someone the member knows decides only by Merlin's own rule (lib/decidesTitle.ts, the one Warm Paths' routes use):
+    // a Head of Operations they know, for a Sales fractional, is a way in, never tagged Decides.
+    else if (x.k ? (!!x.rel && DECIDES.test(x.rel)) || decidesByTitle(x.title, fn) : x.leader) t.push("decides");
     if (line?.to?.key === x.key) t.push("reports");
     return t;
   };

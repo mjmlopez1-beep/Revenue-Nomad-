@@ -24,7 +24,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAutoPick } from "./useAutoPick";
 import { IconX, useToast } from "../../ui/shared";
 import {
-  CONTACTS_PROBLEM_WORDS, CSV_PROBLEM_WORDS, mapProblem, parseConnections, pickColumns, readContacts, type ColumnMap, type ContactField, type ContactsFile,
+  CONTACTS_PROBLEM_WORDS, CSV_PROBLEM_WORDS, looksLikeConnections, mapProblem, parseConnections, pickColumns, readContacts, type ColumnMap, type ContactField, type ContactsFile,
 } from "@/lib/paths/csv";
 import { EXPORT_STEPS, FILE_MAX_BYTES, NEWER_LI, linkedInInWords, namesOnlyShort, namesOnlyWords, type KnownPersonView, type LinkedInInfo, type PathsView } from "@/lib/paths/types";
 import type { Warmth } from "@/lib/google/types";
@@ -287,12 +287,13 @@ export function LinkedInAct({ paths, onAdded, autoPick, onStop }: { paths: Paths
   const left = paths?.importsLeft ?? 0;
   useAutoPick(file, autoPick, onStop);
   const fail = (why: string) => (setErr(why), onStop?.(why));
-  const pickMany = (fs: File[]) => {
-    if (fs.length > 1 || fs.some((f) => /\.zip$/i.test(f.name) || !/connections/i.test(f.name))) {
-      if (file.current) file.current.value = "";
-      return setWhole(fs);
-    }
-    void pick(fs[0]);
+  const pickMany = async (fs: File[]) => {
+    // One CSV under any name that reads as the connections export (its header row: First Name, Last Name, Company or
+    // Position) is taken as it is: Merlin never refuses the file for its name (owner release gate 2026-12-04).
+    const one = fs.length === 1 && !/\.zip$/i.test(fs[0].name) ? fs[0] : null;
+    if (one && (/connections/i.test(one.name) || looksLikeConnections(await one.slice(0, 8000).text().catch(() => "")))) return void pick(one);
+    if (file.current) file.current.value = "";
+    setWhole(fs);
   };
   const pick = async (f: File | undefined) => {
     if (!f) return;
@@ -337,7 +338,7 @@ export function LinkedInAct({ paths, onAdded, autoPick, onStop }: { paths: Paths
           {err}
         </p>
       )}
-      <input ref={file} type="file" multiple accept=".csv,text/csv,.zip,application/zip" className="cp-file" tabIndex={-1} aria-hidden onChange={(e) => pickMany([...(e.target.files ?? [])])} />
+      <input ref={file} type="file" multiple accept=".csv,text/csv,.zip,application/zip" className="cp-file" tabIndex={-1} aria-hidden onChange={(e) => void pickMany([...(e.target.files ?? [])])} />
       {ask ? (
         <Confirm
           what="Merlin deletes your connections and every way in found from them. This can't be undone."
@@ -645,7 +646,8 @@ function Found({
                 <strong>{p.name}</strong>
                 <span>{p.title ?? p.why}</span>
               </span>
-              <span className={`cp-warm cp-warm-${warmWord(p.warmth).toLowerCase()}`}>{warmWord(p.warmth)}</span>
+              {/* A tier only where Merlin grades one (messages, meetings, a vouch): a fresh match is never called Cold. */}
+              {p.warmth ? <span className={`cp-warm cp-warm-${warmWord(p.warmth).toLowerCase()}`}>{warmWord(p.warmth)}</span> : null}
             </li>
           ))}
         </ul>

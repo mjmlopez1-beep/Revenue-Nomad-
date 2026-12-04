@@ -17,6 +17,7 @@
  */
 import type { Warmth } from "../google/types";
 import type { VoiceStyle } from "../voice";
+import { decidesByTitle } from "../decidesTitle";
 import { nameCo } from "./match";
 import { COMPANY_PATHS_MAX, fromFile, lockedMatchesHidden, type PathKind, type PathSource, type PathView } from "./types";
 import { actionOf, lineOf, noteOf, type MeWords, type Parts, type Who } from "./words";
@@ -279,7 +280,10 @@ export function findAll(w: World, me: Me, contacts: Contact[]): { byCompany: Map
     const leaders = leadersOfContact(w, c);
     if (c.companyId) {
       const dmHere = leaders.some((l) => l.companyId === c.companyId && l.rel === "Decision maker");
-      if (c.title && DM_TITLE.test(c.title) && !NOT_DM.test(c.title)) add(c.companyId, 1, BASE.leads, 1, { kind: "leads" });
+      // Decides there only where Merlin's own decider logic says so (lib/decidesTitle.ts, the company page's rule too): the
+      // top of the company or the head of the member's function by title, or on file as a decision maker. Anyone else they
+      // know there (a Head of Operations, for a Sales fractional) is a way in who works there, never "who decides".
+      if (decidesByTitle(c.title, me.words.fn)) add(c.companyId, 1, BASE.leads, 1, { kind: "leads" });
       else if (dmHere) add(c.companyId, 1, BASE.leads * 0.97, 1, { kind: "leads" });
       else add(c.companyId, 1, BASE.works, 1, { kind: "works" });
     }
@@ -393,9 +397,6 @@ export function findAll(w: World, me: Me, contacts: Contact[]): { byCompany: Map
   return { byCompany: out, byContact };
 }
 
-const DM_TITLE =
-  /\b(ceo|cfo|coo|cro|cmo|cto|cpo|cio|chief|founder|co-?founder|owner|president|managing (director|partner)|general manager|vp|svp|evp|vice president|head of)\b/i;
-const NOT_DM = /\b(assistant|intern|fractional|interim|advisor|adviser|consultant)\b/i;
 
 /**
  * What a way in was found from, by its view (never in an answer: internal ids): the server's

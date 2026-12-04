@@ -28,6 +28,8 @@
   --m-nav: #0b1d18; --m-nav-2: #10261f; --m-nav-active: #183329; --m-nav-ink: #b9c7bf; --m-nav-hi: #f3efe6; --m-nav-faint: #93ab9f;
   /* action: lime with evergreen text */
   --m-action: #c9f24d; --m-action-hover: #d5f56e; --m-on-action: #0b1d18;
+  /* text on a forest ground (the selection bar, a step badge, my own message): light on evergreen */
+  --m-on-forest: #f3efe6;
   /* illustration: the garden's line art and its gold path */
   --i-sky: #fbf9f4; --i-l1: #e7ede8; --i-l2: #c9d6cf; --i-l3: #93ab9f; --i-l4: #5e7a6e; --i-deep: #183329;
   --i-f1: #dfe7e1; --i-f2: #93ab9f; --i-f3: #3f6b5a; --i-f4: #183329;

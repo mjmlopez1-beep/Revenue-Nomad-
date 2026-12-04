@@ -254,7 +254,7 @@ async function main() {
   console.log("\nThe LinkedIn file, with Google off");
   await P.importConnections(JO, LINKEDIN);
   const v2 = await warm();
-  check("the file is a source on its own: own.linkedin, and a path from it where the company is open", v2.own.linkedin && v2.rows.some((r) => r.id === pub(IDS[10]) && r.src === "linkedin" && r.via === "Mara Quinn, from your LinkedIn" && r.band === null), v2.rows.find((r) => r.id === pub(IDS[10])));
+  check("the file is a source on its own: own.linkedin, and a path from it where the company is open", v2.own.linkedin && v2.rows.some((r) => r.id === pub(IDS[10]) && r.src === "linkedin" && r.via === "Through Mara Quinn" && r.person?.sub === "COO there" && !r.direct && r.band === null), v2.rows.find((r) => r.id === pub(IDS[10])));
   check("at a locked company the match is a count only: no path from the file, nothing that names it", v2.lockedWays === 1 && !v2.rows.some((r) => r.id === pub(IDS[12]) && r.src === "linkedin") && !JSON.stringify(v2).includes("Owen Reyes") && !JSON.stringify(v2).includes(NAMES[12]), { lw: v2.lockedWays });
   const kn = (await P.knownView(JO)) as import("../lib/paths/types.ts").KnownView;
   const mara = kn.people.find((x) => x.name === "Mara Quinn");

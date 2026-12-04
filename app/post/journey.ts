@@ -127,7 +127,9 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       : {
           key: "unlock",
           on: true,
-          label: "Use your credits to open a company",
+          // Any open ticks it, the free company of the day as much as one paid for in credits: the step never says credits
+          // were spent when none were (owner release gate 2026-12-04).
+          label: "Open a company",
           why: "Its name, its website and who held each seat show, and it stays open for you.",
           go: "Open a company",
           done: (me.unlocked ?? 0) > 0 || (me.holdersUnlocked ?? 0) + (me.companiesUnlocked ?? 0) > 0,

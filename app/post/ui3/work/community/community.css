@@ -7,7 +7,7 @@
 .ui3 .w3 .cm3-views { margin: 0; }
 .ui3 .w3 .cm-ask svg { width: 16px; height: 16px; flex: none; }
 .ui3 .w3 .cm3-chips { margin: 0 0 12px; }
-.ui3 .w3 .cm3-chips .m-chip[aria-pressed="true"] { background: var(--m-forest); border-color: var(--m-forest); color: var(--m-on-action); }
+.ui3 .w3 .cm3-chips .m-chip[aria-pressed="true"] { background: var(--m-action); border-color: var(--m-action); color: var(--m-on-action); }
 .ui3 .w3 .cm3-count { margin: 4px 0 12px; }
 .ui3 .w3 .m-seg button { height: 34px; padding: 0 14px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--m-muted); }
 .ui3 .w3 .m-seg button[aria-pressed="true"] { background: var(--m-panel); color: var(--m-ink); box-shadow: var(--m-sh-1); }

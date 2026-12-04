@@ -151,6 +151,23 @@ const EMAIL = /^[^\s@<>()",;]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
  * row without a first or a last name is skipped (LinkedIn leaves both empty for people who hid
  * them), and so is a second row for the same profile. At most ROWS_MAX rows.
  */
+/**
+ * The file reads as LinkedIn's connections export whatever it is named ("my-network.csv", "Connections (2).csv"): a
+ * header row, within its first lines (LinkedIn puts a few lines of notes above it), with First Name, Last Name, and a
+ * Company or Position column. Only the start of the file is looked at.
+ */
+export function looksLikeConnections(text: string): boolean {
+  const head = String(text ?? "").replace(/^\uFEFF/, "").slice(0, 8000);
+  if (!head.trim() || head.startsWith("PK\u0003\u0004")) return false;
+  const norm = (h: string) => h.trim().toLowerCase().replace(/\s+/g, " ");
+  return csvRecords(head)
+    .slice(0, 20)
+    .some((r) => {
+      const h = r.map(norm);
+      return h.includes("first name") && h.includes("last name") && (h.includes("company") || h.includes("position"));
+    });
+}
+
 export function parseConnections(text: string): CsvResult {
   if (text.startsWith("PK\u0003\u0004")) return { ok: false, problem: "zip" };
   const body = text.replace(/^﻿/, "");

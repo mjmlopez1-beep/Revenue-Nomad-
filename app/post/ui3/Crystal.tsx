@@ -159,7 +159,10 @@ export function Ui3Crystal() {
       </main>
     );
 
-  const icpWords = [fn && fn !== "Other" ? fn : null, "your ideal client"].filter(Boolean).join(" · ");
+  // No ideal client set: Crystal Ball ranks any company by its signals (lib/radar anyCompany), so the page says that, never
+  // "your ideal client" while the fit reads "–" (owner release gate 2026-12-04).
+  const anyCo = !!view.anyCompany;
+  const icpWords = [fn && fn !== "Other" ? fn : null, anyCo ? "Any company: set your ideal client" : "your ideal client"].filter(Boolean).join(" · ");
   const ranges = (view.ranges ?? []).filter((r) => RADAR_RANGES.some((x) => x.range === r.range));
 
   return (
@@ -178,7 +181,11 @@ export function Ui3Crystal() {
               See demand before it becomes a <em>job posting.</em>
             </>
           }
-          lede="Companies that fit your ideal client profile, where signals show they may be planning or ready for their next fractional hire."
+          lede={
+            anyCo
+              ? "Any company, ranked by its signals: where they show it may be planning or ready for its next fractional hire. Set your ideal client to see the ones that fit you."
+              : "Companies that fit your ideal client profile, where signals show they may be planning or ready for their next fractional hire."
+          }
           // The terrace band (RN_SKIN): a door lit while there are signals.
           terrace={{ lit: rows.length > 0, arches: 4 }}
           extra={
@@ -232,14 +239,14 @@ export function Ui3Crystal() {
             {outside > 0 && (
               <p className="cb-outside" data-outside>
                 <span>
-                  <strong>{plural(outside, "more company is", "more companies are")} hiring for {fn} right now</strong>, outside your ideal client.
+                  <strong>{plural(outside, "more company is", "more companies are")} hiring for {fn} right now</strong>, {anyCo ? "not in this list" : "outside your ideal client"}.
                 </span>
                 <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => goTargets(c)}>
                   See them in Target Companies
                 </button>
               </p>
             )}
-            {rows.length > 0 && <River rows={rows} today={today} fn={fn} only={only} setOnly={setOnly} />}
+            {rows.length > 0 && <River rows={rows} today={today} fn={fn} any={anyCo} only={only} setOnly={setOnly} />}
 
             <div className="cb-tabs">
               <div className="m-tabs" role="tablist" aria-label="Kind of signal">
@@ -302,7 +309,7 @@ export function Ui3Crystal() {
                     </button>
                   ) : (
                     <button type="button" className="m-btn m-btn-secondary" data-empty-fix onClick={c.openProfile}>
-                      Change your ideal client
+                      {anyCo ? "Set your ideal client" : "Change your ideal client"}
                     </button>
                   )}
                 </div>
@@ -318,7 +325,7 @@ export function Ui3Crystal() {
                 </button>
               </div>
             )}
-            {kind !== "actnow" && list.length < 6 && <Watching rows={rows} fn={fn} onProfile={c.openProfile} onKind={(k) => setKind(k)} />}
+            {kind !== "actnow" && list.length < 6 && <Watching rows={rows} fn={fn} any={anyCo} onProfile={c.openProfile} onKind={(k) => setKind(k)} />}
           </>
         )}
       </div>
@@ -471,7 +478,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
 const LANES = 8;
 /** One row of the timeline's list beside it, and one lane (the brand's split): the same height, so each company lines up. */
 const RV_ROW = 76;
-function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string; fn: string | null; only: string | null; setOnly: (id: string | null) => void }) {
+function River({ rows, today, fn, any, only, setOnly }: { rows: CRow[]; today: string; fn: string | null; any: boolean; only: string | null; setOnly: (id: string | null) => void }) {
   const c = useApp();
   // The brand (RN_SKIN, the owner's reference): on a desktop, the companies as a list beside a narrower timeline.
   const skin = useSkinArt();
@@ -563,7 +570,7 @@ function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string
         <div>
           <p className="m-eyebrow">Your strongest companies right now</p>
           <h2 className="m-h3" id="rv-h" style={{ marginTop: 8 }}>
-            {topLine(fn)}
+            {topLine(fn, any)}
           </h2>
           <p className="m-small rv-how">{STRENGTH_LEGEND} Each dot is a signal, placed on the day it happened.</p>
         </div>
@@ -778,8 +785,8 @@ function SignalKey({ groups }: { groups: TuneGroup[] }) {
 }
 
 /** The top section's purpose in one plain sentence. */
-const topLine = (fn: string | null) =>
-  `These fit your ideal client and show the most signs of needing a fractional${fn && fn !== "Other" && fn !== "Executive" ? ` ${fn} leader` : ""} soon, strongest first.`;
+const topLine = (fn: string | null, any = false) =>
+  `${any ? "Any company, by its signals: these" : "These fit your ideal client and"} show the most signs of needing a fractional${fn && fn !== "Other" && fn !== "Executive" ? ` ${fn} leader` : ""} soon, strongest first.`;
 
 /** A company's logo inside the timeline's SVG: /api/logo/<public id>, over the lettered tile; a company with no logo keeps its tile. */
 function SvgLogo({ id, x, y }: { id: string; x: number; y: number }) {
@@ -809,19 +816,19 @@ function SvgLogo({ id, x, y }: { id: string; x: number; y: number }) {
  * Under a short list, what Crystal Ball watches for the member, kind by kind, with how many companies in All each has
  * now: the page uses its width to say what will show up here, rather than leave it blank (owner, 2026-12-01).
  */
-function Watching({ rows, fn, onProfile, onKind }: { rows: CRow[]; fn: string | null; onProfile: () => void; onKind: (k: TuneGroup) => void }) {
+function Watching({ rows, fn, any, onProfile, onKind }: { rows: CRow[]; fn: string | null; any: boolean; onProfile: () => void; onKind: (k: TuneGroup) => void }) {
   return (
     <section className="m-panel cb-watch" aria-labelledby="cb-watch-h">
       <div className="m-panel-h">
         <div>
           <p className="m-eyebrow">What Merlin watches for you</p>
           <h2 className="m-h3" id="cb-watch-h" style={{ marginTop: 8 }}>
-            {`Every day Merlin checks companies that fit your ideal client for these signs${fn && fn !== "Other" ? ` that a fractional ${fn} leader may be needed` : ""}.`}
+            {`Every day Merlin checks ${any ? "any company" : "companies that fit your ideal client"} for these signs${fn && fn !== "Other" ? ` that a fractional ${fn} leader may be needed` : ""}.`}
           </h2>
         </div>
         <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onProfile}>
           <Ic n="sliders" />
-          Change your ideal client
+          {any ? "Set your ideal client" : "Change your ideal client"}
         </button>
       </div>
       <ul className="cb-watch-l">

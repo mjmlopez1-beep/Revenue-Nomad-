@@ -243,7 +243,9 @@ async function main() {
   console.log("\nBefore the import: Google and messages only");
   const v0 = await view();
   check("no LinkedIn yet", v0.on && v0.linkedin === null && v0.importsLeft === 3);
-  check("Rae (Google) is already a way into Northwind", (await at("c_north")).some((p) => p.via.name === "Rae Kim" && p.kind === "leads"));
+  // A COO the member knows, for a Sales fractional, works there: a way in, never "who decides" by a title Merlin's own decider
+  // rule doesn't count (lib/decidesTitle.ts, owner release gate 2026-12-04).
+  check("Rae (Google) is already a way into Northwind: she works there, a way in", (await at("c_north")).some((p) => p.via.name === "Rae Kim" && p.kind === "works"));
   check("Kai, a member Ana messaged, holds Hollow Peak's seat: a 1st degree way in", (await at("c_hollow")).some((p) => p.via.name === "Kai Lane" && p.kind === "seat" && p.degree === 1 && p.via.src.includes("messages")), await at("c_hollow"));
 
   console.log("\nThe import");
@@ -276,7 +278,7 @@ async function main() {
   const client = gale.find((p) => p.kind === "client");
   check("client: Sam Ortiz (Fractionals directory) and Ana both worked with Elm; Sam holds Gale's Marketing seat", !!client && client.via.name === "Sam Ortiz" && /^You and Sam Ortiz both worked with .+\. Sam holds this company's fractional Marketing seat now\.$/.test(client.line) && client.action === "Message Sam on Merlin. You share a client.", client);
   const bright = await at("c_bright");
-  check("works and a past seat at Brightloop: Sky leads (Head of Growth), Dana held its Sales seat", bright.some((p) => p.via.name === "Sky Moss" && p.kind === "leads") && bright.some((p) => p.via.name === "Dana Reyes" && p.kind === "seat" && /held this company's fractional Sales seat in 2023/.test(p.line)), bright.map((p) => p.line));
+  check("works and a past seat at Brightloop: Sky works there (a Head of Growth is not the head of Sales), Dana held its Sales seat", bright.some((p) => p.via.name === "Sky Moss" && p.kind === "works") && bright.some((p) => p.via.name === "Dana Reyes" && p.kind === "seat" && /held this company's fractional Sales seat in 2023/.test(p.line)), bright.map((p) => p.line));
   const north = await at("c_north");
   check("Kai on LinkedIn and Kai on Merlin are one person (the email): one way in at Hollow Peak", (await at("c_hollow")).filter((p) => p.via.name.includes("Kai")).length === 1 && (await at("c_hollow"))[0].via.src.includes("linkedin") && (await at("c_hollow"))[0].via.src.includes("messages"));
   check("Rae: Google warmth on the path", north.find((p) => p.via.name === "Rae Kim")?.via.warmth === "Hot", north.find((p) => p.via.name === "Rae Kim")?.via);

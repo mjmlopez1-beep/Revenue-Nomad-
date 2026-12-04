@@ -207,6 +207,8 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
   const onRoute = new Set((best?.nodes ?? []).map((n) => nameKey(n.label)));
   const sways = seatWays(seats).filter((w) => !w.s.name || !onRoute.has(nameKey(w.s.name)));
   const steps = noPathSteps(i, report);
+  // The way in is still on its way: the summary says so until it settles, never an interim answer that flips after load.
+  const wayWait = way.data === null && !way.off && !way.failed && !i.c.hidden;
 
   const addPipe = async () => {
     const res = await acts.addPipe(id);
@@ -328,8 +330,8 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             </span>
             <div>
               <p className="m-eyebrow">Who you know</p>
-              <b>{people.length ? `${people.length} there` : via && !viaFellow ? `Through ${via.label.split(" ")[0]}` : "Nobody there yet"}</b>
-              <span className="m-small">{people.length ? people[0].title ?? "Someone you know" : viaFellow ? `A fellow fractional, ${via!.locked ? "on Merlin" : via!.label.split(" ")[0]}, can help` : via ? "Someone you know knows them" : "Connect your network"}</span>
+              <b>{people.length ? `${people.length} there` : wayWait ? "Looking" : via && !viaFellow ? `Through ${via.label.split(" ")[0]}` : "Nobody there yet"}</b>
+              <span className="m-small">{people.length ? people[0].title ?? "Someone you know" : wayWait ? "One moment" : viaFellow ? `A fellow fractional, ${via!.locked ? "on Merlin" : via!.label.split(" ")[0]}, can help` : via ? "Someone you know knows them" : "Connect your network"}</span>
             </div>
           </div>
           <div className="cv-cell">
@@ -338,8 +340,19 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             </span>
             <div>
               <p className="m-eyebrow cobalt">How you get in</p>
-              <b>{best ? (best.between === 0 ? (best.src === "direct" ? "Write to them yourself" : "Who decides, in your network") : best.between === 1 ? "1 introduction" : `${best.between} introductions`) : sways.length ? "Through a fractional" : "Three next steps"}</b>
-              <span className="m-small">{best ? best.short : sways.length ? (sways[0].s.name ? `${sways[0].s.name.split(" ")[0]} held a seat there` : "A fractional who held a seat there") : "No warm path yet"}</span>
+              {wayWait ? (
+                <>
+                  <b data-way-wait>Finding your way in</b>
+                  <span className="m-small" role="status">
+                    One moment
+                  </span>
+                </>
+              ) : (
+                <>
+                  <b>{best ? (best.between === 0 ? (best.src === "direct" ? "Write to them yourself" : "Who decides, in your network") : best.between === 1 ? "1 introduction" : `${best.between} introductions`) : sways.length ? "Through a fractional" : "Three next steps"}</b>
+                  <span className="m-small">{best ? best.short : sways.length ? (sways[0].s.name ? `${sways[0].s.name.split(" ")[0]} held a seat there` : "A fractional who held a seat there") : "No warm path yet"}</span>
+                </>
+              )}
             </div>
           </div>
         </div>

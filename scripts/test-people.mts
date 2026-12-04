@@ -150,8 +150,15 @@ console.log("\nWhy they matter, and warm and direct paths in");
   const list = [ops, hire, vp, ceo, pal];
   const line = CI.reportLine(list, "Technology", "Fractional CTO", "201–500");
   const seat = { s: { id: "e1", name: "Stefan Oldseatqa", active: false } as never, line: "Talk to Stefan Oldseatqa, who was their fractional CTO until 2026.", act: "profile" as const };
-  const g = CI.pathsIn(list, line, [seat]);
+  const g = CI.pathsIn(list, line, [seat], "Finance");
   check("warm paths in: people the member knows (a decider among them tagged Decides), then fellow fractionals who held seats", g.warm.map((x) => x.x.key).join() === "k:pal" && g.warm[0].tags.includes("known") && g.warm[0].tags.includes("decides") && g.seats.length === 1, g.warm);
+  // Owner release gate 2026-12-04: someone the member knows decides only by Merlin's own rule (lib/decidesTitle.ts), the
+  // one Warm Paths' routes use: a CFO they know, for a Sales fractional, or a Head of Operations, is a way in, not Decides.
+  const opsPal = P("k:ops", { name: "Pat Testerqa", title: "Head of Operations", leader: true, k: { key: "ops", why: "From your LinkedIn" } as never });
+  const gs = CI.pathsIn([pal, opsPal], line, [], "Sales");
+  check("someone the member knows who isn't the top or the head of their function is never tagged Decides", gs.warm.length === 2 && gs.warm.every((x) => !x.tags.includes("decides")), gs.warm.map((x) => [x.x.key, x.tags]));
+  const DT = await import("../lib/decidesTitle");
+  check("the shared rule: the top of the company or the head of the member's function decides, a Vice President is no president", DT.decidesByTitle("CEO", null) && DT.decidesByTitle("VP of Sales", "Sales") && !DT.decidesByTitle("Head of Operations", "Sales") && !DT.decidesByTitle("Vice President, Operations", null) && !DT.decidesByTitle("Fractional CEO", null));
   check("direct paths in: who the role reports to first (a C-level fractional reports to the CEO), the hiring leader, then other leaders", g.direct.map((x) => x.x.key).join() === "r:ceo,r:hire,r:vp" && g.direct[0].tags.includes("reports") && g.direct[0].tags.includes("top") && g.direct[1].tags.includes("hiring") && g.direct[2].tags.includes("decides"), g.direct.map((x) => [x.x.key, x.tags]));
   const lineHead = CI.reportLine(list, "Technology", "Fractional Engineering Lead", "201–500");
   const g2 = CI.pathsIn(list, lineHead, []);
@@ -160,7 +167,7 @@ console.log("\nWhy they matter, and warm and direct paths in");
   const people = src("app/post/ui3/CompanyPeople.tsx");
   // Owner beta 2026-12-03: the panel is "Who decides here": the likely hiring manager, decision makers, people the member knows,
   // fellow fractionals who held seats, then others on file.
-  check("the page groups them under Who decides here: Likely hiring manager, Decision makers, People you know here, Fractionals who held seats here, with Others on file after", /<p className="m-eyebrow forest">Who decides here<\/p>/.test(people) && /<p className="m-eyebrow forest">Likely hiring manager<\/p>/.test(people) && /<p className="m-eyebrow forest">Decision makers<\/p>/.test(people) && /<p className="m-eyebrow cobalt">People you know here<\/p>/.test(people) && /Fractionals who held seats here/.test(people) && /Others on file/.test(people) && /pathsIn\(list, line, ways\)/.test(people));
+  check("the page groups them under Who decides here: Likely hiring manager, Decision makers, People you know here, Fractionals who held seats here, with Others on file after", /<p className="m-eyebrow forest">Who decides here<\/p>/.test(people) && /<p className="m-eyebrow forest">Likely hiring manager<\/p>/.test(people) && /<p className="m-eyebrow forest">Decision makers<\/p>/.test(people) && /<p className="m-eyebrow cobalt">People you know here<\/p>/.test(people) && /Fractionals who held seats here/.test(people) && /Others on file/.test(people) && /pathsIn\(list, line, ways, fn\)/.test(people));
   check("a group with nobody says so honestly, never a guess, and ends in its button", /Nobody you know is here yet\./.test(people) && /Connect your network to see who you know here/.test(people) && /Merlin has no leader on file here yet/.test(people) && /Merlin doesn't know who hires/.test(people) && /Add the leader you know\{plus\}/.test(people));
 }
 

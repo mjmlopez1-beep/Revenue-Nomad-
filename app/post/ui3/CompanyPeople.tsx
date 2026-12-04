@@ -187,7 +187,7 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
   const ui = useUi();
   const [all, setAll] = useState(false);
   const co = useMemo(() => cardCo(i), [i]);
-  const g = useMemo(() => pathsIn(list, line, ways), [list, line, ways]);
+  const g = useMemo(() => pathsIn(list, line, ways, fn), [list, line, ways, fn]);
   const addEarn = !i.c.hidden ? earnOf(c.me, { entity: "contact", field: "name", companyId: i.c.id, own: co.own }) : null;
   const plus = addEarn ? `, ${EARN_WORDS[addEarn]}` : "";
   // Who hires for the function the signals point to (their open roles, else the member's own function): owner beta
@@ -213,7 +213,7 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
               : hm.person?.name
                 ? `${hm.person.name}${hm.person.title ? `, ${hm.person.title},` : ""} most likely hires ${hireFn ? `for ${hireFn}` : "here"}.`
                 : hm.person
-                  ? `Their ${hm.person.title ?? "leader on file"} most likely hires ${hireFn ? `for ${hireFn}` : "here"}.`
+                  ? `Their ${hm.person.title ?? (/^(decision maker|hiring for the seat)$/i.test(hm.person.rel ?? "") ? "decision maker on file" : "leader on file")} most likely hires ${hireFn ? `for ${hireFn}` : "here"}.`
                   : `Merlin doesn't know who hires ${hireFn ? `for ${hireFn} ` : ""}here yet.`}
           </h2>
           {!i.c.hidden && <p className="m-sub cvp-dec">{[hm.why, hm.person ? null : `Look for ${hm.role}.`].filter(Boolean).join(" ")}</p>}
@@ -230,7 +230,7 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
         <p className="m-eyebrow forest">Likely hiring manager</p>
         {hm.person && !hmKnown ? (
           <ul className="m-list cv-of cvp-list">
-            <PersonRow i={i} x={hm.person} tags={pathsIn([hm.person], line, []).direct[0]?.tags ?? []} line={line} fn={fn} />
+            <PersonRow i={i} x={hm.person} tags={pathsIn([hm.person], line, [], fn).direct[0]?.tags ?? []} line={line} fn={fn} />
           </ul>
         ) : hm.person ? (
           <p className="m-sub cvp-none">You know them: they are under People you know.</p>

@@ -95,7 +95,8 @@
 .ui3 .w3 .w-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 16px; }
 .ui3 .w3 .w-chiprow { display: flex; gap: 8px; flex-wrap: wrap; }
 .ui3 .w3 button.m-chip { cursor: pointer; }
-.ui3 .w3 button.m-chip[aria-pressed="true"] { background: var(--m-forest); border-color: var(--m-forest); color: var(--m-on-action); }
+/* a picked chip takes the action pair, never forest under on-action (both evergreen under the skin) */
+.ui3 .w3 button.m-chip[aria-pressed="true"] { background: var(--m-action); border-color: var(--m-action); color: var(--m-on-action); }
 .ui3 .w3 button.m-chip:hover:not([aria-pressed="true"]) { border-color: var(--m-line-2); }
 .ui3 .w3 .w-search { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--m-line); border-radius: 10px; background: var(--m-panel); min-width: 220px; color: var(--m-muted); }
 .ui3 .w3 .w-search input { border: 0; outline: 0; background: transparent; flex: 1; min-width: 0; font-size: 14.5px; color: var(--m-ink); }
@@ -148,12 +149,12 @@
 .ui3 .w3 .pl-table { --cols: 32px minmax(220px, 1.3fr) 110px minmax(210px, 1.5fr) minmax(170px, 1fr) 96px minmax(200px, auto); }
 .ui3 .w3 .pl-table .m-tr { cursor: pointer; }
 .ui3 .w3 .pl-cb { width: 18px; height: 18px; accent-color: var(--m-forest); }
-.ui3 .w3 .pl-selbar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 10px; border-radius: 12px; background: var(--m-forest); color: var(--m-on-action); font-size: 14.5px; font-weight: 600; }
+.ui3 .w3 .pl-selbar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 10px; border-radius: 12px; background: var(--m-forest); color: var(--m-on-forest); font-size: 14.5px; font-weight: 600; }
 .ui3 .w3 .pl-selbar select { height: 34px; border-radius: 8px; border: 0; padding: 0 10px; background: var(--m-panel); color: var(--m-ink); }
 .ui3 .w3 .pl-steps { display: flex; gap: 4px; flex-wrap: wrap; }
 .ui3 .w3 .pl-steps button { height: 32px; padding: 0 11px; border-radius: 8px; font-size: 13.5px; font-weight: 600; color: var(--m-muted); background: var(--m-bg-2); }
 .ui3 .w3 .pl-steps button.past { color: var(--m-forest-ink); background: var(--m-forest-wash); }
-.ui3 .w3 .pl-steps button[aria-pressed="true"] { background: var(--m-forest); color: var(--m-on-action); }
+.ui3 .w3 .pl-steps button[aria-pressed="true"] { background: var(--m-action); color: var(--m-on-action); }
 .ui3 .w3 .pl-nextbox { padding: 16px; border-radius: 14px; background: var(--m-forest-wash); display: flex; flex-direction: column; gap: 12px; }
 .ui3 .w3 .pl-nextbox.hot { background: var(--w-hot-wash); }
 .ui3 .w3 .pl-nextbox .t { font: 500 22px/1.2 var(--m-f-display); letter-spacing: -.01em; color: var(--m-ink); }
@@ -224,7 +225,7 @@
 .ui3 .w3 .ct-step { display: flex; align-items: center; gap: 10px; font-size: 14.5px; font-weight: 600; color: var(--m-muted); }
 .ui3 .w3 .ct-step i { width: 28px; height: 28px; border-radius: 99px; display: grid; place-items: center; font-style: normal; font-size: 13px; background: var(--m-bg-2); color: var(--m-muted); }
 .ui3 .w3 .ct-step.on { color: var(--m-ink); }
-.ui3 .w3 .ct-step.on i { background: var(--m-forest); color: var(--m-on-action); }
+.ui3 .w3 .ct-step.on i { background: var(--m-forest); color: var(--m-on-forest); }
 .ui3 .w3 .ct-step.done i { background: var(--m-forest-wash); color: var(--m-forest-ink); }
 .ui3 .w3 .ct-step + .ct-step::before { content: ""; width: 44px; height: 2px; margin: 0 12px; background: var(--m-line-2); border-radius: 2px; }
 .ui3 .w3 .ct-flow { padding: 26px; }
@@ -329,7 +330,7 @@
 .ui3 .w3 .cm-thread-h { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--m-line); }
 .ui3 .w3 .cm-bubbles { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
 .ui3 .w3 .cm-b { max-width: 76%; padding: 11px 14px; border-radius: 14px; font-size: 14.5px; line-height: 1.5; background: var(--m-bg-2); }
-.ui3 .w3 .cm-b.me { margin-left: auto; background: var(--m-forest); color: var(--m-on-action); }
+.ui3 .w3 .cm-b.me { margin-left: auto; background: var(--m-forest); color: var(--m-on-forest); }
 .ui3 .w3 .cm-b small { display: block; font-size: 12.5px; opacity: .75; margin-top: 4px; }
 .ui3 .w3 .cm-intro-line { align-self: center; font-size: 13px; color: var(--m-muted); padding: 4px 12px; border-radius: 99px; background: var(--m-panel-2); border: 1px solid var(--m-line); }
 .ui3 .w3 .cm-lead { align-self: stretch; display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 12px; background: var(--m-gold-wash); }
@@ -369,7 +370,7 @@
 .ui3 .w3 .wf-plus svg { width: 13px; height: 13px; }
 .ui3 .w3 .wf-plus.end { opacity: 1; border-style: dashed; }
 .ui3 .w3 .wf-canvas:hover .wf-plus, .ui3 .w3 .wf-plus:focus-visible { opacity: 1; }
-.ui3 .w3 .wf-plus:hover { background: var(--m-forest); color: var(--m-on-action); border-color: var(--m-forest); }
+.ui3 .w3 .wf-plus:hover { background: var(--m-forest); color: var(--m-on-forest); border-color: var(--m-forest); }
 .ui3 .w3 .wf-node { position: absolute; width: 272px; border-radius: 14px; background: var(--w-node); border: 1px solid var(--m-line); box-shadow: var(--m-sh-1); cursor: pointer; user-select: none; transition: box-shadow .15s, border-color .15s, opacity .15s; }
 .ui3 .w3 .wf-node:hover { box-shadow: var(--m-sh-2); border-color: var(--m-line-2); }
 .ui3 .w3 .wf-node.sel { border-color: var(--m-forest-3); box-shadow: 0 0 0 2px color-mix(in srgb, var(--m-forest-3) 40%, transparent), var(--m-sh-2); }
@@ -502,7 +503,7 @@
   /* pipeline: stages as chips over one list */
   .ui3 .w3 .pl-ph-stages { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 12px; padding: 0 16px 4px; scrollbar-width: none; }
   .ui3 .w3 .pl-ph-stages button { flex: none; height: 36px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--m-line); background: var(--m-panel); font-size: 14px; font-weight: 600; color: var(--m-ink-2); display: inline-flex; gap: 6px; align-items: center; }
-  .ui3 .w3 .pl-ph-stages button[aria-pressed="true"] { background: var(--m-forest); color: var(--m-on-action); border-color: var(--m-forest); }
+  .ui3 .w3 .pl-ph-stages button[aria-pressed="true"] { background: var(--m-action); color: var(--m-on-action); border-color: var(--m-action); }
   .ui3 .w3 .pl-ph-stages .n { font-size: 12.5px; opacity: .8; }
   .ui3 .w3 .pl-board { display: block; overflow: visible; }
   .ui3 .w3 .pl-col { display: none; background: none; padding: 0; min-height: 0; }
