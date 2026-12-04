@@ -29,7 +29,7 @@ import "../ui/pdf.css";
 import "./sign.css";
 import "./sign2.css";
 
-const NETWORK = "We couldn't reach the server. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
 const initialsOf = (n: string) =>
   n
@@ -40,7 +40,7 @@ const initialsOf = (n: string) =>
     .slice(0, 4);
 const SAY: Record<DocSignerView["status"], { h: string; p: string }> = {
   open: { h: "", p: "" },
-  waiting: { h: "It isn't your turn yet", p: "Someone signs before you. We'll email you when it's your turn." },
+  waiting: { h: "It isn't your turn yet", p: "Someone signs before you. Merlin emails you when it's your turn." },
   signed: { h: "You signed it", p: "Thank you. When everyone has signed, the final PDF with its audit trail comes to your email." },
   done: { h: "Signed by everyone", p: "The final PDF, with every signature and an audit trail page, is in your email and on its page." },
   declined: { h: "This document was declined", p: "Someone declined to sign it, so it can't be signed. The sender knows." },
@@ -220,7 +220,7 @@ export function DocSign2({ token }: { token: string }) {
     <p className="s2-ok">Email confirmed: {v.emailHint}</p>
   ) : !sentTo && !v.codeSent ? (
     <div className="s2-step">
-      <p className="sg-help">We email a 6-digit code to {v.emailHint} to confirm it&#39;s you.</p>
+      <p className="sg-help">Merlin emails a 6-digit code to {v.emailHint} to confirm it&#39;s you.</p>
       <button
         type="button"
         className="btn btn-lg"
@@ -244,7 +244,7 @@ export function DocSign2({ token }: { token: string }) {
       }}
     >
       <label className="sg-label" htmlFor="s2-code">
-        The code we sent to {sentTo ?? v.emailHint}
+        The code Merlin sent to {sentTo ?? v.emailHint}
       </label>
       <div className="s2-coderow">
         <input id="s2-code" className="input sg-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} autoFocus />

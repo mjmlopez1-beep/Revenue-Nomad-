@@ -7306,7 +7306,8 @@ export async function perform(
           // The member's own seat at a company that wasn't on file (new here, or one whose own first seat still
           // waits): what they add there waits for the seat to be confirmed (pendingSeats), so a made-up client earns nothing.
           const selfSeatSent = seatPick?.id === me.id && engFields.some(([k]) => k === "operator");
-          if (selfSeatSent && (isNew || (s.pendingSeats ?? []).some((p) => p.companyId === company!.id))) pendingCo = company.id;
+          const coWaits = isNew || (s.pendingSeats ?? []).some((p) => p.companyId === company!.id);
+          if (selfSeatSent && coWaits) pendingCo = company.id;
           // Another member holds an active seat there in the same function: the member's own seat goes in, but it waits for
           // that member (or an admin) to confirm it, and nothing they add there earns until then (pendingSeats, confirmSeat).
           const sentFn = engFields.find(([k]) => k === "function")?.[1] ?? null;
@@ -7474,7 +7475,8 @@ export async function perform(
             ? ` You've added ${SELL_SAVE_MAX} answers today for ${PICKS}, so ${picksLeftOut === 1 ? "one of those wasn't" : `${picksLeftOut} of those weren't`} saved. Add ${picksLeftOut === 1 ? "it" : "them"} tomorrow.`
             : "";
           return {
-            message: `${where}.${otherHolder ? ` ${HELD_BY_OTHER}` : ""}${credits(earned)}${bonusNote(bonus)}${skipped}${merged}${leftOut}${capNote(earned > 0)}${claimNote()}`,
+            // Waiting only on the other holder, at a company already on file: PENDING_WHY ("a company new to Merlin") would give the wrong reason.
+            message: `${where}.${otherHolder ? ` ${HELD_BY_OTHER}` : ""}${otherHolder && !coWaits ? credits(earned).replace(` ${PENDING_WHY}`, "") : credits(earned)}${bonusNote(bonus)}${skipped}${merged}${leftOut}${capNote(earned > 0)}${claimNote()}`,
             id: eid ? pubId(eid) : pubId(company.id),
             capped,
           };

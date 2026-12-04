@@ -20,7 +20,7 @@ import { AskReply, FixMenu, LogList, NoteBox } from "../PipelineParts";
 import { PassButton } from "../PeerSheets";
 import { openWay, useWayIn } from "../network/useWays";
 import type { Example } from "../examples";
-import { money, nextOf, shownMonthly, wayLine, wayOf, type ExampleCard, type RouteHint } from "./model";
+import { money, nextOf, proposalsSoon, shownMonthly, wayLine, wayOf, type ExampleCard, type RouteHint } from "./model";
 import { benchHint } from "./AddDeal";
 import { openItem } from "../Activity";
 import { openContract } from "../contracts/open";
@@ -73,7 +73,9 @@ export function DealDrawer({
   };
   const followable = open && r.stage !== "reach";
   // The deal's proposal opens in the editor, its contract on Contracts (both at that one), else Proposals to start one.
-  const openPaper = () => (r.paper?.kind === "contract" ? openContract(c, r.paper.id) : r.paper ? openItem(c, { pr: r.paper.id }) : proposalFor(c, r.company));
+  // Proposals "Coming soon" (lib/soon.ts): with nothing yet, the deal's paper is a contract, sent from Contracts.
+  const soon = proposalsSoon();
+  const openPaper = () => (r.paper?.kind === "contract" ? openContract(c, r.paper.id) : r.paper ? openItem(c, { pr: r.paper.id }) : soon ? openContract(c) : proposalFor(c, r.company));
   // The next move's own button: write the note (the record drafts it), draft a follow-up, sign, the terms.
   const act =
     lock
@@ -85,7 +87,7 @@ export function DealDrawer({
           : r.paper?.tone === "you"
             ? { t: r.paper.kind === "contract" ? "Sign the contract" : "Countersign it", go: openPaper }
             : r.stage === "meeting" && !r.paper
-              ? { t: "Start a proposal", go: openPaper }
+              ? { t: soon ? "Send your contract" : "Start a proposal", go: openPaper }
               : followable
                 ? { t: "Draft a follow-up", go: () => setDrafting(true) }
                 : null;
@@ -122,7 +124,7 @@ export function DealDrawer({
         </div>
         <div className="pl2-how">
           <span>
-            <strong>How Merlin knows.</strong> {r.how ?? "You added it."}
+            <strong>How Merlin knows.</strong> {r.how ? r.how.replace(/([^.!?])$/, "$1.") : "You added it."}
             {r.stage === "lost" || r.stage === "notnow" || r.stage === "quiet" ? ` It is closed: ${STAGE_WORDS[r.stage].toLowerCase()}.` : ""}
           </span>
           <FixMenu rec={r} />
@@ -188,10 +190,10 @@ export function DealDrawer({
               </ol>
             </>
           ) : (
-            <span className="pl2-small">None yet. Merlin drafts one from your call notes or a template, then tells you when the client opens it.</span>
+            <span className="pl2-small">{soon ? "None yet. Send your contract for e-signature, and Merlin tells you when the client opens it." : "None yet. Merlin drafts one from your call notes or a template, then tells you when the client opens it."}</span>
           )}
           <button type="button" className="pl2-link" onClick={openPaper}>
-            {r.paper ? `Open the ${r.paper.kind}` : "Start a proposal"}
+            {r.paper ? `Open the ${r.paper.kind}` : soon ? "Send your contract" : "Start a proposal"}
           </button>
         </section>
 

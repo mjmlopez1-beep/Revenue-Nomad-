@@ -27,7 +27,7 @@ import type { AlertsView } from "@/lib/inbox";
 import { EVERY_WORDS, TRIGGER_DETAIL, TRIGGER_WORDS, type AlertEvery, type AlertTrigger, type ListAlert } from "@/lib/mcp/alerts";
 import { ServiceIcon, type Service } from "../../ui/ServiceIcon";
 import type { RadarEmail } from "@/lib/radar/types";
-import { alertGroups, countingWords, headLines, onFree, recipes, sinceWords, statusLine, type Chip, type Group, type Row, type StarterRef } from "./model";
+import { alertGroups, countingWords, headLines, onFree, recipeLead, recipes, sinceWords, statusLine, type Chip, type Group, type Row, type StarterRef } from "./model";
 import { WorkflowBuilder, WorkflowPills, WorkflowsTab, blankBuild, useWorkflows, type WfBuild } from "./Workflows";
 import { SortHeader, sorterOf, useSortState, type SortCol, type Sorter } from "../../ui/sortable";
 import "./alerts.css";
@@ -252,6 +252,7 @@ export function AlertsPage() {
   const watched = (me.savedViews ?? []).find(alertOn)?.name ?? null;
   const stripOn = first && !stripGone(c, "alerts");
   const hasSources = !!av?.sources;
+  const recipeList = recipes(me, starters, hasSources);
   const useRecipe = async (key: string) => {
     const icp = starters.find((s) => s.key === "icp");
     const ended = starters.find((s) => s.key === "ended");
@@ -360,10 +361,10 @@ export function AlertsPage() {
           <section className="al-gallery" aria-labelledby="al-gal-h">
             <div className="al-gallery-head">
               <h2 id="al-gal-h">Start with an alert</h2>
-              <span>Six that fit a new member. Each says what it does. Alerts never spend credits, and nothing is on until you turn it on.</span>
+              <span>{recipeLead(recipeList.length)}</span>
             </div>
             <div className="al-cards">
-              {recipes(me, starters, hasSources).map((r) => (
+              {recipeList.map((r) => (
                 <div key={r.key} className="al-card">
                   <strong>{r.say}</strong>
                   <span className="al-card-foot">

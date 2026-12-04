@@ -24,6 +24,7 @@ import { ActionError, loadSeed, loadState, memberByToken, perform, viewPatch, ta
 import { MAX_ATTACHMENT_BYTES, emailEnabled, sendEmail } from "../email";
 import { FIND_MIN, functionOf } from "../tableFields";
 import { PRICES } from "../billing/rules";
+import { closeHiddenOn } from "../soon";
 import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
 import { p3For } from "./p3/flag";
@@ -87,6 +88,8 @@ export const LIMITS = { proposals: 200, blocks: 40, title: 160, body: 8000, fiel
  */
 export { CLOSE_BUILD };
 export const PRO_SEND = `Sending for signature is on Close: $${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year.`;
+/** PRO_SEND as a Free member reads it: while Close is hidden, Pro carries sending, so it names Pro and its price. */
+export const proSend = (): string => (closeHiddenOn() ? `Sending for signature is on Pro: $${PRICES.month} a month, or $${PRICES.year} a year.` : PRO_SEND);
 export const EMAIL_OFF = "Email isn't set up on Merlin yet, so a proposal can't go out for signature.";
 
 /** A problem to tell the member or the client in a sentence. `status` for the route. */
@@ -801,7 +804,7 @@ export async function sendProposal(
   const seed = await loadSeed();
   const s0 = await loadState();
   const me0 = memberOf(seed, s0, token);
-  if (onFree(s0, me0.id, nowMs)) throw new ProposalProblem(PRO_SEND, 403, upgradeUrl(base(origin), "proposals"));
+  if (onFree(s0, me0.id, nowMs)) throw new ProposalProblem(proSend(), 403, upgradeUrl(base(origin), "proposals"));
   if (!emailEnabled()) throw new ProposalProblem(EMAIL_OFF);
   const now = new Date(nowMs).toISOString();
   const note = cleanLine(a.message, LIMITS.message);

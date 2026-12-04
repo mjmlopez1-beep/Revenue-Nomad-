@@ -27,7 +27,7 @@ import { ActivityNotice, useProposalActivity } from "./activity";
 import "./sign.css";
 import "./clientview.css";
 
-const NETWORK = "We couldn't reach the server. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
 
 async function call<T = SignerView>(body: Record<string, unknown>): Promise<T & { error?: string }> {
@@ -293,7 +293,7 @@ export function SignView({ token, first }: { token: string; /** The link already
     <p className="sg-help">Confirmed: {v.emailHint}</p>
   ) : !sentTo && !v.codeSent ? (
     <>
-      <p className="sg-help">We&#39;ll email a 6-digit code to {v.emailHint}.</p>
+      <p className="sg-help">Merlin emails a 6-digit code to {v.emailHint}.</p>
       <button
         type="button"
         className="btn btn-pine btn-lg"
@@ -322,7 +322,7 @@ export function SignView({ token, first }: { token: string; /** The link already
       }}
     >
       <label className="sg-label" htmlFor="sg-code">
-        The 6 digit code we sent to {sentTo ?? v.emailHint}
+        The 6-digit code Merlin sent to {sentTo ?? v.emailHint}
       </label>
       <input
         id="sg-code"

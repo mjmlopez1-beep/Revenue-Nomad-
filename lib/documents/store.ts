@@ -19,7 +19,7 @@ import { randomBytes, randomInt } from "crypto";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type State } from "../table";
 import { emailEnabled, sendEmail, MAX_ATTACHMENT_BYTES } from "../email";
 import { upgradeUrl } from "../plan";
-import { PRO_SEND, EMAIL_OFF, ProposalProblem, expMsOf, expiredAt, expiryFor, linkDaysOf, CODE_TTL_MS, CODE_TRIES, CODES_PER_HOUR, companyFor, dropItemRecords, proposalInternals as PI, type Client } from "../proposals/store";
+import { proSend, EMAIL_OFF, ProposalProblem, expMsOf, expiredAt, expiryFor, linkDaysOf, CODE_TTL_MS, CODE_TRIES, CODES_PER_HOUR, companyFor, dropItemRecords, proposalInternals as PI, type Client } from "../proposals/store";
 import { pipelineEvent } from "../proposals/pipelineHook";
 import { CONSENT_VERSION, consentText } from "../proposals/types";
 import { DOC_MAX_BYTES, SIG_MAX_BYTES, commitSignature, dropSignature, readFinal, readOriginal, readSignature, removeFiles, saveFinal, saveOriginal, stageSignature } from "./files";
@@ -396,7 +396,7 @@ export async function sendDocument(token: string | null, id: string, a: { messag
   const seed = await loadSeed();
   const s0 = await loadState();
   const me0 = memberOf(seed, s0, token);
-  if (onFree(s0, me0.id, nowMs)) throw new ProposalProblem(PRO_SEND.replace("Sending for signature", "Sending documents for signature"), 403, upgradeUrl(base(origin), "proposals"));
+  if (onFree(s0, me0.id, nowMs)) throw new ProposalProblem(proSend().replace("Sending for signature", "Sending documents for signature"), 403, upgradeUrl(base(origin), "proposals"));
   if (!emailEnabled()) throw new ProposalProblem(EMAIL_OFF.replace("a proposal", "a document"));
   const now = new Date(nowMs).toISOString();
   await T.mutate((s) => {

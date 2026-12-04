@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import * as api from "./api";
 import { openEvidence } from "./open";
 import { evidenceOpen } from "./evidenceModel";
+import { planShow } from "@/lib/soon";
 import type { EvidenceStatus } from "./types";
 
 /** Each seat's case: "ready", "draft", or absent (none yet). Null while it loads, or when Evidence Bank is not the member's. */
@@ -45,11 +46,12 @@ export function useSeatCases(seatIds: readonly string[], on: boolean): Map<strin
 }
 
 /** Whether Evidence Bank's seat column applies: the new look on, and the plan's Close. */
-export const seatEvidenceOn = (ui2: boolean, plan: { canClose: boolean } | null | undefined) => ui2 && evidenceOpen(plan);
+// Never while Evidence Bank is "Coming soon" (lib/soon.ts): its route refuses (403), and the seat would promise a case it can't build.
+export const seatEvidenceOn = (ui2: boolean, plan: { canClose: boolean } | null | undefined) => ui2 && evidenceOpen(plan) && !planShow().soon.includes("evidence");
 
 /** The fill line under the column's head. */
-export function seatCasesFill(m: Map<string, EvidenceStatus> | null, seatIds: readonly string[], close: boolean): string {
-  if (!close) return "On the Close plan";
+export function seatCasesFill(m: Map<string, EvidenceStatus> | null, seatIds: readonly string[], close: boolean, planWord = "On the Close plan"): string {
+  if (!close) return planWord;
   if (!m) return "One case study per seat";
   const ready = seatIds.filter((id) => m.get(id) === "ready").length;
   return `${ready} of ${seatIds.length} ${seatIds.length === 1 ? "case study" : "case studies"} ready`;

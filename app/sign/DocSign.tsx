@@ -19,7 +19,7 @@ import { dayOf } from "./doc";
 import "../ui/pdf.css";
 import "./sign.css";
 
-const NETWORK = "We couldn't reach the server. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
 
 async function call<T = DocSignerView>(body: Record<string, unknown>): Promise<T & { error?: string }> {
@@ -34,7 +34,7 @@ async function call<T = DocSignerView>(body: Record<string, unknown>): Promise<T
 
 const SAY: Record<DocSignerView["status"], { h: string; p: string }> = {
   open: { h: "", p: "" },
-  waiting: { h: "It isn't your turn yet", p: "Someone signs before you. We'll email you when it's your turn." },
+  waiting: { h: "It isn't your turn yet", p: "Someone signs before you. Merlin emails you when it's your turn." },
   signed: { h: "You signed it", p: "Thank you. When everyone has signed, the final PDF with its audit trail comes to your email." },
   done: { h: "Signed by everyone", p: "The final PDF, with every signature and an audit trail page, is in your email and on its page." },
   declined: { h: "This document was declined", p: "Someone declined to sign it, so it can't be signed. The sender knows." },
@@ -230,7 +230,7 @@ export function DocSignView({ token }: { token: string }) {
                 <h2 className="sg-h2" tabIndex={-1} ref={(el) => el?.focus({ preventScroll: true })}>
                   Decline to sign
                 </h2>
-                <p className="sg-help">First, confirm it&#39;s you with the code we email to {v.emailHint}. Declining speaks for you, as signing does.</p>
+                <p className="sg-help">First, confirm it&#39;s you with the code Merlin emails to {v.emailHint}. Declining speaks for you, as signing does.</p>
                 <div className="sg-row">
                   <button type="button" className="btn btn-lg" onClick={() => (setStep("read"), setErr(null))}>
                     Back
@@ -273,7 +273,7 @@ export function DocSignView({ token }: { token: string }) {
             ) : step === "read" ? (
               <div className="sg-ready">
                 <h2 className="sg-h2">Ready to sign?</h2>
-                <p className="sg-help">Read the document below. Your {mine.length === 1 ? "field is" : `${mine.length} fields are`} marked. We confirm it&#39;s you with a code sent to {v.emailHint}.</p>
+                <p className="sg-help">Read the document below. Your {mine.length === 1 ? "field is" : `${mine.length} fields are`} marked. Merlin confirms it&#39;s you with a code sent to {v.emailHint}.</p>
                 <button ref={cardGo} type="button" className="btn btn-pine btn-lg sg-wide" onClick={() => setStep("sign")}>
                   Start signing
                 </button>
@@ -297,7 +297,7 @@ export function DocSignView({ token }: { token: string }) {
                         <p className="sg-help">Confirmed: {v.emailHint}</p>
                       ) : !sentTo && !v.codeSent ? (
                         <>
-                          <p className="sg-help">We&#39;ll email a 6-digit code to {v.emailHint}.</p>
+                          <p className="sg-help">Merlin emails a 6-digit code to {v.emailHint}.</p>
                           <button
                             type="button"
                             className="btn btn-lg"
@@ -326,7 +326,7 @@ export function DocSignView({ token }: { token: string }) {
                           }}
                         >
                           <label className="sg-label" htmlFor="sg-code">
-                            The code we sent to {sentTo ?? v.emailHint}
+                            The code Merlin sent to {sentTo ?? v.emailHint}
                           </label>
                           <input id="sg-code" className="input sg-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} autoFocus />
                           {err && (errAt === "code" || errAt === "verify") && (

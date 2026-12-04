@@ -366,7 +366,7 @@ export function Ui3ProposalsHome({ data, view, infos, onOpen, onOpenTab, onGone,
           </section>
         ) : (
           <section aria-label="New proposal">
-            <Gate title="Writing proposals is on Close" onPlans={() => openPlans("proposals")}>
+            <Gate title={c.me.closeHidden ? "Writing proposals is on Pro" : "Writing proposals is on Close"} onPlans={() => openPlans("proposals")}>
               Tap a call and Merlin drafts the whole proposal from it, priced from your rate, with your case studies. Your proposals stay here on every plan.
             </Gate>
           </section>
@@ -380,7 +380,7 @@ export function Ui3ProposalsHome({ data, view, infos, onOpen, onOpenTab, onGone,
           {!data.proposals.length ? (
             <div className="pr3-empty">
               <b className="w-h4">None yet</b>
-              <p className="w-help">{data.canBuild ? "Your first one starts from a call. Proposals sent within two days of the call are easier to win while it's fresh." : "Proposals you write on Close show here with where each one is."}</p>
+              <p className="w-help">{data.canBuild ? "Your first one starts from a call. Proposals sent within two days of the call are easier to win while it's fresh." : `Proposals you write on ${c.me.closeHidden ? "Pro" : "Close"} show here with where each one is.`}</p>
             </div>
           ) : (
             <>

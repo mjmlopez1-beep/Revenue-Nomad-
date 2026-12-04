@@ -1398,7 +1398,8 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
   // Add it as your seat, from a won deal (Your pipeline): the form starts from its terms.
   // A seat the member held starts in their own function (their profile's), one tap fewer; they can pick another.
   const myFn = ui.me.function && (FUNCTIONS as readonly string[]).includes(ui.me.function) && ui.me.function !== "Other" ? ui.me.function : null;
-  const [seat, setSeat] = useState<SeatDraft>(() => (opts.seat ? { ...emptySeat, v: { ...opts.seat } } : myFn ? { ...emptySeat, v: { function: myFn } } : emptySeat));
+  // A seat with a few answers already (the title typed on Your seats, a won deal's terms) keeps the function too, unless it names its own.
+  const [seat, setSeat] = useState<SeatDraft>(() => (opts.seat ? { ...emptySeat, v: { ...(myFn ? { function: myFn } : {}), ...opts.seat } } : myFn ? { ...emptySeat, v: { function: myFn } } : emptySeat));
   const [person, setPerson] = useState<PersonDraft>({ v: {}, seat: opts.engagementId ?? "" });
   const [coDirty, setCoDirty] = useState(false);
   const [ask, setAsk] = useState<null | { then: () => void }>(null);
@@ -1531,6 +1532,18 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
       .sort((a, b) => Number(b.c.name.toLowerCase().startsWith(s)) - Number(a.c.name.toLowerCase().startsWith(s)) || b.c.friendly.score - a.c.friendly.score)
       .slice(0, 6);
   }, [q, infos]);
+  // Opened with a company typed in full (Your seats' "Add this seat"): the one company of that exact name or website is picked, one tap fewer.
+  const autoPicked = useRef(false);
+  useEffect(() => {
+    if (autoPicked.current || selected || !opts.query) return;
+    const s = opts.query.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "");
+    const exact = infos.filter((x) => !x.c.hidden && (x.c.name.toLowerCase() === s || (x.domain ?? "") === s));
+    if (exact.length === 1) {
+      autoPicked.current = true;
+      pick(exact[0].c.id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [infos, opts.query, selected]);
 
   useEffect(() => {
     if (selected || !looksLikeDomain(dq)) {
@@ -1573,6 +1586,8 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
   const shownMatches = lookup?.existing ? matches.filter((m) => m.c.id !== lookup.existing!.id) : matches;
   const exactMatch = matches.some((m) => m.c.name.toLowerCase() === q.trim().toLowerCase());
 
+  // Adding a company fact: the count is the company details its form asks for (the same list as "Still missing" once picked).
+  const missingIn = (m: CoInfo) => (mode === "facts" ? COMPANY_FILL.filter((f) => m.c.cells[f]?.s === "empty").length : m.c.facts.missing);
   const matchRow = (m: CoInfo) => (
     <button key={m.c.id} type="button" className="tp-match" onClick={() => pick(m.c.id)}>
       <CompanyLogo name={m.c.name} domain={m.c.iconDomain ?? m.domain} seed={m.c.id} />
@@ -1581,7 +1596,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
         {m.domain ? <span className="mono tp-small muted">{m.domain}</span> : <span className="tp-small muted num">{plural(m.c.engagements.length, "seat")} on file</span>}
         {m.c.found && <span className="tp-small muted">{FOUND_NOTE}</span>}
       </span>
-      {m.c.facts.missing > 0 && <span className="tp-match-miss tp-small num">{m.c.facts.missing} missing</span>}
+      {missingIn(m) > 0 && <span className="tp-match-miss tp-small num">{missingIn(m)} missing</span>}
     </button>
   );
   const earnLine = capped

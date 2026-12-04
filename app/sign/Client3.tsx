@@ -34,7 +34,7 @@ import { Rich, inline, itemsOf } from "../post/proposals3/rich";
 import "./client3.css";
 import "./page3.css";
 
-const NETWORK = "We couldn't reach the server. Check your connection and try again.";
+const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
 async function call<T = SignerView>(body: Record<string, unknown>): Promise<T & { error?: string }> {
   try {
@@ -417,7 +417,7 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
         <input id="c3-name" className="c3-input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Full name" />
         <label htmlFor="c3-email">Email</label>
         <input id="c3-email" className="c3-input" value={v.emailHint} readOnly aria-describedby="c3-email-n" />
-        <small id="c3-email-n">The address this proposal was sent to. We send it a 6-digit code to confirm it's you.</small>
+        <small id="c3-email-n">The address this proposal was sent to. Merlin sends it a 6-digit code to confirm it's you.</small>
         <label htmlFor="c3-org">Organization</label>
         <input id="c3-org" className="c3-input" value={c.company} readOnly />
         <label id="c3-sig-l">E-signature</label>
@@ -456,7 +456,7 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
             {step === "code" ? (
               <>
                 <h2 id="c3-sheet-h" tabIndex={-1} ref={head}>Confirm it's you</h2>
-                <p>We sent a 6-digit code to {v.emailHint}. Type it here and your acceptance is signed as {name.trim()}.</p>
+                <p>Merlin sent a 6-digit code to {v.emailHint}. Type it here and your acceptance is signed as {name.trim()}.</p>
                 <input className="c3-input c3-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} aria-label="6-digit code" />
                 <button type="button" className="c3-btn" disabled={busy || code.length !== 6} onClick={() => void run({ op: "verify", code }, (r) => r.codeVerified && void sign())}>Confirm and sign</button>
                 <button type="button" className="c3-link" disabled={busy} onClick={() => void run({ op: "code" })}>Send a new code</button>
@@ -466,7 +466,7 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
                 <h2 id="c3-sheet-h" tabIndex={-1} ref={head}>Decline this proposal</h2>
                 {v.codeVerified ? null : (
                   <>
-                    <p>First confirm it's you. {v.codeSent ? `We sent a 6-digit code to ${v.emailHint}.` : `We send a 6-digit code to ${v.emailHint}.`}</p>
+                    <p>First confirm it's you. {v.codeSent ? `Merlin sent a 6-digit code to ${v.emailHint}.` : `Merlin sends a 6-digit code to ${v.emailHint}.`}</p>
                     <input className="c3-input c3-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} aria-label="6-digit code" />
                     <button type="button" className="c3-link" disabled={busy} onClick={() => void run(code.length === 6 ? { op: "verify", code } : { op: "code" })}>{code.length === 6 ? "Confirm the code" : v.codeSent ? "Send a new code" : "Send the code"}</button>
                   </>

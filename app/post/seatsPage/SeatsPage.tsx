@@ -115,10 +115,12 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
         ) : (
           <PhoneList ended={tab === "ended"} />
         )}
-        {/* The main action in thumb reach, as on today's phone table. */}
-        <button type="button" className="btn btn-volt tp-fab" onClick={() => c.openAdd(tab === "mine" ? { mine: true } : undefined)}>
-          <IconPlus size={18} /> {tab === "mine" ? "Add a seat you held" : "Add what you know"}
-        </button>
+        {/* The main action in thumb reach, as on today's phone table. Not over Your seats' empty card, whose own field adds the first seat. */}
+        {!(tab === "mine" && !seats.length) && (
+          <button type="button" className="btn btn-volt tp-fab" onClick={() => c.openAdd(tab === "mine" ? { mine: true } : undefined)}>
+            <IconPlus size={18} /> {tab === "mine" ? "Add a seat you held" : "Add what you know"}
+          </button>
+        )}
       </div>
     );
 
