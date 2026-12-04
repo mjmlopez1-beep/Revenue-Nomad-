@@ -287,7 +287,16 @@ export function Ui3Crystal() {
               ) : (
                 <div className="empty">
                   <b>{rows.length ? "Nothing here this week." : "No early signals yet."}</b>
-                  <span className="m-sub">{rows.length ? "Merlin shows it the week it appears." : "Merlin keeps watching your kind of client and shows them here as signals appear."}</span>
+                  <span className="m-sub">{rows.length ? "Merlin shows it the week it appears." : "Merlin keeps watching your kind of client and shows them here as signals appear. A wider ideal client brings more companies in."}</span>
+                  {rows.length ? (
+                    <button type="button" className="m-btn m-btn-secondary" data-empty-fix onClick={() => (setOnly(null), setKind("all"))}>
+                      See every company
+                    </button>
+                  ) : (
+                    <button type="button" className="m-btn m-btn-secondary" data-empty-fix onClick={c.openProfile}>
+                      Change your ideal client
+                    </button>
+                  )}
                 </div>
               )}
             </div>}
@@ -712,7 +721,7 @@ function SigTag({ cls, word, help, dot }: { cls: string; word: string; help: str
   const id = `cbs-${useId()}`;
   return (
     <span className={`cbs ${cls}${on ? " on" : ""}`} data-sig-chip={word}>
-      <button type="button" className="cbs-b" aria-describedby={id} onClick={(e) => (e.stopPropagation(), setOn((x) => !x))} onBlur={() => setOn(false)}>
+      <button type="button" className="cbs-b" aria-describedby={id} aria-pressed={on} onClick={(e) => (e.stopPropagation(), setOn((x) => !x))} onBlur={() => setOn(false)}>
         {dot && <i aria-hidden="true" />}
         {word}
       </button>

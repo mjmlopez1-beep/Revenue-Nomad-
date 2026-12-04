@@ -219,7 +219,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
           <span className="tp-notyet">Nobody named yet</span>
           <button
             type="button"
-            className="vf-btn"
+            className="vf-btn m-btn m-btn-secondary m-btn-sm"
             onClick={(ev) => {
               ev.stopPropagation();
               setRun(null);

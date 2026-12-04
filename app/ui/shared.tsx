@@ -233,7 +233,11 @@ export async function fetchFirst(search: string): Promise<FirstResult | null> {
   }
 }
 
-/** POST to /api/table. Returns the JSON body, with `error` set on failure. */
+/**
+ * POST to /api/table. Returns the JSON body, with `error` set on failure. It asks for soft answers (x-rn-answer:
+ * soft): a wrong sign-in code or link comes back as 200 { ok: false, error }, an expected answer the form shows, never
+ * a failed request in the console.
+ */
 /** Any answer of 500 or above, in plain words: a server's own error text never reaches a member. */
 export const SERVER_PROBLEM = "Something went wrong in Merlin. Try again.";
 /** What a failed answer says to the member: plain words for a server problem (500 and up), else its own sentence, else `fallback`. */
@@ -241,15 +245,52 @@ export const errorText = (status: number, error: unknown, fallback: string): str
 
 export async function post<T = Record<string, unknown>>(body: unknown): Promise<T & { error?: string }> {
   try {
-    const r = await fetch("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch("/api/table", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     return r.ok ? j : { ...j, error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
-    return { error: "We couldn't reach Merlin. Check your connection and try again." } as T & { error: string };
+    return { error: "Merlin couldn't be reached. Check your connection and try again." } as T & { error: string };
   }
 }
 
 /* ---------- toasts ---------- */
+
+/** What counts as an open drawer, sheet, menu or dialog: the toast never covers a control inside one. */
+const OVERLAYS =
+  '[role="dialog"], [aria-modal="true"], dialog[open], .m-menu, [class$="-drawer"], [class*="-drawer "], [class$="-sheet"], [class*="-sheet "], [class$="-rsheet"], [class*="-rsheet "]';
+const CONTROLS = 'button, a[href], input, select, textarea, [role="button"], [role="menuitem"]';
+const hits = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+/**
+ * Place the toast stack where it covers no control of an open drawer, sheet or dialog: its own place (the CSS), else
+ * the first free band from the bottom up, else the top. `reset`: back to the CSS place.
+ */
+export function placeToasts(el: HTMLElement, reset = false) {
+  el.style.top = "";
+  el.style.bottom = "";
+  if (reset || typeof document === "undefined") return;
+  const box = el.getBoundingClientRect();
+  if (!box.height) return;
+  const controls: DOMRect[] = [];
+  document.querySelectorAll(OVERLAYS).forEach((o) => {
+    if (o === el || o.contains(el)) return;
+    o.querySelectorAll(CONTROLS).forEach((c) => {
+      const r = (c as HTMLElement).getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight) controls.push(r);
+    });
+  });
+  const clear = (top: number) => !controls.some((r) => hits(new DOMRect(box.left, top, box.width, box.height), r));
+  if (clear(box.top)) return;
+  const gap = 12;
+  for (let top = window.innerHeight - box.height - 16; top >= 16; top -= 8) {
+    if (clear(top) && clear(top - gap) && clear(top + gap)) {
+      el.style.top = `${Math.round(top)}px`;
+      el.style.bottom = "auto";
+      return;
+    }
+  }
+  el.style.top = "16px";
+  el.style.bottom = "auto";
+}
 
 import { useRef } from "react"; // [ux ws3] toasts from one action merge
 import { TOAST_MERGE_MS, mergeToastText } from "../post/nudges"; // [ux ws3]
@@ -309,13 +350,26 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [drop],
   );
   const t = toast;
+  const stack = useRef<HTMLDivElement>(null);
+  // Never over an open drawer's or sheet's buttons (audit 2026-12-04): while a toast is up, it moves to the first
+  // free band if its place covers one (placeToasts), and looks again as drawers open and close.
+  useEffect(() => {
+    const el = stack.current;
+    if (!el) return;
+    if (!t) return void placeToasts(el, true);
+    placeToasts(el);
+    const again = () => placeToasts(el);
+    const iv = window.setInterval(again, 250);
+    window.addEventListener("resize", again);
+    return () => (window.clearInterval(iv), window.removeEventListener("resize", again));
+  }, [t]);
   return (
     <ToastCtx.Provider value={push}>
       {children}
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-toast-live>
         {said ? <span key={said.id}>{said.text}</span> : null}
       </div>
-      <div className="toasts">
+      <div className="toasts" ref={stack}>
         {t ? (
           // A toast with an action has the same look as the Undo toast (globals.css .toast-act, .toast-btn).
           <div key={t.id} className={`toast${t.err ? " toast-err" : ""}${t.action || t.art ? " toast-act" : ""}`}>

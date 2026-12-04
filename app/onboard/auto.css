@@ -589,10 +589,14 @@
   gap: 12px;
   max-width: 960px;
 }
-.as-way-chip {
-  vertical-align: 2px;
-  margin-left: 6px;
+/* "Fastest" sits above the first way's title at every width, so it never drops onto a line of its own under it (audit 2026-12-04). */
+.as-way-t > .as-way-chip {
+  align-self: flex-start;
+  margin: 0 0 2px;
   white-space: nowrap;
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: var(--m-ink-2);
 }
 .as-way-box {
   display: flex;
@@ -780,6 +784,13 @@
   gap: 6px;
   font-weight: 600;
   color: var(--m-forest);
+  /* "Open Claude" and its arrow on one line, the arrow at the words' size (audit 2026-12-04). */
+  white-space: nowrap;
+}
+.as-ai-open svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 .as-ai-wait {
   display: flex;

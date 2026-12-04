@@ -482,7 +482,19 @@ function Browse({ groups, f, setF, onBack, foot, openRates }: { groups: ReturnTy
               {isOpen && (
                 <div className="fd-acc-body">
                   <div className="fd-chips">
-                    {d.values.length ? d.values.map((v) => <Chip key={v.key} v={v} f={f} setF={setF} count />) : <span className="fd-note">Nothing on file for this yet.</span>}
+                    {d.values.length ? (
+                      d.values.map((v) => <Chip key={v.key} v={v} f={f} setF={setF} count />)
+                    ) : activeCount(f) > 0 || f.icp ? (
+                      // Nothing here matches the filters on now (the counts are of the rows they leave): say 0, and offer the way back.
+                      <span className="fd-zero" data-facet-zero>
+                        <span className="fd-note">0 match the filters on now.</span>
+                        <button type="button" className="fd-outline" onClick={() => setF(activeCount(f) > 0 ? clearedFilters(f) : { ...f, icp: false })}>
+                          {activeCount(f) > 0 ? "Clear filters" : "Show every company, not only your ideal client"}
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="fd-note">Nothing on file for this yet.</span>
+                    )}
                   </div>
                   {d.hint && <span className="fd-note">{d.hint}</span>}
                 </div>

@@ -146,17 +146,17 @@ for (const [name, art, m] of MAILS) {
   const html = m.html;
   const imgs = html.match(/<img [^>]*>/g) ?? [];
   // The wordmark is live text and the strip a cell background: nothing in the header can show as a broken image while it loads.
-  check(`${name}: opens with the wordmark in live text on pine, no logo image`, !html.includes(LOCKUP) && !/merlin@2x\.png/.test(html) && /<td bgcolor="#073F2F"[^>]*>[\s\S]*?>Merlin<\/span>/.test(html));
-  check(`${name}: its Fractions strip is the "${art}" header, as a pine cell's background (just pine until it loads)`, html.includes(`background="${ORIGIN}/email/header/${art}@2x.png?v=${ART_VERSION}"`) && /<td height="120" bgcolor="#073F2F" background="[^"]*\/email\/header\//.test(html) && !imgs.some((x) => x.includes("/email/header/")));
+  check(`${name}: opens with the wordmark in live text on evergreen, no logo image`, !html.includes(LOCKUP) && !/merlin@2x\.png/.test(html) && /<td bgcolor="#0B1D18"[^>]*>[\s\S]*?>Merlin<\/span>/.test(html));
+  check(`${name}: its garden strip is the "${art}" header, as an evergreen cell's background (just evergreen until it loads)`, html.includes(`background="${ORIGIN}/email/header/${art}@2x.png?v=${ART_VERSION}"`) && /<td height="120" bgcolor="#0B1D18" background="[^"]*\/email\/header\//.test(html) && !imgs.some((x) => x.includes("/email/header/")));
   check(`${name}: every <img> has alt, width and height, and no border`, imgs.every((x) => / alt="[^"]*"/.test(x) && / width="\d+"/.test(x) && / height="\d+"/.test(x) && /border:0/.test(x)), imgs);
   check(`${name}: no photo banner, no old frame`, !/merlin-banner|max-width:560px|\.webp|\.jpe?g/i.test(html));
   check(`${name}: the white sheet, dark mode, a phone's gutters`, html.includes('class="cb-sheet"') && /prefers-color-scheme:dark/.test(html) && html.includes("[data-ogsc]") && html.includes("cb-sheet-pad"));
   const filled = (html.match(/class="cb-cta"/g) ?? []).length;
-  const pine = (html.match(/<td bgcolor="#073F2F" class="cb-cta"/g) ?? []).length;
+  const pine = (html.match(/<td bgcolor="#C9F24D" class="cb-cta"/g) ?? []).length;
   // The signing code is the one email with nothing to click: the code is typed on the page it came from.
   const want = name === "signcode" ? 0 : 1;
-  check(`${name}: ${want ? "one filled button, pine with white words" : "no button"}`, filled === want && pine === want && (!want || /class="cb-cta"[^>]*><a [^>]*color:#FFFFFF/.test(html)), { filled, pine });
-  check(`${name}: no volt fill (volt is for earning)`, !/bgcolor="#2EE59D"/.test(html));
+  check(`${name}: ${want ? "one filled button, lime with evergreen words" : "no button"}`, filled === want && pine === want && (!want || /class="cb-cta"[^>]*><a [^>]*color:#0B1D18/.test(html)), { filled, pine });
+  check(`${name}: no old volt or pine anywhere (the brand's lime and evergreen only)`, !/#2EE59D|#073F2F/i.test(html));
   check(`${name}: a plain-text twin and a subject`, m.text.length > 40 && m.subject.length > 5 && !/<[a-z]/i.test(m.text));
   check(`${name}: no em dash in the words`, !/—/.test(m.text) && !/—|&mdash;/.test(html));
   check(`${name}: the footer is on the page, small and muted`, /<p class="cb-muted" style="margin:0 0 6px;[^"]*font-size:12px;line-height:18px/.test(html));
@@ -166,7 +166,7 @@ for (const [name, art, m] of MAILS) {
   const imgs = cb.html.match(/<img [^>]*>/g) ?? [];
   check("Crystal Ball: the same wordmark in text, its own hero as a background, no header strip", !cb.html.includes(LOCKUP) && />Merlin<\/span>/.test(cb.html) && /background="[^"]*\/email\/crystal-ball\/hero-morning@2x\.png/.test(cb.html) && !imgs.some((x) => /hero-|merlin@2x/.test(x)) && !cb.html.includes("/email/header/"), imgs.slice(0, 2));
   check("Crystal Ball: every <img> has alt, width and height", imgs.every((x) => / alt="[^"]*"/.test(x) && / width="\d+"/.test(x) && / height="\d+"/.test(x)), imgs);
-  check("Crystal Ball: its big button is pine now, its card buttons too", /<td bgcolor="#073F2F" class="cb-cta" style="border-radius:8px;background-color:#073F2F"><a [^>]*>See all 3 companies</.test(cb.html), cb.html.match(/See all[^<]*/)?.[0]);
+  check("Crystal Ball: its big button is the brand's lime", /<td bgcolor="#C9F24D" class="cb-cta" style="border-radius:8px;background-color:#C9F24D"><a [^>]*>See all 3 companies</.test(cb.html), cb.html.match(/See all[^<]*/)?.[0]);
   if (OUT) writeFileSync(join(OUT, "email-crystalball.html"), cb.html);
 }
 {
@@ -175,7 +175,7 @@ for (const [name, art, m] of MAILS) {
   delete process.env.RN_PUBLIC_URL;
   const bare = P.codeEmail({ member: "Jordan Avery", title: "A plan", code: "111222" });
   process.env.RN_PUBLIC_URL = was;
-  check("no site: the pine header says Merlin in text, and no image is left broken", !/<img /.test(bare.html) && />Merlin<\/span><\/td>/.test(bare.html) && !/background="/.test(bare.html), bare.html.match(/<img [^>]*>/g));
+  check("no site: the evergreen header says Merlin in text, and no image is left broken", !/<img /.test(bare.html) && />Merlin<\/span><\/td>/.test(bare.html) && !/background="/.test(bare.html), bare.html.match(/<img [^>]*>/g));
   // The pictures come from the email's own link, never another site.
   const own = signInEmail("Jordan", "https://other.example.org/in/x");
   check("pictures come from the site the email links to", own.html.includes('background="https://other.example.org/email/header/door@2x.png?v=') && !own.html.includes(ORIGIN));

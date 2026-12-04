@@ -235,17 +235,22 @@
   font-size: 13px;
   line-height: 18px;
 }
+/* The earning chip (docs/design-system.md, Chip): dashed, washed, round ends. Never filled like a primary button, so
+   "Set up the alert" stays the panel's one primary. */
 .hn-earn {
   min-height: 36px;
   padding: 6px 12px;
-  border: 0;
+  border: 1px dashed var(--m-forest-3, #3f6b5a);
   border-radius: 999px;
-  background: #2ee59d;
-  color: var(--pine);
+  background: var(--m-forest-wash, #e7ede8);
+  color: var(--m-forest-ink, #3f6b5a);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   align-self: flex-start;
+}
+.hn-earn:hover {
+  border-style: solid;
 }
 
 /* ----- the drawers ----- */

@@ -12,7 +12,7 @@ const NO_STORE = { "cache-control": "no-store", "x-robots-tag": "noindex" };
 const origin = (req: NextRequest) =>
   process.env.RN_PUBLIC_URL?.replace(/\/$/, "") ||
   `${req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")}://${req.headers.get("x-forwarded-host") ?? req.headers.get("host")}`;
-const err = (message: string, status = 400) => NextResponse.json({ error: message }, { status, headers: NO_STORE });
+const hardErr = (message: string, status = 400) => NextResponse.json({ error: message }, { status, headers: NO_STORE });
 
 /**
  * The client's side of a proposal (lib/proposals/store.ts), with no account: the signed link's
@@ -32,6 +32,10 @@ const err = (message: string, status = 400) => NextResponse.json({ error: messag
  * POST { token, op: "sign", name, method: "typed" | "drawn", png?, values: { fieldId: value }, consent, hash }.
  */
 export const POST = guarded(async (req: NextRequest) => {
+  // The signing pages send x-rn-answer: soft: a link that doesn't work, or a step refused, is an expected answer for
+  // them (200 with { error, status }), so the browser never logs it as a failed request. Anyone else gets the status.
+  const err = (message: string, status = 400) =>
+    req.headers.get("x-rn-answer") === "soft" ? NextResponse.json({ error: message, status }, { headers: NO_STORE }) : hardErr(message, status);
   const ip = clientIp(req);
   if (limited(`sign:${ip}`, 60, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
   const text = await req.text();

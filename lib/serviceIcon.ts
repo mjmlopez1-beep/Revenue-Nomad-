@@ -18,7 +18,7 @@
  * variable is read.
  */
 import { testAllowance, type FetchOpts } from "./about/fetch";
-import { BUSY, LOGO_PER_MINUTE, NO_LOGO, iconResponse, logoImage } from "./logo";
+import { BUSY, LOGO_PER_MINUTE, iconResponse, logoImage, noLogoFor } from "./logo";
 import { clientIp, limited } from "./rateLimit";
 
 /** Every service with an icon, and the service's own domains its icon is read from, in order. */
@@ -55,12 +55,12 @@ export async function serviceIcon(key: ServiceKey, opts = serviceFetchOpts()) {
   return busy ? BUSY : null;
 }
 
-/** The answer to GET /api/logo/svc/<key>: the image, a 204 for no icon (or an unknown key), or a 429 past the per-address limit. */
+/** The answer to GET /api/logo/svc/<key>: the image, no icon (or an unknown key: lib/logo.ts noLogoFor, a blank GIF to a picture, else a 204), or a 429 past the per-address limit. */
 export async function serviceIconResponse(req: Request, key: string): Promise<Response> {
   if (limited(`svclogo:${clientIp(req)}`, LOGO_PER_MINUTE, 60_000)) return new Response(null, { status: 429, headers: { "retry-after": "60", "cache-control": "no-store" } });
-  if (!isServiceKey(key)) return NO_LOGO(true);
+  if (!isServiceKey(key)) return noLogoFor(req, true);
   const img = await serviceIcon(key);
-  if (img === BUSY) return NO_LOGO(false);
-  if (!img) return NO_LOGO(true);
+  if (img === BUSY) return noLogoFor(req, false);
+  if (!img) return noLogoFor(req, true);
   return iconResponse(img);
 }

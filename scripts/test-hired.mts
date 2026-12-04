@@ -438,7 +438,7 @@ async function main() {
   check("the email lists the companies in free facts: the company, the function, when it started", mail.text.includes(`Beta Labs · Finance · started ${H.startWords(ym(1))}`) && mail.text.includes(`${digest.LOCKED_HIRER} · Finance · started ${H.startWords(ym(2))}`), mail.text);
   check("its one button opens the saved view", mail.html.includes("Open the list") && (mail.html.match(/class="cb-cta"/g) ?? []).length === 1 && mail.html.includes(h!.url.replace(/&/g, "&amp;")));
   check("the rendered email never names a seat holder or a locked company", !(mail.text + mail.html).includes(HOLDER) && !(mail.text + mail.html).includes(HIDDEN_NAME));
-  check("no ember dot: a hire is no live opening", !mail.html.includes("background:#FF5A1F"));
+  check("no live (gold) dot: a hire is no live opening", !mail.html.includes("background:#F2B63A"));
   // A week with new roles too: the hire line sits under the roles, with an outlined button to the view (the email keeps one filled button).
   const mixed = digest.renderDigest({ ...sal!, newRoles: 2, newRolesMine: 1, newRolesMineHidden: 1, byFunction: [{ function: "Sales", n: 1 }, { function: "Marketing", n: 1 }], rolesUrl: `${BASE}/?v=hiring`, roles: [] });
   check("with new roles, the roles lead and the hire line follows", mixed.subject === "1 new Sales role this week" && mixed.text.includes("4 companies that fit your ideal client and hired a fractional Finance leader, added this week.") && (mixed.html.match(/class="cb-cta"/g) ?? []).length === 1, mixed.text);

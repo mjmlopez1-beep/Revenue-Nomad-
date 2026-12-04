@@ -794,6 +794,7 @@
 }
 .st-pill {
   align-self: flex-start;
+  white-space: nowrap;
   font-size: 12px;
   line-height: 16px;
   font-weight: 700;

@@ -1,10 +1,12 @@
 /**
- * Every Merlin email's look: the pictures an email can carry, the frame, and its parts. Crystal
- * Ball's morning email (lib/radar/format.ts) set the standard; every other email (sign-in,
- * messages, invites, proposals, the plan, the weekly email) is built from the same parts here, so
- * they read as one family. Email clients don't draw SVG and treat modern CSS unevenly, so:
+ * Every Merlin email's look: the pictures an email can carry, the frame, and its parts, in the brand
+ * the app and the landing page wear (lib/mailTokens.ts). Crystal Ball's morning email
+ * (lib/radar/format.ts) and every other email (sign-in, messages, invites, proposals, the plan, the
+ * weekly email) are built from the same parts here, so they read as one family. Email clients don't
+ * draw SVG and treat modern CSS unevenly, so:
  *
- *   - every picture is a PNG made from the Fractions kit (app/ui/fractions/icons.ts, mail.ts) by
+ *   - every picture is a PNG: the header strips, the heroes and the mark from the brand's garden
+ *     (public/brand/skin), the signal icons from the Fractions kit (app/ui/fractions/icons.ts), made by
  *     scripts/make-email-art.mts into public/email/, served by the app, and linked by an absolute
  *     address on the site the email links to (RN_PUBLIC_URL). No photographs;
  *   - every picture has its width and height, alt text, and a solid colour painted in and behind
@@ -12,11 +14,10 @@
  *   - layout is tables and inline styles; the <style> block only adds dark mode (Apple Mail,
  *     Outlook) and a phone's tighter gutters, and the email reads the same without it.
  *
- * The frame (mailShell): on the page colour, 600 wide, a pine header (the white lockup, then the
- * email's Fractions strip, HEADER_ART), the white sheet with the words and one pine button, then
- * the footer in small muted type on the page, as Crystal Ball's. Type: a 22/28 headline, 15/24
- * words, 14/20 small print, 12/18 footer. Buttons: pine with white words (volt in dark mode, where
- * pine would sink into the dark sheet); volt only where a credit is earned.
+ * The frame (mailShell): on the paper page, 600 wide, an evergreen header (the mark and the
+ * wordmark, then the email's strip of the garden, HEADER_ART), the white sheet with the words and
+ * one lime button with evergreen words, then the footer in small muted type on the page. Type: a
+ * 22/28 headline, 15/24 words, 14/20 small print, 12/18 footer.
  *
  * Weights (palette PNGs): each hero about 9 KB, each header strip about 5 KB, each icon under 1 KB
  * at 2x, the lockup about 3 KB. `ART_VERSION` goes on every address, so a redrawn picture is
@@ -24,7 +25,7 @@
  */
 import { MAIL, escHtml, mailOrigin } from "./mailTokens";
 
-export const ART_VERSION = "2";
+export const ART_VERSION = "3";
 const DIR = "/email/crystal-ball";
 
 /** One picture: where it is under public/, the size it shows at in the email (its file is 2x), and its alt text. */
@@ -38,17 +39,19 @@ export interface MailArt {
 }
 
 export const HERO_ART = {
-  morning: { path: `${DIR}/hero-morning@2x.png`, width: 600, height: 200, alt: "The Nomad looks into the crystal ball at sunrise", bg: MAIL.pine },
-  quiet: { path: `${DIR}/hero-quiet@2x.png`, width: 600, height: 200, alt: "The crystal ball at night, the Nomad resting beside it", bg: MAIL.pine },
+  morning: { path: `${DIR}/hero-morning@2x.png`, width: 600, height: 200, alt: "The garden's gold path climbing to the door", bg: MAIL.pine },
+  quiet: { path: `${DIR}/hero-quiet@2x.png`, width: 600, height: 200, alt: "The garden's upper terrace and its door", bg: MAIL.pine },
 } satisfies Record<string, MailArt>;
 export type HeroArt = keyof typeof HERO_ART;
 
-/** The lockup, white on pine, for the top of every email. */
+/** The old lockup picture (kept on the server for emails already sent; new emails set the wordmark in text). */
 export const LOCKUP_ART: MailArt = { path: `${DIR}/merlin@2x.png`, width: 96, height: 28, alt: "Merlin", bg: MAIL.pine };
+/** The brand's mark (public/brand/skin/mark-on-dark.svg) in bone on evergreen, beside the wordmark: a cell background, never an <img>. */
+export const MARK_ART: MailArt = { path: "/email/brand/mark@2x.png", width: 24, height: 24, alt: "", bg: MAIL.pine };
 
 /**
- * The header strip of every email but Crystal Ball's (app/ui/fractions/mail.ts HEADERS): one a
- * kind of email, 600 by 120. Decoration under the lockup, so its alt text is empty.
+ * The header strip of every email but Crystal Ball's: a view of the brand's garden, one a kind of
+ * email, 600 by 120. Decoration under the wordmark, so its alt text is empty.
  */
 export type HeaderArt = "door" | "letter" | "proposal" | "signed" | "plan" | "week";
 export const HEADER_ART_KINDS: HeaderArt[] = ["door", "letter", "proposal", "signed", "plan", "week"];
@@ -92,10 +95,17 @@ export function mailImg(origin: string, a: MailArt, o: { fluid?: boolean; altCol
 
 /**
  * The wordmark as live text: never a picture, so the header reads finished with images off, still
- * loading or blocked (Gmail's apps showed a broken-image box beside the word while the lockup loaded).
+ * loading or blocked. "merlin" in the serif and in bone, lower case as the app's sidebar sets it
+ * (.m-brand); a screen reader reads the name. With a site to load it from, the mark sits before it
+ * as a cell background (just evergreen until it loads).
  */
-export const mailWordmark = () =>
-  `<span style="font-family:${MAIL.font};font-size:20px;line-height:24px;font-weight:800;letter-spacing:-0.01em;color:#FFFFFF;text-decoration:none">Merlin</span>`;
+export function mailWordmark(origin = ""): string {
+  const word = `<span style="font-family:${MAIL.serif};font-size:26px;line-height:28px;font-weight:400;letter-spacing:-0.01em;text-transform:lowercase;color:${MAIL.bone};text-decoration:none">Merlin</span>`;
+  const src = artUrl(origin, MARK_ART);
+  if (!src) return word;
+  const url = escHtml(src);
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td width="24" height="24" bgcolor="${MAIL.pine}" background="${url}" style="width:24px;height:24px;background-color:${MAIL.pine};background-image:url('${url}');background-repeat:no-repeat;background-position:center;background-size:24px 24px;line-height:0;font-size:0">&nbsp;</td><td style="padding-left:10px;line-height:28px">${word}</td></tr></table>`;
+}
 
 /**
  * A banner (a header strip or a hero) as the background of a cell of its own height, not an <img>:
@@ -114,21 +124,21 @@ export const artOrigin = (link?: string) => mailOrigin(link, typeof process !== 
 
 /**
  * Dark mode, for the mail apps that honour prefers-color-scheme (Apple Mail, Outlook on Mac and
- * phones) and Outlook.com's own (data-ogsc, data-ogsb). The pine header and the pictures keep their
- * colours: they are pictures on solid fields. Crystal Ball's markup is classed `cb-*` piece by
- * piece; the sheet of every other email (`cb-sheet`) turns dark as a whole, its words light, its
- * links mint, its button volt with pine words.
+ * phones) and Outlook.com's own (data-ogsc, data-ogsb). The evergreen header and the pictures keep
+ * their colours: they are pictures on solid fields. Crystal Ball's markup is classed `cb-*` piece by
+ * piece; the sheet of every other email (`cb-sheet`) turns dark evergreen as a whole, its words
+ * bone, its links lime, its button still lime with evergreen words.
  */
 const DARK = {
-  page: "#0D1813",
-  card: "#15241E",
-  quiet: "#111E19",
-  callout: "#1D3029",
-  line: "#2A3B34",
-  ink: "#EEF4F0",
-  body: "#CBD6D0",
-  muted: "#9AAAA2",
-  label: "#6FEFBF",
+  page: "#08140F",
+  card: "#10261F",
+  quiet: "#0D1F19",
+  callout: "#183329",
+  line: "#26453A",
+  ink: "#F3EFE6",
+  body: "#D4DDD7",
+  muted: "#93AB9F",
+  label: "#C9F24D",
 };
 const dark = (p: string) => `
 ${p}.cb-page{background-color:${DARK.page}!important}
@@ -139,11 +149,11 @@ ${p}.cb-ink{color:${DARK.ink}!important}
 ${p}.cb-body{color:${DARK.body}!important}
 ${p}.cb-muted,${p}.cb-muted a{color:${DARK.muted}!important}
 ${p}.cb-label{color:${DARK.label}!important}
-${p}.cb-chip-med{background-color:#2C3A33!important;color:${DARK.ink}!important}
-${p}.cb-btn{background-color:#2EE59D!important}
-${p}.cb-btn a{color:#073F2F!important}
-${p}.cb-cta{background-color:#2EE59D!important}
-${p}.cb-cta a{color:#073F2F!important}
+${p}.cb-chip-med{background-color:#26453A!important;color:${DARK.ink}!important}
+${p}.cb-btn{background-color:${MAIL.volt}!important}
+${p}.cb-btn a{color:${MAIL.pine}!important}
+${p}.cb-cta{background-color:${MAIL.volt}!important}
+${p}.cb-cta a{color:${MAIL.pine}!important}
 ${p}.cb-sheet{background-color:${DARK.card}!important;border-color:${DARK.line}!important}
 ${p}.cb-sheet td,${p}.cb-sheet p,${p}.cb-sheet span,${p}.cb-sheet div{color:${DARK.body}!important;border-color:${DARK.line}!important}
 ${p}.cb-sheet table{border-color:${DARK.line}!important}
@@ -151,9 +161,9 @@ ${p}.cb-sheet a{color:${DARK.label}!important}
 ${p}.cb-sheet .cb-ink,${p}.cb-sheet .cb-ink a{color:${DARK.ink}!important}
 ${p}.cb-sheet .cb-muted,${p}.cb-sheet .cb-muted a{color:${DARK.muted}!important}
 ${p}.cb-sheet .cb-callout{background-color:${DARK.callout}!important;color:${DARK.ink}!important}
-${p}.cb-sheet .cb-ember{color:#FF9A70!important}
-${p}.cb-sheet .cb-cta{background-color:#2EE59D!important;border-color:#2EE59D!important}
-${p}.cb-sheet .cb-cta a{color:#073F2F!important}
+${p}.cb-sheet .cb-ember{color:#F6DC9F!important}
+${p}.cb-sheet .cb-cta{background-color:${MAIL.volt}!important;border-color:${MAIL.volt}!important}
+${p}.cb-sheet .cb-cta a{color:${MAIL.pine}!important}
 ${p}.cb-sheet .cb-outline{border-color:${DARK.label}!important}
 ${p}.cb-sheet .cb-outline a{color:${DARK.label}!important}`;
 
@@ -176,7 +186,7 @@ ${dark("[data-ogsb] ")}
 
 /**
  * The frame for an email with pictures: 600 wide on the page colour, down to 320, its `top` (the
- * hero rows, on pine) and `body` (rows) inside one table, then the footer lines. `top` and `body`
+ * hero rows, on evergreen) and `body` (rows) inside one table, then the footer lines. `top` and `body`
  * are <tr> rows; each footer line is HTML.
  */
 export function artShell(o: { title: string; preheader: string; top: string; body: string; footer: string[]; footerTop?: number }): string {
@@ -215,19 +225,19 @@ ${footer}
 /* ---------- the parts every email is made of ---------- */
 
 const F = MAIL.font;
-/** Pine as a colour and as a one-colour background image: Gmail's apps recolour the first in dark mode, not the second. */
+/** Evergreen as a colour and as a one-colour background image: Gmail's apps recolour the first in dark mode, not the second. */
 export const PINE_BG = `background-color:${MAIL.pine};background-image:linear-gradient(${MAIL.pine},${MAIL.pine})`;
 
 /**
- * The pine header: the wordmark in live text, an optional line on the right (Crystal Ball's date),
- * then the email's Fractions strip as a cell background (it is just pine until it loads).
+ * The evergreen header: the mark and the wordmark, an optional line on the right (Crystal Ball's
+ * date), then the email's strip of the garden as a cell background (just evergreen until it loads).
  */
 export function mailHeader(origin: string, art: HeaderArt, right = ""): string {
-  const lockup = mailWordmark();
+  const lockup = mailWordmark(origin);
   const strip = mailBanner(origin, headerArt(art), "0 0 14px 14px");
   return `<tr><td bgcolor="${MAIL.pine}" class="cb-gut" style="padding:20px 24px 0;${PINE_BG};border-radius:14px 14px 0 0">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td valign="middle" style="font-family:${F};font-size:17px;line-height:24px;font-weight:800;color:#FFFFFF">${lockup}</td>
+<td valign="middle" style="font-family:${F};font-size:17px;line-height:24px;font-weight:800;color:${MAIL.bone}">${lockup}</td>
 ${right ? `<td valign="middle" align="right" style="font-family:${F};font-size:13px;line-height:18px;color:${MAIL.onPine}">${right}</td>` : ""}
 </tr></table>
 </td></tr>
@@ -235,7 +245,7 @@ ${right ? `<td valign="middle" align="right" style="font-family:${F};font-size:1
 }
 
 /**
- * The frame every email but Crystal Ball's uses: the pine header with its strip (`art`), the
+ * The frame every email but Crystal Ball's uses: the evergreen header with its strip (`art`), the
  * white sheet with `body` (HTML), then the footer lines on the page. `preheader` is the line mail
  * apps show next to the subject. `link`: a link in the email, whose site serves the pictures
  * (RN_PUBLIC_URL when it has none).
@@ -265,38 +275,39 @@ export const mailLinkLine = (url: string, style = "margin:0 0 16px") =>
 
 export type ButtonTone = "pine" | "volt" | "outline";
 /**
- * The email's one button. Pine with white words; `volt` only where the click earns a credit;
- * `outline` for a second, quieter one. In dark mode the filled ones turn volt with pine words.
+ * The email's one button: the brand's primary, lime with evergreen words (`pine` and `volt` both
+ * draw it, as the app's one primary does; the names stay for the emails that pass them). `outline`
+ * for a second, quieter one: evergreen edge and words.
  */
 export function mailButton(href: string, label: string, style = "margin:8px 0 0", tone: ButtonTone = "pine"): string {
   if (tone === "outline")
     return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="${style}"><tr>
 <td class="cb-outline" style="border:2px solid ${MAIL.pine};border-radius:8px"><a href="${escHtml(href)}" style="display:inline-block;padding:12px 22px;font-family:${F};font-size:16px;line-height:20px;font-weight:700;color:${MAIL.pine};text-decoration:none;border-radius:8px">${escHtml(label)}</a></td>
 </tr></table>`;
-  const bg = tone === "volt" ? MAIL.volt : MAIL.pine;
-  const ink = tone === "volt" ? MAIL.pine : "#FFFFFF";
+  const bg = MAIL.volt;
+  const ink = MAIL.pine;
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="${style}"><tr>
 <td bgcolor="${bg}" class="cb-cta" style="border-radius:8px;background-color:${bg}"><a href="${escHtml(href)}" style="display:inline-block;padding:14px 24px;font-family:${F};font-size:16px;line-height:20px;font-weight:700;color:${ink};text-decoration:none;border-radius:8px">${escHtml(label)}</a></td>
 </tr></table>`;
 }
 
-/** A note on a tint, no edge: mint for good news and earning, sand for everything else, `page` for words someone else wrote. */
+/** A note on a tint, no edge: the evergreen wash for good news and earning, bone for everything else, `page` for words someone else wrote. */
 export function mailCallout(body: string, tone: "mint" | "sand" | "page" = "mint", style = "margin:0 0 16px"): string {
   const bg = tone === "mint" ? MAIL.voltSoft : tone === "sand" ? MAIL.sand : MAIL.page;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="${style}"><tr>
 <td class="cb-callout" bgcolor="${bg}" style="padding:12px 16px;border-radius:8px;background-color:${bg};font-family:${F};font-size:15px;line-height:24px;color:${MAIL.ink}">${body}</td>
 </tr></table>`;
 }
-/** What someone wrote (a message): their words on the page colour, with the volt rule at the left. */
+/** What someone wrote (a message): their words on the page colour, with the gold rule at the left. */
 export function mailQuote(body: string, style = "margin:0 0 24px"): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="${style}"><tr>
-<td class="cb-callout" bgcolor="${MAIL.page}" style="padding:12px 16px;border-left:3px solid ${MAIL.volt};background-color:${MAIL.page};font-family:${F};font-size:15px;line-height:24px;color:${MAIL.ink}">${body}</td>
+<td class="cb-callout" bgcolor="${MAIL.page}" style="padding:12px 16px;border-left:3px solid ${MAIL.ember};background-color:${MAIL.page};font-family:${F};font-size:15px;line-height:24px;color:${MAIL.ink}">${body}</td>
 </tr></table>`;
 }
 /** A code to type (6 digits): large, spaced, figures lined up. */
 export const mailCode = (code: string, style = "margin:0 0 24px") =>
   `<p class="cb-ink" style="${style};font-family:${F};font-size:32px;line-height:40px;font-weight:800;letter-spacing:0.16em;font-variant-numeric:tabular-nums;color:${MAIL.ink}">${escHtml(code)}</p>`;
-/** A short list, each line after a pine bullet. Lines are plain text. */
+/** A short list, each line after an evergreen bullet. Lines are plain text. */
 export function mailList(lines: string[], style = "margin:0 0 20px"): string {
   if (!lines.length) return "";
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="${style}">${lines

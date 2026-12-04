@@ -465,10 +465,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 <Ic n="building" />
               </span>
               <span className="as-way-t">
-                {/* The chip sits by the title, so the title and its line keep the card's full width (owner audit 2026-12-04). */}
-                <strong>
-                  Add your best fractional clients <span className="m-chip soft sm as-way-chip">Fastest</span>
-                </strong>
+                {/* The chip sits above the title, so the title and its line keep the card's full width and the chip never wraps alone (audits 2026-12-04). */}
+                <span className="m-chip soft sm as-way-chip">Fastest</span>
+                <strong>Add your best fractional clients</strong>
                 <span>Type up to {QUICK_CLIENTS} companies, by name or website. Merlin finds the companies like them.</span>
               </span>
             </button>

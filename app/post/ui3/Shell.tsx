@@ -231,6 +231,29 @@ export function Ui3Nav({
   useEffect(() => {
     if (soonOn) setSoonOpen(true);
   }, [soonOn]);
+  // The list scrolls on a short screen (its bar is hidden): opening Coming soon brings its pages into view, and a fade at
+  // the foot says there is more below, so nothing sits clipped under the account row (audit 2026-12-04).
+  const listRef = useRef<HTMLElement>(null);
+  const [below, setBelow] = useState(false);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const look = () => setBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+    look();
+    el.addEventListener("scroll", look, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(look);
+    ro?.observe(el);
+    return () => (el.removeEventListener("scroll", look), ro?.disconnect());
+  }, [soonOpen, groups.soon.length]);
+  const soonOpened = useRef(false);
+  useEffect(() => {
+    if (!soonOpen) return void (soonOpened.current = false);
+    if (soonOpened.current) return;
+    soonOpened.current = true;
+    // Coming soon is the list's foot: the list scrolls to its end, so its last page shows whole and the fade goes.
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [soonOpen]);
   useEffect(() => {
     document.documentElement.classList.toggle("u3-railed", rail);
     return () => document.documentElement.classList.remove("u3-railed");
@@ -259,7 +282,7 @@ export function Ui3Nav({
       <button type="button" className="u3-railbtn" onClick={flip} aria-label={rail ? "Expand the sidebar" : "Collapse the sidebar"} title={rail ? "Expand the sidebar" : "Collapse the sidebar"}>
         <Ic n="panel" />
       </button>
-      <nav className="u3-navlist" aria-label="Pages">
+      <nav className={`u3-navlist${below ? " u3-below" : ""}`} aria-label="Pages" ref={listRef}>
         {groups.top.map((it) => (
           <NavLink key={it.key} it={it} onNav={onNav} cls="m-nav-item" />
         ))}
