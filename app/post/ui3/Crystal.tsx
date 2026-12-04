@@ -26,6 +26,7 @@ import { useUi3Head } from "./head";
 import { goTargets, useCoActs } from "./data";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, Traits, Wait } from "./parts";
+import { isNoLogo, logoFailed, logoSrc } from "../../ui/shared";
 import { FITS_IDEAL, NOT_IN_FIT, coFacts, coLine, coTitle, fit7, fitCountWhy, openRole, plural } from "./model";
 import { oppTitle } from "./Home";
 import { ActNowPanel, MySignalsSheet, actNowRows, loadActNow, useActNow } from "./ActNow";
@@ -790,15 +791,19 @@ const topLine = (fn: string | null, any = false) =>
 
 /** A company's logo inside the timeline's SVG: /api/logo/<public id>, over the lettered tile; a company with no logo keeps its tile. */
 function SvgLogo({ id, x, y }: { id: string; x: number; y: number }) {
+  const src = `/api/logo/${encodeURIComponent(id)}`;
   const [bad, setBad] = useState(false);
-  if (bad || !/^c_[\w-]{6,40}$/.test(id)) return null;
+  // A busy answer (the server is still reading the company's site) is asked again, as every other logo is (logoFailed).
+  const [n, setN] = useState(0);
+  if (bad || isNoLogo(src) || !/^c_[\w-]{6,40}$/.test(id)) return null;
   return (
     <g>
       <clipPath id={`rvc-${id}`}>
         <rect x={x} y={y} width="28" height="28" rx="7" />
       </clipPath>
       <image
-        href={`/api/logo/${encodeURIComponent(id)}`}
+        key={n}
+        href={logoSrc(src, n)}
         x={x}
         y={y}
         width="28"
@@ -806,7 +811,7 @@ function SvgLogo({ id, x, y }: { id: string; x: number; y: number }) {
         clipPath={`url(#rvc-${id})`}
         preserveAspectRatio="xMidYMid slice"
         className="rv-logo"
-        onError={() => setBad(true)}
+        onError={() => (setBad(true), logoFailed(src, (k) => (setN(k), setBad(false))))}
       />
     </g>
   );

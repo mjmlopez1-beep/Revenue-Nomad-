@@ -253,7 +253,10 @@ async function main() {
   check("a locked company on Free: still its logo through /api/logo (never its name), the lock tile only with none", ((h) => h.includes('src="/api/logo/c_logotest01"') && /m-logo locked/.test(h))(html(React.createElement(parts.CoLogo, { i: info(true) }))));
   const shared = src("app/ui/shared.tsx");
   check("a logo that failed busy is asked again (only a real 204 keeps the letter tile)", /function logoFailed/.test(shared) && /r\.status === 503 \|\| r\.status === 429/.test(shared) && /onError=\{failed\}/.test(shared));
-  check("the logo server answers busy with 503, never as no logo", /if \(img === BUSY\) return new Response\(null, \{ status: 503/.test(src("lib/logo.ts")));
+  check(
+    "the logo server answers busy (or still looking) with 503, never as no logo",
+    /if \(img === BUSY \|\| img === PENDING\) return askAgain\(/.test(src("lib/logo.ts")) && /const askAgain = [^\n]*status: 503/.test(src("lib/logo.ts")),
+  );
   // Every surface that shows a company draws it with the one logo component (CompanyLogo, or CoLogo / CoMark / TileLogo over it).
   const surfaces: [string, string][] = [
     ["Home", "app/post/ui3/Home.tsx"],

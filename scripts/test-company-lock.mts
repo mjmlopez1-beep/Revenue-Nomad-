@@ -248,8 +248,16 @@ const ico3 = Uint8Array.from([0, 0, 1, 0, 3, 0, 16, 16, 0, 0, 1, 0, 32, 0, 1, 1,
  *  - touch-guess: links a 16px and a 32px icon and a mask-icon (SVG); /apple-touch-icon.png is 180px, /favicon.ico an .ico of 16, 32 and 48;
  *  - many-links: four icon links that all 404, and a 32px /favicon.ico (always tried);
  *  - sized: a 32px icon link and a 192px one: the 192px, and no manifest is read;
- *  - small-only: only a 32px /favicon.ico and a 48px icon link: the largest of them, the 48px.
+ *  - small-only: only a 32px /favicon.ico and a 48px icon link: the largest of them, the 48px;
+ *  - svg-only: links only an SVG icon (safe, with a comment, a <title> and a gradient it uses), and no /favicon.ico;
+ *  - svg-evil: links only an SVG with an onload handler (refused whole), and a 32px /favicon.ico;
+ *  - octet: links nothing; its /favicon.ico is a 32px PNG sent as application/octet-stream (typed by its bytes);
+ *  - fake-icon: its /favicon.ico says image/png and is a page of HTML (refused);
+ *  - www.apexdown: only the www host answers (apexdown.example has no address): a 180px apple-touch-icon;
+ *  - hang.example (below, not here): answers nothing while `hang` is on, then a 128px icon.
  */
+const SAFE_SVG = `<?xml version="1.0" encoding="UTF-8"?><!-- exported for svgonly.example --><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="100%"><title>Svgonly Labs</title><defs><linearGradient id="g"><stop offset="0" stop-color="#f60"/></linearGradient></defs><rect width="32" height="32" rx="6" fill="url(#g)"/></svg>`;
+const EVIL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" onload="alert(1)"><rect width="32" height="32"/></svg>`;
 const MORE_SITES: Record<string, Record<string, [string, string | Uint8Array]>> = {
   "guessed-manifest.example": {
     "/": ["text/html", "<html><head><title>x</title></head></html>"],
@@ -290,12 +298,41 @@ const MORE_SITES: Record<string, Record<string, [string, string | Uint8Array]>> 
     "/s48.png": ["image/png", png(48)],
     "/favicon.ico": ["image/x-icon", ico(32)],
   },
+  "svg-only.example": {
+    "/": ["text/html", `<html><head><link rel="icon" type="image/svg+xml" href="/icon.svg"></head></html>`],
+    "/icon.svg": ["image/svg+xml", SAFE_SVG],
+  },
+  "svg-evil.example": {
+    "/": ["text/html", `<html><head><link rel="icon" href="/evil.svg"></head></html>`],
+    "/evil.svg": ["image/svg+xml", EVIL_SVG],
+    "/favicon.ico": ["image/x-icon", ico(32)],
+  },
+  "octet.example": {
+    "/": ["text/html", "<html><head><title>x</title></head></html>"],
+    "/favicon.ico": ["application/octet-stream", png(32)],
+  },
+  "fake-icon.example": {
+    "/": ["text/html", "<html><head><title>x</title></head></html>"],
+    "/favicon.ico": ["image/png", "<html><body>not an icon</body></html>"],
+  },
+  "www.apexdown.example": {
+    "/": ["text/html", `<html><head><link rel="apple-touch-icon" href="/t.png"></head></html>`],
+    "/t.png": ["image/png", png(180)],
+  },
 };
+/** While on, hang.example answers nothing (every request times out). */
+let hang = true;
 const siteAsked: { host: string; path: string }[] = [];
 const sites = http.createServer((req, res) => {
   const host = String(req.headers.host ?? "").replace(/:\d+$/, "");
   const p = req.url ?? "/";
   siteAsked.push({ host, path: p });
+  if (host === "hang.example") {
+    if (hang) return;
+    if (p === "/") return void (res.writeHead(200, { "content-type": "text/html" }), res.end(`<link rel="icon" href="/i.png" sizes="128x128">`));
+    if (p === "/i.png") return void (res.writeHead(200, { "content-type": "image/png" }), res.end(png(128)));
+    return void (res.writeHead(404, { "content-type": "text/plain" }), res.end("no"));
+  }
   const leaky = { "x-upstream-domain": host, "content-disposition": `inline; filename="${host}.png"`, etag: `"${host}"`, "x-company": "Acmeworks Robotics" };
   const send = (status: number, type: string, body: string | Uint8Array, extra: Record<string, string> = {}) => {
     res.writeHead(status, { "content-type": type, ...extra });
@@ -716,8 +753,12 @@ async function main() {
     headersOf(lg1),
   );
   check(
-    "the server read the company's own site: robots.txt, the homepage, then the icon its homepage links",
-    lgAsked.map((x) => `${x.host}${x.path}`).join(" ") === `${CO.acme.site}/robots.txt ${CO.acme.site}/ ${CO.acme.site}/robots.txt ${CO.acme.site}/static/icon-64.png`,
+    "the server read the company's own site: robots.txt once and first, the homepage with /favicon.ico beside it, then the icon its homepage links",
+    lgAsked[0]?.path === "/robots.txt" &&
+      lgAsked.filter((x) => x.path === "/robots.txt").length === 1 &&
+      lgAsked.map((x) => x.path).sort().join(" ") === "/ /favicon.ico /robots.txt /static/icon-64.png" &&
+      lgAsked.at(-1)?.path === "/static/icon-64.png" &&
+      lgAsked.every((x) => x.host === CO.acme.site),
     lgAsked,
   );
   check("it passed over the SVG icon, the icon on another site and the one robots.txt disallows", !lgAsked.some((x) => /svg|secret|acme\.png/.test(x.path) || x.host !== CO.acme.site), lgAsked);
@@ -731,13 +772,13 @@ async function main() {
   const lgBlue = await ask(pub(CO.blue.id));
   check(
     "a homepage that links no icon: its /favicon.ico",
-    lgBlue.status === 200 && lgBlue.headers.get("content-type") === "image/x-icon" && siteAsked.slice(from).at(-1)?.path === "/favicon.ico" && siteAsked.slice(from).every((x) => x.host === CO.blue.site),
+    lgBlue.status === 200 && lgBlue.headers.get("content-type") === "image/x-icon" && siteAsked.slice(from).some((x) => x.path === "/favicon.ico") && siteAsked.slice(from).every((x) => x.host === CO.blue.site),
     { status: lgBlue.status, type: lgBlue.headers.get("content-type"), asked: siteAsked.slice(from) },
   );
   const lgNone = await ask(pub(CO.cobalt.id));
   check("no icon on the site: 204, with no body (never a 404 the browser logs)", lgNone.status === 204 && (await lgNone.text()) === "" && leaks(headersOf(lgNone), ALL).length === 0, { status: lgNone.status, headers: headersOf(lgNone) });
   const lgSvg = await ask(pub(CO.dun.id));
-  check("an SVG is never sent on (it can carry script): 204", lgSvg.status === 204, lgSvg.status);
+  check("an SVG that says no size (and an SVG sent for /favicon.ico) is never sent on: 204", lgSvg.status === 204, lgSvg.status);
   from = siteAsked.length;
   const lgRobots = await ask(pub(CO.iris.id));
   check("a site whose robots.txt says no is left alone after reading it: 204", lgRobots.status === 204 && siteAsked.slice(from).every((x) => x.path === "/robots.txt"), siteAsked.slice(from));
@@ -808,11 +849,98 @@ async function main() {
   const webp = Uint8Array.from([...Buffer.from("RIFF"), 0, 0, 0, 0, ...Buffer.from("WEBPVP8X"), 10, 0, 0, 0, 0, 0, 0, 0, 127, 0, 0, 63, 0, 0]);
   check("JPEG and WebP sizes are read from their headers", JSON.stringify(Lg.imageSize(jpeg)) === '{"w":96,"h":120}' && JSON.stringify(Lg.imageSize(webp)) === '{"w":128,"h":64}', { jpeg: Lg.imageSize(jpeg), webp: Lg.imageSize(webp) });
   const mIcons = Lg.manifestIcons({ icons: [{ src: "a.svg" }, { src: "data:image/png;base64,AA", sizes: "64x64" }, { src: "m.png", sizes: "96x96", purpose: "monochrome" }, { src: "k.png", sizes: "96x96", purpose: "maskable" }, { src: "ok.png", sizes: "48x48 144x144" }] }, "https://x.example/static/m.json");
-  check("manifest icons: no SVG, no inline data, no monochrome mask; sizes read, a maskable one counted smaller", mIcons.map((c) => `${c.url}@${c.size}`).join() === "https://x.example/static/k.png@76,https://x.example/static/ok.png@144", mIcons);
+  check(
+    "manifest icons: SVG marked as SVG, no inline data, no monochrome mask; sizes read, a maskable one counted smaller",
+    mIcons.map((c) => `${c.url}@${c.size}${c.svg ? "svg" : ""}`).join() === "https://x.example/static/a.svg@0svg,https://x.example/static/k.png@76,https://x.example/static/ok.png@144",
+    mIcons,
+  );
   check("a page with no JSON-LD, or a broken block, has no logo", Lg.ldLogos(`<script type="application/ld+json">{oops</script>`, "https://x.example/").length === 0);
   check(
     "no request in these went anywhere but each company's own site",
     siteAsked.slice(from).every((x) => x.host === CO.halc.site || x.host in MORE_SITES) && fetched.length === fetchedBefore,
+    [...new Set(siteAsked.slice(from).map((x) => x.host))],
+  );
+
+  // SVG icons, a small favicon, a type said wrong, www, and a failure that may pass (owner, 2026-12-04: initials on most companies).
+  console.log("\nMore icons: SVG, small, www, passing failures");
+  from = siteAsked.length;
+  const xSvgOnly = await Lg.fetchSiteIcon("svg-only.example");
+  const xSvgText = xSvgOnly ? Buffer.from(xSvgOnly.body).toString("utf8") : "";
+  check(
+    "a site whose only icon is an SVG: the SVG, sized for every browser, with no comment or <title> (they can name the company or its site)",
+    xSvgOnly?.type === "image/svg+xml" && /<svg width="256" height="256"/.test(xSvgText) && /viewBox="0 0 32 32"/.test(xSvgText) && !/<title|<!--|svgonly/i.test(xSvgText) && /fill="url\(#g\)"/.test(xSvgText),
+    { type: xSvgOnly?.type, xSvgText },
+  );
+  const xSvgRes = Lg.iconResponse(xSvgOnly!);
+  check(
+    "an SVG is sent with a policy that runs nothing (inline styles only, sandboxed) and nosniff",
+    xSvgRes.headers.get("content-type") === "image/svg+xml" && xSvgRes.headers.get("content-security-policy") === "default-src 'none'; style-src 'unsafe-inline'; sandbox" && xSvgRes.headers.get("x-content-type-options") === "nosniff",
+    Object.fromEntries(xSvgRes.headers.entries()),
+  );
+  const xEvil = await iconAt("svg-evil.example");
+  check("an SVG with an event handler is refused whole: the 32px /favicon.ico instead", xEvil.w === 32 && xEvil.type === "image/x-icon" && xEvil.asked.includes("/evil.svg"), xEvil);
+  const xSvgOf = (body: string) => Lg.safeSvg(new TextEncoder().encode(body), "acme.example");
+  const xSvgCase = (inner: string, open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">`) => xSvgOf(`${open}${inner}</svg>`);
+  const xRefused = {
+    script: xSvgCase(`<script>alert(1)</script>`),
+    handler: xSvgCase(`<rect width="1" height="1" onclick="x()"/>`),
+    foreignObject: xSvgCase(`<foreignObject><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject>`),
+    externalHref: xSvgCase(`<image href="https://tracker.example/p.png" width="1" height="1"/>`),
+    externalXlink: xSvgCase(`<use xlink:href="https://elsewhere.example/s.svg#a"/>`, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24">`),
+    externalUrl: xSvgCase(`<rect width="24" height="24" style="fill:url(https://elsewhere.example/x.svg#p)"/>`),
+    cssImport: xSvgCase(`<style>@import url(#x);</style>`),
+    javascriptLink: xSvgCase(`<a href="javascript:alert(1)"><rect width="2" height="2"/></a>`),
+    animate: xSvgCase(`<a href="#x"><set attributeName="href" to="javascript:alert(1)"/></a>`),
+    entity: xSvgOf(`<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"/>`),
+    wordmark: xSvgOf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 60"><rect width="300" height="60"/></svg>`),
+    noSize: xSvgOf(`<svg xmlns="http://www.w3.org/2000/svg"><rect width="3" height="3"/></svg>`),
+    domainInText: xSvgCase(`<text>acme.example</text>`),
+    notSvg: xSvgOf(`<html><svg viewBox="0 0 24 24"/></html>`),
+  };
+  check("SVG refused for script, an event handler, foreignObject, any link or url() outside the file, @import, javascript:, animation, entities, a wordmark, no size, the domain in its text, or a page round it", Object.values(xRefused).every((x) => x === null), Object.entries(xRefused).filter(([, v]) => v).map(([k]) => k));
+  const xOkSvg = xSvgCase(`<defs><clipPath id="c"><circle r="9"/></clipPath></defs><image href="data:image/png;base64,iVBORw0KGgo=" width="24" height="24" clip-path="url(#c)"/><use href="#c"/>`);
+  check("SVG kept: links and url() inside the file, an embedded PNG", xOkSvg?.type === "image/svg+xml", xOkSvg && Buffer.from(xOkSvg.body).toString("utf8"));
+  const xOctet = await iconAt("octet.example");
+  check("a /favicon.ico sent as application/octet-stream is read and typed by its bytes: a 32px PNG, used when nothing better exists", xOctet.w === 32 && xOctet.type === "image/png", xOctet);
+  const xFake = await iconAt("fake-icon.example");
+  check("a page of HTML that says image/png is no icon", xFake.w === null && xFake.type === null, xFake);
+  const xApexOpts = { ...Lg.iconTest.opts, resolve: async (h: string) => (h === "apexdown.example" ? [] : ["127.0.0.1"]) };
+  const xApexAt = siteAsked.length;
+  const xApex = await Lg.lookupSiteIcon("apexdown.example", xApexOpts);
+  check(
+    "a website whose bare domain can't be reached is read at its www host: its apple-touch-icon",
+    xApex.img?.type === "image/png" && Lg.imageWidth(new Uint8Array(xApex.img.body)) === 180 && siteAsked.slice(xApexAt).every((x) => x.host === "www.apexdown.example"),
+    { passing: xApex.passing, asked: siteAsked.slice(xApexAt) },
+  );
+  check("www and the bare domain are each other's twin; any other host has none", Lg.otherHost("acme.com") === "www.acme.com" && Lg.otherHost("www.acme.co.uk") === "acme.co.uk" && Lg.otherHost("shop.acme.com") === null);
+  const xFilesIn = (d: string) => {
+    try {
+      return readdirSync(d).length;
+    } catch {
+      return 0;
+    }
+  };
+  const xFilesBefore = xFilesIn(iconDir);
+  const xHangOpts = { ...Lg.iconTest.opts, timeoutMs: 300 };
+  const xH1 = await Lg.logoImage("hang.example", Date.now(), xHangOpts);
+  const xFilesAfter = xFilesIn(iconDir);
+  check("a site that times out is a miss that may pass: RETRY_LATER, never written to the volume as a 7-day miss", xH1 === Lg.RETRY_LATER && xFilesAfter === xFilesBefore, { xH1: String(xH1), xFilesBefore, xFilesAfter });
+  hang = false;
+  const xHAt = siteAsked.length;
+  const xH2 = await Lg.logoImage("hang.example", Date.now(), xHangOpts);
+  check("within SOFT_MS it is not asked again (no storm on a site that is down)", xH2 === Lg.RETRY_LATER && siteAsked.length === xHAt, { xH2: String(xH2) });
+  const xH3 = await Lg.logoImage("hang.example", Date.now() + Lg.SOFT_MS + 1000, xHangOpts);
+  check("after SOFT_MS it is asked again, and the icon it has now is used and kept", !!xH3 && typeof xH3 !== "symbol" && Lg.imageWidth(new Uint8Array(xH3.body)) === 128, String(xH3));
+  Lg.iconTest.waitMs = 1;
+  const xPend = await ask(pub(CO.elm.id));
+  check("a look-up still running after WAIT_MS: 503, retry-after, never cached (it goes on)", xPend.status === 503 && xPend.headers.get("cache-control") === "no-store" && !!xPend.headers.get("retry-after"), { status: xPend.status, headers: headersOf(xPend) });
+  await Lg.logoImage(CO.elm.site);
+  Lg.iconTest.waitMs = undefined;
+  const xDone = await ask(pub(CO.elm.id));
+  check("asked again once it has finished: its answer from memory (no icon: 204, kept an hour)", xDone.status === 204 && xDone.headers.get("cache-control") === "public, max-age=3600", { status: xDone.status, headers: headersOf(xDone) });
+  check(
+    "these went only to each company's own site (www and the bare domain included)",
+    siteAsked.slice(from).every((x) => [x.host, x.host.replace(/^www\./, "")].some((h) => h in MORE_SITES || h === "hang.example" || h === CO.elm.site)) && fetched.length === fetchedBefore,
     [...new Set(siteAsked.slice(from).map((x) => x.host))],
   );
 
