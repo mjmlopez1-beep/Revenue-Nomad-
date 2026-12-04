@@ -224,7 +224,12 @@ async function main() {
   check("the counts are the view's own", w1.includes("1,234") && w1.includes("567") && w1.includes("42"));
   check("the questions are there", /lp-faq/.test(h1) && /What does it cost\?/.test(w1));
   check("Works with is there (the logos line)", /lp-works/.test(h1) && /Slack/.test(w1));
-  check("the garden picture, with words for it", /src="\/brand\/skin\/garden\.webp"/.test(h1) && /alt="A terraced garden\./.test(h1));
+  check("the garden picture, with words for it: the path's five stops in order", /src="\/brand\/skin\/garden\.webp"/.test(h1) && /alt="A terraced garden\. A golden path climbs from a point marked You, past a fractional need signal and a mutual contact, up the stairs to an introduction, and on to an archway marked Contract signed\."/.test(h1));
+  {
+    const stops = [...h1.matchAll(/<span class="mk-garden-stop[^"]*" aria-hidden="true"[^>]*>(.*?)<\/span><\/span>(?=<span class="mk-garden-stop|<\/div>)/g)].map((m) => text(m[1]));
+    check("the garden's five callouts are real words over the picture, bottom to top", JSON.stringify(stops) === JSON.stringify(["You", "Fractional need signal", "Mutual contact", "Introduction", "Contract signed"]), stops);
+    check("each callout has its leader line to the path", (h1.match(/<svg class="mk-garden-leads"[\s\S]*?<\/svg>/)?.[0].match(/<polyline /g) ?? []).length === 5);
+  }
 
   // Through the beta link.
   const h2 = render({ workflows: true, google: false, closeHidden: true, soon: ["proposals", "evidence"], skin: true }, "/beta");
