@@ -13,6 +13,10 @@
  */
 import { CHANNEL_WORDS, LINE, STAGE_WORDS, shortDay, type PipelineRec, type PipelineView, type Stage } from "@/lib/pipeline";
 import { example, realOnly, type Example } from "../examples";
+import { planShow } from "@/lib/soon";
+
+/** Proposals "Coming soon" for the member (lib/soon.ts planShow, set from Me before the app draws): the next move is their contract. */
+export const proposalsSoon = () => planShow().soon.includes("proposals");
 
 /* ---------- the columns ---------- */
 
@@ -28,7 +32,7 @@ export const COL_NONE: Record<ColKey, string> = {
   sent: "A deal lands here when your note goes out.",
   replied: "Merlin moves a deal here when they write back.",
   meeting: "From your calendar, or when you mark a meeting.",
-  proposal: "A deal lands here when your proposal goes out.",
+  proposal: "A deal lands here when your contract or proposal goes out.",
   won: "When the client signs, or you mark it won.",
   closed: "Nothing lost. Lost, Not now and Went quiet fold here.",
 };
@@ -72,10 +76,11 @@ export function nextOf(r: PipelineRec, today: string): { title: string; due: str
     case "replied":
       return { title: `Book a meeting with ${who}`, due: d.text, hot: d.hot };
     case "meeting":
+      if (r.paper?.kind === "contract" || proposalsSoon()) return { title: r.paper ? "Send the contract" : "Send your contract", due: d.text, hot: d.hot };
       return { title: r.paper ? "Send the proposal" : "Send a proposal", due: d.text, hot: d.hot };
     case "proposal":
       if (r.paper?.tone === "you") return { title: r.paper.kind === "contract" ? "Sign the contract: you are next" : "Countersign the proposal", due: "Due today", hot: true };
-      return { title: "Check in on your proposal", due: d.text, hot: d.hot };
+      return { title: r.paper?.kind === "contract" ? "Check in on your contract" : "Check in on your proposal", due: d.text, hot: d.hot };
     case "won":
       return { title: r.seat ? "Your seat here is confirmed" : r.won ? "Add it as your seat" : "Add the terms and your seat", due: r.won?.start ? `Starts ${monthShort(r.won.start)}` : "", hot: false };
     case "lost":

@@ -31,7 +31,7 @@ import { useUi } from "../../../ui";
 import { useApp } from "../../../shell/pages";
 import { loadPipeline, pipelineAct, usePipeline } from "../../../pipelineStore";
 import { usePlans } from "../../../network/useWays";
-import { COL_NONE, FILTERS, SORTS, colOf, dropStage, nextOf, passes, sortDeals, toWords, wayLine, wayOf, closedWords, type ColKey, type FilterKey, type RouteHint, type SortKey } from "../../../pipeline/model";
+import { COL_NONE, FILTERS, proposalsSoon, SORTS, colOf, dropStage, nextOf, passes, sortDeals, toWords, wayLine, wayOf, closedWords, type ColKey, type FilterKey, type RouteHint, type SortKey } from "../../../pipeline/model";
 import { DealDrawer } from "../../../pipeline/DealDrawer";
 import { AddDeal, AddFromList } from "../../../pipeline/AddDeal";
 import { Band, Chips, CoMark, Failed, MatchCount, More, NoMatch, Skel, St, Tabs, WorkMain, money, type MenuItem, type Tone } from "../parts";
@@ -510,10 +510,10 @@ export function Ui3Pipeline() {
           {!openHead.unknown && openHead.left && <em>{openHead.left}</em>}
         </div>
         <div className="pl-metric sub">
-          <span className="w-kicker">Proposals out</span>
+          <span className="w-kicker">{proposalsSoon() ? "Out for signature" : "Proposals out"}</span>
           <b data-unknown={propsHead.unknown || undefined}>{propsHead.big}</b>
           <small>
-            {propsHead.unknown ? propsHead.left : `Monthly revenue proposed · ${m.propsN} ${m.propsN === 1 ? "opportunity" : "opportunities"}`}
+            {propsHead.unknown ? propsHead.left : `Monthly revenue ${proposalsSoon() ? "in contracts out" : "proposed"} · ${m.propsN} ${m.propsN === 1 ? "opportunity" : "opportunities"}`}
           </small>
           <em>Part of the open pipeline</em>
         </div>

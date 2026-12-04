@@ -75,6 +75,11 @@ export function Ui3Contracts() {
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  // The plan that sends for signature: Pro while Close is hidden (Me.closeHidden), else Close.
+  const sendPlan = c.me.closeHidden ? "Pro" : "Close";
+  // Proposals "Coming soon" for this member (lib/soon.ts): the page doesn't promise proposals here.
+  const propsSoon = !!c.me.soon?.keys.includes("proposals");
+  const lead = propsSoon ? "Everything you send for signature." : "Everything you send for signature, proposals too.";
 
   const reload = useCallback(async () => {
     const v = await loadView();
@@ -171,8 +176,8 @@ export function Ui3Contracts() {
       <WorkMain group="Work" title="Contracts">
         <Band density="none" title="Contracts." sub="For now, everything you send for signature lives in Proposals: contracts and signed proposals are under Signed or closed there, with each signer, the audit trail and the signed PDF." />
         {!c.me.plan?.canClose && tier !== "close" && (
-          <Gate title="Sending for signature is on Close" onPlans={() => openPlans("billing")}>
-            {tier === "pro" ? "Pro opens every company. Sending contracts and proposals for signature, with the signed copy and its audit trail, is on Close." : "You can prepare a contract now and send it after you upgrade to Close."}
+          <Gate title={`Sending for signature is on ${sendPlan}`} onPlans={() => openPlans("billing")}>
+            {tier === "pro" && !c.me.closeHidden ? "Pro opens every company. Sending contracts and proposals for signature, with the signed copy and its audit trail, is on Close." : `You can prepare a contract now and send it after you upgrade to ${sendPlan}.`}
           </Gate>
         )}
         <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("proposals")}>
@@ -191,7 +196,7 @@ export function Ui3Contracts() {
         </>
       ) : !view ? (
         <>
-          <Band density="none" title="Contracts." sub="Everything you send for signature, proposals too." />
+          <Band density="none" title="Contracts." sub={lead} />
           <Skel rows={5} />
         </>
       ) : screen.k === "flow" ? (
@@ -236,7 +241,7 @@ export function Ui3Contracts() {
     const others = v.rows.filter((r) => r.status === "awaiting").length;
     const counts = Object.fromEntries(FILTERS.map((f) => [f.k, v.rows.filter(f.has).length])) as Record<Filter, number>;
     const waits = [yours ? `${yours} waiting on you` : null, others ? `${others} waiting on ${others === 1 ? "a client" : "clients"}` : null].filter(Boolean).join(", ");
-    const sub = `Everything you send for signature, proposals too.${waits ? ` ${waits[0].toUpperCase()}${waits.slice(1)}.` : ""}`;
+    const sub = `${lead}${waits ? ` ${waits[0].toUpperCase()}${waits.slice(1)}.` : ""}`;
     const send = (
       <div className="w-row" style={{ marginTop: 6 }}>
         <button type="button" className="m-btn m-btn-sm m-btn-primary" onClick={() => setScreen({ k: "flow", init: { kind: "new" } })}>
@@ -250,20 +255,21 @@ export function Ui3Contracts() {
         <Band density="none" title="Contracts." sub={sub} extra={v.rows.length ? send : undefined} />
         {!v.canSend && (
           // Sending is Close (lib/proposals/store.ts PRO_SEND; onFree is "not Close"): Free and Pro are told so, by name (F34).
-          <Gate title="Sending for signature is on Close" onPlans={() => openPlans("billing")}>
-            {c.me.plan?.tier === "pro" ? "Pro opens every company. Sending contracts and proposals for signature, with the signed copy and its audit trail, is on Close. You can prepare a contract now." : "You can prepare a contract now and send it after you upgrade to Close."}
+          <Gate title={`Sending for signature is on ${sendPlan}`} onPlans={() => openPlans("billing")}>
+            {c.me.plan?.tier === "pro" && !c.me.closeHidden ? "Pro opens every company. Sending contracts and proposals for signature, with the signed copy and its audit trail, is on Close. You can prepare a contract now." : `You can prepare a contract now and send it after you upgrade to ${sendPlan}.`}
           </Gate>
         )}
         {!v.rows.length ? (
           <Empty
             title="Nothing sent for signature yet"
             act={
-              <button type="button" className="m-btn m-btn-sm m-btn-primary" onClick={() => setScreen({ k: "flow", init: { kind: "new" } })}>
-                <WIc n="send" /> Send for signature
+              // Without sending on the plan the plan gate above holds the one filled button: this one prepares (F34).
+              <button type="button" className={`m-btn m-btn-sm ${v.canSend ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => setScreen({ k: "flow", init: { kind: "new" } })}>
+                <WIc n="send" /> {v.canSend ? "Send for signature" : "Prepare a contract"}
               </button>
             }
           >
-            Drop a PDF, pick who signs, place the fields and send. Merlin keeps the signed copy and its audit trail. Proposals you send show here too.
+            Drop a PDF, pick who signs, place the fields and send. Merlin keeps the signed copy and its audit trail.{propsSoon ? "" : " Proposals you send show here too."}
           </Empty>
         ) : (
           <>

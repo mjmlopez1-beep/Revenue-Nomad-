@@ -82,9 +82,13 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
   const seats = c.shell.seats;
   const sl = useSeatList(seats);
   const { view: net } = useNetwork();
-  const close = me.plan?.canClose ?? true;
+  // Evidence Bank "Coming soon" for this member (lib/soon.ts): no case column to fill, no call to /api/evidence (it refuses).
+  const evSoon = !!me.soon?.keys.includes("evidence");
+  const close = (me.plan?.canClose ?? true) && !evSoon;
+  // The plan that has it: Pro while Close is hidden (Me.closeHidden), else Close.
+  const evPlan = me.closeHidden ? "On the Pro plan" : "On the Close plan";
   // Evidence Bank (Close): each seat's case, and a seat added during the visit starts its draft.
-  const evOn = seatEvidenceOn(c.ui2, me.plan);
+  const evOn = seatEvidenceOn(c.ui2, me.plan) && !evSoon;
   // The first visit is read once, when the page opens: confirming a guess here moves the strip on to "Step 2 done".
   const [first] = useState(() => seats.length === 0);
   const [cur, setCur] = useState<string | null>(() => c.shell.seatFocus ?? null);
@@ -208,7 +212,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
     { name: "Verification", fill: list.length ? `${verN} of ${list.length} verified` : `${gSum} to confirm` },
     { name: "Earned", fill: `${plural(earnedAll, "credit")} so far` },
     { name: "Ways in it created", fill: plural(waysAll, "way") + " in" },
-    { name: "Evidence case", fill: seatCasesFill(cases, seatIds, close) },
+    { name: "Evidence case", fill: evSoon ? "Coming soon" : seatCasesFill(cases, seatIds, close, evPlan) },
     { name: "Your rate", fill: "You choose who sees it" },
   ];
   // Click a header to sort your seats by it, both ways (the guesses to confirm stay on top).
@@ -232,9 +236,9 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
     </button>
   );
   // A guess has no case until it is confirmed; a seat of theirs finishes its case in Evidence Bank.
-  const guessCase = close ? <Two t="Starts once you confirm" sub="A draft case for the seat" tone="muted" /> : <Two t="On the Close plan" sub="Evidence Bank" tone="muted" />;
-  const seatCase = (e: { id: string }, name: string) =>
-    close ? <SeatCaseCell seatId={e.id} status={cases?.get(e.id)} page={c.page} openPage={c.openPage} name={name} /> : <Two t="On the Close plan" sub="Evidence Bank" tone="muted" />;
+  const notHere = <Two t={evSoon ? "Coming soon" : evPlan} sub="Evidence Bank" tone="muted" />;
+  const guessCase = close ? <Two t="Starts once you confirm" sub="A draft case for the seat" tone="muted" /> : notHere;
+  const seatCase = (e: { id: string }, name: string) => (close ? <SeatCaseCell seatId={e.id} status={cases?.get(e.id)} page={c.page} openPage={c.openPage} name={name} /> : notHere);
 
   const guessRow = (x: Guess, n: number) => {
     const on = open === x.id;
@@ -429,7 +433,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
                 {s0Earned && s0Earned.waiting && !s0Earned.paid ? "Its credits arrive when another member confirms a fact on it." : `It earned ${plural(s0Earned?.paid ?? 0, "credit")} so far.`} Next, bring in who you know. It turns into warm paths.
               </span>
               <button type="button" className="btn btn-pine" onClick={() => c.start.run("network")}>
-                Bring in who you know
+                Connect your network
               </button>
             </>
           )}
@@ -601,7 +605,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
               {[
                 { k: "1 · You", h: "Confirm a guess or add a seat", p: "Your name goes on the seat. At a company Merlin knows, the credits are paid at once." },
                 { k: "2 · Another member", h: "Someone confirms a fact on it", p: "At a company new to Merlin the credits wait for this, or for an admin check. A seat matched to work you published starts verified." },
-                { k: "3 · Verified", h: "It becomes a way in", p: "The people you worked with there turn into warm paths. With Evidence Bank, it also starts a draft case for you." },
+                { k: "3 · Verified", h: "It becomes a way in", p: `The people you worked with there turn into warm paths.${evOn ? " With Evidence Bank, it also starts a draft case for you." : ""}` },
                 ...(c.network
                   ? [{ k: "More guesses, no typing", h: net?.google ? "Google is connected" : "Connect Google", p: "Merlin reads who you met and how often from your calendar, then suggests seats. It never reads the text of a message.", link: { t: net?.google ? "Manage connections" : "Connect Google", go: () => c.start.run("network") } }]
                   : []),

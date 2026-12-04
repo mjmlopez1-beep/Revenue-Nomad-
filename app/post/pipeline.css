@@ -483,6 +483,8 @@
 
 /* a few quick picks about a client just won (ClientPicks): optional, each a normal company fact */
 .cp-picks { display: flex; flex-direction: column; gap: 12px; }
+/* Its heading is a whole line (the shared .mn-k is a 56px key column elsewhere, which broke it one word a line). */
+.cp-picks > legend.mn-k { width: auto; float: none; padding: 0; margin: 0 0 2px; font-size: 15px; line-height: 20px; font-weight: 700; color: var(--ink); }
 .cp-note { margin: 0; font-size: 13px; color: var(--muted); }
 .cp-q { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .cp-ql { font-size: 13.5px; font-weight: 600; color: var(--ink); }

@@ -269,7 +269,7 @@ export function alertGroups(x: Inputs): Group[] {
     group: "you",
     kind: "known",
     name: "Someone you know changed jobs",
-    watch: alerts?.sources ? "Your own contacts · Google, your LinkedIn file, your contacts file" : "Bring in who you know to start",
+    watch: alerts?.sources ? "Your own contacts · Google, your LinkedIn file, your contacts file" : "Connect your network to start",
     tag: "New",
     trig: "A new leader you know",
     det: "matched on their whole name and the new company",
@@ -341,15 +341,19 @@ export function alertGroups(x: Inputs): Group[] {
 
   /* ---- proposals (Close) ---- */
   const closeOpen = !!close?.open;
+  // The plan that has them: Pro while Close is hidden (Me.closeHidden), else Close.
+  const planWord = me.closeHidden ? "Pro" : "Close";
+  // Proposals "Coming soon" for this member (lib/soon.ts): its alerts have nothing to watch, so they aren't listed.
+  const proposalsSoon = !!me.soon?.keys.includes("proposals");
   const latest = new Map<string, string>();
   for (const it of close?.items ?? []) if (!latest.has(it.kind) || it.at > (latest.get(it.kind) ?? "")) latest.set(it.kind, it.at);
   const proposalRows: Row[] = ALERT_ROWS.map((r) => {
     const p = close?.prefs?.[r.kind];
     const fixedEmail = r.kind === "signed";
     const chips: Chip[] = [
-      !closeOpen ? chip("email", false, "none", "Part of Close") : !close?.email ? chip("email", false, "none", "Merlin doesn't send email yet") : fixedEmail ? chip("email", true, "fixed", "The signed copy and a decline always come by email") : chip("email", !!p?.email),
-      !closeOpen ? chip("slack", false, "none", "Part of Close") : !close?.slack ? chip("slack", false, "connect") : chip("slack", !!p?.slack),
-      !closeOpen ? chip("bell", false, "none", "Part of Close") : chip("bell", !!p?.app),
+      !closeOpen ? chip("email", false, "none", `Part of ${planWord}`) : !close?.email ? chip("email", false, "none", "Merlin doesn't send email yet") : fixedEmail ? chip("email", true, "fixed", "The signed copy and a decline always come by email") : chip("email", !!p?.email),
+      !closeOpen ? chip("slack", false, "none", `Part of ${planWord}`) : !close?.slack ? chip("slack", false, "connect") : chip("slack", !!p?.slack),
+      !closeOpen ? chip("bell", false, "none", `Part of ${planWord}`) : chip("bell", !!p?.app),
     ];
     return {
       id: `proposal:${r.kind}`,
@@ -357,7 +361,7 @@ export function alertGroups(x: Inputs): Group[] {
       kind: "proposal",
       name: r.label,
       watch: "Your proposals",
-      tag: closeOpen ? null : "Close",
+      tag: closeOpen ? null : planWord,
       trig: r.label,
       det: r.line.replace(/\.$/, ""),
       triggers: null,
@@ -367,7 +371,7 @@ export function alertGroups(x: Inputs): Group[] {
       canSwitch: closeOpen,
       last: whenWords(latest.get(r.kind), x.nowMs),
       logKey: `proposal:${r.kind}`,
-      held: closeOpen ? null : "Part of Close",
+      held: closeOpen ? null : `Part of ${planWord}`,
       proposal: r.kind,
     };
   });
@@ -375,7 +379,7 @@ export function alertGroups(x: Inputs): Group[] {
   const mk = (key: Group["key"], name: string, note: string, rows: Row[]): Group => ({ key, name, note, rows, on: rows.filter((r) => r.on).length });
   return [
     mk("lists", "Your lists", starterRows.length && !listRows.length ? "Your starter lists are here. Turn one on." : "", [...listRows, ...starterRows, radar, ...(digest ? [digest] : []), follows]),
-    mk("proposals", "Proposals and contracts", closeOpen ? "Part of Close" : "Part of Close. They start with your first proposal.", proposalRows),
+    ...(proposalsSoon ? [] : [mk("proposals", "Proposals and contracts", closeOpen ? "" : `Part of ${planWord}. They start with your first proposal.`, proposalRows)]),
     mk("you", "You and your network", "", [known, message, peer, seat]),
   ];
 }
@@ -426,6 +430,12 @@ export interface Recipe {
   plan: "Pro" | null;
   cost: string;
 }
+/** The starter gallery's line: how many it shows, counted (never a number it doesn't show). */
+export function recipeLead(n: number): string {
+  const many = ["No", "One", "Two", "Three", "Four", "Five", "Six"][n] ?? String(n);
+  return `${many} that ${n === 1 ? "fits" : "fit"} a new member. Each says what it does. Alerts never spend credits, and nothing is on until you turn it on.`;
+}
+
 export function recipes(me: Me, starters: StarterRef[], hasSources: boolean): Recipe[] {
   const fn = me.function && me.function !== "Other" ? me.function : null;
   const icp = starters.find((s) => s.key === "icp");
@@ -435,7 +445,7 @@ export function recipes(me: Me, starters: StarterRef[], hasSources: boolean): Re
   if (ended) out.push({ key: "ended-seat", say: `When a ${fn ? `${fn} ` : ""}seat ends at your kind of company, tell me.`, plan: null, cost: "Free" });
   if (icp) out.push({ key: "icp-leader", say: "When a new leader starts at a company on your ideal client list, tell me.", plan: onFree(me) ? "Pro" : null, cost: "Free" });
   if (icp) out.push({ key: "icp-funding", say: "When a company on your ideal client list raises money, as its SEC filing says, tell me.", plan: null, cost: "Free" });
-  out.push({ key: "known", say: hasSources ? "When someone you know starts at another company, tell me." : "When someone you know starts at another company, tell me. Bring in who you know first.", plan: null, cost: "Free" });
+  out.push({ key: "known", say: hasSources ? "When someone you know starts at another company, tell me." : "When someone you know starts at another company, tell me. Connect your network first.", plan: null, cost: "Free" });
   out.push({ key: "radar", say: `When a company moves into your ${FEATURE_NAME}, tell me every morning.`, plan: null, cost: "Free" });
   return out.slice(0, 6);
 }

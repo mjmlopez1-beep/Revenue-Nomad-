@@ -376,6 +376,7 @@ async function main() {
   const held = await t.perform(JORDAN, { type: "add", company: "Quillmark Data", newEngagement: true, engagementFields: { status: "Ended", function: "Sales", role: "Fractional VP Sales", operator: jn }, operatorMemberId: "me" } as never, BASE);
   const s8 = await t.loadState();
   check("the answer says someone else holds this seat and will be asked", held.message.includes("Someone else holds this seat. Merlin will ask them to confirm."), held.message);
+  check("the reason it waits is the other holder, not a company new to Merlin", !held.message.includes(t.PENDING_WHY), held.message);
   check("no credit is paid until it is confirmed", s8.ledger.filter((l) => l.memberId === "mem_jordan" && l.delta > 0).length === before8, s8.ledger.filter((l) => l.memberId === "mem_jordan").slice(-5));
   check("the seat waits to be confirmed (pendingSeats)", (s8.pendingSeats ?? []).some((p) => p.memberId === "mem_jordan" && p.companyId === "c_quill"), s8.pendingSeats);
   check("the member who holds the active seat is asked to confirm it", (s8.inbox?.mem_theo ?? []).some((x) => x.id.startsWith("confirm-seat:")), s8.inbox?.mem_theo);

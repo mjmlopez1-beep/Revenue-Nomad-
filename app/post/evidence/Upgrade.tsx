@@ -8,15 +8,19 @@
 import { IconCheck, IconLock } from "../../ui/shared";
 import { openPlans } from "../Billing";
 import { UPGRADE } from "./evidenceModel";
+import { planShow } from "@/lib/soon";
 
 export function EvidenceUpgrade({ tier }: { tier: "free" | "pro" | "close" }) {
+  // While Close is hidden (lib/soon.ts planShow) Evidence Bank is on Pro: the screen names the plan a member can buy.
+  const hidden = planShow().closeHidden;
+  const plan = (s: string) => (hidden ? s.replace(/\bClose\b/g, "Pro") : s);
   return (
     <div className="ev-upg" data-plan={tier} data-evidence-gate>
       <div className="ev-upg-card">
         <span className="ev-upg-pill">
-          <IconLock size={12} /> Close
+          <IconLock size={12} /> {hidden ? "Pro" : "Close"}
         </span>
-        <h1 className="ev-upg-title">{UPGRADE.title}</h1>
+        <h1 className="ev-upg-title">{plan(UPGRADE.title)}</h1>
         <p className="ev-upg-lead">{UPGRADE.lead}</p>
         <ul className="ev-upg-points">
           {UPGRADE.points.map((x) => (
@@ -33,10 +37,10 @@ export function EvidenceUpgrade({ tier }: { tier: "free" | "pro" | "close" }) {
         </ul>
         <div className="ev-upg-foot">
           <button type="button" className="btn btn-pine" onClick={() => openPlans("proposals")}>
-            {UPGRADE.cta}
+            {plan(UPGRADE.cta)}
           </button>
           <span className="ev-upg-note">
-            You are on {tier === "pro" ? "Pro" : "Free"}. Close also has proposals and contracts. Building a case never costs credits.
+            {hidden ? "You are on Free. Pro also opens every company and sends contracts for signature. Building a case never costs credits." : `You are on ${tier === "pro" ? "Pro" : "Free"}. Close also has proposals and contracts. Building a case never costs credits.`}
           </span>
         </div>
       </div>

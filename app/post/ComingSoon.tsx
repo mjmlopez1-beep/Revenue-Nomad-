@@ -18,7 +18,7 @@ export function ComingSoon({ k, me, contractsHref, onContracts }: { k: SoonKey; 
       <PageHead title={page.name} lead={SOON_TAG} />
       <EmptyState
         spot={k === "proposals" ? "inviteSent" : "factAdded"}
-        title={`${page.name} is coming soon`}
+        title="What it will do"
         role="status"
         action={k === "proposals" && (contractsHref || onContracts) ? { label: "Open Contracts", href: contractsHref, onClick: onContracts ? (e?: unknown) => ((e as { preventDefault?: () => void })?.preventDefault?.(), onContracts()) : undefined } : undefined}
       >

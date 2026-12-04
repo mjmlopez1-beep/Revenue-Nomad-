@@ -21,6 +21,7 @@ import { loadSeed, loadState, viewPatch, tableInternals as T } from "../table";
 import { NEUTRAL_VOICE, expandContractions, styleOf, type VoiceStyle } from "../voice";
 import { upgradeUrl } from "../plan";
 import { PRICES } from "../billing/rules";
+import { closeHiddenOn } from "../soon";
 import { ProposalProblem, companyFor, lookUpCompany, proposalInternals as PI } from "../proposals/store";
 import { readOriginal } from "./files";
 import { docRec } from "./store";
@@ -28,6 +29,8 @@ import { emailsIn, findParties, readPdfText, type FoundParty, type PageText, typ
 import type { DocField, DocumentRec, FieldKind } from "./types";
 
 export const SMART_PLAN = `Merlin placing the fields for you is on Close: $${PRICES.closeMonth} a month. You can place them by hand.`;
+/** SMART_PLAN as a member reads it: while Close is hidden, Pro carries it. */
+export const smartPlan = (): string => (closeHiddenOn() ? `Merlin placing the fields for you is on Pro: $${PRICES.month} a month. You can place them by hand.` : SMART_PLAN);
 export const NOTHING_FOUND = "Merlin couldn't find signature lines in this contract, so place the fields by hand.";
 
 export interface SmartSigner {
@@ -300,7 +303,7 @@ async function makerOf(token: string, pub: string): Promise<{ name: string; titl
 export async function readContract(token: string | null, id: string, origin?: string, nowMs = Date.now()): Promise<{ document: DocumentRec; reading: SmartReading }> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = PI.memberOf(seed, s, token);
-  if (!T.closeNow(s, me.id, nowMs)) throw new ProposalProblem(SMART_PLAN, 403, upgradeUrl(PI.base(origin), "proposals"));
+  if (!T.closeNow(s, me.id, nowMs)) throw new ProposalProblem(smartPlan(), 403, upgradeUrl(PI.base(origin), "proposals"));
   const d = (s.documents ?? []).find((x) => x.id === id && x.memberId === me.id);
   if (!d) throw new ProposalProblem("That document isn't there anymore. Open Proposals again.", 404);
   if (d.sentAt) throw new ProposalProblem("It went out for signature already.");
