@@ -42,6 +42,8 @@ import { LockedPair, lockedPairOn } from "../LockedPair";
 import { coPeople, leadersFirst, nameKey, noPathSteps, openRolesOf, reportLine, seatWays, seatsOf, type OpenRoleLine } from "./coIntel";
 import { ConnectContacts, NoPath, PeoplePanel, SeatWayList, SeatsPanel } from "./CompanyPeople";
 import { seniorityOf } from "@/lib/seniority";
+import { ICP_FACT } from "@/lib/idealClient";
+import { FactTap } from "./FactTap";
 import "./company.css";
 
 /** The words for this page's fit (the same as Crystal Ball's): what the count is, and a fact not on file. */
@@ -220,6 +222,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
   // Each fact once (F30): a locked company's line already carries its size and revenue.
   const line = coLine(i);
   const sub = [line, size && !line.includes(size) ? `${size} people` : null, stage && !line.includes(stage) ? stage : null].filter(Boolean).join(" · ");
+  const ind = shown(i.c.cells.industry);
 
   if (!fit) return <Wait />;
   return (
@@ -231,7 +234,19 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             <h1 className="m-display" tabIndex={-1}>
               {coName(i)}
             </h1>
-            <p className="m-sub">{sub}</p>
+            <p className="m-sub">
+              {/* The industry under the name opens its fact sheet: confirm it, fix it or report it here. */}
+              {ind && !i.c.hidden && sub.startsWith(ind) ? (
+                <>
+                  <FactTap companyId={i.c.id} field="industry" cell={i.c.cells.industry}>
+                    {ind}
+                  </FactTap>
+                  {sub.slice(ind.length)}
+                </>
+              ) : (
+                sub
+              )}
+            </p>
             {i.c.hidden && <p className="m-small">This company is locked. Its name, website and people open with it. The full record says what it costs, and nothing is spent until you say yes.</p>}
           </div>
           <div className="cv-acts">
@@ -434,8 +449,13 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                                   {NOT_ON_FILE}{" "}
                                   <EnrichBtn i={i} field={tr.fact ?? null} onRecord={onRecord} />
                                 </>
-                              ) : (
+                              ) : i.c.hidden ? (
                                 tr.value
+                              ) : (
+                                // The value opens its fact sheet: confirm it, fix it or report it.
+                                <FactTap companyId={i.c.id} field={ICP_FACT[tr.key]} cell={i.c.cells[ICP_FACT[tr.key]]}>
+                                  {tr.value}
+                                </FactTap>
                               )}
                             </td>
                             <td>

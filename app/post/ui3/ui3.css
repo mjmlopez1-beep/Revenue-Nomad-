@@ -483,3 +483,9 @@
   .ui3.ui3 :is(button, select, summary, [role=button], [role=tab]):not(.m-iconbtn, .ws-hbtn, .ws-add-phone, .m-more, [role=switch], [role=checkbox], [role=radio]) { min-height: 44px; min-width: 44px; }
   .ui3.ui3 :is(.st-feed, .rt-chip, .rt-lock, .rt-name-b) { display: inline-flex; align-items: center; }
 }
+
+/* A company fact on a card or the company view that opens its fact sheet (FactTap): confirm, fix or report it in place. */
+.ui3 .m-facttap { display: inline; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.ui3 .m-facttap:hover, .ui3 .m-facttap:focus-visible { text-decoration-style: solid; color: var(--m-ink); }
+.ui3 .m-facttap-chip { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--m-gold-wash); color: var(--m-gold-ink); font-size: 12px; font-weight: 600; line-height: 18px; text-decoration: none; vertical-align: 1px; }
+.u3p .tg-cocell .tg-coline { display: block; padding-left: 56px; margin-top: -2px; font-size: 13px; color: var(--m-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

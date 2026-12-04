@@ -291,7 +291,7 @@ function touchedIds(a: Action, out: ActionResult): string[] {
   const ids: string[] = [];
   const x = a as unknown as Record<string, unknown>;
   // A saved view's id, a rate's id or a conversation's id names no record.
-  if (["fill", "unlock", "report", "verify", "review", "adminRemove", "retract"].includes(a.type) && typeof x.id === "string") ids.push(x.id);
+  if (["fill", "unlock", "report", "verify", "fix", "pickFix", "review", "adminRemove", "retract"].includes(a.type) && typeof x.id === "string") ids.push(x.id);
   for (const k of ["companyId", "engagementId"]) if (typeof x[k] === "string" && a.type !== "benchRate") ids.push(x[k] as string);
   if (a.type === "unlockMany" && Array.isArray(a.items)) for (const it of a.items.slice(0, 60)) if (typeof it?.id === "string") ids.push(it.id);
   if ((a.type === "add" || a.type === "addPerson") && typeof out.id === "string") ids.push(out.id);

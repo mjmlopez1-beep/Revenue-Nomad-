@@ -3502,6 +3502,65 @@ button.tp-fs-row:active {
   flex: 1;
 }
 
+/* Which is right?: a fact and another member's fix, as two big choices. Fix it: the fact's own input. */
+.tp-fs-pick,
+.tp-fs-fix {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+.tp-fs-pick-q {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.tp-fs-pickbtn {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+.tp-fs-pickbtn:hover,
+.tp-fs-pickbtn:focus-visible {
+  border-color: var(--pine);
+}
+.tp-fs-pickbtn:active {
+  background: var(--pine-8);
+}
+.tp-fs-pickbtn b {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.tp-fs-pickbtn span {
+  font-size: 13.5px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.tp-fs-fix .tp-choice-list {
+  max-height: min(52vh, 420px);
+  overflow-y: auto;
+}
+.tp-fs-fix .tp-ed-err {
+  margin: 0;
+}
+.tp-fsheet-fix .tp-fs-pick + .tp-fs-rows {
+  margin-top: 16px;
+}
+.tp-fixnote {
+  color: var(--volt-ink, var(--pine));
+}
+
 /* ---------- add modal ---------- */
 .tp-modal-wrap {
   position: fixed;

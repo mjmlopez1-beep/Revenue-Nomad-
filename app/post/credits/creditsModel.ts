@@ -110,6 +110,9 @@ export function kindOf(l: Line): Kind {
   if (FREE_OPEN.test(l.reason)) return "opens";
   if (l.field === PRIVATE_RATE || l.reason === "Removed") return "rates";
   if (/^Confirmed a fact that was wrong/.test(l.reason)) return "takenBack";
+  // A fix another member agreed with (lib/table.ts): the fixer's credit, and the one the old value's adder lost.
+  if (/^Fixed /.test(l.reason)) return "added";
+  if (/^Credit taken back: members fixed/.test(l.reason)) return "takenBack";
   switch (l.reason) {
     case "unlock":
       return l.field === HIDDEN_COMPANY ? "opens" : "facts";
