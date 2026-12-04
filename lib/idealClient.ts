@@ -102,9 +102,9 @@ function sameValue(k: IcpKey, want: string, have: string): boolean {
   if (k === "businessModel") return want === "B2C" && have === "D2C";
   if (k === "motion") {
     const led = ["Inside sales", "Enterprise sales"];
-    // Product-led takes in a product-led company that added a sales team (PLG to sales), never the other way round
-    // (owner beta, 2026-12-03: "PLG to sales" on a record is a product-led company).
-    if (want === "PLG" && have === "PLG to sales") return true;
+    // How they sell is a multi-pick of PLG and Sales (owner beta, 2026-12-03): a company that is product-led and
+    // added a sales team (PLG to sales) fits either pick.
+    if ((want === "PLG" || want === SALES_LED) && have === "PLG to sales") return true;
     return (want === SALES_LED && led.includes(have)) || (have === SALES_LED && led.includes(want));
   }
   return false;
@@ -163,7 +163,6 @@ export const MODEL_CHOICES: readonly SellsChoice[] = [
 export const MOTION_CHOICES: readonly SellsChoice[] = [
   { v: "PLG", label: "PLG", short: true },
   { v: SALES_LED, label: "Sales", short: true },
-  { v: "PLG to sales", label: "PLG and Sales", short: true },
   { v: "Channel", label: "Through partners (channel)" },
 ];
 /** A pick turned on or off: Any (null) clears the list. Values keep the choices' order. */

@@ -152,8 +152,8 @@ async function main() {
     check("the unknown company's business model shows as Not on file, never a miss", u3.fitFor(unk, me).traits.find((x) => x.key === "businessModel")?.unknown === true);
     const sig = { kind: "role", fn: "Sales", co: { name: "x", industry: "SaaS", employees: null, revenue: null, country: null, region: null, model: "B2B", fit: facts.c_ent }, hiredFns: [], holderId: null } as never;
     check("Crystal Ball's one rule (matchWhy) holds a known B2B company back", match.matchWhy(sig, { fn: "Sales", icp: b2c, memberId: "mem_b2c", before: [], any: false } as never) === null);
-    check("Sales-led takes in Inside or Enterprise sales; Product-led takes in PLG and sales, never the other way round",
-      ic.criterion("motion", [ic.SALES_LED], ["Enterprise sales"]) === true && ic.criterion("motion", ["PLG"], ["PLG to sales"]) === true && ic.criterion("motion", ["PLG to sales"], ["PLG"]) === false && ic.criterion("motion", [ic.SALES_LED], ["PLG to sales"]) === false);
+    check("Sales takes in Inside or Enterprise sales; a PLG-to-sales company fits either pick; a PLG-to-sales pick (older profiles) stays strict",
+      ic.criterion("motion", [ic.SALES_LED], ["Enterprise sales"]) === true && ic.criterion("motion", ["PLG"], ["PLG to sales"]) === true && ic.criterion("motion", ["PLG to sales"], ["PLG"]) === false && ic.criterion("motion", [ic.SALES_LED], ["PLG to sales"]) === true);
   }
 
   /* ---------- 3. onboarding and the editors ---------- */
@@ -164,23 +164,23 @@ async function main() {
     check("the ideal client step asks both questions in view (SellsPicks, the compact set)", /<SellsPicks value=\{icp\} onChange=\{p\.onSell\} short /.test(setup));
     check("and leaves them out of the closed More picks, so nothing is asked twice", /<SellFields [^>]*noModelMotion \/>/.test(setup));
     check("the questions are plain words", /MODEL_Q = "Do your best clients sell to businesses or consumers\?"/.test(hunt) && /MOTION_Q = "How do they sell\?"/.test(hunt));
-    check("the compact set is B2B, B2C or Either; PLG, Sales, PLG and Sales or Any (owner's words)", eq(ic.MODEL_CHOICES.filter((c) => c.short).map((c) => c.label), ["Businesses (B2B)", "Consumers (B2C)"]) && eq(ic.MOTION_CHOICES.filter((c) => c.short).map((c) => c.label), ["PLG", "Sales", "PLG and Sales"]) && eq(ic.MOTION_CHOICES.filter((c) => c.short).map((c) => c.v), ["PLG", "Sales-led", "PLG to sales"]) && /short \? "Either" : "Any"/.test(hunt));
+    check("the compact set is B2B, B2C or Either; a multi-pick of PLG and Sales, or Any (owner's words)", eq(ic.MODEL_CHOICES.filter((c) => c.short).map((c) => c.label), ["Businesses (B2B)", "Consumers (B2C)"]) && eq(ic.MOTION_CHOICES.filter((c) => c.short).map((c) => c.label), ["PLG", "Sales"]) && eq(ic.MOTION_CHOICES.filter((c) => c.short).map((c) => c.v), ["PLG", "Sales-led"]) && !ic.MOTION_CHOICES.some((c) => c.v === "PLG to sales") && /short \? "Either" : "Any"/.test(hunt));
     check("every pick stores a value of the record's own lists", [...ic.MODEL_CHOICES, ...ic.MOTION_CHOICES].every((c) => (ic.ICP_OPTIONS.businessModel as readonly string[]).includes(c.v) || (ic.ICP_OPTIONS.motion as readonly string[]).includes(c.v)));
     check("the profile editors (Settings, the profile sheet) ask them: SellFields leads with SellsPicks", /noModelMotion \? null : <SellsPicks value=\{value\} onChange=\{onChange\} headingClass=\{headingClass\} \/>/.test(hunt) && /<IcpFields value=\{d\.icp\}/.test(src("app/post/settings/SettingsPage.tsx")));
     check("no em dash in the new words", ![...ic.MODEL_CHOICES, ...ic.MOTION_CHOICES].some((c) => /—/.test(c.label)) && !/—/.test(Object.values(ic.SELLS_WORDS).join(" ")));
-    // The taps as onboarding makes them: B2B, then Both and Sales-led for the motion.
+    // The taps as onboarding makes them: B2B, then both PLG and Sales for the motion.
     let icp = { ...OLD } as import("../lib/tableTypes").Icp;
     icp = { ...icp, businessModel: ic.toggleSells(icp.businessModel, "B2B", ic.MODEL_CHOICES) };
-    icp = { ...icp, motion: ic.toggleSells(icp.motion, "PLG to sales", ic.MOTION_CHOICES) };
+    icp = { ...icp, motion: ic.toggleSells(icp.motion, "PLG", ic.MOTION_CHOICES) };
     icp = { ...icp, motion: ic.toggleSells(icp.motion, ic.SALES_LED, ic.MOTION_CHOICES) };
-    check("picks keep the choices' order", eq(icp.motion, ["Sales-led", "PLG to sales"]), icp.motion);
+    check("picks keep the choices' order", eq(icp.motion, ["PLG", "Sales-led"]), icp.motion);
     // Looks right sends the profile action with the ideal client.
     await t.perform("tok-icps-new", { type: "profile", function: "Sales", icp, setupLater: false } as never, BASE);
     const stored = (await t.exportState()).profiles.mem_new.icp!;
     // The server keeps each list in its pick list's order (RN_MOTIONS, then Sales-led).
-    check("onboarding's answers are saved with the ideal client", eq(stored.businessModel, ["B2B"]) && eq(stored.motion, ["PLG to sales", "Sales-led"]) && eq(stored.industries, ["SaaS"]), stored);
+    check("onboarding's answers are saved with the ideal client", eq(stored.businessModel, ["B2B"]) && eq(stored.motion, ["PLG", "Sales-led"]) && eq(stored.industries, ["SaaS"]), stored);
     const me = (await t.buildView("tok-icps-new")).me!;
-    check("they read as what the member chose", eq(me.ideal?.stated?.businessModel, ["B2B"]) && eq(me.ideal?.stated?.motion, ["PLG to sales", "Sales-led"]), me.ideal);
+    check("they read as what the member chose", eq(me.ideal?.stated?.businessModel, ["B2B"]) && eq(me.ideal?.stated?.motion, ["PLG", "Sales-led"]), me.ideal);
     const v = await view("tok-icps-new");
     check("and Crystal Ball follows at once: the B2B sales-led or product-led-to-sales companies, and the unknown one", eq(ids(v), pubs(["c_plgs", "c_ent", "c_unk"])), ids(v));
     await t.perform("tok-icps-new", { type: "profile", icp: { ...stored, businessModel: [], motion: [] } } as never, BASE);
