@@ -58,7 +58,7 @@ export function ImportPicker({ onClose }: { onClose: () => void }) {
         </div>
         {!pick ? (
           <>
-            <p className="m-sub">Merlin shows who you know at each company. Only you see it, and it never costs a credit.</p>
+            <p className="m-sub">Merlin shows who you know at each company.</p>
             <ul className="u3-imp-list" data-picker="import">
               {IMPORT_SOURCES.map((x) => (
                 <li key={x.k}>
