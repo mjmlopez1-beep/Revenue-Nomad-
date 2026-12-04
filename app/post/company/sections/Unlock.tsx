@@ -14,6 +14,7 @@ import { companyLater, freeCompanyNow, openAllCost, proOpensUsed, unlockFreeWord
 import { useOpenSay } from "../../ui3/head";
 import { EnvCtx, UNLOCK_COMPANY, UNLOCK_ROLE_SAY, UNLOCK_ROLE_SHORT, earnLine, listOf, openRole, pickExempt, useEnv, useEscape } from "./env";
 import { AddFact } from "./Facts";
+import { LockedPair, lockedPairOn } from "../../LockedPair";
 
 /* ---------- unlock all ---------- */
 
@@ -268,6 +269,8 @@ export function UnlockCompany({ id, rate, roles, bar }: { id: string; rate: bool
   const included = !roles ? "Name, website and logo" : rate ? "Job posting and rate included" : "Job posting included";
   // Short of the price: "Get 2 credits" opens the ways to get them (earn one, the top-up, Pro).
   const say = useOpenSay();
+  // Free, at a locked company that fits their ideal client: the two choices side by side (LockedPair.tsx), the zero-credit case included.
+  if (lockedPairOn(ui.me, !!ui.fitsLocked?.(id))) return <LockedPair id={id} />;
   const text = say(busy ? "Unlocking" : trialUsed ? "Opens tomorrow" : later ? "Unlocks again tomorrow" : broke ? GET_COMPANY_CREDITS : label);
   return (
     <>

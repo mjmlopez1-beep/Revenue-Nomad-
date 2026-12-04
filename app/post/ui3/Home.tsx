@@ -28,6 +28,8 @@ import { Art } from "./illustrations";
 import { useSkinArt } from "./skinArt";
 import { Ic } from "./icons";
 import { JourneyPanel } from "./Journey";
+import { AfterTrialCard } from "./AfterTrial";
+import { ConfirmQueueCard } from "./ConfirmQueue";
 import { Band, Chip, CoLogo, FitRing, ownClick } from "./parts";
 import { coFacts, coTitle, fit7, numWord, plural, predicted } from "./model";
 import { crystalButton, sinceWords } from "../todayModel";
@@ -202,7 +204,11 @@ export function Ui3Home() {
         ) : null}
 
         {/* The activation journey (CLAUDE.md): the actions that make Merlin part of the member's week, until each is done. */}
-        <JourneyPanel />
+        {/* The trial ended into Free: the card for the member's lane takes the journey's place (AfterTrial.tsx, lib/afterTrial.ts). */}
+        {me.plan?.afterTrial ? <AfterTrialCard after={me.plan.afterTrial} /> : <JourneyPanel />}
+
+        {/* Free: facts fellow fractionals added on companies the member knows, Yes or No (ConfirmQueue.tsx). Hidden when there is nothing. */}
+        <ConfirmQueueCard />
 
         {/* A first: the member's first note sent, first reply or first win, marked once (lib/milestones.ts). */}
         <Firsts me={me} pipe={pipe} />

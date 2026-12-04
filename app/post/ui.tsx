@@ -77,6 +77,8 @@ export interface Ui {
   openAdd: (o?: AddOpts) => void;
   /** The record belongs to a company hidden until the member unlocks it (no adding there). */
   isHidden: (id: string) => boolean;
+  /** A company still locked to the member that fits their ideal client (app/post/model.ts fitsIcp): on Free its unlock offers Pro beside the credits (LockedPair.tsx). */
+  fitsLocked?: (id: string) => boolean;
   /** The member holds this seat (EngagementRec.yours): only its holder adds facts about a seat. */
   holdsSeat: (engagementId: string) => boolean;
   /** Up to 3 empty facts at the company that owns this record (a company, engagement or person id). */

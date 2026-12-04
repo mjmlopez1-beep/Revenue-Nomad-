@@ -207,6 +207,11 @@ export function Health({ h }: { h: Health }) {
                     // The beta link (/beta): who joined through it, and how many of them chose a paid plan.
                     ["Beta sign-ups", n0(h.plans.beta?.signups ?? 0)],
                     ["Beta members who paid", `${n0(h.plans.beta?.converted ?? 0)} (${pct(h.plans.beta?.converted ?? 0, h.plans.beta?.signups ?? 0)})`],
+                    // After the trial (lib/afterTrial.ts): members whose trial ended into Free, by lane. Counts only.
+                    ["After the trial: found warm paths and drafted", n0(h.plans.lanes?.aha ?? 0)],
+                    ["After the trial: built a pipeline, no network", n0(h.plans.lanes?.halfway ?? 0)],
+                    ["After the trial: added seats or facts", n0(h.plans.lanes?.gave ?? 0)],
+                    ["After the trial: quiet", n0(h.plans.lanes?.quiet ?? 0)],
                   ] as const
                 ).map(([l, v]) => (
                   <div key={l}>

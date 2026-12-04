@@ -39,6 +39,7 @@ import { leadPhrase, monthYear, type LeadLine } from "@/lib/leaders/types";
 import { Chip, LIKELIHOOD_TONE, type Likelihood } from "../ui/system";
 import { SortHeader, type SortCol, type Sorter } from "../ui/sortable";
 import { rowSortCols } from "./rowSort";
+import { LockedPairCell, lockedPairOn } from "./LockedPair";
 
 /**
  * How fractional friendly a company is, as a plain label. Hover for the reason and the score.
@@ -188,6 +189,8 @@ export function HeldBy({ e, cover }: { e: EngagementRec; cover?: string | null }
 /** The one unlock for a hidden company: its name, website, LinkedIn and About, and the role, posting and rate of its open roles. */
 export function UnlockCompanyCell({ i }: { i: CoInfo }) {
   const ui = useCellUi();
+  // Free, a locked company that fits their ideal client: the lock opens the two choices (LockedPair.tsx).
+  if (lockedPairOn(ui.me, !!ui.fitsLocked?.(i.c.id))) return <LockedPairCell id={i.c.id} />;
   // Today's unlocks are used up (a company counts as COMPANY_PRICE, the free one too): the row says so at once, never a button that does nothing.
   if (companyLater(ui.me)) return <LockWait />;
   return <FactCell t={{ entity: "company", id: i.c.id, field: "identity" }} cell={{ s: "locked", ver: 0 }} />;

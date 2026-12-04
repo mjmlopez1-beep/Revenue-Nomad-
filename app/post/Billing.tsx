@@ -28,7 +28,7 @@ import { sendSignal } from "./ProOffer";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { PLAN_ROWS, PRO_NO, TRIAL_SAY, landingMoreRows, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
-import { COMPANY_PRICE, OPEN_LINE, OPEN_SHORT } from "@/lib/tableFields";
+import { COMPANY_PRICE, COMPANY_PRICE_SAY, OPEN_LINE, OPEN_SHORT } from "@/lib/tableFields";
 import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_STOPS, PACK_BUTTON, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, agentPlans, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
 
 /**
@@ -56,7 +56,7 @@ import { NomadArt, Prop, Scene } from "../ui/fractions/lazy";
 import { PageHead } from "../ui/system";
 
 /** Where the plans were opened from: an upgrade moment. */
-export type PlansFrom = "trial" | "views" | "bench" | "credits" | "slack" | "claude" | "radar" | "crystal" | "proposals" | "billing";
+export type PlansFrom = "trial" | "views" | "bench" | "credits" | "slack" | "claude" | "radar" | "crystal" | "proposals" | "billing" | "locked";
 type Ask = { from: PlansFrom; caught?: number };
 
 let asked: Ask | null = null;
@@ -225,6 +225,7 @@ const TITLE: Record<PlansFrom, string> = {
   claude: "Claude without the daily cap",
   radar: `${FEATURE_NAME} as it happens`,
   crystal: `Every ${FEATURE_NAME} company open`,
+  locked: "Every company open",
   proposals: "Send it and get it signed",
   billing: "Plans",
 };
@@ -257,6 +258,7 @@ function leadFor(plan: PlanView, a: Ask): string {
   if (a.from === "claude") return `Agent access is on ${agentPlans()}. Move to Pro to connect your assistant, such as Claude, with no daily cap.`;
   if (a.from === "radar") return `Everyone gets every ${FEATURE_NAME} signal each morning, and Free opens one of its companies a day, fully. ${OPEN_SHORT} Pro also posts signals to Slack as they happen.`;
   if (a.from === "crystal") return `Free opens one ${FEATURE_NAME} company a day, with everything on it. ${OPEN_SHORT}`;
+  if (a.from === "locked") return `On Free a company opens for ${COMPANY_PRICE_SAY}. ${OPEN_SHORT}`;
   if (a.from === "proposals" && closeHidden()) return `Pro sends your own contracts for e-signature, and gets them signed. ${OPEN_SHORT}`;
   if (a.from === "proposals" && planShow().soon.includes("proposals")) return "Sending your own contracts for e-signature is on Close: Merlin places where everyone signs, sends it, and tells you when they open it.";
   if (a.from === "proposals")
@@ -551,7 +553,7 @@ export function PlansHost({ me }: { me: Me }) {
     const q = new URLSearchParams(window.location.search);
     if (q.get("plans") === "1") {
       const from = q.get("from") ?? "";
-      openPlans((["trial", "views", "bench", "credits", "slack", "claude", "radar", "crystal", "proposals"] as string[]).includes(from) ? (from as PlansFrom) : me.plan.name === "trial" ? "trial" : "billing");
+      openPlans((["trial", "views", "bench", "credits", "slack", "claude", "radar", "crystal", "proposals", "locked"] as string[]).includes(from) ? (from as PlansFrom) : me.plan.name === "trial" ? "trial" : "billing");
       try {
         const u = new URL(window.location.href);
         u.searchParams.delete("plans");

@@ -7565,3 +7565,186 @@ div.tp-pcard-when {
   display: none;
 }
 .tp-pick-max { margin: 6px 0 0; font-size: 12px; color: var(--mute, #6b7280); }
+
+/* ---------- the locked moment (LockedPair.tsx): Free, a locked company that fits, two choices side by side ---------- */
+.lkp {
+  display: grid;
+  align-content: start;
+  align-self: start;
+  height: auto;
+  gap: 10px;
+  width: 100%;
+  max-width: 560px;
+}
+/* On the company page the pair is its own panel under the name. */
+.u3p .u3-wrap > .lkp {
+  max-width: none;
+  margin: 0 0 18px;
+  padding: 18px 20px;
+  background: var(--m-panel);
+  border: 1px solid var(--m-line-2, var(--m-line));
+  border-radius: var(--m-r-lg);
+}
+.u3p .u3-wrap > .lkp .lkp-two {
+  max-width: 620px;
+}
+.lkp-line {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.lkp-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.lkp .lkp-btn {
+  min-height: 44px;
+  text-align: center;
+  width: 100%;
+  justify-content: center;
+  font-size: 15px;
+  white-space: normal;
+  line-height: 1.2;
+}
+@media (max-width: 520px) {
+  .lkp-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.lkp-compact .lkp-line {
+  font-size: 15px;
+}
+.lkp-pop {
+  padding: 14px;
+}
+.lkp-lock {
+  min-height: 32px;
+}
+
+/* ---------- after the trial (ui3/AfterTrial.tsx) and the confirm queue (ui3/ConfirmQueue.tsx) ---------- */
+.at-card,
+.cq {
+  margin-bottom: 18px;
+  padding: 24px;
+}
+@media (max-width: 640px) {
+  .at-card,
+  .cq {
+    padding: 18px 16px;
+  }
+}
+.at-card h2,
+.cq h2 {
+  margin: 6px 0 6px;
+  font-size: 24px;
+  line-height: 1.2;
+}
+.at-lead,
+.cq-lead {
+  margin: 0 0 14px;
+  font-size: 16px;
+}
+.at-nums {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.at-nums li {
+  border: 1px solid var(--m-line, rgba(0, 0, 0, 0.12));
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.at-nums b {
+  display: block;
+  font-size: 28px;
+  line-height: 1.1;
+}
+.at-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.at-acts .m-btn,
+.cq-yn .m-btn {
+  min-height: 44px;
+  font-size: 16px;
+}
+.at-step {
+  border-top: 1px solid var(--m-line, rgba(0, 0, 0, 0.12));
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.at-step:first-of-type {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+.at-credits {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+.at-facts,
+.cq-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.at-fact,
+.cq-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--m-line, rgba(0, 0, 0, 0.12));
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.at-fact-t,
+.cq-t {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.at-fact-t b,
+.cq-t b {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.at-fact-t span,
+.cq-t span {
+  font-size: 14px;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+.cq-yn {
+  display: flex;
+  gap: 8px;
+}
+.cq-yn .m-btn {
+  min-width: 72px;
+}
+.cq-cap {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+@media (max-width: 520px) {
+  .at-fact,
+  .cq-item {
+    grid-template-columns: 1fr;
+  }
+  .cq-yn .m-btn {
+    flex: 1;
+  }
+  .at-acts .m-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
