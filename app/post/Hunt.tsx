@@ -11,10 +11,11 @@
  */
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import type { CompanyRec, Icp, SavedViewRec } from "@/lib/tableTypes";
-import { BUSINESS_MODELS, CUSTOMER_SIZES, FUNCTIONS, INDUSTRY_GROUPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES } from "@/lib/tableFields";
+import { CUSTOMER_SIZES, FUNCTIONS, INDUSTRY_GROUPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE, RN_SALES_CYCLES } from "@/lib/tableFields";
 import { IconCheck, IconSearch } from "../ui/shared";
 import { countryKey, countryName, countryOf, deriveAll, icpEmpty, icpLabel, isFirm, shown, type CoInfo } from "./model";
 import { BEFORE_MAX, beforeOrder, toggleBefore } from "../onboard/firstView";
+import { MODEL_CHOICES, MOTION_CHOICES, toggleSells, type SellsChoice } from "@/lib/idealClient";
 import { Sheet, UiCtx } from "./ui";
 import { HideNameSwitch, PartnersSwitch, RadarSwitch } from "./PartnersSwitch";
 import dynamic from "next/dynamic";
@@ -74,7 +75,20 @@ export const SELL_NOTE = "Optional. Pick what you know and skip the rest.";
  * customers are, their business model, sales motion, deal size and sales cycle. Quick picks, every
  * one optional. `only`: show just these (onboarding leaves out none; a short form can).
  */
-export function SellFields({ value, onChange, industries, headingClass = "hunt-h" }: { value: Icp; onChange: (v: Icp) => void; industries: { name: string; n: number }[]; headingClass?: string }) {
+export function SellFields({
+  value,
+  onChange,
+  industries,
+  headingClass = "hunt-h",
+  noModelMotion = false,
+}: {
+  value: Icp;
+  onChange: (v: Icp) => void;
+  industries: { name: string; n: number }[];
+  headingClass?: string;
+  /** Leave out business model and sales motion (onboarding asks them on their own, SellsPicks). */
+  noModelMotion?: boolean;
+}) {
   const [q, setQ] = useState("");
   const words = q.trim().toLowerCase();
   const sells = value.sellsTo ?? [];
@@ -92,9 +106,10 @@ export function SellFields({ value, onChange, industries, headingClass = "hunt-h
   );
   return (
     <>
+      {noModelMotion ? null : <SellsPicks value={value} onChange={onChange} headingClass={headingClass} />}
       <fieldset className="hunt-q">
-        <legend className={headingClass}>They sell to</legend>
-        <Chips name="They sell to" options={shownSell} on={(o) => sells.includes(o)} toggle={(o) => (set("sellsTo", o), setQ(""))} />
+        <legend className={headingClass}>Industries their customers are in</legend>
+        <Chips name="Industries their customers are in" options={shownSell} on={(o) => sells.includes(o)} toggle={(o) => (set("sellsTo", o), setQ(""))} />
         <label className="tp-fsearch hunt-isearch">
           <IconSearch size={13} />
           <input
@@ -115,10 +130,50 @@ export function SellFields({ value, onChange, industries, headingClass = "hunt-h
         </label>
       </fieldset>
       {row("customerSize", "Their customers are", CUSTOMER_SIZES)}
-      {row("businessModel", "Business model", BUSINESS_MODELS)}
-      {row("motion", "Sales motion", RN_MOTIONS)}
       {row("dealSize", "Average deal size", RN_DEAL_SIZES)}
       {row("salesCycle", "Average sales cycle", RN_SALES_CYCLES)}
+    </>
+  );
+}
+
+export const MODEL_Q = "Do your best clients sell to businesses or consumers?";
+export const MOTION_Q = "How do they sell?";
+
+/** One chip of SellsPicks, drawn by the page it sits on (onboarding has its own chips). */
+export type SellsChip = (p: { key: string; on: boolean; onClick: () => void; label: string }) => ReactNode;
+const huntChip: SellsChip = ({ key, on, onClick, label }) => (
+  <button key={key} type="button" aria-pressed={on} className={`chip hunt-chip${on ? " chip-on" : ""}`} onClick={onClick}>
+    {on && <IconCheck size={11} />}
+    {label}
+  </button>
+);
+
+/**
+ * Business model and sales motion in plain words (owner beta, 2026-12-03): "Who do your best clients
+ * sell to?" and "How do they sell?", each a multi-select with Any, the default. Any matches every
+ * company; a pick leaves out a company whose record says otherwise, never one whose record doesn't
+ * say. `short`: onboarding's compact set; the profile editors show every pick. A stored value outside
+ * the set (Inside sales, an older pick) shows too, so it can be taken off.
+ */
+export function SellsPicks({ value, onChange, short = false, headingClass = "hunt-h", chip = huntChip }: { value: Icp; onChange: (v: Icp) => void; short?: boolean; headingClass?: string; chip?: SellsChip }) {
+  const q = (k: "businessModel" | "motion", title: string, choices: readonly SellsChoice[], anyLabel: string, hint: string) => {
+    const now = value[k] ?? [];
+    const shownChoices = [...choices.filter((c) => !short || c.short || now.includes(c.v)), ...now.filter((v) => !choices.some((c) => c.v === v)).map((v) => ({ v, label: v }))];
+    return (
+      <fieldset className="hunt-q">
+        <legend className={headingClass}>{title}</legend>
+        <div className="hunt-chips" role="group" aria-label={title}>
+          {shownChoices.map((c) => chip({ key: c.v, on: now.includes(c.v), label: c.label, onClick: () => onChange({ ...value, [k]: toggleSells(now, c.v, choices) }) }))}
+          {chip({ key: "any", on: !now.length, label: anyLabel, onClick: () => onChange({ ...value, [k]: [] }) })}
+        </div>
+        <p className="hunt-note">{now.length ? hint : "Every company counts."}</p>
+      </fieldset>
+    );
+  };
+  return (
+    <>
+      {q("businessModel", MODEL_Q, MODEL_CHOICES, short ? "Either" : "Any", "A company whose record says otherwise is left out. One with nothing on file stays in.")}
+      {q("motion", MOTION_Q, MOTION_CHOICES, "Any", "Pick more than one if you like.")}
     </>
   );
 }

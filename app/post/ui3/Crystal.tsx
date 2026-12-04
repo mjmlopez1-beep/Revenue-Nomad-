@@ -26,7 +26,7 @@ import { useUi3Head } from "./head";
 import { goTargets, useCoActs } from "./data";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, Traits, Wait } from "./parts";
-import { FITS_IDEAL, NOT_IN_FIT, coFacts, coLine, coTitle, fit7, fitCount, openRole, plural } from "./model";
+import { FITS_IDEAL, NOT_IN_FIT, coFacts, coLine, coTitle, fit7, fitCountWhy, openRole, plural } from "./model";
 import { oppTitle } from "./Home";
 import { ActNowPanel, MySignalsSheet, actNowRows, loadActNow, useActNow } from "./ActNow";
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
@@ -417,7 +417,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           <figure className="spark fitfig">
             <figcaption>
               <span className="m-small">{fit.client ? "Your client" : FITS_IDEAL}</span>
-              <b>{fit.client ? fit.client.words : fitCount(fit)}</b>
+              <b>{fit.client ? fit.client.words : fitCountWhy(fit)}</b>
             </figcaption>
             {!fit.client && fit.of > 0 && <Traits n={fit.n} of={fit.of} />}
             <ul className="fitlist">

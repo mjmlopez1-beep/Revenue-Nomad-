@@ -102,9 +102,82 @@ function sameValue(k: IcpKey, want: string, have: string): boolean {
   if (k === "businessModel") return want === "B2C" && have === "D2C";
   if (k === "motion") {
     const led = ["Inside sales", "Enterprise sales"];
+    // How they sell is a multi-pick of PLG and Sales (owner beta, 2026-12-03): a company that is product-led and
+    // added a sales team (PLG to sales) fits either pick.
+    if ((want === "PLG" || want === SALES_LED) && have === "PLG to sales") return true;
     return (want === SALES_LED && led.includes(have)) || (have === SALES_LED && led.includes(want));
   }
   return false;
+}
+
+/**
+ * How the company sells, in the words a fit explains itself with (owner beta, 2026-12-03): "B2B",
+ * "PLG and sales". A business model reads as it is; a motion in plain words.
+ */
+export const SELLS_WORDS: Record<string, string> = {
+  PLG: "PLG",
+  "PLG to sales": "PLG and sales",
+  "Inside sales": "sales (inside sales)",
+  "Enterprise sales": "sales (enterprise sales)",
+  Channel: "sells through partners",
+  [SALES_LED]: "sales",
+};
+/** The criteria a fit names when it says why: who the company sells to (business model) and how (sales motion). */
+export const SELLS_KEYS: readonly IcpKey[] = ["businessModel", "motion"];
+/**
+ * The company's own values that the ideal client's business model and sales motion matched, in
+ * words: ["B2B", "PLG and sales"]. Empty when the ideal client asks neither (Any) or the
+ * record doesn't say. One function, so Crystal Ball, the record and the connector name the same facts.
+ */
+export function matchedSellsFacts(icp: Icp | null | undefined, facts: FitFacts): string[] {
+  const out: string[] = [];
+  for (const k of SELLS_KEYS) {
+    const want = icpList(icp, k);
+    if (!want.length) continue;
+    for (const h of facts[k] ?? []) {
+      if (!want.some((w) => sameValue(k, w, h))) continue;
+      const w = k === "motion" ? (SELLS_WORDS[h] ?? h.toLowerCase()) : h;
+      if (!out.includes(w)) out.push(w);
+    }
+  }
+  return out;
+}
+/**
+ * The plain-word picks for business model and sales motion (owner beta, 2026-12-03: "that needs to be
+ * in onboarding"). Each pick stores a value of the record's own pick list (BUSINESS_MODELS, RN_MOTIONS,
+ * or Sales-led); none picked is Any, which is the default and changes nothing. `short`: the onboarding
+ * step's compact set; the profile editors show every one.
+ */
+export interface SellsChoice {
+  v: string;
+  label: string;
+  short?: true;
+}
+export const MODEL_CHOICES: readonly SellsChoice[] = [
+  { v: "B2B", label: "Businesses (B2B)", short: true },
+  { v: "B2C", label: "Consumers (B2C)", short: true },
+  { v: "B2B2C", label: "Both (B2B2C)" },
+  { v: "D2C", label: "Own brand, direct to consumers (D2C)" },
+  { v: "Marketplace", label: "Marketplace" },
+];
+export const MOTION_CHOICES: readonly SellsChoice[] = [
+  { v: "PLG", label: "PLG", short: true },
+  { v: SALES_LED, label: "Sales", short: true },
+  { v: "Channel", label: "Through partners (channel)" },
+];
+/** A pick turned on or off: Any (null) clears the list. Values keep the choices' order. */
+export function toggleSells(list: readonly string[] | undefined, v: string | null, choices: readonly SellsChoice[]): string[] {
+  if (v === null) return [];
+  const cur = list ?? [];
+  const next = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v];
+  const order = (x: string) => ((i) => (i < 0 ? 99 : i))(choices.findIndex((c) => c.v === x));
+  return next.sort((a, b) => order(a) - order(b));
+}
+
+/** " (B2B, PLG and sales)", or "" when nothing of how it sells matched. */
+export function sellsFitNote(icp: Icp | null | undefined, facts: FitFacts): string {
+  const w = matchedSellsFacts(icp, facts);
+  return w.length ? ` (${w.join(", ")})` : "";
 }
 
 /** One criterion: undefined when the ideal client doesn't have it, null when the company's record doesn't say, else matched or not. */

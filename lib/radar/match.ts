@@ -45,7 +45,7 @@ import { countryKey } from "../mcp/alerts";
 import { beforeOrder } from "@/app/onboard/firstView";
 import type { CoInfo } from "@/app/post/model";
 import type { CompanyRec, EngagementRec, Icp, IcpKey } from "../tableTypes";
-import { ICP_KEYS, ICP_WORDS, crystalFits, fitParts, icpIsBlank, type FitFacts } from "../idealClient";
+import { ICP_KEYS, ICP_WORDS, crystalFits, fitParts, icpIsBlank, sellsFitNote, type FitFacts } from "../idealClient";
 import type { CompanyFacts, RawSignal } from "./signals";
 import { isCalendar, isLeaderRaw } from "./signals";
 import { RADAR_COMPANY_QUIET_DAYS, RADAR_DAY_MAX, RADAR_DAY_MIN, RADAR_STILL, type RadarBand } from "./types";
@@ -179,7 +179,8 @@ export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
   // A fractional in their function there now: nothing for them in a signal that reads "no fractional in your function".
   const activeHere = (sig.activeFns ?? sig.hiredFns).includes(p.fn);
   // Any company (no profile yet): the reason says what happened, never "in your profile".
-  const where = any ? "" : ", at a company that fits your ideal client";
+  // The facts of how it sells that matched are named (owner beta, 2026-12-03): "... fits your ideal client (B2B, PLG and sales)".
+  const where = any ? "" : `, at a company that fits your ideal client${sellsFitNote(p.icp, factsOf(sig.co))}`;
   switch (sig.kind) {
     case "role":
       return sig.fn === p.fn ? `An open ${p.fn} role${where}` : null;

@@ -102,7 +102,7 @@ import { neverAName } from "./nameWords";
 import { claimToken, seatForToken } from "./claimToken";
 import { cleanNote, connectText, notePitch } from "./partners";
 import type { ClientMark, Icp, IcpDropped, IcpKey, IcpLearned } from "./tableTypes";
-import { ICP_KEYS, ICP_NEW_KEYS, ICP_OPTIONS, SALES_LED, clientWords, dropValue, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
+import { ICP_KEYS, ICP_NEW_KEYS, ICP_OPTIONS, SALES_LED, SELLS_KEYS, clientWords, criterion, crystalFits, dropValue, icpIsBlank, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
 import { integrationStats, type IntegrationsState } from "./notify/types";
 import { billingLive, gated, hasPro, pastDueHold, planOf, trialDaysLeft, type PlanRecord } from "./plan";
 import { agentAsk } from "./agentAsk";
@@ -10130,7 +10130,7 @@ export async function partnersView(token: string | null): Promise<PartnersView |
  */
 function partnerTitles(g: Graph, s: State, tracks: Tracks, idx: MemberIndex, me: Member, fn: string | null, icp: Icp | null): Record<string, string> {
   const out: Record<string, string> = {};
-  if (!icp || !(icp.industries.length || icp.employees.length || icp.revenue.length || icp.countries.length)) return out;
+  if (!icp || !(icp.industries.length || icp.employees.length || icp.revenue.length || icp.countries.length || SELLS_KEYS.some((k) => icp[k]?.length))) return out;
   // The table's own test (icpTest in app/post/model.ts) on what is on file, kept loose: only a known part that conflicts rules a company out.
   const lower = (v: string) => v.trim().toLowerCase();
   const country = (v: string) => {
@@ -10146,7 +10146,9 @@ function partnerTitles(g: Graph, s: State, tracks: Tracks, idx: MemberIndex, me:
         !conflicts(icp.industries, live(c, s, "industry"), lower) &&
         !conflicts(icp.employees, live(c, s, "employees"), (v) => v) &&
         !conflicts(icp.revenue, live(c, s, "revenue"), (v) => v) &&
-        !conflicts(icp.countries, geoOf(c, s).country, country);
+        !conflicts(icp.countries, geoOf(c, s).country, country) &&
+        // A known business model or sales motion the ideal client doesn't want rules it out too; one not on file never does.
+        !SELLS_KEYS.some((k) => criterion(k, icp[k] ?? [], fitFactsOf(c, s)[k]) === false);
       fitsAt.set(c.id, ok);
     }
     return ok;
@@ -12345,12 +12347,13 @@ function leadersWeights(seed: Seed, s: State, g: Graph): Map<string, number> {
   for (const id of Object.keys(s.leaderReports ?? {})) bump(id, LEADERS_CB_WEIGHT);
   const icps = Object.values(s.profiles)
     .map((p) => p.icp)
-    .filter((x): x is Icp => !!x && !!(x.industries?.length || x.employees?.length || x.revenue?.length || x.countries?.length));
+    .filter((x): x is Icp => !!x && !icpIsBlank(x));
+  // The profile's one rule (lib/idealClient.ts crystalFits, as Crystal Ball reads it): a known business model or
+  // sales motion that conflicts rules a company out, one not on file never does.
   if (icps.length)
     for (const node of g.companies.values()) {
-      const geo = geoOf(node, s);
-      const facts = { industry: live(node, s, "industry"), employees: live(node, s, "employees"), revenue: live(node, s, "revenue"), country: geo.country };
-      if (icps.some((icp) => icpFits(icp, facts))) bump(node.id, LEADERS_ICP_WEIGHT);
+      const facts = fitFactsOf(node, s);
+      if (icps.some((icp) => crystalFits(icp, facts))) bump(node.id, LEADERS_ICP_WEIGHT);
     }
   return w;
 }
@@ -12358,17 +12361,6 @@ function leadersWeights(seed: Seed, s: State, g: Graph): Map<string, number> {
 /** Weights for the order the leadership reader goes in: a company on a member's Crystal Ball, and one in a member's Ideal Fractional Profile. */
 const LEADERS_CB_WEIGHT = 6;
 const LEADERS_ICP_WEIGHT = 3;
-/** The profile's rule (lib/radar/match.ts inIcp) on a company's free facts: nothing on file conflicts, and one asked part matches. */
-function icpFits(icp: Icp, co: { industry: string | null; employees: string | null; revenue: string | null; country: string | null }): boolean {
-  const key = (v: string) => v.trim().toLowerCase();
-  const parts = [
-    icp.industries?.length ? (co.industry ? icp.industries.map(key).includes(key(co.industry)) : null) : undefined,
-    icp.employees?.length ? (co.employees ? icp.employees.includes(co.employees) : null) : undefined,
-    icp.revenue?.length ? (co.revenue ? icp.revenue.includes(co.revenue) : null) : undefined,
-    icp.countries?.length ? (co.country ? icp.countries.map(key).includes(key(co.country)) : null) : undefined,
-  ].filter((x) => x !== undefined);
-  return !parts.includes(false) && parts.includes(true);
-}
 
 /**
  * Companies due a read of their leadership pages, the most useful first: a company read by an

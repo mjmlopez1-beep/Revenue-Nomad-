@@ -216,6 +216,7 @@ function practiceOut(i: CoInfo, me: Me): ToolOut {
           matched: f.of ? `${f.n} of ${f.of} on file` : "Nothing on file to compare yet",
           ...(f.of ? { band: f.band } : {}),
           matches: names(f.traits.filter((t) => t.on)),
+          ...(f.sells?.length ? { how_it_sells_matched: f.sells.join(", ") } : {}),
           does_not_match: names(f.traits.filter((t) => !t.on && !t.unknown)),
           not_on_file: names(f.traits.filter((t) => t.unknown)),
           note: "Counts criteria of the member's ideal client, from facts on file. A fact not on file is left out, never a miss: add what the member knows with add_company_fact. It is not a chance of winning.",
