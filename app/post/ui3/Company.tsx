@@ -38,8 +38,9 @@ import { clayTapWaiting } from "../clayClient";
 import { PersonBtn, cardCo, useClayBack } from "./PersonCard";
 import { EARN_WORDS, earnOf } from "./personModel";
 import { useUi } from "../ui";
-import { coPeople, leadersFirst, nameKey, noPathSteps, reportLine, seatWays, seatsOf } from "./coIntel";
-import { NoPath, PeoplePanel, SeatWayList, SeatsPanel } from "./CompanyPeople";
+import { coPeople, leadersFirst, nameKey, noPathSteps, openRolesOf, reportLine, seatWays, seatsOf, type OpenRoleLine } from "./coIntel";
+import { ConnectContacts, NoPath, PeoplePanel, SeatWayList, SeatsPanel } from "./CompanyPeople";
+import { seniorityOf } from "@/lib/seniority";
 import "./company.css";
 
 /** The words for this page's fit (the same as Crystal Ball's): what the count is, and a fact not on file. */
@@ -474,15 +475,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               )}
             </div>
             <div className="m-panel-b">
-              {role && (
-                <p className="cv-hire">
-                  <b>{role.title}</b>
-                  <span className="m-sub">
-                    {role.ago ? ` · posted ${role.ago.toLowerCase()}` : ""}
-                    {role.rate ? ` · ${role.rate}` : ""}
-                  </span>
-                </p>
-              )}
+              <OpenRoles i={i} onRecord={onRecord} />
               {events.length ? (
                 <>
                   <Timeline events={events} />
@@ -512,7 +505,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               <div>
                 <p className="m-eyebrow forest">Who you know</p>
                 <h2 className="m-h3" style={{ marginTop: 8 }}>
-                  {people.length ? (people.length === 1 ? "You know someone there." : `You know ${numWord(people.length).toLowerCase()} people there.`) : viaFellow ? "Nobody you know yet. A fellow fractional can help." : best && best.between > 0 ? "Nobody there yet. Someone you know can introduce you." : "Nobody you know there yet."}
+                  {people.length ? (people.length === 1 ? "You know someone there." : `You know ${numWord(people.length).toLowerCase()} people there.`) : viaFellow ? "Nobody you know yet. A fellow fractional can help." : best && best.between > 0 ? "Nobody there yet. Someone you know can introduce you." : "Nobody you know is here yet."}
                 </h2>
               </div>
             </div>
@@ -537,11 +530,12 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               {!people.length && (best || sways.length > 0) && (
                 <li style={{ "--cols": "1fr" } as CSSProperties}>
                   <span className="m-sub">{viaFellow || sways.length ? "Fractionals who worked here can help. See How you get in." : "Someone you know can introduce you. See How you get in."}</span>
+                  {!i.c.hidden && <ConnectContacts />}
                 </li>
               )}
               {!people.length && !best && !sways.length && (
-                <li style={{ "--cols": "1fr" } as CSSProperties}>
-                  <span className="m-sub">Bring in your contacts to see who you know here.</span>
+                <li style={{ "--cols": "1fr" } as CSSProperties} data-warm-empty>
+                  {i.c.hidden ? <span className="m-sub">Who you know here shows once the company is open.</span> : <ConnectContacts />}
                 </li>
               )}
             </ul>
@@ -611,6 +605,48 @@ function EnrichBtn({ i, field, onRecord }: { i: CoInfo; field: string | null; on
   );
 }
 
+/** The day a role was posted, as a date ("Nov 12, 2026"). */
+const postedOn = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : null);
+
+/**
+ * The open roles behind the signal (owner beta 2026-12-03): each with its posted date, function and seniority where known,
+ * and its stored posting, one tap away. A role whose posting isn't open to the member yet says what opens it.
+ */
+function OpenRoles({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
+  const roles: OpenRoleLine[] = useMemo(() => openRolesOf(i), [i]);
+  if (!roles.length) return null;
+  return (
+    <div className="cv-roles" data-open-roles>
+      <p className="m-eyebrow gold">{roles.length === 1 ? "Open role" : "Open roles"}</p>
+      <ul className="m-list">
+        {roles.map((r) => {
+          const lvl = seniorityOf(r.title);
+          const meta = [r.posted ? `${r.boardDay ? "Posted" : "Seen"} ${postedOn(r.posted)}` : null, r.fn, lvl, r.rate].filter(Boolean).join(" · ");
+          return (
+            <li key={r.id} data-open-role={r.id}>
+              <span className="cv-role-t">
+                <b>{r.title}</b>
+                {meta && <small>{meta}</small>}
+              </span>
+              {r.href ? (
+                <a className="m-btn m-btn-secondary m-btn-sm" href={r.href} target="_blank" rel="noopener noreferrer" data-posting>
+                  <Ic n="link" />
+                  The posting
+                </a>
+              ) : i.c.hidden ? (
+                <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onRecord}>
+                  <Ic n="lock" />
+                  See what opens it
+                </button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function Timeline({ events }: { events: { at: string; t: string; s: string; hot: boolean }[] }) {
   const W = 520;
   const H = 150;
@@ -627,6 +663,20 @@ function Timeline({ events }: { events: { at: string; t: string; s: string; hot:
     d.setUTCMonth(d.getUTCMonth() - k);
     months.push({ m: d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }), x: x(d.toISOString().slice(0, 10)) });
   }
+  // Labels never sit on each other (owner beta 2026-12-03: same-day signals stacked "44 WEEKS AGO" twice): each label goes
+  // above or below its dot, whichever side has room, and a dot with no room left keeps its own hint (point at or tap it).
+  const GAP = 150;
+  const last = { up: -Infinity, down: -Infinity };
+  const placed = [...events]
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .map((e, k) => {
+      const cx = Math.min(R - 10, Math.max(L + 10, x(e.at)));
+      const pref: "up" | "down" = k % 2 === 0 ? "up" : "down";
+      const other: "up" | "down" = pref === "up" ? "down" : "up";
+      const side = cx - last[pref] >= GAP ? pref : cx - last[other] >= GAP ? other : null;
+      if (side) last[side] = cx;
+      return { e, cx, up: (side ?? pref) === "up", label: !!side };
+    });
   return (
     <div className="tl">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Signals at this company over six months">
@@ -640,9 +690,7 @@ function Timeline({ events }: { events: { at: string; t: string; s: string; hot:
         <text className="rv-m now" x={R} y={H - 4} textAnchor="end">
           Now
         </text>
-        {events.map((e, k) => {
-          const cx = Math.min(R - 10, Math.max(L + 10, x(e.at)));
-          const up = k % 2 === 0;
+        {placed.map(({ e, cx, up, label }, k) => {
           const r = e.hot ? 10 : 7;
           const anchor = cx > W - 90 ? "end" : cx < 90 ? "start" : "middle";
           const tx = anchor === "end" ? cx + 10 : anchor === "start" ? cx - 10 : cx;
@@ -654,12 +702,16 @@ function Timeline({ events }: { events: { at: string; t: string; s: string; hot:
               <circle cx={cx} cy={y} r={r} className={`rv-dot ${e.hot ? "new" : "old"}`} tabIndex={0} aria-label={`${e.t}, ${when}`}>
                 <title>{`${e.t}. ${when}. ${e.s}`}</title>
               </circle>
-              <text className="tl-w" x={tx} y={up ? y - 52 : y + 40} textAnchor={anchor}>
-                {when}
-              </text>
-              <text className="tl-l" x={tx} y={up ? y - 38 : y + 56} textAnchor={anchor}>
-                {e.t.length > 26 ? `${e.t.slice(0, 25)}…` : e.t}
-              </text>
+              {label && (
+                <>
+                  <text className="tl-w" x={tx} y={up ? y - 52 : y + 40} textAnchor={anchor}>
+                    {when}
+                  </text>
+                  <text className="tl-l" x={tx} y={up ? y - 38 : y + 56} textAnchor={anchor}>
+                    {e.t.length > 26 ? `${e.t.slice(0, 25)}…` : e.t}
+                  </text>
+                </>
+              )}
             </g>
           );
         })}

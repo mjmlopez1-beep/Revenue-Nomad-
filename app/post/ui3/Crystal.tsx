@@ -13,7 +13,7 @@
  * counts most, Not for me, delivery) is one click away in "Table and tuning": today's page, in the shell.
  */
 import { useSkinArt } from "./skinArt";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { NO_SIGNALS_TODAY, RADAR_RANGES, STRENGTH_LEGEND, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
@@ -32,13 +32,13 @@ import { ActNowPanel, MySignalsSheet, actNowRows, loadActNow, useActNow } from "
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { PersonBtn, useClayBack } from "./PersonCard";
 import { useKnown } from "../network/usePaths";
+import { GROUP_HELP, GROUP_TONE, GROUP_WORD, STRENGTHS, STRENGTH_HELP, type Strength as StrengthWord } from "./signalWords";
+import "./crystal.css";
 
 const Legacy = dynamic(() => import("../crystal/CrystalBall").then((m) => m.CrystalBallPage), { ssr: false, loading: () => <Wait /> });
 
-/** The tabs' short words for each kind of signal. */
-const GROUP_WORD: Record<TuneGroup, string> = { role: "Role posted", seat: "Seat ending", lead: "Leadership change", adj: "Hired a fractional recently", rep: "Hired fractionals before", grow: "Growth", gap: "Leadership gap" };
-/** Each tab in a sentence, for its tooltip: what puts a company under it. */
-const GROUP_TIP: Record<TuneGroup, string> = Object.fromEntries(TUNE_GROUPS.map((g) => [g.key, `${g.label}.`])) as Record<TuneGroup, string>;
+/** Each tab in a sentence, for its tooltip: what puts a company under it, and why it matters (signalWords.ts). */
+const GROUP_TIP: Record<TuneGroup, string> = Object.fromEntries(TUNE_GROUPS.map((g) => [g.key, GROUP_HELP[g.key]])) as Record<TuneGroup, string>;
 const DAY = 86_400_000;
 /** Cards drawn at first, and added by each Show more (owner audit 2026-12-03: 167 cards at once made a 210,000 character page). */
 export const CB_PAGE = 20;
@@ -170,7 +170,7 @@ export function Ui3Crystal() {
               See demand before it becomes a <em>job posting.</em>
             </>
           }
-          lede="Companies that fit your ideal client, where something just happened that usually comes before a fractional hire."
+          lede="Companies that fit your ideal client profile, where signals show they may be planning or ready for their next fractional hire."
           // The terrace band (RN_SKIN): a door lit while there are signals.
           terrace={{ lit: rows.length > 0, arches: 4 }}
           extra={
@@ -266,6 +266,7 @@ export function Ui3Crystal() {
                 )}
               </div>
             </div>
+            {kind !== "actnow" && rows.length > 0 && <SignalKey groups={groups.map((g) => g.k)} />}
             {kind === "actnow" && <ActNowPanel inBall={inBall} onSettings={() => setMySignals(true)} />}
             {mySignals && <MySignalsSheet onClose={() => setMySignals(false)} />}
 
@@ -332,9 +333,12 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   const mine = (known?.people ?? []).filter((p) => p.company === i.c.id && !p.away).slice(0, 2);
   const dec = i.c.hidden || mine.length ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring/i.test(x.p.cells.relationship?.s === "value" ? x.p.cells.relationship.v : "")) ?? null;
   return (
-    <article className={`op${open ? " open" : ""}${r.fresh ? " fresh" : ""}`}>
+    <article className={`op${open ? " open" : ""}${r.fresh ? " fresh" : ""}`} data-card={row.id}>
+      {/* The whole card opens the record (owner beta 2026-12-03: "I click it, it does nothing"): the name's button stretches
+          over the card (crystal.css .op-hit::after), so a click anywhere on it that isn't another control opens the record,
+          and the keyboard reaches it as the one button with the company's name. */}
       <div className="op-main">
-        <button type="button" className="m-co" onClick={onExplore}>
+        <button type="button" className="m-co op-hit" onClick={onExplore} data-card-open aria-label={`Open ${name}: ${oppTitle(row, fn)}`}>
           <CoLogo i={i} s={48} name={row.name} />
           <div>
             <span className="m-name">
@@ -364,9 +368,9 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
             </span>
           )}
         </div>
-        <div className="op-sig m-ph-hide">
+        <div className="op-sig">
           <Strength row={row} today={today} />
-          <small>{GROUP_WORD[r.group]}</small>
+          <KindChip group={r.group} />
         </div>
         <FitRing fit={fit} />
         <div className="op-acts">
@@ -447,18 +451,9 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
 
 /* ---------- Demand over six months ---------- */
 
-/** A company's name on up to two lines of about 22 characters (the timeline beside the list). */
-function twoLines(name: string, max = 22): [string, string] {
-  if (name.length <= max) return [name, ""];
-  const words = name.split(" ");
-  let a = "";
-  while (words.length && (a ? `${a} ${words[0]}` : words[0]).length <= max) a = a ? `${a} ${words.shift()}` : words.shift()!;
-  if (!a) a = words.shift()!;
-  const b = words.join(" ");
-  return [a, b.length > max ? `${b.slice(0, max - 1)}…` : b];
-}
-
 const LANES = 8;
+/** One row of the timeline's list beside it, and one lane (the brand's split): the same height, so each company lines up. */
+const RV_ROW = 76;
 function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string; fn: string | null; only: string | null; setOnly: (id: string | null) => void }) {
   const c = useApp();
   // The brand (RN_SKIN, the owner's reference): on a desktop, the companies as a list beside a narrower timeline.
@@ -479,11 +474,24 @@ function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string
   }, []);
   const phone = BW < 620;
   const split = skin && !phone;
-  const W = split ? Math.max(360, Math.round(BW * 0.56)) : BW;
-  const LH = phone ? 44 : 50;
+  // Split: the timeline is drawn at its own column's width (1:1), and each lane is exactly one row of the list beside it,
+  // so a company's dots sit level with its name (owner beta 2026-12-03: "the formatting's all messed up").
+  const tlBox = useRef<HTMLDivElement>(null);
+  const [TW, setTW] = useState(0);
+  useEffect(() => {
+    const el = tlBox.current;
+    if (!el) return;
+    const on = () => setTW(Math.round(el.clientWidth));
+    on();
+    const ro = new ResizeObserver(on);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [split]);
+  const W = split ? Math.max(300, TW || Math.round(BW * 0.5)) : BW;
+  const LH = phone ? 44 : split ? RV_ROW : 50;
   const top = 28;
   const H = top + lanes.length * LH + 6;
-  const lx = phone ? 46 : split ? 214 : 270;
+  const lx = phone ? 46 : split ? 16 : 270;
   const rx = W - 20;
   const span = 182 * DAY;
   const now = dayMs(today);
@@ -499,7 +507,7 @@ function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string
     if (xx > lx + 20 && xx < rx - (phone ? 58 : 64)) months.push({ m: d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }), x: xx });
   }
   const list = (
-    <ul className="rv-list">
+    <ul className="rv-list" style={split ? ({ "--rv-row": `${RV_ROW}px`, "--rv-top": `${top}px` } as React.CSSProperties) : undefined}>
       {lanes.map((r) => {
         const sigs = (r.row.sigs ?? []).filter((g) => g.at && dayMs(g.at) <= now).sort((a, b) => dayMs(b.at!) - dayMs(a.at!));
         // The newest dated signal, else a state still true (a leadership gap): said as what it is and when Merlin last saw it.
@@ -513,7 +521,7 @@ function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string
               <span className="rv-li-b">
                 <span className="rv-li-h">
                   <b>{name}</b>
-                  <Strength row={r.row} today={today} />
+                  <Strength row={r.row} today={today} plain />
                 </span>
                 <span>{last ? sigParts(last.line).what : GROUP_WORD[r.group]}</span>
                 <small>
@@ -564,7 +572,8 @@ function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string
         ) : (
         <div className={split ? "rv-split" : undefined}>
         {split ? list : null}
-        <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Signals for each company over six months">
+        <div ref={tlBox} className="rv-tl">
+        <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Signals for each company over six months" style={split ? { width: W, height: H } : undefined}>
           {months.map((m) => (
             <text key={m.m} className="rv-m" x={m.x.toFixed(1)} y="14" textAnchor="middle">
               {m.m}
@@ -630,23 +639,16 @@ function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string
                     </g>
                   );
                 })}
-                {/* The company's own logo (the same one as every list), its lettered tile under it. */}
-                <rect x={phone ? 6 : 2} y={y - 14} width="28" height="28" rx="7" fill={r.i.c.hidden && !r.row.name ? "var(--m-line-2)" : "var(--m-am-soft)"} />
-                <text x={phone ? 20 : 16} y={y + 5} textAnchor="middle" className="rv-ini">
-                  {r.i.c.hidden && !r.row.name ? "" : name.slice(0, 1)}
-                </text>
-                {(!r.i.c.hidden || r.row.name) && <SvgLogo id={r.i.c.id} x={phone ? 6 : 2} y={y - 14} />}
-                {!phone && split && (
-                  // The described name in full, on up to two lines (the list beside it carries the detail).
-                  <text className="rv-t" x="42" y={y - (twoLines(name)[1] ? 3 : -5)}>
-                    {twoLines(name).map((ln, k) =>
-                      ln ? (
-                        <tspan key={k} x="42" dy={k ? 16 : 0}>
-                          {ln}
-                        </tspan>
-                      ) : null,
-                    )}
-                  </text>
+                {/* The company's own logo (the same one as every list), its lettered tile under it. Split: the list beside it
+                    carries the logo and the name, level with this lane, so the lane draws only its dots. */}
+                {!split && (
+                  <>
+                    <rect x={phone ? 6 : 2} y={y - 14} width="28" height="28" rx="7" fill={r.i.c.hidden && !r.row.name ? "var(--m-line-2)" : "var(--m-am-soft)"} />
+                    <text x={phone ? 20 : 16} y={y + 5} textAnchor="middle" className="rv-ini">
+                      {r.i.c.hidden && !r.row.name ? "" : name.slice(0, 1)}
+                    </text>
+                    {(!r.i.c.hidden || r.row.name) && <SvgLogo id={r.i.c.id} x={phone ? 6 : 2} y={y - 14} />}
+                  </>
                 )}
                 {!phone && !split && (
                   <>
@@ -664,6 +666,7 @@ function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string
           })}
         </svg>
         </div>
+        </div>
         )}
         {tip && (
           <div className="m-tip" style={{ left: tip.x, top: tip.y, transform: "translate(-50%, calc(-100% - 10px))" }}>
@@ -678,13 +681,82 @@ function River({ rows, today, fn, only, setOnly }: { rows: CRow[]; today: string
 }
 
 /** "Strong", "Building" or "Early", with why (how many signals, the newest one's day), as a chip. */
-function Strength({ row, today }: { row: RadarRow; today: string }) {
+function Strength({ row, today, plain }: { row: RadarRow; today: string; /** Inside another button (the timeline's list): a chip that says it in its title, not a control. */ plain?: boolean }) {
   const st = strengthOf(row, today);
+  const help = `${STRENGTH_HELP[st.word]}${st.reason ? ` Here: ${st.reason}.` : ""}`;
+  if (plain)
+    return (
+      <span className={`cbs cbs-st cbs-${st.word.toLowerCase()}`} title={help} data-sig-chip={st.word}>
+        <span className="cbs-b">{st.word}</span>
+      </span>
+    );
   return (
-    <span className={`cb-st ${st.word.toLowerCase()}`} title={`${st.word}${st.reason ? `: ${st.reason}` : ""}`}>
-      <b>{st.word}</b>
+    <span className={`cb-st ${st.word.toLowerCase()}`}>
+      <SigTag cls={`cbs-st cbs-${st.word.toLowerCase()}`} word={st.word} help={`${STRENGTH_HELP[st.word]}${st.reason ? ` Here: ${st.reason}.` : ""}`} />
       {st.reason && <small>{st.reason}</small>}
     </span>
+  );
+}
+
+/** The kind of signal as a colored chip, with what it means. */
+function KindChip({ group }: { group: TuneGroup }) {
+  return <SigTag cls={`cbs-kind cbs-${GROUP_TONE[group]}`} word={GROUP_WORD[group]} help={GROUP_HELP[group]} dot />;
+}
+
+/**
+ * A signal chip that explains itself: pointing at it, focusing it (Tab) or tapping it shows its one sentence, and a
+ * screen reader reads the sentence with the word. It sits above the card's own click, so tapping it never opens the record.
+ */
+function SigTag({ cls, word, help, dot }: { cls: string; word: string; help: string; dot?: boolean }) {
+  const [on, setOn] = useState(false);
+  const id = `cbs-${useId()}`;
+  return (
+    <span className={`cbs ${cls}${on ? " on" : ""}`} data-sig-chip={word}>
+      <button type="button" className="cbs-b" aria-describedby={id} onClick={(e) => (e.stopPropagation(), setOn((x) => !x))} onBlur={() => setOn(false)}>
+        {dot && <i aria-hidden="true" />}
+        {word}
+      </button>
+      <span role="tooltip" id={id} className="cbs-tip" data-sig-help>
+        {help}
+      </span>
+    </span>
+  );
+}
+
+/** What each signal and each strength means, with its color: the key to every chip on the page. */
+function SignalKey({ groups }: { groups: TuneGroup[] }) {
+  return (
+    <details className="cbs-key" data-signal-key>
+      <summary>
+        <Ic n="info" />
+        What the signals mean
+      </summary>
+      <div className="cbs-key-b">
+        <ul>
+          {STRENGTHS.map((w: StrengthWord) => (
+            <li key={w}>
+              <span className={`cbs cbs-st cbs-${w.toLowerCase()}`}>
+                <span className="cbs-b">{w}</span>
+              </span>
+              <span>{STRENGTH_HELP[w].replace(/^\w+: /, "")}</span>
+            </li>
+          ))}
+        </ul>
+        <ul>
+          {(groups.length ? groups : TUNE_GROUPS.map((g) => g.key)).map((g) => (
+            <li key={g}>
+              <span className={`cbs cbs-kind cbs-${GROUP_TONE[g]}`}>
+                <span className="cbs-b">
+                  <i aria-hidden="true" />
+                  {GROUP_WORD[g]}
+                </span>
+              </span>
+              <span>{GROUP_HELP[g]}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </details>
   );
 }
 

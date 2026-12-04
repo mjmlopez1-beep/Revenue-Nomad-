@@ -384,19 +384,92 @@ export function webLink(raw: string | null | undefined): string | null {
   }
 }
 
+/** The company's LinkedIn company page, as given (never a person's page), else null. */
+export function linkedInCompany(raw: string | null | undefined): string | null {
+  const li = webLink(raw);
+  const m = li ? /^(https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/company\/[^/?#]+)/i.exec(li) : null;
+  return m ? m[1] : null;
+}
+/** The company's people on LinkedIn, narrowed to a function's words when given ("marketing"). A link out; nothing is read back. */
+export function linkedInPeople(raw: string | null | undefined, words?: string | null): string | null {
+  const co = linkedInCompany(raw);
+  if (!co) return null;
+  return `${co}/people/${words ? `?keywords=${encodeURIComponent(words.toLowerCase())}` : ""}`;
+}
+
+/* ---------- the open roles behind the signal ---------- */
+
+export interface OpenRoleLine {
+  id: string;
+  title: string;
+  fn: string | null;
+  /** The day the posting says it was posted, else the day Merlin first saw it (YYYY-MM-DD), else null. */
+  posted: string | null;
+  /** True when `posted` is the day the board gave (not the day Merlin first saw it). */
+  boardDay: boolean;
+  /** The posting, when the member can see it (an https link). */
+  href: string | null;
+  rate: string | null;
+}
+
+/** Every open role there now: title, function, when, the posting link, newest first. A role the member can't see yet keeps its link closed. */
+export function openRolesOf(i: Pick<CoLike, "engs">): OpenRoleLine[] {
+  return i.engs
+    .filter((e) => isOpenRole(e))
+    .map((e) => {
+      const fn = val(e.cells.function);
+      const posted = (e.posted ?? e.opened ?? null)?.slice(0, 10) ?? null;
+      return { id: e.id, title: val(e.cells.role) ?? (fn ? `Fractional ${fn} role` : "An open fractional role"), fn, posted, boardDay: !!e.posted, href: webLink(val(e.cells.posting)), rate: val(e.cells.rate) };
+    })
+    .sort((a, b) => String(b.posted ?? "").localeCompare(String(a.posted ?? "")));
+}
+
+/**
+ * The function the signals point to: the function most of the open roles are in (the member's own first when it is one of
+ * them), else the member's function. Who decides for that function is the likely hiring manager.
+ */
+export function hireFnOf(i: Pick<CoLike, "engs">, myFn: string | null): string | null {
+  const n = new Map<string, number>();
+  for (const r of openRolesOf(i)) if (r.fn && r.fn !== "Other") n.set(r.fn, (n.get(r.fn) ?? 0) + 1);
+  if (myFn && n.has(myFn)) return myFn;
+  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? myFn;
+}
+
+export interface HiringManager {
+  /** The person on file who most likely hires for `fn`: its head, else the top of the company. Null when neither is on file. */
+  person: CoPerson | null;
+  /** Who that is, in words, whether on file or not: "the head of Marketing", "the CEO". */
+  role: string;
+  /** Why: "Their open roles are in Marketing." */
+  why: string | null;
+}
+
+/** The likely hiring manager for the function the signals point to, from leaders on file only (never a guess at a name). */
+export function hiringManager(list: CoPerson[], fn: string | null, size: string | null, fromRoles: boolean): HiringManager {
+  const leaders = list.filter((x) => x.leader);
+  const head = fn && HEAD[fn] ? leaders.find((x) => HEAD[fn].test(x.title ?? "") && !TOP.test(x.title ?? "")) ?? null : null;
+  const top = TOP_RANK.map((re) => leaders.find((x) => re.test(x.title ?? ""))).find(Boolean) ?? null;
+  const small = smallCo(size);
+  const person = small ? (top ?? head) : (head ?? top);
+  const role = person ? (person === head ? `the head of ${fn}` : "the top of the company") : fn && !small ? `the head of ${fn}, or the CEO` : "the CEO or founder";
+  const why = fn ? (fromRoles ? `Their open roles are in ${fn}.` : `You work in ${fn}.`) : null;
+  return { person, role, why };
+}
+
 /** The three steps when there is no warm path, from what is on file only. */
 export function noPathSteps(i: CoLike, line: ReportLine | null): NoPathSteps {
   const leader = line?.to ?? line?.top ?? null;
   const teamUrl = webLink(i.c.leads?.fns.find((l) => l.how === "team page" && l.url)?.url);
   const site = webLink(val(i.c.cells.website));
-  const li = webLink(val(i.c.cells.linkedin));
-  const liPeople = li && /linkedin\.com\/company\/[^/]+/i.test(li) ? li.replace(/(linkedin\.com\/company\/[^/?#]+).*$/i, "$1/people/") : li;
+  // A LinkedIn company page opens on its people; anything else on LinkedIn is never called their company page (owner beta
+  // 2026-12-03: "that's not their company page, that's their LinkedIn page"): it is labelled LinkedIn.
+  const liPeople = linkedInPeople(val(i.c.cells.linkedin));
   return {
     leader,
     leaderWhy: line?.to && line.why ? line.why : null,
-    team: teamUrl ? { href: teamUrl, label: "Their team page" } : null,
-    site: site ? { href: site, label: "Their website" } : null,
-    page: liPeople ? { href: liPeople, label: "Their company page" } : null,
+    team: teamUrl ? { href: teamUrl, label: "Team page" } : null,
+    site: site ? { href: site, label: "Website" } : null,
+    page: liPeople ? { href: liPeople, label: "LinkedIn: their people" } : null,
     draftTo: leader?.name ? leader : null,
   };
 }

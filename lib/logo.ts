@@ -301,6 +301,26 @@ const ownSite = (url: string, domain: string) => {
   }
 };
 
+/** The words a brand's own asset domain adds to its name: dropbox.com serves its icons from dropboxstatic.com. */
+const ASSET_SUFFIX = /^-?(static|cdn|assets|asset|media|img|images|content|usercontent|files)$/;
+/**
+ * An icon the homepage itself declares on the brand's own asset domain (owner beta 2026-12-03: Dropbox had no logo,
+ * because dropbox.com links its only icon on cfl.dropboxstatic.com, which was refused as another site). Only for a
+ * <link> or JSON-LD logo the homepage names, never a guess or a redirect: the asset domain's name is the company's own
+ * name (at least 4 letters) and one of ASSET_SUFFIX ("dropbox" and "static"). No icon or lookup service is ever asked.
+ */
+export function brandAsset(url: string, domain: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+    const brand = registrable(domain).split(".")[0];
+    const host = registrable(u.hostname).split(".")[0];
+    return brand.length >= 4 && host !== brand && host.startsWith(brand) && ASSET_SUFFIX.test(host.slice(brand.length));
+  } catch {
+    return false;
+  }
+}
+
 /** The biggest manifest read, and the manifests asked for when the homepage links none. */
 const MANIFEST_BYTES = 64 * 1024;
 const MANIFEST_GUESSES = ["/site.webmanifest", "/manifest.json"];
@@ -324,7 +344,9 @@ export async function fetchSiteIcon(domain: string, opts: FetchOpts = iconTest.o
     return txt == null || robotsAllowsPath(txt, `${u.pathname}${u.search}`);
   };
   const mine = (c: IconCandidate) => ownSite(c.url, domain);
-  const found: IconCandidate[] = page.ok ? [...iconCandidates(page.html, page.url), ...ldLogos(page.html, page.url)].filter(mine) : [];
+  // What the homepage itself declares may also sit on the brand's own asset domain (brandAsset); manifests stay same-site.
+  const declared = (c: IconCandidate) => mine(c) || brandAsset(c.url, domain);
+  const found: IconCandidate[] = page.ok ? [...iconCandidates(page.html, page.url), ...ldLogos(page.html, page.url)].filter(declared) : [];
   // No link that says GOOD_PX or more: the site's web app manifest (the one it links, else the usual names).
   if (!found.some((c) => c.size >= GOOD_PX)) {
     const linked = page.ok ? manifestLink(page.html, page.url) : null;

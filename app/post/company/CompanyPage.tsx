@@ -598,13 +598,13 @@ export function CompanyRecord(props: CompanyRecordProps) {
             <div className="co-head-facts">
               {line.length ? <span className="num">{line.join(" · ")}</span> : <span className="co-sub">Industry, size and HQ not on file yet</span>}
               {!c.hidden && website && (
-                <a className="tp-link mono" href={hrefFor("company", "website", website)!} target="_blank" rel="noreferrer">
-                  {site}
+                <a className="tp-link" href={hrefFor("company", "website", website)!} target="_blank" rel="noreferrer" title={site} data-link="website">
+                  Website <IconExternal size={11} />
                 </a>
               )}
               {!c.hidden && linkedin && (
-                <a className="tp-link" href={hrefFor("company", "linkedin", linkedin)!} target="_blank" rel="noreferrer">
-                  Public company page <IconExternal size={11} />
+                <a className="tp-link" href={hrefFor("company", "linkedin", linkedin)!} target="_blank" rel="noreferrer" data-link="linkedin">
+                  LinkedIn <IconExternal size={11} />
                 </a>
               )}
               {c.hidden && <span className="co-sub">These facts are free. The name, website and logo open with the company.</span>}

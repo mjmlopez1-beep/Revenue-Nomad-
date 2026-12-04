@@ -750,7 +750,7 @@ export function AddHere({ i }: { i: CoInfo }) {
   const capped = earnNote(ui.me).capped;
   const room = Math.max(0, ui.me.earnCap - ui.me.earned24h);
   const can = earnable(ui, { exempt }, missing);
-  const LABEL: Record<string, string> = { website: "Website", linkedin: "Public company page", industry: "Industry", employees: "Employees", revenue: "Revenue", hq: "HQ", ownership: "Ownership", businessModel: "Business model", motion: "Sales motion", dealSize: "Average deal size", salesCycle: "Sales cycle", about: "About" };
+  const LABEL: Record<string, string> = { website: "Website", linkedin: "LinkedIn", industry: "Industry", employees: "Employees", revenue: "Revenue", hq: "HQ", ownership: "Ownership", businessModel: "Business model", motion: "Sales motion", dealSize: "Average deal size", salesCycle: "Sales cycle", about: "About" };
   return (
     <section className="co-side-card" aria-labelledby="co-add-h">
       <h2 id="co-add-h">Add what you know here</h2>
