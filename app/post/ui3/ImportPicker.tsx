@@ -20,7 +20,8 @@ import { Ic } from "./icons";
 import { useDialog } from "./work/parts";
 import { IMPORT_SOURCES, importStatus } from "./importModel";
 
-export function ImportPicker({ onClose }: { onClose: () => void }) {
+/** backLabel: the button once a source is in (My Network and Warm Paths keep "Back to My Network"; Home says "Done"). */
+export function ImportPicker({ onClose, backLabel = "Back to My Network" }: { onClose: () => void; backLabel?: string }) {
   const c = useApp();
   const ref = useDialog(onClose);
   const net = useNetwork();
@@ -50,7 +51,7 @@ export function ImportPicker({ onClose }: { onClose: () => void }) {
             </button>
           )}
           <h2 className="m-h3" id="u3-imp-h">
-            {pick ? IMPORT_SOURCES.find((x) => x.k === pick)!.name : "Import contacts"}
+            {pick ? IMPORT_SOURCES.find((x) => x.k === pick)!.name : "Connect your network"}
           </h2>
           <button type="button" className="m-iconbtn sm plain" aria-label="Close" onClick={onClose}>
             <Ic n="x" />
@@ -58,7 +59,7 @@ export function ImportPicker({ onClose }: { onClose: () => void }) {
         </div>
         {!pick ? (
           <>
-            <p className="m-sub">Pick where your contacts are. Only you see them, and nothing costs a credit.</p>
+            <p className="m-sub">Merlin shows how to use your network to get connected to companies.</p>
             <ul className="u3-imp-list" data-picker="import">
               {IMPORT_SOURCES.map((x) => (
                 <li key={x.k}>
@@ -91,7 +92,7 @@ export function ImportPicker({ onClose }: { onClose: () => void }) {
           </>
         ) : (
           <>
-            <ConnectPanel key={pick} start={pick} variant="inline" autoPick={pick !== "google"} onSeeKnown={onClose} onNext={onClose} nextLabel="Back to My Network" />
+            <ConnectPanel key={pick} start={pick} variant="inline" autoPick={pick !== "google"} onSeeKnown={onClose} onNext={onClose} nextLabel={backLabel} />
             <button type="button" className="tp-flink u3-imp-row-link" onClick={() => toRow(pick)}>
               {SOURCE_TEXT[pick].name} in Settings
             </button>

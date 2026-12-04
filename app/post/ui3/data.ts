@@ -11,7 +11,7 @@ import type { WarmRow, WarmView } from "@/lib/paths/types";
 import { ui3Action } from "@/lib/ui3";
 import { useApp } from "../shell/pages";
 import { usePaths } from "../network/usePaths";
-import { usePipeline, pipelineAct } from "../pipelineStore";
+import { addTargets, useTargetIds } from "../pipelineStore";
 import type { CoInfo } from "../model";
 import { fit7, openRole, type Fit7, type OpenRole } from "./model";
 import { namedFn } from "../model";
@@ -87,10 +87,10 @@ export function useTargets() {
   const c = useApp();
   const { view: paths } = usePaths();
   const warm = useWarmShared().data;
-  const pipe = usePipeline(true).view;
+  // On the target list, and on its way there (pipelineStore addTargets: added the moment it is tapped).
+  const inPipe = useTargetIds(true);
   const saved = useMemo(() => new Set(c.me.ui3Saved ?? []), [c.me.ui3Saved]);
   const hidden = useMemo(() => new Set(c.me.ui3Hidden ?? []), [c.me.ui3Hidden]);
-  const inPipe = useMemo(() => new Set((pipe?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company)), [pipe]);
   const warmBy = useMemo(() => new Map((warm?.rows ?? []).map((r) => [r.id, r])), [warm]);
   const lockedAt = useMemo(() => new Set(warm?.lockedAt ?? []), [warm]);
   const myFn = namedFn(c.me.function ?? null);
@@ -147,10 +147,11 @@ export function useCoActs() {
   /** Add to target list: a company the member can see goes in as Target. */
   const addPipe = useCallback(
     async (id: string) => {
+      // Optimistic: the company reads as on the target list at once, and comes off again on a refusal.
       setBusy(id);
       try {
-        const r = await pipelineAct({ type: "pipeline.add", companyIds: [id] });
-        return r;
+        const r = await addTargets([id]);
+        return r.ok ? r : { ...r, message: `${r.message || "That didn't go through."} It is not on your target list yet.` };
       } finally {
         setBusy(null);
       }

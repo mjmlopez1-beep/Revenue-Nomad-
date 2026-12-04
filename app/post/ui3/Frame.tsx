@@ -10,7 +10,8 @@
  *   part "page"    one of the new design's own pages (ui3/pages.tsx), by key
  */
 import { JourneyStrip } from "./Journey";
-import { useCallback, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import type { Me } from "@/lib/tableTypes";
 import type { NavItem2 } from "../navModel";
 import type { Crumb } from "../shell/Header";
@@ -44,17 +45,53 @@ export function Ui3Frame(p: Ui3FrameProps) {
   if (p.part === "page")
     return (
       <>
-        {p.page !== "home" && (
-          <div className="jr-strip-wrap">
-            <JourneyStrip />
-          </div>
-        )}
+        {p.page !== "home" && <StripInPage />}
         <Ui3Page k={p.page!} />
       </>
     );
   if (p.part === "top") return <Ui3Top crumbs={(p.crumbs ?? []).filter((c) => c.label !== "Home")} title={p.title ?? ""} search={p.search} actions={p.actions} hosts={p.hosts} />;
   if (p.part === "mtop") return <Ui3MobileTop onHome={p.onHome!} search={p.search} actions={p.actions} onAccount={p.onAccount!} accountRef={p.accountRef!} hosts={p.hosts} />;
   return <NavParts {...p} />;
+}
+
+/**
+ * The journey's next step at the top of the page itself, inside the page's own scrolling <main>, so it
+ * scrolls away with the page and never sits over what the member scrolled to (beta audit: placed beside
+ * the scroller it stayed pinned and covered the top of the content). Each page draws its own <main>, so
+ * the strip goes in as that <main>'s first child once it is there, and again if the page swaps it.
+ */
+function StripInPage() {
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const col = anchor.current?.parentElement;
+    if (!col) return;
+    const place = () => {
+      const main = col.querySelector<HTMLElement>(":scope > main");
+      if (!main) return setHost(null);
+      let el = main.querySelector<HTMLElement>(":scope > .jr-strip-wrap");
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "jr-strip-wrap";
+        main.prepend(el);
+      }
+      setHost((h) => (h === el ? h : el));
+    };
+    place();
+    // A page that swaps its <main> (loading, then the page) gets the strip again.
+    const mo = new MutationObserver(place);
+    mo.observe(col, { childList: true });
+    return () => {
+      mo.disconnect();
+      col.querySelectorAll(":scope > main > .jr-strip-wrap").forEach((e) => e.remove());
+    };
+  }, []);
+  return (
+    <>
+      <span ref={anchor} hidden />
+      {host && createPortal(<JourneyStrip />, host)}
+    </>
+  );
 }
 
 function NavParts(p: Ui3FrameProps) {

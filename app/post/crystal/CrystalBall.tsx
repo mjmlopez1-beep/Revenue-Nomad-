@@ -48,7 +48,7 @@ import { LeaderReport } from "../LeaderReport";
 import { PassButton } from "../PeerSheets";
 import { NoteSheet } from "../MoveNote";
 import { bestBuyer, buyerNoteMove, moveSent } from "@/lib/moves";
-import { pipelineAct, usePipeline } from "../pipelineStore";
+import { addTargets, pipelineAct, useAddingTargets, usePipeline } from "../pipelineStore";
 import { ProRow, openPlans } from "../Billing";
 import { radarDelivery } from "../PartnersSwitch";
 import { useNetwork } from "../network/useNetwork"; // [google network]
@@ -99,7 +99,9 @@ export function CrystalBallPage() {
   const net = useNetwork().view;
   const paths = usePaths().view;
   const pipe = usePipeline().view;
-  const inPipe = useMemo(() => new Set((pipe?.entries ?? []).map((e) => e.company)), [pipe]);
+  // Add to target list reads as added the moment it is tapped (pipelineStore addTargets), and rolls back on a refusal.
+  const adding = useAddingTargets();
+  const inPipe = useMemo(() => new Set([...(pipe?.entries ?? []).map((e) => e.company), ...adding]), [pipe, adding]);
   const knownIds = useMemo(() => new Set([...(net?.companies ?? []).filter((x) => !x.set).map((x) => x.id), ...Object.keys(paths?.counts ?? {})]), [net, paths]);
 
   // First visit: read once when the page opens, so opening a company here moves the strip to its next step instead of hiding it.
@@ -266,8 +268,8 @@ export function CrystalBallPage() {
   };
   useEffect(() => setQuote(null), [picked]);
   const toPipeline = async (ids: string[]) => {
-    const r = await pipelineAct({ type: "pipeline.add", companyIds: ids });
-    toast(r.message || "Added to your target list.", !r.ok);
+    const r = await addTargets(ids);
+    toast(r.ok ? r.message || "Added to your target list." : `${r.message || "That didn't go through."} It is not on your target list yet.`, !r.ok);
   };
   const follow = async (ids: string[]) => {
     for (const id of ids) await ui.act({ type: "follow", companyId: id, on: true }, { quiet: ids.length > 1 });

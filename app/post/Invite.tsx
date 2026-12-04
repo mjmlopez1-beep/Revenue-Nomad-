@@ -115,7 +115,8 @@ export function ShareButtons({
   );
 }
 
-export function InvitePanel({ fn, code }: { fn: string | null; code: string }) {
+/** `onSent`: the message went out (shared, emailed or copied), for the journey's community step. */
+export function InvitePanel({ fn, code, onSent }: { fn: string | null; code: string; onSent?: () => void }) {
   const link = inviteUrl(code);
   const text = inviteMessage(fn, link);
   return (
@@ -131,6 +132,7 @@ export function InvitePanel({ fn, code }: { fn: string | null; code: string }) {
         link={link}
         subject="Join me on Merlin"
         copied="Message copied. Paste it to a fractional you know."
+        onSent={onSent ? () => onSent() : undefined}
       />
       <p className="tp-invite-note">You both get {REFERRAL_BONUS} credits once they add their first fact.</p>
     </div>

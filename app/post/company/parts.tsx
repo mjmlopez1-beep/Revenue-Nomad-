@@ -20,7 +20,7 @@ import { fmtMonth, IconPlus, post, timeAgo } from "../../ui/shared";
 import { plural } from "../hooks";
 import { useNetCompany } from "../network/useNetwork";
 import { WarmthChip } from "../network/parts";
-import { pipelineAct, setPipeline } from "../pipelineStore";
+import { pipelineAct, setPipeline, useAddingTargets } from "../pipelineStore";
 import { fillOf, isListedRole, isOpenRole, onFile, timelineOf, type NextMoveCard, type TabKey } from "./companyModel";
 import { useCompanyNotes, type NoteRec } from "./notesStore";
 import { earnable } from "./sections/env";
@@ -573,10 +573,13 @@ export function Activity({ i, deal }: { i: CoInfo; deal: PipelineRec | null }) {
 export function StagePicker({ i, deal }: { i: CoInfo; deal: PipelineRec | null }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [say, setSay] = useState<string | null>(null);
+  // The stage picked shows at once (beta feedback: adding felt dead while the server answered); a refusal puts it back.
+  const [shownStage, setShownStage] = useState<MoveStage | null>(null);
   const stages: MoveStage[] = MOVE_STAGES.filter((s) => s !== "notnow");
   const pick = async (s: MoveStage) => {
     if (i.c.hidden || busy) return;
     setBusy(s);
+    setShownStage(s);
     let id = deal?.id ?? null;
     let msg = "";
     if (!id) {
@@ -584,7 +587,8 @@ export function StagePicker({ i, deal }: { i: CoInfo; deal: PipelineRec | null }
       const r = await post<{ message?: string; pipeline?: PipelineView }>({ action: { type: "pipeline.add", companyIds: [i.c.id] } });
       if (r.error) {
         setBusy(null);
-        return setSay(r.error);
+        setShownStage(null);
+        return setSay(`${r.error} It is not on your target list yet.`);
       }
       setPipeline(r.pipeline);
       msg = r.message ?? "";
@@ -595,9 +599,11 @@ export function StagePicker({ i, deal }: { i: CoInfo; deal: PipelineRec | null }
       msg = r.message;
     }
     setBusy(null);
+    setShownStage(null);
     setSay(msg || null);
   };
-  const cur = deal?.stage ?? null;
+  const adding = useAddingTargets();
+  const cur = shownStage ?? deal?.stage ?? (adding.has(i.c.id) ? "reach" : null);
   return (
     <div className="co-stages" role="radiogroup" aria-label="Stage in your pipeline">
       {stages.map((s) => {

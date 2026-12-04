@@ -102,7 +102,7 @@ import { GetInPage, WayInPage } from "./network/Ways";
 import { WAY_EVENT } from "./network/useWays";
 import { PipelinePage } from "./Pipeline";
 import { usePeersNew } from "./peersStore";
-import { usePipeline } from "./pipelineStore";
+import { useAddingTargets, usePipeline } from "./pipelineStore";
 import { useNetwork } from "./network/useNetwork"; // [google network]
 import "./post.css";
 
@@ -114,6 +114,8 @@ const loadAdd = () => import("./AddModal");
 const AddModal = dynamic(() => loadAdd().then((m) => m.AddModal), { ssr: false });
 // Approve and send (lib/send, RN_SEND): the toasts after a tap and the way back from Google's consent page. Draws nothing while sending is off.
 const SendHost = dynamic(() => import("./send/Send").then((m) => m.SendHost), { ssr: false });
+// The journey's Connect your network: the same picker My Network and Warm Paths open (ui3/ImportPicker.tsx).
+const JourneyImportPicker = dynamic(() => import("./ui3/ImportPicker").then((m) => m.ImportPicker), { ssr: false });
 /** Fetch them while the member reads (the Add form first): opening one is then instant. */
 const preloadLater = (admin: boolean) => {
   for (const f of [loadAdd, ...preloadPages(admin)]) void f().catch(() => {});
@@ -497,6 +499,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const [seatCtx, setSeatCtx] = useState<{ back: WallBack | null; search: boolean }>({ back: null, search: false });
   /** The invite message, in a sheet (Get started step 3, the account menu). */
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [networkOpen, setNetworkOpen] = useState(false);
   const [moveOff, dismissMove] = useMoveDismissals();
   /** Conversations with something unread (Messages), for the badges on the avatar and in the menu. */
   const unread = useUnread(view.me?.unread);
@@ -2835,7 +2838,11 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   // The activation journey (journey.ts, CLAUDE.md): every step until each is done. `journeyTick` re-reads this device's ticks.
   const [journeyTick, setJourneyTick] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const journey = useMemo(() => journeySteps(me, journeyLocal(me.id)), [me, journeyTick]);
+  // The target step reads the pipeline as the page holds it (and a company on its way there), so a target added anywhere ticks it at once.
+  const journeyPipe = usePipeline(false).view;
+  const journeyAdding = useAddingTargets();
+  const journeyTargets = journeyPipe ? journeyPipe.entries.filter((e) => !["lost", "notnow"].includes(e.stage)).length + journeyAdding.size : journeyAdding.size || null;
+  const journey = useMemo(() => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, seatsHeld: seatStats.n }), [me, journeyTick, journeyTargets, seatStats.n]);
   /** Home's props: today's Home (HomePage) and the new look's (Home2, shell/pages.tsx) read the same. */
   const homeProps: HomeProps = {
     me,
@@ -3294,18 +3301,19 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   });
   /** Each journey step's button: the page where the member does it, opened at the right place. */
   const runJourney = useStable((k: JourneyKey) => {
-    if (k === "pipeline") {
-      setRecordType("companies");
-      return openShellPage("table");
-    }
-    if (k === "google" || k === "linkedin") return openSettings(openShellPage, "conn", k);
-    if (k === "invite") {
-      tickJourney(me.id, "invite");
-      setJourneyTick((n) => n + 1);
-      return invite();
-    }
-    if (k === "enrich") return showFact("empty");
-    if (k === "unlock") return stepOne();
+    // Say who your ideal client is: the same sheet Getting started and Settings open.
+    if (k === "icp") return setIcpOpen(true);
+    // Pick your first target: Crystal Ball, the companies likely to hire them now, each with Add to target list.
+    if (k === "pipeline") return openShellPage("radar" as ShellPage);
+    // Connect your network: the picker of where it is (Google, the LinkedIn file, a contacts file), started in place. The old look: Settings, Connections.
+    if (k === "network") return ui3 ? setNetworkOpen(true) : openSettings(openShellPage, "conn", me.started?.networkOff ? "linkedin" : "google");
+    // Ticked only once the message goes out from the sheet (InvitePanel onSent), never on opening it.
+    if (k === "invite") return invite();
+    // Share a seat you held: Your seats, at its search for a seat when they have none yet.
+    if (k === "enrich") return seatStats.n > 0 ? openSeats() : openSeatSearch();
+    // Draft a note, find their email: an open target's record, where its way in drafts the note and People finds the email. No target yet: Warm Paths.
+    const target = (journeyPipe?.entries ?? []).find((e) => ["reach", "sent", "replied", "meeting", "proposal"].includes(e.stage) && byId.has(e.company));
+    if (target) return openCompany(target.company);
     return openShellPage("warm" as ShellPage);
   });
   // A page's link is its own address, whatever list the table is on; the table's own link keeps the table's place.
@@ -3789,9 +3797,18 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
           />
         )}
         {addOpts && <AddModal infos={shownInfos} opts={addOpts} onClose={() => setAddOpts(null)} />}
+        {networkOpen && <JourneyImportPicker onClose={() => setNetworkOpen(false)} backLabel="Done" />}
         {inviteOpen && (
           <Sheet title="Invite a fractional" onClose={() => setInviteOpen(false)} dialog className="tp-invite-sheet">
-            <InvitePanel fn={me.function} code={me.inviteCode} />
+            <InvitePanel
+              fn={me.function}
+              code={me.inviteCode}
+              onSent={() => {
+                // The journey's community step: the message went out (shared, emailed or copied) from here.
+                tickJourney(me.id, "invite");
+                setJourneyTick((n) => n + 1);
+              }}
+            />
           </Sheet>
         )}
         {icpOpen && (

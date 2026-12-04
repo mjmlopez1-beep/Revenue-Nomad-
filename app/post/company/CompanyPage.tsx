@@ -27,7 +27,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Benchmarks, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { FOUND_NOTE, COMPANY_PRICE_SAY, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
-import { CompanyLogo, IconChevron, IconExternal, IconX, hrefFor, post, val } from "../../ui/shared";
+import { CompanyLogo, IconChevron, IconExternal, IconX, hrefFor, post, useToast, val } from "../../ui/shared";
 import { COMPANY_GTM, fitReason, fnGap, namedFn, shown, type CoInfo, type SeatInfo } from "../model";
 import { Pro, useUi } from "../ui";
 import { Fit } from "../Tables";
@@ -38,7 +38,7 @@ import { SmartWaysIn } from "../network/SmartPaths";
 import { Charge } from "../Charge";
 import { PipelineBlock } from "../PipelineBlock";
 import { WriteProposal } from "../WriteProposal";
-import { usePipeline } from "../pipelineStore";
+import { addTargets, useAddingTargets, usePipeline } from "../pipelineStore";
 import { ownClick } from "../shell/Rail";
 import type { Crumb } from "../shell/Header";
 import { useUi3Header } from "../ui3/head";
@@ -216,14 +216,24 @@ export function CompanyRecord(props: CompanyRecordProps) {
     go(TABS[to]);
   };
   const openPage = (p: Parameters<typeof ui.openPage>[0]) => ui.openPage(p);
-  const prim = primaryFor(deal?.stage ?? null);
+  // Add to target list adds at once (optimistic, pipelineStore addTargets): the header moves on to the next step before the server answers.
+  const adding = useAddingTargets();
+  const toast = useToast();
+  const prim = primaryFor(deal?.stage ?? (adding.has(c.id) ? "reach" : null));
   const runGo = async (g: string) => {
     if (g === "ways") return go("ways");
     if (g === "proposals") return openPage("proposals");
     if (g === "seat") return ui.openAdd({ companyId: c.id, mode: "engagement" });
     if (g === "pipeline") return openPage("pipeline");
     if (g === "open") return rootRef.current?.querySelector<HTMLElement>(".co-gates .btn")?.focus();
-    if (g === "add") return go("deal");
+    if (g === "add") {
+      go("deal");
+      // A locked company opens first (its Deal tab says how); an open one goes on the target list now.
+      if (!c.hidden) {
+        const r = await addTargets([c.id]);
+        if (!r.ok) toast(`${r.message || "That didn't go through."} It is not on your target list yet.`, true);
+      }
+    }
   };
 
   // The tabs' counts: seats, people, ways in, open roles, notes, and the deal's stage.
