@@ -41,16 +41,19 @@ export function GoogleMark({ size = 18 }: { size?: number }) {
   );
 }
 
-function SlackMark({ size }: { size: number }) {
+/** Slack's own four-color mark, drawn here so it is always crisp and never waits on slack.com. */
+export function SlackMark({ size = 18 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 20 20" width={size} height={size} aria-hidden focusable="false">
-      <rect x="2" y="8" width="7" height="3.2" rx="1.6" fill="#36C5F0" />
-      <rect x="8.8" y="2" width="3.2" height="7" rx="1.6" fill="#2EB67D" />
-      <rect x="11" y="8.8" width="7" height="3.2" rx="1.6" fill="#ECB22E" />
-      <rect x="8" y="11" width="3.2" height="7" rx="1.6" fill="#E01E5A" />
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden focusable="false">
+      <path fill="#E01E5A" d="M5.04 15.12a2.52 2.52 0 1 1-2.52-2.52h2.52v2.52Zm1.27 0a2.52 2.52 0 1 1 5.04 0v6.36a2.52 2.52 0 1 1-5.04 0v-6.36Z" />
+      <path fill="#36C5F0" d="M8.83 5.04a2.52 2.52 0 1 1 2.52-2.52v2.52H8.83Zm0 1.27a2.52 2.52 0 1 1 0 5.04H2.52a2.52 2.52 0 1 1 0-5.04h6.31Z" />
+      <path fill="#2EB67D" d="M18.96 8.83a2.52 2.52 0 1 1 2.52 2.52h-2.52V8.83Zm-1.27 0a2.52 2.52 0 1 1-5.04 0V2.52a2.52 2.52 0 1 1 5.04 0v6.31Z" />
+      <path fill="#ECB22E" d="M15.17 18.96a2.52 2.52 0 1 1-2.52 2.52v-2.52h2.52Zm0-1.27a2.52 2.52 0 1 1 0-5.04h6.31a2.52 2.52 0 1 1 0 5.04h-6.31Z" />
     </svg>
   );
 }
+/** Brand services drawn here every time: no request, and no caller's stand-in glyph in their place. */
+const DRAWN: ReadonlySet<BrandService> = new Set(["slack"]);
 
 const line = { fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 /** The plain glyphs: a webhook, a file, an envelope, a bell. */
@@ -80,7 +83,8 @@ function Glyph({ service, size }: { service: Service; size: number }) {
 }
 
 export function ServiceIcon({ service, size = 16, fallback, className }: { service: Service; size?: number; /** Drawn in place of the built-in glyph while there is no icon. */ fallback?: ReactNode; className?: string }) {
-  const src = isBrand(service) ? `/api/logo/svc/${service}` : null;
+  const drawn = isBrand(service) && DRAWN.has(service);
+  const src = isBrand(service) && !drawn ? `/api/logo/svc/${service}` : null;
   const [state, setState] = useState<"wait" | "ok" | "none">(() => (!src || NONE.has(src) ? "none" : LOADED.has(src) ? "ok" : "wait"));
   const img = useRef<HTMLImageElement>(null);
   const judge = (i: HTMLImageElement) => {
@@ -97,7 +101,7 @@ export function ServiceIcon({ service, size = 16, fallback, className }: { servi
   }, [src]);
   return (
     <span className={`svc-i svc-${service} svc-${state}${className ? ` ${className}` : ""}`} style={{ width: size, height: size }} aria-hidden>
-      {state !== "ok" && (fallback ?? <Glyph service={service} size={size} />)}
+      {state !== "ok" && (drawn ? <Glyph service={service} size={size} /> : (fallback ?? <Glyph service={service} size={size} />))}
       {src && state !== "none" && (
         // eslint-disable-next-line @next/next/no-img-element
         <img ref={img} src={src} alt="" width={size} height={size} decoding="async" onLoad={(e) => judge(e.currentTarget)} onError={() => (NONE.add(src), setState("none"))} />

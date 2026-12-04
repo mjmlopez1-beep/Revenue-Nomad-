@@ -88,14 +88,14 @@ export function SlackMark() {
     </svg>
   );
 }
-/** A plain four-color mark for the "Add to Slack" button, drawn here (Slack's own assets aren't hotlinked). */
+/** Slack's four-color mark for the "Add to Slack" button, drawn here (Slack's own assets aren't hotlinked). */
 export function SlackGlyph() {
   return (
-    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden focusable="false" className="in-addslack-g">
-      <rect x="2" y="8" width="7" height="3.2" rx="1.6" fill="#36C5F0" />
-      <rect x="8.8" y="2" width="3.2" height="7" rx="1.6" fill="#2EB67D" />
-      <rect x="11" y="8.8" width="7" height="3.2" rx="1.6" fill="#ECB22E" />
-      <rect x="8" y="11" width="3.2" height="7" rx="1.6" fill="#E01E5A" />
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden focusable="false" className="in-addslack-g">
+      <path fill="#E01E5A" d="M5.04 15.12a2.52 2.52 0 1 1-2.52-2.52h2.52v2.52Zm1.27 0a2.52 2.52 0 1 1 5.04 0v6.36a2.52 2.52 0 1 1-5.04 0v-6.36Z" />
+      <path fill="#36C5F0" d="M8.83 5.04a2.52 2.52 0 1 1 2.52-2.52v2.52H8.83Zm0 1.27a2.52 2.52 0 1 1 0 5.04H2.52a2.52 2.52 0 1 1 0-5.04h6.31Z" />
+      <path fill="#2EB67D" d="M18.96 8.83a2.52 2.52 0 1 1 2.52 2.52h-2.52V8.83Zm-1.27 0a2.52 2.52 0 1 1-5.04 0V2.52a2.52 2.52 0 1 1 5.04 0v6.31Z" />
+      <path fill="#ECB22E" d="M15.17 18.96a2.52 2.52 0 1 1-2.52 2.52v-2.52h2.52Zm0-1.27a2.52 2.52 0 1 1 0-5.04h6.31a2.52 2.52 0 1 1 0 5.04h-6.31Z" />
     </svg>
   );
 }

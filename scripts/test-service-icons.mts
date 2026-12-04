@@ -192,7 +192,9 @@ async function main() {
   check("its brand services are exactly the route's allowlist", JSON.stringify([...SI.BRAND_SERVICES].sort()) === JSON.stringify([...S.SERVICE_KEYS].sort()), { ui: SI.BRAND_SERVICES, route: S.SERVICE_KEYS });
   const draw = (el: unknown) => renderToStaticMarkup(el as never);
   const sl = draw(React.createElement(SI.ServiceIcon, { service: "slack", size: 18 }));
-  check("slack: our own /api/logo/svc/slack, hidden until it loads, with Slack's glyph under it (never a broken image)", /src="\/api\/logo\/svc\/slack"/.test(sl) && /svc-wait/.test(sl) && /<svg/.test(sl) && /alt=""/.test(sl) && /aria-hidden="true"/.test(sl), sl);
+  check("slack: Slack's own four-color mark drawn here, crisp every time: no request, never a broken image", !/<img/.test(sl) && /#E01E5A/.test(sl) && /#36C5F0/.test(sl) && /#2EB67D/.test(sl) && /#ECB22E/.test(sl) && /aria-hidden="true"/.test(sl), sl);
+  const slOnHome = draw(React.createElement(SI.ServiceIcon, { service: "slack", size: 18, fallback: React.createElement("i", { className: "chat-bubble" }) }));
+  check("slack: a caller's stand-in glyph never replaces the mark (the homepage's Works with)", !/chat-bubble/.test(slOnHome) && /#E01E5A/.test(slOnHome), slOnHome);
   const plain = ["webhook", "csv", "email", "bell"].map((k) => draw(React.createElement(SI.ServiceIcon, { service: k as never })));
   check("a webhook, a contacts file, email and the bell: their plain glyph, and no request", plain.every((h) => !/<img/.test(h) && /<svg/.test(h)), plain);
   const fb = draw(React.createElement(SI.ServiceIcon, { service: "granola", fallback: React.createElement("i", { className: "mine" }) }));
@@ -202,8 +204,8 @@ async function main() {
   const WW = await import("../app/landing/WorksWith.tsx");
   const ww = draw(React.createElement(WW.default, { live: { google: true, granola: true } }));
   check(
-    "the landing page's Works with: Google, Slack, Claude and Granola, each its own icon from our origin, and never LinkedIn",
-    ["google", "slack", "claude", "granola"].every((k) => ww.includes(`/api/logo/svc/${k}`)) && !/linkedin/i.test(ww) && !/—/.test(ww),
+    "the landing page's Works with: Google, Claude and Granola from our origin, Slack's own mark drawn in, and never LinkedIn",
+    ["google", "claude", "granola"].every((k) => ww.includes(`/api/logo/svc/${k}`)) && !ww.includes("/api/logo/svc/slack") && /svc-slack[^>]*>(?:(?!<\/span>).)*#E01E5A/.test(ww) && !/linkedin/i.test(ww) && !/—/.test(ww),
     ww.slice(0, 400),
   );
   // Public pages never name LinkedIn, and so never draw its icon.
@@ -290,7 +292,7 @@ async function main() {
   const html = draw(React.createElement(AppCtxProvider, { value: app as never }, React.createElement(C.Connections, { rows: on, open: null, setOpen: noop, data: data as never, onNotif: noop, flash: noop })));
   const sws = html.match(/role="switch"/g) ?? [];
   check("Connections draws one switch a row (on for every connected row), a Manage link each, and no Connect or Remove button", sws.length === 8 && (html.match(/aria-checked="true"/g) ?? []).length === 8 && (html.match(/>Manage</g) ?? []).length === 8 && !/>Remove</.test(html) && !/>Connect</.test(html), { switches: sws.length });
-  check("each row's icon is the service's own, from our origin", ["google", "slack", "granola", "claude", "linkedin"].every((k) => html.includes(`/api/logo/svc/${k}`)) && !html.includes("/api/logo/svc/webhook"));
+  check("each row's icon is the service's own: from our origin, Slack's drawn in", ["google", "granola", "claude", "linkedin"].every((k) => html.includes(`/api/logo/svc/${k}`)) && /#E01E5A/.test(html) && !html.includes("/api/logo/svc/slack") && !html.includes("/api/logo/svc/webhook"));
 }
 
 try {
