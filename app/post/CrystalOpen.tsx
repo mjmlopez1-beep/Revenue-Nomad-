@@ -22,6 +22,7 @@ import { cellKey } from "./model";
 import { openPlans } from "./Billing";
 import { CRYSTAL_PRO_LINK, crystalButton, rowOpensFree } from "./todayModel";
 import { COMPANY_PRICE } from "@/lib/tableFields";
+import { LockedPair, lockedPairOn } from "./LockedPair";
 
 /** How a Crystal Ball company opens for this member, or null (the 2-credit unlock, as anywhere). */
 export const crystalMode = (me: Pick<Me, "crystal">) => me.crystal ?? null;
@@ -49,6 +50,8 @@ export function CrystalOpen({
   const b = crystalButton(ui.me);
   const busy = ui.busy.has(cellKey(id, "identity"));
   if (!b) return null;
+  // Free's paid open at a company that fits their ideal client: the two choices side by side (LockedPair.tsx).
+  if (b.kind !== "crystal" && lockedPairOn(ui.me, !!ui.fitsLocked?.(id))) return <LockedPair id={id} onOpened={onOpened} />;
   const cls = `btn ${pine}${bar ? " tp-uc-bar" : ""} ${className}`.trim();
   if (b.kind !== "crystal") {
     const unlock = async () => {

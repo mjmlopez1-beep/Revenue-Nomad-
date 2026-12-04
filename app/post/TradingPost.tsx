@@ -49,7 +49,7 @@ import {
   notMineLabel, rowsFor, seatsHeld, seatsMissing, shown, sortRows, clearedFilters, icpEmpty, namedFn, splitByFn, hireCounts, isFirm, viewName, criteriaOf, withIcpSpelled, bestFit, icpTest,
   icpApplies, icpMatch, newThisWeek, buysCompany, ICP_FREE_TABS, TYPE_PARAM, absolutePlace, decodeFilters, encodeFilters, hiredOn, placeFilters, suggestHiredFn,
   type CheckStep, type CoInfo, type FactRef, type Filters, type HireCtx, type RecordType, type Row, type SortKey, type Tab, type ToggleKey,
-  statedIcp,
+  statedIcp, fitsIcp,
 } from "./model";
 import { COLS_PARAM, colsOf, PLACE_KEYS, PLACE_PAGES, PRESET_KEYS, freshCount, listKeyOf, parsePlace, placeDefaults, placeRows, placeSortDefault, presetFacets, savedViewPlace, ui2PageOf, weekN, type FirstList, type Ui2Page } from "./place";
 import { ui2Action } from "@/lib/ui2";
@@ -1235,6 +1235,11 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   });
   /** A record at a company whose name is hidden until the member unlocks it. */
   const isHidden = useStable((id: string) => !!ownerOf.get(id)?.c.hidden);
+  /** A company still locked to the member (or named once by a search) that fits their ideal client: Free's locked pair shows there (LockedPair.tsx). */
+  const fitsLocked = useStable((id: string) => {
+    const c = ownerOf.get(id)?.c ?? foundById.get(id)?.c;
+    return !!c && (!!c.hidden || (!!c.found && !c.unlocked)) && fitsIcp(me.icp, c);
+  });
   /** The member holds this seat: only the seat holder adds facts about a seat. */
   const holdsSeat = useStable((id: string) => !!ownerOf.get(id)?.engs.some((e) => e.id === id && e.yours));
   const openAdd = useStable((o?: AddOpts) => {
@@ -1852,6 +1857,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       addable,
       emptyAt,
       isHidden,
+      fitsLocked,
       holdsSeat,
       seats: seatStats,
       openSeats,

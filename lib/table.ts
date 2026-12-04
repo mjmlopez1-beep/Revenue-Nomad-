@@ -88,7 +88,7 @@ import type {
   Action, ActionResult, AdminStats, BenchRate, BenchmarkRow, Benchmarks, PublicBench, Cell, RateStat, CompanyRec, EngagementRec, Friendly, LedgerRow, Me, OnboardDraft, PartnersView, PersonRec,
   ScanSummary, View,
 } from "./tableTypes";
-import { BEFORE_MAX, CLIENT_COUNTS, type PlanView } from "./tableTypes";
+import { BEFORE_MAX, CLIENT_COUNTS, type ConfirmItem, type ConfirmQueue, type PlanView } from "./tableTypes";
 import type { DigestData, DigestHires, PostingCheckResult, ScanApplyResult, ScanCollectResult, ScanSourceResult } from "./scanTypes";
 import { followsHires, hireMonth, startMs } from "./hired";
 import { messageStats, reportedMessages, unreadCount, type MessagingState } from "./messageState";
@@ -114,6 +114,7 @@ import {
 } from "./billing/rules";
 import { aiPackReady, closeReady, surveyCode } from "./billing/stripe";
 import { trialSummary, valueCounts, valueLines } from "./billing/emails";
+import { afterTrialLane, trialNumbers } from "./afterTrial";
 import { CRYSTAL_USED_LINE, FEATURE_NAME, YOUR_FEATURE, radarPrefs, radarStats, type RadarEmail, type RadarState, type RadarStats } from "./radar/types";
 import { countTransitions, isStage, type SeatPoint } from "./radar/predict";
 import { applyOut, outMessage, type OutOp, type OutReason } from "./radar/out";
@@ -4708,6 +4709,91 @@ export async function personDraftsFor(token: string | null): Promise<{ drafts: R
   const me = memberByToken(seed, token, s);
   if (!me) return null;
   return { drafts: personDraftsOf(s.personDrafts, me.id) };
+}
+
+/** Home's "Confirm what you know": at most this many facts at a time. */
+export const CONFIRM_QUEUE_MAX = 5;
+/**
+ * Facts the queue asks about: plain picks a member can say yes or no to at a glance. Never a person,
+ * a seat holder, a rate, a link or anything behind a lock (the gated fields), and never the company's
+ * website, LinkedIn, About or HQ (a locked company's would name it).
+ */
+const CONFIRM_FIELDS: Record<"company" | "engagement", readonly string[]> = {
+  company: ["industry", "employees", "revenue", "sellsTo", "customerSize", "businessModel", "motion", "dealSize", "salesCycle", "ownership"],
+  engagement: ["function", "type", "status", "start", "reason", "pricing", "hours", "whyNow", "endReason"],
+};
+/**
+ * The confirm queue (Home, Free only): facts other members added, on companies the member knows (a
+ * seat they held there, a company in their pipeline, or one that hired in their function and fits
+ * their ideal client), that confirming would earn a credit for now (confirmPays: never their own
+ * fact, the first 3 members on a new fact, then 1 every 12 months once verified). Each is a fact
+ * they can see as it stands (cellOf), so the verify action takes it. A locked company is described,
+ * never named. Empty off Free. Null when the token is nobody's.
+ */
+export function confirmQueueOf(seed: Seed, s: State, me: Member, nowMs: number): ConfirmQueue {
+  const { earned } = earning(s, me.id, nowMs);
+  const out: ConfirmQueue = { items: [], earned, cap: EARN_CAP };
+  if (!freeNow(s, me.id, nowMs)) return out;
+  const g = viewGraph(seed, s);
+  const idx = memberIndex(seed, s);
+  const tracks = tracksOf(seed, s);
+  // The companies they know, in the queue's order: a seat they held, their pipeline, their function and ideal client.
+  const why = new Map<string, ConfirmItem["why"]>();
+  for (const e of g.engagements.values()) if (seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id) why.set(e.companyId, "seat");
+  for (const e of s.pipeline?.[me.id]?.entries ?? []) if (!why.has(e.companyId) && g.companies.has(e.companyId)) why.set(e.companyId, "pipeline");
+  const fn = s.profiles[me.id]?.function ?? functionOf(me.title ?? "");
+  const icp = idealIcpOf(seed, s, me.id);
+  const fits = new Map<string, boolean>();
+  let hiredFn: Set<string> | null = null;
+  const fitsHere = (companyId: string) => {
+    if (!fn || !icp) return false;
+    hiredFn ??= new Set([...g.engagements.values()].filter((e) => live(e, s, "function") === fn).map((e) => e.companyId));
+    if (!fits.has(companyId)) fits.set(companyId, hiredFn.has(companyId) && crystalFits(icp, fitFactsOf(g.companies.get(companyId), s)));
+    return fits.get(companyId)!;
+  };
+  const rank = { seat: 0, pipeline: 1, fit: 2 } as const;
+  const found: (ConfirmItem & { at: string; k: string; co: string })[] = [];
+  for (const [k, v] of Object.entries(s.values)) {
+    if (v.status !== "live" || isSystem(v.by) || v.by === me.id || v.reporters?.includes(me.id)) continue;
+    const cut = k.lastIndexOf(".");
+    const nodeId = k.slice(0, cut);
+    const field = k.slice(cut + 1);
+    const entity = g.companies.has(nodeId) ? "company" : g.engagements.has(nodeId) ? "engagement" : null;
+    if (!entity || !CONFIRM_FIELDS[entity].includes(field)) continue;
+    const node = entity === "company" ? g.companies.get(nodeId)! : g.engagements.get(nodeId)!;
+    const co = entity === "company" ? nodeId : (node as EngNode).companyId;
+    const w = why.get(co) ?? (fitsHere(co) ? "fit" : null);
+    if (!w) continue;
+    // Under the confirm rules now: paid to this member, and the window not already theirs.
+    if (!confirmPays(s, me, k, v, nowMs)) continue;
+    const cell = cellOf(s, me, node, entity, field, idx);
+    if (cell.s !== "value" || !cell.v) continue;
+    found.push({ entity, id: pubId(nodeId), field, label: fieldDef(entity, field)?.label ?? field, value: cell.v, company: { id: pubId(co), name: null, described: "" }, why: w, at: v.at, k, co });
+  }
+  found.sort((a, b) => rank[a.why] - rank[b.why] || b.at.localeCompare(a.at) || a.k.localeCompare(b.k));
+  for (const f of found.slice(0, CONFIRM_QUEUE_MAX)) {
+    const c = g.companies.get(f.co);
+    const locked = identityHidden(g, s, idx, tracks, me, f.co);
+    const ind = live(c, s, "industry");
+    const size = live(c, s, "employees");
+    const region = hqRegion(live(c, s, "hq") ?? "");
+    // A locked company by what it may see: "A SaaS company, 51-200 people, TX". Never its name.
+    const described = [ind ? `${/^[AEIOU]/i.test(ind) ? "An" : "A"} ${ind} company` : "A company", size ? `${size} people` : null, region || null].filter(Boolean).join(", ");
+    const { at: _at, k: _k, co: _co, ...item } = f;
+    out.items.push({
+      ...item,
+      company: { id: pubId(f.co), name: locked || !c ? null : c.name, described },
+      ...(f.entity === "engagement" ? { seat: live(g.engagements.get(f.k.slice(0, f.k.lastIndexOf("."))), s, "function") } : {}),
+    });
+  }
+  return out;
+}
+/** GET /api/table?confirm=1: the member's confirm queue (confirmQueueOf). Null when the token is nobody's. */
+export async function confirmQueueFor(token: string | null): Promise<ConfirmQueue | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  return confirmQueueOf(seed, s, me, Date.now());
 }
 
 /**
@@ -10418,6 +10504,8 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     // A paid plan that ended (not paused): "Your Close plan ended on ...", never "Your trial is over".
     ...(free && pause !== "now" && rec?.paidSince && !rec.subscriptionId && (rec.endedAt || rec.proUntil) ? { paidEnded: { tier: rec.tier === "close" ? ("close" as const) : ("pro" as const), at: (rec.endedAt ?? rec.proUntil)! } } : {}),
     ...(free && rec?.trialStartedAt && !rec.paidSince && !rec.notices?.trialEndedSeen ? { trialEnded: true } : {}), // [ux ws1] Today's one-time trial-ended card
+    // The trial ended into Free: the lane Home's journey card follows (lib/afterTrial.ts), with the trial's own counts.
+    ...((lane) => (lane ? { afterTrial: { lane, numbers: trialNumbers(s, memberId) } } : {}))(free ? afterTrialLane(s, memberId, nowMs) : null),
     ...(proWelcomeDue(rec, name, nowMs) ? { proWelcome: true } : {}),
     ...(trialCardDue(rec, name, nowMs) ? { trialStarted: true } : {}),
     // New proposals left (15 a month on Close, 3 in the trial, then packs): Plan and billing, Credits and the proposals page.

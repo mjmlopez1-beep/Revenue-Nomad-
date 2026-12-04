@@ -14,7 +14,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { promisify } from "util";
 import { brotliCompress, constants as zc, gzip } from "zlib";
 import {
-  ABOUT_MAX, ActionError, aboutCells, billingVisit, companyNotesFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, touch, viewPatch, viewVersion, type Action,
+  ABOUT_MAX, ActionError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, touch, viewPatch, viewVersion, type Action,
 } from "@/lib/table";
 import { stateVersion, memberClientIds } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
@@ -475,6 +475,11 @@ export const GET = guarded(async (req: NextRequest) => {
   if (req.nextUrl.searchParams.get("setupDraft") !== null) {
     const d = await setupDraftFor(token);
     return d ? sendJson(req, d) : err("You're signed out. Sign in again.", 401);
+  }
+  // Home's "Confirm what you know" (lib/table.ts confirmQueueOf): facts other members added on companies the member knows. Free only.
+  if (req.nextUrl.searchParams.get("confirm") !== null) {
+    const q = await confirmQueueFor(token);
+    return q ? NextResponse.json(q, { headers: { "cache-control": "no-store" } }) : err("You're signed out. Sign in again.", 401);
   }
   // The one drafted note to each person (lib/personDrafts.ts): the member's own, never anyone else's.
   if (req.nextUrl.searchParams.get("drafts") !== null) {

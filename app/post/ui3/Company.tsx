@@ -38,6 +38,7 @@ import { clayTapWaiting } from "../clayClient";
 import { PersonBtn, cardCo, useClayBack } from "./PersonCard";
 import { EARN_WORDS, earnOf } from "./personModel";
 import { useUi } from "../ui";
+import { LockedPair, lockedPairOn } from "../LockedPair";
 import { coPeople, leadersFirst, nameKey, noPathSteps, openRolesOf, reportLine, seatWays, seatsOf, type OpenRoleLine } from "./coIntel";
 import { ConnectContacts, NoPath, PeoplePanel, SeatWayList, SeatsPanel } from "./CompanyPeople";
 import { seniorityOf } from "@/lib/seniority";
@@ -107,6 +108,9 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
   const me = c.me;
   const id = i.c.id;
   const toast = useToast();
+  const ui = useUi();
+  // Free, locked, fits the ideal client: the two choices sit right under the name.
+  const pair = lockedPairOn(me, !!ui.fitsLocked?.(id));
   useClayBack();
   const acts = useCoActs();
   const t = useTargets();
@@ -282,6 +286,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             </div>
           </div>
         </header>
+        {pair && <LockedPair id={id} />}
 
         <div className="cv-sum">
           <div className="cv-cell">

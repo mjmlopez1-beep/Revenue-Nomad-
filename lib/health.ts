@@ -24,6 +24,7 @@
  */
 import type { State } from "./table";
 import { planOf } from "./plan";
+import { laneCounts, type AfterTrialLane } from "./afterTrial";
 import { aiUsageTotals, type AiUsageTotals } from "./proposals/aiUsage";
 import { outcomeStats, reached as reachedStage, type OutcomeStats, type PipelineLog, type Via } from "./pipeline";
 
@@ -66,7 +67,15 @@ export interface HealthStats {
   credits: CreditWeek[];
   invites: { sent: number; joined: number; bonusMembers: number; bonusCredits: number };
   /** `beta`: members who joined through the beta link (lib/billing/rules.ts BETA_OFF), and of those, how many have paid for a plan. */
-  plans: { billing: boolean; trialsEnded: number; trialsPaid: number; paidNow: number; beta: { signups: number; converted: number } };
+  plans: {
+    billing: boolean;
+    trialsEnded: number;
+    trialsPaid: number;
+    paidNow: number;
+    beta: { signups: number; converted: number };
+    /** Members whose trial ended into Free, by lane (lib/afterTrial.ts): counts only, never who. */
+    lanes: Record<AfterTrialLane, number>;
+  };
   /**
    * Deal tracking (outcomeStats in lib/pipeline.ts) as rows for the Outcomes card: a count, a share
    * in percent ("%") or dollars a month ("$"). Null only for a state without the pipeline at all:
@@ -302,7 +311,7 @@ export function healthStats(o: HealthInput): HealthStats {
     confirmed: { facts, confirmed },
     credits,
     invites,
-    plans: { billing: o.billing, trialsEnded, trialsPaid, paidNow, beta: betaCounts(s) },
+    plans: { billing: o.billing, trialsEnded, trialsPaid, paidNow, beta: betaCounts(s), lanes: laneCounts(s, nowMs, o.isMember) },
     outcomes: [...outcomeRows(outcomeStats(s, nowMs)), ...sendRows(s, nowMs)],
     ai: aiUsageTotals(s, nowMs),
     insights: { working: [], notWorking: [], waiting: [] },

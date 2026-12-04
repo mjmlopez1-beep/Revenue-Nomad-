@@ -648,6 +648,11 @@ export interface PlanView {
   limits: { savedViews: number | null; agentAccess: boolean };
   /** The trial ended without a paid plan and the member hasn't closed Today's trial-ended card yet (PlanRecord.notices.trialEndedSeen). */ // [ux ws1]
   trialEnded?: boolean; // [ux ws1]
+  /**
+   * The trial ended into Free (never paid): the lane Home's journey card follows (lib/afterTrial.ts), and the
+   * member's own trial in counts for the Pro card. Left out on every other plan and before the trial ends.
+   */
+  afterTrial?: { lane: "aha" | "halfway" | "gave" | "quiet"; numbers: { opened: number; notes: number; conversations: number } };
   /** The member is on paid Pro and hasn't closed Home's one-time Pro welcome yet (PlanRecord.notices.proWelcomeSeen). */
   proWelcome?: boolean;
   /** The trial started in the last few days and the member hasn't closed Home's one-time trial card yet (PlanRecord.notices.trialStartedSeen). */
@@ -659,6 +664,32 @@ export interface PlanView {
   ai?: { trial: boolean; of: number; left: number; pack: number; resetsOn: string | null; usedUp: boolean; canAddPack: boolean; line: string };
   /** A proposal pack the member paid for is waiting: proposals are on Close, and the pack is used once they're on it (BI-06). */
   aiPackKept?: true;
+}
+
+/**
+ * One fact in Home's "Confirm what you know" (GET /api/table?confirm=1, lib/table.ts confirmQueueFor): a fact
+ * another member added, on a company the member knows, that confirming earns a credit for under the confirm
+ * rules. `id` is the record's public id (a company or a seat), for the verify and report actions. `company`
+ * names the company only once it is open to the member; a locked one is described by its industry, size and
+ * region, never named. `seat`: the seat's function, for a fact about a seat.
+ */
+export interface ConfirmItem {
+  entity: "company" | "engagement";
+  id: string;
+  field: string;
+  /** The fact's name ("Industry", "Start month") and its value as the member sees it. */
+  label: string;
+  value: string;
+  company: { id: string; name: string | null; described: string };
+  seat?: string | null;
+  /** Why it is in the queue: a company they held a seat at, one in their pipeline, or one in their function and ideal client. */
+  why: "seat" | "pipeline" | "fit";
+}
+export interface ConfirmQueue {
+  items: ConfirmItem[];
+  /** Credits earned in the last 24 hours, and the cap (EARN_CAP). At the cap the card says so, and nothing more earns today. */
+  earned: number;
+  cap: number;
 }
 
 /** The most functions "Which fractional usually gets hired before you?" takes. */

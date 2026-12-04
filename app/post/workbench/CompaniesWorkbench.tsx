@@ -47,6 +47,7 @@ import type { ToolDo, ToolTab } from "./tools";
 import { Workbench } from "./Workbench";
 import { useClosest } from "../useClosest";
 import { useAppMaybe } from "../shell/pages";
+import { LockedPair, lockedPairOn } from "../LockedPair";
 import { stepDoneWord } from "../journey";
 import "./workbench.css";
 
@@ -317,9 +318,14 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
         key: heroRow.key,
         node: (
           <span className="wb-hero-cell">
-            <button type="button" className="btn btn-pine wb-hero-btn" onClick={() => void openHero(heroRow)} disabled={heroBusy} aria-busy={heroBusy}>
-              <IconLock size={14} /> Open your first company
-            </button>
+            {lockedPairOn(live, !!ui.fitsLocked?.(heroRow.i.c.id)) ? (
+              // Free, and it fits their ideal client: the two choices (LockedPair.tsx).
+              <LockedPair id={heroRow.i.c.id} onOpened={() => (setOpened(heroRow.i.c.id), flash(heroRow.key))} />
+            ) : (
+              <button type="button" className="btn btn-pine wb-hero-btn" onClick={() => void openHero(heroRow)} disabled={heroBusy} aria-busy={heroBusy}>
+                <IconLock size={14} /> Open your first company
+              </button>
+            )}
             <span className="wb-hero-note">
               <strong>{freeOpen ? "Free on your plan." : `${COMPANY_PRICE} credits.`}</strong> You see its name, its website and who held the seat.
             </span>

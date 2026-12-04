@@ -35,6 +35,7 @@ import { raisedWithin } from "@/lib/funding/types";
 import { DraftBtn, GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
 import { rowGives } from "./personModel";
 import "./auditPages.css";
+import { LockedPairCell, lockedPairOn } from "../LockedPair";
 
 const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait /> });
 const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait /> });
@@ -559,6 +560,9 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
             <Ic n="check" />
             In pipeline
           </span>
+        ) : i.c.hidden && lockedPairOn(c.me, !!ui.fitsLocked?.(i.c.id)) ? (
+          // Free, and it fits their ideal client: the two choices (LockedPair.tsx).
+          <LockedPairCell id={i.c.id} className="m-btn m-btn-secondary" label="Open company" />
         ) : i.c.hidden ? (
           // A locked company opens first (F10): the record's own unlock, which quotes and asks before it spends.
           <button type="button" className="m-btn m-btn-secondary" title={freeCompanyNow(c.me) ? "Opens free today: its name, website and job postings." : `${COMPANY_PRICE} credits: its name, website and job postings. Merlin asks before it spends.`} aria-label={freeCompanyNow(c.me) ? `Open ${name} free` : `Open company, ${COMPANY_PRICE} credits`} disabled={opening} aria-busy={opening || undefined} onClick={() => void openIt()}>
