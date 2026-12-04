@@ -10,6 +10,10 @@
  *     /manifest.json), read only when no link says GOOD_PX or more,
  *  3. the schema.org Organization "logo" in the homepage's JSON-LD,
  *  4. /apple-touch-icon.png when nothing large is on offer, and always /favicon.ico last.
+ * The one exception: a site made with a website builder (Webflow, Framer, Wix, Squarespace) keeps its icon on the
+ * builder's own file host (BUILDER_HOSTS). Such an icon is read only when the homepage's <link>s or JSON-LD, or the
+ * manifest it links, name that exact address (builderAsset). Those hosts are never asked anything else: no guess,
+ * no search by the company's name or domain.
  * Candidates from GOOD_PX to 256px come first, largest first, then SVG icons. The first raster icon of
  * at least GOOD_PX (or a safe SVG) is used; else the largest raster read (at least 16px: a 32px
  * favicon beats initials). A wordmark wider than MAX_ASPECT is passed over (it would be squashed in a
@@ -85,8 +89,9 @@ export const SOFT_MS = 10 * 60 * 1000;
 /**
  * The version of where icons are looked for: a miss kept under an older one is asked again (readDisk). 2: manifests,
  * JSON-LD and /apple-touch-icon.png. 3: SVG, types by their bytes, www and apex, passing failures never kept as misses.
+ * 4: icons the homepage links on a website builder's file host (BUILDER_HOSTS).
  */
-const ICON_RULES = 3;
+const ICON_RULES = 4;
 /** Image types sent on, by what the site said. */
 const TYPES: Record<string, string> = {
   "image/png": "image/png",
@@ -352,6 +357,41 @@ export function brandAsset(url: string, domain: string): boolean {
   }
 }
 
+/**
+ * The file hosts website builders serve a site's own uploaded icon from, as they write it into the site's <link
+ * rel="icon"> and <link rel="apple-touch-icon">: Webflow (cdn.prod.website-files.com now; assets.website-files.com,
+ * assets-global.website-files.com and uploads-ssl.webflow.com on older sites), Framer (framerusercontent.com/images/...),
+ * Wix (static.wixstatic.com/media/...) and Squarespace (images.squarespace-cdn.com/content/..., static1.squarespace.com
+ * on older sites). Exact host names only: never a subdomain of them, never any other CDN.
+ */
+export const BUILDER_HOSTS: ReadonlySet<string> = new Set([
+  "cdn.prod.website-files.com",
+  "assets.website-files.com",
+  "assets-global.website-files.com",
+  "uploads-ssl.webflow.com",
+  "framerusercontent.com",
+  "static.wixstatic.com",
+  "images.squarespace-cdn.com",
+  "static1.squarespace.com",
+]);
+
+/**
+ * An address on a website builder's file host (BUILDER_HOSTS), over https on the usual port (owner approved 2026-12-04:
+ * Webflow, Framer, Wix and Squarespace sites had no logo). Only ever asked of an address the company's own homepage (or
+ * the manifest it links) names; the caller makes sure of that. `allow` is the tests' allowance (lib/about/fetch.ts):
+ * with it, the mock server's plain http port counts too.
+ */
+export function builderAsset(url: string, allow?: FetchOpts["allow"]): boolean {
+  try {
+    const u = new URL(url);
+    if (!BUILDER_HOSTS.has(u.hostname) || u.username || u.password) return false;
+    if (u.protocol === "https:" && !u.port) return true;
+    return !!allow?.loopback && !!allow.port && u.protocol === "http:" && Number(u.port) === allow.port;
+  } catch {
+    return false;
+  }
+}
+
 /** The biggest manifest read, and the manifests asked for when the homepage links none. */
 const MANIFEST_BYTES = 64 * 1024;
 const MANIFEST_GUESSES = ["/site.webmanifest", "/manifest.json"];
@@ -505,7 +545,10 @@ export async function lookupSiteIcon(domain: string, opts: FetchOpts = iconTest.
   const mine = (c: IconCandidate) => ownSite(c.url, domain);
   // What the homepage itself declares may also sit on the brand's own asset domain (brandAsset); manifests stay same-site.
   const declared = (c: IconCandidate) => mine(c) || brandAsset(c.url, domain);
-  const found: IconCandidate[] = page ? [...iconCandidates(page.html, base), ...ldLogos(page.html, base)].filter(declared) : [];
+  // A website builder's file host: only the exact address the homepage names (builderAsset), never a guess.
+  const fromBuilder = (c: IconCandidate) => builderAsset(c.url, o.allow);
+  const named = page ? [...iconCandidates(page.html, base), ...ldLogos(page.html, base)] : [];
+  const found: IconCandidate[] = [...named.filter(declared), ...named.filter((c) => !declared(c) && fromBuilder(c))];
   // No link that says GOOD_PX or more (or an SVG): the site's web app manifest (the one it links, else the usual names).
   if (!found.some((c) => c.size >= GOOD_PX || (c.svg && c.from !== "ld")) && Date.now() < deadline) {
     const linked = page ? manifestLink(page.html, base) : null;
@@ -516,7 +559,7 @@ export async function lookupSiteIcon(domain: string, opts: FetchOpts = iconTest.
         if (PASSING.test(r.reason)) trouble.push(r.reason);
         continue;
       }
-      found.push(...manifestIcons(r.json, r.url).filter(mine));
+      found.push(...manifestIcons(r.json, r.url).filter((c) => mine(c) || fromBuilder(c)));
       break;
     }
   }

@@ -570,6 +570,25 @@ async function main() {
     const mcp = said("lib/mcp/peers.ts") + said("lib/mcp/agentTools.ts");
     check("the connector: tool names unchanged, their words say refer and referrals", /"pass_lead"/.test(mcp) && /"leads_passed_to_me"/.test(mcp) && /title: "Refer it to a peer"/.test(mcp) && /title: "Referrals for you"/.test(mcp) && !/Pass a lead|Leads passed/.test(mcp));
     check("Sign's own hand-off to another signer keeps its words", /passed this/.test(readFileSync(path.join(root, "app/sign/Sign.tsx"), "utf8")));
+
+    // With a peer on the new design's company view (owner 2026-12-04): Team up without drilling into the Full record.
+    const co3 = said("app/post/ui3/Company.tsx");
+    const peerAt = co3.indexOf("<PeerSection i={i} />");
+    check(
+      "With a peer sits on the company page's Intelligence view: the Full record's own PeerSection, once, after How you get in, only at a company the member can see",
+      /import \{ PeerSection \} from "\.\.\/company\/sections\/Record";/.test(co3) &&
+        co3.split("<PeerSection").length === 2 &&
+        peerAt > co3.indexOf("How you get in</p>", co3.indexOf('className="cv-grid"')) &&
+        peerAt < co3.indexOf("<SeatsPanel ") &&
+        /\{!i\.c\.hidden && \(\s*<div className="m-panel cv-peer" data-peer-card>\s*<PeerSection i=\{i\} \/>/.test(co3) &&
+        /With a peer/.test(said("app/post/company/sections/Record.tsx")) &&
+        /Refer it to a peer/.test(sheets) &&
+        /Team up/.test(sheets),
+    );
+    check(
+      "never twice on one screen: the Intelligence view and the Full record are tabs, one drawn at a time",
+      /\{tab === "record" \? \([\s\S]*?<Record \/>[\s\S]*?\) : \(\s*<Intel i=\{i\} onRecord=\{\(\) => setTab\("record"\)\} \/>\s*\)\}/.test(co3) && /<PeerSection i=\{i\} crystal=\{crystal\} \/>/.test(said("app/post/company/CompanyPage.tsx")),
+    );
   }
 
   console.log(`\n${passes} passed, ${failures} failed`);

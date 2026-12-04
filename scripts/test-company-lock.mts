@@ -254,6 +254,10 @@ const ico3 = Uint8Array.from([0, 0, 1, 0, 3, 0, 16, 16, 0, 0, 1, 0, 32, 0, 1, 1,
  *  - octet: links nothing; its /favicon.ico is a 32px PNG sent as application/octet-stream (typed by its bytes);
  *  - fake-icon: its /favicon.ico says image/png and is a page of HTML (refused);
  *  - www.apexdown: only the www host answers (apexdown.example has no address): a 180px apple-touch-icon;
+ *  - webflow-built: links its icons on Webflow's file host (cdn.prod.website-files.com, below): the 256px webclip;
+ *  - framer-built: links a manifest on its own site that lists a 192px icon on framerusercontent.com;
+ *  - unlinked-builder: names a Webflow file only in an <img> and an <a> (never a <link rel="icon">): no logo, the host never asked;
+ *  - unknown-cdn: links icons on a CDN that is no website builder's and on a subdomain of Webflow's host: both refused;
  *  - hang.example (below, not here): answers nothing while `hang` is on, then a 128px icon.
  */
 const SAFE_SVG = `<?xml version="1.0" encoding="UTF-8"?><!-- exported for svgonly.example --><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="100%"><title>Svgonly Labs</title><defs><linearGradient id="g"><stop offset="0" stop-color="#f60"/></linearGradient></defs><rect width="32" height="32" rx="6" fill="url(#g)"/></svg>`;
@@ -314,6 +318,33 @@ const MORE_SITES: Record<string, Record<string, [string, string | Uint8Array]>> 
   "fake-icon.example": {
     "/": ["text/html", "<html><head><title>x</title></head></html>"],
     "/favicon.ico": ["image/png", "<html><body>not an icon</body></html>"],
+  },
+  "webflow-built.example": {
+    "/": ["text/html", `<html><head><link href="http://cdn.prod.website-files.com:${ICON_PORT}/65a1f0/65a1f2_favicon.png" rel="shortcut icon" type="image/x-icon"><link href="http://cdn.prod.website-files.com:${ICON_PORT}/65a1f0/65a1f3_webclip.png" rel="apple-touch-icon"></head></html>`],
+  },
+  "cdn.prod.website-files.com": {
+    "/65a1f0/65a1f2_favicon.png": ["image/png", png(32)],
+    "/65a1f0/65a1f3_webclip.png": ["image/png", png(256)],
+    "/unlinked/favicon.png": ["image/png", png(256)],
+  },
+  "framer-built.example": {
+    "/": ["text/html", `<html><head><link rel="manifest" href="/site.webmanifest"></head></html>`],
+    "/site.webmanifest": ["application/manifest+json", JSON.stringify({ icons: [{ src: `http://framerusercontent.com:${ICON_PORT}/images/Fr4m3r.png`, sizes: "192x192", type: "image/png" }] })],
+  },
+  "framerusercontent.com": {
+    "/images/Fr4m3r.png": ["image/png", png(192)],
+  },
+  "unlinked-builder.example": {
+    "/": ["text/html", `<html><head><title>x</title></head><body><img src="http://cdn.prod.website-files.com:${ICON_PORT}/unlinked/favicon.png"><a href="http://cdn.prod.website-files.com:${ICON_PORT}/unlinked/favicon.png">logo</a></body></html>`],
+  },
+  "unknown-cdn.example": {
+    "/": ["text/html", `<html><head><link rel="icon" href="http://cdn.otherbuilder.example:${ICON_PORT}/f.png" sizes="192x192"><link rel="apple-touch-icon" href="http://x.cdn.prod.website-files.com:${ICON_PORT}/t.png"></head></html>`],
+  },
+  "cdn.otherbuilder.example": {
+    "/f.png": ["image/png", png(192)],
+  },
+  "x.cdn.prod.website-files.com": {
+    "/t.png": ["image/png", png(180)],
   },
   "www.apexdown.example": {
     "/": ["text/html", `<html><head><link rel="apple-touch-icon" href="/t.png"></head></html>`],
@@ -859,6 +890,63 @@ async function main() {
     "no request in these went anywhere but each company's own site",
     siteAsked.slice(from).every((x) => x.host === CO.halc.site || x.host in MORE_SITES) && fetched.length === fetchedBefore,
     [...new Set(siteAsked.slice(from).map((x) => x.host))],
+  );
+
+  // A website builder's file host (Webflow, Framer, Wix, Squarespace): only the exact address the homepage or its manifest links.
+  console.log("\nIcons on a website builder's file host");
+  const WF = "cdn.prod.website-files.com";
+  const builderAt = async (host: string) => {
+    const at = siteAsked.length;
+    const img = await Lg.fetchSiteIcon(host);
+    const asked = siteAsked.slice(at);
+    return { w: sizeOf(img), asked: asked.map((x) => `${x.host}${x.path}`), hosts: [...new Set(asked.map((x) => x.host))] };
+  };
+  const wf = await builderAt("webflow-built.example");
+  check(
+    "a Webflow site's icon its homepage links on cdn.prod.website-files.com is used (the 256px webclip)",
+    wf.w === 256 && wf.asked.includes(`${WF}/65a1f0/65a1f3_webclip.png`) && wf.hosts.every((h) => h === "webflow-built.example" || h === WF),
+    wf,
+  );
+  const fr = await builderAt("framer-built.example");
+  check(
+    "a Framer site's icon on framerusercontent.com, listed in the manifest its homepage links, is used",
+    fr.w === 192 && fr.asked.includes("framerusercontent.com/images/Fr4m3r.png") && fr.hosts.every((h) => h === "framer-built.example" || h === "framerusercontent.com"),
+    fr,
+  );
+  const unl = await builderAt("unlinked-builder.example");
+  check(
+    "a builder address the homepage never links as its icon (only in an <img> or <a>) is refused: no logo, the builder's host never asked",
+    unl.w === null && unl.hosts.every((h) => h === "unlinked-builder.example"),
+    unl,
+  );
+  const unk = await builderAt("unknown-cdn.example");
+  check(
+    "an icon linked on a CDN that is no website builder's, or on a subdomain of a builder's host, is refused and never asked",
+    unk.w === null && unk.hosts.every((h) => h === "unknown-cdn.example"),
+    unk,
+  );
+  check(
+    "builder hosts: the real Webflow, Framer, Wix and Squarespace addresses over https count",
+    [
+      "https://cdn.prod.website-files.com/65a1f0/65a1f2_favicon.png",
+      "https://assets.website-files.com/5e1/5e2_favicon.png",
+      "https://framerusercontent.com/images/abc.png",
+      "https://static.wixstatic.com/media/1a2b~mv2.png/v1/fill/w_192%2Ch_192/1a2b~mv2.png",
+      "https://images.squarespace-cdn.com/content/v1/5f/favicon.ico?format=100w",
+    ].every((u) => Lg.builderAsset(u)),
+  );
+  check(
+    "builder hosts: never another CDN, a subdomain or lookalike, plain http, another port, a login in the address, or a non-web address",
+    [
+      "https://cdn.otherbuilder.example/f.png",
+      "https://x.cdn.prod.website-files.com/f.png",
+      "https://cdn.prod.website-files.com.evil.example/f.png",
+      "https://website-files.com/f.png",
+      "http://cdn.prod.website-files.com/f.png",
+      "https://cdn.prod.website-files.com:8443/f.png",
+      "https://user:pw@framerusercontent.com/images/a.png",
+      "javascript:alert(1)",
+    ].every((u) => !Lg.builderAsset(u)),
   );
 
   // SVG icons, a small favicon, a type said wrong, www, and a failure that may pass (owner, 2026-12-04: initials on most companies).

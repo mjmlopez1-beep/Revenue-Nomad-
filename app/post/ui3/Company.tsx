@@ -44,6 +44,7 @@ import { ConnectContacts, NoPath, PeoplePanel, SeatWayList, SeatsPanel } from ".
 import { seniorityOf } from "@/lib/seniority";
 import { ICP_FACT } from "@/lib/idealClient";
 import { FactTap } from "./FactTap";
+import { PeerSection } from "../company/sections/Record";
 import "./company.css";
 
 /** The words for this page's fit (the same as Crystal Ball's): what the count is, and a fact not on file. */
@@ -617,6 +618,12 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             )}
           </section>
         </div>
+        {/* With a peer (Refer it to a peer, Team up), right after the way in: the Full record tab's own section, never both on one screen (the tabs show one at a time). */}
+        {!i.c.hidden && (
+          <div className="m-panel cv-peer" data-peer-card>
+            <PeerSection i={i} />
+          </div>
+        )}
         <SeatsPanel i={i} seats={seats} ways={sways} onRecord={onRecord} />
       </div>
     </main>

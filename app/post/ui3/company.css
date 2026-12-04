@@ -84,3 +84,7 @@
 .u3p .cv-people li:has([data-connect-contacts]) { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 /* the owner's long label never runs off a phone: it wraps inside the same button */
 .u3p [data-connect-contacts], .u3p [data-find-leader] .m-btn { max-width: 100%; white-space: normal; height: auto; min-height: var(--m-btn-h-sm, 36px); text-align: left; line-height: 1.25; padding-top: 6px; padding-bottom: 6px; }
+/* With a peer on the Intelligence view (Company.tsx): the Full record's section in a panel of its own. */
+.u3p .cv-peer { margin: 22px 0 0; padding: 20px 24px; }
+.u3p .cv-peer > .tp-dsec { margin: 0; padding: 0; border-top: 0; }
+@media (max-width: 760px) { .u3p .cv-peer { padding: 18px 16px; } }
