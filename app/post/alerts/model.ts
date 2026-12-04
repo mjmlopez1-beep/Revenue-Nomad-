@@ -269,7 +269,7 @@ export function alertGroups(x: Inputs): Group[] {
     group: "you",
     kind: "known",
     name: "Someone you know changed jobs",
-    watch: alerts?.sources ? "Your own contacts · Google, your LinkedIn file, your contacts file" : "Bring in who you know to start",
+    watch: alerts?.sources ? "Your own contacts · Google, your LinkedIn file, your contacts file" : "Connect your network to start",
     tag: "New",
     trig: "A new leader you know",
     det: "matched on their whole name and the new company",
@@ -435,7 +435,7 @@ export function recipes(me: Me, starters: StarterRef[], hasSources: boolean): Re
   if (ended) out.push({ key: "ended-seat", say: `When a ${fn ? `${fn} ` : ""}seat ends at your kind of company, tell me.`, plan: null, cost: "Free" });
   if (icp) out.push({ key: "icp-leader", say: "When a new leader starts at a company on your ideal client list, tell me.", plan: onFree(me) ? "Pro" : null, cost: "Free" });
   if (icp) out.push({ key: "icp-funding", say: "When a company on your ideal client list raises money, as its SEC filing says, tell me.", plan: null, cost: "Free" });
-  out.push({ key: "known", say: hasSources ? "When someone you know starts at another company, tell me." : "When someone you know starts at another company, tell me. Bring in who you know first.", plan: null, cost: "Free" });
+  out.push({ key: "known", say: hasSources ? "When someone you know starts at another company, tell me." : "When someone you know starts at another company, tell me. Connect your network first.", plan: null, cost: "Free" });
   out.push({ key: "radar", say: `When a company moves into your ${FEATURE_NAME}, tell me every morning.`, plan: null, cost: "Free" });
   return out.slice(0, 6);
 }

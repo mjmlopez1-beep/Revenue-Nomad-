@@ -34,6 +34,7 @@ import { LikelihoodChip } from "../../ui/system";
 import { countryOf, icpSourceWords, isOpenRole, type CoInfo, type Row } from "../model";
 import { useUi } from "../ui";
 import { useApp, stripGone } from "../shell/pages";
+import { stepDoneWord } from "../journey";
 import { CompanyName } from "../Tables";
 import { CardList } from "../Cards";
 import { Workbench } from "../workbench/Workbench";
@@ -322,11 +323,11 @@ export function CrystalBallPage() {
     openedHere ? (
       <section className="wb-strip wb-strip-done" aria-label="About this page">
         <span className="wb-strip-t">
-          <strong>Step 4 done. {c.byId.get(openedHere)?.c.name ?? "Your first company"} is open.</strong> Its website, its people and who held each seat now show, and it stays yours.
-          Next, bring in who you know, so Merlin can find a way in to the companies that say No path yet.
+          <strong>{stepDoneWord(c.start.journey, "unlock")}{c.byId.get(openedHere)?.c.name ?? "Your first company"} is open.</strong> Its website, its people and who held each seat now show, and it stays yours.
+          Next, connect your network, so Merlin can find a way in to the companies that say No path yet.
         </span>
-        <button type="button" className="btn btn-pine" onClick={() => c.start.run("network")}>
-          Bring in who you know
+        <button type="button" className="btn btn-pine" onClick={() => c.start.runJourney("network")}>
+          Connect your network
         </button>
         <button type="button" className="btn btn-outline" onClick={() => open(openedHere)}>
           See the company

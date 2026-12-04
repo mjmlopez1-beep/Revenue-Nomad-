@@ -1,4 +1,4 @@
-/** My Network's Import contacts picker, as data (ImportPicker.tsx draws it): the three sources and what each holds now. */
+/** My Network's Connect your network picker, as data (ImportPicker.tsx draws it): the three sources and what each holds now. */
 export type ImportSource = "google" | "linkedin" | "csv";
 
 /** The picker's three rows, in order, with their short names (the same as Settings › Connections). */

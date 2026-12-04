@@ -412,8 +412,10 @@ async function main() {
   const GS = await import("../app/post/getStarted");
   const six = GS.sixSteps({ me: { icp: null, holdersUnlocked: 0, companiesUnlocked: 0, savedViews: [], started: { note: false, network: false } } as never, seatsHeld: 0 });
   const tpSrc = read("app/post/TradingPost.tsx");
-  check("Getting started: the button says \"Map your warm paths\" (not \"Bring them in\")", six.steps.find((x) => x.key === "network")?.go === "Map your warm paths" && !/Bring them in/.test(read("app/post/getStarted.ts")));
-  check("Getting started: in the new design it opens the contact import (Settings / Connections, at Google or the LinkedIn file)", /if \(k === "network"\) \{[^}]*if \(ui3\) return openSettings\(openShellPage, "conn", me\.started\?\.networkOff \? "linkedin" : "google"\);/.test(tpSrc) && /<JourneyPanel \/>/.test(read("app/post/ui3/Home.tsx")) && /if \(k === "google" \|\| k === "linkedin"\) return openSettings\(openShellPage, "conn", k\);/.test(tpSrc));
+  // Changed 2026-12-04 (owner): any prompt to bring in who the member knows is "Connect your network".
+  check("Getting started: the button says \"Connect your network\" (not \"Bring them in\")", six.steps.find((x) => x.key === "network")?.go === "Connect your network" && !/Bring them in/.test(read("app/post/getStarted.ts")));
+  // Changed 2026-12-04 (owner): the journey's one network step ("Connect your network") opens the picker of where it is in the new design.
+  check("Getting started: in the new design it opens the contact import (Settings / Connections, at Google or the LinkedIn file)", /if \(k === "network"\) \{[^}]*if \(ui3\) return openSettings\(openShellPage, "conn", me\.started\?\.networkOff \? "linkedin" : "google"\);/.test(tpSrc) && /<JourneyPanel \/>/.test(read("app/post/ui3/Home.tsx")) && /if \(k === "network"\) return ui3 \? setNetworkOpen\(true\) : openSettings\(openShellPage, "conn", me\.started\?\.networkOff \? "linkedin" : "google"\);/.test(tpSrc));
   check("the work pages load with the same loader", /export const Skel = [^\n]*<Wait /.test(read("app/post/ui3/work/parts.tsx")));
 
   /* ---------- 10. email headers degrade cleanly (with the switch off too) ---------- */

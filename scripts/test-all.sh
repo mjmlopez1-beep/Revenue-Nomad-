@@ -147,6 +147,8 @@ run company-field npx tsx scripts/test-company-field.mts
 run beta-fixes npx tsx scripts/test-beta-fixes.mts
 # The activation journey (scripts/test-activation.mts, app/post/journey.ts, ui3/Journey.tsx): the owner's order, each step ticked from what the member did, steps whose tool is off left out, Home leads with it and every other page carries the next step, with nothing to hide it. In process.
 run activation npx tsx scripts/test-activation.mts
+# Home and its getting-started checklist at the quality bar (scripts/test-home-bar.mts): the current step and Next pill readable, the strip never pinned or painted over, one step count read from the journey, steps ticked at once and only when done, "Connect your network" and the picker's line, no Evidence Bank request while it is Coming soon. In process.
+run home-bar npx tsx scripts/test-home-bar.mts
 # Crystal Ball on a member's first day (scripts/test-crystal-day1.mts): filled the moment onboarding ends, open roles counted first, a new function or ideal client changes it, a seat just filled is no opening, the trial names companies. In process, on a made-up seed.
 run crystal-day1 npx tsx scripts/test-crystal-day1.mts
 # The persona walk's findings fixed at the root (scripts/test-persona-fixes.mts): onboarding's hiring count and Crystal Ball's

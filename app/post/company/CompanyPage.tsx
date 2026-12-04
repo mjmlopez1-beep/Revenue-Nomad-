@@ -43,6 +43,7 @@ import { ownClick } from "../shell/Rail";
 import type { Crumb } from "../shell/Header";
 import { useUi3Header } from "../ui3/head";
 import { useAppMaybe } from "../shell/pages";
+import { stepDoneWord } from "../journey";
 import { LeadsLine } from "./sections/Leads";
 import { FundingSection } from "./sections/Funding";
 import { UnlockAll, UnlockCompany } from "./sections/Unlock";
@@ -571,7 +572,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
             <span className="ws-strip-t">
               {opened ? (
                 <>
-                  <strong>Step 4 done. {c.name} is open.</strong> Its name, its website and who held each seat now show, and it stays open for you. Next, save a list with an alert so Merlin watches companies like this one.
+                  <strong>{app ? stepDoneWord(app.start.journey, "unlock") : ""}{c.name} is open.</strong> Its name, its website and who held each seat now show, and it stays open for you. Next, save a list with an alert so Merlin watches companies like this one.
                 </>
               ) : (
                 <>

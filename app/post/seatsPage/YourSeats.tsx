@@ -33,7 +33,8 @@ import { guessLine } from "../network/SeatGuesses";
 import { ExportSeats } from "../network/ExportPanel";
 import { load as loadNetwork, monthYear, netAct, useNetwork } from "../network/useNetwork";
 import { stripGone, useApp } from "../shell/pages";
-import { earnedAt, onFileUnderName, stepWords, verificationOf, whenWords } from "./seatsModel";
+import { earnedAt, onFileUnderName, verificationOf, whenWords } from "./seatsModel";
+import { stepDoneWord, stepWords } from "../journey";
 import { SeatCaseCell, seatCasesFill, seatEvidenceOn, useSeatCases } from "../evidence/SeatEvidence";
 import { FoundSeats } from "../FoundSeats";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
@@ -84,7 +85,8 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
   const { view: net } = useNetwork();
   const close = me.plan?.canClose ?? true;
   // Evidence Bank (Close): each seat's case, and a seat added during the visit starts its draft.
-  const evOn = seatEvidenceOn(c.ui2, me.plan);
+  // Evidence Bank "Coming soon" for the member (Me.soon, lib/soon.ts): nothing asks its route, which refuses (no failed request on the page).
+  const evOn = seatEvidenceOn(c.ui2, me.plan) && !me.soon?.keys.includes("evidence");
   // The first visit is read once, when the page opens: confirming a guess here moves the strip on to "Step 2 done".
   const [first] = useState(() => seats.length === 0);
   const [cur, setCur] = useState<string | null>(() => c.shell.seatFocus ?? null);
@@ -190,7 +192,6 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
   };
 
   /* ----- the strip (first visit) ----- */
-  const sixKeys = c.start.six.steps.map((s) => s.key);
   const stage = first && list.length ? 1 : 0;
   const stripKey = stage ? "seats-done" : "seats";
   const showStrip = first && stripOff !== stage && !stripGone(c, stripKey);
@@ -411,8 +412,9 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
 
   const anyRows = guesses.length + list.length + waiting.length + sl.gone.size > 0;
   const status = msg ?? (me.earned24h ? `${me.earned24h} of ${me.earnCap} credits earned today${room ? "" : `. You can earn again ${atTime(me.earnResetsAt)}`}` : `Each new fact earns 1 credit, up to ${me.earnCap} a day.`);
-  const step = stepWords(sixKeys, "seat");
-  const stepN = sixKeys.indexOf("seat") + 1;
+  // The journey (journey.ts) numbers every step on screen: sharing a seat you held is its "enrich" step.
+  const step = stepWords(c.start.journey, "enrich");
+  const jNext = c.start.journey.next;
 
   return (
     <>
@@ -425,12 +427,15 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
           ) : (
             <>
               <span className="wb-strip-t">
-                <strong>{stepN ? `Step ${stepN} done. ` : ""}{s0?.i.c.name ?? "Your seat"} is on your seats.</strong>{" "}
-                {s0Earned && s0Earned.waiting && !s0Earned.paid ? "Its credits arrive when another member confirms a fact on it." : `It earned ${plural(s0Earned?.paid ?? 0, "credit")} so far.`} Next, bring in who you know. It turns into warm paths.
+                <strong>{stepDoneWord(c.start.journey, "enrich")}{s0?.i.c.name ?? "Your seat"} is on your seats.</strong>{" "}
+                {s0Earned && s0Earned.waiting && !s0Earned.paid ? "Its credits arrive when another member confirms a fact on it." : `It earned ${plural(s0Earned?.paid ?? 0, "credit")} so far.`}
+                {jNext ? ` Next, ${jNext.label.replace(/^./, (x) => x.toLowerCase())}.` : ""}
               </span>
-              <button type="button" className="btn btn-pine" onClick={() => c.start.run("network")}>
-                Bring in who you know
-              </button>
+              {jNext ? (
+                <button type="button" className="btn btn-pine" onClick={() => c.start.runJourney(jNext.key)}>
+                  {jNext.go}
+                </button>
+              ) : null}
             </>
           )}
           <button type="button" className="wb-iconbtn" aria-label="Dismiss" onClick={() => (setStripOff(stage), c.start.dismissStrip(stripKey))}>

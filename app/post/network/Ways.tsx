@@ -540,7 +540,7 @@ export function WayInBody({
         >
           Nobody you know leads there yet.{" "}
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => ui.openPage("network")}>
-            Bring in who you know
+            Connect your network
           </button>{" "}
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => ui.openPage("peers")}>
             Ask a fellow fractional
@@ -960,7 +960,7 @@ export function GetInBody({ view, infos, phone, openCompany }: { view: GetInView
             Open your Crystal Ball
           </button>{" "}
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => ui.openPage("network")}>
-            Bring in who you know
+            Connect your network
           </button>
         </EmptyState>
       ) : (

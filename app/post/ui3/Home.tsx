@@ -143,7 +143,9 @@ export function Ui3Home() {
       // A locked company is its free facts, never "Locked company"; and on Free only one "open it" move a day (Free opens one free).
       if (m.hidden) {
         if (opens++ && me.crystal !== "all") continue;
-        out.push({ id: w.id, i, title: `${m.title}: ${coTitle(i).replace(/^./, (x) => x.toLowerCase())}`, line: [coFacts(i), m.line].filter(Boolean).join(". ") });
+        // "Open the company: a SaaS company" lower-cases the description; a name shown on the trial keeps its own capital.
+        const t = coTitle(i);
+        out.push({ id: w.id, i, title: `${m.title}: ${i.c.shownName ? t : t.replace(/^./, (x) => x.toLowerCase())}`, line: [coFacts(i), m.line].filter(Boolean).join(". ") });
         continue;
       }
       out.push({ id: w.id, i, title: m.name ? `${m.title} at ${m.name}`.replace(/ at (.+) at \1$/, " at $1") : m.title, line: m.line, ...(m.do === "find" && m.find ? { find: m.find.linkedin } : {}) });
@@ -327,7 +329,7 @@ export function Ui3Home() {
                     <h2 className="m-h2" id="h-nm">
                       {skin ? "Turn your network into opportunity." : "Find your warmest way in."}
                     </h2>
-                    <p className="m-sub">{skin ? "Find the right mutual connections and get introduced." : "Bring in who you know and Merlin shows who can introduce you at the companies you want."}</p>
+                    <p className="m-sub">{skin ? "Find the right mutual connections and get introduced." : "Connect your network and Merlin shows who can introduce you at the companies you want."}</p>
                     <div className="nm-acts">
                       <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("warm")}>
                         {skin ? null : <Ic n="route" />}

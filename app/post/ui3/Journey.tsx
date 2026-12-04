@@ -7,7 +7,7 @@
  * the secondary of the same size. Every other page carries a slim strip with the next step until each is done. There
  * is no Hide: a skipped step comes back.
  */
-import { JOURNEY_LINE } from "../journey";
+import { JOURNEY_LINE, stepWords } from "../journey";
 import { useApp } from "../shell/pages";
 import { Ic } from "./icons";
 import "./journey.css";
@@ -45,10 +45,7 @@ export function JourneyPanel() {
                 {s.done ? <Ic n="check" /> : s.n}
               </span>
               <div className="jr-tx">
-                <span className="jr-stage">
-                  {s.stage}
-                  {now ? <span className="jr-next">Next</span> : null}
-                </span>
+                {now ? <span className="jr-next">Next</span> : null}
                 <h3 className="jr-l">{s.label}</h3>
                 <p className="jr-why">{s.why}</p>
               </div>
@@ -80,9 +77,7 @@ export function JourneyStrip() {
   if (!j.next) return null;
   return (
     <div className="jr-strip" role="region" aria-label="Your next step">
-      <span className="jr-strip-n">
-        {j.done} of {j.of}
-      </span>
+      <span className="jr-strip-n">{stepWords(j, j.next.key)}</span>
       <span className="jr-strip-t">
         <strong>Next step.</strong> {j.next.label}
       </span>

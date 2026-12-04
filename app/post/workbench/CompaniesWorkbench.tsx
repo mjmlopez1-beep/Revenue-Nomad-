@@ -47,6 +47,7 @@ import type { ToolDo, ToolTab } from "./tools";
 import { Workbench } from "./Workbench";
 import { useClosest } from "../useClosest";
 import { useAppMaybe } from "../shell/pages";
+import { stepDoneWord } from "../journey";
 import "./workbench.css";
 
 /**
@@ -483,7 +484,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
           {stage === 1 && (
             <>
               <span className="wb-strip-t">
-                <strong>Step 4 done. {openedName} is open.</strong> Its name, its website and who held the seat now show, and it stays open for you. Next, save this list with an alert so Merlin watches it.
+                <strong>{app ? stepDoneWord(app.start.journey, "unlock") : ""}{openedName} is open.</strong> Its name, its website and who held the seat now show, and it stays open for you. Next, save this list with an alert so Merlin watches it.
               </span>
               <button type="button" className="btn btn-pine" onClick={() => setSaveOpen(true)}>
                 Save with an alert
@@ -497,7 +498,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
           )}
           {stage === 2 && (
             <span className="wb-strip-t">
-              <strong>Step 5 done. Merlin is watching this list.</strong> You get an email when a company on it starts hiring.
+              <strong>Merlin is watching this list.</strong> You get an email when a company on it starts hiring.
             </span>
           )}
           <button type="button" className="wb-iconbtn" aria-label="Dismiss" onClick={() => (setStripOff(stage), onStripOff?.(stripKey))}>

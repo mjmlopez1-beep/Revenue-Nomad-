@@ -180,7 +180,7 @@ export function wayOf(r: Row, ways: WayMap | null, first = false): WayIn {
     return { text: "Through a fractional", sub: "1 credit shows who held the seat", has: true };
   }
   if (w && w.best != null) return { text: "Through someone you know", sub: i.c.hidden ? "Name shows when open" : wayBandOf(w.best), has: true };
-  return { text: "No path yet", sub: first ? "Bring in who you know" : "Find one in Warm paths", has: false };
+  return { text: "No path yet", sub: first ? "Connect your network" : "Find one in Warm paths", has: false };
 }
 
 /* ---------- status ---------- */

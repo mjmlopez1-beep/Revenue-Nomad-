@@ -57,7 +57,7 @@ import { alertView } from "../onboard/suggest"; // [ux ws3]
 import { ICP_SKIPPED, holderSeen, holderTarget, personSeen, personTarget, sameBuy, sixSteps, startSteps, stepOneKind, type SixKey, type StepTarget } from "./getStarted";
 import { wallBack, type WallBack } from "./earnBack";
 import { InvitePanel } from "./Invite";
-import { journeyLocal, journeySteps, tickJourney, type JourneyKey } from "./journey";
+import { journeyLocal, journeyPaid, journeySteps, tickJourney, type JourneyKey } from "./journey";
 import { atTime, useLayout, useMedia, useStable, useStoredFlag, store, plural } from "./hooks";
 import { UiCtx, CellUiCtx, FactEditor, Anchored, Pro, Sheet, askSpend, cellFlags, markSpent, needsSpendConfirm, showUndo, spendWhat, useAllFlags, useLayer, type AddOpts, type AppPage, type Ui } from "./ui";
 import { Seats } from "./Seats";
@@ -104,6 +104,7 @@ import { PipelinePage } from "./Pipeline";
 import { usePeersNew } from "./peersStore";
 import { useAddingTargets, usePipeline } from "./pipelineStore";
 import { useNetwork } from "./network/useNetwork"; // [google network]
+import { usePaths } from "./network/usePaths";
 import "./post.css";
 
 /*
@@ -2842,7 +2843,14 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const journeyPipe = usePipeline(false).view;
   const journeyAdding = useAddingTargets();
   const journeyTargets = journeyPipe ? journeyPipe.entries.filter((e) => !["lost", "notnow"].includes(e.stage)).length + journeyAdding.size : journeyAdding.size || null;
-  const journey = useMemo(() => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, seatsHeld: seatStats.n }), [me, journeyTick, journeyTargets, seatStats.n]);
+  // The network step reads the member's files and Google as the page holds them, so a file brought in from Home's picker ticks it at once.
+  const journeyPaths = usePaths().view;
+  const journeyNet = !!(journeyPaths?.linkedin || journeyPaths?.csv) || (!!network?.google && network.google.status !== "reconnect");
+  const journey = useMemo(
+    () => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, seatsHeld: seatStats.n, network: journeyNet }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [me, journeyTick, journeyTargets, seatStats.n, journeyNet],
+  );
   /** Home's props: today's Home (HomePage) and the new look's (Home2, shell/pages.tsx) read the same. */
   const homeProps: HomeProps = {
     me,
@@ -3301,8 +3309,6 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   });
   /** Each journey step's button: the page where the member does it, opened at the right place. */
   const runJourney = useStable((k: JourneyKey) => {
-    // Say who your ideal client is: the same sheet Getting started and Settings open.
-    if (k === "icp") return setIcpOpen(true);
     // Pick your first target: Crystal Ball, the companies likely to hire them now, each with Add to target list.
     if (k === "pipeline") return openShellPage("radar" as ShellPage);
     // Connect your network: the picker of where it is (Google, the LinkedIn file, a contacts file), started in place. The old look: Settings, Connections.
@@ -3311,9 +3317,17 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (k === "invite") return invite();
     // Share a seat you held: Your seats, at its search for a seat when they have none yet.
     if (k === "enrich") return seatStats.n > 0 ? openSeats() : openSeatSearch();
+    // Free: open a company with credits (Crystal Ball's free one a day first, as Get started does). Paid plans: credits are for a
+    // decision maker's email or phone, on an open target's record (People), below.
+    if (k === "unlock" && !journeyPaid(me)) return stepOne();
     // Draft a note, find their email: an open target's record, where its way in drafts the note and People finds the email. No target yet: Warm Paths.
     const target = (journeyPipe?.entries ?? []).find((e) => ["reach", "sent", "replied", "meeting", "proposal"].includes(e.stage) && byId.has(e.company));
     if (target) return openCompany(target.company);
+    // A decision maker's email with no target yet: People, where each one's email opens for a credit.
+    if (k === "unlock") {
+      setRecordType("people");
+      return openShellPage("table");
+    }
     return openShellPage("warm" as ShellPage);
   });
   // A page's link is its own address, whatever list the table is on; the table's own link keeps the table's place.

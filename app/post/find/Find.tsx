@@ -719,7 +719,7 @@ function SavePane(p: {
         </div>
       )}
       <div className="fd-adds">
-        <span className="fd-lab">{p.first ? "Alert · step 5 of getting started" : "Alert"}</span>
+        <span className="fd-lab">Alert</span>
         <Check on={alert} set={setAlert} name="Tell me when this list changes" sub="A weekly email with new matches, and new roles in Slack once it is connected." cost="Free" free />
         {p.first && (
           <span className="fd-note">

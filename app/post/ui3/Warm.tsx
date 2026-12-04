@@ -156,9 +156,9 @@ export function Ui3Warm() {
   const whoAt = target?.company || target?.locked ? name : `${target?.label}${target?.sub && !target.sub.startsWith("Decides") ? `, ${target.sub.replace(/ · decides$/, "").replace(/^decides$/, "")}` : ""}`.replace(/, $/, "");
   const lede = !route ? (
     pastRoutes.length && !rows.length && !id ? (
-      "Fellow fractionals who held seats at companies you want already know who decides. Bring in who you know, and Merlin adds who can introduce you."
+      "Fellow fractionals who held seats at companies you want already know who decides. Connect your network, and Merlin adds who can introduce you."
     ) : (
-      "Bring in who you know, and Merlin shows who can get you in the room."
+      "Connect your network, and Merlin shows who can get you in the room."
     )
   ) : direct ? (
     cold ? (
@@ -276,7 +276,7 @@ export function Ui3Warm() {
               </p>
               <button type="button" className="m-btn m-btn-primary" onClick={() => setImporting(true)}>
                 <Ic n="plus" />
-                Import contacts
+                Connect your network
               </button>
             </div>
           </section>
@@ -296,7 +296,7 @@ export function Ui3Warm() {
               <div className="nm-acts">
                 <button type="button" className={`m-btn ${lockedN ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} onClick={() => setImporting(true)}>
                   <Ic n="plus" />
-                  Import contacts
+                  Connect your network
                 </button>
                 <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView("all")}>
                   Every way in

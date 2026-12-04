@@ -72,7 +72,7 @@ export interface FilterValue {
   n: number | null;
   on: boolean;
   flip: (f: Filters) => Filters;
-  /** It can't list anything yet, and why ("Bring in who you know first"). */
+  /** It can't list anything yet, and why ("Connect your network first"). */
   off?: string;
 }
 export interface FilterDef {
@@ -117,7 +117,7 @@ export interface Sets {
 /** Every filter Find offers, grouped as the mockup groups them, each value counted from the member's table. */
 export function filterGroups(f: Filters, fc: Facets, me: Me, sets: Sets): FilterGroup[] {
   const myFn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
-  const wayOff = sets.wayIn === "off" ? "Bring in who you know first (Google, or your LinkedIn connections file)" : sets.wayIn ? undefined : "Loading";
+  const wayOff = sets.wayIn === "off" ? "Connect your network first (Google, or your LinkedIn connections file)" : sets.wayIn ? undefined : "Loading";
   const pipeOff = sets.pipeline ? undefined : "Loading";
   const hiredFnValues: FilterValue[] = (LIST_OPTIONS.fn as string[])
     .filter((x) => x !== "Other" && ((fc.hiredFn[x] ?? 0) > 0 || f.hiredFn.includes(x)))

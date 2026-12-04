@@ -342,7 +342,7 @@ function QuickStarts(p: Home2Props) {
     { t: YOUR_FEATURE, d: `Companies likely to hire a fractional ${fn ? `${fn} leader` : "leader"} next.${me.proOpens ? " These open free on your plan." : ""}`, f: dayN ? `${plural(dayN, "company", "companies")} today` : "Open it", to: p.radar },
     first
       ? { t: "Hiring now", d: "Open fractional roles, newest first, with the posted rate when there is one.", f: "Free to look", to: p.roles }
-      : { t: "Bring in who you know", d: "Google, your LinkedIn connections file or a CSV. It turns into ways in.", f: "Warm paths", to: { go: () => p.openPage("getin") } },
+      : { t: "Connect your network", d: "Google, your LinkedIn connections file or a CSV. It turns into ways in.", f: "Warm paths", to: { go: () => p.openPage("getin") } },
     first
       ? { t: "Rate benchmarks", d: `What fractional ${fn ? `${fn} leaders` : "leaders"} charge, by company size and industry.`, f: "Free to look", to: { go: () => p.openPage("rates") } }
       : me.soon?.keys.includes("proposals")
@@ -636,7 +636,7 @@ function Lists(p: Home2Props) {
       <div className="h2-lfoot">
         <span>
           {first && !nOn
-            ? `${plural(starters.length, "list")} made for you · no alert on yet · turning one on is step 5`
+            ? `${plural(starters.length, "list")} made for you · no alert on yet`
             : `${shown.length} of ${rows.length} lists · ${plural(nOn, "alert")} on · Recent means opened in the last 7 days`}
         </span>
         <button type="button" className="h2-inl" onClick={() => p.openPage("integrations")}>

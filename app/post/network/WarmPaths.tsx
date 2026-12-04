@@ -17,7 +17,7 @@
  *   Locked     a locked company is its facts; its routes and names open with it, and ways in from
  *              the member's own files there are a count only (the locked-match rule).
  *   First visit  never empty: the paths Merlin already sees (fellow fractionals who held a seat at
- *              companies that fit), the Bring in who you know step inline, and a labelled Example
+ *              companies that fit), the Connect your network step inline, and a labelled Example
  *              of the map after connecting (examples are never counted, sent or clicked through).
  *   Phone      the list as cards; a company opens Your way in (the full page).
  */
@@ -34,6 +34,7 @@ import { useUi } from "../ui";
 import { UnlockCompany } from "../company/sections/Unlock";
 import { rowsFor, type Row } from "../model";
 import { stripGone, useApp } from "../shell/pages";
+import { stepWords } from "../journey";
 import { Workbench } from "../workbench/Workbench";
 import { COMPANY_COLUMNS, type ColumnDef } from "../workbench/columns";
 import { useWorkbenchSort, type ExtraSorts } from "../workbench/useWorkbenchSort";
@@ -64,7 +65,7 @@ const BAND_W: Record<string, [number, string]> = { Strong: [6, "#073F2F"], Good:
 /** The quadrants, said honestly: the lines sit in the middle of the member's own companies. */
 export const QUADRANTS: Record<Zone, { title: string; hint: string }> = {
   go: { title: "Go now", hint: "Fits you better, and one of your warmer ways in. Ask for the intro." },
-  find: { title: "Find a way in", hint: "Fits you better, but your way in is colder. Bring in who you know, or ask a fellow fractional." },
+  find: { title: "Find a way in", hint: "Fits you better, but your way in is colder. Connect your network, or ask a fellow fractional." },
   warm: { title: "Keep warm", hint: "A warmer way in, a looser fit. Stay in touch, ask who they know." },
   watch: { title: "Watch", hint: "A looser fit and a colder way in. Merlin tells you when that changes." },
 };
@@ -208,7 +209,7 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
             <strong>What this page is for.</strong> Every company that fits you, placed by how well it fits and how strong your way in is. Pick one to see the path, then ask for the intro.{" "}
             {fellowN
               ? `Merlin already found ${fellowN === 1 ? "1 path" : `${fellowN} paths`} through fellow fractionals who held a seat there. They are free.`
-              : "Bring in who you know and each person at a company that fits becomes a path here."}
+              : "Connect your network and each person at a company that fits becomes a path here."}
             {withPath > through ? ` At ${n(withPath - through)} more ${withPath - through === 1 ? "company" : "companies"} the way in for now is a cold note to who decides, and the map says so.` : ""}
           </span>
           <button type="button" className="ws-strip-x" aria-label="Dismiss" onClick={() => c.start.dismissStrip("warm")}>
@@ -350,7 +351,7 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
                       <div className="wp-empty">
                         Nobody is named yet. Open a company with a path and the fellow fractional who held the seat shows here, free.{" "}
                         <button type="button" className="wp-link" onClick={() => goSources()}>
-                          Or bring in who you know
+                          Or connect your network
                         </button>
                       </div>
                     )}
@@ -604,7 +605,7 @@ function MapCard({
           : warmest === "Direct connection"
             ? "Your warmest way in today is a direct connection: someone you know yourself, with nobody in between."
             : warmest !== "Warm intro"
-              ? `Your warmest way in today is ${warmest === "Direct outreach" ? "direct outreach" : `a ${warmest.toLowerCase()}`}, so even Go now is a cold start. Bring in who you know to warm them up.`
+              ? `Your warmest way in today is ${warmest === "Direct outreach" ? "direct outreach" : `a ${warmest.toLowerCase()}`}, so even Go now is a cold start. Connect your network to warm them up.`
               : "Your warmest way in today is a warm intro."}
         {!ex && rows.length < v.rows.length ? ` The map shows the best ${rows.length} across the four quadrants. The list has ${v.rows.length < v.total ? `your best ${n(v.rows.length)} of ${n(v.total)}` : `all ${n(v.total)}`}.` : ""}
       </p>
@@ -1232,7 +1233,7 @@ function Sources({ v, first, open, onOpen, onRead }: { v: WarmView; first: boole
   return (
     <section id="wp-sources" className={cx("wp-src", first && "wp-src-first")} aria-label="Sources">
       <div className="wp-src-head">
-        <h2>{first ? `Step 3 of ${c.start.six.of}. Bring in who you know` : "Sources"}</h2>
+        <h2>{first ? [stepWords(c.start.journey, "network"), "Connect your network"].filter(Boolean).join(". ") : "Sources"}</h2>
         <span className="wp-sub">
           {first
             ? "Each person you know at a company that fits you becomes a warm path on the map. Only you see them. Each source works on its own."

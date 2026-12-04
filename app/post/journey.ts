@@ -1,44 +1,44 @@
 /**
- * The activation journey (CLAUDE.md, owner decisions 2026-12-03, reworked after the owner's beta
- * test): one path from signing up to a signed client, in the order a fractional walks it. Say who
- * you want as a client, find the companies likely to hire you, find your way in through people you know, reach out, and give back
- * to the community that makes the intros. Home leads with it and every page carries its next step
- * until each is done. It never hides on its own: a member who skips a step sees it again.
+ * The activation journey (CLAUDE.md "Activation is designed", owner decisions 2026-12-03): the core
+ * actions that make Merlin part of a member's week, in the order CLAUDE.md lists them. Pick
+ * targets, connect your network, invite a fractional, share what you know (earn a credit), spend a
+ * credit on something you want, draft a note, find the email. Home leads with it and every page
+ * carries its next step until each is done. It never hides on its own: a member who skips a step
+ * sees it again.
  *
- * Each step is named in plain words with a one-line why, and is ticked only from what the member
- * really did (Me.started, Me.added, Me.invited, their pipeline as the page holds it, the seats they
- * held). Nothing new is stored, except that sending the invite message from Merlin's invite sheet
- * (share, email or copy) counts for the invite step on this device: an invite shared by text has no
- * record until the invitee joins. Opening the sheet alone never ticks it.
+ * This is the one source of every step number on screen: "Step 2 of 7" on Warm Paths, People's
+ * side panel, Settings and the banners that say a step is done all come from `stepOf` and
+ * `stepDoneWord` below, so no two places can disagree.
  *
- * Owner's beta notes it answers: "Pick a company" made no sense (now "Pick your first target", and a
- * target added anywhere ticks it at once, see `targets`); "warm paths" meant nothing (now "warm
- * intros"); "Invite a fractional you trust" (now "Build your fractional community"); "Add one thing
- * you know about a company" said neither why nor which company (now a seat you held, later in the
- * path); "Open something you want to know" said nothing (dropped: a target opens with picking it on
- * Trial and Pro, and credits are spent on the email step); "a company you want" (now "a company you
- * want as a client", and the email step names whose email).
+ * Each step says what it gives before what it takes, and is ticked only from what the member really
+ * did (Me.started, Me.added, Me.unlocked, Me.invited, their pipeline as the page holds it, the seats
+ * they held). Nothing new is stored, except that sending the invite message from Merlin's invite
+ * sheet (share, email or copy) counts for the invite step on this device: an invite shared by text
+ * has no record until the invitee joins. Opening the sheet alone never ticks it.
+ *
+ * Words from the owner's beta notes: "Pick your first target" (never "Pick a company"), "Connect
+ * your network" (never "Connect Google" or "warm paths"), "Build your fractional community" (never
+ * "a fractional you trust"), a seat you held (never "Add one thing you know"), and a note to "a
+ * company you want as a client".
  */
 import type { Me } from "@/lib/tableTypes";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { FEATURE_NAME } from "@/lib/radar/types";
-import { icpIsBlank } from "@/lib/idealClient";
 
-export type JourneyKey = "icp" | "pipeline" | "network" | "draft" | "email" | "enrich" | "invite";
+export type JourneyKey = "pipeline" | "network" | "invite" | "enrich" | "unlock" | "draft" | "email";
 
-/** Where a step sits on the path, said above its title. */
-export type JourneyStage = "Define" | "Find" | "Get in" | "Reach out" | "Give back";
+/** The order CLAUDE.md asks for them in. A step whose tool is off is left out; the rest keep this order. */
+export const JOURNEY_ORDER: readonly JourneyKey[] = ["pipeline", "network", "invite", "enrich", "unlock", "draft", "email"];
 
 /** The line that frames the whole path, above the steps. */
-export const JOURNEY_LINE = "Say who you want as a client. Find the companies likely to hire you. Get in through people you know. Reach out, and win the client.";
+export const JOURNEY_LINE = "Pick the companies you want, get in through people you know, and reach out to win the client.";
 
 export interface JourneyStep {
   key: JourneyKey;
   n: number;
-  stage: JourneyStage;
   /** What to do, in plain words. */
   label: string;
-  /** Why, in one line. */
+  /** What it gives, in one line. */
   why: string;
   /** The button. */
   go: string;
@@ -53,7 +53,8 @@ export interface Journey {
   next: JourneyStep | null;
 }
 
-export type JourneyMe = Pick<Me, "started" | "added" | "invited"> & Partial<Pick<Me, "icp">> & Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked">>;
+export type JourneyMe = Pick<Me, "started" | "added" | "invited"> &
+  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "openAll" | "crystal" | "plan">>;
 
 /** What the page knows beyond Me, read live so a step ticks the moment the member does it. */
 export interface JourneyLive {
@@ -63,45 +64,76 @@ export interface JourneyLive {
    * Me.started.pipeline, which is only as fresh as the last full view.
    */
   targets?: number | null;
-  /** Seats the member held (EngagementRec.yours): a seat added is something they shared. */
+  /** Seats the member held (EngagementRec.yours). Not a tick on its own: only a fact they added is. */
   seatsHeld?: number;
+  /**
+   * Their network as the page holds it (the LinkedIn file or a contacts file in, Google connected), so a
+   * file brought in from Home's picker ticks the step at once, before Me is read again.
+   */
+  network?: boolean;
 }
+
+/** Pro, Close or the trial: every company opens with no credit, so credits are for email and phone. */
+export const journeyPaid = (me: Pick<JourneyMe, "openAll" | "crystal" | "plan">) => !!me.openAll || me.crystal === "all" || (!!me.plan && me.plan.tier !== "free");
 
 /** Steps done on this device (the invite message sent from the invite sheet). */
 export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new Set(), live: JourneyLive = {}): Journey {
   const st = me.started ?? { note: false, network: false };
   const targetsOn = live.targets != null ? live.targets > 0 : !!st.pipeline;
+  const paid = journeyPaid(me);
   const all: (Omit<JourneyStep, "n"> & { on: boolean })[] = [
     {
-      key: "icp",
-      stage: "Define",
-      on: true,
-      label: "Say who your ideal client is",
-      why: `The industries and company sizes you want as clients. ${FEATURE_NAME} looks for companies that fit.`,
-      go: "Set your ideal client",
-      done: !icpIsBlank(me.icp),
-    },
-    {
       key: "pipeline",
-      stage: "Find",
       on: true,
       label: "Pick your first target",
-      why: `Add a company likely to hire you to your target list. ${FEATURE_NAME} shows the companies with signs they need a fractional now.`,
+      why: `${FEATURE_NAME} shows the companies likely to hire you now. Add one to your target list, the first stage of your pipeline.`,
       go: "Find a target",
       done: targetsOn,
     },
     {
       key: "network",
-      stage: "Get in",
       on: !st.networkOff || !!st.filesOn,
       label: "Connect your network",
-      why: "Google, your LinkedIn connections or a contacts file. Merlin shows who you know at each target and who can introduce you. Only you see it.",
+      why: "See who you know at each target and who can introduce you. Google, your LinkedIn connections or a contacts file. Only you see it.",
       go: "Connect your network",
-      done: !!st.network || !!st.google || !!st.linkedin,
+      done: !!st.network || !!st.google || !!st.linkedin || !!live.network,
     },
     {
+      key: "invite",
+      on: true,
+      label: "Build your fractional community",
+      why: `Every fractional who joins brings more warm intros, and you both get ${REFERRAL_BONUS} credits when they add their first fact.`,
+      go: "Invite a fractional",
+      done: !!st.invite || (me.invited ?? 0) > 0 || local.has("invite"),
+    },
+    {
+      key: "enrich",
+      on: true,
+      label: "Share a seat you held",
+      why: "Each fact Merlin doesn't have earns you a credit. Members share what they know about past clients to help each other get in.",
+      go: "Add a seat you held",
+      // A fact they added (a seat they share is its facts). A seat merely linked to their name, with nothing added, is not done.
+      done: (me.added ?? 0) > 0,
+    },
+    paid
+      ? {
+          key: "unlock",
+          on: true,
+          label: "Use a credit to get a decision maker's email",
+          why: "Companies open without credits on your plan. A credit opens an email or phone number a fellow fractional added.",
+          go: "Find a decision maker",
+          done: (me.unlocked ?? 0) > 0,
+        }
+      : {
+          key: "unlock",
+          on: true,
+          label: "Use your credits to open a company",
+          why: "Its name, its website and who held each seat show, and it stays open for you.",
+          go: "Open a company",
+          done: (me.unlocked ?? 0) > 0 || (me.holdersUnlocked ?? 0) + (me.companiesUnlocked ?? 0) > 0,
+        },
+    {
       key: "draft",
-      stage: "Reach out",
       on: true,
       label: "Draft a note to someone at a company you want as a client",
       why: "Merlin drafts it in your voice, to the person who would hire you or a fractional who held a seat there. You send it yourself.",
@@ -110,35 +142,32 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
     },
     {
       key: "email",
-      stage: "Reach out",
       on: !!st.emailOn,
       label: "Find the email of the person you are writing to",
-      why: "Merlin finds their work email through the email tool you connect, so your note lands in their inbox.",
+      why: "Your note lands in their inbox. Merlin finds their work email through the email tool you connect.",
       go: "Find their email",
       done: !!st.emailFound,
-    },
-    {
-      key: "enrich",
-      stage: "Give back",
-      on: true,
-      label: "Share a seat you held",
-      why: "Members share what they know about past clients to help each other get in. Each fact Merlin doesn't have earns you a credit.",
-      go: "Add a seat you held",
-      done: (me.added ?? 0) > 0 || (live.seatsHeld ?? 0) > 0,
-    },
-    {
-      key: "invite",
-      stage: "Give back",
-      on: true,
-      label: "Build your fractional community",
-      why: `Invite a fractional you know. Every member brings more warm intros, and you both get ${REFERRAL_BONUS} credits when they add their first fact.`,
-      go: "Invite a fractional",
-      done: !!st.invite || (me.invited ?? 0) > 0 || local.has("invite"),
     },
   ];
   const steps = all.filter((s) => s.on).map(({ on: _on, ...s }, k) => ({ ...s, n: k + 1 }));
   const done = steps.filter((s) => s.done).length;
   return { steps, done, of: steps.length, next: steps.find((s) => !s.done) ?? null };
+}
+
+/** A step's place on the path, or null when it is left out for this member. */
+export function stepOf(j: Pick<Journey, "steps" | "of">, k: JourneyKey): { n: number; of: number } | null {
+  const s = j.steps.find((x) => x.key === k);
+  return s ? { n: s.n, of: j.of } : null;
+}
+/** "Step 2 of 7", or "" when the step is left out. */
+export function stepWords(j: Pick<Journey, "steps" | "of">, k: JourneyKey): string {
+  const s = stepOf(j, k);
+  return s ? `Step ${s.n} of ${s.of}` : "";
+}
+/** "Step 2 done. " for a banner, or "" when the step is left out or not really done (a banner never claims a step it didn't finish). */
+export function stepDoneWord(j: Pick<Journey, "steps" | "of">, k: JourneyKey): string {
+  const s = j.steps.find((x) => x.key === k);
+  return s?.done ? `Step ${s.n} done. ` : "";
 }
 
 const KEY = (id: string) => `tp_journey_${id}`;

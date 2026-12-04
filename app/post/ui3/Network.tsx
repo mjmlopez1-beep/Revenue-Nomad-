@@ -218,7 +218,7 @@ export function Ui3Network() {
             <div className="nw-hacts">
               <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setImporting(true)}>
                 <Ic n="plus" />
-                Import contacts
+                Connect your network
               </button>
               <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => (setTab("all"), setGrp(null), setQf(null), setSrc(null))}>
                 All contacts ({people.length})
@@ -233,12 +233,12 @@ export function Ui3Network() {
               <Art name="bridgeCamps" />
             </div>
             <div>
-              <h2 className="m-h3">Bring in who you know.</h2>
+              <h2 className="m-h3">Connect your network.</h2>
               <p className="m-sub">Connect your mail and calendar, or add a contacts file, and Merlin shows who you know at the companies you want, how you know them, and when you last spoke. Only you see it.</p>
               <div className="nm-acts">
                 <button type="button" className="m-btn m-btn-primary" onClick={() => setImporting(true)}>
                   <Ic n="plus" />
-                  Import contacts
+                  Connect your network
                 </button>
                 <button type="button" className="m-btn m-btn-ghost" onClick={() => c.openPage("warm")}>
                   Warm Paths
@@ -449,12 +449,12 @@ export function Ui3Network() {
                   ) : (
                     // No filter on (owner audit 2026-12-03): never "these filters". Bring in more of who they know.
                     <div className="empty nw-none">
-                      <b>Bring in who you know.</b>
+                      <b>Connect your network.</b>
                       {tab === "opps" && <p className="m-sub">None of your contacts are at a company with open demand yet.</p>}
                       <div className="nm-acts">
                         <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => setImporting(true)}>
                           <Ic n="plus" />
-                          Import contacts
+                          Connect your network
                         </button>
                         {tab === "opps" && (
                           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setTab("all")}>

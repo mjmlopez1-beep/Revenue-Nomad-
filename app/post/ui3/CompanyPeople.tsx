@@ -221,7 +221,7 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
             ))}
           </ul>
         ) : (
-          <p className="m-sub cvp-none">{i.c.hidden ? "Ways in open with the company." : "Nobody you know is on file here yet. Bring in your contacts, or reach who decides directly."}</p>
+          <p className="m-sub cvp-none">{i.c.hidden ? "Ways in open with the company." : "Nobody you know is on file here yet. Connect your network, or reach who decides directly."}</p>
         )}
       </div>
 

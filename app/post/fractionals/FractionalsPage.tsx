@@ -269,10 +269,10 @@ export function FractionalsPage() {
       ) : stage === 1 ? (
         <>
           <span className="wb-strip-t">
-            <strong>{me.fractionals ? `Your card is live. Members see ${cardName(me).name}.` : "Your choice is saved. You are out of the directory."}</strong> Next, bring in who you know. The You know view then fills with the fractionals you have already met.
+            <strong>{me.fractionals ? `Your card is live. Members see ${cardName(me).name}.` : "Your choice is saved. You are out of the directory."}</strong> Next, connect your network. The You know view then fills with the fractionals you have already met.
           </span>
           <button type="button" className="btn btn-pine" onClick={() => (setBottom("dir"), setView("know"))}>
-            Bring in who you know
+            Connect your network
           </button>
         </>
       ) : (
@@ -417,7 +417,7 @@ export function FractionalsPage() {
     <div className="fy-net">
       <div className="fy-net-h">
         <strong>Your network</strong>
-        <span>{anySource ? "Built from your own sources and shown to you alone. Merlin never shows who you know to another member." : "Bring in who you know and this view fills with the fractionals you have already met. It is yours alone: no other member sees it."}</span>
+        <span>{anySource ? "Built from your own sources and shown to you alone. Merlin never shows who you know to another member." : "Connect your network and this view fills with the fractionals you have already met. It is yours alone: no other member sees it."}</span>
       </div>
       {anySource && (
         <div className="fy-net-row">
@@ -770,7 +770,7 @@ function headlineOf(view: FxView, records: FractionalRec[], rows: FractionalRec[
 
 function emptyWords(view: FxView, filtered: boolean, anySource: boolean): string {
   if (filtered) return "Nobody matches these filters.";
-  if (view === "know") return anySource ? "Nobody you know is a fractional on Merlin yet. Invite them from All." : "Bring in who you know above, and the fractionals you have already met show here.";
+  if (view === "know") return anySource ? "Nobody you know is a fractional on Merlin yet. Invite them from All." : "Connect your network above, and the fractionals you have already met show here.";
   if (view === "passed") return "Nobody has referred you a company yet. While you are open to leads, a company a fractional refers to you opens free for you.";
   if (view === "same") return "Say who your clients are, and Merlin finds the fractionals who serve the same kind.";
   return "Nobody on file yet.";
@@ -1413,7 +1413,7 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
             <strong>Your network.</strong> {nSources ? `${plural(nSources, "source")} connected. Only you see who you know.` : "Nothing connected yet."}
           </span>
           <button type="button" className="fy-link" onClick={onKnow}>
-            {nSources ? "See the fractionals you know" : "Bring in who you know"}
+            {nSources ? "See the fractionals you know" : "Connect your network"}
           </button>
         </div>
         {phone && (

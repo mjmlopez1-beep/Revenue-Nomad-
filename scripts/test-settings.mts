@@ -127,7 +127,8 @@ async function main() {
   check("Google off on this Merlin (RN_GOOGLE): no Google row; files off: no file rows; Granola off (RN_GRANOLA): no Granola row", off.map((r) => r.key).join(",") === "slack,hook,agent", off.map((r) => r.key));
   check("nothing connected: nothing to remove, and each row's button connects", off.every((r) => !r.on && r.remove === null && r.go === "Connect"));
   const fresh = model.connRows({ google: { configured: true, link: null, gmail: null, claude: null, syncing: false, companies: 0 }, paths: { linkedin: null, csv: null }, integ: null, granola: null, apps: null, nowMs: NOW });
-  check("a first visit: Google and the LinkedIn file are step 3 of getting started", fresh[0].since === "Step 3 of getting started" && fresh[1].since === "Step 3 of getting started" && fresh[1].go === "Add the file");
+  // Changed 2026-12-04 (owner): one step count, the journey's (journey.ts); Settings no longer types its own "Step 3".
+  check("a first visit: Google and the LinkedIn file are part of getting started", fresh[0].since === "Part of getting started" && fresh[1].since === "Part of getting started" && fresh[1].go === "Add the file");
   check("LinkedIn only as the member's own connections file", on.filter((r) => /LinkedIn/.test(`${r.name} ${r.sub} ${r.reads} ${r.never}`)).every((r) => r.name === "LinkedIn connections file") && !/Sales Navigator/i.test(all));
   // The LinkedIn data export's row (lib/linkedin): once its answer is in, after the connections file.
   const withLix = model.connRows({ google: null, paths: { linkedin: file, csv: null, lix: { at: d(1), uses: ["know", "warm"], files: ["connections", "messages"], counts: { connections: 40, warm: 12 } } }, integ: null, granola: null, apps: null, nowMs: NOW });

@@ -958,7 +958,8 @@ export function Seats({
     : "";
   const waiting = useMemo(() => (infos ? waitingSeats(infos) : []), [infos]);
   // Evidence Bank (Close, the new look only): each seat's case, and a seat added during the visit starts its draft.
-  const evOn = seatEvidenceOn(!!me.ui2, me.plan);
+  // Not while Evidence Bank is "Coming soon": its route refuses then, and the refusal would show as an error.
+  const evOn = seatEvidenceOn(!!me.ui2, me.plan) && !me.soon?.keys.includes("evidence");
   const seatIds = useMemo(() => list.map((s) => s.e.id), [list]);
   const cases = useSeatCases(seatIds, evOn);
   // One seat is open to start, so one question is on screen: the seat the member came for, else the first with something missing.
