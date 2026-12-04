@@ -112,21 +112,21 @@ function sameValue(k: IcpKey, want: string, have: string): boolean {
 
 /**
  * How the company sells, in the words a fit explains itself with (owner beta, 2026-12-03): "B2B",
- * "product-led to sales". A business model reads as it is; a motion in plain words.
+ * "PLG and sales". A business model reads as it is; a motion in plain words.
  */
 export const SELLS_WORDS: Record<string, string> = {
-  PLG: "product-led",
-  "PLG to sales": "product-led to sales",
-  "Inside sales": "sales-led (inside sales)",
-  "Enterprise sales": "sales-led (enterprise sales)",
+  PLG: "PLG",
+  "PLG to sales": "PLG and sales",
+  "Inside sales": "sales (inside sales)",
+  "Enterprise sales": "sales (enterprise sales)",
   Channel: "sells through partners",
-  [SALES_LED]: "sales-led",
+  [SALES_LED]: "sales",
 };
 /** The criteria a fit names when it says why: who the company sells to (business model) and how (sales motion). */
 export const SELLS_KEYS: readonly IcpKey[] = ["businessModel", "motion"];
 /**
  * The company's own values that the ideal client's business model and sales motion matched, in
- * words: ["B2B", "product-led to sales"]. Empty when the ideal client asks neither (Any) or the
+ * words: ["B2B", "PLG and sales"]. Empty when the ideal client asks neither (Any) or the
  * record doesn't say. One function, so Crystal Ball, the record and the connector name the same facts.
  */
 export function matchedSellsFacts(icp: Icp | null | undefined, facts: FitFacts): string[] {
@@ -161,9 +161,9 @@ export const MODEL_CHOICES: readonly SellsChoice[] = [
   { v: "Marketplace", label: "Marketplace" },
 ];
 export const MOTION_CHOICES: readonly SellsChoice[] = [
-  { v: "PLG", label: "Product-led", short: true },
-  { v: SALES_LED, label: "Sales-led", short: true },
-  { v: "PLG to sales", label: "Both: product-led, then sales", short: true },
+  { v: "PLG", label: "PLG", short: true },
+  { v: SALES_LED, label: "Sales", short: true },
+  { v: "PLG to sales", label: "PLG and Sales", short: true },
   { v: "Channel", label: "Through partners (channel)" },
 ];
 /** A pick turned on or off: Any (null) clears the list. Values keep the choices' order. */
@@ -175,7 +175,7 @@ export function toggleSells(list: readonly string[] | undefined, v: string | nul
   return next.sort((a, b) => order(a) - order(b));
 }
 
-/** " (B2B, product-led to sales)", or "" when nothing of how it sells matched. */
+/** " (B2B, PLG and sales)", or "" when nothing of how it sells matched. */
 export function sellsFitNote(icp: Icp | null | undefined, facts: FitFacts): string {
   const w = matchedSellsFacts(icp, facts);
   return w.length ? ` (${w.join(", ")})` : "";

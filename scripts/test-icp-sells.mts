@@ -12,7 +12,7 @@
  *     doesn't say (and a D2C brand, a kind of B2C), in Crystal Ball, the app's fit and the shared rule;
  *  3. onboarding asks both questions in plain words and saves the answers (Any clears them); the
  *     profile editors ask them too;
- *  4. the fit explanation names the matched facts: "fits your ideal client (B2B, product-led to sales)"
+ *  4. the fit explanation names the matched facts: "fits your ideal client (B2B, PLG and sales)"
  *     in Crystal Ball's reason, the record's count and the connector.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -152,7 +152,7 @@ async function main() {
     check("the unknown company's business model shows as Not on file, never a miss", u3.fitFor(unk, me).traits.find((x) => x.key === "businessModel")?.unknown === true);
     const sig = { kind: "role", fn: "Sales", co: { name: "x", industry: "SaaS", employees: null, revenue: null, country: null, region: null, model: "B2B", fit: facts.c_ent }, hiredFns: [], holderId: null } as never;
     check("Crystal Ball's one rule (matchWhy) holds a known B2B company back", match.matchWhy(sig, { fn: "Sales", icp: b2c, memberId: "mem_b2c", before: [], any: false } as never) === null);
-    check("Sales-led takes in Inside or Enterprise sales; Product-led takes in product-led to sales, never the other way round",
+    check("Sales-led takes in Inside or Enterprise sales; Product-led takes in PLG and sales, never the other way round",
       ic.criterion("motion", [ic.SALES_LED], ["Enterprise sales"]) === true && ic.criterion("motion", ["PLG"], ["PLG to sales"]) === true && ic.criterion("motion", ["PLG to sales"], ["PLG"]) === false && ic.criterion("motion", [ic.SALES_LED], ["PLG to sales"]) === false);
   }
 
@@ -164,7 +164,7 @@ async function main() {
     check("the ideal client step asks both questions in view (SellsPicks, the compact set)", /<SellsPicks value=\{icp\} onChange=\{p\.onSell\} short /.test(setup));
     check("and leaves them out of the closed More picks, so nothing is asked twice", /<SellFields [^>]*noModelMotion \/>/.test(setup));
     check("the questions are plain words", /MODEL_Q = "Do your best clients sell to businesses or consumers\?"/.test(hunt) && /MOTION_Q = "How do they sell\?"/.test(hunt));
-    check("the compact set is B2B, B2C or Either; Product-led, Sales-led, Both or Any", eq(ic.MODEL_CHOICES.filter((c) => c.short).map((c) => c.label), ["Businesses (B2B)", "Consumers (B2C)"]) && eq(ic.MOTION_CHOICES.filter((c) => c.short).map((c) => c.v), ["PLG", "Sales-led", "PLG to sales"]) && /short \? "Either" : "Any"/.test(hunt));
+    check("the compact set is B2B, B2C or Either; PLG, Sales, PLG and Sales or Any (owner's words)", eq(ic.MODEL_CHOICES.filter((c) => c.short).map((c) => c.label), ["Businesses (B2B)", "Consumers (B2C)"]) && eq(ic.MOTION_CHOICES.filter((c) => c.short).map((c) => c.label), ["PLG", "Sales", "PLG and Sales"]) && eq(ic.MOTION_CHOICES.filter((c) => c.short).map((c) => c.v), ["PLG", "Sales-led", "PLG to sales"]) && /short \? "Either" : "Any"/.test(hunt));
     check("every pick stores a value of the record's own lists", [...ic.MODEL_CHOICES, ...ic.MOTION_CHOICES].every((c) => (ic.ICP_OPTIONS.businessModel as readonly string[]).includes(c.v) || (ic.ICP_OPTIONS.motion as readonly string[]).includes(c.v)));
     check("the profile editors (Settings, the profile sheet) ask them: SellFields leads with SellsPicks", /noModelMotion \? null : <SellsPicks value=\{value\} onChange=\{onChange\} headingClass=\{headingClass\} \/>/.test(hunt) && /<IcpFields value=\{d\.icp\}/.test(src("app/post/settings/SettingsPage.tsx")));
     check("no em dash in the new words", ![...ic.MODEL_CHOICES, ...ic.MOTION_CHOICES].some((c) => /—/.test(c.label)) && !/—/.test(Object.values(ic.SELLS_WORDS).join(" ")));
@@ -192,7 +192,7 @@ async function main() {
   console.log("\nThe fit says which facts matched");
   {
     const plg = { ...OLD, businessModel: ["B2B"], motion: ["PLG"] };
-    check("the shared words: B2B, product-led to sales", eq(ic.matchedSellsFacts(plg, facts.c_plgs), ["B2B", "product-led to sales"]), ic.matchedSellsFacts(plg, facts.c_plgs));
+    check("the shared words: B2B, PLG and sales", eq(ic.matchedSellsFacts(plg, facts.c_plgs), ["B2B", "PLG and sales"]), ic.matchedSellsFacts(plg, facts.c_plgs));
     check("a fact not on file is not named", eq(ic.matchedSellsFacts({ ...OLD, businessModel: ["B2B"], motion: ["PLG"] }, { industries: ["SaaS"], businessModel: ["B2B"] }), ["B2B"]));
     const v = await view("tok-icps-plg");
     check("Crystal Ball for B2B + product-led: only the product-led-to-sales company (and the unknown one)", eq(ids(v), pubs(["c_plgs", "c_unk"])), ids(v));
@@ -200,13 +200,13 @@ async function main() {
     const sigOf = (f: import("../lib/idealClient").FitFacts) => ({ kind: "role", fn: "Sales", co: { name: "x", industry: "SaaS", employees: null, revenue: null, country: null, region: null, model: f.businessModel?.[0] ?? null, fit: f }, hiredFns: [], holderId: null }) as never;
     const prof = { fn: "Sales", icp: plg, memberId: "mem_plg", before: [], any: false } as never;
     const why = match.matchWhy(sigOf(facts.c_plgs), prof);
-    check("its reason says why: fits your ideal client (B2B, product-led to sales)", why === "An open Sales role, at a company that fits your ideal client (B2B, product-led to sales)", why);
+    check("its reason says why: fits your ideal client (B2B, PLG and sales)", why === "An open Sales role, at a company that fits your ideal client (B2B, PLG and sales)", why);
     const whyUnk = match.matchWhy(sigOf(facts.c_unk), prof);
     check("the unknown company's reason names nothing it doesn't know", whyUnk === "An open Sales role, at a company that fits your ideal client", whyUnk);
     const bv = await t.buildView("tok-icps-plg");
     const i = model.deriveAll(bv.companies).find((x) => x.c.id === P("c_plgs"))!;
     const f = u3.fitFor(i, bv.me!);
-    check("the record's count names them: 3 of 3 match (B2B, product-led to sales)", u3.fitCountWhy(f) === "3 of 3 match (B2B, product-led to sales)", u3.fitCountWhy(f));
+    check("the record's count names them: 3 of 3 match (B2B, PLG and sales)", u3.fitCountWhy(f) === "3 of 3 match (B2B, PLG and sales)", u3.fitCountWhy(f));
     check("the record and Crystal Ball's panel use it", /fitCountWhy\(fit3\)/.test(src("app/post/company/CompanyPage.tsx")) && /fitCountWhy\(fit\)/.test(src("app/post/ui3/Crystal.tsx")) && /fitCountWhy\(fit\)/.test(src("app/post/ui3/Company.tsx")));
     check("the connector's fits_your_practice names them too", /how_it_sells_matched: f\.sells\.join\(", "\)/.test(src("lib/mcp/tools.ts")));
   }

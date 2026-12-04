@@ -179,7 +179,7 @@ export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
   // A fractional in their function there now: nothing for them in a signal that reads "no fractional in your function".
   const activeHere = (sig.activeFns ?? sig.hiredFns).includes(p.fn);
   // Any company (no profile yet): the reason says what happened, never "in your profile".
-  // The facts of how it sells that matched are named (owner beta, 2026-12-03): "... fits your ideal client (B2B, product-led to sales)".
+  // The facts of how it sells that matched are named (owner beta, 2026-12-03): "... fits your ideal client (B2B, PLG and sales)".
   const where = any ? "" : `, at a company that fits your ideal client${sellsFitNote(p.icp, factsOf(sig.co))}`;
   switch (sig.kind) {
     case "role":

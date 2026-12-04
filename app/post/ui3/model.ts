@@ -66,7 +66,7 @@ export interface Fit {
   /** For ordering only, never shown. */
   order: number;
   client: ClientMark | null;
-  /** How it sells, where that matched the ideal client, in words ("B2B", "product-led to sales"): what "why it fits" names. */
+  /** How it sells, where that matched the ideal client, in words ("B2B", "PLG and sales"): what "why it fits" names. */
   sells?: string[];
 }
 /** Kept for the pages that still import the older name. */
@@ -97,7 +97,7 @@ export const isGoodFit = (f: Pick<Fit, "band" | "client">) => !f.client && f.ban
 /** "It fits your ideal client.", by band. */
 export const fitSentence = (f: Pick<Fit, "band" | "of"> & { asked?: number }) => (!f.of && f.asked === 0 ? "Set your ideal client to see fit." : !f.of ? "Not enough is on file to say how it fits your ideal client." : f.band === "Strong opportunity" ? "It fits your ideal client." : f.band === "Good opportunity" ? "It mostly fits your ideal client." : "It sits outside your sweet spot.");
 /** "4 of 5 match", or what to say with nothing to count. */
-/** "3 of 4 match (B2B, product-led to sales)": the count, and how it sells where that matched (Fit.sells). */
+/** "3 of 4 match (B2B, PLG and sales)": the count, and how it sells where that matched (Fit.sells). */
 export const fitCountWhy = (f: Pick<Fit, "n" | "of" | "asked" | "sells">) => `${fitCount(f)}${f.of && f.sells?.length ? ` (${f.sells.join(", ")})` : ""}`;
 export const fitCount = (f: Pick<Fit, "n" | "of" | "asked">) => (f.of ? `${f.n} of ${f.of} match` : f.asked ? "Nothing on file to compare yet" : "Set your ideal client to see fit");
 
