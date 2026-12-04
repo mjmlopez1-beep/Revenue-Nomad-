@@ -882,7 +882,7 @@ function PublicNames({ n, refresh }: { n: NonNullable<AdminStats["names"]>; refr
       <h3 className="tp-pm-h3">Remove my name requests</h3>
       {!n.forget?.length ? (
         <p className="tp-small muted">
-          None waiting. A request lands here when someone asks on the Remove my name page without an email that can confirm it. With one, the link we email them takes the
+          None waiting. A request lands here when someone asks on the Remove my name page without an email that can confirm it. With one, the link Merlin emails them takes the
           name off.
         </p>
       ) : (

@@ -71,7 +71,7 @@ console.log("\n3. My Network with no filter on");
 {
   const nw = read("app/post/ui3/Network.tsx");
   check("a filter is a card, a quick filter or a source (the Opportunities tab alone is not one)", /const filtered = !!\(g \|\| sf \|\| q\);/.test(nw));
-  check("no filter on: Bring in who you know, with Import contacts", /\) : filtered \? \([\s\S]*Nobody here with these filters\.[\s\S]*\) : \([\s\S]*<b>Bring in who you know\.<\/b>[\s\S]*onClick=\{\(\) => setImporting\(true\)\}[\s\S]*Import contacts/.test(nw));
+  check("no filter on: says your contacts aren't here yet, with Connect your network", /\) : filtered \? \([\s\S]*Nobody here with these filters\.[\s\S]*\) : \([\s\S]*<b>Your contacts aren't here yet\.<\/b>[\s\S]*onClick=\{\(\) => setImporting\(true\)\}[\s\S]*Connect your network/.test(nw));
   check("My Network's own crumb is Find", /useUi3Head\(\[\{ label: "Find" \}\], "My Network"\)/.test(nw));
 }
 

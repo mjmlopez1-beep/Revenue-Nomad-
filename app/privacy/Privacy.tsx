@@ -75,7 +75,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
         <>
           <h3 className="df-h3">From you, when you are a member</h3>
           <ul className="df-bullets">
-            <li>Your account: your email address, your name, and the sign-in links and codes we email you.</li>
+            <li>Your account: your email address, your name, and the sign-in links and codes Merlin emails you.</li>
             <li>Your profile: your title, your function, your goal, the clients you serve and the kind of client you look for, and your choices on emails and alerts.</li>
             <li>What you add to the exchange: facts about companies, seats, people and rates. These are your contributions. See &quot;What other members see&quot; below.</li>
             <li>Your messages to other members, and the reports you make about a message.</li>
@@ -402,10 +402,10 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           <li>A transcript Merlin drafts from: not kept. Only the draft is.</li>
           <li>
             Closing your account: Close my account, on Your credits, closes it at once. You are signed out, you leave Peers and the Fractionals directory, and Merlin
-            stops emailing you. For 30 days you, with the link we email you, or we can bring it back. After 30 days Merlin deletes your personal data: your profile,
+            stops emailing you. For 30 days you, with the link Merlin emails you, or Revenue Nomad can bring it back. After 30 days Merlin deletes your personal data: your profile,
             your Google connection, your connections file and your network, your Granola key, your Clay access and what your Clay found, the messages you wrote, your proposals and documents with their earlier versions, signed
             PDFs and what their readers did, your saved signature, your proposal notifications, your drafting log and your saved views. Facts
-            you added to companies stay, with your name taken off. Payment records Stripe and we must keep for the law stay. You can also ask us:{" "}
+            you added to companies stay, with your name taken off. Payment records Stripe and Revenue Nomad must keep for the law stay. You can also ask Revenue Nomad:{" "}
             <ContactLine support={support} subject="Close my Merlin account" />
           </li>
           <li>Backups: copies of Merlin&apos;s data in backup storage are kept and not deleted, so deleted data can remain in them. When an account is deleted, the files it uploaded are removed from backup storage too. Daily copies on Merlin&apos;s own server are kept for 14 days.</li>

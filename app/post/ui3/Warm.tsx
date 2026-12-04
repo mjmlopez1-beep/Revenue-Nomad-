@@ -156,9 +156,9 @@ export function Ui3Warm() {
   const whoAt = target?.company || target?.locked ? name : `${target?.label}${target?.sub && !target.sub.startsWith("Decides") ? `, ${target.sub.replace(/ · decides$/, "").replace(/^decides$/, "")}` : ""}`.replace(/, $/, "");
   const lede = !route ? (
     pastRoutes.length && !rows.length && !id ? (
-      "Fellow fractionals who held seats at companies you want already know who decides. Bring in who you know, and Merlin adds who can introduce you."
+      "Fellow fractionals who held seats at companies you want already know who decides. Connect your network, and Merlin adds who can introduce you."
     ) : (
-      "Bring in who you know, and Merlin shows who can get you in the room."
+      "Connect your network, and Merlin shows who can get you in the room."
     )
   ) : direct ? (
     cold ? (

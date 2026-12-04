@@ -83,7 +83,7 @@ export interface SetupItem {
 /** The order "Next" walks: the ones that change what Merlin shows first. */
 const SETUP: { key: SetupKey; label: string; next: string; why: string; go: SetupItem["go"] }[] = [
   { key: "ideal", label: "Ideal client", next: "Say who you want as clients", why: "Find, Crystal Ball and your lists start from it.", go: { sec: "ideal" } },
-  { key: "source", label: "A source connected", next: "Bring in who you know", why: "Step 3 of getting started. It turns into warm paths.", go: { sec: "conn" } },
+  { key: "source", label: "A source connected", next: "Connect your network", why: "Step 3 of getting started. It turns into warm paths.", go: { sec: "conn" } },
   { key: "seats", label: "Seats", next: "Add the seats you held", why: "Each fact Merlin does not have earns a credit.", go: { page: "seats" } },
   { key: "alerts", label: "Alerts", next: "Turn on an alert", why: "Merlin watches a list for you.", go: { page: "alerts" } },
   { key: "voice", label: "Voice", next: "Set how Merlin writes as you", why: "So drafts sound like you.", go: { sec: "voice" } },
@@ -374,7 +374,7 @@ export type RemoveCall =
 export const REMOVE: Record<ConnKey, RemoveCall> = {
   // Your network's Disconnect and delete everything (network/Network.tsx DeleteAll): POST /api/integrations/google { op: "disconnect" }.
   google: { via: "google", op: "disconnect" },
-  // Bring in who you know's Delete (network/ConnectPanel.tsx): POST /api/paths { op: "delete" } and { op: "deleteCsv" }.
+  // Connect your network's Delete (network/ConnectPanel.tsx): POST /api/paths { op: "delete" } and { op: "deleteCsv" }.
   linkedin: { via: "paths", op: "delete" },
   // The LinkedIn data export's Remove (network/ExportPanel.tsx): POST /api/paths/export { op: "remove" }.
   lix: { via: "export", op: "remove" },

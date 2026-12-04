@@ -324,7 +324,7 @@ export function CrystalBallPage() {
           Next, bring in who you know, so Merlin can find a way in to the companies that say No path yet.
         </span>
         <button type="button" className="btn btn-pine" onClick={() => c.start.run("network")}>
-          Bring in who you know
+          Connect your network
         </button>
         <button type="button" className="btn btn-outline" onClick={() => open(openedHere)}>
           See the company

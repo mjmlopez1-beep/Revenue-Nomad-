@@ -324,7 +324,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             <div>
               <p className="m-eyebrow">Who you know</p>
               <b>{people.length ? `${people.length} there` : via && !viaFellow ? `Through ${via.label.split(" ")[0]}` : "Nobody there yet"}</b>
-              <span className="m-small">{people.length ? people[0].title ?? "Someone you know" : viaFellow ? `A fellow fractional, ${via!.locked ? "on Merlin" : via!.label.split(" ")[0]}, can help` : via ? "Someone you know knows them" : "Bring in who you know"}</span>
+              <span className="m-small">{people.length ? people[0].title ?? "Someone you know" : viaFellow ? `A fellow fractional, ${via!.locked ? "on Merlin" : via!.label.split(" ")[0]}, can help` : via ? "Someone you know knows them" : "Connect your network"}</span>
             </div>
           </div>
           <div className="cv-cell">

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "Import contacts" on My Network: a small picker of the three sources (Google, the LinkedIn file,
+ * "Connect your network" on My Network: a small picker of the three sources (Google, the LinkedIn file,
  * a contacts file), each with what it holds for the member now. Picking one starts that import in
  * place: Google goes straight to its consent screen when it can be connected, a file opens the
  * file picker inside the same panel (network/ConnectPanel.tsx, which says what Merlin reads and
@@ -20,7 +20,7 @@ import { Ic } from "./icons";
 import { useDialog } from "./work/parts";
 import { IMPORT_SOURCES, importStatus } from "./importModel";
 
-export function ImportPicker({ onClose, title = "Import contacts", lede, assistant, backLabel = "Back to My Network" }: { onClose: () => void; title?: string; lede?: string; /** Also offer the member's own Claude or ChatGPT (the Agent access page), so their assistant helps find who they know. */ assistant?: boolean; backLabel?: string }) {
+export function ImportPicker({ onClose, title = "Connect your network", lede, assistant, backLabel = "Back to My Network" }: { onClose: () => void; title?: string; lede?: string; /** Also offer the member's own Claude or ChatGPT (the Agent access page), so their assistant helps find who they know. */ assistant?: boolean; backLabel?: string }) {
   const c = useApp();
   const ref = useDialog(onClose);
   const net = useNetwork();
