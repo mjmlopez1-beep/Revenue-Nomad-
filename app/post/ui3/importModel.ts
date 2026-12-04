@@ -20,3 +20,36 @@ export function importStatus(k: ImportSource, x: { googleOn: boolean; googleRead
   return k === "linkedin" ? "Connections.csv from your own export" : "Any list with a name and a company";
 }
 
+
+/** What each source is called where Warm Paths says where its paths come from. */
+const SOURCE_WORDS: Record<ImportSource, string> = { google: "Google mail and calendar", linkedin: "your LinkedIn file", csv: "your contacts file" };
+/** What to do for more, per source. */
+const ADD_WORDS: Record<ImportSource, string> = { google: "connect Google", linkedin: "add your LinkedIn file", csv: "add a contacts file" };
+const andList = (xs: string[]) => (xs.length <= 1 ? xs[0] ?? "" : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/**
+ * Warm Paths' one line on where its paths come from and what to connect for more (owner beta 2026-12-04: the page looked
+ * like it never updated, and its count was unexplained). `fit`: companies that fit the member with a warm path they can act
+ * on (the list Warm Paths shows). `locked`: companies with a way in that are not opened yet. `fellows`: paths through
+ * fellow fractionals on Merlin, which need nothing connected. `knownCos`: companies on Merlin where the member knows
+ * someone, all of them (My Network lists every one).
+ */
+export function warmSourceLine(src: { google: boolean; linkedin: number | null; csv: number | null }, n: { fit: number; locked?: number; fellows?: boolean; knownCos?: number }): { line: string; missing: ImportSource[] } {
+  const on: ImportSource[] = [];
+  if (src.google) on.push("google");
+  if (src.linkedin) on.push("linkedin");
+  if (src.csv) on.push("csv");
+  const missing = IMPORT_SOURCES.map((x) => x.k).filter((k) => !on.includes(k));
+  const from = [...on.map((k) => SOURCE_WORDS[k]), ...(n.fellows ? ["fellow fractionals on Merlin"] : [])];
+  const num = (x: number) => x.toLocaleString("en-US");
+  const locked = n.locked ?? 0;
+  const head = n.fit
+    ? `${num(n.fit)} ${n.fit === 1 ? "company that fits you has" : "companies that fit you have"} a warm path${locked ? `, and ${num(locked)} more ${locked === 1 ? "waits" : "wait"} until you open ${locked === 1 ? "it" : "them"}` : ""}`
+    : locked
+      ? `People you know can get you into ${num(locked)} ${locked === 1 ? "company" : "companies"} you haven't opened yet`
+      : "No warm paths yet";
+  const where = from.length ? `, from ${andList(from)}.` : ".";
+  const more = !missing.length ? " Every source is connected: new paths show as your network grows." : on.length ? ` ${((x) => x.charAt(0).toUpperCase() + x.slice(1))(andList(missing.map((k) => ADD_WORDS[k])))} for more.` : " Connect Google, your LinkedIn file or a contacts file to find them.";
+  const all = n.knownCos && n.knownCos > n.fit + locked ? ` My Network lists all ${num(n.knownCos)} companies where you know someone.` : "";
+  return { line: `${head}${where}${more}${all}`, missing };
+}

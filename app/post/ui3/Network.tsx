@@ -37,6 +37,7 @@ import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, RowMenu, Wait } from "./parts";
 import { agoWords, coName, initialsOf, isGoodFit, numWord, plural, predicted, relOfWarmth, tintOf, type RelBand } from "./model";
 import { latestAt } from "../crystal/crystalModel";
+import { planStateWords } from "../display";
 import { oppTitle } from "./Home";
 import { GiveChips, PersonBtn, cardCo, personNote, useClayBack, type PersonRef } from "./PersonCard";
 import { personGives } from "./personModel";
@@ -107,6 +108,17 @@ function noteFor(x: Person, a: Act, me: Me): { m: Move; row: RadarRow } | null {
   return personNote(me, x.i, rec, x.p, null, { intro: a.k === "intro", dm: x.dm, why: x.demand?.line ?? null });
 }
 
+/** My Network's counts, each named exactly (owner beta 2026-12-04): "50 people you know, at 17 companies on Merlin." */
+export function netSummary(people: number, cos: number): string {
+  const p = `${people.toLocaleString("en-US")} ${people === 1 ? "person" : "people"} you know`;
+  return cos ? `${p}, at ${cos.toLocaleString("en-US")} ${cos === 1 ? "company" : "companies"} on Merlin.` : `${p}. None of them is at a company on Merlin yet.`;
+}
+/** What an opportunity is here, and with none, what would make one (owner beta 2026-12-04). */
+export function oppLine(n: number, fn: string | null): string {
+  if (n) return `${n.toLocaleString("en-US")} ${n === 1 ? "person you know is" : "people you know are"} at a company hiring${fn ? ` in ${fn}` : ""} now or showing demand.`;
+  return `No opportunities yet: none of the people you know is at a company hiring${fn ? ` in ${fn}` : ""} now or showing demand. One shows here when a company they work at posts a fractional role or starts to show demand.`;
+}
+
 export function Ui3Network() {
   const c = useApp();
   const me = c.me;
@@ -117,7 +129,7 @@ export function Ui3Network() {
   const t = useTargets();
   const warm = useWarmShared().data;
   const [grp, setGrp] = useState<Grp | null>(null);
-  const [tab, setTab] = useState<Tab>("opps");
+  const [tabSet, setTab] = useState<Tab | null>(null);
   const [qf, setQf] = useState<QF | null>(null);
   const [src, setSrc] = useState<Src | null>(null);
   const [importing, setImporting] = useState(false);
@@ -170,6 +182,9 @@ export function Ui3Network() {
   ];
   const due = (x: Person) => (x.demand ? (x.demand.k === "hire" ? 0 : 1) : x.band === "Fading" || x.band === "Cold" ? 2 : 3);
   const lastMs = (x: Person) => (x.p.last ? Date.parse(`${x.p.last}T12:00:00Z`) : 0);
+  const oppN = people.filter((x) => !!x.demand).length;
+  // The first list with something in it (owner beta 2026-12-04): never an empty Opportunities while people are here.
+  const tab: Tab = tabSet ?? (oppN ? "opps" : people.length ? "all" : "cos");
   let base = tab === "opps" ? people.filter((x) => !!x.demand) : people;
   const g = GRP.find((x) => x.k === grp);
   if (g) base = base.filter(g.f);
@@ -222,7 +237,7 @@ export function Ui3Network() {
         <Band
           art="titleCamp"
           title="Your network in motion."
-          lede="The relationships that can grow your practice."
+          lede={people.length ? <span data-nw-summary>{netSummary(people.length, cos.length)}</span> : "The relationships that can grow your practice."}
           extra={
             <div className="nw-hacts">
               <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setImporting(true)}>
@@ -230,7 +245,7 @@ export function Ui3Network() {
                 Connect your network
               </button>
               <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => (setTab("all"), setGrp(null), setQf(null), setSrc(null))}>
-                All contacts ({people.length})
+                People you know ({people.length})
               </button>
             </div>
           }
@@ -242,15 +257,27 @@ export function Ui3Network() {
               <Art name="bridgeCamps" />
             </div>
             <div>
-              <h2 className="m-h3">Your contacts aren't here yet.</h2>
-              <p className="m-sub">Connect your mail and calendar, or add a contacts file, and Merlin shows who you know at the companies you want, how you know them, and when you last spoke. Only you see it.</p>
+              {k.known?.locked ? (
+                // Everyone the member brought in is at a company still locked for them (owner beta 2026-12-04): said so, never "aren't here yet".
+                <>
+                  <h2 className="m-h3" data-nw-locked={k.known.locked}>
+                    {k.known.locked === 1 ? "Someone you know is at a locked company." : `People you know are at ${k.known.locked.toLocaleString("en-US")} locked companies.`}
+                  </h2>
+                  <p className="m-sub">Open {k.known.locked === 1 ? "it" : "them"} on Warm Paths to see who you know there and who can introduce you. {planStateWords(me).replace(/\.?$/, ".")}</p>
+                </>
+              ) : (
+                <>
+                  <h2 className="m-h3">Your contacts aren't here yet.</h2>
+                  <p className="m-sub">Connect your mail and calendar, or add a contacts file, and Merlin shows who you know at the companies you want, how you know them, and when you last spoke. Only you see it.</p>
+                </>
+              )}
               <div className="nm-acts">
-                <button type="button" className="m-btn m-btn-primary" onClick={() => setImporting(true)}>
+                <button type="button" className={`m-btn ${k.known?.locked ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => setImporting(true)}>
                   <Ic n="plus" />
                   Connect your network
                 </button>
-                <button type="button" className="m-btn m-btn-ghost" onClick={() => c.openPage("warm")}>
-                  Warm Paths
+                <button type="button" className={`m-btn ${k.known?.locked ? "m-btn-primary" : "m-btn-ghost"}`} onClick={() => c.openPage("warm")}>
+                  {k.known?.locked ? "Open them on Warm Paths" : "Warm Paths"}
                   <Ic n="arrow" />
                 </button>
               </div>
@@ -280,9 +307,9 @@ export function Ui3Network() {
                   <div className="m-tabs" role="tablist" aria-label="Lists">
                     {(
                       [
-                        ["opps", "Opportunities", people.filter((x) => !!x.demand).length],
-                        ["all", "All contacts", people.length],
-                        ["cos", "Companies", cos.length],
+                        ["opps", "Opportunities", oppN],
+                        ["all", "People you know", people.length],
+                        ["cos", "Companies on Merlin", cos.length],
                       ] as const
                     ).map(([key, l, n]) => (
                       <button key={key} type="button" className="m-tab" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>
@@ -323,6 +350,11 @@ export function Ui3Network() {
                     </label>
                   </div>
                 )}
+                {tab === "opps" || !oppN ? (
+                  <p className="m-sub nw-oppline" data-opp-line>
+                    {oppLine(oppN, fn)}
+                  </p>
+                ) : null}
                 <div className="m-panel nw-panel">
                   {tab === "cos" ? (
                     <ul className="m-list nw-list nw-cos">
@@ -458,8 +490,8 @@ export function Ui3Network() {
                   ) : (
                     // No filter on (owner audit 2026-12-03): never "these filters". Bring in more of who they know.
                     <div className="empty nw-none">
-                      <b>Your contacts aren't here yet.</b>
-                      {tab === "opps" && <p className="m-sub">None of your contacts are at a company with open demand yet.</p>}
+                      {/* Why it is empty is said once, above the list (oppLine). */}
+                      <b>{tab === "opps" && people.length ? "No opportunities yet." : "Your contacts aren't here yet."}</b>
                       <div className="nm-acts">
                         <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => setImporting(true)}>
                           <Ic n="plus" />
@@ -467,7 +499,7 @@ export function Ui3Network() {
                         </button>
                         {tab === "opps" && (
                           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setTab("all")}>
-                            All contacts ({people.length})
+                            People you know ({people.length})
                           </button>
                         )}
                       </div>
@@ -477,7 +509,7 @@ export function Ui3Network() {
               </section>
 
               <div className="nw-side">
-                <NextMove next={next} me={me} onAsk={(id) => (setWarmFocus(id, true), c.openPage("warm"))} />
+                <NextMove next={next} me={me} i={next ? c.byId.get(next.id) ?? null : null} onAsk={(id) => (setWarmFocus(id, true), c.openPage("warm"))} />
                 <section className="m-panel nw-nurture">
                   <div className="m-panel-h">
                     <div>
@@ -631,7 +663,7 @@ function RelPop({ x, at, clientCos, byId, onClose }: { x: Person; at: { x: numbe
 }
 
 /** The next move: the warmest real path, drawn small, and the ask. */
-function NextMove({ next, me, onAsk }: { next: import("@/lib/paths/types").WarmRow | null; me: Me; onAsk: (id: string) => void }) {
+function NextMove({ next, me, onAsk, i }: { next: import("@/lib/paths/types").WarmRow | null; me: Me; onAsk: (id: string) => void; i?: CoInfo | null }) {
   const way = useWayIn(next?.id ?? null);
   const r = way.data?.routes[0] ?? null;
   if (!next) return null;
@@ -644,6 +676,12 @@ function NextMove({ next, me, onAsk }: { next: import("@/lib/paths/types").WarmR
   return (
     <section className="m-panel nw-next">
       <p className="m-eyebrow forest">Your next move</p>
+      {/* The company's logo, the same one every list shows (CoLogo). */}
+      {i ? (
+        <span className="nw-next-logo">
+          <CoLogo i={i} s={36} />
+        </span>
+      ) : null}
       <h2 className="m-h2">{next.direct ? `Who decides at ${next.name} is in your network.` : `A warm path to ${next.name}.`}</h2>
       <p className="m-sub">
         {next.via}.{next.hiringNow ? " They're hiring for your expertise." : ""}

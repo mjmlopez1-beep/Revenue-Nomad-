@@ -668,7 +668,8 @@ export function employeesBucket(n: number | null | undefined): string | null {
 
 /** Normalize and validate a value for a field. Returns the clean value or an error message. */
 /** A person's first and last name: two or more words of letters (with ' - . allowed), no digits or emails. */
-export const PERSON_NAME_RE = /^(?=.{3,60}$)\p{L}[\p{L}'’.-]*(?: \p{L}[\p{L}'’.-]*)+$/u;
+// Each word ends in a letter or a dot (an initial): never a trailing quote or hyphen ("Tosh'", owner beta 2026-12-04).
+export const PERSON_NAME_RE = /^(?=.{3,60}$)\p{L}(?:[\p{L}'’.-]*[\p{L}.])?(?: \p{L}(?:[\p{L}'’.-]*[\p{L}.])?)+$/u;
 /** A person's name as members add it: letters in any script (and their marks), spaces, hyphens, apostrophes and periods, starting with a letter, 2 to 80 characters. */
 export const personNameOk = (v: string) => [...v].length <= 80 && (v.match(/\p{L}/gu) ?? []).length >= 2 && /^\p{L}[\p{L}\p{M}'’. -]*$/u.test(v);
 export const PERSON_NAME_REFUSED = "Use the person's real name: letters, spaces, hyphens and apostrophes.";

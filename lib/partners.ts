@@ -62,8 +62,11 @@ const titleOnly = (v: unknown) => flat(v).split(/\s+(?:at|@)\s+|,|\s[|–—-]\s
 /** "a, b and c". */
 const listOf = (xs: string[]) => (xs.length <= 1 ? xs[0] ?? "" : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
-/** The first word of a name, for a greeting. */
-export const firstOf = (name: string) => flat(name).split(" ")[0] || flat(name);
+/** The first word of a name, for a greeting, without a stray quote a page left on it ("Tosh'" is Tosh). */
+export const firstOf = (name: string) => {
+  const w = flat(name).split(" ")[0] || flat(name);
+  return w.replace(/^['‘’"“”`]+|['‘’"“”`]+$/gu, "") || w;
+};
 
 /** "the fractional CMO seat", from the role the member can see ("Fractional CMO"), else the seat's function. */
 export function seatWords(role: string | null | undefined, fn: string | null | undefined): string {

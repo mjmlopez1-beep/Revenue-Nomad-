@@ -4774,26 +4774,33 @@ button.tp-fs-row:active {
     font-size: 16px;
   }
 }
-/* A sheet that is a centered dialog above phone width (Questions and feedback). */
-@media (min-width: 768px) {
-  .tp-sheet-wrap.tp-sheet-dialog {
+/* Above phone width every sheet is a centered dialog (owner, Dec 2026): it opens in the middle of the screen, never at the bottom edge. */
+@media (min-width: 720px) {
+  .tp-sheet-wrap {
     align-items: center;
     justify-content: center;
     padding: 24px;
   }
-  .tp-sheet-dialog .tp-sheet {
+  .tp-sheet-wrap .tp-sheet {
     width: min(600px, 100%);
     max-height: min(760px, 90vh);
     border-radius: var(--r-card);
   }
-  .tp-sheet-dialog .tp-sheet-grab {
+  .tp-sheet-wrap .tp-sheet.tp-sheet-full {
+    width: min(860px, 100%);
+    height: min(900px, 90vh);
+  }
+  .tp-sheet-wrap .tp-sheet-grab {
     display: none;
   }
-  .tp-sheet-dialog .tp-sheet-head {
+  .tp-sheet-wrap .tp-sheet-head {
     padding: 12px 8px 8px 20px;
   }
-  .tp-sheet-dialog .tp-sheet-body {
+  .tp-sheet-wrap .tp-sheet-body {
     padding: 16px 20px 24px;
+  }
+  .tp-sheet-wrap .tp-sheet-foot {
+    padding: 12px 20px 16px;
   }
 }
 .tp-help .tp-sheet-body {
