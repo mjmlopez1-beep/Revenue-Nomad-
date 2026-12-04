@@ -127,9 +127,9 @@ console.log("\n6. Connect your network");
 {
   const ppl = read("app/post/people/People.tsx");
   check("People: the strip button and the side panel", />\s*Connect your network\s*</.test(ppl) && /aria-label="Connect your network"/.test(ppl) && !/Bring in who you know/.test(ppl));
-  check("the person card", /Not brought in yet\. Connect your network/.test(read("app/post/PersonBubble.tsx")));
+  check("the person card", /Not in your network yet\. Connect your network/.test(read("app/post/PersonBubble.tsx")));
   check("the sources panel's title", /cp-title">Connect your network</.test(read("app/post/network/ConnectPanel.tsx")));
-  check("the import picker's lede", /<p className="m-sub">Merlin shows how to use your network to get connected to companies\.<\/p>/.test(read("app/post/ui3/ImportPicker.tsx")));
+  check("the import picker's lede", /<p className="m-sub">\{lede \?\? "Merlin shows how to use your network to get connected to companies\."\}<\/p>/.test(read("app/post/ui3/ImportPicker.tsx")));
   check("Hiring now's first-visit way in", /sub: first \? "Connect your network"/.test(read("app/post/hiring/hiringModel.ts")));
 }
 

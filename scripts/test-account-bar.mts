@@ -105,7 +105,7 @@ check("compact nav up to 1080px tall", /@media \(min-height: 901px\) and \(max-h
 
 // Owner wording.
 const imp = src("app/post/ui3/ImportPicker.tsx");
-check("import picker lede in the owner's words", /Merlin shows how to use your network to get connected to companies\.<\/p>/.test(imp));
+check("import picker lede in the owner's words", /\{lede \?\? "Merlin shows how to use your network to get connected to companies\."\}<\/p>/.test(imp));
 
 // Copy rules on the files this audit touched.
 for (const f of ["app/post/Billing.tsx", "app/post/credits/CreditsUsage.tsx", "app/post/settings/SettingsPage.tsx", "app/post/agent/AgentAccess.tsx", "app/post/agent/AgentStart.tsx", "app/post/credits/Meter.tsx", "lib/billing/rules.ts"]) {

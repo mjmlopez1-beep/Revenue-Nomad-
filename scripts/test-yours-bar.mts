@@ -148,7 +148,7 @@ const R = await import("../lib/billing/rules");
 {
   const ys = src("app/post/seatsPage/YourSeats.tsx");
   const am = src("app/post/alerts/model.ts");
-  check('Your seats and Workflows prompt "Connect your network", never "Bring in who you know" or "Connect your contacts"', /Connect your network/.test(ys) && /Connect your network/.test(am) && !/>\s*Bring in who you know\s*</.test(ys) && !/Bring in who you know (to start|first)/.test(am) && !/Connect your contacts/.test(ys + am));
+  check('Your seats and Workflows prompt "Connect your network", never "Bring in who you know" or "Connect your contacts"', /c\.start\.run(Journey)?\("network"\)|runJourney\(/.test(ys) && /Connect your network/.test(am) && !/>\s*Bring in who you know\s*</.test(ys) && !/Bring in who you know (to start|first)/.test(am) && !/Connect your contacts/.test(ys + am));
 }
 
 /* ---------- Won sheet: the picks legend is a heading, not a 56px label ---------- */

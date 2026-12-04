@@ -68,8 +68,8 @@ check("the invite step ticks only when the invite goes out (InvitePanel onSent)"
 
 /* ---------- words ---------- */
 const picker = read("app/post/ui3/ImportPicker.tsx");
-check("the picker is titled Connect your network", picker.includes(': "Connect your network"}'));
-check("the picker's line is the owner's, exactly", picker.includes(">Merlin shows how to use your network to get connected to companies.<"));
+check("the picker is titled Connect your network", picker.includes('title = "Connect your network"') && /: title\}/.test(picker));
+check("the picker's line is the owner's, exactly", picker.includes('{lede ?? "Merlin shows how to use your network to get connected to companies."}'));
 for (const f of ["app/post/ui3/Home.tsx", "app/post/Home2.tsx", "app/post/getStarted.ts", "app/post/PersonBubble.tsx", "app/post/find/findModel.ts", "app/post/people/People.tsx", "app/post/network/WarmPaths.tsx", "app/post/ui3/Company.tsx", "app/post/ui3/CompanyPeople.tsx"]) {
   // Comments may name the old sheet; what a member reads may not.
   check(`${f.split("/").pop()} asks with "Connect your network", never "Bring in who you know"`, !/Bring in (who you know|your contacts)/.test(shownOf(f)));
@@ -78,7 +78,7 @@ check("the find copy's first step is Connect your network", /Connect your networ
 
 /* ---------- no failed request, no lost capitals ---------- */
 for (const f of ["app/post/seatsPage/YourSeats.tsx", "app/post/Seats.tsx"])
-  check(`${f.split("/").pop()} asks nothing of Evidence Bank while it is Coming soon (its route refuses, a failed request)`, /seatEvidenceOn\([^)]*\) && !me\.soon\?\.keys\.includes\("evidence"\)/.test(read(f)));
+  check(`${f.split("/").pop()} asks nothing of Evidence Bank while it is Coming soon (its route refuses, a failed request)`, /seatEvidenceOn\([^)]*\) && !me\.soon\?\.keys\.includes\("evidence"\)|seatEvidenceOn\([^)]*me\.soon\)/.test(read(f)) && /evidenceSoon\(soon\)/.test(read("app/post/evidence/SeatEvidence.tsx")));
 check("a company's own name keeps its capitals in Home's moves (only a locked description is lower-cased)", read("app/post/ui3/Home.tsx").includes("i.c.shownName ? t : t.replace(/^./"));
 
 console.log(failures ? `\n${failures} failed` : "\nEvery check passed.");

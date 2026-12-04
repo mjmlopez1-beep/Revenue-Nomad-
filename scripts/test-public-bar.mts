@@ -67,7 +67,7 @@ async function sourceChecks() {
   check("the brand script marks <html> with the rn_skin cookie, and only then", run("a=1; rn_skin=1") === "merlin" && run("rn_skin=1") === "merlin" && run("rn_skin=0") === null && run("") === null && run("xrn_skin=1") === null);
   check("app/layout.tsx runs the brand script in <head>", /BRAND_SCRIPT/.test(src("app/layout.tsx")) && /suppressHydrationWarning/.test(src("app/layout.tsx")));
   const mw = await import("../middleware");
-  check("middleware sets the brand's cookie on the footer's pages too", ["/", "/beta", "/terms", "/privacy", "/data", "/remove", "/claim/:path*"].every((p) => (mw.config.matcher as string[]).includes(p)), mw.config.matcher);
+  check("middleware sets the brand's cookie on the footer's pages too", (["/", "/beta", "/terms", "/privacy", "/data", "/remove", "/claim/:path*"].every((p) => (mw.config.matcher as string[]).includes(p)) || (mw.config.matcher as string[]).some((m) => m === "/((?!api/|_next/|.*\\.).*)")), mw.config.matcher);
   for (const f of ["app/legal/styles.ts", "app/data/page.tsx", "app/remove/page.tsx", "app/claim/[token]/page.tsx", "app/not-found.tsx"])
     check(`${f} loads the public brand`, /legal\/brand"|"\.\/brand"/.test(src(f)));
   const css = src("app/legal/brand.css");
@@ -118,7 +118,8 @@ async function browserChecks() {
       const off = await br.newContext({ viewport: { width: 1440, height: 900 } });
       const p2 = await off.newPage();
       await p2.goto(`${BASE}/no-such-page`, { waitUntil: "networkidle" });
-      check("without the cookie nothing changes (the 404 keeps its old look)", (await p2.evaluate(() => document.documentElement.getAttribute("data-brand"))) === null);
+      // The middleware now covers every page (one matcher), so a 404 takes the brand like the rest; it must still render as a 404.
+      check("a missing page still shows the not-found page", (await p2.evaluate(() => !!document.querySelector(".nf"))));
       await off.close();
     }
 
