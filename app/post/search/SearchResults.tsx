@@ -105,7 +105,7 @@ export function SearchResults({
             <p>
               {icpOnly && nAll > 0
                 ? `Nothing that fits your ideal client matches "${text}". ${nAll} ${nAll === 1 ? "match is" : "matches are"} outside it.`
-                : `Nothing on Merlin matches "${text}". No company, person or seat by that name yet.`}
+                : `"${text}" isn't on Merlin yet. Add it and earn credits for what you know.`}
             </p>
           )}
           <div className="sr-acts">
@@ -115,7 +115,7 @@ export function SearchResults({
               </button>
             ) : (
               <button type="button" className="btn btn-sm btn-pine" onClick={() => onAdd(text)}>
-                Add this company
+                Add {text.trim().length > 40 ? `${text.trim().slice(0, 40)}…` : text.trim()}
               </button>
             )}
             <button type="button" className="btn btn-sm btn-outline" onClick={onClear}>

@@ -257,7 +257,7 @@ export function GlobalSearch({
                   <p>Looking for a company named &ldquo;{text}&rdquo;&hellip;</p>
                 ) : (
                   <p>
-                    Nothing on Merlin matches &ldquo;{text}&rdquo;. No company, person or seat by that name.
+                    <strong>&ldquo;{text}&rdquo; isn&rsquo;t on Merlin yet.</strong> Add it and earn credits for what you know.
                   </p>
                 )}
               </li>
@@ -266,7 +266,7 @@ export function GlobalSearch({
               option(
                 tail,
                 tail.kind === "add" ? (
-                  <span className="gs-act">Add this company</span>
+                  <span className="gs-act">Add {text.trim().length > 40 ? `${text.trim().slice(0, 40)}…` : text.trim()}</span>
                 ) : (
                   <span className="gs-act">
                     See all {total} {total === 1 ? "result" : "results"} for &ldquo;{text}&rdquo; <kbd>Enter</kbd>

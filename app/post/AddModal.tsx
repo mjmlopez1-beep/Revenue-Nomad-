@@ -1003,7 +1003,7 @@ const KINDS: { k: AddKind; name: string; tab?: string; line: string; earn: strin
 /** The kinds that start from a company the member picks. */
 const NEEDS_CO: AddKind[] = ["mine", "known", "person", "fact"];
 const modeOf = (k: AddKind): AddMode => (k === "person" || k === "known" ? "person" : k === "fact" ? "facts" : "engagement");
-const kindOf = (o: AddOpts): AddKind | null => (o.mine || o.mode === "engagement" ? "mine" : o.mode === "person" ? "person" : o.mode === "facts" ? "fact" : null);
+const kindOf = (o: AddOpts): AddKind | null => (o.mine || o.mode === "engagement" ? "mine" : o.mode === "person" ? "person" : o.mode === "facts" ? "fact" : o.mode === "company" ? "newco" : null);
 
 const KindIcon = ({ d }: { d: string }) => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -1383,7 +1383,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
     const named = new Map(deriveAll(f).map((x) => [x.c.id, x]));
     return tableInfos.map((x) => (x.c.hidden ? named.get(x.c.id) ?? x : x));
   }, [findRes, tableInfos]);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(opts.mode === "company" && !!opts.query?.trim());
   const [mode, setMode] = useState<AddMode>(opts.mode ?? "engagement");
   // What the member is adding (step 1). From a page that says (Your seats, a record's "Add a person"), it starts there.
   const [kind, setKindRaw] = useState<AddKind | null>(() => kindOf(opts));

@@ -30,7 +30,8 @@ import { SEAT_YIELD, tappedWhat, wallBack } from "./earnBack";
 import { companyLater, freeCompanyNow, marksConfirmed, unlockFreeWords } from "./display";
 import { useOpenSay } from "./ui3/head";
 
-export type AddMode = "engagement" | "person" | "facts";
+/** "company": a search found nothing, so the form opens on adding that company, its name or website filled in. */
+export type AddMode = "engagement" | "person" | "facts" | "company";
 export interface AddOpts {
   companyId?: string;
   mode?: AddMode;

@@ -610,11 +610,11 @@ async function searchUi3() {
         await page.keyboard.type("Zzqx Holdings", { delay: 40 });
         await page.waitForTimeout(1800);
         const none = (await page.locator(".gs-panel").textContent()) ?? "";
-        check(`nothing found says so and offers Add this company (${dev})`, /Nothing on Merlin matches/.test(none) && /Add this company/.test(none), none);
+        check(`nothing found is an opening: not on Merlin yet, Add it by name (${dev})`, /isn.t on Merlin yet/.test(none) && /Add Zzqx Holdings/.test(none), none);
         await page.keyboard.press("Enter");
         await page.waitForTimeout(900);
-        check(`and the results page says it plainly too (${dev})`, /Nothing on Merlin matches/.test((await page.locator(".sr-none").textContent()) ?? ""));
-        await page.locator(".sr-none button", { hasText: "Add this company" }).click();
+        check(`and the results page says it plainly too (${dev})`, /isn't on Merlin yet/.test((await page.locator(".sr-none").textContent()) ?? ""));
+        await page.locator(".sr-none button", { hasText: "Add Zzqx Holdings" }).click();
         await page.waitForTimeout(800);
         check(`Add this company opens the Add form (${dev})`, (await dialogs()) > 0);
         await ctx.close();

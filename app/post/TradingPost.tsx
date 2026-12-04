@@ -91,7 +91,7 @@ import { Bell } from "./shell/Bell";
 import { PageStrip } from "./shell/PageStrip";
 import { setFindStart } from "./find/start";
 import { NudgeSlot, pickSlotNudge } from "./nudges";
-import { COMPANY_PRICE, COMPANY_PRICE_SAY, FIND_HINT, FIND_MIN, FIND_NONE, FOUND_NOTE, REFERRAL_BONUS } from "@/lib/tableFields";
+import { COMPANY_PRICE, COMPANY_PRICE_SAY, FIND_HINT, FIND_MIN, FOUND_NOTE, REFERRAL_BONUS } from "@/lib/tableFields";
 import { joinedLine } from "@/lib/notify/format";
 import { unlockLimitLine } from "./ledger";
 import { BillingPage, CloseEndingBanner, PaymentBanner, PlansHost, ProTag, TrialBanner, TrialSummaryCard, buyTopup, openPlans, paidThanks } from "./Billing";
@@ -1700,7 +1700,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     openCompany(id, key);
   });
   /** "Add this company" from the search: the Add form with the name filled in. */
-  const addFromSearch = useStable((t: string) => openAdd(t ? { query: t } : undefined));
+  const addFromSearch = useStable((t: string) => openAdd(t.trim() ? { query: t.trim(), mode: "company" } : undefined));
 
   /* ----- keyboard ----- */
   useEffect(() => {
@@ -2275,7 +2275,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       }}
       onSearchAll={searchAll}
       onBrowse={clearAll}
-      onAdd={() => openAdd(qt ? { query: qt } : undefined)}
+      onAdd={() => openAdd(qt ? { query: qt, mode: "company" } : undefined)}
       hired={
         hiredActive
           ? {
@@ -4098,10 +4098,12 @@ function Empty({
     actions = elsewhere.map((x, k) => ({ label: `See ${say(x)}`, go: x.go, ...(k === 0 ? { kind: "pine" as const } : {}) }));
   } else if (q && find?.none) {
     // Looked up (it runs only when nothing on file matches, filters or not) as a company's exact name or website: nothing has it. Never how many names start with it.
-    h = FIND_NONE;
-    p = FIND_HINT;
+    // A miss is an opening (owner 2026-12-04): what they typed isn't on Merlin yet, and adding it is one tap, filled in.
+    const said = q.trim().length > 40 ? `${q.trim().slice(0, 40)}…` : q.trim();
+    h = `${said} isn't on Merlin yet.`;
+    p = "Add it and earn credits for what you know.";
     actions = [
-      { label: "Add it", go: onAdd, kind: "add" },
+      { label: `Add ${said}`, go: onAdd, kind: "add" },
       { label: "Clear search", go: onClearSearch },
     ];
   } else if (q && narrowed) {

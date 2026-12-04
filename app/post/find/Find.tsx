@@ -576,10 +576,10 @@ function Lookup({ initial, me, onBack, openCompany }: { initial: string; me: Me;
       {res?.none && (
         <div className="fd-found">
           <span>
-            <strong>{res.q} is not in Merlin yet.</strong> Add it by its website. Merlin reads the site and fills in what it can. You check it, and it is on file for every member.
+            <strong>{res.q} isn&rsquo;t on Merlin yet.</strong> Add it by its website. Merlin reads the site and fills in what it can. You check it, and it is on file for every member.
           </span>
-          <button type="button" className="fd-volt" onClick={() => ui.openAdd({ query: res.q })}>
-            Add this company
+          <button type="button" className="fd-volt" onClick={() => ui.openAdd({ query: res.q, mode: "company" })}>
+            Add {res.q.trim().length > 40 ? `${res.q.trim().slice(0, 40)}…` : res.q.trim()}
           </button>
           <span className="fd-note">Each fact Merlin does not have earns 1 credit, up to {me.earnCap} a day. A company is never added twice: the same website is the same company.</span>
         </div>
