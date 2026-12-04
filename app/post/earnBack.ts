@@ -19,7 +19,7 @@ export const inviteUrl = (code: string) => `${typeof window === "undefined" ? ""
 export function inviteMessage(fn: string | null, link: string): string {
   const named = namedFn(fn);
   const who = named ? `fractional ${fieldText(named)} leaders` : "fractional leaders";
-  return `I'm using Merlin from Revenue Nomad to see which companies hire ${who}, who held each seat and which roles are open now. It's free. Join with my link and we both get ${REFERRAL_BONUS} extra credits.\n\n${link}`;
+  return `I'm using Merlin from Revenue Nomad to see which companies hire ${who}, who held each seat and which roles are open now. It's free. Join with my link and add your first fact, and we both get ${REFERRAL_BONUS} extra credits.\n\n${link}`;
 }
 
 /** A mail with the invite filled in, to whoever the member picks. */

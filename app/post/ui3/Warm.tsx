@@ -267,36 +267,36 @@ export function Ui3Warm() {
             </ol>
             <div className="wp-g-b">
               <h2 className="m-h2" id="wp-g-h">
-                {pastRoutes.length ? "Add who you know for warmer ways in." : "Find your first warm introduction."}
+                {pastRoutes.length ? "Your own contacts aren't here yet." : "Merlin doesn't know who you know yet."}
               </h2>
               <p className="m-sub">
                 {pastRoutes.length
-                  ? "Import your contacts and Merlin adds the people you already know at these companies, and who can introduce you to whoever decides. Only you see them."
-                  : "Import your contacts so Merlin can surface the best mutual connections. Only you see them."}
+                  ? "Connect your contacts and Merlin adds the people you already know at these companies, and who can introduce you to whoever decides. Only you see them."
+                  : "Connect your contacts and Merlin finds who can introduce you at the companies you want. Only you see them."}
               </p>
               <button type="button" className="m-btn m-btn-primary" onClick={() => setImporting(true)}>
                 <Ic n="plus" />
-                Import contacts
+                Connect your contacts
               </button>
             </div>
           </section>
         ) : !rows.length && !id ? (
           <section className="m-panel">
             <div className="empty">
-              <b>{lockedN ? `${lockedN === 1 ? "A warm path waits" : `${numWord(lockedN)} warm paths wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.` : pastRoutes.length ? "Add who you know for warmer ways in." : "No warm paths yet."}</b>
+              <b>{lockedN ? `${lockedN === 1 ? "A warm path waits" : `${numWord(lockedN)} warm paths wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.` : pastRoutes.length ? "Your own contacts aren't here yet." : "No warm paths yet: Merlin doesn't know who you know."}</b>
               {lockedN ? (
                 <LockedWays ids={warm.data?.lockedAt ?? []} n={lockedN} />
               ) : (
                 <span className="m-sub">
                   {pastRoutes.length
-                    ? "Connect your mail and calendar, or add your contacts, and Merlin adds the people you already know at these companies, and who can introduce you. Only you see them."
-                    : "Connect your mail and calendar, or add your contacts, and Merlin finds who can introduce you at the companies you want. Only you see them."}
+                    ? "Connect your contacts (mail and calendar, or a contacts file) and Merlin adds the people you already know at these companies, and who can introduce you. Only you see them."
+                    : "Connect your contacts (mail and calendar, or a contacts file) and Merlin finds who can introduce you at the companies you want. Only you see them."}
                 </span>
               )}
               <div className="nm-acts">
                 <button type="button" className={`m-btn ${lockedN ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} onClick={() => setImporting(true)}>
                   <Ic n="plus" />
-                  Import contacts
+                  Connect your contacts
                 </button>
                 <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView("all")}>
                   Every way in

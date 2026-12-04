@@ -677,6 +677,7 @@ check("today reads at a time, tomorrow says tomorrow", /^at \d/.test(atTime(late
   const words = msg.slice(0, msg.lastIndexOf("\n\n"));
   check("the invite is written for the member's function, with the link at the end", /fractional sales leaders/.test(msg) && msg.endsWith("https://merlin.example/?ref=abc"), msg);
   check("the invite keeps the voice rules (no colon, semicolon or em dash)", !/[:;—]/.test(words), words);
+  check("the invite promises the credits only as the rule pays them: after their first fact, never for joining alone", /add your first fact, and we both get 10 extra credits/.test(msg) && !/Join with my link and we both get/.test(msg), msg);
   check("RevOps keeps its capitals in the invite", /fractional RevOps leaders/.test(inviteMessage("RevOps", "x")));
   check("no named function: fractional leaders", /hire fractional leaders/.test(inviteMessage("Other", "x")));
   const mail = inviteMailto(msg);

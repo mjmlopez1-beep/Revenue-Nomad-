@@ -514,7 +514,7 @@ async function personaFree(r, device) {
   if (!pastN) r.promise("before any import, Warm Paths shows no way in, though Merlin knows past fractionals at companies that fit", wtxt.slice(0, 240));
   else {
     r.step(`Warm Paths before any import: ${pastN} ${pastN === 1 ? "way" : "ways"} in through past fractionals`);
-    if (!/Import contacts/.test(wtxt)) r.promise("Warm Paths lists past fractionals but drops the import invitation");
+    if (!/Connect your contacts/.test(wtxt)) r.promise("Warm Paths lists past fractionals but drops the import invitation");
   }
 
   // B. On Free (the trial over): open a company for 2 credits, add a fact for 1 back.
@@ -634,7 +634,7 @@ async function personaTrial(r, device) {
   await r.nav(device === "iphone" ? "Paths" : "Warm Paths", "/?p=warm");
   const warm = await r.look("Warm Paths after the import");
   await r.shot("warm paths after import");
-  if (/Find your first warm introduction/.test(warm)) r.promise("Warm Paths still asks to import contacts right after an import that matched", warm.slice(0, 200));
+  if (/Merlin doesn't know who you know yet/.test(warm)) r.promise("Warm Paths still asks to import contacts right after an import that matched", warm.slice(0, 200));
   else if (/warm paths? wait|locked compan/i.test(warm)) r.step("Warm Paths says the ways in wait at locked companies");
   // Which companies, described as the plan describes a locked company, and one action that opens them (free on the trial).
   const openWays = p.getByRole("button", { name: /^Open (it|all \d+) (free|· \d+ credits)$/ });

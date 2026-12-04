@@ -410,6 +410,12 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" JOURNEY_MOCK="$JMOCK" 
 # scroll at 375, onboarding's link check, account menu, Not now and the deep link kept.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve quality env QUALITY_TOKEN=tok-ci-qa60-cffh0000 QUALITY_NEW=tok-ci-qa02-2l130000 npx tsx scripts/test-quality.mts
 
+# The community screens against the quality bar (scripts/test-community-bar.mts, audit 2026-12-04), in Chromium at 1440 and 390 on the
+# journey's made-up seed and state: Esc with nothing open stays on the page and closes Your card and How credits work, How credits work
+# shown whole, an empty inbox with no row of zero filters and its purpose said once, Warm Paths saying who is missing with Connect your
+# contacts, the invite's honest credit line, and the person invited seeing who invited them on the first visit.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve community-bar env COMMUNITY_TOKEN=tok-ci-qa60-cffh0000 npx tsx scripts/test-community-bar.mts
+
 # Five personas walk the value loop in Chromium (scripts/test-personas.mjs), at 1440 px and on an iPhone 13, on the journey's made-up
 # seed and a state made for them, the new brand and design on, billing live against a fake Stripe, email and Google against the fakes
 # it serves on PORT+51: a new CMO joins from the homepage and opens a target (then on Free spends 2 credits and earns 1 back), a trial
