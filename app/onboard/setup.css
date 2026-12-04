@@ -1354,3 +1354,10 @@
 .su-sell-b .hunt-chip.chip-on { border-color: var(--pine); background: #e8f3ee; color: var(--pine); font-weight: 700; }
 .su-sell-b .hunt-isearch { margin-top: 8px; max-width: 360px; }
 .su-sell-b legend.su-sell-h { color: var(--ink); }
+
+/* Business model and sales motion, always in view (owner beta, 2026-12-03): two plain questions, Any by default */
+.su-sells-b { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+.su-sells-b .hunt-q { margin: 0; padding: 0; border: 0; min-width: 0; }
+.su-sells-b legend.su-sell-h { color: var(--ink); }
+.su-sells-b .hunt-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.su-sells-b .hunt-note { margin: 6px 0 0; font-size: 13px; color: var(--muted, #5b6b63); }

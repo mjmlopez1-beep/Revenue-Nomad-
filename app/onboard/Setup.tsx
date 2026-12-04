@@ -36,7 +36,7 @@ import { IconCheck, post, type Act, type View } from "../ui/shared";
 import { FUNCTIONS, TRIAL_RULE, TRIAL_OPENS_DAILY, REFERRAL_BONUS, RN_EMPLOYEES } from "@/lib/tableFields";
 import type { Icp, OnboardDraft } from "@/lib/tableTypes";
 import { deriveAll, icpEmpty, mySeats, namedFn, type LikeTrait } from "@/app/post/model";
-import { EMPTY_ICP, SELL_Q, SellFields, countriesByCount, industriesByCount } from "@/app/post/Hunt";
+import { EMPTY_ICP, SELL_Q, SellFields, SellsPicks, countriesByCount, industriesByCount, type SellsChip } from "@/app/post/Hunt";
 import { ICP_NEW_KEYS } from "@/lib/idealClient";
 import { countryKey, statedIcp } from "@/app/post/model";
 import { invitedParts } from "@/lib/notify/format";
@@ -715,7 +715,14 @@ function Ideal(p: {
   onSell: (v: Icp) => void;
 }) {
   const { fn, icp, setIcp } = p;
-  const sellN = ICP_NEW_KEYS.filter((k) => (icp[k] ?? []).length > 0).length;
+  // Business model and sales motion are asked on their own, in plain words (SellsPicks); the rest stay under "Add these picks".
+  const moreKeys = ICP_NEW_KEYS.filter((k) => k !== "businessModel" && k !== "motion");
+  const sellN = moreKeys.filter((k) => (icp[k] ?? []).length > 0).length;
+  const suChip: SellsChip = ({ key, on, onClick, label }) => (
+    <Chip key={key} on={on} onClick={onClick}>
+      {label}
+    </Chip>
+  );
   const [sellOpen, setSellOpen] = useState(false);
   const nfn = namedFn(fn);
   const [moreInd, setMoreInd] = useState(false);
@@ -859,11 +866,21 @@ function Ideal(p: {
           {unsure ? <span className="su-small">Merlin starts with {andList(p.suggested)}.</span> : p.before !== null && full ? <span className="su-small">{BEFORE_MAX} picked, the most.</span> : null}
         </div>
       ) : null}
-      {/* The newer criteria, on one screen of their own: quick picks, all optional, closed until asked for (or filled in from the claimed seats). */}
+      {/* Business model and sales motion, always in view (owner beta, 2026-12-03): Any is the default and changes nothing. */}
+      <div className="su-group su-sells" role="group" aria-label="How your best clients sell">
+        <span className="su-glabel">
+          <strong>How your best clients sell</strong>
+          <span>{p.sellFilled ? "Filled in from the seats you claimed. Change anything." : "Optional. Leave it on Any and every company counts."}</span>
+        </span>
+        <div className="su-sells-b hunt-fields">
+          <SellsPicks value={icp} onChange={p.onSell} short headingClass="su-sell-h" chip={suChip} />
+        </div>
+      </div>
+      {/* The other newer criteria: quick picks, all optional, closed until asked for (or filled in from the claimed seats). */}
       <div className="su-group su-sell" role="group" aria-label={SELL_Q}>
         <span className="su-glabel">
-          <strong>{SELL_Q}</strong>
-          <span>{p.sellFilled ? "Filled in from the seats you claimed. Change anything." : sellN ? `${sellN} of 6 picked. All optional.` : "Optional. It sharpens who fits your practice. Skip it and add it later in Settings."}</span>
+          <strong>More about how they sell</strong>
+          <span>{sellN ? `${sellN} of ${moreKeys.length} picked. All optional.` : "Optional. Who their customers are, deal size and sales cycle. Skip it and add it later in Settings."}</span>
         </span>
         <div className="su-chips">
           <button type="button" className="su-link" aria-expanded={sellOpen} onClick={() => setSellOpen((x) => !x)}>
@@ -872,7 +889,7 @@ function Ideal(p: {
         </div>
         {sellOpen ? (
           <div className="su-sell-b hunt-fields">
-            <SellFields value={icp} onChange={p.onSell} industries={p.industries} headingClass="su-sell-h" />
+            <SellFields value={icp} onChange={p.onSell} industries={p.industries} headingClass="su-sell-h" noModelMotion />
           </div>
         ) : null}
       </div>

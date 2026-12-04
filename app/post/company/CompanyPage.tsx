@@ -60,7 +60,7 @@ import { useKnown } from "../network/usePaths";
 import { coPeople, openRolesApart, openRolesN, seatsOf } from "../ui3/coIntel";
 import { RecordPeople } from "../ui3/CompanyPeople";
 import { PersonCard } from "../ui3/PersonCard";
-import { fitCount, fitFor, yourFnWords } from "../ui3/model";
+import { fitCount, fitCountWhy, fitFor, yourFnWords } from "../ui3/model";
 
 /** What the page hands the person bubble when a name in Who decides here is chosen. */
 export interface BubbleProps {
@@ -368,7 +368,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
           <>
             <section className="co-card" aria-labelledby="co-fit-h">
               <h2 id="co-fit-h">Why it fits you</h2>
-              {ui3Head && <p className="co-fit-count">{fit3.client ? fit3.client.words : `Fits your ideal client: ${fitCount(fit3)}.`}</p>}
+              {ui3Head && <p className="co-fit-count">{fit3.client ? fit3.client.words : `Fits your ideal client: ${fitCountWhy(fit3)}.`}</p>}
               <p>{whyFits(i, mine)}</p>
               <LeadsLine c={c} />
             </section>
