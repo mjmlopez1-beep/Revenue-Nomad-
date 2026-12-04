@@ -29,7 +29,7 @@ import { useSkinArt } from "./skinArt";
 import { Ic } from "./icons";
 import { JourneyPanel } from "./Journey";
 import { Band, Chip, CoLogo, FitRing, ownClick } from "./parts";
-import { coFacts, coTitle, fit7, numWord, plural, predicted } from "./model";
+import { coFacts, coTitle, fit7, numWord, plural, predicted, readyPath } from "./model";
 import { crystalButton, sinceWords } from "../todayModel";
 import { FinishSetup } from "./FinishSetup";
 import type { CoInfo } from "../model";
@@ -112,6 +112,8 @@ export function Ui3Home() {
   const next = wl[0] ?? null;
   const warmN = wl.length;
   const nextAsk = next ? askOf(next, next.person?.name.split(" ")[0] ?? null) : null;
+  // "Is ready" only for the path Warm Paths shows in words the moment it opens (model.ts readyPath: the same row).
+  const ready = readyPath(warm);
 
   /* Today's moves as the server picked them, then as it answered a note sent from Home (the first move's). */
   const [after, setAfter] = useState<MovesWire | null>(null);
@@ -170,7 +172,7 @@ export function Ui3Home() {
         : newN === 0 && (data?.total ?? 0) > 0
           ? `Your ${FEATURE_NAME} holds ${plural(data!.total, "company", "companies")}`
           : null,
-    next ? `a warm path to ${next.name} is ready` : null,
+    ready ? `a warm path to ${ready.name} is ready` : null,
   ].filter(Boolean);
   const ledeText = lede.length ? `${lede.join(", and ")}.`.replace(/^./, (x) => x.toUpperCase()) : todoN ? `${numWord(todoN)} ${todoN === 1 ? "move" : "moves"} for today.` : "Your lists and your Crystal Ball are below.";
 

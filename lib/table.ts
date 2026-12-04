@@ -1108,6 +1108,11 @@ let stateDown: { error: Unavailable; until: number } | null = null;
 /** Writes that reached the disk since this process started. A reader can tell whether a view it began is still current. */
 let commits = 0;
 export const stateVersion = () => commits;
+/**
+ * The state the server serves now (never a draft an action is changing): only work read from it may be kept and
+ * shared between requests, since it is never changed in place (a change is a new state).
+ */
+export const isCommittedState = (s: State) => s === stateCache;
 /** This process, for the table version: a restart starts the count again, so a version from before it never reads as current. */
 const BOOT = `${Date.now().toString(36)}${randomBytes(2).toString("hex")}`;
 /** The commit each committed state came from (0 for the state as loaded). */

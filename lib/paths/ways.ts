@@ -38,7 +38,7 @@ import {
 } from "./rank";
 import { networkOn } from "../google/types";
 import * as Plan from "./plan";
-import { lockedMatchesHidden } from "./types";
+import { lockedMatchesHidden, routeTextOf } from "./types";
 import {
   GETIN_MAX, LOCKED_AT_MAX, ROUTES_MAX, WAY_SOURCE_WORDS,
   type GetInRow, type GetInView, type WarmLine, type WarmRow, type WarmView, type WaySource, type PathView, type PlanLine, type PlanView, type RouteAct, type RouteLink, type RouteNode, type RouteNote, type RouteStepView, type RouteView, type WayInView,
@@ -173,12 +173,42 @@ function deciderOfSeat(cx: Cx, seatId: string | null | undefined): Decider | nul
   const p = personOf(cx, l.id);
   return { id: l.id, ...p, hired: hiredBy(cx, l.id) };
 }
-/** Fractional seats a leader hired for or managed: the seats with them on file, or with the same person (their name key) at the same company. */
+/**
+ * Fractional seats a leader hired for or managed: the seats with them on file, or with the same person (their name key) at
+ * the same company. Indexed once per answer (hiredIndex): this was a pass over every leader and every seat for each leader
+ * asked about, once per company that fits, the slowest part of Warm paths on the real seed.
+ */
+type HiredIndex = { leader: Map<string, WLeader>; byId: Map<string, Set<string>>; byName: Map<string, Set<string>> };
+const hiredIdx = new WeakMap<Cx, HiredIndex>();
+function hiredIndex(cx: Cx): HiredIndex {
+  let x = hiredIdx.get(cx);
+  if (x) return x;
+  const leader = new Map<string, WLeader>();
+  for (const list of cx.w.leadersAt.values()) for (const l of list) if (!leader.has(l.id)) leader.set(l.id, l);
+  const byId = new Map<string, Set<string>>();
+  const byName = new Map<string, Set<string>>();
+  const add = (m: Map<string, Set<string>>, k: string, seat: string) => {
+    const s = m.get(k);
+    if (s) s.add(seat);
+    else m.set(k, new Set([seat]));
+  };
+  for (const [seat, list] of cx.seatLeaders)
+    for (const l of list) {
+      add(byId, l.id, seat);
+      if (l.nameKey) add(byName, `${l.companyId}\u0000${l.nameKey}`, seat);
+    }
+  hiredIdx.set(cx, (x = { leader, byId, byName }));
+  return x;
+}
 const hiredBy = (cx: Cx, leaderId: string) => {
-  const me = [...cx.w.leadersAt.values()].flat().find((x) => x.id === leaderId);
-  const same = (x: WLeader) => x.id === leaderId || (!!me?.nameKey && x.nameKey === me.nameKey && x.companyId === me.companyId);
-  let n = 0;
-  for (const list of cx.seatLeaders.values()) if (list.some(same)) n++;
+  const ix = hiredIndex(cx);
+  const me = ix.leader.get(leaderId);
+  const a = ix.byId.get(leaderId);
+  const b = me?.nameKey ? ix.byName.get(`${me.companyId}\u0000${me.nameKey}`) : undefined;
+  if (!b) return a?.size ?? 0;
+  if (!a) return b.size;
+  let n = b.size;
+  for (const seat of a) if (!b.has(seat)) n++;
   return n;
 };
 /** The company's decider: who hired the most fractionals there, else a decision maker on file. */
@@ -1321,6 +1351,10 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
       onMap: false,
       plan: !!mine[c.id],
       rank: 0,
+      // The best route in words (who, how the member knows them, who decides), for a company the member can see, and only
+      // where the way in goes through someone (the warm list, app/post/ui3/model.ts isWarm): the same names the company's
+      // way in (wayInOf) shows them, as the member may see them, never a cold note's decider for every company that fits.
+      route: visible && top && top.src !== "direct" ? routeTextOf(top.view) : null,
       score: (top ? top.raw * 100 : 0) + (high ? 30 : 0) + fitF[i] * 4 + oddsIdx(c.odds.band) * 3 + (c.sig.openRole ? 4 : 0),
     };
   });

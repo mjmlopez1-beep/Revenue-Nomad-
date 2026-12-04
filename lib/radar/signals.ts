@@ -38,7 +38,7 @@
  * stage (revenue when the seat started, else the company's band now), the ownership type, the
  * company's recent fractional leadership seats, and, for an ended seat, why it ended.
  */
-import { tableInternals as T, type Seed, type State } from "../table";
+import { isCommittedState, tableInternals as T, type Seed, type State } from "../table";
 import { FRACTIONAL_TYPES } from "../tableFields";
 import { hireMonth, monthsAgo } from "../hired";
 import { seatAddedTimes } from "../hireAlerts";
@@ -253,6 +253,28 @@ export function seatPoints(seed: Seed, s: State): SeatPoint[] {
   return out;
 }
 
+/**
+ * The passes below read the whole table and are the same for every member: on the served state they are kept for the
+ * minute (and the seed), so every member's Crystal Ball, Warm paths and way in read one pass instead of one each. A draft
+ * an action is changing is never kept. Read what comes back, never change it.
+ */
+const passMemo = new WeakMap<State, { seed: Seed; minute: number; by: Map<string, unknown> }>();
+let passBuilds = 0;
+/** For the checks (scripts/test-warmfix.mts): how many whole-table passes ran on the served state, not read from the memo. */
+export const passStats = () => ({ builds: passBuilds });
+function passKept<X>(seed: Seed, s: State, nowMs: number, key: string, f: () => X): X {
+  if (!isCommittedState(s)) return f();
+  const minute = Math.floor(nowMs / 60_000);
+  let m = passMemo.get(s);
+  if (!m || m.seed !== seed || m.minute !== minute) passMemo.set(s, (m = { seed, minute, by: new Map() }));
+  if (m.by.has(key)) return m.by.get(key) as X;
+  if (m.by.size > 64) m.by.clear();
+  passBuilds++;
+  const x = f();
+  m.by.set(key, x);
+  return x;
+}
+
 const countsMemo = new WeakMap<State, TransitionCounts>();
 /** Merlin's observed transitions (A -> B by stage), for the Beta update. Kept per state. */
 export function observedTransitions(seed: Seed, s: State): TransitionCounts {
@@ -455,6 +477,9 @@ const gapDate = (s: State, companyId: string, fn: string, nowMs: number): Pick<R
 };
 
 export function detectSignals(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = []): RawSignal[] {
+  return funding.length ? detectSignalsOf(seed, s, sinceMs, nowMs, funding) : passKept(seed, s, nowMs, `detect:${sinceMs}`, () => detectSignalsOf(seed, s, sinceMs, nowMs, funding));
+}
+function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[]): RawSignal[] {
   const r = readTable(seed, s, nowMs);
   const { g, tracks, push, out, addedOf } = r;
   const inWindow = (ms: number) => Number.isFinite(ms) && ms > sinceMs && ms <= nowMs;
@@ -656,6 +681,9 @@ function openRoles(r: TableRead, s: State, nowMs: number): { e: EngNode; fn: str
  * in a function whose seat there was just filled (lib/radar dayRows, for rows kept before).
  */
 export function recentFills(seed: Seed, s: State, nowMs: number): Map<string, { fn: string; ym: string }[]> {
+  return passKept(seed, s, nowMs, "fills", () => recentFillsOf(seed, s, nowMs));
+}
+function recentFillsOf(seed: Seed, s: State, nowMs: number): Map<string, { fn: string; ym: string }[]> {
   const r = readTable(seed, s, nowMs);
   const out = new Map<string, { fn: string; ym: string }[]>();
   for (const c of r.g.companies.values()) {
@@ -679,6 +707,9 @@ export function recentFills(seed: Seed, s: State, nowMs: number): Map<string, { 
  * gap): never "new this week" for being true today.
  */
 export function standingSignals(seed: Seed, s: State, nowMs: number): RawSignal[] {
+  return passKept(seed, s, nowMs, "standing", () => standingSignalsOf(seed, s, nowMs));
+}
+function standingSignalsOf(seed: Seed, s: State, nowMs: number): RawSignal[] {
   const r = readTable(seed, s, nowMs);
   const { g, tracks, push, out, addedOf } = r;
   const at = new Date(nowMs).toISOString();
@@ -751,6 +782,9 @@ export function recordHeadcount(d: State, seed: Seed, nowIso: string): number {
  * own day in the key and on the row; an unknown key keeps its row's date).
  */
 export function signalDates(seed: Seed, s: State, nowMs: number): (key: string) => { a?: string; o?: 1 } | null {
+  return passKept(seed, s, nowMs, "dates", () => signalDatesOf(seed, s, nowMs));
+}
+function signalDatesOf(seed: Seed, s: State, nowMs: number): (key: string) => { a?: string; o?: 1 } | null {
   const g = T.graph(seed, s);
   const tracks = T.tracksOf(seed, s);
   const seats = new Map<string, EngNode>();

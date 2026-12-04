@@ -64,7 +64,7 @@
  * Your profile's old switch, or the email's unsubscribe link).
  */
 import { createHmac, timingSafeEqual } from "crypto";
-import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
 import { siteKey } from "../tableFields";
 import { emailEnabled, sendEmail } from "../email";
@@ -358,7 +358,32 @@ const keptDays = (nowMs: number) => Array.from({ length: RADAR_KEEP_VIEW_DAYS + 
  * went out lists exactly what went out (kept with the delivery); any other day lists the signals
  * that happened that day and never went out. Only companies still on file.
  */
-function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): { p: RadarProfile; ready: boolean; byDay: Map<string, RadarSentRow[]>; raw: RawSignal[] } {
+type DayRows = { p: RadarProfile; ready: boolean; byDay: Map<string, RadarSentRow[]>; raw: RawSignal[] };
+/**
+ * A member's Crystal Ball days, kept for the served state, the seed and the minute: Home's first screen, Warm paths, a
+ * company's way in, the pipeline and the full table each read them on one load, and each used to work them out again
+ * over the whole table (seconds on the real seed). A new state (any change) or a new minute works them out again.
+ * Read it, never change it.
+ */
+const dayRowsMemo = new WeakMap<State, { seed: Seed; minute: number; by: Map<string, DayRows> }>();
+let dayRowsBuilds = 0;
+/** For the checks (scripts/test-warmfix.mts): how many times a member's Crystal Ball days were worked out, not read from the memo. */
+export const dayRowsStats = () => ({ builds: dayRowsBuilds });
+function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): DayRows {
+  if (!isCommittedState(c.s)) return dayRowsOf(c, m, wanted, opts);
+  const minute = Math.floor(c.nowMs / 60_000);
+  let memo = dayRowsMemo.get(c.s);
+  if (!memo || memo.seed !== c.seed || memo.minute !== minute) dayRowsMemo.set(c.s, (memo = { seed: c.seed, minute, by: new Map() }));
+  const k = `${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`;
+  let hit = memo.by.get(k);
+  if (!hit) {
+    if (memo.by.size > 400) memo.by.clear();
+    memo.by.set(k, (hit = dayRowsOf(c, m, wanted, opts)));
+  }
+  return hit;
+}
+function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): DayRows {
+  dayRowsBuilds++;
   const { seed, s, nowMs } = c;
   // [ux ws3] No Ideal Fractional Profile yet: the page reads it as any company (the morning run still needs one).
   const p: RadarProfile = { ...profileOf(seed, s, m.id, functionFor(s, m)), any: true };
