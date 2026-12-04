@@ -58,6 +58,7 @@ import { ICP_SKIPPED, holderSeen, holderTarget, personSeen, personTarget, sameBu
 import { wallBack, type WallBack } from "./earnBack";
 import { InvitePanel } from "./Invite";
 import { journeyLocal, journeyPaid, journeySteps, tickJourney, type JourneyKey } from "./journey";
+import { setCompanyIntent } from "./ui3/companyIntent";
 import { atTime, useLayout, useMedia, useStable, useStoredFlag, store, plural } from "./hooks";
 import { UiCtx, CellUiCtx, FactEditor, Anchored, Pro, Sheet, askSpend, cellFlags, markSpent, needsSpendConfirm, showUndo, spendWhat, useAllFlags, useLayer, type AddOpts, type AppPage, type Ui } from "./ui";
 import { Seats } from "./Seats";
@@ -135,6 +136,7 @@ import { UI3_LABEL } from "./ui3/navGroups";
 import { ui3WorkKey } from "./ui3/work/pages";
 import { ComingSoon } from "./ComingSoon";
 const Ui3Frame = nextDynamic(() => import("./ui3/Frame").then((m) => m.Ui3Frame), { ssr: false });
+const JourneyInvite = nextDynamic(() => import("./ui3/JourneyInvite").then((m) => m.JourneyInvite), { ssr: false });
 
 export interface TradingPostProps {
   view: View;
@@ -2853,10 +2855,23 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   // The network step reads the member's files and Google as the page holds them, so a file brought in from Home's picker ticks it at once.
   const journeyPaths = usePaths().view;
   const journeyNet = !!(journeyPaths?.linkedin || journeyPaths?.csv) || (!!network?.google && network.google.status !== "reconnect");
+  // Notes marked sent, as the pipeline holds them (Mark as sent answers with it): the draft step ticks at once, no reload.
+  const journeySent = journeyPipe ? journeyPipe.entries.filter((e) => !!e.dates.sent).length : null;
+  // What the network brought in, for the network step's result: real counts only (Google's people at companies on Merlin,
+  // the files' rows, and the companies with a warm way in).
+  const journeyNetCounts = useMemo(
+    () => ({
+      googlePeople: network?.google ? network.companies.reduce((n, co) => n + co.people.length + co.more, 0) : null,
+      warm: journeyPaths ? Object.keys(journeyPaths.counts).length : network ? network.warm.length : null,
+      linkedinRows: journeyPaths?.linkedin?.rows ?? null,
+      csvRows: journeyPaths?.csv?.rows ?? null,
+    }),
+    [network, journeyPaths],
+  );
   const journey = useMemo(
-    () => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, seatsHeld: seatStats.n, network: journeyNet }),
+    () => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, seatsHeld: seatStats.n, network: journeyNet, sent: journeySent, net: journeyNetCounts }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [me, journeyTick, journeyTargets, seatStats.n, journeyNet],
+    [me, journeyTick, journeyTargets, seatStats.n, journeyNet, journeySent, journeyNetCounts],
   );
   /** Home's props: today's Home (HomePage) and the new look's (Home2, shell/pages.tsx) read the same. */
   const homeProps: HomeProps = {
@@ -3327,11 +3342,18 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // Free: open a company with credits (Crystal Ball's free one a day first, as Get started does). Paid plans: credits are for a
     // decision maker's email or phone, on an open target's record (People), below.
     if (k === "unlock" && !journeyPaid(me)) return stepOne();
-    // Draft a note, find their email: an open target's record, where its way in drafts the note and People finds the email. No target yet: Warm Paths.
-    const target = (journeyPipe?.entries ?? []).find((e) => ["reach", "sent", "replied", "meeting", "proposal"].includes(e.stage) && byId.has(e.company));
-    if (target) return openCompany(target.company);
-    // A decision maker's email with no target yet: People, where each one's email opens for a credit.
-    if (k === "unlock") {
+    // Draft a note: an open target's page with the note drafted and open at once (owner beta notes: the page alone left the
+    // member hunting for the button). Find their email: the target they wrote to first, at who decides there, where each
+    // person's email and the way to find it are. No target yet: Warm Paths.
+    const open = (journeyPipe?.entries ?? []).filter((e) => ["reach", "sent", "replied", "meeting", "proposal"].includes(e.stage) && byId.has(e.company));
+    const target = (k === "email" ? open.find((e) => !!e.dates.sent) : null) ?? open[0];
+    if (target) {
+      // A decision maker's email for a credit (the paid plans) is in the same place as finding one: who decides there.
+      if (ui3) setCompanyIntent(target.company, k === "draft" ? "draft" : "email");
+      return openCompany(target.company);
+    }
+    // A decision maker's email with no target yet: People, where each one's email opens for a credit, or is found from their card.
+    if (k === "unlock" || k === "email") {
       setRecordType("people");
       return openShellPage("table");
     }
@@ -3821,15 +3843,21 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         {networkOpen && <JourneyImportPicker onClose={() => setNetworkOpen(false)} backLabel="Done" />}
         {inviteOpen && (
           <Sheet title="Invite a fractional" onClose={() => setInviteOpen(false)} dialog className="tp-invite-sheet">
-            <InvitePanel
-              fn={me.function}
-              code={me.inviteCode}
-              onSent={() => {
-                // The journey's community step: the message went out (shared, emailed or copied) from here.
-                tickJourney(me.id, "invite");
-                setJourneyTick((n) => n + 1);
-              }}
-            />
+            {/* The new design: find a fractional by name, or your link (ui3/JourneyInvite.tsx). Each way used counts for the step. */}
+            {ui3 ? (
+              <JourneyInvite />
+            ) : (
+              <InvitePanel
+                fn={me.function}
+                code={me.inviteCode}
+                onSent={() => {
+                  // The journey's community step: the message went out (shared, emailed or copied) from here, kept on the member's profile.
+                  tickJourney(me.id, "invite");
+                  setJourneyTick((n) => n + 1);
+                  void act({ type: "journeyMark", what: "invite" }, { quiet: true, silentError: true });
+                }}
+              />
+            )}
           </Sheet>
         )}
         {icpOpen && (

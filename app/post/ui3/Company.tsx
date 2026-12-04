@@ -14,7 +14,7 @@
  * Everything the record does today (unlocking with its quote, seats, people, ways in, open roles,
  * notes and activity, the deal) is the "Full record" tab.
  */
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import type { RadarRow } from "@/lib/radar/types";
 import type { RouteView } from "@/lib/paths/types";
@@ -30,17 +30,19 @@ import { Ui3HeaderCtx, useUi3Head, useUi3Header } from "./head";
 import { isWarm, setWarmFocus, useCoActs, useTargets } from "./data";
 import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, Traits, Wait } from "./parts";
-import { ENRICH_TIP, FITS_IDEAL, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth, writeToWords } from "./model";
+import { ENRICH_TIP, FITS_IDEAL, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth } from "./model";
 import { Graph, GraphLegend } from "./Graph";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
 import { clayTapWaiting } from "../clayClient";
-import { PersonBtn, cardCo, useClayBack } from "./PersonCard";
+import { PersonBtn, PersonDraftSheet, cardCo, useClayBack, type PersonRef } from "./PersonCard";
+import { takeCompanyIntent } from "./companyIntent";
+import { usePipeline } from "../pipelineStore";
 import { EARN_WORDS, earnOf } from "./personModel";
 import { useUi } from "../ui";
 import { LockedPair, lockedPairOn } from "../LockedPair";
 import { coPeople, leadersFirst, nameKey, noPathSteps, openRolesOf, reportLine, seatWays, seatsOf, type OpenRoleLine } from "./coIntel";
-import { ConnectContacts, NoPath, PeoplePanel, SeatWayList, SeatsPanel } from "./CompanyPeople";
+import { CompanyNoteSheet, ConnectContacts, NoPath, PeoplePanel, SeatWayList, SeatsPanel, refOf } from "./CompanyPeople";
 import { seniorityOf } from "@/lib/seniority";
 import { ICP_FACT } from "@/lib/idealClient";
 import { FactTap } from "./FactTap";
@@ -218,6 +220,27 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
     toast(res.message || (res.ok ? "Added to your target list in your pipeline." : "That didn't go through. Try again."), !res.ok);
   };
   const ask = () => (setWarmFocus(id, true), c.openPage("warm"));
+  // The page's one Draft a note (owner beta notes 2026-12-04: the top button and the one lower down must do the same, and
+  // open the note at once): to the person a direct way in ends at when they are named, else who decides on file, else a
+  // note to whoever decides. The same sheet every other Draft a note to them opens.
+  const tail = best && best.between === 0 ? best.nodes[best.nodes.length - 1] ?? null : null;
+  const tailRef: PersonRef | null = tail && !tail.locked && !tail.company ? { companyId: id, label: tail.label, named: true, sub: tail.sub, how: [best!.chain] } : null;
+  const leaderRef = steps.draftTo ? refOf(i, steps.draftTo) : null;
+  const draftRef = tailRef ?? leaderRef;
+  const [noteTo, setNoteTo] = useState<PersonRef | "company" | null>(null);
+  const openDraft = () => setNoteTo(draftRef ?? "company");
+  // A note marked sent here already: the button says so and drafts the follow-up (Mark as sent answers with the pipeline, so this changes at once).
+  const sentHere = !!usePipeline(false).view?.entries.some((e) => e.company === id && !!e.dates.sent);
+  const draftFirst = draftRef?.named && draftRef.label ? draftRef.label.trim().split(/\s+/)[0] : null;
+  // Sent here by the journey on Home: "draft" opens the note at once, "email" goes to who decides, where their email is found.
+  const peopleRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!fit || i.c.hidden) return;
+    const k = takeCompanyIntent(id);
+    if (k === "draft") openDraft();
+    if (k === "email") requestAnimationFrame(() => peopleRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, !!fit]);
   const size = shown(i.c.cells.employees);
   const stage = shown(i.c.cells.revenue);
   // Each fact once (F30): a locked company's line already carries its size and revenue.
@@ -268,9 +291,10 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                 {role ? "Discuss opportunity" : "Reconnect"}
               </button>
             ) : best ? (
-              <button type="button" className="m-btn m-btn-primary" onClick={ask}>
+              // A cold note, nobody in between: the note opens here, at once (never a trip to Warm Paths to find it).
+              <button type="button" className="m-btn m-btn-primary" onClick={openDraft} data-draft-note>
                 <Ic n="send" />
-                {writeToWords(best.nodes[best.nodes.length - 1] ?? null)}
+                {sentHere ? (draftFirst ? `Follow up with ${draftFirst}` : "Draft a follow-up") : draftFirst ? `Draft a note to ${draftFirst}` : "Draft a note"}
               </button>
             ) : row?.inPipe ? (
               <span className="m-btn m-btn-done">
@@ -373,7 +397,9 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
           </div>
         </div>
 
-        <PeoplePanel i={i} list={ordered} line={report} fn={fn} ways={seatWays(seats)} onRecord={onRecord} />
+        <div ref={peopleRef} className="cv-people-anchor" data-people-anchor>
+          <PeoplePanel i={i} list={ordered} line={report} fn={fn} ways={seatWays(seats)} onRecord={onRecord} />
+        </div>
 
         <div className="cv-grid">
           <section className="m-panel">
@@ -614,7 +640,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                 <p className="m-sub">Ways in show once the company is open.</p>
               </div>
             ) : (
-              <NoPath i={i} steps={steps} line={report} fn={fn} radar={radar} />
+              <NoPath i={i} steps={steps} line={report} fn={fn} onDraft={openDraft} />
             )}
           </section>
         </div>
@@ -626,6 +652,8 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
         )}
         <SeatsPanel i={i} seats={seats} ways={sways} onRecord={onRecord} />
       </div>
+      {noteTo === "company" && <CompanyNoteSheet i={i} radar={radar} onClose={() => setNoteTo(null)} />}
+      {noteTo && noteTo !== "company" && <PersonDraftSheet r={noteTo} onClose={() => setNoteTo(null)} onNone={() => setNoteTo("company")} />}
     </main>
   );
 }

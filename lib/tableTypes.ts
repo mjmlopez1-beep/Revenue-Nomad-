@@ -350,8 +350,10 @@ export interface Me {
     emailFound?: boolean;
     /** Finding emails is switched on for Merlin (RN_CLAY=1). */
     emailOn?: boolean;
-    /** They invited a fractional to connect on a seat. */
+    /** They invited a fractional: to connect on a seat, from a team-up or referral, or Home's invite sheet (they copied or sent it). */
     invite?: boolean;
+    /** People whose email the member's connected email tool found for them. A count only. */
+    emailsFound?: number;
   };
   /**
    * How a company in their Crystal Ball opens from Crystal Ball and the Today card, while billing
@@ -422,6 +424,8 @@ export interface Me {
   /** Seat holders (who held a seat) and hidden companies this member paid to see, for Get started. */
   holdersUnlocked?: number;
   companiesUnlocked?: number;
+  /** A person's email or phone this member spent a credit to open (the paid plans' credit step on the journey). */
+  contactsUnlocked?: number;
   /** Weekly email of new open roles (on unless they turned it off). */
   digest: boolean;
   /** Asked to be told when Pro is ready. */
@@ -1510,6 +1514,11 @@ export type Action =
   /** Connections' "I asked for it": the member asked LinkedIn for their data download. Sets Me.linkedinRequestedAt to now (asked again, the new date). */
   | { type: "linkedinRequested" }
   /**
+   * The activation journey (app/post/journey.ts), on the member's own profile: they copied or sent an invite from
+   * Home's invite sheet (`who`: the fractional's search id, "r:…", when it was for one).
+   */
+  | { type: "journeyMark"; what: "invite"; who?: string }
+  /**
    * Your three moves today (lib/moves.ts): the member did the move at this company (it leaves the
    * list for DONE_DAYS and counts for the month), snoozed it (hidden for SNOOZE_DAYS), or took
    * that back. `id` is the company's public id; the server checks it is in their own Crystal Ball.
@@ -1681,7 +1690,7 @@ export type ActionResult = {
   id?: string;
   capped?: boolean;
   cells?: { entity: Entity; id: string; field: string; cell: Cell }[];
-  me?: Pick<Me, "credits" | "earned24h" | "earnResetsAt" | "held" | "added" | "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "owed" | "unlocksLeft" | "sellEarnLeft"> & Partial<Me>;
+  me?: Pick<Me, "credits" | "earned24h" | "earnResetsAt" | "held" | "added" | "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "owed" | "unlocksLeft" | "sellEarnLeft"> & Partial<Me>;
   /** Message actions: the conversation as the viewer now sees it, and their unread count. */
   conversation?: ConversationRec;
   unread?: number;

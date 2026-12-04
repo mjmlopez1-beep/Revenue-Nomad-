@@ -63,7 +63,7 @@ check("a seat merely linked to the member's name does not count as a seat shared
 check("Step N done only once it is", stepDoneWord(j, "network") === "" && stepDoneWord(journeySteps(base, new Set(), { network: true }), "network") === "Step 2 done. ");
 const tp = read("app/post/TradingPost.tsx");
 check("the app feeds the journey what is connected now (LinkedIn or a file, or Google that needs no reconnect)", /journeyNet = !!\(journeyPaths\?\.linkedin \|\| journeyPaths\?\.csv\)/.test(tp) && /network: journeyNet/.test(tp));
-check("on Pro and the trial the credit step goes to a decision maker, not to a company that opens free", /k === "unlock" && !journeyPaid\(me\)\) return stepOne\(\)/.test(tp) && /if \(k === "unlock"\) \{\s*setRecordType\("people"\)/.test(tp));
+check("on Pro and the trial the credit step goes to a decision maker, not to a company that opens free", /k === "unlock" && !journeyPaid\(me\)\) return stepOne\(\)/.test(tp) && /if \(k === "unlock"( \|\| k === "email")?\) \{\s*setRecordType\("people"\)/.test(tp));
 check("the invite step ticks only when the invite goes out (InvitePanel onSent)", /onSent/.test(read("app/post/Invite.tsx")));
 
 /* ---------- words ---------- */

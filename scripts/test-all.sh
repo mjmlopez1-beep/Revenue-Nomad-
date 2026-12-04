@@ -155,6 +155,8 @@ run beta-fixes npx tsx scripts/test-beta-fixes.mts
 run activation npx tsx scripts/test-activation.mts
 # Home and its getting-started checklist at the quality bar (scripts/test-home-bar.mts): the current step and Next pill readable, the strip never pinned or painted over, one step count read from the journey, steps ticked at once and only when done, "Connect your network" and the picker's line, no Evidence Bank request while it is Coming soon. In process.
 run home-bar npx tsx scripts/test-home-bar.mts
+# Home's path to your next client after the owner's beta notes (scripts/test-journey-fb2.mts): each step ticks only from this member's own action, the invite sheet, LinkedIn's file waiting a day, the draft step from the live pipeline, the goal line and what changed, Draft a note opening at once, the strip at the page's width. In process.
+run journey-fb2 npx tsx scripts/test-journey-fb2.mts
 # After the trial (scripts/test-aftertrial.mts, lib/afterTrial.ts): each member whose trial ended into Free in one lane (aha, halfway, gave, quiet, in that tie order) and Home's card for it, Admin Health's counts by lane, the locked pair (Open for 2 credits beside Open every company with Pro) on Free at a locked company that fits, at zero credits too, and Confirm what you know (never their own facts, a locked company described not named, 1 credit a Yes, the day's cap said). In process, billing live with made-up Stripe settings.
 run aftertrial npx tsx scripts/test-aftertrial.mts
 # Crystal Ball on a member's first day (scripts/test-crystal-day1.mts): filled the moment onboarding ends, open roles counted first, a new function or ideal client changes it, a seat just filled is no opening, the trial names companies. In process, on a made-up seed.

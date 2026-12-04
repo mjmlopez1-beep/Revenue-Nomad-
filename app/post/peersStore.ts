@@ -8,7 +8,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { post, type Action, errorText } from "../ui/shared";
-import type { InviteIntent, InviteTo, PeerFindResult, PeerPicks, PeersHome, PeersView } from "@/lib/peersCore";
+import type { InviteIntent, InviteTo, JoinInvite, PeerFindResult, PeerPicks, PeersHome, PeersView } from "@/lib/peersCore";
 import { loadPipeline } from "./pipelineStore";
 
 let view: PeersView | null = null;
@@ -139,6 +139,28 @@ export async function findPeers(company: string, q: string, intent: InviteIntent
     const r = await fetch(`/api/table?${p}`, { cache: "no-store" });
     const j = await r.json().catch(() => null);
     return r.ok && j ? (j as PeerFindResult) : { error: errorText(r.status, j?.error, "That search didn't load. Try again.") };
+  } catch {
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
+  }
+}
+
+/** Home's invite search (GET ?peers=join): any fractional by name, on Merlin or not yet. */
+export async function findToInvite(q: string): Promise<PeerFindResult | { error: string }> {
+  try {
+    const r = await fetch(`/api/table?${new URLSearchParams({ peers: "join", q })}`, { cache: "no-store" });
+    const j = await r.json().catch(() => null);
+    return r.ok && j ? (j as PeerFindResult) : { error: errorText(r.status, j?.error, "That search didn't load. Try again.") };
+  } catch {
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
+  }
+}
+
+/** One fractional from Home's invite search, ready to invite (GET ?peers=joinTo). */
+export async function loadJoinInvite(who: string): Promise<JoinInvite | { error: string }> {
+  try {
+    const r = await fetch(`/api/table?${new URLSearchParams({ peers: "joinTo", who })}`, { cache: "no-store" });
+    const j = await r.json().catch(() => null);
+    return r.ok && j ? (j as JoinInvite) : { error: errorText(r.status, j?.error, "That fractional can't be invited from here.") };
   } catch {
     return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }

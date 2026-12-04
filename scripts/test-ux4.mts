@@ -471,7 +471,9 @@ async function main() {
   const { readFileSync: rf } = await import("node:fs");
   const ways = rf("lib/paths/ways.ts", "utf8");
   check("the note's dialog says To whoever decides, never To Their decision maker", /first: "whoever decides", phrase: "whoever decides"/.test(ways) && /to: t\.startsWith\("whoever"\) \? t : T0/.test(ways));
-  check("the company page uses it", /\{writeToWords\(best\.nodes\[best\.nodes\.length - 1\] \?\? null\)\}/.test(rf("app/post/ui3/Company.tsx", "utf8")) && !/Write to \{\(best\.nodes/.test(rf("app/post/ui3/Company.tsx", "utf8")));
+  // Owner beta notes 2026-12-04: the company page's top button opens the draft right there, so it says what it does
+  // ("Draft a note to Dana", "Draft a note" to whoever decides), the same words as the Draft a note lower down.
+  check("the company page's top button says Draft a note, by first name when the decider is named", /draftFirst \? `Draft a note to \$\{draftFirst\}` : "Draft a note"/.test(rf("app/post/ui3/Company.tsx", "utf8")) && !/Write to \{\(best\.nodes/.test(rf("app/post/ui3/Company.tsx", "utf8")));
 
   // Phase 2 (p2nav): Your seats has its own place in the sidebar (under Work), and the add sheet names it as the sidebar does.
   {

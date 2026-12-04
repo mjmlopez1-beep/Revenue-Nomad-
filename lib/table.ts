@@ -465,6 +465,11 @@ interface Profile {
   radarTune?: RadarTune;
   /** Home's one-time moments for their firsts (lib/milestones.ts): when each was shown (ISO). */
   milestones?: Partial<Record<MilestoneKind, string>>;
+  /**
+   * The activation journey's mark (app/post/journey.ts, the journeyMark action): when they copied or sent an
+   * invite from Home's invite sheet (ISO), and for whom (record ids). Theirs alone.
+   */
+  journey?: { invite?: string; invited?: string[] };
 }
 /** One open role the weekly scan follows: when it was first and last listed, and when it closed. */
 interface RoleTrack {
@@ -2913,13 +2918,19 @@ function startedOf(s: State, memberId: string, email?: string | null): NonNullab
   const linkedin = !!files?.linkedin || !!files?.csv;
   const drafted = Object.keys(s.personDrafts?.[memberId] ?? {}).length > 0 || note;
   const cs = s as State & { clayFound?: Record<string, Record<string, unknown>> };
-  const emailFound = Object.keys(cs.clayFound?.[memberId] ?? {}).length > 0;
-  const invite = (s.seatInvites ?? []).some((x) => x.by === memberId);
+  const emailsFound = Object.keys(cs.clayFound?.[memberId] ?? {}).length;
+  const emailFound = emailsFound > 0;
+  // Each from this member's own record: an invite to connect on a seat, one from a team-up or referral (lib/peers.ts), or one
+  // they copied or sent from Home's invite sheet (Profile.journey.invite).
+  const marks = s.profiles[memberId]?.journey;
+  const invite = (s.seatInvites ?? []).some((x) => x.by === memberId) || (s.peers?.invites ?? []).some((x) => x.by === memberId) || !!marks?.invite;
   return {
-    note, network, pipeline, google, linkedin, drafted, emailFound, invite,
+    note, network, pipeline, google, linkedin, drafted, emailFound, invite, ...(emailsFound ? { emailsFound } : {}),
     ...(networkOn() ? {} : { networkOff: true }), ...(process.env.RN_PATHS !== "off" ? { filesOn: true } : {}), ...(clayOn(email) ? { emailOn: true } : {}),
   };
 }
+/** A person's email or phone opened with a credit spent (the journey's credit step on the paid plans): a free open is not one. */
+const isContactUnlock = (l: LedgerEntry) => l.reason === "unlock" && l.delta < 0 && (l.ref.endsWith(".email") || l.ref.endsWith(".phone"));
 /** Company unlocks from Crystal Ball (LedgerEntry.why): they cost nothing and the day's limit doesn't count them. */
 const CRYSTAL_WHY = new Set(["crystal", "crystalFull"]);
 /**
@@ -5253,6 +5264,7 @@ async function fullView(
     for (const h of s.held) if (h.memberId === me.id && h.reason === "referral" && inviteeOf(h.ref)) paidInvitees.add(inviteeOf(h.ref)!);
     let holdersUnlocked = 0;
     let companiesUnlocked = 0;
+    let contactsUnlocked = 0;
     const put = (l: LedgerEntry, r: LedgerRow) => ledger.push(l.wf ? { ...r, wf: l.wf } : r);
     for (const l of s.ledger) {
       if (l.memberId !== me.id) continue;
@@ -5261,6 +5273,7 @@ async function fullView(
         unlocked++;
         if (l.ref.endsWith(".operator") || l.ref.endsWith(".person")) holdersUnlocked++;
         else if (l.ref.endsWith(".identity")) companiesUnlocked++;
+        else if (isContactUnlock(l)) contactsUnlocked++;
       }
       const dot = l.ref.indexOf(".");
       const id = dot < 0 ? l.ref : l.ref.slice(0, dot);
@@ -5387,6 +5400,7 @@ async function fullView(
       added,
       unlocked,
       holdersUnlocked,
+      contactsUnlocked,
       companiesUnlocked,
       digest: !prof.digestOff,
       unread: unreadCount(s, me.id),
@@ -9001,6 +9015,17 @@ export async function perform(
           prof.milestones = milestonesSeen(prof.milestones, a.kind, now);
           return { message: "" };
         }
+        case "journeyMark": {
+          // The activation journey's marks, on the member's own profile: nothing anyone else sees.
+          if (a.what !== "invite") throw new ActionError(UNKNOWN_ACTION);
+          const prof = (s.profiles[me.id] ??= {});
+          const j = (prof.journey ??= {});
+          j.invite ??= now;
+          // Who it was for, when it was for someone the search found (their record id): their row reads Invited.
+          const who = typeof a.who === "string" && /^r:[\w-]{1,80}$/.test(a.who) ? a.who.slice(2) : null;
+          if (who && !(j.invited ??= []).includes(who)) j.invited = [...j.invited, who].slice(-200);
+          return { message: "" };
+        }
         case "joinedSeen": {
           // The invite loop: the inviter closed the line saying who joined from their invite. It doesn't come back.
           const ids = new Set((Array.isArray(a.ids) ? a.ids : []).slice(0, 50).map((x) => String(x)));
@@ -9244,6 +9269,7 @@ export async function perform(
     let unlocked = 0;
     let holdersUnlocked = 0;
     let companiesUnlocked = 0;
+    let contactsUnlocked = 0;
     for (const l of s.ledger) {
       if (l.memberId !== me.id) continue;
       if (l.reason === "fill" && !l.undone) added++;
@@ -9251,6 +9277,7 @@ export async function perform(
         unlocked++;
         if (l.ref.endsWith(".operator") || l.ref.endsWith(".person")) holdersUnlocked++;
         else if (l.ref.endsWith(".identity")) companiesUnlocked++;
+        else if (isContactUnlock(l)) contactsUnlocked++;
       }
     }
     const { earned, resetsAt } = earning(s, me.id, nowMs);
@@ -9258,7 +9285,7 @@ export async function perform(
       ...out,
       ...(opts.workflow ? { spent: balBefore - balance(s, me.id) } : {}),
       me: {
-        ...shownBalance(balance(s, me.id)), meter: meterFor(s, me.id, nowMs), earned24h: earned, earnResetsAt: resetsAt, held: heldFor(s, me.id), pending: pendingFor(s, me.id), ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)), added, unlocked, holdersUnlocked, companiesUnlocked,
+        ...shownBalance(balance(s, me.id)), meter: meterFor(s, me.id, nowMs), earned24h: earned, earnResetsAt: resetsAt, held: heldFor(s, me.id), pending: pendingFor(s, me.id), ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)), added, unlocked, holdersUnlocked, companiesUnlocked, contactsUnlocked,
         unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };
