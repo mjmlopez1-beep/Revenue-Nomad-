@@ -21,7 +21,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FIND_MIN, FIND_PLACEHOLDER, MORE_WORDS, PASS_CREDIT, inviteText, passNote, type InviteIntent, type InviteTo, type PassFrom, type PeerFind, type PeerFindResult, type PeerPick, type PeerPicks, type TeamRec } from "@/lib/peersCore";
 import { gmailLink } from "@/lib/moveNote";
-import { FindOnLinkedIn } from "./NoEmail";
+import { FindOnLinkedIn, noEmailWords } from "./NoEmail";
 import { copyText } from "./hooks";
 import { IconUsers, IconX, useToast } from "../ui/shared";
 import { Chip } from "../ui/system";
@@ -279,6 +279,7 @@ function InviteStep({ company, who, intent, role, onBack, onDone }: { company: s
               </a>
             )}
           </div>
+          {!gmail && <p className="pe-muted">{noEmailWords(to.first)} Copy the invite, or find them on LinkedIn.</p>}
           {copied !== null && (
             <p className="pe-muted" role="status">
               {copied ? `Copied. Paste it in a message to ${to.first}.` : "It didn't copy. Select the note and copy it yourself."}

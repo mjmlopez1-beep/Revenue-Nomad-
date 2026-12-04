@@ -1086,7 +1086,7 @@ async function personaContrib(r, device) {
   await r.tap(p.getByRole("tab", { name: /^Full record$/ }), "Full record");
   const c2 = await creditsOf(r.token);
   // Desktop: the row's ⋯ menu ("Industry: confirm or report"); a phone: the row itself ("Industry, E-Commerce. Open to confirm or report it.").
-  await r.tap(p.getByRole("button", { name: /^Industry(: confirm or report$|, .+ Open to confirm or report it\.$)/ }), "Industry: confirm or report");
+  await r.tap(p.getByRole("button", { name: /^Industry(: confirm or report$|, .+ Open to confirm(, fix)? or report it\.$)/ }), "Industry: confirm or report");
   const confirmSays = (await p.getByRole("menuitem", { name: /^(Confirm|This is right)/ }).or(p.getByRole("button", { name: /^(Confirm|This is right)/ })).filter({ visible: true }).first().innerText().catch(() => "")).replace(/\s+/g, " ");
   await r.tap(p.getByRole("menuitem", { name: /^(Confirm|This is right)/ }).or(p.getByRole("button", { name: /^(Confirm|This is right)/ })), "Confirm (This is right)");
   await p.waitForTimeout(1500);

@@ -385,6 +385,7 @@
 
 /* round 5b: denser target rows, row action, list families */
 .u3p .tg .m-tr { min-height: 74px; padding-top: 8px; padding-bottom: 8px; }
+.u3p .tg a.m-co { min-height: 44px; } /* the industry line can sit outside the link (FactTap): the link keeps a full tap height */
 .u3p .tg .m-co .m-name { font-size: 16.5px; }
 .u3p .tg .m-co .m-name { flex-wrap: nowrap; }
 .u3p .tg .m-co .m-name span, .u3p .tg .m-co small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
