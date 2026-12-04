@@ -22,6 +22,7 @@ import { copyText } from "./hooks";
 import { EARN_WORDS, earnOf } from "./ui3/personModel";
 import { useClay } from "./clayClient";
 import { ClayButton, ClayValue, useClayFind } from "./clay/Clay";
+import type { ClayKind } from "@/lib/clay/types";
 import "./noemail.css";
 
 /** "No email on file for Dana." */
@@ -35,6 +36,11 @@ export interface NoEmailProps {
   locked?: boolean;
   /** Their name shows and their company is open: Enrich with Clay may be offered. */
   clay?: boolean;
+  /**
+   * Who Enrich with Clay looks up (app/post/recipient.ts useClayTarget): their record, or the member's own contact
+   * with no record on Merlin. Offered whenever it is set; the server refuses California, outside the US and opted out.
+   */
+  clayAt?: { kind: ClayKind; id: string } | null;
   /** Another way to reach them the page has (Message on Merlin). */
   also?: ReactNode;
   /** The new design's buttons (m-btn) or the classic ones (btn). */
@@ -50,10 +56,11 @@ export interface NoEmailProps {
   addAt?: string | null;
 }
 
-export function NoEmail({ first, personId, locked, clay, also, look = "classic", find, onUsed, addAt }: NoEmailProps) {
+export function NoEmail({ first, personId, locked, clay, clayAt, also, look = "classic", find, onUsed, addAt }: NoEmailProps) {
   const ui = useUiMaybe();
   const btn = look === "ui3" ? "m-btn m-btn-secondary m-btn-sm" : "btn";
   const canAdd = !locked && !!personId && !!addAt && !!ui;
+  const clayFor = locked ? null : clayAt ?? (clay && personId ? { kind: "p" as const, id: personId } : null);
   return (
     <div className="ne" data-noemail role="status">
       <span className="ne-t">
@@ -71,7 +78,7 @@ export function NoEmail({ first, personId, locked, clay, also, look = "classic",
         ) : null}
         {!locked && find ? <FindOnLinkedIn find={find} first={first ?? null} btn={btn} onUsed={onUsed} /> : null}
         {canAdd ? <AddEmail personId={personId!} companyId={addAt!} first={first ?? null} btn={btn} /> : null}
-        {!locked && clay && personId ? <NoEmailClay id={personId} first={first ?? null} /> : null}
+        {clayFor ? <NoEmailClay kind={clayFor.kind} id={clayFor.id} first={first ?? null} /> : null}
         {also}
       </span>
     </div>
@@ -131,15 +138,15 @@ function AddEmail({ personId, companyId, first, btn }: { personId: string; compa
 }
 
 /** Not on Merlin yet: Enrich with Clay, and the value as soon as Clay finds it (the page's To follows it). */
-function NoEmailClay({ id, first }: { id: string; first: string | null }) {
+function NoEmailClay({ kind, id, first }: { kind: ClayKind; id: string; first: string | null }) {
   const { status } = useClay();
-  const f = useClayFind("p", id, "email", first ?? undefined);
+  const f = useClayFind(kind, id, "email", first ?? undefined);
   if (!status?.on) return null;
   if (f.value) return <ClayValue value={f.value} label="Email" />;
   return (
     <span className="ne-clay">
       <span className="ne-sub">Not on Merlin yet.</span>
-      <ClayButton f={f} kind="p" id={id} field="email" who={first} />
+      <ClayButton f={f} kind={kind} id={id} field="email" who={first} />
       {f.line}
     </span>
   );

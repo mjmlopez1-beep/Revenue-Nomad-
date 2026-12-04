@@ -71,11 +71,32 @@ export type ClayField = "email" | "phone";
 export const CLAY_FIELDS: ClayField[] = ["email"];
 /** Clay is asked for this field (a work email). Anything else is refused before a call. */
 export const clayFinds = (f: unknown): f is "email" => f === "email";
-/** What a find is for: a person on a company record ("p"), or a fractional not on Merlin ("f"). */
-export type ClayKind = "p" | "f";
+/**
+ * What a find is for: a person on a company record ("p"), a fractional not on Merlin ("f"), or someone from the
+ * member's own contacts with no record on Merlin ("k": their LinkedIn connections file, contacts file or Google,
+ * by clayContactId of the member's own key for them, KnownPersonView.key).
+ */
+export type ClayKind = "p" | "f" | "k";
 /** The key a result is kept under: kind and the record's public id. */
 export const clayKey = (kind: ClayKind, id: string) => `${kind}:${id}`;
-export const CLAY_KEY = /^[pf]:[A-Za-z0-9_-]{1,64}$/;
+export const CLAY_KEY = /^[pfk]:[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * The id a find takes for someone from the member's own contacts (ClayKind "k"): their key (KnownPersonView.key, which
+ * holds an email or a name) folded to letters and digits, so the key itself never travels in a URL or a log. Two FNV-1a
+ * passes, the same on the page and the server. Pure.
+ */
+export function clayContactId(key: string): string {
+  const pass = (seed: number) => {
+    let h = seed >>> 0;
+    for (let i = 0; i < key.length; i++) {
+      h ^= key.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h.toString(36).padStart(7, "0");
+  };
+  return `c${pass(0x811c9dc5)}${pass(0x9e3779b9)}`;
+}
 
 /**
  * State.clay[memberId]: the member's Clay connection. Tokens sealed (lib/google/crypto.ts seal),

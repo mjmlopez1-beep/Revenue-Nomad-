@@ -297,6 +297,18 @@ async function main() {
   check("a locked mark says its facts, never its name", marks.some((m) => /aria-label="Locked company, /.test(m)) && !html.includes(NAMES[3]));
   check("no export anywhere", !/Export|Download/.test(text(html)));
   const src = readFileSync(new URL("../app/post/network/WarmPaths.tsx", import.meta.url), "utf8");
+  {
+    // Owner feedback (Dec 4, 2026, phone): tapping another company did nothing ("doesn't let me click other companies to
+    // find way in"). A phone row opens that company's path right under it; nothing is picked before a tap.
+    const ph = render(React.createElement(WP.WarmBody, { v, reload: async () => {}, phone: true }));
+    const rowsPh = ph.match(/<button[^>]*class="wp-row"[^>]*data-row="[^"]+"[^>]*>/g) ?? [];
+    check("phone: every company a row button that says it opens (aria-expanded), none open before a tap", rowsPh.length > 1 && rowsPh.every((b) => /aria-expanded="false"/.test(b) && /aria-pressed="false"/.test(b)) && !/data-aside=/.test(ph), rowsPh.slice(0, 2));
+    check("phone: a tap opens that company's path under its row (the same aside as wider screens), scrolled into view; never a page event the new design's shell keeps on the same page", /\{phone && r === cur && \(ex \? <ExampleAside r=\{r\} \/> : <Aside r=\{r\}/.test(src) && !/if \(phone && !ex\) return openWay\(id\)/.test(src) && /scrollIntoView\(\{ block: "start"/.test(src));
+    const u3 = readFileSync(new URL("../app/post/ui3/Warm.tsx", import.meta.url), "utf8");
+    check("the new design's Warm Paths opens a company's plan when Every way in asks for it (openWay), and goes back there", /window\.addEventListener\(WAY_EVENT, on\)/.test(u3) && /setCo\(to\);\s*setView\("plan"\)/.test(u3) && /Back to every way in/.test(u3));
+    const wide = render(React.createElement(WP.WarmBody, { v, reload: async () => {}, phone: false }));
+    check("wider screens: the first company's path shows in the aside before any tap", (wide.match(/data-aside="/g) ?? []).length === 1);
+  }
   check("the example rows are Examples: wrapped, never counted, never sent", /EXAMPLE_ROWS\.map\(\(x\) => x\.value\)/.test(src) && /ExampleAside/.test(src) && /example<WarmRow>/.test(readFileSync(new URL("../app/post/network/warmExamples.ts", import.meta.url), "utf8")));
   const linkedinOk = (s: string) => !/Sales Navigator/i.test(s) && [...s.matchAll(/LinkedIn/g)].every((m) => /(your |Your )$/.test(s.slice(Math.max(0, m.index! - 5), m.index)) || /^LinkedIn (connections file|file)/.test(s.slice(m.index!)));
   check("the page's words never present LinkedIn or Sales Navigator as Merlin's source", linkedinOk(src.replace(/^\s*(\*|\/\/).*$/gm, "")));

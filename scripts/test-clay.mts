@@ -825,6 +825,55 @@ async function main() {
   check("looked up by her name and her seat's company domain (never the company's name or its LinkedIn page)", JSON.stringify(rs?.args) === JSON.stringify({ contactIdentifiers: [{ contactName: "Ruth Ellingsworth", companyIdentifier: "pinecresthealth.example" }] }), rs?.args);
   check("kept under her fractional record, for Jordan's invite", (await C.clayValue("mem_jordan", "f", ruth!.id, "email")) === RUTH_EMAIL);
 
+  /* ---------- 9b. someone from the member's own contacts, with no record on Merlin ---------- */
+  // Owner feedback (Dec 4, 2026): "A note to <them>" from the member's own contacts had no Clay button. Their own
+  // contact is looked up by kind "k" and their own key for them (types.ts clayContactId), with the same rules.
+  console.log("\nThe member's own contacts (kind k)");
+  await resetMinute();
+  const P = await import("../lib/paths/index.ts");
+  await P.importContacts(JORDAN, "Name,Company,Title,Email\nKira Contactson,Kestrel Labs,Chief Revenue Officer,\nCali Coaster,Bayline Robotics,CEO,\nLondon Lowry,Thamesbridge Ltd,CEO,\nHilda Hiddenway,Hidden Mill,CEO,\n");
+  const kv = await P.knownView(JORDAN);
+  const kp = kv && "people" in kv ? kv.people : [];
+  const kOf = (name: string) => kp.find((x) => x.name === name) ?? null;
+  const kira = kOf("Kira Contactson");
+  check("Kira is Jordan's own contact at Kestrel Labs, with no record on Merlin", !!kira && kira.company === pub("c_kestrel") && !kira.record && !kira.email, kira);
+  const kid = kira ? TY.clayContactId(kira.key) : "";
+  check("her Clay id: letters and digits only, the same each time, never her key", TY.CLAY_KEY.test(TY.clayKey("k", kid)) && kid === TY.clayContactId(kira!.key) && !kid.includes(kira!.key) && kid !== TY.clayContactId(`${kira!.key}x`));
+  const k0 = reqs().length;
+  const kf = await C.findWithClay(jordan, { kind: "k", id: kid, field: "email" });
+  const kr = reqs().slice(k0).find((x) => x.tool === "search-contacts-by-name");
+  check("looked up with Jordan's Clay at his tap", kf.state === "none" || kf.state === "found", kf);
+  check("only her name and her company's domain went to Clay", JSON.stringify(kr?.args) === JSON.stringify({ contactIdentifiers: [{ contactName: "Kira Contactson", companyIdentifier: "kestrellabs.example" }] }), kr?.args);
+  check("the outcome is kept for Jordan alone, under k", !!JSON.parse(stateFile()).clayFound?.mem_jordan?.[TY.clayKey("k", kid)] && !JSON.parse(stateFile()).clayFound?.mem_bo?.[TY.clayKey("k", kid)]);
+  const kAfter = reqs().length;
+  const kb = await C.findWithClay(bo, { kind: "k", id: kid, field: "email" }).catch((e: { code?: string }) => ({ code: e.code, state: "refused" }));
+  const kbr = await C.resolveTarget(bo, "k", kid);
+  check("another member can't use her id: nobody by it in Bo's contacts, nothing sent", (kb.state === "not_connected" || ("code" in kb && kb.code === "no_person")) && "problem" in kbr && kbr.code === "no_person" && reqs().length === kAfter, { kb, kbr });
+  const kx = await problem(C.findWithClay(jordan, { kind: "k", id: "cnobody0000000", field: "email" }));
+  check("an id that is none of Jordan's contacts: refused, nothing sent", kx?.code === "no_person" && reqs().length === kAfter, kx);
+  await resetMinute();
+  const k1 = reqs().length;
+  const kNever = async (name: string) => {
+    const k = kOf(name);
+    if (!k) return { listed: false as const };
+    const a = await problem(C.findWithClay(jordan, { kind: "k", id: TY.clayContactId(k.key), field: "email" }).then((x) => {
+      throw Object.assign(new Error(x.message), { code: x.state });
+    }));
+    return { listed: true as const, code: a?.code ?? "", message: a?.message ?? "" };
+  };
+  const kc = await kNever("Cali Coaster");
+  check("a contact at a company with its HQ in California: never sent", !kc.listed || (kc.code === "never" && kc.message === W.never.california), kc);
+  const kl = await kNever("London Lowry");
+  check("a contact at a company outside the US: never sent", !kl.listed || (kl.code === "never" && kl.message === W.never.abroad), kl);
+  const kh = await kNever("Hilda Hiddenway");
+  check("a contact at a company still locked for Jordan: not looked up", !kh.listed || kh.code === "no_company" || kh.code === "company_locked", kh);
+  check("none of those reached Clay", reqs().length === k1, reqs().slice(k1));
+  const RM = await import("../app/post/recipientModel.ts");
+  const tgt = (x: Record<string, unknown>) => { const t = RM.clayTargetOf(x as never); return t ? `${t.kind}:${t.id}:${t.at}` : null; };
+  check("the note's Clay target: her record when there is one, else her as Jordan's contact (at her company), never a first name alone", tgt({ name: "Kira Contactson", companyId: pub("c_kestrel"), known: kp, people: [] }) === `k:${kid}:${pub("c_kestrel")}` && tgt({ name: "Kira", companyId: pub("c_kestrel"), known: kp, people: [] }) === null && tgt({ personId: OWEN, name: "x", companyId: "co1" }) === `p:${OWEN}:co1` && tgt({ name: "Kira Contactson", companyId: pub("c_kestrel"), known: kp.map((x) => (x === kira ? { ...x, record: "rec1" } : x)), people: [] }) === `p:rec1:${pub("c_kestrel")}`);
+  check("the page never offers Clay at a company in California, outside the US or with no HQ (the person card's rule, recipient.ts)", /clayNeverOf\(\{ country: at\.c\.country/.test(readFileSync(new URL("../app/post/recipient.ts", import.meta.url), "utf8")));
+  check("no contact's name in any log line", leaks(logged.join("\n"), ["Kira Contactson", "Cali Coaster", "London Lowry", "Hilda Hiddenway", kira?.key ?? "Kira"]).length === 0);
+
   /* ---------- 10. workflows ---------- */
   console.log("\nWorkflows: Find their email from My Clay");
   const S = await import("../lib/workflows/simple.ts");
@@ -932,6 +981,19 @@ async function main() {
   check("an empty phone: the slot as it is, no Clay button (email only)", phoneSlot === renderToStaticMarkup(add), phoneSlot);
   check("a value on file, or one to open for a credit: no Clay (Clay fills only what is missing)", !/cy-btn/.test(fill({ s: "value", v: "x@y.example", ver: 0 })) && !/cy-btn/.test(fill({ s: "locked" })));
   check("a fractional with no record cell: the button too, for their email only", /cy-btn/.test(renderToStaticMarkup(React.createElement(CL.ClayFill, { kind: "f", id: "abc", field: "email", label: "Email", who: "Ruth" } as never, add))) && !/cy-btn/.test(renderToStaticMarkup(React.createElement(CL.ClayFill, { kind: "f", id: "abc", field: "phone", label: "Phone", who: "Ruth" } as never, add))));
+  {
+    // The note sheets' "No email on file for <first>" (app/post/NoEmail.tsx): Enrich with Clay beside it for the person the
+    // note is to, their record or the member's own contact (kind k), never while their email is locked on Merlin.
+    const NE = await import("../app/post/NoEmail.tsx");
+    const ne = (props: Record<string, unknown>) => renderToStaticMarkup(React.createElement(NE.NoEmail, { first: "Kira", ...props } as never));
+    const withK = ne({ clayAt: { kind: "k", id: "cabc1234def5678" } });
+    check("a note to the member's own contact with no email: Enrich with Clay beside No email on file", /No email on file for Kira\./.test(withK) && /class="cy-btn"/.test(withK) && /aria-label="Enrich with Clay: find Kira&#x27;s work email"/.test(withK), withK);
+    check("their email locked on Merlin: unlock it, never Clay", !/cy-btn/.test(ne({ clayAt: { kind: "p", id: OWEN }, locked: true, personId: OWEN })));
+    check("nobody Clay can look up (no target): no Clay button", !/cy-btn/.test(ne({})));
+    const mn = readFileSync(new URL("../app/post/MoveNote.tsx", import.meta.url), "utf8");
+    check("the note sheet (MoveNote) gives No email on file its Clay target for someone the member knows, not only a buyer", /useClayTarget\(\{[\s\S]*?m\.way\.kind === "know" \|\| m\.way\.kind === "buyer"/.test(mn) && /clayAt=\{m\.hidden \? null : clayAt\}/.test(mn));
+    check("Warm Paths' route notes too, in both looks", /<NoEmail first=\{ask\.note\.to\.split\(" "\)\[0\]\} clayAt=\{clayAt\} \/>/.test(readFileSync(new URL("../app/post/network/WarmPaths.tsx", import.meta.url), "utf8")) && /look="ui3" clayAt=\{clayAt\}/.test(readFileSync(new URL("../app/post/ui3/Warm.tsx", import.meta.url), "utf8")));
+  }
   await statusAs({ on: true, connected: false, ready: true });
   check("not connected: Connect Clay in the same place (the tap is remembered and runs once on the way back)", />Connect Clay</.test(fill({ s: "empty" })) && /class="cy-btn off"/.test(fill({ s: "empty" })));
   await statusAs({ on: true, connected: true, connectedAt: iso(NOW) }, { [`p:${OWEN}`]: { at: iso(NOW), email: "found@kestrellabs.example" } });

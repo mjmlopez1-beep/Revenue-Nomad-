@@ -24,7 +24,7 @@ import { ClayMcp } from "./mcp";
 import { companyIdentifier, pickTools, poll, startLookup, type Job, type Target, type ToolMap } from "./enrich";
 import { neverWhy } from "./rules";
 import {
-  CLAY_FIELDS, CLAY_KEY, CLAY_PER_DAY, CLAY_PER_MINUTE, CLAY_WORDS as W, clayKey, clayMode, clayOn, maskAccount,
+  CLAY_FIELDS, CLAY_KEY, CLAY_PER_DAY, CLAY_PER_MINUTE, CLAY_WORDS as W, clayContactId, clayKey, clayMode, clayOn, maskAccount,
   type ClayField, type ClayFindAnswer, type ClayFoundRec, type ClayKind, type ClayLink, type ClayMine, type ClayOutcome, type ClayStatus,
 } from "./types";
 
@@ -392,6 +392,27 @@ export async function resolveTarget(m: Member, kind: ClayKind, id: string, o: { 
     if (!companyIdentifier(site)) return { problem: W.noSite, code: "no_site" };
     return { ok: { name, company: info.c.name, ...site } };
   }
+  if (kind === "k") {
+    // Someone from the member's own contacts, by their own key for them (types.ts clayContactId): theirs alone.
+    const { knownView } = await import("../paths");
+    const kv = await knownView(m.token);
+    const k = kv && "people" in kv ? kv.people.find((x) => !x.away && clayContactId(x.key) === id) : undefined;
+    if (!k) return { problem: W.noPerson, code: "no_person" };
+    // They are a person on the record: the record's own rules (their location, Remove my name).
+    if (k.record) return resolveTarget(m, "p", k.record, o);
+    // knownView names their company only where the member can see it (a locked company's contacts are a count).
+    const info = k.company ? mv.byId.get(k.company) : undefined;
+    if (!info) return { problem: W.noCompany, code: "no_company" };
+    if (info.c.hidden) return { problem: W.companyLocked, code: "company_locked" };
+    const name = k.name.trim();
+    if (!name) return { problem: W.nameFirst, code: "name_first" };
+    // A contact carries no location of its own: the company's HQ stands in, as for a fractional (rules.ts).
+    const never = neverWhy({ companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, optedOut: await clayOptedOutAt(k.company!, name) });
+    if (never) return { never };
+    const site = { website: cellV(info.c.cells.website) };
+    if (!companyIdentifier(site)) return { problem: W.noSite, code: "no_site" };
+    return { ok: { name, company: info.c.name, ...site } };
+  }
   const { fractionalsView } = await import("../fractionals");
   const fv = await fractionalsView(m.token);
   const r = fv?.records.find((x) => x.id === id);
@@ -503,7 +524,7 @@ export interface FindInput {
  */
 export async function findWithClay(m: Member, raw: FindInput, o: { waitMs?: number; nowMs?: number; asMember?: boolean } = {}): Promise<ClayFindAnswer> {
   if (!clayOn(m.email)) throw new ClayProblem(W.off, 404, "off");
-  const kind = raw.kind === "f" ? "f" : raw.kind === "p" ? "p" : null;
+  const kind = raw.kind === "f" ? "f" : raw.kind === "p" ? "p" : raw.kind === "k" ? "k" : null;
   // Email only: a phone is refused in words, before anything (no call to Clay, nothing counted).
   if (raw.field === "phone") throw new ClayProblem(W.emailOnly, 400, "email_only");
   const field = CLAY_FIELDS.includes(raw.field as ClayField) ? (raw.field as ClayField) : null;

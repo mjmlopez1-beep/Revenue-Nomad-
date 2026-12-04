@@ -16,6 +16,7 @@ import type { Cell, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { mailAddress } from "@/lib/moveNote";
 import { nameKey } from "./ui3/coIntel";
+import { clayContactId, type ClayKind } from "@/lib/clay/types";
 
 export type RecipientFrom = "given" | "yours" | "added" | "unlocked" | "clay";
 export interface Recipient {
@@ -80,4 +81,34 @@ export function recipientEmail(x: RecipientIn): Recipient | null {
   const cl = pid && x.clay ? mailAddress(x.clay(pid)) : null;
   if (cl) return { email: cl, from: "clay" };
   return null;
+}
+
+/** Who Enrich with Clay looks up for a note's person: their record on Merlin ("p"), else the member's own contact ("k"). */
+export interface ClayTarget {
+  kind: ClayKind;
+  id: string;
+  /** The company they are at (its public id), as the page knows it: where Clay's California and US rules are read. */
+  at: string | null;
+}
+
+/**
+ * The person a note is to, as Enrich with Clay takes them (pure): their record on Merlin when the page has it or one record
+ * there has their full name, else the member's own contact of that name (their connections file, contacts file or Google)
+ * at a company on Merlin, by its record when it has one, else by the member's own key for them (clayContactId). Null when
+ * neither is known, or with a first name only (Clay looks people up by full name). The server checks everything again,
+ * California, outside the US and opted out first, and nothing goes to Clay until the member taps.
+ */
+export function clayTargetOf(x: Pick<RecipientIn, "companyId" | "name" | "people" | "personId" | "known">): ClayTarget | null {
+  if (x.personId) return { kind: "p", id: x.personId, at: x.companyId ?? null };
+  const nk = nameKey(x.name);
+  if (!nk || !nk.includes(" ")) return null;
+  const recName = (p: PersonRec) => (p.cells.name?.s === "value" ? p.cells.name.v : null);
+  const recs = (x.people ?? []).filter(({ p }) => nameKey(recName(p)) === nk);
+  if (recs.length === 1) return { kind: "p", id: recs[0].p.id, at: x.companyId ?? null };
+  const same = (x.known ?? []).filter((k) => !k.away && nameKey(k.name) === nk);
+  const here = x.companyId ? same.filter((k) => k.company === x.companyId) : [];
+  const k = here.length === 1 ? here[0] : same.length === 1 ? same[0] : null;
+  if (!k) return null;
+  if (k.record) return { kind: "p", id: k.record, at: k.company };
+  return k.company ? { kind: "k", id: clayContactId(k.key), at: k.company } : null;
 }

@@ -41,7 +41,7 @@ import { SendIcon, SendPromise, ToInput, draftKey, useApprove } from "./send/Sen
 import { useSend, whenSent } from "./send/sendStore";
 import { loadPipeline } from "./pipelineStore";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "./personDraftStore";
-import { RECIPIENT_WORDS, useRecipientEmail } from "./recipient";
+import { RECIPIENT_WORDS, useClayTarget, useRecipientEmail } from "./recipient";
 import { NoEmail } from "./NoEmail";
 import "./movenote.css";
 
@@ -130,7 +130,14 @@ export function NoteSheet({
   // The member's own address for this person when the note doesn't carry one (app/post/recipient.ts, the one lookup every note
   // uses): their connections file or Google contacts, an email they added or unlocked, or one their Clay found (it lands here
   // as soon as Clay answers). "No email on file" only when none of these has one.
-  const own = useRecipientEmail({ companyId: m.id, name: facts?.to?.name ?? null, personId: m.way.kind === "buyer" ? m.way.personId : null });
+  // Enrich with Clay for them: the person on the record, or someone from the member's own contacts ("from your contacts"),
+  // who has no record on Merlin. The server refuses California, outside the US and opted out; nothing goes until a tap.
+  const clayAt = useClayTarget({
+    companyId: m.id,
+    name: m.way.kind === "know" || m.way.kind === "buyer" ? facts?.to?.name ?? null : null,
+    personId: m.way.kind === "buyer" && m.way.name ? m.way.personId : null,
+  });
+  const own = useRecipientEmail({ companyId: m.id, name: facts?.to?.name ?? null, personId: m.way.kind === "buyer" ? m.way.personId : null, clayAt });
   const ownEmail = own?.email ?? null;
   const [toAddr, setToAddr] = useState(facts?.to?.email ?? ownEmail ?? "");
   // An address the member unlocked (or added, or their Clay found) while the note is open becomes its To, unless they typed one of their own.
@@ -253,6 +260,7 @@ export function NoteSheet({
                 personId={buyer?.personId ?? null}
                 locked={buyer?.email === "locked"}
                 clay={!!buyer?.name}
+                clayAt={m.hidden ? null : clayAt}
                 find={to?.name ? { name: to.name, company: m.hidden ? null : m.name, note: body } : null}
                 onUsed={record}
                 addAt={buyer?.name && buyer.email === null && !m.hidden ? m.id : null}

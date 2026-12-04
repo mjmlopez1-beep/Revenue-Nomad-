@@ -19,7 +19,9 @@
  *   First visit  never empty: the paths Merlin already sees (fellow fractionals who held a seat at
  *              companies that fit), the Connect your network step inline, and a labelled Example
  *              of the map after connecting (examples are never counted, sent or clicked through).
- *   Phone      the list as cards; a company opens Your way in (the full page).
+ *   Phone      the list as cards; tapping a company opens its path right under it (the same panel as the
+ *              desktop's aside: the route, who is in between, Draft a note), scrolled into view; tapping it
+ *              again folds it. Nothing is picked until the member taps.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { RouteType, WayBand, Zone } from "@/lib/paths/rank";
@@ -27,7 +29,7 @@ import { WAY_AXIS, WAY_BANDS, ZONES, betweenWords, wayBandIdx } from "@/lib/path
 import { EXPORT_STEPS, lockedWaysWords, namesOnlyShort, warmCounts, type RouteView, type SuggestRow, type WarmRow, type WarmView, type WaySource } from "@/lib/paths/types";
 import { gmailLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
-import { useRecipientEmail } from "../recipient";
+import { useClayTarget, useRecipientEmail } from "../recipient";
 import { IconX, TileLogo, useToast } from "../../ui/shared";
 import { useCopy } from "../Credits";
 import { useUi } from "../ui";
@@ -163,7 +165,9 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
   const shown = rows.filter((r) => passes(r, zone, f, who));
   // The map's marks, and the company picked from the list even when it isn't one of them (at its place, unspread).
   const onMap = rows.filter((r) => r.onMap || r.id === sel);
-  const cur = rows.find((r) => r.id === sel) ?? shown[0] ?? rows[0] ?? null;
+  // The company whose path shows: the one picked, else (on a wider screen, where the aside always shows) the first.
+  // On a phone only a tapped company opens, under its own row.
+  const cur = rows.find((r) => r.id === sel) ?? (phone ? null : shown[0] ?? rows[0] ?? null);
   // A company opened here (the usual unlock): read again so its name and routes come.
   const hiddenNow = cur && isHidden ? isHidden(cur.id) : null;
   const wasHidden = useRef(hiddenNow);
@@ -172,10 +176,25 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
     wasHidden.current = hiddenNow;
   }, [hiddenNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (id: string, o: { note?: boolean } = {}) => {
-    if (phone && !ex) return openWay(id);
+    // A phone's open row folds again when tapped twice.
+    if (phone && id === sel && !o.note) return setSel(null);
     setSel(id);
     setNote(!!o.note);
+    setShowAt((n) => n + 1);
   };
+  // Every pick brings its path into view: under the row on a phone, the aside where it wrapped below on a narrower screen.
+  const [showAt, setShowAt] = useState(0);
+  useEffect(() => {
+    if (!showAt || !sel) return;
+    const t = setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(phone ? `[data-row="${CSS.escape(sel)}"]` : `[data-aside="${CSS.escape(sel)}"]`);
+      if (!el) return;
+      const box = el.getBoundingClientRect();
+      const inView = box.top >= 0 && box.top < window.innerHeight - 120;
+      if (phone || !inView) el.scrollIntoView({ block: "start", behavior: "smooth" });
+    }, 40);
+    return () => clearTimeout(t);
+  }, [showAt]); // eslint-disable-line react-hooks/exhaustive-deps
   // One unit everywhere on the page: companies in the list it holds, so the quadrants add up to All (lib/paths/types.ts warmCounts).
   const wc = warmCounts(rows, ex ? rows.length : v.total);
   const counts = wc.zones;
@@ -303,7 +322,8 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
                 {tab === "co" ? (
                   <>
                     {shown.map((r, k) => (
-                      <button key={r.id} type="button" className="wp-row" aria-pressed={r === cur} onClick={() => pick(r.id)} data-row={r.id}>
+                      <div key={r.id} className={cx("wp-rowwrap", phone && r === cur && "open")}>
+                      <button type="button" className="wp-row" aria-pressed={r === cur} {...(phone ? { "aria-expanded": r === cur } : {})} onClick={() => pick(r.id)} data-row={r.id}>
                         <span className="wp-n num">{k + 1}</span>
                         <Tile r={r} size={32} />
                         <span className="wp-row-main">
@@ -317,6 +337,8 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
                           </span>
                         </span>
                       </button>
+                      {phone && r === cur && (ex ? <ExampleAside r={r} /> : <Aside r={r} noteOpen={note} setNote={setNote} onSources={() => goSources()} />)}
+                      </div>
                     ))}
                     {!shown.length && (
                       <div className="wp-empty">
@@ -844,7 +866,10 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
   const rt = routes[Math.min(routeIdx, Math.max(0, routes.length - 1))] ?? null;
   const ask0 = rt?.steps[0] ?? null;
   // Their address: the route's own, else the member's own for them from any source (app/post/recipient.ts).
-  const ownTo = useRecipientEmail({ given: ask0?.note?.email, companyId: r.id, name: ask0?.note && !/^(their|whoever)\b/i.test(ask0.note.to) ? ask0.note.to : null });
+  const askName = ask0?.note && !/^(their|whoever)\b/i.test(ask0.note.to) ? ask0.note.to : null;
+  // Enrich with Clay for them where there is no address: their record, or the member's own contact (app/post/recipient.ts).
+  const clayAt = useClayTarget({ companyId: r.id, name: askName });
+  const ownTo = useRecipientEmail({ given: ask0?.note?.email, companyId: r.id, name: askName, clayAt });
   const ask = ask0?.note ? { ...ask0, note: { ...ask0.note, email: ownTo?.email ?? null } } : ask0;
   const sendOn = useSendOn();
   const [text, setText] = useState("");
@@ -1019,7 +1044,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
                         {ask.act?.kind === "message" ? `Send to ${ask.act.first} on Merlin` : "Open in Gmail"}
                       </button>
                     ) : (
-                      <NoEmail first={ask.note.to.split(" ")[0]} />
+                      <NoEmail first={ask.note.to.split(" ")[0]} clayAt={clayAt} />
                     )}
                     {ask.act?.kind !== "message" && (
                       <button type="button" className="btn" onClick={() => void copy(text, "Note copied.")}>

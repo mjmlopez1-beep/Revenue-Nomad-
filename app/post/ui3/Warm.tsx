@@ -20,7 +20,7 @@ import { routeTextOf, type RouteStepView, type RouteText, type RouteView } from 
 import { ROUTE_TYPE_HINT, type RouteType } from "@/lib/paths/rank";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
-import { useRecipientEmail } from "../recipient";
+import { useClayTarget, useRecipientEmail } from "../recipient";
 import { loadKnown } from "../network/usePaths";
 import { personDraftKey } from "@/lib/personDrafts";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "../personDraftStore";
@@ -29,7 +29,7 @@ import { useUi } from "../ui";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { freeCompanyNow } from "../display";
 import { useToast } from "../../ui/shared";
-import { useWayIn, wayPost } from "../network/useWays";
+import { WAY_EVENT, useWayIn, wayPost } from "../network/useWays";
 import { useUi3Head } from "./head";
 import { loadWarm, lockedWarm, takeWarmFocus, useTargets, useWarmShared, warmList } from "./data";
 import { beforeImportWays } from "./coIntel";
@@ -66,6 +66,23 @@ export function Ui3Warm() {
   const [co, setCoRaw] = useState<string | null>(() => focus?.id ?? c.shell.wayCo ?? lastCo);
   const setCo = (id: string) => ((lastCo = id), setCoRaw(id), setAlt(0));
   const [view, setView] = useState<"path" | "all" | "plan">("path");
+  // Where the step-by-step plan goes back to: the path, or Every way in when it was opened from there.
+  const [planBack, setPlanBack] = useState<"path" | "all">("path");
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  // Your way into a company opened while this page shows (openWay: Every way in's "Open your plan", "See your way in"):
+  // the shell keeps the same page, so it is this page that opens that company's plan.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const to = (e as CustomEvent<string>).detail;
+      if (typeof to !== "string" || !to) return;
+      setPlanBack(viewNow.current === "all" ? "all" : "path");
+      setCo(to);
+      setView("plan");
+    };
+    window.addEventListener(WAY_EVENT, on);
+    return () => window.removeEventListener(WAY_EVENT, on);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [alt, setAlt] = useState(0);
   const [pick, setPick] = useState(false);
   const [ask, setAsk] = useState(!!focus?.ask);
@@ -131,12 +148,12 @@ export function Ui3Warm() {
     return (
       <>
         <div className="u3 u3-backbar">
-          <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView("path")}>
+          <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView(view === "plan" ? planBack : "path")}>
             <Ic n="back" />
-            Back to the path
+            {view === "plan" && planBack === "all" ? "Back to every way in" : "Back to the path"}
           </button>
         </div>
-        <main className={`tp-main tp-main-page${view === "all" ? " wp-main" : ""}`}>{view === "all" ? <LegacyWarm /> : <LegacyWay company={id!} phone={c.phone} infos={c.infos} onBack={() => setView("path")} />}</main>
+        <main className={`tp-main tp-main-page${view === "all" ? " wp-main" : ""}`}>{view === "all" ? <LegacyWarm /> : <LegacyWay company={id!} phone={c.phone} infos={c.infos} onBack={() => setView(planBack)} />}</main>
       </>
     );
 
@@ -496,7 +513,7 @@ export function Ui3Warm() {
                 </button>
               )}
               {route && (
-                <button type="button" className="m-btn m-btn-ghost" onClick={() => setView("plan")}>
+                <button type="button" className="m-btn m-btn-ghost" onClick={() => (setPlanBack("path"), setView("plan"))}>
                   The step-by-step plan
                   <Ic n="arrow" />
                 </button>
@@ -601,7 +618,10 @@ function AskSheet({ route, company, companyId, onClose, onUsed }: { route: Route
   const step = route.steps.find((s) => s.note) ?? route.steps[0];
   const routeNote = step?.note ?? null;
   // Their address: the route's own, else the member's own for them from any source (app/post/recipient.ts).
-  const own = useRecipientEmail({ given: routeNote?.email, companyId, name: routeNote && !/^(their|whoever)\b/i.test(routeNote.to) ? routeNote.to : null });
+  const noteName = routeNote && !/^(their|whoever)\b/i.test(routeNote.to) ? routeNote.to : null;
+  // Enrich with Clay for them where there is no address: their record, or the member's own contact (app/post/recipient.ts).
+  const clayAt = useClayTarget({ companyId, name: noteName });
+  const own = useRecipientEmail({ given: routeNote?.email, companyId, name: noteName, clayAt });
   const note = routeNote ? { ...routeNote, email: own?.email ?? null } : null;
   // One note a person (lib/personDrafts.ts): the same note to them wherever the member opens it, as they left it.
   const key = note ? personDraftKey(companyId, note.to) : null;
@@ -685,7 +705,7 @@ function AskSheet({ route, company, companyId, onClose, onUsed }: { route: Route
                 </>
               ) : (
                 // Their address isn't on file for the member: say so; Copy note (beside it) is the way to send it.
-                <NoEmail first={note.to.split(" ")[0]} look="ui3" />
+                <NoEmail first={note.to.split(" ")[0]} look="ui3" clayAt={clayAt} />
               )}
             </div>
             <p className="m-small" style={{ marginTop: 12 }}>
