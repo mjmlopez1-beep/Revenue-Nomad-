@@ -13,8 +13,8 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { notNow } from "@/lib/apiGuard";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { memberById } from "@/lib/table";
-import { CORS, SCOPE, mcpUrl, preflight, publicOrigin, readText, resourceMetadataUrl } from "@/lib/mcp/http";
-import { checkAccess } from "@/lib/mcp/oauth";
+import { CORS, SCOPE, mcpUrl, plansInfoOnly, preflight, publicOrigin, readText, resourceMetadataUrl } from "@/lib/mcp/http";
+import { checkAccess, isOpenAIClient } from "@/lib/mcp/oauth";
 import { makeServer } from "@/lib/mcp/server";
 
 export const dynamic = "force-dynamic";
@@ -82,6 +82,11 @@ async function handle(req: NextRequest): Promise<Response> {
       const headers = new Headers(res.headers);
       for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
       headers.set("cache-control", "no-store");
+      // ChatGPT: a plans link in an answer points at the public plans, which only describe them (OpenAI's commerce rules).
+      if (await isOpenAIClient(who.grant.clientId)) {
+        headers.delete("content-length");
+        return new Response(plansInfoOnly(await res.text()), { status: res.status, headers });
+      }
       return new Response(await res.arrayBuffer(), { status: res.status, headers });
     } finally {
       void server.close().catch(() => {});

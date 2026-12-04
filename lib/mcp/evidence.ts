@@ -200,8 +200,10 @@ export async function saveEvidenceTool(ctx: Ctx, a: SaveArgs): Promise<ToolOut> 
   };
 }
 
-const READ = { readOnlyHint: true, openWorldHint: false } as const;
+const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
+/** Saving a case can change one already saved. */
+const CHANGE = { readOnlyHint: false, destructiveHint: true, openWorldHint: false } as const;
 
 export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): void {
   server.registerTool(
@@ -261,7 +263,7 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
         ready: z.boolean().optional().describe("Mark it ready (needs the problem and what the member did)."),
         confirm: z.boolean().optional(),
       },
-      annotations: { title: "Save a case", ...WRITE },
+      annotations: { title: "Save a case", ...CHANGE },
     },
     (a) => run(ctx, () => saveEvidenceTool(ctx, a)),
   );

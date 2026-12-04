@@ -574,7 +574,7 @@ const fieldMap = z.record(z.string(), z.string());
 
 /** The proposal tools, on the connector's server (lib/mcp/server.ts). */
 export function registerProposalTools(server: McpServer, ctx: Ctx, run: Run): void {
-  const READ = { readOnlyHint: true, openWorldHint: false } as const;
+  const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const;
   const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
   server.registerTool(
     "get_proposal_kit",
@@ -654,7 +654,7 @@ export function registerProposalTools(server: McpServer, ctx: Ctx, run: Run): vo
           .describe("Options for the client to pick from on the proposal's page (Close): 1 to 3 options, each named and priced, and up to 6 add-ons. They pick one, see the total and sign that choice. Send the whole set each time; null goes back to one price in the proposal's own words."),
         link_days: z.number().optional().describe("How long the signing link works once sent: 14, 30 (the default), 60 or 90 days, or 0 for no end date."),
       },
-      annotations: { title: "Create or update a proposal", ...WRITE },
+      annotations: { title: "Create or update a proposal", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     (a) => run(ctx, () => createOrUpdateProposal(ctx, a as UpsertArgs)),
   );
@@ -674,7 +674,7 @@ export function registerProposalTools(server: McpServer, ctx: Ctx, run: Run): vo
         my_signature: z.enum(["now", "after", "none"]).optional().describe("The member's own signature (Close): now (their saved signature goes on as it is sent), after (they countersign on Merlin once the client signed), or none."),
         confirm: z.boolean().optional(),
       },
-      annotations: { title: "Send a proposal for signature", readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+      annotations: { title: "Send a proposal for signature", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
     (a) => run(ctx, () => sendForSignature(ctx, a)),
   );
@@ -711,7 +711,7 @@ export function registerProposalTools(server: McpServer, ctx: Ctx, run: Run): vo
         apply: z.boolean().optional().describe("Save it as a new version. Only after the member says yes."),
         member_agreed: z.boolean().optional().describe("The member agreed that Merlin sends the proposal to Anthropic's API to make the change."),
       },
-      annotations: { title: "Change a proposal", ...WRITE },
+      annotations: { title: "Change a proposal", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     (a) => run(ctx, () => changeProposalTool(ctx, a as ChangeArgs)),
   );
@@ -726,7 +726,7 @@ export function registerProposalTools(server: McpServer, ctx: Ctx, run: Run): vo
         message: z.string().optional().describe("A short note in the email, in the member's words."),
         confirm: z.boolean().optional(),
       },
-      annotations: { title: "Send a contract for signature", readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+      annotations: { title: "Send a contract for signature", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
     (a) => run(ctx, () => sendDocumentTool(ctx, a)),
   );

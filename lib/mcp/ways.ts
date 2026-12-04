@@ -77,7 +77,7 @@ export function registerWayTools(server: McpServer, ctx: Ctx, run: Run): void {
       description:
         "The member's routes into one company, best first: each with way_in, the route's type in words (Direct connection or Direct outreach with nobody in between; with someone in between Warm intro, Good path or Long shot, from how well each person knows the next, how many hand-offs it takes and whether the last person decides; a guide, never a percentage or a promise), the people in between, each link (a relationship band only where Merlin derives one from mail, calendar or messages on Merlin, else how the two are connected) and its steps. Merlin gives no time to a meeting. People the member knows from their own Google or LinkedIn are never named here. A locked company stays locked. Read only; costs nothing.",
       inputSchema: { company_id: z.string().describe("The company's id, from search_companies or get_company.") },
-      annotations: { title: "My ways into a company", readOnlyHint: true, openWorldHint: false },
+      annotations: { title: "My ways into a company", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     (a) => run(ctx, () => waysIn(ctx, a)),
   );

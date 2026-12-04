@@ -213,8 +213,12 @@ async function fetchCimd(url: string): Promise<OAuthClient | null> {
     if (!doc || doc.client_id !== url) return null;
     const uris = Array.isArray(doc.redirect_uris) ? doc.redirect_uris.map(String).slice(0, 10) : [];
     if (!uris.length || !uris.every(redirectAllowed)) return null;
+    // A document can't carry a shared secret and key-based client auth isn't offered, so the client must be able to
+    // use "none". ChatGPT's document lists the methods it can use (token_endpoint_auth_methods_supported, with
+    // "none" among them) and keeps a singular preference for another (MCP SEP-3149): the intersection is "none".
+    const methods = Array.isArray(doc.token_endpoint_auth_methods_supported) ? doc.token_endpoint_auth_methods_supported.map(String) : [];
     const method = String(doc.token_endpoint_auth_method ?? "none");
-    if (method !== "none") return null; // a document can't carry a shared secret; key-based client auth isn't offered
+    if (method !== "none" && !methods.includes("none")) return null;
     return { id: url, name: cleanName(doc.client_name) || u.hostname, redirectUris: uris, authMethod: "none", createdAt: new Date().toISOString() };
   } catch {
     return null;
@@ -232,6 +236,23 @@ export async function findClient(id: string): Promise<OAuthClient | null> {
     return client;
   }
   return (await connectorState()).clients.find((c) => c.id === id) ?? null;
+}
+
+/** OpenAI's hosts (ChatGPT, Codex). Their directory doesn't allow links that start an upgrade, so their answers point at the public plans. */
+const OPENAI_HOST = /(^|\.)(chatgpt\.com|openai\.com)$/i;
+const hostOf = (u: string) => {
+  try {
+    return new URL(u).hostname;
+  } catch {
+    return "";
+  }
+};
+
+/** The connected app is ChatGPT (or another OpenAI client): its client id or one of its return addresses is on an OpenAI host. */
+export async function isOpenAIClient(clientId: string): Promise<boolean> {
+  if (OPENAI_HOST.test(hostOf(clientId))) return true;
+  const client = await findClient(clientId).catch(() => null);
+  return !!client?.redirectUris.some((u) => OPENAI_HOST.test(hostOf(u)));
 }
 
 /* ---------- the authorization request ---------- */

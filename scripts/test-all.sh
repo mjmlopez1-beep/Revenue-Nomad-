@@ -125,6 +125,8 @@ RN_PREVIEW_OPEN_ROLE_COMPANIES=0 serve preview-lock env PREVIEW_LOCKED=1 node sc
 run explore npx tsx scripts/test-explore.mts
 # The Claude connector. RN_MCP_TEST=1: 2-second tokens for one test app, a short refresh grace, and metadata documents over http on localhost.
 RN_MCP_TEST=1 serve mcp node scripts/test-mcp.mjs
+# What Claude's and ChatGPT's directories check (scripts/test-mcp-directory.mts): the 401 and both discovery documents, registration for both callbacks, PKCE S256 and a form token request, a metadata document shaped like ChatGPT's, every tool's title and explicit read-only, destructive and open-world hints, plans links for ChatGPT, the domain check and the connector page.
+RN_MCP_TEST=1 RN_OPENAI_APPS_CHALLENGE=qa-openai-challenge-token serve mcp-directory npx tsx scripts/test-mcp-directory.mts
 # What members read about prices: the connector's words and unlock plans for the bundles (who held a seat with their role, contact details after the name, people after the company) on view data shaped as the server sends it, and the landing page's matrix and Questions.
 run prices npx tsx scripts/test-prices.mts
 # The copy guard (scripts/test-copy.mts): member-facing strings with no em dash, no "AI" in the app's own words, "Claude" only where a member connects their own, "Merlin" speaking (not "Revenue Nomad" or "we"), no LinkedIn on the public pages, and the Phase 2 rewrites. Reads the source, in process.

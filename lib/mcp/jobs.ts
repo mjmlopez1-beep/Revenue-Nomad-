@@ -365,7 +365,7 @@ export async function weeklyChanges(ctx: T.Ctx): Promise<T.ToolOut> {
 
 /* ---------- registering them ---------- */
 
-const READ = { readOnlyHint: true, openWorldHint: false } as const;
+const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const;
 const list = (xs: readonly string[]) => xs.join(", ");
 
 export function registerJobTools(server: McpServer, ctx: T.Ctx, run: Run): void {

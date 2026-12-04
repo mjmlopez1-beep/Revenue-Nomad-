@@ -1,5 +1,5 @@
 /** The two discovery documents: protected resource metadata (RFC 9728) and authorization server metadata (RFC 8414). */
-import { SCOPE, mcpUrl, publicOrigin } from "./http";
+import { CONNECTOR_PAGE, SCOPE, mcpUrl, publicOrigin } from "./http";
 
 export function resourceMetadata(req: Request) {
   const origin = publicOrigin(req);
@@ -9,7 +9,9 @@ export function resourceMetadata(req: Request) {
     scopes_supported: [SCOPE],
     bearer_methods_supported: ["header"],
     resource_name: "Merlin",
-    resource_documentation: `${origin}/?p=claude`,
+    resource_documentation: `${origin}${CONNECTOR_PAGE}`,
+    resource_policy_uri: `${origin}/privacy`,
+    resource_tos_uri: `${origin}/terms`,
   };
 }
 
@@ -30,6 +32,8 @@ export function serverMetadata(req: Request) {
     code_challenge_methods_supported: ["S256"],
     client_id_metadata_document_supported: true,
     authorization_response_iss_parameter_supported: true,
-    service_documentation: `${origin}/?p=claude`,
+    service_documentation: `${origin}${CONNECTOR_PAGE}`,
+    op_policy_uri: `${origin}/privacy`,
+    op_tos_uri: `${origin}/terms`,
   };
 }

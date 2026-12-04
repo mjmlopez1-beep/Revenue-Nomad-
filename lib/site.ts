@@ -15,5 +15,5 @@ export function siteUrl(): string {
   }
 }
 
-/** The public pages a search engine may list: the homepage, the legal pages, where data goes, and the beta link. */
-export const PUBLIC_PAGES = ["/", "/privacy", "/terms", "/data", "/beta"] as const;
+/** The public pages a search engine may list: the homepage, the legal pages, where data goes, the connector page, and the beta link. */
+export const PUBLIC_PAGES = ["/", "/privacy", "/terms", "/data", "/connector", "/beta"] as const;
