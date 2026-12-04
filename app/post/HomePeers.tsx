@@ -5,14 +5,78 @@
  * referrals for the member ("Ana referred Acme to you: open Sales role, posted $9k/mo", opened free for
  * them) with Take it, leads of theirs a peer took since they last looked, team-up asks, and new posts
  * in their circle's thread. Nothing at all when there is nothing.
+ *
+ * First, fractionals the member invited from a Team up or Refer it sheet who joined (JoinRec): "Sam joined
+ * Merlin. Team up on Acme." with the button that opens the team-up or referral waiting for them, the
+ * member's note in it. InviteJoins is that alert on its own, for the new design's Home.
  */
 import { useContext, useEffect, useState } from "react";
-import type { PeersHome } from "@/lib/peersCore";
-import { IconChevron, timeAgo, useToast } from "../ui/shared";
+import type { JoinRec, PeersHome } from "@/lib/peersCore";
+import { IconChevron, IconX, timeAgo, useToast } from "../ui/shared";
 import { UiCtx } from "./ui";
 import { loadPeersHome, openPeersAt, peersAct } from "./peersStore";
 import { Avatar } from "./PeerSheets";
 import "./peers.css";
+
+/** The joined alerts: one line each, the note, Open the team-up (or the referral), and Close. */
+function JoinItems({ joins, onGone }: { joins: JoinRec[]; onGone: (id: string) => void }) {
+  const ui = useContext(UiCtx);
+  if (!ui) return null;
+  const open = (j: JoinRec) => {
+    onGone(j.id);
+    void peersAct({ type: "peer.inviteSeen", id: j.id });
+    openPeersAt(j.teamId ? { team: j.teamId } : j.passId ? { lead: j.passId } : {});
+    ui.openPage("peers");
+  };
+  const close = (j: JoinRec) => {
+    onGone(j.id);
+    void peersAct({ type: "peer.inviteSeen", id: j.id });
+  };
+  return (
+    <>
+      {joins.map((j) => (
+        <li key={j.id} className="pe-lead pe-lead-new pe-joined" data-joined-alert>
+          <Avatar name={j.who.name} small />
+          <div className="pe-lead-main">
+            <p className="pe-lead-line">
+              <b>{j.line}</b>
+            </p>
+            {j.note && <p className="pe-lead-note">&ldquo;{j.note}&rdquo;</p>}
+            <p className="pe-muted pe-lead-meta">{timeAgo(j.at)} · Your note is the first message to {j.who.first}.</p>
+            <div className="pe-row">
+              <button type="button" className="btn btn-pine" onClick={() => open(j)}>
+                {j.intent === "team" ? "Open the team-up" : "Open the referral"}
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" aria-label={`Close the alert about ${j.who.first}`} onClick={() => close(j)}>
+                <IconX size={12} /> Close
+              </button>
+            </div>
+          </div>
+        </li>
+      ))}
+    </>
+  );
+}
+
+/** The joined alerts on their own (the new design's Home). Nothing when there are none. */
+export function InviteJoins() {
+  const [joins, setJoins] = useState<JoinRec[]>([]);
+  useEffect(() => {
+    let live = true;
+    void loadPeersHome().then((h) => live && setJoins(h?.joins ?? []));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!joins.length) return null;
+  return (
+    <section className="pe-joins" aria-label="Fractionals who joined from your invite">
+      <ul className="pe-leads">
+        <JoinItems joins={joins} onGone={(id) => setJoins((x) => x.filter((j) => j.id !== id))} />
+      </ul>
+    </section>
+  );
+}
 
 export function FromYourPeers({ openCompany }: { openCompany: (id: string) => void }) {
   const ui = useContext(UiCtx);
@@ -26,7 +90,7 @@ export function FromYourPeers({ openCompany }: { openCompany: (id: string) => vo
       live = false;
     };
   }, []);
-  const any = !!d && (d.leads.length > 0 || d.teams.length > 0 || !!d.circle);
+  const any = !!d && (d.leads.length > 0 || d.teams.length > 0 || !!d.circle || !!d.joins?.length);
   // Seen once shown: a peer taking the member's lead shows here once.
   useEffect(() => {
     if (!any) return;
@@ -51,6 +115,7 @@ export function FromYourPeers({ openCompany }: { openCompany: (id: string) => vo
         From your peers
       </h2>
       <ul className="pe-leads">
+        {d.joins?.length ? <JoinItems joins={d.joins} onGone={(id) => setD((x) => (x ? { ...x, joins: (x.joins ?? []).filter((j) => j.id !== id) } : x))} /> : null}
         {d.leads.map((l) =>
           l.side === "to-you" ? (
             <li key={l.id} className="pe-lead pe-lead-new">

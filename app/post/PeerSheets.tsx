@@ -7,6 +7,11 @@
  *    the company needs come first), say which open role when there is one, add a note. It opens free
  *    for them, lands in their Messages and on their Home, and they can take it into their pipeline.
  *  - TeamSheet: "Team up": ask a peer to pursue the company with you.
+ *  - FindBox: in both sheets, "Search fractionals by name or function": members who show in Peers, and
+ *    fractionals who held seats Merlin knows of and aren't on Merlin yet (Invite). At most 20 a search.
+ *  - InviteStep: inviting one of those: the note, then the member sends it themselves (Copy invite,
+ *    Find them on LinkedIn, Open in Gmail when the member has their address). Merlin sends nothing, and
+ *    keeps the invite so the team-up or referral waits for them when they join.
  *  - PeerActions: the two buttons, and the team already there, for a record, a deal or a Crystal Ball card.
  *  - TeamSpace: a team's shared space: where each deal stands, the shared note draft, the shared
  *    thread, the proposal, and Leave.
@@ -14,11 +19,14 @@
  * Everything here is the member's own view: the server decides who can be picked and what is named.
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { PASS_CREDIT, passNote, type PassFrom, type PeerPick, type PeerPicks, type TeamRec } from "@/lib/peersCore";
+import { FIND_MIN, FIND_PLACEHOLDER, MORE_WORDS, PASS_CREDIT, inviteText, passNote, type InviteIntent, type InviteTo, type PassFrom, type PeerFind, type PeerFindResult, type PeerPick, type PeerPicks, type TeamRec } from "@/lib/peersCore";
+import { gmailLink } from "@/lib/moveNote";
+import { FindOnLinkedIn } from "./NoEmail";
+import { copyText } from "./hooks";
 import { IconUsers, IconX, useToast } from "../ui/shared";
 import { Chip } from "../ui/system";
 import { Sheet, useUi } from "./ui";
-import { loadPicks, peersAct, usePeers } from "./peersStore";
+import { findPeers, loadInviteTo, loadPicks, peersAct, usePeers } from "./peersStore";
 import { openConversation } from "./Messages";
 import { isOpenSeat, type CoInfo } from "./model";
 import { makeBlock } from "@/lib/proposals/library";
@@ -100,6 +108,200 @@ function PickList({ picks, value, onPick, label }: { picks: PeerPick[]; value: s
 }
 
 /**
+ * "Search fractionals by name or function": members (pick them as a peer) and fractionals not on Merlin
+ * yet (Invite). While the box is empty, the sheet's own suggestions (`children`) show instead.
+ */
+function FindBox({ company, intent, role, value, onPick, onInvite, children }: { company: string; intent: InviteIntent; role: string | null; value: string | null; onPick: (p: PeerFind) => void; onInvite: (p: PeerFind) => void; children: React.ReactNode }) {
+  const [q, setQ] = useState("");
+  const [res, setRes] = useState<PeerFindResult | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const id = useId();
+  const t = q.trim();
+  useEffect(() => {
+    if (t.length < FIND_MIN) return void (setRes(null), setErr(null));
+    let live = true;
+    const timer = setTimeout(() => {
+      void findPeers(company, t, intent, role).then((r) => {
+        if (!live) return;
+        if ("error" in r) return void (setErr(r.error), setRes(null));
+        setErr(null);
+        setRes(r);
+      });
+    }, 220);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [t, company, intent, role]);
+  return (
+    <div className="pe-find">
+      <label className="pe-label pe-find-l" htmlFor={id}>
+        {FIND_PLACEHOLDER}
+      </label>
+      <input id={id} className="input pe-find-in" type="search" placeholder="A name, or a function like CFO" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+      {!t ? (
+        children
+      ) : t.length < FIND_MIN ? (
+        <p className="pe-muted">Type {FIND_MIN} letters or more.</p>
+      ) : err ? (
+        <p className="pe-err" role="alert">
+          {err}
+        </p>
+      ) : !res ? (
+        <p className="pe-muted" role="status">
+          Searching…
+        </p>
+      ) : !res.results.length ? (
+        <p className="pe-muted" role="status">
+          No fractional by that name or function.
+        </p>
+      ) : (
+        <>
+          <ul className="pe-found" aria-label="Fractionals found">
+            {res.results.map((p) =>
+              p.onMerlin ? (
+                <li key={p.id}>
+                  <button type="button" role="radio" aria-checked={value === p.id} className={`pe-pick pe-found-row${value === p.id ? " on" : ""}`} onClick={() => onPick(p)} disabled={p.teamed}>
+                    <Avatar name={p.name} initials={p.initials} small />
+                    <span className="pe-pick-t">
+                      <b>{p.name}</b>
+                      <span>{[p.title || (p.fn ? `Fractional ${p.fn}` : ""), p.why].filter(Boolean).join(" · ")}</span>
+                    </span>
+                    {p.best && (
+                      <Chip tone="pine" className="pe-chip">
+                        Best fit
+                      </Chip>
+                    )}
+                    {p.passed && <Chip className="pe-chip">Referred before</Chip>}
+                    {p.teamed && <Chip className="pe-chip">On a team here</Chip>}
+                  </button>
+                </li>
+              ) : (
+                <li key={p.id} className="pe-pick pe-found-row pe-found-out" data-not-member>
+                  <Avatar name={p.name} initials={p.initials} small />
+                  <span className="pe-pick-t">
+                    <b>{p.name}</b>
+                    <span>{p.title || p.why}</span>
+                  </span>
+                  <Chip className="pe-chip">{p.invited ? "Invited" : "Not on Merlin yet"}</Chip>
+                  <button type="button" className="btn btn-sm pe-invite-b" onClick={() => onInvite(p)}>
+                    Invite {p.first}
+                  </button>
+                </li>
+              ),
+            )}
+          </ul>
+          {res.more && <p className="pe-muted">{MORE_WORDS}</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Inviting a fractional who isn't on Merlin yet. The note says why (team up on the company, or a
+ * referral), the member changes it, and sends it themselves. Each way they use is kept with the invite.
+ */
+function InviteStep({ company, who, intent, role, onBack, onDone }: { company: string; who: PeerFind; intent: InviteIntent; role: string | null; onBack: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [to, setTo] = useState<InviteTo | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const [copied, setCopied] = useState<boolean | null>(null);
+  const [saved, setSaved] = useState(false);
+  const noteId = useId();
+  useEffect(() => {
+    let live = true;
+    void loadInviteTo(company, who.id, intent, role).then((r) => {
+      if (!live) return;
+      if ("error" in r) return setErr(r.error);
+      setTo(r);
+      setNote(r.note);
+    });
+    return () => {
+      live = false;
+    };
+  }, [company, who.id, intent, role]);
+  const link = to ? `${window.location.origin}${to.link}` : "";
+  const text = inviteText(note, link);
+  // The member sent it themselves: keep the invite (and how), so it is waiting for them when they join.
+  const record = async (via: "copy" | "linkedin" | "gmail") => {
+    const r = await peersAct({ type: "peer.invite", companyId: company, who: who.id, intent, note: note.trim(), via, ...(role ? { roleId: role } : {}) });
+    if (!r.ok) return setErr(r.message);
+    if (!saved) toast(r.message);
+    setSaved(true);
+  };
+  const co = to?.company ?? "this company";
+  const subject = intent === "team" ? `Pursue ${co} together?` : `${co}: a referral for you`;
+  const gmail = to?.to ? gmailLink(to.to, subject, text) : null;
+  return (
+    <div className="pe-invite" data-invite-step>
+      <p className="pe-invite-h">Invite {who.first} to Merlin</p>
+      <p className="pe-lead">
+        {who.first} isn&apos;t on Merlin yet. Send this note yourself, with your own invite link. When {who.first} joins, your {intent === "team" ? "team-up" : "referral"} on <b>{co}</b> is waiting for them.
+      </p>
+      {err && (
+        <p className="pe-err" role="alert">
+          {err}
+        </p>
+      )}
+      {!to ? (
+        !err && (
+          <p className="pe-muted" role="status">
+            Getting your invite ready…
+          </p>
+        )
+      ) : (
+        <>
+          <label className="pe-label" htmlFor={noteId}>
+            Your note to {to.first}
+          </label>
+          <textarea id={noteId} className="input pe-note" rows={5} value={note} maxLength={600} onChange={(e) => setNote(e.target.value)} />
+          <p className="pe-muted pe-invite-link">Your invite link goes at the end: {link.replace(/^https?:\/\//, "").slice(0, 48)}…</p>
+          <div className="pe-invite-acts">
+            <button
+              type="button"
+              className="btn btn-pine pe-invite-go"
+              data-copy-invite
+              onClick={() =>
+                void copyText(text).then((ok) => {
+                  setCopied(ok);
+                  if (ok) void record("copy");
+                })
+              }
+            >
+              Copy invite
+            </button>
+            <FindOnLinkedIn find={{ name: to.name, company: to.company, note: text, profile: to.profile }} first={to.first} btn="btn pe-invite-go" onUsed={() => void record("linkedin")} />
+            {gmail && (
+              <a className="btn pe-invite-go" href={gmail} target="_blank" rel="noopener noreferrer" data-open-gmail onClick={() => void record("gmail")}>
+                Open in Gmail
+              </a>
+            )}
+          </div>
+          {copied !== null && (
+            <p className="pe-muted" role="status">
+              {copied ? `Copied. Paste it in a message to ${to.first}.` : "It didn't copy. Select the note and copy it yourself."}
+            </p>
+          )}
+          <p className="pe-muted">Merlin sends nothing. Only you send it.</p>
+        </>
+      )}
+      <div className="pe-row">
+        <button type="button" className="btn btn-sm btn-ghost" onClick={onBack}>
+          Back to search
+        </button>
+        {saved && (
+          <button type="button" className="btn btn-sm" onClick={onDone}>
+            Done
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
  * "Refer it to a peer." `company` (a public id) when it comes from a record, a deal,
  * a role or a Crystal Ball card; without it, the member picks one first (from a person's card, `to`).
  */
@@ -127,7 +329,9 @@ export function PassSheet({ company: company0, role: role0, from, to, infos, onC
       live = false;
     };
   }, [company, role]); // eslint-disable-line react-hooks/exhaustive-deps
-  const picked = data?.picks.find((p) => p.id === peer) ?? null;
+  const [found, setFound] = useState<{ id: string; first: string } | null>(null);
+  const [inviting, setInviting] = useState<PeerFind | null>(null);
+  const picked = data?.picks.find((p) => p.id === peer) ?? (found && found.id === peer ? found : null);
   const toName = picked?.first ?? to?.first ?? "";
   useEffect(() => {
     if (typed || !data) return;
@@ -150,7 +354,7 @@ export function PassSheet({ company: company0, role: role0, from, to, infos, onC
       dialog
       className="pe-sheet"
       footer={
-        company ? (
+        company && !inviting ? (
           <div className="pe-sheet-foot">
             <span className="pe-muted num">{data ? `${data.passesLeft} of 10 referrals left today` : ""}</span>
             <button type="button" className="btn btn-pine" onClick={() => void send()} disabled={!peer || busy || !data?.passesLeft} aria-busy={busy}>
@@ -166,6 +370,8 @@ export function PassSheet({ company: company0, role: role0, from, to, infos, onC
         <p className="pe-muted" role="status">
           {err ?? "Finding the best peers for it…"}
         </p>
+      ) : inviting ? (
+        <InviteStep company={company} who={inviting} intent="refer" role={role} onBack={() => setInviting(null)} onDone={onClose} />
       ) : (
         <>
           <p className="pe-lead">
@@ -185,11 +391,13 @@ export function PassSheet({ company: company0, role: role0, from, to, infos, onC
               </select>
             </label>
           )}
-          {list.length ? (
-            <PickList picks={list} value={peer} onPick={(p) => setPeer(p.id)} label="Refer it to" />
-          ) : (
-            <p className="pe-muted">No peer in that function yet. Invite one from Peers, or message someone you know.</p>
-          )}
+          <FindBox company={company} intent="refer" role={role} value={peer} onPick={(p) => (setFound({ id: p.id, first: p.first }), setPeer(p.id))} onInvite={setInviting}>
+            {list.length ? (
+              <PickList picks={list} value={peer} onPick={(p) => setPeer(p.id)} label="Refer it to" />
+            ) : (
+              <p className="pe-muted">No peer in that function yet. Search for one by name above.</p>
+            )}
+          </FindBox>
           <label className="pe-label" htmlFor={noteId}>
             A note from you
           </label>
@@ -223,7 +431,9 @@ export function TeamSheet({ company: company0, to, infos, onClose }: { company?:
       live = false;
     };
   }, [company]);
-  const picked = data?.picks.find((p) => p.id === peer) ?? null;
+  const [found, setFound] = useState<{ id: string; first: string } | null>(null);
+  const [inviting, setInviting] = useState<PeerFind | null>(null);
+  const picked = data?.picks.find((p) => p.id === peer) ?? (found && found.id === peer ? found : null);
   const send = async () => {
     if (!company || !peer || busy) return;
     setBusy(true);
@@ -241,7 +451,7 @@ export function TeamSheet({ company: company0, to, infos, onClose }: { company?:
       dialog
       className="pe-sheet"
       footer={
-        company ? (
+        company && !inviting ? (
           <div className="pe-sheet-foot">
             <span className="pe-muted">You share a thread, a note draft and the proposal.</span>
             <button type="button" className="btn btn-pine" onClick={() => void send()} disabled={!peer || busy} aria-busy={busy}>
@@ -257,12 +467,16 @@ export function TeamSheet({ company: company0, to, infos, onClose }: { company?:
         <p className="pe-muted" role="status">
           {err ?? "Finding peers to pitch with…"}
         </p>
+      ) : inviting ? (
+        <InviteStep company={company} who={inviting} intent="team" role={null} onBack={() => setInviting(null)} onDone={onClose} />
       ) : (
         <>
           <p className="pe-lead">
             Pursue <b>{data.name ?? "this company"}</b> together. Peers in functions that work beside yours come first.
           </p>
-          {list.length ? <PickList picks={list} value={peer} onPick={(p) => setPeer(p.id)} label="Team up with" /> : <p className="pe-muted">No peer fits this one yet.</p>}
+          <FindBox company={company} intent="team" role={null} value={peer} onPick={(p) => (setFound({ id: p.id, first: p.first }), setPeer(p.id))} onInvite={setInviting}>
+            {list.length ? <PickList picks={list} value={peer} onPick={(p) => setPeer(p.id)} label="Team up with" /> : <p className="pe-muted">No peer fits this one yet. Search for one by name above.</p>}
+          </FindBox>
           <label className="pe-label" htmlFor={noteId}>
             A note (optional)
           </label>
