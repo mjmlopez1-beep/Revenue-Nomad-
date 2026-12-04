@@ -9,8 +9,8 @@
  *   not on Merlin yet     Find <first name> on LinkedIn (owner audit 2026-12-03): the note is copied and a LinkedIn
  *                         people search for their name and company opens in a new tab, by the member's tap only;
  *                         "Add their email, earn 1 credit" when the member knows it (the record's own add-a-fact
- *                         editor); Enrich with Clay (the member's own Clay, their credits, the result private to
- *                         them) where Clay is on for Merlin
+ *                         editor); the find-email button (the member's own Clay, their credits, the result
+ *                         private to them), always: not connected, it says how to connect Clay
  *   a fellow member       Message on Merlin, where the page has it
  *
  * Copy the note stays beside it on every page that shows this. Nothing is sent from here.
@@ -19,8 +19,7 @@ import { useState, type ReactNode } from "react";
 import { linkedinSearchLink } from "@/lib/moveNote";
 import { useUiMaybe } from "./ui";
 import { copyText } from "./hooks";
-import { EARN_WORDS, earnOf } from "./ui3/personModel";
-import { useClay } from "./clayClient";
+import { EARN_WORDS, earnOf, type ClayNever } from "./ui3/personModel";
 import { ClayButton, ClayValue, useClayFind } from "./clay/Clay";
 import type { ClayKind } from "@/lib/clay/types";
 import "./noemail.css";
@@ -40,7 +39,7 @@ export interface NoEmailProps {
    * Who Enrich with Clay looks up (app/post/recipient.ts useClayTarget): their record, or the member's own contact
    * with no record on Merlin. Offered whenever it is set; the server refuses California, outside the US and opted out.
    */
-  clayAt?: { kind: ClayKind; id: string } | null;
+  clayAt?: { kind: ClayKind; id: string; never?: ClayNever | null } | null;
   /** Another way to reach them the page has (Message on Merlin). */
   also?: ReactNode;
   /** The new design's buttons (m-btn) or the classic ones (btn). */
@@ -78,7 +77,7 @@ export function NoEmail({ first, personId, locked, clay, clayAt, also, look = "c
         ) : null}
         {!locked && find ? <FindOnLinkedIn find={find} first={first ?? null} btn={btn} onUsed={onUsed} /> : null}
         {canAdd ? <AddEmail personId={personId!} companyId={addAt!} first={first ?? null} btn={btn} /> : null}
-        {clayFor ? <NoEmailClay kind={clayFor.kind} id={clayFor.id} first={first ?? null} /> : null}
+        {clayFor ? <NoEmailClay kind={clayFor.kind} id={clayFor.id} first={first ?? null} never={"never" in clayFor ? clayFor.never ?? null : null} /> : null}
         {also}
       </span>
     </div>
@@ -137,16 +136,17 @@ function AddEmail({ personId, companyId, first, btn }: { personId: string; compa
   );
 }
 
-/** Not on Merlin yet: Enrich with Clay, and the value as soon as Clay finds it (the page's To follows it). */
-function NoEmailClay({ kind, id, first }: { kind: ClayKind; id: string; first: string | null }) {
-  const { status } = useClay();
+/**
+ * Not on Merlin yet: the find-email button, always (Clay connected or not: it then says how to connect Clay; someone
+ * never sent to Clay: switched off, with why), and the value as soon as Clay finds it (the page's To follows it).
+ */
+function NoEmailClay({ kind, id, first, never }: { kind: ClayKind; id: string; first: string | null; never: ClayNever | null }) {
   const f = useClayFind(kind, id, "email", first ?? undefined);
-  if (!status?.on) return null;
   if (f.value) return <ClayValue value={f.value} label="Email" />;
   return (
     <span className="ne-clay">
       <span className="ne-sub">Not on Merlin yet.</span>
-      <ClayButton f={f} kind={kind} id={id} field="email" who={first} />
+      <ClayButton f={f} kind={kind} id={id} field="email" who={first} never={never} />
       {f.line}
     </span>
   );

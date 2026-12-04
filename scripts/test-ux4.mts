@@ -238,7 +238,8 @@ async function main() {
     const R = RULES;
     return R.neverWhy({ companyCountry: "United States", companyRegion: "California" }) === "california" && R.neverWhy({ companyCountry: "United Kingdom" }) === "abroad" && R.neverWhy({ companyCountry: null }) === "abroad";
   })());
-  check("Clay: not when Clay is off for the member (RN_CLAY off, or optin and not an admin)", !PM.cardOf({ me, co: coOpen, p: rec(people), clay: { on: false } }).clay.email && !PM.cardOf({ me, co: coOpen, p: rec(people), clay: null }).clay.email);
+  // Owner beta, Dec 2026: the find-email button shows with Clay off too; tapping it says how to connect Clay.
+  check("Clay: the button shows when Clay is off for the member too (RN_CLAY off, or optin and not an admin)", PM.cardOf({ me, co: coOpen, p: rec(people), clay: { on: false } }).clay.email && PM.cardOf({ me, co: coOpen, p: rec(people), clay: null }).clay.email);
   check("Clay: not for a name the member can't see", !PM.cardOf({ me, co: coOpen, p: rec({ ...people, name: L, title: L }), clay: clayOn }).clay.email);
   check("Clay: not at a locked company", !PM.cardOf({ me, co: coLocked, p: rec(people), clay: clayOn }).clay.email);
 

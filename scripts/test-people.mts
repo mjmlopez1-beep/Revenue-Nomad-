@@ -74,7 +74,7 @@ console.log("\nContact states");
   const known = { key: "k1", name: "Tess Techqa", title: "VP Engineering", company: TX.id, src: ["csv"], warmth: null, why: "In your contacts file", last: null, lastKind: null, email: "tess@latticefreight.example", profile: null, record: "p_qa_tess", member: null, away: false } as never;
   const c1b = PM.cardOf({ me, co: TX, p: tess, known, clay: { on: true } });
   const s1b = PM.contactState(c1b, "email", { clay: clayOn, site: true });
-  check("1. in the member's own contacts: \"You have their email\" (theirs alone)", s1b.k === "have" && s1b.src === "yours" && /own contacts/.test(PM.contactSub(s1b, "Tess")), s1b);
+  check("1. in the member's own contacts: \"In your own contacts\" (theirs alone), with Add it to Merlin for a credit into the empty slot", s1b.k === "have" && s1b.src === "yours" && PM.contactHead(s1b) === "In your own contacts" && /Only you see it/.test(PM.contactSub(s1b, "Tess")) && s1b.add === "credit", s1b);
   const c1c = PM.cardOf({ me, co: TX, p: tess, clay: { on: true } });
   const s1c = PM.contactState(c1c, "email", { clay: clayOn, site: true, clayValue: "tess@latticefreight.example" });
   check("1. found with the member's Clay: \"You have their email\", private to them", s1c.k === "have" && s1c.src === "clay" && /Private to you/.test(PM.contactSub(s1c, "Tess")), s1c);
@@ -95,23 +95,23 @@ console.log("\nContact states");
   const ready = PM.contactState(c3, "email", { clay: clayOn, site: true });
   check("3. nobody has it, Clay connected: \"Not on Merlin yet\" with Enrich with Clay", ready.k === "missing" && ready.clay === "ready" && PM.contactHead(ready) === "Not on Merlin yet" && /Enrich with Clay finds Tess's work email/.test(PM.contactSub(ready, "Tess")), ready);
   const conn = PM.contactState(c3, "email", { clay: { on: true, connected: false }, site: true });
-  check("3. Clay not connected: Connect Clay in Settings", conn.k === "missing" && conn.clay === "connect" && /Connect Clay in Settings/.test(PM.contactSub(conn, "Tess")), conn);
+  check("3. Clay not connected: the find-email button still shows (it opens the connect sheet)", conn.k === "missing" && conn.clay === "connect" && !!conn.target && /Find Tess's work email with your own Clay/.test(PM.contactSub(conn, "Tess")), conn);
   const broken = PM.contactState(c3, "email", { clay: { on: true, connected: true, broken: true }, site: true });
   check("3. Clay stopped answering: the same connect state", broken.k === "missing" && broken.clay === "connect");
   const ca = PM.contactState(PM.cardOf({ me, co: { ...TX, region: "California" }, p: tess, clay: { on: true } }), "email", { clay: clayOn, site: true });
-  check("3. a company in California: said plainly, no Clay button", ca.k === "missing" && ca.clay === "never" && ca.never === "california" && /never sends people in California to Clay/.test(PM.contactSub(ca, "Tess")), ca);
+  check("3. a company in California: the button shows switched off, with the reason", ca.k === "missing" && ca.clay === "never" && ca.never === "california" && /never sends people in California to Clay/.test(PM.CLAY_NEVER_WORDS[ca.never!]), ca);
   const uk = PM.contactState(PM.cardOf({ me, co: { ...TX, country: "United Kingdom", region: null }, p: tess, clay: { on: true } }), "email", { clay: clayOn, site: true });
-  check("3. outside the US: said plainly, no Clay button", uk.k === "missing" && uk.clay === "never" && uk.never === "abroad" && /only looks up people in the United States/.test(PM.contactSub(uk, "Tess")), uk);
+  check("3. outside the US: the button shows switched off, with the reason", uk.k === "missing" && uk.clay === "never" && uk.never === "abroad" && /only looks up people in the United States/.test(PM.CLAY_NEVER_WORDS[uk.never!]), uk);
   const nohq = PM.contactState(PM.cardOf({ me, co: { ...TX, country: null, region: null }, p: tess, clay: { on: true } }), "email", { clay: clayOn, site: true });
-  check("3. no HQ on file: said plainly (only people known to be in the US go to Clay)", nohq.k === "missing" && nohq.clay === "never" && nohq.never === "no_hq" && /HQ isn't on file/.test(PM.contactSub(nohq, "Tess")), nohq);
+  check("3. no HQ on file: switched off, with the reason (only people known to be in the US go to Clay)", nohq.k === "missing" && nohq.clay === "never" && nohq.never === "no_hq" && /HQ isn't on file/.test(PM.CLAY_NEVER_WORDS[nohq.never!]), nohq);
   const nosite = PM.contactState(c3, "email", { clay: clayOn, site: false });
   check("3. no website on file: Clay needs it, offer to add it", nosite.k === "missing" && nosite.clay === "no_site" && /Clay needs the company's website/.test(PM.contactSub(nosite, "Tess")), nosite);
   const off = PM.contactState(c3, "email", { clay: { on: false, connected: false }, site: true });
-  check("3. Clay off for the member: \"Not on Merlin yet\", Add it for a credit, nothing of Clay", off.k === "missing" && off.clay === "off" && off.earn === "credit" && !/Clay/.test(PM.contactSub(off, "Tess")), off);
+  check("3. Clay off for the member: \"Not on Merlin yet\", Add it for a credit, and the find-email button that says how to connect Clay", off.k === "missing" && off.clay === "connect" && off.earn === "credit" && !!off.target, off);
   const ph = PM.contactState(c3, "phone", { clay: clayOn, site: true });
   check("3. a missing phone: \"Phone not on file\", never a Clay button (Clay finds emails only)", ph.k === "missing" && ph.clay === "off" && PM.contactHead(ph) === "Phone not on file" && /Clay finds work emails only/.test(PM.contactSub(ph, "Tess")) && !c3.clay.phone, ph);
   const card = src("app/post/ui3/PersonCard.tsx");
-  check("the person view draws each state with its one action: Unlock, Unlock name and title, See what opens the company, Enrich with Clay, Connect Clay in Settings, Add the company's website or HQ, Add it", /Unlock \{s\.field === "email" \? "email" : "phone"\} · \{s\.price \?\? 1\} credit/.test(card) && /Unlock name and title/.test(card) && /See what opens the company/.test(card) && /<ClayEnrich /.test(card) && /Connect Clay in Settings/.test(card) && /href=\{CLAY_SETTINGS\}/.test(card) && /Add the company's website/.test(card) && /Add the company's HQ/.test(card) && /rememberTap\("p", p\.id, "email"\)/.test(card));
+  check("the person view draws each state with its one action: Unlock, Unlock name and title, See what opens the company, the find-email button (ClayEnrich: ready, connect or never), Add the company's website or HQ, Add it, Use it and Add it to Merlin", /Unlock \{s\.field === "email" \? "email" : "phone"\} · \{s\.price \?\? 1\} credit/.test(card) && /Unlock name and title/.test(card) && /See what opens the company/.test(card) && /<ClayEnrich /.test(card) && /s\.clay === "ready" \|\| s\.clay === "connect" \|\| s\.clay === "never"/.test(card) && /Add the company's website/.test(card) && /Add the company's HQ/.test(card) && /<AddToMerlin /.test(card) && /Use it/.test(card));
   check("an unlock is the record's own unlock (it quotes, asks first, offers Undo): ui.unlock, never a spend of its own", /onClick=\{\(\) => void ui\.unlock\(fact\)\}/.test(card) && !/fetch\(/.test(card));
 }
 
@@ -235,7 +235,7 @@ console.log("\nThe company page");
   const cc = src("app/post/clayClient.ts");
   const clay = src("app/post/clay/Clay.tsx");
   check("a pending Clay lookup is shared: the view shows Finding in your Clay until Clay answers, wherever it is opened", /finding: Record<string, true>/.test(cc) && /clayFinding\(snapNow, kind, id, field\)/.test(clay) && /line \?\? \(finding \? \{ kind: "finding"/.test(clay));
-  check("a found email lands in the view without a reload (the shared results; the state becomes \"You have their email\")", /clayValue: p \? clayValueOf\(clay\.mine, "p", p\.id, "email"\)/.test(card) && /keep\(b\)/.test(cc));
+  check("a found email lands in the view without a reload (the shared results; the state becomes \"You have their email\")", /const clayValue = p \? clayValueOf\(clay\.mine, "p", p\.id, field\)/.test(card) && /keep\(b\)/.test(cc));
   const css = src("app/post/ui3/pages.css");
   check("phone width: the states stack in one column, the actions are 40 px to tap", /@media \(max-width: 760px\) \{\s*\.ui3 \.pc-inline\.pc-sts \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(css) && /min-height: 40px/.test(css));
 }
@@ -257,7 +257,7 @@ console.log("\nClay, email only");
   globalThis.fetch = real;
   check("the page never asks for a phone: answered in words, nothing fetched", a.state === "error" && a.code === "email_only" && asked === 0, { a, asked });
   const card = src("app/post/ui3/PersonCard.tsx");
-  check("the person view never offers Clay for a phone", /if \(s\.clay === "ready" && p\) parts\.push\(<ClayEnrich/.test(card) && /field === "email" && !!x\.clay\?\.on/.test(src("app/post/ui3/personModel.ts")));
+  check("the person view never offers Clay for a phone", /&& s\.target\) parts\.push\(<ClayEnrich/.test(card) && /if \(field !== "email" \|\| !target\) return \{ k: "missing", field, clay: "off"/.test(src("app/post/ui3/personModel.ts")));
 }
 
 /* ---------- 7. whose address a note goes to: one lookup, every source, every entry point ---------- */

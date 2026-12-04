@@ -89,6 +89,8 @@ export interface ClayTarget {
   id: string;
   /** The company they are at (its public id), as the page knows it: where Clay's California and US rules are read. */
   at: string | null;
+  /** Merlin never sends them to Clay (their company in California, outside the US, or not placed): the button shows off, with why. */
+  never?: "california" | "abroad" | "no_hq" | "opted_out" | null;
 }
 
 /**

@@ -20,6 +20,8 @@ import { CLAY_WORDS as W } from "@/lib/clay/types";
 import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { CLAY_NOTICE_WORDS, CLAY_SETTINGS, clayFinding, clayValueOf, disconnectClay, findWithClay, loadClay, rememberTap, startClay, takeClayNotice, takeWaitingTap, useClay } from "../clayClient";
+import { Sheet } from "../ui";
+import { CLAY_NEVER_WORDS, type ClayNever } from "../ui3/personModel";
 import "./clay.css";
 
 /** Clay's own mark (its colours, never changed), as the brand files give it. */
@@ -155,17 +157,31 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
 }
 
 /**
- * The one Clay button, the same on every page: "Find with Clay" beside the empty email or phone it
- * fills (connected), "Connect Clay" or "Reconnect Clay" otherwise (the tap is remembered and runs
- * once by itself on the way back). Nothing is sent to Clay until the member taps it.
+ * The one find-email button, the same on every page and always there beside a missing work email (owner beta, Dec 2026:
+ * "the button was simply missing" while Clay wasn't connected). Connected, "Enrich with Clay" looks the person up with
+ * the member's own Clay. Not connected (or Clay off for Merlin, or Clay stopped answering), "Find email with Clay" opens
+ * a short sheet: what it does in one line and Connect Clay, to Connections (the tap is remembered and runs once on the
+ * way back). `never`: a person Merlin never sends to Clay (California, outside the US, no HQ on file, opted out): the
+ * button shows switched off, with the reason beside it. Nothing is sent to Clay until the member taps it.
  */
-export function ClayButton({ f, kind, id, field, who }: { f: ClayFind; kind: ClayKind; id: string; field: ClayField; who?: string | null }) {
+export function ClayButton({ f, kind, id, field, who, never }: { f: ClayFind; kind: ClayKind; id: string; field: ClayField; who?: string | null; never?: ClayNever | null }) {
   const { status } = useClay();
+  const [asking, setAsking] = useState(false);
   // Email only: never a Clay button beside a phone.
   if (field !== "email") return null;
   const what = field === "email" ? "email" : "phone number";
   const whose = who ? `${who}'s` : "their";
-  const connected = !!status?.connected && !status.broken;
+  if (never)
+    return (
+      <span className="cy-never" data-clay-never={never}>
+        <button type="button" className="cy-btn off" disabled aria-disabled="true" data-clay={field} aria-label={`Find email with Clay: off for ${who ?? "them"}. ${CLAY_NEVER_WORDS[never]}`}>
+          <ClayIcon size={14} />
+          <span>Find email with Clay</span>
+        </button>
+        <span className="cy-line cy-never-why">{CLAY_NEVER_WORDS[never]}</span>
+      </span>
+    );
+  const connected = !!status?.on && !!status.connected && !status.broken;
   if (connected)
     return (
       <button type="button" className="cy-btn" disabled={f.finding} aria-busy={f.finding} aria-label={f.finding ? W.finding : `Enrich with Clay: find ${whose} work ${what}`} title={W.tipLong} onClick={f.run} data-clay={field}>
@@ -173,26 +189,56 @@ export function ClayButton({ f, kind, id, field, who }: { f: ClayFind; kind: Cla
         <span>{f.finding ? "Finding" : W.tip}</span>
       </button>
     );
-  // Not connected (or Clay stopped answering): connect, then this same slot runs once by itself.
-  const canStart = !!status?.broken || status?.ready !== false;
+  // Not connected, Clay off for Merlin, or Clay stopped answering: the button still shows, and says what connecting does.
   return (
-    <button
-      type="button"
-      className="cy-btn off"
-      aria-label={`${status?.broken ? "Reconnect Clay" : "Connect Clay"} to find ${whose} ${what}`}
-      title={status?.broken ? W.reconnect : `${W.tipConnect}. Uses your Clay credits, never Merlin's.`}
-      data-clay={field}
-      onClick={() => {
-        rememberTap(kind, id, field);
-        if (canStart) startClay();
-        else f.run();
-      }}
-    >
-      <ClayIcon size={14} />
-      <span>{status?.broken ? "Reconnect Clay" : "Connect Clay"}</span>
-    </button>
+    <>
+      <button type="button" className="cy-btn off" aria-haspopup="dialog" aria-label={`Find ${whose} email with Clay`} data-clay={field} data-clay-connect onClick={() => setAsking(true)}>
+        <ClayIcon size={14} />
+        <span>Find email with Clay</span>
+      </button>
+      {asking && <ClayConnectSheet kind={kind} id={id} field={field} who={who ?? null} onClose={() => setAsking(false)} />}
+    </>
   );
 }
+
+/**
+ * "Find email with Clay" while Clay isn't connected: what it does in one line, and Connect Clay (to Connections, where
+ * the member connects their own Clay). The tap is remembered: back from connecting, this person's lookup runs once.
+ */
+export function ClayConnectSheet({ kind, id, field, who, onClose }: { kind: ClayKind; id: string; field: ClayField; who: string | null; onClose: () => void }) {
+  const { status } = useClay();
+  const broken = !!status?.broken;
+  return (
+    // A sheet over the page: taps inside it stay inside it (the row or card under it never sees them).
+    <span onClick={(e) => e.stopPropagation()} style={{ display: "contents" }}>
+      <Sheet title={broken ? "Reconnect Clay" : `Find ${who ? `${who}'s` : "their"} work email`} onClose={onClose} dialog className="cy-sheet">
+        <ClayConnectBody kind={kind} id={id} field={field} broken={broken} off={!!status && !status.on} onClose={onClose} />
+      </Sheet>
+    </span>
+  );
+}
+/** The connect sheet's body: the one line, and Connect Clay (to Connections) or Not now. */
+export function ClayConnectBody({ kind, id, field, broken, off, onClose }: { kind: ClayKind; id: string; field: ClayField; broken: boolean; off: boolean; onClose: () => void }) {
+  return (
+    <div className="cy-sheet-b" data-clay-sheet>
+      <p className="cy-sheet-l">
+        <ClayIcon size={20} />
+        <span>{broken ? W.reconnect : CLAY_CONNECT_LINE}</span>
+      </p>
+      {off && <p className="cy-sheet-n">{W.off}</p>}
+      <div className="cy-sheet-a">
+        <a className="btn btn-pine cy-sheet-go" href={CLAY_SETTINGS} data-clay-go onClick={() => rememberTap(kind, id, field)}>
+          {broken ? "Reconnect Clay" : "Connect Clay"}
+        </a>
+        <button type="button" className="btn" onClick={onClose}>
+          Not now
+        </button>
+      </div>
+    </div>
+  );
+}
+/** What connecting Clay does, in one line. */
+export const CLAY_CONNECT_LINE = "Connect your own Clay and Merlin finds a person's work email with it, on your Clay credits. Only you see what it finds.";
 
 function ClayLine({ line }: { line: NonNullable<Line> }) {
   if (line.kind === "finding")
@@ -246,7 +292,7 @@ export const clayFills = (cell: Cell | undefined): boolean => !cell || cell.s ==
  * `cell`: the slot's cell, when Merlin holds a record; Clay shows only while it is empty. `note`: say
  * once what Clay uses and who sees it.
  */
-export function ClayFill({ kind, id, field, label, who, cell, note = false, children }: { kind: ClayKind; id: string; field: ClayField; label: string; who?: string | null; cell?: Cell; note?: boolean; children: ReactNode }) {
+export function ClayFill({ kind, id, field, label, who, cell, note = false, never, children }: { kind: ClayKind; id: string; field: ClayField; label: string; who?: string | null; cell?: Cell; note?: boolean; never?: ClayNever | null; children: ReactNode }) {
   const { status } = useClay();
   const f = useClayFind(kind, id, field, who ?? undefined);
   // A phone: a value the member's Clay found before still shows; otherwise the slot as it is, with no Clay button.
@@ -256,7 +302,18 @@ export function ClayFill({ kind, id, field, label, who, cell, note = false, chil
         <ClayValue value={f.value} label={label} />
       </span>
     );
-  if (!f.on) return <>{children}</>;
+  // Clay off for Merlin (or still loading): a missing work email still carries the button, which says how to connect Clay.
+  if (!f.on)
+    return field === "email" && clayFills(cell) ? (
+      <span className="cy-fill">
+        <span className="cy-fill-a">
+          {children}
+          <ClayButton f={f} kind={kind} id={id} field={field} who={who} never={never} />
+        </span>
+      </span>
+    ) : (
+      <>{children}</>
+    );
   if (f.value)
     return (
       <span className="cy-fill">
@@ -269,7 +326,7 @@ export function ClayFill({ kind, id, field, label, who, cell, note = false, chil
     <span className="cy-fill">
       <span className="cy-fill-a">
         {children}
-        <ClayButton f={f} kind={kind} id={id} field={field} who={who} />
+        <ClayButton f={f} kind={kind} id={id} field={field} who={who} never={never} />
       </span>
       {f.line}
       {note && !f.line && status?.connected && !status.broken && <small className="cy-fill-note">{W.uses}. Only you see what it finds.</small>}

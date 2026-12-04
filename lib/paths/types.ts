@@ -292,12 +292,19 @@ export interface KnownPersonView {
   member: string | null;
   /** The member said "Not a relationship": kept out of ways in, listed under Set aside. */
   away: boolean;
+  /** Seats (public ids) the member's own contact matched as their holder ("You know this person"), at companies they can see. */
+  seats?: string[];
 }
 
 export interface KnownView {
   people: KnownPersonView[];
   /** Locked companies where someone from the member's own files works (fromFile): a count only, never which. They show once opened. */
   locked: number;
+  /**
+   * People the member knows only as the fractional who held a seat (KnownPersonView.seats), at no company of their own:
+   * listed apart from `people` (they don't work there), for the seat holder's card. The member's own, like `people`.
+   */
+  holders?: KnownPersonView[];
   /** What each source brought, as counts. */
   sources: { google: boolean; linkedin: number | null; csv: number | null; messages: number };
 }

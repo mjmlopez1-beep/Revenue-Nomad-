@@ -756,12 +756,26 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
   const p = pathsOf(s, m.id);
   const hide = lockedMatchesHidden();
   const people: (KnownPersonView & { r: number })[] = [];
+  const holders: KnownPersonView[] = [];
+  const g = T.graph(seed, s);
   let messages = 0;
   const locked = new Set<string>();
   for (const c of contacts) {
     if (c.src.includes("messages")) messages++;
     // The member themself is never someone they know.
     if (c.member === m.id || (c.nameKey && c.nameKey === me.nameKey)) continue;
+    // Someone the member knows only as the fractional who held a seat there ("You know this person": their own Google
+    // contact matched a seat holder they can see by name). Not someone who works there, so listed apart, by the seats'
+    // public ids, at companies the member can see: a seat holder's card reads their email from here (the member's own).
+    if (!c.companyId && !c.member && c.seats?.length) {
+      const seats = c.seats.filter((id) => {
+        const e = g.engagements.get(id);
+        return !!e && me.visible(e.companyId);
+      });
+      if (seats.length && !isAway(c, away))
+        holders.push({ key: c.key, name: c.name, title: c.title, company: null, src: c.src, warmth: c.shown ?? null, why: c.why, last: c.lastMet ?? null, lastKind: c.lastMet ? ((c.meetings ?? 0) > 0 ? "Meeting" : "Email") : null, email: c.email, profile: c.linkedin, record: null, member: null, away: false, seats: seats.map((id) => T.pubId(id)) });
+      continue;
+    }
     if (!c.companyId && !c.member) continue;
     const seen = !!c.companyId && me.visible(c.companyId);
     // Someone from the member's own files at a company still locked for them: counted, never which (types.ts fromFile).
@@ -794,6 +808,7 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
       record: recs.length === 1 ? T.pubId(recs[0].id) : null,
       member: c.member ? T.pubId(c.member) : null,
       away: isAway(c, away),
+      ...(c.seats?.length ? { seats: c.seats.filter((id) => !!g.engagements.get(id) && me.visible(g.engagements.get(id)!.companyId)).map((id) => T.pubId(id)) } : {}),
       r: (c.warmth ? 10 - WARM_ORDER.indexOf(c.warmth) : 0) * 1e9 + (last ? Date.parse(`${last}T12:00:00Z`) / 1e3 : 0),
     });
   }
@@ -801,6 +816,7 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
   return {
     people: people.slice(0, KNOWN_MAX).map(({ r: _r, ...x }) => x), // eslint-disable-line @typescript-eslint/no-unused-vars
     locked: locked.size,
+    holders: holders.slice(0, KNOWN_MAX),
     sources: { google: networkOn() && !!(s as WithPaths).network?.[m.id]?.google, linkedin: p?.linkedin ? p.linkedin.rows.length : null, csv: p?.csv ? p.csv.rows.length : null, messages },
   };
 }

@@ -74,12 +74,13 @@ export const clayFinds = (f: unknown): f is "email" => f === "email";
 /**
  * What a find is for: a person on a company record ("p"), a fractional not on Merlin ("f"), or someone from the
  * member's own contacts with no record on Merlin ("k": their LinkedIn connections file, contacts file or Google,
- * by clayContactId of the member's own key for them, KnownPersonView.key).
+ * by clayContactId of the member's own key for them, KnownPersonView.key), or the fractional who held a seat on a
+ * company record ("s": the seat's public id, its holder's name as the member sees it).
  */
-export type ClayKind = "p" | "f" | "k";
+export type ClayKind = "p" | "f" | "k" | "s";
 /** The key a result is kept under: kind and the record's public id. */
 export const clayKey = (kind: ClayKind, id: string) => `${kind}:${id}`;
-export const CLAY_KEY = /^[pfk]:[A-Za-z0-9_-]{1,64}$/;
+export const CLAY_KEY = /^[pfks]:[A-Za-z0-9_-]{1,64}$/;
 
 /**
  * The id a find takes for someone from the member's own contacts (ClayKind "k"): their key (KnownPersonView.key, which

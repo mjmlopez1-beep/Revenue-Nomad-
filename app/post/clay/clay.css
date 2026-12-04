@@ -134,3 +134,24 @@
 .co-table .cy-src { font-size: 12px; }
 .co-table .cy-copy { display: none; }
 .co-people.co-people-clay { grid-template-columns: minmax(130px, 1.1fr) minmax(100px, 0.8fr) minmax(280px, 2fr) minmax(190px, 1.3fr) minmax(80px, 0.6fr) minmax(100px, 0.8fr); min-width: 880px; }
+
+/* Find email with Clay, switched off for a person Merlin never sends to Clay: the button and the reason beside it. */
+.cy-never { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; max-width: 100%; }
+.cy-btn:disabled { cursor: not-allowed; opacity: .55; }
+.cy-btn:disabled:hover { border-color: var(--m-line-2, var(--line-strong, #cdd4d0)); background: var(--m-panel, var(--surface, #fff)); }
+.cy-never-why { display: block; white-space: normal; font-size: 12.5px; color: var(--m-muted, var(--muted, #5b6661)); }
+/* The sheet "Find email with Clay" opens while Clay isn't connected: one line, Connect Clay. */
+.cy-sheet-b { display: flex; flex-direction: column; gap: 14px; }
+.cy-sheet-l { display: flex; align-items: flex-start; gap: 10px; margin: 0; font-size: 16px; line-height: 1.45; color: var(--m-ink, var(--ink, #0a1a13)); }
+.cy-sheet-l .cy-icon { margin-top: 2px; }
+.cy-sheet-n { margin: 0; font-size: 14px; color: var(--m-muted, var(--muted, #5b6661)); }
+.cy-sheet-a { display: flex; flex-wrap: wrap; gap: 10px; }
+.cy-sheet-a .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.cy-sheet-go { text-decoration: none; }
+/* In your Google contacts: the member's own address or phone for this person, with Use it and Add it to Merlin. */
+.gk { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gk-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.gk-l { font-size: 13px; font-weight: 600; color: var(--m-muted, var(--muted, #5b6661)); }
+.gk-v { font-weight: 600; color: var(--m-ink, var(--ink, #0a1a13)); overflow-wrap: anywhere; user-select: all; }
+.gk-a { display: flex; flex-wrap: wrap; gap: 8px; }
+.gk-n { font-size: 12.5px; color: var(--m-muted, var(--muted, #5b6661)); }

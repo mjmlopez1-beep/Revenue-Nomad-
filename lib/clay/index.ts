@@ -413,6 +413,23 @@ export async function resolveTarget(m: Member, kind: ClayKind, id: string, o: { 
     if (!companyIdentifier(site)) return { problem: W.noSite, code: "no_site" };
     return { ok: { name, company: info.c.name, ...site } };
   }
+  if (kind === "s") {
+    // The fractional who held a seat on a company record, by the seat's public id: their name as the member sees it there.
+    const info = mv.bySeat.get(id);
+    const e = info?.engs.find((x) => x.id === id);
+    if (!info || !e) return { problem: W.noPerson, code: "no_person" };
+    if (info.c.hidden) return { problem: W.companyLocked, code: "company_locked" };
+    const op = e.cells.operator as { s?: string; v?: unknown; member?: unknown } | undefined;
+    const name = cellV(op);
+    if (!name || /\(name hidden\)$/.test(name)) return { problem: W.nameFirst, code: "name_first" };
+    if (op?.member) return { problem: "They're on Merlin already: message them there.", code: "on_merlin" };
+    // A seat holder carries no location of their own: the company's HQ stands in (rules.ts), and Remove my name there.
+    const never = neverWhy({ companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, optedOut: await clayOptedOutAt(info.c.id, name) });
+    if (never) return { never };
+    const site = { website: cellV(info.c.cells.website) };
+    if (!companyIdentifier(site)) return { problem: W.noSite, code: "no_site" };
+    return { ok: { name, company: info.c.name, ...site } };
+  }
   const { fractionalsView } = await import("../fractionals");
   const fv = await fractionalsView(m.token);
   const r = fv?.records.find((x) => x.id === id);
@@ -524,7 +541,7 @@ export interface FindInput {
  */
 export async function findWithClay(m: Member, raw: FindInput, o: { waitMs?: number; nowMs?: number; asMember?: boolean } = {}): Promise<ClayFindAnswer> {
   if (!clayOn(m.email)) throw new ClayProblem(W.off, 404, "off");
-  const kind = raw.kind === "f" ? "f" : raw.kind === "p" ? "p" : raw.kind === "k" ? "k" : null;
+  const kind = raw.kind === "f" ? "f" : raw.kind === "p" ? "p" : raw.kind === "k" ? "k" : raw.kind === "s" ? "s" : null;
   // Email only: a phone is refused in words, before anything (no call to Clay, nothing counted).
   if (raw.field === "phone") throw new ClayProblem(W.emailOnly, 400, "email_only");
   const field = CLAY_FIELDS.includes(raw.field as ClayField) ? (raw.field as ClayField) : null;

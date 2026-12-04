@@ -78,8 +78,12 @@ export type Contact =
    * when it last counted as verified (YYYY-MM).
    */
   | { k: "value"; v: string; confirm?: Earn | "free"; vat?: string }
-  /** From the member's own contacts file: theirs alone. */
-  | { k: "yours"; v: string }
+  /**
+   * From the member's own contacts (Google: their contacts, Gmail's senders and recipients, calendar guests; or their own
+   * files): theirs alone, never in the exchange. `src`: "google" when Google gave it. `add`: their record's slot is empty, so
+   * the member may add it to Merlin, with what that earns now (false: not here). Nothing is added until they tap.
+   */
+  | { k: "yours"; v: string; src: "google" | "own"; add: Earn | null | false }
   /** On file, locked: what opening it costs (Merlin asks first). */
   | { k: "locked"; price: number }
   /** Opens after something else: their name, or the company. */
@@ -104,8 +108,10 @@ export interface Card {
   email: Contact;
   phone: Contact;
   linkedin: Contact;
-  /** Find with Clay is offered for this field (Clay on for the member, name seen, company open, not on file). Who is never sent, the server says on the tap. */
+  /** The find-email button shows for this field (name seen, company open, not on file), whether or not Clay is connected yet. Who is never sent, the server says on the tap. */
   clay: { email: boolean; phone: boolean };
+  /** The member's own contact for them (KnownPersonView.key, and the company they are at), for a find with no record on Merlin. */
+  known: { key: string; company: string | null } | null;
   /** A fellow member on Merlin (their public id): Message on Merlin. */
   member: string | null;
   /** The record on file (PersonRec.id), when there is one. */
@@ -137,8 +143,9 @@ export interface CardIn {
   clay?: { on: boolean } | null;
 }
 
-const contactOf = (cell: Cell | undefined, named: boolean, coLocked: boolean, earn: Earn | null, own: string | null, confirm: Earn | null = null): Contact => {
-  if (own) return { k: "yours", v: own };
+const contactOf = (cell: Cell | undefined, named: boolean, coLocked: boolean, earn: Earn | null, own: string | null, confirm: Earn | null = null, ownSrc: "google" | "own" = "own"): Contact => {
+  // Theirs from their own contacts: Add it to Merlin only into an empty slot on a record whose name they see, at a company they see.
+  if (own) return { k: "yours", v: own, src: ownSrc, add: cell?.s === "empty" && named && !coLocked ? earn : false };
   if (!cell) return { k: "none" };
   if (cell.s === "value") {
     const free = !cell.mine && !cell.system && !cell.from && !cell.iv && !cell.found;
@@ -170,13 +177,15 @@ export function cardOf(x: CardIn): Card {
   const ownProfile = !p || p.cells.linkedin?.s !== "value" ? k?.profile ?? null : null;
   const recNamed = !!recName;
   const conf = (field: string) => (co && !coLocked && p ? confirmEarnOf(x.me, co.id, p.cells[field]) : null);
-  const email = p ? contactOf(p.cells.email, recNamed, coLocked, earn("email"), ownEmail, conf("email")) : ownEmail ? { k: "yours" as const, v: ownEmail } : { k: "none" as const };
+  const ownSrc: "google" | "own" = k?.src.includes("google") ? "google" : "own";
+  const email = p ? contactOf(p.cells.email, recNamed, coLocked, earn("email"), ownEmail, conf("email"), ownSrc) : ownEmail ? { k: "yours" as const, v: ownEmail, src: ownSrc, add: false as const } : { k: "none" as const };
   const phone = p ? contactOf(p.cells.phone, recNamed, coLocked, earn("phone"), null, conf("phone")) : { k: "none" as const };
-  const linkedin = p ? contactOf(p.cells.linkedin, recNamed, coLocked, earn("linkedin"), ownProfile, conf("linkedin")) : ownProfile ? { k: "yours" as const, v: ownProfile } : { k: "none" as const };
+  const linkedin = p ? contactOf(p.cells.linkedin, recNamed, coLocked, earn("linkedin"), ownProfile, conf("linkedin"), ownSrc) : ownProfile ? { k: "yours" as const, v: ownProfile, src: ownSrc, add: false as const } : { k: "none" as const };
   // Clay: one person, by the name the member sees, at a company they see: the same rule as the full record's.
   // Who is never sent (California, outside the US, opted out) is the server's to say, from the person's own
   // location before the company's HQ (lib/clay/rules.ts): the tap answers in words and nothing goes to Clay.
-  const clayOk = !!x.clay?.on && !!p && recNamed && !!co && !coLocked;
+  // Shown whether or not Clay is connected (or on for Merlin): the button then says how to connect it (owner beta, Dec 2026).
+  const clayOk = !!p && recNamed && !!co && !coLocked;
   // Email only: Clay is never asked for a phone (lib/clay/types.ts CLAY_FIELDS).
   const clay = { email: clayOk && p?.cells.email?.s === "empty" && !ownEmail, phone: false };
   const how = [...(x.how ?? []), ...(k ? [k.why].filter(Boolean) : [])].filter((s, n, a) => !!s && a.indexOf(s) === n);
@@ -196,6 +205,7 @@ export function cardOf(x: CardIn): Card {
     phone,
     linkedin,
     clay,
+    known: k && !k.away ? { key: k.key, company: k.company } : null,
     member,
     rec: p?.id ?? null,
     addThem,
@@ -297,12 +307,12 @@ export function clayNeverOf(co: Pick<CardCo, "country" | "region"> | null | unde
 }
 
 /**
- * What Enrich with Clay can do for this person's missing work email:
- *   ready      connected: the button runs it with the member's own Clay
- *   connect    not connected (or Clay stopped answering): a link to connect Clay in Settings
- *   never      the rules keep them from Clay (California, outside the US, no HQ on file, opted out): said plainly, no button
+ * What the find-email button does for this person's missing work email (it always shows where there is someone to look up):
+ *   ready      Clay connected: the button runs it with the member's own Clay
+ *   connect    Clay not connected, off for Merlin, or it stopped answering: the button opens a sheet that says how to connect Clay
+ *   never      the rules keep them from Clay (California, outside the US, no HQ on file, opted out): the button shows off, with why
  *   no_site    Clay needs the company's website: offer to add it
- *   off        Clay isn't on for this member, or there is no record to look up (only the member's own contact)
+ *   off        nobody to look up: no name seen, no company open, or a phone (Clay finds work emails only)
  */
 export type ClayGate = "ready" | "connect" | "never" | "no_site" | "off";
 
@@ -316,9 +326,10 @@ export type ClayGate = "ready" | "connect" | "never" | "no_site" | "off";
  *            allows; both: Add it, and what that earns now (`earn`, false: nothing to add here)
  */
 export type ContactState =
-  | { k: "have"; field: "email" | "phone"; v: string; src: "record" | "yours" | "clay" }
+  /** `known`: where the member's own copy came from (src "yours"). `add`: Add it to Merlin, with what it earns (false: not here). */
+  | { k: "have"; field: "email" | "phone"; v: string; src: "record" | "yours" | "clay"; known?: "google" | "own"; add?: Earn | null | false }
   | { k: "unlock"; field: "email" | "phone"; via: "self" | "name" | "company"; price: number | null }
-  | { k: "missing"; field: "email" | "phone"; clay: ClayGate; never: ClayNever | null; earn: Earn | null | false };
+  | { k: "missing"; field: "email" | "phone"; clay: ClayGate; never: ClayNever | null; earn: Earn | null | false; /** Who the button looks up: their record, or the member's own contact. */ target?: { kind: "p" | "k"; id: string } | null };
 
 export interface ContactCtx {
   /** What the member's own Clay found for this field, if anything. */
@@ -327,28 +338,33 @@ export interface ContactCtx {
   clay?: { on: boolean; connected: boolean; broken?: boolean } | null;
   /** The company's website is on file (Clay looks a person up by it). */
   site?: boolean;
+  /** The member's own contact's Clay id (lib/clay/types.ts clayContactId of Card.known.key), for someone with no record. */
+  contactId?: string | null;
 }
 
 /** The contact state of one field on a person card (cardOf), with Clay as the member has it. */
 export function contactState(card: Card, field: "email" | "phone", x: ContactCtx = {}): ContactState {
   const c = card[field];
   if (c.k === "value") return { k: "have", field, v: c.v, src: "record" };
-  if (c.k === "yours") return { k: "have", field, v: c.v, src: "yours" };
+  if (c.k === "yours") return { k: "have", field, v: c.v, src: "yours", known: c.src, add: c.add };
   if (x.clayValue) return { k: "have", field, v: x.clayValue, src: "clay" };
   if (c.k === "locked") return { k: "unlock", field, via: "self", price: c.price };
   if (c.k === "after") return c.what === "name" ? { k: "unlock", field, via: "name", price: card.nameLock?.price ?? 1 } : { k: "unlock", field, via: "company", price: null };
   const earn: Earn | null | false = c.k === "add" ? c.earn : false;
-  // Clay: a work email only, for a record whose name the member sees at a company they see.
-  const can = field === "email" && !!x.clay?.on && !!card.rec && card.named && !!card.co && !card.co.locked;
-  if (!can) return { k: "missing", field, clay: "off", never: null, earn };
+  // The find-email button: a work email only, for someone whose name the member sees at a company they see: their record,
+  // else the member's own contact there (kind "k", by their own key: x.contactId). Shown whether or not Clay is connected.
+  const target = !card.named || !card.co || card.co.locked ? null : card.rec ? { kind: "p" as const, id: card.rec } : card.known?.company && x.contactId ? { kind: "k" as const, id: x.contactId } : null;
+  if (field !== "email" || !target) return { k: "missing", field, clay: "off", never: null, earn };
   const never = clayNeverOf(card.co);
-  if (never) return { k: "missing", field, clay: "never", never, earn };
-  if (x.site === false) return { k: "missing", field, clay: "no_site", never: null, earn };
-  return { k: "missing", field, clay: x.clay?.connected && !x.clay.broken ? "ready" : "connect", never: null, earn };
+  if (never) return { k: "missing", field, clay: "never", never, earn, target };
+  const ready = !!x.clay?.on && !!x.clay.connected && !x.clay.broken;
+  if (ready && x.site === false) return { k: "missing", field, clay: "no_site", never: null, earn, target };
+  return { k: "missing", field, clay: ready ? "ready" : "connect", never: null, earn, target };
 }
 
 /** The state's head, in the member's words: "You have their email", "On Merlin: unlock it", "Not on Merlin yet", "Phone not on file". */
 export function contactHead(s: ContactState): string {
+  if (s.k === "have" && s.src === "yours") return s.known === "google" ? "In your Google contacts" : "In your own contacts";
   if (s.k === "have") return s.field === "email" ? "You have their email" : "You have their phone";
   if (s.k === "unlock") return "On Merlin: unlock it";
   return s.field === "email" ? "Not on Merlin yet" : "Phone not on file";
@@ -356,8 +372,8 @@ export function contactHead(s: ContactState): string {
 
 /** Why Clay can't be used for them, plainly (the same words as the server's, lib/clay/types.ts CLAY_WORDS.never). */
 export const CLAY_NEVER_WORDS: Record<ClayNever, string> = {
-  california: "Merlin never sends people in California to Clay, so Enrich with Clay isn't offered.",
-  abroad: "Merlin only looks up people in the United States with Clay, so Enrich with Clay isn't offered.",
+  california: "Merlin never sends people in California to Clay.",
+  abroad: "Merlin only looks up people in the United States with Clay.",
   no_hq: "Merlin only sends people it knows are in the United States to Clay, and this company's HQ isn't on file.",
   opted_out: "This person asked not to be on Merlin, so they are never sent to Clay.",
 };
@@ -365,7 +381,12 @@ export const CLAY_NEVER_WORDS: Record<ClayNever, string> = {
 /** The line under the head: what the state means and what the one action does. */
 export function contactSub(s: ContactState, first: string | null): string {
   const who = first ?? "them";
-  if (s.k === "have") return s.src === "clay" ? "Found with your Clay. Private to you." : s.src === "yours" ? "From your own contacts. Only you see it." : "On Merlin and open to you.";
+  if (s.k === "have")
+    return s.src === "clay"
+      ? "Found with your Clay. Private to you."
+      : s.src === "yours"
+        ? `Only you see it. ${s.add === false || s.add === undefined ? "It stays yours." : "It isn't on Merlin until you add it."}`
+        : "On Merlin and open to you.";
   if (s.k === "unlock")
     return s.via === "self"
       ? `It's on Merlin. ${s.price ?? 1} credit opens it. Merlin asks before it spends.`
@@ -374,8 +395,8 @@ export function contactSub(s: ContactState, first: string | null): string {
         : "It's on Merlin and opens with the company. Nothing is spent until you say yes.";
   if (s.field === "phone") return "Nobody on Merlin has it yet. Clay finds work emails only, so it isn't asked for a phone.";
   if (s.clay === "ready") return `Nobody on Merlin has it yet. Enrich with Clay finds ${who}'s work email with your own Clay. Only you see what it finds.`;
-  if (s.clay === "connect") return `Nobody on Merlin has it yet. Connect Clay in Settings to find ${who}'s work email with your own Clay.`;
-  if (s.clay === "never") return `Nobody on Merlin has it yet. ${CLAY_NEVER_WORDS[s.never ?? "abroad"]}`;
+  if (s.clay === "connect") return `Nobody on Merlin has it yet. Find ${who}'s work email with your own Clay, or add it if you know it.`;
+  if (s.clay === "never") return "Nobody on Merlin has it yet. Add it if you know it.";
   if (s.clay === "no_site") return "Nobody on Merlin has it yet. Clay needs the company's website to look them up, and it isn't on file.";
   return "Nobody on Merlin has it yet.";
 }
