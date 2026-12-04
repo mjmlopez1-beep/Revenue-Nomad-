@@ -58,7 +58,7 @@ export function ImportPicker({ onClose }: { onClose: () => void }) {
         </div>
         {!pick ? (
           <>
-            <p className="m-sub">Pick where your contacts are. Only you see them, and nothing costs a credit.</p>
+            <p className="m-sub">Pick where your network is. Only you see it, and nothing costs a credit.</p>
             <ul className="u3-imp-list" data-picker="import">
               {IMPORT_SOURCES.map((x) => (
                 <li key={x.k}>

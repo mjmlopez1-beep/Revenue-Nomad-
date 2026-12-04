@@ -271,12 +271,12 @@ export function Ui3Warm() {
               </h2>
               <p className="m-sub">
                 {pastRoutes.length
-                  ? "Connect your contacts and Merlin adds the people you already know at these companies, and who can introduce you to whoever decides. Only you see them."
-                  : "Connect your contacts and Merlin finds who can introduce you at the companies you want. Only you see them."}
+                  ? "Connect your network and Merlin adds the people you already know at these companies, and who can introduce you to whoever decides. Only you see them."
+                  : "Connect your network and Merlin finds who can introduce you at the companies you want. Only you see them."}
               </p>
               <button type="button" className="m-btn m-btn-primary" onClick={() => setImporting(true)}>
                 <Ic n="plus" />
-                Connect your contacts
+                Connect your network
               </button>
             </div>
           </section>
@@ -289,14 +289,14 @@ export function Ui3Warm() {
               ) : (
                 <span className="m-sub">
                   {pastRoutes.length
-                    ? "Connect your contacts (mail and calendar, or a contacts file) and Merlin adds the people you already know at these companies, and who can introduce you. Only you see them."
-                    : "Connect your contacts (mail and calendar, or a contacts file) and Merlin finds who can introduce you at the companies you want. Only you see them."}
+                    ? "Connect your network (mail and calendar, or a contacts file) and Merlin adds the people you already know at these companies, and who can introduce you. Only you see them."
+                    : "Connect your network (mail and calendar, or a contacts file) and Merlin finds who can introduce you at the companies you want. Only you see them."}
                 </span>
               )}
               <div className="nm-acts">
                 <button type="button" className={`m-btn ${lockedN ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} onClick={() => setImporting(true)}>
                   <Ic n="plus" />
-                  Connect your contacts
+                  Connect your network
                 </button>
                 <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView("all")}>
                   Every way in

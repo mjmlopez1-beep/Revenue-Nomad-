@@ -8,7 +8,7 @@
  *  2. How credits work opens whole, over the tabs (the band clipped it to a sliver).
  *  3. Messages with no conversation: no row of nine zero filters, no search, one primary on a wide screen, and the
  *     page's purpose said once (the band), never again in a second box.
- *  4. Warm Paths before any import says who is missing (your own contacts) and offers Connect your contacts.
+ *  4. Warm Paths before any import says who is missing (your own contacts) and offers Connect your network.
  *  5. The invite says what pays (their first fact), and the person invited sees who invited them on the first visit.
  *  6. The words: Open, not Unlock, in the new design's card panel; the referral's credits from PASS_CREDIT, on one line.
  *
@@ -47,7 +47,7 @@ check("1. Your card's panel and How credits work close on Esc themselves", (cm.m
 check("2. How credits work: the band lets the open panel show whole, over the tabs", /\.m-band:has\(\.cm3-how-p\) \{ overflow: visible; z-index: \d+; \}/.test(cmCss));
 check("3. Messages with no conversation: no filters or search; New message only on a phone", /const bar = first \? \(\s*phone \? \(/.test(ms) && /\) : null\s*\) : \(\s*<div className="ms2-bar">/.test(ms));
 check("3. Messages in the new design: the band says what it is for, no second box", /const inUi3 = !!useUi3Header\(\);/.test(ms) && /const strip = inUi3 \? null : \(/.test(ms));
-check("4. Warm Paths' empty state says who is missing and offers Connect your contacts, never Import contacts", /Your own contacts aren't here yet\./.test(warm) && /Merlin doesn't know who you know yet\./.test(warm) && (warm.match(/Connect your contacts\n/g) ?? []).length === 2 && !/Import contacts/.test(warm));
+check("4. Warm Paths' empty state says who is missing and offers Connect your network, never Import contacts", /Your own contacts aren't here yet\./.test(warm) && /Merlin doesn't know who you know yet\./.test(warm) && (warm.match(/Connect your network\n/g) ?? []).length === 2 && !/Import contacts/.test(warm));
 const msg = inviteMessage("Sales", "https://merlin.example/?ref=abc");
 check("5. the invite promises the credits for their first fact, never for joining alone", /add your first fact, and we both get 10 extra credits/.test(msg) && !/Join with my link and we both get/.test(msg), msg);
 check("5. the invite sheet says the credit rule once (InvitePanel's own line)", !/<p className="w-help">[^<]*You both get/.test(cm));
@@ -124,10 +124,10 @@ async function browser() {
 
     await go("?p=warm");
     const w = await pg.locator("main").innerText();
-    check(`4. ${dev}: Warm Paths says who is missing and offers Connect your contacts`, /Your own contacts aren't here yet\.|Merlin doesn't know who you know/.test(w) && /Connect your contacts/.test(w) && !/Import contacts/.test(w), w.slice(0, 300));
-    await pg.getByRole("button", { name: /Connect your contacts/ }).last().click();
+    check(`4. ${dev}: Warm Paths says who is missing and offers Connect your network`, /Your own contacts aren't here yet\.|Merlin doesn't know who you know/.test(w) && /Connect your network/.test(w) && !/Import contacts/.test(w), w.slice(0, 300));
+    await pg.getByRole("button", { name: /Connect your network/ }).last().click();
     await pg.waitForTimeout(500);
-    check(`4. ${dev}: Connect your contacts opens the three sources in place`, /LinkedIn file/.test(await pg.locator("body").innerText()) && /p=warm/.test(pg.url()));
+    check(`4. ${dev}: Connect your network opens the three sources in place`, /LinkedIn file/.test(await pg.locator("body").innerText()) && /p=warm/.test(pg.url()));
 
     // The person invited, signed out, on the link's first visit.
     const code = await pg.evaluate(async () => (await (await fetch("/api/table?me=1")).json()).me.inviteCode as string);

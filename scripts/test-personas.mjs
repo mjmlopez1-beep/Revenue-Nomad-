@@ -514,7 +514,7 @@ async function personaFree(r, device) {
   if (!pastN) r.promise("before any import, Warm Paths shows no way in, though Merlin knows past fractionals at companies that fit", wtxt.slice(0, 240));
   else {
     r.step(`Warm Paths before any import: ${pastN} ${pastN === 1 ? "way" : "ways"} in through past fractionals`);
-    if (!/Connect your contacts/.test(wtxt)) r.promise("Warm Paths lists past fractionals but drops the import invitation");
+    if (!/Connect your network/.test(wtxt)) r.promise("Warm Paths lists past fractionals but drops the import invitation");
   }
 
   // B. On Free (the trial over): open a company for 2 credits, add a fact for 1 back.
