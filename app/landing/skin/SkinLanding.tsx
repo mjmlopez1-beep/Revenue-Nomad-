@@ -484,7 +484,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                 Find your way in.
               </h2>
               <div>
-                <p className="mk-lead">Have more clients than you can take.</p>
+                <p className="mk-lead">Happily booked solid with your perfect clients.</p>
                 <div className="mk-join" ref={finalForm}>
                   <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="final" cta={JOIN_CTA} />
                 </div>
