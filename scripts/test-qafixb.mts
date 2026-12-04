@@ -399,8 +399,8 @@ async function inBrowser() {
         await settle(page);
         const rest = await page.evaluate(() => [...document.querySelectorAll(".tp-table .lock-price, .tp-table .tp-co-price")].filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => e.textContent).slice(0, 4));
         check("locks show their price at rest", rest.length > 0 && rest.every((x) => /credit|Free/.test(x ?? "")), rest);
-        // The pill's own words ("You have 23 credits. …"): its text can carry the change beside the balance for a moment.
-        const credit = () => page.evaluate(() => Number(/You have (\d+) credit/.exec(document.querySelector(".tp-credits")?.getAttribute("aria-label") ?? "")?.[1] ?? NaN));
+        // The pill's own words ("23 credits. Show where they came from.", trust audit 2026-12-04): its text can carry the change beside the balance for a moment.
+        const credit = () => page.evaluate(() => Number(/^(\d+) credits?\b/.exec(document.querySelector(".tp-credits")?.getAttribute("aria-label") ?? "")?.[1] ?? NaN));
         const c0 = await credit();
         const lock = page.locator(".tp-table .tp-co-hidden.in-table button.lock").first();
         await lock.click();

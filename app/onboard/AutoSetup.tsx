@@ -523,9 +523,10 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 <Ic n="building" />
               </span>
               <span className="as-way-t">
-                {/* The chip sits above the title, so the title and its line keep the card's full width and the chip never wraps alone (audits 2026-12-04). */}
-                <span className="m-chip soft sm as-way-chip">Fastest</span>
+                {/* The chip shows above the title (auto.css order: -1), so the title and its line keep the card's full width and the chip never wraps alone (audits 2026-12-04).
+                    It comes after the title in the page, so the button's name starts with what it does: "Add your best fractional clients". */}
                 <strong>Add your best fractional clients</strong>
+                <span className="m-chip soft sm as-way-chip">Fastest</span>
                 <span>Type up to {QUICK_CLIENTS} companies, by name or website. Merlin finds the companies like them.</span>
               </span>
             </button>

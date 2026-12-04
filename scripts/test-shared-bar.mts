@@ -176,7 +176,7 @@ console.log("\n12. Set-up");
   const css = read("app/onboard/auto.css");
   check('"Open Claude" stays on one line, its arrow at the words\' size', /\.as-ai-open \{[^}]*white-space: nowrap/.test(css) && /\.as-ai-open svg \{ *\n? *width: 16px/.test(css));
   const a = read("app/onboard/AutoSetup.tsx");
-  check('"Fastest" sits above the title, never inside it', /<span className="m-chip soft sm as-way-chip">Fastest<\/span>\s*<strong>Add your best fractional clients<\/strong>/.test(a) && /\.as-way-t > \.as-way-chip \{[^}]*align-self: flex-start/.test(css));
+  check('"Fastest" shows above the title (order: -1), never inside it, and the button\'s name starts with the title', /<strong>Add your best fractional clients<\/strong>\s*<span className="m-chip soft sm as-way-chip">Fastest<\/span>/.test(a) && /\.as-way-t > \.as-way-chip \{[^}]*order: -1;[^}]*align-self: flex-start/.test(css));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

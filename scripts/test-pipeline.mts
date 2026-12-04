@@ -856,7 +856,7 @@ async function main() {
     check("picking the company clears what was said about it before", /const pick = \(p: [^)]*\) => \{\s*setPicked\(p\);\s*setErr\(null\);/.test(ADS) && !/onClick=\{\(\) => setPicked\(\{/.test(ADS));
     check("the company suggestions are a listbox of options, reached from the box by the arrow keys", /role="listbox" id="pl2-aco-list"/.test(ADS) && /role="option"/.test(ADS) && /role="combobox"/.test(ADS) && /ArrowDown/.test(ADS));
     const SH = readFileSync(path.join(process.cwd(), "app/ui/shared.tsx"), "utf8");
-    check("one toast at a time, read out from one live region (the toast itself is not a second one)", /const \[toast, setToast\] = useState<Toast \| null>/.test(SH) && (SH.match(/aria-live=/g) ?? []).length === 1 && /<div className="toasts">/.test(SH) && /data-toast-live/.test(SH));
+    check("one toast at a time, read out from one live region (the toast itself is not a second one)", /const \[toast, setToast\] = useState<Toast \| null>/.test(SH) && (SH.match(/aria-live=/g) ?? []).length === 1 && /<div className="toasts"( ref=\{\w+\})?>/.test(SH) && !/className=\{`toast[^`]*`\}[^>]*(role=|aria-live)/.test(SH) && /data-toast-live/.test(SH));
     const G = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
     check("toasts sit above the new design's phone tab bar and a drawer's footer", /body:has\(\.m-tabbar\) \.toasts \{\s*bottom: calc\(82px/.test(G) && /body:has\(\.pl2-dr-foot\) \.toasts/.test(G));
   }

@@ -355,7 +355,9 @@ class Run {
     const text = await p.locator("main").first().innerText().catch(() => "");
     for (const line of text.split("\n").map((x) => x.trim()).filter(Boolean)) {
       // A proposal is the member's own document to their client: "we" there is theirs to write.
-      for (const [re, why] of COPY_RULES) if (re.test(line) && !(/proposal/i.test(where) && /"we"/.test(why))) this.once("copy", `${why}|${line.slice(0, 120)}`, { where, why, line: line.slice(0, 200) });
+      // Set-up's "Build your ideal client" asks the member to connect their own Claude or ChatGPT (CLAUDE.md, Copy): the app's name is right there.
+      const ownTool = /onboarding/i.test(where) && /\bClaude or ChatGPT\b/.test(line) && !/\bAI\b|\bLLM\b|\bClay\b/.test(line);
+      for (const [re, why] of COPY_RULES) if (re.test(line) && !(/proposal/i.test(where) && /"we"/.test(why)) && !(ownTool && /AI or tool word/.test(why))) this.once("copy", `${why}|${line.slice(0, 120)}`, { where, why, line: line.slice(0, 200) });
       for (const m of line.matchAll(EMPTY_RE)) this.once("empty", m[1], { where, line: m[1] });
       if (this.device === "iphone" && /\bHover\b/.test(line)) this.once("copy", `hover|${line}`, { where, why: "says hover on a touch screen", line: line.slice(0, 200) });
     }
@@ -532,7 +534,8 @@ async function personaFree(r, device) {
   await settle(q);
   const fhome = await free.look("Home on Free");
   await free.shot("home on free");
-  if (!/\bFree\b/.test(fhome)) free.promise("Home on Free never says the member is on Free or what Free opens");
+  // The eyebrows ("Free plan", "You're on Free") are set in capitals by CSS, and innerText reads them that way.
+  if (!/\bFree\b|\byou.re on free\b|\bfree plan\b/i.test(fhome)) free.promise("Home on Free never says the member is on Free or what Free opens");
   // Phase 3: Free's banner says what is open today from the member's own numbers, with one button.
   const fbar = (await q.locator(".h-freeday").first().innerText({ timeout: 4000 }).catch(() => "")).replace(/\s+/g, " ").trim();
   const credNow = await creditsOf(free.token);
@@ -552,7 +555,9 @@ async function personaFree(r, device) {
   if (afterOpen !== before - 2) free.promise(`opening a company cost ${before - afterOpen} credits, not 2`, { before, afterOpen });
   free.step(`credits ${before} -> ${afterOpen}`);
   // The opened company's record, its Full record, and a fact it is missing.
-  const rows = q.locator("main a[href^='?c=']");
+  // The row just opened is marked there (data-opened, keepOpened.ts); the rows above it can be other locked companies.
+  const marked = q.locator("main [data-opened='1'] a[href^='?c=']");
+  const rows = (await marked.count()) ? marked : q.locator("main a[href^='?c=']");
   await free.tap(rows, "the company just opened");
   await settle(q);
   await free.tap(q.getByRole("tab", { name: /^Full record$/ }), "Full record");

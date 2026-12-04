@@ -223,7 +223,7 @@ await G.connectGranola(JOR, GKEY);
   const v = await S.listProposals(JOR);
   check("ProposalsView says v2", v.v2 === true);
   const view = await buildView(JOR, { asMember: true });
-  check("Me says proposals2 (the header hides Add what you know on Proposals)", view.me?.proposals2 === true && /hideAdd=\{!!me\.proposals2 && page === "proposals"\}/.test(src("app/post/TradingPost.tsx")));
+  check("Me says proposals2 (the header hides Add what you know on Proposals, unless Proposals is Coming soon)", view.me?.proposals2 === true && /hideAdd=\{!!me\.proposals2 && page === "proposals"( && !me\.soon\?\.keys\.includes\("proposals"\))?\}/.test(src("app/post/TradingPost.tsx")));
   const h0 = await R.homeFor(JOR);
   check("a first open answers at once while the calls load in the background", h0.loading === true && h0.calls.length === 0 && h0.recorders.join() === "Granola");
   const h = await R.homeFor(JOR, { wait: true });

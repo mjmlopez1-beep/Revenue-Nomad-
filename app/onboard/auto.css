@@ -591,6 +591,7 @@
 }
 /* "Fastest" sits above the first way's title at every width, so it never drops onto a line of its own under it (audit 2026-12-04). */
 .as-way-t > .as-way-chip {
+  order: -1;
   align-self: flex-start;
   margin: 0 0 2px;
   white-space: nowrap;

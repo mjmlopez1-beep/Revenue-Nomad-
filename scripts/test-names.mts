@@ -188,7 +188,9 @@ const rows = [
 writeFileSync(csvPath, [HEAD, ...rows.map(csvRow)].join("\n") + "\n");
 const ALL_NAMES = Object.values(P).filter((n) => n !== P.quinn);
 const FILE_ONLY = ["NAVLEAD", "Springfield Fixtureville", "fixture query", "fixture source", "MBA", "she/her", "Ory"];
-const leaksIn = (text: string, names = ALL_NAMES) => [...names, ...FILE_ONLY].filter((x) => text.includes(x));
+// A short entry ("Ory") counts only as a word of its own, never inside a random token or id (an unsubscribe link's token can hold "Ory").
+const leaksIn = (text: string, names = ALL_NAMES) =>
+  [...names, ...FILE_ONLY].filter((x) => (/^\w{1,4}$/.test(x) ? new RegExp(`(?<![A-Za-z0-9_-])${x}(?![A-Za-z0-9_-])`).test(text) : text.includes(x)));
 
 console.log("\nThe names script");
 const runNames = (...extra: string[]) =>
@@ -522,7 +524,7 @@ if (up) {
   );
   const jory = new Who(cookieOf(r)!, "10.70.0.5");
   page = await call("GET", `/claim/${claimTok(seat("fx-i1")[1])}`, { token: jory.token });
-  check("to them the claim page says it's being checked", /checking your claim/.test(page.text), page.text.slice(0, 200));
+  check("to them the claim page says it's being checked", /Your claim is being checked/.test(page.text), page.text.slice(0, 200));
 
   /* Verify: two confirmations */
   const pSeat = seatIn(av, "fx-legacy7")!;
