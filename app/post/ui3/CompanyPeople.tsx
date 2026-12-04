@@ -30,6 +30,10 @@ import { useApp } from "../shell/pages";
 import { useUi } from "../ui";
 import { useKnown } from "../network/usePaths";
 import { shown, type CoInfo } from "../model";
+import type { PersonRec } from "@/lib/tableTypes";
+import type { KnownPersonView } from "@/lib/paths/types";
+import { clayValueOf, useClay } from "../clayClient";
+import { ClayButton, ClayValue, useClayFind } from "../clay/Clay";
 import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { noEmailWords } from "../NoEmail";
@@ -40,10 +44,10 @@ import { TerraceDoor } from "./terrace";
 import { Ic } from "./icons";
 import { Av, Chip } from "./parts";
 import { coName, numWord } from "./model";
-import { DraftBtn, DraftSheet, GiveChips, PcAbout, PcHead, PersonBtn, PersonContacts, PopCard, cardCo, type PersonRef } from "./PersonCard";
-import { EARN_WORDS, earnOf, personGives, tenureLine, whyTheyMatter, type WhyIn } from "./personModel";
+import { AddToMerlin, DraftBtn, DraftSheet, GiveChips, PcAbout, PcHead, PersonBtn, PersonContacts, PopCard, cardCo, type PersonRef } from "./PersonCard";
+import { EARN_WORDS, clayNeverOf, earnOf, personGives, tenureLine, whyTheyMatter, type WhyIn } from "./personModel";
 import { ImportPicker } from "./ImportPicker";
-import { coPeople, hireFnOf, hiringManager, leadersFirst, linkedInPeople, openRolesApart, openRolesN, openRolesOf, pathsIn, reportLine, seatWays, seatsOf, profileSearch, seatDates, webLink, type CoPerson, type NoPathSteps, type PathPerson, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
+import { coPeople, hireFnOf, hiringManager, leadersFirst, linkedInPeople, nameKey, openRolesApart, openRolesN, openRolesOf, pathsIn, reportLine, seatWays, seatsOf, profileSearch, seatDates, webLink, type CoPerson, type NoPathSteps, type PathPerson, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
 
 const SHOW = 8;
 /** "fractional CTO" from the member's own title where it says so, else "fractional Sales lead". */
@@ -130,7 +134,7 @@ function PersonRow({ i, x, tags, line, fn }: { i: CoInfo; x: CoPerson; tags: Pat
         ))}
         {!x.p && <Chip sm>Not on Merlin yet</Chip>}
       </span>
-      {x.p ? <PersonContacts r={r} profile compact /> : <span className="m-small cvp-yours">{x.k?.email ? "Their email is in your own contacts." : (x.k?.why ?? "In your own contacts")}</span>}
+      {x.p ? <PersonContacts r={r} profile compact /> : x.k?.email || (x.name && !i.c.hidden) ? <PersonContacts r={r} compact /> : <span className="m-small cvp-yours">{x.k?.why ?? "In your own contacts"}</span>}
       <span className="cvp-acts">
         {x.p ? (
           <GiveChips gives={personGives(c.me, co, x.p, 2).filter((g) => g.t.field !== "email" && g.t.field !== "phone" && g.t.field !== "linkedin")} />
@@ -169,10 +173,89 @@ function SeatRow({ i, w, onRecord }: { i: CoInfo; w: SeatWay; onRecord: () => vo
         <Chip sm>{w.s.member ? "On Merlin" : w.s.name ? "Not on Merlin yet" : w.s.holder === "company" ? "Opens with the company" : "Who it is: 1 credit"}</Chip>
       </span>
       <span className="m-small cvp-yours">{w.line}</span>
+      <HolderReach i={i} s={w.s} compact />
       <span className="cvp-acts">
         <HolderAct i={i} w={w} onRecord={onRecord} />
       </span>
     </li>
+  );
+}
+
+/**
+ * The member's own contact for a fractional who held a seat there ("You know this person", from their Google contacts or
+ * their own files): matched by the seat, else by their full name at this company. The member's own, never another's.
+ */
+export function useHolderKnown(i: CoInfo, s: Pick<SeatLine, "id" | "name">): KnownPersonView | null {
+  const known = useKnown().known;
+  return useMemo(() => {
+    if (!known || !s.name || i.c.hidden) return null;
+    const all = [...(known.holders ?? []), ...known.people].filter((x) => !x.away);
+    const nk = nameKey(s.name);
+    return all.find((x) => x.seats?.includes(s.id)) ?? all.find((x) => !!nk && nameKey(x.name) === nk && (x.company === i.c.id || !!x.seats?.length)) ?? null;
+  }, [known, i, s.id, s.name]);
+}
+
+/** Their record on Merlin by name, at the seat or the company: where Add it to Merlin and Add their email put it. */
+const holderRec = (i: CoInfo, s: SeatLine): PersonRec | null => {
+  if (!s.name) return null;
+  const k = nameKey(s.name);
+  return [...s.e.people, ...i.c.people].find((p) => p.cells.name?.s === "value" && nameKey(p.cells.name.v) === k) ?? null;
+};
+
+/**
+ * How to reach a fellow fractional who held a seat there, by email: their email on file (nothing here); else the one in
+ * the member's own contacts ("In your Google contacts", with Use it and Add it to Merlin for a credit, only on that tap);
+ * else the find-email button (Clay connected or not; switched off, with why, for someone never sent to Clay) and Add
+ * their email where Merlin holds their record. A member on Merlin is reached on Merlin. `compact`: a list row's line.
+ */
+export function HolderReach({ i, s, compact = false, gmail = null }: { i: CoInfo; s: SeatLine; compact?: boolean; gmail?: string | null }) {
+  const c = useApp();
+  const ui = useUi();
+  const k = useHolderKnown(i, s);
+  const f = useClayFind("s", s.id, "email", s.name ? first(s.name) : undefined);
+  if (!s.name || i.c.hidden) return null;
+  const firstName = first(s.name);
+  const rec = holderRec(i, s);
+  if (emailOnFile([...s.e.people, ...i.c.people], s.name)) return null;
+  const mine = k?.email ?? null;
+  const fact = rec ? { entity: "contact" as const, id: rec.id, field: "email" } : null;
+  const canAdd = !!fact && rec?.cells.email?.s === "empty";
+  const earn = canAdd ? earnOf(c.me, { entity: "contact", field: "email", companyId: i.c.id, own: cardCo(i).own }) : null;
+  if (mine)
+    return (
+      <div className="gk" data-holder-known data-state="have">
+        <span className="gk-h">
+          <span className="gk-l">{k?.src.includes("google") ? "In your Google contacts" : "In your own contacts"}</span>
+          <span className="gk-v">{mine}</span>
+        </span>
+        {!compact && <small className="gk-n">Only you see it. {canAdd ? "It isn't on Merlin until you add it." : "It stays yours."}</small>}
+        <span className="gk-a">
+          <a className="m-btn m-btn-secondary m-btn-sm" href={gmail ?? `mailto:${mine}`} {...(gmail ? { target: "_blank", rel: "noopener noreferrer" } : {})} data-use-it title={gmail ? "Opens Gmail with their email and your note. Nothing is sent until you send it." : "Opens your mail app with their email. Nothing is sent until you send it."}>
+            <Ic n="mail" />
+            Use it
+          </a>
+          {canAdd && fact && <AddToMerlin fact={fact} value={mine} earn={earn} first={firstName} field="email" />}
+        </span>
+      </div>
+    );
+  if (s.member) return null;
+  return (
+    <div className="gk" data-holder-find>
+      {f.value ? (
+        <ClayValue value={f.value} label="Email" />
+      ) : (
+        <span className="gk-a">
+          <ClayButton f={f} kind="s" id={s.id} field="email" who={firstName} never={clayNeverOf(cardCo(i))} />
+          {canAdd && fact && (
+            <button type="button" className="m-give" data-add-email onClick={(e) => ui.edit(e.currentTarget, fact)}>
+              <Ic n="plus" />
+              Add their email{earn ? `, ${EARN_WORDS[earn]}` : ""}
+            </button>
+          )}
+        </span>
+      )}
+      {f.line}
+    </div>
   );
 }
 
@@ -373,7 +456,12 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
   const s = w.s;
   const name = s.name;
   const firstName = name ? first(name) : null;
-  const email = name && !i.c.hidden ? emailOnFile([...s.e.people, ...i.c.people], name) : null;
+  const known = useHolderKnown(i, s);
+  const { mine } = useClay();
+  const onFile = name && !i.c.hidden ? emailOnFile([...s.e.people, ...i.c.people], name) : null;
+  // Their email on file, else the member's own (their Google contacts or files), else what the member's Clay found.
+  const ownEmail = !onFile && name && !i.c.hidden ? (known?.email ?? clayValueOf(mine, "s", s.id, "email")) : null;
+  const email = onFile ?? ownEmail;
   const note = useMemo(() => (name && !i.c.hidden ? holderDraft(i, s, s.member ? "merlin" : "invite") : null), [i, s, name]);
   const facts = useMemo(() => (note ? noteFacts(note.m, note.row, c.me, typeof window === "undefined" ? "" : window.location.origin) : null), [note, c.me]);
   const text = useMemo(() => (facts ? draftNote(facts, c.me.voice ?? null) : null), [facts, c.me.voice]);
@@ -399,7 +487,16 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
             <small>{firstName ?? "They"} {s.active ? "is" : "was"} their fractional and is a member. Your message goes to their Merlin inbox when you send it.</small>
           </div>
         ) : null}
-        {email ? (
+        {ownEmail || (!email && name && !i.c.hidden && !s.member) ? (
+          <div className="pc-st" data-state={ownEmail ? "have" : "missing"} data-field="email">
+            <span className="pc-st-h">
+              <span className="pc-st-l">Email</span>
+              <b>{ownEmail ? "You have their email" : "Not on Merlin yet"}</b>
+            </span>
+            {!ownEmail && <small>{`${noEmailWords(firstName)} ${s.invite ? "Find it, add it if you know it, or invite them to connect." : "Find it, or add it if you know it."}`}</small>}
+            <HolderReach i={i} s={s} gmail={gmail} />
+          </div>
+        ) : email ? (
           <div className="pc-st" data-state="have" data-field="email">
             <span className="pc-st-h">
               <span className="pc-st-l">Email</span>
@@ -426,7 +523,7 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
         )}
         <span className="pc-st-a">
           <HolderAct i={i} w={w} onRecord={() => (onClose(), onRecord())} />
-          {gmail && (
+          {gmail && !ownEmail && (
             <a className="m-btn m-btn-secondary m-btn-sm" href={gmail} target="_blank" rel="noopener noreferrer" data-gmail>
               <Ic n="mail" />
               Open in Gmail

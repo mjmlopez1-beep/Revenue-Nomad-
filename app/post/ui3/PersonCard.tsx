@@ -41,8 +41,9 @@ import { useApp } from "../shell/pages";
 import { useLayer, useUi } from "../ui";
 import { useKnown } from "../network/usePaths";
 import { addTargets, loadPipeline, markAsSent, pipelineAct, useAddingTargets, usePipeline } from "../pipelineStore";
-import { CLAY_SETTINGS, clayValueOf, rememberTap, useClay } from "../clayClient";
+import { clayValueOf, useClay } from "../clayClient";
 import { ClayButton, ClayFill, ClaySource, useClayFind } from "../clay/Clay";
+import { clayContactId, type ClayKind } from "@/lib/clay/types";
 import { copyText } from "../hooks";
 import { usePersonDraft } from "../personDraftStore";
 import { FindOnLinkedIn, noEmailWords } from "../NoEmail";
@@ -52,7 +53,7 @@ import { Ic } from "./icons";
 import { Av } from "./parts";
 import { coTitle, openRole, relOfWarmth, type RelBand } from "./model";
 import { personDraftKey } from "@/lib/personDrafts";
-import { EARN_WORDS, cardOf, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type Contact, type ContactState, type Give, type WhyIn } from "./personModel";
+import { EARN_WORDS, cardOf, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type ClayNever, type Contact, type ContactState, type Earn, type Give, type WhyIn } from "./personModel";
 import { isLeaderTitle, nameKey } from "./coIntel";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
@@ -296,9 +297,8 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
   const adding = useAddingTargets();
   const inPipe = !!i && (adding.has(i.c.id) || (pipe?.entries ?? []).some((e) => e.company === i.c.id && !["lost", "notnow"].includes(e.stage)));
   // The contact states, with what the member's own Clay found: a value it finds lands here without a reload.
-  const ctx = contactCtx(clay, i, p);
-  const emailS = contactState(card, "email", { ...ctx, clayValue: p ? clayValueOf(clay.mine, "p", p.id, "email") : null });
-  const phoneS = contactState(card, "phone", { ...ctx, clayValue: p ? clayValueOf(clay.mine, "p", p.id, "phone") : null });
+  const emailS = stateOf(card, "email", clay, i, p);
+  const phoneS = stateOf(card, "phone", clay, i, p);
   const email = emailS.k === "have" ? emailS.v : null;
   // The note is worked out on every render (not kept from the tap), so an email unlocked or found while it is open becomes its To.
   const [drafting, setDrafting] = useState(false);
@@ -391,7 +391,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
             </span>
           </div>
         )}
-        <ContactBlock s={emailS} card={card} p={p} i={i} first={first} onOpenName={() => void openName()} onCompany={() => i && (onClose(), c.openCompany(i.c.id))} />
+        <ContactBlock s={emailS} card={card} p={p} i={i} first={first} onOpenName={() => void openName()} onCompany={() => i && (onClose(), c.openCompany(i.c.id))} use={note ? <UseIt onClick={draftIt} /> : null} />
         <ContactBlock s={phoneS} card={card} p={p} i={i} first={first} onOpenName={() => void openName()} onCompany={() => i && (onClose(), c.openCompany(i.c.id))} />
         {(card.linkedin.k === "value" || card.linkedin.k === "yours" || card.linkedin.k === "locked") && (
           <dl className="pc-dl pc-li">
@@ -506,11 +506,20 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
 }
 
 /** Clay as the contact states read it, and whether the company's website (which Clay needs) is on file. */
-function contactCtx(clay: ReturnType<typeof useClay>, i: CoInfo | null, p: PersonRec | null) {
+function contactCtx(clay: ReturnType<typeof useClay>, i: CoInfo | null, p: PersonRec | null, card?: Card) {
+  // Someone the member knows with no record on Merlin: the find-email button looks them up by their own key (kind "k").
+  const contactId = !p && card?.known?.company ? clayContactId(card.known.key) : null;
   return {
     clay: clay.status ? { on: !!clay.status.on, connected: !!clay.status.connected, broken: !!clay.status.broken } : null,
-    site: i && p ? !!shown(i.c.cells.website) : undefined,
+    site: i ? !!shown(i.c.cells.website) : undefined,
+    contactId,
   };
+}
+/** The contact state of one field, with what the member's own Clay found for them (their record, or their own contact). */
+function stateOf(card: Card, field: "email" | "phone", clay: ReturnType<typeof useClay>, i: CoInfo | null, p: PersonRec | null): ContactState {
+  const ctx = contactCtx(clay, i, p, card);
+  const clayValue = p ? clayValueOf(clay.mine, "p", p.id, field) : ctx.contactId ? clayValueOf(clay.mine, "k", ctx.contactId, field) : null;
+  return contactState(card, field, { ...ctx, clayValue });
 }
 
 /**
@@ -593,7 +602,7 @@ export function PersonDraftSheet({ r, onClose, onNone }: { r: PersonRef; onClose
  * (the value), "On Merlin: unlock it" (the price, the record's own unlock), "Not on Merlin yet" (Enrich with Clay,
  * Connect Clay in Settings, why Clay can't be used, or Add the company's website), "Phone not on file".
  */
-export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, compact = false }: { s: ContactState; card: Card; p: PersonRec | null; i: CoInfo | null; first: string | null; onOpenName: () => void; onCompany: () => void; compact?: boolean }) {
+export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, compact = false, use = null }: { s: ContactState; card: Card; p: PersonRec | null; i: CoInfo | null; first: string | null; onOpenName: () => void; onCompany: () => void; compact?: boolean; /** "Use it" for an email from the member's own contacts: the drafted note, To filled. */ use?: ReactNode }) {
   const ui = useUi();
   const [busy, setBusy] = useState(false);
   const label = s.field === "email" ? "Email" : "Phone";
@@ -603,7 +612,21 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
   const coEarn = (field: string) => (co ? earnOf(ui.me, { entity: "company", field, companyId: co.id, own: co.own }) : null);
   const v = card[s.field];
   let act: ReactNode = null;
-  if (s.k === "have" && v.k === "value" && v.confirm && fact)
+  if (s.k === "have" && s.src === "yours") {
+    // In the member's own contacts (Google, or their own file): Use it (a phone calls; an email drafts the note to it), and
+    // Add it to Merlin for a credit, only on that tap and under a typed fact's rules (the server's daily cap, California).
+    const parts: ReactNode[] = [];
+    if (s.field === "phone")
+      parts.push(
+        <a key="use" className="m-btn m-btn-secondary m-btn-sm" href={`tel:${s.v.replace(/[^\d+]/g, "")}`} data-use-it>
+          <Ic n="chat" />
+          Use it
+        </a>,
+      );
+    else if (use) parts.push(<span key="use">{use}</span>);
+    if (s.add !== false && s.add !== undefined && fact) parts.push(<AddToMerlin key="add" fact={fact} value={s.v} earn={s.add} first={first} field={s.field} />);
+    act = parts.length ? <>{parts}</> : null;
+  } else if (s.k === "have" && v.k === "value" && v.confirm && fact)
     act = (
       <button
         type="button"
@@ -649,14 +672,9 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
     );
   else if (s.k === "missing") {
     const parts: ReactNode[] = [];
-    if (s.clay === "ready" && p) parts.push(<ClayEnrich key="clay" id={p.id} first={first} onSite={coEdit("website")} />);
-    if (s.clay === "connect" && p)
-      parts.push(
-        <a key="clay" className="m-btn m-btn-secondary m-btn-sm pc-clay-connect" href={CLAY_SETTINGS} onClick={() => rememberTap("p", p.id, "email")} title="Connect your own Clay in Settings. You come back here, and this lookup runs once by itself.">
-          <Ic n="link" />
-          Connect Clay in Settings
-        </a>,
-      );
+    // The find-email button, always there for someone Merlin can look up: it runs with Clay connected, says how to connect
+    // Clay when it isn't (a short sheet), and shows switched off, with why, for someone never sent to Clay.
+    if ((s.clay === "ready" || s.clay === "connect" || s.clay === "never") && s.target) parts.push(<ClayEnrich key="clay" kind={s.target.kind} id={s.target.id} first={first} never={s.never} onSite={coEdit("website")} />);
     if (s.clay === "no_site" && co) parts.push(<CoAdd key="site" label="Add the company's website" earn={coEarn("website")} onEdit={coEdit("website")} />);
     if (s.clay === "never" && s.never === "no_hq" && co) parts.push(<CoAdd key="hq" label="Add the company's HQ" earn={coEarn("hq")} onEdit={coEdit("hq")} />);
     if (s.earn !== false && fact)
@@ -697,12 +715,12 @@ function CoAdd({ label, earn, onEdit }: { label: string; earn: ReturnType<typeof
   );
 }
 
-/** Enrich with Clay for one person's work email: the button, its progress, and Clay's answer in words. */
-function ClayEnrich({ id, first, onSite }: { id: string; first: string | null; onSite: (el: HTMLElement) => void }) {
-  const f = useClayFind("p", id, "email", first ?? undefined);
+/** The find-email button for one person's work email: the button, its progress, and Clay's answer in words. */
+function ClayEnrich({ kind, id, first, never, onSite }: { kind: ClayKind; id: string; first: string | null; never: ClayNever | null; onSite: (el: HTMLElement) => void }) {
+  const f = useClayFind(kind, id, "email", first ?? undefined);
   return (
     <span className="pc-clay" data-clay-find>
-      <ClayButton f={f} kind="p" id={id} field="email" who={first} />
+      <ClayButton f={f} kind={kind} id={id} field="email" who={first} never={never} />
       {f.line}
       {f.code === "no_site" && (
         <button type="button" className="m-give" onClick={(e) => onSite(e.currentTarget)}>
@@ -711,6 +729,45 @@ function ClayEnrich({ id, first, onSite }: { id: string; first: string | null; o
         </button>
       )}
     </span>
+  );
+}
+
+/** "Use it": the note drafted to the address from the member's own contacts. */
+export function UseIt({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-use-it onClick={onClick} title="Opens your note to this address. Nothing goes out until you send it.">
+      <Ic n="send" />
+      Use it
+    </button>
+  );
+}
+
+/**
+ * "Add it to Merlin, earn 1 credit": the address or phone from the member's own contacts goes into the record's empty slot,
+ * as if they typed it (perform "fill": the day's cap, California and every other rule a typed fact has). Only on this tap.
+ */
+export function AddToMerlin({ fact, value, earn, first, field }: { fact: { entity: "contact"; id: string; field: string }; value: string; earn: Earn | null; first: string | null; field: "email" | "phone" }) {
+  const ui = useUi();
+  const [busy, setBusy] = useState(false);
+  const what = field === "email" ? "email" : "phone";
+  return (
+    <button
+      type="button"
+      className="m-give"
+      data-add-to-merlin={field}
+      disabled={busy}
+      aria-busy={busy}
+      aria-label={`Add ${first ? `${first}'s` : "their"} ${what} to Merlin${earn ? `, ${EARN_WORDS[earn]}` : ""}`}
+      title="Shares it on Merlin, where other members can open it. Only when you tap."
+      onClick={async () => {
+        setBusy(true);
+        await ui.act({ type: "fill", ...fact, value });
+        setBusy(false);
+      }}
+    >
+      <Ic n="plus" />
+      Add it to Merlin{earn ? `, ${EARN_WORDS[earn]}` : ""}
+    </button>
   );
 }
 
@@ -733,7 +790,7 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
         ) : (
           <span className="pc-v">{v.v}</span>
         )}
-        {v.k === "yours" && <small>From your own contacts</small>}
+        {v.k === "yours" && <small>{v.src === "google" ? "In your Google contacts" : "From your own contacts"}</small>}
         {v.k === "value" && verifiedWords(v.vat) && <small className="pc-vat">{verifiedWords(v.vat)}</small>}
         {v.k === "value" && v.confirm && fact && (
           <button
@@ -798,9 +855,8 @@ export function PersonContacts({ r, profile = false, compact = false }: { r: Per
   const { i, p, k } = useResolved(r);
   const card = useMemo(() => cardOf({ me: c.me, co: i ? cardCo(i) : null, p, known: k, label: r.label, named: r.named, sub: r.sub, clay: clay.status ? { on: !!clay.status.on } : null }), [c.me, i, p, k, r.label, r.named, r.sub, clay.status]);
   const first = card.named ? card.label.split(/\s+/)[0] : null;
-  const ctx = contactCtx(clay, i, p);
-  const emailS = contactState(card, "email", { ...ctx, clayValue: p ? clayValueOf(clay.mine, "p", p.id, "email") : null });
-  const phoneS = contactState(card, "phone", { ...ctx, clayValue: p ? clayValueOf(clay.mine, "p", p.id, "phone") : null });
+  const emailS = stateOf(card, "email", clay, i, p);
+  const phoneS = stateOf(card, "phone", clay, i, p);
   const ui = useUi();
   const openName = () => {
     if (!p) return;
@@ -809,8 +865,26 @@ export function PersonContacts({ r, profile = false, compact = false }: { r: Per
   };
   return (
     <div className="pc-inline pc-sts">
-      <ContactBlock s={emailS} card={card} p={p} i={i} first={first} onOpenName={openName} onCompany={() => i && c.openCompany(i.c.id)} compact={compact} />
-      <ContactBlock s={phoneS} card={card} p={p} i={i} first={first} onOpenName={openName} onCompany={() => i && c.openCompany(i.c.id)} compact={compact} />
+      <ContactBlock
+        s={emailS}
+        card={card}
+        p={p}
+        i={i}
+        first={first}
+        onOpenName={openName}
+        onCompany={() => i && c.openCompany(i.c.id)}
+        compact={compact}
+        use={
+          card.named && i && !i.c.hidden ? (
+            <DraftBtn r={r} className="m-btn m-btn-secondary m-btn-sm">
+              <Ic n="send" />
+              Use it
+            </DraftBtn>
+          ) : null
+        }
+      />
+      {/* Someone with no record on Merlin: no phone line with nothing to do on it. */}
+      {(p || phoneS.k !== "missing") && <ContactBlock s={phoneS} card={card} p={p} i={i} first={first} onOpenName={openName} onCompany={() => i && c.openCompany(i.c.id)} compact={compact} />}
       {profile && (card.linkedin.k === "value" || card.linkedin.k === "yours" || card.linkedin.k === "locked") && (
         <dl className="pc-dl pc-li">
           <ContactRow label="LinkedIn" field="linkedin" v={card.linkedin} card={card} p={p} who={first} />

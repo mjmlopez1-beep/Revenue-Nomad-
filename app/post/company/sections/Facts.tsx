@@ -20,7 +20,6 @@ import { marksConfirmed } from "../../display";
 import { earnsNow, listOf, useEnv, useEscape } from "./env";
 import type { ClayField, ClayKind } from "@/lib/clay/types";
 import { ClayButton, ClayValue, useClayFind } from "../../clay/Clay";
-import { useClay } from "../../clayClient";
 
 /** An add pill for a missing fact. The "+1" shows only when adding it earns a credit today. */
 export function AddFact({ t, label }: { t: FactRef; label?: string }) {
@@ -710,7 +709,7 @@ export function PairLock({ entity = "engagement", id, hidden, fields, waits }: {
   );
 }
 
-/** A person's email carries the Clay button (clay/Clay.tsx) while Clay is on for Merlin. Email only: never a phone. */
+/** A person's email always carries the find-email button (clay/Clay.tsx). Email only: never a phone. */
 const CLAY_FIELDS: ClayField[] = ["email"];
 
 /**
@@ -802,7 +801,8 @@ export function FieldList({
   clay?: { kind: ClayKind; id: string; who?: string };
 }) {
   const ui = useUi();
-  const clayOn = !!useClay().status?.on && !!clay && entity === "contact";
+  // The find-email button shows whether or not Clay is connected or on for Merlin: it then says how to connect Clay (owner beta, Dec 2026).
+  const clayOn = !!clay && entity === "contact";
   const isClay = (f: string) => clayOn && (CLAY_FIELDS as string[]).includes(f);
   const group = (pair ?? []).filter((f) => cells[f]?.s === "locked");
   const paired = group.length >= 2;

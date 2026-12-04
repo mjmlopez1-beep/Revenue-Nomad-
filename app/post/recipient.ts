@@ -46,8 +46,8 @@ export function useRecipientEmail(o: { given?: string | null; companyId?: string
 }
 /**
  * Who Enrich with Clay looks up for a note's person (recipientModel.ts clayTargetOf), with what the page has: the
- * company's records (never at a locked company) and the member's own contacts. Null when Clay has nobody to look up, and
- * at a company in California, outside the US or with no HQ on file.
+ * company's records (never at a locked company) and the member's own contacts. Null when Clay has nobody to look up; at a
+ * company in California, outside the US or with no HQ on file it carries `never`, so the button shows off with why.
  */
 export function useClayTarget(o: { companyId?: string | null; name?: string | null; personId?: string | null }): ClayTarget | null {
   const known = useKnown().known?.people ?? null;
@@ -59,11 +59,13 @@ export function useClayTarget(o: { companyId?: string | null; name?: string | nu
     // Never offered where Clay is never asked: a company in California, outside the US, or one Merlin can't place
     // (personModel.ts clayNeverOf, the person card's rule). The server checks again, with the person's own location.
     const at = x?.at ? byId?.get(x.at) ?? null : null;
-    if (!x || !at || at.c.hidden || clayNeverOf({ country: at.c.country ?? null, region: at.c.region ?? null })) return null;
-    return x;
+    if (!x || !at || at.c.hidden) return null;
+    // Someone Merlin never sends to Clay still gets the button, switched off with the reason (owner beta, Dec 2026).
+    const never = clayNeverOf({ country: at.c.country ?? null, region: at.c.region ?? null });
+    return never ? { ...x, never } : x;
   }, [o.companyId, o.name, o.personId, known, i, byId]);
   // The same target from one read to the next keeps its identity (a dependency elsewhere).
-  const k = t ? `${t.kind}:${t.id}` : null;
+  const k = t ? `${t.kind}:${t.id}:${t.never ?? ""}` : null;
   return useMemo(() => t, [k]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 /** People whose contacts were read again once already in this page's life. */
