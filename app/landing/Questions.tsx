@@ -69,7 +69,7 @@ export function Questions({ starter, support, intro = false, first, live }: Ques
           ) : (
             <span className="mono">{support}</span>
           )}{" "}
-          and we&apos;ll get back to you.
+          for an answer.
         </p>
       ) : null}
     </div>

@@ -135,6 +135,8 @@ async function main() {
   // Owner 2026-12-03: Close is back on Plans as its own card, "Coming soon" and no price (replaces the line under two cards).
   const closeCard = h.slice(h.indexOf('data-plan="close"'), h.indexOf("</article>", h.indexOf('data-plan="close"')));
   check("three cards: Free, Pro, and Close as Coming soon", /class="mk-plan-grid"/.test(h) && !/mk-plan-grid-2/.test(h) && /class="mk-plan mk-plan-soon" data-plan="close" data-soon/.test(h));
+  // Close hidden: Free, Pro and Close's Coming soon card, three across (the two-card grid stays for a page with two cards).
+  check("three cards across: Free, Pro and Close coming soon", /\.mk-plan-grid-2 \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); max-width: 960px; margin: 0 auto; \}/.test(css) && /class="mk-plan-grid"/.test(h) && ["free", "pro", "close"].every((k) => h.includes(`data-plan="${k}"`)));
   const { LANDING_ROWS, landingMoreRows, rowsShown } = await import("../lib/billing/compare");
   const { SOON_TAG } = await import("../lib/soon");
   const shown = { closeHidden: true, soon: ["proposals", "evidence"] as ("proposals" | "evidence")[] };
@@ -145,6 +147,19 @@ async function main() {
   check("no Coming soon cell left in a card", !pr.rows.some((r) => r.includes(SOON_TAG)) && !/<li><strong>[^<]*<\/strong>Coming soon<\/li>/.test(h));
   check("Close says Coming soon once, with no price", (h.match(/data-soon/g) ?? []).length === 1 && closeCard.includes(SOON_TAG) && !/\$\d/.test(closeCard), closeCard.slice(0, 300));
   check("Close on sale: no Coming soon card", !/data-soon/.test(render({ workflows: false, google: false, closeHidden: false, soon: [], skin: true })));
+  // The owner's plan ladder (05cc83b, 2026-12-03) replaced the "Coming soon." line under two cards: while Close is hidden it is
+  // a third card, marked Coming soon with no price or button, and what is coming is listed on it (each named once on the page).
+  const soonCard = h.slice(h.indexOf("data-soon"), h.indexOf("</article>", h.indexOf("data-soon")));
+  check("what is coming is named on Close's Coming soon card, once, with no price or join button", pr.soon.length >= 2 && (h.match(/data-soon/g) ?? []).length === 1 && soonCard.includes("<b>Coming soon</b>") && !soonCard.includes("$") && !/data-plan-cta="close"/.test(h) && pr.soon.every((n) => (w.match(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length >= 1), pr.soon);
+  check(
+    "Pro is the recommended plan: tagged Recommended, the only card that stands out, with the plans' one lime button",
+    /<article class="mk-plan mk-plan-best" data-plan="pro"><p class="mk-plan-tag">Recommended<\/p>/.test(h) &&
+      (h.match(/mk-plan-best/g) ?? []).length === 1 &&
+      (h.match(/Recommended/g) ?? []).length === 1 &&
+      /class="mk-btn mk-btn-primary"[^>]*data-plan-cta="pro"/.test(h) &&
+      !/class="mk-btn mk-btn-primary"[^>]*data-plan-cta="free"/.test(h),
+  );
+  check("nothing soon: the soon line helper says nothing", SL.soonLine([]) === null);
   check(`the trial's cap and Pro's none, from the constants (${TF.TRIAL_OPENS_DAILY} a day)`, w.includes(`${TF.OPENS_RULE} ${SL.PRO_NO_CAP}`) && TF.OPENS_RULE.includes(`up to ${TF.TRIAL_OPENS_DAILY} companies a day`) && SL.PRO_NO_CAP === "Pro has no daily cap.");
 
   /* ---------- 4. one label, one button style, one title ---------- */

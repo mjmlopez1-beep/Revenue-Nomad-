@@ -32,7 +32,7 @@ export function mailto(to: string, subject: string): string | null {
 export function signInFailText(error: string, how: "clicked" | "pasted"): string {
   if (!/didn.t work/i.test(error)) return error;
   return how === "clicked"
-    ? "That sign-in link didn't work. It may have been cut off on the way to you. Paste the whole link here, or the code at the end of it."
+    ? "That sign-in link didn't work. It may have been cut off on the way to you. Get a new one below, or paste the whole link."
     : "That link or code didn't work. Check that you copied all of it.";
 }
 

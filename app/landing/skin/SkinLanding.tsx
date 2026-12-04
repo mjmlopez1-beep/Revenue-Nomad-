@@ -523,6 +523,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
         starter={starter}
         onSignedIn={onSignedIn}
         onJoin={toJoin}
+        brand
       />
     </div>
   );

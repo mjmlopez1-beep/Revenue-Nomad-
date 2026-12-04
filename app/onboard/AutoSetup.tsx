@@ -65,6 +65,11 @@ interface Kept {
   drafted?: AuditInput["drafted"];
 }
 const KEY = "tp_auto";
+/** The set-up screen a history entry holds, and how many set-up entries sit above the start's. */
+const AS_PHASE = "asPhase";
+const AS_DEPTH = "asDepth";
+const PHASES: readonly unknown[] = ["start", "ai", "quick", "review"];
+const asDepth = () => Math.max(0, Number(window.history.state?.[AS_DEPTH]) || 0);
 // Kept on this device (not just this tab), so Not now keeps where the member was for Finish setting up.
 function readKept(id: string): Kept | null {
   try {
@@ -95,7 +100,55 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const me = view.me!;
   const first = (me.name || "").trim().split(/\s+/)[0] || "there";
   const [init] = useState(() => readKept(me.id));
-  const [phase, setPhase] = useState<Phase>(init?.phase ?? "start");
+  const [phase, setScreen] = useState<Phase>(init?.phase ?? "start");
+  /*
+   * History (owner audit 2026-12-04): each screen past "Pick one way to start" is a history entry, so the phone's back
+   * gesture and the browser's Back step back to the start instead of leaving Merlin. A reload that resumes past the
+   * start gets the start's entry under it. The entries come back off before the app opens (rewind), so Back in the
+   * app never lands on a set-up screen.
+   */
+  const rewinding = useRef(false);
+  useEffect(() => {
+    const st = window.history.state ?? {};
+    const p0 = init?.phase ?? "start";
+    window.history.replaceState({ ...st, [AS_PHASE]: "start", [AS_DEPTH]: 0 }, "");
+    if (p0 !== "start") window.history.pushState({ ...st, [AS_PHASE]: p0, [AS_DEPTH]: 1 }, "");
+    const onPop = (e: PopStateEvent) => {
+      if (rewinding.current) return;
+      const p = e.state?.[AS_PHASE];
+      setScreen(PHASES.includes(p) ? (p as Phase) : "start");
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /** Go to a screen: forward pushes an entry; back to the start takes this set-up's entries off. */
+  const setPhase = (next: Phase) => {
+    const depth = asDepth();
+    if (next === "start" && depth > 0) {
+      window.history.go(-depth);
+      setScreen("start");
+      return;
+    }
+    if (next !== "start") window.history.pushState({ ...(window.history.state ?? {}), [AS_PHASE]: next, [AS_DEPTH]: depth + 1 }, "");
+    setScreen(next);
+  };
+  /** Take this set-up's entries back off history before the app opens. */
+  const rewind = () =>
+    new Promise<void>((done) => {
+      const k = asDepth();
+      if (k <= 0) return done();
+      rewinding.current = true;
+      const end = () => {
+        window.removeEventListener("popstate", end);
+        clearTimeout(t);
+        rewinding.current = false;
+        done();
+      };
+      const t = setTimeout(end, 600);
+      window.addEventListener("popstate", end);
+      window.history.go(-k);
+    });
   const [roles, setRoles] = useState<RoleRow[]>(init?.roles ?? []);
   const [named, setNamed] = useState<CompanyRec[]>([]);
   const [link, setLink] = useState(init?.link ?? "");
@@ -179,6 +232,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       setErr(done.message || "That didn't save. Try again.");
       return;
     }
+    await rewind();
     await onDone();
   };
   /** A profile link: look at what is on file under the name in it. */
@@ -363,6 +417,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       try {
         sessionStorage.setItem(ICP_SKIPPED, "1");
       } catch {}
+    await rewind();
     await onDone();
   };
 
@@ -410,10 +465,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 <Ic n="building" />
               </span>
               <span className="as-way-t">
-                <strong>Add your best fractional clients</strong>
+                {/* The chip sits by the title, so the title and its line keep the card's full width (owner audit 2026-12-04). */}
+                <strong>
+                  Add your best fractional clients <span className="m-chip soft sm as-way-chip">Fastest</span>
+                </strong>
                 <span>Type up to {QUICK_CLIENTS} companies, by name or website. Merlin finds the companies like them.</span>
               </span>
-              <span className="m-chip soft sm">Fastest</span>
             </button>
             {(["linkedin", "rn"] as const).map((w) => (
               <div key={w} className={`as-way-box${way === w ? " on" : ""}`}>
@@ -429,6 +486,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 {way === w ? (
                   <form
                     className="as-way-form"
+                    // Merlin says what's wrong with the link under the box (linkChecked), not the browser's own bubble.
+                    noValidate
                     onSubmit={(e) => {
                       e.preventDefault();
                       void run();

@@ -419,6 +419,10 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on se
 # shown whole, an empty inbox with no row of zero filters and its purpose said once, Warm Paths saying who is missing with Connect your
 # contacts, the invite's honest credit line, and the person invited seeing who invited them on the first visit.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve community-bar env COMMUNITY_TOKEN=tok-ci-qa60-cffh0000 npx tsx scripts/test-community-bar.mts
+# The public audit's bar (scripts/test-public-bar.mts) on the same seed with RN_SKIN=1: legal pages, /data, /remove, /claim and the
+# 404 in the Merlin brand (and the old look with no skin cookie), 44px phone header and footer targets, the hero's join error and the
+# picked onboarding chips at 4.5:1, the sign-in dialog's arch, a bad ?k= link's note, and onboarding's Back and Forward.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve public-bar env PUBLIC_NEW=tok-ci-qa02-2l130000 npx tsx scripts/test-public-bar.mts
 
 # Five personas walk the value loop in Chromium (scripts/test-personas.mjs), at 1440 px and on an iPhone 13, on the journey's made-up
 # seed and a state made for them, the new brand and design on, billing live against a fake Stripe, email and Google against the fakes

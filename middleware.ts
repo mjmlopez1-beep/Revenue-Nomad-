@@ -36,5 +36,8 @@ export function middleware(req: NextRequest) {
   return res;
 }
 
-/** The root address, and the beta link that draws the same page (app/beta/page.tsx). In the Node.js server, as everything else. */
-export const config = { matcher: ["/", "/beta"], runtime: "nodejs" };
+/**
+ * The root address, the beta link that draws the same page (app/beta/page.tsx), and the public pages its footer links to,
+ * so a visitor who opens one of those first gets them in the brand too (app/legal/brand.css). In the Node.js server, as everything else.
+ */
+export const config = { matcher: ["/", "/beta", "/terms", "/privacy", "/data", "/remove", "/claim/:path*"], runtime: "nodejs" };

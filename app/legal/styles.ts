@@ -2,3 +2,4 @@
 import "../claim/claim.css";
 import "../data/data.css";
 import "./legal.css";
+import "./brand";

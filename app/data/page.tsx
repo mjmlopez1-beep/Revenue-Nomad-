@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "../claim/claim.css";
 import "./data.css";
+import "../legal/brand";
 import { DataFlows } from "./DataFlows";
 import { sendOn } from "@/lib/send";
 
