@@ -10,6 +10,7 @@
  * pastes. Either way the URL is sent a test message before it's saved, and the page only ever
  * gets it back masked. Reads and writes /api/integrations.
  */
+import { SLACK } from "@/lib/externalSteps";
 import { ServiceIcon } from "../ui/ServiceIcon";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconChevron, useToast, errorText } from "../ui/shared";
@@ -497,22 +498,11 @@ export function Integrations({
                   <ManualSlack open={!view.slackApp}>
                   <p className="cr-note">It takes about three minutes. You make a small app in your own Slack, so the alerts go to the channel or DM you pick, and nobody at Merlin can read your Slack.</p>
                   <ol className="uc-steps in-steps">
-                    <li>
-                      Open{" "}
-                      <a href="https://api.slack.com/apps?new_app=1" target="_blank" rel="noreferrer" className="in-link">
-                        api.slack.com/apps
-                      </a>{" "}
-                      and pick Create New App. Under From scratch, pick Pick features (not Paste a manifest), then Continue.
-                    </li>
-                    <li>Name it Merlin alerts and pick your workspace.</li>
-                    <li>
-                      On &quot;What it can do in Slack?&quot;, search for <span className="mono">incoming-webhook</span> and add it. That&apos;s the only scope it needs. Pick Continue.
-                    </li>
-                    <li>On &quot;What it can respond to in Slack?&quot;, add nothing and pick Continue. Then create and install it.</li>
-                    <li>Ignore the agent prompt and credentials Slack shows next. Pick Go to App Settings, then Incoming Webhooks in the left menu, and check it&apos;s On.</li>
-                    <li>At the bottom, pick Add New Webhook to Workspace. Choose the channel for alerts, or your own name for a DM, then pick Allow.</li>
-                    <li>Copy the new URL under Webhook URLs (it starts with https://hooks.slack.com/services/). The app can only post to that one channel, and it can&apos;t read anything in your Slack. Keep the URL private: anyone with it can post there.</li>
-                    <li>Paste it below and pick Connect Slack. Merlin sends a test message first.</li>
+                    {SLACK.steps.map((t, k) => (
+                      <li key={k}>
+                        <SlackStep text={t} />
+                      </li>
+                    ))}
                   </ol>
                   <ConnectForm
                     id="in-slack-url"
@@ -525,8 +515,7 @@ export function Integrations({
                     hint="Workflow Builder webhooks work too. They start with https://hooks.slack.com/workflows/."
                   />
                   <p className="uc-tip in-alt">
-                    If your workspace has Slack&apos;s Incoming WebHooks app, there&apos;s a shorter way. In Slack, open Apps, find Incoming WebHooks and pick Add to Slack. Pick a channel
-                    or your DM, then copy the webhook URL and paste it above.
+                    {SLACK.shortWay}
                   </p>
                   </ManualSlack>
                 </>
@@ -666,5 +655,26 @@ export function Integrations({
         </section>
       )}
     </div>
+  );
+}
+
+/** One of Slack's steps (lib/externalSteps.ts), with api.slack.com/apps as a link and the scope's name in code type. */
+function SlackStep({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(api\.slack\.com\/apps|incoming-webhook(?=\s))/).map((p, k) =>
+        p === SLACK.appsLabel ? (
+          <a key={k} href={SLACK.appsUrl} target="_blank" rel="noreferrer" className="in-link">
+            {p}
+          </a>
+        ) : p === "incoming-webhook" ? (
+          <span key={k} className="mono">
+            {p}
+          </span>
+        ) : (
+          p
+        ),
+      )}
+    </>
   );
 }

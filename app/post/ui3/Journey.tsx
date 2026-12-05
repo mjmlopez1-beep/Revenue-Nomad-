@@ -18,11 +18,12 @@
 import { useEffect, useState } from "react";
 import { journeyLine, stepWords, type Journey, type JourneyStep } from "../journey";
 import { useApp } from "../shell/pages";
+import { LINKEDIN } from "@/lib/externalSteps";
 import { Ic } from "./icons";
 import "./journey.css";
 
-/** LinkedIn's own page to ask for your data (Settings, Data privacy, Get a copy of your data). */
-export const LINKEDIN_EXPORT_URL = "https://www.linkedin.com/mypreferences/d/download-my-data";
+/** LinkedIn's own page to ask for your data (lib/externalSteps.ts). */
+export const LINKEDIN_EXPORT_URL = LINKEDIN.page;
 
 const SEEN = (id: string) => `tp_journey_shown_${id}`;
 /** The steps Home has shown done on this device, or null when it never has. Never throws. */

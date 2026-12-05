@@ -598,7 +598,7 @@ async function main() {
   check("transcripts off: the calls still list", Array.isArray(listed?.calls) && listed.calls.length === 2, listed);
   const nt = await problem(G.transcriptForPicker(BO, "not_cedar000000001"));
   check("transcripts off: a plain message, and the paste fallback named", nt?.code === "no_transcripts" && /paste the transcript/.test(nt.message) && nt.status === 403, nt);
-  check("the plan's words say Business or Enterprise and Personal notes", /Business or Enterprise/.test(readFileSync(new URL("../app/post/GranolaSection.tsx", import.meta.url), "utf8")) && /Personal notes/.test(readFileSync(new URL("../app/post/GranolaSection.tsx", import.meta.url), "utf8")));
+  check("the plan's words say Business or Enterprise and Personal notes (Granola's steps live in lib/externalSteps.ts)", /GRANOLA\.plan/.test(readFileSync(new URL("../app/post/GranolaSection.tsx", import.meta.url), "utf8")) && /Business or Enterprise/.test(readFileSync(new URL("../lib/externalSteps.ts", import.meta.url), "utf8")) && /Personal notes/.test(readFileSync(new URL("../lib/externalSteps.ts", import.meta.url), "utf8")));
 
   /* ---------- 5. 429 ---------- */
   console.log("\n429 and backoff");

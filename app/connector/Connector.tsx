@@ -6,6 +6,7 @@
  * Plain words, short sentences, no em dash, Merlin speaking (never "we").
  */
 import { Brand } from "../ui/shared";
+import { CHATGPT, CLAUDE } from "@/lib/externalSteps";
 
 export const CONNECTOR_PROMPTS = [
   "Find companies that hired a fractional Finance leader in the last 6 months and have no fractional Sales leader yet.",
@@ -34,15 +35,15 @@ export function ConnectorView({ mcpAddress, support }: { mcpAddress: string; sup
         <>
           <h3 className="df-h3">In Claude</h3>
           <ol className="df-list">
-            <li>Open Settings, then Connectors.</li>
-            <li>Find Merlin in the directory and press Connect. Or press Add custom connector and paste Merlin&apos;s address below.</li>
-            <li>Sign in to Merlin and press Allow.</li>
+            {CLAUDE.directorySteps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
           </ol>
           <h3 className="df-h3">In ChatGPT</h3>
           <ol className="df-list">
-            <li>Open the app directory and search for Merlin.</li>
-            <li>Press Connect.</li>
-            <li>Sign in to Merlin and press Allow.</li>
+            {CHATGPT.directorySteps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
           </ol>
           <h3 className="df-h3">Merlin&apos;s address, for any other app</h3>
           <p className="lg-key">

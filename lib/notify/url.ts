@@ -9,6 +9,7 @@
  *
  * Every post: https only, a 5 second limit, no redirects followed (a 3xx counts as a failure).
  */
+import { SLACK } from "../externalSteps";
 import { lookup } from "dns/promises";
 import { isIP } from "net";
 import type { DestKind } from "./types";
@@ -41,10 +42,10 @@ function parse(raw: unknown): URL {
 export function checkSlackUrl(raw: unknown): { url: string; kind: Extract<DestKind, "slack" | "workflow"> } {
   const u = parse(raw);
   if (u.hostname.toLowerCase() !== SLACK_HOST) throw new UrlProblem("That isn't a Slack webhook. It should start with https://hooks.slack.com/services/.");
-  if (u.search || u.hash) throw new UrlProblem("That Slack URL has extra parts at the end. Copy it again from Incoming Webhooks.");
+  if (u.search || u.hash) throw new UrlProblem(`That Slack URL has extra parts at the end. Copy it again from ${SLACK.where}.`);
   if (SLACK_SERVICES.test(u.pathname)) return { url: `https://${SLACK_HOST}${u.pathname}`, kind: "slack" };
   if (SLACK_WORKFLOWS.test(u.pathname)) return { url: `https://${SLACK_HOST}${u.pathname}`, kind: "workflow" };
-  throw new UrlProblem("That Slack URL looks cut short. Copy the whole webhook URL from Incoming Webhooks.");
+  throw new UrlProblem(`That Slack URL looks cut short. Copy the whole webhook URL from ${SLACK.where}.`);
 }
 
 /* ---------- addresses that must never be reached ---------- */

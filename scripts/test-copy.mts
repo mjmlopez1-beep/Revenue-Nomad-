@@ -85,7 +85,9 @@ const MAIL = [
   "lib/proposals/aiUsage.ts",
   "lib/tableFields.ts",
 ];
-const MEMBER = [...APP, ...LANDING, ...MAIL];
+// Every step a member takes in another app (Claude's and ChatGPT's connectors among them), read by the pages above.
+const STEPS = ["lib/externalSteps.ts"];
+const MEMBER = [...APP, ...LANDING, ...MAIL, ...STEPS];
 
 console.log("\n1. No em dash where a member reads");
 const dash = scan([...MEMBER, ...PUBLIC], /—/, () => false, (l) => REGEXY.test(l));
@@ -125,6 +127,8 @@ const CLAUDE_OK = new Set([
   // Settings › Connections: Claude's and ChatGPT's own cards, their steps and what to ask once connected (owner beta, 2026-12-04).
   "app/post/settings/AppConnect.tsx",
   "app/post/agent/kinds.ts",
+  // The steps in other apps (owner, 2026-12-05): Claude's custom connector, Claude Code, shown only on the connect surfaces above.
+  "lib/externalSteps.ts",
   "app/landing/faq.ts",
   "app/landing/WorksWith.tsx",
   "app/landing/Features.tsx",

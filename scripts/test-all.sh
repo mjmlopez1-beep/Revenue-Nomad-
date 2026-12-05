@@ -137,6 +137,8 @@ RN_MCP_TEST=1 RN_OPENAI_APPS_CHALLENGE=qa-openai-challenge-token serve mcp-direc
 run prices npx tsx scripts/test-prices.mts
 # The copy guard (scripts/test-copy.mts): member-facing strings with no em dash, no "AI" in the app's own words, "Claude" only where a member connects their own, "Merlin" speaking (not "Revenue Nomad" or "we"), no LinkedIn on the public pages, and the Phase 2 rewrites. Reads the source, in process.
 run copy npx tsx scripts/test-copy.mts
+# Outside steps stay current (scripts/test-external-steps.mts, lib/externalSteps.ts, docs/external-steps.md): every app's steps in another app (LinkedIn, Claude, ChatGPT, Claude Code, Cursor, Google, Granola, Fathom, Slack) carry the vendor's help page and a check no older than 45 days, no UI file spells out another app's menu words itself, and the surfaces read the module. In process, reads the source.
+run external-steps npx tsx scripts/test-external-steps.mts
 # Stage 8: Rate benchmarks and Credits and usage in the new look (tabs and old addresses, the working of What should I charge on the server's floors, ledger kinds with Other and Workflows, ways to earn, no export). In process.
 run rates-credits npx tsx scripts/test-rates-credits.mts
 # The company lock: every company's name, website and LinkedIn locked for a member until they unlock it (2 credits) or already know it, its About without its name or links, its logo through /api/logo read from the company's own site (a mock server on 127.0.0.1:6781, never an icon service), on a made-up seed in process.

@@ -21,6 +21,7 @@
  * their Google network: never shown to another member or an admin, never in the export, never used
  * for anyone else's results, and never sent through the connector by name.
  */
+import { LINKEDIN } from "../externalSteps";
 import type { Warmth } from "../google/types";
 import type { IntroPlanView } from "./intro";
 import type { OddsBand, PathBand, RouteType, WayBand, Zone } from "./rank";
@@ -340,15 +341,10 @@ export const contactsInWords = (info: Pick<LinkedInInfo, "rows" | "matched">) =>
   `Your contacts file is in: ${info.rows.toLocaleString("en-US")} ${info.rows === 1 ? "person" : "people"}, ${info.matched.toLocaleString("en-US")} at companies on Merlin.`;
 
 /**
- * The steps to LinkedIn's own download, as LinkedIn has them in December 2026 (Me menu, Settings &
- * Privacy, Data privacy, Download your data). It takes about a day: LinkedIn emails when it is ready.
+ * The steps to LinkedIn's own download (lib/externalSteps.ts: Me menu, Settings & Privacy, Data privacy,
+ * Get a copy of your data). It takes about a day: LinkedIn emails when it is ready.
  */
-export const EXPORT_STEPS = [
-  "On LinkedIn, open the Me menu, then Settings & Privacy.",
-  "Pick Data privacy, then Download your data.",
-  "Pick the larger archive, or just Connections, then Request archive.",
-  "LinkedIn emails you when it is ready, in about a day. Download it and pick the file here.",
-] as const;
+export const EXPORT_STEPS = LINKEDIN.steps;
 /** What LinkedIn's file has, said the same everywhere: names and profile links only (no emails, companies or titles since December 2026). */
 export const LI_FILE_HAS = "Each connection's name, profile link and the date you connected";
 

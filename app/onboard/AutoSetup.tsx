@@ -26,6 +26,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "@/app/post/ui3/fonts";
 import "./auto.css";
+import { CHATGPT, CLAUDE } from "@/lib/externalSteps";
 import { fmtMonth, type Act, type View } from "../ui/shared";
 import { FUNCTIONS } from "@/lib/tableFields";
 import type { CompanyRec } from "@/lib/tableTypes";
@@ -668,9 +669,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   </a>
                 </div>
                 <span className="as-ai-how">
-                  {aiApp === "claude"
-                    ? "In Claude, pick + Add, then Add custom connector. Name it Merlin, paste the address and sign in."
-                    : "In ChatGPT, pick +, then Add custom MCP server. Name it Merlin, paste the address and sign in."}
+                  {aiApp === "claude" ? CLAUDE.oneLine : CHATGPT.oneLine}
                 </span>
               </li>
             )}

@@ -8,6 +8,7 @@ import { IconChevron } from "../ui/shared";
 import { useCopy } from "./Credits";
 import "./connect.css";
 import { PageHead } from "../ui/system";
+import { CHATGPT, CLAUDE, CLAUDE_CODE, CURSOR } from "@/lib/externalSteps";
 
 /**
  * Questions to paste into Claude. One that names a company is a template with the blanks in
@@ -73,24 +74,22 @@ export function UseInClaude({ onCredits, embedded = false }: { onBack?: () => vo
           </h2>
           <p className="uc-where">On claude.ai and in the desktop app</p>
           <ol className="uc-steps">
-            <li>Open Settings, then Connectors.</li>
-            <li>Pick Add custom connector.</li>
-            <li>Name it Merlin and paste the address.</li>
-            <li>Pick Connect, sign in to Merlin and allow it.</li>
+            {CLAUDE.longSteps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
           </ol>
-          <p className="uc-tip">In a chat, turn Merlin on from the tools menu if Claude doesn&apos;t use it on its own.</p>
+          <p className="uc-tip">{CLAUDE.inChat}</p>
         </section>
 
         <section className="tp-card uc-app" aria-labelledby="uc-chatgpt">
           <h2 className="tp-card-h" id="uc-chatgpt">
             ChatGPT
           </h2>
-          <p className="uc-where">On chatgpt.com, with developer mode on</p>
+          <p className="uc-where">{CHATGPT.where}</p>
           <ol className="uc-steps">
-            <li>Open Settings, then Apps and connectors.</li>
-            <li>Under Advanced settings, turn on Developer mode.</li>
-            <li>Pick Create, name it Merlin and paste the address. Choose OAuth for sign-in.</li>
-            <li>Sign in to Merlin and allow it.</li>
+            {CHATGPT.longSteps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
           </ol>
         </section>
 
@@ -100,11 +99,11 @@ export function UseInClaude({ onCredits, embedded = false }: { onBack?: () => vo
           </h2>
           <p className="uc-where">In your terminal</p>
           <ol className="uc-steps">
-            <li>Run this command.</li>
+            <li>{CLAUDE_CODE.steps[0]}</li>
           </ol>
-          <Code text={`claude mcp add --transport http merlin ${address}`} label="Command" />
+          <Code text={CLAUDE_CODE.command(address)} label="Command" />
           <ol className="uc-steps" start={2}>
-            <li>In Claude Code, type /mcp, pick merlin and sign in.</li>
+            <li>{CLAUDE_CODE.steps[1]}</li>
           </ol>
         </section>
 
@@ -112,13 +111,13 @@ export function UseInClaude({ onCredits, embedded = false }: { onBack?: () => vo
           <h2 className="tp-card-h" id="uc-cursor">
             Cursor
           </h2>
-          <p className="uc-where">In Cursor Settings, under MCP</p>
+          <p className="uc-where">{CURSOR.where}</p>
           <ol className="uc-steps">
-            <li>Pick Add new MCP server, or add this to your mcp.json.</li>
+            <li>{CURSOR.longSteps[0]}</li>
           </ol>
           <Code text={cursorJson} label="Settings" block />
           <ol className="uc-steps" start={2}>
-            <li>Pick Connect next to merlin and sign in.</li>
+            <li>{CURSOR.longSteps[1]}</li>
           </ol>
         </section>
       </div>

@@ -11,6 +11,7 @@
  *
  * Pure: no I/O.
  */
+import { LINKEDIN } from "../externalSteps";
 import type { VoiceStyle } from "../voice";
 
 /** The uses the member ticks. Everything is on by default but voice and Evidence Bank (opt-in). */
@@ -216,8 +217,5 @@ export type ExportAnswer = ExportView | { on: false };
 export const ASK_EARLY =
   "Request your export early: it takes LinkedIn up to a day to send the full archive. Newer LinkedIn files have names and profile links only.";
 
-export const EXPORT_HOW = [
-  "On LinkedIn, open Settings, then Data privacy, then Get a copy of your data.",
-  "Pick the larger archive (everything), and request it.",
-  "LinkedIn emails you a link. Download the .zip and pick it here. It is read on this device.",
-] as const;
+/** The steps to LinkedIn's full archive (lib/externalSteps.ts). */
+export const EXPORT_HOW = LINKEDIN.archiveSteps;

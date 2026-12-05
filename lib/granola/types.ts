@@ -16,6 +16,7 @@
  *
  * Off unless RN_GRANOLA=1: no card, no picker, no tool, no calls to Granola.
  */
+import { GRANOLA } from "../externalSteps";
 export const granolaOn = (): boolean => process.env.RN_GRANOLA === "1";
 
 /** Tests only: with RN_SCAN_TEST=1, RN_GRANOLA_API_TEST replaces Granola's host (a fake server). */
@@ -162,8 +163,8 @@ export const KEY_SHAPE = /^grn_[A-Za-z0-9_\-.]{8,200}$/;
 export const GRANOLA_WORDS = {
   off: "Granola isn't switched on for Merlin yet.",
   notConnected: "Connect Granola first, in Settings, Connections.",
-  shape: "That doesn't look like a Granola API key. It starts with grn_. Copy it again from Granola, Settings, Connectors, API keys.",
-  badKey: "Granola didn't accept that key. Check you copied all of it, or make a new one in Granola under Settings, Connectors, API keys.",
+  shape: `That doesn't look like a Granola API key. It starts with grn_. Copy it again from Granola, ${GRANOLA.where}.`,
+  badKey: `Granola didn't accept that key. Check you copied all of it, or make a new one in Granola under ${GRANOLA.where}.`,
   revoked: "Granola stopped accepting your key. It may have been revoked. Make a new key in Granola and connect it again in Integrations.",
   signInRevoked: "Granola stopped letting Merlin read your calls. Its access may have been removed in Granola. Connect Granola again in Settings, Connections.",
   noSignIn: "Connecting with Granola isn't available right now. Paste a Granola API key instead, or try again later.",

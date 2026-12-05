@@ -17,6 +17,7 @@
  * Google moved here from Your network (connect, Read again, Gmail, what your agent saved, delete).
  * Google stays private to the member: only they see what it brings in (Google's Limited Use rules).
  */
+import { GOOGLE, GRANOLA } from "@/lib/externalSteps";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { IntegrationsView } from "@/lib/notify/types";
 import type { NetworkView } from "@/lib/google/types";
@@ -286,9 +287,9 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
             <strong className="st-detail-h">Connect Google to bring in who you know</strong>
             <span>Merlin reads your contacts and calendar, read only, and matches them to companies on Merlin. This is part of Connect your network, and it turns into warm paths. Only you see it.</span>
             <ol className="st-steps">
-              <li>Pick your Google account.</li>
-              <li>Google shows what Merlin asks for: contacts and calendar, read only. No Gmail.</li>
-              <li>The first read takes a minute or two. You can keep working.</li>
+              {GOOGLE.steps.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
             </ol>
             {v.configured && !v.verified ? <span className="st-faint">{GOOGLE_PENDING}</span> : null}
             {v.configured ? (
@@ -613,7 +614,7 @@ function GranolaDetail({ row, status, flash }: { row: ConnRow; status: GranolaSt
             </span>
             <details className="gr-keyalt">
               <summary>Or paste a Granola API key</summary>
-              <span className="st-faint">A key from Granola, Settings, Connectors, API keys. It needs a Granola Business or Enterprise plan. Merlin checks it with one call, then keeps it sealed.</span>
+              <span className="st-faint">A key from Granola, {GRANOLA.where}. It needs a Granola Business or Enterprise plan. Merlin checks it with one call, then keeps it sealed.</span>
               {keyForm}
             </details>
           </>

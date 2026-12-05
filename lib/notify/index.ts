@@ -8,6 +8,7 @@
  * at once. Events inside the window wait (in the state, so a restart keeps them) and go out
  * together, with a count, when the window opens again. A weekly scan is one event.
  */
+import { SLACK } from "../externalSteps";
 import { publicBase } from "../links";
 import { ActionError, alertKindOpen, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type State } from "../table";
 import { functionOf } from "../tableFields";
@@ -122,7 +123,7 @@ export function refusedWords(field: Field, r: PostResult): string {
     return field === "slack"
       ? "Merlin couldn't reach Slack right now, so nothing was saved. Try again in a minute."
       : "Merlin couldn't reach that address right now, so nothing was saved. Check the URL, or try again in a minute.";
-  if (field === "slack" && r.gone) return "Slack says this webhook doesn't exist, so nothing was saved. Copy the webhook URL again from Incoming Webhooks.";
+  if (field === "slack" && r.gone) return `Slack says this webhook doesn't exist, so nothing was saved. Copy the webhook URL again from ${SLACK.where}.`;
   const why = problemWords(r.error, field === "slack" ? "slack" : "webhook");
   return field === "slack"
     ? `Slack didn't take the test message, so nothing was saved. ${why ?? ""}`.replace(/\s+/g, " ").trim()
