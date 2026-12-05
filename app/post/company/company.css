@@ -918,3 +918,26 @@
 .co-also-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .co-also-list .co-stack { display: flex; flex-direction: column; min-width: 0; }
 .co-also .plus1 { font-weight: 700; margin-left: 4px; }
+
+/*
+ * A fact's "⋯" (Confirm, Fix it, Report) on the company page: always there and pressable, in the row's own last column
+ * (fresh-eyes fix-company-fact-1). It used to wait for the row's hover, over the value, so the value took a tap meant
+ * for it, and a touch screen had no hover to wake it.
+ */
+.co-page .tp-frow .tp-meta-acts {
+  position: static;
+  transform: none;
+  padding-left: 0;
+  opacity: 1;
+  pointer-events: auto;
+  background: transparent;
+}
+.co-page .tp-frow .tp-meta-acts.off {
+  display: none;
+}
+@media (hover: none) {
+  .co-page .tp-frow .tp-rowmore {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

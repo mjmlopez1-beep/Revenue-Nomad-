@@ -19,6 +19,7 @@
  * Nothing goes out without the member's tap: Message on Merlin and Invite to connect open the note
  * first, and every spend is the record's own unlock (it quotes and asks first).
  */
+import { IntroAsk } from "../IntroAsk";
 import { chosenVoice } from "@/lib/voice";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { RadarRow } from "@/lib/radar/types";
@@ -49,7 +50,7 @@ import { EARN_WORDS, clayNeverOf, earnOf, personGives, tenureLine, whyTheyMatter
 import { ImportPicker } from "./ImportPicker";
 import { useAddThem } from "./AddConfirm";
 import { addThemWords } from "./addConfirmModel";
-import { coPeople, hireFnOf, hiringManager, leadersFirst, linkedInPeople, nameKey, openRolesApart, openRolesN, openRolesOf, pathsIn, reportLine, seatWays, seatsOf, profileSearch, seatDates, webLink, type CoPerson, type NoPathSteps, type PathPerson, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
+import { coPeople, hireFnOf, hiringManager, leadersFirst, linkedInPeople, nameKey, openRolesApart, openRolesN, openRolesOf, pathsIn, reportLine, seatWays, seatsOf, seatDates, webLink, type CoPerson, type NoPathSteps, type PathPerson, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
 
 const SHOW = 8;
 /** "fractional CTO" from the member's own title where it says so, else "fractional Sales lead". */
@@ -587,13 +588,8 @@ export function HolderAct({ i, w, onRecord }: { i: CoInfo; w: Pick<SeatWay, "s" 
       </button>
     );
   if (!name) return null;
-  if (w.act === "profile")
-    return (
-      <a className="m-btn m-btn-secondary m-btn-sm" href={profileSearch(name, i.c.hidden ? null : i.c.name)} target="_blank" rel="noopener noreferrer" title={`${first(name)} isn't on Merlin yet. This opens a LinkedIn search for them, in a new tab.`}>
-        <Ic n="link" />
-        Find on LinkedIn
-      </a>
-    );
+  // Not on Merlin: find them on LinkedIn, with the ask for an introduction drafted (fresh-eyes new-cmo-warm-intro-2).
+  if (w.act === "profile") return <IntroAsk ui3 name={name} what={s.what} company={i.c.hidden ? null : i.c.name} myFn={ui.me.function} myName={ui.me.name} />;
   return (
     <>
       <button type="button" className={`m-btn m-btn-sm ${w.act === "merlin" ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => setDraft(holderDraft(i, s, w.act as "merlin" | "invite"))} title={w.act === "merlin" ? `${first(name)} is on Merlin. You see the note before it goes.` : `${first(name)} isn't on Merlin yet. The note carries their seat's claim link, and you send it yourself.`}>

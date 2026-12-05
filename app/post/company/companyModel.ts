@@ -7,6 +7,7 @@
 import type { Cell, EngagementRec } from "@/lib/tableTypes";
 import { STAGE_WORDS, type PipelineRec, type Stage } from "@/lib/pipeline";
 import { isOpenSeat, shown, type CoInfo } from "../model";
+import { bestBuyer } from "@/lib/moves";
 
 /* ---------- the tabs ---------- */
 
@@ -155,8 +156,10 @@ export interface NextMoveCard {
   body: string;
   steps?: string[];
   /** What its button does, and says. */
-  go?: Prim["go"] | "open" | "add-fact";
+  go?: Prim["go"] | "open" | "add-fact" | "draft";
   btn?: string;
+  /** go "draft": the person on file the note is to (the note opens at once, never a trip to another tab). */
+  draftId?: string;
   due?: boolean;
 }
 
@@ -168,6 +171,13 @@ const first = (name: string) => name.trim().split(/\s+/)[0] || name;
  * fellow fractional who held a seat here and is on Merlin (free to message), a decision maker they
  * can see, else Add it to your pipeline.
  */
+/** Who a drafted note goes to here: the first decision maker on file the member can see by name, or null (the note then can't be drafted yet). */
+export function noteBuyerOf(i: CoInfo, fn: string | null = null): string | null {
+  // The same buyer Your way in drafts to (lib/moves bestBuyer: the company's people and the people on its seats), by name only.
+  const b = bestBuyer(i.c, fn);
+  return b && b.p.cells.name?.s === "value" ? b.p.id : null;
+}
+
 export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: boolean; due?: string | null }): NextMoveCard {
   const c = i.c;
   if (c.hidden)
@@ -180,6 +190,12 @@ export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: b
   if (deal && deal.stage !== "lost" && deal.stage !== "notnow" && deal.stage !== "quiet") {
     const p = primaryFor(deal.stage);
     const due = !!o.due;
+    // Draft a note opens the note itself, to who decides, never a trip to another tab (fresh-eyes new-cmo-warm-intro-1).
+    // At the first stage the button says Draft a note, so it drafts the note: to who decides when named, else the page says why in place.
+    if (deal.stage === "reach" && p.go === "ways" && !c.hidden) {
+      const to = noteBuyerOf(i);
+      return { title: deal.next ? deal.next.replace(/\.$/, "") : p.label, body: [deal.how, o.due].filter(Boolean).join(". ") || `It is at ${STAGE_WORDS[deal.stage]} in your pipeline.`, go: "draft", draftId: to ?? undefined, btn: p.label, due };
+    }
     return { title: deal.next ? deal.next.replace(/\.$/, "") : p.label, body: [deal.how, o.due].filter(Boolean).join(". ") || `It is at ${STAGE_WORDS[deal.stage]} in your pipeline.`, go: p.go, btn: p.label, due };
   }
   if (deal) return { title: "Keep following them", body: "Merlin tells you when a seat ends, a role opens or a new leader joins here. That is the moment to come back.", go: "pipeline", btn: "See your pipeline" };
@@ -194,7 +210,7 @@ export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: b
     const n = buyer.p.cells.name.v;
     const t = shown(buyer.p.cells.title);
     const rel = (shown(buyer.p.cells.relationship) ?? "Decision maker").toLowerCase();
-    return { title: `Reach out to ${n}`, body: `${t ? `${t}, ` : ""}${rel} here. Merlin drafts the note in your voice and you send it from your own mail.`, go: "ways", btn: `Draft a note to ${first(n)}` };
+    return { title: `Reach out to ${n}`, body: `${t ? `${t}, ` : ""}${rel} here. Merlin drafts the note in your voice and you send it from your own mail.`, go: "draft", draftId: buyer.p.id, btn: `Draft a note to ${first(n)}` };
   }
   return { title: "Add it to your pipeline", body: "Then Merlin moves the stage as you reach out, talk and send a proposal.", go: "add", btn: "Add to target list" };
 }

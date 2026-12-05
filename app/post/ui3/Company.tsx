@@ -247,6 +247,13 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
   const line = coLine(i);
   const sub = [line, size && !line.includes(size) ? `${size} people` : null, stage && !line.includes(stage) ? stage : null].filter(Boolean).join(" · ");
   const ind = shown(i.c.cells.industry);
+  // The same line as `sub`, fact by fact, each with the field it comes from (null: a region, not a fact to fix).
+  const hqV = shown(i.c.cells.hq);
+  const headFacts: { text: string; field: string | null }[] = [
+    ...line.split(" · ").filter(Boolean).map((t) => ({ text: t, field: t === ind ? "industry" : hqV && t === hqV.split(",")[0].trim() ? "hq" : null })),
+    ...(size && !line.includes(size) ? [{ text: `${size} people`, field: "employees" }] : []),
+    ...(stage && !line.includes(stage) ? [{ text: stage, field: "revenue" }] : []),
+  ];
 
   if (!fit) return <Wait />;
   return (
@@ -258,18 +265,23 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             <h1 className="m-display" tabIndex={-1}>
               {coName(i)}
             </h1>
-            <p className="m-sub">
-              {/* The industry under the name opens its fact sheet: confirm it, fix it or report it here. */}
-              {ind && !i.c.hidden && sub.startsWith(ind) ? (
-                <>
-                  <FactTap companyId={i.c.id} field="industry" cell={i.c.cells.industry}>
-                    {ind}
-                  </FactTap>
-                  {sub.slice(ind.length)}
-                </>
-              ) : (
-                sub
-              )}
+            <p className="m-sub" data-head-facts>
+              {/* Each fact under the name (industry, headquarters, size, revenue) opens its fact sheet: confirm it, fix it or
+                  report it right where the member sees it (fresh-eyes fix-company-fact-1). */}
+              {i.c.hidden
+                ? sub
+                : headFacts.map((f, k) => (
+                    <span key={f.field ?? k}>
+                      {k > 0 && " · "}
+                      {f.field ? (
+                        <FactTap companyId={i.c.id} field={f.field} cell={i.c.cells[f.field]}>
+                          {f.text}
+                        </FactTap>
+                      ) : (
+                        f.text
+                      )}
+                    </span>
+                  ))}
             </p>
             {i.c.hidden && <p className="m-small">This company is locked. Its name, website and people open with it. The full record says what it costs, and nothing is spent until you say yes.</p>}
           </div>
@@ -480,7 +492,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                                 tr.value
                               ) : (
                                 // The value opens its fact sheet: confirm it, fix it or report it.
-                                <FactTap companyId={i.c.id} field={ICP_FACT[tr.key]} cell={i.c.cells[ICP_FACT[tr.key]]}>
+                                <FactTap companyId={i.c.id} field={ICP_FACT[tr.key]} cell={i.c.cells[ICP_FACT[tr.key]]} noChip={tr.key === "countries"}>
                                   {tr.value}
                                 </FactTap>
                               )}

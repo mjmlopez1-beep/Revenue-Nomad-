@@ -145,12 +145,79 @@ export function WayInFind({ i }: { i: CoInfo }) {
  * Pat (Hot), who holds their Marketing seat") and the invite goes to the address they have.
  * Nobody who decides on file: where to look for them (WayInFind).
  */
+/**
+ * The drafted note to one decision maker on file, the same sheet wherever it opens (Your way in, the company page's
+ * Next move). The buyer is looked up again on every render (not kept from the tap), so an email unlocked while the
+ * note is open becomes its To. Nobody by that id on file any more: it says so in place, with the one way to fix it.
+ */
+export function BuyerNoteSheet({ i, buyerId, onClose }: { i: CoInfo; buyerId: string; onClose: () => void }) {
+  const ui = useUi();
+  const toast = useToast();
+  const draft = buyersOf(i.c, { others: true }).find((b) => b.p.id === buyerId) ?? null;
+  const move = draft ? buyerNoteMove(i.c, draft, ui.me) : null;
+  if (!move)
+    return (
+      <div className="tp-wayin-row tp-wayin-none" role="status" data-note-why>
+        <span className="tp-notyet">Nobody who decides is on file here now, so there is no one to write to yet.</span>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    );
+  return (
+    <NoteSheet
+      key={draft!.p.id}
+      m={move}
+      row={{ id: i.c.id, kinds: [], lines: [] }}
+      me={ui.me}
+      sentLabel="Mark as sent"
+      onClose={onClose}
+      // The buyer's note used (Gmail, another mail app, Copy) or marked sent: the company goes into Your pipeline at
+      // Sent, to the buyer as the member sees them (lib/moves.ts moveSent). The same note twice in half an hour is one send.
+      onUsed={() => void pipelineAct({ type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move) })}
+      onSent={() => (void markAsSent(toast, { type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move) }), onClose())}
+      onClaude={onClose}
+    />
+  );
+}
+
+/**
+ * Draft a note pressed with nobody named who decides (fresh-eyes new-cmo-warm-intro-1): why the note can't be drafted yet,
+ * said where the member pressed, with the one action that fixes it. A decision maker on file with their name locked: open
+ * their name and title (the price asked first), then Draft a note opens the note. Nobody on file: where to find them.
+ */
+export function NoteWhy({ i, onWays }: { i: CoInfo; onWays: () => void }) {
+  const ui = useUi();
+  const b = bestBuyer(i.c, ui.me.function);
+  const locked = b ? ["name", "title"].filter((f) => b.p.cells[f]?.s === "locked") : [];
+  return (
+    <div className="co-side-card co-note-why" role="status" data-note-why>
+      {b && locked.length ? (
+        <>
+          <p>
+            <b>Who decides here is on file, with their name locked.</b> Open their name and title, then Draft a note opens the note to them.
+          </p>
+          <PairLock entity="contact" id={b.p.id} hidden={!!i.c.hidden} fields={locked} />
+        </>
+      ) : (
+        <>
+          <p>
+            <b>Nobody who decides is on file here yet,</b> so there is no one to write the note to. Find them, add them, and the note opens.
+          </p>
+          <button type="button" className="btn btn-pine" onClick={onWays}>
+            Find who decides
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function YourWayIn({ i, seats }: { i: CoInfo; seats: EngagementRec[] }) {
   const ui = useUi();
   const [adding, setAdding] = useState<string | null>(null);
   // The buyer is looked up again on every render (not kept from the tap), so an email unlocked while the note is open becomes its To.
   const [draftId, setDraft] = useState<string | null>(null);
-  const toast = useToast();
   const hidden = !!i.c.hidden;
   const mine = ui.me.function;
   const net = useNetCompany(hidden ? null : i.c.id);
@@ -159,8 +226,6 @@ export function YourWayIn({ i, seats }: { i: CoInfo; seats: EngagementRec[] }) {
   if (!seats.length && !net && !buyers.length && !find) return null;
   // Their own contacts who hold a seat here, by seat (lib/google seat matches).
   const knownOn = new Map((net?.people ?? []).filter((p) => p.seat && p.name && !p.hidden).map((p) => [p.seat!.id, p]));
-  const draft = draftId ? buyersOf(i.c, { others: true }).find((b) => b.p.id === draftId) ?? null : null;
-  const move = draft ? buyerNoteMove(i.c, draft, ui.me) : null;
   return (
     <section className="tp-dsec tp-wayin" aria-labelledby="tp-wayin-h">
       <h3 className="tp-dsec-h" id="tp-wayin-h">
@@ -226,21 +291,7 @@ export function YourWayIn({ i, seats }: { i: CoInfo; seats: EngagementRec[] }) {
           </div>
         );
       })}
-      {move && (
-        <NoteSheet
-          key={draft!.p.id}
-          m={move}
-          row={{ id: i.c.id, kinds: [], lines: [] }}
-          me={ui.me}
-          sentLabel="Mark as sent"
-          onClose={() => setDraft(null)}
-          // The buyer's note used (Gmail, another mail app, Copy) or marked sent: the company goes into Your pipeline at
-          // Sent, to the buyer as the member sees them (lib/moves.ts moveSent). The same note twice in half an hour is one send.
-          onUsed={() => void pipelineAct({ type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move) })}
-          onSent={() => (void markAsSent(toast, { type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move) }), setDraft(null))}
-          onClaude={() => setDraft(null)}
-        />
-      )}
+      {draftId && <BuyerNoteSheet i={i} buyerId={draftId} onClose={() => setDraft(null)} />}
     </section>
   );
 }

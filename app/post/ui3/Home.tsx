@@ -182,6 +182,11 @@ export function Ui3Home() {
   ].filter(Boolean);
   const ledeText = lede.length ? `${lede.join(", and ")}.`.replace(/^./, (x) => x.toUpperCase()) : todoN ? `${numWord(todoN)} ${todoN === 1 ? "move" : "moves"} for today.` : "Your lists and your Crystal Ball are below.";
 
+  const firstMoveProps = { lead, loading: leadLoading, first: pipeFirst, done: !lead && (wire?.month ?? 0) > 0 && newN > 0, wire, onWire: setAfter, onClaude: hp.onClaude };
+  /** The journey's next step is Pick your first target: Home's first move goes inside it, and today's other moves wait. */
+  // Only a company to start with (or one on its way): with none, the step keeps its own button and the card stays apart.
+  const firstInStep = !me.plan?.afterTrial && c.start.journey.next?.key === "pipeline" && (!!lead || leadLoading);
+
   const goRadar = () => c.openPage("radar");
   const radarHref = c.hrefOf("radar");
 
@@ -213,7 +218,9 @@ export function Ui3Home() {
 
         {/* The activation journey (CLAUDE.md): the actions that make Merlin part of the member's week, until each is done. */}
         {/* The trial ended into Free: the card for the member's lane takes the journey's place (AfterTrial.tsx, lib/afterTrial.ts). */}
-        {me.plan?.afterTrial ? <AfterTrialCard after={me.plan.afterTrial} /> : <JourneyPanel />}
+        {/* While the next step is Pick your first target, the first move is that step's one action, drawn inside it: one clear
+            next step on the first visit (fresh-eyes new-cmo-warm-intro-9). */}
+        {me.plan?.afterTrial ? <AfterTrialCard after={me.plan.afterTrial} /> : <JourneyPanel first={firstInStep ? <FirstMove {...firstMoveProps} /> : null} />}
 
         {/* Free: facts fellow fractionals added on companies the member knows, Yes or No (ConfirmQueue.tsx). Hidden when there is nothing. */}
         <ConfirmQueueCard />
@@ -230,7 +237,7 @@ export function Ui3Home() {
         <DealMoves moves={deals} pipe={pipe} />
 
         {/* Home leads with the single best company for this member, its note drafted, one clear next tap. */}
-        <FirstMove lead={lead} loading={leadLoading} first={pipeFirst} done={!lead && (wire?.month ?? 0) > 0 && newN > 0} wire={wire} onWire={setAfter} onClaude={hp.onClaude} />
+        {firstInStep ? null : <FirstMove {...firstMoveProps} />}
 
         {/* Free: what is open to them today from their own numbers, and what the trial or Pro opens (HomeMoves.tsx FreeToday). */}
         <FreeToday me={me} />
@@ -363,11 +370,15 @@ export function Ui3Home() {
                 <h2 className="m-h3" id="h-today">
                   Needs you today
                 </h2>
-                <span className="m-small">{todoN ? plural(todoN, "move") : ""}</span>
+                <span className="m-small">{todoN && !firstInStep ? plural(todoN, "move") : ""}</span>
               </div>
-              {moves.length || due.length ? (
+              {firstInStep && !due.length ? (
+                <div className="m-panel-b" data-today-wait>
+                  <p className="m-sub">Start with step 1 above. Once your first target is in your pipeline, the day&apos;s next moves show here.</p>
+                </div>
+              ) : (firstInStep ? 0 : moves.length) || due.length ? (
                 <ul className="moves">
-                  {moves.map((m) => (
+                  {(firstInStep ? [] : moves).map((m) => (
                     <li key={m.id}>
                       <CoLogo i={m.i} s={40} />
                       <div>

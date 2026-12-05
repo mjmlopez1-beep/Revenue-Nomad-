@@ -400,7 +400,7 @@ export function FactSheet({
         {step === "fix" && def && (
           <div className="tp-fs-fix" role="group" aria-labelledby={qid}>
             <p className="tp-fs-pick-q" id={qid}>
-              {f.fixMine ? "Change your fix" : `What's the right ${label.toLowerCase()}?`}
+              {f.fixMine ? "Change your fix" : `What's the right ${label === "HQ" ? "headquarters" : /^[A-Z0-9]{2,}$/.test(label) ? label : label.toLowerCase()}?`}
             </p>
             <p className="tp-fs-src">
               {f.fixMine && was ? `Everyone else sees ${shown(was)}.` : `It says ${shown(cell.v)} now.`} You see your fix right away. Everyone else sees it once 1 more member agrees.

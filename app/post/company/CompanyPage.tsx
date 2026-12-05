@@ -47,14 +47,14 @@ import { stepDoneWord } from "../journey";
 import { LeadsLine } from "./sections/Leads";
 import { FundingSection } from "./sections/Funding";
 import { UnlockAll, UnlockCompany } from "./sections/Unlock";
-import { YourWayIn, wayInSeatsOf } from "./sections/WayIn";
+import { BuyerNoteSheet, NoteWhy, YourWayIn, wayInSeatsOf } from "./sections/WayIn";
 import {
   AboutSection, CapLine, DetailsSection, FollowButton, FunctionsSection, GtmSection, OpenPosting, PeerSection, PeopleSection, RecordEnvProvider, RecordFoot, SeatsSection, recordEnv, recordPlan, summaryLine,
 } from "./sections/Record";
 import { COMPANY_ROWS, type Contact } from "./sections/env";
 import { AddHere, Activity, DealWorth, EvidenceCard, NextMove, Notes, PeopleTable, RolesNote, RolesTable, SeatTable, StagePicker, Timeline, factsLine } from "./parts";
 import { PersonBubble, PersonNameButton, useKnownByRecord } from "../PersonBubble";
-import { TAB_NAME, TABS, dealOf, filledOf, isListedRole, isOpenRole, nextMoveOf, primaryFor, stageWord, tabFor, type TabKey } from "./companyModel";
+import { TAB_NAME, TABS, dealOf, filledOf, isListedRole, isOpenRole, nextMoveOf, noteBuyerOf, primaryFor, stageWord, tabFor, type TabKey } from "./companyModel";
 import "./company.css";
 import { clayTapWaiting } from "../clayClient";
 import { useKnown } from "../network/usePaths";
@@ -223,8 +223,20 @@ export function CompanyRecord(props: CompanyRecordProps) {
   const adding = useAddingTargets();
   const toast = useToast();
   const prim = primaryFor(deal?.stage ?? (adding.has(c.id) ? "reach" : null));
+  // The Next move's Draft a note opens the note here, at once (fresh-eyes new-cmo-warm-intro-1: it used to switch tabs, out of sight).
+  const [noteFor, setNoteFor] = useState<string | null>(null);
+  const [noteWhy, setNoteWhy] = useState(false);
   const runGo = async (g: string) => {
-    if (g === "ways") return go("ways");
+    if (g === "draft") {
+      const to = move.draftId ?? (c.hidden ? null : noteBuyerOf(i));
+      // Nobody named who decides yet: the reason, in place under the button, with the one action that fixes it.
+      return to ? (setNoteWhy(false), setNoteFor(to)) : setNoteWhy(true);
+    }
+    if (g === "ways") {
+      go("ways");
+      // The tab's content shows where the member is looking, never above the fold out of sight.
+      return requestAnimationFrame(() => rootRef.current?.querySelector<HTMLElement>("#co-panel")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    }
     if (g === "proposals") return openPage("proposals");
     if (g === "seat") return ui.openAdd({ companyId: c.id, mode: "engagement" });
     if (g === "pipeline") return openPage("pipeline");
@@ -635,7 +647,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
               (posting ? (
                 <OpenPosting i={i} focus={focus} />
               ) : (
-                <button type="button" className="btn btn-pine" onClick={() => void runGo(prim.go)}>
+                <button type="button" className="btn btn-pine" onClick={() => void runGo(prim.go === "ways" && deal?.stage === "reach" ? "draft" : prim.go)}>
                   {prim.label}
                 </button>
               ))}
@@ -669,6 +681,8 @@ export function CompanyRecord(props: CompanyRecordProps) {
           </div>
           <aside className="co-side" aria-label="Your next step with this company">
             <NextMove m={move} onGo={(g) => void runGo(g)} />
+            {noteFor && <BuyerNoteSheet i={i} buyerId={noteFor} onClose={() => setNoteFor(null)} />}
+            {noteWhy && <NoteWhy i={i} onWays={() => (setNoteWhy(false), void runGo("ways"))} />}
             {closeOn && <EvidenceCard companyId={i.c.id} onOpen={() => (app ? app.openPage("evidence") : openPage("proposals"))} />}
             <AddHere i={i} />
           </aside>

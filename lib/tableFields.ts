@@ -436,7 +436,7 @@ export const GROUPS: GroupDef[] = [
       { key: "industry", label: "Industry", kind: "choice", gated: false, options: RN_INDUSTRIES, say: "the industry" },
       { key: "employees", label: "Employees", kind: "choice", gated: false, options: RN_EMPLOYEES, say: "the employee count" },
       { key: "revenue", label: "Revenue", kind: "choice", gated: false, options: RN_REVENUE, say: "the revenue range" },
-      { key: "hq", label: "HQ", kind: "text", gated: false, placeholder: "Chicago, IL", say: "the HQ" },
+      { key: "hq", label: "HQ", kind: "text", gated: false, placeholder: "City, state (like Boston, MA)", say: "the HQ" },
       { key: "linkedin", label: "LinkedIn", kind: "url", gated: false, placeholder: "linkedin.com/company/…", say: "the LinkedIn page" },
       { key: "about", label: "About", kind: "text", gated: false, system: true, say: "the About text" },
       { key: "sellsTo", label: "Sells to", kind: "choice", multi: true, sep: "; ", max: SELLS_TO_MAX, gated: false, options: RN_INDUSTRIES, hint: `The industries of its customers, up to ${SELLS_TO_MAX}. A software company that sells to hospitals is SaaS, and sells to health care.`, say: "who it sells to" },

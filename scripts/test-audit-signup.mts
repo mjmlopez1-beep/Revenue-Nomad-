@@ -164,7 +164,7 @@ async function main() {
 
   /* ---------- 4. one label, one button style, one title ---------- */
   console.log("\n4. One label, one button, one title");
-  check("every join button says Find your way in (header, both forms, every plan card)", SL.JOIN_CTA === "Find your way in" && (h.match(/>Find your way in</g) ?? []).length === 5 && !/>(Get 25 credits|Start free|Try free for \d+ days)</.test(h), (h.match(/>Find your way in</g) ?? []).length);
+  check("the header and every plan card say Find your way in; the button beside the email field says Join free (fresh-eyes new-cmo-warm-intro-5)", SL.JOIN_CTA === "Find your way in" && SL.JOIN_FORM_CTA === "Join free" && (h.match(/>Find your way in</g) ?? []).length === 3 && (h.match(/>Join free</g) ?? []).length === 2 && !/>(Get 25 credits|Start free|Try free for \d+ days)</.test(h), (h.match(/>Find your way in</g) ?? []).length);
   const head = h.slice(h.indexOf('class="mk-header"'), h.indexOf("</header>"));
   check("the header's button is solid lime, at every scroll", /class="mk-btn mk-btn-sm mk-btn-primary"/.test(head) && !/mk-btn-ghost/.test(src("app/landing/skin/SkinLanding.tsx")));
   const { PUBLIC_TITLE } = await import("../app/landing/title");
@@ -243,7 +243,7 @@ async function main() {
   check("the join form waits on its link every 3 seconds and signs itself in", /useLinkWait\(step === "sent" && emailOn, \(\) => onSignedIn\(\)\)/.test(jf) && /useLinkWait\(open && emailOn && mailState === "sent"/.test(src("app/landing/SignIn.tsx")));
   const LW = await import("../app/landing/linkWait");
   check("every 3 seconds, for the link's 20 minutes, with signInWait", LW.WAIT_POLL_MS === 3000 && LW.WAIT_FOR_MS === S.SIGNIN_TTL_MS && /post<\{ in\?: boolean \}>\(\{ signInWait: true \}\)/.test(src("app/landing/linkWait.ts")));
-  check("under the code box: where they will land", JF.LAND_LINE === "New to Merlin? You'll land on your first company with a note drafted for you." && /<p className="lp-join-help lp-join-land">\{LAND_LINE\}<\/p>\s*<\/form>/.test(jf));
+  check("under the code box: where they will land", JF.LAND_LINE === "New to Merlin? One minute of set-up, then your first company." && /<p className="lp-join-help lp-join-land">\{LAND_LINE\}<\/p>\s*<\/form>/.test(jf));
   check("Check your inbox says plainly a returning email signs in, the same words for everyone", JF.RETURNING_LINE === "If this email already has an account, the link signs you in to it." && /\{RETURNING_LINE\}/.test(jf));
   const rootSrc = src("app/Root.tsx");
   check("the device that opened the link asks before it signs the other one in", /if \(handoff\)\s*toast\(HANDOFF_ASK/.test(rootSrc) && /approveWait: handoff/.test(rootSrc));

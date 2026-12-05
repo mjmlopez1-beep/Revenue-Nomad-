@@ -206,7 +206,7 @@ try {
     const HMs = rd("app/post/ui3/HomeMoves.tsx");
     const FUS = rd("app/post/FollowUpSheet.tsx");
     check("2. Home's button opens the drafted follow-up (FollowUpSheet), which sends only on the member's own tap", /<FollowUpSheet/.test(HMs) && /if \(d\.act === "followup"\) return setOpen\(d\);/.test(HMs) && /approve\.go\(/.test(FUS) && /onClick=\{approveIt\}|approveIt\(\)/.test(FUS));
-    check("2. Home shows them above the first move, and a follow-up they cover isn't listed twice", rd("app/post/ui3/Home.tsx").indexOf("<DealMoves") < rd("app/post/ui3/Home.tsx").indexOf("<FirstMove") && /filter\(\(d\) => !dealCos\.has\(d\.company\)(\)| &&)/.test(rd("app/post/ui3/Home.tsx")));
+    check("2. Home shows them above the first move, and a follow-up they cover isn't listed twice", rd("app/post/ui3/Home.tsx").indexOf("<DealMoves") < rd("app/post/ui3/Home.tsx").indexOf("firstInStep ? null : <FirstMove") && /filter\(\(d\) => !dealCos\.has\(d\.company\)(\)| &&)/.test(rd("app/post/ui3/Home.tsx")));
   }
 
   /* ---------- 3. Free's banner ---------- */

@@ -15,13 +15,17 @@ import { CompanyFactSheet, factTappable } from "../company/sections/Facts";
 export const fixChip = (cell: Cell | undefined): string | null =>
   cell?.s === "value" && cell.fix ? (cell.fix.mine ? "Your fix, waiting" : "Fix waiting") : null;
 
-export function FactTap({ companyId, field, cell, children, className }: { companyId: string; field: string; cell: Cell | undefined; children: ReactNode; className?: string }) {
+/**
+ * `noChip`: the row shows a fact derived from this one (the fit table's Country is read from the HQ), so a fix waiting on
+ * the HQ is never marked beside it (fresh-eyes fix-company-fact-4). The tap still opens the HQ's sheet.
+ */
+export function FactTap({ companyId, field, cell, children, className, noChip }: { companyId: string; field: string; cell: Cell | undefined; children: ReactNode; className?: string; noChip?: boolean }) {
   const ui = useUi();
   const [open, setOpen] = useState(false);
   const def = fieldDef("company", field);
   if (!cell || !def || !factTappable(companyId, field, cell, ui)) return <>{children}</>;
   const label = shortLabel(def);
-  const chip = fixChip(cell);
+  const chip = noChip ? null : fixChip(cell);
   const v = cell.s === "value" ? cell.v : "";
   return (
     <>
