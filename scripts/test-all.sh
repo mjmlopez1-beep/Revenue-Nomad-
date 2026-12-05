@@ -108,7 +108,13 @@ serve() {
   rm -rf "$TMP/data-$name"
 }
 
+# The critical paths first, so a broken core path fails the run fast (scripts/test-critical.mts): sign up, connect Google, open a company on Free, the trial and Pro, find an email (Clay and Google), draft and mark sent, pay and change plan, fix a fact, through the real API on its own server with fake Stripe, Google and Clay on 127.0.0.1; then Home and a company page in Chromium at 1440 and as an iPhone 13, with no console error and no 5xx.
+run critical env CRIT_PORT="$PORT" npx tsx scripts/test-critical.mts
 run types npx tsc --noEmit -p .
+# Every limit (scripts/test-limits.mts): the inventory with file:line, below, at and just above each, the words at that moment, the UTC-day reset, and a guard that fails on a new *_MAX, *_CAP or *_LIMIT in lib/ with no entry. In process.
+run limits npx tsx scripts/test-limits.mts
+# The owner feedback trace (docs/feedback-trace.md): every Dec 3 and Dec 4 beta item's named check is still in its named file.
+run trace npx tsx scripts/test-trace.mts
 serve server node scripts/test-server.mjs
 serve rules node scripts/test-rules.mjs
 serve credits node scripts/test-credits.mjs

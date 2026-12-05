@@ -1,0 +1,117 @@
+# Owner beta feedback: where each item is guarded
+
+Every item the owner raised in the beta notes of December 3 and 4, 2026, with the test that keeps it fixed. Each row names one test file and one check in it, word for word. `scripts/test-trace.mts` reads this table and fails when a named check is no longer in its file, so a renamed or deleted check shows up at once. When you rename a check, update its row here in the same commit.
+
+Sources: the owner decisions of December 3 (CLAUDE.md, "Product principles"), the owner audit of December 3, and the December 4 beta notes behind the commits fb2-jr (4b53c81), fb2-enrich (b7e66a0), fb2-conn (98367bc), fb2-netw (1fddfca), the integration fixes (d6ebb8c), factfix (5bf77a0), teamup (ba48e9b), logofix (146833f, 87d467f), Warm Paths taps and Clay for contacts (345b404), the loading logo (d86254d) and the test fixes (d73487e).
+
+Format: one row per guard. Column 4 is the test file and column 5 is the exact check name, each in backticks. An item can have more than one row.
+
+## December 3: owner decisions and audit
+
+| Date | Feedback item | Source | Test file | Check |
+| --- | --- | --- | --- | --- |
+| Dec 3 | A company field suggests as you type: "sale" shows Salesforce, salesforce.com | CLAUDE.md principles | `scripts/test-company-field.mts` | `'sale' suggests Salesforce first, with salesforce.com` |
+| Dec 3 | "www.salesforce.com" resolves to the same company | CLAUDE.md principles | `scripts/test-company-field.mts` | `'www.salesforce.com' meets Salesforce` |
+| Dec 3 | Never refuse a reasonable entry: a website Merlin does not know is taken | CLAUDE.md principles | `scripts/test-company-field.mts` | `set-up never refuses a website it doesn't know` |
+| Dec 3 | A company a member says they worked with is added to Merlin | CLAUDE.md principles | `scripts/test-company-field.mts` | `a company new to Merlin is proposed as an add, with its website` |
+| Dec 3 | Show every choice: the function picker has a button for every function | CLAUDE.md principles | `scripts/test-company-field.mts` | `the function question offers every function as a button` |
+| Dec 3 | Explain a limit when it applies ("Pick up to 3") | CLAUDE.md principles | `scripts/test-company-field.mts` | `the limit on who is hired before you is said where it applies` |
+| Dec 3 | A limit never silently stops a control: the server says it plainly | CLAUDE.md principles | `scripts/test-onboard.mts` | `more than 3 before is refused with a plain message` |
+| Dec 3 | Every limit is tested below, at and above it, with its words and reset | CLAUDE.md principles | `scripts/test-limits.mts` | `the guard catches a new limit (a made-up NEW_THING_MAX in a made-up file is not known)` |
+| Dec 3 | Activation is designed: the journey asks for the core actions in the owner's order | CLAUDE.md activation | `scripts/test-activation.mts` | `seven steps in CLAUDE.md's order: target, network, invite, enrich, a credit spent, draft, email` |
+| Dec 3 | Build your ideal client names Claude or ChatGPT, never a model's maker | CLAUDE.md copy | `scripts/test-onboard-audit.mts` | `the member reads Merlin and the apps they connect, never a model's maker` |
+| Dec 3 | The ideal client draft is a draft only: the member checks every part | CLAUDE.md copy | `scripts/test-onboard-audit.mts` | `an AI draft keeps values on Merlin's lists (any case, any dash), says what it left out, and names a bare website` |
+| Dec 3 | The new design's shell carries its own mark, never the old lockup | Owner audit | `scripts/test-studio.mts` | `owner audit 2026-12-03: the new design's shell is its dark sidebar with its own mark, never the old lockup` |
+| Dec 3 | One label on every button that starts joining: Find your way in | Owner audit | `scripts/test-skin.mts` | `the join forms' buttons say Find your way in, like the header's` |
+| Dec 3 | Every plan card's button says Find your way in | Owner audit | `scripts/test-skin.mts` | `plans' buttons: every card says Find your way in` |
+| Dec 3 | Close is back on Plans as Coming soon, with no price | Owner audit | `scripts/test-audit-signup.mts` | `three cards: Free, Pro, and Close as Coming soon` |
+| Dec 3 | No trial features on any plan card | Owner audit | `scripts/test-skin.mts` | `no card mentions the trial's features` |
+| Dec 3 | Each plan card adds to the one before | Owner audit | `scripts/test-skin.mts` | `Pro and Close each start from the plan before` |
+| Dec 3 | No made-up company in the homepage story | Owner audit | `scripts/test-skin.mts` | `the sample company is made up (Larkspur), never the real one` |
+| Dec 3 | Earning reads as earning: Enrich, earn 1 credit | Owner audit | `scripts/test-company-intel.mts` | `Enrich, earn 1 credit, with the tooltip Add what you know to earn 1 credit` |
+| Dec 3 | A fact not on file reads Not matched yet, never a miss | Owner audit | `scripts/test-company-intel.mts` | `Not counted says what it means: Not matched yet` |
+| Dec 3 | Home moves skip recruiter postings | Owner audit | `scripts/test-audit-pages.mts` | `a company whose only open posting is a recruiter has no open role (no hiring signal)` |
+| Dec 3 | My Network's Import contacts opens the picker, never the Settings table | Owner audit | `scripts/test-ui3.mts` | `P2.3 My Network's Import contacts opens the picker, never the Settings table` |
+| Dec 3 | Quality bar: no horizontal scroll on a phone | Owner quality bar | `scripts/test-quality.mts` | `375 px: no horizontal scroll on the main pages` |
+
+## December 4: beta notes
+
+| Date | Feedback item | Source | Test file | Check |
+| --- | --- | --- | --- | --- |
+| Dec 4 | A journey step ticks only from the member's own action: a company opened free never ticks the credit step | fb2-jr | `scripts/test-journey-fb2.mts` | `Pro: companies opened free never tick the decision maker's email step` |
+| Dec 4 | An email bought ticks the credit step and says what changed | fb2-jr | `scripts/test-journey-fb2.mts` | `Pro: an email bought ticks it, and says what changed` |
+| Dec 4 | Draft a note opens the draft at once | fb2-jr | `scripts/test-journey-fb2.mts` | `the top Draft a note opens the draft here, never another page` |
+| Dec 4 | Draft a note under no warm path opens the same draft | fb2-jr | `scripts/test-journey-fb2.mts` | `the Draft a note under no warm path opens the same draft` |
+| Dec 4 | Mark as sent ticks the draft step from the live pipeline, no reload | fb2-jr | `scripts/test-journey-fb2.mts` | `Mark as sent ticks the draft step at once (the live pipeline, no reload)` |
+| Dec 4 | Find their email lands on the company's people, where the finder is | fb2-jr | `scripts/test-journey-fb2.mts` | `Home's draft and email steps land on the company with what to do` |
+| Dec 4 | Invite step: search by name, members and fractionals not on Merlin | fb2-jr | `scripts/test-journey-fb2.mts` | `search by name, the same people Team up finds` |
+| Dec 4 | Invite step: Copy invite, Find on LinkedIn, Open in Gmail only with an address | fb2-jr | `scripts/test-journey-fb2.mts` | `per person: Copy invite, Find on LinkedIn, and Open in Gmail only with an address` |
+| Dec 4 | Invite step: your link with Copy, Post it on LinkedIn, Copy the message | fb2-jr | `scripts/test-journey-fb2.mts` | `your invite link: Copy, Post it on LinkedIn (LinkedIn's share page), Copy the message` |
+| Dec 4 | The invite step is marked by an invite sent, never by opening the sheet | fb2-jr | `scripts/test-journey-fb2.mts` | `each way used marks the step; opening the sheet does not` |
+| Dec 4 | I asked LinkedIn for my data makes the step wait | fb2-jr | `scripts/test-journey-fb2.mts` | `asked under a day ago: the step waits, says so, and the path moves on` |
+| Dec 4 | After a day, Home asks for the LinkedIn file with Upload | fb2-jr | `scripts/test-journey-fb2.mts` | `a day on: Home asks for the file with Upload` |
+| Dec 4 | One goal line | fb2-jr | `scripts/test-journey-fb2.mts` | `one goal line, the owner's` |
+| Dec 4 | Each step says what it gets the member first | fb2-jr | `scripts/test-journey-fb2.mts` | `every step says what it gets the member before the ask` |
+| Dec 4 | A done step says what changed from real counts | fb2-jr | `scripts/test-journey-fb2.mts` | `results use real counts only` |
+| Dec 4 | The next-step strip sits at the page's own width | fb2-jr | `scripts/test-journey-fb2.mts` | `the strip has no gutter of its own inside the page's` |
+| Dec 4 | The invite step says when no email is known | test fixes | `scripts/test-people.mts` | `${f}: Open in Gmail only with an address, "No email on file" otherwise` |
+| Dec 4 | Find email shows on every person with no email, Clay connected or not | fb2-enrich | `scripts/test-find-email.mts` | `Clay on, not connected: the button shows, says Find email with Clay, and opens a sheet` |
+| Dec 4 | Find email shows even with Clay off for Merlin | fb2-enrich | `scripts/test-find-email.mts` | `RN_CLAY off for Merlin: the button still shows, the same way` |
+| Dec 4 | California people: the button switched off with the reason, never sent | fb2-enrich | `scripts/test-find-email.mts` | `California: the button shows disabled, with the reason beside it, even with Clay connected` |
+| Dec 4 | Outside the US and no HQ: switched off with the reason | fb2-enrich | `scripts/test-find-email.mts` | `outside the US and no HQ on file: the same, each with its reason` |
+| Dec 4 | An email in the member's own Google contacts shows on the person | fb2-enrich | `scripts/test-find-email.mts` | `Ann's own contacts: John Doe at Acme with his email, from Google, matched to his record` |
+| Dec 4 | A Google-known email is never in another member's view | fb2-enrich | `scripts/test-find-email.mts` | `never in Ben's view of the table` |
+| Dec 4 | Add it to Merlin earns 1 credit, only on that tap | fb2-enrich | `scripts/test-find-email.mts` | `Ann taps Add it to Merlin: it is added, and earns her 1 credit` |
+| Dec 4 | A fellow fractional known from Google is matched by the seat they held | fb2-enrich | `scripts/test-find-email.mts` | `John Fraser: listed apart as a seat holder Ann knows, with the seat's public id and his email` |
+| Dec 4 | A seat holder at a California company is never sent to Clay | fb2-enrich | `scripts/test-find-email.mts` | `a seat holder at a California company: never sent to Clay (the server refuses it too)` |
+| Dec 4 | Connections: one big card per source, with one switch | fb2-conn | `scripts/test-conn-cards.mts` | `each card: its name, what it gives you in one line, its status, and one switch` |
+| Dec 4 | Clay uses the same card and switch as every source | fb2-conn | `scripts/test-conn-cards.mts` | `Clay's card has the same ConnToggle as every source, and no Connect button` |
+| Dec 4 | Claude and ChatGPT are two cards, each with its own status | fb2-conn | `scripts/test-conn-cards.mts` | `two cards, each its own status: ChatGPT connected leaves Claude as it was` |
+| Dec 4 | Claude Code and Cursor sit under For developers | fb2-conn | `scripts/test-conn-cards.mts` | `Claude Code and Cursor: one line for developers that says what they are for` |
+| Dec 4 | Check the connection pulses and polls by itself | fb2-conn | `scripts/test-conn-cards.mts` | `Check the connection is the volt and pulses while it waits; motion respects reduced motion` |
+| Dec 4 | LinkedIn: the current download steps | fb2-conn | `scripts/test-conn-cards.mts` | `it says it takes about a day and LinkedIn emails when it is ready` |
+| Dec 4 | LinkedIn: matched by profile link, a name only breaks a tie | fb2-conn | `scripts/test-conn-cards.mts` | `one profile link at two companies: the name in the file settles it` |
+| Dec 4 | Other contacts files tuck away once Google, LinkedIn and Claude or ChatGPT are on | fb2-conn | `scripts/test-conn-cards.mts` | `hidden once Google, LinkedIn and Claude or ChatGPT are all on, with nothing in it` |
+| Dec 4 | Big cards and 44px taps | fb2-conn | `scripts/test-conn-cards.mts` | `big cards: a 52px icon, an 18px name, 92px tall at least; Details is a 44px tap` |
+| Dec 4 | Every sheet and dialog opens centered at 720px and wider | fb2-netw | `scripts/test-netw-beta.mts` | `every shared sheet is centered at 720px and up, not only the dialog ones` |
+| Dec 4 | Phones keep the bottom sheet | fb2-netw | `scripts/test-netw-beta.mts` | `phones keep the bottom sheet` |
+| Dec 4 | Warm Paths says where paths come from, with See every way in | fb2-netw | `scripts/test-netw-beta.mts` | `Warm Paths shows the source line and See every way in (N companies)` |
+| Dec 4 | Every locked company is shown in place, never cut short | fb2-netw | `scripts/test-netw-beta.mts` | `the locked companies a way in waits at are all listed in place, never cut at five` |
+| Dec 4 | Warm Paths reloads when the member comes back | fb2-netw | `scripts/test-netw-beta.mts` | `Warm Paths reads its list again when the member comes back to the tab` |
+| Dec 4 | Every way in: Open free fits | fb2-netw | `scripts/test-netw-beta.mts` | `the short button says Open free in the trial` |
+| Dec 4 | Every way in: the right panel wraps | fb2-netw | `scripts/test-netw-beta.mts` | `the side panel's buttons wrap inside it` |
+| Dec 4 | Every way in: the plan state shows (Trial: N opens left today) | fb2-netw | `scripts/test-netw-beta.mts` | `Every way in's side panel uses the short button and shows the plan` |
+| Dec 4 | The decision maker follows the member's function | fb2-netw | `scripts/test-netw-beta.mts` | `Marketing's head by title takes a Chief Commercial Officer and a CRO` |
+| Dec 4 | Never another function's head as the decision maker | fb2-netw | `scripts/test-netw-beta.mts` | `and never falls back to the head of another function on file` |
+| Dec 4 | The CEO first at a small company | integration fixes | `scripts/test-netw-beta.mts` | `Marketing at a small company: the CEO first (they hire the fractional), as the company page says` |
+| Dec 4 | Network opens on the first tab with something in it | fb2-netw | `scripts/test-netw-beta.mts` | `the page opens on the first list with something in it` |
+| Dec 4 | Logos in Next move | fb2-netw | `scripts/test-netw-beta.mts` | `company logos come from the app's one logo (CoLogo)` |
+| Dec 4 | Names from web pages: no stray quotes | fb2-netw | `scripts/test-netw-beta.mts` | `a stored name never ends in a quote` |
+| Dec 4 | Fix it: a company fact can be put right, and the fixer is told what happens next | factfix | `scripts/test-fact-fix.mts` | `the fix says what happens next` |
+| Dec 4 | Other members see the fact as it is and pick between the two | factfix | `scripts/test-fact-fix.mts` | `another member sees the old value, with the fix to pick` |
+| Dec 4 | The sheet offers This is right, Fix it and Which is right? | factfix | `scripts/test-fact-fix.mts` | `the sheet offers This is right, Fix it and Which is right?` |
+| Dec 4 | Five fixes a UTC day, per member | factfix | `scripts/test-fact-fix.mts` | `another member's day is their own` |
+| Dec 4 | Fix it: shown to the fixer now, to everyone once a second member agrees (through the real API) | factfix | `scripts/test-critical.mts` | `now everyone sees SaaS` |
+| Dec 4 | Team up and Refer it: search every fractional, members and not | teamup | `scripts/test-teamup.mts` | `members and non-members both come back` |
+| Dec 4 | Search by function | teamup | `scripts/test-teamup.mts` | `search by function: CMOs, members and not` |
+| Dec 4 | Never a Californian | teamup | `scripts/test-teamup.mts` | `a Californian by his own location: never shown (Cal)` |
+| Dec 4 | US seats only | teamup | `scripts/test-teamup.mts` | `outside the US: never shown (Yuri, at a Toronto company Ana opened)` |
+| Dec 4 | No email in any search answer | teamup | `scripts/test-teamup.mts` | `no email in any answer` |
+| Dec 4 | Merlin sends nothing: the member sends the invite themselves | teamup | `scripts/test-teamup.mts` | `nothing sent: no email, no message` |
+| Dec 4 | The inviter hears when the invitee joins | teamup | `scripts/test-teamup.mts` | `the inviter's alert: <Name> joined Merlin. Team up on <Company>.` |
+| Dec 4 | Test accounts are out of Peers and search | teamup | `scripts/test-teamup.mts` | `test accounts: never found (Test T., a throwaway inbox, a 'Test Tester' seat)` |
+| Dec 4 | Logos: safe SVG icons only | logofix | `scripts/test-company-lock.mts` | `an SVG with an event handler is refused whole: the 32px /favicon.ico instead` |
+| Dec 4 | Logos: a favicon sent as octet-stream is typed by its bytes | logofix | `scripts/test-company-lock.mts` | `a /favicon.ico sent as application/octet-stream is read and typed by its bytes: a 32px PNG, used when nothing better exists` |
+| Dec 4 | Logos: www and the bare domain are tried for each other | logofix | `scripts/test-company-lock.mts` | `www and the bare domain are each other's twin; any other host has none` |
+| Dec 4 | Logos: no 7-day lock-in on a passing failure | logofix | `scripts/test-company-lock.mts` | `a site that times out is a miss that may pass: RETRY_LATER, never written to the volume as a 7-day miss` |
+| Dec 4 | Logos from website-builder file hosts the homepage links | logofix | `scripts/test-company-lock.mts` | `a Webflow site's icon its homepage links on cdn.prod.website-files.com is used (the 256px webclip)` |
+| Dec 4 | A builder address the homepage never links is refused | logofix | `scripts/test-company-lock.mts` | `a builder address the homepage never links as its icon (only in an <img> or <a>) is refused: no logo, the builder's host never asked` |
+| Dec 4 | With a peer on the company view, once a screen | logofix | `scripts/test-peers.mts` | `never twice on one screen: the Intelligence view and the Full record are tabs, one drawn at a time` |
+| Dec 4 | Warm Paths: on a phone, a tap opens that company's way in | Warm Paths taps | `scripts/test-warm.mts` | `phone: every company a row button that says it opens (aria-expanded), none open before a tap` |
+| Dec 4 | Warm Paths: wider screens show the first company's way in | Warm Paths taps | `scripts/test-warm.mts` | `wider screens: the first company's path shows in the aside before any tap` |
+| Dec 4 | Clay for the member's own contacts: only a name and the company's domain go | Clay for contacts | `scripts/test-clay.mts` | `only her name and her company's domain went to Clay` |
+| Dec 4 | Clay for contacts: never a California company | Clay for contacts | `scripts/test-clay.mts` | `a contact at a company with its HQ in California: never sent` |
+| Dec 4 | Clay for contacts: never outside the US | Clay for contacts | `scripts/test-clay.mts` | `a contact at a company outside the US: never sent` |
+| Dec 4 | Clay for contacts: the outcome is the member's alone | Clay for contacts | `scripts/test-clay.mts` | `the outcome is kept for Jordan alone, under k` |
+| Dec 4 | Loading screen: the new mark, never the old lockup | loading logo | `scripts/test-studio.mts` | `served: the page's first HTML is the shell with the new mark in it, never the old lockup` |
+| Dec 4 | The visitor's shell: the new mark on the dark bar | loading logo | `scripts/test-studio.mts` | `the visitor's shell: the landing's own dark bar with the new mark, never the old lockup` |

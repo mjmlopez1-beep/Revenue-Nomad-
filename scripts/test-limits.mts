@@ -1,0 +1,876 @@
+/**
+ * Every limit in Merlin, at its edge (QA upgrade C, owner-approved Dec 2026).
+ *
+ *   npx tsx scripts/test-limits.mts      exits 1 on any failure
+ *
+ * Three parts, in process on a made-up seed in a temporary folder (nothing leaves the machine, billing live
+ * against no Stripe at all: fetch is replaced), with the clock moved where a limit is about time:
+ *
+ *  1. The inventory. TESTED lists each member-facing limit with its value, where it lives (file:line, read from
+ *     the source now, so it never goes stale) and its window (a UTC day, a rolling 24 hours, a month...).
+ *     REGISTERED lists every other *_MAX, *_CAP, *_LIMIT(S), *_DAILY, *_PER_DAY and *_PER_WINDOW constant in lib/
+ *     with a one-line note: storage bounds, input lengths, outside services. Both print as a table.
+ *  2. The guard. Every such constant in lib/ must be in TESTED or REGISTERED, and every entry must still be in its
+ *     file. A new limit fails this suite until someone adds it here: give it a boundary test in TESTED when a
+ *     member can reach it, or a line in REGISTERED when they can't.
+ *  3. The boundary checks. For each TESTED limit: just below it, at it, and just past it; the words the member
+ *     reads at the moment it applies (CLAUDE.md: explain a limit when it applies, never stop silently); and the
+ *     reset (the next UTC day just after midnight, 24 hours later, the 1st of the month, 10 minutes later).
+ *
+ * To add a limit: put a row in TESTED with a `run` that drives it through lib/table.ts perform (or the pure function
+ * that owns it), using `edge(...)` for the below/at/above checks, and `at(...)` to move the clock.
+ */
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import Module, { register } from "node:module";
+
+(Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
+  m.exports = {};
+};
+register(`data:text/javascript,${encodeURIComponent('export async function load(url, ctx, next) { return /\\.css(\\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, ctx); }')}`);
+
+const ROOT = path.join(import.meta.dirname, "..");
+const src = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
+
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || detail === undefined ? "" : `\n      got ${(typeof detail === "string" ? detail : JSON.stringify(detail) ?? "undefined").slice(0, 600)}`}`);
+};
+const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.stringify(got) === JSON.stringify(want), { got, want });
+
+/* =====================================================================================
+ * 1. The inventory
+ * ===================================================================================== */
+
+type Window = "utc-day" | "rolling-24h" | "rolling-10min" | "utc-month" | "trial" | "per-fact" | "per-pick" | "per-search" | "per-member" | "days";
+interface Tested {
+  /** What the limit is, in a few words. */
+  name: string;
+  /** The constant that holds it, and its file. */
+  symbol: string;
+  file: string;
+  window: Window;
+  /** The value this suite expects: a change to the constant is a product decision, so it fails here until this is updated too. */
+  value: number;
+}
+
+/** Member-facing limits, each with a boundary test below (by symbol). */
+const TESTED: Tested[] = [
+  { name: "Starter credits", symbol: "STARTER_CREDITS", file: "lib/table.ts", window: "per-member", value: 25 },
+  { name: "A company unlock costs", symbol: "COMPANY_PRICE", file: "lib/tableFields.ts", window: "per-fact", value: 2 },
+  { name: "Credits earned a day", symbol: "EARN_CAP", file: "lib/tableFields.ts", window: "rolling-24h", value: 25 },
+  { name: "Pick-list answers that earn a day", symbol: "SELL_EARN_MAX", file: "lib/table.ts", window: "rolling-24h", value: 5 },
+  { name: "Pick-list answers saved a day", symbol: "SELL_SAVE_MAX", file: "lib/table.ts", window: "rolling-24h", value: 20 },
+  { name: "Trial companies opened a day", symbol: "TRIAL_OPENS_DAILY", file: "lib/tableFields.ts", window: "utc-day", value: 40 },
+  { name: "Fact fixes a day", symbol: "FIX_DAILY_MAX", file: "lib/tableFields.ts", window: "utc-day", value: 5 },
+  { name: "find_company new companies a day (Free)", symbol: "REVEAL_DAILY_FREE", file: "lib/table.ts", window: "rolling-24h", value: 25 },
+  { name: "find_company new companies a day (Pro, trial)", symbol: "REVEAL_DAILY_PRO", file: "lib/table.ts", window: "rolling-24h", value: 100 },
+  { name: "find_company lookups with no match a day", symbol: "FIND_MISS_DAILY", file: "lib/table.ts", window: "rolling-24h", value: 50 },
+  { name: "Letters before a search runs", symbol: "FIND_MIN", file: "lib/peersCore.ts", window: "per-search", value: 2 },
+  { name: "Team up search: people shown", symbol: "FIND_MAX", file: "lib/peersCore.ts", window: "per-search", value: 20 },
+  { name: "Team up search: searches per 10 minutes", symbol: "FIND_PER_WINDOW", file: "lib/peers.ts", window: "rolling-10min", value: 80 },
+  { name: "Email finder lookups a day", symbol: "FINDS_DAILY", file: "lib/table.ts", window: "utc-day", value: 25 },
+  { name: "Paid confirmers of a new fact", symbol: "CONFIRM_PAID_FIRST", file: "lib/table.ts", window: "per-fact", value: 3 },
+  { name: "A verified fact opens to confirm again after (months)", symbol: "RECONFIRM_MONTHS", file: "lib/table.ts", window: "days", value: 12 },
+  { name: "A wrong confirmed fact's credit is taken back within (days)", symbol: "CONFIRM_CLAWBACK_DAYS", file: "lib/confirmWords.ts", window: "days", value: 90 },
+  { name: "Proposals a month on Close", symbol: "CLOSE_PROPOSALS", file: "lib/billing/rules.ts", window: "utc-month", value: 15 },
+  { name: "Proposals in the trial", symbol: "TRIAL_PROPOSALS", file: "lib/billing/rules.ts", window: "trial", value: 3 },
+  { name: "Functions picked: hired before you", symbol: "BEFORE_MAX", file: "lib/tableTypes.ts", window: "per-pick", value: 3 },
+  { name: "Industries picked: sells to", symbol: "SELLS_TO_MAX", file: "lib/tableFields.ts", window: "per-pick", value: 3 },
+  { name: "Cases picked as proof", symbol: "PROOF_MAX", file: "lib/evidenceWire.ts", window: "per-pick", value: 2 },
+  { name: "LinkedIn file reminder after (ms)", symbol: "LINKEDIN_WAIT_MS", file: "app/post/journey.ts", window: "days", value: 24 * 3_600_000 },
+];
+
+/**
+ * Every other limit-named constant in lib/: [symbol, file, what it bounds]. These are storage bounds (lists kept
+ * short), input lengths, outside services' pages and bytes, or limits a member can't reach in normal use. One
+ * whose member-facing words matter belongs in TESTED instead.
+ */
+const REGISTERED: [string, string, string][] = [
+  ["PAGE_CAP", "lib/ownsites/types.ts", "Pages read on a site, the homepage included."],
+  ["CLAY_PER_DAY", "lib/clay/types.ts", "Clay lookups a member can run a day (checked in test-clay)."],
+  ["VOICE_PHRASES_MAX", "lib/voice.ts", "The most stock phrases kept, and the most characters in one."],
+  ["MAX_FAILURES", "lib/notify/index.ts", "Slack delivery failures before a link is marked broken."],
+  ["KNOWN_MAX", "lib/notify/knownView.ts", "Job changes Home lists."],
+  ["STATES_MAX", "lib/notify/slackApp.ts", "Slack OAuth states kept in memory."],
+  ["SLACK_LIMITS", "lib/notify/format.ts", "Slack Block Kit's own limits."],
+  ["DISPLAY_NAME_MAX", "lib/memberName.ts", "Characters in a member's display name."],
+  ["NAME_CHANGES_MAX", "lib/memberName.ts", "Display name changes in NAME_CHANGE_DAYS (refused in words, test-names)."],
+  ["STRIPS_MAX", "lib/ui2.ts", "Rows a strip shows."],
+  ["DEAL_MOVES_MAX", "lib/dealMoves.ts", "Deal moves Home shows."],
+  ["PERSON_DRAFT_LIMITS", "lib/personDrafts.ts", "Drafts kept, characters in a subject and a note."],
+  ["PASS_DAILY", "lib/peersCore.ts", "Leads passed a day (refused in words, test-peers)."],
+  ["NOTE_MAX", "lib/peersCore.ts", "Characters in a peer note."],
+  ["DRAFT_MAX", "lib/peersCore.ts", "Characters in a peer draft."],
+  ["POST_MAX", "lib/peersCore.ts", "Characters in a circle post."],
+  ["TEAM_DAILY", "lib/peersCore.ts", "Team-up asks a day (refused in words, test-peers)."],
+  ["CIRCLE_MAX", "lib/peersCore.ts", "Members in a circle."],
+  ["CIRCLE_POSTS_DAILY", "lib/peersCore.ts", "Circle posts a day (refused in words, test-peers)."],
+  ["SECTION_MAX", "lib/peersCore.ts", "Rows a peers section shows."],
+  ["INVITE_DAILY", "lib/peersCore.ts", "Invites recorded a day (refused in words, test-peers)."],
+  ["UNLOCK_QUOTE_MAX", "lib/unlockBatch.ts", "Items one bulk quote reads."],
+  ["MOVES_MAX", "lib/moves.ts", "Today's moves shown."],
+  ["MAX_PAGES", "lib/websites/find.ts", "Pages read finding a website."],
+  ["MAX_CANDIDATES", "lib/websites/candidates.ts", "Website candidates tried."],
+  ["RUN_LIMIT", "lib/websites/types.ts", "Companies a website run checks."],
+  ["INBOX_MAX", "lib/inbox.ts", "Inbox items kept a member."],
+  ["TRANSCRIPT_MAX", "lib/calls/types.ts", "Characters of a call transcript kept."],
+  ["CLAUDE_URL_MAX", "lib/calls/types.ts", "Characters in a prompt link."],
+  ["CARD_LINE_MAX", "lib/table.ts", "Characters in a card line."],
+  ["CARD_CITY_MAX", "lib/table.ts", "Characters in a card city."],
+  ["UNLOCK_DAILY_MAX", "lib/table.ts", "Unlocks in a rolling 24 hours (stops scraping; refused in words)."],
+  ["NEW_MEMBER_UNLOCK_MAX", "lib/table.ts", "Unlocks in an account's first 24 hours (refused in words)."],
+  ["REPORT_DAILY_MAX", "lib/table.ts", "Reports in a rolling 24 hours (refused in words)."],
+  ["FILL_DAILY_MAX", "lib/table.ts", "Facts added in a rolling 24 hours, a flood backstop (refused in words)."],
+  ["FIND_MISS_CAP", "lib/table.ts", "The words for FIND_MISS_DAILY (tested with it)."],
+  ["SEAT_CLAIM_DAILY_MAX", "lib/table.ts", "Seat claims in a rolling 24 hours (refused in words)."],
+  ["CLAIM_PREVIEW_DAILY_MAX", "lib/table.ts", "Claim previews in a rolling 24 hours."],
+  ["NOBODY_PATCH_MAX", "lib/table.ts", "Rows in a signed-out patch."],
+  ["ABOUT_MAX", "lib/table.ts", "Characters of a company's About."],
+  ["PATCH_MAX", "lib/table.ts", "Rows in a view patch."],
+  ["CONFIRM_QUEUE_MAX", "lib/table.ts", "Facts the Confirm queue offers at once."],
+  ["SIGNAL_DAILY_MAX", "lib/table.ts", "Pilot signals counted a member a day."],
+  ["LOCKED_VIEWS_DAILY_MAX", "lib/table.ts", "Locked views counted a member a day."],
+  ["BENCH_UNATTACHED_MAX", "lib/table.ts", "Benchmark-only rates a member keeps."],
+  ["BENCH_DAILY_MAX", "lib/table.ts", "Benchmark rates shared a day (refused in words)."],
+  ["FORGET_MAX", "lib/table.ts", "Records forgotten in one pass."],
+  ["PARTNER_MEMBERS_MAX", "lib/table.ts", "Members a partner page lists."],
+  ["SALES_HIST_MAX", "lib/table.ts", "Sales history points kept."],
+  ["LIVE_MAX", "lib/signin.ts", "Live sign-in links a member has at once."],
+  ["MESSAGE_LIVE_MAX", "lib/signin.ts", "Live message links at once."],
+  ["EMAIL_LIVE_MAX", "lib/signin.ts", "Live email links at once."],
+  ["PRO_OPENS_DAILY", "lib/tableFields.ts", "The old name of TRIAL_OPENS_DAILY (tested with it)."],
+  ["REFERRAL_LIMIT", "lib/tableFields.ts", "Invitees an inviter is paid for in 30 days (test-invites)."],
+  ["TITLE_MAX", "lib/tableFields.ts", "Characters in a title."],
+  ["COMPANY_NAME_MAX", "lib/tableFields.ts", "Characters in a company name."],
+  ["PIPELINE_LIMITS", "lib/pipeline.ts", "Deals, notes and log lines kept."],
+  ["DEAL_VALUE_MAX", "lib/pipeline.ts", "A deal's highest value (refused in words, test-pipeline2)."],
+  ["PITCH_MAX", "lib/pipeline.ts", "Characters in a deal's pitch."],
+  ["PIPELINE_ADD_MAX", "lib/pipeline.ts", "Companies one Add to target list takes (said in words)."],
+  ["MAX_FILES", "lib/storage.ts", "Files a storage report counts."],
+  ["INTRO_PLANS_MAX", "lib/paths/index.ts", "Intro plans kept."],
+  ["KNOWN_MAX", "lib/paths/index.ts", "People known kept a member."],
+  ["INTRO_TARGETS_MAX", "lib/paths/intro.ts", "Targets one intro ask names."],
+  ["INTRO_NOTE_MAX", "lib/paths/intro.ts", "Notes an intro ask carries."],
+  ["PLAN_LIMITS", "lib/paths/plan.ts", "Way-in plans, log lines and hops kept."],
+  ["SUGGEST_MAX", "lib/paths/suggest.ts", "People suggested at once."],
+  ["SUGGEST_ADD_MAX", "lib/paths/suggest.ts", "Suggestions one tap adds."],
+  ["SUGGEST_KEEP_MAX", "lib/paths/suggest.ts", "Suggestions remembered as added."],
+  ["ROWS_MAX", "lib/paths/types.ts", "Rows read from a contacts file (said in words)."],
+  ["IMPORTS_DAILY", "lib/paths/types.ts", "Contacts files a day (refused in words, test-paths)."],
+  ["AWAY_MAX", "lib/paths/types.ts", "People marked away kept."],
+  ["TARGETS_MAX", "lib/paths/types.ts", "Targets a path view reads."],
+  ["COMPANY_PATHS_MAX", "lib/paths/types.ts", "Paths shown a company."],
+  ["LOCKED_AT_MAX", "lib/paths/types.ts", "Locked companies a path view names."],
+  ["ROUTES_MAX", "lib/paths/types.ts", "Routes shown a person."],
+  ["GETIN_MAX", "lib/paths/types.ts", "Ways in listed."],
+  ["WARM_MAP_MAX", "lib/paths/ways.ts", "Companies on the warm map."],
+  ["WARM_MAX", "lib/paths/ways.ts", "Warm paths kept."],
+  ["PAGES_MAX", "lib/google/api.ts", "Pages read from a Google list."],
+  ["CALENDARS_MAX", "lib/google/api.ts", "Calendars read."],
+  ["GMAIL_MAX", "lib/google/api.ts", "Gmail headers read a sync."],
+  ["MAX_ATTENDEES", "lib/google/compute.ts", "Attendees before an event counts as a broadcast."],
+  ["MAX_RECIPIENTS", "lib/google/compute.ts", "Recipients before a mail counts as a broadcast."],
+  ["PEOPLE_MAX", "lib/google/types.ts", "People kept a company."],
+  ["LOOSE_MAX", "lib/google/types.ts", "Unmatched people kept."],
+  ["NOT_REL_MAX", "lib/google/types.ts", "'Not a relationship' marks kept."],
+  ["CLAUDE_SAVES_DAILY", "lib/google/types.ts", "Saves from the member's assistant a day (refused in words)."],
+  ["CLAUDE_ENTRIES_MAX", "lib/google/types.ts", "Entries one save takes."],
+  ["CLAUDE_NEW_DAILY", "lib/google/types.ts", "New entries a day from the member's assistant."],
+  ["NOT_SEATS_MAX", "lib/google/types.ts", "'Not a seat' marks kept."],
+  ["DRAFT_CLIENTS_MAX", "lib/setupDraft.ts", "Clients in a set-up draft."],
+  ["DRAFT_VALUES_MAX", "lib/setupDraft.ts", "Values a set-up draft field takes."],
+  ["MAX_TEXT", "lib/linkedin/read.ts", "Characters read from a LinkedIn file."],
+  ["MAX_SMALL", "lib/linkedin/read.ts", "Characters in a small LinkedIn field."],
+  ["LIX_LIMITS", "lib/linkedin/types.ts", "Rows and bytes of a LinkedIn export."],
+  ["V2_LIMITS", "lib/workflows/graph.ts", "Steps and edges in a workflow."],
+  ["SIMPLE_NEEDS_CAP", "lib/workflows/v2.ts", "The words asking for a workflow's credit limit."],
+  ["WF_LIMITS", "lib/workflows/types.ts", "Workflows, runs and drafts kept (runsPerDay said in words)."],
+  ["WF_CAP_MAX", "lib/workflows/types.ts", "The highest monthly credit limit a workflow takes."],
+  ["NOTE_MAX", "lib/partners.ts", "Characters in a partner note."],
+  ["TEST_MAX", "lib/testMembers.ts", "Test members an admin keeps."],
+  ["COMPANY_NOTE_LIMITS", "lib/companyNotes.ts", "Private company notes kept."],
+  ["FRESH_MAX", "lib/signals/types.ts", "Days a signal counts as fresh, at most."],
+  ["MIN_SIGNALS_MAX", "lib/signals/types.ts", "The highest 'at least N signals' filter."],
+  ["ACTNOW_LIMITS", "lib/signals/types.ts", "Act now lists kept."],
+  ["TODAY_MAX", "lib/today.ts", "Rows Today reads."],
+  ["MAX_ACTIVE", "lib/viewQueue.ts", "Views built at once."],
+  ["MAX_WAITING", "lib/viewQueue.ts", "Views waiting to be built."],
+  ["CARD_MAX", "lib/evidenceWire.ts", "Evidence cards shown."],
+  ["CLOSEST_MAX", "lib/evidenceWire.ts", "Cases compared for the closest."],
+  ["MESSAGE_LIMITS", "lib/messages.ts", "New conversations and messages a day (refused in words, test-messages2)."],
+  ["ASK_MAX", "lib/agentAsk.ts", "Characters in a question to Merlin."],
+  ["MAX_FUNCTIONS", "lib/digest.ts", "Functions the weekly email names."],
+  ["MAX_CHECKS", "lib/scan/posting.ts", "Postings checked a run."],
+  ["MAX_BYTES", "lib/scan/posting.ts", "Bytes read from a posting."],
+  ["MAX_BYTES", "lib/scan/sources/ats.ts", "Bytes read from a job board."],
+  ["MAX_ROLES", "lib/scan/collect.ts", "Roles a scan keeps."],
+  ["MAX_BYTES", "lib/logo.ts", "Bytes of a logo."],
+  ["QUEUE_MAX", "lib/logo.ts", "Logos waiting to be read."],
+  ["MAX_ASPECT", "lib/logo.ts", "A logo's widest shape."],
+  ["ANSWER_MAX", "lib/preview.ts", "Characters in a preview answer."],
+  ["PRICING_LIMITS", "lib/proposals/pricing.ts", "Options, add-ons and characters in a proposal's pricing."],
+  ["MAX_SUGGESTIONS", "lib/proposals/extract.ts", "Suggestions read from a call."],
+  ["MAX_LINE", "lib/proposals/extract.ts", "Characters in a suggestion."],
+  ["MAX_TRANSCRIPT", "lib/proposals/extract.ts", "Characters of a call read for a proposal."],
+  ["MY_TEMPLATES_MAX", "lib/proposals/mine.ts", "A member's own templates (refused in words)."],
+  ["MAX_SECTIONS", "lib/proposals/templateParse.ts", "Sections read from a template."],
+  ["MAX_INSTRUCTION", "lib/proposals/change.ts", "Characters in a change request."],
+  ["LIMITS", "lib/proposals/store.ts", "Proposals and their parts kept."],
+  ["QUESTION_MAX", "lib/proposals/store.ts", "Characters in a signer's question."],
+  ["LIB_MAX", "lib/proposals/p3/server.ts", "Blocks and templates in a proposal library."],
+  ["MAX_ATTACHMENT_BYTES", "lib/email.ts", "Bytes attached to an email."],
+  ["MAX_DOCS_PER_RUN", "lib/funding/run.ts", "Filings read a run."],
+  ["MAX_DOCS_PER_GAP", "lib/funding/run.ts", "Filings read filling a gap."],
+  ["MAX_EFTS_PAGES", "lib/funding/run.ts", "Search pages read a run."],
+  ["MAX_BYTES", "lib/funding/sec.ts", "Bytes of a filing."],
+  ["MAX_ZIP_BYTES", "lib/funding/sec.ts", "Bytes of a filings archive."],
+  ["FUNDING_HISTORY_MAX", "lib/funding/types.ts", "Rounds kept a company."],
+  ["MAX_PAGES", "lib/granola/index.ts", "Pages read from Granola."],
+  ["CALLS_MAX", "lib/granola/types.ts", "Calls listed."],
+  ["NOTES_READ_MAX", "lib/granola/types.ts", "Notes read."],
+  ["AUDIT_TEXT_MAX", "lib/onboardAudit.ts", "Characters of a file read for set-up."],
+  ["AUDIT_READS_DAILY", "lib/onboardAudit.ts", "Files read for set-up a day (refused in words, test-onboard-audit)."],
+  ["OUT_MAX", "lib/radar/out.ts", "'Why not' marks kept."],
+  ["DAY_ROWS_MAX", "lib/radar/index.ts", "Crystal Ball rows a day."],
+  ["ANY_COMPANY_MAX", "lib/radar/index.ts", "Companies 'any company' lists."],
+  ["OUT_HELD_MAX", "lib/radar/index.ts", "Held-out rows kept."],
+  ["OUT_ICP_MAX", "lib/radar/index.ts", "Ideal-client rows held out."],
+  ["FT_CAP", "lib/radar/match.ts", "A full-time signal's weight, at most."],
+  ["UNKNOWN_CAP", "lib/radar/match.ts", "An unknown fact's weight, at most."],
+  ["RADAR_DAY_MAX", "lib/radar/types.ts", "Crystal Ball deliveries a day."],
+  ["RADAR_ROLLUP_MAX", "lib/radar/types.ts", "Rows in a Crystal Ball roll-up."],
+  ["DAILY_LIMIT", "lib/about/run.ts", "Sites read a run."],
+  ["ABOUT_MAX", "lib/about/extract.ts", "Characters of an About read from a site."],
+  ["MAX_BYTES", "lib/about/fetch.ts", "Bytes of a page read."],
+  ["ROBOTS_MAX", "lib/about/fetch.ts", "Bytes of a robots.txt read."],
+  ["MAX_REDIRECTS", "lib/about/fetch.ts", "Redirects followed."],
+  ["ABOUT_DAILY_LIMIT", "lib/about/types.ts", "Sites read a day."],
+  ["EVIDENCE_LIMITS", "lib/evidence/types.ts", "Cases and their parts kept."],
+  ["CLIENT_MAX", "lib/mcp/oauth.ts", "Registered connector clients kept."],
+  ["ALERT_MAX", "lib/mcp/alerts.ts", "Saved views a member keeps (refused in words)."],
+  ["LOG_MAX", "lib/mcp/log.ts", "Connector log lines kept."],
+  ["DEFAULT_LIMIT", "lib/mcp/log.ts", "Connector log lines shown."],
+  ["UI3_LIST_MAX", "lib/ui3.ts", "Rows a list in the new look shows."],
+  ["MAX_HTML", "lib/companyLookup.ts", "Bytes of a company page read."],
+  ["MAX_HOPS", "lib/companyLookup.ts", "Redirects followed finding a company."],
+  ["AGENT_DRAFTS_DAILY", "lib/send/index.ts", "Drafts from the member's assistant a day (refused in words)."],
+  ["DAILY_CAP", "lib/send/types.ts", "Emails sent through Gmail a day (refused in words, test-send)."],
+  ["OUTBOX_MAX", "lib/send/types.ts", "Outbox items kept."],
+  ["SUBJECT_MAX", "lib/send/types.ts", "Characters in a subject."],
+  ["BODY_MAX", "lib/send/types.ts", "Characters in a body."],
+  ["SAVED_MAX", "lib/documents/templates.ts", "Saved document templates (refused in words)."],
+  ["DOC_LIMITS", "lib/documents/store.ts", "Documents and their parts kept."],
+  ["PAGE_CAP", "lib/leaders/run.ts", "Team pages read a company."],
+];
+
+/** The limit-named constants: *_MAX, *_CAP, *_LIMIT(S), *_DAILY, *_PER_DAY, *_PER_WINDOW, MAX_*, and LIMIT(S). */
+const LIMIT_NAME = /(^MAX_|_MAX$|_CAP$|_LIMITS?$|_DAILY$|_PER_DAY$|_PER_WINDOW$|^LIMITS?$)/;
+function walk(dir: string, out: string[] = []): string[] {
+  for (const e of readdirSync(dir)) {
+    const p = path.join(dir, e);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else if (/\.tsx?$/.test(e)) out.push(p);
+  }
+  return out;
+}
+/** Every limit-named constant in lib/, with its file and line. */
+function limitConstants(): { symbol: string; file: string; line: number }[] {
+  const out: { symbol: string; file: string; line: number }[] = [];
+  for (const abs of walk(path.join(ROOT, "lib"))) {
+    const file = path.relative(ROOT, abs).split(path.sep).join("/");
+    readFileSync(abs, "utf8")
+      .split("\n")
+      .forEach((l, i) => {
+        const m = /\bconst ([A-Z][A-Z0-9_]*)\b\s*(?::[^=]+)?=/.exec(l);
+        if (m && LIMIT_NAME.test(m[1])) out.push({ symbol: m[1], file, line: i + 1 });
+      });
+  }
+  return out;
+}
+/** Where a constant is declared now (1-based line), or 0. */
+function lineOf(file: string, symbol: string): number {
+  const lines = src(file).split("\n");
+  const i = lines.findIndex((l) => new RegExp(`\\bconst ${symbol}\\b\\s*(?::[^=]+)?=`).test(l));
+  return i + 1;
+}
+/** The value as written in the source, short. */
+function valueText(file: string, symbol: string): string {
+  const l = src(file).split("\n")[lineOf(file, symbol) - 1] ?? "";
+  const v = l.replace(/^.*?=\s*/, "").replace(/;\s*(\/\/.*)?$/, "").trim();
+  return v.length > 44 ? `${v.slice(0, 41)}...` : v;
+}
+
+console.log("Inventory of limits (TESTED: boundary checks below)");
+console.log(`${"name".padEnd(58)} ${"value".padEnd(10)} ${"window".padEnd(14)} where`);
+for (const t of TESTED) console.log(`${t.name.padEnd(58)} ${String(t.value).padEnd(10)} ${t.window.padEnd(14)} ${t.file}:${lineOf(t.file, t.symbol)} (${t.symbol})`);
+console.log(`\nREGISTERED (${REGISTERED.length}): storage, input and service bounds`);
+for (const [symbol, file, note] of REGISTERED) console.log(`${symbol.padEnd(26)} ${valueText(file, symbol).padEnd(44)} ${`${file}:${lineOf(file, symbol)}`.padEnd(40)} ${note}`);
+
+/* =====================================================================================
+ * 2. The guard: every limit constant in lib/ is listed, and every listing is still there
+ * ===================================================================================== */
+console.log("\nThe guard");
+{
+  const found = limitConstants();
+  const known = new Set([...TESTED.map((t) => `${t.symbol}@${t.file}`), ...REGISTERED.map(([s, f]) => `${s}@${f}`)]);
+  const missing = found.filter((c) => !known.has(`${c.symbol}@${c.file}`));
+  check(
+    `every limit constant in lib/ (${found.length}) is in TESTED or REGISTERED`,
+    missing.length === 0,
+    missing.map((c) => `${c.symbol} at ${c.file}:${c.line}: add it to scripts/test-limits.mts (TESTED with a boundary test, or REGISTERED with a note)`),
+  );
+  const gone = [...TESTED.map((t) => [t.symbol, t.file]), ...REGISTERED.map(([s, f]) => [s, f])].filter(([s, f]) => !lineOf(f, s));
+  check("every entry is still declared in its file (no stale rows)", gone.length === 0, gone);
+  const dup = REGISTERED.map(([s, f]) => `${s}@${f}`).filter((k, i, a) => a.indexOf(k) !== i);
+  check("no entry is listed twice", dup.length === 0, dup);
+  check("the guard catches a new limit (a made-up NEW_THING_MAX in a made-up file is not known)", !known.has("NEW_THING_MAX@lib/made-up.ts") && LIMIT_NAME.test("NEW_THING_MAX") && LIMIT_NAME.test("THING_PER_DAY") && LIMIT_NAME.test("THING_DAILY") && !LIMIT_NAME.test("MAXIMUM_EFFORT_X"));
+}
+
+/* =====================================================================================
+ * 3. The boundary checks
+ * ===================================================================================== */
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const MIN = 60_000;
+// The clock starts at noon UTC today, so "just before midnight" and "just after" are a known distance away.
+const REAL = Date;
+const T0 = Math.floor(REAL.now() / DAY) * DAY + 12 * HOUR;
+let skew = T0 - REAL.now();
+class SkewDate extends REAL {
+  constructor(...a: unknown[]) {
+    if (a.length) super(...(a as [string]));
+    else super(REAL.now() + skew);
+  }
+  static now() {
+    return REAL.now() + skew;
+  }
+}
+/** Move the clock to this moment (ms since the epoch). */
+const at = (ms: number) => {
+  skew = ms - REAL.now();
+};
+const iso = (ms: number) => new REAL(ms).toISOString();
+/** The next UTC midnight after `ms`. */
+const nextMidnight = (ms: number) => Math.floor(ms / DAY) * DAY + DAY;
+
+/* ---------- the made-up seed ---------- */
+const dir = mkdtempSync(path.join(tmpdir(), "rn-limits-"));
+const pad = (k: number) => String(k).padStart(2, "0");
+const letters = "abcdefghijklmnopqrstuvwxyz";
+const NG = 45;
+const member = (id: string, name: string, title = "Fractional VP Sales") => ({ id, name, email: `${id.slice(2)}.limits@example.com`, title, token: `tok-${id}` });
+const MEMBERS = [
+  { id: "m_admin", name: "Ari Admin", email: "admin-limits@example.com", title: "Founder", token: "tok-m_admin" },
+  member("m_earn", "Ella Earner"),
+  member("m_pick", "Pia Picker"),
+  member("m_fix", "Finn Fixer"),
+  member("m_find", "Fay Finder"),
+  member("m_miss", "Milo Misser"),
+  member("m_tri", "Tia Trial"),
+  member("m_pro", "Pat Prolific"),
+  member("m_poor", "Pom Pennyless"),
+  member("m_add", "Ada Adder"),
+  member("m_c1", "Cy One"),
+  member("m_c2", "Cy Two"),
+  member("m_c3", "Cy Three"),
+  member("m_c4", "Cy Four"),
+  member("m_cb1", "Bea Backer"),
+  member("m_cb2", "Bo Confirmer"),
+  member("m_cb3", "Bix Fixer"),
+  member("m_cb4", "Bel Picker"),
+  member("m_prof", "Pru Profile"),
+  member("m_search", "Sid Searcher"),
+  member("m_rate", "Rae Rapid"),
+  // Fractionals to find by name: 20 named Rivulet (exactly the most a search shows) and 21 named Brookfield (one more).
+  ...Array.from({ length: 20 }, (_, k) => member(`m_riv${letters[k]}`, `Nora Rivulet${letters[k]}`)),
+  ...Array.from({ length: 21 }, (_, k) => member(`m_brk${letters[k]}`, `Omar Brookfield${letters[k]}`)),
+];
+const co = (id: string, name: string, site: string, fields: Record<string, string> = {}) => ({ id, fields: { name, website: site, ...fields } });
+const companies = [
+  // Gridline: locked for most members (find_company, the trial's opens, a Free unlock).
+  ...Array.from({ length: NG }, (_, k) => co(`c_g${pad(k)}`, `Gridline ${pad(k)} Works`, `gridline${pad(k)}.example`, { industry: "SaaS", employees: "51-200", hq: "Austin, TX" })),
+  // Earnco: no HQ and no LinkedIn yet, so each takes two facts that earn (neither is a pick-list answer).
+  ...Array.from({ length: 14 }, (_, k) => co(`c_e${pad(k)}`, `Earnco ${pad(k)} Labs`, `earnco${pad(k)}.example`)),
+  // Pickco: no pick-list answers yet.
+  ...Array.from({ length: 3 }, (_, k) => co(`c_p${pad(k)}`, `Pickco ${pad(k)} Group`, `pickco${pad(k)}.example`)),
+  // Fixco: facts from Merlin's records, to fix.
+  ...Array.from({ length: 3 }, (_, k) => co(`c_f${pad(k)}`, `Fixco ${pad(k)} Partners`, `fixco${pad(k)}.example`, { industry: "Retail", employees: "11-50", revenue: "$1M–$5M" })),
+  // Confirmco and Clawco: an HQ a member adds, for the confirm and claw-back checks.
+  co("c_c0", "Confirmco Systems", "confirmco.example"),
+  co("c_k0", "Clawco Inside Systems", "clawco-in.example"),
+  co("c_k1", "Clawco Outside Systems", "clawco-out.example"),
+  // Larkspur: two people whose likely emails come from the company's pattern (the email finder), a third and fourth too.
+  co("c_find", "Larkspur Learning", "larkspur.example", { industry: "Education", employees: "51-200", hq: "Denver, CO" }),
+];
+const contacts = [
+  { id: "p_find_a", companyId: "c_find", fields: { name: "Avery Stone", title: "COO", relationship: "Decision maker" } },
+  { id: "p_find_b", companyId: "c_find", fields: { name: "Blair Fields", title: "CFO", relationship: "Decision maker" } },
+];
+const seed = { builtAt: iso(T0 - 60 * DAY), members: MEMBERS, companies, engagements: [], contacts };
+writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
+
+const open = (ref: string, who: string[]) => ({ [ref]: who });
+const lapsed = { trialStartedAt: iso(T0 - 40 * DAY), trialEndsAt: iso(T0 - 19 * DAY) };
+const v = (value: string, by: string, ms: number) => ({ value, by, at: iso(ms), status: "live" });
+writeFileSync(
+  path.join(dir, "intel.json"),
+  JSON.stringify({
+    ledger: [
+      // Pom has 1 credit left (25 starter, 24 spent long ago).
+      { memberId: "m_poor", delta: -24, reason: "unlock", ref: "c_g44.identity", at: iso(T0 - 30 * DAY) },
+    ],
+    values: {
+      // Emails at Larkspur from a fellow member (its pattern, first.last), so Merlin has a likely email for its leaders.
+      "p_find_a.email": v("avery.stone@larkspur.example", "m_admin", T0 - 10 * DAY),
+      "p_find_b.email": v("blair.fields@larkspur.example", "m_admin", T0 - 10 * DAY),
+    },
+    unlocks: Object.assign(
+      {},
+      ...Array.from({ length: 14 }, (_, k) => open(`c_e${pad(k)}.identity`, ["m_earn"])),
+      ...Array.from({ length: 3 }, (_, k) => open(`c_p${pad(k)}.identity`, ["m_pick"])),
+      ...Array.from({ length: 3 }, (_, k) => open(`c_f${pad(k)}.identity`, ["m_fix"])),
+      open("c_c0.identity", ["m_add", "m_c1", "m_c2", "m_c3", "m_c4"]),
+      open("c_k0.identity", ["m_cb1", "m_cb2", "m_cb3", "m_cb4"]),
+      open("c_k1.identity", ["m_cb1", "m_cb2", "m_cb3", "m_cb4"]),
+    ),
+    seen: Object.fromEntries(MEMBERS.map((m) => [m.id, iso(T0 - HOUR)])),
+    // The fractionals to find chose the directory, so other members see their full name (lib/memberName.ts).
+    profiles: Object.fromEntries(MEMBERS.map((m) => [m.id, { function: "Sales", onboarded: true, ...(/^m_(riv|brk)/.test(m.id) ? { fractionals: true } : {}) }])),
+    // The email finder ran 24 times for Pro today already (made-up people): the 25th is the last of the day.
+    finds: { m_pro: Object.fromEntries(Array.from({ length: 24 }, (_, k) => [`p_gone_${k}`, iso(T0 - HOUR)])) },
+    leaders: {
+      c_find: {
+        status: "found",
+        checkedAt: iso(T0 - 2 * DAY),
+        ok: true,
+        v: 99,
+        functions: {
+          Sales: { level: "VP", kind: "full-time", how: "team page", url: "https://larkspur.example/team", seenAt: iso(T0 - 2 * DAY), name: "Lou Leader", title: "VP Sales" },
+        },
+        top: { level: "C-level", kind: "full-time", how: "team page", url: "https://larkspur.example/team", seenAt: iso(T0 - 2 * DAY), name: "Lena Leader", title: "CEO", rank: 1 },
+      },
+    },
+    billing: {
+      members: {
+        ...Object.fromEntries(MEMBERS.map((m) => [m.id, lapsed])),
+        m_tri: { trialStartedAt: iso(T0 - 2 * DAY), trialEndsAt: iso(T0 + 19 * DAY) },
+        m_pro: { trialStartedAt: iso(T0 - 60 * DAY), trialEndsAt: iso(T0 - 39 * DAY), proUntil: iso(T0 + 500 * DAY), interval: "month", paidSince: iso(T0 - 39 * DAY) },
+      },
+      events: [],
+      payments: [],
+      ended: [],
+    },
+  }),
+);
+
+Object.assign(process.env, {
+  RN_DATA_DIR: dir,
+  RN_INTEL_SEED: path.join(dir, "intel-seed.json"),
+  RN_STARTER_CREDITS: "25",
+  RN_ADMIN_EMAILS: "admin-limits@example.com",
+  RN_PUBLIC_URL: "https://post.example.com",
+  RN_LOGO_LOOKUP: "off",
+  RN_SCAN_TEST: "1",
+  RN_FREE_COMPANY: "off",
+  RN_DIGEST: "0",
+  RN_BILLING: "1",
+  STRIPE_SECRET_KEY: "sk_test_limits_made_up",
+  STRIPE_WEBHOOK_SECRET: "whsec_limits_made_up",
+  STRIPE_PRICE_MONTH: "price_limits_m",
+  STRIPE_PRICE_YEAR: "price_limits_y",
+  RN_ID_SECRET: "limits-id-secret-made-up",
+});
+for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RESEND_API_KEY", "RN_INTEL_SEED_KEY", "RN_GOOGLE", "RN_CLAY", "ANTHROPIC_API_KEY", "STRIPE_API_URL"]) delete process.env[k];
+globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
+globalThis.Date = SkewDate as unknown as DateConstructor;
+
+const t = await import("../lib/table");
+const F = await import("../lib/tableFields");
+const TT = await import("../lib/tableTypes");
+const PC = await import("../lib/peersCore");
+const PE = await import("../lib/peers");
+const CW = await import("../lib/confirmWords");
+const R = await import("../lib/billing/rules");
+const AI = await import("../lib/proposals/aiUsage");
+const EW = await import("../lib/evidenceWire");
+const J = await import("../app/post/journey");
+
+/** The value the code has now, by symbol (a module export, or the source for one kept private). */
+const live: Record<string, number> = {
+  STARTER_CREDITS: t.STARTER_CREDITS,
+  COMPANY_PRICE: F.COMPANY_PRICE,
+  EARN_CAP: F.EARN_CAP,
+  SELL_EARN_MAX: Number(valueText("lib/table.ts", "SELL_EARN_MAX")),
+  SELL_SAVE_MAX: Number(valueText("lib/table.ts", "SELL_SAVE_MAX")),
+  TRIAL_OPENS_DAILY: F.TRIAL_OPENS_DAILY,
+  FIX_DAILY_MAX: F.FIX_DAILY_MAX,
+  REVEAL_DAILY_FREE: t.REVEAL_DAILY_FREE,
+  REVEAL_DAILY_PRO: t.REVEAL_DAILY_PRO,
+  FIND_MISS_DAILY: t.FIND_MISS_DAILY,
+  FIND_MIN: PC.FIND_MIN,
+  FIND_MAX: PC.FIND_MAX,
+  FIND_PER_WINDOW: Number(valueText("lib/peers.ts", "FIND_PER_WINDOW")),
+  FINDS_DAILY: t.FINDS_DAILY,
+  CONFIRM_PAID_FIRST: t.CONFIRM_PAID_FIRST,
+  RECONFIRM_MONTHS: t.RECONFIRM_MONTHS,
+  CONFIRM_CLAWBACK_DAYS: CW.CONFIRM_CLAWBACK_DAYS,
+  CLOSE_PROPOSALS: R.CLOSE_PROPOSALS,
+  TRIAL_PROPOSALS: R.TRIAL_PROPOSALS,
+  BEFORE_MAX: TT.BEFORE_MAX,
+  SELLS_TO_MAX: F.SELLS_TO_MAX,
+  PROOF_MAX: EW.PROOF_MAX,
+  LINKEDIN_WAIT_MS: J.LINKEDIN_WAIT_MS,
+};
+console.log("\nThe values");
+for (const x of TESTED) eq(`${x.name}: ${x.value}`, live[x.symbol], x.value);
+
+/* ---------- helpers ---------- */
+const tok = (id: string) => `tok-${id}`;
+const BASE = "https://post.example.com";
+const act = (id: string, a: Parameters<typeof t.perform>[1]) => t.perform(tok(id), a, BASE);
+const refused = async (id: string, a: Parameters<typeof t.perform>[1]): Promise<string> => {
+  try {
+    const r = await act(id, a);
+    return r && typeof r === "object" && "message" in r && r.message === "" ? "(empty answer)" : "";
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+};
+const view = (id: string) => t.buildView(tok(id), { fresh: true });
+const credits = async (id: string) => (await view(id)).me!.credits;
+const ids = new Map<string, string>();
+{
+  const vw = await t.buildView(tok("m_admin"));
+  for (const c of companies) {
+    const rec = vw.companies.find((x) => x.name === c.fields.name);
+    if (rec) ids.set(c.id, rec.id);
+  }
+  check("every made-up company is in the view", companies.every((c) => ids.has(c.id)), companies.filter((c) => !ids.has(c.id)).map((c) => c.id));
+}
+const id = (k: string) => ids.get(k)!;
+const C = (k: string, field: string) => ({ entity: "company" as const, id: id(k), field });
+/** No em dash, never empty: the words a member reads at a limit. */
+const plain = (s: string | null | undefined) => !!s && !s.includes("—") && s.trim().length > 10;
+
+/* ---------- starter credits and what an unlock costs ---------- */
+console.log("\nStarter credits and the cost of an unlock (Free)");
+{
+  eq("a Free member starts with the starter credits", await credits("m_find"), live.STARTER_CREDITS);
+  eq("Pom has 1 credit (just below a company's price)", await credits("m_poor"), 1);
+  const r = await refused("m_poor", { type: "unlock", ...C("c_g00", "identity") });
+  check(`below the price: a company (${F.COMPANY_PRICE} credits) is refused in words, nothing spent`, /That needs 2 credits and you have 1\. Add a missing fact to earn more\./.test(r) && (await credits("m_poor")) === 1, r);
+  const ok = await act("m_find", { type: "unlock", ...C("c_g00", "identity") });
+  eq(`at the price: a company opens for exactly ${F.COMPANY_PRICE}`, live.STARTER_CREDITS - (await credits("m_find")), F.COMPANY_PRICE);
+  check("  and says so", plain(ok.message), ok.message);
+}
+
+/* ---------- the daily earning cap (rolling 24 hours) ---------- */
+console.log(`\nCredits earned a day: ${F.EARN_CAP}, a rolling 24 hours`);
+{
+  const fills: { k: string; field: string; value: string }[] = [];
+  for (let k = 0; k < 14; k++) {
+    fills.push({ k: `c_e${pad(k)}`, field: "hq", value: "Austin, TX" });
+    fills.push({ k: `c_e${pad(k)}`, field: "linkedin", value: `https://www.linkedin.com/company/earnco-${pad(k)}` });
+  }
+  const c0 = await credits("m_earn");
+  let last = "";
+  for (let i = 0; i < F.EARN_CAP - 1; i++) last = (await act("m_earn", { type: "fill", ...C(fills[i].k, fills[i].field), value: fills[i].value })).message;
+  eq(`below: ${F.EARN_CAP - 1} facts earn ${F.EARN_CAP - 1}`, (await credits("m_earn")) - c0, F.EARN_CAP - 1);
+  check("  each says what it earned", /You earned 1 credit\./.test(last), last);
+  const atCap = (await act("m_earn", { type: "fill", ...C(fills[F.EARN_CAP - 1].k, fills[F.EARN_CAP - 1].field), value: fills[F.EARN_CAP - 1].value })).message;
+  eq(`at: the ${F.EARN_CAP}th earns the last credit of the day`, (await credits("m_earn")) - c0, F.EARN_CAP);
+  check("  and says it earned", /You earned 1 credit\./.test(atCap), atCap);
+  const T1 = Date.now();
+  const over = (await act("m_earn", { type: "fill", ...C(fills[F.EARN_CAP].k, fills[F.EARN_CAP].field), value: fills[F.EARN_CAP].value })).message;
+  eq(`above: the ${F.EARN_CAP + 1}th fact is saved and earns nothing`, (await credits("m_earn")) - c0, F.EARN_CAP);
+  check("  said at that moment: no credit, because you've earned today's 25", over.includes(`No credit this time, because you've earned today's ${F.EARN_CAP}.`) && plain(over), over);
+  const me = (await view("m_earn")).me!;
+  check("  and the page knows when earning opens again (Me.earnResetsAt, 24 hours after the first credit)", me.earned24h === F.EARN_CAP && !!me.earnResetsAt && Math.abs(Date.parse(me.earnResetsAt) - (T1 - 1 + DAY)) < 5 * MIN, { earned24h: me.earned24h, resets: me.earnResetsAt });
+  at(T0 + DAY - MIN);
+  const stillOver = (await act("m_earn", { type: "fill", ...C(fills[F.EARN_CAP + 1].k, fills[F.EARN_CAP + 1].field), value: fills[F.EARN_CAP + 1].value })).message;
+  check("a minute before 24 hours: still no credit (rolling, not the UTC day)", /No credit this time/.test(stillOver) && (await credits("m_earn")) - c0 === F.EARN_CAP, stillOver);
+  at(T1 + DAY + 2 * MIN);
+  const back = (await act("m_earn", { type: "fill", ...C(fills[F.EARN_CAP + 2].k, fills[F.EARN_CAP + 2].field), value: fills[F.EARN_CAP + 2].value })).message;
+  check("24 hours after: earning again", /You earned 1 credit\./.test(back) && (await credits("m_earn")) - c0 === F.EARN_CAP + 1, back);
+  at(T0);
+}
+
+/* ---------- pick-list answers: 5 earn, 20 save (rolling 24 hours) ---------- */
+console.log(`\nPick-list answers: ${live.SELL_EARN_MAX} earn a day, ${live.SELL_SAVE_MAX} save a day`);
+{
+  const picks: [string, string, string][] = [];
+  const vals: [string, string][] = [
+    ["industry", "SaaS"],
+    ["employees", "11-50"],
+    ["revenue", "$1M–$5M"],
+    ["motion", "Inside sales"],
+    ["ownership", "Bootstrapped"],
+    ["customerSize", "SMB"],
+    ["sellsTo", (F.RN_INDUSTRIES as readonly string[])[0]],
+  ];
+  for (let k = 0; k < 3; k++) for (const [f, val] of vals) picks.push([`c_p${pad(k)}`, f, val]);
+  const c0 = await credits("m_pick");
+  const answers: string[] = [];
+  for (let i = 0; i < live.SELL_EARN_MAX + 1; i++) answers.push((await act("m_pick", { type: "fill", ...C(picks[i][0], picks[i][1]), value: picks[i][2] })).message);
+  eq(`at: the first ${live.SELL_EARN_MAX} earn, the ${live.SELL_EARN_MAX + 1}th doesn't`, (await credits("m_pick")) - c0, live.SELL_EARN_MAX);
+  check("  said at that moment, with what still earns", answers.at(-1)!.includes(`Only ${live.SELL_EARN_MAX} answers for a company's industry, size, revenue or how they sell earn a credit each day`) && /An HQ, a website, a person or a fact on your own seat still earns\./.test(answers.at(-1)!), answers.at(-1));
+  for (let i = live.SELL_EARN_MAX + 1; i < live.SELL_SAVE_MAX; i++) await act("m_pick", { type: "fill", ...C(picks[i][0], picks[i][1]), value: picks[i][2] });
+  const r = await refused("m_pick", { type: "fill", ...C(picks[live.SELL_SAVE_MAX][0], picks[live.SELL_SAVE_MAX][1]), value: picks[live.SELL_SAVE_MAX][2] });
+  check(`above: the ${live.SELL_SAVE_MAX + 1}th answer is refused, saying what can go in now`, r.startsWith(`You've added ${live.SELL_SAVE_MAX} answers today`) && /An HQ, a website, a person or a fact on your own seat can go in now\./.test(r), r);
+  at(T0 + DAY + MIN);
+  const r2 = await refused("m_pick", { type: "fill", ...C(picks[live.SELL_SAVE_MAX][0], picks[live.SELL_SAVE_MAX][1]), value: picks[live.SELL_SAVE_MAX][2] });
+  eq("24 hours later: it goes in", r2, "");
+  at(T0);
+}
+
+/* ---------- the trial's 40 companies a UTC day ---------- */
+console.log(`\nThe trial opens ${F.TRIAL_OPENS_DAILY} companies a UTC day`);
+{
+  const items = (from: number, n: number) => Array.from({ length: n }, (_, k) => ({ entity: "company" as const, id: id(`c_g${pad(from + k)}`), field: "identity" }));
+  const c0 = await credits("m_tri");
+  eq("Me.proOpens: 40 of 40 left", (await view("m_tri")).me!.proOpens, { left: F.TRIAL_OPENS_DAILY, of: F.TRIAL_OPENS_DAILY });
+  const below = await act("m_tri", { type: "unlockMany", items: items(1, F.TRIAL_OPENS_DAILY - 1) });
+  eq(`below: ${F.TRIAL_OPENS_DAILY - 1} open for 0 credits, 1 left`, [(await view("m_tri")).me!.proOpens?.left, (await credits("m_tri")) - c0], [1, 0]);
+  check("  said with how many are left", plain(below.message), below.message);
+  const last = await act("m_tri", { type: "unlock", ...C(`c_g${pad(F.TRIAL_OPENS_DAILY)}`, "identity") });
+  check(`at: the ${F.TRIAL_OPENS_DAILY}th opens and says it was the last of today's`, last.message.includes(`That was the last of today's ${F.TRIAL_OPENS_DAILY}. More open tomorrow.`), last.message);
+  const over = await refused("m_tri", { type: "unlock", ...C(`c_g${pad(F.TRIAL_OPENS_DAILY + 1)}`, "identity") });
+  check(`above: the ${F.TRIAL_OPENS_DAILY + 1}st is refused in the trial's words, nothing spent`, over === F.TRIAL_OPENS_USED && (await credits("m_tri")) === c0, over);
+  check("  and the words say why, when, and what Pro does", /More open tomorrow\. Pro opens everything, with no daily limit\./.test(F.TRIAL_OPENS_USED));
+  at(nextMidnight(T0) - 30_000);
+  eq("30 seconds before UTC midnight: still refused", await refused("m_tri", { type: "unlock", ...C(`c_g${pad(F.TRIAL_OPENS_DAILY + 1)}`, "identity") }), F.TRIAL_OPENS_USED);
+  at(nextMidnight(T0) + 30_000);
+  eq("30 seconds after UTC midnight: 40 again, and the next one opens", [(await view("m_tri")).me!.proOpens?.left, await refused("m_tri", { type: "unlock", ...C(`c_g${pad(F.TRIAL_OPENS_DAILY + 1)}`, "identity") })], [F.TRIAL_OPENS_DAILY, ""]);
+  at(T0);
+}
+
+/* ---------- fact fixes: 5 a UTC day ---------- */
+console.log(`\nFact fixes: ${F.FIX_DAILY_MAX} a UTC day`);
+{
+  const facts: [string, string, string][] = [];
+  for (let k = 0; k < 3; k++) facts.push([`c_f${pad(k)}`, "industry", "Fintech"], [`c_f${pad(k)}`, "employees", "51-200"], [`c_f${pad(k)}`, "revenue", "$5M–$10M"]);
+  const fix = (i: number) => refused("m_fix", { type: "fix", ...C(facts[i][0], facts[i][1]), value: facts[i][2] });
+  const below: string[] = [];
+  for (let i = 0; i < F.FIX_DAILY_MAX - 1; i++) below.push(await fix(i));
+  check(`below: ${F.FIX_DAILY_MAX - 1} fixes go in`, below.every((x) => x === ""), below);
+  eq(`at: the ${F.FIX_DAILY_MAX}th goes in`, await fix(F.FIX_DAILY_MAX - 1), "");
+  const over = await fix(F.FIX_DAILY_MAX);
+  check(`above: the ${F.FIX_DAILY_MAX + 1}th is refused in plain words`, over === F.FIX_LIMIT_SAY && plain(over) && /You can fix more tomorrow\./.test(over), over);
+  at(nextMidnight(T0) - 30_000);
+  eq("30 seconds before UTC midnight: still refused", await fix(F.FIX_DAILY_MAX), F.FIX_LIMIT_SAY);
+  at(nextMidnight(T0) + 30_000);
+  eq("30 seconds after UTC midnight: it goes in (a UTC day, not 24 hours)", await fix(F.FIX_DAILY_MAX), "");
+  at(T0);
+}
+
+/* ---------- find_company: 25 new companies a rolling day on Free ---------- */
+console.log(`\nfind_company: ${t.REVEAL_DAILY_FREE} new companies a day on Free (${t.REVEAL_DAILY_PRO} on Pro), ${t.FIND_MISS_DAILY} with no match, ${PC.FIND_MIN} letters`);
+{
+  const find = (who: string, text: string) => act(who, { type: "find", text } as never) as Promise<{ message: string; found?: string; findsLeft?: number }>;
+  const name = (k: number) => `Gridline ${pad(k)} Works`;
+  eq("one letter: refused with what to type", await refused("m_find", { type: "find", text: "G" } as never), F.FIND_HINT);
+  const T1 = Date.now();
+  // c_g00 was unlocked above (not locked, so not counted). From c_g01: 24 new finds, then the 25th, then the 26th.
+  let r = { message: "", findsLeft: -1 } as { message: string; findsLeft?: number; found?: string };
+  for (let k = 1; k < t.REVEAL_DAILY_FREE; k++) r = await find("m_find", name(k));
+  eq(`below: ${t.REVEAL_DAILY_FREE - 1} found, 1 left`, [r.found, r.findsLeft], ["new", 1]);
+  r = await find("m_find", name(t.REVEAL_DAILY_FREE));
+  eq(`at: the ${t.REVEAL_DAILY_FREE}th found, 0 left`, [r.found, r.findsLeft], ["new", 0]);
+  eq("  one found again doesn't count", (await find("m_find", name(3))).found, "again");
+  const over = await refused("m_find", { type: "find", text: name(t.REVEAL_DAILY_FREE + 1) } as never);
+  check(`above: the ${t.REVEAL_DAILY_FREE + 1}th is refused in words with what to do`, over === t.revealCapWords(t.REVEAL_DAILY_FREE) && /More tomorrow, or unlock one from the table\./.test(over), over);
+  at(T1 + DAY - MIN);
+  eq("a minute before 24 hours: still refused (rolling)", await refused("m_find", { type: "find", text: name(t.REVEAL_DAILY_FREE + 1) } as never), t.revealCapWords(t.REVEAL_DAILY_FREE));
+  at(T1 + DAY + MIN);
+  eq("24 hours after: found again", (await find("m_find", name(t.REVEAL_DAILY_FREE + 1))).found, "new");
+  at(T0);
+  // Lookups with no match.
+  for (let k = 0; k < t.FIND_MISS_DAILY - 1; k++) await find("m_miss", `Nothing Named ${pad(k)} Here`);
+  const at50 = await find("m_miss", "Nothing Named Last Here");
+  eq(`at: the ${t.FIND_MISS_DAILY}th lookup with no match still answers`, at50.found, "none");
+  const miss = await refused("m_miss", { type: "find", text: "Gridline 30 Works" } as never);
+  check(`above: after ${t.FIND_MISS_DAILY} misses even a real name is refused, in words`, miss === t.FIND_MISS_CAP && /More tomorrow/.test(miss), miss);
+  at(T0 + DAY + MIN);
+  eq("24 hours later: lookups again", (await find("m_miss", "Gridline 30 Works")).found, "new");
+  at(T0);
+}
+
+/* ---------- the email finder: 25 a UTC day ---------- */
+console.log(`\nThe email finder: ${t.FINDS_DAILY} a UTC day (24 used today already)`);
+{
+  const pro = await view("m_pro");
+  const lark = pro.companies.find((c) => c.id === id("c_find"))!;
+  const byName = (n: string) => lark.people.find((p) => p.cells.name?.s === "value" && (p.cells.name as { v: string }).v === n);
+  const lena = byName("Lena Leader");
+  const lou = byName("Lou Leader");
+  check("two people at Larkspur have an email to find", lena?.cells.email?.s === "empty" && !!(lena.cells.email as { find?: boolean }).find && lou?.cells.email?.s === "empty" && !!(lou.cells.email as { find?: boolean }).find, { lena: lena?.cells.email, lou: lou?.cells.email });
+  if (lena && lou) {
+    const r25 = await refused("m_pro", { type: "findEmail", id: lena.id } as never);
+    eq(`at: the ${t.FINDS_DAILY}th lookup of the day finds it`, r25, "");
+    const r26 = await refused("m_pro", { type: "findEmail", id: lou.id } as never);
+    check(`above: the ${t.FINDS_DAILY + 1}th is refused in words`, r26 === t.FINDS_USED && /It finds more tomorrow\./.test(r26), r26);
+    at(nextMidnight(T0) - 30_000);
+    eq("30 seconds before UTC midnight: still refused", await refused("m_pro", { type: "findEmail", id: lou.id } as never), t.FINDS_USED);
+    at(nextMidnight(T0) + 30_000);
+    eq("30 seconds after UTC midnight: it finds again", await refused("m_pro", { type: "findEmail", id: lou.id } as never), "");
+    at(T0);
+  }
+}
+
+/* ---------- the paid confirmers of a fact, the year it opens again, the 90-day claw-back ---------- */
+console.log(`\nConfirming: the first ${t.CONFIRM_PAID_FIRST} are paid, again after ${t.RECONFIRM_MONTHS} months; a wrong fact's credit back within ${CW.CONFIRM_CLAWBACK_DAYS} days`);
+{
+  await act("m_add", { type: "fill", ...C("c_c0", "hq"), value: "Boise, ID" });
+  const msgs: string[] = [];
+  const got: number[] = [];
+  for (const who of ["m_c1", "m_c2", "m_c3", "m_c4"]) {
+    const b = await credits(who);
+    msgs.push((await act(who, { type: "verify", ...C("c_c0", "hq") })).message);
+    got.push((await credits(who)) - b);
+  }
+  eq(`below and at: confirmers 1 to ${t.CONFIRM_PAID_FIRST} earn 1 each; above: the ${t.CONFIRM_PAID_FIRST + 1}th earns 0`, got, [1, 1, 1, 0]);
+  check(`  the ${t.CONFIRM_PAID_FIRST}rd hears it counts as verified now`, /It counts as verified now\./.test(msgs[2]), msgs[2]);
+  check(`  the ${t.CONFIRM_PAID_FIRST + 1}th hears why nothing was earned, at that moment`, /It's already verified, so confirming earns nothing until it opens again\./.test(msgs[3]), msgs[3]);
+  const verifiedAt = Date.now();
+  const yearOn = (() => {
+    const d = new REAL(verifiedAt);
+    d.setUTCMonth(d.getUTCMonth() + t.RECONFIRM_MONTHS);
+    return d.getTime();
+  })();
+  at(yearOn - HOUR);
+  const b4 = await credits("m_c4");
+  const early = (await act("m_c4", { type: "verify", ...C("c_c0", "hq") })).message;
+  check(`an hour before ${t.RECONFIRM_MONTHS} months: nothing to earn yet, said`, (await credits("m_c4")) === b4 && /already confirmed/i.test(early), early);
+  at(yearOn + HOUR);
+  const again = (await act("m_c4", { type: "verify", ...C("c_c0", "hq") })).message;
+  eq(`${t.RECONFIRM_MONTHS} months on: it opens again and pays the first member who re-verifies`, (await credits("m_c4")) - b4, 1);
+  check("  said", /You earned 1 credit\./.test(again), again);
+  at(T0);
+
+  // The claw-back: two facts added and confirmed now, proven wrong at 89 days 23 hours (inside) and at 90 days and an hour (outside).
+  await act("m_cb1", { type: "fill", ...C("c_k0", "hq"), value: "Reno, NV" });
+  await act("m_cb1", { type: "fill", ...C("c_k1", "hq"), value: "Reno, NV" });
+  await act("m_cb2", { type: "verify", ...C("c_k0", "hq") });
+  await act("m_cb2", { type: "verify", ...C("c_k1", "hq") });
+  const prove = async (k: string, ms: number) => {
+    at(ms);
+    const [a0, c0] = [await credits("m_cb1"), await credits("m_cb2")];
+    await act("m_cb3", { type: "fix", ...C(k, "hq"), value: "Carson City, NV" });
+    await act("m_cb4", { type: "pickFix", ...C(k, "hq"), pick: "fix" } as never);
+    return [(await credits("m_cb1")) - a0, (await credits("m_cb2")) - c0];
+  };
+  const inside = await prove("c_k0", T0 + CW.CONFIRM_CLAWBACK_DAYS * DAY - HOUR);
+  eq(`inside ${CW.CONFIRM_CLAWBACK_DAYS} days: the adder and the confirmer each give their credit back`, inside, [-1, -1]);
+  const lines = (await view("m_cb2")).ledger.map((l) => l.reason);
+  check(`  the confirmer's credit history says why: "${t.CONFIRM_WRONG_LINE}"`, lines.some((l) => l.includes(t.CONFIRM_WRONG_LINE)), lines);
+  check("  and the rule is said where confirming is explained", CW.CONFIRM_WRONG_RULE.includes(`within ${CW.CONFIRM_CLAWBACK_DAYS} days`));
+  const outside = await prove("c_k1", T0 + CW.CONFIRM_CLAWBACK_DAYS * DAY + HOUR);
+  eq(`past ${CW.CONFIRM_CLAWBACK_DAYS} days: both keep it`, outside, [0, 0]);
+  at(T0);
+}
+
+/* ---------- proposals: 15 a UTC month on Close, 3 in the trial ---------- */
+console.log(`\nProposals: ${R.CLOSE_PROPOSALS} a UTC month on Close, ${R.TRIAL_PROPOSALS} in the trial`);
+{
+  const now = Date.UTC(2026, 11, 20, 12);
+  const st = {
+    aiUsage: {},
+    billing: {
+      members: {
+        close: { tier: "close", proUntil: iso(now + 400 * DAY), interval: "month" },
+        trial: { trialStartedAt: iso(now - 2 * DAY), trialEndsAt: iso(now + 19 * DAY) },
+      },
+      events: [],
+      payments: [],
+      ended: [],
+    },
+  } as unknown as Parameters<typeof AI.countProposalIn>[0];
+  for (let i = 0; i < R.CLOSE_PROPOSALS - 1; i++) AI.countProposalIn(st, "close", `p${i}`, now);
+  eq("below: 1 left, a new one may start", [AI.aiMeter(st, "close", now).left, AI.newProposalGate(st, "close", now)], [1, null]);
+  check("  the meter says it", AI.aiMeter(st, "close", now).line === `1 of ${R.CLOSE_PROPOSALS} proposals left this month.`, AI.aiMeter(st, "close", now).line);
+  AI.countProposalIn(st, "close", "p_last", now);
+  const words = AI.newProposalGate(st, "close", now);
+  check(`at: the ${R.CLOSE_PROPOSALS}th used, the next is refused in words with the pack and the day it opens`, words === AI.proposalsUsedUpWords(now) && /Add 10 more for \$15, or more open on January 1\./.test(words ?? ""), words);
+  eq("  the same proposal again is never counted twice", [AI.countProposalIn(st, "close", "p_last", now), AI.newProposalGate(st, "close", now, "p_last")], [false, null]);
+  const lastSecond = Date.UTC(2026, 11, 31, 23, 59, 30);
+  check("30 seconds before the month ends: still none", AI.aiMeter(st, "close", lastSecond).usedUp);
+  const firstSecond = Date.UTC(2027, 0, 1, 0, 0, 30);
+  eq("30 seconds into the 1st (UTC): 15 again", [AI.aiMeter(st, "close", firstSecond).left, AI.newProposalGate(st, "close", firstSecond)], [R.CLOSE_PROPOSALS, null]);
+  for (let i = 0; i < R.TRIAL_PROPOSALS; i++) AI.countProposalIn(st, "trial", `t${i}`, now);
+  const tw = AI.newProposalGate(st, "trial", now);
+  check(`the trial: after ${R.TRIAL_PROPOSALS} the next is refused with the pack, and no new month resets it`, tw === AI.proposalsUsedUpWords(now, true) && /You've used your trial's 3 proposals\./.test(tw ?? "") && AI.aiMeter(st, "trial", Date.UTC(2027, 0, 1, 0, 0, 30)).usedUp, tw);
+}
+
+/* ---------- pickers: "Pick up to N", said when it applies ---------- */
+console.log("\nPickers say their limit");
+{
+  const fns = F.FUNCTIONS.filter((f: string) => f !== "Other").slice(0, TT.BEFORE_MAX + 1);
+  eq(`hired before you: ${TT.BEFORE_MAX} functions save`, await refused("m_prof", { type: "profile", before: fns.slice(0, TT.BEFORE_MAX) }), "");
+  eq(`  ${TT.BEFORE_MAX + 1} are refused with "Pick up to ${TT.BEFORE_MAX} functions."`, await refused("m_prof", { type: "profile", before: fns }), `Pick up to ${TT.BEFORE_MAX} functions.`);
+  check("  and the picker says it before the tap", src("app/onboard/AutoSetup.tsx").includes("Pick up to {BEFORE_MAX}."));
+  const sells = F.fieldDef("company", "sellsTo")!;
+  const inds = (F.RN_INDUSTRIES as readonly string[]).slice(0, F.SELLS_TO_MAX + 1);
+  eq(`sells to: ${F.SELLS_TO_MAX} industries save`, F.cleanValue(sells, inds.slice(0, F.SELLS_TO_MAX).join("; ")).error, undefined);
+  eq(`  ${F.SELLS_TO_MAX + 1} are refused with "Pick up to ${F.SELLS_TO_MAX}."`, F.cleanValue(sells, inds.join("; ")).error, `Pick up to ${F.SELLS_TO_MAX}.`);
+  check("  and every place that asks says the same number", sells.hint?.includes(`up to ${F.SELLS_TO_MAX}`) && src("app/post/Seats.tsx").includes(`Pick up to ${F.SELLS_TO_MAX}.`) && src("app/post/ui.tsx").includes("Pick up to ${f.max}."));
+  const proof = await EW.proofFromCases("m_prof", ["a", "b", "c"].slice(0, EW.PROOF_MAX + 1));
+  eq(`proof: ${EW.PROOF_MAX + 1} cases are refused with "Pick up to ${EW.PROOF_MAX} of your cases."`, "error" in proof ? proof.error : null, `Pick up to ${EW.PROOF_MAX} of your cases.`);
+}
+
+/* ---------- searching fractionals by name: 2 letters, 20 shown, 80 per 10 minutes ---------- */
+console.log(`\nSearching fractionals: ${PC.FIND_MIN} letters, ${PC.FIND_MAX} shown, ${live.FIND_PER_WINDOW} searches per 10 minutes`);
+{
+  const now = Date.now();
+  const one = await PE.joinFind(tok("m_search"), "R", now);
+  check(`one letter: no search runs (below ${PC.FIND_MIN})`, !!one && !("error" in one) && one.results.length === 0 && !one.more, one);
+  check(`  and both search boxes say "Type ${PC.FIND_MIN} letters or more."`, src("app/post/ui3/JourneyInvite.tsx").includes("Type {FIND_MIN} letters or more.") && src("app/post/PeerSheets.tsx").includes("Type {FIND_MIN} letters or more."));
+  const two = await PE.joinFind(tok("m_search"), "Ri", now);
+  check(`${PC.FIND_MIN} letters: it runs`, !!two && !("error" in two) && two.results.length > 0, two);
+  const riv = await PE.joinFind(tok("m_search"), "Rivulet", now);
+  eq(`exactly ${PC.FIND_MAX} match: all ${PC.FIND_MAX} shown, nothing more to say`, riv && !("error" in riv) ? [riv.results.length, riv.more] : riv, [PC.FIND_MAX, false]);
+  const brk = await PE.joinFind(tok("m_search"), "Brookfield", now);
+  eq(`${PC.FIND_MAX + 1} match: ${PC.FIND_MAX} shown and more: true`, brk && !("error" in brk) ? [brk.results.length, brk.more] : brk, [PC.FIND_MAX, true]);
+  check(`  both search boxes say "${PC.MORE_WORDS}" when there are more`, src("app/post/ui3/JourneyInvite.tsx").includes("{res?.more && <p className=\"jri-muted\">Type more of the name to narrow it.</p>}") && src("app/post/PeerSheets.tsx").includes("{res.more && <p className=\"pe-muted\">{MORE_WORDS}</p>}") && PC.MORE_WORDS === "Type more of the name to narrow it.");
+  const T1 = Date.now();
+  let last: unknown = null;
+  for (let i = 0; i < live.FIND_PER_WINDOW - 1; i++) last = await PE.joinFind(tok("m_rate"), "Rivulet", T1);
+  check(`below: ${live.FIND_PER_WINDOW - 1} searches run`, !!last && !("error" in (last as object)));
+  const at80 = await PE.joinFind(tok("m_rate"), "Rivulet", T1);
+  check(`at: the ${live.FIND_PER_WINDOW}th runs`, !!at80 && !("error" in at80), at80);
+  const over = await PE.joinFind(tok("m_rate"), "Rivulet", T1);
+  eq(`above: the ${live.FIND_PER_WINDOW + 1}st answers in words`, over && "error" in over ? over.error : over, PE.TOO_MANY_FINDS);
+  check("  the words say when to try again, and the boxes show them", /Try again in a few minutes\./.test(PE.TOO_MANY_FINDS) && src("app/post/ui3/JourneyInvite.tsx").includes("{err}"));
+  const short = await PE.joinFind(tok("m_rate"), "R", T1);
+  check("  a one-letter box never counts or refuses", !!short && !("error" in short));
+  const later = await PE.joinFind(tok("m_rate"), "Rivulet", T1 + 10 * MIN + 1000);
+  check("10 minutes later: it runs again", !!later && !("error" in later), later);
+}
+
+/* ---------- LinkedIn's file: Home asks for it after a day ---------- */
+console.log("\nLinkedIn's file: the step waits a day, then asks");
+{
+  const asked = T0;
+  const me = { started: { note: false, network: false }, added: 0, invited: 0, linkedinRequestedAt: iso(asked) } as never;
+  const net = (ms: number) => J.journeySteps(me, new Set(), {}, ms).steps.find((s) => s.key === "network")!;
+  const below = net(asked + J.LINKEDIN_WAIT_MS - MIN);
+  check("a minute before 24 hours: waiting, and says so", below.wait === "waiting" && /Waiting for LinkedIn\./.test(below.why), below);
+  const atIt = net(asked + J.LINKEDIN_WAIT_MS);
+  check("at 24 hours: due, and asks for the file", atIt.wait === "due" && /should be in by now\. Upload it/.test(atIt.why) && atIt.go === "Upload the file", atIt);
+}
+
+/* ---------- every limit's words follow the copy rules ---------- */
+console.log("\nThe words at each limit");
+{
+  const say = [F.FIX_LIMIT_SAY, F.TRIAL_OPENS_USED, t.FIND_MISS_CAP, t.revealCapWords(25), t.FINDS_USED, PE.TOO_MANY_FINDS, AI.proposalsUsedUpWords(T0), AI.proposalsUsedUpWords(T0, true), CW.CONFIRM_WRONG_RULE, F.FIND_HINT, PC.MORE_WORDS];
+  check("no em dash, no 'we', each says what to do next", say.every((s) => plain(s) && !/\bwe\b/i.test(s)), say.filter((s) => !plain(s) || /\bwe\b/i.test(s)));
+}
+
+rmSync(dir, { recursive: true, force: true });
+console.log(`\n${passed} passed, ${failed} failed (${TESTED.length} limits tested at their edges, ${REGISTERED.length} registered)`);
+process.exit(failed ? 1 : 0);
