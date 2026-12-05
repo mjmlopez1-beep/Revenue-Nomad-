@@ -28,7 +28,7 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 3 | No trial features on any plan card | Owner audit | `scripts/test-skin.mts` | `no card mentions the trial's features` |
 | Dec 3 | Each plan card adds to the one before | Owner audit | `scripts/test-skin.mts` | `Pro and Close each start from the plan before` |
 | Dec 3 | No made-up company in the homepage story | Owner audit | `scripts/test-skin.mts` | `the sample company is made up (Larkspur), never the real one` |
-| Dec 3 | Earning reads as earning: Enrich, earn 1 credit | Owner audit | `scripts/test-company-intel.mts` | `Enrich, earn 1 credit, with the tooltip Add what you know to earn 1 credit` |
+| Dec 5 | Earning reads as earning: Enrich with a +1 credit coin (owner: "just show +1 credit") | Owner | `scripts/test-company-intel.mts` | `Enrich, its +1 credit coin from the amount, with the tooltip Add what you know to earn 1 credit` |
 | Dec 3 | A fact not on file reads Not matched yet, never a miss | Owner audit | `scripts/test-company-intel.mts` | `Not counted says what it means: Not matched yet` |
 | Dec 3 | Home moves skip recruiter postings | Owner audit | `scripts/test-audit-pages.mts` | `a company whose only open posting is a recruiter has no open role (no hiring signal)` |
 | Dec 3 | My Network's Import contacts opens the picker, never the Settings table | Owner audit | `scripts/test-ui3.mts` | `P2.3 My Network's Import contacts opens the picker, never the Settings table` |

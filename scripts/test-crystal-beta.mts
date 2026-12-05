@@ -123,7 +123,7 @@ check("the CEO first at a small company", CI.hiringManager([ceo, vpm], "Marketin
 const none = CI.hiringManager([], "Marketing", "201–500", true);
 check("nobody on file: no person, and the role in words, never a name", none.person === null && none.role === "the head of Marketing, or the CEO" && none.why === "Their open roles are in Marketing.", none);
 check("the panel says Merlin doesn't know when nobody is on file, and never invents a name", /Merlin doesn't know who hires/.test(people) && /hiringManager\(list, hireFn/.test(people));
-check("with nobody on file: one Find on LinkedIn (their people, by function), Website when there is no LinkedIn page, and Add the leader you know", /data-find-leader/.test(people) && /Find their head of \$\{hireFn\} on LinkedIn/.test(people) && /Add the leader you know\{plus\}/.test(people));
+check("with nobody on file: one Find on LinkedIn (their people, by function), Website when there is no LinkedIn page, and Add the leader you know with its +1 credit coin", /data-find-leader/.test(people) && /Find their head of \$\{hireFn\} on LinkedIn/.test(people) && /earnMark\(plus, "Add the leader you know"\)/.test(people));
 check("no role-based Clay finder is claimed (Clay only finds a named person's email)", !/Find with Clay[^"]*decides|Clay.*hiring manager/i.test(people));
 check("the panel's sections: Likely hiring manager, Decision makers, People you know here, Fractionals who held seats here", ["Likely hiring manager", "Decision makers", "People you know here", "Fractionals who held seats here"].every((w) => people.includes(`>${w}</p>`)));
 check("no instruction about things that aren't there (Tap a name)", !/Tap a name/.test(people));
