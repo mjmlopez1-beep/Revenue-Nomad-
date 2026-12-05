@@ -139,6 +139,8 @@ const CLAY_OK = new Set([
   // The person view and the drafted note: where a member uses their own Clay on one person (Enrich with Clay, what it found).
   "app/post/ui3/PersonCard.tsx",
   "app/post/ui3/personModel.ts",
+  // Add them's confirm sheet: what the member's own Clay found for the person stays private, said in place (addConfirmModel.ts).
+  "app/post/ui3/addConfirmModel.ts",
   "app/post/MoveNote.tsx",
   "app/post/NoEmail.tsx",
   "app/post/recipientModel.ts",

@@ -114,6 +114,7 @@ import "./post.css";
  */
 const loadAdd = () => import("./AddModal");
 const AddModal = dynamic(() => loadAdd().then((m) => m.AddModal), { ssr: false });
+const AddConfirm = dynamic(() => import("./ui3/AddConfirm").then((m) => m.AddConfirm), { ssr: false });
 // Approve and send (lib/send, RN_SEND): the toasts after a tap and the way back from Google's consent page. Draws nothing while sending is off.
 const SendHost = dynamic(() => import("./send/Send").then((m) => m.SendHost), { ssr: false });
 // The journey's Connect your network: the same picker My Network and Warm Paths open (ui3/ImportPicker.tsx).
@@ -3839,7 +3840,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
             }
           />
         )}
-        {addOpts && <AddModal infos={shownInfos} opts={addOpts} onClose={() => setAddOpts(null)} />}
+        {addOpts && (addOpts.who ? <AddConfirm who={addOpts.who} onClose={() => setAddOpts(null)} /> : <AddModal infos={shownInfos} opts={addOpts} onClose={() => setAddOpts(null)} />)}
         {networkOpen && <JourneyImportPicker onClose={() => setNetworkOpen(false)} backLabel="Done" />}
         {inviteOpen && (
           <Sheet title="Invite a fractional" onClose={() => setInviteOpen(false)} dialog className="tp-invite-sheet">

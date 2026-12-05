@@ -34,6 +34,7 @@ import { useLayout } from "../hooks";
 import { CompanyName, NameAndTitle, None } from "../Tables";
 import { absolutePlace, applyFilters, criteriaOf, EMPTY_FILTERS, icpEmpty, icpSourceWords, rowsFor, withIcpSpelled, type CoInfo, type Filters, type Row } from "../model";
 import { useUi } from "../ui";
+import { useAddThem } from "../ui3/AddConfirm";
 import { planKind } from "../display";
 import { pipelineAct, usePipeline } from "../pipelineStore";
 import { firstOf, ownOf } from "../firstVisit";
@@ -88,6 +89,7 @@ export function PeoplePage() {
   // The network step's place on the journey (journey.ts, the one source of every step number), or null when it is left out.
   const netStep = stepOf(c.start.journey, "network");
   const ui = useUi();
+  const addThem = useAddThem();
   const toast = useToast();
   const layout = useLayout();
   const live = ui.me;
@@ -426,7 +428,10 @@ export function PeoplePage() {
         onPipeline={() => c.openPage("pipeline")}
         onDraft={!whoRow.own && whoRow.p && shownPerson(whoRow.p) ? () => (setWho(null), setNotes([whoRow])) : undefined}
         onConnect={!hasSources ? () => (setWho(null), openStep()) : undefined}
-        onAdd={() => (setWho(null), c.openAdd({ companyId: whoRow.i.c.id, mode: "person" }))}
+        onAdd={() => (
+          setWho(null),
+          addThem({ companyId: whoRow.i.c.id, company: whoRow.i.c.name, own: !!whoRow.i.c.added || whoRow.i.engs.some((e) => e.yours), name: nameOf(whoRow), title: titleOf(whoRow), known: whoRow.k, knownKey: whoRow.k?.key ?? null, rec: whoRow.own ? null : (whoRow.p ?? null) })
+        )}
       />
     ) : null;
 

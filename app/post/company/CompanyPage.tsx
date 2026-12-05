@@ -61,6 +61,7 @@ import { useKnown } from "../network/usePaths";
 import { coPeople, openRolesApart, openRolesN, seatsOf } from "../ui3/coIntel";
 import { RecordPeople } from "../ui3/CompanyPeople";
 import { PersonCard } from "../ui3/PersonCard";
+import { useAddThem } from "../ui3/AddConfirm";
 import { fitCount, fitCountWhy, fitFor, yourFnWords } from "../ui3/model";
 
 /** What the page hands the person bubble when a name in Who decides here is chosen. */
@@ -691,6 +692,9 @@ export function CompanyRecord(props: CompanyRecordProps) {
 /** The member's own contacts who work here with no record on Merlin yet: one row each, and Add them for a credit. */
 function AlsoKnown({ companyId, people }: { companyId: string; people: KnownPersonView[] }) {
   const ui = useUi();
+  const addThem = useAddThem();
+  const app = useAppMaybe();
+  const i = app?.byId.get(companyId) ?? null;
   return (
     <div className="co-also" aria-label="In your contacts, not on Merlin yet">
       <p className="co-sub">In your own contacts and not on Merlin yet. Only you see them. Add one and earn a credit.</p>
@@ -701,7 +705,12 @@ function AlsoKnown({ companyId, people }: { companyId: string; people: KnownPers
               <strong>{k.name}</strong>
               <span className="co-sub">{[k.title, k.why].filter(Boolean).join(" · ")}</span>
             </span>
-            <button type="button" className="btn btn-sm" onClick={() => ui.openAdd({ companyId, mode: "person" })}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-add-them
+              onClick={() => (i ? addThem({ companyId, company: i.c.name, own: !!i.c.added || i.engs.some((e) => e.yours), name: k.name, title: k.title, known: k, knownKey: k.key }) : ui.openAdd({ companyId, mode: "person" }))}
+            >
               Add them <span className="plus1">+1</span>
             </button>
           </li>

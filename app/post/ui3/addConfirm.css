@@ -1,0 +1,77 @@
+/*
+ * The "Add them" confirm sheet (AddConfirm.tsx): one big row per fact, a checkbox you can't miss, its +1,
+ * and one volt button that totals them. Works in both looks (the old tp- sheet and the ui3 skin).
+ */
+.ac-sheet { width: min(620px, 100%); }
+.ac-root { display: flex; flex-direction: column; gap: 14px; }
+.ac-lede { margin: 0; font-size: 16px; line-height: 24px; color: var(--body-ink); }
+.ac-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ac-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 4px 10px;
+  align-items: start;
+  padding: 12px 14px 14px 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+.ac-row.on { border-color: var(--pine); }
+.ac-check { position: relative; display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
+.ac-check input { position: absolute; inset: 0; width: 44px; height: 44px; margin: 0; opacity: 0; cursor: pointer; }
+.ac-check input:disabled { cursor: default; }
+.ac-box {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--line-strong);
+  border-radius: 7px;
+  background: #fff;
+  color: #fff;
+}
+.ac-row.on .ac-box { background: var(--pine); border-color: var(--pine); }
+.ac-check input:focus-visible + .ac-box { outline: 2px solid var(--pine); outline-offset: 2px; }
+.ac-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-top: 10px; }
+.ac-lbl-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ac-lbl { font-size: 15px; font-weight: 600; color: var(--ink); }
+.ac-plus { font-size: 14px; font-weight: 700; font-family: var(--font-num); color: var(--volt-ink); background: var(--volt); border-radius: 999px; padding: 2px 9px; }
+.ac-plus.off { background: transparent; color: var(--muted); }
+.ac-in { width: 100%; min-height: 48px; font-size: 16px; }
+.ac-src { font-size: 13px; color: var(--muted); }
+.ac-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ac-chip {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.ac-chip.on { background: var(--pine); border-color: var(--pine); color: #fff; }
+.ac-lock {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 2px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--pine-8, #eef3f0);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--body-ink);
+  overflow-wrap: anywhere;
+}
+.ac-lock svg { flex: none; margin-top: 3px; }
+.ac-err { margin: 0; font-size: 14px; color: #b42318; }
+.ac-note { margin: 0; font-size: 14px; color: var(--muted); }
+.ac-foot { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; }
+.ac-cap { margin: 0; font-size: 14px; color: var(--body-ink); }
+.ac-go { min-height: 52px; font-size: 17px; width: 100%; }
+@media (min-width: 720px) {
+  .ac-foot { align-items: flex-end; }
+  .ac-go { width: auto; padding: 0 28px; }
+}

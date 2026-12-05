@@ -55,6 +55,7 @@ import { coTitle, openRole, relOfWarmth, type RelBand } from "./model";
 import { personDraftKey } from "@/lib/personDrafts";
 import { EARN_WORDS, cardOf, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type ClayNever, type Contact, type ContactState, type Earn, type Give, type WhyIn } from "./personModel";
 import { isLeaderTitle, nameKey } from "./coIntel";
+import { useAddThem } from "./AddConfirm";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
 
@@ -74,6 +75,8 @@ export interface PersonRef {
   how?: string[];
   /** Why they matter as a way in, as the page knows it (the company page: who the role reports to, who decides). */
   why?: WhyIn | null;
+  /** The page's tags for them (the company page: decides, top, hiring), for Add them's relationship. */
+  tags?: readonly string[];
 }
 
 /** The company as the card may show it. */
@@ -285,6 +288,7 @@ function useNoteText(me: Me, draft: { m: Move; row: RadarRow } | null, name: str
 export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; onClose: () => void }) {
   const c = useApp();
   const ui = useUi();
+  const addThem = useAddThem();
   const toast = useToast();
   const clay = useClay();
   const pipe = usePipeline(true).view;
@@ -403,7 +407,12 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
       {card.addThem !== false && (
         <div className="pc-sec">
           <p className="m-small">Merlin has no record of them at {card.co?.words} yet.</p>
-          <button type="button" className="m-give" onClick={() => (onClose(), ui.openAdd({ companyId: card.co!.id, mode: "person" }))}>
+          <button
+            type="button"
+            className="m-give"
+            data-add-them
+            onClick={() => (onClose(), addThem({ companyId: card.co!.id, company: card.co!.words, own: !!card.co!.own, name: card.named ? card.label : null, title: card.title, rel: card.rel, tags: r.tags ?? (r.why?.top ? ["top"] : []), known: k, knownKey: k?.key ?? null }))}
+          >
             <Ic n="plus" />
             Add them{card.addThem ? `, ${EARN_WORDS[card.addThem]}` : ""}
           </button>
