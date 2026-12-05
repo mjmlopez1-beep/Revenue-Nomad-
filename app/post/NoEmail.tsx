@@ -20,7 +20,7 @@ import { linkedinSearchLink } from "@/lib/moveNote";
 import { useUiMaybe } from "./ui";
 import { copyText } from "./hooks";
 import { EARN_WORDS, earnOf, type ClayNever } from "./ui3/personModel";
-import { ClayButton, ClayValue, useClayFind } from "./clay/Clay";
+import { ClayAdd, ClayButton, ClayValue, useClayFind } from "./clay/Clay";
 import type { ClayKind } from "@/lib/clay/types";
 import "./noemail.css";
 
@@ -77,7 +77,7 @@ export function NoEmail({ first, personId, locked, clay, clayAt, also, look = "c
         ) : null}
         {!locked && find ? <FindOnLinkedIn find={find} first={first ?? null} btn={btn} onUsed={onUsed} /> : null}
         {canAdd ? <AddEmail personId={personId!} companyId={addAt!} first={first ?? null} btn={btn} /> : null}
-        {clayFor ? <NoEmailClay kind={clayFor.kind} id={clayFor.id} first={first ?? null} never={"never" in clayFor ? clayFor.never ?? null : null} /> : null}
+        {clayFor ? <NoEmailClay kind={clayFor.kind} id={clayFor.id} first={first ?? null} never={"never" in clayFor ? clayFor.never ?? null : null} addAt={canAdd && clayFor.kind === "p" && clayFor.id === personId ? addAt! : null} /> : null}
         {also}
       </span>
     </div>
@@ -140,9 +140,9 @@ function AddEmail({ personId, companyId, first, btn }: { personId: string; compa
  * Not on Merlin yet: the find-email button, always (Clay connected or not: it then says how to connect Clay; someone
  * never sent to Clay: switched off, with why), and the value as soon as Clay finds it (the page's To follows it).
  */
-function NoEmailClay({ kind, id, first, never }: { kind: ClayKind; id: string; first: string | null; never: ClayNever | null }) {
+function NoEmailClay({ kind, id, first, never, addAt }: { kind: ClayKind; id: string; first: string | null; never: ClayNever | null; /** Their record's company: what Clay found can be added in one tap. */ addAt: string | null }) {
   const f = useClayFind(kind, id, "email", first ?? undefined);
-  if (f.value) return <ClayValue value={f.value} label="Email" />;
+  if (f.value) return <ClayValue value={f.value} label="Email" add={addAt ? <ClayAdd fact={{ entity: "contact", id, field: "email" }} value={f.value} at={{ companyId: addAt }} who={first} /> : null} />;
   return (
     <span className="ne-clay">
       <span className="ne-sub">Not on Merlin yet.</span>

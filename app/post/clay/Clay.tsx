@@ -5,7 +5,7 @@
  * and ClayButton) right beside every empty work email slot on a person (email only: Clay is never asked
  * for a phone, so a phone slot carries no Clay button), on every page that shows
  * one, the line under the slot while Clay looks and after, a value found with the member's Clay
- * ("Found with your Clay · Private to you"), and the Clay card on Integrations. Nothing renders with
+ * ("Found with your Clay · Private to you until you add it"), and the Clay card on Integrations. Nothing renders with
  * RN_CLAY off (status.on false).
  *
  * The button: connected, one tap looks the person up with the member's own Clay. Not connected, it
@@ -20,8 +20,8 @@ import { CLAY_WORDS as W } from "@/lib/clay/types";
 import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { CLAY_NOTICE_WORDS, CLAY_SETTINGS, clayFinding, clayValueOf, disconnectClay, findWithClay, loadClay, rememberTap, startClay, takeClayNotice, takeWaitingTap, useClay } from "../clayClient";
-import { Sheet } from "../ui";
-import { CLAY_NEVER_WORDS, type ClayNever } from "../ui3/personModel";
+import { Sheet, useUi } from "../ui";
+import { CLAY_NEVER_WORDS, EARN_WORDS, earnOf, type ClayNever } from "../ui3/personModel";
 import "./clay.css";
 
 /** Clay's own mark (its colours, never changed), as the brand files give it. */
@@ -60,12 +60,12 @@ const CopyGlyph = () => (
   </svg>
 );
 
-/** "Found with your Clay · Private to you". */
+/** "Found with your Clay · Private to you until you add it". */
 export function ClaySource() {
   return (
     <span className="cy-src">
       {/* The dot between the two is drawn before each part and clipped at the start of a line: one line reads
-          "Found with your Clay · Private to you", two lines read without a dot left on its own. */}
+          "Found with your Clay · Private to you until you add it", two lines read without a dot left on its own. */}
       <span className="cy-src-in">
         <span className="cy-nw cy-src-i">
           <ClayIcon size={14} /> {W.found}
@@ -125,7 +125,7 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
     setFinding(false);
     if (a.state === "found") {
       setLine(null);
-      toast(`Found ${who ? `${who}'s` : "their"} ${what} with your Clay. Only you see it.`);
+      toast(`Found ${who ? `${who}'s` : "their"} ${what} with your Clay. Private to you until you add it.`);
     } else if (a.state === "finding") {
       setLine({ kind: "still", text: a.message });
     } else if (a.state === "not_connected") {
@@ -238,7 +238,7 @@ export function ClayConnectBody({ kind, id, field, broken, off, onClose }: { kin
   );
 }
 /** What connecting Clay does, in one line. */
-export const CLAY_CONNECT_LINE = "Connect your own Clay and Merlin finds a person's work email with it, on your Clay credits. Only you see what it finds.";
+export const CLAY_CONNECT_LINE = "Connect your own Clay and Merlin finds a person's work email with it, on your Clay credits. Private to you until you add it.";
 
 function ClayLine({ line }: { line: NonNullable<Line> }) {
   if (line.kind === "finding")
@@ -264,7 +264,7 @@ function ClayLine({ line }: { line: NonNullable<Line> }) {
 }
 
 /** A value the member's Clay found: the value, Copy, and where it came from. */
-export function ClayValue({ value, label }: { value: string; label: string }) {
+export function ClayValue({ value, label, add }: { value: string; label: string; /** Add it to Merlin (ClayAdd), where the record's slot is empty. */ add?: ReactNode }) {
   const toast = useToast();
   return (
     <span className="cy-valwrap">
@@ -277,7 +277,39 @@ export function ClayValue({ value, label }: { value: string; label: string }) {
         </button>
       </span>
       <ClaySource />
+      {add}
     </span>
+  );
+}
+
+/**
+ * "Add to Merlin, earn 1 credit", right in the box that shows what the member's own Clay found (owner decision
+ * 2026-12-05): one tap puts it in the record's empty slot as if they typed it (perform "fill": the day's cap and every
+ * rule a typed fact has). Private to them until that tap; nothing is added without it. `at`: the company, for what it earns.
+ */
+export function ClayAdd({ fact, value, at, who }: { fact: { entity: "contact"; id: string; field: ClayField }; value: string; at: { companyId: string; own?: boolean }; who?: string | null }) {
+  const ui = useUi();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const earn = earnOf(ui.me, { entity: "contact", field: fact.field, companyId: at.companyId, own: at.own });
+  return (
+    <button
+      type="button"
+      className="m-give cy-add"
+      data-clay-add={fact.field}
+      disabled={busy}
+      aria-busy={busy}
+      aria-label={`Add ${who ? `${who}'s` : "their"} ${fact.field} to Merlin${earn ? `, ${EARN_WORDS[earn]}` : ""}`}
+      title="Shares it on Merlin, where other members can open it. Only when you tap."
+      onClick={async () => {
+        setBusy(true);
+        const r = await ui.act({ type: "fill", ...fact, value }, { quiet: true });
+        setBusy(false);
+        if (r.ok) toast(earn === "credit" ? "Added. +1 credit" : earn === "later" ? "Added. It earns 1 credit once it's checked." : "Added to Merlin.");
+      }}
+    >
+      {busy ? "Adding" : `Add to Merlin${earn ? `, ${EARN_WORDS[earn]}` : ""}`}
+    </button>
   );
 }
 
@@ -292,14 +324,15 @@ export const clayFills = (cell: Cell | undefined): boolean => !cell || cell.s ==
  * `cell`: the slot's cell, when Merlin holds a record; Clay shows only while it is empty. `note`: say
  * once what Clay uses and who sees it.
  */
-export function ClayFill({ kind, id, field, label, who, cell, note = false, never, children }: { kind: ClayKind; id: string; field: ClayField; label: string; who?: string | null; cell?: Cell; note?: boolean; never?: ClayNever | null; children: ReactNode }) {
+export function ClayFill({ kind, id, field, label, who, cell, note = false, never, at, children }: { kind: ClayKind; id: string; field: ClayField; label: string; who?: string | null; cell?: Cell; note?: boolean; never?: ClayNever | null; /** The record's company: its Clay find can be added to Merlin in one tap. */ at?: { companyId: string; own?: boolean } | null; children: ReactNode }) {
   const { status } = useClay();
   const f = useClayFind(kind, id, field, who ?? undefined);
+  const add = f.value && kind === "p" && at && cell?.s === "empty" ? <ClayAdd fact={{ entity: "contact", id, field }} value={f.value} at={at} who={who} /> : null;
   // A phone: a value the member's Clay found before still shows; otherwise the slot as it is, with no Clay button.
   if (!f.on && f.value)
     return (
       <span className="cy-fill">
-        <ClayValue value={f.value} label={label} />
+        <ClayValue value={f.value} label={label} add={add} />
       </span>
     );
   // Clay off for Merlin (or still loading): a missing work email still carries the button, which says how to connect Clay.
@@ -317,7 +350,7 @@ export function ClayFill({ kind, id, field, label, who, cell, note = false, neve
   if (f.value)
     return (
       <span className="cy-fill">
-        <ClayValue value={f.value} label={label} />
+        <ClayValue value={f.value} label={label} add={add} />
         {f.line}
       </span>
     );
@@ -329,7 +362,7 @@ export function ClayFill({ kind, id, field, label, who, cell, note = false, neve
         <ClayButton f={f} kind={kind} id={id} field={field} who={who} never={never} />
       </span>
       {f.line}
-      {note && !f.line && status?.connected && !status.broken && <small className="cy-fill-note">{W.uses}. Only you see what it finds.</small>}
+      {note && !f.line && status?.connected && !status.broken && <small className="cy-fill-note">{W.uses}. Private to you until you add it.</small>}
     </span>
   );
 }
@@ -415,7 +448,7 @@ export function ClayCard() {
         {status.broken && <p className="cy-problem">{W.reconnect}</p>}
         {asking && (
           <div className="cy-ask" role="group" aria-label="Disconnect Clay">
-            <span>Disconnect Clay? Merlin ends its access at Clay and deletes it here. What your Clay found stays yours, private.</span>
+            <span>Disconnect Clay? Merlin ends its access at Clay and deletes it here. What your Clay found stays private to you until you add it.</span>
             <button type="button" className="btn btn-sm st-btn-red" aria-busy={busy} disabled={busy} onClick={() => void disconnect()}>
               {busy ? "Disconnecting" : "Disconnect"}
             </button>

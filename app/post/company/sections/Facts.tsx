@@ -714,7 +714,7 @@ const CLAY_FIELDS: ClayField[] = ["email"];
 
 /**
  * A person's email or phone row with Clay: the member's own Clay value when their Clay found one
- * ("Found with your Clay · Private to you"); "Not on file" with Enrich with Clay right beside it when
+ * ("Found with your Clay · Private to you until you add it"); "Not on file" with Enrich with Clay right beside it when
  * nothing is; else the row as it is (a value on file, or one to open for a credit).
  */
 function ClayRow({ t, cell, label, clay, note, waits }: { t: FactRef; cell: Cell | undefined; label: string; clay: { kind: ClayKind; id: string; who?: string }; note?: ReactNode; waits?: string | null }) {

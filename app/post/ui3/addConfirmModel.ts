@@ -5,8 +5,9 @@
  *
  *   addWhoOf       who the confirm sheet is about, from what the page already shows: their name and title, how
  *                  they relate (Decides is Decision maker), the member's OWN email and profile link for them
- *                  (Google contacts or their own uploaded file, labeled so). An email found with the member's
- *                  Clay is kept apart as `privateEmail`: shown locked, never prefilled, never sent. Nothing from
+ *                  (Google contacts or their own uploaded file, labeled so), else the email their own Clay found
+ *                  (owner decision 2026-12-05: private to them until they add it, then a typed fact like any other,
+ *                  labeled "Found with your Clay"). Nothing from
  *                  another member's locked data: a record's value counts only once the member sees it, and then
  *                  it is not added again. On Merlin already: only what the record is missing.
  *   confirmRows    one row per fact, each with its checkbox and its "+1".
@@ -22,7 +23,7 @@ export const CONFIRM_FIELDS = ["name", "title", "relationship", "email", "linked
 export type ConfirmField = (typeof CONFIRM_FIELDS)[number];
 
 /** Where a prefilled value came from. `own`: the member's own uploaded contacts file. `page`: what the page shows them. */
-export type ConfirmSrc = "google" | "own" | "page";
+export type ConfirmSrc = "google" | "own" | "clay" | "page";
 
 export interface AddWho {
   companyId: string;
@@ -39,8 +40,6 @@ export interface AddWho {
   engagementId: string | null;
   /** Prefills, each with where it came from. */
   pre: Partial<Record<Exclude<ConfirmField, "name">, { v: string; src: ConfirmSrc }>>;
-  /** What the member's own Clay found for their email: shown locked, never prefilled, never sent. */
-  privateEmail: string | null;
 }
 
 export interface AddWhoIn {
@@ -62,7 +61,6 @@ export interface AddWhoIn {
   engagementId?: string | null;
 }
 
-const lc = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
 
 /** The relationship the page already shows: the record's, else Decides (or the top of the company) is Decision maker, the hiring leader is Hiring for the seat. */
 export function relOf(rel: string | null | undefined, tags: readonly string[] = []): string | null {
@@ -91,10 +89,11 @@ export function addWhoOf(x: AddWhoIn): AddWho | null {
   // A title the page shows (never a record's: on a record a title shown is not missing).
   if (!rec) put("title", x.title, "page");
   put("relationship", relOf(rec?.cells.relationship?.s === "value" ? rec.cells.relationship.v : x.rel, x.tags), "page");
-  // Only the member's own: their Google contacts or their own uploaded file. Never Clay, never another member's.
+  // The member's own: their Google contacts or their own uploaded file first, else what their own Clay found (private to
+  // them until this tap). Never another member's.
   put("email", k?.email, ownSrc);
+  put("email", x.clayEmail, "clay");
   put("linkedin", k?.profile, ownSrc);
-  const clay = x.clayEmail?.trim() || null;
   return {
     companyId: x.companyId,
     company: x.company,
@@ -104,8 +103,6 @@ export function addWhoOf(x: AddWhoIn): AddWho | null {
     missing,
     engagementId: x.engagementId ?? null,
     pre,
-    // The same address in their own contacts is theirs anyway; only a Clay-only find is locked.
-    privateEmail: clay && lc(clay) !== lc(k?.email) && (!rec || rec.cells.email?.s !== "value") ? clay : null,
   };
 }
 
@@ -154,23 +151,16 @@ export function confirmButton(t: { n: number; credits: number; later: boolean })
   return `Add to Merlin, earn ${t.credits} ${t.credits === 1 ? "credit" : "credits"}${t.later ? " once it's checked" : ""}`;
 }
 
-/** The locked line for a Clay find. */
-export const clayLockWords = (email: string) => `${email} stays private: found with your Clay. Type an address only if you know it yourself.`;
-/** Said when the member types the Clay find back in. */
-export const CLAY_TYPED = "That address was found with your Clay, so it stays private to you. Add an address only if you know it yourself.";
 
 /** Where a prefill came from, in the member's words. */
-export const SRC_WORDS: Record<ConfirmSrc, string> = { google: "From your Google contacts", own: "From your own contacts", page: "" };
+export const SRC_WORDS: Record<ConfirmSrc, string> = { google: "From your Google contacts", own: "From your own contacts", clay: "Found with your Clay", page: "" };
 
 /**
  * The actions the tap sends: someone new is one addPerson (the server merges a name already on file); a record on
- * file gets one fill per fact. A Clay find is never in it, even typed back in by hand.
+ * file gets one fill per fact. Only the rows the member left ticked.
  */
 export function confirmRequest(w: AddWho, rows: readonly ConfirmRow[]): { actions: Action[] } | { error: string; field: ConfirmField } {
   const sent = sentRows(rows);
-  const clay = lc(w.privateEmail);
-  const email = sent.find((r) => r.field === "email");
-  if (clay && email && lc(email.v) === clay) return { error: CLAY_TYPED, field: "email" };
   if (!w.recordId) {
     const person: Record<string, string> = { name: w.name };
     for (const r of sent) person[r.field] = r.field === "name" ? r.v.trim() || w.name : r.v.trim();
@@ -195,3 +185,20 @@ export const addThemWords = (me: ConfirmMe, x: AddWhoIn): string | null => {
   const w = addWhoOf(x);
   return w ? addThemLabel(me, w) : null;
 };
+
+/**
+ * One tap from the box that shows what the member's own Clay found, for someone with no record on Merlin yet (owner
+ * decision 2026-12-05): their name and that email, nothing else, through the same request and total as the sheet.
+ * Null when there is no Clay email to add.
+ */
+export function clayQuickAdd(me: ConfirmMe, w: AddWho): { actions: Action[]; credits: number; later: boolean; words: string } | null {
+  if (w.recordId || w.pre.email?.src !== "clay") return null;
+  const rows = confirmRows(w).map((r) => (r.field === "name" || r.field === "email" ? r : { ...r, on: false }));
+  const req = confirmRequest(w, rows);
+  if (!("actions" in req)) return null;
+  const t = confirmTotal(me, w, rows);
+  return { actions: req.actions, credits: t.credits, later: t.later, words: confirmButton(t) };
+}
+
+/** The toast after an add: "Added. +1 credit". */
+export const addedWords = (credits: number, later: boolean) => (credits ? (later ? `Added. ${credits === 1 ? "It earns 1 credit" : `They earn ${credits} credits`} once it's checked.` : `Added. +${credits} ${credits === 1 ? "credit" : "credits"}`) : "Added to Merlin.");

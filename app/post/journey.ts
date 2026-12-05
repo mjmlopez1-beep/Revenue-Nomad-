@@ -221,7 +221,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       on: !!st.emailOn,
       gets: "Your note lands in their inbox",
       label: "Find the email of the person you are writing to",
-      why: "Merlin finds their work email through the email tool you connect. Only you see it.",
+      why: "Merlin finds their work email through the email tool you connect. Private to you until you add it.",
       go: "Find their email",
       done: !!st.emailFound,
       result: (st.emailsFound ?? 0) > 0 ? `${many(st.emailsFound!, "email", "emails")} found. Each is on the person's card, for you only.` : "Their email is on their card, for you only.",

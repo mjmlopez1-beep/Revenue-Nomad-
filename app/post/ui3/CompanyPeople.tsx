@@ -33,7 +33,7 @@ import { shown, type CoInfo } from "../model";
 import type { PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { clayValueOf, useClay } from "../clayClient";
-import { ClayButton, ClayValue, useClayFind } from "../clay/Clay";
+import { ClayAdd, ClayButton, ClayValue, useClayFind } from "../clay/Clay";
 import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { noEmailWords } from "../NoEmail";
@@ -48,7 +48,6 @@ import { AddToMerlin, DraftBtn, DraftSheet, GiveChips, PcAbout, PcHead, PersonBt
 import { EARN_WORDS, clayNeverOf, earnOf, personGives, tenureLine, whyTheyMatter, type WhyIn } from "./personModel";
 import { ImportPicker } from "./ImportPicker";
 import { useAddThem } from "./AddConfirm";
-import { addThemWords } from "./addConfirmModel";
 import { coPeople, hireFnOf, hiringManager, leadersFirst, linkedInPeople, nameKey, openRolesApart, openRolesN, openRolesOf, pathsIn, reportLine, seatWays, seatsOf, profileSearch, seatDates, webLink, type CoPerson, type NoPathSteps, type PathPerson, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
 
 const SHOW = 8;
@@ -150,11 +149,11 @@ function PersonRow({ i, x, tags, line, fn }: { i: CoInfo; x: CoPerson; tags: Pat
             type="button"
             className="m-give sm"
             data-add-them
-            onClick={() => addThem(addIn)}
+            onClick={() => addThem.open(addIn)}
             title={`Check what Merlin will add for ${x.name ?? "them"}, then add it. Nothing is sent until you tap.`}
           >
             <Ic n="plus" />
-            {addThemWords(c.me, addIn) ?? `Add them${addEarn ? `, ${EARN_WORDS[addEarn]}` : ""}`}
+            {addThem.words(addIn) ?? `Add them${addEarn ? `, ${EARN_WORDS[addEarn]}` : ""}`}
           </button>
         )}
         {!i.c.hidden && x.name && (
@@ -255,7 +254,7 @@ export function HolderReach({ i, s, compact = false, gmail = null }: { i: CoInfo
   return (
     <div className="gk" data-holder-find>
       {f.value ? (
-        <ClayValue value={f.value} label="Email" />
+        <ClayValue value={f.value} label="Email" add={canAdd && fact ? <ClayAdd fact={{ entity: "contact", id: fact.id, field: "email" }} value={f.value} at={{ companyId: i.c.id, own: cardCo(i).own }} who={firstName} /> : null} />
       ) : (
         <span className="gk-a">
           <ClayButton f={f} kind="s" id={s.id} field="email" who={firstName} never={clayNeverOf(cardCo(i))} />

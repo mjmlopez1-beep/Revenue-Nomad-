@@ -347,7 +347,9 @@ export function contactState(card: Card, field: "email" | "phone", x: ContactCtx
   const c = card[field];
   if (c.k === "value") return { k: "have", field, v: c.v, src: "record" };
   if (c.k === "yours") return { k: "have", field, v: c.v, src: "yours", known: c.src, add: c.add };
-  if (x.clayValue) return { k: "have", field, v: x.clayValue, src: "clay" };
+  // What the member's own Clay found: private to them until they add it (owner decision 2026-12-05). `add`: their record's
+  // slot is empty, so one tap adds it to Merlin as a typed fact, with what that earns now (false: no record, or no slot).
+  if (x.clayValue) return { k: "have", field, v: x.clayValue, src: "clay", add: c.k === "add" ? c.earn : false };
   if (c.k === "locked") return { k: "unlock", field, via: "self", price: c.price };
   if (c.k === "after") return c.what === "name" ? { k: "unlock", field, via: "name", price: card.nameLock?.price ?? 1 } : { k: "unlock", field, via: "company", price: null };
   const earn: Earn | null | false = c.k === "add" ? c.earn : false;
@@ -383,7 +385,7 @@ export function contactSub(s: ContactState, first: string | null): string {
   const who = first ?? "them";
   if (s.k === "have")
     return s.src === "clay"
-      ? "Found with your Clay. Private to you."
+      ? "Found with your Clay. Private to you until you add it."
       : s.src === "yours"
         ? `Only you see it. ${s.add === false || s.add === undefined ? "It stays yours." : "It isn't on Merlin until you add it."}`
         : "On Merlin and open to you.";
@@ -394,7 +396,7 @@ export function contactSub(s: ContactState, first: string | null): string {
         ? `It's on Merlin and opens after ${who}'s name: 1 credit opens their name and title first.`
         : "It's on Merlin and opens with the company. Nothing is spent until you say yes.";
   if (s.field === "phone") return "Nobody on Merlin has it yet. Clay finds work emails only, so it isn't asked for a phone.";
-  if (s.clay === "ready") return `Nobody on Merlin has it yet. Enrich with Clay finds ${who}'s work email with your own Clay. Only you see what it finds.`;
+  if (s.clay === "ready") return `Nobody on Merlin has it yet. Enrich with Clay finds ${who}'s work email with your own Clay. Private to you until you add it.`;
   if (s.clay === "connect") return `Nobody on Merlin has it yet. Find ${who}'s work email with your own Clay, or add it if you know it.`;
   if (s.clay === "never") return "Nobody on Merlin has it yet. Add it if you know it.";
   if (s.clay === "no_site") return "Nobody on Merlin has it yet. Clay needs the company's website to look them up, and it isn't on file.";

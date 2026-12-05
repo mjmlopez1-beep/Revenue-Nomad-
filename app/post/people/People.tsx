@@ -35,7 +35,6 @@ import { CompanyName, NameAndTitle, None } from "../Tables";
 import { absolutePlace, applyFilters, criteriaOf, EMPTY_FILTERS, icpEmpty, icpSourceWords, rowsFor, withIcpSpelled, type CoInfo, type Filters, type Row } from "../model";
 import { useUi } from "../ui";
 import { useAddThem } from "../ui3/AddConfirm";
-import { addThemWords } from "../ui3/addConfirmModel";
 import { planKind } from "../display";
 import { pipelineAct, usePipeline } from "../pipelineStore";
 import { firstOf, ownOf } from "../firstVisit";
@@ -433,9 +432,9 @@ export function PeoplePage() {
         onConnect={!hasSources ? () => (setWho(null), openStep()) : undefined}
         onAdd={() => (
           setWho(null),
-          addThem(addIn(whoRow))
+          addThem.open(addIn(whoRow))
         )}
-        addWords={addThemWords(c.me, addIn(whoRow))}
+        addWords={addThem.words(addIn(whoRow))}
       />
     ) : null;
 

@@ -11,8 +11,9 @@
  *    matches on Merlin's side. Never a person in California, outside the US or who opted out
  *    (lib/clay/rules.ts): those are refused before anything is sent.
  *  - What Clay finds is kept sealed in State.clayFound[memberId] and opened only for that member
- *    (clayMine, and their own workflows and invites). It never enters State.values, so it is never
- *    in the exchange, a view for anyone, a count, the admin export or the connector.
+ *    (clayMine, and their own workflows and invites). It enters State.values only when the member
+ *    taps Add to Merlin, as a typed fact like any other (owner decision 2026-12-05); until then it is
+ *    never in the exchange, a view for anyone, a count, the admin export or the connector.
  *  - Logs carry codes and counts only (State.clayCounts, today's numbers): never a name or a value.
  */
 import { randomBytes } from "crypto";
@@ -330,7 +331,7 @@ async function endAtClay(l: ClayLink): Promise<boolean> {
 
 /**
  * POST disconnect: Merlin ends its access at Clay (when Clay advertises a revocation endpoint) and
- * deletes the tokens. What the member's Clay found stays theirs, private, until they delete it or
+ * deletes the tokens. What the member's Clay found stays theirs, private until they add it, until they delete it or
  * close their account (it is their own contact data, not Clay's access).
  */
 export async function disconnectClay(token: string | null | undefined): Promise<{ status: ClayStatus; message: string }> {

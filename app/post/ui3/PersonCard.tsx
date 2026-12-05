@@ -42,7 +42,7 @@ import { useLayer, useUi } from "../ui";
 import { useKnown } from "../network/usePaths";
 import { addTargets, loadPipeline, markAsSent, pipelineAct, useAddingTargets, usePipeline } from "../pipelineStore";
 import { clayValueOf, useClay } from "../clayClient";
-import { ClayButton, ClayFill, ClaySource, useClayFind } from "../clay/Clay";
+import { ClayAdd, ClayButton, ClayFill, ClaySource, useClayFind } from "../clay/Clay";
 import { clayContactId, type ClayKind } from "@/lib/clay/types";
 import { copyText } from "../hooks";
 import { usePersonDraft } from "../personDraftStore";
@@ -55,8 +55,8 @@ import { coTitle, openRole, relOfWarmth, type RelBand } from "./model";
 import { personDraftKey } from "@/lib/personDrafts";
 import { EARN_WORDS, cardOf, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type ClayNever, type Contact, type ContactState, type Earn, type Give, type WhyIn } from "./personModel";
 import { isLeaderTitle, nameKey } from "./coIntel";
-import { useAddThem } from "./AddConfirm";
-import { addThemWords } from "./addConfirmModel";
+import { useAddThem, type AddThemIn } from "./AddConfirm";
+import { addedWords } from "./addConfirmModel";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
 
@@ -79,6 +79,10 @@ export interface PersonRef {
   /** The page's tags for them (the company page: decides, top, hiring), for Add them's relationship. */
   tags?: readonly string[];
 }
+
+/** Who Add them adds, from the card: the same input opens the sheet, words its button and the Clay box's one tap. */
+export const addInOf = (card: Card, r: PersonRef, k: KnownPersonView | null): AddThemIn | null =>
+  card.co ? { companyId: card.co.id, company: card.co.words, own: !!card.co.own, name: card.named ? card.label : null, title: card.title, rel: card.rel, tags: r.tags ?? (r.why?.top ? ["top"] : []), known: k, knownKey: k?.key ?? null } : null;
 
 /** The company as the card may show it. */
 export function cardCo(i: CoInfo): CardCo {
@@ -350,7 +354,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
     ...(r.why ?? {}),
   });
   // What Add them adds: the same input opens the sheet and words the button, so its total is the sheet's.
-  const addIn = card.co ? { companyId: card.co.id, company: card.co.words, own: !!card.co.own, name: card.named ? card.label : null, title: card.title, rel: card.rel, tags: r.tags ?? (r.why?.top ? ["top"] : []), known: k, knownKey: k?.key ?? null } : null;
+  const addIn = addInOf(card, r, k);
   const tenure = tenureLine(p?.cells.start?.s === "value" ? p.cells.start.v : null, null);
   return (
     <PopCard
@@ -398,7 +402,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
             </span>
           </div>
         )}
-        <ContactBlock s={emailS} card={card} p={p} i={i} first={first} onOpenName={() => void openName()} onCompany={() => i && (onClose(), c.openCompany(i.c.id))} use={note ? <UseIt onClick={draftIt} /> : null} />
+        <ContactBlock s={emailS} card={card} p={p} i={i} first={first} onOpenName={() => void openName()} onCompany={() => i && (onClose(), c.openCompany(i.c.id))} use={note ? <UseIt onClick={draftIt} /> : null} addIn={!p && card.addThem !== false ? addIn : null} />
         <ContactBlock s={phoneS} card={card} p={p} i={i} first={first} onOpenName={() => void openName()} onCompany={() => i && (onClose(), c.openCompany(i.c.id))} />
         {(card.linkedin.k === "value" || card.linkedin.k === "yours" || card.linkedin.k === "locked") && (
           <dl className="pc-dl pc-li">
@@ -414,10 +418,10 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
             type="button"
             className="m-give"
             data-add-them
-            onClick={() => (onClose(), addThem(addIn!))}
+            onClick={() => (onClose(), addThem.open(addIn!))}
           >
             <Ic n="plus" />
-            {(addIn && addThemWords(c.me, addIn)) ?? `Add them${card.addThem ? `, ${EARN_WORDS[card.addThem]}` : ""}`}
+            {(addIn && addThem.words(addIn)) ?? `Add them${card.addThem ? `, ${EARN_WORDS[card.addThem]}` : ""}`}
           </button>
         </div>
       )}
@@ -614,8 +618,10 @@ export function PersonDraftSheet({ r, onClose, onNone }: { r: PersonRef; onClose
  * (the value), "On Merlin: unlock it" (the price, the record's own unlock), "Not on Merlin yet" (Enrich with Clay,
  * Connect Clay in Settings, why Clay can't be used, or Add the company's website), "Phone not on file".
  */
-export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, compact = false, use = null }: { s: ContactState; card: Card; p: PersonRec | null; i: CoInfo | null; first: string | null; onOpenName: () => void; onCompany: () => void; compact?: boolean; /** "Use it" for an email from the member's own contacts: the drafted note, To filled. */ use?: ReactNode }) {
+export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, compact = false, use = null, addIn = null }: { s: ContactState; card: Card; p: PersonRec | null; i: CoInfo | null; first: string | null; onOpenName: () => void; onCompany: () => void; compact?: boolean; /** "Use it" for an email from the member's own contacts: the drafted note, To filled. */ use?: ReactNode; /** Someone with no record: who Add them adds (the Clay box's one tap adds their name and the email). */ addIn?: AddThemIn | null }) {
   const ui = useUi();
+  const addThem = useAddThem();
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const label = s.field === "email" ? "Email" : "Phone";
   const fact = p ? { entity: "contact" as const, id: p.id, field: s.field } : null;
@@ -624,7 +630,33 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
   const coEarn = (field: string) => (co ? earnOf(ui.me, { entity: "company", field, companyId: co.id, own: co.own }) : null);
   const v = card[s.field];
   let act: ReactNode = null;
-  if (s.k === "have" && s.src === "yours") {
+  if (s.k === "have" && s.src === "clay") {
+    // What the member's own Clay found: private to them until this tap, then a typed fact like any other (owner decision
+    // 2026-12-05). Their record's empty slot: one tap fills it. No record yet: one tap adds their name and this email.
+    const quick = !p && addIn && s.field === "email" ? addThem.quick(addIn) : null;
+    act =
+      fact && co && s.add !== false && s.add !== undefined ? (
+        <ClayAdd fact={{ entity: "contact", id: fact.id, field: s.field }} value={s.v} at={{ companyId: co.id, own: co.own }} who={first} />
+      ) : quick ? (
+        <button
+          type="button"
+          className="m-give cy-add"
+          data-clay-add="person"
+          disabled={busy}
+          aria-busy={busy}
+          title="Adds their name and this email to Merlin, where other members can open them. Only when you tap."
+          onClick={async () => {
+            setBusy(true);
+            let ok = true;
+            for (const a of quick.actions) ok = ok && (await ui.act(a, { quiet: true })).ok;
+            setBusy(false);
+            if (ok) toast(addedWords(quick.credits, quick.later));
+          }}
+        >
+          {busy ? "Adding" : quick.words}
+        </button>
+      ) : null;
+  } else if (s.k === "have" && s.src === "yours") {
     // In the member's own contacts (Google, or their own file): Use it (a phone calls; an email drafts the note to it), and
     // Add it to Merlin for a credit, only on that tap and under a typed fact's rules (the server's daily cap, California).
     const parts: ReactNode[] = [];
@@ -708,9 +740,10 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
         <span className="pc-st-v">
           <span className="pc-v">{s.v}</span>
           {s.src === "clay" && <ClaySource />}
+          {s.src === "record" && compact && <small className="pc-onm">On Merlin</small>}
         </span>
       )}
-      {!compact && <small>{contactSub(s, first)}</small>}
+      {!compact && !(s.k === "have" && s.src === "clay") && <small>{contactSub(s, first)}</small>}
       {act && <span className="pc-st-a">{act}</span>}
     </div>
   );
@@ -849,7 +882,7 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
       <dt>{label}</dt>
       <dd>
         {clayFor && p ? (
-          <ClayFill kind="p" id={p.id} field={clayFor} label={label} who={who} cell={p.cells[clayFor]} note={field === "email" || !card.clay.email}>
+          <ClayFill kind="p" id={p.id} field={clayFor} label={label} who={who} cell={p.cells[clayFor]} note={field === "email" || !card.clay.email} at={card.co && !card.co.locked ? { companyId: card.co.id, own: card.co.own } : null}>
             {body}
           </ClayFill>
         ) : (
@@ -886,6 +919,7 @@ export function PersonContacts({ r, profile = false, compact = false }: { r: Per
         onOpenName={openName}
         onCompany={() => i && c.openCompany(i.c.id)}
         compact={compact}
+        addIn={!p && card.addThem !== false ? addInOf(card, r, k) : null}
         use={
           card.named && i && !i.c.hidden ? (
             <DraftBtn r={r} className="m-btn m-btn-secondary m-btn-sm">

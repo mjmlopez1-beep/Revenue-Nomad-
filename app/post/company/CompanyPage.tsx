@@ -62,7 +62,6 @@ import { coPeople, openRolesApart, openRolesN, seatsOf } from "../ui3/coIntel";
 import { RecordPeople } from "../ui3/CompanyPeople";
 import { PersonCard } from "../ui3/PersonCard";
 import { useAddThem } from "../ui3/AddConfirm";
-import { addThemWords } from "../ui3/addConfirmModel";
 import { fitCount, fitCountWhy, fitFor, yourFnWords } from "../ui3/model";
 
 /** What the page hands the person bubble when a name in Who decides here is chosen. */
@@ -712,9 +711,9 @@ function AlsoKnown({ companyId, people }: { companyId: string; people: KnownPers
               type="button"
               className="btn btn-sm"
               data-add-them
-              onClick={() => (i ? addThem(addIn(k)) : ui.openAdd({ companyId, mode: "person" }))}
+              onClick={() => (i ? addThem.open(addIn(k)) : ui.openAdd({ companyId, mode: "person" }))}
             >
-              {(i && ui.me && addThemWords(ui.me, addIn(k))) ?? (
+              {(i && addThem.words(addIn(k))) ?? (
                 <>
                   Add them <span className="plus1">+1</span>
                 </>

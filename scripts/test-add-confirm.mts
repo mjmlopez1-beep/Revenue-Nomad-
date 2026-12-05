@@ -9,10 +9,11 @@
  * Covered:
  *   1. Prefill: name, title, relationship from what the page shows (Decides is Decision maker, the hiring leader is
  *      Hiring for the seat), the member's own profile link; each prefill checked, the rest empty and unchecked.
- *   2. Privacy: an email found with the member's Clay is never prefilled and never in the request body, even typed
- *      back in by hand (refused in words); after the add it is nowhere in the shared state. An email from the
- *      member's own Google contacts is prefilled, checked, labeled "From your Google contacts", and sent. The same
- *      address in both is theirs (no lock line).
+ *   2. Clay (owner decision 2026-12-05): an email found with the member's Clay is prefilled, ticked, labeled "Found
+ *      with your Clay" and counted; unticked, it is not sent. It enters shared state only on the tap, as a typed fact
+ *      earning exactly 1 credit (the email box's one tap, Add to Merlin, earn 1 credit), and is nowhere before it. An
+ *      email from the member's own Google contacts is prefilled, checked, labeled "From your Google contacts", and
+ *      wins the one slot over a Clay find.
  *   3. The credit total: one "+1" a checked fact, never past the day's cap, nothing once it is reached, "once it's
  *      checked" where the member's seat waits; unticking takes it off; the server pays what the button said.
  *   4. Already on Merlin: only what the record is missing, sent as a fill per fact on that record (no second
@@ -108,62 +109,72 @@ async function main() {
   const row = (rs: typeof rows, f: string) => rs.find((r) => r.field === f)!;
   check("rows: name, title, relationship, email, LinkedIn, in that order", rows.map((r) => r.field).join(",") === "name,title,relationship,email,linkedin", rows.map((r) => r.field));
   check("rows: the name is always added (fixed, checked)", row(rows, "name").fixed === true && row(rows, "name").on && row(rows, "name").v === "Dana Harlow");
-  check("rows: each prefill checked", row(rows, "title").on && row(rows, "relationship").on && row(rows, "linkedin").on);
+  check("rows: each prefill checked", row(rows, "title").on && row(rows, "relationship").on && row(rows, "linkedin").on && row(rows, "email").on);
 
-  /* 2. Privacy: Clay never enters the exchange */
-  check("Clay: the find is kept apart as private, never a prefill", darcey.privateEmail === CLAY && !darcey.pre.email);
-  check("Clay: the email row opens empty and unchecked", row(rows, "email").v === "" && !row(rows, "email").on);
+  /* 2. Clay: private to the member until they add it */
+  check("Clay: the find is prefilled, ticked and labeled Found with your Clay", darcey.pre.email?.v === CLAY && darcey.pre.email.src === "clay" && row(rows, "email").on && row(rows, "email").v === CLAY && M.SRC_WORDS.clay === "Found with your Clay");
+  check("Clay: no locked line and no refusal left in the model or the sheet", !("privateEmail" in darcey) && !("clayLockWords" in M) && !("CLAY_TYPED" in M) && !/ac-lock|data-clay-private|stays private/.test(read("app/post/ui3/AddConfirm.tsx")));
   const req = M.confirmRequest(darcey, rows);
-  const body = JSON.stringify(req);
-  check("Clay: the request body never carries it", "actions" in req && !body.includes(CLAY) && !body.toLowerCase().includes("larkspur.example\""), body);
-  check("the request: one addPerson with name, title, relationship and profile", "actions" in req && req.actions.length === 1 && req.actions[0].type === "addPerson" && JSON.stringify((req.actions[0] as { person: unknown }).person) === JSON.stringify({ name: "Dana Harlow", title: "Chief Revenue Officer (CRO)", relationship: "Decision maker", linkedin: "https://www.linkedin.com/in/dana-harlow-example" }), req);
-  const typed = rows.map((r) => (r.field === "email" ? { ...r, v: ` ${CLAY.toUpperCase()} `, on: true } : r));
-  const refused = M.confirmRequest(darcey, typed);
-  check("Clay: typed back in by hand, refused in words, nothing sent", "error" in refused && refused.field === "email" && refused.error === M.CLAY_TYPED && !/—/.test(refused.error), refused);
-  check("Clay: the locked line says it stays private and why", M.clayLockWords(CLAY) === `${CLAY} stays private: found with your Clay. Type an address only if you know it yourself.`);
+  const person = "actions" in req && req.actions.length === 1 && req.actions[0].type === "addPerson" ? (req.actions[0] as { person: Record<string, string> }).person : null;
+  check("the request: one addPerson with name, title, relationship, the Clay email and profile", !!person && person.name === "Dana Harlow" && person.title === "Chief Revenue Officer (CRO)" && person.relationship === "Decision maker" && person.email === CLAY && person.linkedin === "https://www.linkedin.com/in/dana-harlow-example" && Object.keys(person).length === 5, req);
+  const noClay = rows.map((r) => (r.field === "email" ? { ...r, on: false } : r));
+  const reqNoClay = M.confirmRequest(darcey, noClay);
+  check("Clay: unticked, it is not sent", "actions" in reqNoClay && !JSON.stringify(reqNoClay).includes(CLAY), reqNoClay);
   const ownTyped = rows.map((r) => (r.field === "email" ? { ...r, v: "dana.h@personal.example", on: true } : r));
   const ownReq = M.confirmRequest(darcey, ownTyped);
-  check("an address the member knows themselves is taken", "actions" in ownReq && (ownReq.actions[0] as { person: Record<string, string> }).person.email === "dana.h@personal.example");
+  check("an address the member types over it is taken", "actions" in ownReq && (ownReq.actions[0] as { person: Record<string, string> }).person.email === "dana.h@personal.example");
+  const retyped = rows.map((r) => (r.field === "email" ? { ...r, v: ` ${CLAY.toUpperCase()} ` } : r));
+  check("Clay: retyped by hand, taken (no refusal)", "actions" in M.confirmRequest(darcey, retyped));
 
   const google = M.addWhoOf({ companyId: LARK, company: "Larkspur Analytics", name: "Gale Google", tags: [], known: { title: "COO", email: GOOGLE, profile: null, src: ["google"] }, clayEmail: CLAY })!;
   const gRows = M.confirmRows(google);
   check("Google: their email from the member's Google contacts is prefilled and checked", google.pre.email?.v === GOOGLE && google.pre.email.src === "google" && row(gRows, "email").on && row(gRows, "email").v === GOOGLE);
   check("Google: labeled From your Google contacts", M.SRC_WORDS.google === "From your Google contacts");
   const gReq = M.confirmRequest(google, gRows);
-  check("Google: sent on the tap, the Clay find still not", "actions" in gReq && JSON.stringify(gReq).includes(GOOGLE) && !JSON.stringify(gReq).includes(CLAY));
-  const same = M.addWhoOf({ companyId: LARK, company: "Larkspur Analytics", name: "Sam Same", known: { email: GOOGLE, src: ["google"] }, clayEmail: GOOGLE.toUpperCase() })!;
-  check("the same address in their own contacts: theirs, no lock line", same.privateEmail === null && same.pre.email?.v === GOOGLE);
+  check("Google: wins the one email slot over a Clay find", "actions" in gReq && JSON.stringify(gReq).includes(GOOGLE) && !JSON.stringify(gReq).includes(CLAY));
+
+  // The email box's one tap for someone not on Merlin yet: their name and the Clay email, nothing else.
+  const quick = M.clayQuickAdd(me, darcey)!;
+  check("one tap from the Clay box: name and the Clay email only, the sheet's own total", !!quick && quick.actions.length === 1 && JSON.stringify((quick.actions[0] as { person: unknown }).person) === JSON.stringify({ name: "Dana Harlow", email: CLAY }) && quick.credits === 2 && quick.words === "Add to Merlin, earn 2 credits", quick);
+  check("one tap: none without a Clay email, none for a record (that is a single fill)", M.clayQuickAdd(me, google) === null && M.clayQuickAdd(me, { ...darcey, recordId: "p_x" }) === null);
+  check("the toast after: Added. +1 credit", M.addedWords(1, false) === "Added. +1 credit" && M.addedWords(2, false) === "Added. +2 credits" && M.addedWords(0, false) === "Added to Merlin.");
+  const clayUi = read("app/post/clay/Clay.tsx");
+  check("the Clay box's button: one tap, a typed fill, Add to Merlin, earn 1 credit, Added. +1 credit", /export function ClayAdd/.test(clayUi) && /ui\.act\(\{ type: "fill", \.\.\.fact, value \}/.test(clayUi) && /Add to Merlin, earn 1 credit/.test(clayUi) && /Added\. \+1 credit/.test(clayUi), null);
+  check("the Clay box reads Private to you until you add it", /Private to you until you add it/.test(read("lib/clay/types.ts")) && /Found with your Clay\. Private to you until you add it\./.test(read("app/post/ui3/personModel.ts")));
   const noName = M.addWhoOf({ companyId: LARK, company: "Larkspur Analytics", name: null, tags: ["decides"] });
   check("no name to add them by: the plain form", noName === null);
 
   /* 3. The credit total */
   const t4 = M.confirmTotal(me, darcey, rows);
-  check("total: one credit a checked fact", t4.n === 4 && t4.credits === 4 && M.confirmButton(t4) === "Add to Merlin, earn 4 credits", t4);
+  check("total: one credit a checked fact, the Clay email counted", t4.n === 5 && t4.credits === 5 && M.confirmButton(t4) === "Add to Merlin, earn 5 credits", t4);
   const off = rows.map((r) => (r.field === "linkedin" ? { ...r, on: false } : r));
-  check("total: unticking takes it off", M.confirmTotal(me, darcey, off).credits === 3 && M.confirmButton(M.confirmTotal(me, darcey, off)) === "Add to Merlin, earn 3 credits");
+  check("total: unticking takes it off", M.confirmTotal(me, darcey, off).credits === 4 && M.confirmButton(M.confirmTotal(me, darcey, off)) === "Add to Merlin, earn 4 credits");
   const near = M.confirmTotal({ ...me, earned24h: 23 }, darcey, rows);
-  check("total: never past the day's cap", near.credits === 2 && near.room === 2 && near.n === 4, near);
+  check("total: never past the day's cap", near.credits === 2 && near.room === 2 && near.n === 5, near);
   const full = M.confirmTotal({ ...me, earned24h: 25 }, darcey, rows);
   check("total: nothing once the cap is reached, and it still adds", full.credits === 0 && M.confirmButton(full) === "Add to Merlin");
   const wait = M.confirmTotal({ ...me, waitCos: [LARK] }, darcey, rows);
-  check("total: once it's checked where the member's seat waits", M.confirmButton(wait) === "Add to Merlin, earn 4 credits once it's checked", M.confirmButton(wait));
+  check("total: once it's checked where the member's seat waits", M.confirmButton(wait) === "Add to Merlin, earn 5 credits once it's checked", M.confirmButton(wait));
   // The row's Add them button: the sheet's own total, by the same function, so the two can't drift.
-  check("Add them's words are the sheet's opening total", M.addThemLabel(me, darcey) === "Add them, earn 4 credits" && M.addThemLabel(me, darcey) === M.confirmButton(M.confirmTotal(me, darcey, M.confirmRows(darcey))).replace("Add to Merlin", "Add them"), M.addThemLabel(me, darcey));
+  check("Add them's words are the sheet's opening total", M.addThemLabel(me, darcey) === "Add them, earn 5 credits" && M.addThemLabel(me, darcey) === M.confirmButton(M.confirmTotal(me, darcey, M.confirmRows(darcey))).replace("Add to Merlin", "Add them"), M.addThemLabel(me, darcey));
   check("Add them: capped by what is left today", M.addThemLabel({ ...me, earned24h: 24 }, darcey) === "Add them, earn 1 credit" && M.addThemLabel({ ...me, earned24h: 22 }, darcey) === "Add them, earn 3 credits");
   check("Add them: nothing earnable today reads Add them to Merlin", M.addThemLabel({ ...me, earned24h: 25 }, darcey) === "Add them to Merlin" && M.addThemLabel({ ...me, earnResetsAt: "2026-12-06T00:00:00Z" } as never, darcey) === "Add them to Merlin");
-  check("Add them: once it's checked where the member's seat waits", M.addThemLabel({ ...me, waitCos: [LARK] }, darcey) === "Add them, earn 4 credits once it's checked");
+  check("Add them: once it's checked where the member's seat waits", M.addThemLabel({ ...me, waitCos: [LARK] }, darcey) === "Add them, earn 5 credits once it's checked");
   check("Add them: a name-only add earns 1", M.addThemWords(me, { companyId: LARK, company: "Larkspur Analytics", name: "Nia Nameonly" }) === "Add them, earn 1 credit" && M.addThemWords(me, { companyId: LARK, company: "Larkspur Analytics", name: null }) === null);
-  check("every Add them button words itself with addThemWords", /addThemWords\(c\.me, addIn\)/.test(read("app/post/ui3/CompanyPeople.tsx")) && /addThemWords\(c\.me, addIn\)/.test(read("app/post/ui3/PersonCard.tsx")) && /addWords=\{addThemWords\(c\.me, addIn\(whoRow\)\)\}/.test(read("app/post/people/People.tsx")) && /addThemWords\(ui\.me, addIn\(k\)\)/.test(read("app/post/company/CompanyPage.tsx")) && /addWords \?\?/.test(read("app/post/PersonBubble.tsx")));
+  check("every Add them button words itself with the sheet's total (addThemWords)", /addThem\.words\(addIn\)/.test(read("app/post/ui3/CompanyPeople.tsx")) && /addThem\.words\(addIn\)/.test(read("app/post/ui3/PersonCard.tsx")) && /addWords=\{addThem\.words\(addIn\(whoRow\)\)\}/.test(read("app/post/people/People.tsx")) && /addThem\.words\(addIn\(k\)\)/.test(read("app/post/company/CompanyPage.tsx")) && /addWords \?\?/.test(read("app/post/PersonBubble.tsx")) && /addThemLabel\(/.test(read("app/post/ui3/AddConfirm.tsx")));
   check("the button reads 1 credit in the singular", M.confirmButton({ n: 1, credits: 1, later: false }) === "Add to Merlin, earn 1 credit");
 
-  // The server: the tap's request as it is, paid what the button said, and the Clay find nowhere in shared state.
+  // The server: the tap's request as it is (the Clay email unticked here), paid what the button said, and the Clay
+  // find nowhere in shared state until its own tap.
+  check("before any tap: the Clay find is nowhere in Merlin's shared state", !state().includes(CLAY));
   const before = (await T.buildView("tok-a-ac", { asMember: true, fresh: true })).me.credits;
-  if (!("actions" in req)) throw new Error("no request");
-  const r1 = await T.perform("tok-a-ac", req.actions[0] as never);
+  if (!("actions" in reqNoClay)) throw new Error("no request");
+  check("the button said 4 with the Clay email unticked", M.confirmButton(M.confirmTotal(me, darcey, noClay)) === "Add to Merlin, earn 4 credits");
+  const r1 = await T.perform("tok-a-ac", reqNoClay.actions[0] as never);
   const after = (await T.buildView("tok-a-ac", { asMember: true, fresh: true })).me.credits;
   check("server: Dana is added", /Added Dana Harlow at Larkspur Analytics/.test(r1.message), r1.message);
   check("server: paid what the button said (4 credits)", after - before === 4, { before, after });
-  check("server: the Clay find is nowhere in Merlin's shared state", !state().includes(CLAY));
+  check("server: the Clay find still nowhere in shared state (not tapped)", !state().includes(CLAY));
   const view = await T.buildView("tok-a-ac", { asMember: true, fresh: true });
   const dana = view.companies.find((c) => c.id === LARK)?.people.find((p) => p.cells.name?.s === "value" && p.cells.name.v === "Dana Harlow");
   check("server: her title, relationship and profile are on the record", dana?.cells.title?.s === "value" && dana.cells.relationship?.s === "value" && dana.cells.relationship.v === "Decision maker" && dana.cells.linkedin?.s === "value", dana?.cells);
@@ -183,7 +194,25 @@ async function main() {
   const exAfter = v2.companies.find((c) => c.id === LARK)?.people.filter((p) => p.cells.name?.s === "value" && p.cells.name.v === "Exa Existing") ?? [];
   check("server: the facts land on Exa's one record", exAfter.length === 1 && exAfter[0].cells.email?.s === "value" && exAfter[0].cells.relationship?.s === "value", exAfter.map((p) => p.cells));
   check("server: paid one credit a fact", v2.me.credits - b2 === 2, { b2, after: v2.me.credits });
-  check("server: still no Clay find in shared state", !state().includes(CLAY));
+  check("server: the Google address took the slot, the Clay find still not in shared state", !state().includes(CLAY) && !JSON.stringify(exReq).includes(CLAY));
+
+  // The Clay box's one tap on Dana's record: the same typed fill ClayAdd sends. Exactly 1 credit, and only now shared.
+  const danaWho = M.addWhoOf({ companyId: LARK, company: "Larkspur Analytics", name: "Dana Harlow", rec: dana!, tags: ["decides"], clayEmail: CLAY })!;
+  check("on Merlin: the record misses its email, prefilled from Clay and ticked", danaWho.recordId === dana!.id && danaWho.pre.email?.src === "clay" && M.confirmRows(danaWho).find((r) => r.field === "email")?.on === true);
+  const b3 = (await T.buildView("tok-a-ac", { asMember: true, fresh: true })).me.credits;
+  await T.perform("tok-a-ac", { type: "fill", entity: "contact", id: dana!.id, field: "email", value: CLAY } as never);
+  const v3 = await T.buildView("tok-a-ac", { asMember: true, fresh: true });
+  check("the tap: the Clay email enters shared state", state().includes(CLAY));
+  check("the tap: exactly 1 credit", v3.me.credits - b3 === 1, { b3, after: v3.me.credits });
+  const danaAfter = v3.companies.find((c) => c.id === LARK)?.people.find((p) => p.id === dana!.id);
+  check("the tap: on Merlin, on her record", danaAfter?.cells.email?.s === "value" && danaAfter.cells.email.v === CLAY, danaAfter?.cells.email);
+  // Someone new, from the Clay box: name and email in one addPerson, the credits the button said.
+  const quinn = M.addWhoOf({ companyId: LARK, company: "Larkspur Analytics", name: "Quinn Quickly", clayEmail: "quinn.q@larkspur.example" })!;
+  const qq = M.clayQuickAdd(me, quinn)!;
+  const b4 = v3.me.credits;
+  await T.perform("tok-a-ac", qq.actions[0] as never);
+  const v4 = await T.buildView("tok-a-ac", { asMember: true, fresh: true });
+  check("one tap for someone new: added with the email, paid what the button said", v4.me.credits - b4 === qq.credits && qq.credits === 2 && state().includes("quinn.q@larkspur.example"), { b4, after: v4.me.credits, qq });
   const blairView = await T.buildView("tok-b-ac", { asMember: true, fresh: true });
   const exaForB = blairView.companies.find((c) => c.id === LARK)?.people.find((p) => p.id === exa.id);
   check("a record whose name the member doesn't see: the plain form (nothing of another member's prefilled)", !!exaForB && exaForB.cells.name?.s !== "value" && M.addWhoOf({ companyId: LARK, company: "Larkspur Analytics", name: "Exa Existing", rec: exaForB }) === null, exaForB?.cells.name);
@@ -196,13 +225,14 @@ async function main() {
   const sheet = read("app/post/ui3/AddConfirm.tsx");
   const tp = read("app/post/TradingPost.tsx");
   const model = read("app/post/ui3/addConfirmModel.ts");
-  check("the company page's people: Add them opens the confirm sheet with what the row shows", /addIn = \{ companyId: i\.c\.id, company: i\.c\.name, own: co\.own, name: x\.name, title: x\.title, rel: x\.rel, tags, known: x\.k/.test(people) && /addThem\(addIn\)/.test(people));
-  check("the person card: Add them opens the confirm sheet", /addIn = card\.co \? \{ companyId: card\.co\.id/.test(card) && /addThem\(addIn!\)/.test(card) && !/ui\.openAdd\(\{ companyId: card\.co!\.id, mode: "person" \}\)/.test(card));
-  check("My Network's bubble: Add them opens the confirm sheet", /addThem\(addIn\(whoRow\)\)/.test(network) && /addIn = \(r: PeopleRow\) => \(\{ companyId: r\.i\.c\.id/.test(network));
-  check("the old company page's own contacts: Add them opens the confirm sheet", /addThem\(addIn\(k\)\)/.test(oldCo));
+  check("the company page's people: Add them opens the confirm sheet with what the row shows", /addIn = \{ companyId: i\.c\.id, company: i\.c\.name, own: co\.own, name: x\.name, title: x\.title, rel: x\.rel, tags, known: x\.k/.test(people) && /addThem\.open\(addIn\)/.test(people));
+  check("the company page's Clay box (an email Clay found for a holder): the one-tap add", /<ClayAdd fact=\{\{ entity: "contact", id: fact\.id, field: "email" \}\}/.test(people));
+  check("the person card: Add them opens the confirm sheet", /addInOf = \(card: Card/.test(card) && /addThem\.open\(addIn!\)/.test(card) && /data-clay-add="person"/.test(card) && /<ClayAdd /.test(card) && !/ui\.openAdd\(\{ companyId: card\.co!\.id, mode: "person" \}\)/.test(card));
+  check("My Network's bubble: Add them opens the confirm sheet", /addThem\.open\(addIn\(whoRow\)\)/.test(network) && /addIn = \(r: PeopleRow\) => \(\{ companyId: r\.i\.c\.id/.test(network));
+  check("the old company page's own contacts: Add them opens the confirm sheet", /addThem\.open\(addIn\(k\)\)/.test(oldCo));
   check("TradingPost renders the confirm sheet for AddOpts.who", /addOpts\.who \? <AddConfirm who=\{addOpts\.who\}/.test(tp));
   check("the sheet: the header names who, where, and on Merlin", /`Add \$\{who\.name\} to \$\{who\.company\} on Merlin`/.test(sheet));
-  check("the sheet: a checkbox and +1 a row, the Clay lock line, nothing sent until the tap", /type="checkbox"/.test(sheet) && /ac-plus/.test(sheet) && /data-clay-private/.test(sheet) && /Nothing is sent until you tap Add/.test(sheet));
+  check("the sheet: a checkbox and +1 a row, its source labeled, nothing sent until the tap", /type="checkbox"/.test(sheet) && /ac-plus/.test(sheet) && /SRC_WORDS/.test(sheet) && /Nothing is sent until you tap Add/.test(sheet));
   check("the sheet: its LinkedIn field names the exact thing", /Their LinkedIn profile link/.test(sheet));
   check("no em dashes in the sheet's words", !/—/.test(sheet) && !/—/.test(model.replace(/\/\*[\s\S]*?\*\//g, "")));
   check("the people row: title and how they know them on their own lines, wrapping", /cvp-how/.test(people) && /\.u3p \.cvp-list \.m-person small \{ white-space: normal/.test(read("app/post/ui3/pages.css")));

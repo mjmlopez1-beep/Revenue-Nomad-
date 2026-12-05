@@ -4,30 +4,49 @@
  * "Add them" for someone the member already sees: a confirm sheet, prefilled with what Merlin and the member's own
  * contacts already say (addConfirmModel.ts), so they accept instead of typing it again. One row per fact, each with
  * its checkbox and its "+1"; the button totals them ("Add to Merlin, earn 3 credits"). Every field stays editable.
- * An email found with the member's Clay is shown locked and is never in the add. Nothing is sent until the tap.
+ * An email the member's own Clay found is prefilled too, labeled "Found with your Clay": private to them until they add
+ * it, then a typed fact like any other (owner decision 2026-12-05). Nothing is sent until the tap.
  *
- *   useAddThem   what each "Add them" calls: builds the sheet's person (with the member's own Clay find kept apart)
- *                and opens it, or the plain "Add what you know" form when there is no name to add them by.
+ *   useAddThem   what each "Add them" uses: `open` builds the sheet's person (with what the member's own Clay found)
+ *                and opens it, or the plain "Add what you know" form when there is no name to add them by; `words` is
+ *                the button's label from the same total the sheet opens with (addThemLabel), so the two never drift.
  *   AddConfirm   the sheet (TradingPost renders it for AddOpts.who).
  */
 import { useId, useMemo, useState } from "react";
 import { RELATIONSHIPS } from "@/lib/tableFields";
 import { clayContactId } from "@/lib/clay/types";
-import { IconCheck, IconLock, useToast } from "../../ui/shared";
+import { IconCheck, useToast } from "../../ui/shared";
 import { Sheet, useUi } from "../ui";
 import { clayValueOf, useClay } from "../clayClient";
-import { SRC_WORDS, addWhoOf, clayLockWords, confirmButton, confirmRequest, confirmRows, confirmTotal, rowEarn, sentRows, type AddWho, type AddWhoIn, type ConfirmField, type ConfirmRow } from "./addConfirmModel";
+import { SRC_WORDS, addThemLabel, addWhoOf, clayQuickAdd, confirmButton, confirmRequest, confirmRows, confirmTotal, rowEarn, sentRows, type AddWho, type AddWhoIn, type ConfirmField, type ConfirmRow } from "./addConfirmModel";
 import "./addConfirm.css";
 
-/** Open the confirm sheet for someone the page shows (their own Clay find read here, kept apart, never sent). */
+export type AddThemIn = AddWhoIn & { knownKey?: string | null };
+
+/** Open the confirm sheet for someone the page shows, and the words of the button that opens it (both with what the member's own Clay found). */
 export function useAddThem() {
   const ui = useUi();
   const clay = useClay();
-  return (x: AddWhoIn & { knownKey?: string | null }) => {
+  const whoOf = (x: AddThemIn) => {
     const recName = x.rec?.cells.name?.s === "value";
     const clayEmail = x.rec && recName ? clayValueOf(clay.mine, "p", x.rec.id, "email") : x.knownKey ? clayValueOf(clay.mine, "k", clayContactId(x.knownKey), "email") : null;
-    const who = addWhoOf({ ...x, clayEmail });
-    ui.openAdd({ companyId: x.companyId, mode: "person", ...(who ? { who } : {}) });
+    return addWhoOf({ ...x, clayEmail });
+  };
+  return {
+    open: (x: AddThemIn) => {
+      const who = whoOf(x);
+      ui.openAdd({ companyId: x.companyId, mode: "person", ...(who ? { who } : {}) });
+    },
+    /** One tap from the Clay box for someone with no record: their name and the email their Clay found (clayQuickAdd). */
+    quick: (x: AddThemIn) => {
+      const who = whoOf(x);
+      return who ? clayQuickAdd(ui.me, who) : null;
+    },
+    /** "Add them, earn 4 credits", or null with no name to add them by (the caller keeps its own words). */
+    words: (x: AddThemIn): string | null => {
+      const who = whoOf(x);
+      return who ? addThemLabel(ui.me, who) : null;
+    },
   };
 }
 
@@ -144,12 +163,6 @@ export function AddConfirm({ who, onClose }: { who: AddWho; onClose: () => void 
                     />
                   )}
                   {r.src && SRC_WORDS[r.src] && <small className="ac-src">{SRC_WORDS[r.src]}</small>}
-                  {r.field === "email" && who.privateEmail && (
-                    <p className="ac-lock" data-clay-private>
-                      <IconLock size={14} />
-                      <span>{clayLockWords(who.privateEmail)}</span>
-                    </p>
-                  )}
                   {bad && (
                     <p className="ac-err" id={`${fid}-err`} role="alert">
                       {err!.text}
