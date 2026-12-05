@@ -15,7 +15,7 @@
  * Every other page carries a slim strip with the next step until each is done, at the page's own width. There is no
  * Hide: a skipped step comes back.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { journeyLine, stepWords, type Journey, type JourneyStep } from "../journey";
 import { useApp } from "../shell/pages";
 import { LINKEDIN } from "@/lib/externalSteps";
@@ -61,7 +61,12 @@ function useJustDone(memberId: string, j: Journey): ReadonlySet<string> {
   return just;
 }
 
-export function JourneyPanel() {
+/**
+ * `first`: Home's first move (HomeMoves.tsx FirstMove), the company to start with, while the next step is Pick your first
+ * target. It is drawn inside that step as its one action, so Home's first visit has one clear next step (fresh-eyes
+ * new-cmo-warm-intro-9), never a step, a first move and a move for today about different companies side by side.
+ */
+export function JourneyPanel({ first }: { first?: ReactNode } = {}) {
   const c = useApp();
   const j = c.start.journey;
   const just = useJustDone(c.me.id, j);
@@ -90,14 +95,14 @@ export function JourneyPanel() {
       </div>
       <ol className="jr-steps">
         {j.steps.map((s) => (
-          <StepRow key={s.key} s={s} now={s === j.next} just={just.has(s.key)} />
+          <StepRow key={s.key} s={s} now={s === j.next} just={just.has(s.key)} first={s === j.next && s.key === "pipeline" ? first : null} />
         ))}
       </ol>
     </section>
   );
 }
 
-function StepRow({ s, now, just }: { s: JourneyStep; now: boolean; just: boolean }) {
+function StepRow({ s, now, just, first }: { s: JourneyStep; now: boolean; just: boolean; first?: ReactNode }) {
   const c = useApp();
   const [busy, setBusy] = useState(false);
   // The same "I asked for it" as Settings, Connections (the linkedinRequested action, Me.linkedinRequestedAt); the view is read
@@ -140,7 +145,7 @@ function StepRow({ s, now, just }: { s: JourneyStep; now: boolean; just: boolean
         )}
       </div>
       <div className="jr-act">
-        {s.done ? (
+        {first ? null : s.done ? (
           <span className={`jr-done${just ? " jr-done-just" : ""}`} aria-label={`${s.label}: done`}>
             <Ic n="check" />
             Done
@@ -159,6 +164,11 @@ function StepRow({ s, now, just }: { s: JourneyStep; now: boolean; just: boolean
           </>
         )}
       </div>
+      {first ? (
+        <div className="jr-first" data-journey-first>
+          {first}
+        </div>
+      ) : null}
     </li>
   );
 }

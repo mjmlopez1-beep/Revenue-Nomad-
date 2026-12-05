@@ -1,0 +1,8 @@
+/* A fractional not on Merlin: Find them on LinkedIn, and the drafted ask for an introduction (IntroAsk.tsx). */
+.intro-ask { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.intro-ask-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.intro-ask-acts > * { min-height: 44px; display: inline-flex; align-items: center; }
+.intro-ask-box { display: flex; flex-direction: column; gap: 8px; max-width: 560px; }
+.intro-ask-l { font-size: 14px; line-height: 1.4; }
+.intro-ask-t { width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; line-height: 1.45; padding: 10px 12px; border: 1px solid var(--line, #d6d3cb); border-radius: 10px; background: var(--paper, #fff); color: inherit; resize: vertical; }
+.intro-ask-box > button { align-self: flex-start; min-height: 44px; }

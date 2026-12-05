@@ -28,6 +28,9 @@ import { Ic } from "./icons";
 import { Av } from "./parts";
 import "./journey.css";
 
+/** An address that can take mail: something@something.tld, nothing else checked. */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 /** LinkedIn's own share page for a link: the member writes the post and posts it there. */
 export const linkedinShareUrl = (link: string) => `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(link)}`;
 
@@ -40,6 +43,12 @@ export function JourneyInvite() {
   const [pick, setPick] = useState<PeerFind | null>(null);
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   const findId = useId();
+  const mailId = useId();
+  // Invite by email (fresh-eyes invite-friend-1): the member types their friend's address, and the invite opens in their
+  // own mail, ready to send. Merlin keeps nothing of the address and sends nothing.
+  const [mail, setMail] = useState("");
+  const mailOk = EMAIL_RE.test(mail.trim());
+  const [copied, setCopied] = useState<"link" | "message" | null>(null);
   const t = q.trim();
   const link = inviteUrl(c.me.inviteCode);
   const message = inviteMessage(c.me.function ?? null, link);
@@ -52,6 +61,14 @@ export function JourneyInvite() {
     const ok = await copyText(text);
     toast(ok ? done : "That didn't copy. Select the text and copy it yourself.", !ok);
     if (ok) mark(who);
+  };
+  /** The link or the message: the button itself says Copied, so nothing sits over the lines around it (invite-friend-2). */
+  const copyHere = async (what: "link" | "message") => {
+    const ok = await copyText(what === "link" ? link : message);
+    if (!ok) return toast("That didn't copy. Select the text and copy it yourself.", true);
+    setCopied(what);
+    mark();
+    setTimeout(() => setCopied((x) => (x === what ? null : x)), 2500);
   };
   useEffect(() => {
     if (t.length < FIND_MIN) return void (setRes(null), setErr(null));
@@ -80,9 +97,33 @@ export function JourneyInvite() {
         </span>
       </p>
 
+      <section className="jri-part" aria-labelledby={`${mailId}-h`} data-invite-email>
+        <h3 className="jri-h" id={`${mailId}-h`}>
+          Invite someone you know
+        </h3>
+        <label className="jri-l" htmlFor={mailId}>
+          Their email
+        </label>
+        <input id={mailId} className="input jri-in" type="email" inputMode="email" placeholder="name@company.com" value={mail} onChange={(e) => setMail(e.target.value)} autoComplete="off" />
+        {mailOk ? (
+          <div className="jri-acts">
+            <a className="m-btn m-btn-primary" href={gmailLink(mail.trim(), "Join me on Merlin", message) ?? "#"} target="_blank" rel="noopener noreferrer" data-invite-gmail onClick={() => mark()}>
+              Open in Gmail
+            </a>
+            <a className="m-btn m-btn-secondary" href={`mailto:${encodeURIComponent(mail.trim())}?subject=${encodeURIComponent("Join me on Merlin")}&body=${encodeURIComponent(message)}`} data-invite-mailto onClick={() => mark()}>
+              Other mail app
+            </a>
+          </div>
+        ) : (
+          <p className="jri-muted" data-invite-email-hint>
+            {mail.trim() ? "That doesn't look like an email yet, like pat@company.com." : "Type their email. Your invite opens in your own mail, ready to send."}
+          </p>
+        )}
+      </section>
+
       <section className="jri-part" aria-labelledby={`${findId}-h`}>
         <h3 className="jri-h" id={`${findId}-h`}>
-          Invite someone you know
+          Already on Merlin&apos;s list? Find them by name
         </h3>
         {pick ? (
           <PickedInvite who={pick} marked={marked.has(pick.id)} onCopy={(text) => void copy(text, `Invite copied. Paste it in a message to ${pick.first}.`, pick.id)} onUsed={() => mark(pick.id)} onBack={() => setPick(null)} />
@@ -103,8 +144,9 @@ export function JourneyInvite() {
                 Searching…
               </p>
             ) : !res.results.length ? (
-              <p className="jri-muted" role="status">
-                No fractional by that name on file. Send them your invite link below.
+              // Not on file is not a mistake: invite them by email instead (invite-friend-1).
+              <p className="jri-muted" role="status" data-find-none>
+                {t} isn&apos;t on Merlin&apos;s list yet. Invite them by email above, or copy your link below.
               </p>
             ) : (
               <ul className="jri-found" aria-label="Fractionals found">
@@ -137,9 +179,9 @@ export function JourneyInvite() {
         </h3>
         <div className="jri-link">
           <input className="input jri-in" readOnly value={link} aria-label="Your invite link" onFocus={(e) => e.currentTarget.select()} />
-          <button type="button" className="m-btn m-btn-primary jri-copy" data-copy-link onClick={() => void copy(link, "Link copied. Paste it anywhere you talk to fractionals.")}>
-            <Ic n="copy" />
-            Copy
+          <button type="button" className="m-btn m-btn-primary jri-copy" data-copy-link onClick={() => void copyHere("link")}>
+            <Ic n={copied === "link" ? "check" : "copy"} />
+            {copied === "link" ? "Copied" : "Copy link"}
           </button>
         </div>
         <div className="jri-acts">
@@ -157,8 +199,8 @@ export function JourneyInvite() {
           >
             Post it on LinkedIn
           </a>
-          <button type="button" className="m-btn m-btn-secondary" data-copy-message onClick={() => void copy(message, "Message copied. Paste it to a fractional you know.")}>
-            Copy the message
+          <button type="button" className="m-btn m-btn-secondary" data-copy-message onClick={() => void copyHere("message")}>
+            {copied === "message" ? "Copied. Paste it to a fractional you know." : "Copy a ready message with the link"}
           </button>
         </div>
         <p className="jri-muted">Merlin sends nothing. Only you send it.</p>

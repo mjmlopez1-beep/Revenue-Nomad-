@@ -191,7 +191,7 @@ async function main() {
   check("the brand's root (.mk, data-skin)", /class="lp mk" data-skin="merlin"/.test(h1));
   check("two join forms (hero and closing)", (h1.match(/lp-join-input/g) ?? []).length === 2, (h1.match(/lp-join-input/g) ?? []).length);
   // Owner audit 2026-12-03: one label on every button that starts joining, "Find your way in" (was "Get 25 credits" on the forms).
-  check("the join forms' buttons say Find your way in, like the header's", (h1.match(/lp-join-btn num">Find your way in</g) ?? []).length === 2 && !/Get 25 credits/.test(w1));
+  check("the join forms' buttons say Join free (fresh-eyes new-cmo-warm-intro-5: the button beside the email names what it does)", (h1.match(/lp-join-btn num">Join free</g) ?? []).length === 2 && !/Get 25 credits/.test(w1));
   check("Sign in is offered", /Sign in/.test(w1));
   check("the trial is the rules' (14 days, named after Pro while Close is hidden)", TRIAL_DAYS === 14 && w1.includes(`${TRIAL_DAYS}-day Pro trial`) && !/21-day/.test(w1), w1.match(/\d+-day [A-Za-z]+ trial/g));
   // Owner, 2026-12-03: Close is back on the homepage as "Coming soon", with no price and no button.
@@ -420,7 +420,7 @@ async function main() {
   // Changed 2026-12-04 (owner): any prompt to bring in who the member knows is "Connect your network".
   check("Getting started: the button says \"Connect your network\" (not \"Bring them in\")", six.steps.find((x) => x.key === "network")?.go === "Connect your network" && !/Bring them in/.test(read("app/post/getStarted.ts")));
   // Changed 2026-12-04 (owner): the journey's one network step ("Connect your network") opens the picker of where it is in the new design.
-  check("Getting started: in the new design it opens the contact import (Settings / Connections, at Google or the LinkedIn file)", /if \(k === "network"\) \{[^}]*if \(ui3\) return openSettings\(openShellPage, "conn", me\.started\?\.networkOff \? "linkedin" : "google"\);/.test(tpSrc) && /<JourneyPanel \/>/.test(read("app/post/ui3/Home.tsx")) && /if \(k === "network"\) return ui3 \? setNetworkOpen\(true\) : openSettings\(openShellPage, "conn", me\.started\?\.networkOff \? "linkedin" : "google"\);/.test(tpSrc));
+  check("Getting started: in the new design it opens the contact import (Settings / Connections, at Google or the LinkedIn file)", /if \(k === "network"\) \{[^}]*if \(ui3\) return openSettings\(openShellPage, "conn", me\.started\?\.networkOff \? "linkedin" : "google"\);/.test(tpSrc) && /<JourneyPanel( first=\{[^\n]*\})? \/>/.test(read("app/post/ui3/Home.tsx")) && /if \(k === "network"\) return ui3 \? setNetworkOpen\(true\) : openSettings\(openShellPage, "conn", me\.started\?\.networkOff \? "linkedin" : "google"\);/.test(tpSrc));
   check("the work pages load with the same loader", /export const Skel = [^\n]*<Wait /.test(read("app/post/ui3/work/parts.tsx")));
 
   /* ---------- 10. email headers degrade cleanly (with the switch off too) ---------- */

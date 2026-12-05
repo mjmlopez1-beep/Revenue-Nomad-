@@ -55,6 +55,10 @@ let lastCo: string | null = null;
 /** Warm Paths' terrace band (RN_SKIN): never lit, the page shows paths, not what Merlin found. */
 const TERRACE = { lit: false, arches: 4 };
 
+/** Warm Paths before any of the member's own contacts are in: an introduction needs someone they know (new-cmo-warm-intro-2). */
+export const NO_OWN_TITLE = "To get introduced, connect your network.";
+export const NO_OWN_LEDE = "Until then you can write to who decides.";
+
 export function Ui3Warm() {
   const c = useApp();
   const me = c.me;
@@ -213,9 +217,15 @@ export function Ui3Warm() {
   // A decider whose name is still locked: "whoever decides", never "Write to their decision maker".
   const targetFirst = target ? (target.locked && !target.company ? "whoever decides" : target.company ? target.label.charAt(0).toLowerCase() + target.label.slice(1) : target.label.split(" ")[0]) : "them";
   const rowOf = rows.find((r) => r.id === id) ?? null;
-  const title = !route ? "You're closer than you think." : cold ? "Start with a direct note." : direct ? "One note away." : "You're closer than you think.";
+  // None of the member's own contacts are in (fresh-eyes new-cmo-warm-intro-2): an introduction needs someone they know,
+  // so the page says that first, and what they can do meanwhile. Never a promise of ways in that end in a cold note.
+  const own = warm.data?.own;
+  const noOwn = !!warm.data && !own?.google && !own?.linkedin && !own?.csv && !lockedN;
+  const title = noOwn && (!route || cold) ? NO_OWN_TITLE : !route ? "You're closer than you think." : cold ? "Start with a direct note." : direct ? "One note away." : "You're closer than you think.";
   const whoAt = target?.company || target?.locked ? name : `${target?.label}${target?.sub && !target.sub.startsWith("Decides") ? `, ${target.sub.replace(/ · decides$/, "").replace(/^decides$/, "")}` : ""}`.replace(/, $/, "");
-  const lede = !route ? (
+  const lede = noOwn && !route ? (
+    NO_OWN_LEDE
+  ) : !route ? (
     lockedN && !rows.length ? (
       // Their own contacts are in, at companies not opened yet (owner beta 2026-12-04): never "Connect your network" again.
       "People you know can get you into these companies. Open them to see who."
@@ -226,7 +236,11 @@ export function Ui3Warm() {
     )
   ) : direct ? (
     cold ? (
-      <>Nobody you know is in between yet. You can write to {target?.locked || target?.company ? targetFirst : target?.label} directly.</>
+      noOwn ? (
+        <>Until then you can write to {target?.locked || target?.company ? targetFirst : target?.label}, who decides.</>
+      ) : (
+        <>Nobody you know is in between yet. You can write to {target?.locked || target?.company ? targetFirst : target?.label} directly.</>
+      )
     ) : (
       <>
         {target?.label} at {name} is in your network
@@ -277,14 +291,15 @@ export function Ui3Warm() {
               <div>
                 <p className="m-eyebrow gold">Past fractionals Merlin knows</p>
                 <h2 className="m-h3" id="wp-past-h" style={{ marginTop: 8 }}>
-                  {pastRoutes.length === 1 ? "One way in already, before you import anything." : `${numWord(pastRoutes.length)} ways in already, before you import anything.`}
+                  {`${pastRoutes.length === 1 ? "A fractional who held a seat at a company" : `Fractionals who held seats at ${numWord(pastRoutes.length).toLowerCase()} companies`}${past.tier === "fit" ? " that fit you" : ""}.`}
                 </h2>
                 <p className="m-small" style={{ marginTop: 6 }} data-past-tier={past.tier}>
                   {past.tier === "fit"
-                    ? "Fellow fractionals who held a seat at companies that fit your ideal client. They know who decides there and how they buy."
+                    ? "They know who decides there. Open the company, then ask the fractional who held the seat for an introduction. Merlin drafts the ask."
                     : past.tier === "near"
                       ? "None of the companies that fit your ideal client has a past fractional on file yet. These are the nearest fits."
                       : "Fellow fractionals who held a seat at companies on Merlin. Set your ideal client and this list follows it."}
+                  {pastRoutes.some((x) => x.locked) ? " Who held each seat opens with the company." : ""}
                 </p>
               </div>
             </div>
@@ -295,10 +310,8 @@ export function Ui3Warm() {
                   <CoLogo i={pi} s={34} />
                   <span className="wp-past-t">
                     <b>{locked ? coTitle(pi) : coName(pi)}</b>
-                    <small>
-                      {pw.line}
-                      {locked ? " Who it is opens with the company." : ""}
-                    </small>
+                    {/* Each row leads with what differs (the seat and when), never the same sentence five times (new-cmo-warm-intro-12). */}
+                    <small>{locked ? `${pw.s.what.charAt(0).toUpperCase()}${pw.s.what.slice(1)}${pw.s.active ? ", there now" : pw.s.endYear ? `, until ${pw.s.endYear}` : ""}` : pw.line}</small>
                   </span>
                   <span className="wp-past-acts">
                     {!locked && <HolderAct i={pi} w={pw} onRecord={() => c.openCompany(pi.c.id)} />}
@@ -493,7 +506,8 @@ export function Ui3Warm() {
               <>
                 <section className="m-panel gr-panel" data-map-state="ready">
                   <Graph routes={routes} act={a} onPick={setAlt} youInitials={initialsOf(me.name)} youSub={me.title || "You"} />
-                  <GraphLegend hint="Point at or tap a person to see their path. Tap the other path to switch." />
+                  {/* The legend and how to switch only when there is more than one path to compare (fresh-eyes cross-hover). */}
+                  {routes.length > 1 && <GraphLegend hint="Tap the other path to switch." />}
                 </section>
                 <ol className="wp-steps" style={{ "--n": route.links.length } as CSSProperties}>
                   {route.links.map((l, k) => {

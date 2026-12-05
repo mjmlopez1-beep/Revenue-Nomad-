@@ -147,7 +147,7 @@ check("Pro: an email bought ticks it, and says what changed", step(J.journeyStep
   const inv = read("app/post/ui3/JourneyInvite.tsx");
   check("search by name, the same people Team up finds", /findToInvite\(t\)/.test(inv) && /Their name/.test(inv) && /On Merlin already/.test(inv));
   check("per person: Copy invite, Find on LinkedIn, and Open in Gmail only with an address", /Copy invite/.test(inv) && /Find \{to\.first\} on LinkedIn/.test(inv) && /\{gmail && \(/.test(inv) && /to\?\.to \? gmailLink/.test(inv));
-  check("your invite link: Copy, Post it on LinkedIn (LinkedIn's share page), Copy the message", /Your invite link/.test(inv) && /sharing\/share-offsite\/\?url=/.test(inv) && /Post it on LinkedIn/.test(inv) && /Copy the message/.test(inv));
+  check("your invite link: Copy link, Post it on LinkedIn (LinkedIn's share page), Copy a ready message with the link", /Your invite link/.test(inv) && /sharing\/share-offsite\/\?url=/.test(inv) && /Post it on LinkedIn/.test(inv) && /Copy a ready message with the link/.test(inv));
   check("the reward said plainly", /you both get <b>\{REFERRAL_BONUS\} credits<\/b>/.test(inv));
   check("each way used marks the step; opening the sheet does not", /type: "journeyMark", what: "invite"/.test(inv) && !/useEffect\(\(\) => \{[^}]*journeyMark/.test(inv));
   check("the sheet carries the new design itself (it sits outside the page)", /className="ui3 u3 jri"/.test(inv));

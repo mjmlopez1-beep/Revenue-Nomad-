@@ -6,12 +6,13 @@
  */
 import { MessageButton } from "../../Messages";
 import { InviteConnect } from "../../Invite";
+import { IntroAsk } from "../../IntroAsk";
 import { openFractionalAt } from "../../fractionalsModel";
 import { VerifyName } from "../../Verify";
 import { useRef, useState } from "react";
 import type { ActionResult, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import { SEAT_BUNDLE, NAME_HIDDEN, sourceWithDate } from "@/lib/tableFields";
-import { IconCheck, IconExternal, IconPlus, fmtMonth, post } from "../../../ui/shared";
+import { IconCheck, IconPlus, fmtMonth, post } from "../../../ui/shared";
 import { AFTER_COMPANY, ENG_FIELDS, OPEN_ROLE_BUNDLE, seatBundled, seatMissingCount, shown } from "../../model";
 import { YourSeat, useUi } from "../../ui";
 import { RoleDate, statusText } from "../../RoleDate";
@@ -62,11 +63,9 @@ export function Reach({ e, name, member, emailTo, known = false, more = true }: 
           Email {first}
         </a>
       ) : (
-        li && (
-          <a className="btn btn-sm btn-pine" href={li} target="_blank" rel="noreferrer">
-            Find them on LinkedIn <IconExternal size={11} />
-          </a>
-        )
+        // Not on Merlin and no claim link: a way in only with an action (fresh-eyes new-cmo-warm-intro-2). Find them on
+        // LinkedIn, and the ask for an introduction drafted for them to copy. Nothing is sent from here.
+        li && <IntroAsk name={name} what={shown(e.cells.role) ?? (shown(e.cells.function) ? `fractional ${shown(e.cells.function)} lead` : null)} company={env.company} myFn={ui.me.function} myName={ui.me.name} />
       )}
       {!member && (
         <span className="tp-reach-note">
@@ -78,7 +77,7 @@ export function Reach({ e, name, member, emailTo, known = false, more = true }: 
               ? emailTo
                 ? `${first} isn't on Merlin yet. The address is from your own contacts.`
                 : `${first} isn't on Merlin yet. You know them, so reach them the way you usually do.`
-              : `${first} isn't on Merlin yet, so you can't message them here.`}
+              : `${first} isn't on Merlin yet. Find them on LinkedIn and ask for an introduction to whoever decides.`}
         </span>
       )}
       {more && (

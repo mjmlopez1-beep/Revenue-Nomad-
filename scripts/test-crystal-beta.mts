@@ -144,7 +144,7 @@ check("Why it fits: the source link is the site's front page, never the deep lea
 check("Who decides here: no deep team page link (its front page instead)", !/Team page/.test(people) && /webLink\(shown\(i\.c\.cells\.website\)\)/.test(people));
 check("How you get in: only links that are really there (LinkedIn people, Website)", /const looks = \[steps\.page, steps\.site\]/.test(people) && /\{looks\.length > 0 && \(/.test(people));
 check("the record's links say what they are: Website and LinkedIn (no Public company page)", /data-link="website">\s*Website/.test(page) && /data-link="linkedin">\s*LinkedIn/.test(page) && !/Public company page/.test(page));
-check("a seat holder's search link is named LinkedIn (was Their public profile)", /Find on LinkedIn/.test(people) && !/>\s*Their public profile\s*</.test(people));
+check("a seat holder's search link is named LinkedIn (was Their public profile): Find <name> on LinkedIn, with the ask drafted (IntroAsk)", /<IntroAsk ui3/.test(people) && /Find \{first\} on LinkedIn/.test(src("app/post/IntroAsk.tsx")) && !/>\s*Their public profile\s*</.test(people));
 const steps = CI.noPathSteps({ c: { cells: { website: { s: "value", v: "acme.com" }, linkedin: { s: "value", v: "https://www.linkedin.com/company/acme" } }, leads: null }, engs: [], people: [] } as never, null);
 check("noPathSteps labels: Website and LinkedIn: their people", steps.site?.label === "Website" && steps.site.href === "https://acme.com/" && steps.page?.label === "LinkedIn: their people", steps);
 
