@@ -888,6 +888,9 @@
 .u3p .cv-of > li { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(260px, 1.3fr); gap: 8px 20px; align-items: center; padding: 14px 22px; border-top: 1px solid var(--m-line); }
 .u3p .cv-of .m-person > span { min-width: 0; }
 .u3p .cv-of .m-person b, .u3p .cv-of .m-person small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The people to target (CompanyPeople PersonRow): the title and how the member knows them read in full, each wrapping (owner beta 2026-12-05: "3 Link..."). */
+.u3p .cvp-list .m-person small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.u3p .cvp-list .m-person small.cvp-how { margin-top: 2px; font-size: 13px; }
 .u3p .cv-of .m-gives { grid-column: 1 / -1; margin-top: 0; }
 .ui3 .pc-inline { gap: 6px; margin: 0; }
 .ui3 .pc-inline > div { grid-template-columns: 52px minmax(0, 1fr); }

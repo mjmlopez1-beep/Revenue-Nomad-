@@ -47,6 +47,8 @@ import { coName, numWord } from "./model";
 import { AddToMerlin, DraftBtn, DraftSheet, GiveChips, PcAbout, PcHead, PersonBtn, PersonContacts, PopCard, cardCo, type PersonRef } from "./PersonCard";
 import { EARN_WORDS, clayNeverOf, earnOf, personGives, tenureLine, whyTheyMatter, type WhyIn } from "./personModel";
 import { ImportPicker } from "./ImportPicker";
+import { useAddThem } from "./AddConfirm";
+import { addThemWords } from "./addConfirmModel";
 import { coPeople, hireFnOf, hiringManager, leadersFirst, linkedInPeople, nameKey, openRolesApart, openRolesN, openRolesOf, pathsIn, reportLine, seatWays, seatsOf, profileSearch, seatDates, webLink, type CoPerson, type NoPathSteps, type PathPerson, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
 
 const SHOW = 8;
@@ -112,18 +114,23 @@ function whyOf(x: CoPerson, tags: PathPerson["tags"], line: ReportLine | null, f
 /** One person row: their name (opens the person view), title, why, the tags, the contact states in short, Draft a note. */
 function PersonRow({ i, x, tags, line, fn }: { i: CoInfo; x: CoPerson; tags: PathPerson["tags"]; line: ReportLine | null; fn: string | null }) {
   const c = useApp();
-  const ui = useUi();
   const co = cardCo(i);
-  const r: PersonRef = { ...refOf(i, x), why: whyOf(x, tags, line, fn) };
+  const r: PersonRef = { ...refOf(i, x), why: whyOf(x, tags, line, fn), tags };
   const addEarn = !i.c.hidden ? earnOf(c.me, { entity: "contact", field: "name", companyId: i.c.id, own: co.own }) : null;
-  const sub = x.name ? [x.title, x.k?.why].filter(Boolean).join(" · ") || x.rel || "On file" : i.c.hidden ? "Opens with the company" : "Name and title: 1 credit opens both";
+  const addThem = useAddThem();
+  // What Add them adds: the same input opens the sheet and words the button, so its total is the sheet's.
+  const addIn = { companyId: i.c.id, company: i.c.name, own: co.own, name: x.name, title: x.title, rel: x.rel, tags, known: x.k, knownKey: x.k?.key ?? null };
+  // Their title, then how the member knows them on its own line ("3 LinkedIn messages both ways, last in May"): each reads in full, wrapping on a phone.
+  const sub = x.name ? x.title || x.rel || (x.k?.why ? null : "On file") : i.c.hidden ? "Opens with the company" : "Name and title: 1 credit opens both";
+  const how = x.name ? x.k?.why ?? null : null;
   return (
     <li data-person={x.key} className="cvp-row">
       <PersonBtn r={r} className="m-person" title={`${x.name ?? "This person"}: who they are, why they matter, and how to reach them`}>
         <Av name={x.name ?? ""} s={40} hid={!x.name} />
         <span>
           <b>{r.label}</b>
-          <small>{sub}</small>
+          {sub && <small>{sub}</small>}
+          {how && <small className="cvp-how">{how}</small>}
         </span>
       </PersonBtn>
       <span className="cvp-tags">
@@ -139,9 +146,15 @@ function PersonRow({ i, x, tags, line, fn }: { i: CoInfo; x: CoPerson; tags: Pat
         {x.p ? (
           <GiveChips gives={personGives(c.me, co, x.p, 2).filter((g) => g.t.field !== "email" && g.t.field !== "phone" && g.t.field !== "linkedin")} />
         ) : (
-          <button type="button" className="m-give sm" onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })} title="They aren't on Merlin's record yet. Adding them earns a credit.">
+          <button
+            type="button"
+            className="m-give sm"
+            data-add-them
+            onClick={() => addThem(addIn)}
+            title={`Check what Merlin will add for ${x.name ?? "them"}, then add it. Nothing is sent until you tap.`}
+          >
             <Ic n="plus" />
-            Add them{addEarn ? `, ${EARN_WORDS[addEarn]}` : ""}
+            {addThemWords(c.me, addIn) ?? `Add them${addEarn ? `, ${EARN_WORDS[addEarn]}` : ""}`}
           </button>
         )}
         {!i.c.hidden && x.name && (

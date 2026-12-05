@@ -34,6 +34,8 @@ import { useLayout } from "../hooks";
 import { CompanyName, NameAndTitle, None } from "../Tables";
 import { absolutePlace, applyFilters, criteriaOf, EMPTY_FILTERS, icpEmpty, icpSourceWords, rowsFor, withIcpSpelled, type CoInfo, type Filters, type Row } from "../model";
 import { useUi } from "../ui";
+import { useAddThem } from "../ui3/AddConfirm";
+import { addThemWords } from "../ui3/addConfirmModel";
 import { planKind } from "../display";
 import { pipelineAct, usePipeline } from "../pipelineStore";
 import { firstOf, ownOf } from "../firstVisit";
@@ -88,6 +90,7 @@ export function PeoplePage() {
   // The network step's place on the journey (journey.ts, the one source of every step number), or null when it is left out.
   const netStep = stepOf(c.start.journey, "network");
   const ui = useUi();
+  const addThem = useAddThem();
   const toast = useToast();
   const layout = useLayout();
   const live = ui.me;
@@ -228,6 +231,8 @@ export function PeoplePage() {
     setWho((w) => (w?.key === r.key ? null : { key: r.key, el: anchor }));
   };
   const whoRow = who ? rowByKey.get(who.key) ?? null : null;
+  // What Add them adds: the same input opens the confirm sheet and words the button, so its total is the sheet's.
+  const addIn = (r: PeopleRow) => ({ companyId: r.i.c.id, company: r.i.c.name, own: !!r.i.c.added || r.i.engs.some((e) => e.yours), name: nameOf(r), title: titleOf(r), known: r.k, knownKey: r.k?.key ?? null, rec: r.own ? null : (r.p ?? null) });
 
   /* ----- actions ----- */
   const say = (m: string, err = false) => (setMsg(m), toast(m, err));
@@ -426,7 +431,11 @@ export function PeoplePage() {
         onPipeline={() => c.openPage("pipeline")}
         onDraft={!whoRow.own && whoRow.p && shownPerson(whoRow.p) ? () => (setWho(null), setNotes([whoRow])) : undefined}
         onConnect={!hasSources ? () => (setWho(null), openStep()) : undefined}
-        onAdd={() => (setWho(null), c.openAdd({ companyId: whoRow.i.c.id, mode: "person" }))}
+        onAdd={() => (
+          setWho(null),
+          addThem(addIn(whoRow))
+        )}
+        addWords={addThemWords(c.me, addIn(whoRow))}
       />
     ) : null;
 

@@ -129,6 +129,8 @@ export interface PersonBubbleProps {
   onConnect?: () => void;
   /** Add them (or their missing facts) to earn credits. */
   onAdd?: () => void;
+  /** The Add button's words, from the confirm sheet's own total (ui3/addConfirmModel.ts addThemWords). */
+  addWords?: string | null;
   /** The list chip ("On your list Sales-led SaaS"), when they are on one. */
   chips?: string[];
   /** Your way in, where the page has its own (the company page's Ways in tab); else Warm paths. */
@@ -151,7 +153,7 @@ function Line({ k, children, sub }: { k: string; children: ReactNode; sub?: stri
   );
 }
 
-export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, onAddPipeline, onPipeline, onDraft, onConnect, onAdd, chips = [], onWays, onCard, here = false }: PersonBubbleProps) {
+export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, onAddPipeline, onPipeline, onDraft, onConnect, onAdd, addWords, chips = [], onWays, onCard, here = false }: PersonBubbleProps) {
   const app = useAppMaybe();
   const ui = useUi();
   const toast = useToast();
@@ -283,7 +285,7 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
               )}
               {onAdd && !coLocked && (
                 <button type="button" className="pb-earn" onClick={onAdd}>
-                  + Add them · earn 1 credit
+                  + {addWords ?? "Add them · earn 1 credit"}
                 </button>
               )}
             </>

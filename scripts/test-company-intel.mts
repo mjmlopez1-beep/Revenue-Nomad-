@@ -177,7 +177,7 @@ async function main() {
   console.log("\nEach person actionable on Intelligence");
   check("the People panel comes right after the summary, before the four panels", company.indexOf("<PeoplePanel ") > 0 && company.indexOf("<PeoplePanel ") < company.indexOf('className="cv-grid"'));
   check("each row: the card (PersonBtn), email, phone and public profile (PersonContacts profile), Enrich (GiveChips), Draft a note (DraftBtn)", /<PersonBtn r=\{r\}/.test(people) && /<PersonContacts r=\{r\} profile compact \/>/.test(people) && /<GiveChips gives=\{personGives\(/.test(people) && /<DraftBtn r=\{r\}/.test(people));
-  check("a contact with no record: Add them (the add form, for a credit)", /Add them\{addEarn/.test(people) && /ui\.openAdd\(\{ companyId: i\.c\.id, mode: "person" \}\)/.test(people));
+  check("a contact with no record: Add them (the confirm sheet, prefilled, for a credit)", /addThemWords\(c\.me, addIn\)/.test(people) && /addIn = \{ companyId: i\.c\.id, company: i\.c\.name/.test(people) && /addThem\(addIn\)/.test(people));
   check("the public profile row is the card's own rules (LinkedIn: open, its price, or Add it)", /\{profile && \(card\.linkedin\.k === "value"[^\n]*\n\s*<dl className="pc-dl pc-li">\s*<ContactRow label="LinkedIn" field="linkedin"/.test(read("app/post/ui3/PersonCard.tsx")));
   const me = own.me;
   const co = { id: TX, words: tx.c.name, locked: false, country: "United States", region: "Texas" };
