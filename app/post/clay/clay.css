@@ -155,3 +155,4 @@
 .gk-v { font-weight: 600; color: var(--m-ink, var(--ink, #0a1a13)); overflow-wrap: anywhere; user-select: all; }
 .gk-a { display: flex; flex-wrap: wrap; gap: 8px; }
 .gk-n { font-size: 12.5px; color: var(--m-muted, var(--muted, #5b6661)); }
+.cy-add { align-self: flex-start; margin-top: 6px; }

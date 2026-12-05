@@ -175,7 +175,7 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
   // Enrich with Clay (RN_CLAY): beside an empty email only (never a phone), for a person whose name shows at a company the member sees.
   const clayCell = (field: "email" | "phone") =>
     p && shown && !coLocked ? (
-      <ClayFill kind="p" id={p.id} field={field} label={field === "email" ? "Email" : "Phone"} who={shown.name.split(/\s+/)[0]} cell={p.cells[field]}>
+      <ClayFill kind="p" id={p.id} field={field} label={field === "email" ? "Email" : "Phone"} who={shown.name.split(/\s+/)[0]} cell={p.cells[field]} at={{ companyId: i.c.id, own: !!i.c.added || i.engs.some((x) => x.yours) }}>
         {cell(field)}
       </ClayFill>
     ) : (

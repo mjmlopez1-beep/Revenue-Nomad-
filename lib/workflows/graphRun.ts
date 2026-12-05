@@ -203,7 +203,7 @@ async function refreshCompany(cx: Cx) {
  * Find their email, with My Clay (lib/clay): who decides at the company, as the member's own view has
  * them (their name open), looked up with the member's own Clay. Their Clay credits, never Merlin's, and
  * never counted in the workflow's limit. What it finds is the member's own: it goes in this run's note
- * (the To of Approve, then send) and the member's private Clay results, never into the exchange.
+ * (the To of Approve, then send) and the member's private Clay results, private until they add it.
  * A test run never sends anyone to Clay.
  */
 async function clayEmailStep(cx: Cx, n: G.GNode): Promise<void> {
@@ -230,8 +230,8 @@ async function clayEmailStep(cx: Cx, n: G.GNode): Promise<void> {
   const r = await clayEmailForWorkflow(m, b.id, { test: cx.test });
   if ("value" in r) {
     run.item.Email = r.value;
-    run.item["Email from"] = "Found with your Clay · Private to you";
-    return void put(cx, n, "done", "Found their email with your Clay. Private to you: it fills this note only. No Merlin credit was spent.", 0, { output: { Email: r.value, "Email from": "Your Clay" } });
+    run.item["Email from"] = "Found with your Clay · Private to you until you add it";
+    return void put(cx, n, "done", "Found their email with your Clay. Private to you until you add it: it fills this note. No Merlin credit was spent.", 0, { output: { Email: r.value, "Email from": "Your Clay" } });
   }
   put(cx, n, cx.test ? "done" : "skipped", r.why);
 }

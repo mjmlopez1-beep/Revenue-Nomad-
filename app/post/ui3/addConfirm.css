@@ -52,20 +52,6 @@
   cursor: pointer;
 }
 .ac-chip.on { background: var(--pine); border-color: var(--pine); color: #fff; }
-.ac-lock {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  margin: 2px 0 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--pine-8, #eef3f0);
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--body-ink);
-  overflow-wrap: anywhere;
-}
-.ac-lock svg { flex: none; margin-top: 3px; }
 .ac-err { margin: 0; font-size: 14px; color: #b42318; }
 .ac-note { margin: 0; font-size: 14px; color: var(--muted); }
 .ac-foot { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; }

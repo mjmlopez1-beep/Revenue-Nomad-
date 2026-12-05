@@ -80,19 +80,20 @@ async function main() {
   check("the version was bumped for it", Number(PRIVACY_VERSION) >= 1.4);
   // Enrich with Clay (Privacy 1.4, effective November 25, 2026): a member-connected service, what is sent, results private, off until switched on.
   check(
-    "Clay: named as a service the member connects, only their full name and company website (no title), never California, outside the US or opted out, results private to the member, off until switched on",
+    "Clay: named as a service the member connects, only their full name and company website (no title), never California, outside the US or opted out, results private to the member until they add it, off until switched on",
     [
       "Only if you connect your own Clay account on Integrations",
       "that person's full name and their company's website, one person at a time",
       "Never their title, email, phone or anything else",
       "Never a person in California, outside the United States, or who asked to be removed",
       "What your Clay finds, if you connect Clay",
-      "Only you see it",
-      "It never goes into the exchange, any count, an export",
+      "It is private to you until you add it",
+      "only when you tap Add to Merlin does it go into the exchange",
+      "Nothing is added without your tap, and members can't export it",
       "Clay on Merlin stays off until Revenue Nomad switches it on",
       "Your Clay access: until you disconnect Clay on Integrations",
     ].every((x) => pt.includes(x)) &&
-      ["who: \"Clay\"", "full name and their company's website domain, one person per request", "never in the exchange, any count, an export", "<li>Clay: off unless turned on.</li>"].every((x) => src("app/data/DataFlows.tsx").includes(x)) &&
+      ["who: \"Clay\"", "full name and their company's website domain, one person per request", "private contact data until they add it", "Only when the member taps Add to Merlin", "Members can't export it.", "<li>Clay: off unless turned on.</li>"].every((x) => src("app/data/DataFlows.tsx").includes(x)) &&
       src("docs/data-flows.md").includes("Clay"),
   );
   // Close as merged (Privacy 1.3): readers and the notice, reminders, link length, sealed PDFs and Check a copy, the member's saved signature, Granola.

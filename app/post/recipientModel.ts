@@ -29,7 +29,7 @@ export const RECIPIENT_WORDS: Record<RecipientFrom, string> = {
   yours: "from your own contacts",
   added: "an email you added",
   unlocked: "a contact you unlocked",
-  clay: "found with your Clay, private to you",
+  clay: "found with your Clay, private to you until you add it",
 };
 
 export interface RecipientIn {

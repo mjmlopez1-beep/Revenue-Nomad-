@@ -1038,7 +1038,7 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
                     </span>
                   </button>
                 </div>
-                <p className="w-help">What your Clay finds stays private to you. It fills this draft and never goes into the exchange.</p>
+                <p className="w-help">What your Clay finds is private to you until you add it. It fills this draft.</p>
               </>
             ) : (
               <p className="w-help">Opens the email of who decides, where a fellow fractional added it: 1 credit on every plan. Off until you turn it on. Your monthly limit stops it, and asks you first.</p>

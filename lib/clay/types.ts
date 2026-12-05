@@ -1,9 +1,10 @@
 /**
  * Enrich with Clay: a member connects their own Clay account (Integrations only) and finds a missing
  * work email for one person at a time (email only: Clay is never asked for a phone), with their own Clay credits. What Clay finds is the
- * member's private contact data: kept sealed per member (State.clayFound), shown only to them, used
- * by their own drafts, workflows and invites, and never in the exchange, a count, an export or the
- * connector (MCP). Merlin never charges a credit for it and never shares it.
+ * member's private contact data until they add it (one tap, a typed fact): kept sealed per member (State.clayFound), shown only to them, used
+ * by their own drafts, workflows and invites. Until the member taps Add to Merlin it is never in the exchange, a count,
+ * an export or the connector (MCP); after the tap it is a fact they added, earning 1 credit (owner decision 2026-12-05).
+ * Merlin never charges a credit for it, and members can't export it.
  *
  * The connection is Clay's MCP server for platforms (Streamable HTTP, JSON-RPC), signed in with OAuth
  * 2.1 and PKCE (S256): resource https://api.clay.com/v3/mcp, issuer https://api.clay.com, scope
@@ -191,8 +192,8 @@ export const CLAY_WORDS = {
   finding: "Finding in your Clay…",
   findingSub: "Uses your Clay credits. Merlin charges nothing.",
   found: "Found with your Clay",
-  private: "Private to you",
-  foundToast: "Found with your Clay. Only you see it: it is never shared or added to the exchange.",
+  private: "Private to you until you add it",
+  foundToast: "Found with your Clay. Private to you until you add it.",
   connect: "Connect Clay to find this.",
   emailOnly: "Clay finds work emails only. Merlin never asks Clay for a phone number.",
   phoneNone: "Phone not on file",
@@ -219,7 +220,7 @@ export const CLAY_WORDS = {
   companyLocked: "Open this company first. Clay looks people up at a company you can see, and nothing is spent until you say yes.",
   uses: "Uses your Clay credits",
   sends: "Only their full name and their company's website go to Clay. Never people in California, outside the US, or who opted out.",
-  keeps: "What your Clay finds is private to you: your drafts, workflows and invites. It never goes into the exchange.",
+  keeps: "What your Clay finds is private to you until you add it: your drafts, workflows and invites. Add it to Merlin with one tap and earn the credit.",
   tapOnly: "Runs only when you tap Enrich with Clay beside a person's missing email, or in a workflow you made live. One person at a time.",
   connected: "Clay connected. Look for Enrich with Clay beside any missing email.",
   denied: "Nothing was connected. You said no at Clay. Connect whenever you like.",

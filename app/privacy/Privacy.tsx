@@ -102,8 +102,8 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             </li>
             <li>
               What your Clay finds, if you connect Clay: the work email your own Clay account found for a person, kept encrypted as your private contact data,
-              with when. Only you see it. Merlin uses it only for your own drafts, workflows and invites. It never goes into the exchange, any count, an export or
-              another member&apos;s view or assistant, and Merlin never charges or pays a credit for it. Your Clay access tokens are kept encrypted too, with the
+              with when. It is private to you until you add it: Merlin uses it for your own drafts, workflows and invites, and only when you tap Add to Merlin does it
+              go into the exchange, as a fact you added that earns a credit like any other. Nothing is added without your tap, and members can&apos;t export it. Your Clay access tokens are kept encrypted too, with the
               masked name of your Clay workspace. Clay on Merlin stays off until Revenue Nomad switches it on.
             </li>
             <li>
@@ -397,7 +397,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           <li>What a proposal&apos;s readers did (opens, time on each section and option, picks, a download of the signed PDF): kept with the proposal or document, capped, and deleted with it.</li>
           <li>Your saved signature: until you replace or delete it. Signed records keep the copy that was applied to them.</li>
           <li>Your Granola key: until you disconnect Granola in Integrations, which deletes it.</li>
-          <li>Your Clay access: until you disconnect Clay on Integrations, which ends it at Clay and deletes it. What your Clay found stays your private contact data until you close your account.</li>
+          <li>Your Clay access: until you disconnect Clay on Integrations, which ends it at Clay and deletes it. What your Clay found stays your private contact data, unless you add it to Merlin, until you close your account.</li>
           <li>A document you uploaded: a draft until you delete it, with its file. A signed one is kept with its final PDF and audit trail for everyone who signed it.</li>
           <li>A transcript Merlin drafts from: not kept. Only the draft is.</li>
           <li>

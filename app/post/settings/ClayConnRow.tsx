@@ -5,7 +5,7 @@
  * for the member), the same card and the same on/off switch as Google, Slack, Granola and the others
  * (owner beta, 2026-12-04: Clay was the only one with a Connect button). Off to on starts Clay's own
  * sign-in; on to off asks first, then Disconnect (Merlin ends its access at Clay and deletes it here;
- * what the member's Clay found stays theirs, private).
+ * what the member's Clay found stays theirs, private until they add it).
  */
 import { useEffect, useState } from "react";
 import { CLAY_WORDS as W } from "@/lib/clay/types";
@@ -81,7 +81,7 @@ export function ClayConnRow() {
           {asking && (
             <div className="st-conn-ask">
               <div className="st-ask" role="group" aria-label="Please confirm">
-                <span>Turn off Clay? Merlin ends its access at Clay and deletes it here. What your Clay found stays yours, private.</span>
+                <span>Turn off Clay? Merlin ends its access at Clay and deletes it here. What your Clay found stays private to you until you add it.</span>
                 <span className="st-ask-acts">
                   <button type="button" className="btn btn-sm st-btn-red" disabled={busy} aria-busy={busy} onClick={() => void disconnect()}>
                     {busy ? "Turning off" : "Turn off"}
@@ -102,7 +102,7 @@ export function ClayConnRow() {
                   <span className="st-kicker">NEVER</span>
                   <span className="st-fb-t">People in California, outside the US or who opted out, or anything you didn&apos;t tap.</span>
                   <span className="st-kicker">WHAT IT FEEDS</span>
-                  <span className="st-fb-t">Emails and phones, private to you. {on ? "Uses your Clay credits, never Merlin's." : ""}</span>
+                  <span className="st-fb-t">Emails and phones, private to you until you add them. {on ? "Uses your Clay credits, never Merlin's." : ""}</span>
                 </div>
               </div>
             </div>

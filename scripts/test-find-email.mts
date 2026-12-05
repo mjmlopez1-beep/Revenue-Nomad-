@@ -148,7 +148,7 @@ async function main() {
   check("Clay stopped answering: the same button, its sheet says Reconnect", /data-clay-connect/.test(button({})));
   const body = renderToStaticMarkup(React.createElement(CL.ClayConnectBody, { kind: "p", id: "p_x", field: "email", broken: false, off: false, onClose: () => {} } as never));
   check("the connect sheet: what it does in one line, Connect Clay to Connections, Not now", text(body).includes(CL.CLAY_CONNECT_LINE) && /href="\/\?p=settings&amp;sec=conn&amp;open=clay"/.test(body) && />Connect Clay</.test(body) && />Not now</.test(body), body);
-  check("the one line: no em dash, says only the member sees what it finds", !/—/.test(CL.CLAY_CONNECT_LINE) && /Only you see what it finds/.test(CL.CLAY_CONNECT_LINE) && CL.CLAY_CONNECT_LINE.split(". ").length <= 2);
+  check("the one line: no em dash, says what it finds is private until they add it", !/—/.test(CL.CLAY_CONNECT_LINE) && /Private to you until you add it/.test(CL.CLAY_CONNECT_LINE) && CL.CLAY_CONNECT_LINE.split(". ").length <= 2);
   const offBody = renderToStaticMarkup(React.createElement(CL.ClayConnectBody, { kind: "p", id: "p_x", field: "email", broken: false, off: true, onClose: () => {} } as never));
   check("Clay off for Merlin: the sheet says so plainly", text(offBody).includes(TY.CLAY_WORDS.off));
   const clayTsx = src("app/post/clay/Clay.tsx");
