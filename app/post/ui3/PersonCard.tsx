@@ -53,7 +53,7 @@ import { Ic } from "./icons";
 import { Av } from "./parts";
 import { coTitle, openRole, relOfWarmth, type RelBand } from "./model";
 import { personDraftKey } from "@/lib/personDrafts";
-import { EARN_WORDS, cardOf, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type ClayNever, type Contact, type ContactState, type Earn, type Give, type WhyIn } from "./personModel";
+import { EARN_WORDS, cardOf, earnMark, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type ClayNever, type Contact, type ContactState, type Earn, type Give, type WhyIn } from "./personModel";
 import { isLeaderTitle, nameKey } from "./coIntel";
 import { useAddThem, type AddThemIn } from "./AddConfirm";
 import { addedWords } from "./addConfirmModel";
@@ -418,6 +418,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
             type="button"
             className="m-give"
             data-add-them
+            {...earnMark((addIn && addThem.words(addIn)) ?? (card.addThem ? EARN_WORDS[card.addThem] : ""))}
             onClick={() => (onClose(), addThem.open(addIn!))}
           >
             <Ic n="plus" />
@@ -642,6 +643,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
           type="button"
           className="m-give cy-add"
           data-clay-add="person"
+          {...earnMark(quick.words)}
           disabled={busy}
           aria-busy={busy}
           title="Adds their name and this email to Merlin, where other members can open them. Only when you tap."
@@ -675,6 +677,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
       <button
         type="button"
         className={v.confirm === "free" ? "m-link pc-confirm" : `m-give${v.confirm === "later" ? " later" : ""}`}
+        {...(v.confirm === "free" ? {} : earnMark(v.confirm === "later" ? EARN_WORDS.later : EARN_WORDS.credit))}
         disabled={busy}
         title={v.confirm === "free" ? "Says it's right, for everyone. It earns nothing this time." : v.confirm === "later" ? "Confirming earns a credit once your own seat here is checked." : "Confirming it earns you 1 credit."}
         onClick={async () => {
@@ -723,7 +726,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
     if (s.clay === "never" && s.never === "no_hq" && co) parts.push(<CoAdd key="hq" label="Add the company's HQ" earn={coEarn("hq")} onEdit={coEdit("hq")} />);
     if (s.earn !== false && fact)
       parts.push(
-        <button key="add" type="button" className="m-give" aria-label={`Add ${first ? `${first}'s` : "their"} ${label.toLowerCase()}${s.earn ? `, ${EARN_WORDS[s.earn]}` : ""}`} onClick={(e) => ui.edit(e.currentTarget, fact)}>
+        <button key="add" type="button" className="m-give" {...earnMark(s.earn ? EARN_WORDS[s.earn] : "")} aria-label={`Add ${first ? `${first}'s` : "their"} ${label.toLowerCase()}${s.earn ? `, ${EARN_WORDS[s.earn]}` : ""}`} onClick={(e) => ui.edit(e.currentTarget, fact)}>
           <Ic n="plus" />
           Add it{s.earn ? `, ${EARN_WORDS[s.earn]}` : ""}
         </button>,
@@ -752,7 +755,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
 /** "Add the company's website" or HQ, for a credit where it earns: the fact editor opens in place. */
 function CoAdd({ label, earn, onEdit }: { label: string; earn: ReturnType<typeof earnOf>; onEdit: (el: HTMLElement) => void }) {
   return (
-    <button type="button" className="m-give" onClick={(e) => onEdit(e.currentTarget)}>
+    <button type="button" className="m-give" {...earnMark(earn ? EARN_WORDS[earn] : "")} onClick={(e) => onEdit(e.currentTarget)}>
       <Ic n="plus" />
       {label}
       {earn ? `, ${EARN_WORDS[earn]}` : ""}
@@ -800,6 +803,7 @@ export function AddToMerlin({ fact, value, earn, first, field }: { fact: { entit
       type="button"
       className="m-give"
       data-add-to-merlin={field}
+      {...earnMark(earn ? EARN_WORDS[earn] : "")}
       disabled={busy}
       aria-busy={busy}
       aria-label={`Add ${first ? `${first}'s` : "their"} ${what} to Merlin${earn ? `, ${EARN_WORDS[earn]}` : ""}`}
@@ -841,6 +845,7 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
           <button
             type="button"
             className={v.confirm === "free" ? "m-link pc-confirm" : `m-give${v.confirm === "later" ? " later" : ""}`}
+            {...(v.confirm === "free" ? {} : earnMark(v.confirm === "later" ? EARN_WORDS.later : EARN_WORDS.credit))}
             disabled={busy}
             title={v.confirm === "free" ? "Says it's right, for everyone. It earns nothing this time." : v.confirm === "later" ? "Confirming earns a credit once your own seat here is checked." : "Confirming it earns you 1 credit."}
             onClick={async () => {
@@ -871,7 +876,7 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
   else if (v.k === "after") body = <small>{v.what === "name" ? "Opens after their name" : "Opens with the company"}</small>;
   else if (v.k === "add")
     body = (
-      <button ref={addRef} type="button" className="m-give" aria-label={`Add ${who ? `${who}'s` : "their"} ${label.toLowerCase()}${v.earn ? `, ${EARN_WORDS[v.earn]}` : ""}`} onClick={() => fact && addRef.current && ui.edit(addRef.current, fact)}>
+      <button ref={addRef} type="button" className="m-give" {...earnMark(v.earn ? EARN_WORDS[v.earn] : "")} aria-label={`Add ${who ? `${who}'s` : "their"} ${label.toLowerCase()}${v.earn ? `, ${EARN_WORDS[v.earn]}` : ""}`} onClick={() => fact && addRef.current && ui.edit(addRef.current, fact)}>
         <Ic n="plus" />
         Add it{v.earn ? `, ${EARN_WORDS[v.earn]}` : ""}
       </button>
@@ -961,6 +966,7 @@ function GiveChip({ g, onAdd, onConfirm }: { g: Give; onAdd: (el: HTMLElement) =
       ref={ref}
       type="button"
       className={`m-give sm${g.earn === "later" ? " later" : ""}`}
+      {...earnMark(EARN_WORDS[g.earn])}
       disabled={done}
       title={`${g.kind === "confirm" && g.v ? `Is it right? ${g.v}. ` : ""}${g.earn === "later" ? `${what} this earns a credit once your seat here is checked.` : `${what} this earns 1 credit.`}`}
       aria-label={`${g.label}${g.kind === "confirm" && g.v ? `: ${g.v}` : ""}, ${EARN_WORDS[g.earn]}`}

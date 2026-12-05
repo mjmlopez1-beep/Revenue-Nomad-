@@ -21,7 +21,7 @@ import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { CLAY_NOTICE_WORDS, CLAY_SETTINGS, clayFinding, clayValueOf, disconnectClay, findWithClay, loadClay, rememberTap, startClay, takeClayNotice, takeWaitingTap, useClay } from "../clayClient";
 import { Sheet, useUi } from "../ui";
-import { CLAY_NEVER_WORDS, EARN_WORDS, earnOf, type ClayNever } from "../ui3/personModel";
+import { CLAY_NEVER_WORDS, EARN_WORDS, earnMark, earnOf, type ClayNever } from "../ui3/personModel";
 import "./clay.css";
 
 /** Clay's own mark (its colours, never changed), as the brand files give it. */
@@ -297,6 +297,7 @@ export function ClayAdd({ fact, value, at, who }: { fact: { entity: "contact"; i
       type="button"
       className="m-give cy-add"
       data-clay-add={fact.field}
+      {...earnMark(earn ? EARN_WORDS[earn] : "")}
       disabled={busy}
       aria-busy={busy}
       aria-label={`Add ${who ? `${who}'s` : "their"} ${fact.field} to Merlin${earn ? `, ${EARN_WORDS[earn]}` : ""}`}

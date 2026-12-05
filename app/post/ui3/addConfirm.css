@@ -35,8 +35,7 @@
 .ac-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-top: 10px; }
 .ac-lbl-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ac-lbl { font-size: 15px; font-weight: 600; color: var(--ink); }
-.ac-plus { font-size: 14px; font-weight: 700; font-family: var(--font-num); color: var(--volt-ink); background: var(--volt); border-radius: 999px; padding: 2px 9px; }
-.ac-plus.off { background: transparent; color: var(--muted); }
+/* .ac-plus is the earn buttons' credit coin (app/globals.css, "earn buttons"): lime when ticked, hollow when not. */
 .ac-in { width: 100%; min-height: 48px; font-size: 16px; }
 .ac-src { font-size: 13px; color: var(--muted); }
 .ac-chips { display: flex; flex-wrap: wrap; gap: 8px; }

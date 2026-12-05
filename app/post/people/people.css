@@ -46,17 +46,9 @@
   color: var(--muted);
   font-weight: 600;
 }
+/* The earn button: app/globals.css, "earn buttons". */
 .ppl-earn {
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid #2ee59d;
-  border-radius: 999px;
-  background: #e8fbf2;
-  color: var(--pine);
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
+  flex: none;
 }
 .ppl-rows {
   margin-left: auto;

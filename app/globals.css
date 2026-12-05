@@ -1456,3 +1456,159 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
     min-height: 44px;
   }
 }
+
+/* ---------- earn buttons: add what you know, get a credit (owner 2026-12-05: "the add credit are ugly") ----------
+ * Every button that earns (the new design's .m-give, Hiring now's .hn-earn, People's .ppl-earn, the person bubble's
+ * .pb-earn) is one chip: a soft lime wash, a crisp edge, evergreen words, and a credit coin at its start when the words
+ * earn (data-earn from personModel.earnMark, read from the button's own words, so the coin never says more than the
+ * label). A pending credit ("once it's checked", data-later) is the same coin, hollow. The wash never fills lime, so the
+ * screen's one primary stays the only lime button. 44 tall (36 in a dense row on a desktop, 44 on a phone), round ends,
+ * a lift on hover, a press, a ring for the keyboard. The add-confirm sheet's +1 per row and the add form's +1 are the
+ * same coin (addConfirm.css, post.css), and its main button carries the total. */
+:root {
+  --earn: var(--volt);
+  --earn-ink: var(--pine);
+  --earn-paper: var(--surface);
+  --earn-wash: color-mix(in srgb, var(--earn) 16%, var(--earn-paper));
+  --earn-wash-hi: color-mix(in srgb, var(--earn) 30%, var(--earn-paper));
+  --earn-edge: color-mix(in srgb, var(--earn) 55%, var(--earn-ink) 18%);
+  --earn-lift: 0 1px 0 rgba(11, 29, 24, 0.04), 0 6px 16px -8px rgba(11, 29, 24, 0.35);
+}
+.ui3 {
+  --earn-paper: var(--m-panel);
+  --earn-ink: var(--m-ink);
+}
+/* The new design's dark theme (the brand's skin is light only): a mint coin and wash on the dark panel. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ui3:not([data-skin="merlin"]) {
+    --earn: #8fdcb9;
+    --earn-ink: #eef0ea;
+    --earn-edge: color-mix(in srgb, #8fdcb9 55%, transparent);
+    --earn-lift: 0 6px 16px -8px rgba(0, 0, 0, 0.7);
+  }
+}
+:root[data-theme="dark"] .ui3:not([data-skin="merlin"]) {
+  --earn: #8fdcb9;
+  --earn-ink: #eef0ea;
+  --earn-edge: color-mix(in srgb, #8fdcb9 55%, transparent);
+  --earn-lift: 0 6px 16px -8px rgba(0, 0, 0, 0.7);
+}
+:is(.m-give, .hn-earn, .ppl-earn, .pb-earn) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 16px 6px 12px;
+  border: 1px solid var(--earn-edge);
+  border-radius: 999px;
+  background: var(--earn-wash);
+  color: var(--earn-ink);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.25;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 1px 0 rgba(11, 29, 24, 0.04);
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+:is(.m-give, .hn-earn, .ppl-earn, .pb-earn) svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+/* The coin replaces the plus icon: one mark at the start, never two. */
+:is(.m-give, .hn-earn, .ppl-earn, .pb-earn)[data-earn] > svg:first-child {
+  display: none;
+}
+:is(.m-give, .hn-earn, .ppl-earn, .pb-earn):hover:not(:disabled) {
+  background: var(--earn-wash-hi);
+  border-color: color-mix(in srgb, var(--earn-edge) 70%, var(--earn-ink));
+  box-shadow: var(--earn-lift);
+  transform: translateY(-1px);
+}
+:is(.m-give, .hn-earn, .ppl-earn, .pb-earn):active:not(:disabled) {
+  transform: translateY(0.5px);
+  box-shadow: inset 0 1px 2px rgba(11, 29, 24, 0.12);
+}
+/* [class] lifts it over the new design's own focus rule (.u3 :focus-visible), which squares a pill's ends. */
+:is(.m-give, .hn-earn, .ppl-earn, .pb-earn)[class]:focus-visible {
+  outline: 2px solid var(--earn-ink);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+:is(.m-give, .hn-earn, .ppl-earn, .pb-earn):disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+/* A dense row (a list's chips, a company's Enrich): 36 on a desktop. */
+.m-give.sm {
+  min-height: 36px;
+  padding: 4px 13px 4px 8px;
+  gap: 7px;
+  font-size: 13.5px;
+}
+/* The coin: a lime token with +1 (or +3) in evergreen, a soft highlight, the same on every earn button and sheet. */
+:is(.m-give, .hn-earn, .ppl-earn, .pb-earn, .btn)[data-earn]::before {
+  content: "+" attr(data-earn);
+  content: "+" attr(data-earn) / "";
+}
+:is(.m-give, .hn-earn, .ppl-earn, .pb-earn, .btn)[data-earn]::before,
+.ac-plus,
+.tp-plus1 {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--earn) 40%, #fff), var(--earn) 62%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--earn-ink) 22%, transparent), 0 1px 1px rgba(11, 29, 24, 0.12);
+  color: var(--pine);
+  font: 700 12.5px/1 var(--font-num, inherit);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.m-give.sm[data-earn]::before {
+  min-width: 22px;
+  height: 22px;
+  font-size: 11.5px;
+}
+/* Pending: the same coin, hollow, until the member's own seat is checked. */
+:is(.m-give, .hn-earn, .ppl-earn, .pb-earn, .btn)[data-later]::before,
+.m-give.later[data-earn]::before {
+  background: var(--earn-paper);
+  box-shadow: inset 0 0 0 1.5px var(--earn-edge);
+  color: var(--earn-ink);
+}
+/* On a lime button (the add-confirm sheet's total), the coin turns evergreen so it reads on the fill. */
+.btn[data-earn]:not([aria-busy="true"])::before {
+  background: var(--pine);
+  box-shadow: none;
+  color: var(--volt);
+}
+/* A +1 the member hasn't ticked yet (the add-confirm sheet's row): the coin, hollow and quiet. */
+.ac-plus.off {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong, #bfb6a2);
+  color: var(--muted);
+}
+/* Phones: 44 to the thumb, and long words wrap inside the chip, never past the screen. */
+@media (max-width: 767px) {
+  :is(.m-give, .hn-earn, .ppl-earn, .pb-earn),
+  .m-give.sm {
+    min-height: 44px;
+    white-space: normal;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.m-give, .hn-earn, .ppl-earn, .pb-earn) {
+    transition: none;
+  }
+  :is(.m-give, .hn-earn, .ppl-earn, .pb-earn):is(:hover, :active) {
+    transform: none !important;
+  }
+}
