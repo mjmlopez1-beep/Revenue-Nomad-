@@ -136,7 +136,8 @@ async function browser() {
     if (await see.count()) {
       await see.click();
       await pg.waitForTimeout(1500);
-      const open = pg.getByRole("button", { name: /^Open (it|company)? ?(free|·)/i }).first();
+      // Its accessible name says the price in words: "Open company for 2 credits. ...", "Open free", "Open company · 2 credits".
+      const open = pg.getByRole("button", { name: /^Open (it |company )?(free|for \d+ credits?|·)/i }).first();
       if (await open.count()) {
         await open.click();
         await pg.waitForTimeout(1500);

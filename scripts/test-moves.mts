@@ -951,7 +951,7 @@ async function main() {
   const src = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
   const PCs = src("app/post/ui3/PersonCard.tsx");
   check("the company page, Target Companies, Warm Paths and My Network draft through the same personNote", /export function personNote\(/.test(PCs) && /personNoteMove\(/.test(PCs) && /personNote\(me, x\.i, rec, x\.p/.test(src("app/post/ui3/Network.tsx")) && /PersonDraftSheet r=\{nodeRef\(target\)\}/.test(src("app/post/ui3/Warm.tsx")) && /DraftBtn/.test(src("app/post/ui3/Targets.tsx")) && /DraftBtn/.test(src("app/post/ui3/CompanyPeople.tsx")));
-  check("the note is worked out again on each render, so an email unlocked while it is open becomes its To", /const note = useMemo\(\(\) => noteOf\(/.test(PCs) && /const draft = drafting \? note : null;/.test(PCs) && /An address the member unlocked/.test(src("app/post/MoveNote.tsx")) && /draftId \? buyersOf\(/.test(src("app/post/company/sections/WayIn.tsx")));
+  check("the note is worked out again on each render, so an email unlocked while it is open becomes its To", /const note = useMemo\(\(\) => noteOf\(/.test(PCs) && /const draft = drafting \? note : null;/.test(PCs) && /An address the member unlocked/.test(src("app/post/MoveNote.tsx")) && /const draft = buyersOf\(i\.c, \{ others: true \}\)\.find\(\(b\) => b\.p\.id === buyerId\)/.test(src("app/post/company/sections/WayIn.tsx")));
   check("the older network note never says it's been a while to someone not met", /We're connected but haven't met\./.test(src("app/post/network/Network.tsx")));
 }
 

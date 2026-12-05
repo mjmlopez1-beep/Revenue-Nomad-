@@ -292,7 +292,7 @@ async function main() {
   };
   // One older than what is kept isn't Crystal Ball's to open: on the trial it opens as one of the day's 40, said as the trial's.
   const pastKeep = (await t.perform(RAE, { type: "unlock", entity: "company", id: P.j, field: "identity", from: "crystal" }, BASE)) as { message?: string };
-  check("one older than what is kept opens as one of the trial's companies today, not as Crystal Ball's", /Free in your trial\. \d+ of today's 40 companies left\./.test(pastKeep.message ?? "") && (await t.buildView(RAE)).me!.credits === c0, pastKeep.message);
+  check("one older than what is kept opens as one of the trial's companies today, not as Crystal Ball's", /Free in your trial\. (Emails and phone numbers are 1 credit each\. )?\d+ of today's 40 companies left\./.test(pastKeep.message ?? "") && (await t.buildView(RAE)).me!.credits === c0, pastKeep.message);
   void refused;
 
   console.log("\nFree: no more than one a day, whatever the range");
