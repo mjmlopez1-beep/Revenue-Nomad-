@@ -37,7 +37,7 @@ A daily scheduled-task template is in `scheduled/morning-brief.md`.
 
 Or the connector alone: `claude mcp add --transport http merlin https://merlin.revenuenomad.com/api/mcp`
 
-**Claude (claude.ai and desktop):** Customize, Connectors, + Add, Add custom connector, paste the connector address, Continue, then Add. The skills come with the directory listing once Merlin is listed.
+**Claude (claude.ai and desktop):** Customize or Plugins, then Connectors, + Add, Add custom connector, paste the connector address, Continue, then Add. The skills come with the directory listing once Merlin is listed.
 
 **ChatGPT:** go to chatgpt.com/plugins, pick the plus button, then Add custom MCP server. Name it Merlin, paste the address under Connection, choose OAuth, tick "I understand and want to continue", then Create as a plugin.
 

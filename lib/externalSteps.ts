@@ -26,26 +26,26 @@ export interface ExternalApp {
   note?: string;
 }
 
-/* ---------- LinkedIn: the data download (Me, Settings & Privacy, Data privacy, Get a copy of your data) ---------- */
+/* ---------- LinkedIn: the data download (Me, Settings & privacy, Data privacy, Download your data) ---------- */
 
 export const LINKEDIN = {
   name: "LinkedIn",
   helpUrl: "https://www.linkedin.com/help/linkedin/answer/a566336/export-connections-from-linkedin",
   alsoUrls: ["https://www.linkedin.com/help/linkedin/answer/a1339364/downloading-your-account-data"],
   lastVerified: "2026-12-05",
-  note: "linkedin.com refuses automated reads; checked against the help pages' own text as search results quote it (a566336: Data Privacy, How LinkedIn uses your data, Get a copy of your data, Download larger data archive, Request archive).",
-  /** LinkedIn's own page to ask for your data (Settings & Privacy, Data privacy, Get a copy of your data). */
+  note: "Confirmed by the owner's own account on 2026-12-04: Me, Settings & privacy, Data privacy, Download your data. The help page (a566336, read through search results: linkedin.com refuses automated reads) says Get a copy of your data, which some accounts still show, so the step names both. The owner's screen wins.",
+  /** LinkedIn's own page to ask for your data (Settings & privacy, Data privacy, Download your data). */
   page: "https://www.linkedin.com/mypreferences/d/download-my-data",
   /** Your network and Warm Paths: the connections file. It takes about a day: LinkedIn emails when it is ready. */
   steps: [
-    "On LinkedIn, open the Me menu, then Settings & Privacy.",
-    "Pick Data privacy, then Get a copy of your data.",
+    "On LinkedIn, open the Me menu, then Settings & privacy.",
+    "Pick Data privacy, then Download your data (some accounts say Get a copy of your data).",
     "Pick the larger archive, or just Connections, then Request archive.",
     "LinkedIn emails you when it is ready, in about a day. Download it and pick the file here.",
   ],
   /** The full archive (lib/linkedin, read on this device). */
   archiveSteps: [
-    "On LinkedIn, open the Me menu, then Settings & Privacy. Pick Data privacy, then Get a copy of your data.",
+    "On LinkedIn, open the Me menu, then Settings & privacy. Pick Data privacy, then Download your data (some accounts say Get a copy of your data).",
     "Pick the larger archive (everything), then Request archive.",
     "LinkedIn emails you a link. Download the .zip and pick it here. It is read on this device.",
   ],
@@ -53,17 +53,18 @@ export const LINKEDIN = {
   askedNote: "Tap it once you have pressed Request archive. Merlin keeps the date.",
 } as const satisfies ExternalApp & Record<string, unknown>;
 
-/* ---------- Claude: a custom connector (Customize, Connectors, + Add, Add custom connector) ---------- */
+/* ---------- Claude: a custom connector (Customize or Plugins, Connectors, + Add, Add custom connector) ---------- */
 
 export const CLAUDE = {
   name: "Claude",
   helpUrl: "https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp",
   lastVerified: "2026-12-05",
+  note: "Confirmed by the owner's own account on 2026-12-04: his Claude app keeps connectors under Plugins, then Connectors, then Add custom connector. The help page says Customize, then Connectors. The steps name both, so either layout works; the owner's screen wins.",
   /** The page in Claude where a custom connector is added. */
   page: "https://claude.ai/customize/connectors",
   /** Settings › Connections and Agent access: after the Merlin link is copied, short, in Claude's own words. */
   steps: [
-    "In Claude, open Customize, then Connectors.",
+    "In Claude, open Customize or Plugins, then Connectors.",
     "Pick + Add, then Add custom connector. Paste the Merlin link, pick Continue, then Add.",
     "Pick Connect, then Allow.",
   ],
@@ -71,7 +72,7 @@ export const CLAUDE = {
   already: "Claude says “You already have a connector with this URL”? Open Connectors, find Merlin in the list and press Connect.",
   /** Use Merlin in Claude (UseInClaude.tsx): the long form, the address copied above. */
   longSteps: [
-    "Open Customize, then Connectors.",
+    "Open Customize or Plugins, then Connectors.",
     "Pick + Add, then Add custom connector.",
     "Paste the address and pick Continue. Check the name says Merlin, then pick Add.",
     "Pick Connect, sign in to Merlin and allow it.",
@@ -81,10 +82,10 @@ export const CLAUDE = {
   /** Set-up's Build your ideal client: one line under Copy address and Open Claude. */
   oneLine: "In Claude, pick + Add, then Add custom connector. Paste the address, pick Continue, then Add, and sign in.",
   /** Build this for me (Evidence Bank): add Merlin, and the member's own email in Claude. */
-  withEmail: "In Claude, open Customize, then Connectors. Pick + Add, then Add custom connector, paste the address, pick Continue, then Add. Connect Gmail or Outlook there too, so Claude can look through your email.",
+  withEmail: "In Claude, open Customize or Plugins, then Connectors. Pick + Add, then Add custom connector, paste the address, pick Continue, then Add. Connect Gmail or Outlook there too, so Claude can look through your email.",
   /** The public connector page: the directory listing or the custom connector. */
   directorySteps: [
-    "Open Customize, then Connectors.",
+    "Open Customize or Plugins, then Connectors.",
     "Find Merlin in the directory and press Connect. Or press + Add, then Add custom connector, and paste Merlin's address below.",
     "Sign in to Merlin and press Allow.",
   ],
