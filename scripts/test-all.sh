@@ -484,6 +484,21 @@ SERVE_SEED="$JSEED" SERVE_STATE="$PSTATE" RN_PUBLIC_URL="http://localhost:$PORT"
   RN_GOOGLE=1 RN_SEND=1 GOOGLE_CLIENT_ID=persona-client.apps.example GOOGLE_CLIENT_SECRET=persona-secret-made-up RN_GOOGLE_API_TEST="http://127.0.0.1:$PMOCK/google" \
   serve personas env PERSONA_MOCK="$PMOCK" PERSONA_OUT="${PERSONA_OUT:-$TMP/personas}" node scripts/test-personas.mjs
 
+# Fresh-eyes capture (scripts/fresh-eyes.mjs, docs/fresh-eyes.md), a smoke check only: each goal in scripts/fresh-eyes/goals walks
+# the app as a newcomer would, at 1440 px and on an iPhone 13, on the journey's made-up seed and state with the goals' members added,
+# and writes every step's screenshot, visible text, buttons and the reason for each press. It fails only when the capture itself breaks
+# or a walk writes nothing; a member getting stuck is for the judge (people or agents with docs/fresh-eyes.md), never judged here.
+FSTATE="$TMP/fresh-state.json"
+cp "$TMP/journey-state.json" "$FSTATE"
+node scripts/fresh-eyes.mjs --state "$JSEED" "$FSTATE" > /dev/null
+FMOCK=$((PORT + 52))
+SERVE_SEED="$JSEED" SERVE_STATE="$FSTATE" RN_PUBLIC_URL="http://localhost:$PORT" RN_ID_SECRET=fresh-id-secret RN_SCHEDULER=0 RN_SKIN=1 RN_UI3=on \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_fresh_made_up STRIPE_WEBHOOK_SECRET=whsec_fresh_made_up STRIPE_API_URL="http://127.0.0.1:$FMOCK/stripe" \
+  STRIPE_PRICE_MONTH=price_f_m STRIPE_PRICE_YEAR=price_f_y STRIPE_PRICE_CLOSE_MONTH=price_f_cm STRIPE_PRICE_CLOSE_YEAR=price_f_cy STRIPE_PRICE_TOPUP=price_f_top STRIPE_PRICE_AIPACK=price_f_ai \
+  RESEND_API_KEY=re_fresh_made_up RN_EMAIL_FROM="Merlin <post@example.com>" RN_EMAIL_API_URL="http://127.0.0.1:$FMOCK/fake-email" \
+  RN_GOOGLE=1 GOOGLE_CLIENT_ID=fresh.apps.example GOOGLE_CLIENT_SECRET=fresh-made-up RN_GOOGLE_API_TEST="http://127.0.0.1:$FMOCK/google" \
+  serve fresh-eyes env FRESH_MOCK="$FMOCK" FRESH_OUT="${FRESH_OUT:-$TMP/fresh-eyes}" node scripts/fresh-eyes.mjs
+
 # Six in-process suites that existed but never ran here (so never in CI): the California rule everywhere a person
 # shows (lib/california.ts), Ask Merlin as rules (lib/ask.ts), the company page and private notes, Lookalikes, who
 # you know from each source (lib/paths), and the table workbench's one quote, one confirm.
