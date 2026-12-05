@@ -5,14 +5,15 @@
  *   npx tsx scripts/test-earn-buttons.mts      in process, no server
  *
  * Checks:
- *   - earnMark reads the coin from the button's own words: +1, +3, a pending +1, none when the words earn nothing
+ *   - earnMark sets the coin from the amount (owner, then "it should just show +1 credit"): +1 credit, +3 credits, a
+ *     pending +1 credit, none when nothing is earned; the words name the action, the name adds "plus 1 credit"
  *   - one look for .m-give, .hn-earn, .ppl-earn and .pb-earn (owner, then "clean and sleek"): the app's button box (44
  *     tall, 36 in a dense desktop row, 44 on a phone, 10px corners, 600), a quiet wash with a hairline, never filled lime,
  *     words that wrap on a phone, tone shifts for hover and press, a keyboard ring, a dark theme of its own
  *   - the coin is the same on every earn button, the add-confirm sheet's +1 per row and the add form's +1; hollow when
  *     pending or not ticked; evergreen on the sheet's lime total
  *   - no page draws its own earn chip any more (the old dashed, neon mint and gold looks are gone)
- *   - every earn button in the components carries its coin from its words
+ *   - every earn button in the components carries its coin from its amount, and none says "earn" in its words
  */
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -29,12 +30,20 @@ const check = (name: string, ok: unknown, detail?: unknown) => {
   }
 };
 
-const { earnMark, EARN_WORDS } = await import("../app/post/ui3/personModel");
-check("earnMark: earn 1 credit is a +1 coin", JSON.stringify(earnMark(`Add them, ${EARN_WORDS.credit}`)) === '{"data-earn":"1"}');
-check("earnMark: earn 3 credits is a +3 coin", JSON.stringify(earnMark("Add to Merlin, earn 3 credits")) === '{"data-earn":"3"}');
-check("earnMark: once it's checked is a pending coin", JSON.stringify(earnMark(`Confirm it, ${EARN_WORDS.later}`)) === '{"data-earn":"1","data-later":""}');
-check("earnMark: words that earn nothing carry no coin", JSON.stringify(earnMark("Add to Merlin")) === "{}" && JSON.stringify(earnMark("")) === "{}" && JSON.stringify(earnMark(null)) === "{}" && JSON.stringify(earnMark("Enrich")) === "{}");
-check("earnMark: never a coin from words that only mention credits", JSON.stringify(earnMark("You've earned today's 25 credits")) === "{}");
+// Owner 2026-12-05: "Instead of earn 1 credit it should just show +1 credit". The coin reads +1 credit, set from the
+// amount the button pays (never parsed from words); the words name the action; the accessible name says the plus.
+const { earnMark, earnAmt, withPlus } = await import("../app/post/ui3/personModel");
+const AC = await import("../app/post/ui3/addConfirmModel");
+check("earnMark: 1 credit is a +1 credit coin, the name says plus 1 credit", JSON.stringify(earnMark({ credits: 1 }, "Add them")) === '{"data-earn":"1 credit","aria-label":"Add them, plus 1 credit"}', earnMark({ credits: 1 }, "Add them"));
+check("earnMark: 3 credits is a +3 credits coin", JSON.stringify(earnMark({ credits: 3 }, "Add to Merlin")) === '{"data-earn":"3 credits","aria-label":"Add to Merlin, plus 3 credits"}');
+const later = earnMark(earnAmt("later"), "Confirm it");
+check("earnMark: once it's checked is a hollow +1 credit coin, said in its tooltip and its name", later["data-earn"] === "1 credit" && later["data-later"] === "" && /once your own seat here is checked/.test(later.title ?? "") && later["aria-label"] === "Confirm it, plus 1 credit once it's checked", later);
+check("earnMark: nothing earned, no coin, the plain name", JSON.stringify(earnMark(null, "Enrich")) === '{"aria-label":"Enrich"}' && JSON.stringify(earnMark(null)) === "{}" && JSON.stringify(earnMark({ credits: 0 }, "Add")) === '{"aria-label":"Add"}' && earnAmt(null) === null);
+check("withPlus: the words, then the plus", withPlus("Add them", { credits: 2 }) === "Add them, plus 2 credits" && withPlus("Add them", null) === "Add them");
+const cb = AC.confirmButton({ n: 3, credits: 3, later: false } as never);
+check("the add-confirm sheet's main button: Add to Merlin, its coin +3 credits", cb.words === "Add to Merlin" && cb.amt?.credits === 3, cb);
+const ban = [["app/post/ui3/CompanyPeople.tsx"], ["app/post/ui3/PersonCard.tsx"], ["app/post/clay/Clay.tsx"], ["app/post/ui3/Company.tsx"], ["app/post/NoEmail.tsx"], ["app/post/PersonBubble.tsx"], ["app/post/ui3/AddConfirm.tsx"], ["app/post/ui3/addConfirmModel.ts"], ["app/post/people/People.tsx"], ["app/post/hiring/HiringNow.tsx"], ["app/post/hiring/RoleDrawer.tsx"]].map(([f]) => f).filter((f) => /[A-Za-z]\$?\{?[^\n]*, (earn \d|\$\{EARN_WORDS)|"[^"\n]*, earn \d credit|EARN_WORDS\[/.test(src(f).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")));
+check("no earn button says 'earn' in its words any more", ban.length === 0, ban);
 
 const g = src("app/globals.css");
 const at = g.indexOf("/* ---------- earn buttons");
@@ -73,23 +82,25 @@ const own: [string, RegExp][] = [
 ];
 for (const [f, re] of own) check(`${f}: draws no earn chip of its own`, !re.test(src(f)));
 
-// Every earn button carries its coin from its words.
+// Every earn button carries its coin from its amount.
 const users: [string, number][] = [
-  ["app/post/ui3/CompanyPeople.tsx", 4],
+  ["app/post/ui3/CompanyPeople.tsx", 5],
   ["app/post/ui3/PersonCard.tsx", 9],
   ["app/post/clay/Clay.tsx", 1],
   ["app/post/ui3/Company.tsx", 1],
   ["app/post/NoEmail.tsx", 1],
   ["app/post/PersonBubble.tsx", 1],
   ["app/post/ui3/AddConfirm.tsx", 1],
+  ["app/post/company/CompanyPage.tsx", 1],
 ];
 for (const [f, n] of users) {
   const s = src(f);
-  const got = (s.match(/\{\.\.\.(\(busy \? \{\} : )?earnMark\(|\{\.\.\.\(v\.confirm === "free" \? \{\} : earnMark\(/g) ?? []).length;
-  check(`${f}: ${n} earn button(s) carry the coin from their words`, got === n, got);
+  const got = (s.match(/\{\.\.\.(\(busy \? \{\} : )?earnMark\(|\{\.\.\.\((v\.confirm === "free" \? \{\} : |i \? )earnMark\(/g) ?? []).length;
+  check(`${f}: ${n} earn button(s) carry the coin from their amount`, got === n, got);
 }
-check("Hiring now's two earn chips carry +1, as their words say", (src("app/post/hiring/HiringNow.tsx") + src("app/post/hiring/RoleDrawer.tsx")).match(/className="hn-earn" data-earn="1"/g)?.length === 2);
-check("People's earn chip: +1 coin, the words without a second plus", /className="ppl-earn" data-earn="1" onClick=\{\(\) => c\.openAdd\(\{ mode: "person" \}\)\}>\s*Add a person, earn 1 credit/.test(src("app/post/people/People.tsx")));
+check("Hiring now's two earn chips: a +1 credit coin, the action in words, plus 1 credit in the name", (src("app/post/hiring/HiringNow.tsx") + src("app/post/hiring/RoleDrawer.tsx")).match(/className="hn-earn" data-earn="1 credit" aria-label="[^"]+, plus 1 credit"/g)?.length === 2 && /Add it\n/.test(src("app/post/hiring/HiringNow.tsx")) && /Add who is hiring\n/.test(src("app/post/hiring/RoleDrawer.tsx")));
+check("People's earn chip: a +1 credit coin, Add a person", /className="ppl-earn" data-earn="1 credit" aria-label="Add a person, plus 1 credit" onClick=\{\(\) => c\.openAdd\(\{ mode: "person" \}\)\}>\s*Add a person\n/.test(src("app/post/people/People.tsx")));
+check("the coin fits +1 credit on one line", /\.tp-plus1 \{[^}]*padding: 0 7px;[^}]*white-space: nowrap;/.test(css));
 check("the add-their-email button is the earn chip in the new design", /className=\{btn\.startsWith\("m-btn"\) \? "m-give" : btn\}/.test(src("app/post/NoEmail.tsx")));
 
 console.log(`\nearn buttons: ${pass} passed, ${fail} failed`);

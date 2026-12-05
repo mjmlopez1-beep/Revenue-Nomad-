@@ -46,7 +46,7 @@ import { Ic } from "./icons";
 import { Av, Chip } from "./parts";
 import { coName, numWord } from "./model";
 import { AddToMerlin, DraftBtn, DraftSheet, GiveChips, PcAbout, PcHead, PersonBtn, PersonContacts, PopCard, cardCo, type PersonRef } from "./PersonCard";
-import { EARN_WORDS, clayNeverOf, earnMark, earnOf, personGives, tenureLine, whyTheyMatter, type WhyIn } from "./personModel";
+import { clayNeverOf, earnAmt, earnMark, earnOf, personGives, tenureLine, whyTheyMatter, type WhyIn } from "./personModel";
 import { ImportPicker } from "./ImportPicker";
 import { useAddThem } from "./AddConfirm";
 import { coPeople, hireFnOf, hiringManager, leadersFirst, linkedInPeople, nameKey, openRolesApart, openRolesN, openRolesOf, pathsIn, reportLine, seatWays, seatsOf, profileSearch, seatDates, webLink, type CoPerson, type NoPathSteps, type PathPerson, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
@@ -150,12 +150,12 @@ function PersonRow({ i, x, tags, line, fn }: { i: CoInfo; x: CoPerson; tags: Pat
             type="button"
             className="m-give sm"
             data-add-them
-            {...earnMark(addThem.words(addIn) ?? (addEarn ? EARN_WORDS[addEarn] : ""))}
+            {...earnMark(addThem.words(addIn)?.amt ?? earnAmt(addEarn), addThem.words(addIn)?.words ?? "Add them")}
             onClick={() => addThem.open(addIn)}
             title={`Check what Merlin will add for ${x.name ?? "them"}, then add it. Nothing is sent until you tap.`}
           >
             <Ic n="plus" />
-            {addThem.words(addIn) ?? `Add them${addEarn ? `, ${EARN_WORDS[addEarn]}` : ""}`}
+            {addThem.words(addIn)?.words ?? "Add them"}
           </button>
         )}
         {!i.c.hidden && x.name && (
@@ -261,9 +261,9 @@ export function HolderReach({ i, s, compact = false, gmail = null }: { i: CoInfo
         <span className="gk-a">
           <ClayButton f={f} kind="s" id={s.id} field="email" who={firstName} never={clayNeverOf(cardCo(i))} />
           {canAdd && fact && (
-            <button type="button" className="m-give" data-add-email {...earnMark(earn ? EARN_WORDS[earn] : "")} onClick={(e) => ui.edit(e.currentTarget, fact)}>
+            <button type="button" className="m-give" data-add-email {...earnMark(earnAmt(earn), "Add their email")} onClick={(e) => ui.edit(e.currentTarget, fact)}>
               <Ic n="plus" />
-              Add their email{earn ? `, ${EARN_WORDS[earn]}` : ""}
+              Add their email
             </button>
           )}
         </span>
@@ -286,7 +286,7 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
   const co = useMemo(() => cardCo(i), [i]);
   const g = useMemo(() => pathsIn(list, line, ways, fn), [list, line, ways, fn]);
   const addEarn = !i.c.hidden ? earnOf(c.me, { entity: "contact", field: "name", companyId: i.c.id, own: co.own }) : null;
-  const plus = addEarn ? `, ${EARN_WORDS[addEarn]}` : "";
+  const plus = earnAmt(addEarn);
   // Who hires for the function the signals point to (their open roles, else the member's own function): owner beta
   // 2026-12-03, "We don't know who the hiring manager was or who the marketing team reports into".
   const hireFn = useMemo(() => hireFnOf(i, fn), [i, fn]);
@@ -316,9 +316,9 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
           {!i.c.hidden && <p className="m-sub cvp-dec">{[hm.why, hm.person ? null : `Look for ${hm.role}.`].filter(Boolean).join(" ")}</p>}
         </div>
         {!i.c.hidden && (
-          <button type="button" className="m-give" {...earnMark(plus)} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })} title="Add someone who works here. Each fact you add earns a credit.">
+          <button type="button" className="m-give" {...earnMark(plus, "Add a person")} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })} title="Add someone who works here. Each fact you add earns a credit.">
             <Ic n="plus" />
-            Add a person{plus}
+            Add a person
           </button>
         )}
       </div>
@@ -352,9 +352,9 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
                 Website
               </a>
             )}
-            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })}>
+            <button type="button" className="m-give" {...earnMark(plus, "Add the leader you know")} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })}>
               <Ic n="plus" />
-              Add the leader you know{plus}
+              Add the leader you know
             </button>
           </div>
         )}
@@ -747,7 +747,7 @@ export function NoPath({ i, steps, line, fn, onDraft }: { i: CoInfo; steps: NoPa
   const addRef = useRef<HTMLButtonElement>(null);
   const L = steps.leader;
   const addEarn = earnOf(c.me, { entity: "contact", field: "name", companyId: i.c.id, own: cardCo(i).own });
-  const plus = addEarn ? `, ${EARN_WORDS[addEarn]}` : "";
+  const plus = earnAmt(addEarn);
   const r = L ? refOf(i, L) : null;
   // Only links that are really there: a step about pages Merlin has no address for is never shown.
   const looks = [steps.page, steps.site].filter((x): x is { href: string; label: string } => !!x).filter((x, n, a) => a.findIndex((y) => y.href === x.href) === n).slice(0, 2);
@@ -779,9 +779,9 @@ export function NoPath({ i, steps, line, fn, onDraft }: { i: CoInfo; steps: NoPa
                   <b>Find who decides.</b>
                   <small>Merlin has no leader on file here yet.</small>
                   <span className="cvn-acts">
-                    <button ref={addRef} type="button" className="m-give" {...earnMark(plus)} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })}>
+                    <button ref={addRef} type="button" className="m-give" {...earnMark(plus, "Add the leader you find")} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })}>
                       <Ic n="plus" />
-                      Add the leader you find{plus}
+                      Add the leader you find
                     </button>
                   </span>
                 </>

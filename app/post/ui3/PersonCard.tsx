@@ -53,7 +53,7 @@ import { Ic } from "./icons";
 import { Av } from "./parts";
 import { coTitle, openRole, relOfWarmth, type RelBand } from "./model";
 import { personDraftKey } from "@/lib/personDrafts";
-import { EARN_WORDS, cardOf, earnMark, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type ClayNever, type Contact, type ContactState, type Earn, type Give, type WhyIn } from "./personModel";
+import { cardOf, earnAmt, earnMark, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type ClayNever, type Contact, type ContactState, type Earn, type Give, type WhyIn } from "./personModel";
 import { isLeaderTitle, nameKey } from "./coIntel";
 import { useAddThem, type AddThemIn } from "./AddConfirm";
 import { addedWords } from "./addConfirmModel";
@@ -418,11 +418,11 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
             type="button"
             className="m-give"
             data-add-them
-            {...earnMark((addIn && addThem.words(addIn)) ?? (card.addThem ? EARN_WORDS[card.addThem] : ""))}
+            {...earnMark((addIn && addThem.words(addIn))?.amt ?? earnAmt(card.addThem), (addIn && addThem.words(addIn))?.words ?? "Add them")}
             onClick={() => (onClose(), addThem.open(addIn!))}
           >
             <Ic n="plus" />
-            {(addIn && addThem.words(addIn)) ?? `Add them${card.addThem ? `, ${EARN_WORDS[card.addThem]}` : ""}`}
+            {(addIn && addThem.words(addIn))?.words ?? "Add them"}
           </button>
         </div>
       )}
@@ -643,7 +643,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
           type="button"
           className="m-give cy-add"
           data-clay-add="person"
-          {...earnMark(quick.words)}
+          {...earnMark(quick.label.amt, quick.label.words)}
           disabled={busy}
           aria-busy={busy}
           title="Adds their name and this email to Merlin, where other members can open them. Only when you tap."
@@ -655,7 +655,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
             if (ok) toast(addedWords(quick.credits, quick.later));
           }}
         >
-          {busy ? "Adding" : quick.words}
+          {busy ? "Adding" : quick.label.words}
         </button>
       ) : null;
   } else if (s.k === "have" && s.src === "yours") {
@@ -677,7 +677,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
       <button
         type="button"
         className={v.confirm === "free" ? "m-link pc-confirm" : `m-give${v.confirm === "later" ? " later" : ""}`}
-        {...(v.confirm === "free" ? {} : earnMark(v.confirm === "later" ? EARN_WORDS.later : EARN_WORDS.credit))}
+        {...(v.confirm === "free" ? {} : earnMark(earnAmt(v.confirm === "later" ? "later" : "credit"), "Confirm it"))}
         disabled={busy}
         title={v.confirm === "free" ? "Says it's right, for everyone. It earns nothing this time." : v.confirm === "later" ? "Confirming earns a credit once your own seat here is checked." : "Confirming it earns you 1 credit."}
         onClick={async () => {
@@ -691,7 +691,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
         ) : (
           <>
             <Ic n="check" />
-            Confirm it, {v.confirm === "later" ? EARN_WORDS.later : EARN_WORDS.credit}
+            Confirm it
           </>
         )}
       </button>
@@ -726,9 +726,9 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
     if (s.clay === "never" && s.never === "no_hq" && co) parts.push(<CoAdd key="hq" label="Add the company's HQ" earn={coEarn("hq")} onEdit={coEdit("hq")} />);
     if (s.earn !== false && fact)
       parts.push(
-        <button key="add" type="button" className="m-give" {...earnMark(s.earn ? EARN_WORDS[s.earn] : "")} aria-label={`Add ${first ? `${first}'s` : "their"} ${label.toLowerCase()}${s.earn ? `, ${EARN_WORDS[s.earn]}` : ""}`} onClick={(e) => ui.edit(e.currentTarget, fact)}>
+        <button key="add" type="button" className="m-give" {...earnMark(earnAmt(s.earn), `Add ${first ? `${first}'s` : "their"} ${label.toLowerCase()}`)} onClick={(e) => ui.edit(e.currentTarget, fact)}>
           <Ic n="plus" />
-          Add it{s.earn ? `, ${EARN_WORDS[s.earn]}` : ""}
+          Add it
         </button>,
       );
     act = parts.length ? <>{parts}</> : null;
@@ -755,10 +755,9 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
 /** "Add the company's website" or HQ, for a credit where it earns: the fact editor opens in place. */
 function CoAdd({ label, earn, onEdit }: { label: string; earn: ReturnType<typeof earnOf>; onEdit: (el: HTMLElement) => void }) {
   return (
-    <button type="button" className="m-give" {...earnMark(earn ? EARN_WORDS[earn] : "")} onClick={(e) => onEdit(e.currentTarget)}>
+    <button type="button" className="m-give" {...earnMark(earnAmt(earn), label)} onClick={(e) => onEdit(e.currentTarget)}>
       <Ic n="plus" />
       {label}
-      {earn ? `, ${EARN_WORDS[earn]}` : ""}
     </button>
   );
 }
@@ -791,7 +790,7 @@ export function UseIt({ onClick }: { onClick: () => void }) {
 }
 
 /**
- * "Add it to Merlin, earn 1 credit": the address or phone from the member's own contacts goes into the record's empty slot,
+ * "Add it to Merlin" (+1 credit): the address or phone from the member's own contacts goes into the record's empty slot,
  * as if they typed it (perform "fill": the day's cap, California and every other rule a typed fact has). Only on this tap.
  */
 export function AddToMerlin({ fact, value, earn, first, field }: { fact: { entity: "contact"; id: string; field: string }; value: string; earn: Earn | null; first: string | null; field: "email" | "phone" }) {
@@ -803,10 +802,9 @@ export function AddToMerlin({ fact, value, earn, first, field }: { fact: { entit
       type="button"
       className="m-give"
       data-add-to-merlin={field}
-      {...earnMark(earn ? EARN_WORDS[earn] : "")}
+      {...earnMark(earnAmt(earn), `Add ${first ? `${first}'s` : "their"} ${what} to Merlin`)}
       disabled={busy}
       aria-busy={busy}
-      aria-label={`Add ${first ? `${first}'s` : "their"} ${what} to Merlin${earn ? `, ${EARN_WORDS[earn]}` : ""}`}
       title="Shares it on Merlin, where other members can open it. Only when you tap."
       onClick={async () => {
         setBusy(true);
@@ -815,7 +813,7 @@ export function AddToMerlin({ fact, value, earn, first, field }: { fact: { entit
       }}
     >
       <Ic n="plus" />
-      Add it to Merlin{earn ? `, ${EARN_WORDS[earn]}` : ""}
+      Add it to Merlin
     </button>
   );
 }
@@ -845,7 +843,7 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
           <button
             type="button"
             className={v.confirm === "free" ? "m-link pc-confirm" : `m-give${v.confirm === "later" ? " later" : ""}`}
-            {...(v.confirm === "free" ? {} : earnMark(v.confirm === "later" ? EARN_WORDS.later : EARN_WORDS.credit))}
+            {...(v.confirm === "free" ? {} : earnMark(earnAmt(v.confirm === "later" ? "later" : "credit"), "Confirm it"))}
             disabled={busy}
             title={v.confirm === "free" ? "Says it's right, for everyone. It earns nothing this time." : v.confirm === "later" ? "Confirming earns a credit once your own seat here is checked." : "Confirming it earns you 1 credit."}
             onClick={async () => {
@@ -859,7 +857,7 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
             ) : (
               <>
                 <Ic n="check" />
-                Confirm it, {v.confirm === "later" ? EARN_WORDS.later : EARN_WORDS.credit}
+                Confirm it
               </>
             )}
           </button>
@@ -876,9 +874,9 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
   else if (v.k === "after") body = <small>{v.what === "name" ? "Opens after their name" : "Opens with the company"}</small>;
   else if (v.k === "add")
     body = (
-      <button ref={addRef} type="button" className="m-give" {...earnMark(v.earn ? EARN_WORDS[v.earn] : "")} aria-label={`Add ${who ? `${who}'s` : "their"} ${label.toLowerCase()}${v.earn ? `, ${EARN_WORDS[v.earn]}` : ""}`} onClick={() => fact && addRef.current && ui.edit(addRef.current, fact)}>
+      <button ref={addRef} type="button" className="m-give" {...earnMark(earnAmt(v.earn), `Add ${who ? `${who}'s` : "their"} ${label.toLowerCase()}`)} onClick={() => fact && addRef.current && ui.edit(addRef.current, fact)}>
         <Ic n="plus" />
-        Add it{v.earn ? `, ${EARN_WORDS[v.earn]}` : ""}
+        Add it
       </button>
     );
   else body = <small>Not on file</small>;
@@ -945,7 +943,7 @@ export function PersonContacts({ r, profile = false, compact = false }: { r: Per
   );
 }
 
-/** Give-to-get chips on a list row: "Add Owen's email, earn 1 credit" opens the fact editor in place; "Confirm revenue, earn 1 credit" confirms the value shown. At most two. */
+/** Give-to-get chips on a list row: "Add Owen's email" (+1 credit) opens the fact editor in place; "Confirm revenue" (+1 credit) confirms the value shown. At most two. */
 export function GiveChips({ gives, className = "" }: { gives: Give[]; className?: string }) {
   const ui = useUi();
   if (!gives.length) return null;
@@ -966,10 +964,9 @@ function GiveChip({ g, onAdd, onConfirm }: { g: Give; onAdd: (el: HTMLElement) =
       ref={ref}
       type="button"
       className={`m-give sm${g.earn === "later" ? " later" : ""}`}
-      {...earnMark(EARN_WORDS[g.earn])}
+      {...earnMark(earnAmt(g.earn), `${g.label}${g.kind === "confirm" && g.v ? `: ${g.v}` : ""}`)}
       disabled={done}
       title={`${g.kind === "confirm" && g.v ? `Is it right? ${g.v}. ` : ""}${g.earn === "later" ? `${what} this earns a credit once your seat here is checked.` : `${what} this earns 1 credit.`}`}
-      aria-label={`${g.label}${g.kind === "confirm" && g.v ? `: ${g.v}` : ""}, ${EARN_WORDS[g.earn]}`}
       onClick={(e) => {
         e.stopPropagation();
         e.preventDefault();
@@ -980,7 +977,7 @@ function GiveChip({ g, onAdd, onConfirm }: { g: Give; onAdd: (el: HTMLElement) =
       }}
     >
       <Ic n={g.kind === "confirm" ? "check" : "plus"} />
-      {g.label}, {EARN_WORDS[g.earn]}
+      {g.label}
     </button>
   );
 }

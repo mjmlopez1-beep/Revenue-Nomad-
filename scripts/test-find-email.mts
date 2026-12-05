@@ -130,7 +130,7 @@ async function main() {
   };
   const f0 = { on: false, value: null, line: null, finding: false, code: null, run: () => {} };
   const button = (props: Record<string, unknown>) => renderToStaticMarkup(React.createElement(CL.ClayButton, { f: f0, kind: "p", id: "p_x", field: "email", who: "John", ...props } as never));
-  const fill = () => renderToStaticMarkup(React.createElement(CL.ClayFill, { kind: "p", id: "p_x", field: "email", label: "Email", who: "John", cell: { s: "empty" } } as never, React.createElement("span", { className: "add-it" }, "Add it, earn 1 credit")));
+  const fill = () => renderToStaticMarkup(React.createElement(CL.ClayFill, { kind: "p", id: "p_x", field: "email", label: "Email", who: "John", cell: { s: "empty" } } as never, React.createElement("span", { className: "add-it" }, "Add it")));
 
   /* ---------- 1. the button without Clay connected, and the connect sheet ---------- */
   console.log("\nThe button without Clay connected");
@@ -141,7 +141,7 @@ async function main() {
   const off = button({});
   check("RN_CLAY off for Merlin: the button still shows, the same way", />Find email with Clay</.test(off) && /data-clay-connect/.test(off), off);
   const offFill = fill();
-  check("a missing email slot keeps Add their email beside the button (Clay off)", /Add it, earn 1 credit/.test(offFill) && />Find email with Clay</.test(offFill), offFill);
+  check("a missing email slot keeps Add their email beside the button (Clay off)", /class="add-it">Add it</.test(offFill) && />Find email with Clay</.test(offFill), offFill);
   await statusAs({ on: true, connected: true, connectedAt: iso(NOW) });
   check("connected: Enrich with Clay runs the lookup (no sheet)", />Enrich with Clay</.test(button({})) && !/data-clay-connect/.test(button({})));
   await statusAs({ on: true, connected: true, broken: true });
@@ -177,7 +177,7 @@ async function main() {
   check("the company record's people rows (decision makers, people you know, others) use the same contact lines; someone known with no record too", /<PersonContacts r=\{r\} profile compact \/>/.test(people) && /x\.k\?\.email \|\| \(x\.name && !i\.c\.hidden\) \? <PersonContacts r=\{r\} compact \/>/.test(people));
   check("Fractionals who held seats here: each row and its person view carry the holder's email line (HolderReach)", /<HolderReach i=\{i\} s=\{w\.s\} compact \/>/.test(people) && /<HolderReach i=\{i\} s=\{s\} gmail=\{gmail\} \/>/.test(people));
   check("a seat holder not on Merlin: the find-email button by the seat (kind s), switched off with why where never", /<ClayButton f=\{f\} kind="s" id=\{s\.id\} field="email" who=\{firstName\} never=\{clayNeverOf\(cardCo\(i\)\)\} \/>/.test(people));
-  check("beside it, Add their email where Merlin holds their record", /Add their email\{earn \? `, \$\{EARN_WORDS\[earn\]\}` : ""\}/.test(people) && /data-add-email onClick=\{\(e\) => ui\.edit\(e\.currentTarget, fact\)\}/.test(people));
+  check("beside it, Add their email where Merlin holds their record", /^\s*Add their email$/m.test(people) && /data-add-email \{\.\.\.earnMark\(earnAmt\(earn\), "Add their email"\)\} onClick=\{\(e\) => ui\.edit\(e\.currentTarget, fact\)\}/.test(people));
   check("the full record's rows and Each person: the button whether or not Clay is on", /const clayOn = !!clay && entity === "contact";/.test(src("app/post/company/sections/Facts.tsx")));
   check("the note sheets (and Home's Find their email step, which opens the target's record): No email on file always has the button for a target", !/if \(!status\?\.on\) return null;/.test(src("app/post/NoEmail.tsx").split("function NoEmailClay")[1] ?? "x"));
   const css = src("app/post/clay/clay.css");

@@ -829,8 +829,8 @@ export function HiringNow() {
                 </button>
               )}
               <span className="wb-tb-sp" />
-              <button type="button" className="hn-earn" data-earn="1" onClick={() => c.openAdd({ mode: "engagement" })}>
-                Know of a role that is not here? Add it, earn 1 credit
+              <button type="button" className="hn-earn" data-earn="1 credit" aria-label="Know of a role that is not here? Add it, plus 1 credit" onClick={() => c.openAdd({ mode: "engagement" })}>
+                Know of a role that is not here? Add it
               </button>
             </div>
           </section>

@@ -16,7 +16,7 @@
  *                  record on file. The server validates as it always does (cleanValue, the daily cap).
  */
 import type { Action, Me, PersonRec } from "@/lib/tableTypes";
-import { earnOf, type Earn } from "./personModel";
+import { earnOf, type Earn, type EarnAmt } from "./personModel";
 
 /** The facts the sheet offers, in its order. */
 export const CONFIRM_FIELDS = ["name", "title", "relationship", "email", "linkedin"] as const;
@@ -144,11 +144,15 @@ export function confirmTotal(me: ConfirmMe, w: AddWho, rows: readonly ConfirmRow
   return { n: sent.length, credits: Math.min(earning, room), later: !!me.waitCos?.includes(w.companyId), room };
 }
 
-/** The main button's words: "Add to Merlin, earn 3 credits". */
-export function confirmButton(t: { n: number; credits: number; later: boolean }): string {
-  if (!t.n) return "Add to Merlin";
-  if (!t.credits) return "Add to Merlin";
-  return `Add to Merlin, earn ${t.credits} ${t.credits === 1 ? "credit" : "credits"}${t.later ? " once it's checked" : ""}`;
+/** A button's words and what the tap pays, shown as its coin ("Add to Merlin" with "+3 credits"). */
+export interface EarnLabel {
+  words: string;
+  amt: EarnAmt | null;
+}
+
+/** The main button: "Add to Merlin" with its coin, "+3 credits" (owner 2026-12-05: the coin carries the reward). */
+export function confirmButton(t: { n: number; credits: number; later: boolean }): EarnLabel {
+  return { words: "Add to Merlin", amt: t.n && t.credits ? { credits: t.credits, later: t.later } : null };
 }
 
 
@@ -170,18 +174,18 @@ export function confirmRequest(w: AddWho, rows: readonly ConfirmRow[]): { action
 }
 
 /**
- * The "Add them" button's words, from the same total the sheet opens with (its ticked defaults, capped by what the
- * member can still earn today), so the two never drift: "Add them, earn 4 credits", "Add them, earn 1 credit", or
- * "Add them to Merlin" when nothing earns today.
+ * The "Add them" button, from the same total the sheet opens with (its ticked defaults, capped by what the member can
+ * still earn today), so the two never drift: "Add them" with a "+4 credits" coin, or "Add them to Merlin" when nothing
+ * earns today.
  */
-export function addThemLabel(me: ConfirmMe, w: AddWho): string {
+export function addThemLabel(me: ConfirmMe, w: AddWho): EarnLabel {
   const t = confirmTotal(me, w, confirmRows(w));
-  if (!t.credits) return "Add them to Merlin";
-  return `Add them, earn ${t.credits} ${t.credits === 1 ? "credit" : "credits"}${t.later ? " once it's checked" : ""}`;
+  if (!t.credits) return { words: "Add them to Merlin", amt: null };
+  return { words: "Add them", amt: { credits: t.credits, later: t.later } };
 }
 
 /** The button's words for someone the page shows, or null with no name to add them by (the caller keeps its own words). */
-export const addThemWords = (me: ConfirmMe, x: AddWhoIn): string | null => {
+export const addThemWords = (me: ConfirmMe, x: AddWhoIn): EarnLabel | null => {
   const w = addWhoOf(x);
   return w ? addThemLabel(me, w) : null;
 };
@@ -191,13 +195,13 @@ export const addThemWords = (me: ConfirmMe, x: AddWhoIn): string | null => {
  * decision 2026-12-05): their name and that email, nothing else, through the same request and total as the sheet.
  * Null when there is no Clay email to add.
  */
-export function clayQuickAdd(me: ConfirmMe, w: AddWho): { actions: Action[]; credits: number; later: boolean; words: string } | null {
+export function clayQuickAdd(me: ConfirmMe, w: AddWho): { actions: Action[]; credits: number; later: boolean; label: EarnLabel } | null {
   if (w.recordId || w.pre.email?.src !== "clay") return null;
   const rows = confirmRows(w).map((r) => (r.field === "name" || r.field === "email" ? r : { ...r, on: false }));
   const req = confirmRequest(w, rows);
   if (!("actions" in req)) return null;
   const t = confirmTotal(me, w, rows);
-  return { actions: req.actions, credits: t.credits, later: t.later, words: confirmButton(t) };
+  return { actions: req.actions, credits: t.credits, later: t.later, label: confirmButton(t) };
 }
 
 /** The toast after an add: "Added. +1 credit". */

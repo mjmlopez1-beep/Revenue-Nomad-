@@ -21,7 +21,7 @@ import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { CLAY_NOTICE_WORDS, CLAY_SETTINGS, clayFinding, clayValueOf, disconnectClay, findWithClay, loadClay, rememberTap, startClay, takeClayNotice, takeWaitingTap, useClay } from "../clayClient";
 import { Sheet, useUi } from "../ui";
-import { CLAY_NEVER_WORDS, EARN_WORDS, earnMark, earnOf, type ClayNever } from "../ui3/personModel";
+import { CLAY_NEVER_WORDS, earnAmt, earnMark, earnOf, type ClayNever } from "../ui3/personModel";
 import "./clay.css";
 
 /** Clay's own mark (its colours, never changed), as the brand files give it. */
@@ -283,7 +283,7 @@ export function ClayValue({ value, label, add }: { value: string; label: string;
 }
 
 /**
- * "Add to Merlin, earn 1 credit", right in the box that shows what the member's own Clay found (owner decision
+ * "Add to Merlin" with its +1 credit coin, right in the box that shows what the member's own Clay found (owner decision
  * 2026-12-05): one tap puts it in the record's empty slot as if they typed it (perform "fill": the day's cap and every
  * rule a typed fact has). Private to them until that tap; nothing is added without it. `at`: the company, for what it earns.
  */
@@ -297,10 +297,9 @@ export function ClayAdd({ fact, value, at, who }: { fact: { entity: "contact"; i
       type="button"
       className="m-give cy-add"
       data-clay-add={fact.field}
-      {...earnMark(earn ? EARN_WORDS[earn] : "")}
+      {...earnMark(earnAmt(earn), `Add ${who ? `${who}'s` : "their"} ${fact.field} to Merlin`)}
       disabled={busy}
       aria-busy={busy}
-      aria-label={`Add ${who ? `${who}'s` : "their"} ${fact.field} to Merlin${earn ? `, ${EARN_WORDS[earn]}` : ""}`}
       title="Shares it on Merlin, where other members can open it. Only when you tap."
       onClick={async () => {
         setBusy(true);
@@ -309,7 +308,7 @@ export function ClayAdd({ fact, value, at, who }: { fact: { entity: "contact"; i
         if (r.ok) toast(earn === "credit" ? "Added. +1 credit" : earn === "later" ? "Added. It earns 1 credit once it's checked." : "Added to Merlin.");
       }}
     >
-      {busy ? "Adding" : `Add to Merlin${earn ? `, ${EARN_WORDS[earn]}` : ""}`}
+      {busy ? "Adding" : "Add to Merlin"}
     </button>
   );
 }

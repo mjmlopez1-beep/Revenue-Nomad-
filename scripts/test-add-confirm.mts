@@ -11,7 +11,7 @@
  *      Hiring for the seat), the member's own profile link; each prefill checked, the rest empty and unchecked.
  *   2. Clay (owner decision 2026-12-05): an email found with the member's Clay is prefilled, ticked, labeled "Found
  *      with your Clay" and counted; unticked, it is not sent. It enters shared state only on the tap, as a typed fact
- *      earning exactly 1 credit (the email box's one tap, Add to Merlin, earn 1 credit), and is nowhere before it. An
+ *      earning exactly 1 credit (the email box's one tap, Add to Merlin with a +1 credit coin), and is nowhere before it. An
  *      email from the member's own Google contacts is prefilled, checked, labeled "From your Google contacts", and
  *      wins the one slot over a Clay find.
  *   3. The credit total: one "+1" a checked fact, never past the day's cap, nothing once it is reached, "once it's
@@ -85,7 +85,18 @@ const read = (p: string) => readFileSync(path.join(root, p), "utf8");
 const state = () => readFileSync(path.join(dir, "intel.json"), "utf8");
 
 async function main() {
-  const M = await import("../app/post/ui3/addConfirmModel.ts");
+  const M0 = await import("../app/post/ui3/addConfirmModel.ts");
+  const PM = await import("../app/post/ui3/personModel.ts");
+  // Owner 2026-12-05: "Instead of earn 1 credit it should just show +1 credit". A label is the action's words and the
+  // amount (the coin reads +N credits); spoken, it is the words then "plus N credits" (withPlus). The checks read that.
+  type L = { words: string; amt: { credits: number; later?: boolean } | null } | null;
+  const say = (l: L) => (l ? PM.withPlus(l.words, l.amt) : null);
+  const M = {
+    ...M0,
+    confirmButton: (t: Parameters<typeof M0.confirmButton>[0]) => say(M0.confirmButton(t))!,
+    addThemLabel: (...a: Parameters<typeof M0.addThemLabel>) => say(M0.addThemLabel(...a))!,
+    addThemWords: (...a: Parameters<typeof M0.addThemWords>) => say(M0.addThemWords(...a)),
+  };
   const T = await import("../lib/table.ts");
   const LARK = T.tableInternals.pubId("c_lark");
   const me = { earned24h: 0, earnCap: 25, earnResetsAt: null, sellEarnLeft: 5, waitCos: [] as string[] };
@@ -135,41 +146,41 @@ async function main() {
 
   // The email box's one tap for someone not on Merlin yet: their name and the Clay email, nothing else.
   const quick = M.clayQuickAdd(me, darcey)!;
-  check("one tap from the Clay box: name and the Clay email only, the sheet's own total", !!quick && quick.actions.length === 1 && JSON.stringify((quick.actions[0] as { person: unknown }).person) === JSON.stringify({ name: "Dana Harlow", email: CLAY }) && quick.credits === 2 && quick.words === "Add to Merlin, earn 2 credits", quick);
+  check("one tap from the Clay box: name and the Clay email only, the sheet's own total", !!quick && quick.actions.length === 1 && JSON.stringify((quick.actions[0] as { person: unknown }).person) === JSON.stringify({ name: "Dana Harlow", email: CLAY }) && quick.credits === 2 && quick.label.words === "Add to Merlin" && say(quick.label) === "Add to Merlin, plus 2 credits", quick);
   check("one tap: none without a Clay email, none for a record (that is a single fill)", M.clayQuickAdd(me, google) === null && M.clayQuickAdd(me, { ...darcey, recordId: "p_x" }) === null);
   check("the toast after: Added. +1 credit", M.addedWords(1, false) === "Added. +1 credit" && M.addedWords(2, false) === "Added. +2 credits" && M.addedWords(0, false) === "Added to Merlin.");
   const clayUi = read("app/post/clay/Clay.tsx");
-  check("the Clay box's button: one tap, a typed fill, Add to Merlin, earn 1 credit, Added. +1 credit", /export function ClayAdd/.test(clayUi) && /ui\.act\(\{ type: "fill", \.\.\.fact, value \}/.test(clayUi) && /Add to Merlin, earn 1 credit/.test(clayUi) && /Added\. \+1 credit/.test(clayUi), null);
+  check("the Clay box's button: one tap, a typed fill, Add to Merlin with its +1 credit coin, Added. +1 credit", /export function ClayAdd/.test(clayUi) && /ui\.act\(\{ type: "fill", \.\.\.fact, value \}/.test(clayUi) && /: "Add to Merlin"\}/.test(clayUi) && /earnMark\(earnAmt\(earn\), `Add/.test(clayUi) && /Added\. \+1 credit/.test(clayUi), null);
   check("the Clay box reads Private to you until you add it", /Private to you until you add it/.test(read("lib/clay/types.ts")) && /Found with your Clay\. Private to you until you add it\./.test(read("app/post/ui3/personModel.ts")));
   const noName = M.addWhoOf({ companyId: LARK, company: "Larkspur Analytics", name: null, tags: ["decides"] });
   check("no name to add them by: the plain form", noName === null);
 
   /* 3. The credit total */
   const t4 = M.confirmTotal(me, darcey, rows);
-  check("total: one credit a checked fact, the Clay email counted", t4.n === 5 && t4.credits === 5 && M.confirmButton(t4) === "Add to Merlin, earn 5 credits", t4);
+  check("total: one credit a checked fact, the Clay email counted", t4.n === 5 && t4.credits === 5 && M.confirmButton(t4) === "Add to Merlin, plus 5 credits", t4);
   const off = rows.map((r) => (r.field === "linkedin" ? { ...r, on: false } : r));
-  check("total: unticking takes it off", M.confirmTotal(me, darcey, off).credits === 4 && M.confirmButton(M.confirmTotal(me, darcey, off)) === "Add to Merlin, earn 4 credits");
+  check("total: unticking takes it off", M.confirmTotal(me, darcey, off).credits === 4 && M.confirmButton(M.confirmTotal(me, darcey, off)) === "Add to Merlin, plus 4 credits");
   const near = M.confirmTotal({ ...me, earned24h: 23 }, darcey, rows);
   check("total: never past the day's cap", near.credits === 2 && near.room === 2 && near.n === 5, near);
   const full = M.confirmTotal({ ...me, earned24h: 25 }, darcey, rows);
   check("total: nothing once the cap is reached, and it still adds", full.credits === 0 && M.confirmButton(full) === "Add to Merlin");
   const wait = M.confirmTotal({ ...me, waitCos: [LARK] }, darcey, rows);
-  check("total: once it's checked where the member's seat waits", M.confirmButton(wait) === "Add to Merlin, earn 5 credits once it's checked", M.confirmButton(wait));
+  check("total: once it's checked where the member's seat waits", M.confirmButton(wait) === "Add to Merlin, plus 5 credits once it's checked", M.confirmButton(wait));
   // The row's Add them button: the sheet's own total, by the same function, so the two can't drift.
-  check("Add them's words are the sheet's opening total", M.addThemLabel(me, darcey) === "Add them, earn 5 credits" && M.addThemLabel(me, darcey) === M.confirmButton(M.confirmTotal(me, darcey, M.confirmRows(darcey))).replace("Add to Merlin", "Add them"), M.addThemLabel(me, darcey));
-  check("Add them: capped by what is left today", M.addThemLabel({ ...me, earned24h: 24 }, darcey) === "Add them, earn 1 credit" && M.addThemLabel({ ...me, earned24h: 22 }, darcey) === "Add them, earn 3 credits");
+  check("Add them's words are the sheet's opening total", M.addThemLabel(me, darcey) === "Add them, plus 5 credits" && M.addThemLabel(me, darcey) === M.confirmButton(M.confirmTotal(me, darcey, M.confirmRows(darcey))).replace("Add to Merlin", "Add them"), M.addThemLabel(me, darcey));
+  check("Add them: capped by what is left today", M.addThemLabel({ ...me, earned24h: 24 }, darcey) === "Add them, plus 1 credit" && M.addThemLabel({ ...me, earned24h: 22 }, darcey) === "Add them, plus 3 credits");
   check("Add them: nothing earnable today reads Add them to Merlin", M.addThemLabel({ ...me, earned24h: 25 }, darcey) === "Add them to Merlin" && M.addThemLabel({ ...me, earnResetsAt: "2026-12-06T00:00:00Z" } as never, darcey) === "Add them to Merlin");
-  check("Add them: once it's checked where the member's seat waits", M.addThemLabel({ ...me, waitCos: [LARK] }, darcey) === "Add them, earn 5 credits once it's checked");
-  check("Add them: a name-only add earns 1", M.addThemWords(me, { companyId: LARK, company: "Larkspur Analytics", name: "Nia Nameonly" }) === "Add them, earn 1 credit" && M.addThemWords(me, { companyId: LARK, company: "Larkspur Analytics", name: null }) === null);
-  check("every Add them button words itself with the sheet's total (addThemWords)", /addThem\.words\(addIn\)/.test(read("app/post/ui3/CompanyPeople.tsx")) && /addThem\.words\(addIn\)/.test(read("app/post/ui3/PersonCard.tsx")) && /addWords=\{addThem\.words\(addIn\(whoRow\)\)\}/.test(read("app/post/people/People.tsx")) && /addThem\.words\(addIn\(k\)\)/.test(read("app/post/company/CompanyPage.tsx")) && /addWords \?\?/.test(read("app/post/PersonBubble.tsx")) && /addThemLabel\(/.test(read("app/post/ui3/AddConfirm.tsx")));
-  check("the button reads 1 credit in the singular", M.confirmButton({ n: 1, credits: 1, later: false }) === "Add to Merlin, earn 1 credit");
+  check("Add them: once it's checked where the member's seat waits", M.addThemLabel({ ...me, waitCos: [LARK] }, darcey) === "Add them, plus 5 credits once it's checked");
+  check("Add them: a name-only add earns 1", M.addThemWords(me, { companyId: LARK, company: "Larkspur Analytics", name: "Nia Nameonly" }) === "Add them, plus 1 credit" && M.addThemWords(me, { companyId: LARK, company: "Larkspur Analytics", name: null }) === null);
+  check("every Add them button words itself with the sheet's total (addThemWords)", /addThem\.words\(addIn\)/.test(read("app/post/ui3/CompanyPeople.tsx")) && /addThem\.words\(addIn\)/.test(read("app/post/ui3/PersonCard.tsx")) && /addWords=\{addThem\.words\(addIn\(whoRow\)\)\}/.test(read("app/post/people/People.tsx")) && /addThem\.words\(addIn\(k\)\)/.test(read("app/post/company/CompanyPage.tsx")) && /addWords\?\.words \?\? "Add them"/.test(read("app/post/PersonBubble.tsx")) && /addThemLabel\(/.test(read("app/post/ui3/AddConfirm.tsx")));
+  check("the button reads 1 credit in the singular", M.confirmButton({ n: 1, credits: 1, later: false }) === "Add to Merlin, plus 1 credit");
 
   // The server: the tap's request as it is (the Clay email unticked here), paid what the button said, and the Clay
   // find nowhere in shared state until its own tap.
   check("before any tap: the Clay find is nowhere in Merlin's shared state", !state().includes(CLAY));
   const before = (await T.buildView("tok-a-ac", { asMember: true, fresh: true })).me.credits;
   if (!("actions" in reqNoClay)) throw new Error("no request");
-  check("the button said 4 with the Clay email unticked", M.confirmButton(M.confirmTotal(me, darcey, noClay)) === "Add to Merlin, earn 4 credits");
+  check("the button said 4 with the Clay email unticked", M.confirmButton(M.confirmTotal(me, darcey, noClay)) === "Add to Merlin, plus 4 credits");
   const r1 = await T.perform("tok-a-ac", reqNoClay.actions[0] as never);
   const after = (await T.buildView("tok-a-ac", { asMember: true, fresh: true })).me.credits;
   check("server: Dana is added", /Added Dana Harlow at Larkspur Analytics/.test(r1.message), r1.message);

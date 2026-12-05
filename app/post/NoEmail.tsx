@@ -8,7 +8,7 @@
  *   on Merlin, locked     Unlock it · 1 credit (the record's own unlock: it quotes, asks first, offers Undo)
  *   not on Merlin yet     Find <first name> on LinkedIn (owner audit 2026-12-03): the note is copied and a LinkedIn
  *                         people search for their name and company opens in a new tab, by the member's tap only;
- *                         "Add their email, earn 1 credit" when the member knows it (the record's own add-a-fact
+ *                         "Add their email" (+1 credit) when the member knows it (the record's own add-a-fact
  *                         editor); the find-email button (the member's own Clay, their credits, the result
  *                         private to them), always: not connected, it says how to connect Clay
  *   a fellow member       Message on Merlin, where the page has it
@@ -19,7 +19,7 @@ import { useState, type ReactNode } from "react";
 import { linkedinSearchLink } from "@/lib/moveNote";
 import { useUiMaybe } from "./ui";
 import { copyText } from "./hooks";
-import { EARN_WORDS, earnMark, earnOf, type ClayNever } from "./ui3/personModel";
+import { earnAmt, earnMark, earnOf, type ClayNever } from "./ui3/personModel";
 import { ClayAdd, ClayButton, ClayValue, useClayFind } from "./clay/Clay";
 import type { ClayKind } from "@/lib/clay/types";
 import "./noemail.css";
@@ -124,7 +124,7 @@ export function FindOnLinkedIn({ find, first, btn, onUsed }: { find: NonNullable
   );
 }
 
-/** "Add their email, earn 1 credit": the record's own add-a-fact editor, in place. What it earns is what the server pays (earnOf). */
+/** "Add their email" (+1 credit): the record's own add-a-fact editor, in place. What it earns is what the server pays (earnOf). */
 function AddEmail({ personId, companyId, first, btn }: { personId: string; companyId: string; first: string | null; btn: string }) {
   const ui = useUiMaybe();
   if (!ui) return null;
@@ -134,11 +134,10 @@ function AddEmail({ personId, companyId, first, btn }: { personId: string; compa
       type="button"
       className={btn.startsWith("m-btn") ? "m-give" : btn}
       data-add-email
-      {...earnMark(earn ? EARN_WORDS[earn] : "")}
-      aria-label={`Add ${first ? `${first}'s` : "their"} email${earn ? `, ${EARN_WORDS[earn]}` : ""}`}
+      {...earnMark(earnAmt(earn), `Add ${first ? `${first}'s` : "their"} email`)}
       onClick={(e) => ui.edit(e.currentTarget, { entity: "contact", id: personId, field: "email" })}
     >
-      Add their email{earn ? `, ${EARN_WORDS[earn]}` : ""}
+      Add their email
     </button>
   );
 }

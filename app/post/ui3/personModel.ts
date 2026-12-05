@@ -36,18 +36,37 @@ export function confirmEarnOf(me: EarnMe, companyId: string, cell: Cell | undefi
   if (me.earnResetsAt || me.earned24h >= me.earnCap) return null;
   return "credit";
 }
-/** The chip's words for what adding earns. */
-/** What adding or confirming earns, said as earning (owner audit 2026-12-03: "Add it, earn 1 credit", never "+1 credit", which reads as a cost). */
-export const EARN_WORDS: Record<Earn, string> = { credit: "earn 1 credit", later: "earn 1 credit once it's checked" };
 /**
- * The credit coin on an earn button (globals.css, "earn buttons"): read from the button's own words, so the coin
- * never says more than the label. "Add them, earn 3 credits" gives a +3 coin, "..., earn 1 credit once it's checked"
- * a pending +1, words that earn nothing no coin at all.
+ * What adding or confirming earns, said in a sentence ("Add what you know and earn 1 credit once it's checked", the
+ * tooltips). On the buttons themselves the reward is the coin, "+1 credit" (owner 2026-12-05: "Instead of earn 1 credit
+ * it should just show +1 credit"): see earnMark.
  */
-export function earnMark(words: string | null | undefined): { "data-earn"?: string; "data-later"?: string } {
-  const m = /\bearn (\d+) credits?\b/.exec(words ?? "");
-  if (!m) return {};
-  return /once it's checked/.test(words ?? "") ? { "data-earn": m[1], "data-later": "" } : { "data-earn": m[1] };
+export const EARN_WORDS: Record<Earn, string> = { credit: "earn 1 credit", later: "earn 1 credit once it's checked" };
+/** What one tap pays: how many credits, and whether they wait until the member's own seat is checked. */
+export interface EarnAmt {
+  credits: number;
+  later?: boolean;
+}
+/** The amount an earn chip pays, from the server's rule (earnOf): 1 credit, now or once it's checked. */
+export const earnAmt = (earn: Earn | null | undefined): EarnAmt | null => (earn ? { credits: 1, later: earn === "later" } : null);
+/** "1 credit", "3 credits". */
+export const creditsWord = (n: number) => `${n} ${n === 1 ? "credit" : "credits"}`;
+/** The reward said aloud: "plus 1 credit", "plus 1 credit once it's checked"; "" when the tap earns nothing. */
+export const plusWords = (amt: EarnAmt | null | undefined) => (amt && amt.credits > 0 ? `plus ${creditsWord(amt.credits)}${amt.later ? " once it's checked" : ""}` : "");
+/** The button's words with its reward, for its accessible name and plain text: "Add to Merlin, plus 1 credit". */
+export const withPlus = (words: string, amt: EarnAmt | null | undefined) => (plusWords(amt) ? `${words}, ${plusWords(amt)}` : words);
+/**
+ * The props of an earn button (globals.css, "earn buttons"): its coin, "+1 credit" (data-earn, hollow with data-later
+ * while it waits for the member's seat to be checked), from the amount itself, never parsed from words; and, given the
+ * button's words, its accessible name with the reward ("Add to Merlin, plus 1 credit"). Nothing earned, no coin.
+ */
+export function earnMark(amt: EarnAmt | null | undefined, words?: string): { "data-earn"?: string; "data-later"?: string; "aria-label"?: string; title?: string } {
+  const on = !!amt && amt.credits > 0;
+  return {
+    ...(on ? { "data-earn": creditsWord(amt.credits) } : {}),
+    ...(on && amt.later ? { "data-later": "", title: `Earns ${creditsWord(amt.credits)} once your own seat here is checked.` } : {}),
+    ...(words ? { "aria-label": withPlus(words, amt) } : {}),
+  };
 }
 
 export interface FactAt {

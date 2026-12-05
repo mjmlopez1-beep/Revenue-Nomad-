@@ -271,7 +271,7 @@ async function main() {
   check("earnOf: +1 credit where a fill earns", PM.earnOf(me, { entity: "contact", field: "email", companyId: "c1" }) === "credit");
   check("earnOf: nothing past the day's cap", PM.earnOf({ ...me, earned24h: 25 }, { entity: "contact", field: "email", companyId: "c1" }) === null && PM.earnOf({ ...me, earnResetsAt: ago(-3_600_000) }, { entity: "company", field: "website", companyId: "c1" }) === null);
   check("earnOf: a pick-list answer past the day's 5 earns nothing, except at the member's own company", PM.earnOf({ ...me, sellEarnLeft: 0 }, { entity: "company", field: "industry", companyId: "c1" }) === null && PM.earnOf({ ...me, sellEarnLeft: 0 }, { entity: "company", field: "industry", companyId: "c1", own: true }) === "credit" && PM.earnOf({ ...me, sellEarnLeft: 0 }, { entity: "company", field: "website", companyId: "c1" }) === "credit");
-  // Owner audit 2026-12-03: earning reads as earning ("Add it, earn 1 credit"), never "+1 credit".
+  // EARN_WORDS stays for sentences and tooltips; the buttons name the action and carry a +1 credit coin (owner 2026-12-05).
   check("earnOf: at a company where the member's own seat waits, credit after it's checked", PM.earnOf({ ...me, waitCos: ["c1"] }, { entity: "company", field: "website", companyId: "c1" }) === "later" && PM.EARN_WORDS.later === "earn 1 credit once it's checked" && PM.EARN_WORDS.credit === "earn 1 credit");
 
   check("Me.waitCos names the company where Fran's own new seat waits, and only there", JSON.stringify(view.me.waitCos) === JSON.stringify([WAIT]), view.me.waitCos);
@@ -311,7 +311,7 @@ async function main() {
   // The pages: chips come from these rules only, and nothing offers a credit for confirming.
   const ui3Files = readdirSync(path.join(root, "app/post/ui3")).filter((f) => /\.(tsx|ts)$/.test(f));
   const all = ui3Files.map((f) => read(`app/post/ui3/${f}`)).join("\n");
-  check("Confirm chips come from the server's pay flag only (confirmEarnOf reads Cell.pay)", /confirmEarnOf\(me, companyId, cell\)/.test(read("app/post/ui3/personModel.ts")) && /cell\.pay/.test(read("app/post/ui3/personModel.ts")) && /Confirm it, /.test(all)); // owner audit 2026-12-03: "Confirm it, earn 1 credit"
+  check("Confirm chips come from the server's pay flag only (confirmEarnOf reads Cell.pay)", /confirmEarnOf\(me, companyId, cell\)/.test(read("app/post/ui3/personModel.ts")) && /cell\.pay/.test(read("app/post/ui3/personModel.ts")) && /earnMark\(earnAmt\(v\.confirm === "later" \? "later" : "credit"\), "Confirm it"\)/.test(all)); // owner audit 2026-12-03: "Confirm it, earn 1 credit"; owner 2026-12-05: "Confirm it" with a +1 credit coin
 
   /* ---------- 4. paid confirmations ---------- */
   console.log("\nPaid confirmations");

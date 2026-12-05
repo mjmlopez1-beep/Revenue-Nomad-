@@ -29,6 +29,7 @@ import { IconExternal, initials, useToast } from "../ui/shared";
 import type { CoInfo } from "./model";
 import { personCoverOf } from "./model";
 import { earnMark } from "./ui3/personModel";
+import type { EarnLabel } from "./ui3/addConfirmModel";
 import { ClayFill } from "./clay/Clay";
 import { NameAndTitle, RowFact } from "./Tables";
 import { Anchored, useUi } from "./ui";
@@ -131,7 +132,7 @@ export interface PersonBubbleProps {
   /** Add them (or their missing facts) to earn credits. */
   onAdd?: () => void;
   /** The Add button's words, from the confirm sheet's own total (ui3/addConfirmModel.ts addThemWords). */
-  addWords?: string | null;
+  addWords?: EarnLabel | null;
   /** The list chip ("On your list Sales-led SaaS"), when they are on one. */
   chips?: string[];
   /** Your way in, where the page has its own (the company page's Ways in tab); else Warm paths. */
@@ -285,8 +286,8 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
                 </Line>
               )}
               {onAdd && !coLocked && (
-                <button type="button" className="pb-earn" {...earnMark(addWords ?? "Add them, earn 1 credit")} onClick={onAdd}>
-                  {addWords ?? "Add them, earn 1 credit"}
+                <button type="button" className="pb-earn" {...earnMark(addWords ? addWords.amt : { credits: 1 }, addWords?.words ?? "Add them")} onClick={onAdd}>
+                  {addWords?.words ?? "Add them"}
                 </button>
               )}
             </>

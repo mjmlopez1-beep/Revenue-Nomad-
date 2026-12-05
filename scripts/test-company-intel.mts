@@ -233,7 +233,7 @@ async function main() {
   /* ---------- 5. no warm path ---------- */
   console.log("\nNo warm path");
   const st = CI.noPathSteps(none, null);
-  check("no leader on file: step 1 is Add the leader you find", st.leader === null && /Add the leader you find\{plus\}/.test(people));
+  check("no leader on file: step 1 is Add the leader you find", st.leader === null && /earnMark\(plus, "Add the leader you find"\)/.test(people));
   check("step 2: their website and their public company page (its people), from what is on file", st.site?.href === "https://quietmill.example/" && st.page?.href === "https://www.linkedin.com/company/quiet-millqa/people/", st);
   check("step 3: a direct note, to nobody named (no name invented)", st.draftTo === null && /to=\{null\}/.test(people) && /kind: "buyer",\s*company: i\.c\.name,\s*to: null/.test(people));
   const st2 = CI.noPathSteps(tx, txLine);
@@ -244,8 +244,8 @@ async function main() {
   console.log("\nThe words");
   const modelSrc = read("app/post/ui3/model.ts");
   check("Fits your ideal client, never Fits your practice, on this page", /"Fits your ideal client"/.test(modelSrc) && /\bFITS_IDEAL\b/.test(company) && !/Fits your practice/.test(company.replace(/\/\*[\s\S]*?\*\//g, "")));
-  // Owner audit 2026-12-03: earning reads as earning, "Enrich, earn 1 credit" (was "Enrich +1").
-  check("Enrich, earn 1 credit, with the tooltip Add what you know to earn 1 credit", /"Enrich, earn 1 credit"/.test(company) && /"Add what you know to earn 1 credit"/.test(modelSrc) && /\bENRICH_TIP\b/.test(company) && !/ADD_WHAT_YOU_KNOW/.test(company));
+  // Owner audit 2026-12-03: "Enrich, earn 1 credit" (was "Enrich +1"); owner 2026-12-05: "Enrich" with a coin reading +1 credit.
+  check("Enrich, its +1 credit coin from the amount, with the tooltip Add what you know to earn 1 credit", /earnMark\(earn === "credit" \? earnAmt\(earn\) : null, "Enrich"\)/.test(company) && /^\s*Enrich$/m.test(company) && !/Enrich, earn/.test(company) && /"Add what you know to earn 1 credit"/.test(modelSrc) && /\bENRICH_TIP\b/.test(company) && !/ADD_WHAT_YOU_KNOW/.test(company));
   // Changed (owner audit 2026-12-03): the fit counts out of every criterion asked, so a fact not on file reads "Not matched yet".
   check("Not counted says what it means: Not matched yet", /"Not matched yet"/.test(modelSrc) && /\bNOT_IN_FIT\b/.test(company) && !/>Not counted</.test(company));
   const words = [company, people, read("app/post/ui3/coIntel.ts")].join("\n").replace(/\/\*[\s\S]*?\*\//g, "");

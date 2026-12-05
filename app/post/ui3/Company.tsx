@@ -38,7 +38,7 @@ import { clayTapWaiting } from "../clayClient";
 import { PersonBtn, PersonDraftSheet, cardCo, useClayBack, type PersonRef } from "./PersonCard";
 import { takeCompanyIntent } from "./companyIntent";
 import { usePipeline } from "../pipelineStore";
-import { EARN_WORDS, earnMark, earnOf } from "./personModel";
+import { EARN_WORDS, earnAmt, earnMark, earnOf } from "./personModel";
 import { useUi } from "../ui";
 import { LockedPair, lockedPairOn } from "../LockedPair";
 import { coPeople, leadersFirst, nameKey, noPathSteps, openRolesOf, reportLine, seatWays, seatsOf, type OpenRoleLine } from "./coIntel";
@@ -682,12 +682,12 @@ function EnrichBtn({ i, field, onRecord }: { i: CoInfo; field: string | null; on
       ref={ref}
       type="button"
       className="m-give sm"
-      {...earnMark(earn === "credit" ? EARN_WORDS.credit : "")}
+      {...earnMark(earn === "credit" ? earnAmt(earn) : null, "Enrich")}
       title={earn === "later" ? `Add what you know and ${EARN_WORDS.later}` : earn ? ENRICH_TIP : "Add what you know. It earns no credit today."}
       onClick={() => (field && !i.c.hidden && ref.current ? ui.edit(ref.current, { entity: "company", id: i.c.id, field }) : onRecord())}
     >
       <Ic n="plus" />
-      {earn === "credit" ? "Enrich, earn 1 credit" : "Enrich"}
+      Enrich
     </button>
   );
 }

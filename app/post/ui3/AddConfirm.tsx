@@ -18,7 +18,7 @@ import { clayContactId } from "@/lib/clay/types";
 import { IconCheck, useToast } from "../../ui/shared";
 import { Sheet, useUi } from "../ui";
 import { clayValueOf, useClay } from "../clayClient";
-import { SRC_WORDS, addThemLabel, addWhoOf, clayQuickAdd, confirmButton, confirmRequest, confirmRows, confirmTotal, rowEarn, sentRows, type AddWho, type AddWhoIn, type ConfirmField, type ConfirmRow } from "./addConfirmModel";
+import { SRC_WORDS, addThemLabel, addWhoOf, clayQuickAdd, confirmButton, confirmRequest, confirmRows, confirmTotal, rowEarn, sentRows, type AddWho, type EarnLabel, type AddWhoIn, type ConfirmField, type ConfirmRow } from "./addConfirmModel";
 import { earnMark } from "./personModel";
 import "./addConfirm.css";
 
@@ -43,8 +43,8 @@ export function useAddThem() {
       const who = whoOf(x);
       return who ? clayQuickAdd(ui.me, who) : null;
     },
-    /** "Add them, earn 4 credits", or null with no name to add them by (the caller keeps its own words). */
-    words: (x: AddThemIn): string | null => {
+    /** "Add them" and its "+4 credits" coin, or null with no name to add them by (the caller keeps its own words). */
+    words: (x: AddThemIn): EarnLabel | null => {
       const who = whoOf(x);
       return who ? addThemLabel(ui.me, who) : null;
     },
@@ -110,8 +110,8 @@ export function AddConfirm({ who, onClose }: { who: AddWho; onClose: () => void 
           {total.n > 0 && total.room < total.n && (
             <p className="ac-cap">{total.room ? `You can earn ${total.room} more ${total.room === 1 ? "credit" : "credits"} today. The rest still saves.` : `You've earned today's ${ui.me.earnCap} credits. This still saves.`}</p>
           )}
-          <button type="button" className={`btn ${total.credits ? "btn-volt" : "btn-pine"} ac-go`} data-add-confirm {...(busy ? {} : earnMark(confirmButton(total)))} disabled={busy || nothing} aria-busy={busy} onClick={() => void submit()}>
-            {busy ? "Adding" : confirmButton(total)}
+          <button type="button" className={`btn ${total.credits ? "btn-volt" : "btn-pine"} ac-go`} data-add-confirm {...(busy ? {} : earnMark(confirmButton(total).amt, confirmButton(total).words))} disabled={busy || nothing} aria-busy={busy} onClick={() => void submit()}>
+            {busy ? "Adding" : confirmButton(total).words}
           </button>
         </div>
       }
@@ -136,7 +136,7 @@ export function AddConfirm({ who, onClose }: { who: AddWho; onClose: () => void 
                     <label className="ac-lbl" htmlFor={r.field === "relationship" ? undefined : fid}>
                       {LABEL[r.field]}
                     </label>
-                    {earn && <span className={`ac-plus num${r.on ? "" : " off"}`}>+1</span>}
+                    {earn && <span className={`ac-plus num${r.on ? "" : " off"}`}>+1 credit</span>}
                   </span>
                   {r.field === "relationship" ? (
                     <div className="ac-chips" role="radiogroup" aria-label={LABEL.relationship}>

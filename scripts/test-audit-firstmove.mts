@@ -4,13 +4,13 @@
  *   npx tsx scripts/test-audit-firstmove.mts      exits 1 on any failure
  *
  *   - No email on file: "Find <first name> on LinkedIn" copies the note and opens a LinkedIn people search
- *     (a plain https link, a new tab, the company only where the member can see it), and "Add their email,
- *     earn 1 credit" opens the record's own add-a-fact editor; nothing is sent from either (NoEmail, NoteSheet,
+ *     (a plain https link, a new tab, the company only where the member can see it), and "Add their email"
+ *     (+1 credit) opens the record's own add-a-fact editor; nothing is sent from either (NoEmail, NoteSheet,
  *     the person card);
  *   - Mark as sent, or a note used, puts the company in the pipeline at Sent: from today's move, and from a
  *     drafted note at a company outside today's moves (Home's fallback, pipeline.sent);
  *   - "Default voice · Edit" until the member sets a voice (a saved default reads as the default);
- *   - earning reads as earning ("Add it, earn 1 credit"), and "How credits work" holds the rules in one place;
+ *   - earning reads as earning (owner 2026-12-05: "Add it" with a coin reading +1 credit), and "How credits work" holds the rules in one place;
  *   - company names shown as the brand alone and capitalised, the stored name kept; "1 person you already know";
  *     a seat from 2025 to 2025 reads "2025".
  *
@@ -117,7 +117,9 @@ async function main() {
   console.log("\ncredits wording");
   check("EARN_WORDS: earn 1 credit", PM.EARN_WORDS.credit === "earn 1 credit" && PM.EARN_WORDS.later === "earn 1 credit once it's checked");
   const card = src("app/post/ui3/PersonCard.tsx");
-  check("the person card: Add it, earn 1 credit (no '· +1')", /Add it\{s\.earn \? `, \$\{EARN_WORDS\[s\.earn\]\}`/.test(card) && !/· \+1|\+1 credit/.test(card.replace(/\/\*\*[\s\S]*?\*\//g, "")));
+  // Owner 2026-12-05: "Instead of earn 1 credit it should just show +1 credit". The words name the action; the coin
+  // (data-earn from earnMark, set from the amount) reads +1 credit; the accessible name says "plus 1 credit".
+  check("the person card: Add it, with the +1 credit coin from the amount (no 'earn' on the button, no '· +1')", /earnMark\(earnAmt\(s\.earn\), `Add \$\{first/.test(card) && /^\s*Add it$/m.test(card) && !/EARN_WORDS/.test(card) && !/· \+1/.test(card.replace(/\/\*\*[\s\S]*?\*\//g, "")));
   const ui3 = ["app/post/ui3/CompanyPeople.tsx", "app/post/ui3/Company.tsx", "app/post/rates/RatesPage.tsx", "app/post/Charge.tsx", "app/post/Benchmarks.tsx", "app/post/company/sections/WayIn.tsx"];
   const plus = ui3.filter((f) => /[">]\s*\+1 credit|· \+1 credit|Enrich \+1/.test(src(f)));
   check("no earning button reads '+1 credit' on the company page, rates or benchmarks", plus.length === 0, plus);
@@ -134,7 +136,7 @@ async function main() {
   check("no company: the name alone; no name: none", linkedinSearchLink("Sharad Mehta", null) === "https://www.linkedin.com/search/results/people/?keywords=Sharad%20Mehta" && linkedinSearchLink("  ", "X") === null);
   const ne = src("app/post/NoEmail.tsx");
   check("Find <first> on LinkedIn: a link in a new tab, the note copied in the tap, a line saying so", /Find \{who\} on LinkedIn/.test(ne) && /target="_blank"/.test(ne) && /rel="noopener noreferrer"/.test(ne) && /copyText\(find\.note\)/.test(ne) && /Your note is copied\. Paste it in a LinkedIn message/.test(ne));
-  check("Add their email, earn 1 credit: the record's own add-a-fact editor", /Add their email\{earn \? `, \$\{EARN_WORDS\[earn\]\}` : ""\}/.test(ne) && /ui\.edit\(e\.currentTarget, \{ entity: "contact", id: personId, field: "email" \}\)/.test(ne));
+  check("Add their email (+1 credit coin): the record's own add-a-fact editor", /earnMark\(earnAmt\(earn\), `Add \$\{first/.test(ne) && /^\s*Add their email$/m.test(ne) && /ui\.edit\(e\.currentTarget, \{ entity: "contact", id: personId, field: "email" \}\)/.test(ne));
   check("nothing is sent from it: no fetch, no act", !/fetch\(|\.act\(/.test(ne));
   const mn = src("app/post/MoveNote.tsx");
   check("the drafted note offers both, the company only where it shows, the note as it reads now", /find=\{to\?\.name \? \{ name: to\.name, company: m\.hidden \? null : m\.name, note: body \} : null\}/.test(mn) && /onUsed=\{record\}/.test(mn) && /addAt=\{buyer\?\.name && buyer\.email === null && !m\.hidden \? m\.id : null\}/.test(mn));
