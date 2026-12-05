@@ -48,6 +48,7 @@ import { AddToMerlin, DraftBtn, DraftSheet, GiveChips, PcAbout, PcHead, PersonBt
 import { EARN_WORDS, clayNeverOf, earnOf, personGives, tenureLine, whyTheyMatter, type WhyIn } from "./personModel";
 import { ImportPicker } from "./ImportPicker";
 import { useAddThem } from "./AddConfirm";
+import { addThemWords } from "./addConfirmModel";
 import { coPeople, hireFnOf, hiringManager, leadersFirst, linkedInPeople, nameKey, openRolesApart, openRolesN, openRolesOf, pathsIn, reportLine, seatWays, seatsOf, profileSearch, seatDates, webLink, type CoPerson, type NoPathSteps, type PathPerson, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
 
 const SHOW = 8;
@@ -117,6 +118,8 @@ function PersonRow({ i, x, tags, line, fn }: { i: CoInfo; x: CoPerson; tags: Pat
   const r: PersonRef = { ...refOf(i, x), why: whyOf(x, tags, line, fn), tags };
   const addEarn = !i.c.hidden ? earnOf(c.me, { entity: "contact", field: "name", companyId: i.c.id, own: co.own }) : null;
   const addThem = useAddThem();
+  // What Add them adds: the same input opens the sheet and words the button, so its total is the sheet's.
+  const addIn = { companyId: i.c.id, company: i.c.name, own: co.own, name: x.name, title: x.title, rel: x.rel, tags, known: x.k, knownKey: x.k?.key ?? null };
   // Their title, then how the member knows them on its own line ("3 LinkedIn messages both ways, last in May"): each reads in full, wrapping on a phone.
   const sub = x.name ? x.title || x.rel || (x.k?.why ? null : "On file") : i.c.hidden ? "Opens with the company" : "Name and title: 1 credit opens both";
   const how = x.name ? x.k?.why ?? null : null;
@@ -147,11 +150,11 @@ function PersonRow({ i, x, tags, line, fn }: { i: CoInfo; x: CoPerson; tags: Pat
             type="button"
             className="m-give sm"
             data-add-them
-            onClick={() => addThem({ companyId: i.c.id, company: i.c.name, own: co.own, name: x.name, title: x.title, rel: x.rel, tags, known: x.k, knownKey: x.k?.key ?? null })}
+            onClick={() => addThem(addIn)}
             title={`Check what Merlin will add for ${x.name ?? "them"}, then add it. Nothing is sent until you tap.`}
           >
             <Ic n="plus" />
-            Add them{addEarn ? `, ${EARN_WORDS[addEarn]}` : ""}
+            {addThemWords(c.me, addIn) ?? `Add them${addEarn ? `, ${EARN_WORDS[addEarn]}` : ""}`}
           </button>
         )}
         {!i.c.hidden && x.name && (

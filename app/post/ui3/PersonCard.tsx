@@ -56,6 +56,7 @@ import { personDraftKey } from "@/lib/personDrafts";
 import { EARN_WORDS, cardOf, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type ClayNever, type Contact, type ContactState, type Earn, type Give, type WhyIn } from "./personModel";
 import { isLeaderTitle, nameKey } from "./coIntel";
 import { useAddThem } from "./AddConfirm";
+import { addThemWords } from "./addConfirmModel";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
 
@@ -348,6 +349,8 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
     member: !!card.member,
     ...(r.why ?? {}),
   });
+  // What Add them adds: the same input opens the sheet and words the button, so its total is the sheet's.
+  const addIn = card.co ? { companyId: card.co.id, company: card.co.words, own: !!card.co.own, name: card.named ? card.label : null, title: card.title, rel: card.rel, tags: r.tags ?? (r.why?.top ? ["top"] : []), known: k, knownKey: k?.key ?? null } : null;
   const tenure = tenureLine(p?.cells.start?.s === "value" ? p.cells.start.v : null, null);
   return (
     <PopCard
@@ -411,10 +414,10 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
             type="button"
             className="m-give"
             data-add-them
-            onClick={() => (onClose(), addThem({ companyId: card.co!.id, company: card.co!.words, own: !!card.co!.own, name: card.named ? card.label : null, title: card.title, rel: card.rel, tags: r.tags ?? (r.why?.top ? ["top"] : []), known: k, knownKey: k?.key ?? null }))}
+            onClick={() => (onClose(), addThem(addIn!))}
           >
             <Ic n="plus" />
-            Add them{card.addThem ? `, ${EARN_WORDS[card.addThem]}` : ""}
+            {(addIn && addThemWords(c.me, addIn)) ?? `Add them${card.addThem ? `, ${EARN_WORDS[card.addThem]}` : ""}`}
           </button>
         </div>
       )}

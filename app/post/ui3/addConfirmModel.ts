@@ -178,3 +178,20 @@ export function confirmRequest(w: AddWho, rows: readonly ConfirmRow[]): { action
   }
   return { actions: sent.filter((r) => r.field !== "name" && w.missing.includes(r.field)).map((r) => ({ type: "fill", entity: "contact", id: w.recordId!, field: r.field, value: r.v.trim() }) as Action) };
 }
+
+/**
+ * The "Add them" button's words, from the same total the sheet opens with (its ticked defaults, capped by what the
+ * member can still earn today), so the two never drift: "Add them, earn 4 credits", "Add them, earn 1 credit", or
+ * "Add them to Merlin" when nothing earns today.
+ */
+export function addThemLabel(me: ConfirmMe, w: AddWho): string {
+  const t = confirmTotal(me, w, confirmRows(w));
+  if (!t.credits) return "Add them to Merlin";
+  return `Add them, earn ${t.credits} ${t.credits === 1 ? "credit" : "credits"}${t.later ? " once it's checked" : ""}`;
+}
+
+/** The button's words for someone the page shows, or null with no name to add them by (the caller keeps its own words). */
+export const addThemWords = (me: ConfirmMe, x: AddWhoIn): string | null => {
+  const w = addWhoOf(x);
+  return w ? addThemLabel(me, w) : null;
+};

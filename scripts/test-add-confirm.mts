@@ -147,6 +147,13 @@ async function main() {
   check("total: nothing once the cap is reached, and it still adds", full.credits === 0 && M.confirmButton(full) === "Add to Merlin");
   const wait = M.confirmTotal({ ...me, waitCos: [LARK] }, darcey, rows);
   check("total: once it's checked where the member's seat waits", M.confirmButton(wait) === "Add to Merlin, earn 4 credits once it's checked", M.confirmButton(wait));
+  // The row's Add them button: the sheet's own total, by the same function, so the two can't drift.
+  check("Add them's words are the sheet's opening total", M.addThemLabel(me, darcey) === "Add them, earn 4 credits" && M.addThemLabel(me, darcey) === M.confirmButton(M.confirmTotal(me, darcey, M.confirmRows(darcey))).replace("Add to Merlin", "Add them"), M.addThemLabel(me, darcey));
+  check("Add them: capped by what is left today", M.addThemLabel({ ...me, earned24h: 24 }, darcey) === "Add them, earn 1 credit" && M.addThemLabel({ ...me, earned24h: 22 }, darcey) === "Add them, earn 3 credits");
+  check("Add them: nothing earnable today reads Add them to Merlin", M.addThemLabel({ ...me, earned24h: 25 }, darcey) === "Add them to Merlin" && M.addThemLabel({ ...me, earnResetsAt: "2026-12-06T00:00:00Z" } as never, darcey) === "Add them to Merlin");
+  check("Add them: once it's checked where the member's seat waits", M.addThemLabel({ ...me, waitCos: [LARK] }, darcey) === "Add them, earn 4 credits once it's checked");
+  check("Add them: a name-only add earns 1", M.addThemWords(me, { companyId: LARK, company: "Larkspur Analytics", name: "Nia Nameonly" }) === "Add them, earn 1 credit" && M.addThemWords(me, { companyId: LARK, company: "Larkspur Analytics", name: null }) === null);
+  check("every Add them button words itself with addThemWords", /addThemWords\(c\.me, addIn\)/.test(read("app/post/ui3/CompanyPeople.tsx")) && /addThemWords\(c\.me, addIn\)/.test(read("app/post/ui3/PersonCard.tsx")) && /addWords=\{addThemWords\(c\.me, addIn\(whoRow\)\)\}/.test(read("app/post/people/People.tsx")) && /addThemWords\(ui\.me, addIn\(k\)\)/.test(read("app/post/company/CompanyPage.tsx")) && /addWords \?\?/.test(read("app/post/PersonBubble.tsx")));
   check("the button reads 1 credit in the singular", M.confirmButton({ n: 1, credits: 1, later: false }) === "Add to Merlin, earn 1 credit");
 
   // The server: the tap's request as it is, paid what the button said, and the Clay find nowhere in shared state.
@@ -189,10 +196,10 @@ async function main() {
   const sheet = read("app/post/ui3/AddConfirm.tsx");
   const tp = read("app/post/TradingPost.tsx");
   const model = read("app/post/ui3/addConfirmModel.ts");
-  check("the company page's people: Add them opens the confirm sheet with what the row shows", /addThem\(\{ companyId: i\.c\.id, company: i\.c\.name, own: co\.own, name: x\.name, title: x\.title, rel: x\.rel, tags, known: x\.k/.test(people));
-  check("the person card: Add them opens the confirm sheet", /addThem\(\{ companyId: card\.co!\.id/.test(card) && !/ui\.openAdd\(\{ companyId: card\.co!\.id, mode: "person" \}\)/.test(card));
-  check("My Network's bubble: Add them opens the confirm sheet", /addThem\(\{ companyId: whoRow\.i\.c\.id/.test(network));
-  check("the old company page's own contacts: Add them opens the confirm sheet", /addThem\(\{ companyId, company: i\.c\.name/.test(oldCo));
+  check("the company page's people: Add them opens the confirm sheet with what the row shows", /addIn = \{ companyId: i\.c\.id, company: i\.c\.name, own: co\.own, name: x\.name, title: x\.title, rel: x\.rel, tags, known: x\.k/.test(people) && /addThem\(addIn\)/.test(people));
+  check("the person card: Add them opens the confirm sheet", /addIn = card\.co \? \{ companyId: card\.co\.id/.test(card) && /addThem\(addIn!\)/.test(card) && !/ui\.openAdd\(\{ companyId: card\.co!\.id, mode: "person" \}\)/.test(card));
+  check("My Network's bubble: Add them opens the confirm sheet", /addThem\(addIn\(whoRow\)\)/.test(network) && /addIn = \(r: PeopleRow\) => \(\{ companyId: r\.i\.c\.id/.test(network));
+  check("the old company page's own contacts: Add them opens the confirm sheet", /addThem\(addIn\(k\)\)/.test(oldCo));
   check("TradingPost renders the confirm sheet for AddOpts.who", /addOpts\.who \? <AddConfirm who=\{addOpts\.who\}/.test(tp));
   check("the sheet: the header names who, where, and on Merlin", /`Add \$\{who\.name\} to \$\{who\.company\} on Merlin`/.test(sheet));
   check("the sheet: a checkbox and +1 a row, the Clay lock line, nothing sent until the tap", /type="checkbox"/.test(sheet) && /ac-plus/.test(sheet) && /data-clay-private/.test(sheet) && /Nothing is sent until you tap Add/.test(sheet));

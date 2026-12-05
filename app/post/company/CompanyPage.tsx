@@ -62,6 +62,7 @@ import { coPeople, openRolesApart, openRolesN, seatsOf } from "../ui3/coIntel";
 import { RecordPeople } from "../ui3/CompanyPeople";
 import { PersonCard } from "../ui3/PersonCard";
 import { useAddThem } from "../ui3/AddConfirm";
+import { addThemWords } from "../ui3/addConfirmModel";
 import { fitCount, fitCountWhy, fitFor, yourFnWords } from "../ui3/model";
 
 /** What the page hands the person bubble when a name in Who decides here is chosen. */
@@ -695,6 +696,8 @@ function AlsoKnown({ companyId, people }: { companyId: string; people: KnownPers
   const addThem = useAddThem();
   const app = useAppMaybe();
   const i = app?.byId.get(companyId) ?? null;
+  // The same input opens the sheet and words the button, so its total is the sheet's.
+  const addIn = (k: KnownPersonView) => ({ companyId, company: i?.c.name ?? "", own: !!i?.c.added || !!i?.engs.some((e) => e.yours), name: k.name, title: k.title, known: k, knownKey: k.key });
   return (
     <div className="co-also" aria-label="In your contacts, not on Merlin yet">
       <p className="co-sub">In your own contacts and not on Merlin yet. Only you see them. Add one and earn a credit.</p>
@@ -709,9 +712,13 @@ function AlsoKnown({ companyId, people }: { companyId: string; people: KnownPers
               type="button"
               className="btn btn-sm"
               data-add-them
-              onClick={() => (i ? addThem({ companyId, company: i.c.name, own: !!i.c.added || i.engs.some((e) => e.yours), name: k.name, title: k.title, known: k, knownKey: k.key }) : ui.openAdd({ companyId, mode: "person" }))}
+              onClick={() => (i ? addThem(addIn(k)) : ui.openAdd({ companyId, mode: "person" }))}
             >
-              Add them <span className="plus1">+1</span>
+              {(i && ui.me && addThemWords(ui.me, addIn(k))) ?? (
+                <>
+                  Add them <span className="plus1">+1</span>
+                </>
+              )}
             </button>
           </li>
         ))}
