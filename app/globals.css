@@ -1457,22 +1457,23 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
   }
 }
 
-/* ---------- earn buttons: add what you know, get a credit (owner 2026-12-05: "the add credit are ugly") ----------
+/* ---------- earn buttons: add what you know, get a credit (owner 2026-12-05: "the add credit are ugly", then "clean and sleek") ----------
  * Every button that earns (the new design's .m-give, Hiring now's .hn-earn, People's .ppl-earn, the person bubble's
- * .pb-earn) is one chip: a soft lime wash, a crisp edge, evergreen words, and a credit coin at its start when the words
- * earn (data-earn from personModel.earnMark, read from the button's own words, so the coin never says more than the
- * label). A pending credit ("once it's checked", data-later) is the same coin, hollow. The wash never fills lime, so the
- * screen's one primary stays the only lime button. 44 tall (36 in a dense row on a desktop, 44 on a phone), round ends,
- * a lift on hover, a press, a ring for the keyboard. The add-confirm sheet's +1 per row and the add form's +1 are the
- * same coin (addConfirm.css, post.css), and its main button carries the total. */
+ * .pb-earn) is one button: the app's button box (44 tall, 36 in a dense row on a desktop, 44 on a phone; 10px corners;
+ * 600 words at the button sizes), a quiet lime wash with a hairline, evergreen words, and a small flat credit coin at
+ * its start when the words earn (data-earn from personModel.earnMark, read from the button's own words, so the coin never
+ * says more than the label). A pending credit ("once it's checked", data-later) is the same coin, hollow. The wash never
+ * fills lime, so the screen's one primary stays the only lime button. Hover is a tone shift, a press a deeper one, the
+ * keyboard gets a ring. The add-confirm sheet's +1 per row and the add form's +1 are the same coin, and the sheet's main
+ * button carries the total. */
 :root {
   --earn: var(--volt);
   --earn-ink: var(--pine);
   --earn-paper: var(--surface);
-  --earn-wash: color-mix(in srgb, var(--earn) 16%, var(--earn-paper));
-  --earn-wash-hi: color-mix(in srgb, var(--earn) 30%, var(--earn-paper));
-  --earn-edge: color-mix(in srgb, var(--earn) 55%, var(--earn-ink) 18%);
-  --earn-lift: 0 1px 0 rgba(11, 29, 24, 0.04), 0 6px 16px -8px rgba(11, 29, 24, 0.35);
+  --earn-wash: color-mix(in srgb, var(--earn) 14%, var(--earn-paper));
+  --earn-wash-hi: color-mix(in srgb, var(--earn) 26%, var(--earn-paper));
+  --earn-wash-lo: color-mix(in srgb, var(--earn) 36%, var(--earn-paper));
+  --earn-hair: color-mix(in srgb, var(--earn-ink) 11%, transparent);
 }
 .ui3 {
   --earn-paper: var(--m-panel);
@@ -1483,15 +1484,11 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
   :root:not([data-theme="light"]) .ui3:not([data-skin="merlin"]) {
     --earn: #8fdcb9;
     --earn-ink: #eef0ea;
-    --earn-edge: color-mix(in srgb, #8fdcb9 55%, transparent);
-    --earn-lift: 0 6px 16px -8px rgba(0, 0, 0, 0.7);
   }
 }
 :root[data-theme="dark"] .ui3:not([data-skin="merlin"]) {
   --earn: #8fdcb9;
   --earn-ink: #eef0ea;
-  --earn-edge: color-mix(in srgb, #8fdcb9 55%, transparent);
-  --earn-lift: 0 6px 16px -8px rgba(0, 0, 0, 0.7);
 }
 :is(.m-give, .hn-earn, .ppl-earn, .pb-earn) {
   display: inline-flex;
@@ -1499,24 +1496,25 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
   gap: 8px;
   min-height: 44px;
   max-width: 100%;
-  padding: 6px 16px 6px 12px;
-  border: 1px solid var(--earn-edge);
-  border-radius: 999px;
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: 10px;
   background: var(--earn-wash);
+  box-shadow: inset 0 0 0 1px var(--earn-hair);
   color: var(--earn-ink);
   font-family: inherit;
-  font-size: 14px;
-  line-height: 1.25;
+  font-size: 15px;
+  line-height: 20px;
   font-weight: 600;
+  letter-spacing: -0.005em;
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 1px 0 rgba(11, 29, 24, 0.04);
-  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 :is(.m-give, .hn-earn, .ppl-earn, .pb-earn) svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   flex: none;
 }
 /* The coin replaces the plus icon: one mark at the start, never two. */
@@ -1525,32 +1523,69 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
 }
 :is(.m-give, .hn-earn, .ppl-earn, .pb-earn):hover:not(:disabled) {
   background: var(--earn-wash-hi);
-  border-color: color-mix(in srgb, var(--earn-edge) 70%, var(--earn-ink));
-  box-shadow: var(--earn-lift);
-  transform: translateY(-1px);
 }
 :is(.m-give, .hn-earn, .ppl-earn, .pb-earn):active:not(:disabled) {
-  transform: translateY(0.5px);
-  box-shadow: inset 0 1px 2px rgba(11, 29, 24, 0.12);
+  background: var(--earn-wash-lo);
 }
-/* [class] lifts it over the new design's own focus rule (.u3 :focus-visible), which squares a pill's ends. */
+/* [class] lifts it over the new design's own focus rule (.u3 :focus-visible), which would change the corners. */
 :is(.m-give, .hn-earn, .ppl-earn, .pb-earn)[class]:focus-visible {
   outline: 2px solid var(--earn-ink);
   outline-offset: 2px;
-  border-radius: 999px;
+  border-radius: 10px;
 }
 :is(.m-give, .hn-earn, .ppl-earn, .pb-earn):disabled {
   cursor: default;
-  opacity: 0.6;
+  opacity: 0.5;
 }
-/* A dense row (a list's chips, a company's Enrich): 36 on a desktop. */
-.m-give.sm {
-  min-height: 36px;
-  padding: 4px 13px 4px 8px;
-  gap: 7px;
-  font-size: 13.5px;
+/* In a table or fact row (.m-give.sm: the fit table's Enrich, a list row's earn chips, a seat row's Add who held it; and
+   the person card's fact rows): the action reads as part of the row, not a sticker on it. Words at the row's size on the
+   row's baseline, underlined like a link, a smaller coin, no fill and no edge. The 44 by 44 target is padding around the
+   words, cancelled by a negative margin, so the row keeps its height (owner 2026-12-05: "this enrich button looks terrible"). */
+:is(.m-give.sm, .pc-dl dd .m-give) {
+  display: inline-block;
+  min-height: 0;
+  padding: 12px 4px;
+  margin: -12px -4px;
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  font-size: inherit;
+  line-height: 20px;
+  vertical-align: baseline;
+  white-space: normal;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--earn-ink) 35%, transparent);
 }
-/* The coin: a lime token with +1 (or +3) in evergreen, a soft highlight, the same on every earn button and sheet. */
+:is(.m-give.sm, .pc-dl dd .m-give) svg {
+  display: none;
+}
+:is(.m-give.sm, .pc-dl dd .m-give):hover:not(:disabled) {
+  background: none;
+  text-decoration-color: var(--earn-ink);
+}
+:is(.m-give.sm, .pc-dl dd .m-give):active:not(:disabled) {
+  background: var(--earn-wash);
+}
+:is(.m-give.sm, .pc-dl dd .m-give)[class]:focus-visible {
+  outline-offset: -8px;
+  border-radius: 6px;
+}
+:is(.m-give.sm, .pc-dl dd .m-give)[data-earn]::before {
+  display: inline-flex;
+  min-width: 20px;
+  height: 17px;
+  margin-right: 6px;
+  padding: 0 4px;
+  font-size: 10.5px;
+  vertical-align: -2px;
+}
+/* Words in a row's chip group sit one after another, with room between them. */
+.m-gives:has(> .m-give.sm) {
+  column-gap: 16px;
+}
+/* The coin: a small flat lime token with +1 (or +3) in evergreen, the same on every earn button and sheet. */
 :is(.m-give, .hn-earn, .ppl-earn, .pb-earn, .btn)[data-earn]::before {
   content: "+" attr(data-earn);
   content: "+" attr(data-earn) / "";
@@ -1559,29 +1594,30 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
 .ac-plus,
 .tp-plus1 {
   flex: none;
-  display: inline-grid;
-  place-items: center;
-  min-width: 26px;
-  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 22px;
+  height: 20px;
   padding: 0 5px;
   border-radius: 999px;
-  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--earn) 40%, #fff), var(--earn) 62%);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--earn-ink) 22%, transparent), 0 1px 1px rgba(11, 29, 24, 0.12);
+  background: var(--earn);
   color: var(--pine);
-  font: 700 12.5px/1 var(--font-num, inherit);
+  font: 700 11.5px/1 var(--font-num, inherit);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
 }
 .m-give.sm[data-earn]::before {
-  min-width: 22px;
-  height: 22px;
-  font-size: 11.5px;
+  min-width: 20px;
+  height: 18px;
+  font-size: 11px;
 }
 /* Pending: the same coin, hollow, until the member's own seat is checked. */
 :is(.m-give, .hn-earn, .ppl-earn, .pb-earn, .btn)[data-later]::before,
 .m-give.later[data-earn]::before {
-  background: var(--earn-paper);
-  box-shadow: inset 0 0 0 1.5px var(--earn-edge);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.25px color-mix(in srgb, var(--earn-ink) 45%, transparent);
   color: var(--earn-ink);
 }
 /* On a lime button (the add-confirm sheet's total), the coin turns evergreen so it reads on the fill. */
@@ -1593,22 +1629,23 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
 /* A +1 the member hasn't ticked yet (the add-confirm sheet's row): the coin, hollow and quiet. */
 .ac-plus.off {
   background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--line-strong, #bfb6a2);
+  box-shadow: inset 0 0 0 1.25px var(--line-strong, #bfb6a2);
   color: var(--muted);
 }
-/* Phones: 44 to the thumb, and long words wrap inside the chip, never past the screen. */
+/* Phones: 44 to the thumb, and long words wrap inside the button, never past the screen. */
 @media (max-width: 767px) {
-  :is(.m-give, .hn-earn, .ppl-earn, .pb-earn),
-  .m-give.sm {
+  :is(.m-give, .hn-earn, .ppl-earn, .pb-earn) {
     min-height: 44px;
+    padding-top: 10px;
+    padding-bottom: 10px;
     white-space: normal;
+  }
+  :is(.m-give.sm, .pc-dl dd .m-give) {
+    min-height: 44px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   :is(.m-give, .hn-earn, .ppl-earn, .pb-earn) {
     transition: none;
-  }
-  :is(.m-give, .hn-earn, .ppl-earn, .pb-earn):is(:hover, :active) {
-    transform: none !important;
   }
 }
