@@ -19,6 +19,7 @@ import { IconCheck, useToast } from "../../ui/shared";
 import { Sheet, useUi } from "../ui";
 import { clayValueOf, useClay } from "../clayClient";
 import { SRC_WORDS, addThemLabel, addWhoOf, clayQuickAdd, confirmButton, confirmRequest, confirmRows, confirmTotal, rowEarn, sentRows, type AddWho, type AddWhoIn, type ConfirmField, type ConfirmRow } from "./addConfirmModel";
+import { earnMark } from "./personModel";
 import "./addConfirm.css";
 
 export type AddThemIn = AddWhoIn & { knownKey?: string | null };
@@ -109,7 +110,7 @@ export function AddConfirm({ who, onClose }: { who: AddWho; onClose: () => void 
           {total.n > 0 && total.room < total.n && (
             <p className="ac-cap">{total.room ? `You can earn ${total.room} more ${total.room === 1 ? "credit" : "credits"} today. The rest still saves.` : `You've earned today's ${ui.me.earnCap} credits. This still saves.`}</p>
           )}
-          <button type="button" className={`btn ${total.credits ? "btn-volt" : "btn-pine"} ac-go`} data-add-confirm disabled={busy || nothing} aria-busy={busy} onClick={() => void submit()}>
+          <button type="button" className={`btn ${total.credits ? "btn-volt" : "btn-pine"} ac-go`} data-add-confirm {...(busy ? {} : earnMark(confirmButton(total)))} disabled={busy || nothing} aria-busy={busy} onClick={() => void submit()}>
             {busy ? "Adding" : confirmButton(total)}
           </button>
         </div>

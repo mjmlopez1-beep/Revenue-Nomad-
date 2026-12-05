@@ -168,18 +168,10 @@
   font-weight: 600;
   color: var(--pine, #073f2f);
 }
+/* The earn button: app/globals.css, "earn buttons". */
 .pb-earn {
   align-self: flex-start;
   margin-top: 8px;
-  min-height: 36px;
-  padding: 0 12px;
-  border: 1px solid #2ee59d;
-  border-radius: 999px;
-  background: #e8fbf2;
-  color: #073f2f;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
 }
 .pb-card {
   display: flex;

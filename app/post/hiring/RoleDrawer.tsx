@@ -218,7 +218,7 @@ export function RoleDrawer({
               <strong className="hn-muted">Nobody on file yet</strong>
               <span className="hn-sub">Know who is hiring here? Tell Merlin.</span>
               {open && (
-                <button type="button" className="hn-earn" onClick={onAddPerson}>
+                <button type="button" className="hn-earn" data-earn="1" onClick={onAddPerson}>
                   Add who is hiring, earn 1 credit
                 </button>
               )}

@@ -19,7 +19,7 @@ import { useState, type ReactNode } from "react";
 import { linkedinSearchLink } from "@/lib/moveNote";
 import { useUiMaybe } from "./ui";
 import { copyText } from "./hooks";
-import { EARN_WORDS, earnOf, type ClayNever } from "./ui3/personModel";
+import { EARN_WORDS, earnMark, earnOf, type ClayNever } from "./ui3/personModel";
 import { ClayAdd, ClayButton, ClayValue, useClayFind } from "./clay/Clay";
 import type { ClayKind } from "@/lib/clay/types";
 import "./noemail.css";
@@ -132,8 +132,9 @@ function AddEmail({ personId, companyId, first, btn }: { personId: string; compa
   return (
     <button
       type="button"
-      className={btn}
+      className={btn.startsWith("m-btn") ? "m-give" : btn}
       data-add-email
+      {...earnMark(earn ? EARN_WORDS[earn] : "")}
       aria-label={`Add ${first ? `${first}'s` : "their"} email${earn ? `, ${EARN_WORDS[earn]}` : ""}`}
       onClick={(e) => ui.edit(e.currentTarget, { entity: "contact", id: personId, field: "email" })}
     >

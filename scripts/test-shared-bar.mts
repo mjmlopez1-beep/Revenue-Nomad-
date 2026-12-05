@@ -140,8 +140,11 @@ console.log("\n8. One primary per panel");
   const a = read("app/post/alerts/Alerts.tsx");
   check("Workflows: one New alert, outline when the strip has the primary", (a.match(/>\s*New alert\s*</g) ?? []).length <= 1 && /stripPrimary \? "btn-outline" : "btn-pine"|stripPrimary/.test(a));
   const h = read("app/post/hiring/hiring.css");
-  const earn = h.match(/\.hn-earn \{[^}]*\}/)?.[0] ?? "";
-  check("Hiring now: the earn link is a dashed chip, never filled lime or volt", /dashed/.test(earn) && !/#2ee59d|#c9f24d/i.test(earn), earn);
+  // Owner 2026-12-05 ("the add credit are ugly"): the dashed chip became the one earn button for every screen (globals.css,
+  // "earn buttons"): a lime wash with a credit coin, never filled lime or volt, so the panel's one primary stays the only fill.
+  const g = read("app/globals.css");
+  const earn = g.match(/:is\(\.m-give, \.hn-earn, \.ppl-earn, \.pb-earn\) \{[^}]*\}/)?.[0] ?? "";
+  check("Hiring now: the earn link is the earn chip, a wash never filled lime or volt", /background: var\(--earn-wash\)/.test(earn) && !/#2ee59d|#c9f24d|background: var\(--(volt|earn)\);/i.test(earn) && /\.hn-earn \{\s*align-self: flex-start;\s*\}/.test(h) && !/background|border/.test(h.match(/\.hn-earn \{[^}]*\}/)?.[0] ?? "x"), earn);
 }
 
 /* ---------- 9. Find ---------- */

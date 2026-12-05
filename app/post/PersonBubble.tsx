@@ -28,6 +28,7 @@ import type { KnownPersonView, PathSource } from "@/lib/paths/types";
 import { IconExternal, initials, useToast } from "../ui/shared";
 import type { CoInfo } from "./model";
 import { personCoverOf } from "./model";
+import { earnMark } from "./ui3/personModel";
 import { ClayFill } from "./clay/Clay";
 import { NameAndTitle, RowFact } from "./Tables";
 import { Anchored, useUi } from "./ui";
@@ -284,8 +285,8 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
                 </Line>
               )}
               {onAdd && !coLocked && (
-                <button type="button" className="pb-earn" onClick={onAdd}>
-                  + {addWords ?? "Add them · earn 1 credit"}
+                <button type="button" className="pb-earn" {...earnMark(addWords ?? "Add them, earn 1 credit")} onClick={onAdd}>
+                  {addWords ?? "Add them, earn 1 credit"}
                 </button>
               )}
             </>

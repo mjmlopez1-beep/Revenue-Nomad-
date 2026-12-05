@@ -39,6 +39,16 @@ export function confirmEarnOf(me: EarnMe, companyId: string, cell: Cell | undefi
 /** The chip's words for what adding earns. */
 /** What adding or confirming earns, said as earning (owner audit 2026-12-03: "Add it, earn 1 credit", never "+1 credit", which reads as a cost). */
 export const EARN_WORDS: Record<Earn, string> = { credit: "earn 1 credit", later: "earn 1 credit once it's checked" };
+/**
+ * The credit coin on an earn button (globals.css, "earn buttons"): read from the button's own words, so the coin
+ * never says more than the label. "Add them, earn 3 credits" gives a +3 coin, "..., earn 1 credit once it's checked"
+ * a pending +1, words that earn nothing no coin at all.
+ */
+export function earnMark(words: string | null | undefined): { "data-earn"?: string; "data-later"?: string } {
+  const m = /\bearn (\d+) credits?\b/.exec(words ?? "");
+  if (!m) return {};
+  return /once it's checked/.test(words ?? "") ? { "data-earn": m[1], "data-later": "" } : { "data-earn": m[1] };
+}
 
 export interface FactAt {
   entity: "company" | "contact";

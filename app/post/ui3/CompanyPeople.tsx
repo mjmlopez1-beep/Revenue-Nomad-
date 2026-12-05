@@ -45,7 +45,7 @@ import { Ic } from "./icons";
 import { Av, Chip } from "./parts";
 import { coName, numWord } from "./model";
 import { AddToMerlin, DraftBtn, DraftSheet, GiveChips, PcAbout, PcHead, PersonBtn, PersonContacts, PopCard, cardCo, type PersonRef } from "./PersonCard";
-import { EARN_WORDS, clayNeverOf, earnOf, personGives, tenureLine, whyTheyMatter, type WhyIn } from "./personModel";
+import { EARN_WORDS, clayNeverOf, earnMark, earnOf, personGives, tenureLine, whyTheyMatter, type WhyIn } from "./personModel";
 import { ImportPicker } from "./ImportPicker";
 import { useAddThem } from "./AddConfirm";
 import { coPeople, hireFnOf, hiringManager, leadersFirst, linkedInPeople, nameKey, openRolesApart, openRolesN, openRolesOf, pathsIn, reportLine, seatWays, seatsOf, profileSearch, seatDates, webLink, type CoPerson, type NoPathSteps, type PathPerson, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
@@ -149,6 +149,7 @@ function PersonRow({ i, x, tags, line, fn }: { i: CoInfo; x: CoPerson; tags: Pat
             type="button"
             className="m-give sm"
             data-add-them
+            {...earnMark(addThem.words(addIn) ?? (addEarn ? EARN_WORDS[addEarn] : ""))}
             onClick={() => addThem.open(addIn)}
             title={`Check what Merlin will add for ${x.name ?? "them"}, then add it. Nothing is sent until you tap.`}
           >
@@ -259,7 +260,7 @@ export function HolderReach({ i, s, compact = false, gmail = null }: { i: CoInfo
         <span className="gk-a">
           <ClayButton f={f} kind="s" id={s.id} field="email" who={firstName} never={clayNeverOf(cardCo(i))} />
           {canAdd && fact && (
-            <button type="button" className="m-give" data-add-email onClick={(e) => ui.edit(e.currentTarget, fact)}>
+            <button type="button" className="m-give" data-add-email {...earnMark(earn ? EARN_WORDS[earn] : "")} onClick={(e) => ui.edit(e.currentTarget, fact)}>
               <Ic n="plus" />
               Add their email{earn ? `, ${EARN_WORDS[earn]}` : ""}
             </button>
@@ -314,7 +315,7 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
           {!i.c.hidden && <p className="m-sub cvp-dec">{[hm.why, hm.person ? null : `Look for ${hm.role}.`].filter(Boolean).join(" ")}</p>}
         </div>
         {!i.c.hidden && (
-          <button type="button" className="m-give" onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })} title="Add someone who works here. Each fact you add earns a credit.">
+          <button type="button" className="m-give" {...earnMark(plus)} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })} title="Add someone who works here. Each fact you add earns a credit.">
             <Ic n="plus" />
             Add a person{plus}
           </button>
@@ -782,7 +783,7 @@ export function NoPath({ i, steps, line, fn, onDraft }: { i: CoInfo; steps: NoPa
                   <b>Find who decides.</b>
                   <small>Merlin has no leader on file here yet.</small>
                   <span className="cvn-acts">
-                    <button ref={addRef} type="button" className="m-give" onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })}>
+                    <button ref={addRef} type="button" className="m-give" {...earnMark(plus)} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })}>
                       <Ic n="plus" />
                       Add the leader you find{plus}
                     </button>

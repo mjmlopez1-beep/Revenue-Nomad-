@@ -3159,12 +3159,7 @@ th.num .tp-th-link {
   font-weight: 600;
   color: var(--ink);
 }
-.tp-plus1 {
-  font-size: 12px;
-  font-weight: 700;
-  font-family: var(--font-num);
-  color: var(--volt-ink);
-}
+/* .tp-plus1 is the earn buttons' credit coin (app/globals.css, "earn buttons"). */
 .tp-dfoot {
   display: flex;
   flex-wrap: wrap;

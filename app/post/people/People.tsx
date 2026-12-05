@@ -579,8 +579,8 @@ export function PeoplePage() {
               Sort<span className="wb-tb-sub">: {colSort.words ?? PEOPLE_SORTS[sort]}</span>
             </span>
           </button>
-          <button type="button" className="ppl-earn" onClick={() => c.openAdd({ mode: "person" })}>
-            + Add a person · earn 1 credit
+          <button type="button" className="ppl-earn" data-earn="1" onClick={() => c.openAdd({ mode: "person" })}>
+            Add a person, earn 1 credit
           </button>
           <span className="ppl-rows num" role="status">
             {aside ? `${n(listed.length)} set aside` : examples ? "4 example rows" : listLoading ? "Loading people" : `${n(shown.length)} of ${n(listed.length)} people`}

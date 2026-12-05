@@ -849,12 +849,7 @@
 .ui3 .pc-note { margin: 10px 0 0; font-size: 12.5px; color: var(--m-muted); }
 .ui3 .pc-say textarea { width: 100%; margin-top: 6px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--m-line-2); background: var(--m-bg); color: var(--m-ink); font: 14.5px/1.45 var(--m-f-text); resize: vertical; }
 .ui3 .m-gives { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.ui3 .m-give { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 11px; border-radius: 15px; border: 1px dashed var(--m-forest-3); background: var(--m-forest-wash); color: var(--m-forest-ink); font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.ui3 .m-give svg { width: 13px; height: 13px; flex: none; }
-.ui3 .m-give:hover { border-style: solid; }
-.ui3 .m-give:focus-visible { outline: 2px solid var(--m-focus); outline-offset: 2px; }
-.ui3 .m-give.sm { min-height: 24px; padding: 2px 9px; font-size: 12.5px; font-weight: 500; }
-.ui3 .m-give.later { border-color: var(--m-gold); background: var(--m-gold-wash); color: var(--m-gold-ink); }
+/* .m-give, the earn chip, is drawn once for every earn button: app/globals.css, "earn buttons". */
 .u3p .tg-cocell { display: grid; gap: 0; min-width: 0; }
 /* The name and its earn chips stay inside the company column: the name ends in an ellipsis, a long chip wraps (never over Fit). */
 .u3p .tg-cocell { grid-template-columns: minmax(0, 1fr); }
