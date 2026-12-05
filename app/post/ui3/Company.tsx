@@ -473,7 +473,8 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                             <td>
                               {tr.unknown ? (
                                 <>
-                                  {NOT_ON_FILE}{" "}
+                                  {NOT_ON_FILE}
+                                  {" · "}
                                   <EnrichBtn i={i} field={tr.fact ?? null} onRecord={onRecord} />
                                 </>
                               ) : i.c.hidden ? (
