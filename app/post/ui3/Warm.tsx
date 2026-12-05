@@ -38,6 +38,8 @@ import { howWords, isGoodFit, mapStateOf, routeLines, type MapState } from "./mo
 import { icpEmpty } from "../model";
 import { ImportPicker } from "./ImportPicker";
 import { warmSourceLine } from "./importModel";
+import { googleAdded } from "../network/googleAdded";
+import { useNetwork } from "../network/useNetwork";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, Wait } from "./parts";
 import { coFacts, coLine, coName, coTitle, initialsOf, numWord, oneRoutePerTarget } from "./model";
@@ -84,6 +86,7 @@ export function Ui3Warm() {
     if (pathsV !== firstV.current) void loadWarm(true);
   }, [pathsV]);
   const kn = useKnown();
+  const net = useNetwork().view;
   const [focus] = useState(() => takeWarmFocus());
   const [co, setCoRaw] = useState<string | null>(() => focus?.id ?? c.shell.wayCo ?? lastCo);
   const setCo = (id: string) => ((lastCo = id), setCoRaw(id), setAlt(0));
@@ -118,6 +121,7 @@ export function Ui3Warm() {
     locked: lockedN,
     fellows: rows.some((r) => r.src === "fellow" || r.src === "seat"),
     knownCos: new Set((kn.known?.people ?? []).filter((p) => !p.away && p.company).map((p) => p.company)).size,
+    google: googleAdded(net),
   });
   // Before any import: the past fractionals Merlin already knows at the companies that fit the member's ideal client
   // (best fit first), as ways in, by the name rules (coIntel.ts beforeImportWays). With no ideal client set, the best
@@ -356,8 +360,8 @@ export function Ui3Warm() {
               ) : (
                 <span className="m-sub">
                   {pastRoutes.length
-                    ? "Connect your network (mail and calendar, or a contacts file) and Merlin adds the people you already know at these companies, and who can introduce you. Only you see them."
-                    : "Connect your network (mail and calendar, or a contacts file) and Merlin finds who can introduce you at the companies you want. Only you see them."}
+                    ? "Connect your network (Google contacts and calendar, or a contacts file) and Merlin adds the people you already know at these companies, and who can introduce you. Only you see them."
+                    : "Connect your network (Google contacts and calendar, or a contacts file) and Merlin finds who can introduce you at the companies you want. Only you see them."}
                 </span>
               )}
               <div className="nm-acts">
@@ -529,7 +533,7 @@ export function Ui3Warm() {
                         <p className="m-sub">{l.words}</p>
                         <div className="st-ft">
                           {l.rel && (
-                            <Chip kind="soft" sm title="From how recently you were in touch: your mail and calendar, or messages on Merlin">
+                            <Chip kind="soft" sm title="From how recently you were in touch: your Google contacts and calendar, or messages on Merlin">
                               {l.rel} relationship
                             </Chip>
                           )}

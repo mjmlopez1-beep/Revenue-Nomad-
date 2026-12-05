@@ -954,7 +954,7 @@ export function Seats({
   // Where seats under their name came from (FIRST-1): ours were matched by name to work they published with us.
   const matched = list.filter((s) => s.e.source === "Published engagement" || s.e.source === "Member success story").length;
   const matchedLine = matched
-    ? ` Merlin matched ${matched === list.length ? (matched === 1 ? "it" : "them") : `${matched} of them`} by name to the fractional work you published on Revenue Nomad.`
+    ? ` Merlin matched ${matched === list.length ? (matched === 1 ? "it" : "them") : `${matched} of them`} by name to the fractional work you published in the fractional directory.`
     : "";
   const waiting = useMemo(() => (infos ? waitingSeats(infos) : []), [infos]);
   // Evidence Bank (Close, the new look only): each seat's case, and a seat added during the visit starts its draft.

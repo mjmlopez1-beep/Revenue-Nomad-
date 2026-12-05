@@ -30,7 +30,7 @@ import { Ui3HeaderCtx, useUi3Head, useUi3Header } from "./head";
 import { isWarm, setWarmFocus, useCoActs, useTargets } from "./data";
 import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, Traits, Wait } from "./parts";
-import { ENRICH_TIP, FITS_IDEAL, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth } from "./model";
+import { ENRICH_TIP, FITS_IDEAL, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, lockedLine, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth } from "./model";
 import { Graph, GraphLegend } from "./Graph";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
@@ -54,7 +54,7 @@ const FIT_HEAD = FITS_IDEAL;
 const NOT_SCORED = NOT_IN_FIT;
 
 const Record = dynamic(() => import("../company/CompanyPage").then((m) => m.CompanyPage), { ssr: false, loading: () => <Wait /> });
-const SRC_WORDS: Record<string, string> = { google: "your mail and calendar", messages: "your messages on Merlin", linkedin: "your LinkedIn file", csv: "your contacts file" };
+const SRC_WORDS: Record<string, string> = { google: "your Google contacts and calendar", messages: "your messages on Merlin", linkedin: "your LinkedIn file", csv: "your contacts file" };
 const DAY = 86_400_000;
 
 export function Ui3Company() {
@@ -271,7 +271,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                 sub
               )}
             </p>
-            {i.c.hidden && <p className="m-small">This company is locked. Its name, website and people open with it. The full record says what it costs, and nothing is spent until you say yes.</p>}
+            {i.c.hidden && <p className="m-small">{lockedLine(!!i.c.shownName)}</p>}
           </div>
           <div className="cv-acts">
             {i.c.hidden || (i.c.found && !i.c.unlocked) ? (
@@ -480,7 +480,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                                 tr.value
                               ) : (
                                 // The value opens its fact sheet: confirm it, fix it or report it.
-                                <FactTap companyId={i.c.id} field={ICP_FACT[tr.key]} cell={i.c.cells[ICP_FACT[tr.key]]}>
+                                <FactTap companyId={i.c.id} field={ICP_FACT[tr.key]} cell={i.c.cells[ICP_FACT[tr.key]]} of={ICP_FACT[tr.key] === "hq" ? "headquarters" : undefined}>
                                   {tr.value}
                                 </FactTap>
                               )}

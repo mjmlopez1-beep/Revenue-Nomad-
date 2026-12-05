@@ -354,7 +354,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
             <>
               {trial ? (
                 <>
-                  <strong>Free in your trial,</strong> with everything on it. Your {plural(ui.me.credits, "credit")} stay{ui.me.credits === 1 ? "s" : ""} as they are. Pro opens everything.
+                  <strong>Free in your trial.</strong> Your {plural(ui.me.credits, "credit")} stay{ui.me.credits === 1 ? "s" : ""} as they are.
                 </>
               ) : (
                 <>

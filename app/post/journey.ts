@@ -27,6 +27,7 @@
 import type { Me } from "@/lib/tableTypes";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { FEATURE_NAME } from "@/lib/radar/types";
+import { googleAddedWords, type KnownCounts } from "./network/googleAdded";
 
 export type JourneyKey = "pipeline" | "network" | "invite" | "enrich" | "unlock" | "draft" | "email";
 
@@ -100,7 +101,7 @@ export interface JourneyLive {
    */
   sent?: number | null;
   /** What the member's network brought in, as the page has it, for the network step's result. Counts only. */
-  net?: { googlePeople?: number | null; warm?: number | null; linkedinRows?: number | null; linkedinMatched?: number | null; csvRows?: number | null };
+  net?: { google?: KnownCounts | null; warm?: number | null; linkedinRows?: number | null; linkedinMatched?: number | null; csvRows?: number | null };
 }
 
 /** Pro, Close or the trial: every company opens with no credit, so credits are for email and phone. */
@@ -110,16 +111,21 @@ const many = (n: number, one: string, more: string) => `${n.toLocaleString("en-U
 /** "a, b and c". */
 const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
-/** The network step's result, from what the page has: real counts, or what it unlocked. */
+/**
+ * The network step's result, from what the page has: real counts, or what it unlocked. What Google added reads exactly as
+ * Settings, Warm Paths and My Network say it (network/googleAdded.ts), never a second count of warm paths beside it.
+ */
 function netResult(st: NonNullable<Me["started"]>, live: JourneyLive): string {
   const n = live.net ?? {};
-  const parts: string[] = [];
-  if ((st.google || n.googlePeople != null) && (n.googlePeople ?? 0) > 0) parts.push(`Google added ${many(n.googlePeople!, "person", "people")}`);
-  if ((n.linkedinRows ?? 0) > 0) parts.push(`your LinkedIn file added ${many(n.linkedinRows!, "connection", "connections")}`);
-  if ((n.csvRows ?? 0) > 0) parts.push(`your contacts file added ${many(n.csvRows!, "contact", "contacts")}`);
-  const warm = (n.warm ?? 0) > 0 ? many(n.warm!, "warm path", "warm paths") : null;
-  if (!parts.length) return warm ? `${warm[0].toUpperCase()}${warm.slice(1)} into your target companies.` : "Merlin now shows who you know at each target, and who can introduce you.";
-  const line = andList(warm ? [...parts, warm] : parts);
+  const files: string[] = [];
+  if ((n.linkedinRows ?? 0) > 0) files.push(`your LinkedIn file added ${many(n.linkedinRows!, "connection", "connections")}`);
+  if ((n.csvRows ?? 0) > 0) files.push(`your contacts file added ${many(n.csvRows!, "contact", "contacts")}`);
+  const fileLine = files.length ? `${andList(files)[0].toUpperCase()}${andList(files).slice(1)}.` : "";
+  if (n.google) return [googleAddedWords(n.google), fileLine].filter(Boolean).join(" ");
+  // Google is in but its counts aren't read yet: no other count stands in for them.
+  const warm = !st.google && (n.warm ?? 0) > 0 ? many(n.warm!, "warm path", "warm paths") : null;
+  if (!files.length) return warm ? `${warm[0].toUpperCase()}${warm.slice(1)} into your target companies.` : "Merlin now shows who you know at each target, and who can introduce you.";
+  const line = andList(warm ? [...files, warm] : files);
   return `${line[0].toUpperCase()}${line.slice(1)}.`;
 }
 
@@ -180,7 +186,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       go: "Add a seat you held",
       // A fact they added (a seat they share is its facts). A seat merely linked to their name, with nothing added, is not done.
       done: (me.added ?? 0) > 0,
-      result: (me.added ?? 0) > 0 ? `You shared ${many(me.added, "fact", "facts")}. Each new fact earns you a credit.` : null,
+      result: (me.added ?? 0) > 0 ? `You added ${many(me.added, "fact", "facts")}, your set-up included. Each new fact earns you a credit.` : null,
     },
     paid
       ? {

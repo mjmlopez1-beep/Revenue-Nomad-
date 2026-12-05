@@ -164,8 +164,9 @@ check('"Clay" only on the surfaces where a member connects or uses their own Cla
 check('the Evidence Bank says Merlin builds case studies from your email, not Claude', /Merlin can look through your email/.test(readFileSync(path.join(ROOT, "app/post/ui3/work/evidence/EvidencePage.tsx"), "utf8")) && /Merlin can look through your email/.test(readFileSync(path.join(ROOT, "app/post/evidence/Evidence.tsx"), "utf8")));
 
 console.log('\n4. "Merlin" speaks in the app, not "Revenue Nomad" or "we"');
-// Allowed: a source's name (Revenue Nomad research or records), the network a member published work on, the member's own Revenue Nomad profile (onboarding, owner 2026-12-03), and the member's own invite text.
-const RN_OK = /Revenue Nomad research|Revenue Nomad records|Revenue Nomad's records|published on Revenue Nomad|Merlin from Revenue Nomad|Revenue Nomad member|Revenue Nomad profile/;
+// Allowed: the member's own invite text ("Merlin from Revenue Nomad") and a member of the directory. A fact's source is
+// "Merlin's own research", and set-up names "your fractional directory profile" (fresh-eyes cross-brand): one brand inside the app.
+const RN_OK = /Merlin from Revenue Nomad|Revenue Nomad member/;
 const rn = scan(APP, /Revenue Nomad/, (w) => RN_OK.test(w));
 check('"Revenue Nomad" in the app only as a source or the network members published on', rn.length === 0, rn);
 // Merlin's own system lines never say "we": "We couldn't reach Merlin", "We'll email you", "Tell us".

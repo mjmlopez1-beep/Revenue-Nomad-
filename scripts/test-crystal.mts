@@ -242,7 +242,7 @@ async function main() {
   const triB1 = company(tri, B1);
   check("opening it costs 0 credits", (await credits(TRI)) === c0, { before: c0, after: await credits(TRI) });
   check("and it is open to her: named, its website, LinkedIn page and open role's posting", !triB1.hidden && triB1.name === "Orbweaver Analytics" && triB1.cells.website?.s === "value" && triB1.cells.linkedin?.s === "value" && triB1.engagements.find((e) => e.cells.posting?.s === "value") !== undefined, triB1.cells);
-  check("the message says it opened with everything, and how many are left today", /^Opened Orbweaver Analytics with everything on it\./.test(r1.message) && r1.message.includes(t.proOpenLine(39)), r1.message);
+  check("the message says it opened, that email and phone still cost a credit, and how many are left today", /^Opened Orbweaver Analytics\. Free in your trial\. Emails and phone numbers are 1 credit each\./.test(r1.message) && r1.message.includes(t.proOpenLine(39)), r1.message);
   const triLines = await ledgerOf("mem_tri");
   check("the ledger has a 0-credit company open, why plan (kept apart from paid unlocks)", triLines.length === 1 && triLines[0].delta === 0 && triLines[0].reason === "unlock" && triLines[0].why === "plan" && triLines[0].ref === "c_ball1.identity" && !!(await t.loadState()).planOpens?.mem_tri?.c_ball1 && !(await t.loadState()).unlocks["c_ball1.identity"]?.includes("mem_tri"), triLines);
   check("the credit history says so", tri.ledger.some((l) => /^Opened free in your/.test(l.reason) && l.company === "Orbweaver Analytics"), tri.ledger);

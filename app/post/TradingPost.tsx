@@ -105,6 +105,7 @@ import { PipelinePage } from "./Pipeline";
 import { usePeersNew } from "./peersStore";
 import { useAddingTargets, usePipeline } from "./pipelineStore";
 import { useNetwork } from "./network/useNetwork"; // [google network]
+import { googleAdded } from "./network/googleAdded";
 import { usePaths } from "./network/usePaths";
 import "./post.css";
 
@@ -2862,7 +2863,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   // the files' rows, and the companies with a warm way in).
   const journeyNetCounts = useMemo(
     () => ({
-      googlePeople: network?.google ? network.companies.reduce((n, co) => n + co.people.length + co.more, 0) : null,
+      google: googleAdded(network),
       warm: journeyPaths ? Object.keys(journeyPaths.counts).length : network ? network.warm.length : null,
       linkedinRows: journeyPaths?.linkedin?.rows ?? null,
       csvRows: journeyPaths?.csv?.rows ?? null,

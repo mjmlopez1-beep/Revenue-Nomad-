@@ -42,7 +42,7 @@ import { useSend, whenSent } from "./send/sendStore";
 import { loadPipeline } from "./pipelineStore";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "./personDraftStore";
 import { RECIPIENT_WORDS, useClayTarget, useRecipientEmail } from "./recipient";
-import { NoEmail } from "./NoEmail";
+import { NoEmail, lockedEmailWords } from "./NoEmail";
 import "./movenote.css";
 
 const MAX = 2000;
@@ -374,7 +374,7 @@ export function NoteSheet({
               ) : (
                 <span className="mn-v mn-v-none">
                   {buyer?.email === "locked"
-                    ? `${first}'s email is on Merlin: unlock it for 1 credit, or copy the note.`
+                    ? `${lockedEmailWords(first)} Or copy the note.`
                     : to
                       ? `No email on file for ${first}. Copy the note, or find their email first.`
                       : "Whoever the posting names. Copy the note and send it where the posting says."}

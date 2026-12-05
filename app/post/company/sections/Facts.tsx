@@ -76,9 +76,9 @@ export function factInfo(t: FactRef, cell: Cell, ui: Ui, own: boolean, listed: b
       : v.from === "website"
         ? websiteSourceWords(v.checked)
         : v.from === "records"
-          ? "From Revenue Nomad records"
+          ? "From Merlin's own research"
           : v.from === "research"
-            ? "Revenue Nomad research"
+            ? "From Merlin's own research"
             : v.from === "posting"
               ? "From the job posting"
               : v.mine
@@ -400,7 +400,7 @@ export function FactSheet({
         {step === "fix" && def && (
           <div className="tp-fs-fix" role="group" aria-labelledby={qid}>
             <p className="tp-fs-pick-q" id={qid}>
-              {f.fixMine ? "Change your fix" : `What's the right ${label.toLowerCase()}?`}
+              {f.fixMine ? "Change your fix" : `What's the right ${factWord(label)}?`}
             </p>
             <p className="tp-fs-src">
               {f.fixMine && was ? `Everyone else sees ${shown(was)}.` : `It says ${shown(cell.v)} now.`} You see your fix right away. Everyone else sees it once 1 more member agrees.
@@ -711,6 +711,8 @@ export function PairLock({ entity = "engagement", id, hidden, fields, waits }: {
 
 /** A person's email always carries the find-email button (clay/Clay.tsx). Email only: never a phone. */
 const CLAY_FIELDS: ClayField[] = ["email"];
+/** A fact's name inside a question, written out: "headquarters", never "hq" (fresh-eyes fix-company-fact-5). Short forms keep their capitals. */
+export const factWord = (label: string) => (/^hq$/i.test(label.trim()) ? "headquarters" : /^[A-Z0-9]{2,}$/.test(label.trim()) ? label.trim() : label.toLowerCase());
 
 /**
  * A person's email or phone row with Clay: the member's own Clay value when their Clay found one

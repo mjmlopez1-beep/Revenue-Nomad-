@@ -29,7 +29,7 @@ import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Wait, ownClick } from "./parts";
 import { markOpened, useFlashRow } from "../keepOpened";
 import { icpEmpty } from "../model";
-import { FIT_TIP, coLine, coName, coTitle, isGoodFit, isStrong, keepPlace, numWord, plural, predicted } from "./model";
+import { FIT_TIP, coLine, coName, coTitle, isGoodFit, keepPlace, numWord, plural, predicted } from "./model";
 import { oppTitle } from "./Home";
 import { raisedWithin } from "@/lib/funding/types";
 import { DraftBtn, GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
@@ -47,7 +47,9 @@ type TabK = "opps" | "all" | "saved" | "watching";
 type Tile = "all" | "hiring" | "ideal";
 type QF = "fit" | "hiring" | "warm" | "new" | "raised12" | "raised36";
 const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
-  { k: "fit", l: "High fit", ic: "diamond", f: (r) => isStrong(r.fit) },
+  // The same fit as the page's headline count ("54 companies match ... your ideal client"): one definition, one number
+  // on the page (fresh-eyes trial-decider-email-2).
+  { k: "fit", l: "Fits your ideal client", ic: "diamond", f: (r) => isGoodFit(r.fit) },
   { k: "hiring", l: "Hiring now", ic: "brief", f: (r) => r.hire },
   // A way in waiting at a locked company counts too (TRow.lockedWay): who it is shows once the company is open.
   { k: "warm", l: "Warm ways in", ic: "route", f: (r) => isWarm(r.warm) || r.lockedWay },

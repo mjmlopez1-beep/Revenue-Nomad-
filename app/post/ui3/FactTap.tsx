@@ -11,17 +11,21 @@ import { fieldDef } from "@/lib/tableFields";
 import { useUi, shortLabel } from "../ui";
 import { CompanyFactSheet, factTappable } from "../company/sections/Facts";
 
-/** A fix waiting for a second member, in two words beside the fact. */
-export const fixChip = (cell: Cell | undefined): string | null =>
-  cell?.s === "value" && cell.fix ? (cell.fix.mine ? "Your fix, waiting" : "Fix waiting") : null;
+/**
+ * A fix waiting for a second member, in two words beside the fact. `of`: the fact the fix is to, when the row shows
+ * something read from it (the fit table's Country is read from the headquarters): "Your headquarters fix, waiting", so a
+ * fix to the headquarters never reads as a change to the country (fresh-eyes fix-company-fact-4).
+ */
+export const fixChip = (cell: Cell | undefined, of?: string): string | null =>
+  cell?.s === "value" && cell.fix ? (cell.fix.mine ? `Your ${of ? `${of} ` : ""}fix, waiting` : `${of ? `${of.charAt(0).toUpperCase()}${of.slice(1)} fix` : "Fix"} waiting`) : null;
 
-export function FactTap({ companyId, field, cell, children, className }: { companyId: string; field: string; cell: Cell | undefined; children: ReactNode; className?: string }) {
+export function FactTap({ companyId, field, cell, children, className, of }: { companyId: string; field: string; cell: Cell | undefined; children: ReactNode; className?: string; /** The fact a derived row reads from, for its chip. */ of?: string }) {
   const ui = useUi();
   const [open, setOpen] = useState(false);
   const def = fieldDef("company", field);
   if (!cell || !def || !factTappable(companyId, field, cell, ui)) return <>{children}</>;
   const label = shortLabel(def);
-  const chip = fixChip(cell);
+  const chip = fixChip(cell, of);
   const v = cell.s === "value" ? cell.v : "";
   return (
     <>

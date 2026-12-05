@@ -42,8 +42,8 @@ import { CONNECT_PAGE, CONNECT_POLL_MS, NEW_CHAT, appName, type App } from "./co
 import { SKIN_ATTR } from "@/lib/skin";
 import { radioKeys, radioTab } from "../post/radioGroup";
 import { ICP_SKIPPED } from "@/app/post/getStarted";
-import { NAME_HIDDEN, TRIAL_RULE, REFERRAL_BONUS } from "@/lib/tableFields";
-import { TRIAL_LABEL } from "@/lib/billing/rules";
+import { NAME_HIDDEN, TRIAL_RULE, REFERRAL_BONUS, trialWords } from "@/lib/tableFields";
+import { TRIAL_DAYS } from "@/lib/billing/rules";
 import { invitedParts } from "@/lib/notify/format";
 import { BEFORE_MAX, beforeOrder, toggleBefore } from "./firstView";
 import { localCountry, type OnboardingProps } from "./Classic";
@@ -538,8 +538,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                     <Ic n={w === "linkedin" ? "link" : "user"} />
                   </span>
                   <span className="as-way-t">
-                    <strong>{w === "linkedin" ? "Use your LinkedIn profile" : "Use your Revenue Nomad profile"}</strong>
-                    <span>{w === "linkedin" ? "Paste your profile link. Merlin finds the seats it already has on file under your name." : "Paste your profile link. Merlin finds the engagements it has on file from your Revenue Nomad profile."}</span>
+                    <strong>{w === "linkedin" ? "Use your LinkedIn profile" : "Use your fractional directory profile"}</strong>
+                    <span>{w === "linkedin" ? "Paste your profile link. Merlin finds the seats it already has on file under your name." : "Paste your profile link. Merlin finds the engagements it has on file from your directory profile."}</span>
                   </span>
                 </button>
                 {way === w ? (
@@ -553,7 +553,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                     }}
                   >
                     <label className="as-field">
-                      <span>{w === "linkedin" ? "Your LinkedIn profile link" : "Your Revenue Nomad profile link"}</span>
+                      <span>{w === "linkedin" ? "Your LinkedIn profile link" : "Your fractional directory profile link"}</span>
                       <input
                         type="url"
                         inputMode="url"
@@ -1001,7 +1001,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
               <div className="as-fineprint">
                 {trialAhead ? (
                   <p className="m-small">
-                    Your {TRIAL_LABEL} starts when you confirm, no card. {TRIAL_RULE}
+                    {trialWords(TRIAL_DAYS)} starts when you confirm, no card. {TRIAL_RULE}
                   </p>
                 ) : null}
                 <p className="m-small">Next: Home. You can change any of this later in Settings.</p>

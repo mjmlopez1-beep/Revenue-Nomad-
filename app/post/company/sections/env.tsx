@@ -73,8 +73,8 @@ export const SOURCE_SAY: Record<string, string> = {
   "Member success story": "member stories",
   "Demand scan": "job postings",
   "Member added": "what members added",
-  Clay: "Revenue Nomad research",
-  "Seat scan": "Revenue Nomad research",
+  Clay: "Merlin's own research",
+  "Seat scan": "Merlin's own research",
   "Firm client list": "fractional firms' client lists",
   "Clutch review": "Clutch reviews",
 };

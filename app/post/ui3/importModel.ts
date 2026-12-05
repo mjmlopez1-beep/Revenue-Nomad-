@@ -1,3 +1,5 @@
+import { GOOGLE_FROM, googleAddedWords, type KnownCounts } from "../network/googleAdded";
+
 /** My Network's Connect your network picker, as data (ImportPicker.tsx draws it): the three sources and what each holds now. */
 export type ImportSource = "google" | "linkedin" | "csv";
 
@@ -22,7 +24,7 @@ export function importStatus(k: ImportSource, x: { googleOn: boolean; googleRead
 
 
 /** What each source is called where Warm Paths says where its paths come from. */
-const SOURCE_WORDS: Record<ImportSource, string> = { google: "Google mail and calendar", linkedin: "your LinkedIn file", csv: "your contacts file" };
+const SOURCE_WORDS: Record<ImportSource, string> = { google: GOOGLE_FROM, linkedin: "your LinkedIn file", csv: "your contacts file" };
 /** What to do for more, per source. */
 const ADD_WORDS: Record<ImportSource, string> = { google: "connect Google", linkedin: "add your LinkedIn file", csv: "add a contacts file" };
 const andList = (xs: string[]) => (xs.length <= 1 ? xs[0] ?? "" : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
@@ -32,9 +34,10 @@ const andList = (xs: string[]) => (xs.length <= 1 ? xs[0] ?? "" : `${xs.slice(0,
  * like it never updated, and its count was unexplained). `fit`: companies that fit the member with a warm path they can act
  * on (the list Warm Paths shows). `locked`: companies with a way in that are not opened yet. `fellows`: paths through
  * fellow fractionals on Merlin, which need nothing connected. `knownCos`: companies on Merlin where the member knows
- * someone, all of them (My Network lists every one).
+ * someone, all of them (My Network lists every one). `google`: what Google added (network/googleAdded.ts); with Google the
+ * only source, the line says exactly that, the same words and counts as Home, Settings and My Network.
  */
-export function warmSourceLine(src: { google: boolean; linkedin: number | null; csv: number | null }, n: { fit: number; locked?: number; fellows?: boolean; knownCos?: number }): { line: string; missing: ImportSource[] } {
+export function warmSourceLine(src: { google: boolean; linkedin: number | null; csv: number | null }, n: { fit: number; locked?: number; fellows?: boolean; knownCos?: number; google?: KnownCounts | null }): { line: string; missing: ImportSource[] } {
   const on: ImportSource[] = [];
   if (src.google) on.push("google");
   if (src.linkedin) on.push("linkedin");
@@ -50,6 +53,10 @@ export function warmSourceLine(src: { google: boolean; linkedin: number | null; 
       : "No warm paths yet";
   const where = from.length ? `, from ${andList(from)}.` : ".";
   const more = !missing.length ? " Every source is connected: new paths show as your network grows." : on.length ? ` ${((x) => x.charAt(0).toUpperCase() + x.slice(1))(andList(missing.map((k) => ADD_WORDS[k])))} for more.` : " Connect Google, your LinkedIn file or a contacts file to find them.";
+  if (n.google && on.length === 1 && on[0] === "google") {
+    const fellows = n.fellows ? " Fellow fractionals on Merlin open more ways in." : "";
+    return { line: `${googleAddedWords(n.google)}${fellows}${more}`, missing };
+  }
   const all = n.knownCos && n.knownCos > n.fit + locked ? ` My Network lists all ${num(n.knownCos)} companies where you know someone.` : "";
   return { line: `${head}${where}${more}${all}`, missing };
 }
