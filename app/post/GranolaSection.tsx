@@ -9,6 +9,7 @@
  * way, the member sees one status and one Disconnect. Nothing renders with RN_GRANOLA off.
  * Connecting works on every plan; drafting from a call is Close.
  */
+import { GRANOLA } from "@/lib/externalSteps";
 import { ServiceIcon } from "../ui/ServiceIcon";
 import { useRef, useState } from "react";
 import { Chip } from "../ui/system";
@@ -37,7 +38,7 @@ export function GranolaMark({ size = 24 }: { size?: number }) {
   );
 }
 
-export const GRANOLA_PLAN = "Personal API keys need a Granola Business or Enterprise plan. On Enterprise, your Granola admin may have to turn on API access first.";
+export const GRANOLA_PLAN = GRANOLA.plan;
 /** What Merlin reads and never does, said wherever Granola is connected. */
 export const GRANOLA_READS = "Merlin reads only the calls you pick: your recent calls when you start a proposal, and one transcript when you ask for a draft. It never stores a transcript, and never reads a call you didn't pick.";
 
@@ -86,9 +87,9 @@ export function GranolaSection() {
   const keyForm = (
     <>
       <ol className="uc-steps in-steps">
-        <li>In the Granola desktop app, open Settings, then Connectors, then API keys.</li>
-        <li>Pick Create new key. Tick Personal notes, then pick Generate API Key.</li>
-        <li>Copy the key. It starts with grn_. Paste it below and pick {keyBtn}.</li>
+        <li>{GRANOLA.steps[0]}</li>
+        <li>{GRANOLA.steps[1]}</li>
+        <li>{GRANOLA.pasteStep(keyBtn)}</li>
       </ol>
       <p className="cr-note">{GRANOLA_PLAN}</p>
       {/* Connecting works on every plan; drafting from a call doesn't, so it is said before they connect. */}

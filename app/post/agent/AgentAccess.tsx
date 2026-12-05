@@ -38,6 +38,7 @@ import { agentDoes, agentPlans } from "@/lib/billing/rules";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
 import "./agent.css";
 import { APP_POLL_FOR_MS, APP_POLL_MS, APP_STEPS, CLAUDE_ALREADY, DEV_LINE, kindOf, type Kind } from "./kinds";
+import { CHATGPT, CLAUDE_CODE, CURSOR } from "@/lib/externalSteps";
 
 /* ---------- the agents Merlin knows how to connect ---------- */
 
@@ -51,12 +52,12 @@ interface KindDef {
   /** Claude Code and Cursor: under the small "For developers" line, not beside Claude and ChatGPT. */
   dev?: boolean;
 }
-// Claude's and ChatGPT's steps in their apps' current words (agent/kinds.ts APP_STEPS, checked December 2026).
+// Each app's steps in its current words (lib/externalSteps.ts, through agent/kinds.ts APP_STEPS for Claude and ChatGPT).
 const KINDS: KindDef[] = [
   { id: "claude", name: "Claude", where: "On claude.ai and in the desktop app", how: `${APP_STEPS.claude[0]} ${APP_STEPS.claude[1]}`, tip: `You have 30 minutes to allow it. ${CLAUDE_ALREADY}` },
-  { id: "chatgpt", name: "ChatGPT", where: "On chatgpt.com", how: `${APP_STEPS.chatgpt[0]} ${APP_STEPS.chatgpt[1]} Choose OAuth if it asks how to sign in.`, tip: "You have 30 minutes to allow it. If your workspace hides custom connectors, ask its admin to allow them." },
-  { id: "code", name: "Claude Code", where: "In your terminal", how: "Run this command. Then type /mcp in Claude Code and pick merlin.", code: (a) => `claude mcp add --transport http merlin ${a}`, tip: "You have 30 minutes to allow it. The sign-in opens in your browser, not in the terminal.", dev: true },
-  { id: "cursor", name: "Cursor", where: "In Cursor Settings, under MCP", how: "Pick Add new MCP server, or add this to your mcp.json. Then pick Connect next to merlin.", code: (a) => JSON.stringify({ mcpServers: { merlin: { url: a } } }), tip: "You have 30 minutes to allow it. If merlin shows a red dot, pick Connect again.", dev: true },
+  { id: "chatgpt", name: "ChatGPT", where: "On chatgpt.com", how: `${APP_STEPS.chatgpt[0]} ${APP_STEPS.chatgpt[1]}`, tip: `You have 30 minutes to allow it. ${CHATGPT.workspaceTip}` },
+  { id: "code", name: "Claude Code", where: "In your terminal", how: CLAUDE_CODE.oneLine, code: CLAUDE_CODE.command, tip: "You have 30 minutes to allow it. The sign-in opens in your browser, not in the terminal.", dev: true },
+  { id: "cursor", name: "Cursor", where: CURSOR.where, how: CURSOR.steps[0], code: CURSOR.config, tip: `You have 30 minutes to allow it. ${CURSOR.tip}`, dev: true },
 ];
 /** Each agent's icon, read from its own site (ServiceIcon). */
 const AGENT_ICON: Record<Kind, Service> = { claude: "claude", chatgpt: "chatgpt", code: "claude-code", cursor: "cursor" };

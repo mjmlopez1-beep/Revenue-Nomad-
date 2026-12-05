@@ -1,11 +1,12 @@
 /**
  * The apps a member connects Merlin to, as plain data (Agent access and Settings › Connections both
  * read it, scripts/test-conn-cards.mts checks it): which kind a connected app is, by the name it
- * registered, and the current steps in each app's own words (checked December 2026).
- *   Claude    Settings, Connectors, Add custom connector, paste the address, Add, then Connect and Allow.
+ * registered, and the current steps in each app's own words (lib/externalSteps.ts, with each app's help
+ * page and the day the steps were last checked).
+ *   Claude    Customize, Connectors, + Add, Add custom connector, paste the address, Continue, Add, then Connect and Allow.
  *             Already added once: Claude says "You already have a connector with this URL"; the
  *             member finds Merlin in Connectors and presses Connect.
- *   ChatGPT   Settings, Apps & Connectors (Plugins), Add custom connector (MCP), paste the address, sign in.
+ *   ChatGPT   Plugins, the plus button, Add custom MCP server, name it, paste the address, OAuth, Create as a plugin, sign in.
  *   Claude Code and Cursor: for developers, one line, under the two apps.
  */
 export type Kind = "claude" | "chatgpt" | "code" | "cursor";
@@ -21,17 +22,16 @@ export function kindOf(name: string): Kind | null {
   return null;
 }
 
-/** The page in each app where a custom connector is added (app/onboard/connectApps.ts has the same two). */
-export const APP_PAGE: Record<AppKind, string> = { claude: "https://claude.ai/customize/connectors", chatgpt: "https://chatgpt.com/plugins" };
+import { CHATGPT, CLAUDE } from "../../../lib/externalSteps";
+
+/** The page in each app where a custom connector is added (app/onboard/connectApps.ts reads the same two). */
+export const APP_PAGE: Record<AppKind, string> = { claude: CLAUDE.page, chatgpt: CHATGPT.page };
 export const APP_NAME: Record<AppKind, string> = { claude: "Claude", chatgpt: "ChatGPT" };
 
-/** Each app's steps after the address is copied, short, in the app's own words. */
-export const APP_STEPS: Record<AppKind, readonly string[]> = {
-  claude: ["In Claude, open Settings, then Connectors.", "Pick Add custom connector, paste the Merlin link and pick Add.", "Pick Connect, then Allow."],
-  chatgpt: ["In ChatGPT, open Settings, then Apps & Connectors (Plugins).", "Pick Add custom connector (MCP) and paste the Merlin link.", "Sign in to Merlin and allow it."],
-};
+/** Each app's steps after the address is copied, short, in the app's own words (lib/externalSteps.ts). */
+export const APP_STEPS: Record<AppKind, readonly string[]> = { claude: CLAUDE.steps, chatgpt: CHATGPT.steps };
 /** When Claude says the link is already there. */
-export const CLAUDE_ALREADY = "Claude says \u201cYou already have a connector with this URL\u201d? Open Connectors, find Merlin in the list and press Connect.";
+export const CLAUDE_ALREADY = CLAUDE.already;
 /** The one line on Claude Code and Cursor: what they are for. */
 export const DEV_LINE = "Claude Code and Cursor take the same link, so you can ask Merlin from your code editor.";
 

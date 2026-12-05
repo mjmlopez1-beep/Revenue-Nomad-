@@ -14,6 +14,7 @@
  */
 import { useState } from "react";
 import { copyText } from "../hooks";
+import { CLAUDE } from "@/lib/externalSteps";
 import { useToast } from "../../ui/shared";
 import * as api from "./api";
 import { agentState, buildPrompt, claudeLink } from "./evidenceModel";
@@ -89,7 +90,7 @@ export function BuildForMePanel({ agents, origin, onRecheck, checking, onClose, 
             </li>
             <li>
               <strong>Add it in Claude</strong>
-              <span>In Claude, open Settings, then Connectors. Pick Add custom connector, name it Merlin and paste the address. Connect Gmail or Outlook there too, so Claude can look through your email.</span>
+              <span>{CLAUDE.withEmail}</span>
             </li>
             <li>
               <strong>Sign in to Merlin and allow it</strong>

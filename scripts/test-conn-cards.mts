@@ -2,7 +2,7 @@
  * Settings › Connections after the owner's beta (2026-12-04), in process, on a made-up seed:
  *
  *   1. Clay has the same on/off switch as every other source (no Connect button of its own).
- *   2. LinkedIn: the current steps (Me, Settings & Privacy, Data privacy, Download your data, Request
+ *   2. LinkedIn: the current steps (Me, Settings & Privacy, Data privacy, Get a copy of your data, Request
  *      archive, about a day), copy that promises only names and profile links, "I asked for it" kept on
  *      the server per member (the linkedinRequested action, Me.linkedinRequestedAt), and a names-only
  *      file matched by profile link with the name settling a link shared by records at two companies.
@@ -81,7 +81,7 @@ try {
   console.log("\n2. LinkedIn");
   const pt = await import("../lib/paths/types.ts");
   const steps = pt.EXPORT_STEPS.join(" ");
-  check("the steps as LinkedIn has them now: Me menu, Settings & Privacy, Data privacy, Download your data, the larger archive or Connections, Request archive", /Me menu/.test(steps) && /Settings & Privacy/.test(steps) && /Data privacy/.test(steps) && /Download your data/.test(steps) && /larger archive, or just Connections/.test(steps) && /Request archive/.test(steps));
+  check("the steps as LinkedIn has them now: Me menu, Settings & Privacy, Data privacy, Get a copy of your data, the larger archive or Connections, Request archive", /Me menu/.test(steps) && /Settings & Privacy/.test(steps) && /Data privacy/.test(steps) && /Get a copy of your data/.test(steps) && /larger archive, or just Connections/.test(steps) && /Request archive/.test(steps));
   check("it says it takes about a day and LinkedIn emails when it is ready", /emails you when it is ready, in about a day/.test(steps) && !/within minutes/.test(steps));
   const cp = code("app/post/network/ConnectPanel.tsx");
   const st = code("app/post/settings/model.ts") + code("app/post/settings/Connections.tsx");
@@ -118,9 +118,9 @@ try {
   check("two cards, each its own status: ChatGPT connected leaves Claude as it was", !!cl && !!cg && cg.on && cg.status === "Connected" && !cl.on && cl.status === "Not connected");
   check("Claude Code and Cursor count for neither card", !rowsWith([{ id: "b", name: "Claude Code", connectedAt: d(1), lastUsedAt: d(0) }, { id: "c", name: "Cursor", connectedAt: d(1), lastUsedAt: d(0) }]).some((x) => (x.key === "claude" || x.key === "chatgpt") && x.on));
   check("turning either on opens its own steps on its card (never another page)", JSON.stringify(model.connectStep("claude", { googleConfigured: true, slackApp: true, granolaOauth: true })) === '{"go":"open","pick":false}' && JSON.stringify(model.connectStep("chatgpt", { googleConfigured: true, slackApp: true, granolaOauth: true })) === '{"go":"open","pick":false}');
-  check("Claude's steps: Settings, Connectors, Add custom connector, paste, Add, Connect and Allow", /Settings, then Connectors/.test(K.APP_STEPS.claude.join(" ")) && /Add custom connector, paste the Merlin link and pick Add/.test(K.APP_STEPS.claude.join(" ")) && /Connect, then Allow/.test(K.APP_STEPS.claude.join(" ")));
+  check("Claude's steps: Customize, Connectors, + Add, Add custom connector, paste, Continue, Add, Connect and Allow", /Customize, then Connectors/.test(K.APP_STEPS.claude.join(" ")) && /\+ Add, then Add custom connector\. Paste the Merlin link, pick Continue, then Add/.test(K.APP_STEPS.claude.join(" ")) && /Connect, then Allow/.test(K.APP_STEPS.claude.join(" ")));
   check("Claude's \"You already have a connector with this URL\": open Connectors, find Merlin and press Connect", /You already have a connector with this URL/.test(K.CLAUDE_ALREADY) && /find Merlin in the list and press Connect/.test(K.CLAUDE_ALREADY));
-  check("ChatGPT's steps: Settings, Apps & Connectors (Plugins), Add custom connector (MCP), paste, sign in", /Apps & Connectors \(Plugins\)/.test(K.APP_STEPS.chatgpt.join(" ")) && /Add custom connector \(MCP\)/.test(K.APP_STEPS.chatgpt.join(" ")) && /Sign in to Merlin/.test(K.APP_STEPS.chatgpt.join(" ")));
+  check("ChatGPT's steps: Plugins, the plus button, Add custom MCP server, paste, OAuth, Create as a plugin, sign in", /open Plugins/.test(K.APP_STEPS.chatgpt.join(" ")) && /plus button, then Add custom MCP server/.test(K.APP_STEPS.chatgpt.join(" ")) && /Create as a plugin, then sign in to Merlin/.test(K.APP_STEPS.chatgpt.join(" ")));
   check("Claude Code and Cursor: one line for developers that says what they are for", /^Claude Code and Cursor take the same link, so you can ask Merlin from your code editor\.$/.test(K.DEV_LINE) && /For developers\./.test(code("app/post/settings/AppConnect.tsx")) && /For developers\./.test(code("app/post/agent/AgentAccess.tsx")));
   const ag = code("app/post/agent/AgentAccess.tsx");
   check("Agent access: each agent waits on its own (starting ChatGPT never turns Claude off), Claude Code and Cursor under For developers", /const \[started, setStarted\] = useState<Kind\[\]>\(\[\]\)/.test(ag) && /pending=\{isWaiting\}/.test(ag) && !/pending=\{!!picked\}/.test(ag) && /!k\.dev && !kindOn\(k\.id\)/.test(ag));

@@ -16,6 +16,7 @@
  * last worked or was refused. Never a meeting, a title, an invitee or a transcript. Never logged,
  * never in an answer (only the last four), never in the export; account closure deletes it.
  */
+import { FATHOM } from "../externalSteps";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type State } from "../table";
 import { seal, unseal } from "../google/crypto";
 import { domainOf } from "../google/types";
@@ -44,8 +45,8 @@ export interface FathomStatus {
 
 export const FATHOM_WORDS = {
   off: "Fathom isn't switched on for Merlin yet.",
-  shape: "That doesn't look like a Fathom API key. Copy it again from Fathom, Settings, API Access.",
-  badKey: "Fathom didn't accept that key. Check you copied all of it, or make a new one in Fathom under Settings, API Access.",
+  shape: `That doesn't look like a Fathom API key. Copy it again from Fathom, ${FATHOM.where}.`,
+  badKey: `Fathom didn't accept that key. Check you copied all of it, or make a new one in Fathom under ${FATHOM.where}.`,
   revoked: "Fathom stopped accepting your key. Make a new key in Fathom and connect it again in Settings, Connections.",
   notConnected: "Connect Fathom first, in Settings, Connections.",
   busy: "Fathom is busy right now. Try again in a minute.",

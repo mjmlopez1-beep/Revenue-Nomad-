@@ -4,6 +4,7 @@
  * each part off. Public, no account needed. The same content, with notes for the owner, is in
  * docs/data-flows.md: keep the two in step. Phone first. Its styles are imported by page.tsx.
  */
+import { GRANOLA } from "@/lib/externalSteps";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
 
@@ -403,7 +404,7 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
               <li>Assistants: Your credits, Connected apps, or Integrations. Disconnect any assistant you added. On Agent access: Revoke an assistant, switch off its tools, or set a daily spend limit for all of them.</li>
               <li>Fathom: Settings, Connections, Remove. Merlin deletes your key at once, and closing your account does the same. You can revoke the key in Fathom too.</li>
               <li>Clay: Integrations, Disconnect. Merlin asks Clay to end its access and deletes it at once. What your Clay found stays private to you until you close your account, which deletes it with the access.</li>
-              <li>Granola: Integrations, Disconnect (or Settings, Connections). Merlin asks Granola to end its access and deletes it at once, and closing your account does the same. If you connected a key, revoke it in Granola as well, under Settings, Connectors, API keys.</li>
+              <li>Granola: Integrations, Disconnect (or Settings, Connections). Merlin asks Granola to end its access and deletes it at once, and closing your account does the same. If you connected a key, revoke it in Granola as well, under {GRANOLA.where}.</li>
               <li>Your way in: drop a plan from its page. Your deal stays in your pipeline.</li>
               <li>Your notes on a company: remove any note from the company&apos;s Notes and activity tab.</li>
               <li>Your Evidence Bank: remove any case, hide its client, or take it off your card, on the Evidence Bank page.</li>

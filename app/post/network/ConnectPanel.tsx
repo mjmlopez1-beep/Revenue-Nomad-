@@ -20,6 +20,7 @@
  * After a file goes in it says what Merlin found, from the member's own counts (never a guess):
  * how many people they know at companies on Merlin, the warmest three, and the next step.
  */
+import { LINKEDIN } from "@/lib/externalSteps";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAutoPick } from "./useAutoPick";
 import { IconX, post, useToast } from "../../ui/shared";
@@ -354,7 +355,7 @@ export function LinkedInAct({ paths, onAdded, autoPick, onStop }: { paths: Paths
             <button type="button" className="btn cp-go cp-asked-btn" disabled={noting} aria-busy={noting} onClick={() => void noteAsked()}>
               {noting ? "Saving" : "I asked for it"}
             </button>
-            <span className="cp-note">Tap it once you have pressed Request archive. Merlin keeps the date.</span>
+            <span className="cp-note">{LINKEDIN.askedNote}</span>
           </div>
         ))}
       <NamesOnlyNote li={li} google={google} />

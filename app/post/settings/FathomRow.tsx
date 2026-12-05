@@ -6,6 +6,7 @@
  * Connections table's rows: a pasted Fathom API key, checked with one call to Fathom, kept sealed
  * (only its last four characters come back), and Remove. GET/POST /api/integrations/fathom/<op>.
  */
+import { FATHOM } from "@/lib/externalSteps";
 import { useEffect, useState } from "react";
 import type { FathomStatus } from "@/lib/calls/fathom";
 import { ConnToggle } from "../../ui/ConnToggle";
@@ -35,7 +36,7 @@ export function FathomRow({ flash }: { flash: (t: string, err?: boolean) => void
   if (!st?.on) return null;
   const connect = async () => {
     const k = key.trim();
-    if (!k) return setErr("Paste the API key from Fathom, Settings, API Access.");
+    if (!k) return setErr(`Paste the API key from Fathom, ${FATHOM.where}.`);
     setBusy(true);
     const r = await call("connect", { key: k });
     setBusy(false);
@@ -103,7 +104,7 @@ export function FathomRow({ flash }: { flash: (t: string, err?: boolean) => void
                 ) : (
                   <>
                     <strong className="st-detail-h">Connect Fathom to build what you agreed on a call</strong>
-                    <span>In Fathom, open Settings, then API Access, and make a key. Paste it here. Merlin checks it with one call, then keeps it sealed. You only ever see its last four characters.</span>
+                    <span>{FATHOM.steps[0]} Paste it here. Merlin checks it with one call, then keeps it sealed. You only ever see its last four characters.</span>
                     <form
                       className="st-form"
                       noValidate

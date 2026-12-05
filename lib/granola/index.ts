@@ -14,6 +14,7 @@
  * that request alone. A note's title goes to the member only when they asked for titles, and never
  * into a log, an alert or a count.
  */
+import { GRANOLA } from "../externalSteps";
 import { randomBytes } from "crypto";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { seal, unseal } from "../google/crypto";
@@ -380,7 +381,7 @@ export async function disconnectGranola(token: string | null | undefined, nowMs 
       ? ended
         ? "Granola is disconnected. Merlin ended its access at Granola and deleted it here."
         : "Granola is disconnected. Merlin deleted its access. Granola may still list Merlin among your connected apps until you remove it there."
-      : "Granola is disconnected. Merlin deleted your key. To turn it off in Granola too, revoke it under Settings, Connectors, API keys.";
+      : `Granola is disconnected. Merlin deleted your key. To turn it off in Granola too, revoke it under ${GRANOLA.where}.`;
   return { status: await statusNow(s, w.m, nowMs), message };
 }
 
