@@ -95,7 +95,7 @@ export const isStrong = (f: Pick<Fit, "band" | "client">) => !f.client && f.band
 /** Good or better: the bar a company clears to count as a fit. */
 export const isGoodFit = (f: Pick<Fit, "band" | "client">) => !f.client && f.band !== "Worth watching";
 /** "It fits your ideal client.", by band. */
-export const fitSentence = (f: Pick<Fit, "band" | "of"> & { asked?: number }) => (!f.of && f.asked === 0 ? "Set your ideal client to see fit." : !f.of ? "Not enough is on file to say how it fits your ideal client." : f.band === "Strong opportunity" ? "It fits your ideal client." : f.band === "Good opportunity" ? "It mostly fits your ideal client." : "It sits outside your sweet spot.");
+export const fitSentence = (f: Pick<Fit, "band" | "of"> & { asked?: number; n?: number }) => (!f.of && f.asked === 0 ? "Set your ideal client to see fit." : !f.of ? "Not enough is on file to say how it fits your ideal client." : f.band === "Strong opportunity" || (f.n != null && f.n >= f.of) ? "It fits your ideal client." : f.band === "Good opportunity" ? "It mostly fits your ideal client." : "It sits outside your sweet spot.");
 /** "4 of 5 match", or what to say with nothing to count. */
 /** "3 of 4 match (B2B, PLG and sales)": the count, and how it sells where that matched (Fit.sells). */
 export const fitCountWhy = (f: Pick<Fit, "n" | "of" | "asked" | "sells">) => `${fitCount(f)}${f.of && f.sells?.length ? ` (${f.sells.join(", ")})` : ""}`;
@@ -151,6 +151,12 @@ export function fitFor(i: CoInfo, me: Pick<Me, "icp" | "function" | "clients">):
 export const fit7 = fitFor;
 
 /** A company's name as the member may see it. */
+/**
+ * The line under a locked company's title: what opens with it. With its name already shown (Crystal Ball names it free in
+ * the trial and on Pro), never "its name ... opens" under that very name (fresh-eyes new-cmo-warm-intro-4).
+ */
+export const lockedLine = (named: boolean) =>
+  `This company is locked. ${named ? "Its website, people and seats open with it." : "Its name, website and people open with it."} The full record says what it costs, and nothing is spent until you say yes.`;
 export const coName = (i: CoInfo) => (i.c.hidden ? i.c.shownName ?? "Locked company" : i.c.name);
 /**
  * A company's title where a name would go: its name, or for a locked one its free facts ("A Fintech

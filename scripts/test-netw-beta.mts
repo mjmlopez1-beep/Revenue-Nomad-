@@ -55,7 +55,7 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
   eq(
     "Google and a LinkedIn file, with fellows: says so and asks for the contacts file",
     M.warmSourceLine({ google: true, linkedin: 120, csv: null }, { fit: 12, fellows: true }).line,
-    "12 companies that fit you have a warm path, from Google mail and calendar, your LinkedIn file and fellow fractionals on Merlin. Add a contacts file for more.",
+    "12 companies that fit you have a warm path, from your Google contacts and calendar, your LinkedIn file and fellow fractionals on Merlin. Add a contacts file for more.",
   );
   eq("nothing connected: what to connect", M.warmSourceLine({ google: false, linkedin: null, csv: null }, { fit: 0 }).line, "No warm paths yet. Connect Google, your LinkedIn file or a contacts file to find them.");
   eq(
@@ -150,6 +150,7 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
 /* ---------- 5. My Network's counts ---------- */
 {
   const src = read("app/post/ui3/Network.tsx");
+  const GA = await import("../app/post/network/googleAdded");
   const fnOf = (name: string) => {
     const at = src.indexOf(`export function ${name}(`);
     const end = src.indexOf("\n}\n", at);
@@ -157,10 +158,12 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
   };
   // The two helpers are pure: run them from the source, without the page's imports.
   const strip = (code: string) => code.replace(/^export /, "").replace(/\((\w+): number, (\w+): (number|string \| null)\): string/, "($1, $2)");
-  const netSummary = new Function(`${strip(fnOf("netSummary"))}; return netSummary;`)() as (p: number, c: number) => string;
+  // The summary is the shared counts' sentence (network/googleAdded.ts knownWords), the same on Home, Settings and Warm Paths.
+  const netSummary = (p: number, c: number) => GA.knownWords({ people: p, companies: c, fit: null });
   const oppLine = new Function(`${strip(fnOf("oppLine"))}; return oppLine;`)() as (n: number, fn: string | null) => string;
-  eq("the summary names each count", netSummary(50, 17), "50 people you know, at 17 companies on Merlin.");
-  eq("one of each", netSummary(1, 1), "1 person you know, at 1 company on Merlin.");
+  check("My Network's summary reads the shared counts", /netSummaryOf\(people, cos\.length, googleAdded\(net\)\)/.test(src) && /knownWords\(/.test(src));
+  eq("the summary names each count", netSummary(50, 17), "50 people you know at 17 companies on Merlin.");
+  eq("one of each", netSummary(1, 1), "1 person you know at 1 company on Merlin.");
   eq("nobody at a company on Merlin", netSummary(3, 0), "3 people you know. None of them is at a company on Merlin yet.");
   eq(
     "zero opportunities says what would change it",

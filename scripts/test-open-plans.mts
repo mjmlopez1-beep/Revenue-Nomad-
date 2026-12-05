@@ -296,7 +296,7 @@ async function main() {
   const oc = cellsOf(opened);
   check("one open opens the company with everything on it, 0 credits", !opened.hidden && opened.name === "Openco 00 Works" && ["seat.operator", "seat.role", "seat.rate", "seat.end", "person.name", "person.title", "person.linkedin"].every((k) => oc[k] === "value") && tri.me!.credits === tc0, { oc, msg: first.message });
   check("but email and phone stay 1 credit each", oc["person.email"] === "locked" && oc["person.phone"] === "locked");
-  check("its words say what opened and how many are left", /^Opened Openco 00 Works with everything on it\./.test(first.message) && first.message.includes("39 of today's 40"), first.message);
+  check("its words say what opened and how many are left", /^Opened Openco 00 Works\. Free in your trial\. Emails and phone numbers are 1 credit each\./.test(first.message) && first.message.includes("39 of today's 40"), first.message);
   check("the credit history reads it as opened free in the trial", tri.ledger.some((l) => /Opened free in your/.test(l.reason)), tri.ledger.map((l) => l.reason));
   // Open all: 39 left. Asking for 44 more is refused whole with how many still open; the bulk quote offers the 39 that fit.
   const items = Array.from({ length: 44 }, (_, k) => ({ entity: "company" as const, id: O(k + 1), field: "identity" }));

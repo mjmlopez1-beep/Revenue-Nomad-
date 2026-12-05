@@ -321,7 +321,7 @@ check("the ideal client's count: what fits, inside the table's count", (() => {
   const c = idealCounts(likeInfos, ME2, { fn: "Sales", icp: { ...US, countries: [], industries: ["Software"] }, before: null, suggested: ["Marketing"] });
   return c.total === 5 && c.match === 4 && c.hiring === 0 && c.match <= c.total;
 })(), idealCounts(likeInfos, ME2, { fn: "Sales", icp: { ...US, countries: [], industries: ["Software"] }, before: null, suggested: ["Marketing"] }));
-check("where a seat under their name came from, in their words", seatSource({ source: "Seat scan", cells: { operator: { s: "value" } } }) === "Merlin's seat scan found it with your name." && seatSource({ source: "Member added", cells: { operator: { s: "value", mine: true } } }) === "You added it." && /published on Revenue Nomad/.test(seatSource({ source: "Published engagement", cells: {} })));
+check("where a seat under their name came from, in their words", seatSource({ source: "Seat scan", cells: { operator: { s: "value" } } }) === "Merlin's seat scan found it with your name." && seatSource({ source: "Member added", cells: { operator: { s: "value", mine: true } } }) === "You added it." && /published in the fractional directory/.test(seatSource({ source: "Published engagement", cells: {} })));
 const ll = ledgerLines({ credits: 34 }, [{ delta: 1, reason: "Added a fact" }, { delta: 10, reason: "Invite bonus" }, { delta: -2, reason: "Unlocked a company" }]);
 check("the credits beside every screen: started, earned, the invite bonus, spent, have", ll.start === 25 && ll.earned === 1 && ll.bonus === 10 && ll.spent === 2 && ll.have === 34, ll);
 
@@ -489,7 +489,7 @@ if (BASE) {
   const shapeBad = ["Ada Lovelace", "my profile", "ada@example.com", "linkedin"].every((t) => !/^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(t.trim()));
   check("the profile link's shape: a web address passes, words and an email don't", shapeOk && shapeBad && AS.includes("(?:[a-z0-9-]+\\.)+[a-z]{2,}(?::\\d+)?(?:[/?#]\\S*)?$/i"));
   // Owner, 2026-12-03: no resume or file. Four ways in: best clients, LinkedIn profile, Revenue Nomad profile, by hand.
-  check("the start offers four ways in and no file", /Add your best fractional clients/.test(AS) && /Your LinkedIn profile link/.test(AS) && /Your Revenue Nomad profile link/.test(AS) && /Build your ideal client</.test(AS) && !/type="file"|Choose your resume/.test(AS));
+  check("the start offers four ways in and no file", /Add your best fractional clients/.test(AS) && /Your LinkedIn profile link/.test(AS) && /Your fractional directory profile link/.test(AS) && /Build your ideal client</.test(AS) && !/type="file"|Choose your resume/.test(AS));
   // Phase 3b: Not now on every screen, nothing answered, set-up kept waiting (Me.setupLater) for Finish setting up.
   check("Not now on set-up's screens: done with nothing answered, the app opens", />\s*Not now\s*</.test(AS) && /const done = await act\(\{ type: "profile", setupLater: true \}, \{ quiet: true \}\);/.test(AS));
   check("an account menu with Sign out in both set-up headers", /export function AccountMenu/.test(SP) && />\s*Sign out\s*</.test(SP) && /<AccountMenu name=\{me\.name\} email=\{me\.email\} signOut=\{signOut\} \/>/.test(AS) && /<AccountMenu name=\{me\.name\} email=\{me\.email\} signOut=\{signOut\} \/>/.test(SU) && /signOut=\{signOut\} \/>;/.test(RT));

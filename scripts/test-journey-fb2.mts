@@ -131,7 +131,7 @@ check("Pro: an email bought ticks it, and says what changed", step(J.journeyStep
   check("one goal line, the owner's", J.journeyLine(7) === "Finish these 7 steps and Merlin shows every warm way into the companies that fit you.");
   check("every step says what it gets the member before the ask", j.steps.every((s) => s.gets.length > 8 && !/—/.test(s.gets)));
   check("a step to do has no result; a done step's result has no em dash", j.steps.every((s) => s.result === null) && J.journeySteps(me({ contactsUnlocked: 2, added: 3 }), new Set(), { sent: 2, targets: 4 }).steps.filter((s) => s.done).every((s) => !!s.result && !/—/.test(s.result!)));
-  check("results use real counts only", /4 companies on your target list/.test(step(J.journeySteps(me(), new Set(), { targets: 4 }), "pipeline").result ?? "") && /You shared 3 facts/.test(step(J.journeySteps(me({ added: 3 })), "enrich").result ?? ""));
+  check("results use real counts only", /4 companies on your target list/.test(step(J.journeySteps(me(), new Set(), { targets: 4 }), "pipeline").result ?? "") && /You added 3 facts, your set-up included\./.test(step(J.journeySteps(me({ added: 3 })), "enrich").result ?? ""));
   const ui = read("app/post/ui3/Journey.tsx");
   check("the panel shows the goal line, what each step gets, and Step N done with what changed", /data-journey-goal/.test(ui) && /jr-gets/.test(ui) && /Step \{s\.n\} done\. /.test(ui) && /\{s\.result\}/.test(ui));
   check("Home's ask is the same action as Connections' (linkedinRequested)", /type: "linkedinRequested"/.test(ui) && /I asked LinkedIn for my data/.test(ui));

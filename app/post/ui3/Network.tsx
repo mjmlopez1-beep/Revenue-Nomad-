@@ -41,6 +41,8 @@ import { planStateWords } from "../display";
 import { oppTitle } from "./Home";
 import { GiveChips, PersonBtn, cardCo, personNote, useClayBack, type PersonRef } from "./PersonCard";
 import { personGives } from "./personModel";
+import { GOOGLE_FILTER, googleAdded, knownWords, type KnownCounts } from "../network/googleAdded";
+import { useNetwork } from "../network/useNetwork";
 import "./auditPages.css";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
@@ -108,10 +110,15 @@ function noteFor(x: Person, a: Act, me: Me): { m: Move; row: RadarRow } | null {
   return personNote(me, x.i, rec, x.p, null, { intro: a.k === "intro", dm: x.dm, why: x.demand?.line ?? null });
 }
 
-/** My Network's counts, each named exactly (owner beta 2026-12-04): "50 people you know, at 17 companies on Merlin." */
-export function netSummary(people: number, cos: number): string {
-  const p = `${people.toLocaleString("en-US")} ${people === 1 ? "person" : "people"} you know`;
-  return cos ? `${p}, at ${cos.toLocaleString("en-US")} ${cos === 1 ? "company" : "companies"} on Merlin.` : `${p}. None of them is at a company on Merlin yet.`;
+/**
+ * My Network's counts, each named exactly (owner beta 2026-12-04), in the same words as Home, Settings and Warm Paths
+ * (network/googleAdded.ts knownWords). With Google the only source, its counts are what Google added, so the four
+ * screens agree (fresh-eyes google-what-changed-1); with files too, the people and companies here, and no fit count
+ * that only Google's companies could give.
+ */
+export function netSummaryOf(people: { p: { src: string[] } }[], cos: number, google: KnownCounts | null): string {
+  const googleOnly = !!google && people.every((x) => x.p.src.every((s) => s === "google"));
+  return knownWords(googleOnly ? google! : { people: people.length, companies: cos, fit: null });
 }
 /** What an opportunity is here, and with none, what would make one (owner beta 2026-12-04). */
 export function oppLine(n: number, fn: string | null): string {
@@ -126,6 +133,7 @@ export function Ui3Network() {
   useClayBack();
   const toast = useToast();
   const k = useKnown();
+  const net = useNetwork().view;
   const t = useTargets();
   const warm = useWarmShared().data;
   const [grp, setGrp] = useState<Grp | null>(null);
@@ -175,7 +183,7 @@ export function Ui3Network() {
     { k: "fading", l: "Fading", ic: "trend", f: (x) => x.band === "Fading" },
   ];
   const SRC: { k: Src; l: string; f: (x: Person) => boolean }[] = [
-    { k: "google", l: "Mail and calendar", f: (x) => x.p.src.includes("google") },
+    { k: "google", l: GOOGLE_FILTER, f: (x) => x.p.src.includes("google") },
     { k: "file", l: "Imported contacts", f: (x) => x.p.src.includes("linkedin") || x.p.src.includes("csv") },
     { k: "messages", l: "Messages on Merlin", f: (x) => x.p.src.includes("messages") },
     { k: "member", l: "Fellow fractionals", f: (x) => x.fellow },
@@ -237,7 +245,7 @@ export function Ui3Network() {
         <Band
           art="titleCamp"
           title="Your network in motion."
-          lede={people.length ? <span data-nw-summary>{netSummary(people.length, cos.length)}</span> : "The relationships that can grow your practice."}
+          lede={people.length ? <span data-nw-summary>{netSummaryOf(people, cos.length, googleAdded(net))}</span> : "The relationships that can grow your practice."}
           extra={
             <div className="nw-hacts">
               <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setImporting(true)}>
@@ -268,7 +276,7 @@ export function Ui3Network() {
               ) : (
                 <>
                   <h2 className="m-h3">Your contacts aren't here yet.</h2>
-                  <p className="m-sub">Connect your mail and calendar, or add a contacts file, and Merlin shows who you know at the companies you want, how you know them, and when you last spoke. Only you see it.</p>
+                  <p className="m-sub">Connect your Google contacts and calendar, or add a contacts file, and Merlin shows who you know at the companies you want, how you know them, and when you last spoke. Only you see it.</p>
                 </>
               )}
               <div className="nm-acts">
@@ -638,7 +646,7 @@ function RelPop({ x, at, clientCos, byId, onClose }: { x: Person; at: { x: numbe
   rows.push(["trend", "How often", p.why]);
   const how = evidence(x, clientCos, byId).filter((e) => e.ic !== "cal" && e.t !== p.why)[0];
   if (how) rows.push(["network", "How you know them", how.t]);
-  const from = [p.src.includes("google") ? "your mail and calendar (dates only, never what was said)" : null, p.src.includes("messages") ? "your messages on Merlin" : null].filter(Boolean).join(" and ");
+  const from = [p.src.includes("google") ? "your Google contacts and calendar (dates only, never what was said)" : null, p.src.includes("messages") ? "your messages on Merlin" : null].filter(Boolean).join(" and ");
   const left = Math.max(12, Math.min(at.x, (typeof window !== "undefined" ? window.innerWidth : 1200) - 312));
   return (
     <div className="m-menu relpop" role="dialog" aria-label={`Why ${x.band}`} style={{ position: "fixed", left, top: at.y }} onClick={(e) => e.stopPropagation()}>

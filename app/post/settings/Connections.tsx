@@ -27,6 +27,7 @@ import { useToast } from "../../ui/shared";
 import { GoogleG, GooglePolicyLink, startGoogle } from "../network/Network";
 import { GOOGLE_PENDING, netAct, NOTICE_WORDS, type GoogleNotice } from "../network/useNetwork";
 import { loadKnown } from "../network/usePaths";
+import { googleAdded, googleAddedWords } from "../network/googleAdded";
 import { CsvAct, LinkedInAct } from "../network/ConnectPanel";
 import { ExportPanel } from "../network/ExportPanel";
 import type { ExportInfo } from "@/lib/linkedin/types";
@@ -307,10 +308,12 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
           <FeedsBox row={row} />
         </div>
       );
+    const added = googleAdded(v);
     return (
       <div className="st-detail">
         <div className="st-detail-main">
           <strong className="st-detail-h">Google is connected{g.email ? ` as ${g.email}` : ""}</strong>
+          {added && !v.syncing ? <span data-google-added>{googleAddedWords(added)}</span> : null}
           <span>Merlin reads your contacts and calendar once a day, read only. It keeps counts and dates, never what a meeting or an email was about. Only you see it, and it never feeds another member&apos;s counts.</span>
           {g.status === "reconnect" && (
             <span className="st-warn" role="status">
@@ -346,8 +349,10 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
         <Facts
           title="ON FILE NOW"
           rows={[
-            ["Companies you know people at", (v.companies?.length ?? 0).toLocaleString("en-US")],
-            ["Warm paths", (v.warm?.length ?? 0).toLocaleString("en-US")],
+            // The same counts Home, Warm Paths and My Network say (network/googleAdded.ts), never a second count of warm paths.
+            ["People you know", (added?.people ?? 0).toLocaleString("en-US")],
+            ["At companies on Merlin", (added?.companies ?? 0).toLocaleString("en-US")],
+            ...(added?.fit != null ? [["That fit you", added.fit.toLocaleString("en-US")] as [string, ReactNode]] : []),
             ["Last read", g.syncedAt ? dayWords(g.syncedAt, nowMs) : v.syncing ? "Reading now" : "Not yet"],
             ["Seen by", "Only you"],
           ]}

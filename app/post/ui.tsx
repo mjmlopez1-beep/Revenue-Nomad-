@@ -221,7 +221,7 @@ const factWhat = (t: FactRef) => {
 };
 
 /** Where a fact nobody added by hand came from (Cell.from), when no member has confirmed it yet. */
-export const FROM_SAY: Record<string, string> = { records: "From Revenue Nomad records", posting: "From the job posting", website: "From the company website" };
+export const FROM_SAY: Record<string, string> = { records: "From Merlin's own research", posting: "From the job posting", website: "From the company website" };
 
 /**
  * Company pick lists that earn a credit for only 5 answers a day (Me.sellEarnLeft): industry,
@@ -1340,6 +1340,13 @@ export function askSpend(x: { cost: number; what: string; credits: number; then?
   return new Promise((resolve) => askSet({ id: Date.now() + Math.random(), ...x, anchor, resolve }));
 }
 
+/**
+ * The spend button names what the question asks about (fresh-eyes trial-decider-email-3): "See email" for "their email",
+ * "See phone" for a phone number, else the page's own word (Open or Unlock).
+ */
+export const spendGo = (what: string, fallback: string) =>
+  /^(their|[\w'’.-]+'s) email$/i.test(what.trim()) ? "See email" : /^(their|[\w'’.-]+'s) phone( number)?$/i.test(what.trim()) ? "See phone" : fallback;
+
 /** The question before a spend. Mount it once (the top bar does). */
 export function SpendHost() {
   // The new design says Open (lib: ui3/head.ts openSay).
@@ -1380,7 +1387,7 @@ export function SpendHost() {
           Not now
         </button>
         <button type="button" className="btn btn-pine" autoFocus onClick={() => answer(true)}>
-          {x.go ?? say("Unlock")} · <span className="num">{plural(x.cost, "credit")}</span>
+          {x.go ?? spendGo(x.what, say("Unlock"))} · <span className="num">{plural(x.cost, "credit")}</span>
         </button>
       </div>
     </Anchored>

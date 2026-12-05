@@ -266,7 +266,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
   };
   const verifyFrom = (r: Row) => {
     const op = r.e?.cells.operator;
-    return op?.s === "value" && op.from === "records" ? "Revenue Nomad's records" : r.e ? (SOURCE_LABEL[r.e.source] ?? r.e.source).toLowerCase() : null;
+    return op?.s === "value" && op.from === "records" ? "Merlin's own research" : r.e ? (SOURCE_LABEL[r.e.source] ?? r.e.source).toLowerCase().replace(/^merlin/, "Merlin") : null;
   };
   const vocab: AskVocab = useMemo(() => ({ myFn: me.function ?? null, hasIcp }), [me.function, hasIcp]);
   const toolCtx = { me: live, network: c.network, close: live.plan?.canClose ?? true };

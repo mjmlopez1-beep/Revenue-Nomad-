@@ -18,6 +18,7 @@ import { bestBuyer, buyerNoteMove, buyersOf, buyerWhat, findBuyer, knowSeatLine,
 import { markAsSent, pipelineAct } from "../../pipelineStore";
 import { emailOnFile, firstOfName, openRole } from "./env";
 import { PairLock } from "./Facts";
+import { lockedEmailWords } from "../../NoEmail";
 import { AddPersonForm } from "./People";
 import { Reach } from "./Seats";
 
@@ -80,7 +81,7 @@ export function WayInBuyer({ i, b, onDraft }: { i: CoInfo; b: BuyerOnFile; onDra
               </button>
             )}
             <span className="tp-reach-note">
-              {email?.s === "value" ? "The note goes to their email on file. You send it from your own mail." : email?.s === "locked" ? "Their email is on file. The note is ready either way." : "No email on file. Copy the note and send it where you reach them."}
+              {email?.s === "value" ? "The note goes to their email on file. You send it from your own mail." : email?.s === "locked" ? `${lockedEmailWords(firstOfName(name))} The note is ready either way.` : "No email on file. Copy the note and send it where you reach them."}
             </span>
           </div>
         </>

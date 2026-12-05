@@ -902,7 +902,7 @@ function Record({
             </ul>
           )}
         </section>
-        <p className="fr-rfoot">{r.onMerlin ? `From ${r.you ? "you" : r.first ?? "them"}, and Revenue Nomad research` : "From Revenue Nomad research"}</p>
+        <p className="fr-rfoot">{r.onMerlin ? `From ${r.you ? "you" : r.first ?? "them"}, and Merlin's own research` : "From Merlin's own research"}</p>
       </div>
     </aside>
   );

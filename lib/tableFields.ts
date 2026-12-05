@@ -300,7 +300,9 @@ export const OPEN_LINE = "Pro opens everything. Credits are only for email and p
 /** OPEN_LINE's short form, for anywhere past the plans themselves (said once in full, under the plans). */
 export const OPEN_SHORT = "On Pro, only email and phone numbers cost credits.";
 /** The trial's rule, said beside OPEN_LINE. */
-export const TRIAL_RULE = `Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day, with everything on them.`;
+export const TRIAL_RULE = `Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day, free. Only emails and phone numbers cost a credit each.`;
+/** The trial in one line, without naming a plan (fresh-eyes new-cmo-warm-intro-7): "Your 14-day trial". */
+export const trialWords = (days: number) => `Your ${days}-day trial`;
 /** @deprecated The old name: companies a UTC day the trial opens in full (TRIAL_OPENS_DAILY). */
 export const PRO_OPENS_DAILY = TRIAL_OPENS_DAILY;
 /**
@@ -436,7 +438,7 @@ export const GROUPS: GroupDef[] = [
       { key: "industry", label: "Industry", kind: "choice", gated: false, options: RN_INDUSTRIES, say: "the industry" },
       { key: "employees", label: "Employees", kind: "choice", gated: false, options: RN_EMPLOYEES, say: "the employee count" },
       { key: "revenue", label: "Revenue", kind: "choice", gated: false, options: RN_REVENUE, say: "the revenue range" },
-      { key: "hq", label: "HQ", kind: "text", gated: false, placeholder: "Chicago, IL", say: "the HQ" },
+      { key: "hq", label: "HQ", kind: "text", gated: false, placeholder: "City and state, like Denver, CO", say: "the HQ" },
       { key: "linkedin", label: "LinkedIn", kind: "url", gated: false, placeholder: "linkedin.com/company/…", say: "the LinkedIn page" },
       { key: "about", label: "About", kind: "text", gated: false, system: true, say: "the About text" },
       { key: "sellsTo", label: "Sells to", kind: "choice", multi: true, sep: "; ", max: SELLS_TO_MAX, gated: false, options: RN_INDUSTRIES, hint: `The industries of its customers, up to ${SELLS_TO_MAX}. A software company that sells to hospitals is SaaS, and sells to health care.`, say: "who it sells to" },
@@ -564,9 +566,9 @@ export const SOURCE_LABEL: Record<string, string> = {
   "Member success story": "Member story",
   "Demand scan": "Job posting",
   "Member added": "Added by a member",
-  Clay: "Revenue Nomad research",
+  Clay: "Merlin's own research",
   // Current fractional seats Revenue Nomad found. Nobody holds one on Merlin until its fractional claims it.
-  "Seat scan": "Revenue Nomad research",
+  "Seat scan": "Merlin's own research",
   // A client a fractional or outsourced executive firm names on its own website (case study,
   // testimonial or logo wall), scripts/add-firm-clients.mjs. The firm is never named to members.
   "Firm client list": "Named by a fractional firm",

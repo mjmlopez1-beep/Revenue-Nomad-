@@ -1217,7 +1217,7 @@ export function CardPanel({
                 ))}
               </ul>
             )}
-            <span className="fy-sub">{r.onMerlin ? `From ${fnm}, and Revenue Nomad research.` : "From Revenue Nomad research."}</span>
+            <span className="fy-sub">{r.onMerlin ? `From ${fnm}, and Merlin's own research.` : "From Merlin's own research."}</span>
           </div>
         )}
         {tab === "ev" && (

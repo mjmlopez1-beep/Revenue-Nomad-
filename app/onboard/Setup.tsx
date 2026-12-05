@@ -120,7 +120,7 @@ const WHY: Record<ScreenKey, [string, string]> = {
   seats: ["Why Merlin asks", "Merlin runs on what members add. Your seats earn the credits you spend elsewhere, and the people you worked with become your warmest ways in."],
   like: ["How lookalikes work", "Merlin reads the free facts of the companies where you held a seat and lists the companies that share the most of them. Plain rules, no guessing."],
   know: ["What happens to your contacts", "They stay yours. Other members never see them, Merlin does not message anyone, and one tap in Settings deletes everything that was read."],
-  first: ["Why a company is locked", `Names are what members trade. Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day, each with everything on it. Pro opens everything.`],
+  first: ["Why a company is locked", `Names are what members trade. Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day, each free. Only emails and phone numbers cost a credit each.`],
   done: ["What happens next", "Home shows your best moves each morning. The Getting started card in the nav keeps the steps left in view until they are done."],
 };
 

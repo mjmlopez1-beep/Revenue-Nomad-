@@ -26,6 +26,12 @@ import "./noemail.css";
 
 /** "No email on file for Dana." */
 export const noEmailWords = (first: string | null | undefined) => `No email on file for ${first?.trim() || "them"}.`;
+/**
+ * "Dana's email: 1 credit to see it." The one line for an email on Merlin that is locked for the member, wherever it is
+ * said (the company's ways in, the note's To, this line): never "on file" on one screen and "no email" on the next
+ * (fresh-eyes new-cmo-warm-intro-3).
+ */
+export const lockedEmailWords = (first: string | null | undefined) => `${first?.trim() ? `${first.trim()}'s` : "Their"} email: 1 credit to see it.`;
 
 export interface NoEmailProps {
   first: string | null | undefined;
@@ -67,12 +73,12 @@ export function NoEmail({ first, personId, locked, clay, clayAt, also, look = "c
           <rect x="3" y="5" width="18" height="14" rx="2" />
           <path d="m3 7 9 6 9-6" />
         </svg>
-        {noEmailWords(first)}
+        {locked ? lockedEmailWords(first) : noEmailWords(first)}
       </span>
       <span className="ne-a">
         {locked && personId && ui ? (
           <button type="button" className={btn} title="It's on Merlin. Merlin quotes the price and asks before it spends, and you can undo it." onClick={() => void ui.unlock({ entity: "contact", id: personId, field: "email" })}>
-            On Merlin: unlock it · 1 credit
+            See the email · 1 credit
           </button>
         ) : null}
         {!locked && find ? <FindOnLinkedIn find={find} first={first ?? null} btn={btn} onUsed={onUsed} /> : null}

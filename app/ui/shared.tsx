@@ -761,7 +761,7 @@ export function LockPill({
   broke?: boolean;
 }) {
   const say = later ? "You've used today's unlocks. Unlocks again tomorrow" : broke ? `Earn a credit to unlock ${what ?? "this"}` : `Unlock ${what ?? "this"} for 1 credit`;
-  const source = from === "records" ? "From Revenue Nomad records." : from === "posting" ? "From the job posting." : "";
+  const source = from === "records" ? "From Merlin's own research." : from === "posting" ? "From the job posting." : "";
   return (
     <button
       type="button"

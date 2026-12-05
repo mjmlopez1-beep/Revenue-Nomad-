@@ -17,7 +17,7 @@ import { betaNow, dropBeta } from "./beta";
 import { useLinkWait } from "./linkWait";
 
 /** Under the code box: what the first screen in Merlin will be (owner audit 2026-12-03). */
-export const LAND_LINE = "New to Merlin? You'll land on your first company with a note drafted for you.";
+export const LAND_LINE = "New to Merlin? One minute of set-up, then your first company.";
 /** In the "Check your inbox" words: a returning member's email signs them in, it never makes a second account. */
 export const RETURNING_LINE = "If this email already has an account, the link signs you in to it.";
 

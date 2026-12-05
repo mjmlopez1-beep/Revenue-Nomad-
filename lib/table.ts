@@ -2989,8 +2989,12 @@ export const trialOpensOver = (left: number) =>
   `Your trial opens ${left} more ${left === 1 ? "company" : "companies"} today (${TRIAL_OPENS_DAILY} a day). Open ${left === 1 ? "that one" : `up to ${left}`} now, and the rest tomorrow.`;
 /** The trial: said after a company opened in full (TRIAL_OPENS_DAILY a day), with how many are left today. */
 export const PRO_OPEN_FREE = "Free in your trial.";
+/** What still costs a credit in the trial (PAID_DETAILS), said with every trial open: never "everything" while an email is locked. */
+export const TRIAL_PAID_SAY = "Emails and phone numbers are 1 credit each.";
 export const proOpenLine = (left: number) =>
-  left > 0 ? `${PRO_OPEN_FREE} ${left} of today's ${TRIAL_OPENS_DAILY} companies left.` : `${PRO_OPEN_FREE} That was the last of today's ${TRIAL_OPENS_DAILY}. More open tomorrow.`;
+  left > 0
+    ? `${PRO_OPEN_FREE} ${TRIAL_PAID_SAY} ${left} of today's ${TRIAL_OPENS_DAILY} companies left.`
+    : `${PRO_OPEN_FREE} ${TRIAL_PAID_SAY} That was the last of today's ${TRIAL_OPENS_DAILY}. More open tomorrow.`;
 
 /** What a member sees of their balance: never a negative number. A shortfall is shown as credits owed. */
 const shownBalance = (bal: number) => ({ credits: Math.max(0, bal), owed: Math.max(0, -bal) });
@@ -7377,7 +7381,8 @@ export async function perform(
             const only = todo.length === trialCos.size && !free.length;
             const named = trialCos.size === 1 ? g.companies.get([...trialCos][0])?.name ?? "the company" : `${trialCos.size} companies`;
             const line = proOpenLine(trialOpensLeft(s, me.id, nowMs));
-            message = only ? `Opened ${named} with everything on ${trialCos.size === 1 ? "it" : "them"}. ${line}` : `${message} ${named === "the company" ? "The company" : named} opened with everything on ${trialCos.size === 1 ? "it" : "them"}. ${line}`;
+            // Never "with everything on it": a person's email and phone still cost 1 credit each (fresh-eyes trial-decider-email-1).
+            message = only ? `Opened ${named}. ${line}` : `${message} ${named === "the company" ? "The company" : named} opened. ${line}`;
           }
           if (ballOpened) message += ` ${ballOpened === 1 ? "The company" : `${ballOpened} companies`} opened free from your ${FEATURE_NAME}.`;
           return {
