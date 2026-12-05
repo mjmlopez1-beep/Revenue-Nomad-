@@ -74,8 +74,8 @@ check("3. a name not on file is not an error: it offers the email field and the 
 check("3. Copy link says Copied on itself; the other copy says what it copies", /copied === "link" \? "Copied" : "Copy link"/.test(inv) && /Copy a ready message with the link/.test(inv));
 check("4. the company header's facts each open their fact sheet (industry, HQ, size, revenue)", /data-head-facts/.test(co3) && /\? "hq" : null/.test(co3) && /field: "employees"/.test(co3) && /field: "revenue"/.test(co3));
 check("4. the Full record's ⋯ is always there and pressable on the company page", /\.co-page \.tp-frow \.tp-meta-acts \{[^}]*position: static;[^}]*opacity: 1;[^}]*pointer-events: auto;/.test(coCss));
-check("4. a fix waiting on the HQ is never marked on the fit table's Country", /noChip=\{tr\.key === "countries"\}/.test(co3) && /const chip = noChip \? null : fixChip\(cell\);/.test(tap));
-check("4. the HQ's placeholder and question", /placeholder: "City, state \(like Boston, MA\)"/.test(fields) && /label === "HQ" \? "headquarters"/.test(facts));
+check("4. a fix waiting on the HQ is named as the headquarters' on the fit table's Country", /of=\{ICP_FACT\[tr\.key\] === "hq" \? "headquarters"/.test(co3) && /const chip = fixChip\(cell, of\);/.test(tap));
+check("4. the HQ's placeholder and question", /placeholder: "City and state, like Denver, CO"/.test(fields) && /What's the right \$\{factWord\(label\)\}\?/.test(facts));
 check("5. Home: while step 1 is next and a first company is there, the first move is step 1's own action", /JourneyPanel first=\{firstInStep \? <FirstMove \{\.\.\.firstMoveProps\} \/> : null\}/.test(home) && /\{firstInStep \? null : <FirstMove \{\.\.\.firstMoveProps\} \/>\}/.test(home) && /data-journey-first/.test(jr));
 check("5. Home: today's other moves wait while step 1 is open", /data-today-wait/.test(home) && /\(firstInStep \? \[\] : moves\)/.test(home));
 check("6. every join button keeps the owner's Find your way in (owner audit 2026-12-03)", /JOIN_CTA = "Find your way in"/.test(sl) && !/JOIN_FORM_CTA/.test(sl));
