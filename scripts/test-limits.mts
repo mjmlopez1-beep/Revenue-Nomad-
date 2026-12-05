@@ -94,6 +94,7 @@ const REGISTERED: [string, string, string][] = [
   ["PAGE_CAP", "lib/ownsites/types.ts", "Pages read on a site, the homepage included."],
   ["CLAY_PER_DAY", "lib/clay/types.ts", "Clay lookups a member can run a day (checked in test-clay)."],
   ["VOICE_PHRASES_MAX", "lib/voice.ts", "The most stock phrases kept, and the most characters in one."],
+  ["MAX_AGE_DAYS", "lib/externalSteps.ts", "Days before an outside app's steps must be re-checked (checked in test-external-steps)."],
   ["MAX_FAILURES", "lib/notify/index.ts", "Slack delivery failures before a link is marked broken."],
   ["KNOWN_MAX", "lib/notify/knownView.ts", "Job changes Home lists."],
   ["STATES_MAX", "lib/notify/slackApp.ts", "Slack OAuth states kept in memory."],

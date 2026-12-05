@@ -164,7 +164,7 @@ async function main() {
 
   /* ---------- 4. one label, one button style, one title ---------- */
   console.log("\n4. One label, one button, one title");
-  check("the header and every plan card say Find your way in; the button beside the email field says Join free (fresh-eyes new-cmo-warm-intro-5)", SL.JOIN_CTA === "Find your way in" && SL.JOIN_FORM_CTA === "Join free" && (h.match(/>Find your way in</g) ?? []).length === 3 && (h.match(/>Join free</g) ?? []).length === 2 && !/>(Get 25 credits|Start free|Try free for \d+ days)</.test(h), (h.match(/>Find your way in</g) ?? []).length);
+  check("every join button says Find your way in (header, both forms, every plan card)", SL.JOIN_CTA === "Find your way in" && (h.match(/>Find your way in</g) ?? []).length === 5 && !/>(Get 25 credits|Start free|Try free for \d+ days)</.test(h), (h.match(/>Find your way in</g) ?? []).length);
   const head = h.slice(h.indexOf('class="mk-header"'), h.indexOf("</header>"));
   check("the header's button is solid lime, at every scroll", /class="mk-btn mk-btn-sm mk-btn-primary"/.test(head) && !/mk-btn-ghost/.test(src("app/landing/skin/SkinLanding.tsx")));
   const { PUBLIC_TITLE } = await import("../app/landing/title");

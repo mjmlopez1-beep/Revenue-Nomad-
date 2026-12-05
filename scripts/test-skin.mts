@@ -191,7 +191,7 @@ async function main() {
   check("the brand's root (.mk, data-skin)", /class="lp mk" data-skin="merlin"/.test(h1));
   check("two join forms (hero and closing)", (h1.match(/lp-join-input/g) ?? []).length === 2, (h1.match(/lp-join-input/g) ?? []).length);
   // Owner audit 2026-12-03: one label on every button that starts joining, "Find your way in" (was "Get 25 credits" on the forms).
-  check("the join forms' buttons say Join free (fresh-eyes new-cmo-warm-intro-5: the button beside the email names what it does)", (h1.match(/lp-join-btn num">Join free</g) ?? []).length === 2 && !/Get 25 credits/.test(w1));
+  check("the join forms' buttons say Find your way in, like the header's", (h1.match(/lp-join-btn num">Find your way in</g) ?? []).length === 2 && !/Get 25 credits/.test(w1));
   check("Sign in is offered", /Sign in/.test(w1));
   check("the trial is the rules' (14 days, named after Pro while Close is hidden)", TRIAL_DAYS === 14 && w1.includes(`${TRIAL_DAYS}-day Pro trial`) && !/21-day/.test(w1), w1.match(/\d+-day [A-Za-z]+ trial/g));
   // Owner, 2026-12-03: Close is back on the homepage as "Coming soon", with no price and no button.

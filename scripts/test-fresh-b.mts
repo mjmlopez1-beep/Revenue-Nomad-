@@ -13,7 +13,7 @@
  *  4. fix-company-fact-1/3/4: the facts in the company header (HQ included) open their fact sheet; the Full record's "⋯" is
  *     pressable; the HQ's placeholder never looks like a value; a fix waiting on the HQ is marked beside the HQ only.
  *  5. new-cmo-warm-intro-9: Home's first move is step 1's own action while step 1 is next, and today's other moves wait.
- *  6. new-cmo-warm-intro-5/6: the button beside the email says Join free; the line after it promises only what happens next.
+ *  6. new-cmo-warm-intro-5/6: the join buttons keep the owner's Find your way in; the line after it promises only what happens next.
  *  7. cross-onboarding-banner, cross-hover, trial-decider-email-3: the step strip stays (no Hide, owner rule), the path legend shows only
  *     with paths to compare, and the spend question's button names the thing (See email).
  *
@@ -78,7 +78,7 @@ check("4. a fix waiting on the HQ is never marked on the fit table's Country", /
 check("4. the HQ's placeholder and question", /placeholder: "City, state \(like Boston, MA\)"/.test(fields) && /label === "HQ" \? "headquarters"/.test(facts));
 check("5. Home: while step 1 is next and a first company is there, the first move is step 1's own action", /JourneyPanel first=\{firstInStep \? <FirstMove \{\.\.\.firstMoveProps\} \/> : null\}/.test(home) && /\{firstInStep \? null : <FirstMove \{\.\.\.firstMoveProps\} \/>\}/.test(home) && /data-journey-first/.test(jr));
 check("5. Home: today's other moves wait while step 1 is open", /data-today-wait/.test(home) && /\(firstInStep \? \[\] : moves\)/.test(home));
-check("6. the button beside the email says Join free; the header and plans keep the owner's Find your way in", /JOIN_FORM_CTA = "Join free"/.test(sl) && (sl.match(/cta=\{JOIN_FORM_CTA\}/g) ?? []).length === 2 && /JOIN_CTA = "Find your way in"/.test(sl));
+check("6. every join button keeps the owner's Find your way in (owner audit 2026-12-03)", /JOIN_CTA = "Find your way in"/.test(sl) && !/JOIN_FORM_CTA/.test(sl));
 check("6. after the join form: one minute of set-up, then the first company", /LAND_LINE = "New to Merlin\? One minute of set-up, then your first company\."/.test(jf));
 check("7. the journey has no Hide (owner: a skipped step comes back)", !/data-strip-hide|tp_jstrip_hide_/.test(jr));
 check("7. the path legend only with paths to compare, and no pointing words", /routes\.length > 1 && <GraphLegend/.test(warm) && !/Point at or tap/.test(warm));
@@ -258,8 +258,8 @@ async function browser() {
     const ctx = await br.newContext({ viewport: { width: 1440, height: 900 } });
     const pg = await ctx.newPage();
     await pg.goto(`${BASE}/`, { waitUntil: "networkidle" });
-    const n = await pg.locator("form").getByRole("button", { name: /^Join free$/ }).count();
-    check("6. the homepage's buttons beside the email say Join free", n >= 1, n);
+    const n = await pg.locator("form").getByRole("button", { name: /^Find your way in$/ }).count();
+    check("6. the homepage's buttons beside the email say Find your way in", n >= 1, n);
     await ctx.close();
   }
   await br.close();

@@ -48,8 +48,6 @@ const STARTER_FALLBACK = 25;
  * one label, the brand's own words). Every new account starts on the same no-card trial (lib/billing/rules.ts startTrial).
  */
 export const JOIN_CTA = "Find your way in";
-/** The button beside the email field says what it does (fresh-eyes new-cmo-warm-intro-5): it joins, free. */
-export const JOIN_FORM_CTA = "Join free";
 /** Said after the plans' rule (OPENS_RULE): the trial's daily companies are a cap that Pro doesn't have. */
 export const PRO_NO_CAP = "Pro has no daily cap.";
 
@@ -413,7 +411,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                   </div>
                 ) : null}
                 <div className="mk-join" ref={heroForm}>
-                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="hero" cta={JOIN_FORM_CTA} />
+                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="hero" cta={JOIN_CTA} />
                 </div>
               </div>
               <GardenArt />
@@ -542,7 +540,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
               <div>
                 <p className="mk-lead">Happily booked solid with your perfect clients.</p>
                 <div className="mk-join" ref={finalForm}>
-                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="final" cta={JOIN_FORM_CTA} />
+                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="final" cta={JOIN_CTA} />
                 </div>
               </div>
             </div>

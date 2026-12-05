@@ -46,7 +46,7 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 4 | Find their email lands on the company's people, where the finder is | fb2-jr | `scripts/test-journey-fb2.mts` | `Home's draft and email steps land on the company with what to do` |
 | Dec 4 | Invite step: search by name, members and fractionals not on Merlin | fb2-jr | `scripts/test-journey-fb2.mts` | `search by name, the same people Team up finds` |
 | Dec 4 | Invite step: Copy invite, Find on LinkedIn, Open in Gmail only with an address | fb2-jr | `scripts/test-journey-fb2.mts` | `per person: Copy invite, Find on LinkedIn, and Open in Gmail only with an address` |
-| Dec 4 | Invite step: your link with Copy, Post it on LinkedIn, Copy the message | fb2-jr | `scripts/test-journey-fb2.mts` | `your invite link: Copy, Post it on LinkedIn (LinkedIn's share page), Copy the message` |
+| Dec 4 | Invite step: your link with Copy, Post it on LinkedIn, Copy the message | fb2-jr | `scripts/test-journey-fb2.mts` | `your invite link: Copy link, Post it on LinkedIn (LinkedIn's share page), Copy a ready message with the link` |
 | Dec 4 | The invite step is marked by an invite sent, never by opening the sheet | fb2-jr | `scripts/test-journey-fb2.mts` | `each way used marks the step; opening the sheet does not` |
 | Dec 4 | I asked LinkedIn for my data makes the step wait | fb2-jr | `scripts/test-journey-fb2.mts` | `asked under a day ago: the step waits, says so, and the path moves on` |
 | Dec 4 | After a day, Home asks for the LinkedIn file with Upload | fb2-jr | `scripts/test-journey-fb2.mts` | `a day on: Home asks for the file with Upload` |
