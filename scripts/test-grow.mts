@@ -247,7 +247,8 @@ async function overHttp() {
       continue;
     }
     const a = (await r.json()) as { rows: Record<string, unknown>[] };
-    const text = JSON.stringify(a);
+    // A company's revenue band ("$10M to $50M") is a free fact; every other field must hold no address, link or amount.
+    const text = JSON.stringify(a.rows.map(({ revenue: _r, ...x }) => x));
     if (a.rows.some((x) => Object.keys(x).some((k) => !allowed.has(k)))) bad.push(`${fn}: a field that is not a free fact`);
     if (/@|https?:|www\.|\$\d/.test(text)) bad.push(`${fn}: an address, link or amount`);
   }

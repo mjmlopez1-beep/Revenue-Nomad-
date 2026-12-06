@@ -38,7 +38,8 @@ import type { CoInfo } from "../model";
 import { Ic } from "./icons";
 import { CoLogo } from "./parts";
 import { coFacts, coTitle } from "./model";
-import { emptyAction, leadMove, trialCapLine, trialCapped } from "./homeMovesModel";
+import { emptyAction, leadMove, trialCapped } from "./homeMovesModel";
+import { cappedCount } from "@/lib/priceWords";
 
 export { emptyAction, leadMove };
 
@@ -202,7 +203,7 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
       {/* One line under the company (short cards): why it is the move, else what to do. The button says the rest. */}
       {m.hidden && capped && !drafts ? (
         <p className="hf-do" id={`cap-${m.id}`}>
-          <b>{trialCapLine(me.proOpens?.of)}</b>
+          <b>{cappedCount(me.proOpens?.of)}</b>
         </p>
       ) : m.why ? (
         <p className="hf-why">{m.why}</p>

@@ -159,7 +159,7 @@ async function main() {
   check("4. at the cap with only locked moves, the first one shows", HM.leadMove([move("locked", { hidden: true, name: null })], capped)?.m.id === "locked");
   check("4. ...and says the cap in the one sentence", HM.trialCapLine(40) === "Today's 40 free opens are used. More open tomorrow." && HM.trialCapped(capped) && !HM.trialCapped(me));
   const hm = code("app/post/ui3/HomeMoves.tsx");
-  check("4. the first move card says trialCapLine at the cap, with no Open it free", /trialCapLine\(me\.proOpens\?\.of\)/.test(hm) && /m\.hidden && capped \?/.test(hm));
+  check("4. the first move card says trialCapLine at the cap, with no Open it free", /(trialCapLine|cappedCount)\(me\.proOpens\?\.of\)/.test(hm) && /m\.hidden && capped \?/.test(hm));
 
   /* ---------- 5. one Getting started ---------- */
   const jMe = { started: { note: false, network: false }, added: 0, invited: 0 } as never;
@@ -172,7 +172,7 @@ async function main() {
     check(`5. ${f} counts from the journey, never a number of its own`, !/\b(five|six|seven) steps\b/i.test(code(f)) && !/Step \d of \d/.test(code(f)));
   check("5. step 1 sends the member to Crystal Ball", /if \(k === "pipeline"\) return openShellPage\("radar"/.test(code("app/post/TradingPost.tsx")) && /lists them\. Add one to your pipeline/.test(src("app/post/journey.ts")));
   const crystal = code("app/post/ui3/Crystal.tsx");
-  check("5. every Crystal Ball row the member can add has Add to pipeline: open ones, and locked ones that open free", (crystal.match(/Add to pipeline\n/g) ?? []).length >= 2 && /lockedAdd \?/.test(crystal) && /openAndAdd/.test(crystal));
+  check("5. every Crystal Ball row the member can add has Add to pipeline: open ones, and locked ones that open free", (crystal.match(/Add to pipeline\n|\{CO_ACT_WORDS\.pipeline\}\n/g) ?? []).length >= 2 && /lockedAdd \?/.test(crystal) && /openAndAdd/.test(crystal));
   const TM = await import("../app/post/todayModel");
   check("5. a locked row adds in one tap only where opening it is free (never a spend unasked)", TM.pipeAddable({ crystal: "all", proOpens: { left: 3, of: 40 } }) && !TM.pipeAddable({ crystal: "all", proOpens: { left: 0, of: 40 } }) && TM.pipeAddable({ crystal: "one" }) && !TM.pipeAddable({ crystal: "none" } as never));
 
