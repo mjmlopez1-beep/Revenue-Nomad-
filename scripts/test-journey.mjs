@@ -1146,6 +1146,8 @@ async function navReachable(page, keys) {
   // A nav link counts when it is drawn (not hidden, some size), on screen or by scrolling the navigation.
   const hrefKey = new Map((PAGES ?? []).map((p) => [p.href, p.key]));
   const drawn = async () => (await page.$$eval("a[href]", (as) => as.filter((a) => { const r = a.getBoundingClientRect(); const s = getComputedStyle(a); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && r.left >= -1 && r.right <= innerWidth + 1; }).map((a) => a.getAttribute("href")))).map((h) => hrefKey.get(h)).filter(Boolean);
+  // The page's own code loads after the shell (featfix #19): give the navigation up to 10s to draw before counting.
+  for (let i = 0; i < 20 && !(await drawn()).length; i++) await page.waitForTimeout(500);
   let seen = new Set(await drawn());
   let how = "navigation";
   if (keys.some((k) => !seen.has(k))) {

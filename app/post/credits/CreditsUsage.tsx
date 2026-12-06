@@ -1029,14 +1029,14 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       <section className="cnu-card cnu-pad" aria-labelledby="cnu-cmp">
         <div className="cnu-head cnu-head-flat">
           <h2 id="cnu-cmp">Row by row</h2>
-          <span className="cnu-sub">
-            {plan.name === "pro"
-              ? `Everything in the ${yourColumn(plan)} column is yours.`
-              : `On a paid plan you can pause for a month when your book is full${closeHidden() ? " and cancel any month." : ", cancel any month, and switch between Pro and Close."}`}
-          </span>
+          {plan.name !== "pro" && (
+            <span className="cnu-sub">
+              {`On a paid plan you can pause for a month when your book is full${closeHidden() ? " and cancel any month." : ", cancel any month, and switch between Pro and Close."}`}
+            </span>
+          )}
         </div>
         <div className="cnu-scroll">
-          <CompareTable current={plan.tier} />
+          <CompareTable current={plan.tier} yours={plan.name === "pro" ? `Everything in the ${yourColumn(plan)} column is yours.` : undefined} />
         </div>
       </section>
     </>
