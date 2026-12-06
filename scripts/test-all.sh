@@ -556,6 +556,8 @@ run audit-pages npx tsx scripts/test-audit-pages.mts
 run find-bar npx tsx scripts/test-find-bar.mts
 # The shared fixes of the screen-by-screen audit (scripts/test-shared-bar.mts): every member email in the Merlin brand; a signing link that doesn't work says what to do, with a button; a wrong sign-in or signing step is an expected answer, never a failed request; a missing logo answers an image with a 1 by 1 picture; toasts off open panels' controls; Coming soon's breadcrumb and sidebar; Account, Workflows, Hiring now, Find, Crystal Ball and Target Companies fixes. In process.
 run shared-bar npx tsx scripts/test-shared-bar.mts
+# The copy and messaging fixes of the 2026-12-06 audit (scripts/test-copyfix.mts): one action set in one order on every company surface, Write your note in place on the pipeline, nothing sold that can't be bought (Close, proposal alerts, Contracts under More), one plan label per card, own Gmail only when connected, the price sentences. In process.
+run copyfix npx tsx scripts/test-copyfix.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 

@@ -983,3 +983,5 @@
 .ag-pad > .ag-btn-start {
   align-self: flex-start;
 }
+/* The locked card's label tab (messaging audit, card rule). */
+.ag-eyebrow { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #5b6b66); }

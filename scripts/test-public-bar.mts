@@ -11,6 +11,7 @@
  *  2. The join form's error on the dark ground reads (contrast 4.5:1 or more); the sign-in dialog shows the brand's
  *     archway and no old Nomad; a clicked link that failed says how to get a new one.
  *  3. On a phone the landing page's header and footer controls hit at 44px tall.
+ *  5. The landing footer takes real clicks at 1280, 1440, 1920 and on a phone: the big wordmark never covers a link.
  *  4. Onboarding: Back from "Three quick questions" returns to "Pick one way to start" (it used to leave Merlin);
  *     a picked chip's word can be read (the brand made it evergreen on evergreen); the four ways sit two by two.
  * Every person and company is made up.
@@ -158,6 +159,53 @@ async function browserChecks() {
       await pg.waitForTimeout(500);
       const note = await pg.evaluate(() => document.querySelector("[role=dialog] .lp-dialog-note")?.textContent ?? "");
       check("a sign-in link that fails says what to do next", /new one|paste the whole link/i.test(note), note);
+      await ctx.close();
+    }
+
+    /* ---------- 5: the footer takes real clicks at every width (audit 2026-12-06, F06, M23) ---------- */
+    console.log("\nThe landing footer, clicked");
+    for (const vp of [
+      { width: 1280, height: 800 },
+      { width: 1440, height: 900 },
+      { width: 1920, height: 1080 },
+      { width: 390, height: 844, phone: true },
+    ] as { width: number; height: number; phone?: boolean }[]) {
+      const ctx = await br.newContext({ viewport: { width: vp.width, height: vp.height }, ...(vp.phone ? { isMobile: true, hasTouch: true } : {}) });
+      const pg = await ctx.newPage();
+      const at = vp.phone ? "phone" : `${vp.width}px`;
+      await pg.goto(`${BASE}/`, { waitUntil: "networkidle" });
+      await pg.locator(".mk-foot").scrollIntoViewIfNeeded();
+      await pg.waitForTimeout(300);
+      // Every footer control is the element under its own centre: nothing (the big wordmark) sits on top of it.
+      const covered = await pg.evaluate(() =>
+        [...document.querySelectorAll(".mk-foot a, .mk-foot button")]
+          .map((e) => {
+            e.scrollIntoView({ block: "center" });
+            const r = e.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return [e.textContent!.trim(), !!hit && (hit === e || e.contains(hit)), hit ? `${hit.tagName}.${(hit as HTMLElement).className}` : null] as [string, boolean, string | null];
+          })
+          .filter(([, ok]) => !ok),
+      );
+      const names = await pg.evaluate(() => [...document.querySelectorAll(".mk-foot a, .mk-foot button")].map((e) => e.textContent!.trim()));
+      check(`${at}: every footer link is on top, under its own centre (Privacy, Remove my name and the rest)`, covered.length === 0 && ["Privacy", "Remove my name", "Terms", "Where your data goes"].every((n) => names.includes(n)), { covered, names });
+      // Real clicks: each page link opens its page.
+      for (const [label, href] of [["Privacy", "/privacy"], ["Remove my name", "/remove"], ["Where your data goes", "/data"], ["Terms", "/terms"]]) {
+        await pg.goto(`${BASE}/`, { waitUntil: "networkidle" });
+        const link = pg.locator(".mk-foot a", { hasText: label }).first();
+        await link.scrollIntoViewIfNeeded();
+        if (vp.phone) await link.tap({ timeout: 5000 }).catch(() => null);
+        else await link.click({ timeout: 5000 }).catch(() => null);
+        await pg.waitForURL(`**${href}`, { timeout: 8000 }).catch(() => null);
+        check(`${at}: clicking "${label}" in the footer opens ${href}`, new URL(pg.url()).pathname === href, pg.url());
+      }
+      await pg.goto(`${BASE}/`, { waitUntil: "networkidle" });
+      const si = pg.locator(".mk-foot button", { hasText: "Sign in" });
+      await si.scrollIntoViewIfNeeded();
+      if (vp.phone) await si.tap({ timeout: 5000 }).catch(() => null);
+      else await si.click({ timeout: 5000 }).catch(() => null);
+      await pg.waitForTimeout(400);
+      check(`${at}: clicking Sign in in the footer opens the sign-in dialog`, await pg.evaluate(() => !!document.querySelector("[role=dialog]")));
       await ctx.close();
     }
 

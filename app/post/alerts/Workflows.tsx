@@ -183,8 +183,8 @@ export function WorkflowsTab({
               {r.trigger === "call" && <span className="al-sub wrap wf-card-sub">{r.steps.map((x) => STEPS[x.key].sub).join(" ")}</span>}
               <span className="al-card-foot">
                 <span className="al-pill">WORKFLOW</span>
-                <span className={`al-cost${ceiling ? "" : " free"}`}>{costWords(ceiling)}</span>
-                {plan && <span className="al-gate">{plan}</span>}
+                {/* One plan label a card (features audit F37): the plan it needs while it is held, else what a run costs. Never "Free" and "Pro" at once. */}
+                {plan && held ? <span className="al-gate">{plan}</span> : <span className={`al-cost${ceiling ? "" : " free"}`}>{costWords(ceiling)}</span>}
                 <button type="button" className="btn btn-sm btn-outline al-use" aria-label={`Use this recipe: ${say}`} onClick={() => (held ? openPlans("radar") : onBuild(fromRecipe(r.key, v)))}>
                   Use this
                 </button>
@@ -691,7 +691,7 @@ export function WorkflowDrafts({ openCompany }: { openCompany: (pub: string) => 
     <section className="wf-drafts" aria-label="Drafts from your workflows">
       <div className="wf-drafts-h">
         <strong>Drafts from your workflows</strong>
-        <span className="al-sub">{send.on ? "Nothing goes until you approve it. It sends from your own Gmail." : "Never sent. Copy one to use it."}</span>
+        <span className="al-sub">{send.on && send.view?.granted ? "Nothing goes until you approve it. It sends from your own Gmail." : send.on ? "Nothing goes until you approve it. Connect your Gmail to send from here, or copy one and send it yourself." : "Never sent. Copy one to use it."}</span>
       </div>
       <ul>
         {list.slice(0, 5).map((d) => (

@@ -30,6 +30,7 @@ import type { RadarEmail } from "@/lib/radar/types";
 import { alertGroups, countingWords, headLines, onFree, recipeLead, recipes, sinceWords, statusLine, type Chip, type Group, type Row, type StarterRef } from "./model";
 import { WorkflowBuilder, WorkflowPills, WorkflowsTab, blankBuild, useWorkflows, type WfBuild } from "./Workflows";
 import { SortHeader, sorterOf, useSortState, type SortCol, type Sorter } from "../../ui/sortable";
+import { planShow } from "@/lib/soon";
 import "./alerts.css";
 
 /* ---------- the server ---------- */
@@ -305,11 +306,11 @@ export function AlertsPage() {
           <section className={`ws-strip al-strip${watched ? " done" : ""}`} aria-label="About this page">
             <span className="ws-strip-t">
               <strong>Merlin is watching {watched}.</strong> You hear by email and in the bell when it changes.
-                {me.plan?.canClose ? " Next, write your first case study. It fills the Proof part of every proposal." : ""}
+                {me.plan?.canClose && !planShow().soon.includes("evidence") ? " Next, write your first case study. It fills the Proof part of every proposal." : ""}
             </span>
             <span className="ws-strip-acts">
               {watched ? (
-                me.plan?.canClose ? (
+                me.plan?.canClose && !planShow().soon.includes("evidence") ? (
                   <button type="button" className="btn btn-sm btn-pine" onClick={() => c.openPage("evidence")}>
                     Write a case
                   </button>
@@ -361,8 +362,8 @@ export function AlertsPage() {
                   <strong>{r.say}</strong>
                   <span className="al-card-foot">
                     <span className="al-pill">ALERT</span>
-                    <span className="al-cost free">{r.cost}</span>
-                    {r.plan && <span className="al-gate">{r.plan}</span>}
+                    {/* One plan label a card (features audit F37): the plan it needs, else what it costs. Never "Free" and "Pro" at once. */}
+                    {r.plan ? <span className="al-gate">{r.plan}</span> : <span className="al-cost free">{r.cost}</span>}
                     <button type="button" className="btn btn-sm btn-outline al-use" aria-label={`Use this alert: ${r.say}`} disabled={busy} onClick={() => void useRecipe(r.key)}>
                       Use this
                     </button>
@@ -636,7 +637,8 @@ function AlertRow({
           <button type="button" className="al-name" onClick={() => openRow(r)}>
             {r.name}
           </button>
-          {r.tag && <span className={`al-tag${r.tag === "New" ? " new" : r.tag === "Made for you" ? " mint" : ""}`}>{r.tag}</span>}
+          {/* One plan label a row (features audit F37): a row held for Pro says "Part of Pro" once, no second Pro tag or chip. */}
+          {r.tag && !(r.held && r.tag === "Pro") && <span className={`al-tag${r.tag === "New" ? " new" : r.tag === "Made for you" ? " mint" : ""}`}>{r.tag}</span>}
         </span>
         <span className="al-sub">{r.held ?? r.watch}</span>
       </span>
@@ -684,7 +686,7 @@ function AlertRow({
             onClick={() => onChip(r, ch)}
           >
             {ch.label}
-            {ch.state === "pro" && <span className="al-chip-pro">Pro</span>}
+            {ch.state === "pro" && !r.held && <span className="al-chip-pro">Pro</span>}
           </button>
         ))}
       </span>

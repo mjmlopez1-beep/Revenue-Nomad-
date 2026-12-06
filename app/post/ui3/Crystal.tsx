@@ -36,7 +36,9 @@ import { oppTitle } from "./Home";
 import { ActNowPanel, MySignalsSheet, actNowRows, loadActNow, useActNow } from "./ActNow";
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { cappedCount } from "@/lib/priceWords";
-import { PersonBtn, useClayBack } from "./PersonCard";
+import { DraftBtn, PersonBtn, useClayBack } from "./PersonCard";
+import { PassButton } from "../PeerSheets";
+import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
 import { useKnown } from "../network/usePaths";
 import { GROUP_HELP, GROUP_TONE, GROUP_WORD, STRENGTHS, STRENGTH_HELP, type Strength as StrengthWord } from "./signalWords";
 import "./crystal.css";
@@ -357,7 +359,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   const first = sigs[0];
   // Free: Explore on a locked company spends the day's one free open, so the button says so (CrystalOpen's words).
   const cb = i.c.hidden && !row.name ? crystalButton(c.me) : null;
-  const go = cb?.kind === "crystal" && c.me.crystal === "one" ? cb.label : "Explore";
+  const go = cb?.kind === "crystal" && c.me.crystal === "one" ? cb.label : CO_ACT_WORDS.open;
   // Who the member can reach there: people they know first, else who decides, by name only where the member sees it.
   const known = useKnown().known;
   const mine = (known?.people ?? []).filter((p) => p.company === i.c.id && !p.away).slice(0, 2);
@@ -425,7 +427,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
         </div>
         <FitRing fit={fit} />
         <div className="op-acts">
-          <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={onExplore} title={go !== "Explore" ? "Opens this company with everything on it, free. One a day on Free." : undefined}>
+          <button type="button" className="m-btn m-btn-primary m-btn-sm" data-co-act="open" onClick={onExplore} title={go !== CO_ACT_WORDS.open ? "Opens this company with everything on it, free. One a day on Free." : undefined}>
             {go}
           </button>
           {lockedAdd ? (
@@ -436,16 +438,28 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           ) : null}
           {!i.c.hidden &&
             (inPipe ? (
-              <span className="m-btn m-btn-done m-btn-sm" data-in-pipe>
+              <span className="m-btn m-btn-done m-btn-sm" data-in-pipe data-co-act="pipeline">
                 <Ic n="check" />
-                In pipeline
+                {IN_PIPELINE}
               </span>
             ) : (
-              <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-add-pipe disabled={acts.busy === i.c.id} onClick={() => void addPipe()}>
+              <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-add-pipe data-co-act="pipeline" disabled={acts.busy === i.c.id} onClick={() => void addPipe()}>
                 <Ic n="plus" />
-                Add to pipeline
+                {CO_ACT_WORDS.pipeline}
               </button>
             ))}
+          {!i.c.hidden && (
+            <span data-co-act="draft">
+              <DraftBtn r={dec ? { companyId: i.c.id, recordId: dec.p.id, label: dec.p.cells.name?.s === "value" ? dec.p.cells.name.v : undefined, named: true } : mine[0] ? { companyId: i.c.id, knownKey: mine[0].key, recordId: mine[0].record, label: mine[0].name, named: true } : null} className="m-iconbtn sm">
+                <Ic n="send" />
+              </DraftBtn>
+            </span>
+          )}
+          {!i.c.hidden && (
+            <span data-co-act="refer">
+              <PassButton company={i.c.id} from="crystal" className="m-btn m-btn-ghost m-btn-sm" />
+            </span>
+          )}
           <button type="button" className="m-iconbtn sm" onClick={onWatch} aria-pressed={following} aria-label={following ? `Watching ${name}` : `Watch ${name}`} title={following ? "Watching. Merlin tells you when it moves." : "Watch: tell me when it moves"}>
             <Ic n={following ? "check" : "eye"} />
           </button>

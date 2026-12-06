@@ -86,7 +86,8 @@ check("Close your account speaks as Merlin", /the link Merlin emails you, or by 
 
 // Agent access.
 const ag = src("app/post/agent/AgentAccess.tsx");
-check("locked card names agentPlans()", /Agent access is on \{agentPlans\(\)\}/.test(ag) && /\{agentDoes\(\)\}/.test(ag));
+// The card rule (messaging audit 2026-12-06): label, headline, one short line naming the plans, the button.
+check("locked card names agentPlans()", /<h2 id="ag-locked">Use Merlin from Claude or your own assistant<\/h2>/.test(ag) && /On \{agentPlans\(\)\}\. Connecting costs no credits\./.test(ag));
 check("Agent access has a phone title", /\{c\.phone && <h1 className="ag-h1">Agent access<\/h1>\}/.test(ag));
 const css = src("app/post/agent/agent.css");
 check("locked card paragraph does not grow", /\.ag-pad > \.ag-sub-block \{[^}]*flex: ?none/.test(css));

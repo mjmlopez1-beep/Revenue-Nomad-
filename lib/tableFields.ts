@@ -337,8 +337,9 @@ export function seatNameWho(inDirectory: boolean | null = null): string {
   if (!PEERS_FREE) return "Other members see your name on a seat after they spend 1 credit on it.";
   if (inDirectory === true) return "Every member sees your name on your seats, free, because you're in the Fractionals directory.";
   if (inDirectory === false)
-    return "Out of the directory, your name on a seat costs other members 1 credit once they can see the company.";
-  return "Fellow fractionals see your name on a seat for free once they can see that company.";
+    // Messaging audit M22: one rule, then its one exception, never "free" and "1 credit" side by side unexplained.
+    return "If you are not in the Fractionals directory, your name on a seat costs other members 1 credit.";
+  return "Members see your name on a seat for free once they open that company.";
 }
 /** What hiding your name does, in one place. */
 export const NAME_HIDDEN_SAY = `Hide your name and your seats read "${NAME_HIDDEN}" to everyone, Merlin included. Your seats and roles still count.`;

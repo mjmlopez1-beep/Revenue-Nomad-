@@ -69,6 +69,8 @@ import "../workbench/workbench.css";
 import "./board.css";
 
 const WonSheet = dynamic(() => import("../WonSheet").then((m) => m.WonSheet), { ssr: false });
+// The first note, drafted in place over the board (features audit F29), as the deal drawer's Write your note.
+const CompanyNoteSheet = dynamic(() => import("../ui3/CompanyPeople").then((m) => m.CompanyNoteSheet), { ssr: false });
 
 type Panel = { kind: "deal"; id: string } | { kind: "example"; i: number } | { kind: "add" } | { kind: "pick" } | null;
 const EX_KEY = "pipeline-examples";
@@ -101,6 +103,7 @@ export function PipelineBoard() {
   // The first deal added on a first visit: the strip's next step names it.
   const [firstAdded, setFirstAdded] = useState<string | null>(null);
   const [stripDone, setStripDone] = useState(false);
+  const [noteCo, setNoteCo] = useState<string | null>(null);
   const pendingOpen = useRef<string | null>(null);
   useEffect(() => store.set(MODE_KEY, mode), [mode]);
   // Escape closes the drawer and stays on the page (a sheet open over it closes first, by its own Escape).
@@ -247,8 +250,8 @@ export function PipelineBoard() {
       <span className="wb-strip-t">
         <strong>{firstDeal.name ?? "Your first deal"} is in {STAGE_WORDS[firstDeal.stage]}.</strong> Next, write your note to them. Merlin drafts it and you send it.
       </span>
-      {/* Straight to the drafted note (features audit F29): the company opens with its note open, never a page to hunt through. */}
-      <button type="button" className="btn btn-pine" onClick={() => (setCompanyIntent(firstDeal.company, "draft"), c.openCompany(firstDeal.company))}>
+      {/* Straight to the drafted note, in place over the board (features audit F29); a locked company opens its page first. */}
+      <button type="button" className="btn btn-pine" onClick={() => (byCo.get(firstDeal.company) && !byCo.get(firstDeal.company)!.c.hidden ? setNoteCo(firstDeal.company) : (setCompanyIntent(firstDeal.company, "draft"), c.openCompany(firstDeal.company)))}>
         Write your note
       </button>
       <button type="button" className="wb-iconbtn pl2-x" aria-label="Dismiss" onClick={() => setStripDone(true)}>
@@ -390,6 +393,7 @@ export function PipelineBoard() {
         </button>
       </div>
       {winning && deals.find((r) => r.id === winning) && <WonSheet rec={deals.find((r) => r.id === winning)!} onClose={() => setWinning(null)} />}
+      {noteCo && byCo.get(noteCo) && <CompanyNoteSheet i={byCo.get(noteCo)!} radar={c.shell.radar.data?.rows.find((x) => x.id === noteCo) ?? null} onClose={() => setNoteCo(null)} />}
     </div>
   );
 }

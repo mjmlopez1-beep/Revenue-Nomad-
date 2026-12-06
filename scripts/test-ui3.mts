@@ -275,7 +275,7 @@ async function main() {
     const cb = read("app/post/ui3/Crystal.tsx");
     check("F8: Crystal Ball's lanes and rows say a locked company's facts", /coTitle\(r\.i\)/.test(cb) && /coFacts\(r\.i\)/.test(cb));
     // F9, F23, F5 on Crystal Ball.
-    check("F9: Explore on Free says it spends the day's free open (Open free · 1 left today)", /crystalButton\(c\.me\)/.test(cb) && /c\.me\.crystal === "one" \? cb\.label : "Explore"/.test(cb));
+    check("F9: Explore on Free says it spends the day's free open (Open free · 1 left today)", /crystalButton\(c\.me\)/.test(cb) && /c\.me\.crystal === "one" \? cb\.label : CO_ACT_WORDS\.open/.test(cb));
     check("F23: no 'by how likely' anywhere in the new design", !/how likely/i.test(["Crystal.tsx", "Home.tsx", "Network.tsx", "Warm.tsx", "Targets.tsx", "Company.tsx"].map((f) => read(`app/post/ui3/${f}`)).join("\n")));
     check("F5: New this week is when a signal happened (its own day), never the day Merlin listed it", /latestAt\(row\.sigs/.test(cb) && !/fresh: !!row\.day/.test(cb) && !/whenLong/.test(cb));
     const co = read("app/post/ui3/Company.tsx");
@@ -301,7 +301,7 @@ async function main() {
     // 1. Seats, Hiring now, People and Rate benchmarks are in the sidebar under Find; Your seats under Work; the gear keeps settings and the account.
     check("P2.1 Find holds People, Seats, Hiring now and Rate benchmarks", ["people", "engagements", "hiring", "rates"].every((k) => (G.find as readonly string[]).includes(k)), G.find);
     check("P2.1 Your seats is under Work, right after Pipeline", G.work[0] === "pipeline" && G.work[1] === "yourseats");
-    check("P2.1 the gear keeps none of them: Find, Settings, Plan and billing, Credits and usage, Agent access, Pilot metrics", G.more.join(",") === "find,settings,billing,credits,agent,metrics", G.more);
+    check("P2.1 the gear keeps none of them: Find, Contracts (reached from the pipeline, audit 2026-12-06), Settings, Plan and billing, Credits and usage, Agent access, Pilot metrics", G.more.join(",") === "find,contracts,settings,billing,credits,agent,metrics", G.more);
     check("P2.1 every item is in one group only", ((all) => all.length === new Set(all).size)([...G.top, ...G.find, ...G.work, ...G.community, ...G.more]));
     check("P2.1 labels are the pages' titles", ng.UI3_LABEL.engagements === "Seats" && ng.UI3_LABEL.hiring === "Hiring now" && ng.UI3_LABEL.people === "People" && ng.UI3_LABEL.rates === "Rate benchmarks" && ng.UI3_LABEL.yourseats === "Your seats" && ng.UI3_LABEL.alerts === "Workflows" && ng.UI3_LABEL.billing === "Plan and billing" && ng.UI3_LABEL.credits === "Credits and usage");
     check("P2.1 the sidebar marks Your seats and Plan and billing on their own pages, Seats and Hiring now on the table", ui3Current("seats", "companies", "all", false, "engagements") === "yourseats" && ui3Current("billing", "companies", "all", false, "credits") === "billing" && ui3Current("table", "engagements", "all", false, "engagements") === "engagements" && ui3Current("table", "engagements", "hiring", false, "hiring") === "hiring" && ui3Current("rates", "companies", "all", false, "rates") === "rates");

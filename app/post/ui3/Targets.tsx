@@ -33,6 +33,8 @@ import { FIT_TIP, coLine, coName, coTitle, isGoodFit, keepPlace, numWord, plural
 import { oppTitle } from "./Home";
 import { raisedWithin } from "@/lib/funding/types";
 import { DraftBtn, GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
+import { PassButton } from "../PeerSheets";
+import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
 import { rowGives } from "./personModel";
 import "./auditPages.css";
 import { LockedPairCell, OPEN_FOR, lockedPairOn } from "../LockedPair";
@@ -575,34 +577,41 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
         )}
       </div>
       <div className="m-rowact" role="cell">
-        {/* Quick actions, so the full record is optional: open it, draft a note to who the row names. */}
-        <span className="tg-quick">
-          <DraftBtn r={personRef ?? deciderRef} className="m-iconbtn sm">
-            <Ic n="send" />
-          </DraftBtn>
-        </span>
+        {/* The one action set, in its one order (coActs.ts): Open, Add to pipeline, Draft a note, Refer it; then More. */}
         {r.inPipe ? (
-          <span className="m-btn m-btn-done">
+          <span className="m-btn m-btn-done" data-co-act="pipeline">
             <Ic n="check" />
-            In pipeline
+            {IN_PIPELINE}
           </span>
         ) : i.c.hidden && lockedPairOn(c.me, !!ui.fitsLocked?.(i.c.id)) ? (
           // Free, and it fits their ideal client: the two choices (LockedPair.tsx).
-          <LockedPairCell id={i.c.id} className="m-btn m-btn-secondary" label={OPEN_FOR} />
+          <span data-co-act="open">
+            <LockedPairCell id={i.c.id} className="m-btn m-btn-secondary" label={OPEN_FOR} />
+          </span>
         ) : i.c.hidden && proOpensUsed(c.me) ? (
           // The trial at its daily cap: no price and no open the server would refuse, the one answer (P12) where the click was.
-          <button type="button" className="m-btn m-btn-secondary" disabled title={cappedCount(c.me.proOpens?.of)} aria-label={cappedCount(c.me.proOpens?.of)} data-capped>
+          <button type="button" className="m-btn m-btn-secondary" data-co-act="open" disabled title={cappedCount(c.me.proOpens?.of)} aria-label={cappedCount(c.me.proOpens?.of)} data-capped>
             {CAPPED_SHORT}
           </button>
         ) : i.c.hidden ? (
           // A locked company opens first (F10): one verb, Open, with its price on the button; the question before the spend says the same words.
-          <button type="button" className="m-btn m-btn-secondary" title={freeCompanyNow(c.me) ? "Opens free: its name, website, job posting and who held the seat." : `${OPEN_FOR}: its name, website, job posting and who held the seat. Merlin asks before it spends.`} aria-label={freeCompanyNow(c.me) ? `Open ${name} free` : `${OPEN_FOR}: ${name}`} disabled={opening} aria-busy={opening || undefined} onClick={() => void openIt()}>
+          <button type="button" className="m-btn m-btn-secondary" data-co-act="open" title={freeCompanyNow(c.me) ? "Opens free: its name, website, job posting and who held the seat." : `${OPEN_FOR}: its name, website, job posting and who held the seat. Merlin asks before it spends.`} aria-label={freeCompanyNow(c.me) ? `Open ${name} free` : `${OPEN_FOR}: ${name}`} disabled={opening} aria-busy={opening || undefined} onClick={() => void openIt()}>
             {freeCompanyNow(c.me) ? "Open free" : OPEN_FOR}
           </button>
         ) : (
-          <button type="button" className="m-btn m-btn-primary" disabled={busy} aria-busy={busy} onClick={onPipe}>
-            Add to pipeline
+          <button type="button" className="m-btn m-btn-primary" data-co-act="pipeline" disabled={busy} aria-busy={busy} onClick={onPipe}>
+            {CO_ACT_WORDS.pipeline}
           </button>
+        )}
+        <span className="tg-quick" data-co-act="draft">
+          <DraftBtn r={personRef ?? deciderRef} className="m-iconbtn sm">
+            <Ic n="send" />
+          </DraftBtn>
+        </span>
+        {!i.c.hidden && (
+          <span className="tg-quick" data-co-act="refer">
+            <PassButton company={i.c.id} from="record" className="m-btn m-btn-ghost m-btn-sm" />
+          </span>
         )}
         <RowMenu
           label={`More for ${name}`}

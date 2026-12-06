@@ -1545,7 +1545,8 @@ function ApproveNote({ runId, note, gmail, onDone }: { runId: string; note: RunN
         </button>
       </div>
       <p className="m-small">
-        {toOk ? "Merlin sends only what you approve, from your own Gmail. You have 30 seconds to undo it." : "Add their email address to send it."}
+        {/* "From your own Gmail" only once Gmail is connected for sending (features audit F33/17); the line above says how otherwise. */}
+        {!toOk ? "Add their email address to send it." : gmail.granted ? "Merlin sends only what you approve, from your own Gmail. You have 30 seconds to undo it." : "Nothing goes out until you approve it."}
         {note.expiresAt ? ` Skipped if you don't answer by ${timeWords(note.expiresAt)}.` : ""}
       </p>
     </section>

@@ -23,7 +23,7 @@
  *   7. Out of credits: three choices in one line ("Earn one: add a fact", "50 for $19", "Pro:
  *      companies free") on the 0-credit nudge and in the record's Get 2 credits.
  *   8. The trial's end as a loss: PlanView.summary in its last 4 days ("You opened 3 companies free
- *      and sent 3 notes; 1 proposal is out." / "In 3 days companies cost 2 credits again and your
+ *      and sent 3 notes; 1 proposal is out." / "After your trial ends, a company costs 2 credits on Free, and your
  *      second saved view stops emailing."), Home's card with "So far", and the day-18 email.
  *  10. No Free earning taper, with the clock moved: past the first 30 days, facts about other
  *      people's companies still earn up to the daily 25 (the 11th earns), before day 30 the same,
@@ -352,8 +352,8 @@ async function main() {
   const triV = await view(TRI);
   const sum = triV.me!.plan!.summary;
   check("what they used: companies opened free, notes sent, a proposal out", sum?.used === "You opened 3 companies free and sent 3 notes; 1 proposal is out.", sum);
-  check("what locks when it ends", sum?.locks === "In 3 days companies cost 2 credits again and your second saved view stops emailing.", sum);
-  check("worded for the last day too", emails.trialSummary({ conversations: 0, invites: 0, unlocks: 0, roles: 0, function: null, companiesFree: 16, notes: 3, proposalsOut: 1, savedViews: 2 }, 1).locks === "Tomorrow companies cost 2 credits again and your second saved view stops emailing." && emails.trialSummary({ conversations: 0, invites: 0, unlocks: 0, roles: 0, function: null, companiesFree: 16, notes: 3, proposalsOut: 1, savedViews: 2 }, 1).used === "You opened 16 companies free and sent 3 notes; 1 proposal is out.");
+  check("what locks when it ends", sum?.locks === "After your trial ends, a company costs 2 credits on Free, and your second saved view stops emailing.", sum);
+  check("worded for the last day too", emails.trialSummary({ conversations: 0, invites: 0, unlocks: 0, roles: 0, function: null, companiesFree: 16, notes: 3, proposalsOut: 1, savedViews: 2 }, 1).locks === "After your trial ends, a company costs 2 credits on Free, and your second saved view stops emailing." && emails.trialSummary({ conversations: 0, invites: 0, unlocks: 0, roles: 0, function: null, companiesFree: 16, notes: 3, proposalsOut: 1, savedViews: 2 }, 1).used === "You opened 16 companies free and sent 3 notes; 1 proposal is out.");
   check("not before the last 4 days, and not on Free or Pro", !(await view(PRO)).me!.plan!.summary && !(await view(FREE)).me!.plan!.summary);
   const card = text(renderToStaticMarkup(React.createElement(B.TrialSummaryCard, { plan: triV.me!.plan })));
   check("Home's card: So far, then one plain line on what Pro keeps (no vague 'cost 2 credits again'), with Keep Close (Tia sent a proposal in her trial)", card.includes(`So far: ${sum!.used}`) && card.includes(B.TRIAL_KEEP_LINE) && !card.includes(sum!.locks) && /My Network, Target Companies and Warm Paths/.test(card) && /Keep Close$/.test(card), card);

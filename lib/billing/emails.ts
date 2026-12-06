@@ -73,7 +73,7 @@ export function valueCounts(s: CountState, seedTracks: Map<string, { firstSeen: 
 /**
  * The trial's end as a loss in plain terms: what they used in it, and what locks when it ends.
  * `days`: whole days left (1: it ends tomorrow). "You opened 16 companies free and sent 3 notes;
- * 1 proposal is out." and "Tomorrow companies cost 2 credits again and your second saved view stops emailing."
+ * 1 proposal is out." and "After your trial ends, a company costs 2 credits on Free, and your second saved view stops emailing."
  */
 export function trialSummary(v: ValueCounts, days: number): { used: string | null; locks: string } {
   const did: string[] = [];
@@ -81,9 +81,10 @@ export function trialSummary(v: ValueCounts, days: number): { used: string | nul
   if (v.notes) did.push(`sent ${plural(v.notes, "note")}`);
   const out = v.proposalsOut ? `${plural(v.proposalsOut, "proposal")} ${v.proposalsOut === 1 ? "is" : "are"} out` : "";
   const used = did.length ? `You ${did.join(" and ")}${out ? `; ${out}` : ""}.` : out ? `${out.charAt(0).toUpperCase()}${out.slice(1)}.` : null;
-  const when = days <= 1 ? "Tomorrow" : `In ${days} days`;
-  const views = (v.savedViews ?? 0) >= 2 ? ` and your ${v.savedViews === 2 ? "second saved view stops" : "saved views after the first stop"} emailing` : "";
-  return { used, locks: `${when} companies cost ${COMPANY_PRICE_SAY} again${views}.` };
+  // Messaging audit M37: plainly what changes when the trial ends, never "cost 2 credits again" (which sounds like credits were spent).
+  void days;
+  const views = (v.savedViews ?? 0) >= 2 ? `, and your ${v.savedViews === 2 ? "second saved view stops" : "saved views after the first stop"} emailing` : "";
+  return { used, locks: `After your trial ends, a company costs ${COMPANY_PRICE_SAY} on Free${views}.` };
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -92,7 +93,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 export function valueLines(v: ValueCounts): string[] {
   const out: string[] = [];
   if (v.roles) out.push(`${plural(v.roles, `new open ${v.function ? `${v.function} ` : ""}role`)} as they opened`);
-  if (v.unlocks) out.push(`${plural(v.unlocks, "unlock")} used`);
+  // Companies opened free first, by name of what they are; never "unlocks used" for opens that spent nothing (audit M37).
+  if (v.companiesFree) out.push(`${plural(v.companiesFree, "company", "companies")} opened free`);
+  else if (v.unlocks) out.push(`${plural(v.unlocks, "company or fact", "companies and facts")} opened`);
   if (v.conversations) out.push(`${plural(v.conversations, "conversation")} opened`);
   if (v.invites) out.push(`${plural(v.invites, "intro")} sent`);
   return out;

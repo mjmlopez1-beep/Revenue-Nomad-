@@ -978,3 +978,5 @@
 @media (prefers-reduced-motion: reduce) {
   .wb-table tbody tr.row-flash td { animation: none; background: #f8e3bd; }
 }
+/* "How this works" under the headings: shows how full each column is (messaging audit M33). */
+.wb-fill-tog { font: inherit; font-weight: 600; color: var(--pine); background: none; border: 0; padding: 0; min-height: 24px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }

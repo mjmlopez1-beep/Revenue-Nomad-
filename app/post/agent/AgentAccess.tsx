@@ -34,7 +34,8 @@ import { useApp, stripGone, type ShellPage } from "../shell/pages";
 import { useNetwork } from "../network/useNetwork";
 import { CreditsMeterBar } from "../credits/Meter";
 import { openPlans } from "../Billing";
-import { agentDoes, agentPlans } from "@/lib/billing/rules";
+import { agentPlans } from "@/lib/billing/rules";
+import { planShow } from "@/lib/soon";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
 import "./agent.css";
 import { APP_POLL_FOR_MS, APP_POLL_MS, APP_STEPS, CLAUDE_ALREADY, DEV_LINE, kindOf, type Kind } from "./kinds";
@@ -245,10 +246,11 @@ export function AgentAccess() {
     return (
       <div className="ag-page">
         {c.phone && <h1 className="ag-h1">Agent access</h1>}
-        <p className="ag-lead">Use Merlin from your own agent, such as Claude. It works as you, and it asks before it spends or sends.</p>
+        {/* One card (messaging audit, card rule): label, headline, one short line, the button. */}
         <section className="ag-card ag-pad" aria-labelledby="ag-locked" data-agent-locked>
-          <h2 id="ag-locked">Agent access is on {agentPlans()}</h2>
-          <p className="ag-sub ag-sub-block">Move to Pro to connect your assistant. It {agentDoes()}. Connecting costs no credits. Unlocks through it cost what they cost in Merlin, and it asks first.</p>
+          <p className="ag-eyebrow">Agent access</p>
+          <h2 id="ag-locked">Use Merlin from Claude or your own assistant</h2>
+          <p className="ag-sub ag-sub-block">On {agentPlans()}. Connecting costs no credits.</p>
           <button type="button" className="btn btn-pine ag-btn-start" onClick={() => openPlans("claude")}>
             See Pro
           </button>
@@ -890,6 +892,9 @@ type AskTab = "find" | "add" | "close" | "teach";
 function Asks({ view, first, tab, setTab, firstQ }: { view: AgentView; first: boolean; tab: AskTab; setTab: (t: AskTab) => void; firstQ: string }) {
   const c = useApp();
   const has = (k: string) => view.tools.some((t) => t.key === k);
+  // Proposals and Evidence Bank Coming soon (lib/soon.ts): never a prompt for what can't be used yet (audit 2026-12-06).
+  const propSoon = planShow().soon.includes("proposals") || planShow().closeHidden;
+  const evSoon = planShow().soon.includes("evidence");
   const ASKS: { tab: AskTab; q: string; n: string; tag?: string; link?: { page: ShellPage; label: string } }[] = [
     { tab: "find", q: firstQ, n: first ? "Free. Uses your ideal client from sign-up." : "Free. Uses your ideal client.", tag: first ? "Start here" : undefined },
     { tab: "find", q: "What is the best way into [a company you want as a client]?", n: "Free." },
@@ -897,13 +902,17 @@ function Asks({ view, first, tab, setTab, firstQ }: { view: AgentView; first: bo
     { tab: "find", q: "What is new in open Sales roles this week?", n: "Free." },
     { tab: "find", q: "What does a fractional RevOps lead charge?", n: "Free. From rate benchmarks." },
     { tab: "find", q: "Who decides at [a company I have opened]? Tell me the cost first.", n: "Asks first. 1 credit a person." },
-    { tab: "add", q: "Add my seat. I was the fractional [your title] at [a client you worked with] from [month and year] to [month and year].", n: "Each seat becomes a way in and a draft case study.", tag: "Earns credits" },
+    { tab: "add", q: "Add my seat. I was the fractional [your title] at [a client you worked with] from [month and year] to [month and year].", n: evSoon ? "Each seat becomes a way in." : "Each seat becomes a way in and a draft case study.", tag: "Earns credits" },
     { tab: "add", q: "Set up alerts on fractional Sales roles at SaaS companies from $5M to $20M.", n: "Free. Alerts come by email or Slack.", link: { page: "alerts", label: "Open your alerts" } },
     { tab: "add", q: "Move [a company in my pipeline] to Replied and add a note: [what happened].", n: "Free." },
     { tab: "add", q: "Follow [a company] and tell me when it posts a fractional role.", n: "Free." },
-    { tab: "close", q: "Use my [template name] template and draft a proposal for [company] from my call with [who you spoke to].", n: "Close plan, and on the trial. Lands in Proposals as a draft." },
-    { tab: "close", q: "Change the [company] proposal: add a second pricing option at [price] a month.", n: "Close plan, and on the trial." },
-    { tab: "close", q: "Send the [company] proposal to [who signs] for signature.", n: "Asks first. It shows who it goes to." },
+    ...(propSoon
+      ? [{ tab: "close" as const, q: "Send my contract for [company] to [who signs] for signature.", n: "Asks first. It shows who it goes to." }]
+      : [
+          { tab: "close" as const, q: "Use my [template name] template and draft a proposal for [company] from my call with [who you spoke to].", n: "Close plan, and on the trial. Lands in Proposals as a draft." },
+          { tab: "close" as const, q: "Change the [company] proposal: add a second pricing option at [price] a month.", n: "Close plan, and on the trial." },
+          { tab: "close" as const, q: "Send the [company] proposal to [who signs] for signature.", n: "Asks first. It shows who it goes to." },
+        ]),
     { tab: "close", q: "Refer [a company that is not my fit] to a peer who does RevOps.", n: "Asks first. Earns 5 credits when it is picked up." },
     ...(has("save_my_network")
       ? [{ tab: "teach" as const, q: TEACH_NETWORK, n: "Needs your mail connected in your agent. Merlin never gets message text.", link: { page: "warm" as ShellPage, label: "See your warm paths" } }]
@@ -913,7 +922,8 @@ function Asks({ view, first, tab, setTab, firstQ }: { view: AgentView; first: bo
   const TABS: [AskTab, string][] = [
     ["find", "Find"],
     ["add", "Add"],
-    ["close", "Close"],
+    // "Win", as the sidebar's group: "Close" is a plan and a dismiss button (messaging audit M27).
+    ["close", "Win"],
     ["teach", "Teach Merlin"],
   ];
   return (

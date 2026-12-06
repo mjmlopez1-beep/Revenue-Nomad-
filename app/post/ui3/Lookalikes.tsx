@@ -24,6 +24,8 @@ import { Ic, type IconName } from "./icons";
 import { Band, Chip, CoLogo, FitRing, RowMenu, Traits, Wait } from "./parts";
 import { coLine, coName, plural, routeTypeWord } from "./model";
 import { oppTitle } from "./Home";
+import { PassButton } from "../PeerSheets";
+import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
 
 const TRAIT: Record<LikeTrait, { l: string; ic: IconName }> = {
   industry: { l: "Industry", ic: "building" },
@@ -283,15 +285,21 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
                             </span>
                           </button>
                           <div className="m-rowact">
+                            {/* The one action set, in its one order (coActs.ts). */}
                             {tr?.inPipe ? (
-                              <span className="m-btn m-btn-done">
+                              <span className="m-btn m-btn-done" data-co-act="pipeline">
                                 <Ic n="check" />
-                                In pipeline
+                                {IN_PIPELINE}
                               </span>
                             ) : (
-                              <button type="button" className="m-btn m-btn-primary" disabled={acts.busy === i.c.id} onClick={() => void addPipe(i.c.id)}>
-                                Add to pipeline
+                              <button type="button" className="m-btn m-btn-primary" data-co-act="pipeline" disabled={acts.busy === i.c.id} onClick={() => void addPipe(i.c.id)}>
+                                {CO_ACT_WORDS.pipeline}
                               </button>
+                            )}
+                            {!i.c.hidden && (
+                              <span data-co-act="refer">
+                                <PassButton company={i.c.id} from="record" className="m-btn m-btn-ghost m-btn-sm" />
+                              </span>
                             )}
                             <RowMenu
                               label={`More for ${coName(i)}`}
