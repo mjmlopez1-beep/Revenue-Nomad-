@@ -195,7 +195,7 @@ async function main() {
   const s1 = await t.loadState();
   const anCap = await S.computeActNow({ seed: seed0, s: s1, m: mTri, nowMs: Date.now() }, raw);
   check("past the trial's 40 a day it says so plainly (trialCap) instead of silently locking", capV?.trialCap === true && anCap.trialCap === true && capV!.rows.every((r) => !r.name));
-  check("the page and Act now print the cap's reason in words", /data-trial-cap/.test(cs) && /data-trial-cap/.test(src("app/post/ui3/ActNow.tsx")) && /today&apos;s \{TRIAL_OPENS_DAILY\} companies in your trial/.test(cs));
+  check("the page and Act now print the cap's reason in words", /data-trial-cap/.test(cs) && /data-trial-cap/.test(src("app/post/ui3/ActNow.tsx")) && /\{cappedCount\(TRIAL_OPENS_DAILY\)\}/.test(cs));
   await T.mutate((d) => {
     delete d.planOpens;
   });

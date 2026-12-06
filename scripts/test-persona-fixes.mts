@@ -157,7 +157,7 @@ async function main() {
   const j = JSON.stringify(wv);
   check("and never names them or the person (Free)", ![48, 42].some((k) => j.includes(coName(k)) || j.includes(String(ceo(k).name))));
   const warm = src("app/post/ui3/Warm.tsx");
-  check("Warm Paths lists them as the plan describes a locked company (coTitle: the trial's name, Free's facts) with one action to open them", /export function LockedWays/.test(warm) && /<b>\{coTitle\(i\)\}<\/b>/.test(warm) && /ui\.unlockMany\(/.test(warm) && /Open all \$\{take\.length\} free/.test(warm));
+  check("Warm Paths lists them as the plan describes a locked company (coTitle: the trial's name, Free's facts) with one action to open them", /export function LockedWays/.test(warm) && /<b>\{coTitle\(i\)\}<\/b>/.test(warm) && /ui\.unlockMany\(/.test(warm) && /`Open \$\{short \? "" : "all "\}\$\{take\.length\} free`/.test(warm));
   check('Target Companies counts them under "Warm ways in"', /f: \(r\) => isWarm\(r\.warm\) \|\| r\.lockedWay/.test(src("app/post/ui3/Targets.tsx")) && /lockedWay: lockedAt\.has\(b\.i\.c\.id\) && !!b\.i\.c\.hidden/.test(src("app/post/ui3/data.ts")));
 
   /* ---------- 5. the contributor ---------- */

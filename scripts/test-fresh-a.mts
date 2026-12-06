@@ -163,7 +163,8 @@ const fnFrom = (file: string, name: string) => {
   eq("for a phone", spendGo("their phone number", "Open"), "See phone");
   eq("anything else keeps the page's word", spendGo("the seat's rate", "Open"), "Open");
   // A company's dialog says "Open", the one verb for a company (messaging audit 2026-12-06, item 5); the rest use spendGo.
-  check("the spend dialog uses it", /\{x\.go \?\? \(x\.what === COMPANY_WHAT \? "Open" : spendGo\(x\.what, say\("Unlock"\)\)\)\}/.test(read("app/post/ui.tsx")));
+  // Gate audit: a company's button says the row's words, "Open for 2 credits"; the rest use spendGo.
+  check("the spend dialog uses it", /\{x\.go \?\? spendGo\(x\.what, say\("Unlock"\)\)\}/.test(read("app/post/ui.tsx")) && /Open for <span className="num">\{plural\(x\.cost, "credit"\)\}<\/span>/.test(read("app/post/ui.tsx")));
 
   const factWord = fnFrom("app/post/company/sections/Facts.tsx", "factWord") as (l: string) => string;
   eq("the fix question says headquarters", `What's the right ${factWord("HQ")}?`, "What's the right headquarters?");
