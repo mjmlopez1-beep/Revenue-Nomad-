@@ -15,6 +15,8 @@ import { addTargets, useTargetIds } from "../pipelineStore";
 import type { CoInfo } from "../model";
 import { fit7, openRole, type Fit7, type OpenRole } from "./model";
 import { namedFn } from "../model";
+import type { ToastFn } from "../../ui/shared";
+import { setCompanyIntent } from "./companyIntent";
 
 /* ---------- Warm paths' list, fetched once a visit ---------- */
 
@@ -54,7 +56,7 @@ export function useWarmShared(): WarmSnap {
 }
 
 // The warm list and the ask live in model.ts (pure, so the checks read them); re-exported here for the pages.
-export { askOf, isWarm, lockedWarm, warmList } from "./model";
+export { askOf, isWarm, knownCount, lockedWarm, warmList, warmTotal } from "./model";
 import { isGoodFit, isWarm } from "./model";
 
 /* ---------- every company, as the new design reads it ---------- */
@@ -132,7 +134,9 @@ export function useTargets() {
     [visible],
   );
   const all = useMemo(() => [...visible].sort((a, b) => b.fit.order - a.fit.order || Number(!!b.role) - Number(!!a.role) || a.i.c.name.localeCompare(b.i.c.name)), [visible]);
-  const savedRows = useMemo(() => rows.filter((r) => r.saved), [rows]);
+  // Saved is folded into the pipeline (competitive audit section 7: one "keep this" list): the In pipeline tab lists the
+  // pipeline's companies and any saved before the fold (Profile ui3Saved is kept as it was, nothing is moved or lost).
+  const savedRows = useMemo(() => rows.filter((r) => r.inPipe || r.saved), [rows]);
   // Watching: the companies the member follows (the table's "following" view), hidden from the lists or not.
   const watching = useMemo(() => rows.filter((r) => r.i.c.following), [rows]);
   return { rows, opps, all, saved: savedRows, watching, hiddenN: rows.length - visible.length, loading: c.waiting, pathsOn: !!paths };
@@ -146,14 +150,14 @@ export function useCoActs() {
   const save = useCallback((id: string, on: boolean) => c.act(ui3Action({ ui3Save: { id, on } })), [c]);
   const hide = useCallback((id: string, on: boolean) => c.act(ui3Action({ ui3Hide: { id, on } })), [c]);
   const follow = useCallback((id: string, on: boolean) => c.act({ type: "follow", companyId: id, on }), [c]);
-  /** Add to target list: a company the member can see goes in as Target. */
+  /** Add to pipeline: a company the member can see goes in as Target. */
   const addPipe = useCallback(
     async (id: string) => {
       // Optimistic: the company reads as on the target list at once, and comes off again on a refusal.
       setBusy(id);
       try {
         const r = await addTargets([id]);
-        return r.ok ? r : { ...r, message: `${r.message || "That didn't go through."} It is not on your target list yet.` };
+        return r.ok ? r : { ...r, message: `${r.message || "That didn't go through."} It is not in your pipeline yet.` };
       } finally {
         setBusy(null);
       }
@@ -161,6 +165,21 @@ export function useCoActs() {
     [],
   );
   return { save, hide, follow, addPipe, busy };
+}
+
+/**
+ * The one answer to Add to pipeline, on every surface (competitive audit section 7: one verb, and the next step offered
+ * right after): "Added to your pipeline as a target. Next: draft a note." with Draft a note, which opens the company with
+ * its note drafted (or `draft` when the caller has the note in place, as the company page does). A refusal says why.
+ */
+export function pipeAddedToast(toast: ToastFn, res: { ok: boolean; message?: string }, go: { id: string; openCompany: (id: string) => void; draft?: () => void }) {
+  if (!res.ok) return toast(res.message || "That didn't go through. Try again.", true);
+  const said = res.message || "Added to your pipeline as a target.";
+  if (/already/i.test(said)) return toast(said);
+  toast(`${said} Next: draft a note.`, false, {
+    ms: 9000,
+    action: { label: "Draft a note", onClick: () => (go.draft ? go.draft() : (setCompanyIntent(go.id, "draft"), go.openCompany(go.id))) },
+  });
 }
 
 /* ---------- where Warm Paths opens, and Target Companies ---------- */

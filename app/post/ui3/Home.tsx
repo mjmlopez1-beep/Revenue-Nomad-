@@ -7,6 +7,7 @@
  * (the pipeline by stage, people you know, companies to talk to, warm ways in). Every number is a
  * count of real things. The one-time trial and Pro cards and Getting started stay, as on Home today.
  */
+import { greetingAt, localHour } from "@/lib/localDay";
 import { memberToday } from "../pipeline/model";
 import { useEffect, useMemo, useState } from "react";
 import { buildMove, type MovesWire } from "@/lib/moves";
@@ -24,7 +25,7 @@ import { ProWelcome, TrialSummaryCard } from "../Billing";
 import { kindLabel } from "../crystal/crystalModel";
 import { useCrystalClick } from "../CrystalOpen";
 import { useUi3Head } from "./head";
-import { askOf, goTargets, useTargets, useWarmShared, setWarmFocus, warmList } from "./data";
+import { askOf, goTargets, knownCount, useTargets, useWarmShared, setWarmFocus, warmList, warmTotal } from "./data";
 import { Art } from "./illustrations";
 import { useSkinArt } from "./skinArt";
 import { Ic } from "./icons";
@@ -94,7 +95,7 @@ export function Ui3Home() {
   // Crystal Ball's own open: free on Trial and Pro, one a day on Free, else the record with its price.
   const crystalClick = useCrystalClick();
 
-  const hello = useMemo(() => ((h) => (h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"))(new Date().getHours()), []);
+  const hello = useMemo(() => greetingAt(localHour()), []);
   const today = useMemo(() => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), []);
 
   /* Crystal Ball's newest three, with their fit: predicted demand only (a posted role is Hiring now, in gold, never here) */
@@ -114,7 +115,8 @@ export function Ui3Home() {
   /* your next move: the warm path to a company that needs the member most (data.ts warmList: the nav's and Warm Paths' one list) */
   const wl = useMemo(() => warmList(warm), [warm]);
   const next = wl[0] ?? null;
-  const warmN = wl.length;
+  // Open and locked together: the count Warm Paths and the import show (model.ts warmTotal).
+  const warmN = warmTotal(warm);
   const nextAsk = next ? askOf(next, next.person?.name.split(" ")[0] ?? null) : null;
   // "Is ready" only for the path Warm Paths shows in words the moment it opens (model.ts readyPath: the same row).
   const ready = readyPath(warm);
@@ -168,7 +170,7 @@ export function Ui3Home() {
   // The board's own stage names (lib/pipeline STAGE_WORDS), in its order: never a bucket the board doesn't have.
   const stages = pipe ? HOME_STAGES.map((x) => ({ k: STAGE_WORDS[x.s], n: pipe.counts[x.s], col: x.col })) : [];
   const pipeN = stages.reduce((a, s) => a + s.n, 0);
-  const knownN = known ? known.people.filter((p) => !p.away).length : null;
+  const knownN = knownCount(known);
 
   const lede = [
     earlyN > 0

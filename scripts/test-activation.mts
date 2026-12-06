@@ -95,14 +95,14 @@ check("the panel says the framing line, one goal line for the whole path", /jour
 check("every step not done has the same button, one size and width; only the next step's is the lime primary (one primary per panel)", /className=\{`m-btn \$\{now \? "m-btn-primary" : "m-btn-secondary"\} m-btn-sm jr-go`\}/.test(ui) && /\.jr \.jr-go \{[^}]*width: 100%/.test(css) && /grid-template-columns: 36px minmax\(0, 1fr\) 232px/.test(css));
 check("a done step says Done with a check, a step to do shows its number in a ring (never a solid block)", /jr-done/.test(ui) && /Done/.test(ui) && /\.jr-step\.now \.jr-mark \{[^}]*border-color/.test(css) && !/\.jr-step\.now \.jr-mark \{[^}]*background: var\(--m-forest\)/.test(css));
 check("the panel keeps its distance from the card under it", /\.ui3 \.jr \{[^}]*margin-bottom: 18px/.test(css));
-check("the target step opens Crystal Ball, where Add to target list is", /if \(k === "pipeline"\) return openShellPage\("radar"/.test(tp));
+check("the target step opens Crystal Ball, where Add to pipeline is", /if \(k === "pipeline"\) return openShellPage\("radar"/.test(tp));
 const picker = readFileSync("app/post/ui3/ImportPicker.tsx", "utf8");
 check("the network step opens the picker of where it is, titled and worded as the owner said", /if \(k === "network"\) return ui3 \? setNetworkOpen\(true\)/.test(tp) && /<JourneyImportPicker onClose=/.test(tp) && /"Connect your network"/.test(picker) && picker.includes('{lede ?? "Merlin shows how to use your network to get connected to companies."}</p>'));
 check("the next step scrolls with the page: placed inside the page's own <main>, never pinned above it", /createPortal\(<JourneyStrip \/>, host\)/.test(frame) && /main\.prepend\(el\)/.test(frame) && !/<div className="jr-strip-wrap">\s*<JourneyStrip/.test(frame));
 check("the journey reads the live pipeline, a company on its way included", /journeySteps\(me, journeyLocal\(me\.id\), \{ targets: journeyTargets/.test(tp) && /useAddingTargets\(\)/.test(tp));
 check("opening the invite sheet never ticks the community step; sending the message does", !/if \(k === "invite"\) \{[^}]*tickJourney/.test(tp) && /onSent=\{\(\) => \{[^}]*tickJourney\(me\.id, "invite"\)/.test(tp));
 
-/* ---------- Add to target list answers at once (app/post/pipelineStore.ts addTargets) ---------- */
+/* ---------- Add to pipeline answers at once (app/post/pipelineStore.ts addTargets) ---------- */
 {
   const PS = await import("../app/post/pipelineStore");
   const seen: string[][] = [];
@@ -114,9 +114,9 @@ check("opening the invite sheet never ticks the community step; sending the mess
   const p1 = PS.addTargets(["c_dropbox"]);
   const p2 = PS.addTargets(["c_dropbox"]);
   const r2 = await p2;
-  check("a second tap while the first is on its way sends nothing more", seen.length === 1 && r2.ok && /Already on your target list/.test(r2.message), { seen, r2 });
+  check("a second tap while the first is on its way sends nothing more", seen.length === 1 && r2.ok && /Already in your pipeline/.test(r2.message), { seen, r2 });
   const view = { entries: [{ id: "d1", company: "c_dropbox", stage: "reach" }], due: [], intros: [], counts: {}, wonMonthly: 0, openMonthly: 0, valued: 0, sees: {}, today: "2026-12-03" };
-  answer(new Response(JSON.stringify({ message: "Added to your target list.", pipeline: view }), { status: 200 }));
+  answer(new Response(JSON.stringify({ message: "Added to your pipeline.", pipeline: view }), { status: 200 }));
   const r1 = await p1;
   check("the server's answer replaces the pipeline: added", r1.ok && seen[0].join() === "c_dropbox");
   const r3 = await PS.addTargets(["c_dropbox"]);

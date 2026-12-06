@@ -7677,6 +7677,13 @@ div.tp-pcard-when {
 .lkp-compact .lkp-line {
   font-size: 15px;
 }
+.lkp-bal {
+  display: block;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--m-ink-2, inherit);
+}
 .lkp-pop {
   padding: 14px;
 }

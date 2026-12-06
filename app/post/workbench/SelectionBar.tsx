@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The bar over the table while rows are picked: Unlock N with what it costs, Add to target list,
+ * The bar over the table while rows are picked: Unlock N with what it costs, Add to pipeline,
  * Draft notes, Refer it to a peer, and Clear. There is no Export: members cannot export data from
  * Merlin (the owner's decision).
  *
@@ -130,7 +130,7 @@ export function SelectionBar({
           )}
           {wait > 0 && <span className="wb-sel-wait">{wait === 1 ? "1 opens" : `${wait} open`} after the company</span>}
           <button type="button" className="wb-sel-btn" onClick={onPipeline} disabled={!someOpen} title={someOpen ? undefined : "Open a company first. Then it can go in your pipeline."}>
-            Add to target list
+            Add to pipeline
           </button>
           <button type="button" className="wb-sel-btn" onClick={onNotes} disabled={!someOpen} title={someOpen ? undefined : "Open a company first. Then Merlin drafts the note."}>
             Draft notes

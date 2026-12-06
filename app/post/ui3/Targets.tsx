@@ -7,13 +7,13 @@
  * company: name and "Industry · City", the fit ring (criteria of the ideal client matched, of the ones on file), the hiring
  * signal (an open role, its age, the rate only when posted; else Crystal Ball's signal or the past
  * hires), the warm introduction (who the best way in goes through), the functions it hired
- * fractionals for, Add to target list, and "..." with Save, Watch, Find my warmest introduction, Hide.
+ * fractionals for, Add to pipeline, and "..." with Save, Watch, Find my warmest introduction, Hide.
  *
  * The full Companies table (every column, filter, sort and saved view) is today's workbench, one
  * click away ("Full table"). The top bar's search narrows these lists too.
  */
 import { Count, ListFailed } from "../loadState";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import { useApp } from "../shell/pages";
 import { IcpSuggestCard } from "../IcpSuggest";
@@ -23,7 +23,7 @@ import { COMPANY_PRICE } from "@/lib/tableFields";
 import { useToast } from "../../ui/shared";
 import { ui3Action } from "@/lib/ui3";
 import { useUi3Head } from "./head";
-import { isWarm, setWarmFocus, useCoActs, useTargets, type TRow } from "./data";
+import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, useTargets, type TRow } from "./data";
 import { Art } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Wait, ownClick } from "./parts";
@@ -174,8 +174,8 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
     ? "Loading every company."
     : tab === "saved"
       ? n
-        ? `${numWord(n)} saved ${n === 1 ? "company" : "companies"}${chip ? `, ${chip.l.toLowerCase()}` : ""}.`
-        : "Nothing saved here yet."
+        ? `${numWord(n)} ${n === 1 ? "company" : "companies"} in your pipeline${chip ? `, ${chip.l.toLowerCase()}` : ""}.`
+        : "Nothing in your pipeline yet."
       : tab === "watching"
         ? n
           ? `Watching ${numWord(n).toLowerCase()} ${n === 1 ? "company" : "companies"}${chip ? `, ${chip.l.toLowerCase()}` : ""}. Merlin tells you when ${n === 1 ? "it moves" : "one moves"}.`
@@ -198,7 +198,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
       : q || chip || tile !== "all"
         ? { b: "Nothing matches.", s: "Take a filter off to see more.", l: "Clear filters", go: clearAll }
         : tab === "saved"
-          ? { b: "Nothing saved yet.", s: "Save a company with the … menu on its row, and it waits for you here.", l: "See all companies", go: () => setTab("all") }
+          ? { b: "Nothing in your pipeline yet.", s: "Tap Add to pipeline on a company's row, and it waits for you here.", l: "See all companies", go: () => setTab("all") }
           : tab === "watching"
             ? { b: "Not watching any companies yet.", s: "Watch a company with the … menu on its row, and Merlin tells you when it hires or changes.", l: "See all companies", go: () => setTab("all") }
             : tab === "opps"
@@ -207,7 +207,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
 
   const addPipe = async (r: TRow) => {
     const res = await acts.addPipe(r.i.c.id);
-    toast(res.message || (res.ok ? "Added to your target list in your pipeline." : "That didn't go through. Try again."), !res.ok);
+    pipeAddedToast(toast, res, { id: r.i.c.id, openCompany: c.openCompany });
   };
   const hide = async (r: TRow) => {
     const res = await c.act(ui3Action({ ui3Hide: { id: r.i.c.id, on: true } }), { quiet: true });
@@ -262,7 +262,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
               [
                 ["opps", "Opportunities", t.opps.length],
                 ["all", "All Companies", t.all.length],
-                ["saved", "Saved", t.saved.length],
+                ["saved", "In pipeline", t.saved.length],
                 ["watching", "Watching", t.watching.length],
               ] as const
             ).map(([k, l, cnt]) => (
@@ -317,7 +317,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           </button>
         </div>
         <p className="m-eyebrow" style={{ marginTop: 22 }}>
-          {tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Watching" : "Saved"} · <Count n={t.loading ? null : n} />
+          {tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Watching" : "In pipeline"} · <Count n={t.loading ? null : n} />
         </p>
         <h2 className="m-h2 tg-h">{head}</h2>
         {tab === "opps" && !t.opps.length && !t.loading && (
@@ -330,7 +330,9 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           <Wait line="Loading every company" />
         ) : (
           // A table to assistive technology (table, rows, column headers, cells), laid out by the grid as before.
-          <div className="m-table tg" role="table" aria-label={tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Companies you watch" : "Saved companies"} aria-rowcount={rows.length + 1} style={{ "--cols": cols } as CSSProperties}>
+          // #tp-results: the shell's first Tab stop ("Skip to the page") lands on the companies themselves, so the first row's
+          // Open is a few Tabs from the top, not 50 (features audit F20).
+          <div className="m-table tg" role="table" aria-label={tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Companies you watch" : "Companies in your pipeline"} id="tp-results" tabIndex={-1} aria-rowcount={rows.length + 1} style={{ "--cols": cols } as CSSProperties}>
             <div className="m-thead" role="row" style={{ "--cols": cols } as CSSProperties}>
               <span role="columnheader">Company</span>
               <span role="columnheader" title={FIT_TIP}>
@@ -404,16 +406,21 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
   const c = useApp();
   // One click opens it: the button waits for that answer (no second request, no second toast).
   const [opening, setOpening] = useState(false);
+  /** The company's own link in the row: where focus goes once it opens in place, so a keyboard member keeps their place (F19). */
+  const coRef = useRef<HTMLAnchorElement>(null);
   const openIt = async () => {
     if (opening) return;
     setOpening(true);
     onOpening?.();
+    let ok = false;
     try {
-      const ok = await ui.unlock({ entity: "company", id: i.c.id, field: "identity" });
+      ok = !!(await ui.unlock({ entity: "company", id: i.c.id, field: "identity" }));
       if (ok) onOpened?.(false);
     } finally {
       setOpening(false);
     }
+    // The open button is gone with the lock: focus stays on this row (its name, now open), never back at the top of the page.
+    if (ok) requestAnimationFrame(() => requestAnimationFrame(() => coRef.current?.focus()));
   };
   const ui = useUi();
   const acts = useCoActs();
@@ -450,6 +457,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
     <div className={`m-tr${opened ? " tg-opened" : ""}${flashing ? " row-flash" : ""}`} role="row" style={{ "--cols": cols } as CSSProperties} data-opened={opened ? "1" : undefined} data-row={i.c.id}>
       <div className="tg-cocell" role="cell">
       <a
+        ref={coRef}
         className="m-co"
         href={`?c=${encodeURIComponent(i.c.id)}`}
         onClick={(e) => {
@@ -587,7 +595,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
           </button>
         ) : (
           <button type="button" className="m-btn m-btn-primary" disabled={busy} aria-busy={busy} onClick={onPipe}>
-            Add to target list
+            Add to pipeline
           </button>
         )}
         <RowMenu
@@ -595,7 +603,6 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
           title={name}
           items={[
             { icon: "building", label: "Open company", sub: i.c.hidden ? "See what opens it" : "Fit, need, who you know", onClick: open },
-            { icon: "bookmark", label: r.saved ? "Saved" : "Save", sub: r.saved ? "Take it out of Saved" : "Keep it in Saved", onClick: () => void acts.save(i.c.id, !r.saved) },
             { icon: "eye", label: i.c.following ? "Watching" : "Watch", sub: i.c.following ? "Stop watching it" : "Tell me when it moves", onClick: () => void acts.follow(i.c.id, !i.c.following) },
             { icon: "route", label: "Find my warmest introduction", sub: warm || r.ways?.n ? "See the path in" : "No path on file yet", disabled: !warm && !r.ways?.n, onClick: () => (setWarmFocus(i.c.id), c.openPage("warm")) },
             { icon: "hide", label: "Hide", sub: "Leave it out of these lists", onClick: onHide },

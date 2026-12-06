@@ -39,7 +39,9 @@ export function LockedPair({ id, onOpened, compact }: { id: string; onOpened?: (
       sendSignal("wall", "identity");
       return setZero(true);
     }
-    const ok = await ui.unlock({ entity: "company", id, field: "identity" }, { onWall: () => setZero(true) });
+    // The pair is the question (features audit F16): its button names the price, so the spend goes ahead with no second
+    // popover on top of this one. The balance and the undo are said here instead, and the toast after it carries Undo.
+    const ok = await ui.unlock({ entity: "company", id, field: "identity" }, { onWall: () => setZero(true), asked: true });
     if (ok) onOpened?.();
   };
   return (
@@ -53,6 +55,7 @@ export function LockedPair({ id, onOpened, compact }: { id: string; onOpened?: (
           {LOCKED_PRO}
         </button>
       </div>
+      {!free && !later && ui.me.credits >= COMPANY_PRICE ? <span className="lkp-bal">You have {ui.me.credits} credits. Undo for 10 seconds after you open it.</span> : null}
       {zero && ui.me.credits < COMPANY_PRICE && ref.current && <ZeroCredits anchor={ref.current} id={id} need={COMPANY_PRICE} onClose={() => setZero(false)} />}
     </div>
   );

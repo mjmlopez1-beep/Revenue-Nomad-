@@ -5,7 +5,7 @@
  *   - the counts: Act now is a part of All (actNowRows), never more;
  *   - nothing in Crystal Ball or Act now is locked on the trial (named), Free stays described, and the trial's daily
  *     cap is said plainly (trialCap), never a silent lock;
- *   - Act now's buttons answer at once (Add to target list shown added before the server answers, busy words, Draft a note
+ *   - Act now's buttons answer at once (Add to pipeline shown added before the server answers, busy words, Draft a note
  *     never a dead disabled button);
  *   - the words: "Fits your ideal client", "Enrich +1" with its tooltip, "Not matched yet" (owner audit 2026-12-03), the tabs' plain names,
  *     "Still true as of <day>" for a state with no date (never "Ongoing", "No date" or "still the case"), Strong /
@@ -204,7 +204,7 @@ async function main() {
   console.log("\nAct now's buttons answer at once");
   const an = src("app/post/ui3/ActNow.tsx");
   const pipeFn = an.slice(an.indexOf("const pipe = async"), an.indexOf("const write = async"));
-  check("Add to target list shows it added before the server answers, and takes it back on a failure", pipeFn.indexOf("setAdded(true)") >= 0 && pipeFn.indexOf("setAdded(true)") < pipeFn.indexOf("await acts.addPipe") && /if \(!x\.ok\) setAdded\(false\)/.test(pipeFn) && /r\.inPipe \|\| added/.test(an));
+  check("Add to pipeline shows it added before the server answers, and takes it back on a failure", pipeFn.indexOf("setAdded(true)") >= 0 && pipeFn.indexOf("setAdded(true)") < pipeFn.indexOf("await acts.addPipe") && /if \(!x\.ok\) setAdded\(false\)/.test(pipeFn) && /r\.inPipe \|\| added/.test(an));
   check("busy words while it works", /Adding to your pipeline/.test(an) && /Drafting your note/.test(an));
   check("Draft a note is never a dead button: disabled only while busy; a locked company opens with a word why", /disabled=\{!!busy\}\n\s+aria-busy=\{busy === "draft"/.test(an) && !/disabled=\{!!busy \|\| r\.locked\}/.test(an) && /if \(r\.locked\) \{\n\s+toast\("Open the company first/.test(an));
 

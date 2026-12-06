@@ -408,8 +408,11 @@ export function hiredWords(role: string | null | undefined, fn: string | null | 
 
 /** Who they are to the company: "hired their fractional CRO", "managed their fractional Marketing leader", "a decision maker there". */
 export function buyerWhat(w: Pick<Extract<Way, { kind: "buyer" }>, "rel" | "fn" | "seatRole">): string {
-  if (w.rel === "Hiring for the seat") return `hired ${hiredWords(w.seatRole, w.fn)}`;
-  if (w.rel === "Reported to") return `managed ${hiredWords(w.seatRole, w.fn)}`;
+  // No role or function on file: never a dangling "hired their fractional" (features audit F32).
+  const h = hiredWords(w.seatRole, w.fn);
+  const who = h === "their fractional" ? "a fractional there" : h;
+  if (w.rel === "Hiring for the seat") return `hired ${who}`;
+  if (w.rel === "Reported to") return `managed ${who}`;
   return "a decision maker there";
 }
 
@@ -709,6 +712,9 @@ export interface MoveCandidate {
 export function pickMoves(cands: MoveCandidate[], me: MoveMe, max = MOVES_MAX): { move: Move; wire: MoveWire }[] {
   const seen = new Set<string>();
   const built = cands
+    // The member's own client (a seat of theirs there, past or present) is never a move: "the seat may be open again" about
+    // their own seat reads as Merlin not knowing them (features audit F14).
+    .filter((x) => !(x.rec.engagements ?? []).some((e) => e.yours))
     .filter((x) => (seen.has(x.rec.id) ? false : (seen.add(x.rec.id), true)))
     .map((x, k) => ({ k, move: buildMove(x.rec, x.row, x.know, me), wire: { id: x.rec.id, row: x.row, ...(x.know && !x.rec.hidden ? { know: x.know } : {}) } as MoveWire }));
   built.sort((a, b) => wayRank(a.move.way) - wayRank(b.move.way) || BAND_RANK[a.move.band ?? "Low"] - BAND_RANK[b.move.band ?? "Low"] || a.k - b.k);

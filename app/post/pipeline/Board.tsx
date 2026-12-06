@@ -16,6 +16,7 @@
  * counted, never sent: model.ts EXAMPLE_CARDS), Add a deal and Add from a list. Nothing on this page
  * spends a credit but a locked company's own Open, which asks first (ui.unlock).
  */
+import { setCompanyIntent } from "../ui3/companyIntent";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { LINE, MOVE_STAGES, STAGE_WORDS, isMoveStage, type MoveStage, type PipelineRec, type PipelineView } from "@/lib/pipeline";
@@ -246,7 +247,8 @@ export function PipelineBoard() {
       <span className="wb-strip-t">
         <strong>{firstDeal.name ?? "Your first deal"} is in {STAGE_WORDS[firstDeal.stage]}.</strong> Next, write your note to them. Merlin drafts it and you send it.
       </span>
-      <button type="button" className="btn btn-pine" onClick={() => c.openCompany(firstDeal.company)}>
+      {/* Straight to the drafted note (features audit F29): the company opens with its note open, never a page to hunt through. */}
+      <button type="button" className="btn btn-pine" onClick={() => (setCompanyIntent(firstDeal.company, "draft"), c.openCompany(firstDeal.company))}>
         Write your note
       </button>
       <button type="button" className="wb-iconbtn pl2-x" aria-label="Dismiss" onClick={() => setStripDone(true)}>

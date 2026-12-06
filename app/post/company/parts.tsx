@@ -588,7 +588,7 @@ export function StagePicker({ i, deal }: { i: CoInfo; deal: PipelineRec | null }
       if (r.error) {
         setBusy(null);
         setShownStage(null);
-        return setSay(`${r.error} It is not on your target list yet.`);
+        return setSay(`${r.error} It is not in your pipeline yet.`);
       }
       setPipeline(r.pipeline);
       msg = r.message ?? "";

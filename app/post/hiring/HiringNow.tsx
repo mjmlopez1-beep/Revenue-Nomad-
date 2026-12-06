@@ -219,7 +219,7 @@ export function HiringNow() {
     if (!cos.some((i) => !i.c.hidden)) return toast("Open a company first. Then it can go in your pipeline.", true);
     const r = await pipelineAct({ type: "pipeline.add", companyIds: cos.filter((i) => !i.c.hidden).map((i) => i.c.id) });
     toast(r.message || "Added.", !r.ok);
-    if (r.ok && rs.length === 1) setLine({ key: rs[0].key, text: "On your target list.", go: { label: "Open pipeline", do: () => c.openPage("pipeline") } });
+    if (r.ok && rs.length === 1) setLine({ key: rs[0].key, text: "In your pipeline.", go: { label: "Open pipeline", do: () => c.openPage("pipeline") } });
   };
   const draft = (rs: Row[]) => {
     const ok = rs.filter((r) => !r.i.c.hidden);

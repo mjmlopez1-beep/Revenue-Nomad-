@@ -767,6 +767,7 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
   const g = T.graph(seed, s);
   let messages = 0;
   const locked = new Set<string>();
+  let lockedPeople = 0;
   for (const c of contacts) {
     if (c.src.includes("messages")) messages++;
     // The member themself is never someone they know.
@@ -790,7 +791,10 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
     const held = hide && !!c.companyId && !seen && fromFile(c.src);
     if (held) {
       locked.add(c.companyId!);
-      if (!c.member) continue;
+      if (!c.member) {
+        lockedPeople++;
+        continue;
+      }
     }
     const recs = seen ? leadersOfContact(world, c).filter((l) => l.companyId === c.companyId) : [];
     const lastMet = c.lastMet ?? null;
@@ -822,7 +826,9 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
   people.sort((a, b) => b.r - a.r || a.name.localeCompare(b.name));
   return {
     people: people.slice(0, KNOWN_MAX).map(({ r: _r, ...x }) => x), // eslint-disable-line @typescript-eslint/no-unused-vars
-    locked: locked.size,
+    // One count of warm paths at locked companies, the one Warm Paths and the import show (foundFor's lockedWays).
+    locked: hide ? foundFor(seed, s, m, nowMs).lockedWays.size : locked.size,
+    lockedPeople,
     holders: holders.slice(0, KNOWN_MAX),
     sources: { google: networkOn() && !!(s as WithPaths).network?.[m.id]?.google, linkedin: p?.linkedin ? p.linkedin.rows.length : null, csv: p?.csv ? p.csv.rows.length : null, messages },
   };

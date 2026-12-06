@@ -267,7 +267,7 @@ export function RoleDrawer({
             Draft a note
           </button>
           <button type="button" className={btn("pipe", inPipe)} aria-pressed={inPipe} onClick={onPipeline}>
-            {inPipe ? (status.k === "pitched" ? "In pipeline · Reached out" : "In pipeline · Target") : "Add to target list"}
+            {inPipe ? (status.k === "pitched" ? "In pipeline · Reached out" : "In pipeline · Target") : "Add to pipeline"}
           </button>
           <button type="button" className={`${btn("pass")} hn-wide`} onClick={onPass}>
             Refer it to a peer who fits better

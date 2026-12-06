@@ -77,6 +77,11 @@ export interface RadarProfile {
    * group of signal kinds. Absent or empty: every score exactly as it was.
    */
   tune?: RadarTune;
+  /**
+   * Companies (internal ids) where the member holds or held a seat (lib/table.ts memberSeatCompanyIds): their own
+   * clients. A seat there ending, its leader leaving or its tenure mark is never an opening for them.
+   */
+  clients?: ReadonlySet<string>;
 }
 
 /** [ux ws3] The profile reads as any company: asked for (`any`) and nothing in it. */
@@ -173,6 +178,8 @@ export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
   if (!p.fn || p.fn === "Other" || (!any && !inIcp(p.icp, sig.co))) return null;
   // A member is never sent their own seat.
   if (sig.holderId && sig.holderId === p.memberId) return null;
+  // Nor their own client's seat, whoever it reads as held by (a seat they added in set-up may not name them yet).
+  if (p.clients?.has(sig.companyId) && (sig.kind === "seat" || sig.kind === "departure" || sig.kind === "tenure")) return null;
   // A fractional seat in their function there was filled recently (signals.ts FILLED_MONTHS): no opening for them, whatever
   // else happened there. A tenure mark is that seat's own news, and an open role is a seat still to fill: both stay.
   if (sig.kind !== "tenure" && sig.kind !== "role" && (sig.filled ?? []).some((f) => f.fn === p.fn)) return null;
@@ -574,6 +581,7 @@ export function profileOf(seed: Seed, s: State, memberId: string, fn: string | n
     icp: T.idealIcpOf(seed, s, memberId),
     before: own.length ? own : fn && fn !== "Other" ? beforeSuggested(seed, s, fn) : [],
     beforeFromMember: own.length > 0,
+    clients: T.memberSeatCompanyIds(seed, s, memberId),
     ...((t) => (Object.keys(t).length ? { tune: t } : {}))(cleanTune((prof as { radarTune?: unknown }).radarTune)),
   };
 }

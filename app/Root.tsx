@@ -325,6 +325,20 @@ const loadTradingPost = () =>
  * (megabytes of JSON to read and work through on a phone) is asked for once that is on screen.
  * Anyone else gets the view at once (signed out it is the counts only).
  */
+/**
+ * The new design's page for this address, fetched beside the app instead of after it has drawn its frame (features
+ * audit #19: at 2 s a request each hop of that waterfall cost seconds). Once a page load; a company page, and pages
+ * the address does not name, wait for the app as before.
+ */
+let ui3PageAsked = false;
+function prefetchUi3Page() {
+  if (ui3PageAsked || typeof window === "undefined") return;
+  ui3PageAsked = true;
+  const q = new URLSearchParams(window.location.search);
+  const p = q.get("p");
+  const page = q.has("c") ? null : p === "table" ? () => import("./post/ui3/Targets") : p === "radar" ? () => import("./post/ui3/Crystal") : !p ? () => import("./post/ui3/Home") : null;
+  if (page) void page().catch(() => null);
+}
 let early: Promise<ViewResult> | null = null;
 let earlyFirst: Promise<FirstResult | null> | null = null;
 if (typeof window !== "undefined") {
@@ -334,6 +348,9 @@ if (typeof window !== "undefined") {
     if (member) earlyFirst = fetchFirst(window.location.search);
     else early = fetchView();
   }
+  // The new design's page for this address starts downloading now, beside the app, not after the app has drawn its
+  // frame (features audit #19: at 2 s a request, each hop of that waterfall cost seconds). Only where this browser last drew it.
+  if (member && /^u3s?$/.test(readLook() ?? "")) prefetchUi3Page();
   if (member) void loadTradingPost();
   else if (skinHere()) void import("./landing/skin/SkinLanding");
   else void import("./landing/Landing");
@@ -949,6 +966,10 @@ function App({ start: drawn = null, beta = false, landing = null, look = null }:
 }
 
 export default function Root({ start = null, beta = false, landing = null, look = null }: { start?: RootStart; beta?: boolean; landing?: React.ReactNode; look?: RootLook }) {
+  // A first visit in this browser: the server's switches say the new design is on (rootLook), so its page starts now too.
+  useEffect(() => {
+    if (look && likelyMember() && readLook() == null) prefetchUi3Page();
+  }, [look]);
   return (
     <ToastProvider>
       <App start={start} beta={beta} landing={landing} look={look} />

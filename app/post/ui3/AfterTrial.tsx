@@ -110,7 +110,7 @@ export function AfterTrialCard({ after }: { after: After }) {
         <>
           <div className="at-step" data-at="network">
             <h2>Connect your network</h2>
-            <p className="at-lead">See who you know at each company on your target list, and who can introduce you. Only you see it.</p>
+            <p className="at-lead">See who you know at each company in your pipeline, and who can introduce you. Only you see it.</p>
             <div className="at-acts">
               <button type="button" className="m-btn m-btn-primary" onClick={() => c.start.runJourney("network")}>
                 Connect your network

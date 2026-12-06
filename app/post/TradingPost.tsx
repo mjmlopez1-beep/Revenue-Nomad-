@@ -478,10 +478,15 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const ui3 = ui2 && !!me.ui3;
   const ui3Ref = useRef(ui3);
   ui3Ref.current = ui3;
-  // The new look's own pages (Home, Find, the workbench) load on their own: with it on, at once.
-  useEffect(() => {
-    if (ui2) for (const f of preloadUi2()) void f().catch(() => {});
-  }, [ui2]);
+  // The new look's own pages (Home, Find, the workbench) load on their own, once the first page is drawn and the whole
+  // table is here (the idle preload below): fetched at once, their hundred-odd files queued ahead of the page on screen
+  // and took a slow phone a minute to draw it (features audit #19).
+  const ui2Preloaded = useRef(false);
+  const preloadUi2Once = () => {
+    if (!ui2Ref.current || ui2Preloaded.current) return;
+    ui2Preloaded.current = true;
+    for (const f of preloadUi2()) void f().catch(() => {});
+  };
   /** Every page change goes through here: with the new look an old page opens its new home (place.ts ui2PageOf), without it a new page its old one. */
   const setPage = useCallback((p: Page) => setPageRaw(pageFor(p, ui2Ref.current, ui3Ref.current)), []);
   // The member switched the look (the member menu): the page on screen moves to its home in the other look.
@@ -1031,7 +1036,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (waiting) return;
     const w = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number };
     // With the new design, its pages' code too: a sidebar click then shows the page, not the loading drawing.
-    const go = () => (preloadLater(!!view.admin), ui3 && void import("./ui3/pages").then((m) => m.preloadUi3(), () => null));
+    const go = () => (preloadLater(!!view.admin), preloadUi2Once(), ui3 && void import("./ui3/pages").then((m) => m.preloadUi3(), () => null));
     const t = setTimeout(() => (w.requestIdleCallback ? w.requestIdleCallback(go, { timeout: 3000 }) : go()), 1200);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3347,7 +3352,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   });
   /** Each journey step's button: the page where the member does it, opened at the right place. */
   const runJourney = useStable((k: JourneyKey) => {
-    // Pick your first target: Crystal Ball, the companies likely to hire them now, each with Add to target list.
+    // Pick your first target: Crystal Ball, the companies likely to hire them now, each with Add to pipeline.
     if (k === "pipeline") return openShellPage("radar" as ShellPage);
     // Connect your network: the picker of where it is (Google, the LinkedIn file, a contacts file), started in place. The old look: Settings, Connections.
     if (k === "network") return ui3 ? setNetworkOpen(true) : openSettings(openShellPage, "conn", me.started?.networkOff ? "linkedin" : "google");

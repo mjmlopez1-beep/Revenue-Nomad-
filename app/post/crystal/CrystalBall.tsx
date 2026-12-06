@@ -20,7 +20,7 @@
  * and the signals radar_opened and radar_clicked.
  *
  * Its table is the Stage 1 workbench (workbench/Workbench.tsx): picking rows gives Open N (one quote,
- * one confirm, from Crystal Ball so its plan rules apply), Add to target list, Follow, Draft notes, Not
+ * one confirm, from Crystal Ball so its plan rules apply), Add to pipeline, Follow, Draft notes, Not
  * now and Clear. "+" adds any Companies column.
  */
 import { STRENGTH_WORD } from "@/lib/radar/types";
@@ -103,7 +103,7 @@ export function CrystalBallPage() {
   const net = useNetwork().view;
   const paths = usePaths().view;
   const pipe = usePipeline().view;
-  // Add to target list reads as added the moment it is tapped (pipelineStore addTargets), and rolls back on a refusal.
+  // Add to pipeline reads as added the moment it is tapped (pipelineStore addTargets), and rolls back on a refusal.
   const adding = useAddingTargets();
   const inPipe = useMemo(() => new Set([...(pipe?.entries ?? []).map((e) => e.company), ...adding]), [pipe, adding]);
   const knownIds = useMemo(() => new Set([...(net?.companies ?? []).filter((x) => !x.set).map((x) => x.id), ...Object.keys(paths?.counts ?? {})]), [net, paths]);
@@ -273,7 +273,7 @@ export function CrystalBallPage() {
   useEffect(() => setQuote(null), [picked]);
   const toPipeline = async (ids: string[]) => {
     const r = await addTargets(ids);
-    toast(r.ok ? r.message || "Added to your target list." : `${r.message || "That didn't go through."} It is not on your target list yet.`, !r.ok);
+    toast(r.ok ? r.message || "Added to your pipeline." : `${r.message || "That didn't go through."} It is not in your pipeline yet.`, !r.ok);
   };
   const follow = async (ids: string[]) => {
     for (const id of ids) await ui.act({ type: "follow", companyId: id, on: true }, { quiet: ids.length > 1 });
@@ -532,7 +532,7 @@ export function CrystalBallPage() {
                 </button>
               )}
               <button type="button" className="wb-sel-btn" onClick={() => void toPipeline(pickedRows.map((r) => r.i.c.id))}>
-                Add to target list
+                Add to pipeline
               </button>
               <button type="button" className="wb-sel-btn" onClick={() => void follow(pickedRows.filter((r) => !r.i.c.hidden).map((r) => r.i.c.id))} disabled={pickedRows.every((r) => r.i.c.hidden)}>
                 Follow
@@ -945,7 +945,7 @@ function WhyPanel({
             <span className="cb-chip">In your pipeline</span>
           ) : (
             <button type="button" className="btn btn-outline" onClick={onPipe}>
-              Add to target list
+              Add to pipeline
             </button>
           )}
         </div>

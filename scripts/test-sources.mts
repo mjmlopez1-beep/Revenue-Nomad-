@@ -230,7 +230,7 @@ async function main() {
   const cvK = await known(CV);
   const marta = cvK.people.find((p) => p.name === "Marta Lindholm");
   check("People I know from the CSV alone: Marta at Halcyon, by her email's website", !!marta && marta.company === pub("c_halcyon") && marta.src.join() === "csv" && marta.email === "marta@halcyonfreight.example" && marta.why === "In your contacts file", marta);
-  check("Lee (no company, an email at Larkspur, still locked for this member) is counted, never placed", !cvK.people.some((p) => p.name === "Lee Park") && cvK.locked === 1 && !JSON.stringify(cvK).includes(pub("c_lark")), cvK.locked);
+  check("Lee (no company, an email at Larkspur, still locked for this member) is counted, never placed (locked is Warm Paths' own count of locked companies with a way in, features audit #10)", !cvK.people.some((p) => p.name === "Lee Park") && cvK.locked >= 1 && (cvK.lockedPeople ?? 0) >= 1 && !JSON.stringify(cvK).includes(pub("c_lark")), { locked: cvK.locked, lockedPeople: cvK.lockedPeople });
   check("Kim at a company not on Merlin is left out", !cvK.people.some((p) => p.name === "Kim Tran"));
   check("Joan, written two ways, is one person matched to her record", cvK.people.filter((p) => p.company === pub("c_cedar")).length === 2 && cvK.people.some((p) => p.record === pub("p_cedar_joan")), cvK.people.map((p) => [p.name, p.record]));
   check("step 3 is done by the CSV alone", (await startedOf(CV))?.network === true);

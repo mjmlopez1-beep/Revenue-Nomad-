@@ -290,6 +290,11 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
    * Merlin can name is matched, and one it has never seen is added as theirs (CLAUDE.md).
    */
   const clientRow = async (v: CompanyValue): Promise<{ rec: CompanyRec | null; row: RoleRow }> => {
+    // A company on file the member picked: that company, named where they can see it, else described (never a second one).
+    if (v.id) {
+      const on = infos.find((i) => i.c.id === v.id);
+      return { rec: null, row: { company: on && !on.c.hidden ? on.c.name : v.name, title: "", companyId: v.id } };
+    }
     const local = infos.find((i) => !i.c.hidden && (coKey(i.c.name) === coKey(v.name) || (!!v.website && i.domain === v.website)));
     if (local) return { rec: null, row: { company: local.c.name, title: "" } };
     const f = await findCompany(v.website ?? v.name);
@@ -423,7 +428,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     setBusy(null);
     if (rec) setNamed((x) => [...x, rec]);
     setRoles((rs) => cleanRoles([...rs, row]));
-    setPicks((p) => ({ ...p, sel: { ...p.sel, [`a:${coKey(row.company)}`]: true } }));
+    setPicks((p) => ({ ...p, sel: { ...p.sel, [`a:${row.companyId ? `id:${row.companyId}` : coKey(row.company)}`]: true } }));
     setAddCo(null);
   };
 
@@ -727,6 +732,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           <p className="m-lede">Three answers, and Merlin finds the companies that fit you.</p>
           <fieldset className="as-q">
             <legend>1. What do you do as a fractional?</legend>
+            <p className="m-small as-q-help">Pick one.</p>
             <div className="as-fn-grid" role="radiogroup" aria-label="What you do as a fractional" onKeyDown={radioKeys}>
               {fns.map((f, i) => (
                 <button key={f} type="button" role="radio" aria-checked={fn === f} tabIndex={radioTab(i, fns.indexOf(fn as (typeof fns)[number]))} className={`as-fn${fn === f ? " on" : ""}`} onClick={() => setFn(f)}>
@@ -811,6 +817,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                     <span className="m-small">{pr.fnFrom === "titles" ? "From the titles on file" : pr.fnFrom === "profile" ? "From your profile" : "You chose"}</span>
                   </p>
                 ) : (
+                  <>
+                  <p className="m-small as-q-help">Pick one.</p>
                   <div className="m-chips" role="radiogroup" aria-label="The function you sell" onKeyDown={radioKeys}>
                     {fns.map((f, i) => (
                       <button
@@ -830,6 +838,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                       </button>
                     ))}
                   </div>
+                  </>
                 )}
                 {!pr.fn ? <p className="as-warn">Pick the function you sell. Merlin could not read it from what is on file.</p> : null}
               </section>

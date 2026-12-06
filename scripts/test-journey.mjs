@@ -638,16 +638,16 @@ async function journeyD() {
   const K = 9;
   const ctx = await contextFor(who);
   const page = await ctx.newPage();
-  // Add to target list from the record, double-clicked: one deal.
+  // Add to pipeline from the record, double-clicked: one deal.
   await page.goto(`${BASE}/?c=${co(K).id}`);
   await settle(page);
-  const add = page.getByRole("button", { name: /Add to target list/ }).first();
+  const add = page.getByRole("button", { name: /Add to pipeline/ }).first();
   await add.waitFor({ timeout: 8000 });
   await add.dblclick();
   await page.waitForTimeout(2000);
   await evidence(page, "added to pipeline");
   let deals = await dealAt(who, K);
-  check("Add to target list, double-clicked, makes one deal", deals.length === 1, deals.map((d) => d.stage));
+  check("Add to pipeline, double-clicked, makes one deal", deals.length === 1, deals.map((d) => d.stage));
   const v = await act(who, { type: "pipeline.value", id: deals[0]?.id, value: "9000", pitch: "Fractional VP Sales" });
   deals = await dealAt(who, K);
   check("the deal is worth $9,000 a month", deals[0]?.value === 9000 && deals[0]?.monthly === 9000, { v: v.json?.message ?? v.json?.error, d: deals[0] });

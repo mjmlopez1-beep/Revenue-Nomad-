@@ -105,7 +105,7 @@ check("nav: the new design's pages' code is fetched once the table is here", /ex
 const counts = between(shell, "function useCounts()", "\n}\n");
 check("counts: each nav count is held until its data is in (holdCount)", (counts.match(/holdCount\(held\./g) ?? []).length === 3 && /held = next;/.test(counts));
 check("counts: Target Companies waits for the whole table, ways in, Warm Paths' list and the pipeline", /const targetsReady = !t\.loading && paths\.ready && warmReady && \(!!pipe\.view \|\| pipe\.failed\);/.test(counts));
-check("counts: Warm Paths reads the one warm list, never the ways-in counts", /warmList\(warm\.data\)\.length/.test(counts) && !/paths\.view\.counts|Object\.values\(paths/.test(counts));
+check("counts: Warm Paths reads the one warm count (open and locked, model.ts warmTotal), never the ways-in counts", /warmTotal\(warm\.data\)/.test(counts) && !/paths\.view\.counts|Object\.values\(paths/.test(counts));
 check("counts: usePaths says when its answer is in", /ready: !!a \|\| s\.failed/.test(read("app/post/network/usePaths.ts")));
 check("bell: what it read is kept across pages, and its number holds until the table and both inboxes are in", /const kept: \{ v: CloseInboxView \| null; mine: InboxView \| null;/.test(bell) && /useState<CloseInboxView \| null>\(kept\.v\)/.test(bell) && /const settled = ready && vIn && mineIn;/.test(bell) && /const n = settled \? nNow : kept\.n \?\? 0;/.test(bell));
 check("bell: TradingPost says when the whole table is in", /ready=\{!waiting\}/.test(tp));

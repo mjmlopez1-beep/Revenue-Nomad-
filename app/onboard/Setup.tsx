@@ -764,7 +764,7 @@ function Ideal(p: {
       <div className="su-group" role="radiogroup" aria-label="The function you sell" onKeyDown={radioKeys}>
         <span className="su-glabel">
           <strong>The function you sell</strong>
-          <span>One.</span>
+          <span>Pick one.</span>
         </span>
         <div className="su-chips">
           {fns.map((f, i) => (

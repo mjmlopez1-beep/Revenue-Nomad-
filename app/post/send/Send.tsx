@@ -180,6 +180,7 @@ export const whenAt = (w: When) => (w === "now" ? null : workMorning(Date.now(),
 export function SendPromise({ off, more, small }: { off: ReactNode; more?: boolean; /** One quiet line under a page's own note. */ small?: boolean }) {
   const s = useSend();
   if (s.status !== "on") return <>{off}</>;
+  if (!s.view?.granted) return small ? <span className="nw-small sd-small">{WORDS.promiseConnect}</span> : <span>{WORDS.promiseConnect}</span>;
   if (small) return <span className="nw-small sd-small">{WORDS.promise} Nothing goes until you approve it, and you can undo it for 30 seconds.</span>;
   return (
     <span>
@@ -330,9 +331,13 @@ export function SendSheet({
           </div>
           <div className="mn-last">
             <p className="mn-promise">
-              <span>
-                <b>{WORDS.promise}</b> <span className="mn-promise-more">{WORDS.promiseMore}</span>
-              </span>
+              {s.view?.granted ? (
+                <span>
+                  <b>{WORDS.promise}</b> <span className="mn-promise-more">{WORDS.promiseMore}</span>
+                </span>
+              ) : (
+                <span>{WORDS.promiseConnect}</span>
+              )}
             </p>
           </div>
         </div>

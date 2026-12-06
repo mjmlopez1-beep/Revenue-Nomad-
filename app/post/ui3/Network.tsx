@@ -253,7 +253,7 @@ export function Ui3Network() {
                 Connect your network
               </button>
               <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => (setTab("all"), setGrp(null), setQf(null), setSrc(null))}>
-                People you know ({people.length})
+                People you know ({people.length + (k.known?.lockedPeople ?? 0)})
               </button>
             </div>
           }
@@ -269,7 +269,8 @@ export function Ui3Network() {
                 // Everyone the member brought in is at a company still locked for them (owner beta 2026-12-04): said so, never "aren't here yet".
                 <>
                   <h2 className="m-h3" data-nw-locked={k.known.locked}>
-                    {k.known.locked === 1 ? "Someone you know is at a locked company." : `People you know are at ${k.known.locked.toLocaleString("en-US")} locked companies.`}
+                    {/* The one warm-path count (KnownView.locked is Warm Paths' and the import's): never a second number for the same thing. */}
+                    {k.known.locked === 1 ? "You have a way in at a locked company through people you know." : `You have a way in at ${k.known.locked.toLocaleString("en-US")} locked companies through people you know.`}
                   </h2>
                   <p className="m-sub">Open {k.known.locked === 1 ? "it" : "them"} on Warm Paths to see who you know there and who can introduce you. {planStateWords(me).replace(/\.?$/, ".")}</p>
                 </>

@@ -506,11 +506,11 @@ export function routeEntry(log: PipelineLog, o: { id: string; companyId: string;
   return { entry, created: true };
 }
 
-/** The most companies one "Add to target list" takes (the workbench's selection, a page of rows). */
+/** The most companies one "Add to pipeline" takes (the workbench's selection, a page of rows). */
 export const PIPELINE_ADD_MAX = 100;
 
 /**
- * Add a company from a list (the workbench's "Add to target list", source "record"): a new deal waits
+ * Add a company from a list (the workbench's "Add to pipeline", source "record"): a new deal waits
  * at Target, with nothing sent and no follow-up due, until the member's first note or email
  * moves it to Sent by the usual rules (openEntry, detectEntry). A company with an open deal keeps
  * it as it is (`created` false), so adding twice never makes a second deal or moves one back.

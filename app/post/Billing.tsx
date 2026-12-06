@@ -26,7 +26,7 @@ import { IconCheck, IconLock, IconX, useToast, errorText } from "../ui/shared";
 import { Sheet, useUi } from "./ui";
 import { sendSignal } from "./ProOffer";
 import { FEATURE_NAME } from "@/lib/radar/types";
-import { PLAN_ROWS, PRO_NO, TRIAL_SAY, landingMoreRows, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
+import { PLAN_ROWS, PRO_NO, TRIAL_SAY, landingMoreRows, plansShown, proLeavesOut, rowsLive, rowsShown, rowsSoon, soonTableLine } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, OPEN_LINE, OPEN_SHORT } from "@/lib/tableFields";
 import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_STOPS, PACK_BUTTON, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, agentPlans, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
@@ -141,7 +141,9 @@ export function CompareTable({ current }: { current?: "free" | "pro" | "close" }
   const plans = plansShown();
   // The trial (and a Close plan kept from before) reads as Pro while Close is hidden.
   const on = closeHidden() && current === "close" ? "pro" : current;
+  const soon = soonTableLine();
   return (
+    <>
     <table className={`bl-compare bl-compare-${plans.length}`}>
       <thead>
         <tr>
@@ -156,7 +158,7 @@ export function CompareTable({ current }: { current?: "free" | "pro" | "close" }
         </tr>
       </thead>
       <tbody>
-        {rowsShown(ROWS).map(([what, ...cells]) => (
+        {rowsLive(rowsShown(ROWS)).map(([what, ...cells]) => (
           <tr key={what}>
             <th scope="row">{what}</th>
             {cells.map((c, i) => (
@@ -168,6 +170,8 @@ export function CompareTable({ current }: { current?: "free" | "pro" | "close" }
         ))}
       </tbody>
     </table>
+    {soon && <p className="bl-compare-soon">{soon}</p>}
+    </>
   );
 }
 
@@ -1104,6 +1108,11 @@ export function PlanStatusCard({ plan, refresh, art = true, className, cardsHere
     if (!card || !btn) return openPlans(from);
     card.scrollIntoView({ behavior: "smooth", block: "center" });
     btn.focus({ preventScroll: true });
+    // Already in view, a scroll alone changes nothing: the card lights up so the tap always shows where Pro is.
+    card.classList.remove("bl-plan-flash");
+    void card.offsetWidth;
+    card.classList.add("bl-plan-flash");
+    window.setTimeout(() => card.classList.remove("bl-plan-flash"), 1800);
   };
   return (
     <section className={`tp-card bl-status bl-status-${plan.name}${className ? ` ${className}` : ""}`} aria-label="Your plan">
