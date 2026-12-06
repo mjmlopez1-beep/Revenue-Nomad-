@@ -261,14 +261,11 @@ export function FractionalsPage() {
   /* ----- the strip, first visit ----- */
   const stage = me.fractionals === null ? 0 : ctx.know.size || peers?.sources.linkedin || peers?.sources.google ? 2 : 1;
   const stripKey = stage === 0 ? "fractionals" : stage === 1 ? "fractionals-card" : "fractionals-know";
-  const showStrip = (first || (stage > 0 && own === 0 && me.fractionals !== null && !c.start.stripOff("fractionals-card"))) && !c.start.stripOff(stripKey) && c.ui2;
+  // No "What this page is for" banner (owner, Dec 6, 2026): only the strips that say what just happened.
+  const showStrip = ((stage > 0 && own === 0 && me.fractionals !== null && !c.start.stripOff("fractionals-card"))) && !c.start.stripOff(stripKey) && c.ui2;
   const strip = showStrip && (
     <section aria-label="About this page" className={`wb-strip${stage ? " wb-strip-done" : ""}`}>
-      {stage === 0 ? (
-        <span className="wb-strip-t">
-          <strong>What this page is for.</strong> Every fractional on Merlin&apos;s files, free to see on any plan. Find the ones who serve the same clients as you, message them, and refer each other the companies that are not your fit. Start with your own card.
-        </span>
-      ) : stage === 1 ? (
+      {stage === 1 ? (
         <>
           <span className="wb-strip-t">
             <strong>{me.fractionals ? `Your card is live. Members see ${cardName(me).name}.` : "Your choice is saved. You are out of the directory."}</strong> Next, connect your network. The You know view then fills with the fractionals you have already met.

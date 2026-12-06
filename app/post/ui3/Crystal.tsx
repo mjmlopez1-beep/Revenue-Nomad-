@@ -12,6 +12,7 @@
  * Everything else Crystal Ball does today (the ranges' table with its columns, picking rows, What
  * counts most, Not for me, delivery) is one click away in "Table and tuning": today's page, in the shell.
  */
+import { HowThis } from "../HowThis";
 import { useSkinArt } from "./skinArt";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
@@ -221,7 +222,7 @@ export function Ui3Crystal() {
           <section className="m-panel">
             <div className="m-panel-b empty">
               <b>Tell Merlin your function.</b>
-              <span className="m-sub">Crystal Ball watches for the signals that come before a fractional role like yours.</span>
+              <span className="m-sub">Crystal Ball watches for signs a company needs you.</span>
               <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={c.openProfile}>
                 Set your function
               </button>
@@ -305,7 +306,7 @@ export function Ui3Crystal() {
               ) : (
                 <div className="empty">
                   <b>{rows.length ? "Nothing here this week." : "No early signals yet."}</b>
-                  <span className="m-sub">{rows.length ? "Merlin shows it the week it appears." : "Merlin keeps watching your kind of client and shows them here as signals appear. A wider ideal client brings more companies in."}</span>
+                  <span className="m-sub">{rows.length ? "Merlin shows it the week it appears." : "A wider ideal client brings more companies in."}</span>
                   {rows.length ? (
                     <button type="button" className="m-btn m-btn-secondary" data-empty-fix onClick={() => (setOnly(null), setKind("all"))}>
                       See every company
@@ -590,9 +591,10 @@ function River({ rows, today, fn, any, only, setOnly }: { rows: CRow[]; today: s
         <div>
           <p className="m-eyebrow tab">Your strongest companies right now</p>
           <h2 className="m-h3" id="rv-h" style={{ marginTop: 8 }}>
-            {topLine(fn, any)}
+            {topLine(fn)}
           </h2>
-          <p className="m-small rv-how">{STRENGTH_LEGEND} Each dot is a signal, placed on the day it happened.</p>
+          <p className="m-sub rv-how">{topSub(any)}</p>
+          <HowThis>{STRENGTH_LEGEND} Each dot is a signal, placed on the day it happened.</HowThis>
         </div>
         <ul className="rv-leg">
           <li>
@@ -805,8 +807,9 @@ function SignalKey({ groups }: { groups: TuneGroup[] }) {
 }
 
 /** The top section's purpose in one plain sentence. */
-const topLine = (fn: string | null, any = false) =>
-  `${any ? "Any company, by its signals: these" : "These fit your ideal client and"} show the most signs of needing a fractional${fn && fn !== "Other" && fn !== "Executive" ? ` ${fn} leader` : ""} soon, strongest first.`;
+const topLine = (fn: string | null) => `These show the most signs of needing a fractional${fn && fn !== "Other" && fn !== "Executive" ? ` ${fn} leader` : ""} soon`;
+/** The one line under it: which companies, in what order. */
+const topSub = (any = false) => (any ? "Any company, strongest first." : "Companies that fit your ideal client, strongest first.");
 
 /** A company's logo inside the timeline's SVG: /api/logo/<public id>, over the lettered tile; a company with no logo keeps its tile. */
 function SvgLogo({ id, x, y }: { id: string; x: number; y: number }) {
@@ -847,8 +850,9 @@ function Watching({ rows, fn, any, onProfile, onKind }: { rows: CRow[]; fn: stri
         <div>
           <p className="m-eyebrow tab">What Merlin watches for you</p>
           <h2 className="m-h3" id="cb-watch-h" style={{ marginTop: 8 }}>
-            {`Every day Merlin checks ${any ? "any company" : "companies that fit your ideal client"} for these signs${fn && fn !== "Other" ? ` that a fractional ${fn} leader may be needed` : ""}.`}
+            Checked every day
           </h2>
+          <p className="m-sub">{`${any ? "Any company" : "Companies that fit your ideal client"}, for these signs.`}</p>
         </div>
         <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onProfile}>
           <Ic n="sliders" />

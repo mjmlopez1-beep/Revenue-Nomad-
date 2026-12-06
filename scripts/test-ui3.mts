@@ -290,7 +290,7 @@ async function main() {
     check("F1: the graph weighs a link by rel only; any other link is drawn as connected", /l\.rel \? SW\[l\.rel\]/.test(read("app/post/ui3/Graph.tsx")) && !/SW\[l\.band\]/.test(read("app/post/ui3/Graph.tsx")));
     check("F28: the headline never reads 'the company at <company>', and a cold route is not 'closer than you think'", !/"the company" :/.test(wp) && /cold \? "Start with a direct note\."/.test(wp));
     check("F32: My Network's card, chip and line count fellow fractionals one way", /fellow: !!p\.member,/.test(net) && /k: "member", l: "Fellow fractionals", f: \(x\) => x\.fellow/.test(net) && !/plural\(warm\.directory/.test(net));
-    check("F33: the company page never calls a fellow fractional someone the member knows", /viaFellow \? "Nobody you know yet\. A fellow fractional can help\."/.test(co) && !/Nobody yet, but you're connected/.test(co));
+    check("F33: the company page never calls a fellow fractional someone the member knows", /viaFellow \? "A fellow fractional can help"/.test(co) && !/Nobody yet, but you're connected/.test(co));
   }
 
   /* ---------- Phase 2 (p2nav): navigation, Plan and billing, Import contacts, Crystal Ball's scale, Target Companies, Warm Paths ---------- */

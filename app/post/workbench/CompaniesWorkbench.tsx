@@ -353,7 +353,8 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   const openedName = opened ? infos.find((i) => i.c.id === opened)?.c.name ?? "The company" : "";
   // Each stage's strip has its own key, so dismissing the first doesn't hide "Step 4 done".
   const stripKey = ["companies", "companies-open", "companies-alert"][stage];
-  const showStrip = first && stripOff !== stage && !stripGone?.(stripKey);
+  // No "What this page is for" banner (owner, Dec 6, 2026): the heading and the first card say it. The strip shows only once a company is open.
+  const showStrip = first && stage > 0 && stripOff !== stage && !stripGone?.(stripKey);
 
   /* ----- saving the list with an alert ----- */
   const spelled = withIcpSpelled(eff, me.icp);
@@ -497,11 +498,6 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
       </h1>
       {showStrip && (
         <section aria-label="About this page" className={`wb-strip${stage ? " wb-strip-done" : ""}`}>
-          {stage === 0 && (
-            <span className="wb-strip-t">
-              <strong>What this page is for.</strong> Your table of companies that hire fractionals. Open one to see its name, add columns such as who decides, and save the list so Merlin watches it.
-            </span>
-          )}
           {stage === 1 && (
             <>
               <span className="wb-strip-t">

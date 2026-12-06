@@ -772,11 +772,11 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
               : `No line matches "${q.trim()}". Try a company or a fact.`
             : tab === "overview"
               ? first
-                ? "Each fact you unlock or add shows up here, under your starting credits."
-                : `The latest ${Math.min(8, lines.length)} of ${lines.length}.`
+                ? ""
+                : lines.length > 8 ? `The latest 8 of ${lines.length}.` : ""
               : filter !== "all" && !cut.length
                 ? "No lines like that yet."
-                : "Each line says what happened, the credits in or out, and your balance after it."}
+                : ""}
         </span>
         {tab === "ledger" && shownLines.length > 25 && (
           <button
@@ -1142,7 +1142,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       {/* The credits meter (Meter.tsx): the share of this month's credits left, on Overview. */}
       {tab === "overview" && me.meter && (
         <section className="cnu-card cnu-pad cnu-meter" aria-label="Credits left this month">
-          <CreditsMeterBar me={me} lead="Use them on what moves your pipeline. Every cost shows before you spend." onEarn={() => setTab("earn")} />
+          <CreditsMeterBar me={me} onEarn={() => setTab("earn")} />
         </section>
       )}
       {/* Phones: the tiles and the three lines on Overview only, so the ledger, the ways and the plans start near the top. */}

@@ -321,10 +321,9 @@ export function AgentAccess() {
       {c.phone && <h1 className="ag-h1">Agent access</h1>}
         <p className="ag-lead">Use Merlin from your own agent, such as Claude. It works as you, and it asks before it spends or sends.</p>
 
-      {stripOn && (
+      {stripOn && connected.length > 0 && (
         <section className={`ag-strip${connected.length ? " ag-strip-on" : ""}`} aria-label="About this page">
-          {connected.length ? (
-            <>
+          <>
               <span className="ag-strip-t">
                 <strong>{connected[0].name} is connected.</strong> Ask it a first question. Reading is free, and nothing is spent until you say yes.
               </span>
@@ -332,11 +331,6 @@ export function AgentAccess() {
                 Copy a first question
               </CopyButton>
             </>
-          ) : (
-            <span className="ag-strip-t">
-              <strong>What this page is for.</strong> Connect your own agent, such as Claude, to Merlin. Then ask in your own words: it {agentDoes()}. It always asks before it spends a credit or sends anything for signature.
-            </span>
-          )}
           <button type="button" className="ag-strip-x" aria-label="Dismiss" onClick={() => c.start.dismissStrip("agent")}>
             <Tick cross />
           </button>
@@ -346,7 +340,7 @@ export function AgentAccess() {
       {/* Credits: the same meter as Credits and usage (credits/Meter.tsx). Agents spend the member's own credits, and that is the point. */}
       {c.me.meter && (
         <section className="ag-card ag-pad ag-credits" aria-label="Your credits">
-          <CreditsMeterBar me={c.me} lead="Your agents use the same credits you do. Let them work: each spend still asks you first." from="claude" onEarn={() => c.openPage("credits")}>
+          <CreditsMeterBar me={c.me} lead="Your agents use the same credits you do. Let them work." from="claude" onEarn={() => c.openPage("credits")}>
             <span className="ag-credits-lim">
               Daily spend limit: <a href="#ag-limit">{view.limit === null ? "No limit (default)" : `${view.limit} credits a day`}</a>. A limit is optional.
             </span>

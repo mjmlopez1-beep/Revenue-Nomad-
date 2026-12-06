@@ -16,6 +16,7 @@
  * The relationship band shows only where Merlin derives one (Google or messages); nothing is shown
  * for a contacts file alone. Never another member's network: only the member's own sources.
  */
+import { HowThis } from "../HowThis";
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import type { Me } from "@/lib/tableTypes";
@@ -37,7 +38,6 @@ import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, RowMenu, Wait } from "./parts";
 import { agoWords, coName, initialsOf, isGoodFit, numWord, plural, predicted, relOfWarmth, tintOf, type RelBand } from "./model";
 import { latestAt } from "../crystal/crystalModel";
-import { planStateWords } from "../display";
 import { oppTitle } from "./Home";
 import { GiveChips, PersonBtn, cardCo, personNote, useClayBack, type PersonRef } from "./PersonCard";
 import { personGives } from "./personModel";
@@ -272,12 +272,13 @@ export function Ui3Network() {
                     {/* The one warm-path count (KnownView.locked is Warm Paths' and the import's): never a second number for the same thing. */}
                     {k.known.locked === 1 ? "You have a way in at a locked company through people you know." : `You have a way in at ${k.known.locked.toLocaleString("en-US")} locked companies through people you know.`}
                   </h2>
-                  <p className="m-sub">Open {k.known.locked === 1 ? "it" : "them"} on Warm Paths to see who you know there and who can introduce you. {planStateWords(me).replace(/\.?$/, ".")}</p>
+                  <p className="m-sub">Open {k.known.locked === 1 ? "it" : "them"} on Warm Paths to see who.</p>
                 </>
               ) : (
                 <>
                   <h2 className="m-h3">Your contacts aren't here yet.</h2>
-                  <p className="m-sub">Connect your Google contacts and calendar, or add a contacts file, and Merlin shows who you know at the companies you want, how you know them, and when you last spoke. Only you see it.</p>
+                  <p className="m-sub">See who you know at each company. Only you see it.</p>
+                  <HowThis>Connect your Google contacts and calendar, or add a contacts file. Merlin shows who you know at each company, how you know them, and when you last spoke.</HowThis>
                 </>
               )}
               <div className="nm-acts">

@@ -573,14 +573,15 @@ async function main() {
 
     // With a peer on the new design's company view (owner 2026-12-04): Team up without drilling into the Full record.
     const co3 = said("app/post/ui3/Company.tsx");
-    const peerAt = co3.indexOf("<PeerSection i={i} />");
+    const peerAt = co3.indexOf("<PeerSection i={i} card />");
     check(
       "With a peer sits on the company page's Intelligence view: the Full record's own PeerSection, once, after How you get in, only at a company the member can see",
       /import \{ PeerSection \} from "\.\.\/company\/sections\/Record";/.test(co3) &&
         co3.split("<PeerSection").length === 2 &&
         peerAt > co3.indexOf("How you get in</p>", co3.indexOf('className="cv-grid"')) &&
         peerAt < co3.indexOf("<SeatsPanel ") &&
-        /\{!i\.c\.hidden && \(\s*<div className="m-panel cv-peer" data-peer-card>\s*<PeerSection i=\{i\} \/>/.test(co3) &&
+        /export function PeerSection\([^)]*\)[^{]*\{\s*if \(i\.c\.hidden\) return null;/.test(said("app/post/company/sections/Record.tsx")) &&
+        /className="m-panel m-tabbed cv-peer"[^>]*data-peer-card/.test(said("app/post/company/sections/Record.tsx")) &&
         /With a peer/.test(said("app/post/company/sections/Record.tsx")) &&
         /Refer it to a peer/.test(sheets) &&
         /Team up/.test(sheets),

@@ -301,10 +301,10 @@ export function Ui3Home() {
                     {(!data && !hp.failed) || (earlyN > 0 && !ball.length)
                       ? "Reading your Crystal Ball."
                       : hiringN > 0
-                        ? `No early signals this week. ${hiringWords(hiringN).replace(/^./, (x) => x.toUpperCase())}: they are in Hiring now.`
+                        ? `No early signals this week.`
                         : newN === 0 && (data?.total ?? 0) > 0
                           ? `Nothing new this week. Your ${FEATURE_NAME} holds ${plural(data!.total, "company", "companies")} from before.`
-                          : "Nothing new this week. Merlin keeps watching for the signals that come before a posting."}
+                          : "Nothing new this week."}
                   </p>
                   {hiringN > 0 && !ball.length ? (
                     <button type="button" className="m-btn m-btn-secondary m-btn-sm" style={{ marginTop: 10 }} onClick={() => hp.roles.go()}>
@@ -352,7 +352,7 @@ export function Ui3Home() {
                     <h2 className="m-h2" id="h-nm">
                       {skin ? "Turn your network into opportunity." : "Find your warmest way in."}
                     </h2>
-                    <p className="m-sub">{skin ? "Find the right mutual connections and get introduced." : "Connect your network and Merlin shows who can introduce you at the companies you want."}</p>
+                    <p className="m-sub">{skin ? "Find the right mutual connections and get introduced." : "See who can introduce you at the companies you want."}</p>
                     <div className="nm-acts">
                       <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("warm")}>
                         {skin ? null : <Ic n="route" />}
@@ -376,7 +376,7 @@ export function Ui3Home() {
               </div>
               {firstInStep && !due.length ? (
                 <div className="m-panel-b" data-today-wait>
-                  <p className="m-sub">Start with step 1 above. Once your first target is in your pipeline, the day&apos;s next moves show here.</p>
+                  <p className="m-sub">Start with step 1 above.</p>
                 </div>
               ) : (firstInStep ? 0 : moves.length) || due.length ? (
                 <ul className="moves">
@@ -417,7 +417,7 @@ export function Ui3Home() {
                 </ul>
               ) : (
                 <div className="m-panel-b">
-                  <p className="m-sub">{!data && !hp.failed ? "Finding your moves for today." : "Nothing is due today. Your Crystal Ball and Target Companies have what is next."}</p>
+                  <p className="m-sub">{!data && !hp.failed ? "Finding your moves for today." : "Nothing is due today."}</p>
                   {data || hp.failed ? (
                     // What Home suggests comes with the button that does it (owner beta feedback).
                     <div className="nm-acts" style={{ marginTop: 10 }}>

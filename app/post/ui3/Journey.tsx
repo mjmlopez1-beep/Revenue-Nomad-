@@ -81,7 +81,7 @@ export function JourneyPanel({ first }: { first?: ReactNode } = {}) {
             {j.next ? "Your path to your next client" : "Every step done"}
           </h2>
           <p className="jr-line" data-journey-goal>
-            {j.next ? journeyLine(j.of) : "Merlin now shows every warm way into the companies that fit you."}
+            {j.next ? journeyLine(j.of) : "Every warm way in now shows."}
           </p>
         </div>
         <div className="jr-prog">
@@ -131,9 +131,10 @@ function StepRow({ s, now, just, first }: { s: JourneyStep; now: boolean; just: 
             {just ? <b>Step {s.n} done. </b> : null}
             {s.result}
           </p>
-        ) : (
+        ) : now ? (
+          // Short cards: the how of a step shows on the step that is next, never on all of them at once.
           <p className="jr-why">{s.why}</p>
-        )}
+        ) : null}
         {linkedinAsk && (
           <p className="jr-ask">
             Using your LinkedIn connections? LinkedIn emails the file in about a day.{" "}

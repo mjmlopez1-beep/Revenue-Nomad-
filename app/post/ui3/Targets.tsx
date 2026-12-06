@@ -300,7 +300,9 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
             return (
               <button key={x.k} type="button" className="m-fchip" aria-pressed={qf === x.k} disabled={(t.loading || !cnt) && qf !== x.k} onClick={() => (setQf(qf === x.k ? null : x.k), setLimit(PAGE))}>
                 <Ic n={x.ic} />
-                {x.l} (<Count n={t.loading ? null : cnt} />)
+                <span>
+                  {x.l} (<Count n={t.loading ? null : cnt} />)
+                </span>
               </button>
             );
           })}

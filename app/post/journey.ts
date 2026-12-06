@@ -38,7 +38,7 @@ export const JOURNEY_ORDER: readonly JourneyKey[] = ["pipeline", "network", "inv
  * The line that frames the whole path, above the steps: what finishing it gets the member, before step 1 asks
  * for anything (owner beta notes 2026-12-04: "before step 1 the member doesn't know the goal").
  */
-export const journeyLine = (of: number) => `Finish these ${of} steps and Merlin shows every warm way into the companies that fit you.`;
+export const journeyLine = (of: number) => `${of} steps to every warm way into companies that fit you.`;
 /** The line as it reads with all seven steps (tests and the copy suite). */
 export const JOURNEY_LINE = journeyLine(JOURNEY_ORDER.length);
 

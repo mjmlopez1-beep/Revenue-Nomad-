@@ -231,7 +231,7 @@ export function freeToday(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens" |
     open,
     unlocks: trial
       ? `The trial opens up to ${TRIAL_OPENS_DAILY} companies a day in full, free.`
-      : "Pro opens every company in full with no daily cap. Only an email or phone costs a credit.",
+      : "Pro opens every company. Only email and phone cost credits.",
     button: trial ? "Start your trial" : "See Pro",
   };
 }

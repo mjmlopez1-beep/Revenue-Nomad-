@@ -195,13 +195,17 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
           <h2 className="m-h2" id="h-first">
             {name}
           </h2>
-          {facts ? <p className="m-small">{facts}</p> : null}
+          {facts ? <span className="m-small hf-facts">{facts}</span> : null}
         </div>
       </div>
-      {m.why ? <p className="hf-why">{m.why}</p> : null}
-      <p className="hf-do">
-        <b>{drafts ? `${m.title}.` : m.hidden ? "Open the company." : `${m.title}.`}</b> {drafts ? "Your note is drafted. Read it, change what you like, and send it yourself." : m.line}
-      </p>
+      {/* One line under the company (short cards): why it is the move, else what to do. The button says the rest. */}
+      {m.why ? (
+        <p className="hf-why">{m.why}</p>
+      ) : (
+        <p className="hf-do">
+          <b>{drafts ? `${m.title}.` : m.hidden ? "Open the company." : `${m.title}.`}</b> {drafts ? "Your note is drafted." : m.line}
+        </p>
+      )}
       <div className="nm-acts">
         {primary}
         {findSite ? (

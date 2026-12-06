@@ -238,7 +238,8 @@ async function main() {
   const notesFirst = page(rInfo, "notes", true);
   const notesLater = page(rInfo, "notes", false);
   check("Notes and activity: the box, its label, and that only the member sees them", /<label[^>]*for="co-note-new"[^>]*>Add a note<\/label>/.test(notesFirst) && /Private\. Only you see them\./.test(notesFirst));
-  check("the strip says what the page is for on a first visit, at a locked company", /What this page is for\./.test(notesFirst) && !/What this page is for\./.test(notesLater));
+  // No "What this page is for" banner, first visit or later (short cards, owner, Dec 6, 2026).
+  check("no strip saying what the page is for, on a first visit or later, at a locked company", !/What this page is for\./.test(notesFirst) && !/What this page is for\./.test(notesLater));
   check("the page's tabs: seven, one selected, roving tabindex, and the panel labelled by it", (notesFirst.match(/role="tab"/g) ?? []).length === 7 && (notesFirst.match(/aria-selected="true"/g) ?? []).length === 1 && /id="co-tab-notes"[^>]*aria-selected="true"[^>]*tabindex="0"/.test(notesFirst) && /role="tabpanel" aria-labelledby="co-tab-notes"/.test(notesFirst));
   check("the header: the breadcrumb, Previous and Next with their keys, and Back (Esc)", /aria-label="Breadcrumb"/.test(notesFirst) && /title="Previous in the list \(K\)"/.test(notesFirst) && /title="Next in the list \(J\)"/.test(notesFirst) && /title="Back to the list \(Esc\)"/.test(notesFirst));
   const parts = src("app/post/company/parts.tsx");

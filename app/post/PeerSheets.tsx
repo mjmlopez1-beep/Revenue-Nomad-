@@ -521,7 +521,7 @@ export function PassButton({ company, role, from, className = "btn btn-sm" }: { 
   return (
     <>
       <button type="button" className={className} onClick={() => setOpen(true)} title="Not your fit? Refer it to a peer, free for them.">
-        Refer it to a peer
+        Refer it
       </button>
       {open && <PassSheet company={company} role={role ?? null} from={from} onClose={() => setOpen(false)} />}
     </>
@@ -538,7 +538,7 @@ export function PeerActions({ company, role, from, compact }: { company: string;
   return (
     <div className={`pe-acts${compact ? " pe-acts-compact" : ""}`}>
       <button ref={btn} type="button" className="btn btn-sm" onClick={() => setSheet("pass")}>
-        Refer it to a peer
+        Refer it
       </button>
       {team ? (
         <button type="button" className="btn btn-sm pe-teamed" onClick={() => ui.openPage("peers")}>

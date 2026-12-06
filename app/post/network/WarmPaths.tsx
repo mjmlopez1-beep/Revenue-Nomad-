@@ -235,20 +235,6 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
   const sources = <Sources v={v} first={first} open={src} onOpen={setSrc} onRead={() => void reload()} />;
   return (
     <div className={cx("wp", first && "wp-first")} data-warm>
-      {first && !stripGone(c, "warm") && (
-        <section className="ws-strip wp-strip" aria-label="About this page">
-          <span className="ws-strip-t">
-            <strong>What this page is for.</strong> Every company that fits you, placed by how well it fits and how strong your way in is. Pick one to see the path, then ask for the intro.{" "}
-            {fellowN
-              ? `Merlin already found ${fellowN === 1 ? "1 path" : `${fellowN} paths`} through fellow fractionals who held a seat there. They are free.`
-              : "Connect your network and each person at a company that fits becomes a path here."}
-            {withPath > through ? ` At ${n(withPath - through)} more ${withPath - through === 1 ? "company" : "companies"} the way in for now is a cold note to who decides, and the map says so.` : ""}
-          </span>
-          <button type="button" className="ws-strip-x" aria-label="Dismiss" onClick={() => c.start.dismissStrip("warm")}>
-            <IconX size={16} />
-          </button>
-        </section>
-      )}
 
       {first && sources}
 

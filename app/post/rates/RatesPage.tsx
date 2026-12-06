@@ -34,6 +34,7 @@ import { ProTag, openPlans } from "../Billing";
 import { useApp, stripGone } from "../shell/pages";
 import { useUi3Header } from "../ui3/head";
 import { PageStrip } from "../shell/PageStrip";
+import { HowThis } from "../HowThis";
 import { CardList } from "../Cards";
 import { Workbench } from "../workbench/Workbench";
 import { columnOf, type ColumnDef } from "../workbench/columns";
@@ -986,12 +987,14 @@ export function RatesPage() {
         </div>
       </div>
       {!w || !asked ? (
-        <p className="rt-ask-none">
-          Pick one, or ask in your own words. Merlin sets the benchmark above to
-          the right group, then shows each step of its working so you can check
-          it. It answers only from the figures on this page and never sees
-          another member&apos;s rate.
-        </p>
+        <div className="rt-ask-none">
+          <p>Pick one, or ask in your own words.</p>
+          <HowThis>
+            Merlin sets the benchmark above to the right group, then shows each
+            step of its working so you can check it. It answers only from the
+            figures on this page and never sees another member&apos;s rate.
+          </HowThis>
+        </div>
       ) : (
         <div className="rt-work" role="status">
           <div className="rt-work-steps">
@@ -1064,7 +1067,7 @@ export function RatesPage() {
           </div>
         </div>
       )}
-      <p className="rt-ask-foot">
+      <HowThis label="What asking costs">
         Asking spends no credits and no allowance: Merlin works it out by rules
         from the figures above. The same figures are free in your own agent,
         through the Merlin connector.{" "}
@@ -1075,7 +1078,7 @@ export function RatesPage() {
         >
           Agent access
         </button>
-      </p>
+      </HowThis>
     </section>
   );
 
@@ -1257,6 +1260,8 @@ export function RatesPage() {
         <strong>
           No figure yet{b.limited || band === "All" ? "" : " at this size"}:
         </strong>{" "}
+        {fnLater.length} {fnLater.length === 1 ? "function" : "functions"}.
+        <HowThis label="Which ones">
         {fnLater
           .map((r) => {
             const n = Math.max(r.monthly.n, r.hourly.n);
@@ -1269,6 +1274,7 @@ export function RatesPage() {
         <button type="button" className="tp-flink" onClick={toAdd}>
           Share a rate to start one
         </button>
+        </HowThis>
       </span>
     ) : null;
   } else if (tab === "size") {
@@ -1348,10 +1354,12 @@ export function RatesPage() {
     rowsText = `${seatRows.length.toLocaleString("en-US")} ${seatRows.length === 1 ? "seat" : "seats"} with a rate${onlyFn ? ` in ${fn}` : ""}`;
     status = (
       <span className="rt-later">
-        {seatOpen} of {seatRows.length} at companies you can see. {seatRate}{" "}
-        {seatRate === 1 ? "rate shows" : "rates show"}. A posted rate comes with
-        its company. A rate shared by a member is 1 credit once its company is
-        open, asked first.
+        {seatOpen} of {seatRows.length} at companies you can see.
+        <HowThis>
+          {seatRate} {seatRate === 1 ? "rate shows" : "rates show"}. A posted
+          rate comes with its company. A rate shared by a member is 1 credit
+          once its company is open, asked first.
+        </HowThis>
       </span>
     );
   }
@@ -1419,15 +1427,17 @@ export function RatesPage() {
       <ShareRate refresh={c.refresh} inline idp="rt-share" />
       <div className="rt-seatcta">
         <span>
-          Happy for members to see a rate? Put it on the seat instead. You earn
-          1 credit, and a member spends 1 to see it.
+          Want members to see it? Add it to a seat.
+          <HowThis>
+            +1 credit for you. A member spends 1 to see it.
+          </HowThis>
         </span>
         <button
           type="button"
           className="btn btn-sm"
           onClick={() => ui.openAdd({ mode: "engagement" })}
         >
-          Add a rate to a seat
+          Add to a seat
         </button>
       </div>
     </section>

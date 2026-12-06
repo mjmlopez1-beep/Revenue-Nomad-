@@ -225,7 +225,7 @@
 .ui3 .m-fitw { position: relative; flex: none; display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
 .ui3 .m-fitb { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; border-radius: 12px; cursor: help; color: inherit; }
 .ui3 .m-fitb:focus-visible { outline: 2px solid var(--m-focus); outline-offset: 3px; }
-.ui3 .m-fit-cap { font: 600 10.5px/1 var(--m-f-text); letter-spacing: .1em; text-transform: uppercase; color: var(--m-muted); }
+.ui3 .m-fit-cap { font: 600 10.5px/1 var(--m-f-text); color: var(--m-muted); }
 .ui3 .m-fitpop { position: fixed; z-index: 96; width: 280px; padding: 12px 14px; border-radius: 14px; background: var(--m-panel); border: 1px solid var(--m-line); box-shadow: var(--m-sh-3); pointer-events: none; text-align: left; animation: m-fade .12s; }
 .ui3 .m-fitpop-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 0 8px; }
 .ui3 .m-fitpop-h b { font-size: 14.5px; font-weight: 650; color: var(--m-ink); }
@@ -479,7 +479,7 @@
 /* fit, split in two: criteria of the ideal client (a fact not on file is listed, never counted), and the buying signals apart */
 .ui3 .m-fit.none { color: var(--m-muted); }
 .ui3 .m-fitpop-n { margin: -4px 0 8px; font-size: 13px; color: var(--m-muted); }
-.ui3 .m-fitpop-s { margin: 10px 0 6px; padding-top: 9px; border-top: 1px solid var(--m-line); font: 600 10.5px/1 var(--m-f-text); letter-spacing: .1em; text-transform: uppercase; color: var(--m-muted); }
+.ui3 .m-fitpop-s { margin: 10px 0 6px; padding-top: 9px; border-top: 1px solid var(--m-line); font: 600 10.5px/1 var(--m-f-text); color: var(--m-muted); }
 .ui3 .m-fitpop li.none svg { color: var(--m-muted); }
 .ui3 .m-fitpop li.none small { font-style: normal; }
 .ui3 .m-chip.m-client { white-space: nowrap; flex: none; }
@@ -505,3 +505,8 @@
 .ui3 .m-facttap:hover, .ui3 .m-facttap:focus-visible { text-decoration-style: solid; color: var(--m-ink); }
 .ui3 .m-facttap-chip { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--m-gold-wash); color: var(--m-gold-ink); font-size: 12px; font-weight: 600; line-height: 18px; text-decoration: none; vertical-align: 1px; }
 .u3p .tg-cocell .tg-coline { display: block; padding-left: 56px; margin-top: -2px; font-size: 13px; color: var(--m-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Short cards (owner, Dec 6, 2026): one headline, at most one short line, then the buttons. Headlines balance across
+   their lines, the supporting line wraps without a lone last word. */
+.ui3 :is(.m-panel, .m-tabbed, .tp-card, .rt-card, .cnu-card) :is(h2, h3, .tp-card-h) { text-wrap: balance; }
+.ui3 :is(.m-panel, .m-tabbed, .tp-card, .rt-card, .cnu-card) :is(.m-sub, .cr-note) { text-wrap: pretty; max-width: 62ch; }
+.ui3 :is(.m-panel, .m-tabbed) .how-this { margin-top: 6px; }

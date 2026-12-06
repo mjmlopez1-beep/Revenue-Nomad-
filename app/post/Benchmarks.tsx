@@ -537,7 +537,7 @@ export function Benchmarks({ view, refresh }: { view: View; refresh: () => Promi
       </section>
 
       <div className="tp-bm-cta">
-        <p>Happy for members to see a rate? Put it on the seat instead. You earn 1 credit, and a member spends 1 to see it.</p>
+        <p>Happy for members to see a rate? Put it on the seat instead. +1 credit for you. A member spends 1 to see it.</p>
         <button type="button" className="btn" onClick={() => ui.openAdd({ mode: "engagement" })}>
           <IconPlus size={14} /> Add a rate to a seat
         </button>

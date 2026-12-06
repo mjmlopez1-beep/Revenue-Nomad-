@@ -290,11 +290,12 @@ async function main() {
   const firstRun = text(draw({ ...app, me: { ...member, icp: null, headline: undefined } }));
   // An ideal client from sign-up says so (Me.icpSource): the true source, never assumed (owner audit, 2026-12-02).
   const signUp = draw({ ...app, me: { ...member, headline: undefined, icpSource: { how: "signup" } } });
-  check("just signed up (an ideal client from sign-up, nothing else yet): the strip, Ideal client first, From what you said when you signed up", /What Settings is for\./.test(text(signUp)) && /<h1 id="st-h">Ideal client<\/h1>/.test(signUp) && /From what you said when you signed up/.test(text(signUp)));
+  // No "What Settings is for" banner on any visit (short cards, owner, Dec 6, 2026).
+  check("just signed up (an ideal client from sign-up, nothing else yet): no banner, Ideal client first, From what you said when you signed up", !/What Settings is for\./.test(text(signUp)) && /<h1 id="st-h">Ideal client<\/h1>/.test(signUp) && /From what you said when you signed up/.test(text(signUp)));
   check("an ideal client set in Settings never says it came from sign-up", !/signed up/.test(text(draw({ ...app, me: { ...member, headline: undefined, icpSource: { how: "settings" } } }))));
   const inUse = draw(app);
   check("in use (a one line on file): no strip, Connections first", !/What Settings is for\./.test(text(inUse)) && /<h1 id="st-h">Connections<\/h1>/.test(inUse));
-  check("a first visit opens on Ideal client, with the strip that says what Settings is for", /What Settings is for\./.test(firstRun) && /Ideal client/.test(firstRun) && /Next: Pick your first target\./.test(firstRun), firstRun.slice(0, 300));
+  check("a first visit opens on Ideal client, with no banner saying what Settings is for", !/What Settings is for\./.test(firstRun) && /Ideal client/.test(firstRun) && /Next: Pick your first target/.test(firstRun), firstRun.slice(0, 300));
 }
 
 /* ---------- Phase 2 (p2nav): the LinkedIn file's banner after a good upload, and no dated month ---------- */

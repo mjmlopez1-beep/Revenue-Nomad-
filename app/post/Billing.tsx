@@ -19,6 +19,7 @@
  * with more than 48 hours left nothing is charged until it ends (PlanView.firstChargeAt).
  * A member who said they aren't looking for a client hears the soft form: Free is a fine answer.
  */
+import { HowThis } from "./HowThis";
 import { ServiceIcon } from "../ui/ServiceIcon";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Me, PlanView, View } from "@/lib/tableTypes";
@@ -992,10 +993,13 @@ export function Status({ plan }: { plan: PlanView }) {
           {TRIAL_NAME} <span className="bl-days num">{plan.trialDaysLeft === 1 ? "last day" : `${plan.trialDaysLeft} days left`}</span>
         </p>
         <p className="bl-status-p">
-          {closeHidden() ? "Your trial is Pro, Contracts included." : planShow().soon.includes("proposals") ? "Your trial is Close, Contracts included." : "Your trial is Close, proposals included."} It ends on {day(plan.trialEndsAt)}. Nothing to do: when it ends you&apos;re on Free, and no card is asked.
+          {closeHidden() ? "Your trial is Pro, Contracts included." : planShow().soon.includes("proposals") ? "Your trial is Close, Contracts included." : "Your trial is Close, proposals included."} It ends on {day(plan.trialEndsAt)}.
+        </p>
+        <HowThis label="When it ends">
+          Nothing to do: when it ends you&apos;re on Free, and no card is asked.
           {plan.trialExtended ? " Merlin added a week because you were in the middle of something." : ""}
           {plan.firstChargeAt && !plan.notLooking ? ` ${keepCta(plan)} now and nothing is charged until ${day(plan.firstChargeAt)}.` : ""}
-        </p>
+        </HowThis>
         {/* The value receipt before the decision (the trial's last 3 days): what it gave them so far. */}
         {!!plan.receipt?.length && (
           <>
@@ -1069,8 +1073,11 @@ export function Status({ plan }: { plan: PlanView }) {
         </p>
       )}
       <p className="bl-status-p">
-        {plan.paidEnded ? `Your ${paidName(plan.paidEnded.tier)} plan ended on ${day(plan.paidEnded.at)}. ` : plan.hadTrial ? "Your trial is over. " : ""}You earn a credit for each fact you add, keep 1 saved view with the weekly email, see the median rates, and open one {FEATURE_NAME} company a day, fully.
+        {plan.paidEnded ? `Your ${paidName(plan.paidEnded.tier)} plan ended on ${day(plan.paidEnded.at)}.` : plan.hadTrial ? "Your trial is over." : "Add facts to earn credits."}
       </p>
+      <HowThis label="What Free includes">
+        You earn a credit for each fact you add, keep 1 saved view with the weekly email, see the median rates, and open one {FEATURE_NAME} company a day, fully.
+      </HowThis>
     </>
   );
 }
@@ -1215,7 +1222,8 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
             </>
           ) : (
             <>
-              <p className="cr-note">Pause {paidOf(plan)} for a month when you have no room for a new client. No charge, Free meanwhile, and it comes back on its own.</p>
+              <p className="cr-note">Pause {paidOf(plan)} for a month, at no charge.</p>
+              <HowThis>You are on Free meanwhile, and {paidOf(plan)} comes back on its own.</HowThis>
               <div className="bl-acts">
                 <button type="button" className="btn" disabled={!!busy} aria-busy={busy === "pause"} onClick={() => run("pause", {}, refresh)}>
                   Pause for a month
@@ -1252,7 +1260,8 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
           <h2 className="tp-card-h" id="bl-portal-h">
             Card and invoices
           </h2>
-          <p className="cr-note">Change your card, see your invoices, or switch between monthly and yearly. It opens Stripe, where your payments are kept. Merlin never sees your card.</p>
+          <p className="cr-note">Change your card, see your invoices, or switch monthly and yearly.</p>
+          <HowThis>It opens Stripe, where your payments are kept. Merlin never sees your card.</HowThis>
           <div className="bl-acts">
             <button type="button" className="btn" disabled={!!busy} aria-busy={busy === "portal"} onClick={() => run("portal")}>
               <ServiceIcon service="stripe" size={16} /> {busy === "portal" ? "Opening" : "Manage billing"}

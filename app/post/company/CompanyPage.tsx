@@ -581,18 +581,12 @@ export function CompanyRecord(props: CompanyRecordProps) {
           {actions}
         </header>
         )}
-        {stripShown && (c.hidden || opened) && (
+        {stripShown && opened && (
           <section className={`ws-strip co-strip${opened ? " co-strip-done" : ""}`} aria-label="About this page">
             <span className="ws-strip-t">
-              {opened ? (
-                <>
+              <>
                   <strong>{app ? stepDoneWord(app.start.journey, "unlock") : ""}{c.name} is open.</strong> Its name, its website and who held each seat now show, and it stays open for you. Next, save a list with an alert so Merlin watches companies like this one.
                 </>
-              ) : (
-                <>
-                  <strong>What this page is for.</strong> Everything Merlin holds on one company: the seats it filled, who decides, your ways in, and your deal.
-                </>
-              )}
             </span>
             {opened && app && (
               <span className="ws-strip-acts">

@@ -47,6 +47,7 @@ import { seniorityOf } from "@/lib/seniority";
 import { ICP_FACT } from "@/lib/idealClient";
 import { FactTap } from "./FactTap";
 import { PeerSection } from "../company/sections/Record";
+import { HowThis } from "../HowThis";
 import "./company.css";
 
 /** The words for this page's fit (the same as Crystal Ball's): what the count is, and a fact not on file. */
@@ -202,7 +203,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
   const sigWords = st ? `Likely: ${st.word}` : null;
   const recentFact = !c.shell.radar.data && events.some((e) => now - Date.parse(`${e.at}T12:00:00Z`) <= SIGNAL_FULL_DAYS * DAY);
   const need = role?.mine ? "Hiring now" : role ? "Hiring" : sigWords ?? (recentFact ? "An early signal" : i.c.friendly.fractional ? "Hired fractionals before" : "Quiet for now");
-  const needHead = role?.mine ? "It needs your expertise now." : role ? "Demand is building." : st ? (st.word === "High" ? "Demand is strong right now." : st.word === "Medium" ? "Demand is building." : "An early signal.") : recentFact ? "An early signal." : "Quiet, for now.";
+  const needHead = role?.mine ? "It needs your expertise now" : role ? "Demand is building" : st ? (st.word === "High" ? "Demand is strong right now" : st.word === "Medium" ? "Demand is building" : "An early signal") : recentFact ? "An early signal" : "Quiet, for now";
   const firstSig = radar?.sigs?.[0] ?? null;
   const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal on file";
   const via = best?.nodes.find((n) => n.role === "person");
@@ -356,9 +357,9 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               <>
                 <FitRing fit={fit} lg />
                 <div>
-                  <p className="m-eyebrow forest">{FIT_HEAD}</p>
+                  <p className="m-eyebrow forest">Fit</p>
                   <b>{fitCountWhy(fit)}</b>
-                  <span className="m-small">{fit.of ? fit.band : fit.asked ? "Enrich what is missing to see it" : "No ideal client yet"}</span>
+                  {fit.of || fit.asked ? <span className="m-small">{fit.of ? fit.band : "Enrich what is missing to see it"}</span> : null}
                 </div>
               </>
             )}
@@ -378,7 +379,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               {people.length ? people.slice(0, 3).map((p) => <Av key={p.key} name={p.name} s={38} />) : via ? <Av name={via.label} s={38} hid={via.locked} /> : <Av name="" s={38} hid />}
             </span>
             <div>
-              <p className="m-eyebrow">Who you know</p>
+              <p className="m-eyebrow">Network</p>
               <b>{people.length ? `${people.length} there` : wayWait ? "Looking" : via && !viaFellow ? `Through ${via.label.split(" ")[0]}` : "Nobody there yet"}</b>
               <span className="m-small">{people.length ? people[0].title ?? "Someone you know" : wayWait ? "One moment" : viaFellow ? `A fellow fractional, ${via!.locked ? "on Merlin" : via!.label.split(" ")[0]}, can help` : via ? "Someone you know knows them" : "Connect your network"}</span>
             </div>
@@ -388,7 +389,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               <Ic n="route" />
             </span>
             <div>
-              <p className="m-eyebrow cobalt">How you get in</p>
+              <p className="m-eyebrow cobalt">Way in</p>
               {wayWait ? (
                 <>
                   <b data-way-wait>Finding your way in</b>
@@ -414,18 +415,17 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
           <section className="m-panel m-tabbed">
             <div className="m-panel-h">
               <div>
-                <p className="m-eyebrow tab forest">{fit.client ? "Your client" : FIT_HEAD}</p>
+                <p className="m-eyebrow tab forest">{fit.client ? "Your client" : "Ideal client match"}</p>
                 <h2 className="m-h3" style={{ marginTop: 8 }}>
-                  {fit.client ? `${fit.client.words}.` : fitSentence(fit)}
+                  {fit.client ? fit.client.words : fit.of ? `${fit.n} of ${fit.of} criteria met` : fit.asked ? "Nothing on file to compare yet" : "No ideal client yet"}
                 </h2>
+                {fit.of > 0 && !fit.client && <p className="m-sub">{fitSentence(fit).replace(/\.$/, "")}</p>}
               </div>
             </div>
             <div className="m-panel-b">
               {fit.client ? (
                 <>
-                  <p className="m-sub" style={{ margin: 0 }}>
-                    Fit is for companies you could win, so your own client is never scored. What {coName(i)} has in common with your other clients shapes your ideal client.
-                  </p>
+                  <HowThis>Fit is for companies you could win, so your own client is never scored. What {coName(i)} has in common with your other clients shapes your ideal client.</HowThis>
                   <button type="button" className="m-btn m-btn-ghost m-btn-sm evb" onClick={c.openProfile}>
                     See your ideal client
                     <Ic n="arrow" />
@@ -433,28 +433,15 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                 </>
               ) : (
                 <>
-                  <div className="fitrow">
-                    {fit.of > 0 && <Traits n={fit.n} of={fit.of} />}
-                    <span>
-                      {fit.of ? (
-                        <>
-                          <b>
-                            {fit.n} of {fit.of}
-                          </b>{" "}
-                          criteria of your ideal client match
-                        </>
-                      ) : fit.asked ? (
-                        "Nothing your ideal client asks about is on file here yet."
-                      ) : (
-                        <>
-                          <button type="button" className="m-link" onClick={c.openProfile}>
-                            Set your ideal client
-                          </button>{" "}
-                          to see how this company fits.
-                        </>
-                      )}
-                    </span>
-                  </div>
+                  {fit.of > 0 ? (
+                    <div className="fitrow">
+                      <Traits n={fit.n} of={fit.of} />
+                    </div>
+                  ) : !fit.asked ? (
+                    <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={c.openProfile}>
+                      Set your ideal client
+                    </button>
+                  ) : null}
                   {like && (
                     <div className="fitrow">
                       <Traits n={like.same} of={like.of} am />
@@ -531,7 +518,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                   </li>
                 ))}
               </ul>
-              {!fit.client && <p className="m-small fitfoot">{FIT_FOOT}</p>}
+              {!fit.client && <HowThis>{FIT_FOOT}</HowThis>}
             </div>
           </section>
 
@@ -580,7 +567,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               <div>
                 <p className="m-eyebrow tab forest">Who you know</p>
                 <h2 className="m-h3" style={{ marginTop: 8 }}>
-                  {people.length ? (people.length === 1 ? "You know someone there." : `You know ${numWord(people.length).toLowerCase()} people there.`) : viaFellow ? "Nobody you know yet. A fellow fractional can help." : best && best.between > 0 ? "Nobody there yet. Someone you know can introduce you." : "Nobody you know is here yet."}
+                  {people.length ? (people.length === 1 ? "You know someone there" : `You know ${numWord(people.length).toLowerCase()} people there`) : viaFellow ? "A fellow fractional can help" : best && best.between > 0 ? "Someone you know can introduce you" : "No warm contact yet"}
                 </h2>
               </div>
             </div>
@@ -604,13 +591,12 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               {/* Someone on a route who works elsewhere (a fellow fractional, an introducer) is on the route, under How you get in: this list is the people here. */}
               {!people.length && (best || sways.length > 0) && (
                 <li style={{ "--cols": "1fr" } as CSSProperties}>
-                  <span className="m-sub">{viaFellow || sways.length ? "Fractionals who worked here can help. See How you get in." : "Someone you know can introduce you. See How you get in."}</span>
-                  {!i.c.hidden && <ConnectContacts />}
+                  {!i.c.hidden && <ConnectContacts className="m-btn m-btn-primary" />}
                 </li>
               )}
               {!people.length && !best && !sways.length && (
                 <li style={{ "--cols": "1fr" } as CSSProperties} data-warm-empty>
-                  {i.c.hidden ? <span className="m-sub">Who you know here shows once the company is open.</span> : <ConnectContacts />}
+                  {i.c.hidden ? <span className="m-sub">Who you know here shows once the company is open.</span> : <ConnectContacts className="m-btn m-btn-primary" />}
                 </li>
               )}
             </ul>
@@ -621,7 +607,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               <div>
                 <p className="m-eyebrow tab">How you get in</p>
                 <h2 className="m-h3" style={{ marginTop: 8 }}>
-                  {best ? (best.between === 0 ? (best.src === "direct" ? "You can write to them yourself." : "Who decides is in your network.") : best.between === 1 ? "One introduction gets you in." : `${numWord(best.between)} introductions get you in.`) : sways.length ? (sways.length === 1 ? "A fractional who worked there is your way in." : "Fractionals who worked there are your way in.") : i.c.hidden ? "Ways in open with the company." : "No warm path yet. Three steps get you in."}
+                  {best ? (best.between === 0 ? (best.src === "direct" ? "You can write to them yourself" : "Who decides is in your network") : best.between === 1 ? "One introduction gets you in" : `${numWord(best.between)} introductions get you in`) : sways.length ? (sways.length === 1 ? "A fractional who worked there is your way in" : "Fractionals who worked there are your way in") : i.c.hidden ? "Ways in open with the company" : "No warm path yet"}
                 </h2>
               </div>
               {best && (
@@ -655,11 +641,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
           </section>
         </div>
         {/* With a peer (Refer it to a peer, Team up), right after the way in: the Full record tab's own section, never both on one screen (the tabs show one at a time). */}
-        {!i.c.hidden && (
-          <div className="m-panel cv-peer" data-peer-card>
-            <PeerSection i={i} />
-          </div>
-        )}
+        <PeerSection i={i} card />
         <SeatsPanel i={i} seats={seats} ways={sways} onRecord={onRecord} />
       </div>
       {noteTo === "company" && <CompanyNoteSheet i={i} radar={radar} onClose={() => setNoteTo(null)} />}

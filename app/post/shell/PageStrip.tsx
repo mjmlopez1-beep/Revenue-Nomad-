@@ -11,6 +11,9 @@
  *   <PageStrip page="home" actions={<button …/>}>…</PageStrip>   its own words and an action
  *
  * Draws nothing outside the new look, on a page that has the member's data, or once dismissed.
+ *
+ * Off everywhere (owner, Dec 6, 2026: short cards): a "What this page is for" banner repeats the page's heading and its
+ * first card, so no page shows one. Kept as a no-op so the pages that place it need no change.
  */
 import type { ReactNode } from "react";
 import { IconX } from "../../ui/shared";
@@ -18,9 +21,12 @@ import { firstOf, ownOf } from "../firstVisit";
 import { useAppMaybe } from "./pages";
 import "./shell.css";
 
+/** No page shows a "What this page is for" banner (owner, Dec 6, 2026). */
+export const STRIPS_OFF = true;
+
 export function PageStrip({ page, own, children, actions, title = "What this page is for." }: { page: string; own?: number | null; children?: ReactNode; actions?: ReactNode; title?: string }) {
   const c = useAppMaybe();
-  if (!c || !c.ui2) return null;
+  if (STRIPS_OFF || !c || !c.ui2) return null;
   const n = own !== undefined ? own : ownOf(page, c.me, c.view, { seats: c.shell.seats.length });
   const f = firstOf(page, n, [...(c.me.stripsOff ?? [])]);
   if (!f.strip || c.start.stripOff(page)) return null;
