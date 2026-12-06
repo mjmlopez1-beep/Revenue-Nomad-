@@ -11,6 +11,7 @@
 import type { Cell, EngagementRec, Me } from "@/lib/tableTypes";
 import { webLink } from "@/lib/links";
 import { COMPANY_PRICE, PAID_DETAILS, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
+import { CAPPED_SHORT } from "@/lib/priceWords";
 import type { LeadLine } from "@/lib/leaders/types";
 import { fnGap, isOpenRole, shown, type CoInfo, type FactRef } from "./model";
 
@@ -148,6 +149,8 @@ export const rowPriceWords = (me: Pick<Me, "credits">, n = 1) => `${creditN(n)} 
  */
 export function companyPriceWords(me: Pick<Me, "credits"> & Partial<Pick<Me, "proOpens">>): { cost: string; free: boolean } {
   if (me.proOpens && me.proOpens.left > 0) return { cost: `Free in your trial · ${me.proOpens.left} left today`, free: true };
+  // The trial's companies for today are used: no price (the server would refuse it, nothing is spent).
+  if (me.proOpens) return { cost: CAPPED_SHORT, free: false };
   return { cost: rowPriceWords(me, COMPANY_PRICE), free: false };
 }
 /** Near the balance and on Get started: the trial's "39 of 40 companies left today", else the free company of the day. */

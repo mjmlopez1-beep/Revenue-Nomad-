@@ -24,10 +24,11 @@ import { atTime, fieldText, plural, type Layout } from "./hooks";
 import { owedLine } from "./ledger";
 import { MonthYear } from "./MonthYear";
 import { ProOffer, sendSignal, type ProWhere } from "./ProOffer";
-import { CreditsWall, GetCredits, UpgradeNote } from "./Billing";
+import { CreditsWall, GetCredits, UpgradeNote, openPlans } from "./Billing";
+import { CAPPED_PRO, CAPPED_SHORT, PRICE_SAY } from "@/lib/priceWords";
 import { InvitePanel } from "./Invite";
 import { SEAT_YIELD, tappedWhat, wallBack } from "./earnBack";
-import { companyLater, freeCompanyNow, marksConfirmed, unlockFreeWords } from "./display";
+import { companyLater, freeCompanyNow, marksConfirmed, proOpensUsed, unlockFreeWords } from "./display";
 import { useOpenSay } from "./ui3/head";
 import type { AddWho } from "./ui3/addConfirmModel";
 
@@ -449,6 +450,7 @@ function Lock({
   broke,
   cost = 1,
   freeWords,
+  capped,
 }: {
   onUnlock: () => void;
   ver: number;
@@ -461,14 +463,29 @@ function Lock({
   cost?: number;
   /** A free open's price words ("free · 14 left today"), when it isn't the free company of the day. */
   freeWords?: string;
+  /** The trial's companies for today are used (price.ts): no price, the day it opens again. */
+  capped?: boolean;
 }) {
   // Short of the price: "Get 2 credits" opens the ways to get them (earn one, the top-up, Pro).
   const earn = getCreditsWords(cost);
   const price = cost === 0 && freeWords ? freeWords : creditsSay(cost);
-  const say = later ? "You've used today's unlocks. Unlocks again tomorrow" : broke ? `${earn} to see ${what}` : cost === 0 ? `Unlock ${what} free. ${price}` : `Unlock ${what} for ${price}`;
+  const say = capped ? PRICE_SAY.capped.replace(/\.$/, "") : later ? "You've used today's opens. Opens again tomorrow" : broke ? `${earn} to see ${what}` : cost === 0 ? `Open ${what} free. ${price}` : `Open ${what} for ${price}`;
   const more = ver > 0 ? ` Confirmed by ${plural(ver, "member")}.` : from && FROM_SAY[from] ? ` ${FROM_SAY[from]}.` : "";
   return (
-    <button type="button" className={`lock${busy ? " busy" : ""}${later ? " later" : ""}${broke ? " broke" : ""}`} title={`${say}.${more}`} aria-label={busy ? "Unlocking" : say} disabled={busy} onClick={(e) => (e.stopPropagation(), onUnlock())}>
+    <button type="button" className={`lock${busy ? " busy" : ""}${later || capped ? " later" : ""}${broke ? " broke" : ""}`} title={`${say}.${more}`} aria-label={busy ? "Unlocking" : say} disabled={busy} onClick={(e) => (e.stopPropagation(), onUnlock())}>
+      {capped ? (
+        <>
+          <span className="lock-rest" aria-hidden>
+            <IconLock />
+            <span className="lock-price">{CAPPED_SHORT}</span>
+          </span>
+          <span className="lock-cta" aria-hidden>
+            <IconLock />
+            <span>{CAPPED_SHORT}</span>
+          </span>
+        </>
+      ) : (
+        <>
       {/* At rest the price shows too (never on hover alone), so a click never spends by surprise. */}
       <span className="lock-rest" aria-hidden>
         <IconLock />
@@ -477,13 +494,13 @@ function Lock({
       <span className="lock-cta" aria-hidden>
         <IconLock />
         {later ? (
-          <span>Unlocks again tomorrow</span>
+          <span>Opens again tomorrow</span>
         ) : broke && !busy ? (
           <span>{earn}</span>
         ) : (
           <>
             <span>
-              <span className="lock-word">{busy ? "Unlocking" : "Unlock"}</span>
+              <span className="lock-word">{busy ? "Opening" : "Open"}</span>
               {!busy && noun && <span className="lock-noun"> {noun}</span>}
             </span>
             {!busy && (
@@ -495,6 +512,8 @@ function Lock({
           </>
         )}
       </span>
+        </>
+      )}
     </button>
   );
 }
@@ -603,7 +622,9 @@ export function FactCell({
       // A company costs COMPANY_PRICE: with fewer credits than that it is the wall, as at 0 for any fact.
       // The free company of the day costs nothing (it still counts toward the day's unlocks).
       const free = t.field === "identity" && freeCompanyNow(ui.me);
-      const cost = free ? 0 : lockCost(t);
+      // The trial's companies for today are used: no price on the lock, the click says so (price.ts).
+      const capped = t.field === "identity" && proOpensUsed(ui.me);
+      const cost = free || capped ? 0 : lockCost(t);
       const later = t.field === "identity" ? companyLater(ui.me) : (ui.me.unlocksLeft ?? Infinity) < lockCost(t) && credits >= lockCost(t);
       return (
         <span className={cls} data-cell={k} ref={ref}>
@@ -611,7 +632,7 @@ export function FactCell({
             onUnlock={() => {
               refocus.current = !!ref.current?.contains(document.activeElement);
               // The server can still answer "You're out of credits" (another tab spent them): then the popover opens, not a toast. The server counts that wall itself.
-              if (free || credits >= cost) return ui.unlock(t, { onWall: () => setZero(true) });
+              if (free || capped || credits >= cost) return ui.unlock(t, { onWall: () => setZero(true) });
               // The wall: out of credits at a locked fact. Counted for the pilot, by field.
               sendSignal("wall", t.field);
               setZero(true);
@@ -625,8 +646,9 @@ export function FactCell({
             noun={t.field === "identity" ? "company" : noun}
             busy={flags.busy}
             later={later}
-            broke={!free && credits < cost}
+            broke={!free && !capped && credits < cost}
             cost={cost}
+            capped={capped}
             freeWords={free ? unlockFreeWords(ui.me).replace(/^Unlock /, "") : undefined}
           />
           {zero && ref.current && <ZeroCredits anchor={ref.current} id={t.id} need={cost} onClose={() => setZero(false)} />}
@@ -1307,9 +1329,11 @@ export function markSpent(): void {
 /** A spend of `cost` credits asks first: the session's first spend, or 2 credits or more at once. */
 export const needsSpendConfirm = (cost: number) => cost > 0 && (cost >= 2 || !spentThisSession());
 
-/** What an unlock opens, in the question before it ("this company's name, website and job postings"). */
+/** What opening a company shows, the same promise on its row and in the question before it (messaging audit M03). */
+export const COMPANY_WHAT = "this company's name, website, job posting and who held the seat";
+/** What an unlock opens, in the question before it (COMPANY_WHAT for a company). */
 export function spendWhat(t: FactRef): string {
-  if (t.field === "identity") return "this company's name, website and job postings";
+  if (t.field === "identity") return COMPANY_WHAT;
   if (t.entity === "contact" && (t.field === "name" || t.field === "title")) return "this person's name and title";
   if (t.entity === "contact" && t.field === "email") return "their email";
   if (t.entity === "contact" && t.field === "phone") return "their phone number";
@@ -1319,7 +1343,7 @@ export function spendWhat(t: FactRef): string {
   return factWhat(t);
 }
 
-type SpendAsk = { id: number; cost: number; what: string; credits: number; then?: string; go?: string; anchor: HTMLElement | null; resolve: (ok: boolean) => void };
+type SpendAsk = { id: number; cost: number; what: string; credits: number; then?: string; go?: string; capped?: boolean; anchor: HTMLElement | null; resolve: (ok: boolean) => void };
 let askNow: SpendAsk | null = null;
 const askSubs = new Set<() => void>();
 const askSet = (x: SpendAsk | null) => {
@@ -1333,12 +1357,18 @@ const pressable = (el: Element | null) => (el?.closest?.("button, [role='button'
  * Ask before a spend: resolves true on Unlock, false on Not now (Esc, a tap outside). The popover
  * opens by the control that asked (the focused or last pressed button). Mount SpendHost once.
  */
-export function askSpend(x: { cost: number; what: string; credits: number; then?: string; go?: string }): Promise<boolean> {
+export function askSpend(x: { cost: number; what: string; credits: number; then?: string; go?: string; capped?: boolean }): Promise<boolean> {
   askNow?.resolve(false);
   const active = typeof document !== "undefined" && document.activeElement !== document.body ? pressable(document.activeElement) : null;
   const anchor = active ?? (lastPress?.isConnected ? lastPress : null);
   return new Promise((resolve) => askSet({ id: Date.now() + Math.random(), ...x, anchor, resolve }));
 }
+/**
+ * The trial's companies for today are used: said where the member clicked, before anything is asked of the server
+ * (CLAUDE.md: explain a limit at the moment it applies). Never a credit quote: the server would refuse the open and
+ * spend nothing. Resolves false (nothing opened).
+ */
+export const tellCapped = () => askSpend({ cost: 0, what: "", credits: 0, capped: true });
 
 /**
  * The spend button names what the question asks about (fresh-eyes trial-decider-email-3): "See email" for "their email",
@@ -1373,21 +1403,60 @@ export function SpendHost() {
   const after = Math.max(0, x.credits - x.cost);
   const anchor = x.anchor?.isConnected ? x.anchor : (document.querySelector(".tp-top") as HTMLElement | null);
   if (!anchor) return null;
+  if (x.capped)
+    return (
+      <Anchored anchor={anchor} width={320} onClose={() => answer(false)} className="tp-spend tp-spend-capped" labelledBy={`tp-spend-${x.id}`}>
+        <p className="tp-spend-q" id={`tp-spend-${x.id}`}>
+          {PRICE_SAY.capped}
+        </p>
+        <p className="tp-spend-after">{CAPPED_PRO} Nothing is spent.</p>
+        <div className="tp-spend-acts">
+          <button type="button" className="btn" autoFocus onClick={() => answer(false)}>
+            OK
+          </button>
+          <button
+            type="button"
+            className="btn btn-pine"
+            onClick={() => {
+              answer(false);
+              openPlans("trial");
+            }}
+          >
+            See Pro
+          </button>
+        </div>
+      </Anchored>
+    );
   return (
     <Anchored anchor={anchor} width={320} onClose={() => answer(false)} className="tp-spend" labelledBy={`tp-spend-${x.id}`}>
-      <p className="tp-spend-q" id={`tp-spend-${x.id}`}>
-        Spend {plural(x.cost, "credit")} of your {x.credits} to see {x.what}?
-      </p>
-      <p className="tp-spend-after">
-        You&apos;ll have <span className="num">{plural(after, "credit")}</span> left, and you can undo it for 10 seconds.
-        {x.then ? ` ${x.then}` : null}
-      </p>
+      {x.what === COMPANY_WHAT ? (
+        <>
+          {/* Opening a company: one verb, Open, and the same promise as its row (P11). */}
+          <p className="tp-spend-q" id={`tp-spend-${x.id}`}>
+            Open this company for {plural(x.cost, "credit")}? You&apos;ll see its name, website, job posting and who held the seat.
+          </p>
+          <p className="tp-spend-after">
+            <span className="num">{plural(after, "credit")}</span> left after. {PRICE_SAY.undo}
+            {x.then ? ` ${x.then}` : null}
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="tp-spend-q" id={`tp-spend-${x.id}`}>
+            Spend {plural(x.cost, "credit")} of your {x.credits} to see {x.what}?
+          </p>
+          <p className="tp-spend-after">
+            You&apos;ll have <span className="num">{plural(after, "credit")}</span> left, and you can undo it for 10 seconds.
+            {x.then ? ` ${x.then}` : null}
+          </p>
+        </>
+      )}
       <div className="tp-spend-acts">
         <button type="button" className="btn" onClick={() => answer(false)}>
           Not now
         </button>
         <button type="button" className="btn btn-pine" autoFocus onClick={() => answer(true)}>
-          {x.go ?? spendGo(x.what, say("Unlock"))} · <span className="num">{plural(x.cost, "credit")}</span>
+          {x.go ?? (x.what === COMPANY_WHAT ? "Open" : spendGo(x.what, say("Unlock")))} · <span className="num">{plural(x.cost, "credit")}</span>
         </button>
       </div>
     </Anchored>

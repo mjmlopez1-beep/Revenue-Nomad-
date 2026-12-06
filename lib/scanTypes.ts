@@ -189,8 +189,10 @@ export interface DigestRole {
   employees: string | null;
   /** The HQ's region and country ("Texas, US"), never the city. Null when not on file. */
   region: string | null;
-  /** The ISO day it was first listed. */
+  /** The ISO day Merlin first saw it listed. */
   listed: string | null;
+  /** The ISO day the job board says it was posted, when the board gave one. */
+  posted?: string | null;
   /** Its company's record in the app, over the list the headline counts. */
   url: string;
 }

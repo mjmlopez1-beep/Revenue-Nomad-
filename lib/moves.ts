@@ -22,6 +22,7 @@
  *
  * Pure: no I/O and relative imports only (lib/table.ts's side and the app both load it).
  */
+import { roleAgoWords } from "./roleDates";
 import type { CompanyRec, EngagementRec, Icp, PersonRec } from "./tableTypes";
 import type { RadarBand, RadarRow } from "./radar/types";
 import { isDecisionMaker, type Warmth } from "./google/types";
@@ -157,6 +158,8 @@ export type Way =
       fn: string | null;
       /** ISO day it was posted or first seen. */
       since: string | null;
+      /** `since` is the posting's own day (false or absent: the day Merlin first saw it). */
+      posted?: boolean;
       /** The posting's link when the member can see it; "locked" when it costs its credit. */
       posting: string | "locked" | null;
     }
@@ -504,6 +507,7 @@ function roleWay(e: EngagementRec): Extract<Way, { kind: "role" }> {
     title: cellV(e.cells.role) ?? (fn && fn !== "Other" ? `Fractional ${fn}` : "A fractional role"),
     fn,
     since: e.posted ?? e.opened ?? null,
+    posted: !!e.posted,
     posting: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null,
   };
 }
@@ -799,16 +803,9 @@ export function knowLine(p: KnowPerson, nowMs = Date.now()): string {
   return [head, n].filter(Boolean).join(" · ") || "From your contacts";
 }
 
-/** "Posted 2 days ago", from the day a role was posted or first seen. */
-export function postedWords(day: string | null, nowMs = Date.now()): string | null {
-  const at = Date.parse(`${(day ?? "").slice(0, 10)}T12:00:00Z`);
-  if (!Number.isFinite(at)) return null;
-  const days = Math.max(0, Math.round((nowMs - at) / 86_400_000));
-  if (days === 0) return "Posted today";
-  if (days === 1) return "Posted yesterday";
-  if (days < 45) return `Posted ${days} days ago`;
-  const months = Math.round(days / 30.44);
-  return `Posted ${months} ${months === 1 ? "month" : "months"} ago`;
+/** "Posted 2 days ago" from the posting's own day; a day Merlin first saw it reads "Seen by Merlin 2 days ago" (lib/roleDates.ts). */
+export function postedWords(day: string | null, nowMs = Date.now(), posted = true): string | null {
+  return posted ? roleAgoWords(day, null, nowMs) : roleAgoWords(null, day, nowMs);
 }
 
 /** The locked seat holder's line: "The fractional who held their Marketing seat is on file". */

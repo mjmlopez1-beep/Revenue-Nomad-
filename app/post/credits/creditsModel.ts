@@ -20,6 +20,7 @@ import {
   REFERRAL_LIMIT,
 } from "@/lib/tableFields";
 import { FEATURE_NAME } from "@/lib/radar/types";
+import { PRICE_SAY } from "@/lib/priceWords";
 import { PASS_CREDIT } from "@/lib/peersCore";
 
 /* ---------- tabs and old addresses ---------- */
@@ -336,8 +337,12 @@ export function threeLines(
         },
     {
       n: "−",
-      t: me.openAll ? "You spend on email and phone." : "You spend to see.",
-      s: me.openAll ? "A person's email or phone number is 1 credit, where a fellow fractional added it." : `A company is ${COMPANY_PRICE} credits and a fact is 1.${opens}`,
+      t: me.openAll || me.proOpens ? "You spend on email and phone." : "You spend to see.",
+      s: me.openAll
+        ? "A person's email or phone number is 1 credit, where a fellow fractional added it."
+        : me.proOpens
+          ? `${PRICE_SAY.trial} ${PRICE_SAY.contact}`
+          : `A company is ${COMPANY_PRICE} credits and a fact is 1.${opens}`,
     },
     {
       n: "+1",

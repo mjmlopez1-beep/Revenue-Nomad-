@@ -140,7 +140,7 @@ async function main() {
 
   /* ----- listed ----- */
   const l1 = H.listedOf(rNw.e, NOW);
-  check("listed: the day, how long ago, new this week", l1.ago === "3 days ago" && l1.fresh && /^[A-Z][a-z]{2} \d{1,2}$/.test(l1.day), l1);
+  check("listed: the day, how long ago, new this week", /^(Posted|Seen by Merlin) 3 days ago$/.test(l1.ago) && l1.fresh && /^[A-Z][a-z]{2} \d{1,2}$/.test(l1.day), l1);
   check("a role the last clean scan did not list: May be closed, and not new", H.listedOf(rLl.e, NOW).ago === "May be closed" && !H.listedOf(rLl.e, NOW).fresh);
   check("a role first seen 20 days ago is not new this week", !H.listedOf(rHf.e, NOW).fresh);
   check("a closed role says when it closed", H.listedOf(rLlClosed.e, NOW).day.startsWith("Closed "));
@@ -192,7 +192,7 @@ async function main() {
 
   /* ----- columns ----- */
   const cols = H.hiringColumns({ me, ways: null, status: ctx0, first: false });
-  check("twelve columns, nine before the member adds one, in the mockup's order", cols.length === 12 && JSON.stringify(cols.filter((c) => H.HIRING_DEFAULT_COLS.includes(c.id)).map((c) => c.label)) === JSON.stringify(["Role", "Function", "Company", "Listed", "Rate", "Hours", "Fit to you", "Your way in", "Status"]));
+  check("twelve columns, nine before the member adds one, in the mockup's order", cols.length === 12 && JSON.stringify(cols.filter((c) => H.HIRING_DEFAULT_COLS.includes(c.id)).map((c) => c.label)) === JSON.stringify(["Role", "Function", "Company", "Posted or first seen", "Rate", "Hours", "Fit to you", "Your way in", "Status"]));
   check("the three to add: Closest evidence, Size and HQ, Past fractional hires", JSON.stringify(cols.filter((c) => !H.HIRING_DEFAULT_COLS.includes(c.id)).map((c) => c.label)) === JSON.stringify(["Closest evidence", "Size and HQ", "Past fractional hires"]));
   const w = (id: string) => cols.find((c) => c.id === id)!.words!(open);
   check("heading words in each column's terms", w("role") === "4 roles" && w("fn") === "2 functions" && w("company") === "75% open" && w("listed") === "2 this week" && w("rate") === "75% posted a rate" && w("status") === "4 new to you", cols.map((c) => c.words?.(open)));
@@ -240,7 +240,8 @@ async function main() {
 
   /* ----- the foot ----- */
   check("the foot on the member's function: the rest, and passing one on", H.footWords({ view: "mine", shown: 3, total: 4, mine: 3, myFn: "Sales", filtered: false, pitched: 0 }).text.startsWith("1 more open role in other functions") );
-  check("the foot with nothing matching the filters: Clear filters", H.footWords({ view: "all", shown: 0, total: 4, mine: 3, myFn: "Sales", filtered: true, pitched: 0 }).go?.to === "clear");
+  // The empty list says it once, with its own Clear filters (messaging audit 2026-12-06, item 6): the foot stays quiet.
+  check("the foot with nothing matching the filters says nothing; the empty list has Clear filters", H.footWords({ view: "all", shown: 0, total: 4, mine: 3, myFn: "Sales", filtered: true, pitched: 0 }).text === "" && /Clear filters/.test((await import("node:fs")).readFileSync(new URL("../app/post/hiring/HiringNow.tsx", import.meta.url), "utf8")));
   check("plain words: no exclamation marks in what the page says", ![H.footWords({ view: "pitched", shown: 0, total: 4, mine: 3, myFn: "Sales", filtered: false, pitched: 0 }).text, H.alertTitle("mine", "Sales", f0), fCp.why, fLl.why].some((s) => s.includes("!")));
 
   const { readFileSync } = await import("node:fs");
@@ -278,7 +279,7 @@ async function main() {
   const page = readFileSync(new URL("../app/post/hiring/HiringNow.tsx", import.meta.url), "utf8");
   check("the drawer's Closest case study shows only on Close", /\{close && <ClosestCase companyId=\{c\.id\} \/>\}/.test(drawer) && /aria-label="Closest case study"/.test(drawer) && !/Part of the Close plan/.test(drawer) && !/Evidence Bank is coming/.test(drawer));
   check("…it reads the member's own closest case, with why, and goes to Evidence Bank (no placeholder)", /useClosest\(\[companyId\], true\)/.test(drawer) && /It goes into your note and the Proof part of a proposal\./.test(drawer) && /openPage\("evidence"\)/.test(drawer));
-  check("the column asks only on Close, and only while it shows", /useClosest\(close && extras\.includes\("evidence"\)/.test(page) && /if \(!close\) return <span className="wb-pill-gate">Close<\/span>;/.test(page));
+  check("the column asks only on Close, and only while it shows", /useClosest\(close && extras\.includes\("evidence"\)/.test(page) && /if \(!close\) return <span className="wb-pill-gate">\{evidencePlan\(\)\}<\/span>;/.test(page));
   check("the Closest evidence column is added only on Close (else the plans)", /if \(id === "evidence" && !close\) return openPlans\("proposals"\);/.test(page));
   check("no export anywhere on the page or the drawer", ![drawer, page].some((x) => />[^<]*\b(Export|Download)\b/.test(x)));
 

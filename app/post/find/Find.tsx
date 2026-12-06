@@ -345,7 +345,8 @@ export function Find(p: FindProps) {
             </div>
           )}
           <div className="fd-kindnote">
-            <span>{NOTES[kind](p.first, planKind(me))}</span>
+            {/* A next step only for a list with something in it: never "Save the list, then open your first company" at 0. */}
+            {!(run && found === 0) && <span>{NOTES[kind](p.first, planKind(me))}</span>}
             <button type="button" className="fd-inl" onClick={() => setStep("lookup")}>
               One company in mind? Look it up, or add it by its website if Merlin does not have it yet.
             </button>

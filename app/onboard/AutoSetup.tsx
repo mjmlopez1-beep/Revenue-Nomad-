@@ -538,8 +538,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                     <Ic n={w === "linkedin" ? "link" : "user"} />
                   </span>
                   <span className="as-way-t">
-                    <strong>{w === "linkedin" ? "Use your LinkedIn profile" : "Use your fractional directory profile"}</strong>
-                    <span>{w === "linkedin" ? "Paste your profile link. Merlin finds the seats it already has on file under your name." : "Paste your profile link. Merlin finds the engagements it has on file from your directory profile."}</span>
+                    <strong>{w === "linkedin" ? "Use your LinkedIn profile" : "Use your Revenue Nomad profile"}</strong>
+                    <span>{w === "linkedin" ? "Paste your profile link. Merlin finds the seats it already has on file under your name." : "Paste your Revenue Nomad profile link. Merlin finds the seats it has under your name."}</span>
                   </span>
                 </button>
                 {way === w ? (
@@ -553,7 +553,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                     }}
                   >
                     <label className="as-field">
-                      <span>{w === "linkedin" ? "Your LinkedIn profile link" : "Your fractional directory profile link"}</span>
+                      <span>{w === "linkedin" ? "Your LinkedIn profile link" : "Your Revenue Nomad profile link"}</span>
                       <input
                         type="url"
                         inputMode="url"

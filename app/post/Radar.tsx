@@ -31,7 +31,7 @@
  *
  * Signals: radar_opened once per tab when the page shows, radar_clicked when a row is opened.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Me } from "@/lib/tableTypes";
 import { FUNCTIONS, RN_INDUSTRIES } from "@/lib/tableFields";
 import { YOUR_FEATURE, FEATURE_NAME, rangeLabel, yourFeature, type RadarRange, type RadarView } from "@/lib/radar/types";
@@ -73,6 +73,24 @@ const dayLabel = (day: string, today: string) => {
  * email's or Slack's link) or a range (`range`; null: the one that opens by default). The last
  * answer stays after the page closes, so the record opened from it steps through the same companies.
  */
+/**
+ * Crystal Ball's page count in its default range, as the page last read it: the nav's number follows it (TradingPost
+ * radarN), so the badge and the page heading are one count from one source (messaging audit M14).
+ */
+let listedNow: number | null = null;
+const listedSubs = new Set<() => void>();
+export function setRadarListed(n: number) {
+  if (listedNow === n) return;
+  listedNow = n;
+  listedSubs.forEach((f) => f());
+}
+export const useRadarListed = () =>
+  useSyncExternalStore(
+    (f) => (listedSubs.add(f), () => listedSubs.delete(f)),
+    () => listedNow,
+    () => null,
+  );
+
 export function useRadarDay(active: boolean, day: string | null, range: RadarRange | null, again: unknown[]) {
   const [data, setData] = useState<RadarView | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -86,6 +104,8 @@ export function useRadarDay(active: boolean, day: string | null, range: RadarRan
       if (!r.ok || !j) return setFailed(errorText(r.status, j?.error, `${YOUR_FEATURE} didn't load. Try again.`));
       setFailed(null);
       setData(j as RadarView);
+      // The default range (no day asked, no range picked): the nav's count.
+      if (!day && !range && Array.isArray((j as RadarView).rows)) setRadarListed((j as RadarView).rows.length);
     } catch {
       if (n === want.current) setFailed("Merlin couldn't be reached. Check your connection and try again.");
     }

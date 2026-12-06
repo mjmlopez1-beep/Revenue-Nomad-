@@ -677,7 +677,7 @@ export function QuoteBlock({ money, role, locked, pick, onPick, onSave }: { mone
         + Add a section
       </button>
       <TotalWidget m={m} pick={pick} edit={{ onTerm: (termMonths, noticeDays) => save({ ...m, termMonths, noticeDays }), onDiscount: (d) => save({ ...m, discount: d ?? undefined }) }} />
-      <p className="q-note">Added up by Merlin from your numbers. The term is the engagement's, so a monthly fee is never multiplied into one number. Where each figure came from is yours alone: the client never sees it.</p>
+      <p className="q-note">Added up by Merlin from your numbers. The term is the contract's, so a monthly fee is never multiplied into one number. Where each figure came from is yours alone: the client never sees it.</p>
     </div>
   );
 }

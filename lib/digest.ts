@@ -11,6 +11,7 @@
  *
  * RN_EMAIL_FOOTER   optional line for the footer, such as the sender's postal address
  */
+import { roleDateWords } from "./roleDates";
 import { webLink } from "./links";
 import type { DigestData, DigestHireRow, DigestHires, DigestRole } from "./scanTypes";
 import { MAIL, escHtml as esc, footerNote as footerLine, mailButton, mailCallout, mailFootLink, mailP, mailShell, oneLine } from "./email";
@@ -84,6 +85,7 @@ export function renderDigest(d: DigestData): { subject: string; text: string; ht
       title: oneLine(r?.title).slice(0, 90),
       meta: [oneLine(r?.industry).slice(0, 60), oneLine(r?.employees) ? `${oneLine(r?.employees).slice(0, 20)} employees` : "", oneLine(r?.region).slice(0, 60)].filter(Boolean).join(" · "),
       day: dayOf(r?.listed),
+      dates: roleDateWords(dayOf(r?.posted) ? oneLine(r?.posted) : null, dayOf(r?.listed) ? oneLine(r?.listed) : null, dayOf) ?? "",
       url: link(r?.url),
     }))
     .filter((r) => r.title)
@@ -189,14 +191,15 @@ export function renderDigest(d: DigestData): { subject: string; text: string; ht
           : [`You have ${plural(credits, "credit")} left. `, "Add a fact you know", " and you earn another."]
         : ["You have ", `${credits} credits`, " to spend."];
   const creditsLine = creditsParts.join("");
-  const cta = "See this week's roles";
+  // A week with nothing new: the button says what it shows, the roles already open (never "this week's").
+  const cta = heroCount > 0 ? "See this week's roles" : "See all open roles";
   const why = `You get this once a week because you're a Merlin member.${settingsUrl ? " Choose which emails you get in Notifications." : ""}`;
   const listTitle = "New roles by function";
   const restLabel = "Other functions";
 
   /* ---- plain text ---- */
 
-  const roleMeta = (r: (typeof roles)[number]) => [r.meta, r.day ? `listed ${r.day}` : ""].filter(Boolean).join(" · ");
+  const roleMeta = (r: (typeof roles)[number]) => [r.meta, r.dates].filter(Boolean).join(" · ");
   const text = [
     `Hi ${first},`,
     "",

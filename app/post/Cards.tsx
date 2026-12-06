@@ -19,7 +19,8 @@ import { cardSeat, coverOf, hireOfRow, isOpenRole, personBothLocked, personCover
 import { YourSeat, earnNote, useCellUi } from "./ui";
 import { Fit, FnChips, HeldBy, HireLine, LOCKED_TIP, RowFact, SignalLines, UnlockedTag, type SignalRows } from "./Tables";
 import { RoleDate } from "./RoleDate";
-import { freeCompanyNow, unlockFreeWords } from "./display";
+import { freeCompanyNow, proOpensUsed, unlockFreeWords } from "./display";
+import { CAPPED_SHORT } from "@/lib/priceWords";
 import { useFitWhy } from "./Hunt";
 
 /**
@@ -103,8 +104,8 @@ function HiddenLine({ rate, roles = true }: { rate: boolean; roles?: boolean }) 
     <div className="tp-pcard-hidden">
       <IconLock />
       <span>
-        {!roles ? "Unlock company" : rate ? "Company, posting and rate" : "Company and posting"}{" "}
-        <span className="tp-pcard-hidden-cost">· {free ? unlockFreeWords(ui.me).replace(/^Unlock /, "") : `${COMPANY_PRICE_SAY}${roles ? " together" : ""}`}</span>
+        {!roles ? "Open company" : rate ? "Open company, job posting and rate" : "Open company and job posting"}
+        <span className="tp-pcard-hidden-cost">: {proOpensUsed(ui.me) ? CAPPED_SHORT : free ? unlockFreeWords(ui.me).replace(/^(Open company · |Unlock )/, "") : COMPANY_PRICE_SAY}</span>
       </span>
     </div>
   );

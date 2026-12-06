@@ -36,6 +36,8 @@ import { absolutePlace, applyFilters, criteriaOf, EMPTY_FILTERS, icpEmpty, icpSo
 import { useUi } from "../ui";
 import { useAddThem } from "../ui3/AddConfirm";
 import { planKind } from "../display";
+import { planPrice } from "../price";
+import { CAPPED_SHORT } from "@/lib/priceWords";
 import { pipelineAct, usePipeline } from "../pipelineStore";
 import { firstOf, ownOf } from "../firstVisit";
 import { PersonBubble, dayWords, shownPerson, srcLine, useKnownByRecord } from "../PersonBubble";
@@ -346,17 +348,21 @@ export function PeoplePage() {
           </span>
         </button>
       );
-    if (r.i.c.hidden)
+    // The price by the member's plan (price.ts): the trial opens a company's people with it, Free pays 1 credit after it.
+    if (r.i.c.hidden) {
+      const pr = planPrice(live, "person", { companyOpen: false });
       return (
         <span className="tp-stack ppl-wait">
-          <span className="ppl-muted">Opens after the company</span>
-          <span className="tp-stack-sub">Name and title: 1 credit</span>
+          <span className="ppl-muted">{pr.free || pr.capped ? "Opens free with the company" : pr.tag}</span>
+          <span className="tp-stack-sub">{pr.capped ? CAPPED_SHORT : pr.free ? "Free on your plan" : "Then name and title: 1 credit"}</span>
         </span>
       );
+    }
+    const pr = planPrice(live, "person");
     return (
       <span className="tp-stack ppl-locked">
         <NameAndTitle i={r.i} e={r.e} p={r.p!} />
-        <span className="tp-stack-sub">Name and title, one unlock</span>
+        <span className="tp-stack-sub">{pr.free ? "Free on your plan" : `Name and title: ${pr.tag}`}</span>
       </span>
     );
   };

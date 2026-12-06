@@ -226,7 +226,7 @@
 .mk-foot nav { display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center; }
 .mk-foot a, .mk-foot .mk-linkbtn { font: 500 13px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--sage); text-decoration: none; }
 .mk-foot a:hover, .mk-foot .mk-linkbtn:hover { color: var(--bone); }
-.mk-wordmark { font: 400 min(30vw, 440px)/.8 var(--serif); color: var(--canopy); text-align: center; letter-spacing: -.02em; margin: 72px 0 -.14em; user-select: none; white-space: nowrap; }
+.mk-wordmark { font: 400 min(30vw, 440px)/.8 var(--serif); color: var(--canopy); text-align: center; letter-spacing: -.02em; margin: 72px 0 -.14em; user-select: none; white-space: nowrap; pointer-events: none; }
 
 /* the sign-in dialog (SignIn.tsx) in the brand */
 .mk .lp-dialog, .mk .lp-dialog h2 { font-family: var(--sans); }
@@ -306,3 +306,7 @@
   .mk .mk-bench-ticks span:nth-child(2), .mk .mk-bench-ticks span:nth-child(4) { visibility: hidden; }
   .mk .mk-bench-cap { font-size: 16px; }
 }
+
+/* Tap and click targets at every width (messaging audit 2026-12-06, item 13): the header Sign in at least 40px, footer links 44px. */
+.mk-nav-signin { display: inline-flex; align-items: center; min-height: 40px; }
+.mk-foot a, .mk-foot .mk-linkbtn { display: inline-flex; align-items: center; min-height: 44px; }

@@ -40,7 +40,8 @@ import { EMPTY_ICP, SELL_Q, SellFields, SellsPicks, countriesByCount, industries
 import { ICP_NEW_KEYS } from "@/lib/idealClient";
 import { countryKey, statedIcp } from "@/app/post/model";
 import { invitedParts } from "@/lib/notify/format";
-import { ICP_SKIPPED, sixSteps } from "@/app/post/getStarted";
+import { ICP_SKIPPED } from "@/app/post/getStarted";
+import { journeyCard, journeySteps } from "@/app/post/journey";
 import { BrandMark } from "../ui/BrandMark";
 import { radioKeys, radioTab } from "../post/radioGroup";
 import { contactOf, mailto } from "../landing/contact";
@@ -948,11 +949,11 @@ function Done(p: {
   onBack: () => void;
 }) {
   const { me } = p;
-  const close = !me.plan || me.plan.canClose || me.plan.tier === "close" || me.plan.name === "trial" || (me.plan.name === "free" && !me.plan.hadTrial);
-  const six = sixSteps({ me, seatsHeld: p.seatsHeld, close });
+  // Getting started as Home counts it (journey.ts): one list, one count, in the same order.
+  const six = journeyCard(journeySteps(me));
   const head = { label: six.done >= six.of ? `All ${six.of} done` : `${six.done} of ${six.of} done, the rest are waiting`, head: p.opened ? `You are set up, and ${p.opened} is open` : six.done ? "You are set up" : "Nothing is set up yet, and that is fine" };
-  const JUMP: Partial<Record<string, ScreenKey>> = { icp: "ideal", seat: "seats", network: "know", open: "first" };
-  const LINK: Partial<Record<string, string>> = { alert: "?p=find", evidence: "?p=evidence" };
+  const JUMP: Partial<Record<string, ScreenKey>> = { enrich: "seats", network: "know" };
+  const LINK: Partial<Record<string, string>> = { pipeline: "?p=radar" };
   const [link, setLink] = useState("");
   const [copied, setCopied] = useState(false);
   const [asked, setAsked] = useState(false);

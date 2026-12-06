@@ -5,6 +5,7 @@
  * opens first. Showing a column never spends: its locks are the cells' own, each a single purchase,
  * and a column filled for many rows at once runs from Tools with a quote first.
  */
+import { evidencePlan } from "@/lib/billing/rules";
 import type { RecordType } from "../model";
 import { Anchored, useUi } from "../ui";
 import { COLUMNS, costWords } from "./columns";
@@ -38,7 +39,7 @@ export function ColumnPicker({ anchor, type, picked, onChange, onReset, onClose 
                 {(c.needs || c.tip) && <span className="wb-col-sub">{c.needs ?? c.tip}</span>}
               </span>
               {c.plan === "close" && !close ? (
-                <span className="wb-cost gate">Close</span>
+                <span className="wb-cost gate">{evidencePlan()}</span>
               ) : (
                 <span className={`wb-cost ${c.cost === "free" ? "free" : "paid"}`}>{c.id === "company" ? "Opens" : costWords(c.cost)}</span>
               )}

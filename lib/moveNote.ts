@@ -128,7 +128,7 @@ export function sawClause(row: RadarRow, company: string): string | null {
     case "adjacent":
       return `${company} ${lowerFirst(head)}`;
     case "role": {
-      const t = safeRole(head.replace(/^New open role:\s*/i, ""));
+      const t = safeRole(head.replace(/^(?:New )?open role:\s*/i, ""));
       return t ? `${company} posted an open ${t} role` : `${company} posted an open fractional role`;
     }
     case "seat": {

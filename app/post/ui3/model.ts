@@ -13,6 +13,7 @@
  *   relBand      a relationship band (Strong, Good, Fading, Cold) only where the app derives one
  *                (mail and calendar, messages on Merlin); null otherwise, and nothing is shown.
  */
+import { roleAgoWords } from "@/lib/roleDates";
 import type { ClientMark, IcpKey, Me } from "@/lib/tableTypes";
 import { ICP_FACT, ICP_KEYS, ICP_WORDS, fitBand, fitOrder, matchedSellsFacts, practiceFit, type FitBand } from "@/lib/idealClient";
 import type { Warmth } from "@/lib/google/types";
@@ -237,6 +238,8 @@ export interface OpenRole {
   title: string;
   /** "3 days ago". */
   ago: string | null;
+  /** "Posted 3 days ago", or "Seen by Merlin 3 days ago" when the board gave no posting day (lib/roleDates.ts). */
+  dated: string | null;
   fresh: boolean;
   /** The posted rate, only when the posting gave one and the member sees it. */
   rate: string | null;
@@ -259,7 +262,7 @@ export function openRole(i: CoInfo, myFn: string | null): OpenRole | null {
   const role = shown(e.cells.role);
   const since = openSince(e);
   const rate = e.cells.rate && e.cells.rate.s === "value" ? e.cells.rate.v : null;
-  return { e, title: role ?? (f ? `Fractional ${f} role` : "An open fractional role"), ago: agoWords(since), fresh: freshIso(since), rate, mine: !!fn && f === fn };
+  return { e, title: role ?? (f ? `Fractional ${f} role` : "An open fractional role"), ago: agoWords(since), dated: roleAgoWords(e.posted, e.opened), fresh: freshIso(since), rate, mine: !!fn && f === fn };
 }
 
 /** A relationship band, only where the app derives one (Warmth from mail, calendar or messages). */

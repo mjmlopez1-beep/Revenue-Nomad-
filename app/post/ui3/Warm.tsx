@@ -12,6 +12,7 @@
  * Everything Warm paths does today (the map and list of every company's way in, its filters and
  * sources, the step-by-step plan with No reply yet and Can't help) is one click away.
  */
+import { cappedCount } from "@/lib/priceWords";
 import { useSkinArt } from "./skinArt";
 import { TerraceDoor } from "./terrace";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -818,10 +819,14 @@ export function LockedWays({ ids, n }: { ids: string[]; n: number }) {
   if (!cos.length)
     return <span className="m-sub">Open the company to see who can introduce you. Target Companies lists it, and says what opening it costs before anything is spent.</span>;
   const trialLeft = me.proOpens ? me.proOpens.left : null;
-  const take = trialLeft === null ? cos : cos.slice(0, Math.max(0, trialLeft));
   const free = trialLeft !== null || me.openAll;
-  const cost = free ? 0 : Math.max(0, take.length * COMPANY_PRICE - (freeCompanyNow(me) ? COMPANY_PRICE : 0));
-  const label = take.length === 1 ? (free ? "Open it free" : `Open it · ${cost} credits`) : free ? `Open all ${take.length} free` : `Open all ${take.length} · ${cost} credits`;
+  // On Free, never offer a spend above the balance (messaging audit, Warm paths): as many as the credits open now.
+  const freeOne = !free && freeCompanyNow(me) ? 1 : 0;
+  const affords = free ? cos.length : freeOne + Math.floor(Math.max(0, me.credits ?? 0) / COMPANY_PRICE);
+  const take = trialLeft !== null ? cos.slice(0, Math.max(0, trialLeft)) : cos.slice(0, Math.max(0, affords));
+  const cost = free ? 0 : Math.max(0, (take.length - freeOne) * COMPANY_PRICE);
+  const short = !free && take.length < cos.length;
+  const label = take.length === 1 ? (cost === 0 ? "Open it free" : `Open it · ${cost} credits`) : cost === 0 ? `Open all ${take.length} free` : short ? `Open ${take.length} · ${cost} credits` : `Open all ${take.length} · ${cost} credits`;
   const go = async () => {
     if (busy || !take.length) return;
     setBusy(true);
@@ -865,9 +870,16 @@ export function LockedWays({ ids, n }: { ids: string[]; n: number }) {
           <Ic n="building" />
           {busy ? "Opening" : label}
         </button>
-      ) : (
-        <span className="m-small">Your trial opened its {me.proOpens?.of ?? ""} companies today. More open tomorrow.</span>
-      )}
+      ) : trialLeft !== null ? (
+        <span className="m-small">Trial: {cappedCount(me.proOpens?.of)}</span>
+      ) : null}
+      {short ? (
+        <span className="m-small" data-balance-note>
+          {take.length
+            ? `You have ${me.credits ?? 0} ${(me.credits ?? 0) === 1 ? "credit" : "credits"}: enough to open ${take.length} now. Each one opens for ${COMPANY_PRICE} credits.`
+            : `Opening a company costs ${COMPANY_PRICE} credits. You have ${me.credits ?? 0}. Add a fact Merlin doesn't have to earn 1 credit.`}
+        </span>
+      ) : null}
     </>
   );
 }

@@ -7,8 +7,8 @@
  * connections file and a contacts file), Notifications (the same switches as Alerts and workflows),
  * Signature (MySignature.tsx), Privacy (the directory, the name on your seats, leads), Your agents
  * (Stage 7a's card to Agent access), Plan (to Plan and billing) and Your account (the sign-in link,
- * closing the account with 30 days to bring it back). On the left, Your setup: what is done, what
- * is next.
+ * closing the account with 30 days to bring it back). On the left, Getting started: the same list,
+ * count and next step as Home's (journey.ts journeyCard).
  *
  * Every switch and every Save goes to the home it has today; nothing new is stored. Members cannot
  * export anything from Merlin (the owner's rule): there is no export or download here.
@@ -51,7 +51,8 @@ import { planLine } from "../navModel";
 import { CARD_LINE_MAX, CARD_CITY_MAX } from "../fractionalsModel";
 import { alertGroups, type ChanKey, type Row } from "../alerts/model";
 import { onSettingsAt, takeSettingsAt, takeSlackNotice, atOf, type ConnKey } from "./at";
-import { RADAR_FREQ, SECTIONS, secLead, chipCall, connRows, listsLine, notifRows, sampleNote, secName, setupMeter, type SecKey, type NotifCall } from "./model";
+import { RADAR_FREQ, SECTIONS, secLead, chipCall, connRows, listsLine, notifRows, sampleNote, secName, type SecKey, type NotifCall } from "./model";
+import { journeyCount } from "../journey";
 import { Connections, googleNoticeWords, type ConnData } from "./Connections";
 import { useClay } from "../clayClient";
 import { closePref, send } from "./calls";
@@ -166,16 +167,15 @@ export function SettingsPage() {
   const canClose = me.plan?.canClose ?? true;
   const [sigSt, setSig] = useMySignature();
   const g = net.view?.google ?? null;
-  const source = (!!g && g.status !== "reconnect") || !!paths?.linkedin || !!paths?.csv || !!lixView?.info || !!me.started?.network;
-  const meter = setupMeter({
-    headline: !!me.headline?.trim(),
-    icp: !icpEmpty(me.icp) && !!me.function,
-    seats: c.shell.seats.length,
-    source,
-    voice: !!me.voice,
-    sig: canClose ? (sigSt.loaded ? !!sigSt.sig : false) : null,
-    alert: (me.savedViews ?? []).some(alertOn),
-  });
+  // Getting started, as Home and the rail's card count it (journey.ts): one list, one count, one next step.
+  const card = c.start.card;
+  const meter = {
+    items: card.steps.map((s) => ({ key: s.key, label: s.label, done: s.done })),
+    done: card.done,
+    text: journeyCount(card),
+    next: card.next,
+    note: card.next ? `Next: ${card.next.label}.` : "All set. Nothing is waiting on you.",
+  };
   const nowMs = Date.now();
   const rows = connRows({
     google: net.off || !net.view ? (net.off ? null : { configured: true, link: null, gmail: null, claude: null, syncing: false, companies: 0 }) : { configured: net.view.configured, verified: net.view.verified, link: g, gmail: net.view.gmail, claude: net.view.claude, syncing: net.view.syncing, companies: net.view.companies?.length ?? 0 },
@@ -199,11 +199,7 @@ export function SettingsPage() {
     if (c.phone) window.scrollTo(0, 0);
   };
   const runNext = () => {
-    const n = meter.next;
-    if (!n) return;
-    if ("sec" in n.go) return go(n.go.sec, n.go.sec === "conn" ? (net.off ? "linkedin" : "google") : undefined);
-    if (n.go.page === "seats") return c.openSeats();
-    c.openPage(n.go.page);
+    if (meter.next) c.start.runJourney(meter.next.key);
   };
 
   const dirty: Partial<Record<SecKey, boolean>> = {
@@ -269,7 +265,7 @@ export function SettingsPage() {
     <nav className="st-nav" aria-label="Settings sections">
       <div className={`st-meter${meter.next ? " next" : ""}`}>
         <span className="st-meter-h">
-          <strong>Your setup</strong>
+          <strong>Getting started</strong>
           <span className="num">{meter.text}</span>
         </span>
         <span className="st-ticks" aria-hidden>
@@ -287,9 +283,9 @@ export function SettingsPage() {
           ))}
         </ul>
         <span className="st-meter-note">{meter.note}</span>
-        {meter.next && !("sec" in meter.next.go && meter.next.go.sec === sec) && (
+        {meter.next && (
           <button type="button" className="btn btn-pine btn-sm st-next" onClick={runNext}>
-            {meter.next.next}
+            {meter.next.go}
           </button>
         )}
       </div>

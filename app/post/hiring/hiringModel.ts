@@ -20,6 +20,8 @@
  *   Status    Pitched (the member wrote to the company: their pipeline at Sent or later), New
  *             (first seen since their last visit, and not opened here yet), else Seen.
  */
+import { evidenceLine } from "@/lib/billing/rules";
+import { roleAgoWords, roleDateWords } from "@/lib/roleDates";
 import { closestOf } from "../workbench/closest";
 import type { EngagementRec, Me, SavedViewRec } from "@/lib/tableTypes";
 import { wayBandOf } from "@/lib/paths/rank";
@@ -65,14 +67,15 @@ export function inView(rows: readonly Row[], view: HireView, myFn: string | null
 /* ---------- the columns' words ---------- */
 
 /** When the role was listed, the way the row says it: "Nov 22", "Today", and whether it is new this week (the dot). */
-export function listedOf(e: EngagementRec, now = Date.now()): { day: string; ago: string; fresh: boolean } {
+export function listedOf(e: EngagementRec, now = Date.now()): { day: string; ago: string; fresh: boolean; words: string } {
   const fmt = (iso: string) => dayOf(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  if (e.closed) return { day: `Closed ${fmt(e.closed)}`, ago: e.opened ? `Listed from ${fmt(e.opened)}` : "", fresh: false };
+  if (e.closed) return { day: `Closed ${fmt(e.closed)}`, ago: e.opened ? `Listed from ${fmt(e.opened)}` : "", fresh: false, words: `Closed ${fmt(e.closed)}` };
   const since = openSince(e);
-  if (!since) return { day: "Not dated", ago: "", fresh: false };
-  const days = Math.max(0, Math.floor((now - dayOf(since).getTime()) / DAY));
-  const ago = e.unseen ? "May be closed" : days === 0 ? "Today" : days === 1 ? "Yesterday" : `${days} days ago`;
-  return { day: fmt(since), ago, fresh: newThisWeek(e, now) };
+  if (!since) return { day: "Not dated", ago: "", fresh: false, words: "Not dated" };
+  // "Posted 3 days ago" only from the posting's own day; a board that gave none reads "Seen by Merlin 3 days ago".
+  const rel = roleAgoWords(e.posted, e.opened, now) ?? "";
+  const ago = e.unseen ? "May be closed" : rel;
+  return { day: fmt(since), ago, fresh: newThisWeek(e, now), words: roleDateWords(e.posted, e.opened, fmt) ?? fmt(since) };
 }
 
 /**
@@ -291,14 +294,14 @@ export function hiringColumns(x: ColCtx): ColumnDef[] {
       const n = new Set(rows.map((r) => fnOf(r.e!) ?? "")).size;
       return `${n} ${n === 1 ? "function" : "functions"}`;
     }, { def: true, sort: "fn" }),
-    col("company", "Company", "minmax(180px, 1.3fr)", (rows) => `${pct(count(rows, (r) => !r.i.c.hidden), rows.length)}% open`, { def: true, fixed: true, cost: 2, tip: "Its name, website and the postings of its open roles open with the company. Pro and Close: everything is open. Free in your trial, up to 40 a day." }),
-    col("listed", "Listed", "minmax(88px, 0.6fr)", (rows) => `${count(rows, (r) => newThisWeek(r.e!, x.now))} this week`, { def: true }),
+    col("company", "Company", "minmax(180px, 1.3fr)", (rows) => `${pct(count(rows, (r) => !r.i.c.hidden), rows.length)}% open`, { def: true, fixed: true, cost: 2, tip: "Its name, website and the postings of its open roles open with the company. On Pro, everything is open. Free in your trial, up to 40 a day." }),
+    col("listed", "Posted or first seen", "minmax(112px, 0.6fr)", (rows) => `${count(rows, (r) => newThisWeek(r.e!, x.now))} this week`, { def: true }),
     col("rate", "Rate", "minmax(110px, 0.7fr)", (rows) => `${pct(count(rows, (r) => rateOf(r) !== "none"), rows.length)}% posted a rate`, { def: true, cost: 1, needs: "Comes with the posting", tip: "The rate the posting gave. No rate posted when it gave none." }),
     col("hours", "Hours", "minmax(70px, 0.5fr)", (rows) => `${pct(count(rows, (r) => hoursOf(r).known), rows.length)}% posted`, { def: true, num: true }),
     col("fit", "Fit to you", "minmax(124px, 0.8fr)", (rows) => `${pct(count(rows, (r) => fitOf(r, x.me).tier >= 2), rows.length)}% strong or good`, { def: true, sort: "best" }),
     col("way", "Your way in", "minmax(150px, 1.1fr)", (rows) => `${pct(count(rows, (r) => wayOf(r, x.ways, x.first).has), rows.length)}% have a path`, { def: true }),
     col("status", "Status", "minmax(88px, 0.6fr)", (rows) => `${count(rows, (r) => statusOf(r, x.status).k === "new")} new to you`, { def: true }),
-    col("evidence", "Closest evidence", "minmax(170px, 1fr)", (rows) => `${pct(count(rows, (r) => !!closestOf(r.i.c.id)), rows.length)}% matched`, { plan: "close", tip: "Your closest case study for this role. Evidence Bank, on the Close plan." }),
+    col("evidence", "Closest evidence", "minmax(170px, 1fr)", (rows) => `${pct(count(rows, (r) => !!closestOf(r.i.c.id)), rows.length)}% matched`, { plan: "close", tip: `Your closest case study for this role. ${evidenceLine()}` }),
     col("sizeHq", "Size and HQ", "minmax(150px, 0.9fr)", (rows) => `${pct(count(rows, (r) => !!shown(r.i.c.cells.employees)), rows.length)}% on file`, { sort: "employees" }),
     col("past", "Past fractional hires", "minmax(140px, 0.8fr)", (rows) => `${pct(count(rows, (r) => r.i.c.friendly.fractional > 0), rows.length)}% hired before`),
   ];
@@ -382,8 +385,31 @@ export function rolesWords(n: number, x: { view: HireView; myFn: string | null; 
 /** What the default view lists and counts (the sidebar's Hiring now count is the same): the member's function, lifted when none of it fits. */
 export const listedCount = (h: Pick<HireCounts, "fn" | "all" | "listedMine">) => (h.fn ? h.listedMine.length : h.all.length);
 
+/**
+ * The empty list's one line (messaging audit R2): said once, with the reason. A filter that leaves nothing says the
+ * filter and how many it hides ("Clear filters" sits beside it); the foot then says nothing more.
+ */
+export function emptyWords(x: { view: HireView; myFn: string | null; filtered: boolean; all: number }): string {
+  if (x.view === "closed") return "No role came down in the last 30 days with these filters.";
+  if (x.view === "pitched") return "Nothing pitched yet.";
+  const fn = x.myFn && x.view === "mine" ? `${x.myFn} ` : "";
+  if (x.filtered) return x.all > 0 ? `No open ${fn}roles match these filters. Clear them to see all ${x.all.toLocaleString("en-US")}.` : `No open ${fn}roles match these filters.`;
+  return `No open ${fn}roles right now.`;
+}
+
+/**
+ * The scan's part of the status line: when Merlin last read the job boards. "The first scan runs this week" only while
+ * no role is on file at all: never beside roles already listed.
+ */
+export function scanLine(scan: { lastOkAt?: string | null; lastRunAt?: string | null } | null, roles: number, fmt: (iso: string) => string = (x) => x.slice(0, 10)): string | null {
+  if (scan?.lastOkAt) return `last scan ${fmt(scan.lastOkAt)}`;
+  if (scan?.lastRunAt) return "the last scan could not read the job boards";
+  return roles > 0 ? null : "the first scan runs this week";
+}
+
 export function footWords(x: { view: HireView; shown: number; total: number; mine: number; myFn: string | null; filtered: boolean; pitched: number; icpOn?: boolean }): { text: string; go: { label: string; to: HireView | "clear" } | null } {
-  if (!x.shown && x.filtered) return { text: "No open roles match these filters.", go: { label: "Clear filters", to: "clear" } };
+  // The empty list says it (emptyWords, with Clear filters): the foot doesn't say it twice.
+  if (!x.shown && x.filtered) return { text: "", go: null };
   if (x.view === "pitched")
     return { text: x.pitched ? `${x.pitched} ${x.pitched === 1 ? "role" : "roles"} at companies you wrote to. They are in your pipeline too.` : "Nothing pitched yet. Draft a note from a role and mark it sent, and it moves here.", go: { label: "Show all functions", to: "all" } };
   if (x.view === "closed") return { text: "Roles that came down in the last 30 days. A company that just filled a role often needs help around it.", go: { label: "Back to open roles", to: x.myFn ? "mine" : "all" } };

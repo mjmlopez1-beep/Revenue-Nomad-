@@ -11965,6 +11965,7 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
           // The region and country, never the city: what a hidden company shows.
           region: geo.country ? [geo.region, country].filter(Boolean).join(", ") : hq ? hqRegion(hq) || null : null,
           listed: seen(e).slice(0, 10) || null,
+          posted: tracks.get(e.id)?.postedAt?.slice(0, 10) || null,
           url: `${url}&c=${encodeURIComponent(pubId(e.companyId))}`,
         };
       });

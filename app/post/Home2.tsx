@@ -11,12 +11,12 @@
  *                 directory question, Quick starts, "Your market, from found to won" from real
  *                 counts, and Your lists (All, Recent, Favorites; Holds, Rows, New, Filled in, the
  *                 alert switch, Opened, "Made for you").
- *   first visit   "What Home is for" (dismissible), Getting started's six steps, Ask Merlin with
+ *   first visit   "What Home is for" (dismissible), Getting started's steps, Ask Merlin with
  *                 starter questions, "Already here for you", the funnel as it starts, the starter
  *                 lists made from the ideal client (turning one's alert on saves it: step 5).
  *
  * Its props are Home's own (HomeProps, the same TradingPost gives HomePage) plus Getting started's
- * six steps (getStarted.ts sixSteps) and their buttons, `first` (firstVisit.ts), the strip's
+ * steps (journey.ts journeyCard, the one list) and their buttons, `first` (firstVisit.ts), the strip's
  * dismissal (Profile.stripsOff), the header's actions, Ask's hand-off and Find. The page registry
  * (shell/pages.tsx Home2P) mounts it.
  *
@@ -51,14 +51,14 @@ import { placeRows, savedViewPlace } from "./place";
 import { AskBar } from "./AskBar";
 import { fillRate } from "./find/findModel";
 import { alertWords, icpChips, kindLabel, kindOfList, listAct, listsOf, readFavs, starterLists, writeFavs, type SavedListRec, type StarterList } from "./find/lists";
-import { sixLine, type SixKey, type SixSteps as SixStepsT } from "./getStarted";
+import { journeyCount as sixLine, stepsLeftLine, type JourneyKey as SixKey, type StartCard as SixStepsT } from "./journey";
 import { planLine } from "./firstVisit";
 import "./home2.css";
 
 /* ---------- Home ---------- */
 
 export interface Home2Props extends HomeProps {
-  /** Getting started (getStarted.ts sixSteps), or null while it is hidden. */
+  /** Getting started (journey.ts journeyCard), or null while it is hidden. */
   six: SixStepsT | null;
   /** A step's button. */
   runSix: (k: SixKey) => void;
@@ -109,7 +109,9 @@ export function Home2(p: Home2Props) {
   const daySub = first
     ? me.proOpens
       ? `${planLine(me.plan)}Any company opens free, up to ${me.proOpens.of} a day.`
-      : "Merlin's own data is all here. The six steps below are your list for today."
+      : p.six
+        ? stepsLeftLine(p.six)
+        : "Merlin's own data is all here. Your moves for today are below."
     : todoN
       ? `${["", "One move", "Two moves", "Three moves", "Four moves", "Five moves"][Math.min(todoN, 5)] || `${todoN} moves`} for today. About ${Math.max(2, todoN * 2)} minutes.`
       : loading
@@ -285,12 +287,11 @@ function SixSteps({ six, me, run, big, onHide }: { six: SixStepsT; me: Me; run: 
             Hide
           </button>
         )}
-        <span className="h2-gs-line">Each step says what you give, what you get and how long it takes. Do them in any order. Nothing here spends a credit.</span>
+        <span className="h2-gs-line">Each step says what you get, then what it takes.</span>
       </div>
       <ol className="h2-gs-list">
         {steps.map((s, k) => {
-          // The ideal client, once given, reads back as what the member said.
-          const said = s.key === "icp" && s.done ? icpChips(me).map((c) => c.replace(/^[^:]+: /, "")).join(" · ") : "";
+          const said = "";
           return (
             <li key={s.key} className={`h2-gs-row${k === next ? " next" : ""}`}>
               <span className={`h2-gs-dot${s.done ? " done" : k === next ? " next" : ""}`} aria-hidden>
@@ -313,7 +314,7 @@ function SixSteps({ six, me, run, big, onHide }: { six: SixStepsT; me: Me; run: 
                 </span>
               </span>
               <span className="h2-gs-earns">
-                <strong>Earns:</strong> {s.gives}
+                <strong>You get:</strong> {s.gives}
               </span>
               <span className="h2-gs-time">{s.done ? "Done" : s.time}</span>
               <span className="h2-gs-go">

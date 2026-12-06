@@ -23,7 +23,7 @@
  *          its 100 credits, lands when the trial ends. With less left it is charged at once.
  */
 import { billingLive, planOf, pausedAt, type PlanRecord } from "../plan";
-import { closeHiddenOn, planShow, setPlanShow, type PlanShow } from "../soon";
+import { SOON_TAG, closeHiddenOn, planShow, setPlanShow, type PlanShow } from "../soon";
 
 export const PRICES = { month: 59, year: 590, closeMonth: 79, closeYear: 790, topup: 19, aiPack: 15 } as const;
 /** New proposals Merlin drafts on Close each UTC calendar month (edits and changes don't count). */
@@ -42,6 +42,10 @@ export const AGENT_PLAN = "Agent access is on Pro and Close. Move to Pro to conn
 /** The plan that holds the Close features (signature, contracts, drafting from a call), by name: Pro while Close is hidden (canClose opens them on Pro then), else Close. */
 export const closeTierName = () => (planShow().closeHidden ? TIER_NAME.pro : TIER_NAME.close);
 /** The plans agent access is on, as the member sees them: "Pro" while Close is hidden (lib/soon.ts), else "Pro and Close". */
+/** Where Evidence Bank is, as a pill or a line says it: "Coming soon" while it is, else the plan it is on (Pro while Close is hidden). Never sells Close while it is soon. */
+export const evidencePlan = () => (planShow().soon.includes("evidence") ? SOON_TAG : planShow().closeHidden ? TIER_NAME.pro : TIER_NAME.close);
+/** The line for a member without it: "Evidence Bank is coming soon." or "Evidence Bank comes with the Close plan." */
+export const evidenceLine = () => (planShow().soon.includes("evidence") ? "Evidence Bank is coming soon." : `Evidence Bank comes with the ${evidencePlan()} plan.`);
 export const agentPlans = () => (planShow().closeHidden ? TIER_NAME.pro : `${TIER_NAME.pro} and ${TIER_NAME.close}`);
 /** What the member's assistant does for them, in the app's words: proposals only while Proposals is live. */
 export const agentDoes = () => `finds companies, adds what you know and drafts ${planShow().soon.includes("proposals") ? "outreach" : "proposals"}, as you`;

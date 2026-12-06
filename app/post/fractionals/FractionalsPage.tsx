@@ -26,6 +26,7 @@
  * never listed. Free on every plan; nothing here spends a credit but a locked company's own unlock, which
  * asks first (ui.unlock). No export.
  */
+import { evidenceLine, evidencePlan } from "@/lib/billing/rules";
 import { Count, countText } from "../loadState";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { FractionalRec, Me } from "@/lib/tableTypes";
@@ -1401,10 +1402,10 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
           ) : (
             <div className="fy-sw">
               <span className="fy-sw-b fy-sw-static">
-                Show evidence on my card <span className="fy-pill">Close</span>
+                Show evidence on my card <span className="fy-pill">{evidencePlan()}</span>
               </span>
               <span className="fy-sub">
-                Evidence Bank comes with the Close plan.{" "}
+                {evidenceLine()}{" "}
                 <a href={c.hrefOf("evidence")} onClick={(e) => (e.preventDefault(), c.openPage("evidence"))}>
                   See what it does
                 </a>

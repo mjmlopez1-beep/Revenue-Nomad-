@@ -166,7 +166,9 @@ check('the Evidence Bank says Merlin builds case studies from your email, not Cl
 console.log('\n4. "Merlin" speaks in the app, not "Revenue Nomad" or "we"');
 // Allowed: the member's own invite text ("Merlin from Revenue Nomad") and a member of the directory. A fact's source is
 // "Merlin's own research", and set-up names "your fractional directory profile" (fresh-eyes cross-brand): one brand inside the app.
-const RN_OK = /Merlin from Revenue Nomad|Revenue Nomad member/;
+// Set-up's "Use your Revenue Nomad profile" names the network a member published on (messaging audit 2026-12-06, M29:
+// a new member did not know "fractional directory profile"; 4 of 5 said "my Revenue Nomad profile").
+const RN_OK = /Merlin from Revenue Nomad|Revenue Nomad member|Revenue Nomad profile/;
 const rn = scan(APP, /Revenue Nomad/, (w) => RN_OK.test(w));
 check('"Revenue Nomad" in the app only as a source or the network members published on', rn.length === 0, rn);
 // Merlin's own system lines never say "we": "We couldn't reach Merlin", "We'll email you", "Tell us".

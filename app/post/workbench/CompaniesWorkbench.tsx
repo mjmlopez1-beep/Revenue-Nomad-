@@ -14,10 +14,13 @@
  * highlighted lock on the first row ("Open your first company. Free on the trial"), Tools closed,
  * and a one-line strip that moves to the next step (save the list with an alert) once it opens.
  */
+import { evidencePlan } from "@/lib/billing/rules";
 import { keepPlace } from "../ui3/model";
 import { markOpened, useFlashRow } from "../keepOpened";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { COMPANY_PRICE, RN_EMPLOYEES, RN_REVENUE } from "@/lib/tableFields";
+import { cappedCount } from "@/lib/priceWords";
+import { proOpensUsed } from "../display";
 import type { Me, View } from "@/lib/tableTypes";
 import { bestBuyer, buyerNoteMove, moveSent } from "@/lib/moves";
 import { IconLock, IconX, useToast } from "../../ui/shared";
@@ -306,6 +309,8 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   /* ----- first visit ----- */
   const heroRow = first && type === "companies" && !opened ? inView.find((r) => r.i.c.hidden) ?? null : null;
   const freeOpen = !!live.proOpens && live.proOpens.left > 0;
+  // The trial's companies for today are used: the row says so before any click, with no price (price.ts).
+  const capped = proOpensUsed(live);
   const openHero = async (r: Row) => {
     setHeroBusy(true);
     pin(r.key);
@@ -321,13 +326,23 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
             {lockedPairOn(live, !!ui.fitsLocked?.(heroRow.i.c.id)) ? (
               // Free, and it fits their ideal client: the two choices (LockedPair.tsx).
               <LockedPair id={heroRow.i.c.id} onOpened={() => (setOpened(heroRow.i.c.id), flash(heroRow.key))} />
+            ) : capped ? (
+              <button type="button" className="btn btn-outline wb-hero-btn" disabled>
+                <IconLock size={14} /> Opens tomorrow
+              </button>
             ) : (
               <button type="button" className="btn btn-pine wb-hero-btn" onClick={() => void openHero(heroRow)} disabled={heroBusy} aria-busy={heroBusy}>
                 <IconLock size={14} /> Open your first company
               </button>
             )}
             <span className="wb-hero-note">
-              <strong>{freeOpen ? "Free on your plan." : `${COMPANY_PRICE} credits.`}</strong> You see its name, its website and who held the seat.
+              {capped ? (
+                <strong>{cappedCount(live.proOpens?.of)}</strong>
+              ) : (
+                <>
+                  <strong>{freeOpen ? "Free on your plan." : `${COMPANY_PRICE} credits.`}</strong> You see its name, its website and who held the seat.
+                </>
+              )}
             </span>
             <span className="wb-hero-facts">{heroRow.i.teaser}</span>
           </span>
@@ -561,7 +576,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
             Add who decides
           </button>
           <button type="button" className="wb-askchip" onClick={() => onDo({ kind: "evidence" })}>
-            Match my evidence{evidenceGated && <span className="wb-pill-gate">Close</span>}
+            Match my evidence{evidenceGated && <span className="wb-pill-gate">{evidencePlan()}</span>}
           </button>
         </div>
       )}

@@ -334,10 +334,11 @@ async function main() {
     // 5. Crystal Ball: one scale, Today means today, no stray period, a date said once.
     const rt = await import("../lib/radar/types");
     const cm = await import("../app/post/crystal/crystalModel");
-    check("P2.5 the legend, word for word", rt.STRENGTH_LEGEND === "Strong: likely soon. Building: signs adding up. Early: one sign so far." && read("app/post/ui3/Crystal.tsx").includes("{STRENGTH_LEGEND} Each dot is a signal"));
-    check("P2.5 one scale: High, Medium, Low read Strong, Building, Early", rt.STRENGTH_WORD.High === "Strong" && rt.STRENGTH_WORD.Medium === "Building" && rt.STRENGTH_WORD.Low === "Early" && cm.strengthOf({ band: "Medium", sigs: [] }, "2026-12-02").word === "Building");
-    check("P2.5 the chip and the old table say the scale, never High/Medium/Low or likelihood", /\{LIKELIHOOD_WORD\[band\]\}/.test(read("app/ui/system.tsx")) && !/\$\{band\} likelihood/.test(read("app/ui/system.tsx")) && /Strong and Building come by email\. Early shows only here\./.test(read("app/post/crystal/CrystalBall.tsx")) && !/Hiring odds/.test(read("app/post/network/Ways.tsx")));
-    check("P2.5 emails too: no 'likelihood', the scale's word", !/likelihood</.test(read("lib/radar/format.ts")) && /STRENGTH_WORD\[c\.band\]/.test(read("lib/radar/format.ts")));
+    // The messaging audit (2026-12-06, item 4): the one scale is "Likely: High / Medium / Low".
+    check("P2.5 the legend, word for word", rt.STRENGTH_LEGEND === "Likely: High, soon. Medium, signs adding up. Low, one sign so far." && read("app/post/ui3/Crystal.tsx").includes("{STRENGTH_LEGEND} Each dot is a signal"));
+    check("P2.5 one scale: High, Medium, Low, said \"Likely: High\"", rt.STRENGTH_WORD.High === "High" && rt.STRENGTH_WORD.Medium === "Medium" && rt.STRENGTH_WORD.Low === "Low" && rt.likelyWord("Medium") === "Likely: Medium" && cm.strengthOf({ band: "Medium", sigs: [] }, "2026-12-02").word === "Medium");
+    check("P2.5 the chip and the old table say the one scale, never likelihood", /\{LIKELIHOOD_WORD\[band\]\}/.test(read("app/ui/system.tsx")) && !/\$\{band\} likelihood/.test(read("app/ui/system.tsx")) && /You get an email when a High or Medium company moves\./.test(read("app/post/crystal/CrystalBall.tsx")) && !/Hiring odds/.test(read("app/post/network/Ways.tsx")));
+    check("P2.5 emails too: no 'likelihood', the scale's word", !/likelihood</.test(read("lib/radar/format.ts")) && /likelyWord\(c\.band\)/.test(read("lib/radar/format.ts")));
     check("P2.5 no stray period in front of a row's line", cm.sigLine(". Hired a fractional CFO", "") === "Hired a fractional CFO" && cm.sigLine("· Raised $4M", "Nov 20") === "Raised $4M, Nov 20" && cm.sigParts(". Hired a fractional CFO · why").what === "Hired a fractional CFO");
     check("P2.5 a date reads once, capitalised", cm.sigLine("Hired a fractional Marketing leader in Jun 2026", "Jun 1") === "Hired a fractional Marketing leader in Jun 2026" && cm.sigLine("New open role: Fractional CFO", "Jun 1") === "New open role: Fractional CFO, Jun 1" && cm.sigLine("New open role: Fractional CFO", "Today") === "New open role: Fractional CFO, today");
     const day = "2026-12-02";

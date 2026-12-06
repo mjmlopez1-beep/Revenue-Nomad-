@@ -100,7 +100,7 @@ function LostLink({ support, emailOn }: { support: string | null; emailOn: boole
     );
   return (
     <p className="lp-dialog-help">
-      {emailOn ? "No email from Merlin? Check spam, or ask the member who invited you to send your link again." : "Can't find your link? Ask the member who invited you to send your link again."}
+      {emailOn ? "No email from Merlin? Check spam, then send it again." : "Can't find your link? Ask the member who invited you to send your link again."}
     </p>
   );
 }
@@ -220,6 +220,10 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
       setDigitsErr("Type the 6 digits from the email.");
       return;
     }
+    if (!mail.trim()) {
+      setDigitsErr("Type your email above first. The code works with the email it went to.");
+      return;
+    }
     setDigitsBusy(true);
     setDigitsErr(null);
     const r = await post({ signInCode: { email: mail.trim(), code: v } });
@@ -233,43 +237,11 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
     setDigitsBusy(false);
   };
 
-  return (
-    <div className="lp-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={panelRef} className="lp-dialog lp-dialog-pic" role="dialog" aria-modal="true" aria-labelledby={`${id}-h`}>
-        {/* Beside the form on a wide screen: the doorway, quiet, on a mint panel. On a phone the Nomad alone, small, by the title. */}
-        <div className="lp-dialog-art" aria-hidden>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {brand ? <img className="lp-dialog-arch" src="/brand/skin/art/arch.webp" srcSet="/brand/skin/art/arch.webp 1x, /brand/skin/art/arch@2x.webp 2x" alt="" /> : <Doorway />}
-        </div>
-        <div className="lp-dialog-head">
-          <h2 id={`${id}-h`}>Sign in</h2>
-          {brand ? null : <NomadArt pose="wave" height={40} className="lp-dialog-nomad" />}
-          <button type="button" className="btn btn-ghost btn-sm lp-dialog-x" onClick={onClose} aria-label="Done">
-            <IconX />
-          </button>
-        </div>
-        {note ? (
-          <p className={`lp-dialog-note${noteTone === "error" ? " lp-dialog-note-err" : ""}`} role={noteTone === "error" ? "alert" : undefined}>
-            {note}
-          </p>
-        ) : (
-          <p className="lp-dialog-sub">
-            {emailOn ? "Merlin emails you a link that signs you in. There is no password." : "Paste your personal link, or the code at the end of it. There is no password."}
-          </p>
-        )}
-
-        {/* With email on, the email link comes first. Pasting a link or code is the second way in. */}
-        {emailOn &&
-          (mailState === "sent" ? (
-            <form onSubmit={signInWithCode} noValidate className="lp-dialog-form">
-              {/* Once something went wrong, the error is the message: the green note goes. */}
-              {digitsErr || codeErr ? null : (
-                <p className="lp-dialog-ok" role="status">
-                  If that email is on Merlin, a link is on its way. It works once, for 20 minutes. Check spam if it doesn&apos;t show up.
-                </p>
-              )}
+  /** The 6-digit code box: shown from the start, under the email (the code goes with the email it was sent to). */
+  const codeField = (label: string) => (
+    <>
               <label className="lp-field-label" htmlFor={`${id}-digits`}>
-                On another device? Type the 6-digit code from the email
+                {label}
               </label>
               <div className="lp-dialog-row">
                 <input
@@ -298,6 +270,45 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
                   {digitsErr}
                 </p>
               ) : null}
+    </>
+  );
+
+  return (
+    <div className="lp-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={panelRef} className="lp-dialog lp-dialog-pic" role="dialog" aria-modal="true" aria-labelledby={`${id}-h`}>
+        {/* Beside the form on a wide screen: the doorway, quiet, on a mint panel. On a phone the Nomad alone, small, by the title. */}
+        <div className="lp-dialog-art" aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {brand ? <img className="lp-dialog-arch" src="/brand/skin/art/arch.webp" srcSet="/brand/skin/art/arch.webp 1x, /brand/skin/art/arch@2x.webp 2x" alt="" /> : <Doorway />}
+        </div>
+        <div className="lp-dialog-head">
+          <h2 id={`${id}-h`}>Sign in</h2>
+          {brand ? null : <NomadArt pose="wave" height={40} className="lp-dialog-nomad" />}
+          <button type="button" className="btn btn-ghost btn-sm lp-dialog-x" onClick={onClose} aria-label="Done">
+            <IconX />
+          </button>
+        </div>
+        {note ? (
+          <p className={`lp-dialog-note${noteTone === "error" ? " lp-dialog-note-err" : ""}`} role={noteTone === "error" ? "alert" : undefined}>
+            {note}
+          </p>
+        ) : (
+          <p className="lp-dialog-sub">
+            {emailOn ? "Merlin emails you a sign-in link and a 6-digit code. Use either one. There is no password." : "Paste your personal link, or the code at the end of it. There is no password."}
+          </p>
+        )}
+
+        {/* With email on, the email link comes first. Pasting a link or code is the second way in. */}
+        {emailOn &&
+          (mailState === "sent" ? (
+            <form onSubmit={signInWithCode} noValidate className="lp-dialog-form">
+              {/* Once something went wrong, the error is the message: the green note goes. */}
+              {digitsErr || codeErr ? null : (
+                <p className="lp-dialog-ok" role="status">
+                  If that email is on Merlin, a link is on its way. It works once, for 20 minutes. Check spam if it doesn&apos;t show up.
+                </p>
+              )}
+              {codeField("Or type the 6-digit code from the email")}
               <button
                 type="button"
                 className="lp-linkbtn"
@@ -343,6 +354,11 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
               ) : null}
             </form>
           ))}
+        {emailOn && mailState !== "sent" ? (
+          <form onSubmit={signInWithCode} noValidate className="lp-dialog-form lp-dialog-code">
+            {codeField("Have a code? Type the 6 digits from the email")}
+          </form>
+        ) : null}
 
         {emailOn && !pasteOpen ? (
           <>

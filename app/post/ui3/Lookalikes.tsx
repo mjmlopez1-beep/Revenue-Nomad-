@@ -448,7 +448,7 @@ function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t }: { r: LikeRow;
                   <i />
                   <span>
                     <b>{role.title}</b>
-                    <small>{[role.ago ? `Posted ${role.ago.toLowerCase()}` : null, role.rate].filter(Boolean).join(" · ")}</small>
+                    <small>{[role.dated, role.rate].filter(Boolean).join(" · ")}</small>
                   </span>
                 </li>
               )}

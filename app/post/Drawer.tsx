@@ -299,8 +299,8 @@ export function Drawer({
               {/* The locked prompt's picture: the door, closed. The only art in the record. */}
               <Prop name="doorClosed" height={44} className="tp-hidden-art" />
               {hiringHere
-                ? `Unlock to see the company's name, website and job postings${postedRate ? ", with the posted rate" : ""}. Its open roles are free to read. Who held each seat shows free after that.`
-                : "Unlock to see the company's name, website and job postings. Who held each seat shows free after that."}
+                ? `Open it to see the company's name, website and job posting${postedRate ? ", with the posted rate" : ""}, and who held the seat. Its open roles are free to read.`
+                : "Open it to see the company's name, website and job posting, and who held the seat."}
             </p>
           )}
           {c.found && (

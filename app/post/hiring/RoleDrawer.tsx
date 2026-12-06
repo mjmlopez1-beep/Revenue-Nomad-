@@ -11,6 +11,16 @@
  * the app asks. Nothing in the drawer spends on a stray click.
  */
 import { COMPANY_PRICE } from "@/lib/tableFields";
+import { planPrice, type PriceMe } from "../price";
+
+/** Who is hiring's line, priced by the member's plan (price.ts): never "1 credit" beside a name the plan shows free. */
+export function whoLine(me: PriceMe, open: boolean, rel: string | null | undefined): string {
+  const lead = open ? rel ?? "Hiring for the seat" : "Hiring for the seat";
+  const pr = planPrice(me, "person", { companyOpen: open });
+  if (pr.free) return open ? `${lead}.` : `${lead}. Opens free with the company.`;
+  if (pr.capped) return `${lead}. Opens with the company. More open tomorrow.`;
+  return open ? `${lead}. Name and title: 1 credit.` : `${lead}. Opens after the company, then 1 credit.`;
+}
 import type { Me, PersonRec } from "@/lib/tableTypes";
 import { bestBuyer } from "@/lib/moves";
 import { IconLock, IconX } from "../../ui/shared";
@@ -136,7 +146,7 @@ export function RoleDrawer({
   const roles = i.engs.filter(isOpenRole).length;
   const tags = [
     shown(e.cells.type),
-    `Listed ${listed.day}`,
+    listed.words,
     fit.tier ? `${fit.label} fit: ${fit.why}` : "Not your function",
     `Past fractional hires: ${pastHires(i).replace(/^\d+ hires?: /, "")}`,
     ...(c.following ? ["You follow this company"] : []),
@@ -211,7 +221,7 @@ export function RoleDrawer({
           {who ? (
             <div className="hn-who">
               <NameAndTitle i={i} e={e} p={who.p} />
-              <span className="hn-sub">{open ? `${who.rel ?? "Hiring for the seat"}. Name and title are one purchase, 1 credit.` : "Hiring for the seat. Opens after the company, for 1 credit."}</span>
+              <span className="hn-sub">{whoLine(me, open, who.rel)}</span>
             </div>
           ) : (
             <div className="hn-who">

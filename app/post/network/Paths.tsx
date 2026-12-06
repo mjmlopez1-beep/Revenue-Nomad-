@@ -59,7 +59,7 @@ export function warmNote(c: NetCompanyView, p: NetPersonView): { m: Move; row: R
   const person = knowOf(p);
   const saw = c.odds?.saw ?? null;
   const row: RadarRow = { id: c.id, kinds: saw ? [saw.kind] : [], lines: saw ? [saw.line] : [] };
-  const role = saw?.kind === "role" ? saw.line.replace(/^New open role:\s*/i, "") : null;
+  const role = saw?.kind === "role" ? saw.line.replace(/^(?:New )?open role:\s*/i, "") : null;
   const m: Move = {
     id: c.id,
     name: c.name,

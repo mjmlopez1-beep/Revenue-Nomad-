@@ -26,6 +26,8 @@
  * last scan, the filters, the sorts, Ask Merlin, the other lists with the same filters, the record
  * on a row (open the company page), and on phones the card list. No export anywhere.
  */
+import { evidencePlan } from "@/lib/billing/rules";
+import { SOON_TAG } from "@/lib/soon";
 import { Count, ListFailed, ListLoading } from "../loadState";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AskVocab } from "@/lib/ask";
@@ -60,7 +62,10 @@ import {
   CHIP_LABEL, FIT_LABEL, HIRE_SORTS, HIRING_DEFAULT_COLS, alertKeeps, alertName, alertSaveBody, alertTitle, alertWhat, chipTest, closedLately, fitOf, fnOf, footWords, hireSortOf, hirePlace,
   hiringColumns, hoursOf, inView, listedOf, pastHires, pitchedAt, rateOf, roleLists, rolesWords, sizeHq, sortRoles, statusOf, wayOf,
   type HireChip, type HireSort, type HireView, type PipeMap, type WayMap,
+  emptyWords,
+  scanLine,
 } from "./hiringModel";
+import { cappedCount } from "@/lib/priceWords";
 import { useWorkbenchSort, type ExtraSorts } from "../workbench/useWorkbenchSort";
 import { rowSortSpec } from "../rowSort";
 import "../workbench/workbench.css";
@@ -360,7 +365,7 @@ export function HiringNow() {
         );
       }
       case "evidence": {
-        if (!close) return <span className="wb-pill-gate">Close</span>;
+        if (!close) return <span className="wb-pill-gate">{evidencePlan()}</span>;
         const ev = closestOf(i.c.id);
         return ev ? (
           <span className="hn-two">
@@ -413,22 +418,33 @@ export function HiringNow() {
   const foot = footWords({ view, shown: rows.length, total: open.length, mine: mineN, myFn, filtered: filterN > 0 || chips.size > 0, pitched: pitchedN, icpOn: hc.icpOn });
   const footGo = (to: HireView | "clear") => (to === "clear" ? (t.clearFilters(), setChips(new Set())) : setView(to));
   const scan = c.view.scan;
-  const scanWords = scan?.lastOkAt ? `last scan ${fmtStamp(scan.lastOkAt)}` : scan?.lastRunAt ? "the last scan could not read the job boards" : "the first scan runs this week";
+  // Any role on file, whatever the filters: "the first scan runs this week" only while Merlin has none at all.
+  const scanWords = scanLine(scan ?? null, Math.max(open.length, hc.everyone.all.length, c.infos.some((i) => i.engs.some((e) => !!e.opened)) ? 1 : 0), fmtStamp);
   const opens = live.proOpens;
-  const status = first && opens
-    ? `Trial: ${opens.left} of ${opens.of} companies left today, each opened in full · ${scanWords}`
-    : `${n(rows.length)} of ${words(base.length)} · ${n(rows.filter((r) => r.e && newThisWeek(r.e)).length)} new this week · ${scanWords}`;
+  const status = [
+    first && opens
+      ? opens.left > 0
+        ? `Trial: ${opens.left} of ${opens.of} free opens left today`
+        : `Trial: ${cappedCount(opens.of)}`
+      : `${n(rows.length)} of ${words(base.length)} · ${n(rows.filter((r) => r.e && newThisWeek(r.e)).length)} new this week`,
+    scanWords,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  // The tabs count what the list shows: with a quick filter on, the roles, companies and people in it (never 36 beside an empty list).
+  const chipped = chips.size > 0 && view !== "closed";
+  const chipCos = chipped ? [...new Map(rows.map((r) => [r.i.c.id, r.i])).values()] : [];
   const bottom = (
     <div className="wb-bottom">
       <div role="tablist" aria-label="Lists with these filters" className="wb-bottom-tabs">
         <button type="button" role="tab" aria-selected={view !== "closed"} className={`wb-btab${view !== "closed" ? " on" : ""}`} onClick={() => view === "closed" && setView(myFn ? "mine" : "all")}>
-          Open roles · <span className="num">{n(view === "mine" ? listedMine : open.length)}</span>
+          Open roles · <span className="num">{n(chipped ? rows.length : view === "mine" ? listedMine : open.length)}</span>
         </button>
         <button type="button" role="tab" aria-selected={false} className="wb-btab" onClick={() => t.setRecordType("companies")}>
-          Companies hiring · <span className="num">{n(t.typeCounts.companies)}</span>
+          Companies hiring · <span className="num">{n(chipped ? chipCos.length : t.typeCounts.companies)}</span>
         </button>
         <button type="button" role="tab" aria-selected={false} className="wb-btab" onClick={() => t.setRecordType("people")}>
-          People at these companies · <span className="num">{n(t.typeCounts.people)}</span>
+          People at these companies · <span className="num">{n(chipped ? chipCos.reduce((k, i) => k + i.people.length, 0) : t.typeCounts.people)}</span>
         </button>
         <button type="button" role="tab" aria-selected={view === "closed"} className={`wb-btab${view === "closed" ? " on" : ""}`} onClick={() => setView("closed")}>
           Closed in the last 30 days · <span className="num">{n(closed.length)}</span>
@@ -665,7 +681,7 @@ export function HiringNow() {
               .filter((x) => !HIRING_DEFAULT_COLS.includes(x.id))
               .map((x) => (
                 <button key={x.id} type="button" aria-pressed={extras.includes(x.id)} className={pill(extras.includes(x.id))} onClick={() => toggleCol(x.id)}>
-                  {x.label} · {x.id === "evidence" ? (close ? "Close" : "Close plan") : "free"}
+                  {x.label} · {x.id === "evidence" ? (close ? evidencePlan() : `${evidencePlan()}${evidencePlan() === SOON_TAG ? "" : " plan"}`) : "free"}
                 </button>
               ))}
             <span className="hn-panel-t">
@@ -808,7 +824,12 @@ export function HiringNow() {
               />
             ) : (
               <div className="wb-empty-list">
-                <strong>{view === "closed" ? "No role came down in the last 30 days with these filters." : view === "pitched" ? "Nothing pitched yet." : myFn && view === "mine" ? `No open ${myFn} roles match right now.` : "No open roles match right now."}</strong>
+                <strong>{emptyWords({ view, myFn, filtered: filterN > 0 || chips.size > 0, all: base.length })}</strong>
+                {(filterN > 0 || chips.size > 0) && view !== "closed" && (
+                  <button type="button" className="tp-flink" onClick={() => footGo("clear")}>
+                    Clear filters
+                  </button>
+                )}
                 {canAlert && !alertOn && (
                   <button type="button" className="tp-flink" onClick={openAlert}>
                     Get an alert when {alertWhat(view, myFn, t.filters)}
@@ -821,7 +842,7 @@ export function HiringNow() {
                 Show {Math.min(PAGE, rows.length - limit)} more
               </button>
             )}
-            <div className="hn-foot">
+            <div className="hn-foot" hidden={!foot.text && !foot.go}>
               <span>{foot.text}</span>
               {foot.go && (
                 <button type="button" className="hn-mini m-btn m-btn-ghost m-btn-sm" onClick={() => footGo(foot.go!.to)}>

@@ -34,7 +34,8 @@ import { Anchored, FactCell, UiCtx, YourSeat, earnNote, useCellUi, type AppPage,
 import { RoleDate, datesAreStatus, statusText } from "./RoleDate";
 import { useFitWhy } from "./Hunt";
 import { VerifyName } from "./Verify";
-import { companyLater, fnChipPlan, freeCompanyNow } from "./display";
+import { companyLater, fnChipPlan, freeCompanyNow, proOpensUsed } from "./display";
+import { CAPPED_SHORT } from "@/lib/priceWords";
 import { leadPhrase, monthYear, type LeadLine } from "@/lib/leaders/types";
 import { Chip, LIKELIHOOD_TONE, type Likelihood } from "../ui/system";
 import { SortHeader, type SortCol, type Sorter } from "../ui/sortable";
@@ -281,7 +282,7 @@ export function RowFact({
 }
 
 /** The tooltip on a locked company's name. */
-export const LOCKED_TIP = "This company is locked. Unlock it to see its name, website and job postings.";
+export const LOCKED_TIP = "Locked. Open it to see its name, website, job posting and who held the seat.";
 
 /**
  * A company the member hasn't unlocked (every company, until they know it): a blurred tile where
@@ -323,7 +324,7 @@ export function HiddenCompany({ i, big, bare, quiet }: { i: CoInfo; big?: boolea
           </span>
           {table && !quiet && !companyLater(ui.me) && (
             <span className="tp-co-price" aria-hidden>
-              {freeCompanyNow(ui.me) ? "Free" : `${COMPANY_PRICE} credits`}
+              {proOpensUsed(ui.me) ? CAPPED_SHORT : freeCompanyNow(ui.me) ? "Free" : `${COMPANY_PRICE} credits`}
             </span>
           )}
         </span>
@@ -830,7 +831,7 @@ const HEAD: Record<string, { id: string; label: string; cls?: string; tip?: stri
     { id: "function", label: "Function", cls: "w-fn", sort: "fn" },
     { id: "role", label: "Role", cls: "w-role" },
     { id: "type", label: "Type", cls: "w-type" },
-    { id: "listed", label: "Listed", cls: "w-listed", tip: "When Merlin first saw the job posting, or the day it was posted" },
+    { id: "listed", label: "Posted or first seen", cls: "w-listed", tip: "The day the job posting says it was posted, else the day Merlin first saw it" },
     { id: "hours", label: "Posted hours", cls: "w-hrs num", tip: "Hours a week, as the job posting gives them" },
     { id: "rate", label: "Posted rate", cls: "w-rate num", tip: "The rate the job posting gives" },
     { id: "posting", label: "Job posting", cls: "w-post" },

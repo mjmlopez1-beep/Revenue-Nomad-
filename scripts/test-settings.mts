@@ -189,7 +189,8 @@ async function main() {
   check("signing not on the plan: it isn't counted, 6 of 6 and all set", noSig.text === "6 of 6 done" && noSig.next === null && noSig.note === "All set. Nothing is waiting on you.", noSig);
   const seatsNext = model.setupMeter({ headline: false, icp: true, seats: 0, source: true, voice: false, sig: false, alert: false });
   check("seats and alerts go to their pages", seatsNext.next?.key === "seats" && JSON.stringify(seatsNext.next.go) === JSON.stringify({ page: "seats" }) && JSON.stringify(seatsNext.items.find((i) => i.key === "alerts")?.go) === JSON.stringify({ page: "alerts" }));
-  check("the page counts from what the member has (headline, ideal client, seats, sources, voice, saved signature, an alert on)", /headline: !!me\.headline\?\.trim\(\)/.test(page) && /seats: c\.shell\.seats\.length/.test(page) && /alert: \(me\.savedViews \?\? \[\]\)\.some\(alertOn\)/.test(page) && /sig: canClose \?/.test(page));
+  // The messaging audit (2026-12-06, item 3): Settings no longer keeps a second checklist; it shows the one journey (checked below).
+  check("the page no longer counts a checklist of its own", !/setupMeter\(/.test(page));
 
   /* ---------- 6. Notifications ---------- */
   console.log("\nNotifications: the same switches as Alerts and workflows");
@@ -248,6 +249,7 @@ async function main() {
   const { AppCtxProvider } = await import("../app/post/shell/pages.tsx");
   const { SettingsPage } = await import("../app/post/settings/SettingsPage.tsx");
   const noop = () => {};
+  const J = await import("../app/post/journey.ts");
   const member = {
     id: "mem_jordan", name: "Jordan Avery", email: "jordan@averyrevenue.example", title: "Fractional VP Sales", function: "Sales", goal: null, onboarded: true, credits: 25, earned24h: 0, earnCap: 25, earnResetsAt: null, held: 0, admin: false, token: "tok_example", inviteCode: "INV", invited: 0, invitesPaid: 0, invitePending: false, added: 4, unlocked: 2, digest: true, proInterest: false, benchRates: [],
     icp: { industries: ["SaaS"], employees: [], revenue: [], countries: ["United States"] }, headline: "I build the first repeatable sales motion for software companies.", city: "Denver, Colorado", fractionals: true, savedViews: [], ui2: true,
@@ -255,7 +257,8 @@ async function main() {
     proOpens: { left: 12, of: 15 },
   };
   const table = { since: null, filters: {}, setFilters: noop, setRecordType: noop, setTab: noop };
-  const app = { view: { companies: [], email: true, ledger: [], scan: { digest: true } }, me: member, act: async () => ({ ok: true, message: "" }), refresh: async () => {}, infos: [], byId: new Map(), waiting: false, phone: false, ui2: true, page: "settings", openCompany: noop, openPage: noop, hrefOf: (p: string) => `/?p=${p}`, toBase: noop, openAdd: noop, openSeats: noop, openProfile: noop, table, shell: { seats: [] }, headerActions: null, start: { stripOff: () => false, dismissStrip: noop, run: noop, six: { of: 6 } } };
+  const app = { view: { companies: [], email: true, ledger: [], scan: { digest: true } }, me: member, act: async () => ({ ok: true, message: "" }), refresh: async () => {}, infos: [], byId: new Map(), waiting: false, phone: false, ui2: true, page: "settings", openCompany: noop, openPage: noop, hrefOf: (p: string) => `/?p=${p}`, toBase: noop, openAdd: noop, openSeats: noop, openProfile: noop, table, shell: { seats: [] }, headerActions: null, start: { stripOff: () => false, dismissStrip: noop, run: noop, runJourney: noop, six: { of: 6 }, card: J.journeyCard(J.journeySteps(member as never)) } };
+  check("Settings' Getting started is the journey Home counts (one list, one count)", /const card = c\.start\.card;/.test(page) && /text: journeyCount\(card\)/.test(page));
   const text = (x: string) => x.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/\s+/g, " ");
   const draw = (ctx: unknown) => renderToStaticMarkup(React.createElement(AppCtxProvider, { value: ctx as never }, React.createElement(SettingsPage)));
   const expect: Record<string, RegExp[]> = {
@@ -276,11 +279,11 @@ async function main() {
     const html = draw(app);
     const t = text(html);
     const miss = expect[k].filter((re) => !re.test(html) && !re.test(t));
-    check(`${model.secName(k)}: its title, the setup meter, the section list, and what it shows`, new RegExp(`<h1 id="st-h">${model.secName(k)}</h1>`).test(html) && /Your setup/.test(t) && /aria-current="page"/.test(html) && miss.length === 0, miss.map(String));
+    check(`${model.secName(k)}: its title, the setup meter, the section list, and what it shows`, new RegExp(`<h1 id="st-h">${model.secName(k)}</h1>`).test(html) && /Getting started/.test(t) && / of \d+ done/.test(t) && /aria-current="page"/.test(html) && miss.length === 0, miss.map(String));
     check(`  ${model.secName(k)}: no export or download`, !/\bexport|download/i.test(t));
   }
   const phone = text(draw({ ...app, phone: true }));
-  check("a phone opens on the list: Your setup and every section, no section yet", /Your setup/.test(phone) && model.SECTIONS.every((s) => phone.includes(s.name)) && !/id="st-h"/.test(draw({ ...app, phone: true })));
+  check("a phone opens on the list: Getting started and every section, no section yet", /Getting started/.test(phone) && model.SECTIONS.every((s) => phone.includes(s.name)) && !/id="st-h"/.test(draw({ ...app, phone: true })));
   at.openSettings(noop, "conn");
   const ph2 = draw({ ...app, phone: true });
   check("a phone with a section: the way back to the list", /All settings/.test(text(ph2)) && /<h1 id="st-h">Connections<\/h1>/.test(ph2));
@@ -291,7 +294,7 @@ async function main() {
   check("an ideal client set in Settings never says it came from sign-up", !/signed up/.test(text(draw({ ...app, me: { ...member, headline: undefined, icpSource: { how: "settings" } } }))));
   const inUse = draw(app);
   check("in use (a one line on file): no strip, Connections first", !/What Settings is for\./.test(text(inUse)) && /<h1 id="st-h">Connections<\/h1>/.test(inUse));
-  check("a first visit opens on Ideal client, with the strip that says what Settings is for", /What Settings is for\./.test(firstRun) && /Ideal client/.test(firstRun) && /Next: say who you want as clients/.test(firstRun), firstRun.slice(0, 300));
+  check("a first visit opens on Ideal client, with the strip that says what Settings is for", /What Settings is for\./.test(firstRun) && /Ideal client/.test(firstRun) && /Next: Pick your first target\./.test(firstRun), firstRun.slice(0, 300));
 }
 
 /* ---------- Phase 2 (p2nav): the LinkedIn file's banner after a good upload, and no dated month ---------- */

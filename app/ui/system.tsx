@@ -105,8 +105,8 @@ export function Chip({ tone = "outline", glyph, className, title, children }: { 
 /** Crystal Ball's likelihood: High pine, Medium mint, Low outline. */
 export type Likelihood = "High" | "Medium" | "Low";
 export const LIKELIHOOD_TONE: Record<Likelihood, ChipTone> = { High: "pine", Medium: "mint", Low: "outline" };
-/** Crystal Ball's band, in its one scale (lib/radar/types STRENGTH_WORD): Strong, Building, Early. Never High, Medium, Low. */
-export const LIKELIHOOD_WORD: Record<Likelihood, "Strong" | "Building" | "Early"> = { High: "Strong", Medium: "Building", Low: "Early" };
+/** Crystal Ball's band, in its one scale (lib/radar/types STRENGTH_WORD): Likely: High, Medium or Low. */
+export const LIKELIHOOD_WORD: Record<Likelihood, "High" | "Medium" | "Low"> = { High: "High", Medium: "Medium", Low: "Low" };
 export function LikelihoodChip({ band }: { band: Likelihood; long?: boolean }) {
   return <Chip tone={LIKELIHOOD_TONE[band]}>{LIKELIHOOD_WORD[band]}</Chip>;
 }

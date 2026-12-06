@@ -42,6 +42,8 @@ export interface TodayView {
      * Home says "Your Crystal Ball has 3 companies" rather than nothing. Left out otherwise.
      */
     total?: number;
+    /** How many companies Crystal Ball's page lists in its default range (GET ?radar=1&range=auto): its nav count. */
+    listed?: number;
     /** The radar is on, and has the function and profile it needs (RadarView.on and ready). Empty rows and not ready: Today falls back to the table. */
     on: boolean;
     ready: boolean;

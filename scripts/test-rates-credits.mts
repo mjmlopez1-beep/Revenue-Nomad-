@@ -703,10 +703,13 @@ console.log("\nWays to earn and the rules");
     "credits in three lines: start, spend to see, earn by adding",
     three.length === 3 &&
       three[0].n === "25" &&
-      three[1].s.includes("2 credits") &&
-      three[1].s.includes("40 a day") &&
+      // On the trial a company opens free (messaging audit 2026-12-06, P4): its spend line never prices one at 2 credits.
+      !three[1].s.includes("2 credits") &&
+      three[1].s.includes("40 companies a day") &&
+      three[1].s.includes("1 credit on every plan") &&
       three[2].s.includes(`${EARN_CAP} a day`),
   );
+  check("on Free the spend line prices a company at 2 credits and a fact at 1", /A company is 2 credits and a fact is 1/.test(threeLines({ earnCap: EARN_CAP } as Me, 25)[1].s));
 }
 
 console.log("\nNo export, CSV or download anywhere");

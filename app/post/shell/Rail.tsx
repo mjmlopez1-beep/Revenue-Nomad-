@@ -14,7 +14,7 @@ import { initials } from "../../ui/shared";
 import type { Me, PlanView } from "@/lib/tableTypes";
 import { GROUPS2, planLine, type NavIcon2, type NavItem2 } from "../navModel";
 import { GettingStartedCard } from "./GettingStarted";
-import type { SixSteps } from "../getStarted";
+import type { StartCard as SixSteps } from "../journey";
 import "./shell.css";
 
 /* ---------- icons: 24 viewBox, 1.9 stroke, round caps (the mockup's) ---------- */
