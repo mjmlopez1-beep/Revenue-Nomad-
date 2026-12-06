@@ -314,7 +314,7 @@ export function VersionsSheet({ p, onClose, onRestored }: { p: ProposalRec; onCl
           </div>
         )}
         {v && <p className="pp-help">What changed after version {v.version}: {v.note}</p>}
-        {v && rows.length === 0 && <p className="pp-muted">It reads the same as version {cur?.version}.</p>}
+        {v && rows.length === 0 && <p className="pp-muted">Nothing changed since version {cur?.version}.</p>}
         {rows.map((r, i) => (
           <div key={i} className="ci-diff">
             <h3 className="pp-h2">{r.now?.title ?? r.was?.title}</h3>
@@ -410,7 +410,7 @@ export function VersionsList({ p, onRestored }: { p: ProposalRec; onRestored: (r
             {open === v.version && (
               <div className="pz-diff">
                 {!rows && <div className="pp-skel" aria-busy="true" />}
-                {rows && rows.length === 0 && <span className="pz-note">It reads the same as the version you have now.</span>}
+                {rows && rows.length === 0 && <span className="pz-note">Nothing changed from the version you have now.</span>}
                 {rows?.map((r, i) => (
                   <div key={i} className="pz-diff-row">
                     <strong>{r.now?.title ?? r.was?.title}</strong>

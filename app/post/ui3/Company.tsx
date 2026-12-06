@@ -203,7 +203,21 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
   const sigWords = st ? `Likely: ${st.word}` : null;
   const recentFact = !c.shell.radar.data && events.some((e) => now - Date.parse(`${e.at}T12:00:00Z`) <= SIGNAL_FULL_DAYS * DAY);
   const need = role?.mine ? "Hiring now" : role ? "Hiring" : sigWords ?? (recentFact ? "An early signal" : i.c.friendly.fractional ? "Hired fractionals before" : "Quiet for now");
-  const needHead = role?.mine ? "It needs your expertise now" : role ? "Demand is building" : st ? (st.word === "High" ? "Demand is strong right now" : st.word === "Medium" ? "Demand is building" : "An early signal") : recentFact ? "An early signal" : "Quiet, for now";
+  // The headline names the company (never a bare "It"): a locked company with no shown name reads "This company".
+  const who = i.c.hidden && !i.c.shownName ? "This company" : coName(i);
+  const needHead = role?.mine
+    ? `${who} is hiring in your function now`
+    : role
+      ? `${who} is hiring now`
+      : st
+        ? st.word === "High"
+          ? `${who} is likely to hire soon`
+          : st.word === "Medium"
+            ? `${who} may hire soon`
+            : `An early sign ${who} may hire`
+        : recentFact
+          ? `An early sign ${who} may hire`
+          : `No sign ${who} is hiring yet`;
   const firstSig = radar?.sigs?.[0] ?? null;
   const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal on file";
   const via = best?.nodes.find((n) => n.role === "person");

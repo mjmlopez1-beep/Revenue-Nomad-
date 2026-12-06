@@ -200,7 +200,7 @@ export function Found({
             ) : null}
             <span className="nf-sp" />
             <span className="nf-private">
-              <IconLock size={12} /> Only you see this. {n === 1 ? "It is" : n === 2 ? "Both are" : `All ${n} are`} now named for you, free.
+              <IconLock size={12} /> Only you see this. {n === 1 ? "This company is" : n === 2 ? "Both companies are" : `All ${n} companies are`} now named for you, free.
             </span>
           </div>
         </>

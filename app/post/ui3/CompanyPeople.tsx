@@ -243,7 +243,7 @@ export function HolderReach({ i, s, compact = false, gmail = null }: { i: CoInfo
           <span className="gk-l">{k?.src.includes("google") ? "In your Google contacts" : "In your own contacts"}</span>
           <span className="gk-v">{mine}</span>
         </span>
-        {!compact && <small className="gk-n">Only you see it. {canAdd ? "It isn't on Merlin until you add it." : "It stays yours."}</small>}
+        {!compact && <small className="gk-n">{canAdd ? "Only you see this email. Merlin has it only if you add it." : "Only you see this email."}</small>}
         <span className="gk-a">
           <a className="m-btn m-btn-secondary m-btn-sm" href={gmail ?? `mailto:${mine}`} {...(gmail ? { target: "_blank", rel: "noopener noreferrer" } : {})} data-use-it title={gmail ? "Opens Gmail with their email and your note. Nothing is sent until you send it." : "Opens your mail app with their email. Nothing is sent until you send it."}>
             <Ic n="mail" />
