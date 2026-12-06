@@ -348,11 +348,12 @@ if (typeof window !== "undefined") {
     if (member) earlyFirst = fetchFirst(window.location.search);
     else early = fetchView();
   }
-  if (member) void loadTradingPost();
   // The new design's page for this address starts downloading now, beside the app, not after the app has drawn its
   // frame (features audit #19: at 2 s a request, each hop of that waterfall cost seconds). Only where this browser last drew it.
   if (member && /^u3s?$/.test(readLook() ?? "")) prefetchUi3Page();
-  if (!member) void (skinHere() ? import("./landing/skin/SkinLanding") : import("./landing/Landing"));
+  if (member) void loadTradingPost();
+  else if (skinHere()) void import("./landing/skin/SkinLanding");
+  else void import("./landing/Landing");
 }
 
 /** The address keys that say where the app opens (a company, a page, a list and its filters). */

@@ -7678,6 +7678,7 @@ div.tp-pcard-when {
   font-size: 15px;
 }
 .lkp-bal {
+  display: block;
   margin: 0;
   font-size: 14px;
   line-height: 1.35;

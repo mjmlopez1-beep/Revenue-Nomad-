@@ -55,7 +55,7 @@ export function LockedPair({ id, onOpened, compact }: { id: string; onOpened?: (
           {LOCKED_PRO}
         </button>
       </div>
-      {!free && !later && ui.me.credits >= COMPANY_PRICE ? <p className="lkp-bal">You have {ui.me.credits} credits. Undo for 10 seconds after you open it.</p> : null}
+      {!free && !later && ui.me.credits >= COMPANY_PRICE ? <span className="lkp-bal">You have {ui.me.credits} credits. Undo for 10 seconds after you open it.</span> : null}
       {zero && ui.me.credits < COMPANY_PRICE && ref.current && <ZeroCredits anchor={ref.current} id={id} need={COMPANY_PRICE} onClose={() => setZero(false)} />}
     </div>
   );

@@ -249,7 +249,7 @@ async function main() {
     // F4: the next move favours a company that needs the member (hiring, then odds, then fit) over a warmer path to a quiet one.
     check("F4: the next move is the company hiring for the member, ahead of a warmer path to one with no sign of need", wl[0].id === "b");
     for (const f of ["app/post/ui3/Home.tsx", "app/post/ui3/Network.tsx", "app/post/ui3/Warm.tsx", "app/post/ui3/Shell.tsx"])
-      check(`F7: ${f} reads the one warm list (warmList), never its own filter`, /warmList\(/.test(read(f)) && !/rows\.filter\(isWarm\)|\.filter\(\(r\) => isWarm\(r\) && !r\.locked/.test(read(f)));
+      check(`F7: ${f} reads the one warm list (warmList, or warmTotal built on it), never its own filter`, /warm(List|Total)\(/.test(read(f)) && !/rows\.filter\(isWarm\)|\.filter\(\(r\) => isWarm\(r\) && !r\.locked/.test(read(f)));
     // F19: the person the member knows who decides is never asked for an intro to themself.
     check("F19: someone in between: Request an intro", M.askOf({ direct: false, hiringNow: true, src: "google" }, "Tess").l === "Request an intro from Tess");
     check("F19: the member knows who decides: Discuss opportunity when hiring, else Reconnect, never an intro", M.askOf({ direct: true, hiringNow: true, src: "linkedin" }).l === "Discuss opportunity" && M.askOf({ direct: true, hiringNow: false, src: "google" }).l === "Reconnect");
