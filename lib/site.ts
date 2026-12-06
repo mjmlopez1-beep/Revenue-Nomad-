@@ -15,5 +15,8 @@ export function siteUrl(): string {
   }
 }
 
-/** The public pages a search engine may list: the homepage, the legal pages, where data goes, the connector page, and the beta link. */
-export const PUBLIC_PAGES = ["/", "/privacy", "/terms", "/data", "/connector", "/beta"] as const;
+/**
+ * The public pages a search engine may list: the homepage, the legal pages, where data goes, the connector page, the beta link,
+ * and rates by function (app/sitemap.ts adds each function's rate page while it reaches the public floor).
+ */
+export const PUBLIC_PAGES = ["/", "/privacy", "/terms", "/data", "/connector", "/beta", "/rates"] as const;

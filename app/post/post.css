@@ -7858,3 +7858,21 @@ div.tp-pcard-when {
     inset: 11px;
   }
 }
+
+/* A lock's source and month at rest ("From a fellow fractional, Mar 2026", lib/provenance.ts): under the lock in a record or a
+   sheet; the dense tables keep it in the lock's tooltip and name. */
+.tp-cell:has(> .lock-src) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.lock-src {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.tp-table .lock-src,
+.tp-co-hidden.in-table .lock-src,
+.pt-act .lock-src {
+  display: none;
+}

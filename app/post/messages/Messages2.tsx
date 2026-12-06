@@ -23,6 +23,7 @@
  * draft, example rows labelled Example (never sent, never counted) and suggested fractionals.
  * Phones: one column. The list, then a conversation or a new message fills the screen.
  */
+import { NotForMe } from "../NotForMe";
 import { planShow } from "@/lib/soon";
 import { closeHidden } from "@/lib/billing/rules";
 import { countText } from "../loadState";
@@ -899,9 +900,9 @@ function LeadCard({ l, first }: { l: LeadRec; first: string }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const name = l.name ?? (l.kind ? `A locked ${l.kind}` : "A locked company");
-  const answer = async (take: boolean) => {
+  const answer = async (take: boolean, why?: string) => {
     setBusy(true);
-    const r = await peersAct({ type: "peer.answer", id: l.id, take });
+    const r = await peersAct({ type: "peer.answer", id: l.id, take, ...(why ? { why } : {}) });
     setBusy(false);
     toast(r.message, !r.ok);
   };
@@ -928,9 +929,7 @@ function LeadCard({ l, first }: { l: LeadRec; first: string }) {
           <button type="button" className="ms2-btn ms2-btn-pine ms2-btn-l" disabled={busy} onClick={() => void answer(true)}>
             Add to pipeline
           </button>
-          <button type="button" className="ms2-btn ms2-btn-l" disabled={busy} onClick={() => void answer(false)}>
-            Not for me
-          </button>
+          <NotForMe className="ms2-btn ms2-btn-l" disabled={busy} onPick={(why) => void answer(false, why)} />
         </span>
       ) : (
         <span className="ms2-lead-done">
@@ -938,11 +937,11 @@ function LeadCard({ l, first }: { l: LeadRec; first: string }) {
             {inn
               ? l.status === "taken"
                 ? `In your pipeline${l.stage ? ` at ${l.stage}` : ""}. ${first} earns 5 credits for thinking of you.`
-                : `You turned it down. ${first} sees that and nothing else. The company stays open for you.`
+                : `You turned it down. ${first} sees that${l.why ? " and your reason" : ""}, nothing else. The company stays open for you.`
               : l.status === "taken"
                 ? `${first} took it. It is in their pipeline${l.credited ? ", and you earned 5 credits" : ""}.`
                 : l.status === "declined"
-                  ? `${first} turned it down.`
+                  ? `${first} turned it down${l.why ? `: ${l.why.toLowerCase()}` : ""}.`
                   : `Waiting for ${first} to answer. You earn 5 credits when they take it.`}
           </span>
           {!inn && l.status === "taken" && !!l.credited && <span className="ms2-earn">+{l.credited} credits</span>}

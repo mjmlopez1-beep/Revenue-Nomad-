@@ -20,6 +20,7 @@ import { COMPANY_PRICE, COMPANY_PRICE_SAY, INVITE_EARN, cleanValue, seatNameWho,
 import { IconCheck, IconLock, IconSearch, IconX, fmtValue, hrefFor, monoTint, initials, type Act } from "../ui/shared";
 import { HELD_WORDS, cellKey, type FactRef } from "./model";
 import { benchRead } from "@/lib/rates";
+import { lockSource } from "@/lib/provenance";
 import { atTime, fieldText, plural, type Layout } from "./hooks";
 import { owedLine } from "./ledger";
 import { MonthYear } from "./MonthYear";
@@ -442,7 +443,6 @@ export const GET_COMPANY_CREDITS = getCreditsWords(COMPANY_PRICE);
 function Lock({
   onUnlock,
   ver,
-  from,
   what,
   noun,
   busy,
@@ -451,6 +451,7 @@ function Lock({
   cost = 1,
   freeWords,
   capped,
+  source,
 }: {
   onUnlock: () => void;
   ver: number;
@@ -465,14 +466,18 @@ function Lock({
   freeWords?: string;
   /** The trial's companies for today are used (price.ts): no price, the day it opens again. */
   capped?: boolean;
+  /** The hidden fact's source and month (lib/provenance.ts lockSource), for its name and tooltip. */
+  source?: string;
 }) {
   // Short of the price: "Get 2 credits" opens the ways to get them (earn one, the top-up, Pro).
   const earn = getCreditsWords(cost);
   const price = cost === 0 && freeWords ? freeWords : creditsSay(cost);
   const say = capped ? PRICE_SAY.capped.replace(/\.$/, "") : later ? "You've used today's opens. Opens again tomorrow" : broke ? `${earn} to see ${what}` : cost === 0 ? `Open ${what} free. ${price}` : `Open ${what} for ${price}`;
-  const more = ver > 0 ? ` Confirmed by ${plural(ver, "member")}.` : from && FROM_SAY[from] ? ` ${FROM_SAY[from]}.` : "";
+  // Where it came from and how old it is (lib/provenance.ts): "From a fellow fractional, Mar 2026", never who. A company's own lock has no source.
+  const src = source ? ` ${source}.` : "";
+  const more = (ver > 0 ? ` Confirmed by ${plural(ver, "member")}.` : "") + src;
   return (
-    <button type="button" className={`lock${busy ? " busy" : ""}${later || capped ? " later" : ""}${broke ? " broke" : ""}`} title={`${say}.${more}`} aria-label={busy ? "Unlocking" : say} disabled={busy} onClick={(e) => (e.stopPropagation(), onUnlock())}>
+    <button type="button" className={`lock${busy ? " busy" : ""}${later || capped ? " later" : ""}${broke ? " broke" : ""}`} title={`${say}.${more}`} aria-label={busy ? "Unlocking" : `${say}.${src}`} disabled={busy} onClick={(e) => (e.stopPropagation(), onUnlock())}>
       {capped ? (
         <>
           <span className="lock-rest" aria-hidden>
@@ -626,6 +631,7 @@ export function FactCell({
       const capped = t.field === "identity" && proOpensUsed(ui.me);
       const cost = free || capped ? 0 : lockCost(t);
       const later = t.field === "identity" ? companyLater(ui.me) : (ui.me.unlocksLeft ?? Infinity) < lockCost(t) && credits >= lockCost(t);
+      const source = t.field === "identity" ? undefined : lockSource(cell);
       return (
         <span className={cls} data-cell={k} ref={ref}>
           <Lock
@@ -650,7 +656,14 @@ export function FactCell({
             cost={cost}
             capped={capped}
             freeWords={free ? unlockFreeWords(ui.me).replace(/^Unlock /, "") : undefined}
+            source={source}
           />
+          {/* The source and month at rest, under the lock (the dense table keeps it in the tooltip). */}
+          {source ? (
+            <span className="lock-src" aria-hidden data-lock-src>
+              {source}
+            </span>
+          ) : null}
           {zero && ref.current && <ZeroCredits anchor={ref.current} id={t.id} need={cost} onClose={() => setZero(false)} />}
         </span>
       );

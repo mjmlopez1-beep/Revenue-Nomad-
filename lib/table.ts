@@ -597,6 +597,11 @@ export interface State extends MessagingState {
   /** "This isn't me": engagement ids a member said they never held, by member id. */
   notMine: Record<string, string[]>;
   /**
+   * Company cards a member shared with someone not on Merlin (/s/<token>, shareCompany), by their
+   * random token: who shared, which company (internal id, never in the link) and when. Expire after SHARE_DAYS.
+   */
+  shares?: Record<string, { by: string; companyId: string; at: string }>;
+  /**
    * Open roles a member picked themselves on as the seat holder, for the limit of one per rolling
    * 24 hours and the admin's list. closed: the claim closed the role (the account counts, see
    * trustOf). Rows older than 30 days are dropped.
@@ -3449,7 +3454,11 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
     }
     return out;
   }
-  return { s: "locked", ver, ...from };
+  // The month the fact is from, said on the lock with its kind of source (lib/provenance.ts), never who: a member's fact or
+  // the scan's. A seat's rate says only the year, so a month can't point at who shared it. Our own records carry no date of their own.
+  const dated = !isSystem(v.by) || fromScan;
+  const mon = dated && /^\d{4}-\d{2}/.test(v.at ?? "") ? (key === "rate" ? v.at.slice(0, 4) : v.at.slice(0, 7)) : null;
+  return { s: "locked", ver, ...from, ...(mon ? { mon } : {}) };
 }
 
 /** The beta link's mark as the join form sends it ({ src? }, or true): null when there is none. The tag is kept short and plain. */
@@ -5228,6 +5237,11 @@ async function fullView(
       facts,
       updatedAt,
       mine,
+      // When Merlin last checked anything here: a fact added or changed, its website or team page read, an open role seen on its board.
+      ...(() => {
+        const checkedAt = maxIso(updatedAt, s.leaders?.[c.id]?.checkedAt ?? null, s.about?.companies[c.id]?.at ?? null, ...engs.map((e) => tracks.get(e.id)?.lastSeen ?? null));
+        return checkedAt ? { checkedAt } : {};
+      })(),
       // Paid to see it while it was hidden (Unlock company, or its open role's title or posting: one purchase, recorded on the company).
       ...(me && (s.unlocks[fkey(c.id, "identity")] ?? []).includes(me.id) ? { unlocked: true } : {}),
       ...(addedByMe.has(c.id) ? { added: true } : {}),
@@ -6138,6 +6152,11 @@ export function publicBenchFrom(b: Benchmarks, at: string, min = PUBLIC_BENCH_MI
   // The widest cohort, preferring one whose middle half has a spread once rounded (a band, not one price).
   const spread = (r: BenchmarkRow) => (roundTo(r.monthly.p75!, 500) > roundTo(r.monthly.p25!, 500) ? 1 : 0);
   const best = [...all].sort((x, y) => spread(y) - spread(x) || y.monthly.n - x.monthly.n || x.function.localeCompare(y.function))[0];
+  return publicBenchRow(b, best, at, min);
+}
+
+/** One function's public figure, from its All row, by the rules above. */
+function publicBenchRow(b: Benchmarks, best: BenchmarkRow, at: string, min: number): PublicBench {
   const h = best.hourly;
   const bands = b.rows.filter((r) => r.function === best.function && r.revenue !== "All" && r.monthly.n > 0 && r.monthly.n < min).sort((x, y) => y.monthly.n - x.monthly.n);
   return {
@@ -6163,6 +6182,27 @@ export async function publicBenchmark(): Promise<PublicBench | null> {
   publicBenchCache = { s, seed, at: Date.now(), v };
   return v;
 }
+/**
+ * The public rate pages (/rates, /rates/<function>): every function whose monthly figure reaches
+ * PUBLIC_BENCH_MIN contributors with its median, middle half and hourly median, by publicBenchFrom's
+ * rules. A function below the floor is left out, so no page and no number shows for it. Aggregates only.
+ */
+export function publicRatesFrom(b: Benchmarks, at: string, min = PUBLIC_BENCH_MIN): PublicBench[] {
+  return b.rows
+    .filter((r) => r.revenue === "All" && r.function !== "Other" && r.monthly.median != null && r.monthly.p25 != null && r.monthly.p75 != null && r.monthly.n >= min)
+    .map((r) => publicBenchRow(b, r, at, min))
+    .sort((x, y) => y.n - x.n || x.function.localeCompare(y.function));
+}
+let publicRatesCache: { s: State; seed: Seed; at: number; v: PublicBench[] } | null = null;
+/** publicRatesFrom on the live state, kept for 10 minutes (and until the state changes). */
+export async function publicRates(): Promise<PublicBench[]> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  if (publicRatesCache && publicRatesCache.s === s && publicRatesCache.seed === seed && Date.now() - publicRatesCache.at < 10 * 60_000) return publicRatesCache.v;
+  const v = publicRatesFrom(benchmarks(seed, graph(seed, s), s), new Date().toISOString());
+  publicRatesCache = { s, seed, at: Date.now(), v };
+  return v;
+}
+
 /** The in-app figures as a member with no rate of their own sees them (for the checks). */
 export async function benchmarksNow(): Promise<Benchmarks> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -12984,5 +13024,100 @@ function leadersStats(s: State, g: Graph, nowMs: number): NonNullable<AdminStats
     due,
     coverage: { ...coverage, dailyBatch: LEADERS_DAILY_BATCH, daysToCover: Math.ceil(due / LEADERS_DAILY_BATCH), lastDaily: s.leadersDaily?.day ?? null },
     reasons: [...reasons].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([why, n]) => ({ why, n })),
+  };
+}
+
+
+/* ---------- a company card shared with someone not on Merlin (/s/<token>) ---------- */
+
+/** Company cards one member can share in a UTC day. */
+export const SHARE_DAILY = 20;
+/** A share link works this many days. */
+export const SHARE_DAYS = 30;
+/** A share token as it reads in a link: 22 base64url characters (128 random bits), never a member's or company's id. */
+export const isShareToken = (t: unknown): t is string => typeof t === "string" && /^[A-Za-z0-9_-]{22}$/.test(t);
+
+/**
+ * What /s/<token> shows a visitor (app/s/[token]): the sharer's first name and the company
+ * described by its free facts (industry, size, revenue, region, the functions it hired fractionals
+ * for and how many open roles it has). Never its name, website or logo, never a person, a role
+ * title, a rate or a posting, never the sharer's pipeline, contacts or ways in. `ref` is the
+ * sharer's invite code, so joining from the card counts as their invite (the landing's ?ref=).
+ */
+export interface SharePage {
+  status: "ok" | "gone";
+  inviter: string | null;
+  ref: string | null;
+  company: {
+    industry: string | null;
+    employees: string | null;
+    revenue: string | null;
+    region: string | null;
+    hired: string[];
+    openRoles: number;
+    openFns: string[];
+  } | null;
+}
+
+/**
+ * Share a company card (one tap on the company page). Returns the link's path, the same one again
+ * for the same member and company while it works. SHARE_DAILY new links a member a UTC day.
+ * Throws ActionError when signed out, the company isn't on file, or past the day's limit.
+ */
+export async function shareCompany(memberToken: string | null, companyPub: unknown): Promise<{ path: string; token: string }> {
+  const seed = await loadSeed();
+  return mutate((s) => {
+    const me = memberByToken(seed, memberToken, s);
+    if (!me) throw new ActionError("You're signed out. Sign in again.");
+    const g = viewGraph(seed, s);
+    const want = String(companyPub ?? "");
+    const companyId = [...g.companies.keys()].find((id) => pubId(id) === want || id === want);
+    if (!companyId) throw new ActionError("That company isn't on Merlin anymore.");
+    const now = Date.now();
+    const shares = (s.shares ??= {});
+    // Links past their days go.
+    for (const [t, x] of Object.entries(shares)) if (now - Date.parse(x.at) > SHARE_DAYS * DAY) delete shares[t];
+    const ref = inviteCode(me.id);
+    const had = Object.entries(shares).find(([, x]) => x.by === me.id && x.companyId === companyId);
+    if (had) return { token: had[0], path: `/s/${had[0]}?ref=${ref}` };
+    const today = new Date(now).toISOString().slice(0, 10);
+    if (Object.values(shares).filter((x) => x.by === me.id && x.at.slice(0, 10) === today).length >= SHARE_DAILY)
+      throw new ActionError(`You've shared ${SHARE_DAILY} companies today. More tomorrow.`);
+    let token = randomBytes(16).toString("base64url");
+    while (shares[token]) token = randomBytes(16).toString("base64url");
+    shares[token] = { by: me.id, companyId, at: new Date(now).toISOString() };
+    return { token, path: `/s/${token}?ref=${ref}` };
+  });
+}
+
+/** /s/<token>: the shared company, described (SharePage). A token that is not one, expired or whose company is gone reads "gone". */
+export async function sharePage(token: unknown): Promise<SharePage> {
+  const gone: SharePage = { status: "gone", inviter: null, ref: null, company: null };
+  if (!isShareToken(token)) return gone;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const x = s.shares?.[token];
+  if (!x || Date.now() - Date.parse(x.at) > SHARE_DAYS * DAY) return gone;
+  const g = viewGraph(seed, s);
+  const c = g.companies.get(x.companyId);
+  if (!c) return gone;
+  const by = seed.members.find((m) => m.id === x.by) ?? s.members.find((m) => m.id === x.by);
+  const tracks = tracksOf(seed, s);
+  const engs = [...g.engagements.values()].filter((e) => e.companyId === c.id);
+  const open = engs.filter((e) => isOpenRole(e, s, tracks));
+  const fns = (xs: EngNode[]) => [...new Set(xs.map((e) => fnOf(e, s)).filter((f): f is string => !!f && f !== "Other"))];
+  const geo = geoOf(c, s);
+  return {
+    status: "ok",
+    inviter: by ? firstName(by.name) : null,
+    ref: by ? inviteCode(by.id) : null,
+    company: {
+      industry: live(c, s, "industry"),
+      employees: live(c, s, "employees"),
+      revenue: live(c, s, "revenue"),
+      region: geo.region ?? geo.country ?? null,
+      hired: fns(engs.filter((e) => !open.includes(e))).slice(0, 6),
+      openRoles: open.length,
+      openFns: fns(open).slice(0, 6),
+    },
   };
 }

@@ -745,6 +745,8 @@ console.log("\nThe API's routes");
     // The LinkedIn data export (lib/linkedin): the member's cookie, only the derived payload of their own export.
     "api/paths/export",
     // Proposals (lib/proposals): the member's cookie for their own; api/sign: the signer's signed link (one send, 30 days) is the only key.
+    // The landing page's live preview (lib/preview.ts describedPreview): public on purpose; companies described, never named, no people; 60 a minute an address.
+    "api/preview",
     "api/proposals",
     // Merlin drafting and changing a proposal, live (lib/proposals/live.ts): the member's cookie, and only their own jobs.
     "api/proposals/live",
@@ -757,6 +759,8 @@ console.log("\nThe API's routes");
     // Approve, then send (lib/send, RN_SEND): the member's cookie and a tap in the app only (never a bearer token or an agent);
     // api/send/connect asks Google for gmail.send the first time, with a one-time state, and comes back to the note.
     "api/send", "api/send/connect",
+    // Share a company (lib/table.ts shareCompany): the member's cookie only; the link it makes shows the company described, never named.
+    "api/share",
     // api/sign/pdf: the sealed PDF of a signed proposal, with the signed copy's own link.
     "api/sign",
     // The signing page's reading beacons (lib/close): a valid, live signing link is the only key; a random reader cookie, never the IP.

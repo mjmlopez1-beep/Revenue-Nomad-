@@ -38,6 +38,8 @@ export type Cell =
       s: "locked";
       ver: number;
       from?: "records" | "posting" | "research" | "website" | "pattern" | "ownsite";
+      /** The month the hidden fact is from (YYYY-MM; a seat's rate only YYYY), for a member's fact or the scan's. Its lock says "From a fellow fractional, Mar 2026" (lib/provenance.ts). */
+      mon?: string;
       /** A likely email (from "pattern"): how many members' emails at the company's domain follow its pattern. Never a verified email. */
       likely?: number;
     }
@@ -260,6 +262,11 @@ export interface CompanyRec {
   /** Fact counts across the company, its engagements and people. */
   facts: { known: number; locked: number; missing: number };
   updatedAt: string | null;
+  /**
+   * When Merlin last checked anything at this company (ISO): the newest of a fact added or changed, its website or team
+   * page read, and an open role seen on its board. The record says "Checked 3 days ago". Left out when none is on file.
+   */
+  checkedAt?: string;
   /** The viewer added something here. */
   mine: boolean;
   /**
@@ -1628,7 +1635,7 @@ export type Action =
    *  - seen: From your peers on Home was seen.
    */
   | { type: "peer.pass"; companyId: string; memberId: string; note?: string; roleId?: string | null; from?: "crystal" | "role" | "record" | "deal" | "connector" }
-  | { type: "peer.answer"; id: string; take: boolean }
+  | { type: "peer.answer"; id: string; take: boolean; /** "Not for me": the reason picked (lib/peersCore.ts DECLINE_WHYS). */ why?: string }
   | { type: "peer.mute"; memberId: string; on: boolean }
   | { type: "peer.team"; companyId: string; memberId: string; note?: string }
   | { type: "peer.teamAnswer"; id: string; join: boolean }

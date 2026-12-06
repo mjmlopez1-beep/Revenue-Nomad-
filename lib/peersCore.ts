@@ -47,6 +47,17 @@ export const SECTION_MAX = 24;
 export type PassFrom = "crystal" | "role" | "record" | "deal" | "connector";
 export const PASS_FROM: readonly PassFrom[] = ["crystal", "role", "record", "deal", "connector"];
 export type PassStatus = "new" | "taken" | "declined";
+/** Why a member turned a referral down ("Not for me"): one tap, never free text. The passer sees it, so their next referral fits better. */
+export type DeclineWhy = "kind" | "size" | "busy" | "known" | "other";
+export const DECLINE_WHYS: DeclineWhy[] = ["kind", "size", "busy", "known", "other"];
+/** The reasons as the picker offers them, and as the passer reads them. */
+export const DECLINE_WORDS: Record<DeclineWhy, string> = {
+  kind: "Not my kind of company",
+  size: "Wrong size for me",
+  busy: "No room for a new client now",
+  known: "I already work with them",
+  other: "Something else",
+};
 
 export interface LeadPass {
   id: string;
@@ -62,6 +73,8 @@ export interface LeadPass {
   at: string;
   status: PassStatus;
   answeredAt?: string;
+  /** Declined: the reason the peer picked (DECLINE_WORDS). */
+  why?: DeclineWhy;
   /** The company was locked for the peer, and the pass opened it for them (and its open roles' postings). */
   opened?: boolean;
   /** The peer's pipeline entry it became. */
@@ -398,6 +411,8 @@ export interface LeadRec {
   at: string;
   status: PassStatus;
   answeredAt?: string;
+  /** Declined: the reason the peer picked, in words (DECLINE_WORDS). */
+  why?: string;
   /** The peer's pipeline entry reached Won there. */
   won?: boolean;
   /** To the viewer only (side to-you, taken): where it stands in their own pipeline, "Target" until their note goes out. */
