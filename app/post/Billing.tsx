@@ -137,7 +137,7 @@ export const ROWS = [
   ...["Workflows (Beta)", "Evidence Bank"].flatMap((k) => (MORE.has(k) ? [MORE.get(k)!] : [])),
 ];
 
-/** yours: the member's own line ("Everything in the Pro column is yours."), said with the Coming soon line as one line under the table. */
+/** yours: the member's own line ("Everything in the Pro column is yours."), the one line under the table; the table's own rows say what is coming soon. */
 export function CompareTable({ current, yours }: { current?: "free" | "pro" | "close"; yours?: string }) {
   // What is shown now (lib/soon.ts planShow): Free, Pro and Close, or Free and Pro while Close is hidden; "Coming soon" said in its rows.
   const plans = plansShown();
@@ -175,7 +175,6 @@ export function CompareTable({ current, yours }: { current?: "free" | "pro" | "c
     {yours ? (
       <p className="tp-small muted bl-check">
         <IconCheck size={13} /> {yours}
-        {soon ? ` ${soon}` : ""}
       </p>
     ) : (
       soon && <p className="bl-compare-soon">{soon}</p>
