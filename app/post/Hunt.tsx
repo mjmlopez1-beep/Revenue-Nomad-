@@ -14,7 +14,7 @@ import type { CompanyRec, Icp, SavedViewRec } from "@/lib/tableTypes";
 import { CUSTOMER_SIZES, FUNCTIONS, INDUSTRY_GROUPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE, RN_SALES_CYCLES } from "@/lib/tableFields";
 import { IconCheck, IconSearch } from "../ui/shared";
 import { countryKey, countryName, countryOf, deriveAll, icpEmpty, icpLabel, isFirm, shown, type CoInfo } from "./model";
-import { BEFORE_MAX, beforeOrder, toggleBefore } from "../onboard/firstView";
+import { BEFORE_FULL_SAY, BEFORE_MAX, beforeOrder, tapBefore } from "../onboard/firstView";
 import { MODEL_CHOICES, MOTION_CHOICES, toggleSells, type SellsChoice } from "@/lib/idealClient";
 import { Sheet, UiCtx } from "./ui";
 import { HideNameSwitch, PartnersSwitch, RadarSwitch } from "./PartnersSwitch";
@@ -402,6 +402,8 @@ export function BeforeFields({ fn, companies, value, onChange }: { fn: string | 
   const picked = value ?? [];
   const unsure = value !== null && value.length === 0;
   const full = picked.length >= BEFORE_MAX;
+  /** A tap past the limit: said at once, in words (CLAUDE.md: never let a control silently stop working). */
+  const [beforeFull, setBeforeFull] = useState(false);
   return (
     <fieldset className="hunt-q">
       <legend className="hunt-h">Which fractional usually gets hired before you?</legend>
@@ -415,19 +417,28 @@ export function BeforeFields({ fn, companies, value, onChange }: { fn: string | 
               aria-pressed={on}
               aria-disabled={!on && full}
               className={`chip hunt-chip${on ? " chip-on" : ""}${!on && full ? " hunt-chip-full" : ""}`}
-              onClick={() => onChange(toggleBefore(value, o))}
+              onClick={() => {
+                const t = tapBefore(value, o);
+                setBeforeFull(t.full);
+                if (!t.full) onChange(t.next);
+              }}
             >
               {on && <IconCheck size={11} />}
               {o}
             </button>
           );
         })}
-        <button type="button" aria-pressed={unsure} className={`chip hunt-chip hunt-chip-unsure${unsure ? " chip-on" : ""}`} onClick={() => onChange(unsure ? null : [])}>
+        <button type="button" aria-pressed={unsure} className={`chip hunt-chip hunt-chip-unsure${unsure ? " chip-on" : ""}`} onClick={() => (setBeforeFull(false), onChange(unsure ? null : []))}>
           {unsure && <IconCheck size={11} />}
           Not sure
         </button>
       </div>
-      <p className="hunt-lead">Up to {BEFORE_MAX}. Recently hired opens on the first one. Other members never see your answer, only how many members gave each one.</p>
+      {beforeFull ? (
+        <p className="hunt-lead" role="status">
+          {BEFORE_FULL_SAY}
+        </p>
+      ) : null}
+      <p className="hunt-lead">Pick up to {BEFORE_MAX}. Recently hired opens on the first one. Other members never see your answer, only how many members gave each one.</p>
     </fieldset>
   );
 }

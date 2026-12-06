@@ -19,14 +19,14 @@ import { useState } from "react";
 import { IconCheck, IconX, fmtMonth, type Act, type View } from "../ui/shared";
 import type { Me } from "@/lib/tableTypes";
 import { NAME_HIDDEN, NAME_HIDDEN_SAY, seatNameWho } from "@/lib/tableFields";
-import { HELD_WORDS, shown, type CoInfo, type LikeTrait, type SeatInfo } from "@/app/post/model";
+import { shown, type CoInfo, type LikeTrait, type SeatInfo } from "@/app/post/model";
 import { FoundSeats } from "@/app/post/FoundSeats";
 import { SEAT_YIELD } from "@/app/post/earnBack";
 import { FindSeats } from "./FindSeats";
 import { ExportSeats } from "@/app/post/network/ExportPanel";
 import { Head, Switch } from "./setupParts";
 import { HOURS_PICKS, LIKE_LIST_NAME, LIKE_SHOWN, factsLine, likeListAction, likeRowView, seatSource, type LikeStep } from "./setupModel";
-import { SETUP_STEPS } from "./setupModel";
+import { SETUP_EARN_LINE, SETUP_STEPS } from "./setupModel";
 
 /** What Merlin means by a seat, said once, where the member first adds one. */
 export const SEAT_MEANS = "A seat is one fractional role you held at one client: the company, your role and the dates.";
@@ -184,8 +184,7 @@ export function SeatsScreen(p: {
   const byCo = new Map<string, number>();
   for (const l of earned) if (l.company) byCo.set(l.company, (byCo.get(l.company) ?? 0) + l.delta);
   const total = earned.reduce((k, l) => k + l.delta, 0);
-  // Facts at a company the member added wait at 0 until a member confirms it (EngagementRec.pending, a ledger row's pending): say so, and promise no credit that is held.
-  const held = p.seats.some((s) => s.e.pending) || p.view.ledger.some((l) => l.pending);
+  // Facts at a seat added here wait at 0 until a member confirms it (EngagementRec.pending, a ledger row's pending): the earn line says so for every seat.
   return (
     <>
       <Head eyebrow={`Step 2 of ${SETUP_STEPS}`} title="The seats you have held">
@@ -193,12 +192,12 @@ export function SeatsScreen(p: {
           ? "Finding the seats on file under your name."
           : `${SEAT_MEANS} ` +
             (n
-            ? `Merlin has ${plural(n, "seat", "seats")} on file that may be yours. Confirm each in a tap. Each fact you add to a seat earns a credit, and each seat becomes a way in.`
-            : "Merlin has no seat under your name yet. Add the ones you held below: each fact you add earns a credit, and each seat becomes a way in.")}
+            ? `Merlin has ${plural(n, "seat", "seats")} on file that may be yours. Confirm each in a tap. Each seat becomes a way in.`
+            : "Merlin has no seat under your name yet. Add the ones you held below. Each seat becomes a way in.")}
       </Head>
       <div className="su-earn" aria-live="polite">
         <strong className="num">+{total}</strong>
-        <span>{total ? "credits earned so far" : held ? `credits so far. ${HELD_WORDS}` : "credits so far. Each fact you add at a company already on Merlin earns one."}</span>
+        <span>{`${total ? "credits earned so far" : "credits so far"}. ${SETUP_EARN_LINE}`}</span>
         {[...byCo].slice(0, 4).map(([c, k]) => (
           <span key={c} className="su-earn-chip num">
             {c} <strong>+{k}</strong>

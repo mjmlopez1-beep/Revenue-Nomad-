@@ -1,0 +1,195 @@
+/**
+ * The a100 audit's onboarding fixes (2026-12-06, team onb):
+ *
+ *   npx tsx scripts/test-onbfix.mts      exits 1 on any failure
+ *
+ *   1  a typed name or website is the company on file (name, website, www, any case), never a second company; the
+ *      field suggests as you type and settles on the one company a name starts, waiting for Merlin's answer
+ *   2  set-up never pays for typed names: seats wait to be confirmed, and the earn line says so
+ *   3  the function pickers show every function and say "Pick up to 3" the moment a tap meets the limit
+ *   4  Home's first move is never the member's own client, and at the trial's cap it needs no open or says the cap
+ *   5  one Getting started list and one count; step 1's screen (Crystal Ball) has Add to pipeline
+ *   6  sign-in names the link and the 6-digit code, and the code box shows from the start
+ *
+ * No server and no network: lib/table.ts runs in process on a made-up seed in a temporary data folder,
+ * removed at the end. Every person and company is made up.
+ */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`.slice(0, 600)}`);
+};
+const src = (p: string) => readFileSync(path.join(process.cwd(), p), "utf8");
+/** A file's code without its comments, so a check reads what runs. */
+const code = (p: string) => src(p).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+const HOUR = 3_600_000;
+const NOW = Date.now();
+const iso = (ms: number) => new Date(NOW + ms).toISOString();
+const dir = mkdtempSync(path.join(tmpdir(), "rn-onbfix-"));
+
+const co = (id: string, name: string, site: string) => ({ id, fields: { name, website: site, industry: "SaaS", employees: "51–200", revenue: "$5M–$20M", hq: "Austin, TX" } });
+const companies = [
+  co("c_quill", "Quill Analytics", "quill.example"),
+  co("c_cop", "Copperleaf Logistics", "copperleaf.example"),
+  co("c_harb", "Harborline Pay", "harborline.example"),
+  co("c_tw1", "Twinpeak Labs", "twinpeak.example"),
+  co("c_tw2", "Twinpeak Foods", "twinpeakfoods.example"),
+];
+const engagements = [{ id: "e_cop", companyId: "c_cop", verified: false, fields: { source: "Seat scan", role: "Fractional CFO", function: "Finance", type: "Fractional", start: "2025-01", status: "Active", end: "Ongoing" } }];
+const members = [{ id: "mem_ona", name: "Ona Newfield", email: "ona.newfield@example.com", title: "", token: "tok-ona-ob" }];
+const seed = { builtAt: iso(-60 * 24 * HOUR), members, companies, engagements, contacts: [] };
+writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
+writeFileSync(path.join(dir, "intel.json"), JSON.stringify({ ledger: [], values: {}, unlocks: {}, seen: {}, profiles: {} }));
+
+Object.assign(process.env, {
+  RN_DATA_DIR: dir,
+  RN_INTEL_SEED: path.join(dir, "intel-seed.json"),
+  RN_INTEL_SEED_KEY: Buffer.alloc(32, 7).toString("base64"),
+  RN_ID_SECRET: "test-id-secret-not-real",
+  RN_STARTER_CREDITS: "25",
+  RN_PUBLIC_URL: "https://post.example.com",
+  RN_LOGO_LOOKUP: "off",
+});
+for (const k of ["RN_FREE_COMPANY", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RESEND_API_KEY", "RN_BILLING", "RN_DIGEST", "RN_GOOGLE"]) delete process.env[k];
+
+async function main() {
+  const T = await import("../lib/table");
+  const CM = await import("../app/ui/companyMatch");
+  const FV = await import("../app/onboard/firstView");
+  const SM = await import("../app/onboard/setupModel");
+  const HM = await import("../app/post/ui3/homeMovesModel");
+  const J = await import("../app/post/journey");
+  const TF = await import("../lib/tableFields");
+  const TOK = "tok-ona-ob";
+  const act = (a: Record<string, unknown>) =>
+    T.perform(TOK, a as never, "https://post.example.com").then(
+      (r) => ({ ok: true as const, r }),
+      (e) => ({ ok: false as const, e: String(e) }),
+    );
+  const seat = { status: "Ended", function: "Finance", operator: "Ona Newfield", start: "2024-01", end: "2025-06" };
+  const add = (company: string, extra: Record<string, unknown> = {}) => act({ type: "add", company, newEngagement: true, engagementFields: seat, operatorMemberId: "me", ...extra });
+  const coCount = async () => (await T.loadState()).companies?.length ?? 0;
+
+  /* ---------- 1. one company, never a duplicate ---------- */
+  const quill = await T.companyMatches(TOK, "quill");
+  check('1. "quill" suggests the company on file (Quill Analytics), described while locked', quill.length === 1 && quill[0].name === null && quill[0].industry === "SaaS", quill);
+  check('1. ...and its whole name starts with "quill", so leaving the field settles on it', quill[0]?.starts === true);
+  const settled = CM.settleOnFile(quill);
+  check("1. settleOnFile picks the one company on file a name starts", !!settled && "pick" in settled && settled.pick.id === quill[0].id, settled);
+  const logist = await T.companyMatches(TOK, "logist");
+  check("1. a word inside a name is suggested, but never settled on silently", logist.length === 1 && logist[0].starts === false && CM.settleOnFile(logist) === null, logist);
+  const twins = await T.companyMatches(TOK, "twinpeak");
+  check("1. two companies a name starts: the field asks, never a guess", twins.length === 2 && JSON.stringify(CM.settleOnFile(twins)) === JSON.stringify({ ask: true }), twins);
+  check("1. ...in words", /Pick yours from the list, or add it as you typed it\./.test(CM.PICK_ONE_SAY));
+  check("1. nothing on file: taken as typed (never refuse a reasonable entry)", CM.settleOnFile(await T.companyMatches(TOK, "zzzzz")) === null);
+  check("1. a locked company reads by its facts, never its name", CM.lockedWords({ industry: "SaaS" }) === "A SaaS company" && CM.lockedWords({ industry: null }) === "A company on Merlin");
+
+  const before = await coCount();
+  check("1. an add by the id the field settled on lands on Quill Analytics, no second copy", (await add("quill", { companyId: quill[0].id })).ok && (await coCount()) === before);
+  check("1. the exact name in any case is the company on file", (await add("HARBORLINE PAY")).ok && (await coCount()) === before);
+  check("1. a website with www, any case, is the company on file", (await add("WWW.Copperleaf.example")).ok && (await coCount()) === before);
+  check("1. a website with https and a path is the company on file", (await add("Twinpeak", { website: "https://www.twinpeak.example/about" })).ok && (await coCount()) === before);
+  check("1. a genuinely new company is added (never refuse a reasonable entry)", (await add("Fernhollow Studio")).ok && (await coCount()) === before + 1);
+
+  const field = code("app/ui/CompanyField.tsx");
+  check("1. the field asks Merlin for on-file matches as you type", /\/api\/table\/lookup\?name=/.test(field));
+  check("1. leaving the field waits for Merlin's answer before taking a name as typed", /const settle = async \(\) =>/.test(field) && /settleOnFile\(await askFile\(nq\)\)/.test(field));
+  check("1. Enter waits for that answer too", /nameQ\.length >= 3 && !Array\.isArray\(fileRef\.current\[nameQ\]\)\) void settle\(\)/.test(field));
+  const auto = code("app/onboard/AutoSetup.tsx");
+  check("1. set-up's best clients resolve a part of a name to the company on file, by id", /settleOnFile\(/.test(auto) && /companyId: on\.pick\.id/.test(auto));
+  const seats = code("app/onboard/FindSeats.tsx");
+  check("1. Find your seats suggests on-file companies too (a locked one described)", /\/api\/table\/lookup\?name=/.test(seats) && /lockedWords\(m\)/.test(seats));
+  check("1. ...and a seat added there goes to the company on file by its id", /companyId \? \{ companyId \} : \{\}/.test(seats));
+
+  /* ---------- 2. no credits for typed names ---------- */
+  for (const n of ["Bramblecrest Holdings", "Ottervale Systems", "Pinecove Partners"]) await add(n);
+  const s = await T.loadState();
+  const fills = s.ledger.filter((l) => l.memberId === "mem_ona" && l.reason === "fill");
+  check("2. set-up's typed companies and seats earn nothing yet (every fill pending, 0 credits)", fills.length > 0 && fills.every((l) => l.delta === 0 && l.why === "pending"), fills.map((l) => [l.delta, l.why]));
+  const view = await T.buildView(TOK);
+  check("2. the balance is the starting 25, nothing minted", view!.me!.credits === 25, view!.me!.credits);
+  check('2. "You added N facts" counts none of them', view!.me!.added === 0, view!.me!.added);
+  check("2. the earn line is honest: a typed name earns nothing, a seat earns once confirmed, within the daily limit", SM.SETUP_EARN_LINE === `Typing a company's name earns nothing. A seat you add earns once another member confirms it: then 1 credit for each new fact, up to ${TF.EARN_CAP} a day.`, SM.SETUP_EARN_LINE);
+  check("2. Your seats in set-up reads that line, never 'each fact you add earns a credit'", /SETUP_EARN_LINE/.test(code("app/onboard/SetupSeats.tsx")) && !/each fact you add (to a seat )?earns a credit/i.test(code("app/onboard/SetupSeats.tsx")) && !/at a company already on Merlin earns one/.test(code("app/onboard/SetupSeats.tsx")));
+  check("2. set-up's side card never promises a credit per answer", !/Each answer you add earns 1 credit/.test(code("app/onboard/Setup.tsx")) && /SETUP_EARN_LINE/.test(code("app/onboard/Setup.tsx")));
+
+  /* ---------- 3. the function pickers ---------- */
+  const t1 = FV.tapBefore(["Sales", "Marketing", "RevOps"], "Growth");
+  check("3. a fourth pick meets the limit: nothing dropped, nothing added, and the page is told", t1.full && t1.next.join() === "Sales,Marketing,RevOps", t1);
+  const t2 = FV.tapBefore(["Sales", "Marketing"], "Growth");
+  check("3. under the limit a tap adds it", !t2.full && t2.next.join() === "Sales,Marketing,Growth", t2);
+  check("3. a tap on a pick takes it off, even at the limit", FV.tapBefore(["Sales", "Marketing", "RevOps"], "Sales").next.join() === "Marketing,RevOps");
+  check('3. the limit in words: "Pick up to 3."', FV.BEFORE_FULL_SAY.startsWith(`Pick up to ${FV.BEFORE_MAX}.`) && FV.BEFORE_MAX === 3, FV.BEFORE_FULL_SAY);
+  for (const f of ["app/onboard/AutoSetup.tsx", "app/onboard/Setup.tsx", "app/onboard/Classic.tsx", "app/post/Hunt.tsx"]) {
+    const t = code(f);
+    check(`3. ${f}: a tap past the limit says it (BEFORE_FULL_SAY), never a silent no-op`, /tapBefore\(/.test(t) && /BEFORE_FULL_SAY/.test(t) && !/full \? undefined/.test(t) && !/>= BEFORE_MAX \? undefined/.test(t));
+    check(`3. ${f}: every function shows, none hidden behind "Other functions"`, !/Other functions/.test(t));
+  }
+  check("3. set-up's function you sell lists every function on the platform, Other included", /const fns = FUNCTIONS;/.test(auto) && /const fns = FUNCTIONS;/.test(code("app/onboard/Setup.tsx")) && TF.FUNCTIONS.includes("Other"));
+  check('3. the one-pick question says "Pick one."', /Pick one\./.test(src("app/onboard/AutoSetup.tsx")) && /Pick one\./.test(src("app/onboard/Setup.tsx")));
+
+  /* ---------- 4. Home's first move ---------- */
+  const st = await T.moveState(TOK, NOW);
+  const pub = (q: string) => T.companyMatches(TOK, q).then((m) => m[0]?.id);
+  const [pq, pc, ph] = await Promise.all([pub("quill"), pub("copperleaf"), pub("harborline")]);
+  check("4. today's moves leave out every company where the member holds or held a seat (pending ones too)", !!st && st.hidden.has(pq!) && st.hidden.has(pc!) && st.hidden.has(ph!), st && [...st.hidden]);
+  const labs = await pub("twinpeak lab");
+  const foods = (await T.companyMatches(TOK, "twinpeak")).find((m) => m.id !== labs)?.id;
+  check("4. ...a company with no seat of theirs is still a move", !!st && !!foods && !st.hidden.has(foods), foods);
+
+  const me = { name: "Ona Newfield", title: "Fractional CFO", function: "Finance", icp: null, voice: null } as never;
+  const row = { id: "c1", kinds: ["role"], lines: ["Hiring a Fractional CFO"] } as never;
+  const move = (id: string, extra: Record<string, unknown> = {}, yours = false) => ({
+    m: { id, name: `Co ${id}`, hidden: false, facts: "", hiring: false, open: null, band: "High", why: "", do: "record", title: "t", line: "l", find: null, way: { kind: "none" }, ...extra } as never,
+    w: { id, row } as never,
+    i: { c: { engagements: yours ? [{ yours: true }] : [{ yours: false }] } },
+  });
+  check("4. the member's own client is never the first move", HM.leadMove([move("own", {}, true), move("b")], me)?.m.id === "b");
+  check("4. only own clients: no first move at all", HM.leadMove([move("own", {}, true)], me) === null);
+  const capped = { ...(me as object), plan: { name: "trial", tier: "close" }, proOpens: { left: 0, of: 40 } } as never;
+  check("4. at the trial's cap, a move that needs no open leads", HM.leadMove([move("locked", { hidden: true, name: null }), move("open")], capped)?.m.id === "open");
+  check("4. below the cap, the best move leads as before", HM.leadMove([move("locked", { hidden: true, name: null }), move("open")], { ...(capped as object), proOpens: { left: 3, of: 40 } } as never)?.m.id === "locked");
+  check("4. at the cap with only locked moves, the first one shows", HM.leadMove([move("locked", { hidden: true, name: null })], capped)?.m.id === "locked");
+  check("4. ...and says the cap in the one sentence", HM.trialCapLine(40) === "Today's 40 free opens are used. More open tomorrow." && HM.trialCapped(capped) && !HM.trialCapped(me));
+  const hm = code("app/post/ui3/HomeMoves.tsx");
+  check("4. the first move card says trialCapLine at the cap, with no Open it free", /trialCapLine\(me\.proOpens\?\.of\)/.test(hm) && /m\.hidden && capped \?/.test(hm));
+
+  /* ---------- 5. one Getting started ---------- */
+  const jMe = { started: { note: false, network: false }, added: 0, invited: 0 } as never;
+  const j = J.journeySteps(jMe);
+  const card = J.journeyCard(j);
+  check("5. one list: the card is the journey, same steps, same count", card.of === j.of && card.steps.map((x) => x.key).join() === j.steps.map((x) => x.key).join() && J.journeyCount(card) === `0 of ${j.of} done`);
+  check("5. a page's step number reads the same total", J.stepWords(j, "network") === `Step 2 of ${j.of}`);
+  check("5. CLAUDE.md's order: pipeline, network, invite, enrich, unlock, draft", j.steps.map((x) => x.key).slice(0, 6).join() === "pipeline,network,invite,enrich,unlock,draft");
+  for (const f of ["app/post/settings/SettingsPage.tsx", "app/post/shell/GettingStarted.tsx", "app/post/Home2.tsx", "app/onboard/Setup.tsx", "app/post/network/WarmPaths.tsx", "app/post/seatsPage/YourSeats.tsx"])
+    check(`5. ${f} counts from the journey, never a number of its own`, !/\b(five|six|seven) steps\b/i.test(code(f)) && !/Step \d of \d/.test(code(f)));
+  check("5. step 1 sends the member to Crystal Ball", /if \(k === "pipeline"\) return openShellPage\("radar"/.test(code("app/post/TradingPost.tsx")) && /lists them\. Add one to your pipeline/.test(src("app/post/journey.ts")));
+  const crystal = code("app/post/ui3/Crystal.tsx");
+  check("5. every Crystal Ball row the member can add has Add to pipeline: open ones, and locked ones that open free", (crystal.match(/Add to pipeline\n/g) ?? []).length >= 2 && /lockedAdd \?/.test(crystal) && /openAndAdd/.test(crystal));
+  const TM = await import("../app/post/todayModel");
+  check("5. a locked row adds in one tap only where opening it is free (never a spend unasked)", TM.pipeAddable({ crystal: "all", proOpens: { left: 3, of: 40 } }) && !TM.pipeAddable({ crystal: "all", proOpens: { left: 0, of: 40 } }) && TM.pipeAddable({ crystal: "one" }) && !TM.pipeAddable({ crystal: "none" } as never));
+
+  /* ---------- 6. sign-in ---------- */
+  const signIn = src("app/landing/SignIn.tsx");
+  check('6. the dialog says "Merlin emails you a sign-in link and a 6-digit code."', /SIGN_IN_SUB = "Merlin emails you a sign-in link and a 6-digit code\. There is no password\."/.test(signIn) && /emailOn \? SIGN_IN_SUB/.test(signIn));
+  check("6. the code box shows on the first view, before any link is sent", /emailOn && mailState !== "sent" \? \(\s*<form onSubmit=\{signInWithCode\}/.test(signIn) && /codeField\("Have a code\? Type the 6 digits from the email"\)/.test(signIn));
+  check("6. the code box takes the phone's one-time code", /autoComplete="one-time-code"/.test(signIn) && /inputMode="numeric"/.test(signIn));
+}
+
+main()
+  .catch((e) => {
+    failed++;
+    console.log("FAIL threw:", e instanceof Error ? e.stack : e);
+  })
+  .finally(() => {
+    rmSync(dir, { recursive: true, force: true });
+    console.log(`${passed} passed, ${failed} failed`);
+    process.exit(failed ? 1 : 0);
+  });

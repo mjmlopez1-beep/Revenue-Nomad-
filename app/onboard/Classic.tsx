@@ -44,7 +44,7 @@ import { statedIcp, countryKey, countryOf, deriveAll, hireLine, hireOfRow, icpEm
 import { EMPTY_ICP, IcpFields, countriesByCount, industriesByCount } from "@/app/post/Hunt";
 import { alertView, named, realTitle, titlesFor } from "./suggest";
 import {
-  BEFORE_MAX, PREVIEW_ROWS, andList, beforeOrder, firstView, firstViewLine, goalFor, guessLine, holderOnFile, holdersLine, newerAnswers, openRolesCount, resumeStep, toggleBefore,
+  BEFORE_FULL_SAY, BEFORE_MAX, PREVIEW_ROWS, andList, beforeOrder, firstView, firstViewLine, goalFor, guessLine, holderOnFile, holdersLine, newerAnswers, openRolesCount, resumeStep, tapBefore,
   STEPS, widenLine, type FirstView,
 } from "./firstView";
 import { ICP_SKIPPED } from "@/app/post/getStarted";
@@ -802,7 +802,8 @@ function StepWho({
   const nfn = named(fn);
   const unsure = before !== null && before.length === 0;
   const full = beforeNow.length >= BEFORE_MAX;
-  const [more, setMore] = useState(() => beforeNow.some((f) => !suggested.includes(f)));
+  /** A tap past the limit: said at once, in words (CLAUDE.md: never let a control silently stop working). */
+  const [beforeFull, setBeforeFull] = useState(false);
   const chip = (f: string) => {
     const on = !unsure && beforeNow.includes(f);
     return (
@@ -812,7 +813,11 @@ function StepWho({
         aria-pressed={on}
         aria-disabled={!on && full}
         className={`ob-chip${on ? " ob-chip-on" : ""}${!on && full ? " ob-chip-full" : ""}`}
-        onClick={() => setBefore(toggleBefore(unsure ? [] : beforeNow, f))}
+        onClick={() => {
+          const t = tapBefore(unsure ? [] : beforeNow, f);
+          setBeforeFull(t.full);
+          if (!t.full) setBefore(t.next);
+        }}
       >
         {on ? <IconCheck size={11} /> : null}
         {f}
@@ -834,16 +839,14 @@ function StepWho({
         <legend className="ob-h">{nfn ? `Who's hired before ${nfn}` : "Who's hired before you"}</legend>
         <div className="ob-chips" role="group" aria-label={nfn ? `Who's hired before ${nfn}` : "Who's hired before you"}>
           {suggested.map(chip)}
-          {more ? rest.map(chip) : null}
-          <button type="button" aria-pressed={unsure} className={`ob-chip ob-chip-unsure${unsure ? " ob-chip-on" : ""}`} onClick={() => setBefore(unsure ? null : [])}>
+          {rest.map(chip)}
+          <button type="button" aria-pressed={unsure} className={`ob-chip ob-chip-unsure${unsure ? " ob-chip-on" : ""}`} onClick={() => (setBeforeFull(false), setBefore(unsure ? null : []))}>
             Not sure
           </button>
         </div>
-        {more ? null : (
-          <button type="button" className="ob-linkbtn ob-more" onClick={() => setMore(true)}>
-            Other functions
-          </button>
-        )}
+        <p className="ob-hint" role={beforeFull ? "status" : undefined}>
+          {beforeFull ? BEFORE_FULL_SAY : `Pick up to ${BEFORE_MAX}.`}
+        </p>
       </fieldset>
       {/* The Ideal Fractional Profile, industry and size only here: revenue and the rest wait for Your profile (onboard.css .ob-icp-short). */}
       <div className="ob-icp-short">

@@ -113,6 +113,15 @@ export function beforeOrder(infos: CoInfo[], fn: string | null): { order: string
   return { order: [...suggested, ...rest, ...catchAll], suggested, fromData: fromData.filter((f) => suggested.includes(f)) };
 }
 
+/** The limit in words, said the moment a tap meets it (CLAUDE.md: never let a control silently stop working). */
+export const BEFORE_FULL_SAY = `Pick up to ${BEFORE_MAX}. Tap one you picked to take it off, then pick another.`;
+/** A tap on a function, with whether it met the limit: the page says BEFORE_FULL_SAY then, never nothing. */
+export function tapBefore(before: string[] | null, f: string): { next: string[]; full: boolean } {
+  const now = before ?? [];
+  const next = toggleBefore(before, f);
+  return { next, full: !now.includes(f) && now.length >= BEFORE_MAX };
+}
+
 /** A tap on a function: on or off, at most BEFORE_MAX on (a tap past that changes nothing). "Not sure" ([]) gives way to it. */
 export function toggleBefore(before: string[] | null, f: string): string[] {
   const now = before ?? [];

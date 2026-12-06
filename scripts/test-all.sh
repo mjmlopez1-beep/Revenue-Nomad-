@@ -209,6 +209,8 @@ run pipeline2 npx tsx scripts/test-pipeline2.mts
 run audit-firstmove npx tsx scripts/test-audit-firstmove.mts
 # The features audit fixes: own client never a first move, the company field on file, set-up seats pending, one warm count, one pipeline verb.
 run featfix npx tsx scripts/test-featfix.mts
+# The a100 onboarding fixes (scripts/test-onbfix.mts): one company never two, no credits for typed names, every function and "Pick up to 3", Home's first move never an own client and honest at the trial cap, one Getting started, the sign-in code box. In process.
+run onbfix npx tsx scripts/test-onbfix.mts
 # The table's first page before the full view (GET ?first=1, lib/firstPage.ts, app/post/place.ts): each company exactly the full view's record (a member with unlocks, one without, no profile, an admin), only the first 50 rows' companies, the same first rows in the same order on the page, the whole table's counts. In process.
 run first npx tsx scripts/test-first.mts
 # A member's first visit in a browser (middleware.ts, app/Root.tsx): the page says a sign-in cookie is there (rn_in=1), the same page byte for byte and no cookie signed out; Home's first screen for a member and an admin is Today's small answer with the whole table's own records; a cookie that is nobody's gets the signed-out view from ?first=1 itself; the whole table unchanged.

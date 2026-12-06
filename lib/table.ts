@@ -3757,7 +3757,7 @@ export const CO_MATCH_MAX = 3;
  * (owner decision log 2026-12-06 #1: a partial name shows matches described, never named). Picking a locked one
  * names nothing here: the seat they add there opens it, as a seat of theirs at any company does.
  */
-export async function companyMatches(token: string | null, text: unknown): Promise<{ id: string; name: string | null; website: string | null; industry: string | null; employees: string | null }[]> {
+export async function companyMatches(token: string | null, text: unknown): Promise<{ id: string; name: string | null; website: string | null; industry: string | null; employees: string | null; starts: boolean }[]> {
   const q = foldName(String(text ?? "").slice(0, 120));
   if (q.length < CO_MATCH_MIN) return [];
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -3774,9 +3774,11 @@ export async function companyMatches(token: string | null, text: unknown): Promi
     if (rank >= 0) hits.push({ c, rank });
   }
   hits.sort((a, b) => a.rank - b.rank || a.c.name.length - b.c.name.length || a.c.name.localeCompare(b.c.name));
-  return hits.slice(0, CO_MATCH_MAX).map(({ c }) => {
+  return hits.slice(0, CO_MATCH_MAX).map(({ c, rank }) => {
     const hidden = identityHidden(g, s, idx, tracks, me, c.id);
     return {
+      // The whole name starts with what was typed ("quill" is Quill Analytics): the company field settles on it when it is the only one.
+      starts: rank <= 1,
       id: pubId(c.id),
       name: hidden ? null : c.name,
       website: hidden ? null : live(c, s, "website") ?? null,
@@ -4775,7 +4777,9 @@ export async function moveState(token: string | null, nowMs = Date.now()): Promi
   if (!me) return null;
   const log = s.moves?.[me.id];
   // A company in their pipeline (lib/pipeline.ts pipelineHidden) lives there, not in today's moves.
-  const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs)]);
+  // The member's own clients (a seat of theirs there, past, present or waiting to be confirmed) are never a move either:
+  // "the seat may be open again" about their own seat reads as Merlin not knowing them (features audit F14).
+  const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs), ...memberSeatCompanyIds(seed, s, me.id)]);
   return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs) };
 }
 

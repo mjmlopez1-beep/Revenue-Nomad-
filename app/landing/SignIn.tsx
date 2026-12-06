@@ -22,6 +22,8 @@ const SIX = /^\d{6}$/;
 export const CODE_NEEDS_EMAIL = "Codes go in the box under your email. Type your email first.";
 /** The paste box's label and its toggle, with email on: the emailed link is what goes there. */
 export const PASTE_LABEL = "Paste the link from your email";
+/** The dialog's first line: both ways in, named before anything is sent (the code box shows from the start too). */
+export const SIGN_IN_SUB = "Merlin emails you a sign-in link and a 6-digit code. There is no password.";
 
 export interface SignInProps {
   open: boolean;
@@ -294,7 +296,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
           </p>
         ) : (
           <p className="lp-dialog-sub">
-            {emailOn ? "Merlin emails you a sign-in link and a 6-digit code. Use either one. There is no password." : "Paste your personal link, or the code at the end of it. There is no password."}
+            {emailOn ? SIGN_IN_SUB : "Paste your personal link, or the code at the end of it. There is no password."}
           </p>
         )}
 

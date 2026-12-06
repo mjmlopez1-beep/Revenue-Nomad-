@@ -47,9 +47,9 @@ import { radioKeys, radioTab } from "../post/radioGroup";
 import { contactOf, mailto } from "../landing/contact";
 import { localCountry, type OnboardingProps } from "./Classic";
 import { realTitle, titlesFor } from "./suggest";
-import { BEFORE_MAX, beforeOrder, firstView, goalFor, newerAnswers, toggleBefore, andList } from "./firstView";
+import { BEFORE_FULL_SAY, BEFORE_MAX, beforeOrder, firstView, goalFor, newerAnswers, tapBefore, andList } from "./firstView";
 import {
-  FIRST_MANUAL, LAST_MANUAL, MANUAL_SCREENS, PROFILE_SCREEN, SETUP_STEPS, companyLabel, factsLine, idealCounts, idealLine, ledgerLines, likeStep, resumeScreen, screenN, screenOf, stepOfScreen, sellFromSeats, suggestIcp, timeLeftWords,
+  FIRST_MANUAL, LAST_MANUAL, SETUP_EARN_LINE, SETUP_EARN_SHORT, MANUAL_SCREENS, PROFILE_SCREEN, SETUP_STEPS, companyLabel, factsLine, idealCounts, idealLine, ledgerLines, likeStep, resumeScreen, screenN, screenOf, stepOfScreen, sellFromSeats, suggestIcp, timeLeftWords,
   type ScreenKey,
 } from "./setupModel";
 import { SeatsScreen, LikeScreen } from "./SetupSeats";
@@ -605,7 +605,7 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
             {(
               [
                 ["ideal", "Companies that fit", counts ? plural(counts.match, "company", "companies") : "Counting", idealLine(fn, icp)],
-                ["seats", "Seats", `${plural(seats.length, "seat", "seats")} on file as yours`, earnedNow ? `+${plural(earnedNow, "credit", "credits")} earned` : "Each answer you add earns 1 credit"],
+                ["seats", "Seats", `${plural(seats.length, "seat", "seats")} on file as yours`, earnedNow ? `+${plural(earnedNow, "credit", "credits")} earned` : SETUP_EARN_SHORT],
                 ["like", "Like your past clients", like.empty ? "Needs a seat" : plural(like.ranked.length, "company", "companies"), likeId ? "Saved as your first list, alert on" : like.empty ? "Add a seat and Merlin finds companies like it" : "Not saved yet"],
               ] as [ScreenKey, string, string, string][]
             ).map(([k, label, value, sub]) => {
@@ -652,7 +652,7 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
               <strong>You have</strong>
               <strong className="num">{plural(me.credits, "credit", "credits")}</strong>
             </span>
-            <span className="su-small">A company costs 2 credits to open, a fact 1. Adding a fact Merlin does not have earns 1.{trialAhead ? ` Your trial starts when you finish here, no card. ${TRIAL_RULE}` : ""}</span>
+            <span className="su-small">A company costs 2 credits to open, a fact 1. {SETUP_EARN_LINE}{trialAhead ? ` Your trial starts when you finish here, no card. ${TRIAL_RULE}` : ""}</span>
           </section>
           <section className="su-why" aria-label="Why Merlin asks">
             <strong>{WHY[key][0]}</strong>
@@ -727,7 +727,8 @@ function Ideal(p: {
   const [sellOpen, setSellOpen] = useState(false);
   const nfn = namedFn(fn);
   const [moreInd, setMoreInd] = useState(false);
-  const [moreBefore, setMoreBefore] = useState(() => p.beforeNow.some((f) => !p.suggested.includes(f)));
+  /** A tap past the limit on "Who is usually hired before you": said at once, in words. */
+  const [beforeFull, setBeforeFull] = useState(false);
   const picks = titlesFor(fn);
   const shownInd = (moreInd ? p.industries : p.industries.slice(0, 10)).filter((x) => x.n > 0 || icp.industries.includes(x.name));
   const sugOn = !!p.suggest && JSON.stringify([...p.suggest.icp.industries].sort()) === JSON.stringify([...icp.industries].sort()) && JSON.stringify([...p.suggest.icp.employees].sort()) === JSON.stringify([...icp.employees].sort());
@@ -737,7 +738,8 @@ function Ideal(p: {
   const where = p.here ?? country;
   const c = p.counts;
   const fnIdx = FUNCTIONS.indexOf(fn as (typeof FUNCTIONS)[number]);
-  const fns = FUNCTIONS.filter((f) => f !== "Other");
+  // Every function on the platform, each with its own button (CLAUDE.md: show every choice that exists).
+  const fns = FUNCTIONS;
   return (
     <>
       <Head eyebrow={`Step 1 of ${SETUP_STEPS}`} title="Who is your ideal client?">
@@ -847,24 +849,35 @@ function Ideal(p: {
             <span>Optional. A company that just hired one of these often needs {nfn ? `${nfn} next` : "you next"}. Merlin ticked its suggestion.</span>
           </span>
           <div className="su-chips">
-            {[...p.suggested, ...(moreBefore ? p.order.filter((f) => !p.suggested.includes(f)) : [])].map((f) => {
+            {[...p.suggested, ...p.order.filter((f) => !p.suggested.includes(f))].map((f) => {
               const on = !unsure && p.beforeNow.includes(f);
               return (
-                <Chip key={f} on={on} onClick={() => (!on && full ? undefined : p.setBefore(toggleBefore(unsure ? [] : p.beforeNow, f)))}>
+                <Chip
+                  key={f}
+                  on={on}
+                  onClick={() => {
+                    const t = tapBefore(unsure ? [] : p.beforeNow, f);
+                    setBeforeFull(t.full);
+                    if (!t.full) p.setBefore(t.next);
+                  }}
+                >
                   {f}
                 </Chip>
               );
             })}
-            <Chip on={unsure} onClick={() => p.setBefore(unsure ? null : [])}>
+            <Chip on={unsure} onClick={() => (setBeforeFull(false), p.setBefore(unsure ? null : []))}>
               Not sure
             </Chip>
-            {moreBefore ? null : (
-              <button type="button" className="su-link" onClick={() => setMoreBefore(true)}>
-                Other functions
-              </button>
-            )}
           </div>
-          {unsure ? <span className="su-small">Merlin starts with {andList(p.suggested)}.</span> : p.before !== null && full ? <span className="su-small">{BEFORE_MAX} picked, the most.</span> : null}
+          {unsure ? (
+            <span className="su-small">Merlin starts with {andList(p.suggested)}.</span>
+          ) : beforeFull ? (
+            <span className="su-small" role="status">
+              {BEFORE_FULL_SAY}
+            </span>
+          ) : (
+            <span className="su-small">{p.before !== null && full ? `${BEFORE_MAX} picked, the most.` : `Pick up to ${BEFORE_MAX}.`}</span>
+          )}
         </div>
       ) : null}
       {/* Business model and sales motion, always in view (owner beta, 2026-12-03): Any is the default and changes nothing. */}

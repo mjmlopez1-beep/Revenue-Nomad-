@@ -6,10 +6,30 @@ import type { Me } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import type { Move } from "@/lib/moves";
 import { noteFacts } from "@/lib/moveNote";
+import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
+import { planKind, proOpensUsed } from "../display";
 
-/** The move Home leads with: the best one Merlin can draft a note for, else the best one (today's moves are best first). */
-export function leadMove<T extends { m: Move; w: { row: RadarRow } }>(list: readonly T[], me: Me): T | null {
-  return list.find((x) => !!noteFacts(x.m, x.w.row, me)) ?? list[0] ?? null;
+/**
+ * The trial at its daily cap, in the one sentence every page says it in (team a100gate's shared cap words; kept local
+ * here, word for word, so Home's first move never waits on it).
+ */
+export const trialCapLine = (of: number = TRIAL_OPENS_DAILY) => `Today's ${of} free opens are used. More open tomorrow.`;
+/** The trial's opens for today are all used: a locked company does not open until tomorrow. */
+export const trialCapped = (me: Partial<Pick<Me, "plan" | "openAll" | "proOpens">>) => planKind(me) === "trial" && proOpensUsed(me);
+
+/** A move's company as Home holds it, when it does: a seat of the member's own there makes it their client. */
+type WithRec = { i?: { c: { engagements?: readonly { yours?: boolean }[] } } };
+
+/**
+ * The move Home leads with: the best one Merlin can draft a note for, else the best one (today's moves are best first).
+ * Never the member's own client, a company where they hold or held a seat (features audit F14). At the trial's daily
+ * cap, a move that needs no open leads; with none, the first move still shows and says the cap (trialCapLine).
+ */
+export function leadMove<T extends { m: Move; w: { row: RadarRow } } & WithRec>(list: readonly T[], me: Me): T | null {
+  const theirs = list.filter((x) => !(x.i?.c.engagements ?? []).some((e) => e.yours));
+  const best = (xs: readonly T[]) => xs.find((x) => !!noteFacts(x.m, x.w.row, me)) ?? xs[0] ?? null;
+  if (trialCapped(me)) return best(theirs.filter((x) => !x.m.hidden)) ?? best(theirs);
+  return best(theirs);
 }
 
 /** The one action that creates value when no company fits yet: the first Getting started step not done of these three. */

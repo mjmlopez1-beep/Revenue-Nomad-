@@ -20,6 +20,17 @@ import { metaOf, seatLine as lineOf, seatState, seatsAt } from "./suggest";
 import { useExactFind } from "../ui/find";
 import { FOUND_NOTE } from "@/lib/tableFields";
 import { radioKeys, radioTab } from "../post/radioGroup";
+import { lockedWords, settleOnFile, PICK_ONE_SAY } from "../ui/companyMatch";
+
+/** A company on file for a partial name (GET /api/table/lookup?name=): a locked one has no name or website here. */
+interface FileHit {
+  id: string;
+  name: string | null;
+  website: string | null;
+  industry: string | null;
+  employees: string | null;
+  starts?: boolean;
+}
 
 export { SEAT_YIELD };
 
@@ -123,7 +134,7 @@ function SeatAdded({ earned, rest }: { earned: number; rest: string }) {
 }
 
 /** "Add a seat you held" at a client we have no seat for: their title and whether it's ongoing, one tap. */
-function AddSeat({ company, fn, title, name, act, onAdded }: { company: string; fn: string | null; title: string; name: string; act: Act; onAdded: () => void }) {
+function AddSeat({ company, companyId, fn, title, name, act, onAdded }: { company: string; companyId?: string; fn: string | null; title: string; name: string; act: Act; onAdded: () => void }) {
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState(title);
   const [status, setStatus] = useState<"Active" | "Ended">("Active");
@@ -137,7 +148,8 @@ function AddSeat({ company, fn, title, name, act, onAdded }: { company: string; 
   const add = async () => {
     setBusy(true);
     const fields: Record<string, string> = { status, ...(fn ? { function: fn } : {}), ...(role.trim() ? { role: role.trim() } : {}), operator: name.trim() };
-    const r = await act({ type: "add", company, newEngagement: true, engagementFields: fields, operatorMemberId: "me" }, { quiet: true });
+    // A company on file goes by its id (a locked one reads by its facts here): the seat lands there, never on a second copy.
+    const r = await act({ type: "add", company, ...(companyId ? { companyId } : {}), newEngagement: true, engagementFields: fields, operatorMemberId: "me" }, { quiet: true });
     setBusy(false);
     if (r.ok) onAdded();
   };
@@ -237,10 +249,38 @@ export function FindSeats({
     }
     return [...starts, ...has].slice(0, 6);
   }, [q, companies, clients]);
-  useEffect(() => setHi(0), [q]);
+  /*
+   * A part of a name meets the companies already on Merlin too ("quill" is Quill Analytics on file), a locked one
+   * described by its facts, never named: so a past client typed here is the company on file, never a second one.
+   */
+  const [onFile, setOnFile] = useState<Record<string, FileHit[]>>({});
+  const [lockedPicks, setLockedPicks] = useState<Record<string, FileHit>>({});
+  const [askOne, setAskOne] = useState(false);
+  const fq = q.trim().toLowerCase();
+  useEffect(() => {
+    if (fq.length < 3 || onFile[fq]) return;
+    const t = setTimeout(() => {
+      void fetch(`/api/table/lookup?name=${encodeURIComponent(fq)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { matches?: FileHit[] } | null) => setOnFile((m) => ({ ...m, [fq]: Array.isArray(j?.matches) ? j!.matches!.slice(0, 3) : [] })))
+        .catch(() => setOnFile((m) => ({ ...m, [fq]: [] })));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [fq, onFile]);
+  const fileHits = useMemo(() => (onFile[fq] ?? []).filter((m) => !results.some((c) => c.id === m.id) && !clients.includes(m.id)), [onFile, fq, results, clients]);
+  const optN = results.length + fileHits.length;
+  useEffect(() => (setHi(0), setAskOne(false)), [q]);
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus({ preventScroll: true });
   }, [autoFocus]);
+  const pickFile = (m: FileHit) => {
+    if (m.name && companies.some((c) => c.id === m.id && !c.hidden)) return pick(m.id);
+    setLockedPicks((x) => ({ ...x, [m.id]: m }));
+    setClients((c) => (c.includes(m.id) ? c : [...c, m.id].slice(-20)));
+    setQ("");
+    inputRef.current?.focus();
+  };
+  const pickAt = (i: number) => (i < results.length ? pick(results[i].id) : fileHits[i - results.length] ? pickFile(fileHits[i - results.length]) : undefined);
   const pick = (id: string) => {
     const f = findRes?.recs.find((c) => c.id === id && c.found);
     if (f) setPicked((p) => ({ ...p, [id]: f }));
@@ -251,6 +291,21 @@ export function FindSeats({
   // A name we don't have: kept as typed, so they can add the seat they held there.
   const typed = q.trim();
   const addTyped = () => typed && pick(`name:${typed.slice(0, 80)}`);
+  /** Enter with nothing highlighted: the one company on file the name starts, else a question when there are two, else as typed. */
+  const enterTyped = async () => {
+    let list = onFile[fq];
+    // Merlin's answer for this name is still on its way: wait for it, so Enter never adds a second copy of a company on file.
+    if (!list && fq.length >= 3) {
+      list = await fetch(`/api/table/lookup?name=${encodeURIComponent(fq)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { matches?: FileHit[] } | null) => (Array.isArray(j?.matches) ? j!.matches!.slice(0, 3) : []))
+        .catch(() => [] as FileHit[]);
+    }
+    const on = settleOnFile(list);
+    if (on && "pick" in on) return pickFile(on.pick);
+    if (on) return setAskOne(true);
+    addTyped();
+  };
   // "Use “Hone”" only when no company on file is called exactly that.
   const exact = !!typed && results.some((c) => c.name.trim().toLowerCase() === typed.toLowerCase());
   const rest = where === "seats" ? "Fill in the rest below." : "Fill in the rest on Your seats.";
@@ -268,16 +323,16 @@ export function FindSeats({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "ArrowDown" && results.length) {
+            if (e.key === "ArrowDown" && optN) {
               e.preventDefault();
-              setHi((h) => (h + 1) % results.length);
-            } else if (e.key === "ArrowUp" && results.length) {
+              setHi((h) => (h + 1) % optN);
+            } else if (e.key === "ArrowUp" && optN) {
               e.preventDefault();
-              setHi((h) => (h - 1 + results.length) % results.length);
+              setHi((h) => (h - 1 + optN) % optN);
             } else if (e.key === "Enter") {
               e.preventDefault();
-              if (results[hi]) pick(results[hi].id);
-              else addTyped();
+              if (hi < optN) pickAt(hi);
+              else void enterTyped();
             } else if (e.key === "Escape" && q) {
               // The first Esc clears what was typed; a second one is the page's (it closes what is open).
               e.stopPropagation();
@@ -310,6 +365,26 @@ export function FindSeats({
                 </span>
               </li>
             ))}
+            {fileHits.map((m, k) => {
+              const i = results.length + k;
+              return (
+                <li
+                  key={`f:${m.id}`}
+                  role="option"
+                  aria-selected={i === hi}
+                  className={`ob-result${i === hi ? " ob-result-hi" : ""}`}
+                  onMouseEnter={() => setHi(i)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pickFile(m)}
+                >
+                  {m.name ? <CompanyLogo name={m.name} domain={m.website} seed={m.id} /> : null}
+                  <span className="ob-result-id">
+                    <span className="ob-result-name">{m.name ?? lockedWords(m)}</span>
+                    <span className="ob-result-meta">{m.name ? (m.website ? `${m.website} · on Merlin` : "On Merlin") : ["On Merlin, locked", m.employees ? `${m.employees.replace(/[–-]/g, " to ")} people` : null].filter(Boolean).join(" · ")}</span>
+                  </span>
+                </li>
+              );
+            })}
             {exact ? null : (
               <li role="option" aria-selected={false} className="ob-result" onMouseDown={(e) => e.preventDefault()} onClick={addTyped}>
                 <span className="ob-result-id">
@@ -320,19 +395,26 @@ export function FindSeats({
             )}
           </ul>
         ) : null}
+        {askOne ? (
+          <p className="ob-hint" role="status">
+            {PICK_ONE_SAY}
+          </p>
+        ) : null}
       </div>
 
       {clients.length > 0 && (
         <ul className="ob-clients">
           {clients.map((id) => {
             const c = id.startsWith("name:") ? null : byId.get(id);
-            const label = c ? c.name : id.slice(5);
+            // A locked company picked from the list reads by its facts, never its name.
+            const lk = lockedPicks[id];
+            const label = lk && (!c || c.hidden) ? lk.name ?? lockedWords(lk) : c ? c.name : id.slice(5);
             const { claim: list, others, note } = seatsAt(c, fn);
             const before = added[id];
             return (
               <li key={id} className="ob-client">
                 <div className="ob-client-top">
-                  {c ? <CompanyLogo name={c.name} domain={c.iconDomain} seed={c.id} /> : null}
+                  {c && !(lk && c.hidden) ? <CompanyLogo name={c.name} domain={c.iconDomain} seed={c.id} /> : null}
                   <span className="ob-client-name">{label}</span>
                   <button type="button" className="ob-client-x" aria-label={`Take ${label} off the list`} onClick={() => setClients((x) => x.filter((y) => y !== id))}>
                     <IconX size={12} />
@@ -357,7 +439,7 @@ export function FindSeats({
                         ))}
                       </ul>
                     )}
-                    <AddSeat company={label} fn={fn} title={title} name={name} act={act} onAdded={() => setAdded((a) => ({ ...a, [id]: credits }))} />
+                    <AddSeat company={label} companyId={id.startsWith("name:") ? undefined : id} fn={fn} title={title} name={name} act={act} onAdded={() => setAdded((a) => ({ ...a, [id]: credits }))} />
                   </div>
                 ) : null}
               </li>

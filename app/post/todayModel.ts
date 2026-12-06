@@ -128,6 +128,12 @@ export function crystalButton(me: Pick<Me, "crystal" | "credits" | "freeCompany"
 }
 /** A click anywhere on a locked Crystal Ball company opens it free first where the plan does (Trial, Pro, Free's one a day); else it only opens the record, whose unlock states its cost. */
 export const rowOpensFree = (me: Pick<Me, "crystal"> & Partial<Pick<Me, "proOpens">>) => (me.crystal === "all" && !(me.proOpens && me.proOpens.left <= 0)) || me.crystal === "one";
+/**
+ * A locked Crystal Ball row can go into the pipeline in one tap (it opens first, then goes in) only where that open is
+ * free: the trial below its daily cap, Pro, or Free's one company a day. Elsewhere the row's Explore opens the company,
+ * whose page has Add to pipeline once it is open. Never a tap that spends a credit unasked.
+ */
+export const pipeAddable = (me: Pick<Me, "crystal"> & Partial<Pick<Me, "proOpens">>) => rowOpensFree(me);
 /** Free, after today's free Crystal Ball company: the line under a move's or a card's button. */
 export const CRYSTAL_USED_UNLOCK = `Today's free ${FEATURE_NAME} company is used. This one unlocks for ${COMPANY_PRICE} credits.`;
 
