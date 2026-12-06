@@ -414,10 +414,10 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
         </div>
 
         <div className="cv-grid">
-          <section className="m-panel">
+          <section className="m-panel m-tabbed">
             <div className="m-panel-h">
               <div>
-                <p className="m-eyebrow forest">{fit.client ? "Your client" : FIT_HEAD}</p>
+                <p className="m-eyebrow tab forest">{fit.client ? "Your client" : FIT_HEAD}</p>
                 <h2 className="m-h3" style={{ marginTop: 8 }}>
                   {fit.client ? `${fit.client.words}.` : fitSentence(fit)}
                 </h2>
@@ -538,10 +538,10 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             </div>
           </section>
 
-          <section className="m-panel">
+          <section className="m-panel m-tabbed">
             <div className="m-panel-h">
               <div>
-                <p className="m-eyebrow gold">Need over time</p>
+                <p className="m-eyebrow tab gold">Need over time</p>
                 <h2 className="m-h3" style={{ marginTop: 8 }}>
                   {needHead}
                 </h2>
@@ -578,10 +578,10 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             </div>
           </section>
 
-          <section className="m-panel">
+          <section className="m-panel m-tabbed">
             <div className="m-panel-h">
               <div>
-                <p className="m-eyebrow forest">Who you know</p>
+                <p className="m-eyebrow tab forest">Who you know</p>
                 <h2 className="m-h3" style={{ marginTop: 8 }}>
                   {people.length ? (people.length === 1 ? "You know someone there." : `You know ${numWord(people.length).toLowerCase()} people there.`) : viaFellow ? "Nobody you know yet. A fellow fractional can help." : best && best.between > 0 ? "Nobody there yet. Someone you know can introduce you." : "Nobody you know is here yet."}
                 </h2>
@@ -619,10 +619,10 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             </ul>
           </section>
 
-          <section className="m-panel">
+          <section className="m-panel m-tabbed">
             <div className="m-panel-h">
               <div>
-                <p className="m-eyebrow cobalt">How you get in</p>
+                <p className="m-eyebrow tab">How you get in</p>
                 <h2 className="m-h3" style={{ marginTop: 8 }}>
                   {best ? (best.between === 0 ? (best.src === "direct" ? "You can write to them yourself." : "Who decides is in your network.") : best.between === 1 ? "One introduction gets you in." : `${numWord(best.between)} introductions get you in.`) : sways.length ? (sways.length === 1 ? "A fractional who worked there is your way in." : "Fractionals who worked there are your way in.") : i.c.hidden ? "Ways in open with the company." : "No warm path yet. Three steps get you in."}
                 </h2>

@@ -11,7 +11,7 @@
 
    Color is meaning (COLOR-MAP.md): forest act and relate, amethyst predict,
    cobalt discover and connect, gold new and needs you, neutral quiet.
-   Fonts are bundled (@fontsource-variable: Fraunces, Geist, Geist Mono).
+   Fonts are bundled (@fontsource-variable: Fraunces, Geist): one text face for words, labels and figures.
    ===================================================================== */
 .ui3 {
   /* ground and ink */
@@ -41,7 +41,6 @@
   --m-sh-3: 0 2px 6px rgba(32, 28, 20, .06), 0 24px 56px -18px rgba(32, 28, 20, .3);
   --m-f-display: "Fraunces Variable", "Fraunces", "Iowan Old Style", Georgia, serif;
   --m-f-text: "Geist Variable", "Geist", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --m-f-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, Menlo, monospace;
   --m-nav-w: 252px;
   --m-focus: #3d6cc7;
 }
@@ -102,9 +101,26 @@
 .ui3 .m-lede { font-size: 17px; line-height: 1.45; color: var(--m-ink-2); }
 .ui3 .m-sub { font-size: 14px; color: var(--m-muted); }
 .ui3 .m-small { font-size: 13px; color: var(--m-muted); }
-.ui3 .m-eyebrow { display: inline-flex; align-items: center; gap: 8px; font: 600 12px/1 var(--m-f-text); letter-spacing: .12em; text-transform: uppercase; color: var(--m-am-ink); }
+.ui3 .m-eyebrow { display: inline-flex; align-items: center; gap: 8px; font: 600 13px/16px var(--m-f-text); letter-spacing: 0; text-transform: none; color: var(--m-am-ink); }
 .ui3 .m-eyebrow.forest { color: var(--m-forest-ink); } .ui3 .m-eyebrow.cobalt { color: var(--m-co-ink); } .ui3 .m-eyebrow.gold { color: var(--m-gold-ink); } .ui3 .m-eyebrow.muted { color: var(--m-muted); }
 .ui3 .m-eyebrow svg { width: 15px; height: 15px; }
+/* A card's label is a color tab on the card's top edge (brand guide): a solid tab, 7px 14px, rounded on top only, text
+   face SemiBold 13/16 in sentence case. Forest with cream words by default; gold with ink words on a Free or gold card
+   (.gold, .am). The card (.m-tabbed) makes room for it above and squares its own top-left corner under it. */
+.m-tabbed { position: relative; margin-top: 30px !important; border-top-left-radius: 0 !important; }
+.ui3 .m-eyebrow.tab { position: absolute; left: -1px; bottom: 100%; z-index: 1; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% + 2px); margin: 0; padding: 7px 14px; border-radius: 10px 10px 0 0; background: #103e32; color: #f7f3ec; font: 600 13px/16px var(--m-f-text); letter-spacing: 0; text-transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui3 .m-eyebrow.tab.gold, .ui3 .m-eyebrow.tab.am { background: #d6a04d; color: #15211b; }
+.ui3 .m-eyebrow.tab svg { width: 14px; height: 14px; flex: none; }
+/* A card with no border (.deep) or a thick left edge (Home's first move) lines its tab up with its outer left edge. A card
+   that clipped its corners (overflow: hidden) lets the tab out and rounds its own colored parts instead. */
+.ui3 .m-panel.deep > .m-eyebrow.tab { left: 0; }
+.ui3 .u3p .h-first > .m-eyebrow.tab { left: -4px; }
+.ui3 .m-panel.m-tabbed:is(.fc, .ev-match, .pr-feat, .nextmove) { overflow: visible !important; }
+.ui3 .fc.m-tabbed .fc-art { overflow: hidden; border-radius: 0 0 var(--m-r-lg) var(--m-r-lg); }
+.ui3 .ev-match.m-tabbed .ev-match-l, .ui3 .pr-feat.m-tabbed .pr-feat-l { border-radius: 0 0 0 var(--m-r-lg); }
+@media (max-width: 1100px) { .ui3 .pr-feat.m-tabbed .pr-feat-l { border-radius: 0 var(--m-r-lg) 0 0; } }
+@media (max-width: 760px) { .ui3 .ev-match.m-tabbed .ev-match-l { border-radius: 0 var(--m-r-lg) 0 0; } }
+.ui3 .nextmove.m-tabbed .nm-art { overflow: hidden; border-radius: 0 var(--m-r-lg) var(--m-r-lg) 0; }
 .ui3 .m-bignum { font-family: var(--m-f-display); font-weight: 450; font-variation-settings: "SOFT" 30, "opsz" 144; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
 
 /* ---------- app shell: forest navigation ---------- */
@@ -112,7 +128,7 @@
 .ui3 .m-nav { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--m-nav); color: var(--m-nav-ink); padding: 22px 14px 16px; overflow: hidden; isolation: isolate; }
 .ui3 .m-brand { display: flex; align-items: center; gap: 11px; padding: 0 10px 26px; color: var(--m-nav-hi); font: 500 28px/1 var(--m-f-display); font-variation-settings: "SOFT" 30, "opsz" 72; letter-spacing: -0.02em; }
 .ui3 .m-brand svg, .ui3 .m-brand img { width: 30px; height: 30px; flex: none; }
-.ui3 .m-nav-sec { padding: 18px 12px 8px; font: 600 11.5px/1 var(--m-f-text); letter-spacing: .12em; text-transform: uppercase; color: var(--m-nav-faint); }
+.ui3 .m-nav-sec { padding: 18px 12px 8px; font: 600 13px/16px var(--m-f-text); letter-spacing: 0; color: var(--m-nav-faint); }
 .ui3 .m-nav-item { display: flex; align-items: center; gap: 13px; width: 100%; height: 42px; padding: 0 12px; border-radius: 10px; font-size: 15px; font-weight: 500; color: var(--m-nav-ink); transition: background .15s, color .15s; }
 .ui3 .m-nav-item svg { width: 20px; height: 20px; flex: none; opacity: .9; }
 .ui3 .m-nav-item:hover { background: rgba(246, 242, 232, .07); color: var(--m-nav-hi); }

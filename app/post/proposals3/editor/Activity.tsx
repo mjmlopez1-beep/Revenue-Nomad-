@@ -35,13 +35,13 @@ export function ActivityPanel({ id, onClose }: { id: string; onClose: () => void
       </div>
       <div className="pe-details-in">
         {err ? <p className="p3-err" role="alert">{err}</p> : !a ? <div className="p3-wait" aria-busy="true" /> : !a.shared ? (
-          <section className="p3-card"><p className="m-eyebrow muted">Not shared yet</p><p className="p3-note">Once it is live and the client opens the link, what they read shows here. Your own visits and previews never count.</p></section>
+          <section className="p3-card m-tabbed"><p className="m-eyebrow tab">Not shared yet</p><p className="p3-note">Once it is live and the client opens the link, what they read shows here. Your own visits and previews never count.</p></section>
         ) : !a.opened ? (
-          <section className="p3-card"><p className="m-eyebrow muted">Not opened yet</p><p className="p3-note">The client hasn't opened the link. Your own visits and previews never count.</p></section>
+          <section className="p3-card m-tabbed"><p className="m-eyebrow tab">Not opened yet</p><p className="p3-note">The client hasn't opened the link. Your own visits and previews never count.</p></section>
         ) : (
           <>
-            <section className="p3-card pe-act-sum">
-              <p className="m-eyebrow">{a.last}</p>
+            <section className="p3-card m-tabbed pe-act-sum">
+              <p className="m-eyebrow tab">{a.last}</p>
               <p className="pe-act-big">Opened {a.opens === 1 ? "once" : a.opens === 2 ? "twice" : `${a.opens} times`}{a.readers.length > 1 ? ` by ${a.readers.length} people` : ""}</p>
               {a.line ? <p className="pe-act-line"><Ic n="pulse" s={15} /> {a.line}</p> : null}
               <ul className="pe-act-list">
@@ -51,22 +51,22 @@ export function ActivityPanel({ id, onClose }: { id: string; onClose: () => void
               </ul>
             </section>
             {a.sections.length ? (
-              <section className="p3-card">
-                <p className="m-eyebrow muted">Time on each section</p>
+              <section className="p3-card m-tabbed">
+                <p className="m-eyebrow tab">Time on each section</p>
                 <ul className="pe-act-rows">{a.sections.map((x, i) => <li key={i}><span>{x.label}{x.pricing ? <i className="pe-act-tag">Pricing</i> : null}</span><b className="pe-act-t">{x.time}</b></li>)}</ul>
               </section>
             ) : null}
             {a.pricing || a.plans.length || a.addons.length ? (
-              <section className="p3-card">
-                <p className="m-eyebrow muted">Pricing</p>
+              <section className="p3-card m-tabbed">
+                <p className="m-eyebrow tab">Pricing</p>
                 {a.pricing ? <p className="pe-act-strong">{a.pricing}</p> : null}
                 {a.plans.length ? <ul className="pe-act-rows">{a.plans.map((x, i) => <li key={i}><span>{x.label}</span><b>{x.words}</b></li>)}</ul> : null}
                 {a.addons.length ? <><p className="pe-act-sub">Add-ons</p><ul className="pe-act-rows">{a.addons.map((x, i) => <li key={i}><span>{x.label}</span><b>{x.words}</b></li>)}</ul></> : null}
               </section>
             ) : null}
             {a.form || a.downloads ? (
-              <section className="p3-card">
-                <p className="m-eyebrow muted">Accepting</p>
+              <section className="p3-card m-tabbed">
+                <p className="m-eyebrow tab">Accepting</p>
                 {a.form ? <p className="pe-act-strong">{a.form}</p> : null}
                 {a.downloads ? <p className="p3-note">{a.downloads}</p> : null}
               </section>

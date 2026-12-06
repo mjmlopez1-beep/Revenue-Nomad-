@@ -489,11 +489,11 @@ export default function Landing({ view, onSignedIn, signInError = null, signInNo
           </div>
           <div className="lp-foot-links">
             {support && supportHref ? (
-              <a className="mono" href={supportHref}>
+              <a className="raw" href={supportHref}>
                 {support}
               </a>
             ) : null}
-            <a className="mono" href="https://revenuenomad.com" target="_blank" rel="noopener noreferrer">
+            <a className="raw" href="https://revenuenomad.com" target="_blank" rel="noopener noreferrer">
               revenuenomad.com
             </a>
             <a className="lp-tap" href="/remove">Remove my name</a>

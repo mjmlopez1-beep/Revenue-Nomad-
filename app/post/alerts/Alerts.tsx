@@ -749,7 +749,7 @@ function Destinations({ integ, email, first, onOp, onTest }: { integ: Integratio
       <label className="sr-only" htmlFor={`al-paste-${field}`}>
         {field === "slack" ? "Slack webhook URL" : "Webhook URL"}
       </label>
-      <input id={`al-paste-${field}`} className="input mono" type="url" inputMode="url" autoComplete="off" spellCheck={false} placeholder={field === "slack" ? "https://hooks.slack.com/services/…" : "https://hooks.zapier.com/…"} value={url} onChange={(e) => setUrl(e.target.value)} />
+      <input id={`al-paste-${field}`} className="input raw" type="url" inputMode="url" autoComplete="off" spellCheck={false} placeholder={field === "slack" ? "https://hooks.slack.com/services/…" : "https://hooks.zapier.com/…"} value={url} onChange={(e) => setUrl(e.target.value)} />
       <button type="submit" className="btn btn-sm btn-pine" disabled={busy || !url.trim()} aria-busy={busy}>
         {busy ? "Checking" : "Connect"}
       </button>

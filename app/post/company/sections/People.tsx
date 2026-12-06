@@ -171,11 +171,11 @@ export function AddPersonForm({ companyId, engagementId, onDone, initial }: { co
         </label>
         <label>
           <span className="tp-lbl">Email</span>
-          <input className="input mono" type="email" maxLength={200} autoComplete="off" autoCapitalize="none" placeholder={fld("email").placeholder} value={v.email ?? ""} onChange={(e) => set("email")(e.target.value)} />
+          <input className="input raw" type="email" maxLength={200} autoComplete="off" autoCapitalize="none" placeholder={fld("email").placeholder} value={v.email ?? ""} onChange={(e) => set("email")(e.target.value)} />
         </label>
         <label>
           <span className="tp-lbl">LinkedIn</span>
-          <input className="input mono" inputMode="url" maxLength={200} autoComplete="off" autoCapitalize="none" placeholder={fld("linkedin").placeholder} value={v.linkedin ?? ""} onChange={(e) => set("linkedin")(e.target.value)} />
+          <input className="input raw" inputMode="url" maxLength={200} autoComplete="off" autoCapitalize="none" placeholder={fld("linkedin").placeholder} value={v.linkedin ?? ""} onChange={(e) => set("linkedin")(e.target.value)} />
         </label>
         <label>
           <span className="tp-lbl">Phone</span>

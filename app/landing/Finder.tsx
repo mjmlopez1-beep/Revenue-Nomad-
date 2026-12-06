@@ -221,7 +221,7 @@ function CompanyCell({ r }: { r: PreviewRow }) {
         <span className="lp-rw-name" title={r.company.name}>
           {r.company.name}
         </span>
-        {r.company.domain ? <span className="lp-rw-dom mono">{r.company.domain}</span> : null}
+        {r.company.domain ? <span className="lp-rw-dom raw">{r.company.domain}</span> : null}
       </span>
     </span>
   );

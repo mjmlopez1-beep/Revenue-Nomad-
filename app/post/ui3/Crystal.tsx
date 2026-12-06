@@ -566,10 +566,10 @@ function River({ rows, today, fn, any, only, setOnly }: { rows: CRow[]; today: s
     setTip({ x: r.left - b.left + r.width / 2, y: r.top - b.top, t, s });
   };
   return (
-    <section className="m-panel river" aria-labelledby="rv-h">
+    <section className="m-panel m-tabbed river" aria-labelledby="rv-h">
       <div className="m-panel-h">
         <div>
-          <p className="m-eyebrow">Your strongest companies right now</p>
+          <p className="m-eyebrow tab">Your strongest companies right now</p>
           <h2 className="m-h3" id="rv-h" style={{ marginTop: 8 }}>
             {topLine(fn, any)}
           </h2>
@@ -823,10 +823,10 @@ function SvgLogo({ id, x, y }: { id: string; x: number; y: number }) {
  */
 function Watching({ rows, fn, any, onProfile, onKind }: { rows: CRow[]; fn: string | null; any: boolean; onProfile: () => void; onKind: (k: TuneGroup) => void }) {
   return (
-    <section className="m-panel cb-watch" aria-labelledby="cb-watch-h">
+    <section className="m-panel m-tabbed cb-watch" aria-labelledby="cb-watch-h">
       <div className="m-panel-h">
         <div>
-          <p className="m-eyebrow">What Merlin watches for you</p>
+          <p className="m-eyebrow tab">What Merlin watches for you</p>
           <h2 className="m-h3" id="cb-watch-h" style={{ marginTop: 8 }}>
             {`Every day Merlin checks ${any ? "any company" : "companies that fit your ideal client"} for these signs${fn && fn !== "Other" ? ` that a fractional ${fn} leader may be needed` : ""}.`}
           </h2>

@@ -914,7 +914,7 @@ details.tp-bm-note > summary {
 .tp-tm-linkrow .input {
   flex: 1 1 260px;
   min-width: 0;
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-num);
   font-size: 12px;
 }
 .tp-tm-table th[scope="row"] {

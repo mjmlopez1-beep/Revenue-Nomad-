@@ -578,7 +578,7 @@ function GranolaDetail({ row, status, flash }: { row: ConnRow; status: GranolaSt
         Granola API key
       </label>
       <span className="st-inrow">
-        <input id="st-granola-key" className={`input mono${err ? " bad" : ""}`} type="password" autoComplete="off" spellCheck={false} placeholder="grn_…" value={key} aria-invalid={!!err} onChange={(e) => (setKey(e.target.value), err && setErr(null))} />
+        <input id="st-granola-key" className={`input raw${err ? " bad" : ""}`} type="password" autoComplete="off" spellCheck={false} placeholder="grn_…" value={key} aria-invalid={!!err} onChange={(e) => (setKey(e.target.value), err && setErr(null))} />
         <button type="submit" className={`btn${status.oauth ? "" : " btn-pine"}`} disabled={busy} aria-busy={busy}>
           {busy ? "Checking" : status.oauth ? "Connect this key" : "Connect Granola"}
         </button>

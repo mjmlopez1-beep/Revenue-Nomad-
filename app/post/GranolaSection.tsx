@@ -109,7 +109,7 @@ export function GranolaSection() {
           <input
             ref={input}
             id="in-granola-key"
-            className={`input mono in-input${err ? " bad" : ""}`}
+            className={`input raw in-input${err ? " bad" : ""}`}
             type="password"
             autoComplete="off"
             spellCheck={false}
@@ -160,7 +160,7 @@ export function GranolaSection() {
               <p className="in-conn-where">Connected with your Granola account</p>
             ) : (
               <p className="in-conn-where">
-                Connected · key ending <span className="mono">••••{status.last4}</span>
+                Connected · key ending <span className="raw">••••{status.last4}</span>
               </p>
             )}
             {status.connectedAt && (

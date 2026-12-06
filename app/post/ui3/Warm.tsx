@@ -286,10 +286,10 @@ export function Ui3Warm() {
 
         {importing && <ImportPicker onClose={() => setImporting(false)} />}
         {!rows.length && !id && !lockedN && pastRoutes.length > 0 && (
-          <section className="m-panel wp-past" aria-labelledby="wp-past-h" data-past-routes={pastRoutes.length}>
+          <section className="m-panel m-tabbed wp-past" aria-labelledby="wp-past-h" data-past-routes={pastRoutes.length}>
             <div className="m-panel-h">
               <div>
-                <p className="m-eyebrow gold">Past fractionals Merlin knows</p>
+                <p className="m-eyebrow tab gold">Past fractionals Merlin knows</p>
                 <h2 className="m-h3" id="wp-past-h" style={{ marginTop: 8 }}>
                   {`${pastRoutes.length === 1 ? "A fractional who held a seat at a company" : `Fractionals who held seats at ${numWord(pastRoutes.length).toLowerCase()} companies`}${past.tier === "fit" ? " that fit you" : ""}.`}
                 </h2>

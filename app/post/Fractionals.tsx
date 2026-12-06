@@ -704,7 +704,7 @@ export function InviteSheet({ r, onClose, restore, reload }: { r: FractionalRec;
           <p className="fr-inv-to">
             <span className="fr-inv-to-l">To</span>
             <span className="fr-inv-to-v">
-              <span className="mono">{to}</span>
+              <span className="raw">{to}</span>
               <ClaySource />
             </span>
           </p>

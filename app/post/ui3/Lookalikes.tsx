@@ -146,8 +146,8 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
         ) : (
           <div className="lk-grid">
             <div className="lk-left">
-              <section className="m-panel deep fc">
-                <p className="m-eyebrow" style={{ color: "#e6d8ff" }}>
+              <section className="m-panel m-tabbed deep fc">
+                <p className="m-eyebrow tab">
                   <Ic n="flag" />
                   Former client
                 </p>
@@ -473,8 +473,8 @@ function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t }: { r: LikeRow;
             </ul>
           )}
         </div>
-        <aside className="m-panel am move">
-          <p className="m-eyebrow">
+        <aside className="m-panel m-tabbed am move">
+          <p className="m-eyebrow tab am">
             <Ic n="sparkle" />
             Your move
           </p>

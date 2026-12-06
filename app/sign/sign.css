@@ -161,8 +161,9 @@
   line-height: 18px;
 }
 .sg-hash,
-.sg-mono {
-  font-family: var(--mono);
+.sg-raw {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
   font-size: 12.5px;
   overflow-wrap: anywhere;
   word-break: break-all;
@@ -296,7 +297,8 @@
 }
 .sg-code {
   max-width: 220px;
-  font-family: var(--mono);
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
   font-size: 22px !important;
   letter-spacing: 0.3em;
 }

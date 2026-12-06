@@ -3,7 +3,7 @@
 /**
  * The top bar (light, over the content): search, the plan pill (PlanPill: the trial's days with Upgrade, or Upgrade to Pro), the credits pill, "Add what you know", Messages. The account menu (AvatarMenu) opens from the sidebar's foot.
  * Every number here (the balance, "Earned 11 of 25 today", the ledger) is the text face with
- * tabular figures, never mono.
+ * tabular figures.
  *
  * Also here, because the top bar is always on screen: "Questions and feedback" (the help sheet,
  * from the account menu or the ? key) and the Undo toast's host.
@@ -341,11 +341,11 @@ export function HelpSheet({ me, contact, emailOn, starter, onClose }: { me: Me; 
           <p>
             A question, something that looks wrong, or an idea for the pilot. Email{" "}
             {write ? (
-              <a className="mono" href={write}>
+              <a className="raw" href={write}>
                 {support}
               </a>
             ) : (
-              <span className="mono">{support}</span>
+              <span className="raw">{support}</span>
             )}{" "}
             and a person reads it.
           </p>

@@ -43,8 +43,8 @@
 .u3p .cbs-ever { --sg-bg: var(--sg-ever-bg); --sg-ink: var(--sg-ever-ink); --sg-dot: var(--sg-ever-dot); }
 .u3p .cbs-lime { --sg-bg: var(--sg-lime-bg); --sg-ink: var(--sg-lime-ink); --sg-dot: var(--sg-lime-dot); }
 .u3p .cbs-coral { --sg-bg: var(--sg-coral-bg); --sg-ink: var(--sg-coral-ink); --sg-dot: var(--sg-coral-dot); }
-/* strength: the label style (mono, upper case), each its own fill */
-.u3p .cbs-st .cbs-b { font: 600 11.5px/1 var(--m-f-mono, var(--m-f-text)); letter-spacing: .06em; text-transform: uppercase; height: 22px; padding: 0 9px; }
+/* strength: the label style (text face, sentence case), each its own fill */
+.u3p .cbs-st .cbs-b { font: 600 13px/1 var(--m-f-text); letter-spacing: 0; height: 22px; padding: 0 9px; }
 .u3p .cbs-strong { --sg-bg: var(--sg-strong-bg); --sg-ink: var(--sg-strong-ink); }
 .u3p .cbs-building { --sg-bg: var(--sg-building-bg); --sg-ink: var(--sg-building-ink); }
 .u3p .cbs-early { --sg-bg: var(--sg-early-bg); --sg-ink: var(--sg-early-ink); --sg-line: var(--sg-early-line); }

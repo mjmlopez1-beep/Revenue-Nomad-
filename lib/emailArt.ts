@@ -269,9 +269,9 @@ export const mailH = (body: string, style = "") =>
   `<h1 class="cb-ink" style="margin:0 0 8px;font-family:${F};font-size:22px;line-height:28px;font-weight:800;letter-spacing:-0.02em;color:${MAIL.ink};${style}">${body}</h1>`;
 /** Small print in the sheet, 14/20 muted: how a link works, how long it lasts. */
 export const mailSmall = (body: string, style = "") => `<p class="cb-muted" style="margin:0 0 4px;font-family:${F};font-size:14px;line-height:20px;color:${MAIL.muted};${style}">${body}</p>`;
-/** A link shown as data (the address under a button), in the mono face. */
+/** A link shown as data (the address under a button), in the text face. */
 export const mailLinkLine = (url: string, style = "margin:0 0 16px") =>
-  `<p style="${style};font-family:${MAIL.mono};font-size:13px;line-height:20px;word-break:break-all"><a href="${escHtml(url)}" style="color:${MAIL.pine};text-decoration:underline">${escHtml(url)}</a></p>`;
+  `<p style="${style};font-family:${MAIL.font};font-size:13px;line-height:20px;word-break:break-all"><a href="${escHtml(url)}" style="color:${MAIL.pine};text-decoration:underline">${escHtml(url)}</a></p>`;
 
 export type ButtonTone = "pine" | "volt" | "outline";
 /**

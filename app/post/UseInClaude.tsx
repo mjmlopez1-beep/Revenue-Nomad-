@@ -33,7 +33,7 @@ function Code({ text, label, block = false }: { text: string; label: string; blo
   const copy = useCopy();
   return (
     <div className={`uc-code${block ? " uc-block" : ""}`}>
-      <code className="mono">{text}</code>
+      <code className="raw">{text}</code>
       <button type="button" className="btn btn-sm" onClick={() => void copy(text, `${label} copied.`)}>
         Copy
       </button>
@@ -60,7 +60,7 @@ export function UseInClaude({ onCredits, embedded = false }: { onBack?: () => vo
         </h2>
         <p className="cr-note">The same address works in every app. You sign in to Merlin once in your browser, so there&apos;s no key to paste.</p>
         <div className="uc-addr-row">
-          <input className="input mono uc-addr" readOnly value={address} aria-label="Connector address" onFocus={(e) => e.currentTarget.select()} />
+          <input className="input raw uc-addr" readOnly value={address} aria-label="Connector address" onFocus={(e) => e.currentTarget.select()} />
           <button type="button" className="btn btn-pine" onClick={() => void copy(address, "Address copied. Paste it into your app.")}>
             Copy address
           </button>

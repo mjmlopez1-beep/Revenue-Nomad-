@@ -167,7 +167,7 @@ export function HeroRecord({ example, onJoin }: { example: PreviewExample | null
           <CompanyLogo name={co.name} domain={co.logo} seed={co.logoId ?? undefined} size="lg" />
           <div className="lp-rec-id">
             <div className={`lp-rec-name${open ? " lp-rec-name-chip" : ""}`}>{co.name}</div>
-            {co.domain ? <span className="mono lp-rec-site">{co.domain}</span> : null}
+            {co.domain ? <span className="raw lp-rec-site">{co.domain}</span> : null}
             <div className="lp-rec-meta num">
               {[co.industry, co.employees && `${co.employees} people`].filter(Boolean).join(" · ")}
               {co.revenue ? <span className="lp-rec-meta-x"> · {co.revenue}</span> : null}

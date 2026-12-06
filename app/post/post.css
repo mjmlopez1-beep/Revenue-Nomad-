@@ -2103,12 +2103,12 @@ body:has(.tp-drawer) .pro-foot {
   max-width: 100%;
   min-width: 0;
 }
-/* Values are the text face. FactCell adds .num to numbers, dates and money, and .mono to links and emails. */
+/* Values are the text face. FactCell adds .num to numbers, dates and money, and .raw to links and emails. */
 .tp-val {
   color: var(--ink);
   min-width: 0;
 }
-.tp-val.mono {
+.tp-val.raw {
   font-size: 12.5px;
 }
 .tp-val-t {
@@ -2733,7 +2733,7 @@ th.num .tp-th-link {
   font-size: 13px;
   line-height: 20px;
 }
-.tp-dlinks .mono {
+.tp-dlinks .raw {
   font-size: 12.5px;
   overflow-wrap: anywhere;
 }
@@ -2932,7 +2932,7 @@ th.num .tp-th-link {
   white-space: normal;
   overflow-wrap: break-word;
 }
-.tp-frow-v .mono .tp-val-t,
+.tp-frow-v .raw .tp-val-t,
 .tp-frow-v a {
   overflow-wrap: anywhere;
 }
@@ -3755,7 +3755,7 @@ button.tp-fs-row:active {
 .tp-match {
   min-width: 0;
 }
-.tp-match-t > .mono {
+.tp-match-t > .raw {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

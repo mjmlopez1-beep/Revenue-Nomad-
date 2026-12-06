@@ -60,8 +60,8 @@ export function Accepted({ v, setV, onBack, onGone }: { v: View3; setV: (v: View
         </div>
       </header>
         <div className="p3-acc">
-          <section className="p3-card">
-            <p className="m-eyebrow forest">Accepted</p>
+          <section className="p3-card m-tabbed">
+            <p className="m-eyebrow tab forest">Accepted</p>
             <h2>{v.proposal.company.name} said yes.</h2>
             <p>The option they picked and your terms became the contract. This version is fixed: a later change is an amendment.</p>
             <ol className="p3-line">
@@ -89,8 +89,8 @@ export function Accepted({ v, setV, onBack, onGone }: { v: View3; setV: (v: View
             </div>
             {err ? <p className="p3-err" role="alert">{err}</p> : null}
           </section>
-          <section className="p3-card p3-contract">
-            <p className="m-eyebrow muted">The contract, from the proposal · in Contracts</p>
+          <section className="p3-card m-tabbed p3-contract">
+            <p className="m-eyebrow tab">The contract, from the proposal · in Contracts</p>
             <h2>{x.contract.title}</h2>
             <ol>
               {x.contract.clauses.map((c) => (

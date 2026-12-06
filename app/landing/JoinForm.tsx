@@ -155,7 +155,7 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
       <div className="lp-join-sent" role="status" data-place={place}>
         <p className="lp-join-sent-h">Check your inbox</p>
         <p>
-          Merlin sent a link to <strong className="mono">{email}</strong>. Open it and you&apos;re in. It works once, for 20 minutes. It can take a minute,
+          Merlin sent a link to <strong className="raw">{email}</strong>. Open it and you&apos;re in. It works once, for 20 minutes. It can take a minute,
           and it sometimes lands in spam. {RETURNING_LINE}
         </p>
         <form className="lp-join-code" onSubmit={submitCode} noValidate>
@@ -239,7 +239,7 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
         </p>
         <p className="lp-join-who">
           <span>
-            Joining as <span className="mono">{email}</span>
+            Joining as <span className="raw">{email}</span>
           </span>
           <button type="button" className="lp-linkbtn" onClick={reset}>
             Change email

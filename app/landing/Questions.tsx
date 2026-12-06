@@ -63,11 +63,11 @@ export function Questions({ starter, support, intro = false, first, live }: Ques
         <p className="lp-faq-more">
           Something else? Email{" "}
           {href ? (
-            <a className="mono" href={href}>
+            <a className="raw" href={href}>
               {support}
             </a>
           ) : (
-            <span className="mono">{support}</span>
+            <span className="raw">{support}</span>
           )}{" "}
           for an answer.
         </p>

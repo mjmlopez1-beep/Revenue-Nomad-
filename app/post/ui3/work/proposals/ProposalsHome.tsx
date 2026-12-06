@@ -227,9 +227,9 @@ export function Ui3ProposalsHome({ data, view, infos, onOpen, onOpenTab, onGone,
     <div className="pr3">
       <Band art="proposals" density="minimal" title="Proposals." sub={sub} />
       {feat && (
-        <section className="m-panel pr-feat" aria-label="Draft ready">
+        <section className="m-panel m-tabbed pr-feat" aria-label="Draft ready">
           <div className="pr-feat-l">
-            <span className="m-eyebrow am">
+            <span className="m-eyebrow tab am">
               <WIc n="spark" /> Draft ready{featCall ? ` · from your call ${when(featCall.when).replace(/^Today/, "today").replace(/^Yesterday/, "yesterday")}` : " · from your call"}
             </span>
             <div className="w-row" style={{ gap: 14 }}>

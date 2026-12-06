@@ -232,5 +232,56 @@ check("a first open never names who opened it", /^Your proposal for Larkspur Lea
 const SM = await import("../app/post/search/searchModel");
 check('search dates read "since May 2026", never "from 2026-05"', SM.startWords("2026-05") === "May 2026");
 
+
+/* ---------- type: no monospace, and card labels are sentence-case tabs (owner, 2026-12-06) ---------- */
+// "I don't want mono anywhere": no stylesheet, inline style or email in app/, lib/ or the landing's canvas asks for a
+// fixed-width face (monospace, ui-monospace, Menlo, Courier, Geist Mono, Red Hat Mono), and no --mono token is left.
+{
+  const all = (root: string) => walk(root).filter((f) => /\.(css|tsx?|mts|js)$/.test(f) && !/\.d\.ts$/.test(f));
+  const MONO = /\bmonospace\b|ui-monospace|SFMono|Menlo|Consolas|\bCourier\b|Geist Mono|Geist_Mono|geist-mono|Red Hat Mono|red-hat-mono|var\(--(m-f-)?mono\)|--(m-f-)?mono\s*:|\bfont-mono\b/;
+  const hits: string[] = [];
+  for (const f of [...all("app"), ...all("lib"), "public/brand/skin/stage3d.js"]) {
+    const src = readFileSync(path.join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    // The one exception is literally code: the PDF seal line (lib/seal.ts) is 64 hex digits written into the saved file
+    // after the fact, so its face must keep every character the same width.
+    src.split("\n").forEach((l, i) => MONO.test(l) && !(f === "lib/seal.ts" && /StandardFonts\.Courier/.test(l)) && hits.push(`${f}:${i + 1}: ${l.trim().slice(0, 120)}`));
+  }
+  check("no monospace face anywhere a member reads (CSS, inline styles, emails, PDFs, the landing canvas)", hits.length === 0, hits);
+
+  // .m-eyebrow: the text face, SemiBold 13, sentence case, no tracking; a card's label is its color tab.
+  const u3 = readFileSync(path.join(ROOT, "app/post/ui3/ui3.css"), "utf8");
+  const skin = readFileSync(path.join(ROOT, "app/post/ui3/skin.css"), "utf8");
+  const eyebrowRules = [...u3.matchAll(/[^}]*\.m-eyebrow[^{]*\{[^}]*\}/g), ...skin.matchAll(/[^}]*\.m-eyebrow[^{]*\{[^}]*\}/g)].map((m) => m[0]);
+  check("labels (.m-eyebrow) are never upper case or tracked", eyebrowRules.length > 0 && eyebrowRules.every((r) => !/text-transform:\s*uppercase/.test(r) && !/letter-spacing:\s*(?!0[;\s}])[\d.]+/.test(r)), eyebrowRules.filter((r) => /uppercase|letter-spacing:\s*\.\d/.test(r)));
+  const tab = u3.match(/\.ui3 \.m-eyebrow\.tab \{[^}]*\}/)?.[0] ?? "";
+  check(
+    "a card's label is a tab on its top edge: forest #103e32 with cream #f7f3ec, 7px 14px, 10px top corners, SemiBold 13/16, sentence case",
+    /position: absolute/.test(tab) && /bottom: 100%/.test(tab) && /padding: 7px 14px/.test(tab) && /border-radius: 10px 10px 0 0/.test(tab) && /background: #103e32/.test(tab) && /color: #f7f3ec/.test(tab) && /font: 600 13px\/16px var\(--m-f-text\)/.test(tab) && /text-transform: none/.test(tab) && /letter-spacing: 0/.test(tab),
+    tab,
+  );
+  check("a gold card's tab is gold #d6a04d with ink #15211b; the card under a tab has a square top-left corner", /\.m-eyebrow\.tab\.gold[^{]*\{[^}]*background: #d6a04d; color: #15211b;/.test(u3) && /\.m-tabbed \{[^}]*border-top-left-radius: 0/.test(u3), null);
+  // Every tab is its card's label, and every label reads in sentence case in the source (never written in capitals).
+  const tabs: string[] = [];
+  const caps: string[] = [];
+  const orphan: string[] = [];
+  for (const f of files("app")) {
+    if (!f.endsWith(".tsx")) continue;
+    const src = readFileSync(path.join(ROOT, f), "utf8");
+    for (const m of src.matchAll(/className="m-eyebrow([^"]*)"[^>]*>\s*([^<{]*)/g)) {
+      const cls = m[1];
+      const text = m[2].trim();
+      if (/\btab\b/.test(cls)) {
+        tabs.push(`${f}: ${text}`);
+        const before = src.slice(Math.max(0, m.index! - 400), m.index);
+        if (!/m-tabbed[^"]*"[^<]*>[\s\S]*$/.test(before)) orphan.push(`${f}: ${text}`);
+      }
+      if (/[A-Z]{2,}/.test(text) && text === text.toUpperCase() && /[A-Z]{3}/.test(text.replace(/\b(ICP|CRO|CFO|CEO|CMO|COO|CTO|URL|PDF|CSV|API|MCP|USD|UTC|HQ)\b/g, ""))) caps.push(`${f}: ${text}`);
+    }
+  }
+  check("card tabs exist (Home's trial-ended card among them)", tabs.length >= 20 && tabs.some((t) => /AfterTrial\.tsx/.test(t)), tabs.length);
+  check("every tab sits on a card that makes room for it (.m-tabbed)", orphan.length === 0, orphan);
+  check("no label is written in capitals in the source", caps.length === 0, caps);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

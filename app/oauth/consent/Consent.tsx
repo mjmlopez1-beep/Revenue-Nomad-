@@ -262,7 +262,7 @@ export default function Consent() {
         <p className="cs-small">
           {info.returnsTo ? (
             <>
-              This takes you back to <span className="mono">{info.returnsTo}</span>.{" "}
+              This takes you back to <span className="raw">{info.returnsTo}</span>.{" "}
             </>
           ) : null}
           You can disconnect it any time in Your credits.

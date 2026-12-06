@@ -511,7 +511,8 @@ li.ct-exrow {
   background: #e8f3ee;
 }
 .ct-sealcard code {
-  font-family: var(--mono);
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
 }
 .ct-checkbtn {

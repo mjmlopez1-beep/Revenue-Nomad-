@@ -144,7 +144,7 @@ function Connected({ d, label, onTest, onRemove, busy }: { d: DestView; label: s
     <div className="in-conn">
       <div className="in-conn-top">
         <Chip tone={trouble ? "outline" : "mint"}>{d.broken ? "Stopped" : trouble ? "Last try failed" : "Connected"}</Chip>
-        <code className="mono in-masked" title="Only the end of the URL is shown. The rest stays on Merlin's side.">
+        <code className="raw in-masked" title="Only the end of the URL is shown. The rest stays on Merlin's side.">
           {d.masked}
         </code>
       </div>
@@ -272,7 +272,7 @@ export function ConnectForm({
         <input
           ref={input}
           id={id}
-          className={`input mono in-input${err ? " bad" : ""}`}
+          className={`input raw in-input${err ? " bad" : ""}`}
           type="url"
           inputMode="url"
           autoComplete="off"
@@ -573,30 +573,30 @@ export function Integrations({
               <details className="in-details">
                 <summary>What Merlin sends</summary>
                 <p className="in-hint">One JSON post for each alert, with content-type application/json. A 2xx answer counts as delivered. Merlin doesn&apos;t follow redirects and wait at most 5 seconds.</p>
-                <pre className="uc-code uc-block mono">{WEBHOOK_EXAMPLE}</pre>
+                <pre className="uc-code uc-block raw">{WEBHOOK_EXAMPLE}</pre>
                 <dl className="in-fields">
                   <div>
-                    <dt className="mono">event</dt>
+                    <dt className="raw">event</dt>
                     <dd>roles, message, seat or test</dd>
                   </div>
                   <div>
-                    <dt className="mono">count</dt>
+                    <dt className="raw">count</dt>
                     <dd>How many events the post covers. More than one when they came within 15 minutes.</dd>
                   </div>
                   <div>
-                    <dt className="mono">title</dt>
+                    <dt className="raw">title</dt>
                     <dd>The headline, one sentence</dd>
                   </div>
                   <div>
-                    <dt className="mono">lines</dt>
+                    <dt className="raw">lines</dt>
                     <dd>One to three short lines of detail</dd>
                   </div>
                   <div>
-                    <dt className="mono">url</dt>
+                    <dt className="raw">url</dt>
                     <dd>The exact place in Merlin. It opens for whoever is signed in, so it&apos;s safe to share.</dd>
                   </div>
                   <div>
-                    <dt className="mono">sentAt</dt>
+                    <dt className="raw">sentAt</dt>
                     <dd>When Merlin sent it, in UTC</dd>
                   </div>
                 </dl>
@@ -668,7 +668,7 @@ function SlackStep({ text }: { text: string }) {
             {p}
           </a>
         ) : p === "incoming-webhook" ? (
-          <span key={k} className="mono">
+          <span key={k} className="raw">
             {p}
           </span>
         ) : (

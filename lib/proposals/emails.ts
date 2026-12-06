@@ -114,8 +114,8 @@ export function signedEmail(o: {
     o.sealed ? mailButton(o.sealed.pdf, "Download the signed PDF", "margin:0 0 16px") : mailButton(o.copy, "Open the signed copy", "margin:0 0 24px"),
     small(o.sealed ? "The signed copy&#39;s page, with who signed and when:" : "If the button doesn&#39;t work, paste this link into your browser."),
     linkLine(o.copy),
-    o.sealed ? small(`Sealed PDF fingerprint (SHA-256): <span style="font-family:${MAIL.mono};word-break:break-all">${escHtml(o.sealed.sha256)}</span>`) : "",
-    small(`Document fingerprint (SHA-256): <span style="font-family:${MAIL.mono};word-break:break-all">${escHtml(o.hash)}</span>`),
+    o.sealed ? small(`Sealed PDF fingerprint (SHA-256): <span style="font-family:${MAIL.font};word-break:break-all">${escHtml(o.sealed.sha256)}</span>`) : "",
+    small(`Document fingerprint (SHA-256): <span style="font-family:${MAIL.font};word-break:break-all">${escHtml(o.hash)}</span>`),
   ].join("\n");
   return { subject, text, html: mailShell({ title: subject, preheader: lead, body, link: o.copy, art: "signed", footer: f.lines }) };
 }

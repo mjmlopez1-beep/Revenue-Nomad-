@@ -64,10 +64,10 @@ const PLANS: Record<string, number> = { free: 60, pro: 61, close: 62, trial: 63,
 
 /**
  * The brand's families (app/post/ui3/skin.css, app/landing/skin/skin.css): Plus Jakarta Sans for the interface and
- * headings, Geist Mono for labels and figures, Young Serif for the wordmark only. The first family a box asks for is
+ * headings, labels and figures (no monospace anywhere), Young Serif for the wordmark only. The first family a box asks for is
  * what is checked; a family a browser falls back to (system-ui, monospace) means a font that never loaded.
  */
-const FONTS = ["Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Geist Mono Variable", "Geist Mono", "Young Serif"];
+const FONTS = ["Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Young Serif"];
 /** Young Serif is the wordmark's alone. */
 const WORDMARK = ".m-brand, .mk-wordmark, .mk-logo, .bm-word, [data-wordmark]";
 

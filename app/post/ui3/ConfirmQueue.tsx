@@ -70,8 +70,8 @@ export function ConfirmQueueCard() {
     setQ({ ...q, items: q.items.filter((y) => keyOf(y) !== k) });
   };
   return (
-    <section className="m-panel cq" aria-labelledby="cq-h" data-confirm-queue>
-      <p className="m-eyebrow forest">Earn a credit</p>
+    <section className="m-panel m-tabbed cq" aria-labelledby="cq-h" data-confirm-queue>
+      <p className="m-eyebrow tab forest">Earn a credit</p>
       <h2 id="cq-h">{CONFIRM_TITLE}</h2>
       {atCap ? (
         <p className="cq-cap" role="status">

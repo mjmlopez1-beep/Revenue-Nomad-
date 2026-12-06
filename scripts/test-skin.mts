@@ -12,7 +12,7 @@
  *     panel and beta prices (only through the beta link), pricing as the rules say (14-day trial; Pro only
  *     while Close is hidden; monthly first; Close and its price while it is shown), the questions,
  *     Works with, real counts only from the view, and no proposal chapter while Proposals is "Coming soon".
- *  5. Tokens and fonts: the brand's palette, Plus Jakarta Sans, Young Serif and Geist Mono, every rule of
+ *  5. Tokens and fonts: the brand's palette, Plus Jakarta Sans and Young Serif (no monospace), every rule of
  *     the app's skin.css under data-skin="merlin" and every rule of the landing's under .mk.
  *  6. The copy: no em dashes, no AI words, LinkedIn never named, no percentage but the beta's (from the rules).
  *
@@ -284,7 +284,7 @@ async function main() {
   for (const [n, hex] of Object.entries(palette)) check(`landing palette: ${n} ${hex}`, landSkin.toLowerCase().includes(hex));
   for (const hex of ["#0b1d18", "#fbf9f4", "#f3efe6", "#c9f24d", "#f2b63a", "#3c4b43"]) check(`app tokens: ${hex}`, appSkin.toLowerCase().includes(hex));
   check("app tokens: paper ground, evergreen sidebar, lime action with evergreen text", /--m-bg: #fbf9f4/.test(appSkin) && /--m-nav: #0b1d18/.test(appSkin) && /--m-action: #c9f24d/.test(appSkin) && /--m-on-action: #0b1d18/.test(appSkin));
-  check("app fonts: Plus Jakarta Sans for text and headlines, Geist Mono for labels, Young Serif for the wordmark", /--m-f-text: "Plus Jakarta Sans/.test(appSkin) && /--m-f-display: "Plus Jakarta Sans/.test(appSkin) && /--m-f-mono: "Geist Mono/.test(appSkin) && /--m-f-word: "Young Serif"/.test(appSkin));
+  check("app fonts: Plus Jakarta Sans for text, headlines and labels, no monospace, Young Serif for the wordmark", /--m-f-text: "Plus Jakarta Sans/.test(appSkin) && /--m-f-display: "Plus Jakarta Sans/.test(appSkin) && !/--m-f-mono|Geist Mono|monospace/.test(appSkin) && /--m-f-word: "Young Serif"/.test(appSkin));
   const fonts = read("app/post/ui3/fonts.ts");
   check("the fonts are bundled with the new design, and its skin.css", /@fontsource-variable\/plus-jakarta-sans/.test(fonts) && /@fontsource\/young-serif/.test(fonts) && /import "\.\/skin\.css";/.test(fonts));
   const selectors = (css: string) =>

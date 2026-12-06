@@ -300,10 +300,10 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
   // With no LinkedIn page on file, their website (its front page, never a deep page that may have moved).
   const site = find ? null : webLink(shown(i.c.cells.website));
   return (
-    <section className="m-panel cv-onfile cvp" aria-labelledby="cvp-h" data-people data-who-decides>
+    <section className="m-panel m-tabbed cv-onfile cvp" aria-labelledby="cvp-h" data-people data-who-decides>
       <div className="m-panel-h">
         <div>
-          <p className="m-eyebrow forest">Who decides here</p>
+          <p className="m-eyebrow tab forest">Who decides here</p>
           <h2 className="m-h3" id="cvp-h" style={{ marginTop: 8 }}>
             {i.c.hidden
               ? "Who decides opens with the company."
@@ -638,10 +638,10 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
   if (!seats.length) return null;
   const actOf = new Map(ways.map((w) => [w.s.id, w]));
   return (
-    <section className="m-panel cvs" aria-labelledby="cvs-h">
+    <section className="m-panel m-tabbed cvs" aria-labelledby="cvs-h">
       <div className="m-panel-h">
         <div>
-          <p className="m-eyebrow gold">Fractional seats here</p>
+          <p className="m-eyebrow tab gold">Fractional seats here</p>
           <h2 className="m-h3" id="cvs-h" style={{ marginTop: 8 }}>
             {seats.length === 1 ? "One fractional seat is on file." : `${numWord(seats.length)} fractional seats are on file.`}
           </h2>

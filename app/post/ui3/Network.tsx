@@ -682,8 +682,8 @@ function NextMove({ next, me, onAsk, i }: { next: import("@/lib/paths/types").Wa
   const W = 300;
   const xs = nodes.map((_, i) => 22 + (i * (W - 44)) / Math.max(1, nodes.length - 1));
   return (
-    <section className="m-panel nw-next">
-      <p className="m-eyebrow forest">Your next move</p>
+    <section className="m-panel m-tabbed nw-next">
+      <p className="m-eyebrow tab forest">Your next move</p>
       {/* The company's logo, the same one every list shows (CoLogo). */}
       {i ? (
         <span className="nw-next-logo">

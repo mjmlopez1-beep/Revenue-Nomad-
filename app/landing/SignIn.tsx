@@ -89,11 +89,11 @@ function LostLink({ support, emailOn }: { support: string | null; emailOn: boole
       <p className="lp-dialog-help">
         Can&apos;t find your link? Email{" "}
         {href ? (
-          <a className="mono" href={href}>
+          <a className="raw" href={href}>
             {support}
           </a>
         ) : (
-          <span className="mono">{support}</span>
+          <span className="raw">{support}</span>
         )}{" "}
         for a new one.
       </p>

@@ -1017,7 +1017,7 @@ function Done(p: {
                 </>
               ) : null}
             </span>
-            <span className="su-mono">{link}</span>
+            <span className="su-raw">{link}</span>
           </span>
           <button type="button" className="su-ghost" onClick={copy}>
             {copied ? "Copied" : "Copy link"}

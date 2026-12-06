@@ -18,7 +18,7 @@
   flex: 1 1 380px;
   min-width: 0;
 }
-.ui3 .jr-head .m-eyebrow {
+.ui3 .jr-head .m-eyebrow:not(.tab) {
   margin: 0 0 8px;
 }
 .ui3 .jr-t {

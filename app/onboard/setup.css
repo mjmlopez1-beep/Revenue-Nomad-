@@ -1238,8 +1238,8 @@
   font-size: 14px;
   color: var(--ink);
 }
-.su-mono {
-  font-family: var(--mono);
+.su-raw {
+  font-family: var(--font-num);
   font-size: 12px;
   color: var(--muted);
   overflow-wrap: anywhere;

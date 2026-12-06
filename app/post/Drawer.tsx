@@ -270,7 +270,7 @@ export function Drawer({
                 </h2>
                 <div className="tp-dlinks">
                   {website ? (
-                    <a className="tp-link mono" href={hrefFor("company", "website", website)!} target="_blank" rel="noreferrer">
+                    <a className="tp-link raw" href={hrefFor("company", "website", website)!} target="_blank" rel="noreferrer">
                       {site}
                     </a>
                   ) : (

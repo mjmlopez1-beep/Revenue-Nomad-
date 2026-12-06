@@ -14,7 +14,6 @@
   --sage: #93ab9f; --mist: #b9c7bf; --bone: #f3efe6; --paper: #fbf9f4; --line-light: #dfd9ca; --line-light-strong: #b9b2a0;
   --moss: #55655c; --ink: #3c4b43; --lime: #c9f24d; --lime-hover: #d5f56e; --gold: #f2b63a; --gold-ink: #8a5f0e;
   --sans: "Plus Jakarta Sans", "Plus Jakarta Sans Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "Geist Mono", "Geist Mono Variable", ui-monospace, Menlo, monospace;
   --serif: "Young Serif", Georgia, serif;
   --m: 48px; --sec: 128px;
   --enter: cubic-bezier(.2, .8, .2, 1);
@@ -42,14 +41,14 @@
 .mk-skip { position: absolute; left: 16px; top: -60px; z-index: 100; background: var(--lime); color: var(--evergreen); padding: 10px 16px; border-radius: 12px; font-weight: 600; text-decoration: none; }
 .mk-skip:focus { top: 16px; }
 
-/* type: Plus Jakarta Sans throughout, Geist Mono for uppercase labels and data, Young Serif for the wordmark only */
+/* type: Plus Jakarta Sans throughout (labels and data too, figures tabular), Young Serif for the wordmark only */
 .mk .mk-display { font: 800 clamp(48px, 7.4vw, 112px)/1 var(--sans); letter-spacing: -.03em; color: var(--bone); text-wrap: balance; }
 .mk .mk-h1 { font: 800 clamp(36px, 4.6vw, 68px)/1.04 var(--sans); letter-spacing: -.03em; text-wrap: balance; }
 .mk .mk-h2 { font: 800 clamp(28px, 2.8vw, 42px)/1.1 var(--sans); letter-spacing: -.02em; text-wrap: balance; }
 .mk .mk-lead { font-size: clamp(18px, 1.5vw, 22px); line-height: 1.45; max-width: 34em; }
 .mk .mk-body { font-size: 17px; line-height: 1.55; max-width: 34em; }
 .mk .mk-small { font-size: 15px; line-height: 1.5; color: var(--sage); }
-.mk .mk-label { font: 500 13px/1.25 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--sage); display: block; }
+.mk .mk-label { font: 600 13px/1.25 var(--sans); color: var(--sage); display: block; }
 .mk-label.mk-gold { color: var(--gold); }
 .mk-num { color: var(--gold); }
 
@@ -132,7 +131,7 @@
 
 /* works with: one quiet line at the foot of the hero, on the dark ground */
 .mk .mk-hero .lp-works { flex: none; padding: 20px 0; border-top: 1px solid var(--line-dark); background: var(--pit); }
-.mk .lp-works-h { font: 500 13px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--sage); }
+.mk .lp-works-h { font: 600 13px/1.2 var(--sans); color: var(--sage); }
 .mk .lp-works-item svg { color: var(--mist); }
 .mk .lp-works-name { color: var(--bone); }
 .mk .lp-works-detail { color: var(--sage); }
@@ -153,22 +152,22 @@
 .mk-dot-gold { fill: var(--gold); }
 .mk-dot-you { fill: var(--evergreen); }
 .mk-field-line { stroke: var(--gold); stroke-width: 2; fill: none; }
-.mk-field-label { font: 500 12px var(--mono); letter-spacing: .08em; fill: var(--evergreen); text-transform: uppercase; }
+.mk-field-label { font: 600 12px var(--sans); fill: var(--evergreen); }
 .mk-card { width: 100%; max-width: 440px; background: var(--paper); border: 1px solid var(--line-light); border-radius: 18px; padding: 24px 26px; color: var(--evergreen); box-shadow: 0 1px 2px rgba(11, 29, 24, .05), 0 12px 32px -18px rgba(11, 29, 24, .25); position: relative; }
 .mk-light .mk-card { background: #fff; }
 .mk-card .mk-label { color: var(--moss); }
 .mk-card-note { border-left: 4px solid var(--gold); }
 .mk-card-note p { margin-top: 12px; font: 500 16.5px/1.5 var(--sans); }
-.mk-tag-gold { display: inline-block; margin-top: 16px; background: var(--gold); color: var(--evergreen); font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; border-radius: 16px; padding: 8px 14px; }
+.mk-tag-gold { display: inline-block; margin-top: 16px; background: var(--gold); color: var(--evergreen); font: 600 12px var(--sans); border-radius: 16px; padding: 8px 14px; }
 .mk-steps { margin-top: 14px; }
 .mk-steps li { font: 500 16px/1.35 var(--sans); padding: 10px 0 10px 62px; position: relative; border-top: 1px solid var(--line-light); }
-.mk-steps em { position: absolute; left: 0; top: 12px; font: 500 11.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; font-style: normal; color: var(--gold-ink); }
+.mk-steps em { position: absolute; left: 0; top: 12px; font: 600 11.5px var(--sans); font-style: normal; color: var(--gold-ink); }
 .mk-checks { margin-top: 14px; }
 .mk-checks li { font: 500 16px/1.3 var(--sans); padding: 9px 0 9px 32px; position: relative; border-top: 1px solid var(--line-light); }
 .mk-checks li::before { content: ""; position: absolute; left: 0; top: 9px; width: 20px; height: 20px; border-radius: 50%; background: var(--evergreen) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.5l3 3 6-7' fill='none' stroke='%23C9F24D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px; }
 .mk-sigrow { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 6px; border-top: 1px solid var(--line-light); padding-top: 6px; }
 .mk-sig path { fill: none; stroke: var(--evergreen); stroke-width: 2.5; stroke-linecap: round; }
-.mk-signed { background: var(--evergreen); color: var(--lime); font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; border-radius: 16px; padding: 9px 14px; white-space: nowrap; }
+.mk-signed { background: var(--evergreen); color: var(--lime); font: 600 12px var(--sans); border-radius: 16px; padding: 9px 14px; white-space: nowrap; }
 
 /* the numbers */
 .mk-bench { background: var(--canopy); border: 1px solid var(--line-dark); border-radius: 22px; padding: 34px 36px 30px; }
@@ -224,7 +223,7 @@
 .mk-join-grid .mk-small { margin-top: 12px; }
 .mk-foot { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; margin-top: 112px; padding-top: 24px; border-top: 1px solid var(--line-dark); }
 .mk-foot nav { display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center; }
-.mk-foot a, .mk-foot .mk-linkbtn { font: 500 13px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--sage); text-decoration: none; }
+.mk-foot a, .mk-foot .mk-linkbtn { font: 600 13px/1 var(--sans); color: var(--sage); text-decoration: none; }
 .mk-foot a:hover, .mk-foot .mk-linkbtn:hover { color: var(--bone); }
 .mk-wordmark { font: 400 min(30vw, 440px)/.8 var(--serif); color: var(--canopy); text-align: center; letter-spacing: -.02em; margin: 72px 0 -.14em; user-select: none; white-space: nowrap; }
 
@@ -293,8 +292,8 @@
 .mk .mk-bench-track { position: relative; height: 12px; border-radius: 6px; background: var(--hedge); }
 .mk .mk-bench-band { position: absolute; top: 0; bottom: 0; border-radius: 6px; background: var(--gold); }
 .mk .mk-bench-med { position: absolute; top: -10px; bottom: -10px; width: 2px; background: var(--bone); }
-.mk .mk-bench-ticks { display: flex; justify-content: space-between; margin-top: 14px; font: 500 12px var(--mono); letter-spacing: .06em; color: var(--sage); }
-.mk .mk-bench-lab { position: absolute; top: 0; transform: translateX(-50%); font: 500 12.5px var(--mono); letter-spacing: .06em; color: var(--bone); white-space: nowrap; }
+.mk .mk-bench-ticks { display: flex; justify-content: space-between; margin-top: 14px; font: 600 12px var(--sans); font-variant-numeric: tabular-nums; color: var(--sage); }
+.mk .mk-bench-lab { position: absolute; top: 0; transform: translateX(-50%); font: 600 12.5px var(--sans); font-variant-numeric: tabular-nums; color: var(--bone); white-space: nowrap; }
 .mk .mk-bench-lab.md { color: var(--gold); }
 .mk .mk-bench-lab.lo, .mk .mk-bench-lab.hi { top: auto; bottom: -2px; color: var(--mist); }
 .mk .mk-bench-cap { margin-top: 18px; font-size: 18px; line-height: 1.5; color: var(--mist); max-width: 44em; }

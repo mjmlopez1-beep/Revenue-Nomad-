@@ -835,7 +835,7 @@
 .ui3 .w3 .pl-metric.won { box-shadow: inset 3px 0 0 var(--m-forest-3), var(--m-sh-1); }
 .ui3 .w3 .pl-metric:first-child { box-shadow: inset 3px 0 0 var(--m-cobalt), var(--m-sh-1); }
 /* round 8: four numbered stages; approval is the defining one */
-.ui3 .w3 .wfs-n b { font: 600 15px/1 var(--m-f-mono); letter-spacing: .02em; }
+.ui3 .w3 .wfs-n b { font: 600 15px/1 var(--m-f-text); font-variant-numeric: tabular-nums; }
 .ui3 .w3 .wfs-step { padding-bottom: 18px; }
 .ui3 .w3 .wfs-b { padding: 14px 18px; gap: 8px; }
 .ui3 .w3 .wfs-head { font: 500 22px/1.2 var(--m-f-display); letter-spacing: -.012em; color: var(--m-ink); }

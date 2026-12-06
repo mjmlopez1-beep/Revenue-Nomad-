@@ -1194,7 +1194,7 @@ check("text carries the link on its own line", si.text.split("\n").includes("htt
 check("same frame as the weekly email: the name in text, its own strip (the door)", WORDMARK.test(si.html) && /<td height="120"[^>]*background-image:url\('https:\/\/table-pilot\.up\.railway\.app\/email\/header\/door@2x\.png\?v=\d+'\)/.test(si.html) && si.html.includes("max-width:600px") && !si.html.includes("<img"), si.html.slice(0, 1600));
 check("one lime button with evergreen text, to the link", (si.html.match(/class="cb-cta"/g) ?? []).length === 1 && /bgcolor="#C9F24D" class="cb-cta"[^>]*><a href="https:\/\/table-pilot\.up\.railway\.app\/\?k=abc123&amp;x=&lt;1&gt;"[^>]*color:#0B1D18[^>]*>Sign in to Merlin</.test(si.html), si.html.match(/<a [^>]*>/g));
 check("no gold (the live mark) in the sign-in email", !/#F2B63A/i.test(si.html));
-check("the link is also shown as text, in mono", /font-family:ui-monospace[^>]*><a [^>]*>https:\/\/table-pilot\.up\.railway\.app\/\?k=abc123&amp;x=&lt;1&gt;<\/a>/.test(si.html));
+check("the link is also shown as text, in the text face (never monospace)", !/monospace/.test(si.html) && /font-family:-apple-system[^>]*><a [^>]*>https:\/\/table-pilot\.up\.railway\.app\/\?k=abc123&amp;x=&lt;1&gt;<\/a>/.test(si.html));
 check("tables and inline styles (a <style> block only for dark mode and phones), system fonts", !/<link|<script|googleapis|@font-face|Schibsted|Figtree/i.test(si.html) && si.html.includes('role="presentation"') && styleOnly(si.html));
 check("says to keep the link private and what to do if they did not ask", si.text.includes("It works like a password.") && si.text.includes("If it wasn't you, ignore this email."));
 const siCopy = (si.subject + "\n" + si.text).split("\n").filter((l) => !/^https?:\/\//.test(l));

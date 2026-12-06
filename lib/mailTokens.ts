@@ -39,8 +39,6 @@ export const MAIL = {
   font: "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif",
   /** The wordmark's face: Young Serif on the web, Georgia (its fallback there) in mail. */
   serif: "Georgia,'Times New Roman',Times,serif",
-  /** Links shown as data. */
-  mono: "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace",
 } as const;
 
 export const escHtml = (s: unknown) =>

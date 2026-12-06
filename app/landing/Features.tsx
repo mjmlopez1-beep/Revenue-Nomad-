@@ -80,7 +80,7 @@ function WayInVisual() {
         <Tile letters="BH" hue={160} />
         <div className="lp-v-main">
           <span className="lp-v-name">Blue Heron Payments</span>
-          <span className="lp-v-quiet mono">blueheron.example</span>
+          <span className="lp-v-quiet raw">blueheron.example</span>
         </div>
       </div>
       <div className="lp-v-sec">
@@ -226,7 +226,7 @@ function CloseVisual({ soon = false }: { soon?: boolean }) {
         <Tile letters="FH" />
         <div className="lp-v-main">
           <span className="lp-v-name">Fern Hollow Health</span>
-          <span className="lp-v-quiet mono">fernhollow.example</span>
+          <span className="lp-v-quiet raw">fernhollow.example</span>
         </div>
         <span className="lp-v-won">Won</span>
       </div>

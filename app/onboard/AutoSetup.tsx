@@ -965,8 +965,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             </div>
 
             <aside className="as-side" aria-label="What you get">
-              <section className="as-preview" aria-live="polite">
-                <span className="m-eyebrow">
+              <section className="as-preview m-tabbed" aria-live="polite">
+                <span className="m-eyebrow tab gold">
                   <Ic n="orb" />
                   Crystal Ball preview
                 </span>

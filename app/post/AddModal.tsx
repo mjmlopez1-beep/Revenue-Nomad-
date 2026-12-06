@@ -281,12 +281,12 @@ function NewCompany({
           />
           <FieldErr id="tp-nc-name" err={err} k="name" />
           {lookup ? (
-            <span className="mono tp-small muted">{lookup.domain}</span>
+            <span className="raw tp-small muted">{lookup.domain}</span>
           ) : (
             <>
               <input
                 id="tp-nc-website"
-                className="input mono"
+                className="input raw"
                 aria-label="Website"
                 type="text"
                 inputMode="url"
@@ -859,7 +859,7 @@ function PersonForm({ i, onDone, draft, setDraft }: { i: CoInfo; onDone: (s: Sen
     const start = shown(e.cells.start);
     return [role ?? (fn ? `${fn} seat` : "Seat"), start ? fmtMonth(start) : null].filter(Boolean).join(", ");
   };
-  const txt = (k: string, o: { mono?: boolean; type?: string; mode?: "url" | "email" | "tel"; last?: boolean } = {}) => {
+  const txt = (k: string, o: { raw?: boolean; type?: string; mode?: "url" | "email" | "tel"; last?: boolean } = {}) => {
     const f = fieldDef("contact", k)!;
     const id = `tp-pf-${k}`;
     return (
@@ -867,14 +867,14 @@ function PersonForm({ i, onDone, draft, setDraft }: { i: CoInfo; onDone: (s: Sen
         <Lbl text={f.label} filled={!!v[k]?.trim()} htmlFor={id} />
         <input
           id={id}
-          className={`input${o.mono ? " mono" : ""}`}
+          className={`input${o.raw ? " raw" : ""}`}
           type={o.type ?? "text"}
           inputMode={o.mode}
           // These are someone else's details: the browser should not offer the member's own.
           autoComplete="off"
-          autoCapitalize={o.mono ? "none" : undefined}
-          autoCorrect={o.mono ? "off" : undefined}
-          spellCheck={o.mono ? false : undefined}
+          autoCapitalize={o.raw ? "none" : undefined}
+          autoCorrect={o.raw ? "off" : undefined}
+          spellCheck={o.raw ? false : undefined}
           maxLength={MAX}
           enterKeyHint={o.last ? "done" : "next"}
           placeholder={f.placeholder ?? ""}
@@ -910,8 +910,8 @@ function PersonForm({ i, onDone, draft, setDraft }: { i: CoInfo; onDone: (s: Sen
         <Chips options={RELATIONSHIPS} value={v.relationship ?? ""} onPick={set("relationship")} label="Relationship" />
       </div>
       <div className="tp-form-2">
-        {txt("email", { mono: true, type: "email", mode: "email" })}
-        {txt("linkedin", { mono: true, mode: "url" })}
+        {txt("email", { raw: true, type: "email", mode: "email" })}
+        {txt("linkedin", { raw: true, mode: "url" })}
       </div>
       <div className="tp-form-2">{txt("phone", { type: "tel", mode: "tel", last: true })}</div>
       {i.engs.length > 0 && (
@@ -1593,7 +1593,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
       <CompanyLogo name={m.c.name} domain={m.c.iconDomain ?? m.domain} seed={m.c.id} />
       <span className="tp-match-t">
         <span className="tp-match-n">{m.c.name}</span>
-        {m.domain ? <span className="mono tp-small muted">{m.domain}</span> : <span className="tp-small muted num">{plural(m.c.engagements.length, "seat")} on file</span>}
+        {m.domain ? <span className="raw tp-small muted">{m.domain}</span> : <span className="tp-small muted num">{plural(m.c.engagements.length, "seat")} on file</span>}
         {m.c.found && <span className="tp-small muted">{FOUND_NOTE}</span>}
       </span>
       {missingIn(m) > 0 && <span className="tp-match-miss tp-small num">{missingIn(m)} missing</span>}
@@ -1682,7 +1682,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
                   <CompanyLogo name={lookup.existing.name} domain={lookup.existing.website ?? lookup.domain} seed={lookup.existing.id} size="lg" />
                   <div className="tp-exists-t">
                     <div className="tp-match-n">{lookup.existing.name}</div>
-                    <div className="mono tp-small muted">{lookup.existing.website ?? lookup.domain}</div>
+                    <div className="raw tp-small muted">{lookup.existing.website ?? lookup.domain}</div>
                   </div>
                   <p className="am-exists-p">
                     <IconCheck size={13} /> Merlin already has {lookup.existing.name}. Add what you know to it, so everything about the company stays in one place.
@@ -1720,7 +1720,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
             <div className="tp-picked-t">
               <div className="tp-match-n">{i.c.name}</div>
               <div className="tp-small muted am-sub">
-                {i.domain && <span className="mono">{i.domain}</span>}
+                {i.domain && <span className="raw">{i.domain}</span>}
                 {val(i.c.cells.industry) && <span>{val(i.c.cells.industry)}</span>}
                 <span className="num">{plural(i.c.engagements.length, "seat")} on file</span>
               </div>

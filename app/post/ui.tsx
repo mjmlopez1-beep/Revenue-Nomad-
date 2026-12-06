@@ -6,7 +6,7 @@
  * that opens from an empty cell, and the overlays they open (popovers, menus, phone sheets).
  *
  * Type: values are set in the text face. Numbers, dates, money and phone numbers get tabular
- * figures (.num). Only links and email addresses are mono.
+ * figures (.num). Links and email addresses (.raw) read in the same face.
  *
  * Overlays (Anchored, Sheet): each one takes focus when it opens, keeps Tab inside while it is
  * up (a menu closes on Tab instead), closes on Escape when it is the top one, and gives focus
@@ -202,9 +202,9 @@ export function FactValue({ t, v }: { t: FactRef; v: string }) {
   return <>{text}</>;
 }
 
-/** Links and email addresses are data you copy: mono. Nothing else is. */
-const MONO_KINDS = ["url", "email"];
-export const isMonoField = (t: FactRef) => MONO_KINDS.includes(fieldDef(t.entity, t.field)?.kind ?? "");
+/** Links and email addresses are data you copy (.raw: they wrap anywhere). The same text face as everything else. */
+const RAW_KINDS = ["url", "email"];
+export const isRawField = (t: FactRef) => RAW_KINDS.includes(fieldDef(t.entity, t.field)?.kind ?? "");
 /** Numbers, dates, money and phone numbers: the text face with tabular figures (class `num`). */
 const NUM_KINDS = ["number", "month", "monthOrOngoing", "phone"];
 const NUM_FIELDS = ["employees", "revenue", "rate", "hours"];
@@ -522,8 +522,8 @@ export function QuietLock({ words, tip }: { words: string; tip: string }) {
 let focusNext: { k: string; box: Element | null; until: number } | null = null;
 
 /**
- * A fact in one of its states. value: plain text (tabular figures for numbers and dates, mono
- * for links). locked: quiet at rest, "Unlock · 1 credit" on hover, one click. empty: "+ Add +1",
+ * A fact in one of its states. value: plain text (tabular figures for numbers and dates, the
+ * same face for links). locked: quiet at rest, "Unlock · 1 credit" on hover, one click. empty: "+ Add +1",
  * opens the inline editor. reported: "Under review".
  * After an unlock or a save, keyboard focus lands on the value it revealed (tabIndex -1).
  */
@@ -582,7 +582,7 @@ export function FactCell({
         <span
           ref={ref}
           tabIndex={-1}
-          className={`${cls} tp-val${isMonoField(t) ? " mono" : isNumField(t) ? " num" : ""}${flags.flash ? " tp-flash" : ""}${cell.system ? " tp-sys" : ""}`}
+          className={`${cls} tp-val${isRawField(t) ? " raw" : isNumField(t) ? " num" : ""}${flags.flash ? " tp-flash" : ""}${cell.system ? " tp-sys" : ""}`}
           data-cell={k}
           title={fmtValue(t.entity, t.field, cell.v)}
         >
@@ -1425,7 +1425,7 @@ export function FactSheet({ t, cell, label, company, onClose }: { t: FactRef; ce
       onClose={onClose}
       className="tp-fsheet"
     >
-      <div className={`tp-fsheet-v${isMonoField(t) ? " mono" : isNumField(t) ? " num" : ""}`}>
+      <div className={`tp-fsheet-v${isRawField(t) ? " raw" : isNumField(t) ? " num" : ""}`}>
         <FactValue t={t} v={cell.v} />
         {cell.member && <MemberBadge m={cell.member} />}
       </div>
@@ -1621,7 +1621,7 @@ export function FieldInput({
   return (
     <input
       id={id}
-      className={`input${f.kind === "url" || f.kind === "email" ? " mono" : f.kind === "text" ? "" : " num"}${big ? " tp-input-big" : ""}`}
+      className={`input${f.kind === "url" || f.kind === "email" ? " raw" : f.kind === "text" ? "" : " num"}${big ? " tp-input-big" : ""}`}
       type={f.kind === "number" ? "number" : f.kind === "email" ? "email" : f.kind === "phone" ? "tel" : "text"}
       inputMode={f.kind === "number" ? "numeric" : f.kind === "url" ? "url" : undefined}
       autoCapitalize={f.kind === "url" || f.kind === "email" ? "none" : undefined}

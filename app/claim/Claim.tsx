@@ -153,7 +153,7 @@ function Activate({
       <div className="cl-box" role="status">
         <p className="cl-box-h">Check your inbox</p>
         <p className="cl-p cl-p-flush">
-          Merlin sent a link to <span className="mono">{email}</span>. Open it and your profile is activated with the seats you ticked. It works once, for 20 minutes, and it sometimes lands in spam.
+          Merlin sent a link to <span className="raw">{email}</span>. Open it and your profile is activated with the seats you ticked. It works once, for 20 minutes, and it sometimes lands in spam.
         </p>
       </div>
     );
@@ -579,7 +579,7 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
           <div className="cl-box" role="status">
             <p className="cl-box-h">Check your inbox</p>
             <p className="cl-p cl-p-flush">
-              Merlin sent a link to <span className="mono">{email}</span>. Open it and the seat is yours. It works once, for 20 minutes, and it sometimes lands in spam.
+              Merlin sent a link to <span className="raw">{email}</span>. Open it and the seat is yours. It works once, for 20 minutes, and it sometimes lands in spam.
             </p>
             <form className="cl-form" onSubmit={typeCode} noValidate>
               <label className="cl-label" htmlFor={`${id}-code`}>
@@ -628,7 +628,7 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
               <label className="cl-label" htmlFor={`${id}-link`}>
                 {info.email ? "Or paste your personal sign-in link" : "Paste your personal sign-in link"}
               </label>
-              <input id={`${id}-link`} className="input mono" inputMode="url" autoComplete="off" autoCapitalize="none" placeholder="The link from your welcome email" value={link} onChange={(e) => setLink(e.target.value)} />
+              <input id={`${id}-link`} className="input raw" inputMode="url" autoComplete="off" autoCapitalize="none" placeholder="The link from your welcome email" value={link} onChange={(e) => setLink(e.target.value)} />
               {err}
               <button type="submit" className={`btn btn-lg cl-wide${info.email ? "" : " btn-pine"}`} disabled={!!busy} aria-busy={busy === "link" || busy === "claim"}>
                 {busy === "link" || busy === "claim" ? "Signing in" : holder ? "Sign in" : "Sign in and claim it"}

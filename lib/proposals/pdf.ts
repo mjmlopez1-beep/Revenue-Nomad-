@@ -77,7 +77,6 @@ export async function buildProposalPdf(a: ProposalPdfInput): Promise<{ bytes: Ui
   pdf.setModificationDate(at);
   const body = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const mono = await pdf.embedFont(StandardFonts.Courier);
   const script = await pdf.embedFont(StandardFonts.TimesRomanBoldItalic);
   const all = JSON.stringify([d, sig.name, x.events.map((e) => e.note), a.sender, x.member?.typed, x.member?.name]);
   const uf = [...all].some((c) => !latinOk(c)) ? unicodeFont() : null;
@@ -324,7 +323,7 @@ export async function buildProposalPdf(a: ProposalPdfInput): Promise<{ bytes: Ui
   rule(6);
   text("Fingerprints (SHA-256)", { size: 11, font: bold, color: INK, gap: 2 });
   text("The proposal as sent and signed (its text, options and parties):", { color: MUTED, size: 9.5 });
-  text(x.hash, { font: mono, size: 8.5, gap: 4 });
+  text(x.hash, { font: body, size: 8.5, gap: 4 });
   rule(6);
   text("Signer", { size: 11, font: bold, color: INK, gap: 2 });
   text(`${x.signer.name}${x.signer.title ? `, ${x.signer.title}` : ""} <${x.signer.email}>`, { font: bold, size: 9.5, color: INK, gap: 1 });

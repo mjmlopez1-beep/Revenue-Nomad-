@@ -108,7 +108,7 @@ if (sheetDir) {
   const src = (k: IconKind, s: 2 | 3) => `data:image/png;base64,${readFileSync(join(OUT, `icon-${k}@${s}x.png`)).toString("base64")}`;
   const cell = (k: IconKind, bg: string, ink: string) =>
     `<div style="display:flex;align-items:center;gap:14px;padding:10px 14px;background:${bg}"><img src="${src(k, 2)}" width="32" height="32"><img src="${src(k, 2)}" width="40" height="40"><img src="${src(k, 3)}" width="80" height="80"><span style="font:600 14px/18px -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:${ink}">${LABEL[k]}<br><span style="font-weight:400;color:#5b6661;font-size:12px">${k}</span></span></div>`;
-  const col = (bg: string, ink: string, title: string) => `<div style="flex:1"><div style="font:700 12px/16px ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;color:#5b6661;padding:0 14px 8px">${title}</div>${ICON_KINDS.map((k) => cell(k, bg, ink)).join("")}</div>`;
+  const col = (bg: string, ink: string, title: string) => `<div style="flex:1"><div style="font:700 13px/16px -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#5b6661;padding:0 14px 8px">${title}</div>${ICON_KINDS.map((k) => cell(k, bg, ink)).join("")}</div>`;
   const html = `<!doctype html><html><body style="margin:0;padding:28px;background:#fafaf7;width:1180px">
 <div style="font:800 28px/34px -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#073f2f;letter-spacing:-.02em;margin:0 0 4px">Crystal Ball signal icons</div>
 <div style="font:14px/20px -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#28322d;margin:0 0 20px">Fractions, 48-unit tiles. Each shown at 32, 40 (the email) and 80px. Seats on mint, leaders on sand, the company on pine; the two group marks last.</div>

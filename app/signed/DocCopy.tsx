@@ -109,7 +109,7 @@ export async function DocCopyPage({ token }: { token: string }) {
                 </span>
                 {(e.ip || e.ua) && (
                   <span className="sg-trail-who">
-                    {e.ip ? <span className="sg-mono">{e.ip}</span> : null}
+                    {e.ip ? <span className="sg-raw">{e.ip}</span> : null}
                     {e.ip && e.ua ? " · " : ""}
                     {e.ua}
                   </span>

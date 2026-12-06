@@ -67,7 +67,7 @@ function LinkCard({ title, note, link, actions }: { title: string; note: string;
     <section className="tp-card tp-linkcard">
       <h2 className="tp-card-h">{title}</h2>
       <p className="cr-note">{note}</p>
-      <input className="input mono tp-linkinput" readOnly value={link} aria-label={title} onFocus={(e) => e.currentTarget.select()} />
+      <input className="input raw tp-linkinput" readOnly value={link} aria-label={title} onFocus={(e) => e.currentTarget.select()} />
       <div className="tp-linkcard-acts">{actions}</div>
     </section>
   );
@@ -207,7 +207,7 @@ function ReviewRow({ r }: { r: View["reported"][number] }) {
           <strong>{r.label}</strong> <span>at {r.record}</span>
           <span className={`chip${hidden ? " chip-on" : ""} cr-review-state`}>{hidden ? "Hidden from members" : plural(r.reporters.length, "report")}</span>
         </div>
-        <div className={`tp-review-v${kind === "url" || kind === "email" ? " mono" : ""}`}>{r.value}</div>
+        <div className={`tp-review-v${kind === "url" || kind === "email" ? " raw" : ""}`}>{r.value}</div>
         <div className="tp-review-who">
           Added by {r.addedBy}.{r.reporters.length > 0 && ` Reported by ${r.reporters.join(" and ")}`}
           {r.reportedAt && `, ${timeAgo(r.reportedAt)}`}

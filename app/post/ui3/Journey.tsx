@@ -73,10 +73,10 @@ export function JourneyPanel({ first }: { first?: ReactNode } = {}) {
   if (!j.next && !just.size) return null;
   const pct = Math.round((j.done / Math.max(1, j.of)) * 100);
   return (
-    <section className="m-panel jr" aria-labelledby="jr-h" data-journey>
+    <section className="m-panel m-tabbed jr" aria-labelledby="jr-h" data-journey>
       <div className="jr-head">
         <div className="jr-head-t">
-          <p className="m-eyebrow forest">Get started</p>
+          <p className="m-eyebrow tab forest">Get started</p>
           <h2 className="jr-t" id="jr-h">
             {j.next ? "Your path to your next client" : "Every step done"}
           </h2>

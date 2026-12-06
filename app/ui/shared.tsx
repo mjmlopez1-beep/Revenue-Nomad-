@@ -553,7 +553,7 @@ export function LockedName({ seed, className, shown }: { seed: string; className
 /** A locked company's website line: a made-up domain, blurred. Silent for screen readers (the name already says it). */
 export function LockedSite({ seed, className }: { seed: string; className?: string }) {
   return (
-    <span className={`locked-site mono${className ? ` ${className}` : ""}`} aria-hidden>
+    <span className={`locked-site raw${className ? ` ${className}` : ""}`} aria-hidden>
       <span className="locked-blur">{lockedLook(seed).site}</span>
     </span>
   );

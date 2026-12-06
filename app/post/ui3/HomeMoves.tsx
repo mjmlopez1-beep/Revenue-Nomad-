@@ -77,8 +77,8 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
 
   if (loading)
     return (
-      <section className="m-panel h-first" aria-busy="true" aria-label="Your first move">
-        <p className="m-eyebrow forest">{first ? "Your first move" : "Your best move today"}</p>
+      <section className="m-panel m-tabbed h-first" aria-busy="true" aria-label="Your first move">
+        <p className="m-eyebrow tab forest">{first ? "Your first move" : "Your best move today"}</p>
         <p className="m-sub">Finding the company that fits you best today.</p>
       </section>
     );
@@ -86,8 +86,8 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
   if (!lead) {
     if (done)
       return (
-        <section className="m-panel h-first empty" aria-labelledby="h-first">
-          <p className="m-eyebrow">Your best move today</p>
+        <section className="m-panel m-tabbed h-first empty" aria-labelledby="h-first">
+          <p className="m-eyebrow tab">Your best move today</p>
           <h2 className="m-h3" id="h-first">
             That&apos;s today&apos;s moves done.
           </h2>
@@ -96,8 +96,8 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
       );
     const a = emptyAction(c.start.six.steps);
     return (
-      <section className="m-panel h-first empty" aria-labelledby="h-first">
-        <p className="m-eyebrow">{first ? "Your first move" : "Your best move today"}</p>
+      <section className="m-panel m-tabbed h-first empty" aria-labelledby="h-first">
+        <p className="m-eyebrow tab">{first ? "Your first move" : "Your best move today"}</p>
         <h2 className="m-h3" id="h-first">
           {`No company fits your ideal client${fn ? ` and ${fn}` : ""} today.`}
         </h2>
@@ -176,8 +176,8 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
   const findSite = !drafts && !m.hidden && m.do === "find" ? m.find?.site ?? null : null;
 
   return (
-    <section className="m-panel h-first" aria-labelledby="h-first">
-      <p className="m-eyebrow forest">
+    <section className="m-panel m-tabbed h-first" aria-labelledby="h-first">
+      <p className="m-eyebrow tab forest">
         <Ic n="sparkle" />
         {first ? "Your first move" : "Your best move today"}
       </p>
@@ -319,10 +319,10 @@ export function FreeToday({ me }: { me: Me }) {
     }
   };
   return (
-    <section className="m-panel h-freeplan h-freeday" aria-labelledby="h-freeday">
+    <section className="m-panel m-tabbed h-freeplan h-freeday" aria-labelledby="h-freeday">
       <div className="m-panel-b">
         <div>
-          <p className="m-eyebrow">You&apos;re on Free</p>
+          <p className="m-eyebrow tab gold">You&apos;re on Free</p>
           <h2 className="m-h3" id="h-freeday">
             Open to you today
           </h2>

@@ -27,7 +27,6 @@ html[data-brand="merlin"] :is(.cl, .nf) {
   --font: "Plus Jakarta Sans", "Plus Jakarta Sans Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: var(--font);
   --font-num: var(--font);
-  --mono: "Geist Mono", "Geist Mono Variable", ui-monospace, Menlo, monospace;
   font-family: var(--font);
   background: var(--bg);
 }

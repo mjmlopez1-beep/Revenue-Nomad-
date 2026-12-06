@@ -843,7 +843,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
             <span className="cnu-way-s">{w.what}</span>
             {w.id === "invite" && tab === "earn" && (
               <input
-                className="input mono cnu-invite"
+                className="input raw cnu-invite"
                 readOnly
                 value={invite}
                 aria-label="Your invite link"

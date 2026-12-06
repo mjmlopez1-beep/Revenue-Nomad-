@@ -88,7 +88,7 @@ export function docDoneEmail(o: { name: string; title: string; signers: string[]
     mailButton(o.download, "Download the signed PDF", "margin:0 0 24px"),
     small("Its page, with who signed and when:"),
     linkLine(o.copy),
-    small(`Final file fingerprint (SHA-256): <span style="font-family:${MAIL.mono};word-break:break-all">${escHtml(o.sha256)}</span>`),
+    small(`Final file fingerprint (SHA-256): <span style="font-family:${MAIL.font};word-break:break-all">${escHtml(o.sha256)}</span>`),
   ].join("\n");
   return { subject, text, html: mailShell({ title: subject, preheader: lead, body, link: o.copy, art: "signed", footer: f.lines }) };
 }

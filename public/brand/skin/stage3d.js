@@ -209,8 +209,8 @@
 
   // ---------- draw
   var items = [], tessImg = new Image(), logoImg = new Image(); tessImg.src = "/brand/skin/people/tess.svg"; logoImg.src = "/brand/skin/larkspur.svg"; var leeImg = new Image(), jamImg = new Image(); leeImg.src = "/brand/skin/people/lee.svg"; jamImg.src = "/brand/skin/people/jamie.svg";
-  var LABELS = ["WHO IS HIRING", "WHY THEY HIRED", "WHO HELD THE SEAT", "WHAT IT PAID", "WHO DECIDES"];
-  var MONO = "'Geist Mono', ui-monospace, monospace", SANS = "'Plus Jakarta Sans', system-ui, sans-serif";
+  var LABELS = ["Who is hiring", "Why they hired", "Who held the seat", "What it paid", "Who decides"];
+  var SANS = "'Plus Jakarta Sans', system-ui, sans-serif";
   function render() {
     var bgc = mix(BONE, EVER, S.bg), ink = mix(EVER, BONE, S.bg), i, k, q;
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -259,12 +259,12 @@
     }
     var o = [0, 0, 0];
     function arc(r, a0, a1, col, w, al) { ctx.beginPath(); var n2 = Math.max(4, Math.ceil(Math.abs(a1 - a0) / 0.05)); for (var s = 0; s <= n2; s++) { var an = lerp(a0, a1, s / n2); xf(ID, gt, [r * Math.cos(an), -12, r * Math.sin(an)], o); if (s) ctx.lineTo(o[0], o[1]); else ctx.moveTo(o[0], o[1]); } ctx.strokeStyle = rgba(col, al); ctx.lineWidth = w; ctx.lineCap = "round"; ctx.stroke(); }
-    function lab(an, r, txt, col) { xf(ID, gt, [r * Math.cos(an), -12, r * Math.sin(an)], o); o[0] = clamp(o[0], 62, W - 62); o[1] = Math.max(o[1], 16); ctx.font = "500 " + (narrow ? 10.5 : 12) + "px " + MONO; ctx.fillStyle = col; ctx.textAlign = "center"; ctx.fillText(txt, o[0], o[1]); }
+    function lab(an, r, txt, col) { xf(ID, gt, [r * Math.cos(an), -12, r * Math.sin(an)], o); o[0] = clamp(o[0], 62, W - 62); o[1] = Math.max(o[1], 16); ctx.font = "600 " + (narrow ? 10.5 : 12) + "px " + SANS; ctx.fillStyle = col; ctx.textAlign = "center"; ctx.fillText(txt, o[0], o[1]); }
     if (S.arcs > 0.01) { var A2 = S.arcs, sp = S.spin * 3; arc(424, -2.6 + sp, -2.6 + sp + 1.2 * A2, SAGE, 3, 0.8 * A2); arc(424, 2.2 - sp, 2.2 - sp + 0.8 * A2, LIME, 3, 0.9 * A2); arc(424, 0.6 + sp, 0.6 + sp + 0.5 * A2, GOLD, 3, 0.9 * A2); arc(440, 0.9, 0.9 + 4.6 * A2, ink, 1, 0.25 * A2); }
     if (S.gauge > 0.01) {
       var g0 = 1.75, g1 = 3.35, Gg = S.gauge; arc(458, g0, lerp(g0, g1, Gg), ink, 9, 0.2 * Gg); arc(458, lerp(g0, g1, 0.22), lerp(g0, g1, 0.22 + 0.36 * Gg), ink, 9, 0.95 * Gg);
-      ctx.globalAlpha = Gg; lab(lerp(g0, g1, 0.36), 494, "MEDIAN $7,500", rgba(ink, 0.9)); ctx.globalAlpha = 1;
-      if (S.price > 0.01) { var pa = lerp(g1 + 0.6, lerp(g0, g1, 0.52), S.price); xf(ID, gt, [458 * Math.cos(pa), -12, 458 * Math.sin(pa)], o); ctx.beginPath(); ctx.arc(o[0], o[1], 10, 0, TAU); ctx.fillStyle = rgba(LIME, S.price); ctx.fill(); ctx.strokeStyle = rgba(EVER, S.price); ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = S.price; lab(pa, narrow ? 410 : 498, "YOUR PRICE", rgba(LIME, 1)); ctx.globalAlpha = 1; }
+      ctx.globalAlpha = Gg; lab(lerp(g0, g1, 0.36), 494, "Median $7,500", rgba(ink, 0.9)); ctx.globalAlpha = 1;
+      if (S.price > 0.01) { var pa = lerp(g1 + 0.6, lerp(g0, g1, 0.52), S.price); xf(ID, gt, [458 * Math.cos(pa), -12, 458 * Math.sin(pa)], o); ctx.beginPath(); ctx.arc(o[0], o[1], 10, 0, TAU); ctx.fillStyle = rgba(LIME, S.price); ctx.fill(); ctx.strokeStyle = rgba(EVER, S.price); ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = S.price; lab(pa, narrow ? 410 : 498, "Your price", rgba(LIME, 1)); ctx.globalAlpha = 1; }
     }
     })();
     items.sort(function (x, y) { return x.z - y.z; });
@@ -293,7 +293,7 @@
     // dial rings on the ground plane
     // callouts to each terrace
     if (S.labels > 0.01) {
-      ctx.font = "500 " + (narrow ? 10.5 : 12) + "px " + MONO; ctx.textBaseline = "middle";
+      ctx.font = "600 " + (narrow ? 10.5 : 12) + "px " + SANS; ctx.textBaseline = "middle";
       for (i = 0; i < NT; i++) {
         var pz = poses[i], c2 = xf(pz.L, pz.t, [0, TH / 2, 0], [0, 0, 0]), rz = S.roll * D, ex = RAD[i] * SC * S.zoom;
         var ax = c2[0] + Math.cos(rz) * ex, ay = c2[1] - Math.sin(rz) * ex, lx2 = narrow ? W - 14 : W - 56, ly2 = narrow ? ay - 18 - (NT - 1 - i) * 3 : H * 0.17 + (NT - 1 - i) * 34, al = clamp(S.labels * 1.8 - i * 0.16, 0, 1);
@@ -304,10 +304,10 @@
       }
       ctx.textBaseline = "alphabetic";
     }
-    if (S.you > 0.01) { ctx.beginPath(); ctx.arc(youPt[0], youPt[1], 8 * S.you, 0, TAU); ctx.fillStyle = rgba(LIME, 1); ctx.fill(); ctx.beginPath(); ctx.arc(youPt[0], youPt[1], 17 * S.you, 0, TAU); ctx.strokeStyle = rgba(LIME, 0.9); ctx.lineWidth = 1; ctx.stroke(); ctx.font = "500 12px " + MONO; ctx.fillStyle = rgba(LIME, clamp(S.you, 0, 1));
+    if (S.you > 0.01) { ctx.beginPath(); ctx.arc(youPt[0], youPt[1], 8 * S.you, 0, TAU); ctx.fillStyle = rgba(LIME, 1); ctx.fill(); ctx.beginPath(); ctx.arc(youPt[0], youPt[1], 17 * S.you, 0, TAU); ctx.strokeStyle = rgba(LIME, 0.9); ctx.lineWidth = 1; ctx.stroke(); ctx.font = "600 12px " + SANS; ctx.fillStyle = rgba(LIME, clamp(S.you, 0, 1));
       // phones: under the dot (beside it the word sat on the staircase), above it where there is no room below
-      if (stacked) { ctx.textAlign = "center"; ctx.fillText("YOU", youPt[0], youPt[1] + 36 < H - 4 ? youPt[1] + 36 : youPt[1] - 24); }
-      else { var yl = youPt[0] + 26 + 30 > W; ctx.textAlign = yl ? "right" : "left"; ctx.fillText("YOU", youPt[0] + (yl ? -26 : 26), youPt[1] + 4); } }
+      if (stacked) { ctx.textAlign = "center"; ctx.fillText("You", youPt[0], youPt[1] + 36 < H - 4 ? youPt[1] + 36 : youPt[1] - 24); }
+      else { var yl = youPt[0] + 26 + 30 > W; ctx.textAlign = yl ? "right" : "left"; ctx.fillText("You", youPt[0] + (yl ? -26 : 26), youPt[1] + 4); } }
     if (S.net > 0.01) {
       var NP = [[1, 2.35, leeImg], [0, 4.2, jamImg], [3, 0.9, null], [2, 5.3, null]], na2 = clamp(S.net, 0, 1), pts2 = [];
       for (i = 0; i < NP.length; i++) { var q3 = NP[i], rm3 = (RAD[q3[0]] + RAD[q3[0] + 1]) / 2; pts2.push(xf(poses[q3[0]].L, poses[q3[0]].t, [rm3 * Math.cos(q3[1]), TH + 1.5, rm3 * Math.sin(q3[1])], [0, 0, 0])); }
@@ -341,7 +341,7 @@
     if (S.who > 0.01) {
       var r2 = 27 * S.who, wx = whoPt[0], wy = whoPt[1] - 30; ctx.beginPath(); ctx.arc(wx, wy, r2 + 4, 0, TAU); ctx.fillStyle = rgba(EVER, 1); ctx.fill(); ctx.strokeStyle = rgba(GOLD, 1); ctx.lineWidth = 2; ctx.stroke();
       if (tessImg.complete && tessImg.naturalWidth) { ctx.save(); ctx.beginPath(); ctx.arc(wx, wy, r2, 0, TAU); ctx.clip(); ctx.drawImage(tessImg, wx - r2, wy - r2, r2 * 2, r2 * 2); ctx.restore(); }
-      var wa = stacked ? 0 : clamp(S.who, 0, 1) * (narrow ? 1 - clamp(S.card * 2, 0, 1) : 1), flip = wx + 42 + 200 > W, tx = wx + (flip ? -42 : 42); ctx.font = "800 17px " + SANS; ctx.textAlign = flip ? "right" : "left"; ctx.fillStyle = rgba(BONE, wa); ctx.fillText("Tess", tx, wy - 4); ctx.font = "500 " + (narrow ? 10 : 11.5) + "px " + MONO; ctx.fillStyle = rgba(SAGE, wa); ctx.fillText(narrow ? "HOLDS THEIR SEAT" : "HOLDS THEIR MARKETING SEAT", tx, wy + 15);
+      var wa = stacked ? 0 : clamp(S.who, 0, 1) * (narrow ? 1 - clamp(S.card * 2, 0, 1) : 1), flip = wx + 42 + 200 > W, tx = wx + (flip ? -42 : 42); ctx.font = "800 17px " + SANS; ctx.textAlign = flip ? "right" : "left"; ctx.fillStyle = rgba(BONE, wa); ctx.fillText("Tess", tx, wy - 4); ctx.font = "600 " + (narrow ? 10 : 11.5) + "px " + SANS; ctx.fillStyle = rgba(SAGE, wa); ctx.fillText(narrow ? "Holds their seat" : "Holds their marketing seat", tx, wy + 15);
     }
     if (S.co > 0.01) {
       var x0 = topPt[0], y0 = topPt[1], bx = Math.min(x0 + 70, W - 214 - 14), by = Math.max(y0 - 78, 34); if (narrow && bx < x0 + 30) { by = Math.max(y0 - 112, 30); } var coA = clamp(S.co, 0, 1) * (1 - clamp(Math.max(S.gauge, S.wf), 0, 1)); ctx.globalAlpha = coA; ctx.beginPath(); ctx.moveTo(x0, y0 - 4); if (narrow && bx < x0 + 30) { ctx.lineTo(x0, by + 60); } else { ctx.lineTo(bx - 14, by + 30); ctx.lineTo(bx, by + 30); } ctx.strokeStyle = rgba(ink, 0.6); ctx.lineWidth = 1; ctx.stroke();
@@ -349,7 +349,7 @@
       ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx + 10, by + 10, 40, 40, 9); else ctx.rect(bx + 10, by + 10, 40, 40); ctx.fillStyle = "#fff"; ctx.fill(); ctx.strokeStyle = "#DFD9CA"; ctx.stroke();
       if (logoImg.complete && logoImg.naturalWidth) ctx.drawImage(logoImg, bx + 14, by + 14, 32, 32);
       ctx.textAlign = "left"; ctx.font = "800 17px " + SANS; ctx.fillStyle = "#0B1D18"; ctx.fillText("Larkspur", bx + 62, by + 27); ctx.font = "400 12.5px " + SANS; ctx.fillStyle = "#55655C"; ctx.fillText("SaaS · 51 to 200 people", bx + 62, by + 45);
-      if (S.seat > 0.01) { ctx.globalAlpha = clamp(S.seat, 0, 1) * coA; ctx.font = "500 13px " + MONO; ctx.fillStyle = rgba(GOLD, 1); ctx.fillText("YOUR SEAT", bx, by - 12); for (q = 0; q < 3; q++) { ctx.beginPath(); ctx.arc(x0, y0 + 30, (30 + q * 24) * S.seat, 0, TAU); ctx.strokeStyle = rgba(GOLD, 0.55 - q * 0.14); ctx.lineWidth = 1; ctx.stroke(); } }
+      if (S.seat > 0.01) { ctx.globalAlpha = clamp(S.seat, 0, 1) * coA; ctx.font = "600 13px " + SANS; ctx.fillStyle = rgba(GOLD, 1); ctx.fillText("Your seat", bx, by - 12); for (q = 0; q < 3; q++) { ctx.beginPath(); ctx.arc(x0, y0 + 30, (30 + q * 24) * S.seat, 0, TAU); ctx.strokeStyle = rgba(GOLD, 0.55 - q * 0.14); ctx.lineWidth = 1; ctx.stroke(); } }
       ctx.globalAlpha = 1;
     }
     if (stacked && curTarget) { curTarget.art.style.background = rgba(bgc, 1); curTarget.art.classList.toggle("lit", S.bg < 0.5); }

@@ -246,10 +246,10 @@ export function Ui3Home() {
         {/* The panels: two rows of two up to a laptop, one row on a wide screen (pages.css, wide screens). */}
         <div className="h-cols">
           <div className="h-grid">
-            <section className="m-panel cbprev" aria-labelledby="h-cb">
+            <section className="m-panel m-tabbed cbprev" aria-labelledby="h-cb">
               <div className="m-panel-h">
                 <div>
-                  <p className="m-eyebrow">
+                  <p className="m-eyebrow tab">
                     <Ic n="sparkle" />
                     Crystal Ball
                   </p>
@@ -320,12 +320,12 @@ export function Ui3Home() {
               </div>
             </section>
 
-            <section className="m-panel nextmove" aria-labelledby="h-nm">
+            <section className="m-panel m-tabbed nextmove" aria-labelledby="h-nm">
+              <p className="m-eyebrow tab forest">{skin ? "Warm Paths" : "Your next move"}</p>
               <div className="nm-art">
                 <Art name="signpost" />
               </div>
               <div className="nm-b">
-                <p className="m-eyebrow forest">{skin ? "Warm Paths" : "Your next move"}</p>
                 {next ? (
                   <>
                     <h2 className="m-h2" id="h-nm">

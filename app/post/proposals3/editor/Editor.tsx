@@ -207,10 +207,10 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
         <aside className="pe-details" aria-label="Signer, dates and look">
           <div className="pe-details-head"><b>Signer, dates and look</b><button type="button" className="pe-icon" aria-label="Close" onClick={() => setDetails(false)}><Ic n="x" s={18} /></button></div>
           <div className="pe-details-in">
-            <section className="p3-card"><p className="m-eyebrow">Pricing, as the client reads it</p><FeeSummary money={x.money} />{locked ? null : <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={editPricing}>Edit pricing on the page</button>}<p className="p3-note">Added up by Merlin from your numbers.</p></section>
-            <section className="p3-card p3-signer"><p className="m-eyebrow muted">Who signs, and when it starts</p><SignerForm v={v} locked={locked} onSave={(p) => void patch(p, "Saved.")} /></section>
-            <section className="p3-card p3-brand">
-              <p className="m-eyebrow muted">Their look</p>
+            <section className="p3-card m-tabbed"><p className="m-eyebrow tab">Pricing, as the client reads it</p><FeeSummary money={x.money} />{locked ? null : <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={editPricing}>Edit pricing on the page</button>}<p className="p3-note">Added up by Merlin from your numbers.</p></section>
+            <section className="p3-card m-tabbed p3-signer"><p className="m-eyebrow tab">Who signs, and when it starts</p><SignerForm v={v} locked={locked} onSave={(p) => void patch(p, "Saved.")} /></section>
+            <section className="p3-card m-tabbed p3-brand">
+              <p className="m-eyebrow tab">Their look</p>
               <div className="p3-swatches">{[v.preview.brand.cover, v.preview.brand.accent, v.preview.brand.ink, v.preview.brand.paper].map((c, i) => <i key={i} style={{ background: c }} title={c} />)}</div>
               <p className="p3-note">{x.brand?.source === "site" ? `Read from ${x.brand.domain} (${x.brand.from.join(", ")}), contrast-checked.` : "Merlin's neutral look. Add their website to use their colours and logo."}</p>
               {locked ? null : <SiteForm site={x.site ?? ""} onSave={(s) => (setBusy("Reading their site"), void patch({ site: s }))} />}

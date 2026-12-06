@@ -82,13 +82,14 @@
   color: var(--ink);
   font-weight: 700;
 }
-.ag-mono,
+.ag-tool,
 .ag-code,
 .ag-step-code code {
-  font-family: var(--mono);
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.ag-mono {
+.ag-tool {
   font-size: 12px;
   color: var(--muted);
 }

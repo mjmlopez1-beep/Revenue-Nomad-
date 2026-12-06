@@ -654,7 +654,7 @@ function ToolRow({ t, first, gOn, flip }: { t: AgentView["tools"][number]; first
     <div className={`ag-tr ag-tools-row${t.on ? "" : " ag-off"}`} role="row">
       <span role="cell" className="ag-two">
         <strong>{t.name}</strong>
-        <span className="ag-mono">{t.tool}</span>
+        <span className="ag-tool">{t.tool}</span>
       </span>
       <span role="cell" className="ag-d">
         {t.d}

@@ -101,8 +101,8 @@ export function AfterTrialCard({ after }: { after: After }) {
   const pipeIds = useMemo(() => (pipe?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company), [pipe]);
   const facts = useMemo(() => (after.lane === "gave" || after.lane === "quiet" ? easyFacts(c.infos, pipeIds) : []), [after.lane, c.infos, pipeIds]);
   return (
-    <section className="m-panel at-card" aria-labelledby="at-h" data-lane={after.lane}>
-      <p className="m-eyebrow forest" id="at-h">
+    <section className="m-panel m-tabbed at-card" aria-labelledby="at-h" data-lane={after.lane}>
+      <p className="m-eyebrow tab forest" id="at-h">
         Your trial ended
       </p>
       {after.lane === "aha" ? <ProBlock after={after} primary /> : null}

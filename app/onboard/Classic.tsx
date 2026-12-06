@@ -1192,7 +1192,7 @@ function LinkInline({ token, email, support, onKept }: { token: string; email: s
   return (
     <div className="ob-link-line" role="group" aria-label="Your sign-in link">
       <strong>Your sign-in link</strong>
-      <span ref={boxRef} className="ob-link-text mono" tabIndex={0} onFocus={selectLink} title={link}>
+      <span ref={boxRef} className="ob-link-text raw" tabIndex={0} onFocus={selectLink} title={link}>
         {link}
       </span>
       <button type="button" className={`btn btn-sm ob-copy-sm${copied ? " ob-copy-done" : " btn-pine"}`} onClick={copy}>

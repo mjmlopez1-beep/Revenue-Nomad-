@@ -463,9 +463,9 @@ function Matcher({ cases }: { cases: Study[] }) {
   const byId = new Map(cases.map((x) => [x.id, x]));
   const got = res && res.id === pick ? res : null;
   return (
-    <section className="m-panel ev-match" aria-label="Relevant case study">
+    <section className="m-panel m-tabbed ev-match" aria-label="Relevant case study">
       <div className="ev-match-l">
-        <span className="m-eyebrow am">
+        <span className="m-eyebrow tab am">
           <WIc n="spark" /> Relevant case study
         </span>
         <h2 className="m-h3 ev3-q">Which of your stories fits this client?</h2>

@@ -70,7 +70,7 @@ function Head({ r, right, onOpen }: { r: Row; right?: React.ReactNode; onOpen: (
             <span className="sr-only">. Open the record.</span>
           </button>
         </h3>
-        {i.domain && <span className="tp-co-dom mono">{i.domain}</span>}
+        {i.domain && <span className="tp-co-dom raw">{i.domain}</span>}
         {why && <span className="hunt-why">{why}</span>}
         {/* A company card says it beside its Hiring now chip (Fit). Seat and person cards say it here. */}
         {!right && i.c.unlocked && i.c.friendly.open > 0 && <UnlockedTag />}

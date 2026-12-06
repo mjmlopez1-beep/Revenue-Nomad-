@@ -6,8 +6,8 @@
    The product is light: paper ground, a dark evergreen sidebar, data in
    ink. Lime is only a button fill with evergreen text (one primary per
    view); gold marks what Merlin found. Plus Jakarta Sans for headlines
-   and interface, Geist Mono for uppercase labels and data, Young Serif for
-   the wordmark only. Palette: Figma brand guidelines BG13 (variables).
+   and interface, labels and data (figures tabular), Young Serif for the
+   wordmark only. Palette: Figma brand guidelines BG13 (variables).
 
    The selector is doubled (.ui3.ui3) so these tokens also win over the
    dark theme's: the brand's product theme is light for now.
@@ -36,7 +36,6 @@
   --i-sun: #f2b63a; --i-sun-2: #e0a42a; --i-gold: #f2b63a; --i-sand: #f3efe6; --i-rock: #55655c; --i-cobalt: #93ab9f; --i-co-2: #5e7a6e; --i-co-3: #3f6b5a;
   --m-f-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --m-f-text: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --m-f-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, Menlo, monospace;
   --m-f-word: "Young Serif", Georgia, serif;
   --m-focus: #0b1d18;
   --m-sh-1: 0 1px 2px rgba(11, 29, 24, .05);
@@ -52,9 +51,9 @@
 .ui3[data-skin="merlin"] .m-h2 { font-weight: 800; font-variation-settings: normal; letter-spacing: -.02em; }
 .ui3[data-skin="merlin"] .m-h3 { font-weight: 700; font-variation-settings: normal; letter-spacing: -.01em; }
 .ui3[data-skin="merlin"] .m-bignum { font-weight: 800; font-variation-settings: normal; letter-spacing: -.03em; }
-/* uppercase labels: Geist Mono */
-.ui3[data-skin="merlin"] .m-eyebrow { font: 500 12px/1 var(--m-f-mono); letter-spacing: .08em; }
-.ui3[data-skin="merlin"] .m-nav-sec { font: 500 11.5px/1 var(--m-f-mono); letter-spacing: .08em; }
+/* labels: the text face, SemiBold 13, sentence case, no tracking (a card's label is its color tab, ui3.css .m-eyebrow.tab) */
+.ui3[data-skin="merlin"] .m-eyebrow { font: 600 13px/16px var(--m-f-text); letter-spacing: 0; text-transform: none; }
+.ui3[data-skin="merlin"] .m-nav-sec { font: 600 13px/16px var(--m-f-text); letter-spacing: 0; text-transform: none; }
 
 /* the wordmark: the mark, then "merlin" in Young Serif */
 .ui3[data-skin="merlin"] .m-brand { font: 400 27px/1 var(--m-f-word); font-variation-settings: normal; letter-spacing: -.01em; text-transform: lowercase; }
@@ -73,10 +72,10 @@
 /* one lime button in view: the top bar's "Add what you know" is secondary, so the page's own primary is the one */
 .ui3[data-skin="merlin"] .u3-acts .ws-add { background: var(--m-panel); color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line-2); }
 .ui3[data-skin="merlin"] .u3-acts .ws-add:hover { background: var(--m-bg-2); }
-/* "Coming soon" in the sidebar: a small mono tag on its own line under the full name, so the name never cuts off */
+/* "Coming soon" in the sidebar: a small tag on its own line under the full name, so the name never cuts off */
 .ui3[data-skin="merlin"] .m-nav .m-nav-item:has(.u3-pill) { height: auto; min-height: 42px; padding-top: 7px; padding-bottom: 7px; flex-wrap: wrap; row-gap: 3px; }
 .ui3[data-skin="merlin"] .m-nav .m-nav-item:has(.u3-pill) .u3-nl { flex: 1 1 calc(100% - 33px); }
-.ui3[data-skin="merlin"] .m-nav .m-nav-item .u3-pill { margin-left: 33px; height: 18px; padding: 0 7px; font: 500 10px/1 var(--m-f-mono); letter-spacing: .08em; text-transform: uppercase; background: rgba(243, 239, 230, .1); color: var(--m-nav-faint); }
+.ui3[data-skin="merlin"] .m-nav .m-nav-item .u3-pill { margin-left: 33px; height: 18px; padding: 0 7px; font: 600 11px/1 var(--m-f-text); letter-spacing: 0; background: rgba(243, 239, 230, .1); color: var(--m-nav-faint); }
 /* one lime button in view: a list repeats its row action, so in rows it is secondary (Crystal Ball's Explore, row actions) */
 .ui3[data-skin="merlin"] :is(.op, .m-rowact) .m-btn-primary { background: var(--m-panel); color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line-2); }
 .ui3[data-skin="merlin"] :is(.op, .m-rowact) .m-btn-primary:hover { background: var(--m-bg-2); }
@@ -129,7 +128,6 @@
 .ui3[data-skin="merlin"] .u3-hart-home { background-image: image-set(url("/brand/skin/art/home.webp") 1x, url("/brand/skin/art/home@2x.webp") 2x); background-position: right bottom;
   -webkit-mask-image: linear-gradient(to right, transparent 0, #000 30%); mask-image: linear-gradient(to right, transparent 0, #000 30%); }
 .ui3[data-skin="merlin"] .u3p .nextmove .nm-b { position: relative; z-index: 1; max-width: 56%; padding: 0; justify-content: flex-start; }
-.ui3[data-skin="merlin"] .u3p .nextmove .m-eyebrow { color: var(--m-muted); }
 @media (max-width: 700px) {
   .ui3[data-skin="merlin"] .u3p .nextmove .nm-art { display: none; }
   .ui3[data-skin="merlin"] .u3p .nextmove .nm-b { max-width: none; }

@@ -21,7 +21,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import "@fontsource/young-serif/400.css";
-import "@fontsource-variable/geist-mono/wght.css";
 import "../landing.css";
 import "./skin.css";
 import type { View } from "../../ui/shared";

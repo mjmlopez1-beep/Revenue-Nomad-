@@ -1,7 +1,7 @@
 /* Proposals in the new design (RN_UI3): the home's extras on work.css's .pr-* classes. */
 .ui3 .w3 .pr3 { display: flex; flex-direction: column; }
 .ui3 .w3 .pr-feat-name { font-size: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ui3 .w3 .pr-feat .m-eyebrow { display: inline-flex; align-items: center; gap: 8px; color: var(--m-am-ink); }
+.ui3 .w3 .pr-feat .m-eyebrow:not(.tab) { display: inline-flex; align-items: center; gap: 8px; color: var(--m-am-ink); }
 .ui3 .w3 .pr-feat .m-eyebrow svg { width: 15px; height: 15px; }
 .ui3 .w3 .pr-call { cursor: pointer; }
 .ui3 .w3 .pr-call:disabled { cursor: default; opacity: .7; }
@@ -16,7 +16,7 @@
 .ui3 .w3 .pr3-list .m-co small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui3 .w3 .pr3-stline { gap: 8px; margin-top: 6px; flex-wrap: wrap; }
 .ui3 .w3 .w3-err { padding: 10px 12px; border-radius: 10px; background: var(--w-hot-wash); color: var(--w-hot); font-size: 14px; margin: 4px 0 8px; }
-.ui3 .w3 .m-eyebrow.am { color: var(--m-am-ink); }
+.ui3 .w3 .m-eyebrow.am:not(.tab) { color: var(--m-am-ink); }
 @media (max-width: 760px) {
   .ui3 .w3 .pr-feat-name { font-size: 23px; }
   .ui3 .w3 .pr3-list .m-tr > .m-ph-z { grid-column: 1 / -1; grid-row: auto; }

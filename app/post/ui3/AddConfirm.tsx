@@ -149,7 +149,7 @@ export function AddConfirm({ who, onClose }: { who: AddWho; onClose: () => void 
                   ) : (
                     <input
                       id={fid}
-                      className={`input ac-in${r.field === "email" || r.field === "linkedin" ? " mono" : ""}`}
+                      className={`input ac-in${r.field === "email" || r.field === "linkedin" ? " raw" : ""}`}
                       type={r.field === "email" ? "email" : "text"}
                       inputMode={r.field === "email" ? "email" : r.field === "linkedin" ? "url" : undefined}
                       autoComplete="off"

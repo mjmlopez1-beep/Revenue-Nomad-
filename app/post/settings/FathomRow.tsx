@@ -97,7 +97,7 @@ export function FathomRow({ flash }: { flash: (t: string, err?: boolean) => void
                   <>
                     <strong className="st-detail-h">Fathom is connected</strong>
                     <span>
-                      When a call ends, your call workflows read who was on it and its transcript, and build what you agreed to send: drafts for you, a few minutes after the call. Merlin keeps the drafts, never the transcript. Key ending <span className="mono">••••{st.last4}</span>.
+                      When a call ends, your call workflows read who was on it and its transcript, and build what you agreed to send: drafts for you, a few minutes after the call. Merlin keeps the drafts, never the transcript. Key ending <span className="raw">••••{st.last4}</span>.
                     </span>
                     {st.broken && <span className="st-warn">Fathom stopped accepting this key. Remove it, make a new key in Fathom and connect that one.</span>}
                   </>
@@ -117,7 +117,7 @@ export function FathomRow({ flash }: { flash: (t: string, err?: boolean) => void
                         Fathom API key
                       </label>
                       <span className="st-inrow">
-                        <input id="st-fathom-key" className={`input mono${err ? " bad" : ""}`} type="password" autoComplete="off" spellCheck={false} placeholder="Paste your key" value={key} aria-invalid={!!err} onChange={(e) => (setKey(e.target.value), err && setErr(null))} />
+                        <input id="st-fathom-key" className={`input raw${err ? " bad" : ""}`} type="password" autoComplete="off" spellCheck={false} placeholder="Paste your key" value={key} aria-invalid={!!err} onChange={(e) => (setKey(e.target.value), err && setErr(null))} />
                         <button type="submit" className="btn btn-pine" disabled={busy} aria-busy={busy}>
                           {busy ? "Checking" : "Connect Fathom"}
                         </button>

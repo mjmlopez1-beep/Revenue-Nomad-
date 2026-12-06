@@ -3,7 +3,7 @@
  * Pine = navigate and spend. Volt = earn and add (primary button fill, "+1"). Ember = heat:
  * an open role, or the one thing that needs you now. Full strength, at most two per screen,
  * never a tint (see .chip-ember). Schibsted Grotesk for everything, 800 for headings, tabular
- * figures (.num) for numbers. Red Hat Mono only for domains, links and emails shown as data.
+ * figures (.num) for numbers. Domains, links and emails read in the same face, never fixed width.
  * Radii 6 chips, 8 buttons, 10 cards. No shadows except overlays. Motion is 150ms.
  *
  * Chips are one system: 6px corners, 13px, 600. A fill is a state (selected, hiring, under
@@ -76,7 +76,6 @@
   --font-display: var(--font);
   /* The text face with tabular digits. See .num. */
   --font-num: "Schibsted Grotesk Figures", var(--font);
-  --mono: "Red Hat Mono Variable", "Red Hat Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --overlay-shadow: 0 12px 40px rgba(10, 26, 19, 0.16), 0 2px 8px rgba(10, 26, 19, 0.08);
   /* Ember as text on pine (ember-ink is for white). */
   --ember-on-pine: #ff9a70;
@@ -165,8 +164,12 @@ img {
     scroll-behavior: auto !important;
   }
 }
-.mono {
-  font-family: var(--mono);
+/* One text face everywhere: code, a key and a link read in it too, never in a fixed-width face. */
+code,
+kbd,
+samp,
+pre {
+  font-family: inherit;
 }
 /*
  * Numbers, dates, counts and money: the text face with figures that line up in columns.
@@ -360,10 +363,6 @@ img {
 }
 .input::placeholder {
   color: var(--faint);
-}
-/* A link or an email field is mono for what is typed into it. Its hint is a sentence, so it is not. */
-.input.mono::placeholder {
-  font-family: var(--font);
 }
 
 /* ---------- chips and pills ---------- */
@@ -1381,7 +1380,7 @@ body:has(.m-tabbar) .toasts {
  * colours and buttons (app/post/ui3/skin.css, app/landing/skin/skin.css), so no page mixes two looks or two button
  * systems. Off: nothing here matches, and today's look is unchanged.
  *
- * Type: Plus Jakarta Sans for the interface and headings, Geist Mono for labels. Colour: pine becomes the evergreen,
+ * Type: Plus Jakarta Sans for the interface, headings, labels and figures. Colour: pine becomes the evergreen,
  * volt (earning) the lime, the mint tint the evergreen wash. Buttons: one primary (lime, evergreen words: .btn-pine,
  * .btn-volt, .btn-primary), one secondary (.btn, .btn-outline), one quiet (.btn-ghost); 44 tall (.btn-sm 36, 44 on a
  * phone), 10px corners, 600, sentence case, the same as the new design's .m-btn. */
@@ -1389,7 +1388,6 @@ html[data-skin="merlin"] {
   --font: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: var(--font);
   --font-num: var(--font);
-  --mono: "Geist Mono Variable", "Geist Mono", ui-monospace, Menlo, monospace;
   --pine: #0b1d18;
   --pine-hover: #183329;
   --pine-8: rgba(11, 29, 24, 0.08);

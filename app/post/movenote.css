@@ -90,7 +90,7 @@
 }
 .mn-addr {
   margin-left: 6px;
-  font-family: var(--font-num, ui-monospace, monospace);
+  font-family: var(--font-num);
   font-size: 13px;
   font-weight: 400;
   color: var(--muted);

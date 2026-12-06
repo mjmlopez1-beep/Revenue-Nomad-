@@ -357,7 +357,6 @@ export async function buildFinal(original: Uint8Array, a: StampInput): Promise<{
   const sig = await pdf.embedFont(StandardFonts.TimesRomanBoldItalic);
   const body = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const mono = await pdf.embedFont(StandardFonts.Courier);
   // The Unicode font, only when some text needs it (subset: only the glyphs drawn go into the file).
   const all = JSON.stringify([a.doc.title, a.doc.signers.map((s) => [s.name, s.title, s.signed?.name, s.values]), a.doc.events.map((e) => e.note), a.sender]);
   const uf = [...all].some((c) => !latinOk(c)) ? unicodeFont() : null;
@@ -423,9 +422,9 @@ export async function buildFinal(original: Uint8Array, a: StampInput): Promise<{
   rule();
   text("Fingerprints (SHA-256)", { size: 11, font: bold, gap: 2 });
   text("The document as uploaded:", { color: MUTED });
-  text(d.sha256, { font: mono, size: 8.5, gap: 4 });
+  text(d.sha256, { font: body, size: 8.5, gap: 4 });
   text("The signed pages, with every value stamped in (this file without its audit trail):", { color: MUTED });
-  text(signedPagesSha256, { font: mono, size: 8.5, gap: 4 });
+  text(signedPagesSha256, { font: body, size: 8.5, gap: 4 });
   text(
     a.seal
       ? "This whole file's fingerprint is in the seal at the end of this trail. Merlin also records it at completion and shows it in the email that carried this file and on the signed copy's page."

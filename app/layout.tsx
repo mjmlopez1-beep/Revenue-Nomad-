@@ -1,10 +1,8 @@
 import type { Metadata, Viewport } from "next";
-// Self-hosted type: one family for everything, mono only for domains and links.
+// Self-hosted type: one family for everything, domains and links included.
 import "@fontsource-variable/schibsted-grotesk/wght.css";
-import "@fontsource-variable/red-hat-mono/wght.css";
 // The brand's faces (RN_SKIN): declared here so every page can use them; a face downloads only where a rule uses it.
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
-import "@fontsource-variable/geist-mono/wght.css";
 import "./globals.css";
 // Sortable table headers (app/ui/sortable.tsx), here so the component stays free of a CSS import (the in-process tests load it).
 import "./ui/sortable.css";

@@ -121,7 +121,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
             </div>
             <div>
               <dt>IP address</dt>
-              <dd className="sg-mono">{c.signed.ip || "Not recorded"}</dd>
+              <dd className="sg-raw">{c.signed.ip || "Not recorded"}</dd>
             </div>
             <div>
               <dt>Browser</dt>
@@ -188,7 +188,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
                 </span>
                 {(e.ip || e.ua) && (
                   <span className="sg-trail-who">
-                    {e.ip ? <span className="sg-mono">{e.ip}</span> : null}
+                    {e.ip ? <span className="sg-raw">{e.ip}</span> : null}
                     {e.ip && e.ua ? " · " : ""}
                     {e.ua}
                   </span>
