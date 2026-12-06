@@ -208,13 +208,13 @@ async function inProcess() {
 
   /* ---------- the words ---------- */
   console.log("\nThe words");
-  check("who sees a name on a seat follows PEERS_FREE", TF.PEERS_FREE ? /for free once they can see that company/.test(TF.seatNameWho()) && /costs other members 1 credit/.test(TF.seatNameWho(false)) : /spend 1 credit/.test(TF.seatNameWho()));
+  check("who sees a name on a seat follows PEERS_FREE", TF.PEERS_FREE ? /for free once they open that company/.test(TF.seatNameWho()) && /not in the Fractionals directory, your name on a seat costs other members 1 credit/.test(TF.seatNameWho(false)) : /spend 1 credit/.test(TF.seatNameWho()));
   const ob = readFileSync("app/onboard/Classic.tsx", "utf8");
   check("onboarding says it from seatNameWho, links Hide my name, and no longer says a credit is always spent", /seatNameWho\(\)/.test(ob) && /HideNameToggle/.test(ob) && !/only after they spend 1 credit/.test(ob));
   check("Your seats, the directory switch and the Privacy page say the same and link the switch", /seatNameWho/.test(readFileSync("app/post/Seats.tsx", "utf8")) && /HideNameSwitch/.test(readFileSync("app/post/Seats.tsx", "utf8")) && /Hide my name on my seats/.test(readFileSync("app/post/PartnersSwitch.tsx", "utf8")) && /seatNameWho/.test(readFileSync("app/privacy/Privacy.tsx", "utf8")));
   const { faqItems } = await import("../app/landing/faq");
   const faq = new Map(faqItems(25));
-  check("the Questions say who sees a name and how to hide it", /once they can see that company/.test(faq.get("What will other members see about me?") ?? "") && /name hidden/.test(faq.get("What will other members see about me?") ?? ""), faq.get("What will other members see about me?"));
+  check("the Questions say who sees a name and how to hide it", /once they open that company/.test(faq.get("What will other members see about me?") ?? "") && /name hidden/.test(faq.get("What will other members see about me?") ?? ""), faq.get("What will other members see about me?"));
   check("what each plan opens is one sentence, with the one line first", TF.OPENS_RULE === `${TF.OPEN_LINE} The trial opens up to 40 companies a day, with everything on them.`);
   check("the Questions use its short form (the full rule is said once, under the plans)", (faq.get("What does it cost?") ?? "").includes(TF.OPEN_SHORT));
   for (const f of ["app/post/Credits.tsx", "app/post/todayModel.ts", "app/onboard/Classic.tsx", "app/onboard/Setup.tsx", "app/landing/Pricing.tsx", "app/landing/faq.ts", "app/post/Today.tsx"]) check(`${f} uses OPENS_RULE, OPEN_LINE or its short form`, /OPENS_RULE|OPEN_LINE|OPEN_SHORT|TRIAL_RULE/.test(readFileSync(f, "utf8")));

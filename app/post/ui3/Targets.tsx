@@ -33,6 +33,8 @@ import { FIT_TIP, coLine, coName, coTitle, isGoodFit, keepPlace, numWord, plural
 import { oppTitle } from "./Home";
 import { raisedWithin } from "@/lib/funding/types";
 import { DraftBtn, GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
+import { PassButton } from "../PeerSheets";
+import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
 import { rowGives } from "./personModel";
 import "./auditPages.css";
 import { LockedPairCell, lockedPairOn } from "../LockedPair";
@@ -576,29 +578,36 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
         )}
       </div>
       <div className="m-rowact" role="cell">
-        {/* Quick actions, so the full record is optional: open it, draft a note to who the row names. */}
-        <span className="tg-quick">
+        {/* The one action set, in its one order (coActs.ts): Open, Add to pipeline, Draft a note, Refer it; then More. */}
+        {r.inPipe ? (
+          <span className="m-btn m-btn-done" data-co-act="pipeline">
+            <Ic n="check" />
+            {IN_PIPELINE}
+          </span>
+        ) : i.c.hidden && lockedPairOn(c.me, !!ui.fitsLocked?.(i.c.id)) ? (
+          // Free, and it fits their ideal client: the two choices (LockedPair.tsx).
+          <span data-co-act="open">
+            <LockedPairCell id={i.c.id} className="m-btn m-btn-secondary" label="Open company" />
+          </span>
+        ) : i.c.hidden ? (
+          // A locked company opens first (F10): the record's own unlock, which quotes and asks before it spends.
+          <button type="button" className="m-btn m-btn-secondary" data-co-act="open" title={freeCompanyNow(c.me) ? "Opens free today: its name, website and job postings." : `${COMPANY_PRICE} credits: its name, website and job postings. Merlin asks before it spends.`} aria-label={freeCompanyNow(c.me) ? `Open ${name} free` : `Open company, ${COMPANY_PRICE} credits`} disabled={opening} aria-busy={opening || undefined} onClick={() => void openIt()}>
+            {freeCompanyNow(c.me) ? (freeLocked ? "Not opened yet · Open free" : "Open free") : freeLocked ? "Not opened yet · Open company" : "Open company"}
+          </button>
+        ) : (
+          <button type="button" className="m-btn m-btn-primary" data-co-act="pipeline" disabled={busy} aria-busy={busy} onClick={onPipe}>
+            {CO_ACT_WORDS.pipeline}
+          </button>
+        )}
+        <span className="tg-quick" data-co-act="draft">
           <DraftBtn r={personRef ?? deciderRef} className="m-iconbtn sm">
             <Ic n="send" />
           </DraftBtn>
         </span>
-        {r.inPipe ? (
-          <span className="m-btn m-btn-done">
-            <Ic n="check" />
-            In pipeline
+        {!i.c.hidden && (
+          <span className="tg-quick" data-co-act="refer">
+            <PassButton company={i.c.id} from="record" className="m-btn m-btn-ghost m-btn-sm" />
           </span>
-        ) : i.c.hidden && lockedPairOn(c.me, !!ui.fitsLocked?.(i.c.id)) ? (
-          // Free, and it fits their ideal client: the two choices (LockedPair.tsx).
-          <LockedPairCell id={i.c.id} className="m-btn m-btn-secondary" label="Open company" />
-        ) : i.c.hidden ? (
-          // A locked company opens first (F10): the record's own unlock, which quotes and asks before it spends.
-          <button type="button" className="m-btn m-btn-secondary" title={freeCompanyNow(c.me) ? "Opens free today: its name, website and job postings." : `${COMPANY_PRICE} credits: its name, website and job postings. Merlin asks before it spends.`} aria-label={freeCompanyNow(c.me) ? `Open ${name} free` : `Open company, ${COMPANY_PRICE} credits`} disabled={opening} aria-busy={opening || undefined} onClick={() => void openIt()}>
-            {freeCompanyNow(c.me) ? (freeLocked ? "Not opened yet · Open free" : "Open free") : freeLocked ? "Not opened yet · Open company" : "Open company"}
-          </button>
-        ) : (
-          <button type="button" className="m-btn m-btn-primary" disabled={busy} aria-busy={busy} onClick={onPipe}>
-            Add to pipeline
-          </button>
         )}
         <RowMenu
           label={`More for ${name}`}

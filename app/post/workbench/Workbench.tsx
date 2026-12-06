@@ -7,7 +7,7 @@
  * never stored). The cells are the old tables' (cells.tsx), so their locks and prices are the same:
  * nothing here spends a credit except a lock's own box, and a bulk run only from its confirm.
  */
-import { memo, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { IconChevron } from "../../ui/shared";
 import { SortHeader, type Sorter } from "../../ui/sortable";
 import type { RecordType, Row, SortKey } from "../model";
@@ -94,6 +94,8 @@ export function Workbench({ type, rows, cols, mine, selected, onPick, onPickAll,
   const all = pickRows.length > 0 && pickRows.every((r) => selected.has(r.key));
   const some = !all && pickRows.some((r) => selected.has(r.key));
   const minWidth = 40 + 36 + 44 + cols.reduce((n, c) => n + minPx(c.width), 0);
+  // How full each column is: behind "How this works", never a row of percentages over every table (messaging audit M33).
+  const [fill, setFill] = useState(false);
   return (
     <div className="wb-scroll">
       <table className={`wb-table wb-table-${type}`} style={{ minWidth }}>
@@ -153,13 +155,18 @@ export function Workbench({ type, rows, cols, mine, selected, onPick, onPickAll,
               </button>
             </th>
           </tr>
-          <FillRow cols={cols} rows={rows} />
+          {fill && <FillRow cols={cols} rows={rows} />}
         </thead>
         <tbody>
-          {fillNote && (
+          {(fillNote || fill) && (
             <tr className="wb-note-row">
               <td colSpan={cols.length + 3}>
-                <span className="wb-note">The small line under each heading is how much of that column is on file for the {rows.length} rows in view. A lock counts: Merlin has it, and it opens when you do.</span>
+                <span className="wb-note">
+                  {fill ? "Each column shows how much Merlin has on file for the rows in view. A lock counts: Merlin has it, and it opens when you do. " : null}
+                  <button type="button" className="wb-fill-tog" aria-expanded={fill} onClick={() => setFill(!fill)}>
+                    {fill ? "Hide" : "How this works"}
+                  </button>
+                </span>
               </td>
             </tr>
           )}

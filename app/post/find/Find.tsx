@@ -275,7 +275,7 @@ export function Find(p: FindProps) {
                 <div className="fd-group">
                   <span className="fd-group-h">YOU</span>
                   <span className="fd-note">
-                    One more switches on with your own data: <button type="button" className="fd-inl" onClick={() => p.openPage("network")}>you have a way in</button>, once you bring in who you know.
+                    <button type="button" className="fd-inl" onClick={() => p.openPage("network")}>Connect your network</button> to filter by &ldquo;I know someone there&rdquo;.
                   </span>
                 </div>
               )}

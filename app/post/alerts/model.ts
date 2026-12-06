@@ -23,6 +23,7 @@ import type { AlertsView } from "@/lib/inbox";
 import { ALERT_EVERY, EVERY_WORDS, TRIGGER_DETAIL, TRIGGER_WORDS, type AlertEvery, type AlertTrigger } from "@/lib/mcp/alerts";
 import { listOf, type SavedListRec } from "@/lib/hunt";
 import { RADAR_EVERY_WORDS, FEATURE_NAME } from "@/lib/radar/types";
+import { planShow } from "@/lib/soon";
 
 export type ChanKey = "email" | "slack" | "bell";
 /** A channel chip: lit, or why it can't be: Slack not connected, Pro's, fixed (always on, or always off). */
@@ -418,9 +419,11 @@ export function statusLine(me: Pick<Me, "plan">, nOn: number, nAll: number): str
   const p = me.plan;
   const head = `${nOn} of ${nAll} alerts on. Alerts never spend credits.`;
   if (!p) return head;
-  if (p.name === "trial") return `${head} On your trial every alert is included. After it, email and bell alerts stay free, Slack and as it happens need Pro, and proposal alerts need Close.`;
-  if (p.name === "free") return `${head} On Free your alert comes by email and in the bell, every morning or weekly. Slack and as it happens are part of Pro, and proposal alerts of Close.`;
-  return p.canClose ? `${head} Every alert is part of your plan.` : `${head} Proposal alerts are part of Close.`;
+  // Proposals Coming soon or Close hidden (lib/soon.ts): proposal alerts and the Close plan are never sold (audit 2026-12-06, hide what can't be bought).
+  const sellClose = !planShow().closeHidden && !planShow().soon.includes("proposals");
+  if (p.name === "trial") return `${head} On your trial every alert is included. After it, email and bell alerts stay free${sellClose ? ", Slack and as it happens need Pro, and proposal alerts need Close." : ", and Slack and as it happens need Pro."}`;
+  if (p.name === "free") return `${head} On Free your alert comes by email and in the bell, every morning or weekly. Slack and as it happens are part of Pro${sellClose ? ", and proposal alerts of Close." : "."}`;
+  return p.canClose || !sellClose ? `${head} Every alert is part of your plan.` : `${head} Proposal alerts are part of Close.`;
 }
 
 /** The starter gallery's cards (first visit): what each does, what it costs, its plan. */

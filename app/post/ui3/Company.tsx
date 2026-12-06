@@ -34,6 +34,8 @@ import { ENRICH_TIP, FITS_IDEAL, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, co
 import { Graph, GraphLegend } from "./Graph";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
+import { PassButton } from "../PeerSheets";
+import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
 import { clayTapWaiting } from "../clayClient";
 import { PersonBtn, PersonDraftSheet, cardCo, useClayBack, type PersonRef } from "./PersonCard";
 import { takeCompanyIntent } from "./companyIntent";
@@ -334,18 +336,32 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                 Add to pipeline
               </button>
             )}
+            {/* After the page's one main step, the one action set in its one order (coActs.ts): Add to pipeline, Draft a note, Refer it; then Watch. */}
             <div className="cv-sec">
               {(i.c.hidden || best || warm) &&
                 (row?.inPipe ? (
-                  <Chip kind="forest" icon="check">
-                    In pipeline
-                  </Chip>
+                  <span data-co-act="pipeline">
+                    <Chip kind="forest" icon="check">
+                      {IN_PIPELINE}
+                    </Chip>
+                  </span>
                 ) : (
-                  <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void addPipe()}>
+                  <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-co-act="pipeline" onClick={() => void addPipe()}>
                     <Ic n="plus" />
-                    Add to pipeline
+                    {CO_ACT_WORDS.pipeline}
                   </button>
                 ))}
+              {!i.c.hidden && !(i.c.found && !i.c.unlocked) && (best ? best.between > 0 || best.src !== "direct" : !!warm) && (
+                <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-co-act="draft" onClick={openDraft}>
+                  <Ic n="send" />
+                  {CO_ACT_WORDS.draft}
+                </button>
+              )}
+              {!i.c.hidden && (
+                <span data-co-act="refer">
+                  <PassButton company={id} from="record" className="m-btn m-btn-ghost m-btn-sm" />
+                </span>
+              )}
               <button type="button" className="m-iconbtn" onClick={() => void acts.follow(id, !i.c.following)} aria-pressed={i.c.following} aria-label={i.c.following ? "Watching" : "Watch"} title={i.c.following ? "Watching. Merlin tells you when it moves." : "Watch: tell me when it moves"}>
                 <Ic n={i.c.following ? "check" : "eye"} />
               </button>

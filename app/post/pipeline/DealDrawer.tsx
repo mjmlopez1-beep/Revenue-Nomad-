@@ -28,6 +28,8 @@ import { openContract } from "../contracts/open";
 import { proposalFor } from "../WriteProposal";
 
 const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
+// The first note, drafted in place over the board (features audit F29): the same sheet as the company page's note to whoever decides.
+const CompanyNoteSheet = dynamic(() => import("../ui3/CompanyPeople").then((m) => m.CompanyNoteSheet), { ssr: false });
 
 export function DealDrawer({
   r,
@@ -57,6 +59,7 @@ export function DealDrawer({
   const ui = useUi();
   const toast = useToast();
   const [drafting, setDrafting] = useState(false);
+  const [noting, setNoting] = useState(false);
   const [busy, setBusy] = useState(false);
   const lock = r.name === null;
   const label = r.name ?? "the locked company";
@@ -82,12 +85,12 @@ export function DealDrawer({
     lock
       ? { t: `Open the company · ${ui.me.proOpens && ui.me.proOpens.left > 0 ? "free" : `${COMPANY_PRICE} credits`}`, go: onUnlock }
       : r.stage === "reach"
-        ? { t: "Write your note", go: () => (setCompanyIntent(r.company, "draft"), c.openCompany(r.company)) }
+        ? { t: "Write your note", go: () => (i && !i.c.hidden ? setNoting(true) : (setCompanyIntent(r.company, "draft"), c.openCompany(r.company))) }
         : r.stage === "won"
           ? { t: r.seat ? "See the terms" : "Add the terms and your seat", go: onWin, volt: !r.seat }
           : r.paper?.tone === "you"
             ? { t: r.paper.kind === "contract" ? "Sign the contract" : "Countersign it", go: openPaper }
-            : r.stage === "meeting" && !r.paper
+            : (r.stage === "meeting" || (soon && r.stage === "proposal")) && !r.paper
               ? { t: soon ? "Send your contract" : "Start a proposal", go: openPaper }
               : followable
                 ? { t: "Draft a follow-up", go: () => setDrafting(true) }
@@ -238,6 +241,7 @@ export function DealDrawer({
         </div>
       </div>
       {drafting && <FollowUpSheet f={due} rec={r} me={ui.me} onClose={() => setDrafting(false)} />}
+      {noting && i && <CompanyNoteSheet i={i} radar={c.shell.radar.data?.rows.find((x) => x.id === r.company) ?? null} onClose={() => setNoting(false)} />}
     </aside>
   );
 }

@@ -33,7 +33,8 @@ import {
   TRIAL_OPENS_DAILY,
   REFERRAL_BONUS,
 } from "@/lib/tableFields";
-import { CRYSTAL_FREE_TODAY, FEATURE_NAME } from "@/lib/radar/types";
+import { FEATURE_NAME } from "@/lib/radar/types";
+import { PRICE_SAY } from "@/lib/priceWords";
 import { IconSearch, Num } from "../../ui/shared";
 import { atTime, plural } from "../hooks";
 import { ledgerLine, owedLine, unlockLimitLine } from "../ledger";
@@ -336,7 +337,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
           {owed
             ? owes
             : first
-              ? "Your starting credits. They do not expire."
+              ? "Your starting credits. They never expire."
               : me.pending
                 ? `Plus ${me.pending} when a seat of yours is confirmed.`
                 : me.credits <= 3
@@ -426,8 +427,8 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
             <span className="cnu-s">
               {me.crystal === "used"
                 ? `Your ${FEATURE_NAME} company of the day is open. Another opens free tomorrow.`
-                : `${CRYSTAL_FREE_TODAY}: one company there opens with everything on it.`}{" "}
-              Others are {COMPANY_PRICE} credits.
+                : `1 ${FEATURE_NAME} company opens free today.`}{" "}
+              Others cost {COMPANY_PRICE} credits.
             </span>
           </>
         ) : (
@@ -904,7 +905,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
     // Starting credits are Free's and the trial's story: a paying member never reads it.
     ...(onPaidPlan(me)
       ? []
-      : ([[String(starter), "flat", `You start with ${starter} credits. They do not expire.`]] as [string, "plus" | "minus" | "flat", string][])),
+      : ([[String(starter), "flat", PRICE_SAY.start(starter)]] as [string, "plus" | "minus" | "flat", string][])),
     [
       "+1",
       "plus",
@@ -1029,14 +1030,15 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       <section className="cnu-card cnu-pad" aria-labelledby="cnu-cmp">
         <div className="cnu-head cnu-head-flat">
           <h2 id="cnu-cmp">Row by row</h2>
-          <span className="cnu-sub">
-            {plan.name === "pro"
-              ? `Everything in the ${yourColumn(plan)} column is yours.`
-              : `On a paid plan you can pause for a month when your book is full${closeHidden() ? " and cancel any month." : ", cancel any month, and switch between Pro and Close."}`}
-          </span>
+          {/* On Pro, "yours" and the Coming soon line are one line under the table (the card rule: one supporting line). */}
+          {plan.name !== "pro" && (
+            <span className="cnu-sub">
+              {`On a paid plan you can pause for a month when your book is full${closeHidden() ? " and cancel any month." : ", cancel any month, and switch between Pro and Close."}`}
+            </span>
+          )}
         </div>
         <div className="cnu-scroll">
-          <CompareTable current={plan.tier} />
+          <CompareTable current={plan.tier} yours={plan.name === "pro" ? `Everything in the ${yourColumn(plan)} column is yours.` : undefined} />
         </div>
       </section>
     </>

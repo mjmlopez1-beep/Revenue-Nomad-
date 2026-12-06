@@ -709,7 +709,7 @@ console.log("\nWays to earn and the rules");
       three[1].s.includes("1 credit on every plan") &&
       three[2].s.includes(`${EARN_CAP} a day`),
   );
-  check("on Free the spend line prices a company at 2 credits and a fact at 1", /A company is 2 credits and a fact is 1/.test(threeLines({ earnCap: EARN_CAP } as Me, 25)[1].s));
+  check("on Free the spend line prices a company at 2 credits and a fact at 1, in the price set (P1, P2)", /On Free, opening a company costs 2 credits. One Crystal Ball company a day opens free. A locked fact at an open company costs 1 credit./.test(threeLines({ earnCap: EARN_CAP } as Me, 25)[1].s));
 }
 
 console.log("\nNo export, CSV or download anywhere");

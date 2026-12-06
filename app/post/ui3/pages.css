@@ -87,7 +87,9 @@
 .u3p .op-opp span { display: block; font-size: 14.5px; color: var(--m-ink-2); margin-top: 3px; }
 .u3p .op-sig { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
 .u3p .op-sig small { font-size: 13px; color: var(--m-muted); padding-left: 4px; }
-.u3p .op-acts { display: flex; gap: 6px; align-items: center; }
+.u3p .op-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* The four actions (coActs.ts) keep their words whole: a narrow row wraps, never squeezes a button. */
+.u3p .op-acts > * { flex-shrink: 0; white-space: nowrap; }
 .u3p .op-acts .wm svg { transition: transform .2s; }
 .u3p .op-acts .wm[aria-expanded="true"] svg { transform: rotate(180deg); }
 .u3p .op-why { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 240px; gap: 28px; padding: 4px 20px 22px 82px; animation: m-rise .18s ease-out; }
@@ -637,7 +639,9 @@
 .u3p .gr-wrap.compact { padding: 0 10px; }
 @media (max-width: 1100px) { .ui3 .u3-cvtabs { padding: 4px 28px 0; } }
 @media (max-width: 760px) { .ui3 .u3-cvtabs { padding: 8px 16px 0; } .ui3 .u3-cvtabs .u3-pos { display: none; } }
-.u3p .cv-sec { flex-wrap: nowrap; }
+/* Add to pipeline, Draft a note, Refer it, Watch (coActs.ts): wrap on a narrow screen, never squeeze. */
+.u3p .cv-sec { flex-wrap: wrap; }
+.u3p .cv-sec > * { flex-shrink: 0; white-space: nowrap; }
 .u3p .cv-sec .m-iconbtn { width: 36px; height: 36px; }
 .u3p .cv-sec .m-iconbtn[aria-pressed="true"] { background: var(--m-forest-wash); color: var(--m-forest-ink); border-color: transparent; }
 /* a few class names here are also the current look's (the client page's .cv-sec, .cv-acts): say every property that matters */
@@ -869,6 +873,8 @@
   .ui3 .pc-foot .m-btn { flex: 1 1 auto; height: 44px; }
   .u3p .tg-cocell .m-gives { padding-left: 0; }
   .u3p .tg .m-tr > .tg-cocell { grid-column: 1; grid-row: 1; }
+  /* Draft a note (coActs.ts) is a full 44 by 44 tap on the phone. */
+  .u3p .tg-quick .m-iconbtn.sm { width: 44px; height: 44px; }
 }
 .ui3 .m-intro-t { display: block; min-width: 0; padding: 0; text-align: left; color: inherit; cursor: pointer; }
 .ui3 .m-intro-t:hover b { text-decoration: underline; text-underline-offset: 3px; }

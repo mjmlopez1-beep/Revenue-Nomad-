@@ -17,9 +17,11 @@ export const SYNTH_PAGE: Record<string, string> = { network: "network", warm: "w
 export const UI3_GROUP_KEYS = {
   top: ["today", "radar"],
   find: ["network", "companies", "warm", "people", "engagements", "hiring", "rates"],
-  work: ["pipeline", "yourseats", "alerts", "proposals", "contracts", "evidence"],
+  // Contracts is no top-level item (features audit 2026-12-06: reposition behind the pipeline): a deal at Meeting or
+  // Proposal sends its contract from its drawer, and the page stays one tap away under More (the gear's menu, the phone's More).
+  work: ["pipeline", "yourseats", "alerts", "proposals", "evidence"],
   community: ["fractionals", "messages"],
-  more: ["find", "settings", "billing", "credits", "agent", "metrics"],
+  more: ["find", "contracts", "settings", "billing", "credits", "agent", "metrics"],
 } as const;
 
 /**

@@ -12,14 +12,11 @@
 import { CONFIRM_FIRST, CONFIRM_RULE } from "@/lib/confirmWords";
 import type { LedgerRow, Me } from "@/lib/tableTypes";
 import {
-  COMPANY_PRICE,
   EARN_CAP,
   HIDDEN_COMPANY,
-  TRIAL_OPENS_DAILY,
   REFERRAL_BONUS,
   REFERRAL_LIMIT,
 } from "@/lib/tableFields";
-import { FEATURE_NAME } from "@/lib/radar/types";
 import { PRICE_SAY } from "@/lib/priceWords";
 import { PASS_CREDIT } from "@/lib/peersCore";
 
@@ -321,11 +318,6 @@ export function threeLines(
   me: Pick<Me, "earnCap" | "proOpens" | "crystal"> & Partial<Pick<Me, "openAll">>,
   starter: number,
 ): { n: string; t: string; s: string }[] {
-  const opens = me.proOpens
-    ? ` In your trial companies open free, up to ${TRIAL_OPENS_DAILY} a day, with everything on them.`
-    : me.crystal === "one" || me.crystal === "used"
-      ? ` On Free, one ${FEATURE_NAME} company a day opens free.`
-      : "";
   return [
     // A paying member never reads Free's starting credits: everything is open on their plan.
     me.openAll
@@ -333,21 +325,22 @@ export function threeLines(
       : {
           n: String(starter),
           t: `You start with ${starter} credits.`,
-          s: "They are yours and they do not expire.",
+          // With the line above, P7 word for word.
+          s: "They never expire.",
         },
     {
       n: "−",
       t: me.openAll || me.proOpens ? "You spend on email and phone." : "You spend to see.",
       s: me.openAll
-        ? "A person's email or phone number is 1 credit, where a fellow fractional added it."
+        ? `${PRICE_SAY.pro} ${PRICE_SAY.contact}`
         : me.proOpens
           ? `${PRICE_SAY.trial} ${PRICE_SAY.contact}`
-          : `A company is ${COMPANY_PRICE} credits and a fact is 1.${opens}`,
+          : `${PRICE_SAY.freeCompany} ${PRICE_SAY.fact}`,
     },
     {
       n: "+1",
       t: "You earn by adding.",
-      s: `Each fact Merlin does not have earns 1 credit, up to ${me.earnCap} a day.`,
+      s: PRICE_SAY.earn,
     },
   ];
 }

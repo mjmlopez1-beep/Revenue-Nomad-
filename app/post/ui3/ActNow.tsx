@@ -32,6 +32,8 @@ import { Sheet, Switch } from "./work/parts";
 import { gmailComposeUrl } from "./work/workflows/plan";
 import { NoEmail } from "../NoEmail";
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
+import { PassButton } from "../PeerSheets";
+import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
 
 /* ---------- the list, fetched once a visit and shared ---------- */
 
@@ -243,31 +245,40 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
         </div>
         <FitRing fit={fit} />
         <div className="op-acts an-acts">
+          {/* The one action set, in its one order (coActs.ts): Add to pipeline, Draft a note, Refer it; then More. */}
           {r.inPipe || added ? (
-            <Chip kind="forest" sm icon="check">
-              {busy === "pipe" ? "Adding to your pipeline" : "In your pipeline"}
-            </Chip>
+            <span data-co-act="pipeline">
+              <Chip kind="forest" sm icon="check">
+                {busy === "pipe" ? "Adding to your pipeline" : IN_PIPELINE}
+              </Chip>
+            </span>
           ) : (
-            <button type="button" className="m-btn m-btn-primary m-btn-sm" disabled={!!busy} aria-busy={busy === "pipe" || undefined} onClick={() => void pipe()}>
-              Add to pipeline
+            <button type="button" className="m-btn m-btn-primary m-btn-sm" data-co-act="pipeline" disabled={!!busy} aria-busy={busy === "pipe" || undefined} onClick={() => void pipe()}>
+              {CO_ACT_WORDS.pipeline}
             </button>
           )}
           <button
             type="button"
+            data-co-act="draft"
             className="m-btn m-btn-secondary m-btn-sm"
             disabled={!!busy}
             aria-busy={busy === "draft" || undefined}
             title={r.locked ? "Open the company first: a note names it." : "A draft in your voice, for you to send yourself"}
             onClick={() => void write()}
           >
-            {busy === "draft" ? "Drafting your note" : "Draft a note"}
+            {busy === "draft" ? "Drafting your note" : CO_ACT_WORDS.draft}
           </button>
+          {!r.locked && (
+            <span data-co-act="refer">
+              <PassButton company={r.id} from="crystal" className="m-btn m-btn-ghost m-btn-sm" />
+            </span>
+          )}
           <RowMenu
             label={`More for ${title}`}
             items={[
+              { icon: "building", label: "Open the company", onClick: open },
               { icon: "cal", label: "Not now", sub: "Back when something new happens there, or once its signals go stale", disabled: !!busy, onClick: () => void hide("notnow") },
               { icon: "x", label: "Not a fit", sub: "Off your Act now list until you bring it back", disabled: !!busy, onClick: () => void hide("nofit") },
-              { icon: "building", label: "Open the company", onClick: open },
             ]}
           />
         </div>

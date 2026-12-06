@@ -177,9 +177,9 @@ const monthName = (iso: string) => new Date(iso).toLocaleDateString("en-US", { m
 export const BENCH_LINE = "Real rates, shared.";
 export const COUNTS_LINE = "Real counts, live.";
 
-/** The benchmark in words, for readers who can't see the scale: the median, as the server computes it, and its cohort. */
+/** The benchmark in words, shown under the scale (messaging audit M20): the middle half and the median, as the server computes them. Never an invented number. */
 export const benchSay = (b: PublicBench) =>
-  `Half charge ${usd(b.median)} a month or more.${b.p25 !== b.p75 ? ` The middle half charge ${usd(b.p25)} to ${usd(b.p75)}.` : ""} Based on ${fmt(b.n)} ${b.n === 1 ? "fractional" : "fractionals"}.`;
+  `${b.p25 < b.p75 ? `Middle half: ${usd(b.p25)} to ${usd(b.p75)}. ` : ""}Half charge ${usd(b.median)} a month or more.`;
 
 /** The live benchmark, as story.html draws it, from the server's aggregates (View.live.bench). */
 export function BenchFigure({ b }: { b: PublicBench }) {
@@ -192,7 +192,7 @@ export function BenchFigure({ b }: { b: PublicBench }) {
     <figure className="mk-bench" aria-labelledby="bench-cap" data-bench>
       <div className="mk-bench-top">
         <span className="mk-label mk-gold">Live benchmark</span>
-        <span className="mk-label">From the exchange, {monthName(b.at)}</span>
+        <span className="mk-label">Shared by members, {monthName(b.at)}</span>
       </div>
       <dl className="mk-bench-meta">
         <div>
@@ -224,7 +224,7 @@ export function BenchFigure({ b }: { b: PublicBench }) {
         </div>
         {flat ? null : (
           <span className="mk-bench-lab lo num" style={{ left: at(b.p25) }}>
-            Low {usd(b.p25)}
+            {usd(b.p25)}
           </span>
         )}
         <span className="mk-bench-lab md num" style={{ left: at(b.median) }}>
@@ -232,12 +232,14 @@ export function BenchFigure({ b }: { b: PublicBench }) {
         </span>
         {flat ? null : (
           <span className="mk-bench-lab hi num" style={{ left: at(b.p75) }}>
-            High {usd(b.p75)}
+            {usd(b.p75)}
           </span>
         )}
       </div>
       <figcaption id="bench-cap" className="mk-bench-cap">
-        <span className="sr-only">{benchSay(b)} </span>
+        <span className="mk-bench-say" data-bench-say>
+          {benchSay(b)}
+        </span>{" "}
         {BENCH_LINE}
       </figcaption>
     </figure>
@@ -442,7 +444,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
             ) : (
             <figure className="mk-bench">
                 <div className="mk-bench-top">
-                  <span className="mk-label mk-gold">From the exchange, live</span>
+                  <span className="mk-label mk-gold">Live on Merlin</span>
                   <span className="mk-label">Counted across every function</span>
                 </div>
                 <dl className="mk-figures">
