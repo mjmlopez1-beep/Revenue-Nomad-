@@ -3646,16 +3646,23 @@ export const revealCapWords = (n: number) => `You've looked up ${n} companies by
 export const FIND_MISS_CAP = `You've looked up ${FIND_MISS_DAILY} names with no match today. More tomorrow, or unlock one from the table.`;
 const DAY_MS = 24 * 3600_000;
 
-/** The companies whose name or website is exactly this text (as Add matches companies), at most 3. */
+/**
+ * A company's website, or for a LinkedIn company page its LinkedIn too, is this site key. A LinkedIn
+ * link is compared by its company page (linkedin.com/company/<slug>), never by linkedin.com alone.
+ */
+const siteIs = (c: Node, s: State, site: string) => siteKey(live(c, s, "website")) === site || (site.startsWith("linkedin.com/") && siteKey(live(c, s, "linkedin")) === site);
+
+/** The companies whose name or website (or LinkedIn company page) is exactly this text (as Add matches companies), at most 3. */
 function exactMatches(g: Graph, s: State, raw: unknown): Node[] {
   const t = tidy(raw, 200);
   if (t.length < FIND_MIN) return [];
-  const key = keyOfCompany(t);
   const site = /\s/.test(t) ? null : siteKey(t);
+  // A LinkedIn link is a company page, never a name.
+  const key = site?.startsWith("linkedin.com/") ? null : keyOfCompany(t);
   if (!key && !site) return [];
   const out: Node[] = [];
   for (const c of g.companies.values()) {
-    if ((key && keyOfCompany(c.name) === key) || (site && siteKey(live(c, s, "website")) === site)) out.push(c);
+    if ((key && keyOfCompany(c.name) === key) || (site && siteIs(c, s, site))) out.push(c);
     if (out.length >= 3) break;
   }
   return out;
@@ -10081,7 +10088,7 @@ export async function nameOffByName(nameRaw: unknown, companyRaw: unknown): Prom
 function companiesNamed(s: State, g: Graph, company: string): { at: Set<string>; key: string | null; site: string | null } {
   const site = siteKey(company);
   const key = keyOfCompany(company) || null;
-  const at = new Set([...g.companies.values()].filter((c) => (key && keyOfCompany(c.name) === key) || (site && siteKey(live(c, s, "website")) === site)).map((c) => c.id));
+  const at = new Set([...g.companies.values()].filter((c) => (key && keyOfCompany(c.name) === key) || (site && siteIs(c, s, site))).map((c) => c.id));
   return { at, key, site };
 }
 

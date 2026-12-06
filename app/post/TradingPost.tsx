@@ -40,7 +40,7 @@ import type { Me } from "@/lib/tableTypes";
 import { CompanyLogo, IconChevron, IconFilter, IconPlus, IconSearch, IconX, SERVER_PROBLEM, calmRefusal, useToast, type Act, type View } from "../ui/shared";
 import { Problem } from "../ui/Problem";
 import { PageHead } from "../ui/system";
-import { useExactFind } from "../ui/find";
+import { looksLikeFullName, useExactFind } from "../ui/find";
 import { GlobalSearch } from "./search/GlobalSearch";
 import { SearchResults } from "./search/SearchResults";
 import type { CompanyRec } from "@/lib/tableTypes";
@@ -604,9 +604,14 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const [findLocalNone, setFindLocalNone] = useState(false);
   /** The top bar's search names no company on file: its text is looked up as an exact name too (GlobalSearch onNeedFind). */
   const [boxNeedsFind, setBoxNeedsFind] = useState(false);
-  // One lookup for the text in the top bar's box, which is the table's search once Enter is pressed.
-  const [found, findAgain] = useExactFind(gq, boxNeedsFind || (page === "table" && findLocalNone && gq === query), findNow);
-  const finding = (boxNeedsFind || findLocalNone) && gq.trim().length >= FIND_MIN && !found;
+  /*
+   * One lookup for the text in the top bar's box, which is the table's search once Enter is pressed.
+   * Lookups are limited (a day's misses, a minute's lookups), so typing never sends one by itself:
+   * Enter or Look up asks at once, and a pause of 1.2 s asks only for a whole name or a website.
+   */
+  const [found, findAgain, findBusy] = useExactFind(gq, boxNeedsFind || (page === "table" && findLocalNone && gq === query), findNow, 1200, looksLikeFullName);
+  const finding = findBusy && gq.trim().length >= FIND_MIN;
+  const lookupState = found ? { none: !!found.none, error: found.error, retry: found.retry } : null;
   const foundInfos = useMemo(
     () =>
       found?.recs.length
@@ -3363,6 +3368,18 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   });
   // A page's link is its own address, whatever list the table is on; the table's own link keeps the table's place.
   const hrefOf = (p: ShellPage) => (p === "table" ? placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p, all: allFns }) : pageOnlyHref(p as Page));
+  /** Pages and actions the top bar's search finds ("settings", "invite"): the rail's places, in the design's own names. */
+  const searchPages = useMemo(
+    () => nav2.filter((it) => !it.gated && (!it.admin || view.admin)).map((it) => ({ key: it.key, label: ui3 && UI3_LABEL[it.key] ? UI3_LABEL[it.key] : it.label })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [nav2.map((it) => `${it.key}:${it.label}:${it.gated ? 1 : 0}`).join(","), ui3, view.admin],
+  );
+  const openSearchPage = useStable((key: string) => {
+    if (key === "act:add") return openAdd({ mode: "company" });
+    if (key === "act:invite") return invite();
+    const it = nav2.find((x) => x.key === key);
+    if (it) navTo2(it);
+  });
   /** The top bar's search (search/GlobalSearch.tsx): a list of matches while typing, the results page on Enter. */
   const searchBox = (o: { inputRef?: RefObject<HTMLInputElement | null>; className?: string; placeholder?: string; autoFocus?: boolean; after?: React.ReactNode; onEscapeEmpty?: () => void } = {}) => (
     <GlobalSearch
@@ -3376,6 +3393,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       me={cellMe}
       found={foundInfos}
       finding={finding}
+      lookup={lookupState}
+      onLookup={() => (found?.error ? findAgain() : setFindNow(Date.now()))}
+      pages={searchPages}
+      onPage={openSearchPage}
       onNeedFind={setBoxNeedsFind}
       onOpen={openFromSearch}
       onEnter={searchResults}
@@ -3705,6 +3726,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
             me={cellMe}
             found={found && found.q === query.trim() ? foundInfos : []}
             finding={finding && gq === query}
+            lookup={found && found.q === query.trim() ? lookupState : null}
+            onRetry={findAgain}
             onOpen={openFromSearch}
             onAdd={addFromSearch}
             onClear={() => (setQuery(""), setGq(""))}

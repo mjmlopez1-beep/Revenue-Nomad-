@@ -609,7 +609,8 @@ async function searchUi3() {
         await home();
         await box.click();
         await page.keyboard.type("Zzqx Holdings", { delay: 40 });
-        await page.waitForTimeout(1800);
+        // A whole name is looked up after a 1.2 s pause (typing a word sends none: app/ui/find.ts).
+        await page.waitForTimeout(2600);
         const none = (await page.locator(".gs-panel").textContent()) ?? "";
         check(`nothing found is an opening: not on Merlin yet, Add it by name (${dev})`, /isn.t on Merlin yet/.test(none) && /Add Zzqx Holdings/.test(none), none);
         await page.keyboard.press("Enter");

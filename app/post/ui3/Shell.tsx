@@ -457,7 +457,7 @@ export function Ui3MobileTop({ onHome, search, actions, onAccount, accountRef, h
           Merlin
         </a>
         <div className="m-sp" />
-        <button type="button" className="m-iconbtn" aria-label={open ? "Close search" : "Search"} aria-expanded={open} onClick={() => setOpen((x) => !x)}>
+        <button type="button" className="m-iconbtn u3-msbtn" aria-label={open ? "Close search" : "Search"} aria-expanded={open} onClick={() => setOpen((x) => !x)}>
           <Ic n={open ? "x" : "search"} />
         </button>
         {actions && <div className="u3-macts">{actions}</div>}
@@ -467,7 +467,22 @@ export function Ui3MobileTop({ onHome, search, actions, onAccount, accountRef, h
         {hosts}
       </header>
       {open && (
-        <div className="u3-msearch u3" ref={box}>
+        <div
+          className="u3-msearch u3"
+          ref={box}
+          // A match picked, or Enter (the results page): the layer closes, so the record or the results show. Look up and Try again stay open for their answer.
+          onClickCapture={(e) => {
+            const opt = (e.target as HTMLElement).closest(".gs-opt");
+            if (opt && !opt.hasAttribute("data-stay")) setTimeout(() => setOpen(false), 0);
+          }}
+          onKeyDownCapture={(e) => {
+            if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;
+            const input = e.target;
+            const on = input.getAttribute("aria-activedescendant");
+            const opt = on ? document.getElementById(on) : null;
+            if (input.value.trim().length >= 2 && !opt?.hasAttribute("data-stay")) setTimeout(() => setOpen(false), 0);
+          }}
+        >
           <div className="m-search u3-search">{search}</div>
         </div>
       )}

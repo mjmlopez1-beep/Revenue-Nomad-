@@ -726,6 +726,8 @@ export const isSharedHost = (host: string) => SHARED_HOSTS.some((h) => host === 
  * on (no host, or a shared host with no path).
  */
 export function siteKey(raw: unknown): string | null {
+  const li = linkedinKey(raw);
+  if (li) return li;
   const s = String(raw ?? "").trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "");
   const cut = s.search(/[/?#]/);
   const host = (cut < 0 ? s : s.slice(0, cut)).toLowerCase();
@@ -733,6 +735,22 @@ export function siteKey(raw: unknown): string | null {
   if (!isSharedHost(host)) return host;
   const pathPart = (cut < 0 ? "" : s.slice(cut)).split(/[?#]/)[0].replace(/\/+$/, "").toLowerCase();
   return pathPart ? host + pathPart : null;
+}
+
+/**
+ * A LinkedIn company page as one key, whatever form it was pasted in: "https://uk.linkedin.com/company/Acme-Co/about/?trk=x"
+ * and "linkedin.com/company/acme-co" are both "linkedin.com/company/acme-co". Null for anything else
+ * (linkedin.com alone is no company's site). A school or showcase page keeps its kind.
+ */
+export function linkedinKey(raw: unknown): string | null {
+  const m = /^(?:https?:\/\/)?(?:[\w-]+\.)?linkedin\.com\/(company|school|showcase)\/([^/?#\s]+)/i.exec(String(raw ?? "").trim());
+  if (!m) return null;
+  let slug = m[2];
+  try {
+    slug = decodeURIComponent(slug);
+  } catch {}
+  slug = slug.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
+  return slug ? `linkedin.com/${m[1].toLowerCase()}/${slug}` : null;
 }
 
 /** Query parameters that only say where a click came from. A long link loses these first. */
