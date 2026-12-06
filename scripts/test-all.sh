@@ -453,6 +453,15 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" JOURNEY_MOCK="$JMOCK" 
 # scroll at 375, onboarding's link check, account menu, Not now and the deep link kept.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve quality env QUALITY_TOKEN=tok-ci-qa60-cffh0000 QUALITY_NEW=tok-ci-qa02-2l130000 npx tsx scripts/test-quality.mts
 
+# The top bar's search under stress (scripts/test-search-stress.mts, QA pass 2026-12-05, fixed 2026-12-06), in process and on the journey's
+# made-up seed and state with billing on (Free, Pro, Close and the trial as they are): a website and a LinkedIn company link in every form,
+# accents, a typo, pages and actions, a state by name, the best match first, typing that spends no lookups, a refused lookup said in the
+# box, nothing locked named or sent on Free, the exact lookup's forms, and 20 members loading the table at once.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_search_made_up STRIPE_WEBHOOK_SECRET=whsec_search_made_up \
+  STRIPE_PRICE_MONTH=price_s_m STRIPE_PRICE_YEAR=price_s_y STRIPE_PRICE_CLOSE_MONTH=price_s_cm STRIPE_PRICE_CLOSE_YEAR=price_s_cy STRIPE_PRICE_TOPUP=price_s_top STRIPE_PRICE_AIPACK=price_s_ai \
+  serve search-stress npx tsx scripts/test-search-stress.mts
+
 # The community screens against the quality bar (scripts/test-community-bar.mts, audit 2026-12-04), in Chromium at 1440 and 390 on the
 # journey's made-up seed and state: Esc with nothing open stays on the page and closes Your card and How credits work, How credits work
 # shown whole, an empty inbox with no row of zero filters and its purpose said once, Warm Paths saying who is missing with Connect your

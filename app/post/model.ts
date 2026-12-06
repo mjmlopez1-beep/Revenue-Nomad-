@@ -11,6 +11,7 @@ import {
   BUSINESS_MODELS, ENGAGEMENT_TYPES, FRACTIONAL_TYPES, FUNCTIONS, HIRE_REASONS, PRICING_MODELS, RELATIONSHIPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES,
   RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, OWNERSHIP_TYPES, SOURCE_LABEL, type Entity,
   REFERRAL_BONUS, INDUSTRY_GROUPS, industryWords, fieldDef, picksOf, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE, standardIndustries, standardList, COMPANY_PRICE, COMPANY_PRICE_SAY,
+  isSharedHost, linkedinKey,
 } from "@/lib/tableFields";
 import { normalizeHq } from "@/lib/geo";
 import { HIRED_DEFAULT_WINDOW, HIRED_WINDOWS, cleanWindow, fnLeader, hireMonth, hireWhat, monthsAgo, startMs, startWords, windowPhrase, windowWords } from "@/lib/hired";
@@ -118,8 +119,14 @@ export interface CoInfo {
   teaser: string;
   /** What search reads on a company row: its name, domain and what the member can see there. */
   hay: string;
-  /** The company's name and domain alone (search ranks these matches first). */
+  /**
+   * The company's name and domain alone (search ranks these matches first), accents folded. A
+   * locked company has none, unless the member's plan names it in the lists (the trial's
+   * CompanyRec.shownName). A shared host (linkedin.com) is never its domain here.
+   */
   nameHay: string;
+  /** Its LinkedIn company page as one key ("linkedin.com/company/acme"), when the member can see it. */
+  li: string | null;
   /** Who leads each function, from the company's own website (CompanyRec.leads), empty when nothing is on file. */
   leads: LeadLine[];
 }
@@ -482,11 +489,13 @@ function infoOf(c: CompanyRec): CoInfo {
   const personGated = ["name", "title", "email", "phone", "linkedin"];
   const unlockedByMe =
     !!c.unlocked || engs.some(engUnlocked) || people.some(({ p }) => personGated.some((g) => p.cells[g] && isUnlocked(p.cells[g])));
-  // A locked company has no name to search (the server sends a placeholder).
-  const nameHay = c.hidden ? "" : [c.name, domain ?? ""].join(" ").toLowerCase();
+  // A locked company has no name to search (the server sends a placeholder), unless the member's plan names it in the lists (shownName).
+  const nameHay = fold(c.hidden ? (c.shownName ?? "") : [c.name, domain && !isSharedHost(domain) ? domain : ""].join(" "));
+  const liCell = shown(c.cells.linkedin);
+  const li = linkedinKey(liCell) ?? (website ? linkedinKey(website) : null);
   // "SaaS · $1M–$5M · 11–50 · TX": the free facts, in place of the name's subline (the HQ is its region here).
   const teaser = c.hidden ? [shown(c.cells.industry), shown(c.cells.revenue), shown(c.cells.employees), shown(c.cells.hq)].filter(Boolean).join(" · ") : "";
-  const info = { c, domain, fns, fnState: { hired, hiring, story }, people, latest, engs, locked, unlockedByMe, teaser, hay: "", nameHay, leads: c.leads?.fns ?? [] };
+  const info = { c, domain, fns, fnState: { hired, hiring, story }, people, latest, engs, locked, unlockedByMe, teaser, hay: "", nameHay, li, leads: c.leads?.fns ?? [] };
   // The search text is read only once a search is typed: worked out then, once (a few thousand companies' cells joined).
   let hay: string | undefined;
   Object.defineProperty(info, "hay", {
@@ -496,7 +505,7 @@ function infoOf(c: CompanyRec): CoInfo {
         const parts: string[] = [nameHay, ...fns, ...textOf(c.cells)];
         for (const e of engs) parts.push(...textOf(e.cells));
         for (const { p } of people) parts.push(...textOf(p.cells));
-        hay = parts.join(" ").toLowerCase();
+        hay = fold(parts.join(" "));
       }
       return hay;
     },
@@ -1034,16 +1043,83 @@ interface Clause {
   test: Test;
 }
 
+/** Lowercase with accents taken off ("José Núñez" -> "jose nunez"), the same on both sides of a match. */
+export const fold = (v: string): string => v.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
+
 /**
- * What a search box holds, as words to match. A pasted address loses its https://, www. and
- * path ("https://www.acme.com/about" -> "acme.com").
+ * What a search box holds, as words to match, accents folded. A pasted address loses its
+ * https://, www. and path ("https://www.acme.com/about" -> "acme.com"). A LinkedIn company page
+ * stays one key with its name ("linkedin.com/company/acme"): linkedin.com alone is no company's site.
  */
 export function searchWords(q: string): string[] {
-  let s = q.toLowerCase().trim();
+  let s = fold(q.slice(0, 400)).trim();
+  const li = linkedinKey(s);
+  if (li) return [li];
   const url = s.match(/^(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?:[/?#]\S*)?$/);
   if (url && (/^(https?:\/\/|www\.)/.test(s) || /[/?#]/.test(s))) s = url[1];
   else s = s.replace(/^https?:\/\//, "").replace(/^www\./, "");
   return s.split(/\s+/).filter(Boolean);
+}
+
+/** A word typed, as search matches it: a US state's name also finds its two-letter code ("texas" finds "Austin, TX"). */
+type Tok = { t: string; code?: string };
+const STATE_CODE: Record<string, string> = {};
+function stateCodes(): Record<string, string> {
+  if (!Object.keys(STATE_CODE).length) for (const [k, v] of Object.entries(US_STATES)) STATE_CODE[v] = k;
+  return STATE_CODE;
+}
+/** A US state's name, as typed ("Texas", "new york"). The search box never offers to add one as a company. */
+export const isStateName = (q: string): boolean => {
+  const t = fold(q).trim().replace(/\s+/g, " ");
+  return Object.prototype.hasOwnProperty.call(stateCodes(), t) || Object.prototype.hasOwnProperty.call(US_STATES, t);
+};
+function searchToks(q: string): Tok[] {
+  const w = searchWords(q);
+  const codes = stateCodes();
+  const own = (k: string) => (Object.prototype.hasOwnProperty.call(codes, k) ? codes[k] : undefined);
+  const out: Tok[] = [];
+  for (let k = 0; k < w.length; k++) {
+    const two = k + 1 < w.length ? own(`${w[k]} ${w[k + 1]}`) : undefined;
+    if (two) {
+      out.push({ t: `${w[k]} ${w[k + 1]}`, code: two });
+      k++;
+      continue;
+    }
+    out.push({ t: w[k], code: own(w[k]) });
+  }
+  return out;
+}
+const isWordChar = (ch: string | undefined) => !!ch && /[\p{L}\p{N}]/u.test(ch);
+/** `w` stands in `h` as a whole word. */
+function wordIn(h: string, w: string): boolean {
+  for (let at = h.indexOf(w); at >= 0; at = h.indexOf(w, at + 1)) if (!isWordChar(h[at - 1]) && !isWordChar(h[at + w.length])) return true;
+  return false;
+}
+/** `w` starts a word in `h`. */
+function wordStartIn(h: string, w: string): boolean {
+  for (let at = h.indexOf(w); at >= 0; at = h.indexOf(w, at + 1)) if (!isWordChar(h[at - 1])) return true;
+  return false;
+}
+const tokIn = (h: string, k: Tok) => h.includes(k.t) || (!!k.code && wordIn(h, k.code));
+/** At most one letter apart: one changed, added or dropped, or two side by side swapped ("salesfroce", "salesfeild"). */
+export function oneEdit(a: string, b: string): boolean {
+  if (a === b) return true;
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > 1) return false;
+  let i = 0;
+  while (i < la && i < lb && a[i] === b[i]) i++;
+  if (la === lb) {
+    if (a.slice(i + 1) === b.slice(i + 1)) return true;
+    return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+  }
+  return la > lb ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+const words = (h: string) => h.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+/** A typo of a name's word: words of 5 letters or more, one edit away from a word (or the start of one, while still typing). */
+function nearIn(label: string, t: string): boolean {
+  if (t.length < 5 || /[^\p{L}\p{N}]/u.test(t)) return false;
+  return words(label).some((w) => oneEdit(t, w) || (w.length > t.length && oneEdit(t, w.slice(0, t.length))));
 }
 
 /**
@@ -1063,28 +1139,78 @@ export function hayOf(r: Row): string {
       parts.push(...textOf(r.e.cells));
       for (const p of r.e.people) parts.push(...textOf(p.cells));
     }
-    h = parts.join(" ").toLowerCase();
+    h = fold(parts.join(" "));
     rowHay.set(r, h);
   }
   return h;
 }
 
+/**
+ * The name a row goes by, for ranking and typos: a company's name and domain (nameHay), a person's
+ * name, a seat's role and who held it, each with the company's name. Only what the member can see.
+ */
+const rowLabel = new WeakMap<Row, string>();
+function labelOf(r: Row): string {
+  if (!r.e && !r.p) return r.i.nameHay;
+  let h = rowLabel.get(r);
+  if (h === undefined) {
+    const own = r.p ? [shown(r.p.cells.name)] : [shown(r.e!.cells.role), shown(r.e!.cells.operator)];
+    h = fold([...own.filter(Boolean), r.i.nameHay].join(" "));
+    rowLabel.set(r, h);
+  }
+  return h;
+}
+/** The exact names a row answers to: a company's name or website, a person's name, a seat's role. */
+function exactNames(r: Row): string[] {
+  if (r.p) return [fold(shown(r.p.cells.name) ?? "")];
+  if (r.e) return [fold(shown(r.e.cells.role) ?? "")];
+  const c = r.i.c;
+  return [fold(c.hidden ? (c.shownName ?? "") : c.name), r.i.domain && !isSharedHost(r.i.domain) ? r.i.domain : ""].filter(Boolean);
+}
+
 export function searchTest(q: string): Test | null {
-  const toks = searchWords(q);
+  const toks = searchToks(q);
   if (!toks.length) return null;
+  // A LinkedIn company page finds the company whose LinkedIn it is, and only that one.
+  if (toks.length === 1 && toks[0].t.startsWith("linkedin.com/")) {
+    const key = toks[0].t;
+    return (r) => r.i.li === key;
+  }
   // The About text is not searched: the table carries it without its text (Cell.lazy) and a record loads it when it opens.
   return (r) => {
     const h = hayOf(r);
-    return toks.every((t) => h.includes(t));
+    return toks.every((k) => tokIn(h, k) || nearIn(labelOf(r), k.t));
   };
 }
 
-/** While searching, rows whose company name or domain matches come first (the order is otherwise kept). */
+/**
+ * How well a row matches what was typed, best first: 0 its exact name (or website), 1 every word a
+ * whole word of its name, 2 every word starts a word of its name, 3 its name contains them, 4 they
+ * are elsewhere on the row (an industry, a title), 5 a near miss (a typo). Across companies, people
+ * and seats alike, so the search box can put the best group first.
+ */
+export function matchTier(r: Row, q: string): number {
+  return tierOf(r, searchToks(q));
+}
+function tierOf(r: Row, toks: Tok[]): number {
+  if (!toks.length) return 5;
+  if (toks.length === 1 && toks[0].t.startsWith("linkedin.com/")) return r.i.li === toks[0].t ? 0 : 5;
+  const whole = toks.map((k) => k.t).join(" ");
+  if (exactNames(r).some((n) => n === whole)) return 0;
+  const label = labelOf(r);
+  if (toks.every((k) => wordIn(label, k.t) || (!!k.code && wordIn(label, k.code)))) return 1;
+  if (toks.every((k) => wordStartIn(label, k.t))) return 2;
+  if (toks.every((k) => tokIn(label, k))) return 3;
+  const h = hayOf(r);
+  if (toks.every((k) => tokIn(h, k))) return 4;
+  return 5;
+}
+
+/** While searching, the best matches come first (matchTier); within a tier the order is kept. */
 export function rankByQuery(rows: Row[], q: string): Row[] {
-  const toks = searchWords(q);
+  const toks = searchToks(q);
   if (!toks.length) return rows;
-  const hit = (r: Row) => (toks.every((t) => r.i.nameHay.includes(t)) ? 0 : 1);
-  return rows.map((r, n) => ({ r, n, k: hit(r) })).sort((a, b) => a.k - b.k || a.n - b.n).map((x) => x.r);
+  return rows.map((r, n) => ({ r, n, k: tierOf(r, toks) })).sort((a, b) => a.k - b.k || a.n - b.n).map((x) => x.r);
 }
 
 /* ---------- HQ by place ---------- */

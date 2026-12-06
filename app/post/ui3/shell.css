@@ -189,3 +189,6 @@ html[data-theme="dark"]:has(.tp-app.ui3) body { background: #0f1412; }
   .ui3 .m-nav .m-nav-item:has(.u3-nl) { height: auto; min-height: 35px; padding-top: 5px; padding-bottom: 5px; }
   .ui3 .m-nav .m-nav-item .u3-nl { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
 }
+
+/* The phone's Search button in the forest bar: a 44px target at every width (search stress test, 2026-12-06). */
+.ui3 .m-mtop .m-iconbtn.u3-msbtn { width: 44px; height: 44px; min-width: 44px; }

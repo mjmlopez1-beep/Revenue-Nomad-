@@ -702,7 +702,7 @@ export function TopBar({
   const search = searchBox({
     inputRef: searchRef,
     className: `tp-search${phone ? " tp-search-phone" : ""}`,
-    placeholder: phone ? "Search" : "Search companies, seats and people",
+    placeholder: "Search companies, seats and people",
     autoFocus: phone && searchOpen,
     after: phone ? null : (
       <kbd className="tp-kbd" title="Press / or Ctrl K to search">

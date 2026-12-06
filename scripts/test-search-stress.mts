@@ -10,13 +10,14 @@
  *
  * Exits 1 on a FAIL. A KNOWN line is a gap the QA pass found that is not fixed yet: it never fails
  * the run, and it turns into "ok (fixed)" by itself the day the behaviour is right, so the check
- * can then move to a plain check.
+ * can then move to a plain check. Every gap of the 2026-12-05 pass is fixed now (2026-12-06) and checked plainly.
  *
  * In process:
  *   1. A website in every form reads as one word: bare, www., https://, trailing slash, uppercase, a path, a query.
  *   2. Only spaces, one letter, regex and injection-looking text never throw.
- *   3. KNOWN gaps: a LinkedIn company link, letters with accents, a typo, page names.
- *   4. The box: a combobox with a label, Up/Down/Enter/Escape, a debounce, the add offer truncated.
+ *   3. The fixes: a LinkedIn company link, letters with accents, a typo, pages and actions, the lookup's
+ *      limits said in the box, typing that spends no lookups, the trial's names, the phone's layer, ranking, states.
+ *   4. The box: a combobox with a label, Up/Down/Enter/Escape, a debounce, the add offer truncated, a live region.
  * With BASE (the made-up seed's members, tok-ci-qaNN-...):
  *   5. Matching on the real view: name, part of a name, website forms, title, function, industry, HQ.
  *   6. Privacy on Free: no locked company named or its website sent, no email or phone value sent.
@@ -49,6 +50,7 @@ const read = (f: string) => readFileSync(path.join(import.meta.dirname, "..", f)
 const M = await import("../app/post/model.ts");
 const SM = await import("../app/post/search/searchModel.ts");
 const TF = await import("../lib/tableFields.ts");
+const shown = M.shown as (c: unknown) => string | null;
 
 /* ---------- 1. websites in every form ---------- */
 console.log("\n1. A website in every form reads as the same word");
@@ -77,36 +79,94 @@ console.log("\n2. Junk and edge input");
   check("only spaces is no search at all", M.searchWords("   ").length === 0 && M.searchTest("   ") === null);
 }
 
-/* ---------- 3. known gaps ---------- */
-console.log("\n3. Gaps found in QA (KNOWN until fixed)");
+/* ---------- 3. the fixes (gaps of the 2026-12-05 pass) ---------- */
+console.log("\n3. Fixed gaps from the QA pass");
+const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
 {
   const li = M.searchWords("https://www.linkedin.com/company/salesfield-qast");
-  gap("a LinkedIn company link keeps the company (not just linkedin.com, which matches every company whose website is on LinkedIn)", !(li.length === 1 && li[0] === "linkedin.com"), li);
+  check("a LinkedIn company link keeps the company (not just linkedin.com)", JSON.stringify(li) === '["linkedin.com/company/salesfield-qast"]', li);
+  check("every form of a LinkedIn company link is one key", new Set(["https://www.linkedin.com/company/Salesfield-Qast/about/?trk=x", "linkedin.com/company/salesfield-qast", "uk.linkedin.com/company/salesfield-qast/"].map((f) => TF.siteKey(f))).size === 1);
+  check("linkedin.com alone is no company's website", TF.siteKey("linkedin.com") === null && TF.siteKey("https://www.linkedin.com/") === null);
   const hay = "zoë ångström-qast josé núñez qast café lumière";
-  const t = M.searchWords("Jose Nunez");
-  gap("letters with accents match without them (Jose Nunez finds José Núñez)", t.every((w) => hay.includes(w)), t);
-  gap("a near miss finds the company (salesfroce)", false, "no fuzzy match: model.ts searchTest is substring only");
+  const folded = M.fold(hay);
+  for (const q of ["Jose Nunez", "zoe", "angstrom", "José Núñez", "Ångström"]) {
+    const t = M.searchWords(q);
+    check(`letters with accents fold on both sides ("${q}")`, t.every((w) => folded.includes(w)), t);
+  }
+  check("a typo of one letter or a swap counts as near (salesfroce, salesfeild)", M.oneEdit("salesfroce", "salesforce") && M.oneEdit("salesfeild", "salesfield") && !M.oneEdit("salesfx", "salesforce"));
+
+  // A made-up table: what the box matches and in what order.
+  const v = (x: string) => ({ s: "value", v: x });
+  const co = (id: string, name: string, site: string, extra: Record<string, unknown> = {}) => ({
+    id, name, iconDomain: null, people: [], engagements: [], friendly: { functions: [], score: 0 },
+    cells: { website: v(site), industry: v("SaaS"), hq: v("Austin, TX"), linkedin: v(`https://www.linkedin.com/company/${id}`) }, ...extra,
+  });
+  const recs = [
+    co("salesfield-qast", "Salesfield Qast", "salesfield.example"),
+    co("zoe-qast", "Zoë Ångström Qast", "zoe-qast.example"),
+    co("qast5", "Saltmarsh Health Qast5", "qast5.example"),
+    co("qast54", "Brine Works Qast54", "qast54.example"),
+    co("hidden-trial", "Locked company", "", { hidden: true, shownName: "Trialname Widgets Qast", cells: { industry: v("SaaS"), hq: v("TX") } }),
+    co("hidden-free", "Locked company", "", { hidden: true, cells: { industry: v("SaaS"), hq: v("TX") } }),
+  ];
+  const infos = M.deriveAll(recs as never);
+  const me = { icp: null } as never;
+  const names = (q: string) => SM.searchAll(infos, q, me).companies.map((r) => SM.companyLabel(r.i));
+  check("a LinkedIn link finds that company and only it", JSON.stringify(names("https://www.linkedin.com/company/salesfield-qast/")) === '["Salesfield Qast"]', names("https://www.linkedin.com/company/salesfield-qast/"));
+  check("a typo finds the company (salesfeild)", names("salesfeild")[0] === "Salesfield Qast", names("salesfeild"));
+  check("Zoe and Angstrom find Zoë Ångström", names("zoe")[0] === "Zoë Ångström Qast" && names("angstrom")[0] === "Zoë Ångström Qast");
+  check("the exact word ranks first (qast5 before Qast54)", names("qast5")[0] === "Saltmarsh Health Qast5", names("qast5"));
+  check("a state by name finds its companies (Texas finds TX)", names("Texas").length === recs.length, names("Texas"));
+  check("the trial's named company is found and labelled by the name it shows", names("trialname")[0] === "Trialname Widgets Qast", names("trialname"));
+  check("a locked company with no name shown is described, never named", names("saas").includes("A locked SaaS company") && !names("saas").includes("Locked company"), names("saas"));
+  check("exact beats whole word beats prefix beats contains beats a typo", (() => {
+    const r = SM.searchAll(infos, "Salesfield Qast", me).companies[0];
+    return !!r && M.matchTier(r, "Salesfield Qast") === 0 && M.matchTier(r, "qast") === 1 && M.matchTier(r, "sales") === 2 && M.matchTier(r, "alesfi") === 3 && M.matchTier(r, "salesfeild") === 5;
+  })());
+
+  const P = await import("../app/post/search/pages.ts");
   const gs = read("app/post/search/GlobalSearch.tsx");
-  gap("the box covers pages and actions (settings, pipeline, credits, invite)", /settings|pipeline/i.test(gs.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")), "searchAll reads companies, people and seats only; 'settings' offers Add settings as a company");
+  const pages = [{ key: "settings", label: "Settings" }, { key: "pipeline", label: "Pipeline" }, { key: "credits", label: "Credits and usage" }, { key: "proposals", label: "Proposals" }];
+  for (const [q, want] of [["settings", "settings"], ["pipeline", "pipeline"], ["credits", "credits"], ["invite", "act:invite"], ["add company", "act:add"], ["proposal", "proposals"]]) {
+    check(`"${q}" finds the ${want} page or action`, P.pageMatches(q, pages).some((p) => p.key === want), P.pageMatches(q, pages));
+  }
+  for (const q of ["settings", "pipeline", "credits", "invite", "add company", "proposal", "Texas", "new york", "12345"]) check(`"${q}" is never offered as a company to add`, P.notACompany(q));
+  for (const q of ["Salesforce", "Upgrade", "Driftwood Kitchens"]) check(`"${q}" can still be added`, !P.notACompany(q));
+  check("the box lists pages above companies", /group\("Pages", pgs\)\s*\}\s*\{order\.map/.test(gs));
   const find = read("app/ui/find.ts");
-  gap("a refused lookup (the day's limit, too many a minute) is said in the box, not read as no such company", /error/.test(gs.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")), "found.error is dropped: GlobalSearch shows isn't on Merlin yet");
-  gap("a failed lookup (network) ends the Looking for line", !/catch \{\s*return null;/.test(find), "findCompany returns null on a throw; finding stays true");
-  gap("typing alone does not spend lookups: one per pause after 3 letters (Zep, Zepp, Zeppe ...) counts toward 50 misses a day and 30 a minute", !/useExactFind\(gq, boxNeedsFind/.test(read("app/post/TradingPost.tsx")), "TradingPost useExactFind(gq, boxNeedsFind ...) with a 700 ms delay");
-  gap("the trial's named companies (CompanyRec.shownName) are found by name in the box", /shownName/.test(read("app/post/search/searchModel.ts")) || /shownName/.test(read("app/post/model.ts")), "nameHay is empty for hidden, companyLabel ignores shownName");
-  gap("the phone's search layer closes after a pick or Enter", /setOpen\(false\)/.test(read("app/post/ui3/Shell.tsx").split("export function Ui3MobileTop")[1]?.split("const TABS")[0] ?? ""), "Ui3MobileTop keeps open=true");
+  const F = await import("../app/ui/find.ts");
+  check("a refused lookup (the day's limit, too many a minute) is said in the box in the server's words", /lookup\?\.error\) return <p role="alert">\{lookup\.error\}/.test(gs));
+  check("a failed lookup (network) ends the Looking for line with a retry", !/catch \{\s*return null;/.test(find) && /retry: true/.test(find) && /Try again/.test(gs));
+  check("typing alone does not spend lookups: a pause asks only for a whole name or a website, after 1.2 s", /useExactFind\(gq, [^\n]*findNow, 1200, looksLikeFullName\)/.test(read("app/post/TradingPost.tsx")));
+  check("a word being typed is not a whole name (Zep, Zepp, Zeppelin)", ["Zep", "Zepp", "Zeppelin", "sale"].every((w) => !F.looksLikeFullName(w)) && F.looksLikeFullName("Driftwood Kitchens") && F.looksLikeFullName("www.salesforce.com"));
+  check("a pause never asks for the start of a text already asked (deleting letters), and an answer is kept", /asked\.current\.some\(\(x\) => x\.startsWith\(k\)\)/.test(find) && /answers\.get/.test(find));
+  // Past the day's misses every lookup is refused, a real name too (else a hit and a miss would still tell names apart): the box says so in the server's words.
+  check("only a lookup that matched nothing counts toward the day's misses", /if \(!hits\.length\) \{\s*missFor\(s, me\.id, nowMs\);/.test(strip(read("lib/table.ts"))));
+  check("the server compares a LinkedIn link with the company's LinkedIn", /siteKey\(live\(c, s, "linkedin"\)\) === site/.test(read("lib/table.ts")));
+  check("not on Merlin is said only after a lookup truly missed; else the hint to type a full name", /lookup\?\.none && !noCompany\)\s*return \(/.test(gs) && /return <p>\{FIND_HINT\}<\/p>;/.test(gs));
+  check("the results page says not on Merlin only after a lookup missed", /missed \? \(/.test(read("app/post/search/SearchResults.tsx")) && /FIND_HINT/.test(read("app/post/search/SearchResults.tsx")));
+  check("the trial's named companies (CompanyRec.shownName) are found by name in the box", /shownName/.test(read("app/post/search/searchModel.ts")) && /c\.shownName \?\? ""/.test(read("app/post/model.ts")));
+  check("the phone's search layer closes after a pick or Enter", /setOpen\(false\)/.test(read("app/post/ui3/Shell.tsx").split("export function Ui3MobileTop")[1]?.split("const TABS")[0] ?? ""));
+  check("the groups go in the order of their best match (a person's full name lists the person first)", /matchTier\(rows\[0\], text\)/.test(gs));
 }
 
 /* ---------- 4. the box ---------- */
 console.log("\n4. The box: roles, keys, debounce");
 {
   const gs = read("app/post/search/GlobalSearch.tsx");
-  check("a combobox with a label and a listbox", /role="combobox"/.test(gs) && /aria-label="Search companies, seats and people"/.test(gs) && /role="listbox"/.test(gs));
+  check("a combobox with a label and a listbox", /role="combobox"/.test(gs) && /PLACEHOLDER = "Search companies, seats and people"/.test(gs) && /role="listbox"/.test(gs));
+  check("the label and the placeholder say the same thing", /aria-label=\{placeholder\}/.test(gs) && !/placeholder: phone \? "Search"/.test(read("app/post/TopBar.tsx")));
+  check("the input takes at most 200 letters", /SEARCH_MAX = 200/.test(gs) && /maxLength=\{SEARCH_MAX\}/.test(gs));
+  check("a polite live region says how many match", /aria-live="polite"/.test(gs) && /matches/.test(gs));
+  check("one letter asks for another", /Type 2 or more letters\./.test(gs));
+  check("the highlight resets when the list closes", /if \(!open\) setActive\(-1\)/.test(gs));
+  check("the phone's Search button is 44 by 44", /\.m-iconbtn\.u3-msbtn \{ width: 44px; height: 44px/.test(read("app/post/ui3/shell.css")));
   check("aria-activedescendant follows the highlight", /aria-activedescendant=\{open && active >= 0/.test(gs));
   check("Up, Down, Enter and Escape are handled", ["ArrowDown", "ArrowUp", "Enter", "Escape"].every((k) => gs.includes(`"${k}"`)));
   const d = /SEARCH_DEBOUNCE_MS = (\d+)/.exec(gs);
   check("debounce between 100 and 300 ms", !!d && +d[1] >= 100 && +d[1] <= 300, d?.[1]);
-  check("the Add offer is cut at 40 letters", /slice\(0, 40\)/.test(gs));
-  gap("the no-results line is cut too (a 5,000 letter paste fills the list and hides Add)", /gs-none[\s\S]{0,400}slice\(0,/.test(gs), "the text in “...” isn’t on Merlin yet is the whole input");
+  check("the Add offer is cut at 40 letters", /slice\(0, 40\)/.test(gs) && /Add \{short\(text\)\}/.test(gs));
+  check("the no-results line is cut too (a 5,000 letter paste fills the list and hides Add)", /const short = \(t: string\) => \(t\.length > 40/.test(gs) && /&ldquo;\{short\(text\)\}&rdquo; isn&rsquo;t on Merlin yet/.test(gs));
   const tp = read("app/post/TradingPost.tsx");
   check("Cmd+K and Ctrl+K open the search", /\(e\.metaKey \|\| e\.ctrlKey\)[^\n]*"k"/.test(tp));
 }
@@ -145,8 +205,27 @@ else {
       check("an industry finds companies (SaaS)", all("SaaS").companies.length > 0);
       check("a city finds companies (Austin)", all("Austin").companies.length > 0);
       const q5 = infos.find((i) => !i.c.hidden && /Qaco5$/.test(i.c.name));
-      if (q5) gap("a word that is the whole of a name's last word ranks above longer ones (qaco5 lists Qaco5 before Qaco54)", top("qaco5").includes(q5.c.id), top("qaco5"));
-      gap("a state by name finds its companies (Texas finds TX)", all("Texas").companies.length > 0);
+      if (q5) check("a word that is the whole of a name's last word ranks first (qaco5 lists Qaco5 before Qaco54)", top("qaco5")[0] === q5.c.id, top("qaco5"));
+      check("a state by name finds its companies (Texas finds TX)", all("Texas").companies.length > 0 && all("Texas").companies.length === all("TX").companies.length, [all("Texas").companies.length, all("TX").companies.length]);
+      const li = shown(co.c.cells.linkedin);
+      if (li) {
+        check(`a LinkedIn company link finds it first (${li})`, top(li)[0] === co.c.id && all(li).companies.length === 1, top(li));
+        check("the LinkedIn link in another form finds it too", top(li.replace(/^https?:\/\/(www\.)?/, "").toUpperCase() + "/about/")[0] === co.c.id);
+      }
+      const typo = name.replace(/(\w)(\w)(\w*)$/, (_m: string, a: string, b: string, rest: string) => b + a + rest);
+      const word = name.split(" ").find((w: string) => w.length >= 5);
+      if (word) {
+        const swapped = word.slice(0, 2) + word[3] + word[2] + word.slice(4);
+        check(`a typo of the name finds it (${swapped})`, all(swapped).companies.some((r) => r.i.c.id === co.c.id), { swapped, typo });
+      }
+      const person = all("CEO").people.find((r) => shown(r.p?.cells.name));
+      if (person) {
+        const pn = shown(person.p!.cells.name)!;
+        const r = all(pn);
+        const bestPerson = r.people.length ? M.matchTier(r.people[0], pn) : 9;
+        const bestCo = r.companies.length ? M.matchTier(r.companies[0], pn) : 9;
+        check(`a person's full name ranks the person above companies (${pn})`, bestPerson === 0 && bestPerson < bestCo, { bestPerson, bestCo });
+      }
     }
   }
 
@@ -164,6 +243,9 @@ else {
     const infos = M.deriveAll(v.companies);
     const leaked = SM.searchAll(infos, "Qaco", v.me).companies.length;
     check("searching a locked name's word finds no locked company (no way to tell which it is)", leaked === 0, leaked);
+    const typoLeak = SM.searchAll(infos, "Qacoo", v.me).companies.length + SM.searchAll(infos, "linkedin.com/company/qaco1", v.me).companies.length;
+    check("a typo or a LinkedIn link finds no locked company in the browser either", typoLeak === 0, typoLeak);
+    check("a locked company is labelled by what it is, never named", infos.filter((i) => i.c.hidden).every((i) => !/Qaco/.test(SM.companyLabel(i))));
   }
 
   console.log("\n7. The exact lookup (GET ?find=), as a made-up member");
@@ -178,6 +260,15 @@ else {
     }
     const part = JSON.parse((await get(MEMBER, `/api/table?find=${encodeURIComponent(co.c.name.split(" ")[0])}`)).text);
     check("a part of a name finds nothing", part.found === "none", part);
+    const liLink = shown(co.c.cells.linkedin);
+    if (liLink) {
+      for (const f of [liLink, `${liLink}/about/?trk=x`, liLink.replace(/^https?:\/\/(www\.)?/, "")]) {
+        const j = JSON.parse((await get(MEMBER, `/api/table?find=${encodeURIComponent(f)}`)).text);
+        check(`the LinkedIn link "${f}" finds ${co.c.name} and nothing else`, (j.companies ?? []).filter((c: { found?: boolean }) => c.found).length >= 1 && (j.companies ?? []).every((c: { name: string; found?: boolean }) => !c.found || c.name === co.c.name), j.message ?? j.error);
+      }
+    }
+    const bare = JSON.parse((await get(MEMBER, `/api/table?find=${encodeURIComponent("https://www.linkedin.com/")}`)).text);
+    check("linkedin.com alone finds no company", bare.found === "none" || !!bare.error, bare);
     const short = await get(MEMBER, `/api/table?find=${encodeURIComponent("%")}`);
     check("one letter is refused with words, not a crash", short.status === 400 && /full name or website/.test(short.text), short);
     const junk = await get(MEMBER, `/api/table?find=${encodeURIComponent("<script>alert(1)</script>")}`);

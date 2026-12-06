@@ -177,3 +177,4 @@
   .gs-panel { width: calc(100vw - 32px); max-height: 65vh; }
   .ui3 .u3-search .gs-panel { left: -1px; }
 }
+.gs-foot + .gs-foot { margin-top: 0; border-top: 0; border-radius: 8px; }

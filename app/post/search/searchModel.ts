@@ -7,7 +7,9 @@
  *
  * Matching is the table's own (model.ts applyFilters with no filters): it reads only what the
  * member can see, never a locked value, so a locked company is found by its visible facts and is
- * described, never named (lockedLabel). Company name and website matches come first.
+ * described, never named (lockedLabel), unless the member's plan names it in the lists (the
+ * trial's shownName). Accents fold on both sides, a near miss (one letter) of a name still finds it,
+ * and the best match comes first (model.ts matchTier).
  */
 import type { Me } from "@/lib/tableTypes";
 import { EMPTY_FILTERS, applyFilters, rankByQuery, rowsFor, searchWords, shown, type CoInfo, type Row } from "../model";
@@ -22,15 +24,19 @@ export function searchAll(infos: CoInfo[], q: string, me: Me, icpOnly = false): 
   return { companies: find("companies"), people: find("people"), seats: find("engagements") };
 }
 
-/** A company's name matches the words typed (a locked company has no name to match). */
+/** A company's name matches the words typed (a locked company has no name to match, unless shownName gives it one). */
 export const nameMatches = (i: CoInfo, q: string) => {
   const toks = searchWords(q);
   return toks.length > 0 && toks.every((t) => i.nameHay.includes(t));
 };
 
-/** How a company reads in a result: its name, or for a locked company, what it is ("A locked SaaS company"). */
+/**
+ * How a company reads in a result: its name, the name the member's plan already shows in the lists
+ * for a locked one (the trial's shownName), or else what it is ("A locked SaaS company").
+ */
 export function companyLabel(i: CoInfo): string {
   if (!i.c.hidden) return i.c.name;
+  if (i.c.shownName) return i.c.shownName;
   const ind = shown(i.c.cells.industry);
   return ind ? `A locked ${ind} company` : "A locked company";
 }

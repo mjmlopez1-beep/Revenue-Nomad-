@@ -5,11 +5,15 @@
  * read from everything the member can see (searchModel.ts searchAll). The ideal client is off
  * here, and the page says so, with a switch that turns it on for this search ("Only my ideal
  * client") and back off. A company found by its exact name or website comes first. A locked
- * company is described by its free facts, never named. Nothing found: one plain line, and Add
- * this company (the Add form, the name filled in).
+ * company is described by its free facts, never named. Nothing found: once the exact lookup
+ * truly missed, one plain line and Add this company (the Add form, the name filled in); a refused
+ * lookup in the server's words; else how to find a company (a part of a name finds nothing locked).
  */
 import { useEffect, useMemo, useState } from "react";
 import type { Me } from "@/lib/tableTypes";
+import { FIND_HINT } from "@/lib/tableFields";
+import type { Lookup } from "./GlobalSearch";
+import { notACompany } from "./pages";
 import { CompanyLogo } from "../../ui/shared";
 import { icpEmpty, type CoInfo, type Row } from "../model";
 import { companyLabel, companySub, personLine, searchAll, seatLine } from "./searchModel";
@@ -23,6 +27,8 @@ export function SearchResults({
   me,
   found,
   finding,
+  lookup,
+  onRetry,
   onOpen,
   onAdd,
   onClear,
@@ -33,11 +39,16 @@ export function SearchResults({
   /** Companies found by their exact name or website for this search. */
   found: CoInfo[];
   finding?: boolean;
+  /** What the exact lookup for this search came to (nothing until one was asked). */
+  lookup?: Lookup | null;
+  /** Ask the lookup again (after a failure). */
+  onRetry?: () => void;
   onOpen: (companyId: string, key?: string) => void;
   onAdd: (text: string) => void;
   onClear: () => void;
 }) {
   const text = q.trim();
+  const short = text.length > 40 ? `${text.slice(0, 40)}…` : text;
   const hasIcp = !icpEmpty(me.icp);
   const [icpOnly, setIcpOnly] = useState(false);
   const [more, setMore] = useState({ companies: PAGE, people: PAGE, seats: PAGE });
@@ -48,6 +59,7 @@ export function SearchResults({
   const companies: { i: CoInfo; found?: boolean }[] = [...extra.map((i) => ({ i, found: true })), ...g.companies.map((r) => ({ i: r.i }))];
   const n = companies.length + g.people.length + g.seats.length;
   const nAll = everyone.companies.length + extra.length + everyone.people.length + everyone.seats.length;
+  const missed = !!lookup?.none && !notACompany(text);
 
   const section = <T,>(key: "companies" | "people" | "seats", title: string, list: T[], row: (x: T) => React.ReactNode, keyOf: (x: T) => string) =>
     list.length ? (
@@ -100,24 +112,30 @@ export function SearchResults({
       {n === 0 ? (
         <div className="sr-none">
           {finding ? (
-            <p>Looking for a company named &ldquo;{text}&rdquo;&hellip;</p>
+            <p>Looking for a company named &ldquo;{short}&rdquo;&hellip;</p>
+          ) : icpOnly && nAll > 0 ? (
+            <p>{`Nothing that fits your ideal client matches "${short}". ${nAll} ${nAll === 1 ? "match is" : "matches are"} outside it.`}</p>
+          ) : lookup?.error ? (
+            <p role="alert">{lookup.error}</p>
+          ) : missed ? (
+            <p>{`"${short}" isn't on Merlin yet. Add it and earn credits for what you know.`}</p>
           ) : (
-            <p>
-              {icpOnly && nAll > 0
-                ? `Nothing that fits your ideal client matches "${text}". ${nAll} ${nAll === 1 ? "match is" : "matches are"} outside it.`
-                : `"${text}" isn't on Merlin yet. Add it and earn credits for what you know.`}
-            </p>
+            <p>{FIND_HINT}</p>
           )}
           <div className="sr-acts">
             {icpOnly && nAll > 0 ? (
               <button type="button" className="btn btn-sm btn-pine" onClick={() => setIcpOnly(false)}>
                 Show everything
               </button>
-            ) : (
-              <button type="button" className="btn btn-sm btn-pine" onClick={() => onAdd(text)}>
-                Add {text.trim().length > 40 ? `${text.trim().slice(0, 40)}…` : text.trim()}
+            ) : lookup?.retry && onRetry ? (
+              <button type="button" className="btn btn-sm btn-pine" onClick={onRetry}>
+                Try again
               </button>
-            )}
+            ) : missed ? (
+              <button type="button" className="btn btn-sm btn-pine" onClick={() => onAdd(text)}>
+                Add {short}
+              </button>
+            ) : null}
             <button type="button" className="btn btn-sm btn-outline" onClick={onClear}>
               Clear search
             </button>
