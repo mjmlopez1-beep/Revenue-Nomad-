@@ -107,7 +107,7 @@
 /* A card's label is a color tab on the card's top edge (brand guide): a solid tab, 7px 14px, rounded on top only, text
    face SemiBold 13/16 in sentence case. Forest with cream words by default; gold with ink words on a Free or gold card
    (.gold, .am). The card (.m-tabbed) makes room for it above and squares its own top-left corner under it. */
-.m-tabbed { position: relative; margin-top: 30px !important; border-top-left-radius: 0 !important; }
+.ui3 .m-tabbed { position: relative; margin-top: 30px !important; border-top-left-radius: 0 !important; }
 .ui3 .m-eyebrow.tab { position: absolute; left: -1px; bottom: 100%; z-index: 1; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% + 2px); margin: 0; padding: 7px 14px; border-radius: 10px 10px 0 0; background: #103e32; color: #f7f3ec; font: 600 13px/16px var(--m-f-text); letter-spacing: 0; text-transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui3 .m-eyebrow.tab.gold, .ui3 .m-eyebrow.tab.am { background: #d6a04d; color: #15211b; }
 .ui3 .m-eyebrow.tab svg { width: 14px; height: 14px; flex: none; }

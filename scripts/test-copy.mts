@@ -259,7 +259,7 @@ check('search dates read "since May 2026", never "from 2026-05"', SM.startWords(
     /position: absolute/.test(tab) && /bottom: 100%/.test(tab) && /padding: 7px 14px/.test(tab) && /border-radius: 10px 10px 0 0/.test(tab) && /background: #103e32/.test(tab) && /color: #f7f3ec/.test(tab) && /font: 600 13px\/16px var\(--m-f-text\)/.test(tab) && /text-transform: none/.test(tab) && /letter-spacing: 0/.test(tab),
     tab,
   );
-  check("a gold card's tab is gold #d6a04d with ink #15211b; the card under a tab has a square top-left corner", /\.m-eyebrow\.tab\.gold[^{]*\{[^}]*background: #d6a04d; color: #15211b;/.test(u3) && /\.m-tabbed \{[^}]*border-top-left-radius: 0/.test(u3), null);
+  check("a gold card's tab is gold #d6a04d with ink #15211b; the card under a tab has a square top-left corner", /\.m-eyebrow\.tab\.gold[^{]*\{[^}]*background: #d6a04d; color: #15211b;/.test(u3) && /\.ui3 \.m-tabbed \{[^}]*border-top-left-radius: 0/.test(u3), null);
   // Every tab is its card's label, and every label reads in sentence case in the source (never written in capitals).
   const tabs: string[] = [];
   const caps: string[] = [];
