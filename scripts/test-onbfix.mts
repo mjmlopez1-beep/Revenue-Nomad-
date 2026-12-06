@@ -80,9 +80,11 @@ async function main() {
   /* ---------- 1. one company, never a duplicate ---------- */
   const quill = await T.companyMatches(TOK, "quill");
   check('1. "quill" suggests the company on file (Quill Analytics), described while locked', quill.length === 1 && quill[0].name === null && quill[0].industry === "SaaS", quill);
-  check('1. ...and its whole name starts with "quill", so leaving the field settles on it', quill[0]?.starts === true);
-  const settled = CM.settleOnFile(quill);
-  check("1. settleOnFile picks the one company on file a name starts", !!settled && "pick" in settled && settled.pick.id === quill[0].id, settled);
+  check('1. ...its whole name starts with "quill", but that is not its whole name', quill[0]?.starts === true && quill[0]?.exact === false);
+  check("1. a name that only starts a company on file is asked about, never settled on (re-audit R2)", JSON.stringify(CM.settleOnFile(quill)) === JSON.stringify({ ask: true }));
+  const whole = await T.companyMatches(TOK, "quill analytics");
+  const settled = CM.settleOnFile(whole);
+  check("1. the whole name, any case, settles on the company on file", whole[0]?.exact === true && !!settled && "pick" in settled && settled.pick.id === quill[0].id, settled);
   const logist = await T.companyMatches(TOK, "logist");
   check("1. a word inside a name is suggested, but never settled on silently", logist.length === 1 && logist[0].starts === false && CM.settleOnFile(logist) === null, logist);
   const twins = await T.companyMatches(TOK, "twinpeak");
@@ -92,7 +94,17 @@ async function main() {
   check("1. a locked company reads by its facts, never its name", CM.lockedWords({ industry: "SaaS" }) === "A SaaS company" && CM.lockedWords({ industry: null }) === "A company on Merlin");
 
   const before = await coCount();
-  check("1. an add by the id the field settled on lands on Quill Analytics, no second copy", (await add("quill", { companyId: quill[0].id })).ok && (await coCount()) === before);
+  const picked = await add("A SaaS company", { companyId: quill[0].id });
+  check("1. an add by the id picked from the list lands on Quill Analytics, no second copy", picked.ok && (await coCount()) === before, picked);
+  // Re-audit R1: a locked company picked from the list (named nowhere) stays locked until the seat is confirmed.
+  {
+    const st = await T.loadState();
+    const p = (st.pendingSeats ?? []).find((x) => x.memberId === "mem_ona");
+    check("R1. the seat waits, marked picked while locked", !!p && p.blind === true, st.pendingSeats);
+    const again = await T.companyMatches(TOK, "quill");
+    check("R1. ...and the company still reads by its facts, never its name", again[0]?.name === null && again[0]?.website === null, again);
+    check("R1. ...and the member is told why", picked.ok && /The company opens for you once another member confirms it, or an admin checks it\./.test(String((picked.r as { message?: string })?.message ?? JSON.stringify(picked.r))), picked);
+  }
   check("1. the exact name in any case is the company on file", (await add("HARBORLINE PAY")).ok && (await coCount()) === before);
   check("1. a website with www, any case, is the company on file", (await add("WWW.Copperleaf.example")).ok && (await coCount()) === before);
   check("1. a website with https and a path is the company on file", (await add("Twinpeak", { website: "https://www.twinpeak.example/about" })).ok && (await coCount()) === before);

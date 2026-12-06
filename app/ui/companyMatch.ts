@@ -13,20 +13,24 @@ export interface OnFile {
   employees: string | null;
   /** Its whole name starts with what was typed ("quill" is Quill Analytics), not only a later word. */
   starts?: boolean;
+  /** Its whole name is what was typed, case, accents and spacing aside. */
+  exact?: boolean;
 }
 
 /**
- * What a typed name settles on when the member leaves the field without picking: the one company on file whose name
- * starts with it ("quill" is Quill Analytics on file, never a second company). Two such companies is a question for the
- * member ("ask"), never a guess. None: what they typed is a new company, taken as typed.
+ * What a typed name settles on when the member leaves the field without picking: the one company on file whose whole
+ * name is what they typed ("Quill Analytics" is Quill Analytics on file, never a second company). A company whose name
+ * only starts with it ("Northpeak" and Northpeak Labs) may be a different client, so the member is asked ("ask"),
+ * never guessed for (re-audit R2). None: what they typed is a new company, taken as typed.
  */
 export function settleOnFile(matches: readonly OnFile[] | null | undefined): { pick: OnFile } | { ask: true } | null {
-  const s = (matches ?? []).filter((m) => m.starts);
-  if (s.length === 1) return { pick: s[0] };
-  return s.length > 1 ? { ask: true } : null;
+  const list = matches ?? [];
+  const exact = list.filter((m) => m.exact);
+  if (exact.length === 1) return { pick: exact[0] };
+  return exact.length > 1 || list.some((m) => m.starts) ? { ask: true } : null;
 }
-/** Said under the field when a typed name could be more than one company on file. */
-export const PICK_ONE_SAY = "More than one company on Merlin starts with that. Pick yours from the list, or add it as you typed it.";
+/** Said under the field when a typed name could be a company on file. */
+export const PICK_ONE_SAY = "That may be a company already on Merlin. Pick yours from the list, or add it as you typed it.";
 /** A locked company in words: "A software company". Never its name. */
 export function lockedWords(m: Pick<OnFile, "industry">): string {
   const ind = (m.industry ?? "").replace(" (all)", "").trim();

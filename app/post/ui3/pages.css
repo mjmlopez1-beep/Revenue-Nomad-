@@ -933,7 +933,7 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 }
 
 /* ---------- Crystal Ball (owner's beta notes, 2026-12-01) ---------- */
-/* Strength, said plainly: Strong, Building, Early, with why. */
+/* Strength, said plainly: High, Medium, Low, with why. */
 .u3p .cb-st { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 12.5px; line-height: 1.3; }
 .u3p .cb-st b { font: 600 13px/1 var(--m-f-text); letter-spacing: 0; padding: 4px 8px; border-radius: 99px; background: var(--m-bg-2); color: var(--m-ink-2); }
 /* Strong: the wash with a gold edge (gold ink on the soft gold read 4.0:1, under AA for 11.5px). */

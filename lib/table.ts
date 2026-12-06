@@ -619,7 +619,7 @@ export interface State extends MessagingState {
    * "pending") and is paid once the seat is confirmed (confirmSeat): another member confirms a fact
    * on it, or an admin does. Confirmed seats leave the list.
    */
-  pendingSeats?: { memberId: string; engagementId: string; companyId: string; at: string }[];
+  pendingSeats?: { memberId: string; engagementId: string; companyId: string; at: string; blind?: boolean }[];
   /**
    * Locked companies a member opened (a locked company's record, or its card expanded), once per
    * member, company and UTC day, for Pilot metrics' demand counts. Admins only ever see counts.
@@ -3764,9 +3764,9 @@ export const CO_MATCH_MAX = 3;
  * what the member typed, or has a word that does ("quill" meets Quill Analytics), so a past client they type is the
  * company on file, never a second one. A company the member can see comes named; a locked one only by its free facts
  * (owner decision log 2026-12-06 #1: a partial name shows matches described, never named). Picking a locked one
- * names nothing here: the seat they add there opens it, as a seat of theirs at any company does.
+ * names nothing here, and the seat they add there keeps it locked until the seat is confirmed (pendingSeats.blind).
  */
-export async function companyMatches(token: string | null, text: unknown): Promise<{ id: string; name: string | null; website: string | null; industry: string | null; employees: string | null; starts: boolean }[]> {
+export async function companyMatches(token: string | null, text: unknown): Promise<{ id: string; name: string | null; website: string | null; industry: string | null; employees: string | null; starts: boolean; exact: boolean }[]> {
   const q = foldName(String(text ?? "").slice(0, 120));
   if (q.length < CO_MATCH_MIN) return [];
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -3788,6 +3788,8 @@ export async function companyMatches(token: string | null, text: unknown): Promi
     return {
       // The whole name starts with what was typed ("quill" is Quill Analytics): the company field settles on it when it is the only one.
       starts: rank <= 1,
+      // Its whole name is what was typed (case, accents and spacing aside): the only match the field settles on by itself.
+      exact: rank === 0,
       id: pubId(c.id),
       name: hidden ? null : c.name,
       website: hidden ? null : live(c, s, "website") ?? null,
@@ -4131,14 +4133,21 @@ function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<s
     if (c) out.add(c);
   };
   const nodeOfKey = (k: string) => k.slice(0, k.lastIndexOf("."));
+  // A seat at a locked company picked from suggestions (pendingSeats.blind) opens nothing until it is confirmed:
+  // the member's own seat and facts there don't count as knowing it (re-audit R1, 2026-12-06).
+  const blind = new Set((s.pendingSeats ?? []).filter((p) => p.memberId === me.id && p.blind).map((p) => p.companyId));
+  const own = (nodeId: string | null | undefined) => {
+    const c = nodeId ? coOf(nodeId) : undefined;
+    if (c && !blind.has(c)) out.add(c);
+  };
   for (const c of s.companies) if (c.by === me.id) out.add(c.id);
-  for (const e of s.engagements) if (e.by === me.id) out.add(e.companyId);
-  for (const k in s.values) if (s.values[k].by === me.id) add(nodeOfKey(k));
+  for (const e of s.engagements) if (e.by === me.id) own(e.companyId);
+  for (const k in s.values) if (s.values[k].by === me.id) own(nodeOfKey(k));
   // A fractional bought on Fractionals (".person") names nobody's company: it opens no company.
   for (const k in s.unlocks) if (s.unlocks[k].includes(me.id) && !k.endsWith(".person")) add(nodeOfKey(k));
-  for (const b of s.benchRates) if (b.by === me.id) add(b.engagementId);
+  for (const b of s.benchRates) if (b.by === me.id) own(b.engagementId);
   for (const c of s.names?.claims ?? []) if (c.memberId === me.id && c.status === "approved") add(c.engagementId);
-  for (const e of g.engagements.values()) if (!out.has(e.companyId) && seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id) out.add(e.companyId);
+  for (const e of g.engagements.values()) if (!out.has(e.companyId) && !blind.has(e.companyId) && seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id) out.add(e.companyId);
   // [google network] someone they really know there (Calendar, Contacts, Gmail, or saved from their own Claude). RN_GOOGLE=1 only.
   for (const id of networkKnown(s, me.id)) if (g.companies.has(id)) out.add(id);
   // A client they won (pipeline Won, a signed proposal or contract) stays open after a paid plan ends.
@@ -6334,6 +6343,8 @@ const monthBefore = (a: string, b: string) => (a.length === 4 || b.length === 4 
 export const HELD_BY_OTHER = "Someone else holds this seat. Merlin will ask them to confirm.";
 /** Why a seat's credits wait (pendingSeats): said after "+4 when confirmed". */
 export const PENDING_WHY = "A seat at a company new to Merlin earns once another member confirms a fact on it, or an admin checks it.";
+/** A seat at a locked company picked from suggestions (pendingSeats.blind): the company stays locked until the seat is confirmed. */
+export const BLIND_PENDING = "Your seat is saved. The company opens for you once another member confirms it, or an admin checks it.";
 /** The same wait for a seat named in set-up at a company already on file. */
 export const SETUP_PENDING_WHY = "A seat from your set-up earns once another member confirms a fact on it, or an admin checks it.";
 /** An Add that found everything it sent already on file. */
@@ -6736,6 +6747,8 @@ export async function perform(
     let pendingCo: string | null = null;
     /** The wait is set-up's (a seat named before onboarding ended, at a company on file), not a new company's. */
     let setupWait = false;
+    /** The seat's company was picked locked from the field's suggestions: it stays locked until the seat is confirmed. */
+    let pendingBlind = false;
     const waitsAt = (ref: string) => {
       const co = refCompany(s, g, ref);
       return !!co && (co === pendingCo || (s.pendingSeats ?? []).some((p) => p.memberId === me.id && p.companyId === co));
@@ -6970,7 +6983,7 @@ export async function perform(
     };
     const credits = (n: number) => (n ? ` You earned ${n} credit${n > 1 ? "s" : ""}.` : "") + pendingNote();
     /** "+4 when confirmed": what waits for the member's seat at a company new to Merlin. */
-    const pendingNote = () => (pendingNow ? ` +${pendingNow} when confirmed. ${setupWait ? SETUP_PENDING_WHY : PENDING_WHY}` : "");
+    const pendingNote = () => (pendingNow ? ` +${pendingNow} when confirmed. ${setupWait ? SETUP_PENDING_WHY : PENDING_WHY}` : "") + (pendingBlind ? ` ${BLIND_PENDING}` : "");
     const bonusNote = (n: number) => (n ? ` Your invite bonus added ${n} more.${inviterPaid ? ` ${inviterPaid} got ${REFERRAL_BONUS} too.` : ""}` : "");
     /** Said when a claim on an open role was saved and the role stays open (claimKept). */
     const claimNote = () =>
@@ -7560,7 +7573,16 @@ export async function perform(
           // "Acme", "Test", "Your client": the name of no real company, whether it is new or one kept for an admin's review.
           if (placeholderName(company ? g.companies.get(company.id)?.name ?? name : name)) throw new ActionError(PLACEHOLDER_REFUSED);
           // Typing a company's exact name or website is a lookup by name (find), within the same daily limit: the answer names it.
-          const revealed = company ? revealFor(s, me.id, [company.id], lockedFor, nowMs) : 0;
+          // A locked company picked from the field's suggestions without its name or website typed in full (a partial name,
+          // described, never named): the seat goes in, but the company stays locked until the seat is confirmed (blindPick).
+          const typedKey = keyOfCompany(String(a.company ?? ""));
+          const typedSite = siteKey(String(a.company ?? ""));
+          const blindPick =
+            !!pickedCo &&
+            lockedFor(pickedCo.id) &&
+            !(typedKey && typedKey === keyOfCompany(pickedCo.name)) &&
+            !(typedSite && typedSite === siteKey(live(pickedCo, s, "website")));
+          const revealed = company && !blindPick ? revealFor(s, me.id, [company.id], lockedFor, nowMs) : 0;
           const isNew = !company;
           if (!company) {
             const id = newId("c", name);
@@ -7589,6 +7611,7 @@ export async function perform(
                   .find((h): h is Member => !!h && h.id !== me.id) ?? null
               : null;
           if (otherHolder) pendingCo = company.id;
+          if (blindPick) (pendingCo = company.id), (pendingBlind = true);
           let earned = 0;
           // A pick-list answer past the day's limit is left out, and the rest of the form still goes in.
           let picksLeftOut = 0;
@@ -7696,7 +7719,7 @@ export async function perform(
             seatOnFile = !engNew && engFields.length > 0 && kept === engFields.length;
             // Their seat at a company that wasn't on file waits to be confirmed.
             if (pendingCo && eid && !(s.pendingSeats ?? []).some((p) => p.engagementId === eid))
-              (s.pendingSeats ??= []).push({ memberId: me.id, engagementId: eid, companyId: pendingCo, at: now });
+              (s.pendingSeats ??= []).push({ memberId: me.id, engagementId: eid, companyId: pendingCo, at: now, ...(pendingBlind ? { blind: true } : {}) });
             // The member who holds the active seat there is asked to confirm it: confirming a fact on the new seat confirms it.
             if (otherHolder && eid)
               pushInbox(s, otherHolder.id, [

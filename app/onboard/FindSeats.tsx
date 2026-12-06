@@ -30,6 +30,7 @@ interface FileHit {
   industry: string | null;
   employees: string | null;
   starts?: boolean;
+  exact?: boolean;
 }
 
 export { SEAT_YIELD };

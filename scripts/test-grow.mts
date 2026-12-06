@@ -257,7 +257,7 @@ async function overHttp() {
   check("POST /api/share signed out is 401", (await get("/api/share", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ company: "c_x" }) })).status === 401);
   const gone = await get(`/s/${"A".repeat(22)}`);
   const goneHtml = await gone.text();
-  check("/s/<unknown token> reads that the link ended, not in search", gone.status === 200 && goneHtml.includes("This link has ended") && /noindex/.test(goneHtml));
+  check("/s/<unknown token> answers 404 and reads that the link ended, not in search", gone.status === 404 && goneHtml.includes("This link has ended") && /noindex/.test(goneHtml));
   const idx = await get("/rates");
   const idxHtml = await idx.text();
   check("/rates is served with its heading and the join button", idx.status === 200 && idxHtml.includes("Fractional rates by function") && idxHtml.includes("Find your way in"));

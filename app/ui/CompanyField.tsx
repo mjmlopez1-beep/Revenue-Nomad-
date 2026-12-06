@@ -159,7 +159,7 @@ export function CompanyField({
   const fromFile = (m: OnFile): CompanyValue => (m.name ? { id: m.id, name: m.name, website: m.website } : { id: m.id, locked: true, name: lockedWords(m), website: null });
   /**
    * Leaving the field with words in it keeps them: the company on file it is (its exact name or website, any case, with
-   * or without www, or the one company whose name starts with it, "quill" for Quill Analytics), else what was typed.
+   * or without www; a name that only starts one is asked about, never guessed), else what was typed.
    * It waits for Merlin's answer when that is still on its way, so a quick Tab or Enter never makes a second company.
    */
   const settle = async () => {

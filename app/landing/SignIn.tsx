@@ -346,7 +346,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
                   aria-describedby={mailErr ? `${id}-mail-err` : undefined}
                 />
                 <button type="submit" className="btn btn-pine lp-dialog-btn" disabled={mailState === "busy"} aria-busy={mailState === "busy"}>
-                  {mailState === "busy" ? "Sending" : "Email me a link"}
+                  {mailState === "busy" ? "Sending" : "Email me a sign-in link"}
                 </button>
               </div>
               {mailErr ? (
