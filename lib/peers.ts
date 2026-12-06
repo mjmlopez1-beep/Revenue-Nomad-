@@ -43,7 +43,7 @@ import { STAGE_WORDS, emptyPipeline, entryAt, isOpen, openEntry, openLead } from
 import type { StoredConversation } from "./messageState";
 import type { Action, ActionResult, FractionalRec } from "./tableTypes";
 import {
-  CIRCLE_MAX, CIRCLE_POSTS_DAILY, DRAFT_MAX, KNOWN_WORDS, NOTE_MAX, PASS_CREDIT, PASS_DAILY, PASS_FROM, POST_MAX, SECTION_MAX, TEAMS_OPEN, TEAM_DAILY,
+  CIRCLE_MAX, DECLINE_WHYS, DECLINE_WORDS, CIRCLE_POSTS_DAILY, DRAFT_MAX, KNOWN_WORDS, NOTE_MAX, PASS_CREDIT, PASS_DAILY, PASS_FROM, POST_MAX, SECTION_MAX, TEAMS_OPEN, TEAM_DAILY,
   FIND_MAX, FIND_MIN, INVITE_DAILY, INVITE_VIA,
   agoWords, circleFit, circleName, cleanText, complements, emptyPeers, firstOf, inviteNote, joinNote, joinedWords, leadLine, looksLikeTestAccount, monthOf, overlapOf, passMessage, promptFor, teamDraft, teamMessage, threadWords,
   type InviteIntent, type InviteTo, type InviteVia, type JoinInvite, type JoinRec, type PeerFind, type PeerFindResult, type PeerInvite,
@@ -264,6 +264,7 @@ function leadRec(x: Ctx, q: LeadPass): LeadRec {
     at: q.at,
     status: q.status,
     ...(q.answeredAt ? { answeredAt: q.answeredAt } : {}),
+    ...(q.status === "declined" && q.why && DECLINE_WORDS[q.why] ? { why: DECLINE_WORDS[q.why] } : {}),
     // The peer's deal there, for the passer: only whether it was won (never its stage, notes or who they wrote to).
     ...(entry?.stage === "won" ? { won: true } : {}),
     // The recipient's own deal: its stage, Target until their note goes out. Never shown to the passer.
@@ -1119,7 +1120,10 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         q.answeredAt = now;
         if (!a.take) {
           q.status = "declined";
-          return { message: `Got it. ${first} sees you turned it down.`, me: me.id };
+          // The reason from the picker, when one was picked (one of DECLINE_WHYS; anything else is left out).
+          const why = DECLINE_WHYS.find((w) => w === a.why);
+          if (why) q.why = why;
+          return { message: why ? `Got it. ${first} sees you turned it down: ${DECLINE_WORDS[why].toLowerCase()}.` : `Got it. ${first} sees you turned it down.`, me: me.id };
         }
         q.status = "taken";
         const log = ((s.pipeline ??= {})[me.id] ??= emptyPipeline());

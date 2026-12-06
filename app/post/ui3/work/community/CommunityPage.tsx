@@ -25,6 +25,7 @@
  * Free on every plan; nothing here spends a credit but a locked company's own open, which asks first.
  * Other members' networks stay private: "You know" is built from the member's own sources only.
  */
+import { NotForMe } from "../../../NotForMe";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { FractionalRec } from "@/lib/tableTypes";
 import { KNOWN_WORDS, type LeadRec, type PeerRec, type TeamRec } from "@/lib/peersCore";
@@ -487,9 +488,9 @@ function Referrals({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["vi
   const lead = [...peers.inbox].filter((l) => l.status === "new").sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
   const ask = peers.teams.filter((t) => !t.invited && t.status === "invited")[0] ?? null;
   const sent = allSent ? peers.sent : peers.sent.slice(0, 2);
-  const answer = async (l: LeadRec, take: boolean) => {
+  const answer = async (l: LeadRec, take: boolean, why?: string) => {
     setBusy(l.id);
-    const r = await peersAct({ type: "peer.answer", id: l.id, take });
+    const r = await peersAct({ type: "peer.answer", id: l.id, take, ...(why ? { why } : {}) });
     setBusy(null);
     toast(r.message, !r.ok);
   };
@@ -522,9 +523,7 @@ function Referrals({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["vi
               Open the company
             </button>
             <span className="w-sp" />
-            <button type="button" className="m-btn m-btn-sm m-btn-ghost" disabled={busy === lead.id} onClick={() => void answer(lead, false)}>
-              Not for me
-            </button>
+            <NotForMe className="m-btn m-btn-sm m-btn-ghost" disabled={busy === lead.id} onPick={(why) => void answer(lead, false, why)} />
             <button type="button" className="m-btn m-btn-sm m-btn-primary" disabled={busy === lead.id} onClick={() => void answer(lead, true)}>
               Take it
             </button>
@@ -579,7 +578,7 @@ function Referrals({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["vi
               <b>
                 {l.name ?? "A company"} to {l.who.first}:
               </b>{" "}
-              {l.won ? "they won it." : l.status === "taken" ? "they took it." : l.status === "declined" ? "not a fit." : "waiting."}
+              {l.won ? "they won it." : l.status === "taken" ? "they took it." : l.status === "declined" ? (l.why ? `not a fit: ${l.why.toLowerCase()}.` : "not a fit.") : "waiting."}
             </p>
           ))
         ) : (

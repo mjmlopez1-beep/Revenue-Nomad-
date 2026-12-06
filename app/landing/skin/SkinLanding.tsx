@@ -38,6 +38,7 @@ import WorksWith from "../WorksWith";
 import { accountNoteOf, contactOf, mailto, signInFailText } from "../contact";
 import type { LandingProps } from "../Landing";
 import StoryStage from "./StoryStage";
+import LandingPreview from "./LandingPreview";
 import type { PublicBench } from "@/lib/tableTypes";
 
 /** The server's default starter balance, until the view arrives. */
@@ -422,6 +423,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
         </section>
 
         <StoryStage />
+        <LandingPreview onJoin={toJoin} />
 
         <section className="mk-numbers mk-dark" id="rates" aria-labelledby="numbers-h" aria-busy={!s}>
           <div className="mk-wrap">

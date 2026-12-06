@@ -105,6 +105,7 @@ const REGISTERED: [string, string, string][] = [
   ["DEAL_MOVES_MAX", "lib/dealMoves.ts", "Deal moves Home shows."],
   ["PERSON_DRAFT_LIMITS", "lib/personDrafts.ts", "Drafts kept, characters in a subject and a note."],
   ["PASS_DAILY", "lib/peersCore.ts", "Leads passed a day (refused in words, test-peers)."],
+  ["SHARE_DAILY", "lib/table.ts", "New share links a member makes a day (refused in words, test-grow)."],
   ["NOTE_MAX", "lib/peersCore.ts", "Characters in a peer note."],
   ["DRAFT_MAX", "lib/peersCore.ts", "Characters in a peer draft."],
   ["POST_MAX", "lib/peersCore.ts", "Characters in a circle post."],

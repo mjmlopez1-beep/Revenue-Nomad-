@@ -16,6 +16,7 @@
  * file is a tap away (the directory, Fractionals.tsx). The art: one page-head prop and the quiet
  * empty-state spots, never by a data row.
  */
+import { NotForMe } from "./NotForMe";
 import { useEffect, useId, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { KNOWN_WORDS, monthName, type CircleRec, type LeadRec, type PeerRec, type TeamRec } from "@/lib/peersCore";
@@ -308,9 +309,9 @@ export function LeadCard({ l, focus, openCompany }: { l: LeadRec; focus?: boolea
   const ui = useUi();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
-  const answer = async (take: boolean) => {
+  const answer = async (take: boolean, why?: string) => {
     setBusy(take ? "take" : "no");
-    const r = await peersAct({ type: "peer.answer", id: l.id, take });
+    const r = await peersAct({ type: "peer.answer", id: l.id, take, ...(why ? { why } : {}) });
     setBusy(null);
     toast(r.message, !r.ok);
   };
@@ -321,7 +322,7 @@ export function LeadCard({ l, focus, openCompany }: { l: LeadRec; focus?: boolea
       : l.status === "taken"
         ? `${l.who.first} took it${l.credited ? `. You earned ${l.credited} credits` : ""}.`
         : l.status === "declined"
-          ? `${l.who.first} turned it down.`
+          ? `${l.who.first} turned it down${l.why ? `: ${l.why.toLowerCase()}` : ""}.`
           : `Waiting for ${l.who.first}.`
     : l.won
       ? "You won it."
@@ -349,9 +350,7 @@ export function LeadCard({ l, focus, openCompany }: { l: LeadRec; focus?: boolea
               <button type="button" className={`btn btn-sm ${pine}`} aria-busy={busy === "take"} onClick={() => void answer(true)}>
                 Take it
               </button>
-              <button type="button" className="btn btn-sm" aria-busy={busy === "no"} onClick={() => void answer(false)}>
-                Not for me
-              </button>
+              <NotForMe className="btn btn-sm" onPick={(why) => void answer(false, why)} />
             </>
           )}
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => openCompany(l.company)}>

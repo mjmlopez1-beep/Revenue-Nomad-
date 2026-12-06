@@ -48,6 +48,8 @@ import { ICP_FACT } from "@/lib/idealClient";
 import { FactTap } from "./FactTap";
 import { PeerSection } from "../company/sections/Record";
 import { HowThis } from "../HowThis";
+import { ShareButton } from "./ShareButton";
+import { checkedWords } from "@/lib/provenance";
 import "./company.css";
 
 /** The words for this page's fit (the same as Crystal Ball's): what the count is, and a fact not on file. */
@@ -299,6 +301,11 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                   ))}
             </p>
             {i.c.hidden && <p className="m-small">{lockedLine(!!i.c.shownName)}</p>}
+            {checkedWords(i.c.checkedAt) ? (
+              <p className="m-small" data-checked>
+                {checkedWords(i.c.checkedAt)}
+              </p>
+            ) : null}
           </div>
           <div className="cv-acts">
             {i.c.hidden || (i.c.found && !i.c.unlocked) ? (
@@ -349,6 +356,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
               <button type="button" className="m-iconbtn" onClick={() => void acts.follow(id, !i.c.following)} aria-pressed={i.c.following} aria-label={i.c.following ? "Watching" : "Watch"} title={i.c.following ? "Watching. Merlin tells you when it moves." : "Watch: tell me when it moves"}>
                 <Ic n={i.c.following ? "check" : "eye"} />
               </button>
+              <ShareButton companyId={id} />
             </div>
           </div>
         </header>

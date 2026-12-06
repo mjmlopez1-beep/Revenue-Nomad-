@@ -26,6 +26,7 @@
  * never listed. Free on every plan; nothing here spends a credit but a locked company's own unlock, which
  * asks first (ui.unlock). No export.
  */
+import { NotForMe } from "../NotForMe";
 import { evidenceLine, evidencePlan } from "@/lib/billing/rules";
 import { Count, countText } from "../loadState";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -902,9 +903,9 @@ function LeadsStrip({ peers, first, all, onAll, focus, openTeam }: { peers: Retu
   const asks = peers.teams.filter((t) => !t.invited && t.status === "invited");
   const inbox = [...peers.inbox].sort((a, b) => Number(b.status === "new") - Number(a.status === "new") || b.at.localeCompare(a.at));
   const fresh = inbox.filter((l) => l.status === "new").length + asks.length;
-  const answer = async (l: LeadRec, take: boolean) => {
+  const answer = async (l: LeadRec, take: boolean, why?: string) => {
     setBusy(l.id + take);
-    const r = await peersAct({ type: "peer.answer", id: l.id, take });
+    const r = await peersAct({ type: "peer.answer", id: l.id, take, ...(why ? { why } : {}) });
     setBusy(null);
     toast(r.message, !r.ok);
   };
@@ -948,9 +949,7 @@ function LeadsStrip({ peers, first, all, onAll, focus, openTeam }: { peers: Retu
             <button type="button" className="btn btn-sm btn-pine" aria-busy={busy === l.id + "true"} onClick={() => void answer(l, true)}>
               Take it
             </button>
-            <button type="button" className="btn btn-sm" aria-busy={busy === l.id + "false"} onClick={() => void answer(l, false)}>
-              Not for me
-            </button>
+            <NotForMe className="btn btn-sm" disabled={busy === l.id + "false"} onPick={(why) => void answer(l, false, why)} />
           </>
         ) : null}
         <button type="button" className="fy-link" onClick={() => c.openCompany(l.company)}>
@@ -965,7 +964,7 @@ function LeadsStrip({ peers, first, all, onAll, focus, openTeam }: { peers: Retu
     )),
   ];
   const byItems: ReactNode[] = peers.sent.map((l) => (
-    <LeadLine key={l.id} id={l.id} face={l.who.name} line={`${l.name ?? (l.kind ? `A ${l.kind}` : "A company")} to ${l.who.name}`} sub={`${timeAgo(l.at)} · ${l.won ? `${l.who.first} won it, and the win counts for you too` : l.status === "taken" ? `${l.who.first} took it into the pipeline` : l.status === "declined" ? `${l.who.first} said it was not a fit` : "No answer yet"}`}>
+    <LeadLine key={l.id} id={l.id} face={l.who.name} line={`${l.name ?? (l.kind ? `A ${l.kind}` : "A company")} to ${l.who.name}`} sub={`${timeAgo(l.at)} · ${l.won ? `${l.who.first} won it, and the win counts for you too` : l.status === "taken" ? `${l.who.first} took it into the pipeline` : l.status === "declined" ? `${l.who.first} said it was not a fit${l.why ? `: ${l.why.toLowerCase()}` : ""}` : "No answer yet"}`}>
       <span className={`fy-pill${l.status === "taken" ? " fy-pill-volt" : ""}`}>{l.won ? `Won${l.credited ? ` · ${l.credited} credits earned` : ""}` : l.status === "taken" ? `Taken${l.credited ? ` · ${l.credited} credits earned` : ""}` : l.status === "declined" ? "Not taken" : "Waiting"}</span>
       {l.conversationId && (
         <button type="button" className="fy-link" onClick={() => openConversation(c.openPage, l.conversationId!)}>

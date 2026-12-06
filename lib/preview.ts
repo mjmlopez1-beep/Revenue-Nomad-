@@ -519,3 +519,95 @@ export async function preview(q: { fn?: string | null; industry?: string | null;
   answers.set(key, { at: Date.now(), a });
   return a;
 }
+
+/* ---------- the landing page's described preview (signed out, app/landing/skin/LandingPreview.tsx) ---------- */
+
+/**
+ * What the live landing page shows a signed-out visitor for one function: counts, and a few
+ * companies described by their free facts, never named. No name, no domain, no logo, no role
+ * title (a title can carry the company), no person, no rate, no posting. Each row's `key` is made
+ * for this answer alone, so rows from two answers can't be matched up.
+ */
+export interface DescribedRow {
+  key: string;
+  /** "open": an open role in this function now. "hired": a fractional seat in it on file. */
+  kind: "open" | "hired";
+  industry: string | null;
+  employees: string | null;
+  revenue: string | null;
+  /** The HQ's state or region, else its country, else null. */
+  region: string | null;
+  /** The functions the company hired fractionals for (free facts), this one first when it is among them. */
+  hired: string[];
+  /** Open roles at the company now, any function. */
+  openRoles: number;
+  /** Open role: the ISO day it was posted (or first seen). Past seat: its start month (YYYY-MM). */
+  when: string | null;
+}
+
+export interface DescribedAnswer {
+  fn: string;
+  counts: { all: number; hiring: number; hired: number };
+  /** Companies in this function the rows are drawn from (industry and revenue on file). */
+  total: number;
+  rows: DescribedRow[];
+  /** Every function a visitor can pick. */
+  functions: string[];
+}
+
+/** Rows the described answer carries. */
+export const DESCRIBED_ROWS = 6;
+const described = new Map<string, { at: number; a: DescribedAnswer }>();
+
+/** The described preview for one function. Throws PreviewError on a function not on the list. */
+export async function describedPreview(rawFn: string | null | undefined): Promise<DescribedAnswer> {
+  const src = await sourceNow();
+  const fn = pick(rawFn, PREVIEW_FUNCTIONS, "a function") ?? "Sales";
+  const hit = described.get(fn);
+  if (hit && Date.now() - hit.at < ANSWER_FRESH && hit.a.functions === src.options.functions) return hit.a;
+  // The counts are the full preview's, so the two never disagree.
+  const full = await preview({ fn });
+  const key = `described|${fn}`;
+  const open: { row: DescribedRow; at: string }[] = [];
+  const past: { row: DescribedRow; at: string }[] = [];
+  for (const { i, p } of src.infos) {
+    if (!listedCo(i)) continue;
+    const openHere = i.engs.filter((e) => isOpenRole(e) && fnOf(e) === fn);
+    const seat = i.engs.filter((e) => !isOpenRole(e) && fnOf(e) === fn);
+    if (!openHere.length && !(i.fns.includes(fn) && seat.length)) continue;
+    const hired = [...new Set(i.fnState.hired.filter((f) => f !== "Other"))].sort((a, b) => Number(b === fn) - Number(a === fn));
+    const base = {
+      key: answerSeed(p.seed, key),
+      industry: shown(i.c.cells.industry),
+      employees: shown(i.c.cells.employees),
+      revenue: shown(i.c.cells.revenue),
+      region: i.c.region || countryOfInfo(i),
+      hired: hired.slice(0, 4),
+      openRoles: i.engs.filter(isOpenRole).length,
+    };
+    if (openHere.length) {
+      const role = newestOpen(openHere);
+      const when = role.posted ?? role.opened ?? null;
+      open.push({ row: { ...base, kind: "open", when }, at: when ?? "" });
+    } else {
+      const start = [...seat].map((e) => shown(e.cells.start) ?? "").sort().pop() || null;
+      past.push({ row: { ...base, kind: "hired", when: monthOf(start) }, at: start ?? "" });
+    }
+  }
+  open.sort((a, b) => b.at.localeCompare(a.at) || a.row.key.localeCompare(b.row.key));
+  past.sort((a, b) => b.at.localeCompare(a.at) || a.row.key.localeCompare(b.row.key));
+  // Open roles first, at most half the rows while there are past seats to show.
+  const half = Math.ceil(DESCRIBED_ROWS / 2);
+  const opens = open.slice(0, Math.max(half, DESCRIBED_ROWS - past.length));
+  const rows = [...opens, ...past].slice(0, DESCRIBED_ROWS).map((x) => x.row);
+  const a: DescribedAnswer = {
+    fn,
+    counts: { all: full.counts.all, hiring: full.counts.hiring, hired: full.counts.hired },
+    total: open.length + past.length,
+    rows,
+    functions: src.options.functions,
+  };
+  if (described.size >= ANSWER_MAX) described.clear();
+  described.set(fn, { at: Date.now(), a });
+  return a;
+}

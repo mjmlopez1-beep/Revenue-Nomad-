@@ -10,6 +10,7 @@
  * Merlin. Team up on Acme." with the button that opens the team-up or referral waiting for them, the
  * member's note in it. InviteJoins is that alert on its own, for the new design's Home.
  */
+import { NotForMe } from "./NotForMe";
 import { useContext, useEffect, useState } from "react";
 import type { JoinRec, PeersHome } from "@/lib/peersCore";
 import { IconChevron, IconX, timeAgo, useToast } from "../ui/shared";
@@ -102,9 +103,9 @@ export function FromYourPeers({ openCompany }: { openCompany: (id: string) => vo
     if (w) openPeersAt(w);
     ui.openPage("peers");
   };
-  const take = async (id: string, yes: boolean) => {
+  const take = async (id: string, yes: boolean, why?: string) => {
     setBusy(id);
-    const r = await peersAct({ type: "peer.answer", id, take: yes });
+    const r = await peersAct({ type: "peer.answer", id, take: yes, ...(why ? { why } : {}) });
     setBusy(null);
     toast(r.message, !r.ok);
     if (r.ok) setD((x) => (x ? { ...x, leads: x.leads.filter((l) => l.id !== id) } : x));
@@ -133,9 +134,7 @@ export function FromYourPeers({ openCompany }: { openCompany: (id: string) => vo
                   <button type="button" className="btn btn-sm" onClick={() => openCompany(l.company)}>
                     Open the company
                   </button>
-                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => void take(l.id, false)}>
-                    Not for me
-                  </button>
+                  <NotForMe className="btn btn-sm btn-ghost" onPick={(why) => void take(l.id, false, why)} />
                 </div>
               </div>
             </li>
