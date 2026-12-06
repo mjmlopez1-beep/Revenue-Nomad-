@@ -57,15 +57,16 @@ import { alertView } from "../onboard/suggest"; // [ux ws3]
 import { ICP_SKIPPED, holderSeen, holderTarget, personSeen, personTarget, sameBuy, sixSteps, startSteps, stepOneKind, type SixKey, type StepTarget } from "./getStarted";
 import { wallBack, type WallBack } from "./earnBack";
 import { InvitePanel } from "./Invite";
-import { journeyLocal, journeyPaid, journeySteps, tickJourney, type JourneyKey } from "./journey";
+import { isJourneyKey, journeyCard, journeyLocal, journeyPaid, journeySteps, tickJourney, type JourneyKey } from "./journey";
 import { setCompanyIntent } from "./ui3/companyIntent";
 import { atTime, useLayout, useMedia, useStable, useStoredFlag, store, plural } from "./hooks";
-import { UiCtx, CellUiCtx, FactEditor, Anchored, Pro, Sheet, askSpend, cellFlags, markSpent, needsSpendConfirm, showUndo, spendWhat, useAllFlags, useLayer, type AddOpts, type AppPage, type Ui } from "./ui";
+import { UiCtx, CellUiCtx, FactEditor, Anchored, Pro, Sheet, askSpend, tellCapped, cellFlags, markSpent, needsSpendConfirm, showUndo, spendWhat, useAllFlags, useLayer, type AddOpts, type AppPage, type Ui } from "./ui";
+import { companyOpensNow } from "./price";
 import { Seats } from "./Seats";
 import { earnRoom, pickMove, useMoveDismissals } from "./NextMove";
 import { AvatarMenu, CreditsPill, CreditsPopover, TopBar, TopHosts, useRadarNew } from "./TopBar";
 import { MessagesPage, useUnread } from "./Messages";
-import { RadarPage, radarRows, useRadarDay } from "./Radar";
+import { RadarPage, radarRows, useRadarDay, useRadarListed } from "./Radar";
 import { SIG_DAY_RE, YOUR_FEATURE, type RadarRange } from "@/lib/radar/types";
 import { emailMeLink } from "./Settings";
 import { FilterPanel } from "./Filters";
@@ -1039,6 +1040,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const today = useTodayData(todayShown || countWanted, since.at, { roles: rolesNew, follows: since.n }, partial?.today);
   const radarLatest = today.data?.latest ?? null;
   const radarNew = useRadarNew(useMemo(() => radarLatest, [radarLatest?.day, radarLatest?.n]), onScreen === "radar", me.id, today.data !== null); // eslint-disable-line react-hooks/exhaustive-deps
+  const radarListed = useRadarListed();
   /** Home's Crystal Ball companies (today's moves, then the day's top rows): a record opened from Home opens them as Crystal Ball does, and steps through them. */
   const todayIds = useMemo(() => new Set([...(today.data?.moves?.list.map((w) => w.id) ?? []), ...(today.data?.rows.map((r) => r.id) ?? [])]), [today.data]);
   const todayList = useMemo(() => {
@@ -1122,8 +1124,11 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     markSpent();
     showUndo(message, () => act({ type: "undoUnlock", at }));
   };
+  /** The unlock opens a company: at the trial's daily cap the server refuses it, so nothing is asked or quoted (price.ts). */
+  const opensCompany = (t: FactRef) => t.field === "identity" || buysCompany(ownerOf.get(t.id), t);
   const unlock = useStable(async (t: FactRef, opts?: { onWall?: () => void; from?: "crystal"; asked?: boolean }): Promise<boolean> => {
     const k = cellKey(t.id, t.field);
+    if (opensCompany(t) && !companyOpensNow(me)) return (await tellCapped(), false);
     if (!opts?.asked && !(await confirmSpend(costOf(t, opts?.from), whatOf(t)))) return false;
     flagOn("busy", [k]);
     const r = await act({ type: "unlock", entity: t.entity, id: t.id, field: t.field, ...(opts?.from ? { from: opts.from } : {}) }, { quiet: true, silentError: true });
@@ -1149,6 +1154,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   });
   const unlockMany = useStable(async (items: FactRef[], opts?: { confirmed?: boolean; cost?: number }) => {
     const keys = items.map((t) => cellKey(t.id, t.field));
+    if (items.some(opensCompany) && !companyOpensNow(me)) return (await tellCapped(), false);
     const cost = opts?.cost ?? items.reduce((n, t) => n + costOf(t), 0);
     if (!opts?.confirmed && !(await confirmSpend(cost, items.length === 1 ? whatOf(items[0]) : `these ${items.length} facts`))) return false;
     flagOn("busy", keys);
@@ -2880,6 +2886,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [me, journeyTick, journeyTargets, seatStats.n, journeyNet, journeySent, journeyNetCounts],
   );
+  // Getting started, everywhere it is drawn (Home, the rail's card, More, Settings): the journey, one list and one count.
+  const startCard = useMemo(() => journeyCard(journey), [journey]);
   /** Home's props: today's Home (HomePage) and the new look's (Home2, shell/pages.tsx) read the same. */
   const homeProps: HomeProps = {
     me,
@@ -3181,7 +3189,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     totals: waiting && !pf ? null : totals,
     hiringN: hiringNav,
     hiringHot,
-    radarN: today.data ? today.data.newCount || today.data.total || null : null,
+    // One count with the page: the companies Crystal Ball's page lists in its default range (its heading's number).
+    radarN: radarListed ?? (today.data ? (today.data.listed ?? (today.data.newCount || today.data.total)) || null : null),
     // The new look's rail counts the open deals as Pipeline's board and Home's funnel do: Target included.
     pipelineN: pipe && pipelineOpen !== null ? pipelineOpen + pipe.counts.reach : pipelineOpen,
     proposalsN: liveProposals,
@@ -3486,10 +3495,11 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     headerActions,
     start: {
       six,
-      run: (k) => runSix(k),
+      card: startCard,
+      run: (k) => (isJourneyKey(k) ? runJourney(k) : runSix(k)),
       journey,
       runJourney: (k) => runJourney(k),
-      hidden: checkOff || six.next === null,
+      hidden: checkOff || startCard.next === null,
       hide: hideCheck,
       stripOff: (k) => stripsGone.includes(k) || (me.stripsOff ?? []).includes(k),
       dismissStrip: (k) => {
@@ -3632,9 +3642,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
             onUpgrade={() => openPlans(me.plan?.name === "trial" ? "trial" : "billing")}
             onAccount={() => setPop((p) => (p === "menu" ? null : "menu"))}
             accountRef={menuRef}
-            six={six}
+            six={startCard}
             showStart={!ctx.start.hidden}
-            onStart={() => (six.next ? runSix(six.next.key) : goHome())}
+            onStart={() => (startCard.next ? runJourney(startCard.next.key) : goHome())}
           />
         )}
         {navSide && !ui2 && (
@@ -3759,7 +3769,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
           <MoreSheet2
             items={nav2}
             me={me}
-            start={!ctx.start.hidden ? { six, go: () => (six.next ? runSix(six.next.key) : goHome()) } : null}
+            start={!ctx.start.hidden ? { six: startCard, go: () => (startCard.next ? runJourney(startCard.next.key) : goHome()) } : null}
             onNav={navTo2}
             onClose={() => setMoreOpen(false)}
             onUpgrade={() => openPlans(me.plan?.name === "trial" ? "trial" : "billing")}

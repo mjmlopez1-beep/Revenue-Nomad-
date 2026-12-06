@@ -7809,3 +7809,45 @@ div.tp-pcard-when {
     justify-content: center;
   }
 }
+
+/*
+ * Phone tap targets (messaging audit 2026-12-06, item 13): every chip, checkbox and text button is at
+ * least 44px to tap. Sizes and hit areas only: no type, colour or font changes here.
+ */
+@media (max-width: 640px) {
+  .al-chip,
+  .al-switch,
+  .al-tile,
+  .wp-chip,
+  .wp-fbtn,
+  .wp-zbtn,
+  .wb-chip,
+  .wb-askchip,
+  .fd-chip,
+  .ag-radios button {
+    min-height: 44px;
+  }
+  .wp-link,
+  .wp-srclink,
+  .ms2-link {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+  /* A 22px box keeps its look; an invisible ring around it takes the tap. */
+  .pz-check {
+    position: relative;
+  }
+  .pz-check::after {
+    content: "";
+    position: absolute;
+    inset: -11px;
+  }
+  .st-box {
+    width: 44px;
+    height: 44px;
+  }
+  .st-box::before {
+    inset: 11px;
+  }
+}

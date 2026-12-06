@@ -2,8 +2,8 @@
 
 /**
  * Dates on a role the weekly scan follows, in the viewer's own time zone. While the posting is
- * listed: "Open since Oct 2", from the day the job board says it was posted, else from the
- * day our scan first saw it. When the last clean scan of its board did not list it: "Not seen
+ * listed: "Posted Oct 2 · first seen by Merlin Oct 9", "Posted Oct 2", or
+ * "Seen by Merlin Oct 9" when the job board gave no posting day (lib/roleDates.ts). When the last clean scan of its board did not list it: "Not seen
  * in the last scan". Once it comes down: "Role closed Dec 8 · listed 35 days". Shown wherever
  * that seat is shown (the company record, the tables, phone cards).
  *
@@ -11,6 +11,7 @@
  */
 import type { ReactNode } from "react";
 import type { EngagementRec } from "@/lib/tableTypes";
+import { roleDateWords } from "@/lib/roleDates";
 import { plural } from "./hooks";
 import { dayOf, listedDays, shown } from "./model";
 import "./pages.css";
@@ -39,11 +40,11 @@ export function RoleDate({ e }: { e: EngagementRec }) {
           Not seen in the last scan
         </span>
       );
-    const posted = e.posted ? short(dayOf(e.posted)) : null;
+    const words = roleDateWords(e.posted, e.openedAt ?? e.opened, (d) => short(d.length > 10 ? new Date(d) : dayOf(d))) ?? `Seen by Merlin ${seenOn}`;
     return (
-      <span className="tp-role-date open num" title={posted ? `Posted ${posted}. First seen on ${seenOn}.` : `First seen on ${seenOn}`}>
+      <span className="tp-role-date open num">
         <span className="live-dot" aria-hidden />
-        Open since {posted ?? seenOn}
+        {words}
       </span>
     );
   }

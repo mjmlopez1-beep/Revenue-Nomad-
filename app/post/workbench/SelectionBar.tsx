@@ -12,6 +12,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { UnlockQuote } from "@/lib/tableTypes";
 import { COMPANY_PRICE } from "@/lib/tableFields";
+import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
+import { proOpensUsed } from "../display";
 import { useToast } from "../../ui/shared";
 import type { RecordType, Row } from "../model";
 import { useUi } from "../ui";
@@ -73,7 +75,9 @@ export function SelectionBar({
     type === "companies" && guess === 0
       ? `Open ${own.items.length} · free ${me.plan?.name === "trial" ? "on the trial" : "today"}`
       : `Unlock ${own.items.length} · ${creditWords(guess)}`;
-  const coLabel = `Open ${cos.length} ${cos.length === 1 ? "company" : "companies"} · ${coGuess(cos.length) === 0 ? `free ${me.plan?.name === "trial" ? "on the trial" : "today"}` : creditWords(coGuess(cos.length))}`;
+  // The trial's companies for today are used: no quote, no price, the button says when they open (price.ts).
+  const capped = isCo && proOpensUsed(me);
+  const coLabel = capped ? `${CAPPED_SHORT}: ${cappedCount(me.proOpens?.of)}` : `Open ${cos.length} ${cos.length === 1 ? "company" : "companies"} · ${coGuess(cos.length) === 0 ? `free ${me.plan?.name === "trial" ? "on the trial" : "today"}` : creditWords(coGuess(cos.length))}`;
   const ask = async (w: "rows" | "cos") => {
     setErr(null);
     setWhat(w);
@@ -108,20 +112,20 @@ export function SelectionBar({
           </button>
           {q.fits > 0 && (
             <button type="button" className="wb-sel-btn wb-sel-primary" onClick={() => void run()} disabled={busy === "run"} aria-busy={busy === "run"} autoFocus>
-              {busy === "run" ? "Opening" : `${q.cost ? "Unlock" : "Open"} ${q.fits} · ${creditWords(q.cost)}`}
+              {busy === "run" ? "Opening" : `Open ${q.fits} · ${creditWords(q.cost)}`}
             </button>
           )}
         </span>
       ) : (
         <>
           {cos.length > 0 && (
-            <button type="button" className="wb-sel-btn wb-sel-primary" onClick={() => void ask("cos")} disabled={!!busy} aria-busy={busy === "quote" && what === "cos"}>
+            <button type="button" className="wb-sel-btn wb-sel-primary" onClick={() => void ask("cos")} disabled={!!busy || proOpensUsed(me)} aria-busy={busy === "quote" && what === "cos"}>
               {busy === "quote" && what === "cos" ? "Getting the price" : coLabel}
             </button>
           )}
           {own.items.length > 0 && (
-            <button type="button" className="wb-sel-btn wb-sel-primary" onClick={() => void ask("rows")} disabled={!!busy} aria-busy={busy === "quote" && what === "rows"}>
-              {busy === "quote" && what === "rows" ? "Getting the price" : label}
+            <button type="button" className="wb-sel-btn wb-sel-primary" onClick={() => void ask("rows")} disabled={!!busy || capped} aria-busy={busy === "quote" && what === "rows"}>
+              {busy === "quote" && what === "rows" ? "Getting the price" : capped ? `${CAPPED_SHORT}: ${cappedCount(me.proOpens?.of)}` : label}
             </button>
           )}
           {wait > 0 && <span className="wb-sel-wait">{wait === 1 ? "1 opens" : `${wait} open`} after the company</span>}

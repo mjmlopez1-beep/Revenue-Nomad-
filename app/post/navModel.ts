@@ -188,7 +188,7 @@ export const GROUPS2 = [
   { key: "top", label: null },
   { key: "data", label: "Data" },
   { key: "signals", label: "Signals" },
-  { key: "close", label: "Close" },
+  { key: "close", label: "Win" },
   { key: "community", label: "Community" },
   { key: "automate", label: "Automate" },
   { key: "workspace", label: "Workspace" },

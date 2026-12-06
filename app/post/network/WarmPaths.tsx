@@ -67,10 +67,10 @@ const BAND_W: Record<string, [number, string]> = { Strong: [6, "#073F2F"], Good:
 
 /** The quadrants, said honestly: the lines sit in the middle of the member's own companies. */
 export const QUADRANTS: Record<Zone, { title: string; hint: string }> = {
-  go: { title: "Go now", hint: "Fits you better, and one of your warmer ways in. Ask for the intro." },
-  find: { title: "Find a way in", hint: "Fits you better, but your way in is colder. Connect your network, or ask a fellow fractional." },
-  warm: { title: "Keep warm", hint: "A warmer way in, a looser fit. Stay in touch, ask who they know." },
-  watch: { title: "Watch", hint: "A looser fit and a colder way in. Merlin tells you when that changes." },
+  go: { title: "Warm path now", hint: "Fits you better, and you have a way in: someone who can introduce you to the person who decides. Ask for the intro." },
+  find: { title: "No path yet", hint: "Fits you better, but nobody you know can introduce you yet. Connect your network, or ask a fellow fractional." },
+  warm: { title: "Stay in touch", hint: "A looser fit, but someone you know is close. Stay in touch, ask who they know." },
+  watch: { title: "Watching", hint: "A looser fit, and nobody you know is close yet. Merlin tells you when that changes." },
 };
 const SRC_TAG: Record<WaySource, string> = {
   google: "Google",
@@ -646,7 +646,7 @@ function MapCard({
           : warmest === "Direct connection"
             ? "Your warmest way in today is a direct connection: someone you know yourself, with nobody in between."
             : warmest !== "Warm intro"
-              ? `Your warmest way in today is ${warmest === "Direct outreach" ? "direct outreach" : `a ${warmest.toLowerCase()}`}, so even Go now is a cold start. Connect your network to warm them up.`
+              ? `Your warmest way in today is ${warmest === "Direct outreach" ? "direct outreach" : `a ${warmest.toLowerCase()}`}, so even Warm path now is a cold start. Connect your network to warm them up.`
               : "Your warmest way in today is a warm intro."}
         {!ex && rows.length < v.rows.length ? ` The map shows the best ${rows.length} across the four quadrants. The list has ${v.rows.length < v.total ? `your best ${n(v.rows.length)} of ${n(v.total)}` : `all ${n(v.total)}`}.` : ""}
       </p>

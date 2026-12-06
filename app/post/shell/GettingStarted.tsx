@@ -1,13 +1,12 @@
 "use client";
 
 /**
- * Getting started in the new look (BUILD_PLAN F6, getStarted.ts sixSteps): the rail's card
- * ("2 of 5 done", a tick per step, "Next: Open your first company"), and the list Home shows
- * (each step with what it takes, what it gives, the time, and its button). Every tick is derived
- * from what the member has; step 6 (evidence) is Close only (left out without it).
+ * Getting started in the new look: the rail's card ("2 of 6 done", a tick per step, "Next: Pick
+ * your first target"), and the list Home shows (each step with what it takes, what it gives, the
+ * time, and its button). One list for the whole app: the activation journey (journey.ts
+ * journeyCard), in CLAUDE.md's order, with the count every page's "Step 2 of 6" reads.
  */
-import type { SixKey, SixSteps } from "../getStarted";
-import { sixLine } from "../getStarted";
+import { journeyCount as sixLine, type JourneyKey, type StartCard as SixSteps } from "../journey";
 import "./shell.css";
 
 /** The rail's card. A click runs the next step. */
@@ -34,7 +33,7 @@ export function GettingStartedCard({ six, onClick }: { six: SixSteps; onClick: (
 }
 
 /** The steps as a list (Home), with each one's button. `onHide` closes the list. */
-export function GettingStartedList({ six, onRun, onHide }: { six: SixSteps; onRun: (k: SixKey) => void; onHide?: () => void }) {
+export function GettingStartedList({ six, onRun, onHide }: { six: SixSteps; onRun: (k: JourneyKey) => void; onHide?: () => void }) {
   return (
     <section className="ws-steps" aria-labelledby="ws-steps-h">
       <div className="ws-steps-head">

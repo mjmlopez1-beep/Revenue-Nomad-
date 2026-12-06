@@ -23,11 +23,11 @@ export const GROUP_HELP: Record<TuneGroup, string> = {
 /** Each kind's color in the chips and the legend (crystal.css .sg-<tone>): brand evergreen, lime, gold and moss, plus plum, sky and coral. */
 export const GROUP_TONE: Record<TuneGroup, "gold" | "moss" | "plum" | "sky" | "ever" | "lime" | "coral"> = { role: "gold", seat: "moss", lead: "plum", adj: "sky", rep: "ever", grow: "lime", gap: "coral" };
 
-export type Strength = "Strong" | "Building" | "Early";
-/** Each strength in one plain sentence (STRENGTH_LEGEND in short). */
+export type Strength = "High" | "Medium" | "Low";
+/** Each band in one plain sentence (STRENGTH_LEGEND in short): the one scale, Likely: High, Medium or Low. */
 export const STRENGTH_HELP: Record<Strength, string> = {
-  Strong: "Strong: recent signs that add up. The likeliest to bring in a fractional soon, so reach out now.",
-  Building: "Building: the signs are adding up. Not urgent yet, and a good time to get known there.",
-  Early: "Early: one sign so far. Worth watching, and worth acting on if another appears.",
+  High: "Likely: High. Recent signs that add up. The likeliest to bring in a fractional soon, so reach out now.",
+  Medium: "Likely: Medium. The signs are adding up. Not urgent yet, and a good time to get known there.",
+  Low: "Likely: Low. One sign so far. Worth watching, and worth acting on if another appears.",
 };
-export const STRENGTHS: Strength[] = ["Strong", "Building", "Early"];
+export const STRENGTHS: Strength[] = ["High", "Medium", "Low"];

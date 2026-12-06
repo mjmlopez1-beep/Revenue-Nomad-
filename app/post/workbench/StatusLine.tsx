@@ -5,6 +5,7 @@
  * the trial and Pro how many of today's free company opens are used.
  */
 import type { Me } from "@/lib/tableTypes";
+import { cappedCount } from "@/lib/priceWords";
 
 export function StatusLine({ me, run }: { me: Pick<Me, "proOpens" | "plan">; run: { label: string; filled: number; of: number; spent: number } | null }) {
   if (run)
@@ -14,10 +15,9 @@ export function StatusLine({ me, run }: { me: Pick<Me, "proOpens" | "plan">; run
       </span>
     );
   if (me.proOpens) {
-    const used = me.proOpens.of - me.proOpens.left;
     return (
       <span className="wb-status" aria-live="polite">
-        Trial: {me.proOpens.left} of {me.proOpens.of} companies left today. Each opens free, with everything on it{used >= me.proOpens.of ? ". More open tomorrow" : ""}.
+        {me.proOpens.left > 0 ? `Trial: ${me.proOpens.left} of ${me.proOpens.of} companies left today. Each opens free, with everything on it.` : `Trial: ${cappedCount(me.proOpens.of)}`}
       </span>
     );
   }

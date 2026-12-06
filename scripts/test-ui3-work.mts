@@ -339,7 +339,7 @@ async function main() {
   await settle();
   const t2 = (await tRuns())[0];
   // In this code the trial doesn't charge past its daily opens: it stops opening until tomorrow. A run then spends nothing, says why, and doesn't fail.
-  check("past the trial's daily opens nothing is spent: the company steps say the limit, and the run doesn't fail", !!t2 && t2.id !== t1?.id && t2.spent === 0 && /opened 40 companies today/.test(t2.nodes.find((x) => x.node === "s_open")?.note ?? "") && t2.status !== "failed" && t2.nodes.find((x) => x.node === "s_send")?.status === "skipped", t2?.nodes.map((x) => [x.node, x.status, x.note]));
+  check("past the trial's daily opens nothing is spent: the company steps say the limit, and the run doesn't fail", !!t2 && t2.id !== t1?.id && t2.spent === 0 && /Today's 40 free opens are used/.test(t2.nodes.find((x) => x.node === "s_open")?.note ?? "") && t2.status !== "failed" && t2.nodes.find((x) => x.node === "s_send")?.status === "skipped", t2?.nodes.map((x) => [x.node, x.status, x.note]));
   check("…and nothing counts toward the limit", (await tRuns()).reduce((n2, r) => n2 + r.spent, 0) === 0);
   /* ---------- Pro: the step that spends, and the monthly limit end to end (acceptance F21) ---------- */
   console.log("\nPro: Find their email and the monthly limit");

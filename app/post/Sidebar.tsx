@@ -20,7 +20,7 @@ import { plural } from "./hooks";
 import { TAB_KEYS, TAB_KEYS2, moreOn, moreOn2, planLine, type NavIcon as NavIconName, type NavItem, type NavItem2 } from "./navModel";
 import { MemberChip, NavGroups2, NavIcon2, PlanLine2 } from "./shell/Rail";
 import { GettingStartedCard } from "./shell/GettingStarted";
-import type { SixSteps } from "./getStarted";
+import type { StartCard as SixSteps } from "./journey";
 import type { Me, PlanView } from "@/lib/tableTypes";
 import { Divider } from "../ui/fractions/lazy";
 

@@ -134,7 +134,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "What happens to a rate I share?",
-      `A rate you add to a seat sits behind a lock, and a member spends 1 credit to see it. It also counts in the rate benchmarks. Or you can share a rate for the benchmarks only. Then it counts in the medians and is never shown with your name or the seat. A benchmark shows a number only once ${RATE_FLOOR} people have a rate in it, or ${RATE_INDEX_FLOOR} where survey data is included. It never says who they are.`,
+      `A rate you add to a seat sits behind a lock, and a member spends 1 credit to see it. It also counts in the rate benchmarks. Or you can share a rate for the benchmarks only. Then it counts in the medians and is never shown with your name or the seat. A benchmark shows a number only once ${RATE_FLOOR} people have a rate in it. Some benchmarks also include rates from the Revenue Nomad Rate Index, a survey of fractionals; those need ${RATE_INDEX_FLOOR} people. It never says who they are.`,
     ],
     [
       "Do I earn for confirming a fact?",

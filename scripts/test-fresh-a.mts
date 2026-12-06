@@ -151,7 +151,7 @@ const fnFrom = (file: string, name: string) => {
   check("the record's last line", /"Seat scan": "Merlin's own research"/.test(read("app/post/company/sections/env.tsx")));
   check("Your seats keeps Merlin's capital", /\.toLowerCase\(\)\.replace\(\/\^merlin\/, "Merlin"\)/.test(read("app/post/seatsPage/SeatsData.tsx")));
   const auto = read("app/onboard/AutoSetup.tsx").replace(/\/\*[\s\S]*?\*\//g, "");
-  check("set-up: your fractional directory profile", /Use your fractional directory profile/.test(auto) && /Your fractional directory profile link/.test(auto) && !/Revenue Nomad/.test(auto));
+  check("set-up: your Revenue Nomad profile, by the name members know, and never \"directory profile\" or \"engagements\"", /Use your Revenue Nomad profile/.test(auto) && /Your Revenue Nomad profile link/.test(auto) && !/directory profile|engagements it has/.test(auto));
   for (const f of ["app/onboard/setupModel.ts", "app/post/Seats.tsx", "app/post/Fractionals.tsx", "app/post/fractionals/FractionalsPage.tsx"])
     check(`${f}: no second brand`, !/Revenue Nomad/.test(read(f).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")));
 }
@@ -162,7 +162,8 @@ const fnFrom = (file: string, name: string) => {
   eq("the spend button for an email", spendGo("their email", "Open"), "See email");
   eq("for a phone", spendGo("their phone number", "Open"), "See phone");
   eq("anything else keeps the page's word", spendGo("the seat's rate", "Open"), "Open");
-  check("the spend dialog uses it", /\{x\.go \?\? spendGo\(x\.what, say\("Unlock"\)\)\}/.test(read("app/post/ui.tsx")));
+  // A company's dialog says "Open", the one verb for a company (messaging audit 2026-12-06, item 5); the rest use spendGo.
+  check("the spend dialog uses it", /\{x\.go \?\? \(x\.what === COMPANY_WHAT \? "Open" : spendGo\(x\.what, say\("Unlock"\)\)\)\}/.test(read("app/post/ui.tsx")));
 
   const factWord = fnFrom("app/post/company/sections/Facts.tsx", "factWord") as (l: string) => string;
   eq("the fix question says headquarters", `What's the right ${factWord("HQ")}?`, "What's the right headquarters?");

@@ -122,6 +122,7 @@ function todayFrom(j: TodayAnswer, sinceIso: string | null, local: { roles: numb
     newCount: j.radar.newCount,
     ...(typeof j.radar.predicted === "number" && typeof j.radar.hiring === "number" ? { predicted: j.radar.predicted, hiring: j.radar.hiring } : homeCounts(j.radar.rows)),
     total: typeof j.radar.total === "number" && j.radar.total > 0 ? j.radar.total : 0,
+    listed: typeof j.radar.listed === "number" ? j.radar.listed : null,
     since: s ?? (sinceIso ? { radar: j.radar.newCount, roles: local.roles, follows: local.follows, sinceIso } : null),
     from: "today",
     moves: j.moves && Array.isArray(j.moves.list) ? j.moves : null,
@@ -225,7 +226,7 @@ export function LeadCard({ i, row, me, onOpen, title = "Your best lead today" }:
                 <IconLock size={12} /> The fractional who held their {seatFn ?? "last"} seat is on file: your warm way in.
               </>
             ) : (
-              `No seat holder on file yet. ${crystal && crystal !== "used" ? "Open" : "Unlock"} it to see what Merlin has.`
+              "No seat holder on file yet. Open it to see what Merlin has."
             )}
           </p>
           {crystal === "used" ? <p className="td-used">{CRYSTAL_USED_UNLOCK}</p> : null}

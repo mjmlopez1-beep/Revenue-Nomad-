@@ -255,6 +255,62 @@ export function stepDoneWord(j: Pick<Journey, "steps" | "of">, k: JourneyKey): s
   return s?.done ? `Step ${s.n} done. ` : "";
 }
 
+/* ---------- the one Getting started list (Home, the rail card, More, Settings, set-up's last screen) ---------- */
+
+/** About how many minutes each step takes, for "about 12 minutes left". */
+export const JOURNEY_MIN: Record<JourneyKey, number> = { pipeline: 2, network: 3, invite: 1, enrich: 5, unlock: 1, draft: 3, email: 2 };
+
+/** A step as the Getting started list draws it: what it takes, what it gets, the time and the button. */
+export interface StartStep {
+  key: JourneyKey;
+  n: number;
+  label: string;
+  takes: string;
+  gives: string;
+  time: string;
+  go: string;
+  pill?: string;
+  pillKind?: "earn" | "free";
+  done: boolean;
+}
+export interface StartCard {
+  steps: StartStep[];
+  done: number;
+  of: number;
+  next: StartStep | null;
+  minutes: number;
+}
+
+/**
+ * The journey as the Getting started list: the same steps, the same order and the same count as every "Step 2 of 6" on
+ * a page (stepWords), so Home, the rail's card, More and Settings can never show another list or another total.
+ */
+export function journeyCard(j: Journey): StartCard {
+  const steps: StartStep[] = j.steps.map((s) => ({
+    key: s.key,
+    n: s.n,
+    label: s.label,
+    takes: s.why,
+    gives: s.gets,
+    time: `${JOURNEY_MIN[s.key]} ${JOURNEY_MIN[s.key] === 1 ? "minute" : "minutes"}`,
+    go: s.go,
+    ...(s.key === "enrich" ? { pill: "Earns credits", pillKind: "earn" as const } : {}),
+    done: s.done,
+  }));
+  const next = j.next ? steps.find((s) => s.key === j.next!.key) ?? null : null;
+  return { steps, done: j.done, of: j.of, next, minutes: steps.filter((s) => !s.done).reduce((n, s) => n + JOURNEY_MIN[s.key], 0) };
+}
+/** "2 of 6 done": the one count, everywhere Getting started is counted. */
+export const journeyCount = (j: Pick<Journey, "done" | "of">) => `${j.done} of ${j.of} done`;
+/** Home's first-visit line: "4 steps left to get set up. About 10 minutes." */
+export function stepsLeftLine(c: Pick<StartCard, "done" | "of" | "minutes">): string {
+  const left = c.of - c.done;
+  if (left <= 0) return "You are set up. Your moves for today are below.";
+  return `${left} ${left === 1 ? "step" : "steps"} left to get set up. About ${Math.max(1, c.minutes)} ${c.minutes === 1 ? "minute" : "minutes"}.`;
+}
+/** A JourneyKey, told apart from the old six steps' keys (a button may run either). */
+export const isJourneyKey = (k: string): k is JourneyKey => (JOURNEY_ORDER as readonly string[]).includes(k);
+
 const KEY = (id: string) => `tp_journey_${id}`;
 /** Steps ticked on this device. Never throws: storage can be off. */
 export function journeyLocal(memberId: string): Set<JourneyKey> {

@@ -620,7 +620,7 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
     );
   }
   if (way.kind === "role") {
-    const when = postedWords(way.since);
+    const when = postedWords(way.since, Date.now(), way.posted !== false);
     return (
       <>
         <span className="mv-label">Your way in</span>

@@ -5,6 +5,7 @@
  * locks and prices, so a column here spends exactly as the same cell does there (one purchase per
  * click, a lock another control buys is quiet). Keyed by the ids in columns.ts.
  */
+import { evidenceLine, evidencePlan } from "@/lib/billing/rules";
 import type { ReactNode } from "react";
 import type { Row } from "../model";
 import { coverOf, personCoverOf, personNoun, personUnseen, ADD_AFTER_NAME, PERSON_NO_ADD } from "../model";
@@ -24,8 +25,8 @@ export function ClosestCell({ id }: { id: string }) {
   const close = useUi().me.plan?.canClose ?? true;
   if (!close)
     return (
-      <button type="button" className="wb-pill-gate wb-pill-btn" onClick={(e) => (e.stopPropagation(), openPlans("proposals"))} title="Evidence Bank is on the Close plan">
-        Close
+      <button type="button" className="wb-pill-gate wb-pill-btn" onClick={(e) => (e.stopPropagation(), openPlans("proposals"))} title={evidenceLine()}>
+        {evidencePlan()}
       </button>
     );
   const r = closestOf(id);

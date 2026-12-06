@@ -537,7 +537,7 @@ export function LockedName({ seed, className, shown }: { seed: string; className
     return (
       <span className={`locked-name locked-name-shown${className ? ` ${className}` : ""}`}>
         {shown}
-        <span className="sr-only">. Named free today on your plan. Unlock it to make it yours.</span>
+        <span className="sr-only">. Locked. Free to open on your plan.</span>
       </span>
     );
   return (

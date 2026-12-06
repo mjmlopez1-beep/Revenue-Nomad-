@@ -180,7 +180,7 @@ export function HeroRecord({ example, onJoin }: { example: PreviewExample | null
           <div className="lp-rec-sec">
             <div className="lp-rec-k">
               <span>{open.function} role · Open now</span>
-              {dayLabel(open.when) ? <span className="lp-rec-when num">Open since {dayLabel(open.when)}</span> : null}
+              {dayLabel(open.when) ? <span className="lp-rec-when num">Posted {dayLabel(open.when)}</span> : null}
             </div>
             <dl className="lp-rows">
               <Row k="Role">

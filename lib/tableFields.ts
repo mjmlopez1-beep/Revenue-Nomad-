@@ -311,7 +311,7 @@ export const PRO_OPENS_DAILY = TRIAL_OPENS_DAILY;
  */
 export const OPENS_RULE = `${OPEN_LINE} The trial opens up to ${TRIAL_OPENS_DAILY} companies a day, with everything on them.`;
 /** Said when the trial's companies for today are used (the 41st is refused, nothing is spent). */
-export const TRIAL_OPENS_USED = `You've opened ${TRIAL_OPENS_DAILY} companies today, the most your trial opens in a day. More open tomorrow. Pro opens everything, with no daily limit.`;
+export const TRIAL_OPENS_USED = `Today's ${TRIAL_OPENS_DAILY} free opens are used. More open tomorrow. Pro opens everything, with no daily limit.`;
 /** @deprecated The old name of TRIAL_OPENS_USED. */
 export const PRO_OPENS_USED = TRIAL_OPENS_USED;
 /**

@@ -28,7 +28,8 @@ import { useToast } from "../../ui/shared";
 import { useUi } from "../ui";
 import { loadPipeline, pipelineAct } from "../pipelineStore";
 import { openPlans } from "../Billing";
-import { freeToday } from "../display";
+import { freeToday, planKind, proOpensUsed } from "../display";
+import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { rowOpensFree } from "../todayModel";
 import { openItem } from "../Activity";
 import { openContract } from "../contracts/open";
@@ -117,6 +118,7 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
   const facts = i.c.hidden ? coFacts(i) : m.facts;
   const drafts = !!noteFacts(m, w.row, me);
   const opensFree = m.hidden && rowOpensFree(me);
+  const capped = planKind(me) === "trial" && proOpensUsed(me);
 
   // Mark as sent, or the note used: the move is done and the company goes into the pipeline at Sent (lib/table.ts "move").
   // A company that left today's moves since (a new day's Crystal Ball) still goes in, as any drafted note does (pipeline.sent):
@@ -148,6 +150,12 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
     <button type="button" className="m-btn m-btn-primary" onClick={() => ((used.current = false), setNote(true))}>
       <Ic n="send" />
       Review your note
+    </button>
+  ) : m.hidden && capped ? (
+    // The trial's 40 opens are used today: no "Open it free" the server would refuse (messaging audit, item 1).
+    <button type="button" className="m-btn m-btn-primary" disabled aria-describedby={`cap-${m.id}`}>
+      <Ic n="lock" />
+      {CAPPED_SHORT}
     </button>
   ) : m.hidden ? (
     opensFree ? (
@@ -202,13 +210,18 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
             <Ic n="arrow" />
           </a>
         ) : null}
-        {drafts || (m.hidden && opensFree) || (m.do === "find" && m.find) ? (
+        {drafts || (m.hidden && (opensFree || capped)) || (m.do === "find" && m.find) ? (
           <button type="button" className="m-btn m-btn-ghost" onClick={() => c.openCompany(m.id)}>
             {m.do === "find" && !drafts ? "Add who you find" : "See the company"}
             <Ic n="arrow" />
           </button>
         ) : null}
       </div>
+      {m.hidden && capped && !drafts ? (
+        <p className="nm-cap" id={`cap-${m.id}`}>
+          Trial: {cappedCount(me.proOpens?.of)}
+        </p>
+      ) : null}
       {note && (
         <NoteSheet
           key={m.id}

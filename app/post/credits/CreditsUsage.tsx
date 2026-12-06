@@ -38,6 +38,7 @@ import { IconSearch, Num } from "../../ui/shared";
 import { atTime, plural } from "../hooks";
 import { ledgerLine, owedLine, unlockLimitLine } from "../ledger";
 import { freeCompanyNow, freeTodayWords, onPaidPlan, planKind, planRuleLine } from "../display";
+import { planPrice } from "../price";
 import { useUi } from "../ui";
 import {
   Review,
@@ -585,6 +586,8 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
     </section>
   );
   const maxKind = Math.max(1, ...kinds.map((k) => k.earned + k.spent));
+  // What a fact costs on the member's plan (price.ts): free on Pro, Close and the trial once the company is open.
+  const factPrice = planPrice(me, "fact");
   const usage = (
     <section className="cnu-card" aria-labelledby="cnu-us">
       <div className="cnu-head">
@@ -615,11 +618,12 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
           <li>
             <span className="cnu-kind-t">
               <strong>Facts</strong>
-              <span className="cnu-kind-c">1 credit</span>
+              <span className="cnu-kind-c">{factPrice.free ? (me.openAll ? "Free on your plan" : "Free once the company is open") : factPrice.tag}</span>
             </span>
             <span className="cnu-kind-s">
-              A name and title, an email, a rate, an ended seat&apos;s end date.
-              Yours for good.
+              {factPrice.free
+                ? "A name and title, a rate, an ended seat's end date. An email or phone number is 1 credit."
+                : "A name and title, an email, a rate, an ended seat's end date. Yours for good."}
             </span>
           </li>
           <li>

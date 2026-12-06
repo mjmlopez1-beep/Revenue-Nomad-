@@ -214,12 +214,15 @@ export function radarEmailDue(every: RadarEvery, lastMailIso: string | null | un
  */
 export type RadarRange = "today" | "7d" | "30d";
 /**
- * Crystal Ball's one strength scale, everywhere a member reads it (the page, its table, Warm paths,
- * emails): Strong, Building, Early. The server's bands (High, Medium, Low) are never shown as words.
+ * Crystal Ball's one scale, everywhere a member reads it (the page, its table, its counts, Warm paths,
+ * emails, the landing): Likely: High, Medium or Low (messaging audit 2026-12-06, M11). Never a second
+ * set of words for the same bands.
  */
-export const STRENGTH_WORD = { High: "Strong", Medium: "Building", Low: "Early" } as const;
+export const STRENGTH_WORD = { High: "High", Medium: "Medium", Low: "Low" } as const;
 export type StrengthWord = (typeof STRENGTH_WORD)[keyof typeof STRENGTH_WORD];
-export const STRENGTH_LEGEND = "Strong: likely soon. Building: signs adding up. Early: one sign so far.";
+/** The scale's name, said before a band where no "Likely" column heads it: "Likely: High". */
+export const likelyWord = (band: keyof typeof STRENGTH_WORD) => `Likely: ${STRENGTH_WORD[band]}`;
+export const STRENGTH_LEGEND = "Likely: High, soon. Medium, signs adding up. Low, one sign so far.";
 /** Today's range with no signal dated today: said, and the latest shown instead. */
 export const NO_SIGNALS_TODAY = "No new signals today. Showing your latest.";
 

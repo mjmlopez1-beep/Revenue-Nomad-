@@ -199,10 +199,10 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
   // or the other way round. Crystal Ball loaded with no row here: quiet. Not loaded yet: a dated fact from the last 30 days.
   const radarDay = c.shell.radar.data?.today ?? new Date(now).toISOString().slice(0, 10);
   const st = radar ? strengthOf(radar, radarDay) : null;
-  const sigWords = st ? (st.word === "Strong" ? "A strong signal" : st.word === "Building" ? "Signals building" : "An early signal") : null;
+  const sigWords = st ? `Likely: ${st.word}` : null;
   const recentFact = !c.shell.radar.data && events.some((e) => now - Date.parse(`${e.at}T12:00:00Z`) <= SIGNAL_FULL_DAYS * DAY);
   const need = role?.mine ? "Hiring now" : role ? "Hiring" : sigWords ?? (recentFact ? "An early signal" : i.c.friendly.fractional ? "Hired fractionals before" : "Quiet for now");
-  const needHead = role?.mine ? "It needs your expertise now." : role ? "Demand is building." : st ? (st.word === "Strong" ? "Demand is strong right now." : st.word === "Building" ? "Demand is building." : "An early signal.") : recentFact ? "An early signal." : "Quiet, for now.";
+  const needHead = role?.mine ? "It needs your expertise now." : role ? "Demand is building." : st ? (st.word === "High" ? "Demand is strong right now." : st.word === "Medium" ? "Demand is building." : "An early signal.") : recentFact ? "An early signal." : "Quiet, for now.";
   const firstSig = radar?.sigs?.[0] ?? null;
   const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal on file";
   const via = best?.nodes.find((n) => n.role === "person");

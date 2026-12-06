@@ -23,6 +23,8 @@
  * draft, example rows labelled Example (never sent, never counted) and suggested fractionals.
  * Phones: one column. The list, then a conversation or a new message fills the screen.
  */
+import { planShow } from "@/lib/soon";
+import { closeHidden } from "@/lib/billing/rules";
 import { countText } from "../loadState";
 import { WorkflowDrafts } from "../alerts/Workflows";
 import { Outbox } from "../send/Send";
@@ -35,7 +37,8 @@ import { clientKinds, seatWords } from "@/lib/partners";
 import { draftMessage, draftWords, type DraftFacts, type DraftReason } from "@/lib/messagesDraft";
 import { HIDDEN_COMPANY } from "@/lib/tableFields";
 import { IconChevron, IconPlus, IconSearch, LockedName, TileLogo, errorText, initials, useToast, val } from "../../ui/shared";
-import { FactCell, askSpend, needsSpendConfirm, spendWhat, useFocusTrap, useUi } from "../ui";
+import { FactCell, askSpend, needsSpendConfirm, spendWhat, tellCapped, useFocusTrap, useUi } from "../ui";
+import { companyOpensNow } from "../price";
 import type { FactRef } from "../model";
 import { useApp } from "../shell/pages";
 import { PageStrip } from "../shell/PageStrip";
@@ -302,6 +305,8 @@ export function Messages2() {
   const sendNew = async (text: string): Promise<string | null> => {
     if (!to) return "Pick who to write to under Suggested.";
     if (needNow) {
+      // The trial's companies for today are used: said here, before anything is asked or quoted (price.ts).
+      if (needNow.field === "identity" && !companyOpensNow(me)) return (await tellCapped(), "");
       const cost = unlockSendCost(me, needNow);
       if (needsSpendConfirm(cost) && me.credits >= cost) {
         const yes = await askSpend({ cost, what: spendWhat(needNow), credits: me.credits, then: `Then your message to ${to.first} sends.`, go: needNow.field === "identity" ? "Open and send" : "Unlock and send" });
@@ -1404,9 +1409,11 @@ function CompanyCard({ id, label, fallbackName, seat, entries, onPass }: { id: s
             <button type="button" className="ms2-link" onClick={() => app.openCompany(id)}>
               Open the company
             </button>
-            <button type="button" className="ms2-link" onClick={() => app.openPage("proposals")}>
-              Start a proposal <span className="ms2-pill">Close</span>
-            </button>
+            {planShow().soon.includes("proposals") ? null : (
+              <button type="button" className="ms2-link" onClick={() => app.openPage("proposals")}>
+                Start a proposal <span className="ms2-pill">{closeHidden() ? "Pro" : "Close"}</span>
+              </button>
+            )}
           </>
         ) : info ? (
           <>

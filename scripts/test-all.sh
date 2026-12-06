@@ -135,6 +135,9 @@ RN_MCP_TEST=1 serve mcp node scripts/test-mcp.mjs
 RN_MCP_TEST=1 RN_OPENAI_APPS_CHALLENGE=qa-openai-challenge-token serve mcp-directory npx tsx scripts/test-mcp-directory.mts
 # What members read about prices: the connector's words and unlock plans for the bundles (who held a seat with their role, contact details after the name, people after the company) on view data shaped as the server sends it, and the landing page's matrix and Questions.
 run prices npx tsx scripts/test-prices.mts
+# The messaging audit (2026-12-06): the trial cap never quotes a refused charge, one plan-aware price, one journey,
+# one Crystal Ball scale, empty states that agree, honest role dates, a footer the wordmark never covers.
+run msgfix npx tsx scripts/test-msgfix.mts
 # The copy guard (scripts/test-copy.mts): member-facing strings with no em dash, no "AI" in the app's own words, "Claude" only where a member connects their own, "Merlin" speaking (not "Revenue Nomad" or "we"), no LinkedIn on the public pages, and the Phase 2 rewrites. Reads the source, in process.
 run copy npx tsx scripts/test-copy.mts
 # Outside steps stay current (scripts/test-external-steps.mts, lib/externalSteps.ts, docs/external-steps.md): every app's steps in another app (LinkedIn, Claude, ChatGPT, Claude Code, Cursor, Google, Granola, Fathom, Slack) carry the vendor's help page and a check no older than 45 days, no UI file spells out another app's menu words itself, and the surfaces read the module. In process, reads the source.

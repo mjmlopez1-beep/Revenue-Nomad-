@@ -123,10 +123,10 @@ export function sigParts(line: string): { what: string; more: string | null } {
 }
 
 /**
- * How strong a company's case is, said plainly (the band Merlin scored, never odds): Strong (High), Building (Medium),
- * Early (Low or not scored), with the reason: how many signals, and the newest one's day.
+ * How likely a company is to hire, said plainly (the band Merlin scored, never odds): High, Medium, Low (or not
+ * scored), with the reason: how many signals, and the newest one's day.
  */
-export function strengthOf(row: Pick<RadarRow, "band" | "sigs">, today: string): { word: "Strong" | "Building" | "Early"; reason: string } {
+export function strengthOf(row: Pick<RadarRow, "band" | "sigs">, today: string): { word: "High" | "Medium" | "Low"; reason: string } {
   const word = STRENGTH_WORD[row.band === "High" || row.band === "Medium" ? row.band : "Low"];
   const sigs = row.sigs ?? [];
   const n = sigs.length;

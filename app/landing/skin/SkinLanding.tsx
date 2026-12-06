@@ -178,7 +178,8 @@ export const BENCH_LINE = "Real rates, shared.";
 export const COUNTS_LINE = "Real counts, live.";
 
 /** The benchmark in words, for readers who can't see the scale: the median, as the server computes it, and its cohort. */
-export const benchSay = (b: PublicBench) => `Half charge ${usd(b.median)} a month or more (${fmt(b.n)} operators).`;
+export const benchSay = (b: PublicBench) =>
+  `Half charge ${usd(b.median)} a month or more. The middle half charge ${usd(b.p25)} to ${usd(b.p75)}. Based on ${fmt(b.n)} ${b.n === 1 ? "fractional" : "fractionals"}.`;
 
 /** The live benchmark, as story.html draws it, from the server's aggregates (View.live.bench). */
 export function BenchFigure({ b }: { b: PublicBench }) {
@@ -207,8 +208,8 @@ export function BenchFigure({ b }: { b: PublicBench }) {
           <dd>{b.pricing}</dd>
         </div>
         <div>
-          <dt className="mk-label">Cohort</dt>
-          <dd className="num">{fmt(b.n)} operators</dd>
+          <dt className="mk-label">Based on</dt>
+          <dd className="num">{fmt(b.n)} {b.n === 1 ? "fractional" : "fractionals"}</dd>
         </div>
       </dl>
       <div className="mk-bench-scale" aria-hidden>
@@ -223,7 +224,7 @@ export function BenchFigure({ b }: { b: PublicBench }) {
         </div>
         {flat ? null : (
           <span className="mk-bench-lab lo num" style={{ left: at(b.p25) }}>
-            {usd(b.p25)}
+            Low {usd(b.p25)}
           </span>
         )}
         <span className="mk-bench-lab md num" style={{ left: at(b.median) }}>
@@ -231,7 +232,7 @@ export function BenchFigure({ b }: { b: PublicBench }) {
         </span>
         {flat ? null : (
           <span className="mk-bench-lab hi num" style={{ left: at(b.p75) }}>
-            {usd(b.p75)}
+            High {usd(b.p75)}
           </span>
         )}
       </div>

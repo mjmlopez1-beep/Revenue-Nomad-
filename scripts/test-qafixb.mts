@@ -233,7 +233,7 @@ async function inProcess() {
   check("the first spend of a session asks, so does 2 credits or more, a free open never", U.needsSpendConfirm(1) && U.needsSpendConfirm(2) && !U.needsSpendConfirm(0));
   U.markSpent();
   check("after one spend, 1 credit no longer asks; 2 still does", !U.needsSpendConfirm(1) && U.needsSpendConfirm(2));
-  check("what each spend opens, in words", U.spendWhat({ entity: "company", id: "x", field: "identity" }) === "this company's name, website and job postings" && U.spendWhat({ entity: "contact", id: "x", field: "title" }) === "this person's name and title" && U.spendWhat({ entity: "engagement", id: "x", field: "operator" }) === "who held this seat and their role");
+  check("what each spend opens, in words", U.spendWhat({ entity: "company", id: "x", field: "identity" }) === "this company's name, website, job posting and who held the seat" && U.spendWhat({ entity: "contact", id: "x", field: "title" }) === "this person's name and title" && U.spendWhat({ entity: "engagement", id: "x", field: "operator" }) === "who held this seat and their role");
 
   // The proposal editor: blanks by their labels, and the count.
   const { DocText } = await import("../app/sign/doc");
@@ -407,15 +407,15 @@ async function inBrowser() {
         const ask = page.locator(".tp-spend");
         await ask.waitFor({ timeout: 5000 }).catch(() => {});
         const words = text((await ask.innerHTML().catch(() => "")) ?? "");
-        check("a company (2 credits) asks first: what it opens and the balance after", /Spend 2 credits of your 25 to see this company's name, website and job postings\?/.test(words) && /You'll have 23 credits left/.test(words), words);
+        check("a company (2 credits) asks first: what it opens and the balance after", /Open this company for 2 credits\? You'll see its name, website, job posting and who held the seat\./.test(words) && /23 credits left after/.test(words), words);
         await page.locator(".tp-spend button", { hasText: "Not now" }).click();
         await page.waitForTimeout(500);
         check("Not now spends nothing", (await credit()) === c0 && (await page.locator(".tp-spend").count()) === 0);
         await lock.click();
-        await page.locator(".tp-spend button", { hasText: "Unlock" }).click();
+        await page.locator(".tp-spend button", { hasText: /^Open/ }).click();
         const toast = await page.waitForSelector(".toasts .toast-act .toast-btn:text('Undo')", { timeout: 8000 }).catch(() => null);
         await page.waitForTimeout(300);
-        check("Unlock spends, and its toast has Undo", !!toast && (await credit()) === c0 - 2, await credit());
+        check("Open spends, and its toast has Undo", !!toast && (await credit()) === c0 - 2, await credit());
         await toast?.click();
         await page.waitForTimeout(1500);
         check("Undo gives the credits back", (await credit()) === c0, await credit());

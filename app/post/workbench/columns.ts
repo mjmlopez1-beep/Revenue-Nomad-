@@ -12,6 +12,7 @@
  * "100%" before anything is spent. A column can count something narrower and say so in its word:
  * the Company column counts the companies open to the member ("40% open").
  */
+import { evidenceLine } from "@/lib/billing/rules";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import type { Cell, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { CoInfo, FactRef, RecordType, Row, SortKey } from "../model";
@@ -87,7 +88,7 @@ export const COMPANY_COLUMNS: ColumnDef[] = [
     counts: "value",
     fill: (r) => (r.i.c.hidden ? "locked" : "value"),
     sort: "name",
-    tip: "Its name, website and job postings open with the company. Pro and Close: everything is open. Free in your trial, up to 40 a day.",
+    tip: "Its name, website and job postings open with the company. On Pro, everything is open. Free in your trial, up to 40 a day.",
     width: "minmax(230px, 1.6fr)",
   },
   {
@@ -198,7 +199,10 @@ export const COMPANY_COLUMNS: ColumnDef[] = [
     word: "matched",
     counts: "value",
     fill: (r) => (closestOf(r.i.c.id) ? "value" : "empty"),
-    tip: "Your Evidence Bank case most like each company, and why. Close plan.",
+    /** Read when drawn, so it follows Close hidden and Coming soon. */
+    get tip() {
+      return `Your Evidence Bank case most like each company, and why. ${evidenceLine()}`;
+    },
     width: "minmax(190px, 1.1fr)",
   },
   co("motion", "Sales motion", "minmax(120px, 0.8fr)"),

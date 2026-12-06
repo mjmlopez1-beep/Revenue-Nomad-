@@ -166,8 +166,10 @@ export interface ShellState {
 export interface StartCtx {
   /** The six steps as they stand (step 6 hidden until Evidence ships), derived from what the member has. */
   six: SixSteps;
-  /** Run a step's action (the same as its button on Home and the rail card). */
-  run: (key: SixSteps["steps"][number]["key"]) => void;
+  /** Getting started as every page draws it: the journey (journey.ts journeyCard), one list and one count. */
+  card: import("../journey").StartCard;
+  /** Run a step's action (the same as its button on Home and the rail card): a journey step, or one of the old six's. */
+  run: (key: SixSteps["steps"][number]["key"] | import("../journey").JourneyKey) => void;
   /** The activation journey (app/post/journey.ts): Home leads with it, every page carries its next step. */
   journey: import("../journey").Journey;
   runJourney: (key: import("../journey").JourneyKey) => void;
@@ -539,17 +541,12 @@ function Home2P() {
   const c = useApp();
   // Read once when Home opens: what the member does here doesn't swap the page under them.
   const [first] = useState(() => firstOf("home", ownOf("home", c.me)).first);
-  const run = (k: SixSteps["steps"][number]["key"]) => {
-    // Step 5 on Home: the lists are right here (the starter lists' alert switch saves one).
-    const lists = k === "alert" ? document.getElementById("h2-lists") : null;
-    if (lists) return lists.scrollIntoView({ block: "start", behavior: "smooth" });
-    c.start.run(k);
-  };
+  const run = (k: import("../journey").JourneyKey) => c.start.runJourney(k);
   return (
     <main className="tp-main tp-main-page td-page hm-page h2-page">
       <Home2
         {...c.legacy.homeProps}
-        six={c.start.hidden ? null : c.start.six}
+        six={c.start.hidden ? null : c.start.card}
         runSix={run}
         first={first}
         stripOn={!stripGone(c, "home")}

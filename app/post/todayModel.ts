@@ -7,6 +7,7 @@ import type { Me, PlanView } from "@/lib/tableTypes";
 import type { RadarRow, RadarView } from "@/lib/radar/types";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { COMPANY_PRICE, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
+import { CAPPED_SHORT } from "@/lib/priceWords";
 import { TRIAL_DAYS, TRIAL_NAME, closeHidden } from "@/lib/billing/rules";
 import type { MovesWire } from "@/lib/moves";
 import { isFirm, isOpenRole, namedFn, shown, type CoInfo } from "./model";
@@ -16,7 +17,7 @@ export interface TodayAnswer {
   me: Me;
   plan?: PlanView;
   freeCompany?: boolean;
-  radar: { day: string; fn: string | null; rows: RadarRow[]; newCount: number; predicted?: number; hiring?: number; total?: number; ready?: boolean };
+  radar: { day: string; fn: string | null; rows: RadarRow[]; newCount: number; predicted?: number; hiring?: number; total?: number; listed?: number; ready?: boolean };
   /** Your three moves today (lib/moves.ts). Left out by a server from before them. */
   moves?: MovesWire;
   since?: { radar: number; roles: number; follows: number; sinceIso: string };
@@ -35,6 +36,8 @@ export interface TodayData {
   hiring: number;
   /** With none new in the last week: the companies Crystal Ball holds in its own range (TodayView radar.total), else 0. */
   total: number;
+  /** Crystal Ball's page count in its default range (TodayView radar.listed): the nav's number. Null when not known. */
+  listed?: number | null;
   since: { radar: number; roles: number; follows: number; sinceIso: string } | null;
   from: "today" | "radar";
   /** Today's moves as the server picked them. Null from a server without them: Home makes them of the top rows, with no way in from a network. */
@@ -110,9 +113,12 @@ export function sinceWords(iso: string, now = new Date()): string {
  */
 export type CrystalButton = { kind: "crystal" | "unlock" | "wall" | "later"; label: string; pro: boolean };
 export const CRYSTAL_PRO_LINK = "Pro opens all of these free";
-export function crystalButton(me: Pick<Me, "crystal" | "credits" | "freeCompany" | "unlocksLeft">, price = COMPANY_PRICE): CrystalButton | null {
+export function crystalButton(me: Pick<Me, "crystal" | "credits" | "freeCompany" | "unlocksLeft"> & Partial<Pick<Me, "proOpens">>, price = COMPANY_PRICE): CrystalButton | null {
   const mode = me.crystal ?? null;
   if (!mode) return null;
+  // The trial's companies for today are used: its Crystal Ball companies count toward them (lib/table.ts), so none opens
+  // and none is quoted. The button says when they open, nothing to click.
+  if (mode === "all" && me.proOpens && me.proOpens.left <= 0) return { kind: "later", label: CAPPED_SHORT, pro: true };
   if (mode === "all") return { kind: "crystal", label: "Open", pro: false };
   if (mode === "one") return { kind: "crystal", label: "Open free · 1 left today", pro: false };
   const free = !!me.freeCompany && (me.unlocksLeft ?? Infinity) >= price;
@@ -121,7 +127,7 @@ export function crystalButton(me: Pick<Me, "crystal" | "credits" | "freeCompany"
   return { kind: me.credits >= price ? "unlock" : "wall", label: `Unlock · ${price} credits`, pro: true };
 }
 /** A click anywhere on a locked Crystal Ball company opens it free first where the plan does (Trial, Pro, Free's one a day); else it only opens the record, whose unlock states its cost. */
-export const rowOpensFree = (me: Pick<Me, "crystal">) => me.crystal === "all" || me.crystal === "one";
+export const rowOpensFree = (me: Pick<Me, "crystal"> & Partial<Pick<Me, "proOpens">>) => (me.crystal === "all" && !(me.proOpens && me.proOpens.left <= 0)) || me.crystal === "one";
 /** Free, after today's free Crystal Ball company: the line under a move's or a card's button. */
 export const CRYSTAL_USED_UNLOCK = `Today's free ${FEATURE_NAME} company is used. This one unlocks for ${COMPANY_PRICE} credits.`;
 

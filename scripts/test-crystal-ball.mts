@@ -411,9 +411,10 @@ async function main() {
     const cm = await import("../app/post/crystal/crystalModel");
     const rt = await import("../lib/radar/types");
     const words = (["High", "Medium", "Low"] as const).map((b) => cm.strengthOf({ band: b, sigs: [] }, "2026-12-02").word).join(",");
-    check("P2.5 the bands read Strong, Building, Early (the legend's scale)", words === "Strong,Building,Early" && rt.STRENGTH_LEGEND === "Strong: likely soon. Building: signs adding up. Early: one sign so far.", words);
+    // The messaging audit (2026-12-06, item 4) moved the one scale to "Likely: High / Medium / Low", everywhere.
+    check("P2.5 the bands read High, Medium, Low (the legend's scale)", words === "High,Medium,Low" && rt.STRENGTH_LEGEND === "Likely: High, soon. Medium, signs adding up. Low, one sign so far.", words);
     const sys = readFileSync(new URL("../app/ui/system.tsx", import.meta.url), "utf8");
-    check("P2.5 the table's chip says the same word (never High, Medium, Low)", /LIKELIHOOD_WORD: Record<Likelihood, "Strong" \| "Building" \| "Early"> = \{ High: "Strong", Medium: "Building", Low: "Early" \}/.test(sys) && !/likelihood`/.test(sys));
+    check("P2.5 the table's chip says the same word (never Strong, Building, Early)", /LIKELIHOOD_WORD: Record<Likelihood, "High" \| "Medium" \| "Low"> = \{ High: "High", Medium: "Medium", Low: "Low" \}/.test(sys) && !/likelihood`/.test(sys));
     check("P2.5 Today: only today's signals, else the latest with the line", cm.todayOnly([{ sigs: [{ at: "2026-12-01" }] }], "2026-12-02").none && cm.todayOnly([{ sigs: [{ at: "2026-12-02" }] }, { sigs: [] }], "2026-12-02").rows.length === 1);
     check("P2.5 rows read once: no stray period, a date once", cm.sigLine(".  Hired a fractional CFO in Jun 2026", "Jun 1") === "Hired a fractional CFO in Jun 2026" && /sigLine\(lead\?\.whyNow \|\| lead\?\.line \|\| "", when\)/.test(readFileSync(new URL("../app/post/crystal/CrystalBall.tsx", import.meta.url), "utf8")));
   }

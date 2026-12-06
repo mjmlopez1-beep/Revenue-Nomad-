@@ -78,6 +78,7 @@ import { takeLanding, takeRatesStart } from "../pageStart";
 import "../charge.css";
 import "./rates.css";
 import { RATE_RANGE_FLOOR, floorWords } from "@/lib/rates";
+import { planPrice } from "../price";
 
 const KIND_LABEL: Record<RateKind, string> = {
   monthly: "Per month",
@@ -578,7 +579,7 @@ export function RatesPage() {
               <span className="rt-sub">
                 {f.state === "range"
                   ? `The middle half of ${people(f.n)}.`
-                  : `From ${people(f.n)}. ${f.rangeLocked ? "The middle half is Pro." : `The middle half shows at ${f.rangeAt} people.`}`}
+                  : `From ${people(f.n)}. ${f.rangeLocked ? "The low and high end show on Pro." : `The middle half shows at ${f.rangeAt} people.`}`}
               </span>
             </div>
             <div className="rt-tile">
@@ -919,14 +920,23 @@ export function RatesPage() {
               <span className="rt-pill">Pro</span>
             </button>
           </li>
+        ) : planPrice(me, "rate").free ? (
+          // Free on the member's plan once the company is open (price.ts): never a "1 credit" beside it.
+          <li>
+            <button type="button" onClick={() => setTab("seats")}>
+              <span>
+                <strong>What a seat paid</strong>
+                <span>Free on your plan once the company is open.</span>
+              </span>
+              <span className="rt-pill">Free</span>
+            </button>
+          </li>
         ) : (
           <li>
             <button type="button" onClick={() => setTab("seats")}>
               <span>
                 <strong>What a seat paid</strong>
-                <span>
-                  The rate on a seat you can see, once its company is open.
-                </span>
+                <span>1 credit, once the company is open.</span>
               </span>
               <span className="rt-pill">1 credit</span>
             </button>

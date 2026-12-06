@@ -23,8 +23,11 @@
  * one confirm, from Crystal Ball so its plan rules apply), Add to target list, Follow, Draft notes, Not
  * now and Clear. "+" adds any Companies column.
  */
+import { STRENGTH_WORD } from "@/lib/radar/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES, COMPANY_PRICE_SAY } from "@/lib/tableFields";
+import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
+import { proOpensUsed } from "../display";
 import type { Icp, UnlockQuote } from "@/lib/tableTypes";
 import { FEATURE_NAME, YOUR_FEATURE, rangeLabel, yourFeature, type RadarRange, type RadarRow, type RadarSigView, type RadarView } from "@/lib/radar/types";
 import { OUT_WORDS, type OutReason, type RadarOutRow } from "@/lib/radar/out";
@@ -315,7 +318,9 @@ export function CrystalBallPage() {
   const counts = { High: 0, Medium: 0, Low: 0 };
   for (const r of view.rows) if (r.band) counts[r.band]++;
   const nTuned = tunedCount(tune);
-  const crystal = me.crystal ?? null;
+  // The trial's companies for today are used: Crystal Ball says so too, never "Opens free" (price.ts, the same state as Companies).
+  const capped = proOpensUsed(me);
+  const crystal = me.crystal === "all" && capped ? null : me.crystal ?? null;
   const fnWord = fn && fn !== "Other" ? fn.toLowerCase() : null;
   const stripOn = first && !stripGone(c, "radar");
 
@@ -341,7 +346,9 @@ export function CrystalBallPage() {
         <span className="wb-strip-t">
           <strong>What this page is for.</strong> Merlin&apos;s forecast of who hires a fractional {fnWord ? `${fnWord} leader` : "like you"} next. Each company reads High, Medium or Low, with
           the two or three signals behind it: a seat that just ended, a new leader, a repeat hirer, a role just posted.{" "}
-          {crystal === "all"
+          {capped
+            ? cappedCount(me.proOpens?.of)
+            : crystal === "all"
             ? "Every company here opens free in your trial, with everything on it."
             : crystal === "one" || crystal === "used"
               ? "One company here opens free each day, with everything on it."
@@ -374,7 +381,7 @@ export function CrystalBallPage() {
               <strong className="num">{counts[b]}</strong>
             </span>
           ))}
-          <span className="cb-band-note">{anyCo ? "Nothing goes by email until your ideal client is set." : "Strong and Building come by email. Early shows only here."}</span>
+          <span className="cb-band-note">{anyCo ? "Nothing goes by email until your ideal client is set." : "You get an email when a High or Medium company moves."}</span>
         </div>
       </div>
 
@@ -633,6 +640,7 @@ export function CrystalBallPage() {
                         </button>
                         {!r.i.c.hidden && <span className="cb-co-facts">{factsOf(r.i)}</span>}
                         {r.i.c.hidden && crystal === "all" && <span className="cb-co-free">Opens free</span>}
+                        {r.i.c.hidden && capped && <span className="cb-co-free cb-co-capped">{CAPPED_SHORT}</span>}
                       </span>
                     );
                   if (id === "cb-band") return rr.band ? <LikelihoodChip band={rr.band} /> : null;
@@ -719,7 +727,9 @@ export function CrystalBallPage() {
         <span className="cb-status">
           {anyCo
             ? "Any company for now."
-            : crystal === "all"
+            : capped
+              ? `Trial: ${cappedCount(me.proOpens?.of)} ${view.on ? "Comes by email on mornings when something moved." : ""}`
+              : crystal === "all"
               ? `Companies here open free in your trial, with everything on them. ${view.on ? "Comes by email on mornings when something moved." : ""}`
               : view.on
                 ? "Comes by email on mornings when something moved."
@@ -833,7 +843,7 @@ function WhyPanel({
   const leadWords = !fn
     ? null
     : lead && lead.kind === "full-time"
-      ? `${lead.how === "members" ? "Members say" : "Their team page shows"} a full-time ${lead.role ?? `${fn} leader`}${lead.since ? ` since ${lead.since}` : ""}. ${row.band === "High" || row.band === "Medium" ? "An open role or a raise still counts, so that does not hold it down." : "So the seat looks filled, and Merlin holds it under Building."}`
+      ? `${lead.how === "members" ? "Members say" : "Their team page shows"} a full-time ${lead.role ?? `${fn} leader`}${lead.since ? ` since ${lead.since}` : ""}. ${row.band === "High" || row.band === "Medium" ? "An open role or a raise still counts, so that does not hold it down." : "So the seat looks filled, and Merlin holds it at Medium."}`
       : teamAt
         ? `No full-time ${fn} leader on their team page, read ${dateWords(teamAt.slice(0, 10), view.today)}.`
         : `Team page not read yet, so a gap alone cannot make this High.`;
@@ -878,7 +888,7 @@ function WhyPanel({
                 <span className="cb-p-sig-h">
                   <strong>{kindLabel(x.kind, fn)}</strong>
                   {x.at ? <span className="cb-muted">{dateWords(x.at, view.today)}</span> : x.ongoing ? <span className="cb-muted">{stillWords(x.checked, view.today)}</span> : null}
-                  {x.weight && <span className={`cb-weight w-${x.weight.toLowerCase()}`}>{x.weight}</span>}
+                  {x.weight && <span className={`cb-weight w-${x.weight.toLowerCase()}`}>{x.band ? STRENGTH_WORD[x.band] : x.weight}</span>}
                 </span>
                 <span className="cb-p-sig-l">{x.whyNow || x.line}</span>
               </span>

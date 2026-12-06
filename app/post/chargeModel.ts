@@ -278,7 +278,7 @@ export function chargeWorking(b: Benchmarks, a: ChargeAsk & { fn: string }, own:
   else
     add(
       "What they were paid",
-      `A median of ${money(f.median)} ${per0}. ${f.rangeLocked ? "The middle half is Pro." : `No middle half under ${b.rangeN ?? RATE_RANGE_FLOOR} people.`}`,
+      `A median of ${money(f.median)} ${per0}. ${f.rangeLocked ? "The low and high end show on Pro." : `No middle half under ${b.rangeN ?? RATE_RANGE_FLOOR} people.`}`,
     );
   // By the hours given: the hourly figure for the same group times the hours a month, rounded as the server rounds. When
   // there is one, the answer is this arithmetic and nothing else, so the range asked and the working shown are the same sum.

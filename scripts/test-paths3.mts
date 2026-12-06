@@ -496,7 +496,7 @@ async function main() {
   const dots = desk.match(/<g[^>]*class="gi-dot[^"]*"[^>]*>/g) ?? [];
   check("the map: an SVG, every company a button with a label", /<svg[^>]*role="group"/.test(desk) && dots.length === map.rows.length && dots.every((d) => /role="button"/.test(d) && /tabindex="0"/.test(d) && /aria-label="[^"]+"/.test(d)), dots.slice(0, 2));
   check("a locked company's dot says its facts, never its name", dots.some((d) => /aria-label="A locked company, Freight/.test(d)) && !desk.includes("Acorn"));
-  check("the map's page: its head, the zones with their counts, a Map and List view", /class="page-head/.test(desk) && /Where you can get in/.test(text(desk)) && ["Go now", "Find a way in", "Keep warm", "Watch"].every((z) => text(desk).includes(z)) && /aria-pressed="true"[^>]*>Map</.test(desk) && />List</.test(desk));
+  check("the map's page: its head, the zones with their counts, a Map and List view", /class="page-head/.test(desk) && /Where you can get in/.test(text(desk)) && ["Warm path now", "No path yet", "Stay in touch", "Watching"].every((z) => text(desk).includes(z)) && /aria-pressed="true"[^>]*>Map</.test(desk) && />List</.test(desk));
   check("the map's axis says how warm your way in is, in band names, never a percentage or the old measures", desk.includes("How warm your way in is") && /Long shot/.test(desk) && /Warm intro/.test(desk) && !/est\. success|\d\s?%<|>\d+%/i.test(desk) && !/Most likely|Warmest|Fewest steps/.test(desk));
   check("ember at most twice on the map", (desk.match(/chip-ember/g) ?? []).length <= 2, (desk.match(/chip-ember/g) ?? []).length);
   const ph = render(React.createElement(V.GetInBody, { view: map, infos: [], phone: true, openCompany: noop }));

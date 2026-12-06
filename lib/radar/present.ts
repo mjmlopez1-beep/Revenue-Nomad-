@@ -12,6 +12,7 @@
  * also carries its record (`place`, for Slack), and only one the member's table shows its logo: a
  * locked company's card never has a record id, a link to it or a logo.
  */
+import { isNewRole } from "../roleDates";
 import { STRENGTH_WORD, type RadarBand, type RadarCard, type RadarDay, type RadarKind, type RadarSigView } from "./types";
 import type { RawSignal } from "./signals";
 import { monthWords } from "./predict";
@@ -128,7 +129,7 @@ export function cardOf(sig: MemberSignal, ctx: CardContext): RadarCard {
       headline = `${cap(who)} ${hiredWords(sig)}`;
       break;
     case "role":
-      headline = `New open role: ${title}, at ${who}`;
+      headline = `${roleNoun(sig)}: ${title}, at ${who}`;
       break;
     case "seat":
       headline = `A fractional ${fn} seat just ended at ${who}`;
@@ -201,13 +202,16 @@ export function aboutOf(co: RawSignal["co"]): NonNullable<RadarCard["about"]> {
  * longer lists a Sales leader", "New open role: Fractional VP Sales". `title` is the role's title
  * as the card may show it (safeTitle for a company locked for the member).
  */
+/** "New open role" only while the posting is under NEW_ROLE_DAYS old (its posting day, else the day Merlin first saw it); after that "Open role". */
+export const roleNoun = (sig: Pick<MemberSignal, "happened">, nowMs = Date.now()) => (isNewRole(sig.happened, null, nowMs) ? "New open role" : "Open role");
+
 export function signalWords(sig: MemberSignal, title: string): string {
   const fn = sig.fn ?? "";
   switch (sig.kind) {
     case "adjacent":
       return cap(hiredWords(sig));
     case "role":
-      return `New open role: ${title}`;
+      return `${roleNoun(sig)}: ${title}`;
     case "seat":
       return `A fractional ${fn} seat just ended`;
     case "funding":
@@ -268,7 +272,7 @@ export function viewLine(sig: MemberSignal): string {
 }
 
 /** The note beside a line: "High · Fractional CRO hired 2 months ago · RevOps usually follows". Null when unscored. */
-export const noteOf = (sig: Pick<MemberSignal, "band" | "whyNow">): string | null => (sig.band && sig.whyNow ? `${STRENGTH_WORD[sig.band]} · ${sig.whyNow}` : null);
+export const noteOf = (sig: Pick<MemberSignal, "band" | "whyNow">): string | null => (sig.band && sig.whyNow ? `Likely: ${STRENGTH_WORD[sig.band]} · ${sig.whyNow}` : null);
 
 /** One delivery: every card, and the day's companies. Null with no signals (a nothing-day is never sent). */
 export function dayOf(sigs: MemberSignal[], ctx: CardContext, mode: RadarDay["mode"], day: string): RadarDay | null {

@@ -65,7 +65,7 @@ const SW = await import("../app/post/ui3/signalWords.ts");
 const groups = Object.keys(SW.GROUP_WORD) as (keyof typeof SW.GROUP_WORD)[];
 check("every kind of signal has a word, a sentence and a color", groups.length === 7 && groups.every((g) => SW.GROUP_WORD[g] && SW.GROUP_HELP[g] && SW.GROUP_TONE[g]), groups);
 check("every kind has its own color", new Set(groups.map((g) => SW.GROUP_TONE[g])).size === groups.length, SW.GROUP_TONE);
-check("every strength has its sentence, starting with its own word", SW.STRENGTHS.length === 3 && SW.STRENGTHS.every((s) => SW.STRENGTH_HELP[s].startsWith(`${s}: `)));
+check("every strength has its sentence, starting with its own word on the one scale (Likely: High)", SW.STRENGTHS.length === 3 && SW.STRENGTHS.every((s) => SW.STRENGTH_HELP[s].startsWith(`Likely: ${s}. `)));
 const sentences = [...groups.map((g) => SW.GROUP_HELP[g]), ...SW.STRENGTHS.map((s) => SW.STRENGTH_HELP[s])];
 check("each is one plain sentence or two: no em dash, no AI words, ends in a full stop", sentences.every((t) => !/[—–]/.test(t) && !AI_WORDS.test(t) && /\.$/.test(t) && t.length <= 160), sentences.filter((t) => /[—–]/.test(t) || AI_WORDS.test(t) || !/\.$/.test(t) || t.length > 160));
 check("the chip is a button with a tooltip it describes itself by (role=tooltip, aria-describedby, data-sig-help)", /className="cbs-b"/.test(crystal) && /role="tooltip"/.test(crystal) && /aria-describedby=/.test(crystal) && /data-sig-help/.test(crystal) && /data-sig-chip/.test(crystal));

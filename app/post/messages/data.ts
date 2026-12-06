@@ -11,7 +11,8 @@ import type { ConversationRec } from "@/lib/tableTypes";
 import type { Me } from "@/lib/tableTypes";
 import { errorText, post } from "../../ui/shared";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY } from "@/lib/tableFields";
-import { freeCompanyNow } from "../display";
+import { freeCompanyNow, proOpensUsed } from "../display";
+import { CAPPED_SHORT } from "@/lib/priceWords";
 import type { FactRef } from "../model";
 
 /* ---------- the unread count ---------- */
@@ -182,7 +183,7 @@ export const SEAT_LOCKED_FIRST = /^Unlock who held this seat first/;
 /** The same in credits: what the one question before Unlock and send asks for. */
 export const unlockSendCost = (me: Me, t: FactRef): number => (t.field === "identity" ? (freeCompanyNow(me) ? 0 : COMPANY_PRICE) : 1);
 export function unlockSendPrice(me: Me, t: FactRef): string {
-  if (t.field === "identity") return freeCompanyNow(me) ? "free" : COMPANY_PRICE_SAY;
+  if (t.field === "identity") return proOpensUsed(me) ? CAPPED_SHORT.toLowerCase() : freeCompanyNow(me) ? "free" : COMPANY_PRICE_SAY;
   return "1 credit";
 }
 

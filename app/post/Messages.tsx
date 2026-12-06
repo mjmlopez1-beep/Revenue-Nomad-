@@ -14,7 +14,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ConversationRec, MessageRec, ReportedMessage } from "@/lib/tableTypes";
 import { IconChevron, LockedName, initials, useToast } from "../ui/shared";
 import { HIDDEN_COMPANY } from "@/lib/tableFields";
-import { Sheet, askSpend, needsSpendConfirm, spendWhat, useFocusTrap, useUi } from "./ui";
+import { Sheet, askSpend, needsSpendConfirm, spendWhat, tellCapped, useFocusTrap, useUi } from "./ui";
+import { companyOpensNow } from "./price";
 import { useLayout } from "./hooks";
 import type { FactRef } from "./model";
 import { partnerOpener, seatOpener, type SharedCompanies } from "@/lib/partners";
@@ -596,6 +597,7 @@ function Compose({
     if (needs) {
       // One question, here, before anything is spent: what the credits open, and that the message then sends.
       // Nothing reads "Sending" while it is asked; the unlock after it doesn't ask again (asked).
+      if (needs.field === "identity" && !companyOpensNow(ui.me)) return void (await tellCapped());
       const cost = unlockSendCost(ui.me, needs);
       if (needsSpendConfirm(cost) && ui.me.credits >= cost) {
         const yes = await askSpend({ cost, what: spendWhat(needs), credits: ui.me.credits, then: `Then your message to ${first} sends.`, go: "Unlock and send" });
