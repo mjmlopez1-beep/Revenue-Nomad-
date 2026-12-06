@@ -369,15 +369,15 @@ async function journeyB() {
   await clickFor(page, page.getByRole("button", { name: "See what opens it" }), unlockBtn);
   check("the record names the price on its button before anything is spent", /2 credits/.test(await unlockBtn.innerText()));
   await unlockBtn.click();
-  const dlg = page.getByRole("dialog").filter({ hasText: /Spend 2 credits/ });
+  const dlg = page.getByRole("dialog").filter({ hasText: /for 2 credits\?/ });
   await dlg.waitFor({ timeout: 5000 });
   const dlgText = (await dlg.innerText()).replace(/\s+/g, " ");
-  check("the confirm shows the quote: 2 credits of 25, 23 left", /Spend 2 credits of your 25/.test(dlgText) && /23 credits left/.test(dlgText), dlgText);
+  check("the confirm shows the quote: 2 credits, 23 left after", /Open this company for 2 credits\?/.test(dlgText) && /23 credits left after/.test(dlgText), dlgText);
   await evidence(page, "unlock confirm (quote)");
   // Cancel: nothing spent.
   await dlg.getByRole("button", { name: "Not now" }).click();
   await page.waitForTimeout(800);
-  check("Not now closes the confirm", (await page.getByRole("dialog").filter({ hasText: /Spend 2 credits/ }).count()) === 0);
+  check("Not now closes the confirm", (await page.getByRole("dialog").filter({ hasText: /for 2 credits\?/ }).count()) === 0);
   check("cancel spends nothing: balance 25, no ledger line, no unlock sent", (await balanceOf("free")) === 25 && spentLines(await ledgerOf("free")).length === 0 && !posts.some((p) => /"type":"unlock/.test(p)), posts);
   // Confirm, with a double click on the confirm button: one unlock, 2 credits.
   await unlockBtn.click();
@@ -1040,6 +1040,8 @@ async function journeyP() {
     const page = await ctx.newPage();
     await page.goto(`${BASE}/?p=pipeline`);
     await settle(page);
+    // The page's own code loads after the shell (featfix #19): wait for the board, not just the shell.
+    await page.waitForFunction(() => /unpriced|no value|value unknown|without a value|not priced/i.test(document.querySelector("main")?.textContent ?? ""), null, { timeout: 10000 }).catch(() => {});
     const txt = (await page.locator("main").innerText()).replace(/\s+/g, " ");
     check("the pipeline says some deals have no value (unpriced deals disclosed next to the total)", /unpriced|no value|value unknown|without a value|not priced/i.test(txt), txt.slice(0, 500));
     await evidence(page, "pipeline priced and unpriced");

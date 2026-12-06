@@ -1429,7 +1429,7 @@ export function RatesPage() {
         <span>
           Want members to see it? Add it to a seat.
           <HowThis>
-            +1 credit for you. A member spends 1 to see it.
+            You get +1 credit. A member spends 1 to see it.
           </HowThis>
         </span>
         <button

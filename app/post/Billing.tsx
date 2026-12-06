@@ -137,7 +137,8 @@ export const ROWS = [
   ...["Workflows (Beta)", "Evidence Bank"].flatMap((k) => (MORE.has(k) ? [MORE.get(k)!] : [])),
 ];
 
-export function CompareTable({ current }: { current?: "free" | "pro" | "close" }) {
+/** yours: the member's own line ("Everything in the Pro column is yours."), said with the Coming soon line as one line under the table. */
+export function CompareTable({ current, yours }: { current?: "free" | "pro" | "close"; yours?: string }) {
   // What is shown now (lib/soon.ts planShow): Free, Pro and Close, or Free and Pro while Close is hidden; "Coming soon" said in its rows.
   const plans = plansShown();
   // The trial (and a Close plan kept from before) reads as Pro while Close is hidden.
@@ -171,7 +172,14 @@ export function CompareTable({ current }: { current?: "free" | "pro" | "close" }
         ))}
       </tbody>
     </table>
-    {soon && <p className="bl-compare-soon">{soon}</p>}
+    {yours ? (
+      <p className="tp-small muted bl-check">
+        <IconCheck size={13} /> {yours}
+        {soon ? ` ${soon}` : ""}
+      </p>
+    ) : (
+      soon && <p className="bl-compare-soon">{soon}</p>
+    )}
     </>
   );
 }
@@ -1296,12 +1304,7 @@ export function BillingPage({ view, refresh }: { view: View; refresh: () => Prom
         {plan.beta && !plan.notLooking && <p className="cr-note" data-beta-offer>{betaSay()}</p>}
         {/* Paying now: move between Pro and Close here, on the same subscription. */}
         {plan.subscribed && plan.name === "pro" && !plan.proStartsAt && !plan.cancelAt && !closeHidden() && <PlanCards plan={plan} from="billing" onDone={refresh} />}
-        <CompareTable current={plan.tier} />
-        {plan.name === "pro" && (
-          <p className="tp-small muted bl-check">
-            <IconCheck size={13} /> Everything in the {yourColumn(plan)} column is yours.
-          </p>
-        )}
+        <CompareTable current={plan.tier} yours={plan.name === "pro" ? `Everything in the ${yourColumn(plan)} column is yours.` : undefined} />
       </section>
     </div>
   );

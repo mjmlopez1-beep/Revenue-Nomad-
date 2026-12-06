@@ -306,6 +306,6 @@
   .mk .mk-bench-cap { font-size: 16px; }
 }
 
-/* Tap and click targets at every width (messaging audit 2026-12-06, item 13): the header Sign in at least 40px, footer links 44px. */
-.mk-nav-signin { display: inline-flex; align-items: center; min-height: 40px; }
+/* Tap and click targets at every width (messaging audit 2026-12-06, item 13): the header Sign in and footer links 44px. */
+.mk-nav-signin { display: inline-flex; align-items: center; min-height: 44px; }
 .mk-foot a, .mk-foot .mk-linkbtn { display: inline-flex; align-items: center; min-height: 44px; }

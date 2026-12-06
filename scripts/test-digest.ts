@@ -173,13 +173,13 @@ async function main() {
     ada?.newRolesMine === 0 && adaList?.searchParams.get("af") === "1" && adaList.searchParams.get("f") === "-" && ada.roles?.length === 3,
     { rolesUrl: ada?.rolesUrl, roles: ada?.roles?.length, mine: ada?.newRolesMine },
   );
-  // Up to 5 roles, free facts only: the title, function, industry, size, region and listed day, linked to the record. Never the company.
+  // Up to 5 roles, free facts only: the title, function, industry, size, region, posted and listed day, linked to the record. Never the company.
   const salRoles = sal?.roles ?? [];
   check(
     "the email data lists the member's new roles in free facts only, each linked to its record over that list",
     salRoles.length === 2 &&
       salRoles.every((r) => r.function === "Sales" && /^Fractional (VP|Head of) Sales$/.test(r.title) && goTo(r.url).startsWith(`${goTo(sal!.rolesUrl)}&c=`) && /^\d{4}-\d{2}-\d{2}$/.test(r.listed ?? "")) &&
-      salRoles.every((r) => Object.keys(r).sort().join() === "employees,function,industry,listed,region,title,url"),
+      salRoles.every((r) => Object.keys(r).sort().join() === "employees,function,industry,listed,posted,region,title,url"),
     salRoles,
   );
   check("no company name anywhere in the roles the email lists", !JSON.stringify([sal?.roles, mo?.roles, ada?.roles]).match(/Acme|Beta Co|Gamma Co/), [sal?.roles, mo?.roles]);

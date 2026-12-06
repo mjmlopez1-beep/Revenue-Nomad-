@@ -179,7 +179,7 @@ export const COUNTS_LINE = "Real counts, live.";
 
 /** The benchmark in words, for readers who can't see the scale: the median, as the server computes it, and its cohort. */
 export const benchSay = (b: PublicBench) =>
-  `Half charge ${usd(b.median)} a month or more. The middle half charge ${usd(b.p25)} to ${usd(b.p75)}. Based on ${fmt(b.n)} ${b.n === 1 ? "fractional" : "fractionals"}.`;
+  `Half charge ${usd(b.median)} a month or more.${b.p25 !== b.p75 ? ` The middle half charge ${usd(b.p25)} to ${usd(b.p75)}.` : ""} Based on ${fmt(b.n)} ${b.n === 1 ? "fractional" : "fractionals"}.`;
 
 /** The live benchmark, as story.html draws it, from the server's aggregates (View.live.bench). */
 export function BenchFigure({ b }: { b: PublicBench }) {
