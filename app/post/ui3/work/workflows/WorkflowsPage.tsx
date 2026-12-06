@@ -513,12 +513,14 @@ function Mine({ list, reload, open, onTemplates }: { list: ListView; reload: () 
     <>
     <div className="m-table wf-mine" role="table" aria-label="Your workflows" aria-describedby="wf3-runs-rule">
       <div className="m-thead" role="row">
-        <span>Workflow</span>
-        <span>Status</span>
-        <span>Live runs, 30 days</span>
-        <span>This month</span>
-        <span>On</span>
-        <span />
+        <span role="columnheader">Workflow</span>
+        <span role="columnheader">Status</span>
+        <span role="columnheader">Live runs, 30 days</span>
+        <span role="columnheader">This month</span>
+        <span role="columnheader">On</span>
+        <span role="columnheader">
+          <span className="sr-only">Actions</span>
+        </span>
       </div>
       {list.workflows.map((x) => {
         const st = statusOf({ live: x.live, draft: x.draft, on: x.on }, list.running !== false);
@@ -547,7 +549,7 @@ function Mine({ list, reload, open, onTemplates }: { list: ListView; reload: () 
             <span role="cell" onClick={(e) => e.stopPropagation()}>
               <Switch sm on={x.on} disabled={!x.live} label={`${x.name} on`} set={(v) => void flip(x, v)} />
             </span>
-            <div className="m-rowact w-racts m-ph-z" onClick={(e) => e.stopPropagation()}>
+            <div className="m-rowact w-racts m-ph-z" role="cell" onClick={(e) => e.stopPropagation()}>
               <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => open(x.id, "editor")}>
                 Edit
               </button>
@@ -1294,7 +1296,7 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
             <span role="cell">
               <St tone={TONE[r.status] ?? ""}>{r.status === "waiting" ? (r.waiting === "send" ? (r.notSent ? "Your move now: not sent yet" : "Waiting for your tap") : r.waiting === "cap" ? "At your monthly limit" : r.waiting === "limit" ? "At your daily limit" : r.waiting === "ask" ? "Asks you" : "Waiting") : r.status === "failed" ? "Failed" : r.status === "done" ? "Done" : r.status === "stopped" ? "Stopped" : "Running"}</St>
             </span>
-            <div className="m-rowact w-racts m-ph-z" onClick={(e) => e.stopPropagation()}>
+            <div className="m-rowact w-racts m-ph-z" role="cell" onClick={(e) => e.stopPropagation()}>
               {r.status === "waiting" && (r.waiting === "cap" || r.waiting === "limit" || r.waiting === "ask") && (
                 <>
                   <button type="button" className="m-btn m-btn-sm m-btn-primary" onClick={() => void act({ op: "answer", run: r.id, yes: true })}>
