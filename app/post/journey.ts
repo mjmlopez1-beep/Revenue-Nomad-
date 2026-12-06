@@ -146,10 +146,10 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       on: true,
       gets: "A pipeline of companies likely to hire you now",
       label: "Pick your first target",
-      why: `${FEATURE_NAME} lists them. Add one to your target list, the first stage of your pipeline.`,
+      why: `${FEATURE_NAME} lists them. Add one to your pipeline. Its first stage is Targets.`,
       go: "Find a target",
       done: targetsOn,
-      result: live.targets ? `${many(live.targets, "company", "companies")} on your target list. Merlin watches each one for you.` : "Your target list has started. Merlin watches each company on it for you.",
+      result: live.targets ? `${many(live.targets, "company", "companies")} in your pipeline. Merlin watches each one for you.` : "Your pipeline has started. Merlin watches each company in it for you.",
     },
     {
       key: "network",
