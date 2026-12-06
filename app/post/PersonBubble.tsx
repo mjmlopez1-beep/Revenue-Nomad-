@@ -13,7 +13,7 @@
  *                       where it came from, and "Not a relationship". Only the member sees it.
  *   Public profile      a link once it is open, never called a source.
  *   A member on Merlin  their Fractionals card (free on every plan).
- *   Actions             Draft a note, Open name and title, Add to target list, Your way in, Open the
+ *   Actions             Draft a note, Open name and title, Add to pipeline, Your way in, Open the
  *                       company.
  *
  * The name rules are the server's, exactly as today (scripts/test-names.mts, test-same-person.mts):
@@ -319,7 +319,7 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
             onAddPipeline &&
             !coLocked && (
               <button type="button" className="btn btn-sm" onClick={onAddPipeline}>
-                Add to target list
+                Add to pipeline
               </button>
             )
           )}

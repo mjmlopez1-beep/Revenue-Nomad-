@@ -219,7 +219,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
     go(TABS[to]);
   };
   const openPage = (p: Parameters<typeof ui.openPage>[0]) => ui.openPage(p);
-  // Add to target list adds at once (optimistic, pipelineStore addTargets): the header moves on to the next step before the server answers.
+  // Add to pipeline adds at once (optimistic, pipelineStore addTargets): the header moves on to the next step before the server answers.
   const adding = useAddingTargets();
   const toast = useToast();
   const prim = primaryFor(deal?.stage ?? (adding.has(c.id) ? "reach" : null));
@@ -246,7 +246,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
       // A locked company opens first (its Deal tab says how); an open one goes on the target list now.
       if (!c.hidden) {
         const r = await addTargets([c.id]);
-        if (!r.ok) toast(`${r.message || "That didn't go through."} It is not on your target list yet.`, true);
+        if (!r.ok) toast(`${r.message || "That didn't go through."} It is not in your pipeline yet.`, true);
       }
     }
   };

@@ -1006,3 +1006,31 @@ button.tp-plan:hover {
   font-weight: 600;
   color: var(--pine);
 }
+
+/* What is coming, named once under the plan table (rowsLive leaves those rows out). */
+.bl-compare-soon {
+  margin: 10px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* See Pro on the plan card: the Pro card it went to lights up for a moment. */
+.bl-plan-flash {
+  animation: bl-plan-flash 1.8s ease-out;
+}
+@keyframes bl-plan-flash {
+  0%,
+  40% {
+    box-shadow: 0 0 0 4px var(--volt, #d4ff3a);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-plan-flash {
+    animation: none;
+    outline: 3px solid var(--pine);
+    outline-offset: 2px;
+  }
+}

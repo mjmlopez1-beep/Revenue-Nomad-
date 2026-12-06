@@ -7,6 +7,7 @@
  * proposal or contract and what happened to it, the way in, private notes and the log, then Mark
  * won, Lost and Refer it to a peer. The Example drawer says what an example is and takes the examples away.
  */
+import { setCompanyIntent } from "../ui3/companyIntent";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { LINE, STAGE_WORDS, isOpen, termTotalWords, type FollowUpRec, type MoveStage, type PipelineRec, type PipelineView } from "@/lib/pipeline";
@@ -81,7 +82,7 @@ export function DealDrawer({
     lock
       ? { t: `Open the company · ${ui.me.proOpens && ui.me.proOpens.left > 0 ? "free" : `${COMPANY_PRICE} credits`}`, go: onUnlock }
       : r.stage === "reach"
-        ? { t: "Write your note", go: () => c.openCompany(r.company) }
+        ? { t: "Write your note", go: () => (setCompanyIntent(r.company, "draft"), c.openCompany(r.company)) }
         : r.stage === "won"
           ? { t: r.seat ? "See the terms" : "Add the terms and your seat", go: onWin, volt: !r.seat }
           : r.paper?.tone === "you"

@@ -63,7 +63,7 @@ export function usePipeline(load = true): { view: PipelineView | null; failed: b
   return { view: v, failed: f };
 }
 
-/* ---------- Add to target list, at once ---------- */
+/* ---------- Add to pipeline, at once ---------- */
 
 /**
  * Companies on their way onto the target list: shown as added the moment the member taps (beta
@@ -93,7 +93,7 @@ export function useTargetIds(load = false): ReadonlySet<string> {
 export async function addTargets(ids: string[]): Promise<{ ok: boolean; message: string }> {
   const on = new Set((view?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company));
   const fresh = [...new Set(ids)].filter((id) => !adding.has(id) && !on.has(id));
-  if (!fresh.length) return { ok: true, message: "Already on your target list." };
+  if (!fresh.length) return { ok: true, message: "Already in your pipeline." };
   adding = new Set([...adding, ...fresh]);
   tell();
   try {

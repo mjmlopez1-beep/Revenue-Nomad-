@@ -299,8 +299,14 @@ export interface KnownPersonView {
 
 export interface KnownView {
   people: KnownPersonView[];
-  /** Locked companies where someone from the member's own files works (fromFile): a count only, never which. They show once opened. */
+  /**
+   * Locked companies with a way in through someone from the member's own files (fromFile): a count only, never which.
+   * The same count as Warm Paths and the import's answer (PathsView.lockedWays, WarmView.lockedWays): one number for
+   * the member's warm paths on every screen (features audit F26). They show once opened.
+   */
   locked: number;
+  /** People from the member's own files who work at those locked companies: counted with `people` as people they know, never listed. */
+  lockedPeople?: number;
   /**
    * People the member knows only as the fractional who held a seat (KnownPersonView.seats), at no company of their own:
    * listed apart from `people` (they don't work there), for the seat holder's card. The member's own, like `people`.

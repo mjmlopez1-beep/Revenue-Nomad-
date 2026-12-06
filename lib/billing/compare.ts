@@ -165,6 +165,19 @@ export function rowsShown(rows: [string, string, string, string][], show: PlanSh
   return show.closeHidden ? r.map(([w, f, , c]) => [w, f, c] as ShownRow) : (r as ShownRow[]);
 }
 
+/**
+ * The plan table's rows that are shipping (features audit #22): a row that is "Coming soon" on every
+ * shown plan is left out, and what is coming is named once under the table (soonTableLine).
+ */
+export function rowsLive(rows: ShownRow[]): ShownRow[] {
+  return rows.filter((r) => !r.slice(1).every((c) => c === SOON_TAG));
+}
+/** The one line under the plan table: "Coming soon: Proposals, Evidence Bank." Null when nothing is coming. */
+export function soonTableLine(show: PlanShow = planShow()): string | null {
+  const names = [show.soon.includes("proposals") ? "Proposals" : null, show.soon.includes("evidence") ? "Evidence Bank" : null].filter(Boolean);
+  return names.length ? `${SOON_TAG}: ${names.join(", ")}.` : null;
+}
+
 /** What Pro leaves out that Close has (the trial's Pro card): none while Close is hidden; contracts, not proposals, while Proposals is coming soon. */
 export function proLeavesOut(show: PlanShow = planShow()): string[] {
   if (show.closeHidden) return [];

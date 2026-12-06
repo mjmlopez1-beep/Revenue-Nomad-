@@ -23,7 +23,7 @@ import { useKnown, usePaths } from "../network/usePaths";
 import { store } from "../hooks";
 import { Art, MarkIcon } from "./illustrations";
 import { Ic, type IconName } from "./icons";
-import { useTargets, useWarmShared, warmList } from "./data";
+import { knownCount, useTargets, useWarmShared, warmTotal } from "./data";
 import { usePipeline } from "../pipelineStore";
 import { initialsOf } from "./model";
 import { SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, showCrumb, splitSoon } from "./navGroups";
@@ -108,10 +108,10 @@ function useCounts() {
   const warmReady = !!warm.data || warm.off || warm.failed;
   const targetsReady = !t.loading && paths.ready && warmReady && (!!pipe.view || pipe.failed);
   const next = {
-    network: holdCount(held.network, !!k.known || k.off || k.failed, k.known ? k.known.people.filter((p) => !p.away).length : null),
+    network: holdCount(held.network, !!k.known || k.off || k.failed, knownCount(k.known)),
     companies: holdCount(held.companies, targetsReady, t.opps.length),
-    // The same list Home and Warm Paths show (data.ts warmList): a locked company's way in is not counted while the page leaves it out.
-    warm: holdCount(held.warm, warmReady, warm.data ? warmList(warm.data).length : null),
+    // The same count Home and Warm Paths show (model.ts warmTotal): open and locked together.
+    warm: holdCount(held.warm, warmReady, warm.data ? warmTotal(warm.data) : null),
   };
   useEffect(() => {
     held = next;

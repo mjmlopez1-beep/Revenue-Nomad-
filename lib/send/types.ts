@@ -131,6 +131,8 @@ export const WORDS = {
   undo: "Undo",
   promise: "Merlin sends only what you approve, from your own Gmail.",
   promiseMore: "Nothing goes out until you tap Approve and send, and you have 30 seconds to undo it. Merlin never reads your email.",
+  /** The promise while Gmail is not connected yet (features audit F33/17): never "from your own Gmail" before it is. */
+  promiseConnect: "Your Gmail is not connected yet. Approve and send asks Google once, then sends only what you approve. Or copy the note and send it yourself.",
   queued: (first: string) => `Sending to ${first} from your Gmail in 30 seconds.`,
   undone: "Undone. Nothing was sent.",
   cap: `You've sent ${DAILY_CAP} notes from Merlin in the last 24 hours. That's the daily limit, so this one waits. Send it tomorrow, or from your own mail now.`,

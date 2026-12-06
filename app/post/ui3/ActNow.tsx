@@ -8,7 +8,7 @@
  *   Act now      one row a company that passes the member's rules, newest signal first: who (a
  *                locked company described, never named), why it is here in one line, the fresh
  *                signals as chips with their dates in words, the best way in (a count, never a
- *                name), the fit ring, and Add to target list, Draft a note, Not now, Not a fit.
+ *                name), the fit ring, and Add to pipeline, Draft a note, Not now, Not a fit.
  *   My signals   a preset to start from, each kind on or off and how long it stays fresh, the
  *                rules (fit, how many signals at once, only where I have a way in, what is left
  *                out) and the Monday summary.
@@ -24,7 +24,7 @@ import {
 } from "@/lib/signals/types";
 import { useToast } from "../../ui/shared";
 import { useApp } from "../shell/pages";
-import { useCoActs } from "./data";
+import { pipeAddedToast, useCoActs } from "./data";
 import { Ic } from "./icons";
 import { Chip, CoLogo, FitRing, RowMenu, Wait, type FitLike } from "./parts";
 import { coLine, fit7, plural } from "./model";
@@ -181,7 +181,7 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
     const x = await acts.addPipe(r.id);
     setBusy(null);
     if (!x.ok) setAdded(false);
-    toast(x.message || (x.ok ? "Added to your target list in your pipeline." : "That didn't go through. Try again."), !x.ok);
+    pipeAddedToast(toast, x, { id: r.id, openCompany: c.openCompany });
     if (x.ok) void loadActNow(true);
   };
   const write = async () => {
@@ -249,7 +249,7 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
             </Chip>
           ) : (
             <button type="button" className="m-btn m-btn-primary m-btn-sm" disabled={!!busy} aria-busy={busy === "pipe" || undefined} onClick={() => void pipe()}>
-              Add to target list
+              Add to pipeline
             </button>
           )}
           <button

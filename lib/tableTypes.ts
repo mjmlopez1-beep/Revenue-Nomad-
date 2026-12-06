@@ -1344,6 +1344,12 @@ export type Action =
   | {
       type: "add";
       company: string;
+      /**
+       * The company on file the member picked in the company field (its public id): the Add goes there, whatever
+       * `company` says (a locked one's is how it reads without its name). Only with a seat of their own
+       * (operatorMemberId "me"): picking a company is never a way to name a locked one without a seat there.
+       */
+      companyId?: string;
       website?: string;
       companyFields?: Record<string, string>;
       /** Add the details to this engagement instead of matching one. */
@@ -1559,7 +1565,7 @@ export type Action =
   | { type: "pipeline.seat"; id: string; engagementId: string }
   | { type: "pipeline.intro"; conversationId: string }
   | { type: "pipeline.introMark"; id: string; status: "made" | "declined" | "asked" }
-  /** Add companies from a list (the workbench's "Add to target list"): each one the member can see waits at Target. Up to PIPELINE_ADD_MAX. */
+  /** Add companies from a list (the workbench's "Add to pipeline"): each one the member can see waits at Target. Up to PIPELINE_ADD_MAX. */
   | { type: "pipeline.add"; companyIds: string[] }
   /**
    * Your writing voice (lib/voice.ts): save the style conclusions the member typed in Your profile

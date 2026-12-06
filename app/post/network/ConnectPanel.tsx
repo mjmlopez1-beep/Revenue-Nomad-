@@ -145,7 +145,7 @@ export function ConnectPanel({
   const S = SOURCE_TEXT[src];
 
   const found = useMemo(() => (known.known?.people ?? []).filter((p) => !p.away && p.company), [known.known]);
-  if (added) return <Found what={added} paths={paths} people={found} step={step} onSeeKnown={onSeeKnown} onNext={onNext} nextLabel={nextLabel} onMore={() => setAdded(null)} />;
+  if (added) return <Found what={added} paths={paths} people={found} lockedPeople={known.known?.lockedPeople ?? 0} step={step} onSeeKnown={onSeeKnown} onNext={onNext} nextLabel={nextLabel} onMore={() => setAdded(null)} />;
 
   return (
     <div className={`cp cp-${variant}`}>
@@ -623,6 +623,7 @@ function Found({
   what,
   paths,
   people,
+  lockedPeople = 0,
   step,
   onSeeKnown,
   onNext,
@@ -632,6 +633,8 @@ function Found({
   what: SourceKey;
   paths: PathsView | null;
   people: KnownPersonView[];
+  /** People from this file at companies still locked for the member: counted with `people`, never listed. */
+  lockedPeople?: number;
   step?: StepHead | null;
   onSeeKnown?: () => void;
   onNext?: () => void;
@@ -641,8 +644,9 @@ function Found({
   const info = what === "linkedin" ? paths?.linkedin : what === "csv" ? paths?.csv : null;
   const google = useGoogleReady();
   const top = [...people].sort((a, b) => (["Hot", "Warm", "Fading", "Cold"].indexOf(a.warmth ?? "Cold") - ["Hot", "Warm", "Fading", "Cold"].indexOf(b.warmth ?? "Cold"))).slice(0, 3);
-  const k = people.length;
-  /** Ways in at companies the member hasn't opened yet: the file did match, so never "nobody". */
+  /** Everyone they know at a company on Merlin, open or locked: the count Home and My Network show (model.ts knownCount). */
+  const k = people.length + lockedPeople;
+  /** Ways in at companies the member hasn't opened yet: the file did match, so never "nobody". The count Warm Paths shows. */
   const locked = paths?.lockedWays ?? 0;
   return (
     <div className="cp cp-found" role="status">
@@ -658,10 +662,17 @@ function Found({
       )}
       <strong className="cp-title">{k ? `Merlin found ${n(k)} ${k === 1 ? "person" : "people"} you know` : locked ? `Merlin found a way in at ${n(locked)} locked ${locked === 1 ? "company" : "companies"}` : "Nobody you know is on file yet"}</strong>
       <span className="cp-lead">
+        {/* One number per thing (features audit F26): people you know, and companies with a way in. Never a third count of matched rows. */}
         {info
-          ? `It read ${n(info.rows + info.skipped)} ${info.rows + info.skipped === 1 ? "row" : "rows"} and kept only who they are${what === "linkedin" ? " and when you connected" : ""}. ${n(info.matched)} work at companies on Merlin.`
+          ? `It read ${n(info.rows + info.skipped)} ${info.rows + info.skipped === 1 ? "row" : "rows"} and kept only who they are${what === "linkedin" ? " and when you connected" : ""}.`
           : "Merlin keeps only who they are and when you last spoke."}{" "}
-        {k ? "Each one is now a warm path." : locked ? `Open ${locked === 1 ? "it" : "them"} to see who you know there. Warm Paths counts ${locked === 1 ? "it" : "them"}.` : "As Merlin learns more companies and people, matches show in People I know."}
+        {k && locked
+          ? `You have a way in at ${n(locked)} locked ${locked === 1 ? "company" : "companies"}. Open ${locked === 1 ? "it" : "them"} on Warm Paths to see who.`
+          : k
+            ? "Each one is now a warm path."
+            : locked
+              ? `Open ${locked === 1 ? "it" : "them"} on Warm Paths to see who you know there.`
+              : "As Merlin learns more companies and people, matches show in People I know."}
       </span>
       {what === "linkedin" && info?.namesOnly ? <NamesOnlyNote li={info} google={google} /> : null}
       {top.length > 0 && (

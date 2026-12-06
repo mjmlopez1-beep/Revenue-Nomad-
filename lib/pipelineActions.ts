@@ -509,7 +509,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           else had++;
         }
         const parts = [
-          added ? `Added ${added === 1 ? "1 company" : `${added} companies`} to your target list in your pipeline.` : "",
+          added ? `Added ${added === 1 ? "1 company" : `${added} companies`} to your pipeline as ${added === 1 ? "a target" : "targets"}.` : "",
           had ? `${had === 1 ? "1 was" : `${had} were`} in it already.` : "",
           locked ? `${locked === 1 ? "1 is" : `${locked} are`} still locked: open ${locked === 1 ? "it" : "them"} first.` : "",
           gone ? `${gone === 1 ? "1 isn't" : `${gone} aren't`} on Merlin anymore.` : "",

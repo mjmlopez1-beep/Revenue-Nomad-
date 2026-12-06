@@ -28,3 +28,20 @@ export function localDay(nowMs: number = Date.now(), tz: string = memberTimeZone
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
+
+/** The hour (0 to 23) at `nowMs` in `tz` (default: the member's own). An unknown zone reads as UTC. */
+export function localHour(nowMs: number = Date.now(), tz: string = memberTimeZone()): number {
+  try {
+    const h = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).formatToParts(new Date(nowMs)).find((p) => p.type === "hour")?.value;
+    const n = Number(h);
+    if (Number.isFinite(n)) return n % 24;
+  } catch {
+    /* falls through to UTC */
+  }
+  return new Date(nowMs).getUTCHours();
+}
+
+/** The greeting for the member's own hour (features audit #25): never "Good evening" in the small hours. */
+export function greetingAt(hour: number): string {
+  return hour < 5 ? "Hello" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+}

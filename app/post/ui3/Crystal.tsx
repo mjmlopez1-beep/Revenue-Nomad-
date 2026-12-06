@@ -23,7 +23,9 @@ import { dateWords, kindLabel, latestAt, sigLine, sigParts, sigWhen, sourcesLine
 import { crystalButton } from "../todayModel";
 import type { CoInfo } from "../model";
 import { useUi3Head } from "./head";
-import { goTargets, useCoActs } from "./data";
+import { goTargets, pipeAddedToast, useCoActs } from "./data";
+import { useTargetIds } from "../pipelineStore";
+import { useToast } from "../../ui/shared";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, Traits, Wait } from "./parts";
 import { isNoLogo, logoFailed, logoSrc } from "../../ui/shared";
@@ -356,6 +358,11 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   // Who the member can reach there: people they know first, else who decides, by name only where the member sees it.
   const known = useKnown().known;
   const mine = (known?.people ?? []).filter((p) => p.company === i.c.id && !p.away).slice(0, 2);
+  // Add to pipeline from the row (the one verb, on every surface): a company the member can see; a locked one opens first.
+  const inPipe = useTargetIds().has(i.c.id);
+  const acts = useCoActs();
+  const toast = useToast();
+  const addPipe = async () => pipeAddedToast(toast, await acts.addPipe(i.c.id), { id: i.c.id, openCompany: c.openCompany });
   const dec = i.c.hidden || mine.length ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring/i.test(x.p.cells.relationship?.s === "value" ? x.p.cells.relationship.v : "")) ?? null;
   return (
     <article className={`op${open ? " open" : ""}${r.fresh ? " fresh" : ""}`} data-card={row.id}>
@@ -402,6 +409,18 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={onExplore} title={go !== "Explore" ? "Opens this company with everything on it, free. One a day on Free." : undefined}>
             {go}
           </button>
+          {!i.c.hidden &&
+            (inPipe ? (
+              <span className="m-btn m-btn-done m-btn-sm" data-in-pipe>
+                <Ic n="check" />
+                In pipeline
+              </span>
+            ) : (
+              <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-add-pipe disabled={acts.busy === i.c.id} onClick={() => void addPipe()}>
+                <Ic n="plus" />
+                Add to pipeline
+              </button>
+            ))}
           <button type="button" className="m-iconbtn sm" onClick={onWatch} aria-pressed={following} aria-label={following ? `Watching ${name}` : `Watch ${name}`} title={following ? "Watching. Merlin tells you when it moves." : "Watch: tell me when it moves"}>
             <Ic n={following ? "check" : "eye"} />
           </button>

@@ -38,6 +38,8 @@ import { realTitle, seatsAt } from "./suggest";
 export interface RoleRow {
   company: string;
   title: string;
+  /** The company on file the member picked for it (its public id): the seat goes there, never to a second company. */
+  companyId?: string;
   /** The company's website host ("salesforce.com"), when the member picked or typed one. */
   website?: string;
   /** YYYY or YYYY-MM. */
@@ -201,10 +203,11 @@ export function cleanRoles(raw: unknown): RoleRow[] {
     const start = month(o.start);
     const end = month(o.end);
     const website = typeof o.website === "string" && /^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(o.website.trim()) ? o.website.trim().toLowerCase() : undefined;
-    const key = `${coKey(company)}|${title.toLowerCase()}|${start ?? ""}`;
+    const companyId = typeof o.companyId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(o.companyId) ? o.companyId : undefined;
+    const key = `${companyId ? `id:${companyId}` : coKey(company)}|${title.toLowerCase()}|${start ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ company, title, ...(website ? { website } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}) });
+    out.push({ company, title, ...(companyId ? { companyId } : {}), ...(website ? { website } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}) });
     if (out.length >= 40) break;
   }
   return out;
@@ -344,10 +347,10 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
   for (const i of infos) if (!i.c.hidden && i.c.name && i.domain) byHost.set(i.domain.toLowerCase().replace(/^www\./, ""), i.c);
   const seen = new Set<string>();
   for (const r of a.roles ?? []) {
-    const k = coKey(r.company);
+    const k = r.companyId ? `id:${r.companyId}` : coKey(r.company);
     if (!k || seen.has(k)) continue;
     seen.add(k);
-    const c = byName.get(k) ?? (r.website ? byHost.get(r.website) : undefined) ?? null;
+    const c = (r.companyId ? infoById.get(r.companyId)?.c : undefined) ?? byName.get(coKey(r.company)) ?? (r.website ? byHost.get(r.website) : undefined) ?? null;
     if (c && atCo.has(c.id)) continue;
     const rfn = functionOf(r.title) ?? fn;
     const at = c ? seatsAt(c, namedFn(rfn)).claim.find((e) => !e.yours) ?? null : null;
@@ -355,7 +358,7 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
     // A past client from the quick path (a name, no title) is a seat that ended: the member fills in when on Your seats.
     // A role from their file with no end is still going.
     const current = !r.end && !!r.title;
-    const base = { company: c?.name ?? r.company, companyId: c?.id ?? null, website: c ? null : r.website ?? null, role: r.title, fn: rfn, start: r.start ?? null, end: r.end ?? null, current, facts: info ? factsLine(info) : "", pre: !r.title || readsAsClientWork(r.title) || !(a.roles ?? []).some((x) => readsAsClientWork(x.title)) };
+    const base = { company: c ? (c.hidden ? (info ? companyLabel(info) : r.company) : c.name) : r.company, companyId: c?.id ?? r.companyId ?? null, website: c ? null : r.website ?? null, role: r.title, fn: rfn, start: r.start ?? null, end: r.end ?? null, current, facts: info ? factsLine(info) : "", pre: !r.title || readsAsClientWork(r.title) || !(a.roles ?? []).some((x) => readsAsClientWork(x.title)) };
     if (at) {
       const named = !!at.cells.operator && at.cells.operator.s !== "empty";
       out.push({ ...base, key: `c:${at.id}`, kind: "claim", seatId: at.id, mayWait: named, note: named ? "Merlin has a seat on file here under another name. Yours waits for a check." : "Merlin has a seat on file here. It becomes yours." });
@@ -545,7 +548,7 @@ export type PlanAction =
   | { type: "foundSeats"; answer: "mine" | "notMine"; skip?: string[] }
   | { type: "notMine"; engagementId: string }
   | { type: "claimSeat"; engagementId: string }
-  | { type: "add"; company: string; website?: string; newEngagement: true; engagementFields: Record<string, string>; operatorMemberId: "me" }
+  | { type: "add"; company: string; companyId?: string; website?: string; newEngagement: true; engagementFields: Record<string, string>; operatorMemberId: "me" }
   | ReturnType<typeof likeListAction>
   | { type: "savedView"; op: "save"; name: string; place: string; criteria: SavedViewCriteria; email: boolean };
 
@@ -581,7 +584,7 @@ export function confirmPlan(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks
       const fields: Record<string, string> = { status: c.current ? "Active" : "Ended", ...(c.fn && FUNCTIONS.includes(c.fn) ? { function: c.fn } : {}), ...(c.role ? { role: c.role } : {}), operator: me.name.trim() };
       if (c.start && /^\d{4}-\d{2}$/.test(c.start)) fields.start = c.start;
       if (!c.current && c.end && /^\d{4}-\d{2}$/.test(c.end)) fields.end = c.end;
-      seats.push({ type: "add", company: c.company, ...(c.website ? { website: c.website } : {}), newEngagement: true, engagementFields: fields, operatorMemberId: "me" });
+      seats.push({ type: "add", company: c.company, ...(c.companyId ? { companyId: c.companyId } : c.website ? { website: c.website } : {}), newEngagement: true, engagementFields: fields, operatorMemberId: "me" });
     }
   }
   const icp = icpOfChips(pr.chips);

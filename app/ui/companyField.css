@@ -88,3 +88,14 @@
   cursor: pointer;
   padding: 8px;
 }
+/* A locked company on Merlin: a lock where the logo would be (it has no name to draw letters from). */
+.cf-lock {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--m-forest-50, #eef6f1);
+  color: var(--m-forest, #285b44);
+}

@@ -289,7 +289,7 @@ async function main() {
   /* ---------- the workflow trigger ---------- */
   console.log("\nA company enters my Act now list");
   check("the trigger is in v1 (company steps fit it) and v2", WT.TRIGGERS.actnow.scopes.join() === "radar" && ["open", "dm", "email", "way", "pipe", "draft", "tell", "remind"].every((k) => WT.STEPS[k as keyof typeof WT.STEPS].fits.includes("actnow")) && "trig.actnow" in G.NODES);
-  check("the preset workflow reads as one sentence", WT.sayFlow(WT.RECIPES.find((r) => r.key === "actnow-way-pipe-draft")!) === "When a company enters my Act now list, add it to my target list, find my way in, draft a note and tell me.", WT.sayFlow(WT.RECIPES.find((r) => r.key === "actnow-way-pipe-draft")!));
+  check("the preset workflow reads as one sentence", WT.sayFlow(WT.RECIPES.find((r) => r.key === "actnow-way-pipe-draft")!) === "When a company enters my Act now list, add it to my pipeline, find my way in, draft a note and tell me.", WT.sayFlow(WT.RECIPES.find((r) => r.key === "actnow-way-pipe-draft")!));
   check("Simple mode says it plainly and compiles it to trig.actnow", SI.triggerLine({ ...SI.SIMPLE_DEFAULT, trigger: "actnow", scope: { kind: "radar" } }) === "A company enters my Act now list" && SI.compileSimple({ ...SI.SIMPLE_DEFAULT, trigger: "actnow", scope: { kind: "radar" } }).nodes[0].type === "trig.actnow");
   // Frankie (Free): one workflow of free steps, Tell me. The weekly summary on too.
   const fs = (await t.perform(FR, { type: "workflow.save", trigger: "actnow", scope: { kind: "radar" }, steps: [{ key: "tell" }] } as never)) as { workflows?: { flows: unknown[] } };

@@ -346,6 +346,14 @@ export const mapStateOf = (way: { data: unknown; failed: boolean; off: boolean }
 /** Ways in at companies still locked for the member: a count, said apart ("open the company to see who"). */
 /** The server's own count (WarmView.lockedWays) when it is higher: a way in at a locked company outside the ranked rows still counts. */
 export const lockedWarm = (v: WarmView | null | undefined) => Math.max((v?.rows ?? []).filter((r) => isWarm(r) && (r.locked || !r.name)).length, v?.lockedWays ?? 0);
+/**
+ * Companies with a warm way in, open and locked together: the one count Home, the nav and Warm Paths show after a
+ * contacts import (features audit F26: three numbers on three screens before).
+ */
+export const warmTotal = (v: WarmView | null | undefined) => warmList(v).length + lockedWarm(v);
+/** People the member knows at companies on Merlin, those at locked companies counted too (never listed): Home, the nav, My Network. */
+export const knownCount = (k: { people: { away?: boolean }[]; lockedPeople?: number } | null | undefined): number | null =>
+  k ? k.people.filter((p) => !p.away).length + (k.lockedPeople ?? 0) : null;
 
 /**
  * The button to the last person of a way in: "Write to Dana" for a named person, else "Write to whoever decides" (a

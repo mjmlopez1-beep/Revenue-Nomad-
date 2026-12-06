@@ -124,7 +124,7 @@ export const NODES = {
   "logic.ask": { group: "logic", name: "Ask me", sub: "Pause for your yes", pauses: true, branches: true, approves: ["yes"] },
 
   // Actions.
-  "act.pipe": { group: "act", name: "Add to my target list", sub: "Goes on your target list. A locked company waits until it is open", step: "pipe", company: true },
+  "act.pipe": { group: "act", name: "Add to my pipeline", sub: "Goes into your pipeline as a target. A locked company waits until it is open", step: "pipe", company: true },
   "act.move": { group: "act", name: "Move the deal", sub: "To the stage you pick", company: true },
   "act.send": { group: "act", name: "Approve, then send", sub: "From your Gmail, after your tap. Nothing goes without it", sends: true, approves: ["sent"], pauses: true, branches: true, flag: "send", plan: "pro" },
   "act.invite": { group: "act", name: "Invite to connect", sub: "Invites a fellow fractional on Merlin", sends: true },

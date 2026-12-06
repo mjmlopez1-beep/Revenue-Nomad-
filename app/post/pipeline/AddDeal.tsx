@@ -348,7 +348,7 @@ export function AddFromList({ first, inPipeline, onClose, onAdded }: { first: bo
         </button>
       </div>
       <div className="pl2-dr-body">
-        <span className="pl2-small">Each one goes on your target list, free when you can see it. Add a value a month on its card when you know it.</span>
+        <span className="pl2-small">Each one goes in your pipeline, free when you can see it. Add a value a month on its card when you know it.</span>
         {lists.length > 0 ? (
           <>
             <div className="pl2-radios" role="tablist" aria-label="Your lists">
@@ -373,10 +373,10 @@ export function AddFromList({ first, inPipeline, onClose, onAdded }: { first: bo
                       type="button"
                       className={`pl2-addbtn${isIn ? " in" : ""}`}
                       disabled={isIn || busy === i.c.id}
-                      aria-label={isIn ? `${lock ? "This company" : i.c.name} is on your target list` : lock ? `Open this locked company (${freeOpen ? "free on your plan" : `${COMPANY_PRICE} credits`}) and add it to your target list` : `Add ${i.c.name} to your target list`}
+                      aria-label={isIn ? `${lock ? "This company" : i.c.name} is in your pipeline` : lock ? `Open this locked company (${freeOpen ? "free on your plan" : `${COMPANY_PRICE} credits`}) and add it to your pipeline` : `Add ${i.c.name} to your pipeline`}
                       onClick={() => void add(i)}
                     >
-                      {isIn ? "On your target list" : lock ? `Add · ${freeOpen ? "free" : `${COMPANY_PRICE} credits`}` : "Add"}
+                      {isIn ? "In pipeline" : lock ? `Add · ${freeOpen ? "free" : `${COMPANY_PRICE} credits`}` : "Add"}
                     </button>
                   </li>
                 );
@@ -395,7 +395,7 @@ export function AddFromList({ first, inPipeline, onClose, onAdded }: { first: bo
         {saved.length > 0 && (
           <section className="pl2-sec" aria-label="Your saved lists">
             <h3>Your saved lists</h3>
-            <span className="pl2-small">Open one, tick the companies you want, and use Add to target list.</span>
+            <span className="pl2-small">Open one, tick the companies you want, and use Add to pipeline.</span>
             <span className="pl2-acts">
               {saved.slice(0, 6).map((v) => (
                 <button key={v.id} type="button" className="pl2-mini" onClick={() => c.table.openView(v)}>

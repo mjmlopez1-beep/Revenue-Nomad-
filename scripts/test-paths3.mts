@@ -336,7 +336,7 @@ async function main() {
   check("the log: chose Casey's route", pl.log.length === 1 && pl.log[0].when === "Today" && /^Chose Casey's route \((warm intro|good path|long shot)\)$/.test(pl.log[0].what), pl.log);
   const deal0 = (await pipe0.pipelineViewFor(SAM))!.entries.find((x) => x.company === pub("c_halcyon"));
   check("Go with created the pipeline deal at Target, nothing sent yet, the route on it", !!deal0 && deal0.stage === "reach" && !!deal0.dates.reach && !deal0.dates.sent && deal0.route === true && deal0.next === "Take the first step of your route" && deal0.due === null && deal0.follow === 0, deal0);
-  check("Go with says where the deal is, and that nothing is sent", /target list/.test(go1.message) && /Nothing is sent until you send it/.test(go1.message), go1.message);
+  check("Go with says where the deal is, and that nothing is sent", /in your pipeline/.test(go1.message) && /Nothing is sent until you send it/.test(go1.message), go1.message);
   const kept = JSON.parse(stateFile()).routes?.mem_sam?.c_halcyon;
   check("what is kept: the route and its hop ids, when, the step, plan B, the log, never a name", !!kept && kept.route === r1.id && kept.hops.length === 2 && kept.hops.every((x: string) => /^h[0-9a-f]{16}$/.test(x)) && kept.step === 1 && kept.planB === r2.id && !/Casey|Rita|Morgan|Vance|Ana|Brooks|Mark|Ellis|@/.test(JSON.stringify(kept)), kept);
   const s1 = await act("c_halcyon", { do: "step", step: 1, answer: "sent" });

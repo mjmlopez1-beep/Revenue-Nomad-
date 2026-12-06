@@ -3739,6 +3739,53 @@ export async function existingCompany(domain: string | null, name: string | null
   return { id: pubId(c.id), name: c.name, website: live(c, s, "website"), industry: live(c, s, "industry") };
 }
 
+/** The least a company field's partial name must be before it is matched to companies on file. */
+export const CO_MATCH_MIN = 3;
+/** At most this many companies on file a company field offers for a partial name. */
+export const CO_MATCH_MAX = 3;
+/**
+ * The company field's "is it one of these?" (GET /api/table/lookup?name=): companies on file whose name starts with
+ * what the member typed, or has a word that does ("quill" meets Quill Analytics), so a past client they type is the
+ * company on file, never a second one. A company the member can see comes named; a locked one only by its free facts
+ * (owner decision log 2026-12-06 #1: a partial name shows matches described, never named). Picking a locked one
+ * names nothing here: the seat they add there opens it, as a seat of theirs at any company does.
+ */
+export async function companyMatches(token: string | null, text: unknown): Promise<{ id: string; name: string | null; website: string | null; industry: string | null; employees: string | null }[]> {
+  const q = foldName(String(text ?? "").slice(0, 120));
+  if (q.length < CO_MATCH_MIN) return [];
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return [];
+  const g = viewGraph(seed, s);
+  const idx = memberIndex(seed, s);
+  const tracks = tracksOf(seed, s);
+  const hits: { c: CompanyNode; rank: number }[] = [];
+  for (const c of g.companies.values()) {
+    if (!c.name || companyFirm(c.name)) continue;
+    const whole = foldName(c.name);
+    const rank = whole === q ? 0 : whole.startsWith(q) ? 1 : c.name.split(/[^\p{L}\p{N}]+/u).some((w) => foldName(w).startsWith(q)) ? 2 : -1;
+    if (rank >= 0) hits.push({ c, rank });
+  }
+  hits.sort((a, b) => a.rank - b.rank || a.c.name.length - b.c.name.length || a.c.name.localeCompare(b.c.name));
+  return hits.slice(0, CO_MATCH_MAX).map(({ c }) => {
+    const hidden = identityHidden(g, s, idx, tracks, me, c.id);
+    return {
+      id: pubId(c.id),
+      name: hidden ? null : c.name,
+      website: hidden ? null : live(c, s, "website") ?? null,
+      industry: live(c, s, "industry") ?? null,
+      employees: live(c, s, "employees") ?? null,
+    };
+  });
+}
+/** A name as the company field compares it: lower case, letters and digits only, accents aside. */
+const foldName = (v: string) =>
+  v
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+
 /**
  * Current fractional seats Revenue Nomad found (scripts/add-seat-scan.mjs). They come with no
  * seat holder: the people did not share them with us, so no name is stored. A member claims one
@@ -5272,7 +5319,8 @@ async function fullView(
     const put = (l: LedgerEntry, r: LedgerRow) => ledger.push(l.wf ? { ...r, wf: l.wf } : r);
     for (const l of s.ledger) {
       if (l.memberId !== me.id) continue;
-      if (l.reason === "fill" && !l.undone) added++;
+      // A fact waiting for the member's seat to be confirmed is not counted as added until it is paid ("You added N facts" stays true).
+      if (l.reason === "fill" && !l.undone && l.why !== "pending") added++;
       if (l.reason === "unlock") {
         unlocked++;
         if (l.ref.endsWith(".operator") || l.ref.endsWith(".person")) holdersUnlocked++;
@@ -6235,6 +6283,8 @@ const monthBefore = (a: string, b: string) => (a.length === 4 || b.length === 4 
 export const HELD_BY_OTHER = "Someone else holds this seat. Merlin will ask them to confirm.";
 /** Why a seat's credits wait (pendingSeats): said after "+4 when confirmed". */
 export const PENDING_WHY = "A seat at a company new to Merlin earns once another member confirms a fact on it, or an admin checks it.";
+/** The same wait for a seat named in set-up at a company already on file. */
+export const SETUP_PENDING_WHY = "A seat from your set-up earns once another member confirms a fact on it, or an admin checks it.";
 /** An Add that found everything it sent already on file. */
 const NOTHING_NEW = "Nothing new was added.";
 /** A seat needs to say what the work was. A name alone is not a seat. */
@@ -6633,6 +6683,8 @@ export async function perform(
      * one this Add makes with their seat in it (`pendingCo`): their facts there earn when it is.
      */
     let pendingCo: string | null = null;
+    /** The wait is set-up's (a seat named before onboarding ended, at a company on file), not a new company's. */
+    let setupWait = false;
     const waitsAt = (ref: string) => {
       const co = refCompany(s, g, ref);
       return !!co && (co === pendingCo || (s.pendingSeats ?? []).some((p) => p.memberId === me.id && p.companyId === co));
@@ -6867,7 +6919,7 @@ export async function perform(
     };
     const credits = (n: number) => (n ? ` You earned ${n} credit${n > 1 ? "s" : ""}.` : "") + pendingNote();
     /** "+4 when confirmed": what waits for the member's seat at a company new to Merlin. */
-    const pendingNote = () => (pendingNow ? ` +${pendingNow} when confirmed. ${PENDING_WHY}` : "");
+    const pendingNote = () => (pendingNow ? ` +${pendingNow} when confirmed. ${setupWait ? SETUP_PENDING_WHY : PENDING_WHY}` : "");
     const bonusNote = (n: number) => (n ? ` Your invite bonus added ${n} more.${inviterPaid ? ` ${inviterPaid} got ${REFERRAL_BONUS} too.` : ""}` : "");
     /** Said when a claim on an open role was saved and the role stays open (claimKept). */
     const claimNote = () =>
@@ -7414,8 +7466,12 @@ export async function perform(
           };
         }
         case "add": {
-          if ([...stripInvisible(String(a.company ?? "")).trim()].length > COMPANY_NAME_MAX) throw new ActionError(`Keep the company's name to ${COMPANY_NAME_MAX} characters.`);
-          const name = tidy(a.company, COMPANY_NAME_MAX);
+          // A company on file picked in the company field (a seat of the member's own goes there): its own name stands.
+          const pickedCo = a.companyId && a.operatorMemberId === "me" ? g.companies.get(fromPub.get(String(a.companyId)) ?? "") : undefined;
+          if (a.companyId && a.operatorMemberId === "me" && !pickedCo) throw new ActionError(gone("company"));
+          const typedName = pickedCo ? pickedCo.name : a.company;
+          if ([...stripInvisible(String(typedName ?? "")).trim()].length > COMPANY_NAME_MAX) throw new ActionError(`Keep the company's name to ${COMPANY_NAME_MAX} characters.`);
+          const name = tidy(typedName, COMPANY_NAME_MAX);
           if (name.length < 2) throw new ActionError("What's the company called?");
           if (!keyOfCompany(name)) throw new ActionError("That doesn't read as a company name. Type the name the company goes by.");
           if (name.toLowerCase() === HIDDEN_COMPANY.toLowerCase() || name.toLowerCase() === "hidden company") throw new ActionError("That's Merlin's placeholder for a company you haven't unlocked. Type the real name.");
@@ -7441,9 +7497,11 @@ export async function perform(
           // Same company = same website (the host, whatever its case or path, or on a host many
           // companies share, the host and the path), else same name (legal suffixes, bracketed
           // notes, accents and case aside).
-          const siteHost = siteKey(site);
+          // A website typed in the company box ("www.acme.com", "acme.com/about") finds the company on file too (product principles).
+          const siteHost = siteKey(site) ?? (pickedCo ? null : siteKey(name));
           const nameKey = keyOfCompany(name);
           let company: Node | undefined =
+            pickedCo ||
             (siteHost && [...g.companies.values()].find((c) => siteKey(live(c, s, "website")) === siteHost)) ||
             [...g.companies.values()].find((c) => keyOfCompany(c.name) === nameKey);
           // A fractional firm, agency or marketplace is not a client (lib/firms.ts). One kept for an admin's review (a member holds a seat there) still takes facts.
@@ -7465,6 +7523,10 @@ export async function perform(
           const selfSeatSent = seatPick?.id === me.id && engFields.some(([k]) => k === "operator");
           const coWaits = isNew || (s.pendingSeats ?? []).some((p) => p.companyId === company!.id);
           if (selfSeatSent && coWaits) pendingCo = company.id;
+          // A seat the member names in set-up (before onboarding ends) is a typed claim nobody has checked: what it adds
+          // waits for the seat to be confirmed, at a company on file too, so set-up never pays for names alone (features audit F12).
+          const inSetup = selfSeatSent && !s.profiles[me.id]?.onboarded;
+          if (inSetup) (pendingCo = company.id), (setupWait = !coWaits);
           // Another member holds an active seat there in the same function: the member's own seat goes in, but it waits for
           // that member (or an admin) to confirm it, and nothing they add there earns until then (pendingSeats, confirmSeat).
           const sentFn = engFields.find(([k]) => k === "function")?.[1] ?? null;
@@ -9605,6 +9667,24 @@ function memberSeatIds(g: Graph, s: State, memberId: string): string[] {
   }
   return by.get(memberId) ?? [];
 }
+/**
+ * The internal ids of every company where the member holds or held a seat: the seats under their name, the seats
+ * they added as their own (still waiting to be confirmed or not), and their own seats waiting at a company new to
+ * Merlin. Crystal Ball and Home's first move never offer one of these as an opening ("the seat may be open again"
+ * about the member's own client), whatever the seat's holder resolves to (features audit F14, 2026-12-06).
+ */
+export function memberSeatCompanyIds(seed: Seed, s: State, memberId: string): Set<string> {
+  const out = new Set<string>();
+  if (!Array.isArray(s.companies) || !Array.isArray(s.engagements)) return out;
+  const g = viewGraph(seed, s);
+  for (const id of memberSeatIds(g, s, memberId)) {
+    const e = g.engagements.get(id);
+    if (e) out.add(e.companyId);
+  }
+  for (const e of s.engagements) if (e.by === memberId && s.values[`${e.id}.operator`]?.by === memberId) out.add(e.companyId);
+  for (const p of s.pendingSeats ?? []) if (p.memberId === memberId) out.add(p.companyId);
+  return out;
+}
 /** An Evidence Bank case's motion (CASE_MOTIONS) as the ideal client spells it. Founder-led is not a motion on the company's list. */
 const CASE_MOTION: Record<string, string> = { "Product-led": "PLG", "Sales-led": SALES_LED, Channel: "Channel" };
 /**
@@ -9786,7 +9866,7 @@ export const tableInternals = {
   // Suggested additions (lib/paths/suggest.ts): Remove my name's mark at a company, and what the member earned today.
   leaderOff: (s: State, companyId: string, name: string) => leaderOff(s, companyId, name), earning,
   // The ideal client that learns (lib/idealClient.ts): what fit reads for a member, their own clients, a company's facts as the criteria read them.
-  idealFor, idealIcpOf, memberClients, fitFactsOf,
+  idealFor, idealIcpOf, memberClients, memberSeatCompanyIds, fitFactsOf,
 };
 
 /** What Fractionals (lib/fractionals.ts) reads: the fractionals on file, and who bought or shows which. */

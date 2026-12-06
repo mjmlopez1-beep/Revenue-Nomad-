@@ -301,7 +301,7 @@ async function main() {
   const PIA = tok("m_pia");
   await T.perform(PIA, { type: "unlock", entity: "company", id: pub(cid(0)), field: "identity" } as never, ORIGIN);
   const added = await T.perform(PIA, { type: "pipeline.add", companyIds: [pub(cid(0)), pub(cid(1))] } as never, ORIGIN);
-  check("an open company is added, a locked one is skipped and said", /Added 1 company to your target list in your pipeline\./.test(added.message) && /1 is still locked: open it first\./.test(added.message), added.message);
+  check("an open company is added, a locked one is skipped and said", /Added 1 company to your pipeline as a target\./.test(added.message) && /1 is still locked: open it first\./.test(added.message), added.message);
   const pv = (await PA.pipelineViewFor(PIA))!;
   const e = pv.entries.filter((x) => x.company === pub(cid(0)));
   check("…it waits at Target, from a list, with no follow-up due", e.length === 1 && e[0].stage === "reach" && !pv.entries.some((x) => x.company === pub(cid(1))), e);

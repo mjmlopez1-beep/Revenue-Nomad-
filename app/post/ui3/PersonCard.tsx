@@ -41,6 +41,7 @@ import { useApp } from "../shell/pages";
 import { useLayer, useUi } from "../ui";
 import { useKnown } from "../network/usePaths";
 import { addTargets, loadPipeline, markAsSent, pipelineAct, useAddingTargets, usePipeline } from "../pipelineStore";
+import { pipeAddedToast } from "./data";
 import { clayValueOf, useClay } from "../clayClient";
 import { ClayAdd, ClayButton, ClayFill, ClaySource, useClayFind } from "../clay/Clay";
 import { clayContactId, type ClayKind } from "@/lib/clay/types";
@@ -323,7 +324,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
     if (!i) return;
     // Optimistic (pipelineStore addTargets): "In pipeline" at once, rolled back with the reason on a refusal.
     const res = await addTargets([i.c.id]);
-    toast(res.ok ? res.message || "Added to your target list in your pipeline." : `${res.message || "That didn't go through."} It is not on your target list yet.`, !res.ok);
+    pipeAddedToast(toast, res.ok ? res : { ...res, message: `${res.message || "That didn't go through."} It is not in your pipeline yet.` }, { id: i.c.id, openCompany: (id) => (onClose(), c.openCompany(id)) });
   };
   const openName = async () => {
     if (!p) return;
@@ -507,7 +508,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
           ) : (
             <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void addPipe()}>
               <Ic n="plus" />
-              Add to target list
+              Add to pipeline
             </button>
           ))}
         {card.acts.openCo && i && c.record?.info.c.id !== i.c.id && (

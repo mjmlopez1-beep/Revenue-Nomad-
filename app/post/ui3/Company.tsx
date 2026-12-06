@@ -27,7 +27,7 @@ import { defaultSeeds, profileOf } from "../find/lookalikes";
 import { kindLabel, sigLine, sigWhen, strengthOf } from "../crystal/crystalModel";
 import { SIGNAL_FULL_DAYS } from "@/lib/radar/types";
 import { Ui3HeaderCtx, useUi3Head, useUi3Header } from "./head";
-import { isWarm, setWarmFocus, useCoActs, useTargets } from "./data";
+import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, useTargets } from "./data";
 import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, Traits, Wait } from "./parts";
 import { ENRICH_TIP, FITS_IDEAL, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, lockedLine, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth } from "./model";
@@ -217,7 +217,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
 
   const addPipe = async () => {
     const res = await acts.addPipe(id);
-    toast(res.message || (res.ok ? "Added to your target list in your pipeline." : "That didn't go through. Try again."), !res.ok);
+    pipeAddedToast(toast, res, { id, openCompany: c.openCompany, draft: () => openDraft() });
   };
   const ask = () => (setWarmFocus(id, true), c.openPage("warm"));
   // The page's one Draft a note (owner beta notes 2026-12-04: the top button and the one lower down must do the same, and
@@ -316,7 +316,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
             ) : (
               <button type="button" className="m-btn m-btn-primary" onClick={() => void addPipe()}>
                 <Ic n="plus" />
-                Add to target list
+                Add to pipeline
               </button>
             )}
             <div className="cv-sec">
@@ -328,14 +328,11 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                 ) : (
                   <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void addPipe()}>
                     <Ic n="plus" />
-                    Add to target list
+                    Add to pipeline
                   </button>
                 ))}
               <button type="button" className="m-iconbtn" onClick={() => void acts.follow(id, !i.c.following)} aria-pressed={i.c.following} aria-label={i.c.following ? "Watching" : "Watch"} title={i.c.following ? "Watching. Merlin tells you when it moves." : "Watch: tell me when it moves"}>
                 <Ic n={i.c.following ? "check" : "eye"} />
-              </button>
-              <button type="button" className="m-iconbtn" onClick={() => void acts.save(id, !row?.saved)} aria-pressed={!!row?.saved} aria-label={row?.saved ? "Saved" : "Save"} title={row?.saved ? "Saved. Take it out of Saved." : "Save: keep it in Saved"}>
-                <Ic n="bookmark" />
               </button>
             </div>
           </div>

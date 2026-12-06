@@ -132,7 +132,7 @@ export type Prim = { label: string; go: "ways" | "proposals" | "seat" | "pipelin
 export function primaryFor(stage: Stage | null): Prim {
   switch (stage) {
     case null:
-      return { label: "Add to target list", go: "add" };
+      return { label: "Add to pipeline", go: "add" };
     case "reach":
       return { label: "Draft a note", go: "ways" };
     case "sent":
@@ -212,5 +212,5 @@ export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: b
     const rel = (shown(buyer.p.cells.relationship) ?? "Decision maker").toLowerCase();
     return { title: `Reach out to ${n}`, body: `${t ? `${t}, ` : ""}${rel} here. Merlin drafts the note in your voice and you send it from your own mail.`, go: "draft", draftId: buyer.p.id, btn: `Draft a note to ${first(n)}` };
   }
-  return { title: "Add it to your pipeline", body: "Then Merlin moves the stage as you reach out, talk and send a proposal.", go: "add", btn: "Add to target list" };
+  return { title: "Add it to your pipeline", body: "Then Merlin moves the stage as you reach out, talk and send a proposal.", go: "add", btn: "Add to pipeline" };
 }

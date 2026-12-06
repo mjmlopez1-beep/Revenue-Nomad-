@@ -162,7 +162,7 @@ async function main() {
   /* ---------- the pure parts ---------- */
   console.log("\nThe words and the rules");
   const say = WT.sayFlow({ trigger: "funding", scope: { kind: "list", list: "x" }, steps: [{ key: "pipe" }, { key: "open" }] });
-  check("a workflow reads as one sentence, its steps in run order", say === "When a company on my list raises funding, open the company and add it to my target list.", say);
+  check("a workflow reads as one sentence, its steps in run order", say === "When a company on my list raises funding, open the company and add it to my pipeline.", say);
   check("the recipes include the owner's three", ["funding-open-pipe", "known-way-draft", "radar-role-dm"].every((k) => WT.RECIPES.some((r) => r.key === k)));
   check("a recipe's steps all fit its trigger", WT.RECIPES.every((r) => r.steps.every((s) => WT.STEPS[s.key].fits.includes(r.trigger))));
   const prices = { company: 0, companyFull: 2, ballFree: true, opensLeft: 15, person: 1 };

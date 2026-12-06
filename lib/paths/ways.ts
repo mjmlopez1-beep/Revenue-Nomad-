@@ -1525,7 +1525,7 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
       const log = ((s.pipeline ??= {})[w.m.id] ??= P.emptyPipeline());
       // A new deal waits at Target until the first step goes out (lib/pipeline.ts routeEntry); an open one takes the route.
       const deal = P.routeEntry(log, { id: `pl${randomBytes(8).toString("hex")}`, companyId: id, channel: r.act.kind === "message" ? "merlin" : r.view.between === 0 ? "email" : "intro", source: "record", nowMs }).entry;
-      const where = deal.stage === "reach" ? "It's on your target list in your pipeline." : "It's on your deal in your pipeline.";
+      const where = deal.stage === "reach" ? "It's in your pipeline as a target." : "It's on your deal in your pipeline.";
       message = res.switched ? `Switched to ${r.view.short}. Step 1: ${lc(r.view.steps[0].title)}.` : res.changed ? `Going with ${r.view.short}. ${where} Nothing is sent until you send it.` : `You're on ${r.view.short}.`;
       return;
     }

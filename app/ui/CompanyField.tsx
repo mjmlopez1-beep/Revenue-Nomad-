@@ -5,9 +5,12 @@
  * type, from the companies the member can already see and a bundled directory of well-known ones,
  * and never refuses what was typed: a company it doesn't know is taken as it is (CLAUDE.md).
  * A website it doesn't know is read by our own server for the company's name (GET /api/table/lookup).
+ * A part of a name meets the companies already on Merlin first (GET /api/table/lookup?name=, lib/table.ts
+ * companyMatches), so "quill" is Quill Analytics on file, never a second company: one the member can see is named,
+ * a locked one is described by its free facts ("A software company · 51 to 200 people"), never named.
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { CompanyLogo } from "./shared";
+import { CompanyLogo, IconLock } from "./shared";
 import { hostOf, nameFromHost, suggestCompanies } from "@/lib/companyDirectory";
 import "./companyField.css";
 
@@ -15,7 +18,28 @@ export interface CompanyValue {
   name: string;
   /** The bare host ("salesforce.com"), when we know it. */
   website: string | null;
+  /** The company on Merlin it is (its public id), when the member picked one on file. */
+  id?: string;
+  /** That company is locked for the member: `name` is how it reads without its name. */
+  locked?: boolean;
 }
+
+/** One company on file for a partial name, as the server gives it (lib/table.ts companyMatches). */
+interface OnFile {
+  id: string;
+  name: string | null;
+  website: string | null;
+  industry: string | null;
+  employees: string | null;
+}
+/** A locked company in words: "A software company". Never its name. */
+export function lockedWords(m: Pick<OnFile, "industry">): string {
+  const ind = (m.industry ?? "").replace(" (all)", "").trim();
+  if (!ind) return "A company on Merlin";
+  const word = ind.split(" ").map((w) => (/[A-Z].*[A-Z]/.test(w) ? w : w.toLowerCase())).join(" ");
+  return `${/^[aeiou]/i.test(word) ? "An" : "A"} ${word} company`;
+}
+const peopleWords = (e: string | null) => (e ? `${e.replace(/[–-]/g, " to ")} people` : null);
 
 interface Option extends CompanyValue {
   key: string;
@@ -53,6 +77,8 @@ export function CompanyField({
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const [siteName, setSiteName] = useState<Record<string, string>>({});
+  /** Companies on Merlin for each partial name asked (null while asking). */
+  const [onFile, setOnFile] = useState<Record<string, OnFile[] | null>>({});
   const inputRef = useRef<HTMLInputElement>(null);
   const host = hostOf(text);
 
@@ -71,19 +97,38 @@ export function CompanyField({
     return () => clearTimeout(t);
   }, [host, siteName]);
 
+  // A part of a name: the companies on Merlin it could be, asked once per text after a short pause.
+  const nameQ = !host ? text.trim().toLowerCase() : "";
+  useEffect(() => {
+    if (nameQ.length < 3 || onFile[nameQ] !== undefined) return;
+    const t = setTimeout(() => {
+      setOnFile((m) => ({ ...m, [nameQ]: null }));
+      void fetch(`/api/table/lookup?name=${encodeURIComponent(nameQ)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { matches?: OnFile[] } | null) => setOnFile((m) => ({ ...m, [nameQ]: Array.isArray(j?.matches) ? j!.matches!.slice(0, 3) : [] })))
+        .catch(() => setOnFile((m) => ({ ...m, [nameQ]: [] })));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [nameQ, onFile]);
+
   const options = useMemo<Option[]>(() => {
     const q = text.trim();
     if (q.length < 2) return [];
     const out: Option[] = [];
     const seen = new Set<string>();
     const add = (o: Option) => {
-      const k = o.website ?? fold(o.name);
-      if (seen.has(k) || seen.has(fold(o.name))) return;
-      seen.add(k);
-      seen.add(fold(o.name));
+      // A locked company reads by its facts, so two of them may read alike: each is its own by its id.
+      const keys = [o.id ? `id:${o.id}` : null, o.website, o.locked ? null : fold(o.name)].filter((x): x is string => !!x);
+      if (keys.some((k) => seen.has(k))) return;
+      for (const k of keys) seen.add(k);
       out.push(o);
     };
     const fq = fold(q);
+    // On Merlin already: first, so a past client is the company on file (named where the member can see it, else described).
+    for (const m of (nameQ && onFile[nameQ]) || []) {
+      if (m.name) add({ key: `m:${m.id}`, id: m.id, name: m.name, website: m.website, sub: m.website ? `${m.website} · on Merlin` : "On Merlin" });
+      else add({ key: `m:${m.id}`, id: m.id, locked: true, name: lockedWords(m), website: null, sub: ["On Merlin, locked", peopleWords(m.employees)].filter(Boolean).join(" · ") });
+    }
     for (const c of known) {
       if (c.hidden || !c.name) continue;
       if (fold(c.name).includes(fq) || (host && c.domain === host)) add({ key: `k:${c.name}`, name: c.name, website: c.domain, sub: c.domain ? `${c.domain} · on Merlin` : "On Merlin" });
@@ -96,12 +141,12 @@ export function CompanyField({
     }
     if (!host && !out.some((o) => fold(o.name) === fq)) add({ key: `t:${q}`, name: q, website: null, sub: "Add it as you typed it" });
     return out.slice(0, 7);
-  }, [text, known, host, siteName]);
+  }, [text, known, host, siteName, nameQ, onFile]);
 
   useEffect(() => setAt(0), [text]);
 
   const pick = (o: CompanyValue) => {
-    onChange({ name: o.name.trim(), website: o.website });
+    onChange({ name: o.name.trim(), website: o.website, ...(o.id ? { id: o.id } : {}), ...(o.locked ? { locked: true } : {}) });
     setText("");
     setOpen(false);
   };
@@ -109,14 +154,21 @@ export function CompanyField({
   const settle = () => {
     const q = text.trim();
     if (q.length < 2) return;
-    const exact = options.find((o) => fold(o.name) === fold(q) || (host && o.website === host));
+    // The typed name is a company on file the member can see, or its website: that company, never a second one.
+    const exact = options.find((o) => (!o.locked && fold(o.name) === fold(q)) || (host && o.website === host));
     pick(exact ?? (host ? { name: siteName[host] || nameFromHost(host), website: host } : { name: q, website: null }));
   };
 
   if (value) {
     return (
       <span className="cf-picked">
-        <CompanyLogo name={value.name} domain={value.website} /* typed: no id yet */ />
+        {value.locked ? (
+          <span className="cf-lock" aria-hidden>
+            <IconLock size={14} />
+          </span>
+        ) : (
+          <CompanyLogo name={value.name} domain={value.website} /* typed: no id yet */ />
+        )}
         <span className="cf-text">
           <strong>{value.name}</strong>
           {value.website ? <span className="cf-sub">{value.website}</span> : null}
@@ -185,7 +237,14 @@ export function CompanyField({
               onMouseEnter={() => setAt(i)}
               onClick={() => pick(o)}
             >
-              <CompanyLogo name={o.name} domain={o.website} /* typed: no id yet */ />
+              {o.locked ? (
+                /* A locked company has no name to draw letters from: a lock, never letters made from its description. */
+                <span className="cf-lock" aria-hidden>
+                  <IconLock size={14} />
+                </span>
+              ) : (
+                <CompanyLogo name={o.name} domain={o.website} /* typed: no id yet */ />
+              )}
               <span className="cf-text">
                 <strong>{o.name}</strong>
                 <span className="cf-sub">{o.sub}</span>

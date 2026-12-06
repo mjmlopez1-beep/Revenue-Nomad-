@@ -18,7 +18,7 @@ import { defaultSeeds, likeFilters, profileOf, rankLike, thenFact, withoutTrait,
 import { kindLabel } from "../crystal/crystalModel";
 import { tuneGroupOf } from "@/lib/radar/tune";
 import { useUi3Head } from "./head";
-import { isWarm, setWarmFocus, useCoActs, useTargets } from "./data";
+import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, useTargets } from "./data";
 import { Art } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { Band, Chip, CoLogo, FitRing, RowMenu, Traits, Wait } from "./parts";
@@ -91,7 +91,7 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
 
   const addPipe = async (id: string) => {
     const res = await acts.addPipe(id);
-    toast(res.message || (res.ok ? "Added to your target list in your pipeline." : "That didn't go through. Try again."), !res.ok);
+    pipeAddedToast(toast, res, { id, openCompany: c.openCompany });
   };
 
   if (c.waiting && !c.infos.length) return <Wait />;
@@ -290,7 +290,7 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
                               </span>
                             ) : (
                               <button type="button" className="m-btn m-btn-primary" disabled={acts.busy === i.c.id} onClick={() => void addPipe(i.c.id)}>
-                                Add to target list
+                                Add to pipeline
                               </button>
                             )}
                             <RowMenu
@@ -299,7 +299,6 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
                               items={[
                                 { icon: "layers", label: "View match details", sub: "Compare it trait by trait", onClick: () => setFeat(i.c.id) },
                                 { icon: "building", label: "Explore company", sub: "Fit, need, who you know, how you get in", onClick: () => c.openCompany(i.c.id) },
-                                { icon: "bookmark", label: tr?.saved ? "Saved" : "Save", sub: tr?.saved ? "Take it out of Saved" : "Keep it in Saved", onClick: () => void acts.save(i.c.id, !tr?.saved) },
                                 { icon: "eye", label: i.c.following ? "Watching" : "Watch", sub: "Tell me when it moves", onClick: () => void acts.follow(i.c.id, !i.c.following) },
                               ]}
                             />
