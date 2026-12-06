@@ -433,7 +433,7 @@ export interface Recipe {
 /** The starter gallery's line: how many it shows, counted (never a number it doesn't show). */
 export function recipeLead(n: number): string {
   const many = ["No", "One", "Two", "Three", "Four", "Five", "Six"][n] ?? String(n);
-  return `${many} that ${n === 1 ? "fits" : "fit"} a new member. Each says what it does. Alerts never spend credits, and nothing is on until you turn it on.`;
+  return `${many} that ${n === 1 ? "fits" : "fit"} a new member. Off until you turn ${n === 1 ? "it" : "one"} on.`;
 }
 
 export function recipes(me: Me, starters: StarterRef[], hasSources: boolean): Recipe[] {

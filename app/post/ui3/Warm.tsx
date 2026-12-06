@@ -12,6 +12,7 @@
  * Everything Warm paths does today (the map and list of every company's way in, its filters and
  * sources, the step-by-step plan with No reply yet and Can't help) is one click away.
  */
+import { HowThis } from "../HowThis";
 import { useSkinArt } from "./skinArt";
 import { TerraceDoor } from "./terrace";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -230,7 +231,7 @@ export function Ui3Warm() {
       // Their own contacts are in, at companies not opened yet (owner beta 2026-12-04): never "Connect your network" again.
       "People you know can get you into these companies. Open them to see who."
     ) : pastRoutes.length && !rows.length && !id ? (
-      "Fellow fractionals who held seats at companies you want already know who decides. Connect your network, and Merlin adds who can introduce you."
+      "Connect your network to see who can introduce you."
     ) : (
       "Connect your network, and Merlin shows who can get you in the room."
     )
@@ -291,16 +292,19 @@ export function Ui3Warm() {
               <div>
                 <p className="m-eyebrow tab gold">Past fractionals Merlin knows</p>
                 <h2 className="m-h3" id="wp-past-h" style={{ marginTop: 8 }}>
-                  {`${pastRoutes.length === 1 ? "A fractional who held a seat at a company" : `Fractionals who held seats at ${numWord(pastRoutes.length).toLowerCase()} companies`}${past.tier === "fit" ? " that fit you" : ""}.`}
+                  {`${pastRoutes.length === 1 ? "1 company" : `${numWord(pastRoutes.length)} companies`}${past.tier === "fit" ? " that fit you" : ""} with a past fractional`}
                 </h2>
-                <p className="m-small" style={{ marginTop: 6 }} data-past-tier={past.tier}>
+                <p className="m-sub" style={{ marginTop: 6 }} data-past-tier={past.tier}>
+                  {past.tier === "fit" ? "They know who decides there. Ask them for an intro." : past.tier === "near" ? "The nearest fits to your ideal client." : "Set your ideal client and this list follows it."}
+                </p>
+                <HowThis>
                   {past.tier === "fit"
-                    ? "They know who decides there. Open the company, then ask the fractional who held the seat for an introduction. Merlin drafts the ask."
+                    ? "Open the company, then ask the fractional who held the seat for an introduction. Merlin drafts the ask."
                     : past.tier === "near"
                       ? "None of the companies that fit your ideal client has a past fractional on file yet. These are the nearest fits."
-                      : "Fellow fractionals who held a seat at companies on Merlin. Set your ideal client and this list follows it."}
-                  {pastRoutes.some((x) => x.locked) ? " Who held each seat opens with the company." : ""}
-                </p>
+                      : "Fellow fractionals who held a seat at companies on Merlin."}
+                  {pastRoutes.some((x) => x.locked) ? " Who held each seat opens with the company." : ""} Merlin drafts any note in your voice. Nothing goes out until you send it yourself.
+                </HowThis>
               </div>
             </div>
             <div className="m-panel-b">
@@ -322,7 +326,6 @@ export function Ui3Warm() {
                 </li>
               ))}
             </ul>
-            <p className="m-small wp-past-foot">Merlin drafts any note in your voice. Nothing goes out until you send it yourself.</p>
             </div>
           </section>
         )}
@@ -349,11 +352,7 @@ export function Ui3Warm() {
               <h2 className="m-h2" id="wp-g-h">
                 {pastRoutes.length ? "Your own contacts aren't here yet." : "Merlin doesn't know who you know yet."}
               </h2>
-              <p className="m-sub">
-                {pastRoutes.length
-                  ? "Connect your network and Merlin adds the people you already know at these companies, and who can introduce you to whoever decides. Only you see them."
-                  : "Connect your network and Merlin finds who can introduce you at the companies you want. Only you see them."}
-              </p>
+              <p className="m-sub">See who can introduce you. Only you see them.</p>
               <button type="button" className="m-btn m-btn-primary" onClick={() => setImporting(true)}>
                 <Ic n="plus" />
                 Connect your network
@@ -371,11 +370,7 @@ export function Ui3Warm() {
               {lockedN ? (
                 <LockedWays ids={warm.data?.lockedAt ?? []} n={lockedN} />
               ) : (
-                <span className="m-sub">
-                  {pastRoutes.length
-                    ? "Connect your network (Google contacts and calendar, or a contacts file) and Merlin adds the people you already know at these companies, and who can introduce you. Only you see them."
-                    : "Connect your network (Google contacts and calendar, or a contacts file) and Merlin finds who can introduce you at the companies you want. Only you see them."}
-                </span>
+                <span className="m-sub">See who can introduce you. Only you see them.</span>
               )}
               <div className="nm-acts">
                 <button type="button" className={`m-btn ${lockedN ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} onClick={() => setImporting(true)}>

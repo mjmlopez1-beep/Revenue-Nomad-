@@ -156,7 +156,7 @@ export const fit7 = fitFor;
  * the trial and on Pro), never "its name ... opens" under that very name (fresh-eyes new-cmo-warm-intro-4).
  */
 export const lockedLine = (named: boolean) =>
-  `This company is locked. ${named ? "Its website, people and seats open with it." : "Its name, website and people open with it."} The full record says what it costs, and nothing is spent until you say yes.`;
+  named ? "Its website, people and seats open with it." : "Its name, website and people open with it.";
 export const coName = (i: CoInfo) => (i.c.hidden ? i.c.shownName ?? "Locked company" : i.c.name);
 /**
  * A company's title where a name would go: its name, or for a locked one its free facts ("A Fintech

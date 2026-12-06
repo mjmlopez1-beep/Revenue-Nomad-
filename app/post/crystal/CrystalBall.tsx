@@ -336,23 +336,7 @@ export function CrystalBallPage() {
           <IconX size={16} />
         </button>
       </section>
-    ) : (
-      <section className="wb-strip" aria-label="About this page">
-        <span className="wb-strip-t">
-          <strong>What this page is for.</strong> Merlin&apos;s forecast of who hires a fractional {fnWord ? `${fnWord} leader` : "like you"} next. Each company reads High, Medium or Low, with
-          the two or three signals behind it: a seat that just ended, a new leader, a repeat hirer, a role just posted.{" "}
-          {crystal === "all"
-            ? "Every company here opens free in your trial, with everything on it."
-            : crystal === "one" || crystal === "used"
-              ? "One company here opens free each day, with everything on it."
-              : `Each one opens for ${COMPANY_PRICE_SAY}.`}
-        </span>
-        {!anyCo && cur && cur.i.c.hidden && (crystal === "all" || crystal === "one") && <CrystalOpen id={cur.i.c.id} name={cur.i.c.shownName} onOpened={() => opened(cur.i.c.id)} noPro />}
-        <button type="button" className="ws-strip-x" aria-label="Dismiss" onClick={() => c.start.dismissStrip("radar")}>
-          <IconX size={16} />
-        </button>
-      </section>
-    )
+    ) : null
   ) : null;
 
   return (

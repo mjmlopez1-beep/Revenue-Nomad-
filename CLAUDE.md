@@ -17,6 +17,14 @@ Before shipping any screen, ask four questions. Is it easy? Is it simple? Is it 
   - A company a member says they worked with is added to Merlin, whether or not it was on file.
 - Show every choice that exists. A function picker lists every function on the platform, with a button for each. Never show a short sample.
 - Explain a limit at the moment it applies, for example "Pick up to 3". Never let a control silently stop working.
+- Every card is short (owner, Dec 6, 2026). The `short-cards` suite checks this.
+  - A color tab label, then one headline that states the fact.
+  - At most 1 supporting line, of 12 words or fewer, and only when it adds something new.
+  - Then the buttons, each labeled in 2 to 4 words.
+  - Anything more goes behind a small "How this works" disclosure (`app/post/HowThis.tsx`).
+  - Never say the same sentence twice on one screen.
+  - No "What this page is for" banners.
+  - Same padding and headline sizes on every card, buttons aligned, headlines balanced, phone first.
 
 ### Activation is designed, not left to chance
 Getting a member to the moment Merlin becomes part of their workflow will not happen organically. It is a deliberate psychological, behavioral and emotional journey that we curate on purpose.

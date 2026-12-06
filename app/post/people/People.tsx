@@ -21,6 +21,7 @@
  *
  * No export anywhere: members cannot export data from Merlin. A phone gets the card list.
  */
+import { HowThis } from "../HowThis";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { lockedKnowWords, type KnownPersonView } from "@/lib/paths/types";
 import { STAGE_WORDS } from "@/lib/pipeline";
@@ -502,8 +503,10 @@ export function PeoplePage() {
           <section aria-label="About this page" className={`wb-strip${stage ? " wb-strip-done" : ""}`}>
             {stage === 0 ? (
               <>
+                {/* No "What this page is for" banner (owner, Dec 6, 2026): one headline, how it works behind a disclosure. */}
                 <span className="wb-strip-t">
-                  <strong>What this page is for.</strong> {peopleStripWords(planKind(me), merlin.length)}
+                  <strong>See who you know at each company.</strong>
+                  <HowThis label="How People works">{peopleStripWords(planKind(me), merlin.length)}</HowThis>
                 </span>
                 {side !== "step" && (
                   <button type="button" className="btn btn-pine" onClick={() => openStep()}>

@@ -128,7 +128,8 @@ check("Pro: an email bought ticks it, and says what changed", step(J.journeyStep
 /* ---------- 6 and 7. the goal line, payoff first, what changed ---------- */
 {
   const j = J.journeySteps(me());
-  check("one goal line, the owner's", J.journeyLine(7) === "Finish these 7 steps and Merlin shows every warm way into the companies that fit you.");
+  // The goal, payoff first, in one short line (owner beta 2026-12-04; short cards, owner, Dec 6, 2026: 12 words or fewer).
+  check("one goal line, the owner's", J.journeyLine(7) === "7 steps to every warm way into companies that fit you.");
   check("every step says what it gets the member before the ask", j.steps.every((s) => s.gets.length > 8 && !/—/.test(s.gets)));
   check("a step to do has no result; a done step's result has no em dash", j.steps.every((s) => s.result === null) && J.journeySteps(me({ contactsUnlocked: 2, added: 3 }), new Set(), { sent: 2, targets: 4 }).steps.filter((s) => s.done).every((s) => !!s.result && !/—/.test(s.result!)));
   check("results use real counts only", /4 companies on your target list/.test(step(J.journeySteps(me(), new Set(), { targets: 4 }), "pipeline").result ?? "") && /You added 3 facts, your set-up included\./.test(step(J.journeySteps(me({ added: 3 })), "enrich").result ?? ""));

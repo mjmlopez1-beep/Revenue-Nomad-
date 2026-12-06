@@ -19,6 +19,7 @@
  * Nothing goes out without the member's tap: Message on Merlin and Invite to connect open the note
  * first, and every spend is the record's own unlock (it quotes and asks first).
  */
+import { HowThis } from "../HowThis";
 import { IntroAsk } from "../IntroAsk";
 import { chosenVoice } from "@/lib/voice";
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -44,7 +45,7 @@ import { useSkinArt } from "./skinArt";
 import { TerraceDoor } from "./terrace";
 import { Ic } from "./icons";
 import { Av, Chip } from "./parts";
-import { coName, numWord } from "./model";
+import { coName, plural } from "./model";
 import { AddToMerlin, DraftBtn, DraftSheet, GiveChips, PcAbout, PcHead, PersonBtn, PersonContacts, PopCard, cardCo, type PersonRef } from "./PersonCard";
 import { clayNeverOf, earnAmt, earnMark, earnOf, personGives, tenureLine, whyTheyMatter, type WhyIn } from "./personModel";
 import { ImportPicker } from "./ImportPicker";
@@ -81,7 +82,7 @@ export function ConnectContacts({ className = "m-btn m-btn-secondary m-btn-sm" }
     <>
       <button type="button" className={className} data-connect-contacts onClick={() => setOpen(true)}>
         <Ic n="plus" />
-        Connect your network to see who you know here
+        Connect your network
       </button>
       {open && <ImportPicker assistant title="Connect your network" lede="Merlin shows how to use your network to get connected to companies." backLabel="Back to the company" onClose={() => setOpen(false)} />}
     </>
@@ -306,14 +307,14 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
           <p className="m-eyebrow tab forest">Who decides here</p>
           <h2 className="m-h3" id="cvp-h" style={{ marginTop: 8 }}>
             {i.c.hidden
-              ? "Who decides opens with the company."
+              ? "Who decides opens with the company"
               : hm.person?.name
-                ? `${hm.person.name}${hm.person.title ? `, ${hm.person.title},` : ""} most likely hires ${hireFn ? `for ${hireFn}` : "here"}.`
+                ? `${hm.person.name}${hm.person.title ? `, ${hm.person.title},` : ""} most likely hires ${hireFn ? `for ${hireFn}` : "here"}`
                 : hm.person
-                  ? `Their ${hm.person.title ?? (/^(decision maker|hiring for the seat)$/i.test(hm.person.rel ?? "") ? "decision maker on file" : "leader on file")} most likely hires ${hireFn ? `for ${hireFn}` : "here"}.`
-                  : `Merlin doesn't know who hires ${hireFn ? `for ${hireFn} ` : ""}here yet.`}
+                  ? `Their ${hm.person.title ?? (/^(decision maker|hiring for the seat)$/i.test(hm.person.rel ?? "") ? "decision maker on file" : "leader on file")} most likely hires ${hireFn ? `for ${hireFn}` : "here"}`
+                  : `Merlin doesn't know who hires ${hireFn ? `for ${hireFn} ` : ""}here yet`}
           </h2>
-          {!i.c.hidden && <p className="m-sub cvp-dec">{[hm.why, hm.person ? null : `Look for ${hm.role}.`].filter(Boolean).join(" ")}</p>}
+          {!i.c.hidden && <HowThis>{[hm.why, hm.person ? null : `Look for ${hm.role}.`].filter(Boolean).join(" ")}</HowThis>}
         </div>
         {!i.c.hidden && (
           <button type="button" className="m-give" {...earnMark(plus, "Add a person")} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })} title="Add someone who works here. Each fact you add earns a credit.">
@@ -380,7 +381,7 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
             ))}
           </ul>
         ) : i.c.hidden ? (
-          <p className="m-sub cvp-none">Who you know here shows once the company is open.</p>
+          <p className="m-sub cvp-none">Opens with the company</p>
         ) : (
           <NobodyKnown />
         )}
@@ -627,7 +628,7 @@ export function SeatWayList({ i, ways, onRecord, max = 3 }: { i: CoInfo; ways: S
           <Ic n="down" />
         </button>
       )}
-      <p className="m-small">A fractional who held a seat there knows who decides and how they buy. Building that relationship is a way in, and a referral partner later.</p>
+      <HowThis>A fractional who held a seat there knows who decides and how they buy. Building that relationship is a way in, and a referral partner later.</HowThis>
     </div>
   );
 }
@@ -643,12 +644,10 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
         <div>
           <p className="m-eyebrow tab gold">Fractional seats here</p>
           <h2 className="m-h3" id="cvs-h" style={{ marginTop: 8 }}>
-            {seats.length === 1 ? "One fractional seat is on file." : `${numWord(seats.length)} fractional seats are on file.`}
+            {plural(seats.length, "seat")} on file
           </h2>
           {openRolesApart(openRolesN(i)) && <p className="m-small cvs-roles">{openRolesApart(openRolesN(i))}</p>}
-          <p className="m-small" style={{ marginTop: 6 }}>
-            Who held each seat, current and past. {i.c.hidden ? "Who held them opens with the company." : "Anyone who worked here can be a way in."}
-          </p>
+          <HowThis>Who held each seat, current and past. {i.c.hidden ? "Who held them opens with the company." : "Anyone who worked here can be a way in."}</HowThis>
         </div>
       </div>
       <ul className="m-list cvs-list">

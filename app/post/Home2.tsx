@@ -140,18 +140,6 @@ export function Home2(p: Home2Props) {
         {p.actions && <div className="h2-acts">{p.actions}</div>}
       </div>
 
-      {first && about && (
-        <section aria-label="About this page" className="h2-about">
-          <span>
-            <strong>What Home is for.</strong> Your day starts here. Ask Merlin for anything, work through what is due, and open your lists. Until you have deals of your own, the steps below are your list for today.
-          </span>
-          <button type="button" aria-label="Dismiss" className="h2-x" onClick={hideAbout}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
-        </section>
-      )}
 
       <TrialSummaryCard plan={me.plan} />
       {p.trialStarted && me.plan?.name === "trial" ? <TrialStarted days={me.plan.trialDaysLeft} opens={me.proOpens} crystal={dayN} radar={p.radar} onSeen={p.onTrialStartSeen} /> : null}

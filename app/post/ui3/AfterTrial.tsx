@@ -14,8 +14,6 @@
 import { useMemo } from "react";
 import { PRICES } from "@/lib/billing/rules";
 
-/** Pro only: Close is a separate step, so this card never mentions it. */
-const PRO_LINE = "Find the company before it posts and get in through the person who held the seat.";
 import { EARN_LEAD } from "@/lib/afterTrial";
 import { COMPANY_FILL, type CoInfo, type FactRef } from "../model";
 import { EditPill } from "../ui";
@@ -82,9 +80,7 @@ function ProBlock({ after, primary }: { after: After; primary: boolean }) {
           ))}
         </ul>
       ) : null}
-      <p className="at-lead">
-        {PRO_LINE} {PRO_PRICE_LINE}
-      </p>
+      <p className="at-lead">{PRO_PRICE_LINE}</p>
       <div className="at-acts">
         <button type="button" className={`m-btn ${primary ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => openPlans("trial")}>
           {CHOOSE_PRO}
@@ -110,7 +106,7 @@ export function AfterTrialCard({ after }: { after: After }) {
         <>
           <div className="at-step" data-at="network">
             <h2>Connect your network</h2>
-            <p className="at-lead">See who you know at each company on your target list, and who can introduce you. Only you see it.</p>
+            <p className="at-lead">See who can introduce you at each target.</p>
             <div className="at-acts">
               <button type="button" className="m-btn m-btn-primary" onClick={() => c.start.runJourney("network")}>
                 Connect your network
@@ -123,10 +119,10 @@ export function AfterTrialCard({ after }: { after: After }) {
       ) : null}
       {after.lane === "gave" || after.lane === "quiet" ? (
         <div className="at-step" data-at="earn">
+          <h2>{EARN_LEAD}</h2>
           <p className="at-credits">
             You have <b className="m-num">{c.me.credits.toLocaleString("en-US")}</b> {c.me.credits === 1 ? "credit" : "credits"}.
           </p>
-          <h2>{EARN_LEAD}</h2>
           {facts.length ? (
             <ul className="at-facts">
               {facts.map((x) => (
@@ -141,7 +137,6 @@ export function AfterTrialCard({ after }: { after: After }) {
             </ul>
           ) : (
             <>
-              <p className="at-lead">Each fact Merlin doesn&apos;t have earns a credit. Start with a seat you held.</p>
               <div className="at-acts">
                 <button type="button" className="m-btn m-btn-primary" onClick={() => c.start.runJourney("enrich")}>
                   Add a seat you held

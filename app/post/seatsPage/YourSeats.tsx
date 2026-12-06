@@ -199,7 +199,8 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
   /* ----- the strip (first visit) ----- */
   const stage = first && list.length ? 1 : 0;
   const stripKey = stage ? "seats-done" : "seats";
-  const showStrip = first && stripOff !== stage && !stripGone(c, stripKey);
+  // No "What this page is for" banner (owner, Dec 6, 2026): only the strip that says a seat was added.
+  const showStrip = first && stage > 0 && stripOff !== stage && !stripGone(c, stripKey);
   const s0 = list[0];
   const s0Earned = s0 ? earnedAt(c.view.ledger, s0.i.c.name) : null;
 
@@ -425,11 +426,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
     <>
       {showStrip && (
         <section aria-label="About this page" className={`wb-strip${stage ? " wb-strip-done" : ""}`}>
-          {stage === 0 ? (
-            <span className="wb-strip-t">
-              <strong>What this page is for.</strong> Every fractional seat Merlin has on file, and the ones you held. Confirm your own seats to earn credits, see what a seat paid, and catch the seats that just ended.
-            </span>
-          ) : (
+          {stage > 0 && (
             <>
               <span className="wb-strip-t">
                 <strong>{stepDoneWord(c.start.journey, "enrich")}{s0?.i.c.name ?? "Your seat"} is on your seats.</strong>{" "}

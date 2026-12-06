@@ -301,18 +301,12 @@ export function AlertsPage() {
   return (
     <div className={`al-page${builder || wb ? " al-with-b" : ""}`}>
       <div className="al-main">
-        {stripOn && (
+        {stripOn && watched && (
           <section className={`ws-strip al-strip${watched ? " done" : ""}`} aria-label="About this page">
-            {watched ? (
-              <span className="ws-strip-t">
-                <strong>Merlin is watching {watched}.</strong> You hear by email and in the bell when it changes.
+            <span className="ws-strip-t">
+              <strong>Merlin is watching {watched}.</strong> You hear by email and in the bell when it changes.
                 {me.plan?.canClose ? " Next, write your first case study. It fills the Proof part of every proposal." : ""}
-              </span>
-            ) : (
-              <span className="ws-strip-t">
-                <strong>What this page is for.</strong> Merlin watches your lists for you. An alert tells you when something changes at a company on one. Start with one alert. Alerts are free.
-              </span>
-            )}
+            </span>
             <span className="ws-strip-acts">
               {watched ? (
                 me.plan?.canClose ? (
