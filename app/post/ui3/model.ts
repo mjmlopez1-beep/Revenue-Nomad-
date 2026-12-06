@@ -354,6 +354,11 @@ export const lockedWarm = (v: WarmView | null | undefined) => Math.max((v?.rows 
  * contacts import (features audit F26: three numbers on three screens before).
  */
 export const warmTotal = (v: WarmView | null | undefined) => warmList(v).length + lockedWarm(v);
+/**
+ * The one warm-path count every screen shows (Home, the nav, My Network, Warm Paths, the import's answer): warmTotal of
+ * Warm Paths' list once it is in, else the server's own count of locked ways in (the same foundFor count, lib/paths).
+ */
+export const warmPathCount = (v: WarmView | null | undefined, serverLocked = 0) => (v ? warmTotal(v) : serverLocked);
 /** People the member knows at companies on Merlin, those at locked companies counted too (never listed): Home, the nav, My Network. */
 export const knownCount = (k: { people: { away?: boolean }[]; lockedPeople?: number } | null | undefined): number | null =>
   k ? k.people.filter((p) => !p.away).length + (k.lockedPeople ?? 0) : null;

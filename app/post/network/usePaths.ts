@@ -39,12 +39,23 @@ export function loadPaths(force = false): Promise<void> {
  * lib/paths/csv.ts pickColumns), or delete either. The answer replaces the view, and who they know
  * (useKnown) is read again.
  */
+/**
+ * Run when the member's own sources change (a file imported or removed): every count of warm paths is read again at once,
+ * so Home, the nav, My Network and Warm Paths never show the number from before the file (gate audit 2026-12-06: Home
+ * stayed 0 after an upload on My Network). ui3/data.ts listens and reads Warm Paths' list again.
+ */
+const changed = new Set<() => void>();
+export const onPathsChanged = (f: () => void) => (changed.add(f), () => void changed.delete(f));
+
 export async function pathsAct(op: "import" | "delete" | "importCsv" | "deleteCsv", csv?: string): Promise<{ message?: string; error?: string; view?: PathsAnswer }> {
   try {
     const r = await fetch("/api/paths", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(op === "import" || op === "importCsv" ? { op, csv } : { op }) });
     const j = (await r.json().catch(() => ({}))) as { view?: PathsAnswer; message?: string; error?: string };
     if (j.view) set(j.view);
-    if (r.ok) void loadKnown(true);
+    if (r.ok) {
+      void loadKnown(true);
+      changed.forEach((f) => f());
+    }
     return r.ok ? { message: j.message, view: j.view } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
     return { error: "Merlin couldn't be reached. Check your connection and try again." };

@@ -252,7 +252,7 @@ export function viewLine(sig: MemberSignal): string {
       return `${h.charAt(0).toUpperCase()}${h.slice(1)} · ${sig.why}`;
     }
     case "role":
-      return `New open role: ${safeTitle(sig.title, sig.co.name, sig.fn)} · In your function`;
+      return `${roleNoun(sig)}: ${safeTitle(sig.title, sig.co.name, sig.fn)} · In your function`;
     case "seat":
       return `A fractional ${fn} seat just ended · A seat like yours`;
     case "funding":

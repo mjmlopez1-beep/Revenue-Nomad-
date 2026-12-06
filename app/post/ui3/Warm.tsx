@@ -803,11 +803,16 @@ function AskSheet({ route, company, companyId, onClose, onUsed }: { route: Route
  * never its name), and one action that opens them: free on the trial within the day's opens, 2 credits each on Free,
  * and Merlin asks before it spends. Who the way in is shows once a company is open. Nothing is sent from here.
  */
+/** The limit at the moment it applies (CLAUDE.md): "Pick up to 12." */
+export const pickWords = (n: number) => `Pick up to ${n}.`;
+
 export function LockedWays({ ids, n }: { ids: string[]; n: number }) {
   const c = useApp();
   const ui = useUi();
   const [busy, setBusy] = useState(false);
   const [allShown, setAllShown] = useState(false);
+  /** Which ones to open, when the member can't open them all now (null: the first ones they can). */
+  const [pick, setPick] = useState<string[] | null>(null);
   const me = c.me;
   const cos = ids.map((id) => c.byId.get(id)).filter((i): i is NonNullable<typeof i> => !!i && !!i.c.hidden);
   const shownCos = allShown ? cos : cos.slice(0, 5);
@@ -815,13 +820,20 @@ export function LockedWays({ ids, n }: { ids: string[]; n: number }) {
     return <span className="m-sub">Open the company to see who can introduce you. Target Companies lists it, and says what opening it costs before anything is spent.</span>;
   const trialLeft = me.proOpens ? me.proOpens.left : null;
   const free = trialLeft !== null || me.openAll;
-  // On Free, never offer a spend above the balance (messaging audit, Warm paths): as many as the credits open now.
+  // Never offer a bulk open above what the member has (gate audit: "Open all 23 · 46 credits" to a member with 25): on Free
+  // as many as the credits open now, on the trial as many as today's opens. Past that the member picks which, up to N.
   const freeOne = !free && freeCompanyNow(me) ? 1 : 0;
-  const affords = free ? cos.length : freeOne + Math.floor(Math.max(0, me.credits ?? 0) / COMPANY_PRICE);
-  const take = trialLeft !== null ? cos.slice(0, Math.max(0, trialLeft)) : cos.slice(0, Math.max(0, affords));
+  const limit = trialLeft !== null ? Math.max(0, trialLeft) : free ? cos.length : freeOne + Math.floor(Math.max(0, me.credits ?? 0) / COMPANY_PRICE);
+  const short = limit < cos.length;
+  const picked = short ? cos.filter((i) => (pick ?? cos.slice(0, limit).map((x) => x.c.id)).includes(i.c.id)).slice(0, limit) : cos;
+  const take = short ? picked : cos;
   const cost = free ? 0 : Math.max(0, (take.length - freeOne) * COMPANY_PRICE);
-  const short = !free && take.length < cos.length;
-  const label = take.length === 1 ? (cost === 0 ? "Open it free" : `Open it · ${cost} credits`) : cost === 0 ? `Open all ${take.length} free` : short ? `Open ${take.length} · ${cost} credits` : `Open all ${take.length} · ${cost} credits`;
+  const label = take.length === 1 ? (cost === 0 ? "Open it free" : `Open it · ${cost} credits`) : cost === 0 ? `Open ${short ? "" : "all "}${take.length} free` : short ? `Open ${take.length} · ${cost} credits` : `Open all ${take.length} · ${cost} credits`;
+  const toggle = (id: string, on: boolean) =>
+    setPick((x) => {
+      const cur = x ?? cos.slice(0, limit).map((i) => i.c.id);
+      return on ? (cur.includes(id) || cur.length >= limit ? cur : [...cur, id]) : cur.filter((k) => k !== id);
+    });
   const go = async () => {
     if (busy || !take.length) return;
     setBusy(true);
@@ -840,13 +852,33 @@ export function LockedWays({ ids, n }: { ids: string[]; n: number }) {
   return (
     <>
       <span className="m-sub">Someone you know is at {cos.length === 1 ? "this company" : "these companies"}. Open {cos.length === 1 ? "it" : "them"} to see who can introduce you.</span>
+      {short && limit > 0 ? (
+        <span className="m-small wp-pick-limit" data-pick-limit={limit}>
+          {pickWords(limit)}
+          {trialLeft !== null ? ` ${trialLeft === 1 ? "One open is" : `${trialLeft} opens are`} left today.` : ` You have ${me.credits ?? 0} ${(me.credits ?? 0) === 1 ? "credit" : "credits"}, and each company opens for ${COMPANY_PRICE}.`}
+        </span>
+      ) : null}
       <ul className="wp-locked-list" data-locked-shown={shownCos.length}>
-        {shownCos.map((i) => (
-          <li key={i.c.id}>
-            <b>{coTitle(i)}</b>
-            {coFacts(i) ? <span className="m-small"> · {coFacts(i)}</span> : null}
-          </li>
-        ))}
+        {shownCos.map((i) => {
+          const on = take.some((x) => x.c.id === i.c.id);
+          return (
+            <li key={i.c.id}>
+              {short && limit > 0 ? (
+                // More than the member can open now: they pick which, up to the limit, said above the list ("Pick up to 12").
+                <label className="wp-locked-pick">
+                  <input type="checkbox" checked={on} disabled={!on && take.length >= limit} onChange={(e) => toggle(i.c.id, e.target.checked)} />
+                  <b>{coTitle(i)}</b>
+                  {coFacts(i) ? <span className="m-small"> · {coFacts(i)}</span> : null}
+                </label>
+              ) : (
+                <>
+                  <b>{coTitle(i)}</b>
+                  {coFacts(i) ? <span className="m-small"> · {coFacts(i)}</span> : null}
+                </>
+              )}
+            </li>
+          );
+        })}
         {n > cos.length ? <li className="m-small">and {n - cos.length} more in Target Companies, under Warm ways in</li> : null}
       </ul>
       {/* Every one of them, in place (owner beta 2026-12-04: never a list cut at five with nowhere to see the rest). */}
@@ -866,13 +898,11 @@ export function LockedWays({ ids, n }: { ids: string[]; n: number }) {
           {busy ? "Opening" : label}
         </button>
       ) : trialLeft !== null ? (
-        <span className="m-small">Trial: {cappedCount(me.proOpens?.of)}</span>
+        <span className="m-small">{cappedCount(me.proOpens?.of)}</span>
       ) : null}
-      {short ? (
+      {short && !free && limit === 0 ? (
         <span className="m-small" data-balance-note>
-          {take.length
-            ? `You have ${me.credits ?? 0} ${(me.credits ?? 0) === 1 ? "credit" : "credits"}: enough to open ${take.length} now. Each one opens for ${COMPANY_PRICE} credits.`
-            : `Opening a company costs ${COMPANY_PRICE} credits. You have ${me.credits ?? 0}. Add a fact Merlin doesn't have to earn 1 credit.`}
+          {`Opening a company costs ${COMPANY_PRICE} credits. You have ${me.credits ?? 0}. Add a fact Merlin doesn't have to earn 1 credit.`}
         </span>
       ) : null}
     </>

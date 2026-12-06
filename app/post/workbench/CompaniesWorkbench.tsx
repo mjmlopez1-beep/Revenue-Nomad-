@@ -19,7 +19,7 @@ import { keepPlace } from "../ui3/model";
 import { markOpened, useFlashRow } from "../keepOpened";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { COMPANY_PRICE, RN_EMPLOYEES, RN_REVENUE } from "@/lib/tableFields";
-import { cappedCount } from "@/lib/priceWords";
+import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { proOpensUsed } from "../display";
 import type { Me, View } from "@/lib/tableTypes";
 import { bestBuyer, buyerNoteMove, moveSent } from "@/lib/moves";
@@ -50,7 +50,7 @@ import type { ToolDo, ToolTab } from "./tools";
 import { Workbench } from "./Workbench";
 import { useClosest } from "../useClosest";
 import { useAppMaybe } from "../shell/pages";
-import { LockedPair, lockedPairOn } from "../LockedPair";
+import { LockedPair, OPEN_FOR, lockedPairOn } from "../LockedPair";
 import { stepDoneWord } from "../journey";
 import "./workbench.css";
 
@@ -328,11 +328,11 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
               <LockedPair id={heroRow.i.c.id} onOpened={() => (setOpened(heroRow.i.c.id), flash(heroRow.key))} />
             ) : capped ? (
               <button type="button" className="btn btn-outline wb-hero-btn" disabled>
-                <IconLock size={14} /> Opens tomorrow
+                <IconLock size={14} /> {CAPPED_SHORT}
               </button>
             ) : (
               <button type="button" className="btn btn-pine wb-hero-btn" onClick={() => void openHero(heroRow)} disabled={heroBusy} aria-busy={heroBusy}>
-                <IconLock size={14} /> Open your first company
+                <IconLock size={14} /> {freeOpen ? "Open your first company" : OPEN_FOR}
               </button>
             )}
             <span className="wb-hero-note">
@@ -340,7 +340,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
                 <strong>{cappedCount(live.proOpens?.of)}</strong>
               ) : (
                 <>
-                  <strong>{freeOpen ? "Free on your plan." : `${COMPANY_PRICE} credits.`}</strong> You see its name, its website and who held the seat.
+                  <strong>{freeOpen ? "Free to open on your trial." : `${COMPANY_PRICE} credits.`}</strong> You see its name, website, job posting and who held the seat.
                 </>
               )}
             </span>

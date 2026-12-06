@@ -38,7 +38,7 @@ import { useUi } from "../ui";
 import { useAddThem } from "../ui3/AddConfirm";
 import { planKind } from "../display";
 import { planPrice } from "../price";
-import { CAPPED_SHORT } from "@/lib/priceWords";
+import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { pipelineAct, usePipeline } from "../pipelineStore";
 import { firstOf, ownOf } from "../firstVisit";
 import { PersonBubble, dayWords, shownPerson, srcLine, useKnownByRecord } from "../PersonBubble";
@@ -354,8 +354,8 @@ export function PeoplePage() {
       const pr = planPrice(live, "person", { companyOpen: false });
       return (
         <span className="tp-stack ppl-wait">
-          <span className="ppl-muted">{pr.free || pr.capped ? "Opens free with the company" : pr.tag}</span>
-          <span className="tp-stack-sub">{pr.capped ? CAPPED_SHORT : pr.free ? "Free on your plan" : "Then name and title: 1 credit"}</span>
+          <span className="ppl-muted">{pr.capped ? "Opens with the company" : pr.free ? "Opens free with the company" : pr.tag}</span>
+          <span className="tp-stack-sub">{pr.capped ? CAPPED_SHORT : pr.free ? (live.proOpens ? "Free to open on your trial" : "Free on your plan") : "Then name and title: 1 credit"}</span>
         </span>
       );
     }
@@ -363,7 +363,7 @@ export function PeoplePage() {
     return (
       <span className="tp-stack ppl-locked">
         <NameAndTitle i={r.i} e={r.e} p={r.p!} />
-        <span className="tp-stack-sub">{pr.free ? "Free on your plan" : `Name and title: ${pr.tag}`}</span>
+        <span className="tp-stack-sub">{pr.free ? pr.tag : `Name and title: ${pr.tag}`}</span>
       </span>
     );
   };
@@ -421,7 +421,12 @@ export function PeoplePage() {
   const opensUsed = live.proOpens ? live.proOpens.of - live.proOpens.left : null;
   const status =
     msg ??
-    (first && opensUsed !== null ? `${live.plan?.name === "trial" ? "Trial: " : ""}${opensUsed} of ${live.proOpens!.of} free company opens used today. A name and title cost 1 credit.` : null);
+    (first && opensUsed !== null
+      ? // The trial: a company's people open free with it (price.ts), so no "1 credit" here; at the cap, the one answer (P12).
+        live.proOpens!.left > 0
+        ? `${opensUsed} of ${live.proOpens!.of} free company opens used today. A company's people open free with it.`
+        : cappedCount(live.proOpens!.of)
+      : null);
 
   const bubble =
     whoRow && who ? (

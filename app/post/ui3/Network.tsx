@@ -32,7 +32,7 @@ import { loadPipeline, markAsSent, pipelineAct } from "../pipelineStore";
 import { defaultSeeds } from "../find/lookalikes";
 import type { CoInfo } from "../model";
 import { useUi3Head } from "./head";
-import { askOf, setWarmFocus, useTargets, useWarmShared, warmList, type TRow } from "./data";
+import { askOf, setWarmFocus, useTargets, useWarmShared, warmList, warmPathCount, type TRow } from "./data";
 import { Art } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, RowMenu, Wait } from "./parts";
@@ -265,14 +265,14 @@ export function Ui3Network() {
               <Art name="bridgeCamps" />
             </div>
             <div>
-              {k.known?.locked ? (
+              {k.known?.locked && warmPathCount(warm, k.known.locked) ? (
                 // Everyone the member brought in is at a company still locked for them (owner beta 2026-12-04): said so, never "aren't here yet".
                 <>
-                  <h2 className="m-h3" data-nw-locked={k.known.locked}>
-                    {/* The one warm-path count (KnownView.locked is Warm Paths' and the import's): never a second number for the same thing. */}
-                    {k.known.locked === 1 ? "You have a way in at a locked company through people you know." : `You have a way in at ${k.known.locked.toLocaleString("en-US")} locked companies through people you know.`}
+                  <h2 className="m-h3" data-nw-locked={warmPathCount(warm, k.known.locked)} data-warm-count={warmPathCount(warm, k.known.locked)}>
+                    {/* The one warm-path count (model.ts warmPathCount: Home, the nav, Warm Paths and the import show it too). */}
+                    {warmPathCount(warm, k.known.locked) === 1 ? "You have a warm way in at 1 company through people you know." : `You have a warm way in at ${warmPathCount(warm, k.known.locked).toLocaleString("en-US")} companies through people you know.`}
                   </h2>
-                  <p className="m-sub">Open {k.known.locked === 1 ? "it" : "them"} on Warm Paths to see who.</p>
+                  <p className="m-sub">Open {warmPathCount(warm, k.known.locked) === 1 ? "it" : "them"} on Warm Paths to see who.</p>
                 </>
               ) : (
                 <>

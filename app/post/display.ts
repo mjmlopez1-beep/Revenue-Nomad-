@@ -10,7 +10,7 @@
  */
 import type { Cell, EngagementRec, Me } from "@/lib/tableTypes";
 import { webLink } from "@/lib/links";
-import { COMPANY_PRICE, PAID_DETAILS, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
+import { COMPANY_PRICE, PAID_DETAILS, TRIAL_OPENS_DAILY, trialCapped } from "@/lib/tableFields";
 import { CAPPED_SHORT } from "@/lib/priceWords";
 import type { LeadLine } from "@/lib/leaders/types";
 import { fnGap, isOpenRole, shown, type CoInfo, type FactRef } from "./model";
@@ -157,7 +157,7 @@ export function companyPriceWords(me: Pick<Me, "credits"> & Partial<Pick<Me, "pr
 export const freeTodayWords = (me: Partial<Pick<Me, "proOpens">>) =>
   me.proOpens ? `${me.proOpens.left} of ${me.proOpens.of} companies left today` : FREE_COMPANY_TODAY;
 /** The trial's companies are used for today: the line at a company's unlock (TRIAL_OPENS_USED). */
-export const proOpensUsed = (me: Partial<Pick<Me, "proOpens">>) => !!me.proOpens && me.proOpens.left <= 0;
+export const proOpensUsed = (me: Partial<Pick<Me, "proOpens">>) => !!me.proOpens && trialCapped(me.proOpens.left);
 
 /** Why a balance can't all be spent today, for the tooltips beside "25 unlocks left today". */
 export const UNLOCKS_LEFT_TIP = "New accounts can unlock 25 facts on their first day, then up to 100 a day. Credits you don't spend stay yours.";

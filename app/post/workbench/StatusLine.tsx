@@ -17,7 +17,7 @@ export function StatusLine({ me, run }: { me: Pick<Me, "proOpens" | "plan">; run
   if (me.proOpens) {
     return (
       <span className="wb-status" aria-live="polite">
-        {me.proOpens.left > 0 ? `Trial: ${me.proOpens.left} of ${me.proOpens.of} companies left today. Each opens free, with everything on it.` : `Trial: ${cappedCount(me.proOpens.of)}`}
+        {me.proOpens.left > 0 ? `Trial: ${me.proOpens.left} of ${me.proOpens.of} companies left today. Each opens free, with everything on it.` : cappedCount(me.proOpens.of)}
       </span>
     );
   }

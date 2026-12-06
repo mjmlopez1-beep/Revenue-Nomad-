@@ -53,7 +53,7 @@ console.log("1. The trial at its daily cap");
   check("companyOpensNow: false at the cap, true below it", !companyOpensNow(trialCapped) && companyOpensNow(trialOpen));
   check("Crystal Ball's button at the cap says 'More open tomorrow', no spend", crystalButton({ crystal: "all", credits: 25, proOpens: { left: 0, of: 40 } } as never)?.label === CAPPED_SHORT);
   check("a Crystal Ball row at the cap does not open free", !rowOpensFree({ crystal: "all", proOpens: { left: 0, of: 40 } }) && rowOpensFree({ crystal: "all", proOpens: { left: 3, of: 40 } }));
-  check("the cap in a count: '40 opened today. More open tomorrow, nothing is spent.'", cappedCount(40) === "40 opened today. More open tomorrow, nothing is spent.");
+  check("the cap in a count is the one answer (P12)", cappedCount(40) === "Today's 40 free opens are used. More open tomorrow.");
   check("the server's refusal says the same thing (P12)", TRIAL_OPENS_USED.startsWith(PRICE_SAY.capped) && /nothing|More open tomorrow/i.test(TRIAL_OPENS_USED), TRIAL_OPENS_USED);
   const tp = src("app/post/TradingPost.tsx");
   check("unlock and unlockMany stop at the cap and tell it before any spend dialog", (tp.match(/!companyOpensNow\(me\)\) return \(await tellCapped\(\), false\)/g) ?? []).length >= 2);
@@ -116,13 +116,13 @@ console.log("\n6. Empty states that agree with themselves");
   check("the weekly email with no new roles never says 'See this week's roles'", !/See this week's roles/.test(quiet.html + quiet.text), quiet.subject);
   const busy = renderDigest({ ...base, newRoles: 3, newRolesMine: 2, byFunction: [{ function: "Sales", n: 2 }], roles: [{ title: "Fractional VP Sales", function: "Sales", industry: "SaaS", employees: "51-200", region: "Texas, US", listed: "2026-12-02", posted: "2026-11-20", url: "https://post.example.com/r" }] } as never);
   check("with new roles it does", /See this week's roles/.test(busy.text));
-  check("the email names both role dates", /Posted Nov 20 · first seen by Merlin Dec 2/.test(busy.text + busy.html), busy.text.slice(0, 600));
+  check("the email names the posting day only, never both dates", /Posted Nov 20/.test(busy.text) && !/first seen by Merlin/.test(busy.text + busy.html), busy.text.slice(0, 600));
 }
 
 console.log("\n7. Role dates");
 {
   const fmt = (d: string) => d.slice(5, 10);
-  check("both known: 'Posted X · first seen by Merlin Y'", roleDateWords("2026-10-22", "2026-12-02", fmt) === "Posted 10-22 · first seen by Merlin 12-02");
+  check("both known: 'Posted X' only, never mixed", roleDateWords("2026-10-22", "2026-12-02", fmt) === "Posted 10-22");
   check("posted only: 'Posted X'", roleDateWords("2026-10-22", null, fmt) === "Posted 10-22");
   check("same day: 'Posted X' once", roleDateWords("2026-12-02", "2026-12-02T09:00:00Z", fmt) === "Posted 12-02");
   check("first seen only: 'Seen by Merlin Y', never 'Posted'", roleDateWords(null, "2026-12-02", fmt) === "Seen by Merlin 12-02");

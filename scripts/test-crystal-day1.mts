@@ -191,7 +191,7 @@ async function main() {
   const fv = await t.buildView("tok-cbday1-free");
   check("on Free, a locked company carries no name", fv.companies.filter((c) => c.hidden).every((c) => !c.shownName));
   const tg = src("app/post/ui3/Targets.tsx");
-  check("Target Companies names it on the trial, describes it on Free, and says Not opened yet", /i\.c\.shownName \?\? coTitle\(i\)/.test(tg) && /Not opened yet · Open free/.test(tg) && !/Open \$\{name\} free.*Locked company/.test(tg));
+  check("Target Companies names it on the trial, describes it on Free, and says Not opened yet", /i\.c\.shownName \?\? coTitle\(i\)/.test(tg) && /Not opened yet\. Open it/.test(tg) && /\? "Open free" : OPEN_FOR/.test(tg) && !/Open \$\{name\} free.*Locked company/.test(tg));
 }
 
 main()

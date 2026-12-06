@@ -79,7 +79,7 @@ import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type F
 import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, cleanValue, fieldDef, functionOf,
   stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
-  SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, PAID_DETAILS, PEERS_FREE, NAME_HIDDEN, OPENS_RULE, type Entity,
+  SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, trialCapped, PAID_DETAILS, PEERS_FREE, NAME_HIDDEN, OPENS_RULE, type Entity,
   FIX_DAILY_MAX, FIX_LIMIT_SAY, fixable,
 } from "./tableFields";
 import { normalizeHq, type Geo } from "./geo";
@@ -7357,7 +7357,7 @@ export async function perform(
           if (acc === "trial") {
             const coTodo = todo.filter((t) => t.field === "identity");
             const left = trialOpensLeft(s, me.id, nowMs);
-            if (coTodo.length && !left) throw new ActionError(TRIAL_OPENS_USED);
+            if (coTodo.length && trialCapped(left)) throw new ActionError(TRIAL_OPENS_USED);
             if (coTodo.length > left) throw new ActionError(trialOpensOver(left));
             for (const t of coTodo) trialCos.add(t.node.id);
             const keep = (t: { entity: Entity; node: Node; field: string }) => {

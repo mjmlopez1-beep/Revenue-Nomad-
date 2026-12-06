@@ -544,12 +544,12 @@ async function personaFree(r, device) {
   else free.step(`Free's banner: "${fbar.slice(0, 180)}"`);
   const before = await creditsOf(free.token);
   await free.nav(device === "iphone" ? "Targets" : "Target Companies", "/?p=table");
-  await free.tap(q.getByRole("button", { name: /^Open company, 2 credits$/ }), "Open company, 2 credits");
+  await free.tap(q.getByRole("button", { name: /^Open for 2 credits: / }), "Open for 2 credits");
   const dlg = q.getByRole("dialog").filter({ hasText: /for 2 credits\?/ });
   const dtext = (await dlg.innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
   if (!/Open this company for 2 credits\?/.test(dtext) || !/\d+ credits? left after/.test(dtext)) free.promise("the confirm doesn't say what opening costs", dtext);
   await free.shot("spend 2 credits");
-  await free.tap(dlg.getByRole("button", { name: /^Open ·/ }), "Open · 2 credits");
+  await free.tap(dlg.getByRole("button", { name: /^(Open ·|Open for )/ }), "Open · 2 credits");
   await q.waitForTimeout(1500);
   const afterOpen = await creditsOf(free.token);
   if (afterOpen !== before - 2) free.promise(`opening a company cost ${before - afterOpen} credits, not 2`, { before, afterOpen });

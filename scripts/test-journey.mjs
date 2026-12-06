@@ -382,7 +382,7 @@ async function journeyB() {
   // Confirm, with a double click on the confirm button: one unlock, 2 credits.
   await unlockBtn.click();
   await dlg.waitFor({ timeout: 5000 });
-  const confirm = dlg.getByRole("button", { name: /(Unlock|Open) · 2 credits/ });
+  const confirm = dlg.getByRole("button", { name: /^(Unlock · |Open for )2 credits/ });
   await confirm.dblclick().catch(() => {});
   await page.waitForTimeout(2500);
   await evidence(page, "unlocked");

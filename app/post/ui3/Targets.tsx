@@ -18,8 +18,8 @@ import dynamic from "next/dynamic";
 import { useApp } from "../shell/pages";
 import { IcpSuggestCard } from "../IcpSuggest";
 import { useUi } from "../ui";
-import { freeCompanyNow } from "../display";
-import { COMPANY_PRICE } from "@/lib/tableFields";
+import { freeCompanyNow, proOpensUsed } from "../display";
+import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { useToast } from "../../ui/shared";
 import { ui3Action } from "@/lib/ui3";
 import { useUi3Head } from "./head";
@@ -35,7 +35,7 @@ import { raisedWithin } from "@/lib/funding/types";
 import { DraftBtn, GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
 import { rowGives } from "./personModel";
 import "./auditPages.css";
-import { LockedPairCell, lockedPairOn } from "../LockedPair";
+import { LockedPairCell, OPEN_FOR, lockedPairOn } from "../LockedPair";
 import { FactTap } from "./FactTap";
 import { factTappable } from "../company/sections/Facts";
 import { shown } from "../model";
@@ -429,7 +429,6 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
   const i = r.i;
   // Trial, Pro and Close name every company (the trial's locked ones by CompanyRec.shownName); Free describes a locked one by its facts, never "Locked company".
   const name = i.c.hidden ? (i.c.shownName ?? coTitle(i)) : coName(i);
-  const freeLocked = i.c.hidden && !c.me.proOpens && !c.me.openAll;
   // Its page opens over the list: the row keeps its place, and is shown again on the way back.
   const open = () => (onOpening?.(), onOpened?.(true), c.openCompany(i.c.id));
   // Hiring for the member's function (gold), else Crystal Ball's predicted signal, else an open role in another function, else past hires.
@@ -589,11 +588,16 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
           </span>
         ) : i.c.hidden && lockedPairOn(c.me, !!ui.fitsLocked?.(i.c.id)) ? (
           // Free, and it fits their ideal client: the two choices (LockedPair.tsx).
-          <LockedPairCell id={i.c.id} className="m-btn m-btn-secondary" label="Open company" />
+          <LockedPairCell id={i.c.id} className="m-btn m-btn-secondary" label={OPEN_FOR} />
+        ) : i.c.hidden && proOpensUsed(c.me) ? (
+          // The trial at its daily cap: no price and no open the server would refuse, the one answer (P12) where the click was.
+          <button type="button" className="m-btn m-btn-secondary" disabled title={cappedCount(c.me.proOpens?.of)} aria-label={cappedCount(c.me.proOpens?.of)} data-capped>
+            {CAPPED_SHORT}
+          </button>
         ) : i.c.hidden ? (
-          // A locked company opens first (F10): the record's own unlock, which quotes and asks before it spends.
-          <button type="button" className="m-btn m-btn-secondary" title={freeCompanyNow(c.me) ? "Opens free today: its name, website and job postings." : `${COMPANY_PRICE} credits: its name, website and job postings. Merlin asks before it spends.`} aria-label={freeCompanyNow(c.me) ? `Open ${name} free` : `Open company, ${COMPANY_PRICE} credits`} disabled={opening} aria-busy={opening || undefined} onClick={() => void openIt()}>
-            {freeCompanyNow(c.me) ? (freeLocked ? "Not opened yet · Open free" : "Open free") : freeLocked ? "Not opened yet · Open company" : "Open company"}
+          // A locked company opens first (F10): one verb, Open, with its price on the button; the question before the spend says the same words.
+          <button type="button" className="m-btn m-btn-secondary" title={freeCompanyNow(c.me) ? "Opens free: its name, website, job posting and who held the seat." : `${OPEN_FOR}: its name, website, job posting and who held the seat. Merlin asks before it spends.`} aria-label={freeCompanyNow(c.me) ? `Open ${name} free` : `${OPEN_FOR}: ${name}`} disabled={opening} aria-busy={opening || undefined} onClick={() => void openIt()}>
+            {freeCompanyNow(c.me) ? "Open free" : OPEN_FOR}
           </button>
         ) : (
           <button type="button" className="m-btn m-btn-primary" disabled={busy} aria-busy={busy} onClick={onPipe}>

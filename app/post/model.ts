@@ -231,7 +231,11 @@ export const seatWhat = (e: EngagementRec, field: string) =>
 
 /** A lock that waits for another purchase: quiet, never a button. The words show where there is room (the record, phone cards). */
 export const AFTER_NAME = "Opens after the name. Unlock their name and title first.";
-export const AFTER_COMPANY = `Opens after the company. Unlock the company first (${COMPANY_PRICE_SAY}).`;
+/**
+ * No price here: what opening the company costs depends on the plan (free on the trial within its daily opens, 2 credits
+ * on Free), and the company's own Open button says it (price.ts). Pro and the trial never read "2 credits" beside a lock.
+ */
+export const AFTER_COMPANY = "Opens after the company. Open the company first.";
 /** The short words of a waiting lock ("Opens after the name"), or null for a cover that isn't one. */
 export const waitWords = (cover: string | null | undefined) => (cover && cover.startsWith("Opens after") ? cover.slice(0, cover.indexOf(".")) : null);
 /** Said on an empty contact detail (or title) of a person the member can't see yet, in place of "+ Add". */
@@ -275,7 +279,7 @@ export const NOT_YET_ON_OPEN_ROLE = ["start", "end", "reason", "sourced"];
 export function coverOf(i: CoInfo, e: EngagementRec | null | undefined, field: string): string | null {
   if (i.c.hidden) {
     if (e && isOpenRole(e) && OPEN_ROLE_BUNDLE.includes(field))
-      return `Comes with the company. Unlock the company for ${COMPANY_PRICE_SAY} and you see its name, the job posting and the posted rate.`;
+      return "Comes with the company. Open the company and you see its name, the job posting and the posted rate.";
     // Anything else paid there opens after the company: every purchase at a company owns it, so none comes first.
     return AFTER_COMPANY;
   }

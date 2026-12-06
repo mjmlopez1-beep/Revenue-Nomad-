@@ -645,7 +645,7 @@ console.log(`\nThe trial opens ${F.TRIAL_OPENS_DAILY} companies a UTC day`);
   check(`at: the ${F.TRIAL_OPENS_DAILY}th opens and says it was the last of today's`, last.message.includes(`That was the last of today's ${F.TRIAL_OPENS_DAILY}. More open tomorrow.`), last.message);
   const over = await refused("m_tri", { type: "unlock", ...C(`c_g${pad(F.TRIAL_OPENS_DAILY + 1)}`, "identity") });
   check(`above: the ${F.TRIAL_OPENS_DAILY + 1}st is refused in the trial's words, nothing spent`, over === F.TRIAL_OPENS_USED && (await credits("m_tri")) === c0, over);
-  check("  and the words say why, when, and what Pro does", /More open tomorrow\. Pro opens everything, with no daily limit\./.test(F.TRIAL_OPENS_USED));
+  check("  and the words are the one answer every screen gives (P12)", F.TRIAL_OPENS_USED === `Today's ${F.TRIAL_OPENS_DAILY} free opens are used. More open tomorrow.`, F.TRIAL_OPENS_USED);
   at(nextMidnight(T0) - 30_000);
   eq("30 seconds before UTC midnight: still refused", await refused("m_tri", { type: "unlock", ...C(`c_g${pad(F.TRIAL_OPENS_DAILY + 1)}`, "identity") }), F.TRIAL_OPENS_USED);
   at(nextMidnight(T0) + 30_000);

@@ -310,8 +310,14 @@ export const PRO_OPENS_DAILY = TRIAL_OPENS_DAILY;
  * toasts, onboarding, the landing page): OPEN_LINE, then the trial's daily companies.
  */
 export const OPENS_RULE = `${OPEN_LINE} The trial opens up to ${TRIAL_OPENS_DAILY} companies a day, with everything on them.`;
-/** Said when the trial's companies for today are used (the 41st is refused, nothing is spent). */
-export const TRIAL_OPENS_USED = `Today's ${TRIAL_OPENS_DAILY} free opens are used. More open tomorrow. Pro opens everything, with no daily limit.`;
+/**
+ * The trial's daily cap, one rule for the server and the client (gate audit 2026-12-06): with `left` of today's opens
+ * left, the trial is capped when none are. The server refuses an open by it (lib/table.ts, the unlock action) and every
+ * screen reads it (app/post/display.ts proOpensUsed) before it offers one, so no screen offers an open the server refuses.
+ */
+export const trialCapped = (left: number) => left <= 0;
+/** Said when the trial's companies for today are used (the 41st is refused, nothing is spent): the one answer (P12), on every screen too. */
+export const TRIAL_OPENS_USED = `Today's ${TRIAL_OPENS_DAILY} free opens are used. More open tomorrow.`;
 /** @deprecated The old name of TRIAL_OPENS_USED. */
 export const PRO_OPENS_USED = TRIAL_OPENS_USED;
 /**

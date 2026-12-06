@@ -48,9 +48,9 @@ export function planPrice(me: PriceMe, what: PriceOf, o: { companyOpen?: boolean
   if (k === "pro" || k === "close") return free("Free on your plan");
   if (k === "trial") {
     const capped = proOpensUsed(me);
-    if (what === "company") return capped ? { credits: 0, free: false, capped: true, tag: CAPPED_SHORT } : free("Free on your trial");
+    if (what === "company") return capped ? { credits: 0, free: false, capped: true, tag: CAPPED_SHORT } : free("Free to open on your trial");
     // A company's facts, people and rates open with it on the trial.
-    if (open) return free("Free on your plan");
+    if (open) return free("Free to open on your trial");
     return capped ? { credits: 0, free: false, capped: true, tag: CAPPED_SHORT } : free("Opens free with the company");
   }
   if (what === "company") return freeCompanyNow({ freeCompany: me.freeCompany, unlocksLeft: me.unlocksLeft, proOpens: me.proOpens }) ? free("Free today") : paid(COMPANY_PRICE);

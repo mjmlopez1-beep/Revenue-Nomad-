@@ -12,7 +12,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { UnlockQuote } from "@/lib/tableTypes";
 import { COMPANY_PRICE } from "@/lib/tableFields";
-import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
+import { cappedCount } from "@/lib/priceWords";
 import { proOpensUsed } from "../display";
 import { useToast } from "../../ui/shared";
 import type { RecordType, Row } from "../model";
@@ -77,7 +77,14 @@ export function SelectionBar({
       : `Unlock ${own.items.length} · ${creditWords(guess)}`;
   // The trial's companies for today are used: no quote, no price, the button says when they open (price.ts).
   const capped = isCo && proOpensUsed(me);
-  const coLabel = capped ? `${CAPPED_SHORT}: ${cappedCount(me.proOpens?.of)}` : `Open ${cos.length} ${cos.length === 1 ? "company" : "companies"} · ${coGuess(cos.length) === 0 ? `free ${me.plan?.name === "trial" ? "on the trial" : "today"}` : creditWords(coGuess(cos.length))}`;
+  // Never offer more than the member can open now (gate audit: 46 credits offered to a member with 25): on Free what the
+  // balance opens, on the trial today's opens left. Past that the bar says the limit where it applies: "Pick up to 12."
+  const coAfford = me.openAll ? cos.length : me.proOpens ? Math.max(0, me.proOpens.left) : Math.floor(Math.max(0, me.credits ?? 0) / COMPANY_PRICE);
+  const coOver = !capped && cos.length > coAfford;
+  const coN = coOver ? coAfford : cos.length;
+  const coLabel = capped
+    ? cappedCount(me.proOpens?.of)
+    : `Open ${coOver ? `${coN} of ${cos.length}` : cos.length} ${cos.length === 1 ? "company" : "companies"} · ${coGuess(coN) === 0 ? `free ${me.plan?.name === "trial" ? "on the trial" : "today"}` : creditWords(coGuess(coN))}`;
   const ask = async (w: "rows" | "cos") => {
     setErr(null);
     setWhat(w);
@@ -119,14 +126,19 @@ export function SelectionBar({
       ) : (
         <>
           {cos.length > 0 && (
-            <button type="button" className="wb-sel-btn wb-sel-primary" onClick={() => void ask("cos")} disabled={!!busy || proOpensUsed(me)} aria-busy={busy === "quote" && what === "cos"}>
+            <button type="button" className="wb-sel-btn wb-sel-primary" onClick={() => void ask("cos")} disabled={!!busy || proOpensUsed(me) || coN === 0} aria-busy={busy === "quote" && what === "cos"}>
               {busy === "quote" && what === "cos" ? "Getting the price" : coLabel}
             </button>
           )}
           {own.items.length > 0 && (
             <button type="button" className="wb-sel-btn wb-sel-primary" onClick={() => void ask("rows")} disabled={!!busy || capped} aria-busy={busy === "quote" && what === "rows"}>
-              {busy === "quote" && what === "rows" ? "Getting the price" : capped ? `${CAPPED_SHORT}: ${cappedCount(me.proOpens?.of)}` : label}
+              {busy === "quote" && what === "rows" ? "Getting the price" : capped ? cappedCount(me.proOpens?.of) : label}
             </button>
+          )}
+          {coOver && cos.length > 0 && (
+            <span className="wb-sel-wait" data-pick-limit={coAfford}>
+              {coAfford > 0 ? `Pick up to ${coAfford}.` : `Opening a company costs ${creditWords(COMPANY_PRICE)}. You have ${creditWords(Math.max(0, me.credits ?? 0))}.`}
+            </span>
           )}
           {wait > 0 && <span className="wb-sel-wait">{wait === 1 ? "1 opens" : `${wait} open`} after the company</span>}
           <button type="button" className="wb-sel-btn" onClick={onPipeline} disabled={!someOpen} title={someOpen ? undefined : "Open a company first. Then it can go in your pipeline."}>
