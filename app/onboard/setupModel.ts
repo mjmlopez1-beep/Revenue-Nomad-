@@ -23,7 +23,7 @@
 import type { Icp, IcpKey, LedgerRow, Me, SavedViewCriteria } from "@/lib/tableTypes";
 import { ICP_NEW_KEYS, ICP_OPTIONS, dayOneCounts, type DayOneCounts } from "@/lib/idealClient";
 import type { ListAlert } from "@/lib/mcp/alerts";
-import { RN_EMPLOYEES, industryWords } from "@/lib/tableFields";
+import { EARN_CAP, RN_EMPLOYEES, industryWords } from "@/lib/tableFields";
 
 /** The seat scan's source on a seat (lib/table.ts SEAT_SCAN). */
 const SEAT_SCAN = "Seat scan";
@@ -40,6 +40,15 @@ export const SCREENS = ["welcome", "ideal", "seats", "like", "know", "first", "d
 export type ScreenKey = (typeof SCREENS)[number];
 /** Screens are numbered 1 to 7 (OnboardDraft.step). */
 export const SCREEN_COUNT = SCREENS.length;
+
+/**
+ * Set-up's one earn line (features audit F12): a company's name typed here earns nothing. A seat added here waits for
+ * another member to confirm it (lib/table.ts SETUP_PENDING_WHY), then each fact Merlin did not have earns 1 credit,
+ * within the daily limit every member has.
+ */
+export const SETUP_EARN_LINE = `Typing a company's name earns nothing. A seat you add earns once another member confirms it: then 1 credit for each new fact, up to ${EARN_CAP} a day.`;
+/** The short form, under a count of credits. */
+export const SETUP_EARN_SHORT = "Credits arrive once a seat is confirmed";
 export const screenOf = (n: number): ScreenKey => SCREENS[Math.min(Math.max(1, n), SCREEN_COUNT) - 1];
 export const screenN = (k: ScreenKey) => SCREENS.indexOf(k) + 1;
 /**

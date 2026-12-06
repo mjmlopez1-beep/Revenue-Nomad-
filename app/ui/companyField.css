@@ -99,3 +99,11 @@
   background: var(--m-forest-50, #eef6f1);
   color: var(--m-forest, #285b44);
 }
+/* A typed name that could be more than one company on file: the field asks, in words. */
+.cf-ask {
+  display: block;
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--m-ink-2, #3d4a43);
+}

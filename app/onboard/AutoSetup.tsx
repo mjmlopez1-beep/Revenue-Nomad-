@@ -36,7 +36,7 @@ import { Ic } from "@/app/post/ui3/icons";
 import { Art } from "@/app/post/ui3/illustrations";
 import { findCompany } from "../ui/find";
 import { BrandMark } from "../ui/BrandMark";
-import { CompanyField, type CompanyValue } from "../ui/CompanyField";
+import { CompanyField, lockedWords, settleOnFile, type CompanyValue } from "../ui/CompanyField";
 import { DRAFT_PROMPT, type SetupDraft } from "@/lib/setupDraft";
 import { CONNECT_PAGE, CONNECT_POLL_MS, NEW_CHAT, appName, type App } from "./connectApps";
 import { SKIN_ATTR } from "@/lib/skin";
@@ -45,7 +45,7 @@ import { ICP_SKIPPED } from "@/app/post/getStarted";
 import { NAME_HIDDEN, TRIAL_RULE, REFERRAL_BONUS, trialWords } from "@/lib/tableFields";
 import { TRIAL_DAYS } from "@/lib/billing/rules";
 import { invitedParts } from "@/lib/notify/format";
-import { BEFORE_MAX, beforeOrder, toggleBefore } from "./firstView";
+import { BEFORE_FULL_SAY, BEFORE_MAX, beforeOrder, tapBefore } from "./firstView";
 import { localCountry, type OnboardingProps } from "./Classic";
 import { AccountMenu } from "./setupParts";
 import {
@@ -91,7 +91,8 @@ function writeKept(k: Kept | null) {
 }
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-const fns = FUNCTIONS.filter((f) => f !== "Other");
+/** Every function on the platform, each with its own button (CLAUDE.md: show every choice that exists). */
+const fns = FUNCTIONS;
 /** Companies found by name for this page, at most this many lookups a run (each is one of the day's finds). */
 const FIND_MAX = 8;
 
@@ -176,7 +177,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [err, setErr] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [fnOpen, setFnOpen] = useState(false);
-  const [moreBefore, setMoreBefore] = useState(false);
+  /** A tap past the limit on "Usually hired before you": said at once, in words. */
+  const [beforeFull, setBeforeFull] = useState(false);
   const [quick, setQuick] = useState<(CompanyValue | null)[]>([null, null, null]);
   /** What the member's own AI app drafted (set_up_my_merlin): its ideal client and preferences, shown on the review. */
   const [drafted, setDrafted] = useState<AuditInput["drafted"]>(init?.drafted ?? null);
@@ -297,6 +299,14 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     }
     const local = infos.find((i) => !i.c.hidden && (coKey(i.c.name) === coKey(v.name) || (!!v.website && i.domain === v.website)));
     if (local) return { rec: null, row: { company: local.c.name, title: "" } };
+    // A part of a name ("quill"): the one company on file it starts, by id, so set-up never makes a second copy of it.
+    if (!v.website && v.name.trim().length >= 3) {
+      const j = await fetch(`/api/table/lookup?name=${encodeURIComponent(v.name.trim())}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      const on = settleOnFile(Array.isArray(j?.matches) ? j.matches : []);
+      if (on && "pick" in on) return { rec: null, row: { company: on.pick.name ?? lockedWords(on.pick), title: "", companyId: on.pick.id } };
+    }
     const f = await findCompany(v.website ?? v.name);
     const rec = f?.recs.find((c) => c.found && !c.hidden) ?? null;
     return { rec, row: { company: rec?.name ?? v.name, title: "", ...(rec || !v.website ? {} : { website: v.website }) } };
@@ -951,24 +961,33 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                     <h2 className="as-h2">Usually hired before you</h2>
                     <span className="m-small">
                       {pr.before.why}. Pick up to {BEFORE_MAX}. Merlin watches for these hires, because a company that just made one often needs you next.
-                      {pr.before.picks.length >= BEFORE_MAX ? ` You have ${BEFORE_MAX}. Tap one to swap it.` : ""}
                     </span>
                   </div>
                   <div className="m-chips">
-                    {[...new Set([...pr.before.picks, ...order.suggested, ...(moreBefore ? order.order : [])])].map((f) => {
+                    {[...new Set([...pr.before.picks, ...order.order])].map((f) => {
                       const on = pr.before.picks.includes(f);
                       return (
-                        <button key={f} type="button" aria-pressed={on} className={`as-pick${on ? " on" : ""}`} onClick={() => (!on && pr.before.picks.length >= BEFORE_MAX ? undefined : setPicks((p) => ({ ...p, before: toggleBefore(pr.before.picks, f) })))}>
+                        <button
+                          key={f}
+                          type="button"
+                          aria-pressed={on}
+                          className={`as-pick${on ? " on" : ""}`}
+                          onClick={() => {
+                            const t = tapBefore(pr.before.picks, f);
+                            setBeforeFull(t.full);
+                            if (!t.full) setPicks((p) => ({ ...p, before: t.next }));
+                          }}
+                        >
                           {f}
                         </button>
                       );
                     })}
-                    {moreBefore ? null : (
-                      <button type="button" className="as-link" onClick={() => setMoreBefore(true)}>
-                        Other functions
-                      </button>
-                    )}
                   </div>
+                  {beforeFull ? (
+                    <p className="m-small as-full" role="status">
+                      {BEFORE_FULL_SAY}
+                    </p>
+                  ) : null}
                 </section>
               ) : null}
             </div>

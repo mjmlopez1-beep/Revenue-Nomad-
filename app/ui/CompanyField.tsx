@@ -12,7 +12,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CompanyLogo, IconLock } from "./shared";
 import { hostOf, nameFromHost, suggestCompanies } from "@/lib/companyDirectory";
+import { PICK_ONE_SAY, lockedWords, settleOnFile, type OnFile } from "./companyMatch";
 import "./companyField.css";
+
+export { PICK_ONE_SAY, lockedWords, settleOnFile, type OnFile };
 
 export interface CompanyValue {
   name: string;
@@ -24,21 +27,6 @@ export interface CompanyValue {
   locked?: boolean;
 }
 
-/** One company on file for a partial name, as the server gives it (lib/table.ts companyMatches). */
-interface OnFile {
-  id: string;
-  name: string | null;
-  website: string | null;
-  industry: string | null;
-  employees: string | null;
-}
-/** A locked company in words: "A software company". Never its name. */
-export function lockedWords(m: Pick<OnFile, "industry">): string {
-  const ind = (m.industry ?? "").replace(" (all)", "").trim();
-  if (!ind) return "A company on Merlin";
-  const word = ind.split(" ").map((w) => (/[A-Z].*[A-Z]/.test(w) ? w : w.toLowerCase())).join(" ");
-  return `${/^[aeiou]/i.test(word) ? "An" : "A"} ${word} company`;
-}
 const peopleWords = (e: string | null) => (e ? `${e.replace(/[–-]/g, " to ")} people` : null);
 
 interface Option extends CompanyValue {
@@ -79,6 +67,10 @@ export function CompanyField({
   const [siteName, setSiteName] = useState<Record<string, string>>({});
   /** Companies on Merlin for each partial name asked (null while asking). */
   const [onFile, setOnFile] = useState<Record<string, OnFile[] | null>>({});
+  /** The same answers, read when the member leaves the field (settle runs after the render that asked). */
+  const fileRef = useRef<Record<string, OnFile[] | Promise<OnFile[]>>>({});
+  /** A typed name that could be more than one company on file: the field asks, and keeps what was typed. */
+  const [ask, setAsk] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const host = hostOf(text);
 
@@ -99,17 +91,29 @@ export function CompanyField({
 
   // A part of a name: the companies on Merlin it could be, asked once per text after a short pause.
   const nameQ = !host ? text.trim().toLowerCase() : "";
+  /** The companies on file for a partial name: asked once, shared by the suggestions and by leaving the field. */
+  const askFile = (q: string): Promise<OnFile[]> => {
+    const had = fileRef.current[q];
+    if (had) return Promise.resolve(had);
+    setOnFile((m) => (m[q] !== undefined ? m : { ...m, [q]: null }));
+    const p = fetch(`/api/table/lookup?name=${encodeURIComponent(q)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { matches?: OnFile[] } | null) => (Array.isArray(j?.matches) ? j!.matches!.slice(0, 3) : []))
+      .catch(() => [] as OnFile[])
+      .then((list) => {
+        fileRef.current[q] = list;
+        setOnFile((m) => ({ ...m, [q]: list }));
+        return list;
+      });
+    fileRef.current[q] = p;
+    return p;
+  };
   useEffect(() => {
-    if (nameQ.length < 3 || onFile[nameQ] !== undefined) return;
-    const t = setTimeout(() => {
-      setOnFile((m) => ({ ...m, [nameQ]: null }));
-      void fetch(`/api/table/lookup?name=${encodeURIComponent(nameQ)}`, { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j: { matches?: OnFile[] } | null) => setOnFile((m) => ({ ...m, [nameQ]: Array.isArray(j?.matches) ? j!.matches!.slice(0, 3) : [] })))
-        .catch(() => setOnFile((m) => ({ ...m, [nameQ]: [] })));
-    }, 250);
+    if (nameQ.length < 3 || fileRef.current[nameQ]) return;
+    const t = setTimeout(() => void askFile(nameQ), 250);
     return () => clearTimeout(t);
-  }, [nameQ, onFile]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nameQ]);
 
   const options = useMemo<Option[]>(() => {
     const q = text.trim();
@@ -143,20 +147,35 @@ export function CompanyField({
     return out.slice(0, 7);
   }, [text, known, host, siteName, nameQ, onFile]);
 
-  useEffect(() => setAt(0), [text]);
+  useEffect(() => (setAt(0), setAsk(false)), [text]);
 
   const pick = (o: CompanyValue) => {
     onChange({ name: o.name.trim(), website: o.website, ...(o.id ? { id: o.id } : {}), ...(o.locked ? { locked: true } : {}) });
     setText("");
     setOpen(false);
+    setAsk(false);
   };
-  /** Leaving the field with words in it keeps them: the best match, else what was typed. */
-  const settle = () => {
+  /** A company on file as the field picks it: named where the member can see it, else described with a lock. */
+  const fromFile = (m: OnFile): CompanyValue => (m.name ? { id: m.id, name: m.name, website: m.website } : { id: m.id, locked: true, name: lockedWords(m), website: null });
+  /**
+   * Leaving the field with words in it keeps them: the company on file it is (its exact name or website, any case, with
+   * or without www, or the one company whose name starts with it, "quill" for Quill Analytics), else what was typed.
+   * It waits for Merlin's answer when that is still on its way, so a quick Tab or Enter never makes a second company.
+   */
+  const settle = async () => {
     const q = text.trim();
     if (q.length < 2) return;
     // The typed name is a company on file the member can see, or its website: that company, never a second one.
     const exact = options.find((o) => (!o.locked && fold(o.name) === fold(q)) || (host && o.website === host));
-    pick(exact ?? (host ? { name: siteName[host] || nameFromHost(host), website: host } : { name: q, website: null }));
+    if (exact) return pick(exact);
+    if (host) return pick({ name: siteName[host] || nameFromHost(host), website: host });
+    const nq = q.toLowerCase();
+    if (nq.length >= 3) {
+      const on = settleOnFile(await askFile(nq));
+      if (on && "pick" in on) return pick(fromFile(on.pick));
+      if (on) return (setAsk(true), setOpen(true));
+    }
+    pick({ name: q, website: null });
   };
 
   if (value) {
@@ -213,14 +232,16 @@ export function CompanyField({
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => (setOpen(false), settle()), 120)}
+        onBlur={() => setTimeout(() => (setOpen(false), void settle()), 120)}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") (e.preventDefault(), setOpen(true), setAt((i) => Math.min(i + 1, options.length - 1)));
           else if (e.key === "ArrowUp") (e.preventDefault(), setAt((i) => Math.max(i - 1, 0)));
           else if (e.key === "Enter") {
             e.preventDefault();
-            if (options[at]) pick(options[at]);
-            else settle();
+            // Merlin's answer for this name is still on its way: wait for it, so Enter never adds a second copy of a company on file.
+            if (nameQ.length >= 3 && !Array.isArray(fileRef.current[nameQ])) void settle();
+            else if (options[at]) pick(options[at]);
+            else void settle();
           } else if (e.key === "Escape") setOpen(false);
         }}
       />
@@ -252,6 +273,11 @@ export function CompanyField({
             </li>
           ))}
         </ul>
+      ) : null}
+      {ask ? (
+        <span className="cf-ask" role="status">
+          {PICK_ONE_SAY}
+        </span>
       ) : null}
     </span>
   );

@@ -21,7 +21,8 @@ import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
 import { takeOpenedActNow, useApp } from "../shell/pages";
 import { useCrystalClick } from "../CrystalOpen";
 import { dateWords, kindLabel, latestAt, sigLine, sigParts, sigWhen, sourcesLine, stillWords, strengthOf, todayOnly } from "../crystal/crystalModel";
-import { crystalButton } from "../todayModel";
+import { crystalButton, pipeAddable } from "../todayModel";
+import { useUi } from "../ui";
 import type { CoInfo } from "../model";
 import { useUi3Head } from "./head";
 import { goTargets, pipeAddedToast, useCoActs } from "./data";
@@ -364,6 +365,22 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   const acts = useCoActs();
   const toast = useToast();
   const addPipe = async () => pipeAddedToast(toast, await acts.addPipe(i.c.id), { id: i.c.id, openCompany: c.openCompany });
+  // Getting started's step 1 is done here (journey.ts: "Crystal Ball lists them. Add one to your pipeline"): a locked company
+  // that opens free for the member (the trial below its cap, Free's one a day) opens, then goes in, in one tap.
+  const ui = useUi();
+  const lockedAdd = i.c.hidden && pipeAddable(c.me);
+  const [opening, setOpening] = useState(false);
+  const openAndAdd = async () => {
+    if (opening) return;
+    setOpening(true);
+    try {
+      const ok = await ui.unlock({ entity: "company", id: i.c.id, field: "identity" }, { from: "crystal" });
+      if (ok === false) return;
+      await addPipe();
+    } finally {
+      setOpening(false);
+    }
+  };
   const dec = i.c.hidden || mine.length ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring/i.test(x.p.cells.relationship?.s === "value" ? x.p.cells.relationship.v : "")) ?? null;
   return (
     <article className={`op${open ? " open" : ""}${r.fresh ? " fresh" : ""}`} data-card={row.id}>
@@ -410,6 +427,12 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={onExplore} title={go !== "Explore" ? "Opens this company with everything on it, free. One a day on Free." : undefined}>
             {go}
           </button>
+          {lockedAdd ? (
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-add-pipe disabled={opening} aria-busy={opening || undefined} onClick={() => void openAndAdd()} title="Opens it free, then adds it to your pipeline.">
+              <Ic n="plus" />
+              Add to pipeline
+            </button>
+          ) : null}
           {!i.c.hidden &&
             (inPipe ? (
               <span className="m-btn m-btn-done m-btn-sm" data-in-pipe>

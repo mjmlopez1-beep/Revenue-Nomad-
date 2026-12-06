@@ -28,8 +28,8 @@ import { useToast } from "../../ui/shared";
 import { useUi } from "../ui";
 import { loadPipeline, pipelineAct } from "../pipelineStore";
 import { openPlans } from "../Billing";
-import { freeToday, planKind, proOpensUsed } from "../display";
-import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
+import { freeToday } from "../display";
+import { CAPPED_SHORT } from "@/lib/priceWords";
 import { rowOpensFree } from "../todayModel";
 import { openItem } from "../Activity";
 import { openContract } from "../contracts/open";
@@ -38,7 +38,7 @@ import type { CoInfo } from "../model";
 import { Ic } from "./icons";
 import { CoLogo } from "./parts";
 import { coFacts, coTitle } from "./model";
-import { emptyAction, leadMove } from "./homeMovesModel";
+import { emptyAction, leadMove, trialCapLine, trialCapped } from "./homeMovesModel";
 
 export { emptyAction, leadMove };
 
@@ -118,7 +118,8 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
   const facts = i.c.hidden ? coFacts(i) : m.facts;
   const drafts = !!noteFacts(m, w.row, me);
   const opensFree = m.hidden && rowOpensFree(me);
-  const capped = planKind(me) === "trial" && proOpensUsed(me);
+  // The trial's 40 opens are used today: leadMove put a move that needs no open first where one exists; else this one says the cap.
+  const capped = trialCapped(me);
 
   // Mark as sent, or the note used: the move is done and the company goes into the pipeline at Sent (lib/table.ts "move").
   // A company that left today's moves since (a new day's Crystal Ball) still goes in, as any drafted note does (pipeline.sent):
@@ -199,7 +200,11 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
         </div>
       </div>
       {/* One line under the company (short cards): why it is the move, else what to do. The button says the rest. */}
-      {m.why ? (
+      {m.hidden && capped && !drafts ? (
+        <p className="hf-do" id={`cap-${m.id}`}>
+          <b>{trialCapLine(me.proOpens?.of)}</b>
+        </p>
+      ) : m.why ? (
         <p className="hf-why">{m.why}</p>
       ) : (
         <p className="hf-do">
@@ -221,11 +226,6 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
           </button>
         ) : null}
       </div>
-      {m.hidden && capped && !drafts ? (
-        <p className="nm-cap" id={`cap-${m.id}`}>
-          Trial: {cappedCount(me.proOpens?.of)}
-        </p>
-      ) : null}
       {note && (
         <NoteSheet
           key={m.id}

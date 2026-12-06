@@ -124,7 +124,7 @@ async function main() {
   const home2 = src("app/post/Home2.tsx");
   check("Home's Earn up to N counts only what pays now (the seats' pay-now count)", home2.includes("const missing = ui.seats.missing;") && /Earn up to \{plural\(Math\.min\(missing, me\.earnCap\)/.test(home2));
   const setupSeats = src("app/onboard/SetupSeats.tsx");
-  check("onboarding step 2 no longer promises a tick it can't keep, and says why when a credit is held", !/watch it tick/.test(setupSeats) && setupSeats.includes("HELD_WORDS"));
+  check("onboarding step 2 no longer promises a tick it can't keep, and says why when a credit is held", !/watch it tick/.test(setupSeats) && setupSeats.includes("SETUP_EARN_LINE") && /earns once another member confirms it/.test(src("app/onboard/setupModel.ts")));
   const seatsPage = src("app/post/Seats.tsx");
   check("Your seats says a held seat's answers earn later, not +1 credit", seatsPage.includes('held ? "Credit held"') && seatsPage.includes("data-held") && seatsPage.includes("const earns = earnRoom(ui.me) > 0 && !held;"));
   check("the weekly email's missing facts leave held seats out", src("lib/table.ts").includes("if (holder && !(s.pendingSeats ?? []).some((x) => x.memberId === holder.id && x.companyId === e.companyId)) missing.set("));
