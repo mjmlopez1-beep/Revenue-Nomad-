@@ -6,6 +6,7 @@
  */
 import { useRef, useState } from "react";
 import { COMPANY_PRICE, TRIAL_OPENS_USED, fieldDef } from "@/lib/tableFields";
+import { CAPPED_SHORT } from "@/lib/priceWords";
 import { COMPANY_FILL, OPEN_ROLE_BUNDLE, cellKey, seatBundled, type CoInfo, type FactRef } from "../../model";
 import { Sheet, ZeroCredits, GET_COMPANY_CREDITS, needsSpendConfirm, useUi, usePine } from "../../ui";
 import { sendSignal } from "../../ProOffer";
@@ -272,7 +273,7 @@ export function UnlockCompany({ id, rate, roles, bar, short }: { id: string; rat
   const say = useOpenSay();
   // Free, at a locked company that fits their ideal client: the two choices side by side (LockedPair.tsx), the zero-credit case included.
   if (lockedPairOn(ui.me, !!ui.fitsLocked?.(id))) return <LockedPair id={id} />;
-  const text = say(busy ? "Unlocking" : trialUsed ? "Opens tomorrow" : later ? "Unlocks again tomorrow" : broke ? GET_COMPANY_CREDITS : label);
+  const text = say(busy ? "Unlocking" : trialUsed ? CAPPED_SHORT : later ? "Unlocks again tomorrow" : broke ? GET_COMPANY_CREDITS : label);
   return (
     <>
       <button

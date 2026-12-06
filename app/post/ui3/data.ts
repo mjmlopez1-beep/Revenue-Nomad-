@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { WarmRow, WarmView } from "@/lib/paths/types";
 import { ui3Action } from "@/lib/ui3";
 import { useApp } from "../shell/pages";
-import { usePaths } from "../network/usePaths";
+import { onPathsChanged, usePaths } from "../network/usePaths";
 import { addTargets, useTargetIds } from "../pipelineStore";
 import type { CoInfo } from "../model";
 import { fit7, openRole, type Fit7, type OpenRole } from "./model";
@@ -42,6 +42,10 @@ export function loadWarm(force = false): Promise<void> {
   wloading = run;
   return run;
 }
+// A file imported or removed anywhere (My Network, Warm Paths, Settings): the list is read again, so every warm-path count
+// (warmTotal: Home, the nav, My Network, Warm Paths) moves together.
+onPathsChanged(() => void loadWarm(true));
+
 export function useWarmShared(): WarmSnap {
   const [s, setS] = useState(wsnap);
   useEffect(() => {
@@ -56,7 +60,7 @@ export function useWarmShared(): WarmSnap {
 }
 
 // The warm list and the ask live in model.ts (pure, so the checks read them); re-exported here for the pages.
-export { askOf, isWarm, knownCount, lockedWarm, warmList, warmTotal } from "./model";
+export { askOf, isWarm, knownCount, lockedWarm, warmList, warmPathCount, warmTotal } from "./model";
 import { isGoodFit, isWarm } from "./model";
 
 /* ---------- every company, as the new design reads it ---------- */

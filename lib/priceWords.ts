@@ -4,7 +4,7 @@
  * Each number comes from the rules (lib/tableFields.ts, lib/billing/rules.ts), never typed twice.
  * Client and server safe: no state, no environment.
  */
-import { COMPANY_PRICE, EARN_CAP, REFERRAL_BONUS, TRIAL_OPENS_DAILY } from "./tableFields";
+import { COMPANY_PRICE, EARN_CAP, REFERRAL_BONUS, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED } from "./tableFields";
 import { PRICES, TOPUP_CREDITS } from "./billing/rules";
 
 /** The credits every new member starts with (lib/table.ts STARTER_CREDITS, unless the server sets another). */
@@ -36,12 +36,16 @@ export const PRICE_SAY = {
   confirm: (company: string, left: number) =>
     `Open ${company} for ${COMPANY_PRICE} credits? You'll see its name, website, job posting and who held the seat. ${left} ${left === 1 ? "credit" : "credits"} left after.`,
   /** P12 Cap reached (trial). */
-  capped: `Today's ${TRIAL_OPENS_DAILY} free opens are used. More open tomorrow.`,
+  capped: TRIAL_OPENS_USED,
 } as const;
 
 /** The cap's next step, said after P12 where there is room: what Pro changes. */
 export const CAPPED_PRO = "Pro opens everything, with no daily limit.";
 /** The trial's companies at its daily cap, in a row or a chip: no price, the day it opens again. */
 export const CAPPED_SHORT = "More open tomorrow";
-/** The cap in the words of a count: "40 opened today. More open tomorrow, nothing is spent." */
-export const cappedCount = (of: number = TRIAL_OPENS_DAILY) => `${of} opened today. More open tomorrow, nothing is spent.`;
+/**
+ * The trial at its daily cap, said the one way every screen says it (P12): "Today's 40 free opens are used. More open tomorrow."
+ * Home's first move, Target Companies, Crystal Ball, the company record, Hiring now, People and Warm Paths all read it here,
+ * so the cap has one answer everywhere, and the server's refusal (lib/tableFields.ts TRIAL_OPENS_USED) is the same sentence.
+ */
+export const cappedCount = (of: number = TRIAL_OPENS_DAILY) => `Today's ${of} free opens are used. More open tomorrow.`;

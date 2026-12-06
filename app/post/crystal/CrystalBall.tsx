@@ -710,7 +710,7 @@ export function CrystalBallPage() {
           {anyCo
             ? "Any company for now."
             : capped
-              ? `Trial: ${cappedCount(me.proOpens?.of)} ${view.on ? "Comes by email on mornings when something moved." : ""}`
+              ? `${cappedCount(me.proOpens?.of)} ${view.on ? "Comes by email on mornings when something moved." : ""}`
               : crystal === "all"
               ? `Companies here open free in your trial, with everything on them. ${view.on ? "Comes by email on mornings when something moved." : ""}`
               : view.on

@@ -223,7 +223,7 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
       </div>
       {m.hidden && capped && !drafts ? (
         <p className="nm-cap" id={`cap-${m.id}`}>
-          Trial: {cappedCount(me.proOpens?.of)}
+          {cappedCount(me.proOpens?.of)}
         </p>
       ) : null}
       {note && (

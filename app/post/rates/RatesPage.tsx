@@ -927,7 +927,7 @@ export function RatesPage() {
             <button type="button" onClick={() => setTab("seats")}>
               <span>
                 <strong>What a seat paid</strong>
-                <span>Free on your plan once the company is open.</span>
+                <span>{me.proOpens ? "Free to open on your trial, with its company." : "Free on your plan once the company is open."}</span>
               </span>
               <span className="rt-pill">Free</span>
             </button>

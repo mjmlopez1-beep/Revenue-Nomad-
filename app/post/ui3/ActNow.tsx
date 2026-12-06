@@ -32,6 +32,7 @@ import { Sheet, Switch } from "./work/parts";
 import { gmailComposeUrl } from "./work/workflows/plan";
 import { NoEmail } from "../NoEmail";
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
+import { cappedCount } from "@/lib/priceWords";
 
 /* ---------- the list, fetched once a visit and shared ---------- */
 
@@ -135,7 +136,7 @@ export function ActNowPanel({ onSettings, inBall }: { onSettings: () => void; in
       )}
       {v.trialCap && (
         <p className="m-small an-note" data-trial-cap>
-          You&apos;ve opened today&apos;s {TRIAL_OPENS_DAILY} companies in your trial, so the rest are described until tomorrow, when they open again.
+          {cappedCount(TRIAL_OPENS_DAILY)}
         </p>
       )}
       <div className="m-table opps an-list">

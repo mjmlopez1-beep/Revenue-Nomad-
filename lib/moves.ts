@@ -648,7 +648,7 @@ export interface PersonNoteIn {
 export function personNoteMove(a: PersonNoteIn): { m: Move; row: RadarRow } | null {
   const { company: co, known: k, record: r, role } = a;
   if (!k && !r) return null;
-  const row: RadarRow = role ? { id: co.id, kinds: ["role"], lines: [`New open role: ${role.title}`] } : { id: co.id, kinds: [], lines: [] };
+  const row: RadarRow = role ? { id: co.id, kinds: ["role"], lines: [`Open role: ${role.title}`] } : { id: co.id, kinds: [], lines: [] };
   const open: Move["open"] = role ? { kind: "role", seatId: role.seatId, title: role.title, fn: null, since: null, posting: null } : null;
   const base = { id: co.id, name: co.name, hidden: false, facts: "", hiring: !!role, open, band: null, why: a.why ?? "", title: "", line: "" };
   const email = a.email && a.email !== "locked" ? a.email : null;

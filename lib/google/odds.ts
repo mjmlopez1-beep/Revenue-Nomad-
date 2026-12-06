@@ -24,6 +24,7 @@ import { bandOf, hireWhyNow, isStage, likelihood, ownerOf, timing, windowGone, a
 import { FIT_BASE, ROLE_P, SEAT_P, UNKNOWN_CAP, fitOf, inIcp } from "../radar/match";
 import type { Icp } from "../tableTypes";
 import type { HireOdds } from "./types";
+import { isNewRole } from "../roleDates";
 
 type G = ReturnType<typeof T.graph>;
 type EngNode = G["engagements"] extends Map<string, infer V> ? V : never;
@@ -90,7 +91,10 @@ export function oddsFor(seed: Seed, s: State, ids: Iterable<string>, fn: string 
       const efn = named(T.fnOf(e, s));
       if (!efn) continue;
       if (T.isOpenRole(e, s, tracks)) {
-        if (efn === mine) take({ band: "High", score: ROLE_P, why: `Open ${mine} role now · a direct opening`, saw: { kind: "role", line: `New open role: ${T.live(e, s, "role") ?? `Fractional ${mine}`}` } });
+        // "New" only for a posting under NEW_ROLE_DAYS old by its own posting day (lib/roleDates.ts): an old posting Merlin found this week is an "Open role".
+        const tr = tracks.get(e.id);
+        const noun = isNewRole(tr?.postedAt ?? null, tr?.firstSeen ?? null, nowMs) ? "New open role" : "Open role";
+        if (efn === mine) take({ band: "High", score: ROLE_P, why: `Open ${mine} role now · a direct opening`, saw: { kind: "role", line: `${noun}: ${T.live(e, s, "role") ?? `Fractional ${mine}`}` } });
         continue;
       }
       if (!isLeaderRaw(e, s, tracks)) continue;

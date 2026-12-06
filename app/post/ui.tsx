@@ -1456,7 +1456,16 @@ export function SpendHost() {
           Not now
         </button>
         <button type="button" className="btn btn-pine" autoFocus onClick={() => answer(true)}>
-          {x.go ?? (x.what === COMPANY_WHAT ? "Open" : spendGo(x.what, say("Unlock")))} · <span className="num">{plural(x.cost, "credit")}</span>
+          {/* Opening a company: the row's own words, "Open for 2 credits" (one verb, one price, LockedPair OPEN_FOR). */}
+          {!x.go && x.what === COMPANY_WHAT ? (
+            <>
+              Open for <span className="num">{plural(x.cost, "credit")}</span>
+            </>
+          ) : (
+            <>
+              {x.go ?? spendGo(x.what, say("Unlock"))} · <span className="num">{plural(x.cost, "credit")}</span>
+            </>
+          )}
         </button>
       </div>
     </Anchored>

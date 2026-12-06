@@ -30,6 +30,9 @@ import { FOUND_NOTE, COMPANY_PRICE_SAY, TRIAL_OPENS_DAILY } from "@/lib/tableFie
 import { CompanyLogo, IconChevron, IconExternal, IconX, hrefFor, post, useToast, val } from "../../ui/shared";
 import { COMPANY_GTM, fitReason, fnGap, namedFn, shown, type CoInfo, type SeatInfo } from "../model";
 import { Pro, useUi } from "../ui";
+import { planPrice } from "../price";
+import { proOpensUsed } from "../display";
+import { cappedCount } from "@/lib/priceWords";
 import { Fit } from "../Tables";
 import { plural, useMedia } from "../hooks";
 import { CrystalOpen } from "../CrystalOpen";
@@ -329,7 +332,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
       <div className="co-gate">
         <span className="co-gate-h">
           <strong>Opens with the company</strong>
-          <span className="co-sub">{trial ? "Free in your trial" : freeOpen ? `${COMPANY_PRICE_SAY} · free for you today` : COMPANY_PRICE_SAY}</span>
+          <span className="co-sub">{trial ? (proOpensUsed(ui.me) ? cappedCount(ui.me.proOpens?.of) : "Free to open on your trial") : freeOpen ? `${COMPANY_PRICE_SAY} · free for you today` : COMPANY_PRICE_SAY}</span>
         </span>
         <ul>
           <li>Its name, website and logo</li>
@@ -441,9 +444,14 @@ export function CompanyRecord(props: CompanyRecordProps) {
                   Who decides here <span className="num tp-cnt">{peopleN}</span>
                 </h2>
                 <span className="co-sub">
-                  {c.hidden
-                    ? `${plural(peopleN, "person is", "people are")} on file. They open after the company. Then a name and title are 1 credit together.`
-                    : "A name and title are 1 credit together. Email, phone and public profile are 1 credit each, after the name. Tap a name to see what's on file."}
+                  {/* Priced by the member's plan (price.ts): Pro, Close and the trial never read "1 credit" for a name and title. */}
+                  {planPrice(ui.me, "person", { companyOpen: !c.hidden }).free || planPrice(ui.me, "person", { companyOpen: !c.hidden }).capped
+                    ? c.hidden
+                      ? `${plural(peopleN, "person is", "people are")} on file. Their names and titles open free with the company.`
+                      : "Names and titles are free on your plan. An email or phone number is 1 credit. Tap a name to see what's on file."
+                    : c.hidden
+                      ? `${plural(peopleN, "person is", "people are")} on file. They open after the company. Then a name and title are 1 credit together.`
+                      : "A name and title are 1 credit together. Email, phone and public profile are 1 credit each, after the name. Tap a name to see what's on file."}
                 </span>
               </div>
               {peopleN === 0 && <p className="co-sub">Nobody is on file here yet.{c.hidden ? "" : " Add someone you know and earn a credit for each fact."}</p>}

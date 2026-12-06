@@ -1,9 +1,8 @@
 /**
  * A role's dates, in one set of words wherever a role shows (messaging audit 2026-12-06, item 7):
  *
- *   both known   "Posted Oct 22 · first seen by Merlin Dec 2"
- *   posted only  "Posted Oct 22" (or the same day Merlin first saw it)
- *   seen only    "Seen by Merlin Dec 2": the job board gave no posting day, so Merlin never says "Posted"
+ *   posting day known  "Posted Oct 22": the employer's own day, never mixed with the day Merlin found it
+ *   no posting day     "Seen by Merlin Dec 2": the job board gave no posting day, so Merlin never says "Posted"
  *
  * "New" belongs only to a posting under NEW_ROLE_DAYS old, by its posting day, else the day Merlin first saw it.
  * Client and server safe: no state, no environment.
@@ -30,7 +29,6 @@ export const roleDay = (iso: string, nowMs = Date.now()) => {
 export function roleDateWords(posted: string | null | undefined, seen: string | null | undefined, fmt: (iso: string) => string = (d) => roleDay(d)): string | null {
   const p = dayMs(posted) !== null ? posted! : null;
   const s = dayMs(seen) !== null ? seen! : null;
-  if (p && s && p.slice(0, 10) !== s.slice(0, 10)) return `Posted ${fmt(p)} · first seen by Merlin ${fmt(s)}`;
   if (p) return `Posted ${fmt(p)}`;
   if (s) return `Seen by Merlin ${fmt(s)}`;
   return null;

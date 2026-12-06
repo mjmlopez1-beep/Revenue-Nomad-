@@ -33,6 +33,7 @@ import type { Warmth } from "@/lib/google/types";
 import { GoogleG, GooglePolicyLink, startGoogle } from "./Network";
 import { useNetwork } from "./useNetwork";
 import { pathsAct, useKnown, usePaths } from "./usePaths";
+import { useWarmShared, warmPathCount } from "../ui3/data";
 import "./connectPanel.css";
 import { MIN as SIX_MIN } from "../getStarted";
 import { ExportPanel } from "./ExportPanel";
@@ -646,8 +647,8 @@ function Found({
   const top = [...people].sort((a, b) => (["Hot", "Warm", "Fading", "Cold"].indexOf(a.warmth ?? "Cold") - ["Hot", "Warm", "Fading", "Cold"].indexOf(b.warmth ?? "Cold"))).slice(0, 3);
   /** Everyone they know at a company on Merlin, open or locked: the count Home and My Network show (model.ts knownCount). */
   const k = people.length + lockedPeople;
-  /** Ways in at companies the member hasn't opened yet: the file did match, so never "nobody". The count Warm Paths shows. */
-  const locked = paths?.lockedWays ?? 0;
+  /** Companies with a warm way in: the one count Home, the nav, My Network and Warm Paths show (ui3/model.ts warmPathCount). */
+  const locked = warmPathCount(useWarmShared().data, paths?.lockedWays ?? 0);
   return (
     <div className="cp cp-found" role="status">
       {step && (
@@ -660,14 +661,14 @@ function Found({
           )}
         </div>
       )}
-      <strong className="cp-title">{k ? `Merlin found ${n(k)} ${k === 1 ? "person" : "people"} you know` : locked ? `Merlin found a way in at ${n(locked)} locked ${locked === 1 ? "company" : "companies"}` : "Nobody you know is on file yet"}</strong>
+      <strong className="cp-title">{k ? `Merlin found ${n(k)} ${k === 1 ? "person" : "people"} you know` : locked ? `Merlin found a warm way in at ${n(locked)} ${locked === 1 ? "company" : "companies"}` : "Nobody you know is on file yet"}</strong>
       <span className="cp-lead">
         {/* One number per thing (features audit F26): people you know, and companies with a way in. Never a third count of matched rows. */}
         {info
           ? `It read ${n(info.rows + info.skipped)} ${info.rows + info.skipped === 1 ? "row" : "rows"} and kept only who they are${what === "linkedin" ? " and when you connected" : ""}.`
           : "Merlin keeps only who they are and when you last spoke."}{" "}
         {k && locked
-          ? `You have a way in at ${n(locked)} locked ${locked === 1 ? "company" : "companies"}. Open ${locked === 1 ? "it" : "them"} on Warm Paths to see who.`
+          ? `You have a warm way in at ${n(locked)} ${locked === 1 ? "company" : "companies"}. See ${locked === 1 ? "it" : "them"} on Warm Paths.`
           : k
             ? "Each one is now a warm path."
             : locked

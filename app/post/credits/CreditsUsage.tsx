@@ -607,7 +607,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
                 {me.openAll
                   ? "Free, every company"
                   : me.proOpens
-                    ? `Free in your trial, up to ${TRIAL_OPENS_DAILY} a day`
+                    ? `Free to open on your trial, up to ${TRIAL_OPENS_DAILY} a day`
                     : `${COMPANY_PRICE} credits`}
               </span>
             </span>
@@ -618,7 +618,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
           <li>
             <span className="cnu-kind-t">
               <strong>Facts</strong>
-              <span className="cnu-kind-c">{factPrice.free ? (me.openAll ? "Free on your plan" : "Free once the company is open") : factPrice.tag}</span>
+              <span className="cnu-kind-c">{factPrice.free ? (me.openAll ? "Free on your plan" : "Free to open on your trial") : factPrice.tag}</span>
             </span>
             <span className="cnu-kind-s">
               {factPrice.free

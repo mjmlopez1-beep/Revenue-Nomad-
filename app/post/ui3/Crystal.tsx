@@ -34,6 +34,7 @@ import { FITS_IDEAL, NOT_IN_FIT, coFacts, coLine, coTitle, fit7, fitCountWhy, op
 import { oppTitle } from "./Home";
 import { ActNowPanel, MySignalsSheet, actNowRows, loadActNow, useActNow } from "./ActNow";
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
+import { cappedCount } from "@/lib/priceWords";
 import { PersonBtn, useClayBack } from "./PersonCard";
 import { useKnown } from "../network/usePaths";
 import { GROUP_HELP, GROUP_TONE, GROUP_WORD, STRENGTHS, STRENGTH_HELP, type Strength as StrengthWord } from "./signalWords";
@@ -232,7 +233,7 @@ export function Ui3Crystal() {
           <>
             {view.trialCap && (
               <p className="m-small cb-cap" data-trial-cap>
-                You&apos;ve opened today&apos;s {TRIAL_OPENS_DAILY} companies in your trial, so the ones you haven&apos;t opened are described until tomorrow, when they open again.
+                {cappedCount(TRIAL_OPENS_DAILY)}
               </p>
             )}
             {todayCut?.none && (

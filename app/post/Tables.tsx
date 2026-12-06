@@ -838,7 +838,7 @@ const HEAD: Record<string, { id: string; label: string; cls?: string; tip?: stri
   ],
   people: [
     { id: "company", label: "Company", cls: "tp-sticky w-co", sort: "name" },
-    { id: "name", label: "Name and title", cls: "w-name", sort: "title", tip: "1 credit shows a person's name and title together. Their LinkedIn, email and phone open after that, 1 credit each." },
+    { id: "name", label: "Name and title", cls: "w-name", sort: "title", tip: "A person's name and title, shown together. Free on Pro and on your trial once the company is open; on Free, 1 credit opens both. Email and phone are 1 credit each on every plan." },
     { id: "relationship", label: "Relationship", cls: "w-rel", tip: "Their part in hiring the fractional" },
     { id: "linkedin", label: "LinkedIn", cls: "w-li" },
     { id: "email", label: "Email", cls: "w-email" },

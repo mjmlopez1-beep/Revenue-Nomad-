@@ -425,7 +425,7 @@ export function HiringNow() {
     first && opens
       ? opens.left > 0
         ? `Trial: ${opens.left} of ${opens.of} free opens left today`
-        : `Trial: ${cappedCount(opens.of)}`
+        : cappedCount(opens.of)
       : `${n(rows.length)} of ${words(base.length)} · ${n(rows.filter((r) => r.e && newThisWeek(r.e)).length)} new this week`,
     scanWords,
   ]

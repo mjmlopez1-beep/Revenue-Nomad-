@@ -254,9 +254,12 @@ export function RoleDrawer({
           {!open ? (
             <span className="hn-open">
               <UnlockCompany id={c.id} rate={rate !== "none"} roles />
-              <span className="hn-sub">
-                {opens ? `Free in your trial: ${opens.left} of ${opens.of} companies left today, each with everything on it.` : `Normally ${COMPANY_PRICE} credits.`} It also opens the posting{roles > 1 ? " for every open role here." : ", its rate and hours."}
-              </span>
+              {/* At the trial's daily cap the unlock above says the one answer (P12); nothing more here. */}
+              {!(opens && opens.left <= 0) && (
+                <span className="hn-sub">
+                  {opens ? `Free to open on your trial: ${opens.left} of ${opens.of} companies left today, each with everything on it.` : `Normally ${COMPANY_PRICE} credits.`} It also opens the posting{roles > 1 ? " for every open role here." : ", its rate and hours."}
+                </span>
+              )}
             </span>
           ) : (
             <button type="button" className={`${btn("open")} hn-wide`} onClick={onOpenRecord}>

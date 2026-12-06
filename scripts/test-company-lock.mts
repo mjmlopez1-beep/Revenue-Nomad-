@@ -1244,7 +1244,7 @@ async function main() {
     check("M2 repeated: no new ledger rows and the same balances", after.join() === "1,2,1" && credits.join() === [f0, p0 - 2, v0 - 1].join(), [after, credits]);
     // The words at the point of action say the same rules.
     const pmodel = readFileSync(path.join(process.cwd(), "app/post/model.ts"), "utf8");
-    check("M2 words: in the app a locked company's posting says it comes with the company for 2 credits, a visible one's says 1 credit", pmodel.includes("Comes with the company. Unlock the company for ${COMPANY_PRICE_SAY} and you see its name, the job posting and the posted rate.") && pmodel.includes("One credit opens the job posting and the posted rate."));
+    check("M2 words: in the app a locked company's posting says it comes with the company (its price on its own Open button), a visible one's says 1 credit", pmodel.includes("Comes with the company. Open the company and you see its name, the job posting and the posted rate.") && pmodel.includes("One credit opens the job posting and the posted rate."));
     const vis = readFileSync(path.join(process.cwd(), "app/landing/Visuals.tsx"), "utf8");
     check("M2 words: the landing hero's posting is quoted as the locked-company bundle (2 credits) and says when it is 1", /PostingUnlock/.test(vis) && /COMPANY_PRICE/.test(vis) && /already see the company, a new job posting there is 1 credit/.test(vis));
     const PM = await import("../app/post/model");

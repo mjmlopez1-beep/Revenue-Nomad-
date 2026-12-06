@@ -2,8 +2,8 @@
 
 /**
  * Dates on a role the weekly scan follows, in the viewer's own time zone. While the posting is
- * listed: "Posted Oct 2 · first seen by Merlin Oct 9", "Posted Oct 2", or
- * "Seen by Merlin Oct 9" when the job board gave no posting day (lib/roleDates.ts). When the last clean scan of its board did not list it: "Not seen
+ * listed: "Posted Oct 2" when the job board gave its posting day, else
+ * "Seen by Merlin Oct 9" (lib/roleDates.ts), never both. When the last clean scan of its board did not list it: "Not seen
  * in the last scan". Once it comes down: "Role closed Dec 8 · listed 35 days". Shown wherever
  * that seat is shown (the company record, the tables, phone cards).
  *
