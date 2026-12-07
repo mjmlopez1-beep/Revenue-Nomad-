@@ -69,14 +69,18 @@ const PAGE_BYTES = 256 * 1024;
 /** Images tried a company, at most (the best candidates found, then /favicon.ico). */
 export const ICON_TRIES = 4;
 /** Each request's time limit. */
-const TIMEOUT_MS = 5000;
+const TIMEOUT_MS = 4000;
 /** A whole look-up's time limit: past it, nothing more is asked and a miss is a passing one (SOFT_MS). */
-export const LOOKUP_MS = 15_000;
+export const LOOKUP_MS = 8000;
 /** How long a request for a logo waits on a look-up before it is answered "busy, ask again" (the look-up goes on). */
 export const WAIT_MS = 4000;
-/** Companies whose sites are read at once, and how many may wait. */
-const FETCH_AT_ONCE = 12;
-const QUEUE_MAX = 400;
+/**
+ * Companies whose sites are read at once, and how many may wait. Kept low: a slow site holds its socket and up to
+ * PAGE_BYTES while it is read, and a long Companies list asks for hundreds of logos at once (2026-12-07: logo reads
+ * hung behind the server's other work). A request that finds the line full answers "ask again" at once.
+ */
+const FETCH_AT_ONCE = 6;
+const QUEUE_MAX = 120;
 /** What the memory cache holds at most, and how many domains. */
 const CACHE_BYTES = 8 * 1024 * 1024;
 const CACHE_ENTRIES = 5000;

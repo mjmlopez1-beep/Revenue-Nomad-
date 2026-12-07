@@ -1,0 +1,171 @@
+/**
+ * One answer for a member's heavy reads, shared by every request that asks for it at about the same
+ * time (GET /api/paths, GET /api/activity, the table's own reads).
+ *
+ * A tab that fires the same read thirty times (a list of cards each asking for who the member knows,
+ * a retry loop, two tabs) used to work it out thirty times over the whole table, one after another
+ * on the server's one thread, each holding its own copy until it was sent. Production ran out of
+ * memory that way (2026-12-07). Now:
+ *
+ *  - a read already being worked out for the member is joined, never started again (one flight per key);
+ *  - its answer, turned into JSON once, is kept for SHARE_MS, whatever else changed in the state
+ *    meanwhile (another member's write used to throw every answer away);
+ *  - anything the member changes themself (any request that is not a GET, through lib/apiGuard.ts
+ *    guarded) forgets their kept answers at once, so they never read their own change late;
+ *  - at most HEAVY_AT_ONCE reads are worked out side by side across all members; the rest wait in line
+ *    holding nothing, and past HEAVY_WAITING the caller hears Busy (a 503 with Retry-After).
+ *
+ * Kept in memory, one server, bounded by entries and bytes.
+ */
+import { Busy } from "./viewQueue";
+
+/** How long an answer is kept for the member who asked (and joined by anyone asking meanwhile). */
+export const SHARE_MS = 5000;
+/** Answers kept, at most, and their JSON's bytes together. */
+const KEEP_MAX = 600;
+const KEEP_BYTES = 48 * 1024 * 1024;
+/** Heavy reads worked out side by side; how many may wait. */
+export const HEAVY_AT_ONCE = 2;
+export const HEAVY_WAITING = 200;
+
+/** A read's answer as it is sent: the status, the JSON text (or the bytes), and the headers to send it with. */
+export type Shared = { status: number; body: string | Uint8Array<ArrayBuffer>; headers: Record<string, string> };
+
+type Entry = { member: string; p: Promise<Shared>; at: number; done: Shared | null; bytes: number };
+const entries = new Map<string, Entry>();
+let bytes = 0;
+let works = 0;
+let joins = 0;
+/** When each member last changed something (forgetReads): an answer kept from before it is never used. */
+const wrote = new Map<string, number>();
+
+let active = 0;
+const waiting: (() => void)[] = [];
+async function heavySlot<T>(work: () => Promise<T>): Promise<T> {
+  if (active < HEAVY_AT_ONCE) active++;
+  else {
+    if (waiting.length >= HEAVY_WAITING) throw new Busy();
+    await new Promise<void>((go) => waiting.push(go));
+  }
+  try {
+    return await work();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else active--;
+  }
+}
+
+function drop(key: string) {
+  const e = entries.get(key);
+  if (!e) return;
+  entries.delete(key);
+  bytes -= e.bytes;
+}
+
+function trim() {
+  for (const k of entries.keys()) {
+    if (entries.size <= KEEP_MAX && bytes <= KEEP_BYTES) break;
+    drop(k);
+  }
+}
+
+function shareWork(member: string, what: string, work: () => Promise<Shared>, nowMs: number): Promise<Shared> {
+  const key = `${member}\u0000${what}`;
+  const e = entries.get(key);
+  if (e && (!e.done || nowMs - e.at < SHARE_MS)) {
+    joins++;
+    // Most recently used last, so trim drops the oldest first.
+    entries.delete(key);
+    entries.set(key, e);
+    // Said in the answer's x-read header (the checks count the reads worked out: scripts/test-load-burst.mts).
+    return e.p.then((r) => ({ ...r, headers: { ...r.headers, "x-read": "shared" } }));
+  }
+  if (e) drop(key);
+  works++;
+  const entry: Entry = { member, p: Promise.resolve({ status: 200, body: "", headers: {} }), at: nowMs, done: null, bytes: 0 };
+  entry.p = heavySlot(work).then(
+    (r) => {
+      // Kept from when it was answered; forgotten meanwhile (the member changed something), it is not kept.
+      if (entries.get(key) === entry) {
+        entry.done = r;
+        entry.at = Date.now();
+        entry.bytes = typeof r.body === "string" ? r.body.length : r.body.byteLength;
+        bytes += entry.bytes;
+        // Only an answer is kept; an error status is asked again next time.
+        if (r.status >= 400) drop(key);
+        trim();
+      }
+      return r;
+    },
+    (err) => {
+      if (entries.get(key) === entry) drop(key);
+      throw err;
+    },
+  );
+  entries.set(key, entry);
+  trim();
+  return entry.p;
+}
+
+/**
+ * The member's answer for `what` (the read and its query, e.g. "known"): joined while it is being worked out, kept for
+ * SHARE_MS after. `work` gives the status and the value to send as JSON. A work that throws is not kept: every request
+ * that joined it gets the error.
+ */
+export function shareRead(member: string, what: string, work: () => Promise<{ status: number; value: unknown }>, nowMs = Date.now()): Promise<Shared> {
+  return shareWork(
+    member,
+    what,
+    async () => {
+      const { status, value } = await work();
+      return { status, body: JSON.stringify(value), headers: { "content-type": "application/json" } };
+    },
+    nowMs,
+  );
+}
+
+/** The same for a whole answer (its bytes as sent, compressed or not, and its headers). `what` names the encoding too. */
+export function shareResponse(member: string, what: string, work: () => Promise<Response>, nowMs = Date.now()): Promise<Shared> {
+  return shareWork(
+    member,
+    what,
+    async () => {
+      const r = await work();
+      const headers: Record<string, string> = {};
+      r.headers.forEach((v, k) => {
+        if (k !== "content-length" && k !== "set-cookie") headers[k] = v;
+      });
+      return { status: r.status, body: new Uint8Array(await r.arrayBuffer()), headers };
+    },
+    nowMs,
+  );
+}
+
+/** A kept answer as a new Response (its body copied: each request sends its own). */
+export const sharedResponse = (r: Shared, extra: Record<string, string> = {}): Response =>
+  new Response(typeof r.body === "string" ? r.body : r.body.slice(0), { status: r.status, headers: { ...r.headers, ...extra } });
+
+/** When the member last changed something (0: not since the server started). */
+export const lastWrite = (member: string | null | undefined): number => (member ? wrote.get(member) ?? 0 : 0);
+
+/** The member changed something: their kept answers go, and a read being worked out is not joined again. */
+export function forgetReads(member: string | null | undefined): void {
+  if (!member) return;
+  wrote.delete(member);
+  wrote.set(member, Date.now());
+  if (wrote.size > 50_000) wrote.delete(wrote.keys().next().value!);
+  for (const [k, e] of entries) if (e.member === member) drop(k);
+}
+
+/** For the checks and admin Health: reads worked out, reads that joined one, answers kept, their bytes, the line. */
+export const readShareStats = () => ({ works, joins, kept: entries.size, bytes, active, waiting: waiting.length });
+
+/** Tests only. */
+export function readShareReset(): void {
+  entries.clear();
+  wrote.clear();
+  bytes = 0;
+  works = 0;
+  joins = 0;
+}

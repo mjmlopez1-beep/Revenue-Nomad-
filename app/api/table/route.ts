@@ -22,6 +22,7 @@ import { emailEnabled, mailTag, sendEmailResult, type SendOutcome } from "@/lib/
 import { clientIp, limited } from "@/lib/rateLimit";
 import { connectionOf } from "@/lib/mcp/oauth";
 import { OWN_READS, memberRead } from "@/lib/usageGuard";
+import { SHARE_MS, lastWrite, shareResponse, sharedResponse } from "@/lib/readShare";
 import { guarded } from "@/lib/apiGuard";
 import { shared } from "@/lib/viewQueue";
 import { packedViewJson } from "@/lib/viewWire";
@@ -259,10 +260,17 @@ function keepView(key: string, version: string, enc: Enc, bytes: Uint8Array<Arra
   keptViews.set(key, { version, at: Date.now(), enc, bytes });
   while (keptViews.size > VIEW_KEEP_MAX) keptViews.delete(keptViews.keys().next().value!);
 }
-function keptView(key: string, enc: Enc | null): NextResponse | null {
+/**
+ * `member`: who the view is for. Their view built a few seconds ago (SHARE_MS) is still sent after someone else's
+ * change, unless they changed something themself since or in the half minute before (a build may have started
+ * before their change; lib/readShare.ts lastWrite): a tab that loads the table
+ * again and again while others write costs one build every few seconds, not one each.
+ */
+function keptView(key: string, enc: Enc | null, member?: string): NextResponse | null {
   const k = keptViews.get(key);
   const now = Date.now();
-  if (!k || !enc || k.enc !== enc || k.version !== viewVersion() || now - k.at > VIEW_KEEP_MS || Math.floor(now / 86_400_000) !== Math.floor(k.at / 86_400_000)) return null;
+  const current = k ? k.version === viewVersion() || (!!member && now - k.at < SHARE_MS && lastWrite(member) < k.at - 30_000) : false;
+  if (!k || !enc || k.enc !== enc || !current || now - k.at > VIEW_KEEP_MS || Math.floor(now / 86_400_000) !== Math.floor(k.at / 86_400_000)) return null;
   return new NextResponse(k.bytes, { headers: { ...JSON_HEADERS, "content-encoding": enc, "x-view-version": k.version } });
 }
 
@@ -351,7 +359,47 @@ const patchless = (a: Action) =>
  * See also POST /api/table/scan (the weekly scan, for a cron), GET /api/table/unsubscribe and
  * GET /api/health. Every handler answers 503 while Merlin cannot serve (lib/apiGuard.ts).
  */
+/**
+ * The member's own reads that work over the whole table (Workflows, the bell, Crystal Ball, Fractionals, peers, the
+ * pipeline...): the same one from the same member at about the same time is worked out once and kept a few seconds
+ * (lib/readShare.ts), so a tab that asks again and again, or several tabs, cost one. Anything the member changes forgets it.
+ */
+const SHARED_READS = ["inbox", "workflows", "known", "radar", "fractionals", "pipeline", "drafts", "confirm", "partners", "unread", "messages", "alerts"] as const;
+const sharedPeers = new Set(["1", "home", "picks", ""]);
+function shareKeyOf(req: NextRequest): string | null {
+  const q = req.nextUrl.searchParams;
+  const pr = q.get("peers");
+  if (!SHARED_READS.some((k) => q.get(k) !== null) && !(pr !== null && sharedPeers.has(pr))) return null;
+  if (["first", "today", "about", "find", "notes", "people", "ref", "preview", "export", "setupDraft", "setupConnected"].some((k) => q.get(k) !== null)) return null;
+  const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" ? "|m" : "";
+  return `table?${[...q].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join("&")}|${encodingFor(req) ?? ""}${asMember}`;
+}
+
 export const GET = guarded(async (req: NextRequest) => {
+  const token = req.cookies.get(COOKIE)?.value ?? null;
+  const key = token ? shareKeyOf(req) : null;
+  const who = key ? (await memberForToken(token))?.id : undefined;
+  if (!key || !who) return tableGet(req);
+  // Every read counts against the member's limits, a shared one too (the limits come first, then the work is shared).
+  const stop = readLimits(req, who);
+  if (stop) return stop;
+  return sharedResponse(await shareResponse(who, key, () => tableGet(req, true)));
+});
+
+// Page loads: per member when signed in (PAGE_LOADS_MEMBER), per address when not (PAGE_LOADS_IP), so a member
+// moving fast through the app is never stopped by others behind the same address. A 429 says when to try again.
+function readLimits(req: NextRequest, reader: string | undefined): Response | null {
+  if (reader ? limited(`get:m:${reader}`, PAGE_LOADS_MEMBER, 60_000) : limited(`get:${clientIp(req)}`, PAGE_LOADS_IP, 60_000)) return busy(SLOW);
+  // Per member too (lib/usageGuard.ts): generous for a person, stops scripted bulk reads of what a plan opens.
+  const q = req.nextUrl.searchParams;
+  const kind = q.has("about") || q.has("notes") || q.has("find") ? "company" : q.has("fractionals") || q.has("peers") || q.has("paths") ? "people" : "table";
+  // The member's own bell, pipeline and workflows open nothing of anyone's: they don't count (lib/usageGuard.ts OWN_READS).
+  const own = OWN_READS.some((k) => q.get(k) !== null);
+  const stop = reader && !own ? memberRead(reader, kind) : null;
+  return stop ? busy(stop) : null;
+}
+
+async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   const ip = clientIp(req);
   const token = req.cookies.get(COOKIE)?.value ?? null;
   // The seat-holder picker searches as you type, so it has its own limit (per member): enough
@@ -363,19 +411,9 @@ export const GET = guarded(async (req: NextRequest) => {
     if (limited(who ? `people:${who}` : `people:ip:${ip}`, 30, 60_000)) return err(SLOW, 429);
     return NextResponse.json({ members: await searchMembers(token, people) }, { headers: { "cache-control": "no-store" } });
   }
-  // Page loads: per member when signed in (PAGE_LOADS_MEMBER), per address when not (PAGE_LOADS_IP), so a member
-  // moving fast through the app is never stopped by others behind the same address. A 429 says when to try again.
-  const reader = token ? (await memberForToken(token))?.id : undefined;
-  if (reader ? limited(`get:m:${reader}`, PAGE_LOADS_MEMBER, 60_000) : limited(`get:${ip}`, PAGE_LOADS_IP, 60_000)) return busy(SLOW);
-  // Per member too (lib/usageGuard.ts): generous for a person, stops scripted bulk reads of what a plan opens.
-  {
-    const who = reader;
-    const q = req.nextUrl.searchParams;
-    const kind = q.has("about") || q.has("notes") || q.has("find") ? "company" : q.has("fractionals") || q.has("peers") || q.has("paths") ? "people" : "table";
-    // The member's own bell, pipeline and workflows open nothing of anyone's: they don't count (lib/usageGuard.ts OWN_READS).
-    const own = OWN_READS.some((k) => q.get(k) !== null);
-    const stop = who && !own ? memberRead(who, kind) : null;
-    if (stop) return busy(stop);
+  if (!counted) {
+    const stop = readLimits(req, token ? (await memberForToken(token))?.id : undefined);
+    if (stop) return stop;
   }
   // A company's About, loaded when its record opens (the table leaves the text out, lib/table.ts aboutCells).
   const aboutIds = req.nextUrl.searchParams.get("about");
@@ -573,8 +611,8 @@ export const GET = guarded(async (req: NextRequest) => {
   // ?compact=1 (the page asks for it): empty cells left out, put back by unpackView (lib/viewWire.ts).
   const packed = req.nextUrl.searchParams.get("compact") === "1";
   const key = viewKey(token, asMember, packed);
-  return keptView(key, enc) ?? viewAnswer(await builtView(token, enc, asMember, packed), enc, key);
-});
+  return keptView(key, enc, (await memberForToken(token))?.id) ?? viewAnswer(await builtView(token, enc, asMember, packed), enc, key);
+}
 
 /** The request body as JSON, or null when it is not JSON. "too large" past MAX_BODY, whatever Content-Length says. */
 async function readBody(req: NextRequest): Promise<unknown | "too large"> {

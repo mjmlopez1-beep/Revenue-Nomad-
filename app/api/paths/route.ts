@@ -34,12 +34,32 @@ import { companyPaths, deleteConnections, deleteContacts, importConnections, imp
 import { FILE_MAX_BYTES } from "@/lib/paths/types";
 import { getInView, planLines, warmView, wayAct, wayIn, type WayOp } from "@/lib/paths/ways";
 import { suggestAdd, suggestSkip, suggestView } from "@/lib/paths/suggest";
+import { shareRead, sharedResponse } from "@/lib/readShare";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
 const noStore = { "cache-control": "no-store" };
 const SIGNED_OUT = "You're signed out. Sign in again.";
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: noStore });
+
+/** One GET's answer: the status and the JSON it sends. */
+type Read = { status: number; value: unknown };
+const signedOut = (): Read => ({ status: 401, value: { error: SIGNED_OUT } });
+const answer = <T,>(v: T | null, wrap: (v: T) => unknown): Read => (v ? { status: 200, value: wrap(v) } : signedOut());
+
+/** The read a GET asks for, worked out (each of them reads the whole table: lib/readShare.ts keeps it shared). */
+function readOf(token: string | null, sp: URLSearchParams): { what: string; work: () => Promise<Read> } {
+  if (sp.get("map") !== null) return { what: "map", work: async () => answer(await getInView(token), (map) => ({ map })) };
+  if (sp.get("warm") !== null) return { what: "warm", work: async () => answer(await warmView(token), (warm) => ({ warm })) };
+  if (sp.get("suggest") !== null) return { what: "suggest", work: async () => answer(await suggestView(token), (suggest) => ({ suggest })) };
+  if (sp.get("known") !== null) return { what: "known", work: async () => answer(await knownView(token), (known) => ({ known })) };
+  if (sp.get("plans") !== null) return { what: "plans", work: async () => answer(await planLines(token), (v) => v) };
+  const way = sp.get("way");
+  if (way !== null) return { what: `way=${way.slice(0, 80)}`, work: async () => answer(await wayIn(token, way), (v) => ({ way: v })) };
+  const company = sp.get("company");
+  if (company !== null) return { what: `company=${company.slice(0, 80)}`, work: async () => answer(await companyPaths(token, company), (c) => ({ company: c })) };
+  return { what: "view", work: async () => answer(await pathsView(token), (view) => ({ view })) };
+}
 
 export const GET = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
@@ -48,46 +68,14 @@ export const GET = guarded(async (req: NextRequest) => {
   const who = token ? (await memberForToken(token))?.id : undefined;
   const slow = who ? memberRead(who, "people") : null;
   if (slow) return fail(slow, 429);
-  if (sp.get("map") !== null) {
-    const v = await getInView(token);
-    if (!v) return fail(SIGNED_OUT, 401);
-    return NextResponse.json({ map: v }, { headers: noStore });
+  const { what, work } = readOf(token, sp);
+  if (!who) {
+    const r = await work();
+    return NextResponse.json(r.value, { status: r.status, headers: noStore });
   }
-  if (sp.get("warm") !== null) {
-    const v = await warmView(token);
-    if (!v) return fail(SIGNED_OUT, 401);
-    return NextResponse.json({ warm: v }, { headers: noStore });
-  }
-  if (sp.get("suggest") !== null) {
-    const v = await suggestView(token);
-    if (!v) return fail(SIGNED_OUT, 401);
-    return NextResponse.json({ suggest: v }, { headers: noStore });
-  }
-  if (sp.get("known") !== null) {
-    const v = await knownView(token);
-    if (!v) return fail(SIGNED_OUT, 401);
-    return NextResponse.json({ known: v }, { headers: noStore });
-  }
-  if (sp.get("plans") !== null) {
-    const v = await planLines(token);
-    if (!v) return fail(SIGNED_OUT, 401);
-    return NextResponse.json(v, { headers: noStore });
-  }
-  const way = sp.get("way");
-  if (way !== null) {
-    const v = await wayIn(token, way);
-    if (!v) return fail(SIGNED_OUT, 401);
-    return NextResponse.json({ way: v }, { headers: noStore });
-  }
-  const company = sp.get("company");
-  if (company !== null) {
-    const c = await companyPaths(token, company);
-    if (!c) return fail(SIGNED_OUT, 401);
-    return NextResponse.json({ company: c }, { headers: noStore });
-  }
-  const view = await pathsView(token);
-  if (!view) return fail(SIGNED_OUT, 401);
-  return NextResponse.json({ view }, { headers: noStore });
+  // The same read from the same member at about the same time is worked out once (lib/readShare.ts).
+  const r = await shareRead(who, what, work);
+  return sharedResponse(r, noStore);
 });
 
 export const POST = guarded(async (req: NextRequest) => {

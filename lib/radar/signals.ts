@@ -38,7 +38,7 @@
  * stage (revenue when the seat started, else the company's band now), the ownership type, the
  * company's recent fractional leadership seats, and, for an ended seat, why it ended.
  */
-import { isCommittedState, tableInternals as T, type Seed, type State } from "../table";
+import { isCommittedState, sameRecords, tableInternals as T, type Seed, type State } from "../table";
 import { FRACTIONAL_TYPES } from "../tableFields";
 import { hireMonth, monthsAgo } from "../hired";
 import { seatAddedTimes } from "../hireAlerts";
@@ -262,11 +262,19 @@ const passMemo = new WeakMap<State, { seed: Seed; minute: number; by: Map<string
 let passBuilds = 0;
 /** For the checks (scripts/test-warmfix.mts): how many whole-table passes ran on the served state, not read from the memo. */
 export const passStats = () => ({ builds: passBuilds });
+/** The last passes kept, and the state they were worked out on: a later state whose records read the same takes them over. */
+let lastPass: { s: State; seed: Seed; minute: number; by: Map<string, unknown> } | null = null;
 function passKept<X>(seed: Seed, s: State, nowMs: number, key: string, f: () => X): X {
   if (!isCommittedState(s)) return f();
   const minute = Math.floor(nowMs / 60_000);
   let m = passMemo.get(s);
-  if (!m || m.seed !== seed || m.minute !== minute) passMemo.set(s, (m = { seed, minute, by: new Map() }));
+  if (!m || m.seed !== seed || m.minute !== minute) {
+    // A change no record reads (a sign-in, credits, a follow, a member's own pipeline) keeps the minute's passes (sameRecords).
+    const prev = lastPass;
+    const carried = prev && prev.s !== s && prev.seed === seed && prev.minute === minute && sameRecords(seed, prev.s, s) ? prev.by : null;
+    passMemo.set(s, (m = { seed, minute, by: carried ?? new Map() }));
+  }
+  lastPass = { s, seed, minute, by: m.by };
   if (m.by.has(key)) return m.by.get(key) as X;
   if (m.by.size > 64) m.by.clear();
   passBuilds++;

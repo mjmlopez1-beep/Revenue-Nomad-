@@ -4458,12 +4458,31 @@ const signedInIds = (s: State) => {
   for (const [k, v] of Object.entries(s.ips ?? {})) if (v?.length) ids.add(k);
   return [...ids].sort().join("\u0000");
 };
+/** A member's own files, contacts, routes and plans: no record and no pass over the whole table reads them. */
+const OWN_ONLY = new Set(["paths", "network", "routes", "routeStats", "pipeline", "workflows", "moves", "voice", "inbox", "personDrafts", "companyNotes"]);
+/**
+ * Whether every record reads the same on committed state `b` as on `a`, both with `seed`: only parts no record reads
+ * changed between them (a sign-in time, credits, unlocks, follows, a member's own pipeline: nobodyChanges found no
+ * company). The passes over the whole table that every member's Crystal Ball, Warm paths and way in read
+ * (lib/radar/signals.ts passKept) are kept across such a change instead of worked out again after every write
+ * (2026-12-07: they ran after each of many writes a minute, seconds each on the real seed). False when unsure.
+ */
+export function sameRecords(seed: Seed, a: State, b: State): boolean {
+  if (a === b) return true;
+  try {
+    const c = nobodyChanges(a, b, viewGraph(seed, a), viewGraph(seed, b), OWN_ONLY);
+    return !!c && c.size === 0;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The companies whose Nobody record may read differently on `b` than on `a`, both committed
  * states with the same seed: the companies of the facts and confirmations that changed. Null when
  * anything else changed that Nobody can see, or the companies themselves changed: build it whole.
  */
-function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph): Set<string> | null {
+function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: ReadonlySet<string>): Set<string> | null {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   const out = new Set<string>();
   const coOf = (nodeId: string) => {
@@ -4492,7 +4511,7 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph): Set<string> | 
     }
   }
   for (const key of keys) {
-    if (NOBODY_BLIND.has(key)) continue;
+    if (NOBODY_BLIND.has(key) || alsoBlind?.has(key)) continue;
     const x = (a as unknown as Record<string, unknown>)[key];
     const y = (b as unknown as Record<string, unknown>)[key];
     if (BY_WHO.has(key)) continue;

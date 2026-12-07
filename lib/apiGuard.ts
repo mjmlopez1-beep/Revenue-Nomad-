@@ -24,15 +24,49 @@ export function notNow(e: unknown): NextResponse | null {
   return null;
 }
 
-/** A route handler that answers 503 instead of throwing when Merlin cannot serve. */
+/** The sign-in cookie of a request that may change something (anything but GET and HEAD), or null. */
+function writerToken(req: unknown): string | null {
+  const r = req as { method?: string; headers?: { get?: (k: string) => string | null } } | null;
+  if (!r || typeof r.method !== "string" || r.method === "GET" || r.method === "HEAD" || typeof r.headers?.get !== "function") return null;
+  const m = /(?:^|;\s*)rn_table=([^;]+)/.exec(r.headers.get("cookie") ?? "");
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return m[1];
+  }
+}
+
+/**
+ * The member behind `token` changed something: the answers kept for them (lib/readShare.ts) go, so their next read
+ * shows their change. Loaded only when needed, so this file stays light.
+ */
+export async function forgetMemberReads(token: string | null): Promise<void> {
+  if (!token) return;
+  try {
+    const [{ memberForToken }, { forgetReads }] = await Promise.all([import("./table"), import("./readShare")]);
+    forgetReads((await memberForToken(token))?.id);
+  } catch {
+    /* nothing kept to forget */
+  }
+}
+
+/**
+ * A route handler that answers 503 instead of throwing when Merlin cannot serve. A request that may change something
+ * forgets what was kept for its member, before it runs (a read joining a stale answer meanwhile) and after.
+ */
 export function guarded<A extends unknown[]>(handler: (...args: A) => Promise<Response>, onDown: (e: unknown) => Response | null = notNow) {
   return async (...args: A): Promise<Response> => {
+    const writer = writerToken(args[0]);
+    if (writer) await forgetMemberReads(writer);
     try {
       return await handler(...args);
     } catch (e) {
       const r = onDown(e);
       if (r) return r;
       throw e;
+    } finally {
+      if (writer) await forgetMemberReads(writer);
     }
   };
 }

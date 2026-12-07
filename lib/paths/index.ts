@@ -557,6 +557,8 @@ function strengthOf(c: Contact, nowMs: number): string {
 export function introPlansOf(seed: Seed, s: State, m: Member, f: Found, nowMs = Date.now()): IntroPlanView[] {
   const g = T.graph(seed, s);
   const idx = T.memberIndex(seed, s);
+  // Nobody the member knows with a way in: nothing to plan, and the Crystal Ball (the whole table) is not read.
+  if (!f.byContact.size) return [];
   let rows = new Map<string, RadarSentRow>();
   try {
     rows = crystalRowsOf(seed, s, m, nowMs);
@@ -671,11 +673,13 @@ export async function pathsView(token: string | null, nowMs = Date.now()): Promi
   const p = pathsOf(s, m.id);
   const f = foundFor(seed, s, m, nowMs);
   let ball = new Set<string>();
-  try {
-    ball = crystalCompanyIds(seed, s, m, nowMs);
-  } catch {
-    /* no Crystal Ball yet */
-  }
+  // The Crystal Ball reads the whole table (seconds on the real seed after any change): only worth it when there is a way in to place.
+  if (f.byCompany.size)
+    try {
+      ball = crystalCompanyIds(seed, s, m, nowMs);
+    } catch {
+      /* no Crystal Ball yet */
+    }
   const views = (s.connector?.alerts?.[m.id] ?? []) as SavedSearch[];
   const counts: Record<string, { n: number; first: number }> = {};
   const targets: (TargetView & { r: number })[] = [];

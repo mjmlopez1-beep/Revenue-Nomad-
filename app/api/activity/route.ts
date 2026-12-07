@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
+import { shareRead, sharedResponse } from "@/lib/readShare";
 import { ProposalProblem } from "@/lib/proposals/store";
 import { activityView, inboxView, markRead, setPref, setReminders, setRenewal, startRenewal } from "@/lib/close/server";
 
@@ -40,8 +41,18 @@ export const GET = guarded(async (req: NextRequest) => {
   const me = await memberForToken(token);
   if (!me) return err("You're signed out. Sign in again to see your proposals.", 401);
   if (limited(`act-get:${me.id}`, 120, 60_000)) return err(SLOW, 429);
-  const id = req.nextUrl.searchParams.get("id");
-  return answer(() => (id ? activityView(token, id.slice(0, 40), origin(req)) : inboxView(token)));
+  const id = req.nextUrl.searchParams.get("id")?.slice(0, 40) ?? null;
+  const o = origin(req);
+  // The same read from the same member at about the same time is worked out once (lib/readShare.ts).
+  const r = await shareRead(me.id, `activity|${id ?? ""}|${o}`, async () => {
+    try {
+      return { status: 200, value: await (id ? activityView(token, id, o) : inboxView(token)) };
+    } catch (e) {
+      if (e instanceof ProposalProblem) return { status: e.status, value: { error: e.message, ...(e.upgrade ? { upgrade: e.upgrade } : {}) } };
+      throw e;
+    }
+  });
+  return sharedResponse(r, NO_STORE);
 });
 
 export const POST = guarded(async (req: NextRequest) => {
