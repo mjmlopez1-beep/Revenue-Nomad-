@@ -282,7 +282,7 @@ async function main() {
     check("F5: the company's timeline draws a hire or a posting once (the seat's own date, Crystal Ball's same event skipped)", /kinds\.some\(\(x\) => x\.k === k && near\(/.test(co));
     // F17: one hiring count: the card, the chip, the tile and Opportunities read TRow.hire (the member's function).
     const tg = read("app/post/ui3/Targets.tsx");
-    check("F17: Who's hiring for my expertise, the Hiring now chip and the tile all count TRow.hire", /k: "hiring", l: "Hiring now", ic: "brief", f: \(r\) => r\.hire/.test(tg) && /const hiringMine = t\.all\.filter\(\(r\) => r\.hire\)/.test(tg) && /tile === "hiring"\) xs = xs\.filter\(\(r\) => r\.hire\)/.test(tg));
+    check("F17: Who's hiring for my expertise, the Hiring now chip and the tile all count TRow.hire", /k: "hiring", l: "Hiring now", ic: "brief", f: \(r\) => r\.hire/.test(tg) && /const hiringN = useMemo\(\(\) => hiringOf\(c\.infos, c\.me\)/.test(tg) && /tile === "hiring"\) xs = xs\.filter\(\(r\) => r\.hire\)/.test(tg));
     check("F17: Opportunities put hiring in the member's function first", /Number\(b\.hire\) - Number\(a\.hire\)/.test(read("app/post/ui3/data.ts")));
     // F1 in the pages: the band only from RouteLink.rel; F28 headline; F32 one fellow count; F33 who you know.
     const wp = read("app/post/ui3/Warm.tsx");
@@ -321,7 +321,7 @@ async function main() {
     const im = await import("../app/post/ui3/importModel");
     check("P2.3 the picker's three: Google, LinkedIn file, Contacts file", im.IMPORT_SOURCES.map((x) => x.name).join(",") === "Google,LinkedIn file,Contacts file");
     const st = { googleOn: true, googleReady: true, googleConnected: false, li: { rows: 3, matched: 2 }, csv: null };
-    check("P2.3 each row says what it holds now", im.importStatus("linkedin", st) === "3 people, 2 at companies on Merlin" && im.importStatus("csv", st) === "Any list with a name and a company" && im.importStatus("google", st) === "Contacts and calendar, read-only" && im.importStatus("google", { ...st, googleConnected: true }) === "Connected" && im.importStatus("google", { ...st, googleOn: false }) === "Not on for Merlin yet");
+    check("P2.3 each row says what it holds now", im.importStatus("linkedin", st) === "3 LinkedIn connections, 2 at companies on Merlin" && im.importStatus("csv", st) === "Any list with a name and a company" && im.importStatus("google", st) === "Contacts and calendar, read-only" && im.importStatus("google", { ...st, googleConnected: true }) === "Connected" && im.importStatus("google", { ...st, googleOn: false }) === "Not on for Merlin yet");
     const nw = read("app/post/ui3/Network.tsx");
     const ip = read("app/post/ui3/ImportPicker.tsx");
     // Owner audit 2026-12-03: the empty list with no filter on has its own Import contacts too (three in all), each the picker.

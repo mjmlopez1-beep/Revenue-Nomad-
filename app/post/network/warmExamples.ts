@@ -30,7 +30,7 @@ const SPECS: Spec[] = [
   ["Alder Row Dental", "Health Care · $5M-$10M", "watch", 38, 32, 2, 20, "Fading", "google", "Through Tess Marlow", "Tess Marlow", "Office lead there"],
 ];
 
-const WORDS = ["function", "industry", "size", "revenue", "a hiring signal"];
+const WORDS = ["industry", "size", "revenue", "who it sells to", "country"];
 
 /** The example map's companies, labelled Example. */
 export const EXAMPLE_ROWS: Example<WarmRow>[] = SPECS.map(([name, facts, zone, x, y, fit, best, band, src, via, person, sub, hiring], k) =>
@@ -41,6 +41,9 @@ export const EXAMPLE_ROWS: Example<WarmRow>[] = SPECS.map(([name, facts, zone, x
     locked: false,
     fit,
     fitWords: WORDS.slice(0, fit),
+    fitOf: 5,
+    fitBand: fit >= 4 ? "Strong opportunity" : fit >= 3 ? "Good opportunity" : "Worth watching",
+    fitOrder: fit * 100,
     odds: fit >= 4 ? "High" : fit >= 2 ? "Medium" : "Low",
     hiringNow: !!hiring,
     ball: fit >= 4,

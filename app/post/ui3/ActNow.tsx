@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { RadarKind } from "@/lib/radar/types";
 import {
-  FIT_RULE_WORDS, FIT_RULES, FRESH_CHOICES, MIN_SIGNALS_MAX, PRESETS, SIGNAL_KINDS, SIGNAL_NAMES, daysAgo,
+  ACT_NOW_CUT_WORDS, FIT_RULE_WORDS, FIT_RULES, FRESH_CHOICES, MIN_SIGNALS_MAX, PRESETS, SIGNAL_KINDS, SIGNAL_NAMES, daysAgo,
   type ActNowRow, type ActNowView, type FitRule, type PresetKey, type SignalPrefs,
 } from "@/lib/signals/types";
 import { useToast } from "../../ui/shared";
@@ -118,7 +118,7 @@ export function ActNowPanel({ onSettings, inBall }: { onSettings: () => void; in
       <div className="an-head">
         <p className="m-small">
           <b>{plural(rows.length, "company", "companies")}</b> from All to approach now, with {plural(sigN, "fresh signal", "fresh signals")} between them.{" "}
-          {pre ? `Signals: ${pre}.` : `${plural(on, "signal", "signals")} on.`} Fit: {FIT_RULE_WORDS[v.prefs.fit].toLowerCase()}.
+          {pre ? `Signals: ${pre}.` : `${plural(on, "signal", "signals")} on.`} Fit: {(v.cut ? ACT_NOW_CUT_WORDS[v.cut] : FIT_RULE_WORDS[v.prefs.fit]).toLowerCase()}{v.cut ? ", best fit first" : ""}.
           {v.prefs.min > 1 ? ` At least ${v.prefs.min} signals at once.` : ""}
           {v.prefs.wayIn ? " Only where you have a way in." : ""}
         </p>

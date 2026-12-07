@@ -21,6 +21,8 @@
  * their Google network: never shown to another member or an admin, never in the export, never used
  * for anyone else's results, and never sent through the connector by name.
  */
+import type { FitBand } from "../idealClient";
+import type { PeopleCount, WarmCount } from "../countRules";
 import { LINKEDIN } from "../externalSteps";
 import type { Warmth } from "../google/types";
 import type { IntroPlanView } from "./intro";
@@ -257,6 +259,8 @@ export interface PathsView {
   people: IntroPlanView[];
   /** Locked companies where ways in from the member's own files are held back until they open them (fromFile): a count only, never which. */
   lockedWays: number;
+  /** People you know, the one count (lib/countRules.ts PeopleCount): the same as KnownView.count. */
+  known?: PeopleCount;
 }
 export type PathsAnswer = PathsView | { on: false };
 
@@ -314,6 +318,11 @@ export interface KnownView {
   holders?: KnownPersonView[];
   /** What each source brought, as counts. */
   sources: { google: boolean; linkedin: number | null; csv: number | null; messages: number };
+  /**
+   * People you know, the one count every screen shows (lib/countRules.ts PeopleCount, worked out over everyone, never
+   * only the KNOWN_MAX listed here): Home, the nav, My Network, Warm Paths, Settings and the connector.
+   */
+  count?: PeopleCount;
 }
 
 /** GET /api/paths?company=: one company's ways in, best first. */
@@ -586,9 +595,16 @@ export interface WarmRow {
   name: string | null;
   facts: string;
   locked: boolean;
-  /** How many of the five fit traits it has (function, industry, size, revenue, a hiring signal), and which. */
+  /**
+   * The one fit (app/post/ui3/model.ts fitFor, lib/idealClient.ts practiceFit): criteria of the member's ideal client it
+   * matches (`fit`, which in `fitWords`), out of every one the ideal client names (`fitOf`, 0 while nothing asked is on
+   * file), its band, and the order every list sorts by (`fitOrder`, never shown).
+   */
   fit: number;
   fitWords: string[];
+  fitOf: number;
+  fitBand: FitBand;
+  fitOrder: number;
   odds: OddsBand;
   hiringNow: boolean;
   ball: boolean;
@@ -668,6 +684,8 @@ export interface WarmView {
   on: true;
   fn: string | null;
   rows: WarmRow[];
+  /** Warm paths, the one count every screen shows (lib/countRules.ts WarmCount), over every company, not only `rows`. */
+  warmCount?: WarmCount;
   /** Companies in each quadrant: on the map, and in all. */
   counts: Record<Zone, number>;
   countsAll: Record<Zone, number>;

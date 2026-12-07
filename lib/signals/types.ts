@@ -221,6 +221,8 @@ export interface ActNowView {
   rows: ActNowRow[];
   /** Counts only. */
   counts: { companies: number; signals: number; notFit: number; notNow: number };
+  /** How the list was cut (actNowCut): Strong fits only, or the best ACT_NOW_TOP by fit. Absent on an empty list. */
+  cut?: ActNowCut;
   /** The trial has opened today's companies (TRIAL_OPENS_DAILY): the rest are described, not named, until tomorrow. */
   trialCap?: true;
   today: string;
@@ -325,6 +327,21 @@ const BAND_OK: Record<FitRule, (b: FitBand) => boolean> = {
   good: (b) => b === "Strong opportunity" || b === "Good opportunity",
   any: () => true,
 };
+/**
+ * Act now is a short list, never nearly every company (production audit: 136 of 137 passed "Good or better"). With an
+ * ideal client that names at least ACT_NOW_STRONG_MIN criteria (enough for a Strong fit) and a fit rule other than Any
+ * fit, it keeps the Strong fits only; otherwise (fewer criteria, or Any fit) the best ACT_NOW_TOP by fit. Either way the
+ * list is sorted by fit, best first (lib/idealClient.ts fitOrder, the order every list uses), then the newest signal.
+ */
+export type ActNowCut = "strong" | "top";
+export const ACT_NOW_TOP = 10;
+export const ACT_NOW_STRONG_MIN = 3;
+export const ACT_NOW_CUT_WORDS: Record<ActNowCut, string> = { strong: "Strong fits only", top: `Your ${ACT_NOW_TOP} best fits` };
+export function actNowCut<R extends { fit: { band: FitBand }; newest: string; id: string }>(rows: readonly (R & { order: number })[], asked: number, rule: FitRule): { rows: (R & { order: number })[]; cut: ActNowCut } {
+  const byFit = [...rows].sort((a, b) => b.order - a.order || b.newest.localeCompare(a.newest) || a.id.localeCompare(b.id));
+  if (asked >= ACT_NOW_STRONG_MIN && rule !== "any") return { rows: byFit.filter((r) => r.fit.band === "Strong opportunity"), cut: "strong" };
+  return { rows: byFit.slice(0, ACT_NOW_TOP), cut: "top" };
+}
 /** "Not now" still holds: before its day, and no signal came since it was set. */
 export function notNowHolds(h: ActNowHide | null | undefined, fresh: RuleSignal[], today: string): boolean {
   if (!h || h.r !== "notnow") return false;

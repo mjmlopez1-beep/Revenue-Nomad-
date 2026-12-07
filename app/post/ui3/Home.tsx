@@ -10,6 +10,7 @@
 import { greetingAt, localHour } from "@/lib/localDay";
 import { memberToday } from "../pipeline/model";
 import { useEffect, useMemo, useState } from "react";
+import { hiringOf } from "@/lib/countRules";
 import { buildMove, type MovesWire } from "@/lib/moves";
 import { DealMoves, FirstMove, Firsts, FreeToday, leadMove, useDealMoves } from "./HomeMoves";
 import { FEATURE_NAME } from "@/lib/radar/types";
@@ -107,7 +108,8 @@ export function Ui3Home() {
   // Home's one count (lib/radar/types.ts homeCounts): the heading and the Crystal Ball card read the same rows, so the
   // heading never says companies may need you while the card says nothing is new. A posted role is Hiring now.
   const earlyN = data?.predicted ?? 0;
-  const hiringN = data?.hiring ?? 0;
+  // Companies hiring, the one count (lib/countRules.ts hiringOf): Target Companies, My Network and the connector say the same.
+  const hiringN = useMemo(() => hiringOf(c.infos, me), [c.infos, me]).companies;
   const nfn = fn && fn !== "Other" && fn !== "Executive" ? fn : null;
   const hiringWords = (n: number) => `${numWord(n)} ${n === 1 ? "company is" : "companies are"} hiring${nfn ? ` for ${nfn}` : ""} now`;
   const since = useSinceStrip(hp, nfn, { href: c.hrefOf("notifications"), go: () => c.openPage("notifications") });

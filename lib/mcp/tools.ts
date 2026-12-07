@@ -53,6 +53,8 @@ import { COMPANY_PRICE, COMPANY_PRICE_SAY, OPEN_LINE, TRIAL_OPENS_DAILY, TRIAL_O
 import { benchRead, parseRate } from "../rates";
 import { FEATURE_NAME } from "../radar/types";
 import { NetworkProblem, accountLine, myNetworkForClaude, saveFromClaude } from "../google"; // [google network]
+import { memberCounts } from "../counts";
+import { fileLine, hiringLine, knownLine, rolesLine, seatsLine, warmLine } from "../countRules";
 import { accountPathsLine, pathsLine } from "../paths"; // [smart ways in] counts only, never who
 // Today's moves and the voice their notes are written in (lib/moves.ts, lib/voice.ts): the member's own.
 import { movesFor } from "../movesView";
@@ -836,6 +838,25 @@ function emailNote(mv: MemberView): string {
   return "New matches come in your weekly email after each scan.";
 }
 
+/** my_account's counts, each the app's own number in the app's own words (lib/countRules.ts). Counts only, never who. */
+async function countsOut(member: Member, mv: MemberView): Promise<ToolOut> {
+  const c = await memberCounts(member, Date.now(), mv);
+  const files = c.people
+    ? [
+        c.people.files.linkedin !== null ? fileLine("linkedin", c.people.files.linkedin, c.people.bySource.linkedin) : null,
+        c.people.files.csv !== null ? fileLine("csv", c.people.files.csv, c.people.bySource.csv) : null,
+      ].filter((x): x is string => !!x)
+    : [];
+  return {
+    counts: {
+      ...(c.people ? { people_you_know: knownLine(c.people.known), ...(files.length ? { from_your_files: files } : {}) } : {}),
+      ...(c.warm ? { warm_paths: warmLine(c.warm.companies) } : {}),
+      hiring_now: `${hiringLine(c.hiring)}, with ${rolesLine(c.hiring)}`,
+      seats: seatsLine(c.seats.onFile),
+    },
+  };
+}
+
 export async function myAccount(ctx: Ctx): Promise<ToolOut> {
   const mv = await memberView(ctx.member);
   const me = mv.view.me!;
@@ -924,6 +945,8 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
     ...(await accountLine(ctx.member.id).catch(() => ({}))),
     // [smart ways in] one line, counts only.
     ...(await accountPathsLine(ctx.member).catch(() => ({}))),
+    // The numbers the app shows on Home, My Network, Warm Paths, Target Companies and Seats, from the same one count each (lib/counts.ts).
+    ...(await countsOut(ctx.member, mv).catch(() => ({}))),
     // The app's public address (RN_PUBLIC_URL, once a custom domain is set), else the address the connector was reached on.
     invite_link: `${publicBase() ?? ctx.origin}/?ref=${inviteCode(ctx.member.id)}`,
   };

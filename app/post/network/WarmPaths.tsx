@@ -108,7 +108,9 @@ const sideBands = (rows: readonly WarmRow[], right: boolean, fallback: string) =
   if (!ix.length) return fallback;
   return ix.length === 1 ? WAY_BANDS[ix[0]] : `${WAY_BANDS[ix[0]]} to ${WAY_BANDS[ix[ix.length - 1]]}`;
 };
-const fitLine = (r: WarmRow) => `Fits you ${r.fit} of 5${r.fitWords.length ? `: ${listWords(r.fitWords)}` : ": nothing on file matches your ideal client yet"}.`;
+/** The one fit (app/post/ui3/model.ts fitCount): criteria of the ideal client matched, out of every one it names. */
+const fitOfWords = (r: Pick<WarmRow, "fit" | "fitOf">) => (r.fitOf ? `${r.fit} of ${r.fitOf} match` : "Nothing on file to compare yet");
+const fitLine = (r: WarmRow) => `Fits your ideal client: ${fitOfWords(r)}${r.fitWords.length ? ` (${listWords(r.fitWords)})` : ""}.`;
 const listWords = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 type Filt = { ball?: boolean; list?: string | null; hiring?: boolean; fellow?: boolean; warm?: boolean };
@@ -519,7 +521,7 @@ function MapCard({
     named.add(r.id);
     spots.push([r.x, r.y]);
   }
-  const lines = ex ? { fit: { words: "Fit 3 of 5 or more" }, way: { words: "Warm intro" } } : v.lines;
+  const lines = ex ? { fit: { words: "3 or more of your ideal client's criteria match" }, way: { words: "Warm intro" } } : v.lines;
   const warmest: RouteType | null = ex ? "Warm intro" : v.warmestType ?? v.warmestWay ?? null;
   return (
     <section className="wp-map" aria-label="Map">
@@ -597,7 +599,7 @@ function MapCard({
                   className={cx("wp-mark", on && "on", r.plan && "plan", dim && "dim", ex && "ex")}
                   style={{ left: `${r.x}%`, bottom: `${r.y}%`, zIndex: on ? 4 : named.has(r.id) ? 2 : 1 } as CSSProperties}
                   aria-pressed={on}
-                  aria-label={`${r.locked ? `Locked company, ${r.facts}` : `${label(r)}, ${r.facts}`}. ${QUADRANTS[r.zone].title}. ${r.way === null ? "No way in yet" : estText(r)}. Fit ${r.fit} of 5${r.hiringNow ? ". Hiring now" : ""}${ex ? ". Example" : ""}`}
+                  aria-label={`${r.locked ? `Locked company, ${r.facts}` : `${label(r)}, ${r.facts}`}. ${QUADRANTS[r.zone].title}. ${r.way === null ? "No way in yet" : estText(r)}. Fit ${fitOfWords(r)}${r.hiringNow ? ". Hiring now" : ""}${ex ? ". Example" : ""}`}
                   onClick={() => onPick(r.id)}
                   data-mark={r.id}
                 >
@@ -717,9 +719,9 @@ function WarmTable({ rows, ex, cur, onPick }: { rows: WarmRow[]; ex: boolean; cu
       case "wpFit":
         return (
           <span className="wp-td2">
-            <span>{w.fit} of 5</span>
+            <span>{fitOfWords(w)}</span>
             <span className="wp-bar-t" aria-hidden>
-              <span style={{ width: `${w.fit * 20}%`, background: "#0B6B45" }} />
+              <span style={{ width: `${w.fitOf ? Math.round((w.fit / w.fitOf) * 100) : 0}%`, background: "#0B6B45" }} />
             </span>
           </span>
         );
@@ -885,7 +887,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
   const chips = (
     <div className="wp-chips">
       <span className={`wp-zchip wp-zchip-${r.zone}`}>{QUADRANTS[r.zone].title}</span>
-      <span className="wp-chip">Fit {r.fit} of 5</span>
+      <span className="wp-chip">Fit {fitOfWords(r)}</span>
       {r.hiringNow && <span className="wp-chip wp-chip-hot">Hiring now</span>}
       {r.ball && <span className="wp-chip">In your Crystal Ball</span>}
     </div>
@@ -1107,7 +1109,7 @@ function ExampleAside({ r }: { r: WarmRow }) {
       </div>
       <div className="wp-chips">
         <span className={`wp-zchip wp-zchip-${r.zone}`}>{QUADRANTS[r.zone].title}</span>
-        <span className="wp-chip">Fit {r.fit} of 5</span>
+        <span className="wp-chip">Fit {fitOfWords(r)}</span>
       </div>
       {rt ? (
         <>

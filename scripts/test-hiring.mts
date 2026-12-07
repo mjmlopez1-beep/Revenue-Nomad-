@@ -149,13 +149,13 @@ async function main() {
   const fHf = H.fitOf(rHf, me);
   check("another function: Not your function, and why", fHf.tier === 0 && fHf.label === "Not your function" && fHf.why === "RevOps, not Sales", fHf);
   const fNw = H.fitOf(rNw, me);
-  check("the ideal client matched, with past fractional hires: Strong", fNw.tier === 3 && fNw.label === "Strong" && fNw.why.includes("Health Care"), fNw);
+  check("the ideal client matched: Strong, as the one fit counts it (3 of 3 match)", fNw.tier === 3 && fNw.label === "3 of 3 match" && fNw.why.includes("Health Care"), fNw);
   const fCp = H.fitOf(rCp, me);
-  check("part of the ideal client not on file, no past hires: Possible, saying what is missing", fCp.tier === 1 && /not on file/.test(fCp.why), fCp);
+  check("part of the ideal client not on file: the matched count of those asked, saying what is missing", fCp.label === "2 of 3 match" && fCp.tier >= 1 && /not on file/i.test(fCp.why), fCp);
   const fLl = H.fitOf(rLl, me);
-  check("a known part that conflicts: Possible, saying which", fLl.tier === 1 && fLl.why === "EdTech, outside your industries", fLl);
+  check("a known part that conflicts: the lowest fit, saying which", fLl.tier === 1 && /^EdTech, outside your industr/.test(fLl.why) && fLl.order < fCp.order, fLl);
   const nwNoHire = co("c_nw2", "Northwind Clinics", [role("e_nw2", "Sales")], { industry: "Health Care", employees: "51-200", revenue: "$5M-$20M" });
-  check("the ideal client matched, no past hires: Good", H.fitOf(rowOf(nwNoHire), me).tier === 2);
+  check("the ideal client matched, with or without past hires: the same fit (hires are a signal, not a criterion)", H.fitOf(rowOf(nwNoHire), me).tier === fNw.tier && H.fitOf(rowOf(nwNoHire), me).label === fNw.label);
   check("no ideal client: the member's own function is Good", H.fitOf(rCp, noIcp).tier === 2 && H.fitOf(rCp, noIcp).why === "Sales, your function");
   check("the fit is words, never a number or percent", ![fNw, fCp, fLl, fHf].some((f) => /\d+%|score/i.test(f.label)));
 

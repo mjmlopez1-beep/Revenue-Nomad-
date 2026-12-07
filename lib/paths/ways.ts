@@ -40,6 +40,9 @@ import { networkOn } from "../google/types";
 import * as Plan from "./plan";
 import { lockedMatchesHidden, routeTextOf } from "./types";
 import { pickDecider } from "../decidesTitle";
+import type { WarmCount } from "../countRules";
+import { ICP_KEYS, ICP_WORDS, fitOrder, practiceFit, type FitFacts, type PracticeFit } from "../idealClient";
+import type { Icp } from "../tableTypes";
 import {
   GETIN_MAX, LOCKED_AT_MAX, ROUTES_MAX, WAY_SOURCE_WORDS,
   type GetInRow, type GetInView, type WarmLine, type WarmRow, type WarmView, type WaySource, type PathView, type PlanLine, type PlanView, type RouteAct, type RouteLink, type RouteNode, type RouteNote, type RouteStepView, type RouteView, type WayInView,
@@ -1225,29 +1228,19 @@ export function getInOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Ge
 /** Companies the map draws, and the most the list holds. */
 export const WARM_MAP_MAX = 36;
 export const WARM_MAX = 300;
-const FIT_TRAITS = ["function", "industry", "size", "revenue", "a hiring signal"] as const;
-
 /**
- * How well a company fits the member, from five traits Merlin can check: it hired fractionals in
- * the member's function (or has a role open in it), its industry, size and revenue are in their
- * ideal client, and a hiring signal (a role open now, a fractional hired in the last 18 months, or
- * high odds in their Crystal Ball). A trait the member's profile doesn't ask about never counts.
+ * How well a company fits the member: the one fit every page shows (app/post/ui3/model.ts fitFor), the criteria of their
+ * ideal client it matches out of every one the ideal client names. A locked company reads its free facts alone
+ * (industry, size, revenue, country), as its row shows them (lib/signals reads it the same way). Buying signals (a role
+ * open, a past fractional hire, Crystal Ball's odds) are never part of it: they order companies of the same fit.
  */
-function fitTraits(cx: Cx, L: Lists, id: string, sig: Signals, odds: OddsX): string[] {
-  const out: string[] = [];
-  if (cx.fn) {
-    const engs = (cx.engsAt.get(id) ?? []).map((x) => cx.g.engagements.get(x)!).filter(Boolean);
-    if (engs.some((e) => T.fnOf(e, cx.s) === cx.fn)) out.push(FIT_TRAITS[0]);
-  }
-  const cf = L.icp ? companyFacts(cx.g, cx.s, id) : null;
-  if (L.icp && cf) {
-    const key = (v: string) => v.trim().toLowerCase();
-    if (cf.industry && L.icp.industries.map(key).includes(key(cf.industry))) out.push(FIT_TRAITS[1]);
-    if (cf.employees && L.icp.employees.includes(cf.employees)) out.push(FIT_TRAITS[2]);
-    if (cf.revenue && L.icp.revenue.includes(cf.revenue)) out.push(FIT_TRAITS[3]);
-  }
-  if (sig.openRole || sig.recentHire || odds.band === "High") out.push(FIT_TRAITS[4]);
-  return out;
+function fitTraits(cx: Cx, icp: Icp | null, id: string, visible: boolean): PracticeFit & { words: string[] } {
+  const co = companyFacts(cx.g, cx.s, id);
+  const facts: FitFacts = visible
+    ? T.fitFactsOf(cx.g.companies.get(id), cx.s)
+    : { industries: co?.industry ? [co.industry] : [], employees: co?.employees ? [co.employees] : [], revenue: co?.revenue ? [co.revenue] : [], countries: co?.country ? [co.country] : [] };
+  const p = practiceFit(icp, facts);
+  return { ...p, words: ICP_KEYS.filter((k) => p.parts[k] === true).map((k) => ICP_WORDS[k].say) };
 }
 
 const listWords = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
@@ -1262,13 +1255,30 @@ function icpWords(cx: Cx, L: Lists): string | null {
 }
 
 /** The words for where a line sits. */
-const fitLineWords = (sp: Split): WarmLine => ({ at: sp.at, words: sp.at !== null ? `Fit ${sp.at} of 5 or more` : sp.fineAt === Infinity ? "Every company here fits about the same" : "The better fitting half" });
+const fitLineWords = (sp: Split): WarmLine => ({ at: sp.at, words: sp.at !== null ? `${sp.at} or more of your ideal client's criteria match` : sp.fineAt === Infinity ? "Every company here fits about the same" : "The better fitting half" });
 const wayLineWords = (sp: Split): WarmLine => ({
   at: sp.at,
   words: sp.at !== null ? (sp.at >= WAY_BANDS.length - 1 ? WAY_BANDS[WAY_BANDS.length - 1] : sp.at <= 0 ? "Any way in" : `${WAY_BANDS[sp.at]} or warmer`) : sp.fineAt === Infinity ? "No way in yet" : "Your warmer half of these ways in",
 });
 
 const warmMemo = new WeakMap<State, Map<string, WarmView>>();
+
+/**
+ * Warm paths, the one count (lib/countRules.ts): companies whose best way in goes through someone (app/post/ui3/model.ts
+ * isWarm: never a cold note), open ones the member can see and name, locked ones apart; the locked part is never below
+ * the companies whose ways in from the member's own files wait until opened (lockedWays).
+ */
+export function warmCountOf(rows: readonly Pick<WarmRow, "via" | "src" | "locked" | "name">[], lockedWays: number, fitting: number): WarmCount {
+  let open = 0;
+  let lockedRows = 0;
+  for (const r of rows) {
+    if (!r.via || r.src === "direct") continue;
+    if (r.locked || !r.name) lockedRows++;
+    else open++;
+  }
+  const locked = Math.max(lockedRows, lockedWays);
+  return { companies: open + locked, open, locked, fitting };
+}
 
 /**
  * Warm paths (the new look): every company that fits the member, placed by how well it fits them
@@ -1286,9 +1296,12 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
   const cx = cxOf(seed, s, m, nowMs);
   const L = listsOf(cx);
   const cores = coresOf(cx, L);
-  const traits = cores.map((c) => fitTraits(cx, L, c.id, c.sig, c.odds));
-  const fitC = traits.map((t) => t.length);
-  const fitF = cores.map((c, i) => fitC[i] + Math.min(1, c.odds.score / 0.6) * 0.9);
+  const icp = T.idealIcpOf(cx.seed, cx.s, cx.m.id);
+  const traits = cores.map((c) => fitTraits(cx, icp, c.id, !!c.name));
+  const fitC = traits.map((t) => t.matched);
+  // Within one fit, the buying signals order them (a role open in the member's function, a fractional hired lately,
+  // Crystal Ball's odds), never past the next fit up.
+  const fitF = cores.map((c, i) => fitC[i] + Math.min(1, c.odds.score / 0.6 * 0.5 + (c.sig.mine ? 0.3 : c.sig.openRole ? 0.15 : 0) + (c.sig.recentHire ? 0.2 : 0)) * 0.9);
   // The best route, as Your way in recommends it. A cold note to who decides (Write to them yourself) is the weakest way in, and says so.
   const tops = cores.map((c) => c.top);
   const wayC = tops.map((t) => wayCoarse(t?.view.est ?? null));
@@ -1345,7 +1358,10 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
       facts: factsOf(seed, s, c.id),
       locked: !visible,
       fit: fitC[i],
-      fitWords: traits[i],
+      fitWords: traits[i].words,
+      fitOf: traits[i].known ? traits[i].asked : 0,
+      fitBand: traits[i].band,
+      fitOrder: fitOrder(traits[i]),
       odds: c.odds.band,
       hiringNow: c.sig.mine,
       ball: c.fit.ball,
@@ -1374,6 +1390,8 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
     };
   });
   rows.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  // Warm paths, counted once over every company (lib/countRules.ts WarmCount), never only the WARM_MAX rows the list carries.
+  const warmCount = warmCountOf(rows, cx.f.lockedWays.size, cores.length);
   const kept = rows.slice(0, WARM_MAX);
   kept.forEach((r, k2) => (r.rank = k2 + 1));
   const on = balanced(kept, WARM_MAP_MAX);
@@ -1407,6 +1425,7 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
     conversations: cx.convWith.size,
     directory: cx.directory.size,
     lockedWays: cx.f.lockedWays.size,
+    warmCount,
     lockedAt: [...cx.f.lockedWays].slice(0, LOCKED_AT_MAX).map((id) => T.pubId(id)),
     icp: icpWords(cx, L),
     ball,

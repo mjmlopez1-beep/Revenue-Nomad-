@@ -2158,6 +2158,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       : typeCounts[t] === totals[t]
         ? `${plural(totals[t], TYPE_NOUN[t][0], TYPE_NOUN[t][1])} on file`
         : `${typeCounts[t]} in this view, of ${totals[t]} on file`;
+  // A list's count beside its name: what this view holds, and when the view holds fewer, "of" what is on file, so the
+  // Seats count here and the seats on file elsewhere never read as two answers to one question (lib/countRules.ts).
+  const typeCountText = (t: RecordType) => (searchCounts || typeCounts[t] === totals[t] ? typeCounts[t].toLocaleString("en-US") : `${typeCounts[t].toLocaleString("en-US")} of ${totals[t].toLocaleString("en-US")}`);
   const recordSwitch = (
     <div className={`tp-rtype${searchCounts ? " searching" : ""}`} role="group" aria-label={searchCounts ? "Matches in each list" : "What to list"}>
       {RECORD_TYPES.map((t) => (
@@ -2169,7 +2172,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
           onClick={() => setRecordType(t.key)}
           title={typeTitle(t.key)}
         >
-          {t.label} <span className="num tp-cnt">{typeCounts[t.key]}</span>
+          {t.label} <span className="num tp-cnt">{typeCountText(t.key)}</span>
         </button>
       ))}
     </div>
@@ -2993,7 +2996,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
             >
               <span>{t.label}</span>
               <span className="tp-menu-hint num" title={typeTitle(t.key)}>
-                {typeCounts[t.key]}
+                {typeCountText(t.key)}
               </span>
             </button>
           ))}

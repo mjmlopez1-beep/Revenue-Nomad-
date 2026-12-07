@@ -8,6 +8,7 @@
  *
  * Nothing here is stored. Each switch and each Remove goes to the home it has today.
  */
+import { fileLine } from "@/lib/countRules";
 import type { Action } from "@/lib/tableTypes";
 import type { LinkView } from "@/lib/google/types";
 import type { LinkedInInfo } from "@/lib/paths/types";
@@ -220,7 +221,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       sub: "Your connections, matched by their profile link",
       on: !!li,
       status: li ? "Added" : "Not added",
-      since: li ? (li.namesOnly ? `${n(li.rows)} people · ${n(li.byLink ?? 0)} matched by profile link` : `${n(li.rows)} people · ${n(li.matched)} at companies on Merlin`) : "Part of getting started",
+      since: li ? (li.namesOnly ? `${n(li.rows)} people · ${n(li.byLink ?? 0)} matched by profile link` : fileLine("linkedin", li.rows, li.matched)) : "Part of getting started",
       trouble: false,
       // LinkedIn's files from December 2026 have names and profile links only.
       reads: "Each connection's name, profile link and the date you connected. Nothing else: LinkedIn's file has no emails, companies or titles.",
@@ -264,7 +265,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       sub: "People from any list with a name and a company",
       on: !!cv,
       status: cv ? "Added" : "Not added",
-      since: cv ? `${n(cv.rows)} people · ${n(cv.matched)} at companies on Merlin` : "Optional",
+      since: cv ? fileLine("csv", cv.rows, cv.matched) : "Optional",
       trouble: false,
       reads: "Only the columns you pick: name, company, title and email.",
       never: "Read any other column, email anyone on it, or share it with another member.",
