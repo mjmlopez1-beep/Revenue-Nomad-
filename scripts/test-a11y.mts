@@ -18,7 +18,7 @@
  *  3. A dialog (role dialog with aria-modal, named), focus moves into it, Tab and Shift+Tab stay
  *     inside it, Escape closes it, and focus goes back to the button that opened it.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { execSync, spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -166,7 +166,14 @@ const RULES = [
 ];
 type Page = import("playwright").Page;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const pw = require("playwright") as typeof import("playwright");
+// Playwright is installed globally in CI (npm i -g), so fall back to the global folder.
+const pw = (() => {
+  try {
+    return require("playwright");
+  } catch {
+    return require(path.join(execSync("npm root -g", { encoding: "utf8" }).trim(), "playwright"));
+  }
+})() as typeof import("playwright");
 const browser = await pw.chromium.launch();
 /** A desktop context. tsx names the helper functions inside page.evaluate with __name: the page gets a no-op one. */
 async function newCtx() {
