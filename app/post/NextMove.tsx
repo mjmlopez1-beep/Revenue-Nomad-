@@ -22,6 +22,7 @@ import { plural, store } from "./hooks";
 import { UiCtx } from "./ui";
 import "./seats.css";
 import { withCommas } from "@/lib/withCommas";
+import { COMPANY_SAY } from "@/lib/priceWords";
 
 export type MoveKind = "seats" | "roles" | "low";
 const KINDS: MoveKind[] = ["seats", "roles", "low"];
@@ -100,12 +101,12 @@ export function NextMove({
             line:
               roles.n === 1
                 ? roles.hidden > 0
-                  ? "The company is locked. 2 credits show it with its job posting."
+                  ? `The company is locked. ${COMPANY_SAY} show it with its job posting.`
                   : "You can already see the company behind it."
                 : roles.hidden >= roles.n
-                  ? "The companies are locked. 2 credits show one with its job posting."
+                  ? `The companies are locked. ${COMPANY_SAY} show one with its job posting.`
                   : roles.hidden > 0
-                    ? `${roles.hidden === 1 ? "1 of them is" : `${roles.hidden} of them are`} locked. 2 credits show one with its job posting.`
+                    ? `${roles.hidden === 1 ? "1 of them is" : `${roles.hidden} of them are`} locked. ${COMPANY_SAY} show one with its job posting.`
                     : "You can already see the company behind each one.",
             button: "See open roles",
             go: onRoles,

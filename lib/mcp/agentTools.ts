@@ -10,6 +10,8 @@
  * member first, whatever the switches say: a switch can only take a tool away.
  */
 
+import { COMPANY_SAY, EARN_CAP_SAY, FIND_SAY, creditsSay } from "../priceWords";
+import { TRIAL_OPENS_DAILY } from "../tableFields";
 import { agentPlans } from "@/lib/billing/rules";
 
 export type AgentGroup = "read" | "add" | "spend" | "send";
@@ -64,7 +66,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   T("read", "draft_outreach", "Draft outreach", "A note in your voice, with a Gmail link only when you can see their email. It never sends", "Drafted outreach for you to send", { land: "companies" }),
   T("read", "weekly_changes", "This week's changes", "What changed in 7 days at companies you follow and in your saved searches", "Read this week's changes", { land: "today" }),
   T("read", "search_companies", "Search companies", "Companies that hire fractionals, by function, industry, size and fit", "Searched companies", { land: "find" }),
-  T("read", "find_company", "Find a company by name", "Looks up one company you name in full. Up to 25 new companies a day", "Looked up a company by its name", { land: "find" }),
+  T("read", "find_company", "Find a company by name", `Looks up one company you name in full. ${FIND_SAY[0].toUpperCase()}${FIND_SAY.slice(1)}`, "Looked up a company by its name", { land: "find" }),
   T("read", "get_company", "Read a company", "Its seats, open roles and people, as far as you can see them", "Read a company", { land: "companies" }),
   T("read", "list_open_roles", "List open roles", "Fractional roles open now, and what is new this week", "Listed open roles", { land: "hiring" }),
   T("read", "rate_benchmarks", "Rate benchmarks", "What a seat pays, by function and company size", "Read rate benchmarks", { land: "rates" }),
@@ -160,13 +162,13 @@ export function offWords(key: string, page: string): string {
 }
 
 /** The cost as the page's pill says it. */
-export const COST_WORDS: Record<AgentCost, string> = { free: "Free", earn: "Earns 1 credit", earn5: "Earns 5 credits", close: "Close plan", c1: "1 credit", c2: "2 credits" };
+export const COST_WORDS: Record<AgentCost, string> = { free: "Free", earn: "Earns 1 credit", earn5: "Earns 5 credits", close: "Close plan", c1: creditsSay(1), c2: COMPANY_SAY };
 /** The second line under the cost. */
 export function askWords(t: AgentTool): string {
-  if (t.cost === "c2") return `Asks first. Free in the trial, 40 a day; open already on ${agentPlans()}`;
+  if (t.cost === "c2") return `Asks first. Free in the trial, ${TRIAL_OPENS_DAILY} a day; open already on ${agentPlans()}`;
   if (t.group === "spend") return "Asks first, every time";
   if (t.group === "send") return t.cost === "earn5" ? "Asks first. Up to 10 a day" : "Asks first, every time";
-  if (t.cost === "earn") return "Up to 25 a day";
+  if (t.cost === "earn") return `${EARN_CAP_SAY[0].toUpperCase()}${EARN_CAP_SAY.slice(1)}`;
   if (t.group === "add") return t.asked ? "Shows you first" : "Shows in the log";
   return "Changes nothing";
 }

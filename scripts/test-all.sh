@@ -570,6 +570,8 @@ run shared-bar npx tsx scripts/test-shared-bar.mts
 run copyfix npx tsx scripts/test-copyfix.mts
 # The production audit's fixes (2026-12-07): test records, case words, titles, deal status, seat counts, quick wins.
 run quickwins npx tsx scripts/test-quickwins.mts
+# One number everywhere (scripts/test-counts.mts): people you know, warm paths, companies hiring and seats are one count each (lib/counts.ts) on every endpoint, page and the connector; Act now keeps Strong fits or the top 10; every credit rule sentence reads lib/priceWords.ts. In process.
+run counts npx tsx scripts/test-counts.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 

@@ -128,7 +128,7 @@ async function main() {
   const view = await T.buildView(TOK);
   check("2. the balance is the starting 25, nothing minted", view!.me!.credits === 25, view!.me!.credits);
   check('2. "You added N facts" counts none of them', view!.me!.added === 0, view!.me!.added);
-  check("2. the earn line is honest: a typed name earns nothing, a seat earns once confirmed, within the daily limit", SM.SETUP_EARN_LINE === `Typing a company's name earns nothing. A seat you add earns once another member confirms it: then 1 credit for each new fact, up to ${TF.EARN_CAP} a day.`, SM.SETUP_EARN_LINE);
+  check("2. the earn line is honest: a typed name earns nothing, a seat earns once confirmed, within the daily limit", SM.SETUP_EARN_LINE === `Typing a company's name earns nothing. A seat you add earns once another member confirms it: then 1 credit for each new fact, up to ${TF.EARN_CAP} credits in any 24 hours.`, SM.SETUP_EARN_LINE);
   check("2. Your seats in set-up reads that line, never 'each fact you add earns a credit'", /SETUP_EARN_LINE/.test(code("app/onboard/SetupSeats.tsx")) && !/each fact you add (to a seat )?earns a credit/i.test(code("app/onboard/SetupSeats.tsx")) && !/at a company already on Merlin earns one/.test(code("app/onboard/SetupSeats.tsx")));
   check("2. set-up's side card never promises a credit per answer", !/Each answer you add earns 1 credit/.test(code("app/onboard/Setup.tsx")) && /SETUP_EARN_LINE/.test(code("app/onboard/Setup.tsx")));
 
