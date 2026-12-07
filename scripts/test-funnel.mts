@@ -323,7 +323,7 @@ async function main() {
   check("Data freshness with nothing on file: None yet", none.includes("None yet"));
   for (const [what, h] of [["Usage", html], ["Data freshness", fhtml]] as const) {
     const text = h.replace(/<[^>]+>/g, " ");
-    check(`${what}: no em dash`, !text.includes("—"));
+    check(`${what}: no em dash`, !text.includes("\u2014"));
     check(`${what}: never "we"`, !/\bwe\b/i.test(text));
     check(`${what}: no AI or tool words`, !/\b(AI|LLM|GPT|Claude|ChatGPT|bot|algorithm)\b/.test(text), text.match(/\b(AI|LLM|GPT|Claude|ChatGPT|bot|algorithm)\b/));
   }
