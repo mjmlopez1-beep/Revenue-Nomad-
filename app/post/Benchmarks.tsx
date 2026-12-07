@@ -29,6 +29,7 @@ import "./pages.css";
 import { Prop } from "../ui/fractions/lazy";
 import { PageHead } from "../ui/system";
 import { SortHeader, sorterOf, useSortState, type SortCol } from "../ui/sortable";
+import { withCommas } from "@/lib/withCommas";
 
 /** Whole dollars with separators ("$7,500", "$205"). Amounts arrive rounded to $250 or $5, so nothing is rounded again here. */
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
@@ -88,7 +89,7 @@ function Stat({ s, side, rangeN, locked }: { s: RateStat; side: "m" | "h"; range
             <IconLock size={12} />
           </button>
         ) : (
-          <span className="bm-range-later" title={`The range shows once ${rangeN} people have a rate in this group.`}>
+          <span className="bm-range-later" title={`The range shows once ${withCommas(rangeN)} people have a rate in this group.`}>
             At {rangeN} people
           </span>
         )}

@@ -90,6 +90,7 @@ import {
 import { CreditsMeterBar } from "./Meter";
 import { SortHeader, useSort, type SortCol, type Sorter } from "../../ui/sortable";
 import "./credits.css";
+import { withCommas } from "@/lib/withCommas";
 
 const dayKey = (iso: string) => new Date(iso).toDateString();
 function dayLabel(iso: string): string {
@@ -405,7 +406,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
             <span
               className="cnu-pips"
               role="img"
-              aria-label={`${used} of ${me.proOpens.of} companies opened today`}
+              aria-label={`${used} of ${withCommas(me.proOpens.of)} companies opened today`}
             >
               {Array.from({ length: me.proOpens.of }, (_, k) => (
                 <span key={k} className={k < used ? "on" : undefined} />

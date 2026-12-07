@@ -23,6 +23,7 @@ import { HiddenPaths, LinkedInImport } from "./SmartPaths"; // [smart ways in]
 import "./network.css";
 import { PageHead } from "../../ui/system";
 import { SendLaunch, SendPromise, draftKey, useSendOn } from "../send/Send";
+import { withCommas } from "@/lib/withCommas";
 
 const START = "/api/integrations/google/start";
 const sources = (src: NetSource[]) => src.map((s) => SOURCE_WORDS[s]).join(", ");
@@ -343,7 +344,7 @@ export function NetworkPage({
           {past.length > 0 && (
             <section className="tp-card nw-card" aria-labelledby="nw-seats-h">
               <h2 className="tp-card-h" id="nw-seats-h">
-                {past.length === 1 ? "A seat you might have held" : `${past.length} seats you might have held`}
+                {past.length === 1 ? "A seat you might have held" : `${withCommas(past.length)} seats you might have held`}
               </h2>
               <p className="nw-muted">Months of regular meetings that ended. If one was a seat, confirm it in Your seats in one click. Nothing is added until you do.</p>
               <ul className="nw-seats">

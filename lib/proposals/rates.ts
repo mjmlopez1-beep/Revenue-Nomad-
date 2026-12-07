@@ -12,6 +12,7 @@ import type { Benchmarks, View } from "../tableTypes";
 import { chargeView, chargeWorking, hoursMonth, hoursOf, money, ownRates, per, sitsWords, type Figure, type OwnRate, type RateKind } from "@/app/post/chargeModel";
 import { FUNCTIONS, RN_REVENUE } from "../tableFields";
 import { moneyOf, templateDef } from "./library";
+import { withCommas } from "../withCommas";
 
 export interface RateSuggestion {
   fn: string;
@@ -45,9 +46,9 @@ export interface PricingAdvice {
 
 const describe = (f: Figure, kind: RateKind): string =>
   f.state === "range"
-    ? `${money(f.p25)} – ${money(f.p75)} ${per(kind)}, the middle half of ${f.n} people (median ${money(f.median)})`
+    ? `${money(f.p25)} – ${money(f.p75)} ${per(kind)}, the middle half of ${withCommas(f.n)} people (median ${money(f.median)})`
     : f.state === "median"
-      ? `a median of ${money(f.median)} ${per(kind)}, from ${f.n} people`
+      ? `a median of ${money(f.median)} ${per(kind)}, from ${withCommas(f.n)} people`
       : `no figure yet: ${f.n} of the ${f.min} reports it needs`;
 
 /** The benchmark for this function and band, and where `price` (a monthly fee) sits in it. Null: no function, or no benchmarks. */

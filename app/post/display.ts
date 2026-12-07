@@ -14,6 +14,7 @@ import { COMPANY_PRICE, PAID_DETAILS, TRIAL_OPENS_DAILY, trialCapped } from "@/l
 import { CAPPED_SHORT } from "@/lib/priceWords";
 import type { LeadLine } from "@/lib/leaders/types";
 import { fnGap, isOpenRole, shown, type CoInfo, type FactRef } from "./model";
+import { withCommas } from "@/lib/withCommas";
 
 /** One chip in a company's functions: hired fractionally, an open role only, or only in member stories. */
 export interface FnChip {
@@ -155,7 +156,7 @@ export function companyPriceWords(me: Pick<Me, "credits"> & Partial<Pick<Me, "pr
 }
 /** Near the balance and on Get started: the trial's "39 of 40 companies left today", else the free company of the day. */
 export const freeTodayWords = (me: Partial<Pick<Me, "proOpens">>) =>
-  me.proOpens ? `${me.proOpens.left} of ${me.proOpens.of} companies left today` : FREE_COMPANY_TODAY;
+  me.proOpens ? `${me.proOpens.left} of ${withCommas(me.proOpens.of)} companies left today` : FREE_COMPANY_TODAY;
 /** The trial's companies are used for today: the line at a company's unlock (TRIAL_OPENS_USED). */
 export const proOpensUsed = (me: Partial<Pick<Me, "proOpens">>) => !!me.proOpens && trialCapped(me.proOpens.left);
 

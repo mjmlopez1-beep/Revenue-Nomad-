@@ -26,6 +26,7 @@ import { Brand, IconCheck, fmtMonth, post, errorText } from "../ui/shared";
 import type { ClaimPage } from "@/lib/table";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { foundLine, seatLine } from "./seatLine";
+import { withCommas } from "@/lib/withCommas";
 
 type Done = { title: string; text: string; seats?: boolean; messages?: boolean };
 /** A claim's answer from the server: claimed now, or waiting for an admin (the name on the seat isn't theirs). */
@@ -73,7 +74,7 @@ type ActivateAnswer = { message?: string; activated?: boolean; record?: string |
 
 /** "Dana Whitfield and 2 other fractionals want to collaborate with you on Merlin." */
 function waitingLine(p: NonNullable<ClaimPage["person"]>): string | null {
-  if (!p.inviter) return p.others ? `${p.others} fractionals on Merlin want to collaborate with you.` : null;
+  if (!p.inviter) return p.others ? `${withCommas(p.others)} fractionals on Merlin want to collaborate with you.` : null;
   return `${p.inviter.name}${p.others ? ` and ${p.others} other ${p.others === 1 ? "fractional" : "fractionals"}` : ""} ${p.others ? "want" : "wants"} to collaborate with you on Merlin.`;
 }
 

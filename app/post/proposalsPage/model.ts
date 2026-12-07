@@ -21,7 +21,7 @@ import { example, type Example } from "../examples";
 
 const DAY = 86_400_000;
 const short = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "");
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const plural = (n: number, w: string) => `${n.toLocaleString("en-US")} ${w}${n === 1 ? "" : "s"}`;
 export const firstName = (s: string | null | undefined) => String(s ?? "").trim().split(/\s+/)[0] ?? "";
 
 /* ---------- the views ---------- */

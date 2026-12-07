@@ -33,6 +33,7 @@ import { closestOf, labelWords } from "../workbench/closest";
 import { useAppMaybe } from "../shell/pages";
 import { plural } from "../hooks";
 import { coLine } from "../find/findModel";
+import { withCommas } from "@/lib/withCommas";
 
 /**
  * The member's Evidence Bank case most like this company (GET /api/evidence/closest), with why: it
@@ -150,7 +151,7 @@ export function RoleDrawer({
     fit.tier ? `${fit.label} fit: ${fit.why}` : "Not your function",
     `Past fractional hires: ${pastHires(i).replace(/^\d+ hires?: /, "")}`,
     ...(c.following ? ["You follow this company"] : []),
-    ...(roles > 1 ? [`${roles} open roles here`] : []),
+    ...(roles > 1 ? [`${withCommas(roles)} open roles here`] : []),
     ...(e.unseen ? ["Not seen in the last scan"] : []),
     open ? "Open for you" : "",
   ].filter(Boolean) as string[];
@@ -257,7 +258,7 @@ export function RoleDrawer({
               {/* At the trial's daily cap the unlock above says the one answer (P12); nothing more here. */}
               {!(opens && opens.left <= 0) && (
                 <span className="hn-sub">
-                  {opens ? `Free to open on your trial: ${opens.left} of ${opens.of} companies left today, each with everything on it.` : `Normally ${COMPANY_PRICE} credits.`} It also opens the posting{roles > 1 ? " for every open role here." : ", its rate and hours."}
+                  {opens ? `Free to open on your trial: ${opens.left} of ${withCommas(opens.of)} companies left today, each with everything on it.` : `Normally ${COMPANY_PRICE} credits.`} It also opens the posting{roles > 1 ? " for every open role here." : ", its rate and hours."}
                 </span>
               )}
             </span>

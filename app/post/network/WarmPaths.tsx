@@ -59,6 +59,7 @@ import { openSettings } from "../settings/at";
 import { SendLaunch, SendPromise, draftKey, useSendOn } from "../send/Send";
 import "../workbench/workbench.css";
 import "./warm.css";
+import { withCommas } from "@/lib/withCommas";
 
 const cx = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(" ");
 const n = (x: number) => x.toLocaleString("en-US");
@@ -365,7 +366,7 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
                         <span className="wp-row-main">
                           <span className="wp-row-top">
                             <span className="wp-ell wp-row-name">{p.name}</span>
-                            <strong className="wp-est">{p.n === 1 ? "1 company" : `${p.n} companies`}</strong>
+                            <strong className="wp-est">{p.n === 1 ? "1 company" : `${withCommas(p.n)} companies`}</strong>
                           </span>
                           <span className="wp-row-sub">
                             <span className="wp-ell">{p.sub ?? ""}</span>

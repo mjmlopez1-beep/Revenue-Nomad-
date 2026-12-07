@@ -6,6 +6,7 @@
  */
 import type { Me } from "@/lib/tableTypes";
 import { cappedCount } from "@/lib/priceWords";
+import { withCommas } from "@/lib/withCommas";
 
 export function StatusLine({ me, run }: { me: Pick<Me, "proOpens" | "plan">; run: { label: string; filled: number; of: number; spent: number } | null }) {
   if (run)
@@ -17,7 +18,7 @@ export function StatusLine({ me, run }: { me: Pick<Me, "proOpens" | "plan">; run
   if (me.proOpens) {
     return (
       <span className="wb-status" aria-live="polite">
-        {me.proOpens.left > 0 ? `Trial: ${me.proOpens.left} of ${me.proOpens.of} companies left today. Each opens free, with everything on it.` : cappedCount(me.proOpens.of)}
+        {me.proOpens.left > 0 ? `Trial: ${me.proOpens.left} of ${withCommas(me.proOpens.of)} companies left today. Each opens free, with everything on it.` : cappedCount(me.proOpens.of)}
       </span>
     );
   }

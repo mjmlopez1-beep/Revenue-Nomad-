@@ -49,6 +49,7 @@ import { Bleed, NomadArt, Prop, Scene, Spot, Strip } from "../ui/fractions/lazy"
 import { PageHead } from "../ui/system";
 import { TRIAL_DAYS } from "@/lib/billing/rules";
 import "./home.css";
+import { withCommas } from "@/lib/withCommas";
 
 /* ---------- Fractionals on Home ---------- */
 
@@ -82,7 +83,7 @@ export function FractionalsJoined() {
         </span>
       )}
       <span className="hm-frtext">
-        {d.n === 1 ? "1 fractional who serves your kind of client joined this week." : `${d.n} fractionals who serve your kind of client joined this week.`}
+        {d.n === 1 ? "1 fractional who serves your kind of client joined this week." : `${withCommas(d.n)} fractionals who serve your kind of client joined this week.`}
       </span>
       <button type="button" className="hm-frgo" onClick={() => ui.openPage("fractionals")}>
         See {d.n === 1 ? "them" : "them"} <IconChevron dir="right" />

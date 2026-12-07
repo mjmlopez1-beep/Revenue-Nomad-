@@ -53,6 +53,7 @@ import { useAppMaybe } from "../shell/pages";
 import { LockedPair, OPEN_FOR, lockedPairOn } from "../LockedPair";
 import { stepDoneWord } from "../journey";
 import "./workbench.css";
+import { withCommas } from "@/lib/withCommas";
 
 /**
  * The list's place as the shell keeps it (shell/pages.tsx TableCtx): with it the view, the filters
@@ -388,7 +389,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
     const withBuyer = open.filter((i) => bestBuyer(i.c, me.function));
     const none = open.length - withBuyer.length;
     if (!withBuyer.length) return toast(open.length ? "Nobody who decides is on file at these yet. Add who decides from Tools first." : "Open a company first. Then Merlin drafts the note.", true);
-    if (none) toast(`${none === 1 ? "1 company has" : `${none} companies have`} nobody who decides on file, so ${none === 1 ? "it is" : "they are"} left out.`);
+    if (none) toast(`${none === 1 ? "1 company has" : `${withCommas(none)} companies have`} nobody who decides on file, so ${none === 1 ? "it is" : "they are"} left out.`);
     setNotes(withBuyer);
   };
   const passLeads = () => {

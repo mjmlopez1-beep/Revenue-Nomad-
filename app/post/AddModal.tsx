@@ -34,6 +34,7 @@ import { Spot } from "../ui/fractions/lazy";
 import { pipelineAct } from "./pipelineStore";
 import { radioKeys, radioTab } from "./radioGroup";
 import "./addKnow.css";
+import { withCommas } from "@/lib/withCommas";
 
 interface Lookup {
   domain: string;
@@ -438,7 +439,7 @@ function ClaimFirst({ i, seats: all, onClaimed }: { i: CoInfo; seats: Engagement
         {one ? "Is this one yours?" : "Is one of these yours?"}
       </h3>
       <p className="am-note">
-        Merlin found {one ? "a seat" : `${seats.length} seats`} at {i.c.name} with nobody named on {one ? "it" : "them"} yet. If {one ? "it's" : "one is"} yours, claim it
+        Merlin found {one ? "a seat" : `${withCommas(seats.length)} seats`} at {i.c.name} with nobody named on {one ? "it" : "them"} yet. If {one ? "it's" : "one is"} yours, claim it
         instead of adding it again.
       </p>
       <ul className="am-claim-list">

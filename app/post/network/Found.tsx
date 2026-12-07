@@ -21,6 +21,7 @@ import { namedFn, type CoInfo } from "../model";
 import { plural } from "../hooks";
 import { WarmthChip } from "./parts";
 import { bestPerson, clientRows, warmRows } from "./model";
+import { withCommas } from "@/lib/withCommas";
 
 const STEPS: { stage: SyncStage; text: string }[] = [
   { stage: "calendar", text: "Reading who you met with, and when, from your calendar" },
@@ -186,7 +187,7 @@ export function Found({
           <div className="nf-cta">
             {w > 0 ? (
               <button type="button" className="btn btn-pine btn-lg" onClick={onWarm}>
-                {w === 1 ? "See your warm path" : `See your ${w} warm paths`} <IconChevron dir="right" />
+                {w === 1 ? "See your warm path" : `See your ${withCommas(w)} warm paths`} <IconChevron dir="right" />
               </button>
             ) : (
               <button type="button" className="btn btn-pine btn-lg" onClick={who ? onStay : onProfile}>
@@ -200,7 +201,7 @@ export function Found({
             ) : null}
             <span className="nf-sp" />
             <span className="nf-private">
-              <IconLock size={12} /> Only you see this. {n === 1 ? "This company is" : n === 2 ? "Both companies are" : `All ${n} companies are`} now named for you, free.
+              <IconLock size={12} /> Only you see this. {n === 1 ? "This company is" : n === 2 ? "Both companies are" : `All ${withCommas(n)} companies are`} now named for you, free.
             </span>
           </div>
         </>

@@ -36,6 +36,7 @@ import { SeatGuesses } from "./network/SeatGuesses"; // [google network]
 import { FoundSeats } from "./FoundSeats";
 import { ExportSeats } from "./network/ExportPanel";
 import { SeatCaseLine, seatEvidenceOn, useSeatCases } from "./evidence/SeatEvidence";
+import { withCommas } from "@/lib/withCommas";
 
 /** What a save in this visit earned. `bench` is the rate as shared for the benchmarks only. */
 export interface Saved {
@@ -858,7 +859,7 @@ export function FindSeatsHere({ infos, autoFocus, empty }: { infos: CoInfo[]; au
       />
       {found > 0 && (
         <p className="ys-find-n num" role="status">
-          {found === 1 ? "1 seat is yours now. Fill it in below." : `${found} seats are yours now. Fill them in below.`}
+          {found === 1 ? "1 seat is yours now. Fill it in below." : `${withCommas(found)} seats are yours now. Fill them in below.`}
         </p>
       )}
     </section>

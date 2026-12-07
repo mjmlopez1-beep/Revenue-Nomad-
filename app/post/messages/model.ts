@@ -17,6 +17,7 @@ import type { LeadRec } from "@/lib/peersCore";
 import type { IntroRec } from "@/lib/pipeline";
 import type { ReplyKind } from "@/lib/messagesDraft";
 import { HIDDEN_COMPANY } from "@/lib/tableFields";
+import { withCommas } from "@/lib/withCommas";
 
 export type Kind = ReplyKind;
 
@@ -220,7 +221,7 @@ export function scopeWords(label: string, f: FilterKey, q: string): string {
 /** The heading of a filtered list with no match: it names the filter, so it never reads as an empty inbox. */
 export function noneHead(label: string, f: FilterKey, q: string): string {
   if (q.trim() && f === "all") return "No conversation matches your search";
-  if (q.trim()) return `Nothing in ${label} matches your search`;
+  if (q.trim()) return `Nothing in ${withCommas(label)} matches your search`;
   return `No conversations in ${label}`;
 }
 

@@ -1,3 +1,4 @@
+import { withCommas } from "../withCommas";
 /**
  * A likely email for a leader read from a company's website, from the pattern of the emails
  * members added at the company's own domain. No outside service is asked: only the emails on file.
@@ -15,7 +16,7 @@ export const PATTERNS: EmailPattern[] = ["first.last", "first_last", "flast", "f
 export const LIKELY_MIN = 2;
 
 /** "Likely, from the pattern of 3 emails on file". */
-export const likelyWords = (n: number) => `Likely, from the pattern of ${n} emails on file`;
+export const likelyWords = (n: number) => `Likely, from the pattern of ${withCommas(n)} emails on file`;
 
 /** A first and a last name as an address spells them: lower case, letters only. Null without both. */
 function parts(name: string): { f: string; l: string } | null {

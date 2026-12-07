@@ -62,6 +62,7 @@ import { plural } from "../hooks";
 import { dateWords, fitWords, sigLine, stillWords, groupCounts, kindLabel, latestAt, moveOf, movedCount, newSince, rangesNote, sinceWords, sourcesLine, timeline, TL_EDGE, whenLong, whenWords, withStep, type WayFacts } from "./crystalModel";
 import "../workbench/workbench.css";
 import "./crystal.css";
+import { withCommas } from "@/lib/withCommas";
 
 let openedSent = false;
 const signal = (name: "radar_opened" | "radar_clicked", where: string) => void post({ action: { type: "signal", name, where } });
@@ -1073,7 +1074,7 @@ function TunePanel({
             {miss
               ? "Merlin found no signal in that. Name one, such as roles, ended seats or growth, and say more or less."
               : n
-                ? `${plural(n, "weight")} changed.${moved !== null ? ` ${moved} of ${rows.length} companies moved place.` : ""}`
+                ? `${plural(n, "weight")} changed.${moved !== null ? ` ${moved} of ${withCommas(rows.length)} companies moved place.` : ""}`
                 : "All weights are Normal. This is the order Merlin gives everyone with your ideal client."}
           </span>
           {n > 0 && (

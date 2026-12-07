@@ -315,7 +315,7 @@ export interface FirstRow {
   why: string;
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 /** The done screen's head: what got done. */
 export function doneHead(done: number, of: number, opened: string | null): { label: string; head: string } {

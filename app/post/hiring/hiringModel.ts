@@ -30,6 +30,7 @@ import {
   absolutePlace, criteriaOf, dayOf, icpMatch, icpParts, icpUnknown, isOpenRole, namedFn, newThisWeek, openSince, shown, sortRows, withIcpSpelled,
   type CoInfo, type Filters, type HireCounts, type Row, type SortKey,
 } from "../model";
+import { withCommas } from "@/lib/withCommas";
 
 export type HireView = "mine" | "all" | "pitched" | "closed";
 export type HireChip = "fresh" | "rate" | "path" | "icp";
@@ -418,5 +419,5 @@ export function footWords(x: { view: HireView; shown: number; total: number; min
     const where = x.icpOn ? " in your ideal client" : "";
     return { text: rest > 0 ? `${rest} more open ${rest === 1 ? "role" : "roles"} in other functions${where}. Refer one to a peer who fits and earn 5 credits.` : `Every open role${x.icpOn ? " in your ideal client" : " on file"} is in ${x.myFn}.`, go: rest > 0 ? { label: "Show all functions", to: "all" } : null };
   }
-  return { text: x.myFn ? `Every function is showing. ${x.mine} of these ${x.total} roles are in ${x.myFn}, your function.` : `Every open role on file, ${x.total} in all.`, go: x.myFn ? { label: `Only ${x.myFn}`, to: "mine" } : null };
+  return { text: x.myFn ? `Every function is showing. ${x.mine} of these ${withCommas(x.total)} roles are in ${x.myFn}, your function.` : `Every open role on file, ${x.total} in all.`, go: x.myFn ? { label: `Only ${x.myFn}`, to: "mine" } : null };
 }

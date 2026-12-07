@@ -12,6 +12,7 @@ import { FEATURE_NAME } from "@/lib/radar/types";
 import { TRIAL_NAME, planName } from "@/lib/billing/rules";
 import type { RecordType, Tab } from "./model";
 import { SOON_TAG, type SoonKey } from "@/lib/soon";
+import { withCommas } from "@/lib/withCommas";
 
 /** Every page TradingPost draws (its Page type). */
 export const APP_PAGES = ["today", "table", "credits", "rates", "seats", "metrics", "messages", "integrations", "notifications", "partners", "billing", "radar", "network", "fractionals", "pipeline", "proposals", "peers", "getin"] as const;
@@ -314,11 +315,11 @@ export function navItems2(x: NavInput2): NavItem2[] {
     { key: "companies", label: "Companies", group: "data", icon: "companies", href: x.hrefs.companies, page: "table", count: t ? t.companies : null },
     { key: "people", label: "People", group: "data", icon: "people", href: x.hrefs.people, page: "table", count: t ? t.people : null },
     { key: "engagements", label: "Seats", group: "data", icon: "seats", href: x.hrefs.engagements, page: "table", count: t ? t.engagements : null },
-    { key: "radar", label: FEATURE_NAME, group: "signals", icon: "radar", href: p("radar"), page: "radar", count: x.radarN ?? null, spoken: x.radarN ? `${x.radarN} companies` : undefined },
+    { key: "radar", label: FEATURE_NAME, group: "signals", icon: "radar", href: p("radar"), page: "radar", count: x.radarN ?? null, spoken: x.radarN ? `${withCommas(x.radarN)} companies` : undefined },
     {
       key: "hiring", label: "Hiring now", group: "signals", icon: "hiring", href: x.hrefs.hiring, page: "table",
       ...(x.hiringN && x.hiringHot ? { pill: { text: x.hiringN.toLocaleString("en-US"), kind: "hot" as const } } : { count: x.hiringN }),
-      spoken: x.hiringN != null ? `${x.hiringN} open roles` : undefined,
+      spoken: x.hiringN != null ? `${withCommas(x.hiringN)} open roles` : undefined,
     },
     ...(x.network || x.paths ? [{ key: "warm", label: "Warm paths", group: "signals" as const, icon: "warm" as const, href: p("warm"), page: "warm" as const, count: x.networkN || null }] : []),
     { key: "pipeline", label: "Pipeline", group: "close", icon: "pipeline", href: p("pipeline"), page: "pipeline", count: x.pipelineN || null, spoken: x.pipelineN ? `${x.pipelineN} open deals` : undefined },

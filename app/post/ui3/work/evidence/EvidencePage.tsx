@@ -39,7 +39,7 @@ import { WIc } from "../icons";
 import "../../../evidence/evidence.css";
 import "./evidence.css";
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const store = {
   get(k: string): string | null {
     try {

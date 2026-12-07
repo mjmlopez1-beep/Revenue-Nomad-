@@ -23,6 +23,7 @@ import dynamic from "next/dynamic";
 /** Your writing voice (Voice.tsx) loads with the sheet that shows it, not with the app. */
 const VoiceSection = dynamic(() => import("./Voice").then((m) => m.VoiceSection), { ssr: false });
 import "./hunt.css";
+import { withCommas } from "@/lib/withCommas";
 
 export const EMPTY_ICP: Icp = { industries: [], employees: [], revenue: [], countries: [] };
 const US = "United States";
@@ -250,7 +251,7 @@ export function IcpFields({
       </fieldset>
       <fieldset className="hunt-q">
         <legend className={headingClass}>Company size</legend>
-        <Chips name="Company size" options={RN_EMPLOYEES} on={(o) => value.employees.includes(o)} toggle={(o) => onChange({ ...value, employees: flip(value.employees, o) })} label={(o) => `${o} people`} />
+        <Chips name="Company size" options={RN_EMPLOYEES} on={(o) => value.employees.includes(o)} toggle={(o) => onChange({ ...value, employees: flip(value.employees, o) })} label={(o) => `${withCommas(o)} people`} />
       </fieldset>
       <fieldset className="hunt-q">
         <legend className={headingClass}>Client revenue</legend>

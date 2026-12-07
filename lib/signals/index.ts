@@ -437,7 +437,7 @@ export async function signalsTick(nowMs = Date.now(), origin?: string, force = f
   return out;
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 /** The weekly summary's lines, each company as the member's plan shows it (a locked one described, never named). */
 export function weeklyLines(rows: ActNowRow[]): { head: string; lines: string[] } {
   return {

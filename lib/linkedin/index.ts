@@ -39,6 +39,7 @@ import {
   LIX_LIMITS, USE_KEYS,
   type EndorseRow, type ExportAnswer, type ExportPayload, type ExportStore, type InviteRow, type PositionRow, type ProofRec, type RecRow, type SeatOffer, type UseKey, type WarmRow,
 } from "./types";
+import { withCommas } from "../withCommas";
 
 const DAY = 86_400_000;
 const SIGNED_OUT = "You're signed out. Sign in again.";
@@ -292,8 +293,8 @@ export async function importExport(token: string | null, raw: unknown, nowMs = D
     c.connections ? `${c.connections.toLocaleString("en-US")} connections` : "",
     c.invites ? `${c.invites.toLocaleString("en-US")} invited` : "",
     c.warm ? `warmth for ${c.warm.toLocaleString("en-US")} people` : "",
-    c.positions ? `${c.positions} roles to confirm as seats` : "",
-    c.follows ? `${c.follows} companies to follow` : "",
+    c.positions ? `${withCommas(c.positions)} roles to confirm as seats` : "",
+    c.follows ? `${withCommas(c.follows)} companies to follow` : "",
   ].filter(Boolean);
   return { answer, message: [`Brought in ${parts.length ? parts.join(", ") : "your export"}. Only you see it.`, ...said].join(" ") };
 }

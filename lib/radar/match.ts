@@ -58,6 +58,7 @@ import { hireMonth, monthsAgo } from "../hired";
 import type { Warmth } from "../google/types"; // [google network]
 import { cleanTune, tuneMultiplier, type RadarTune } from "./tune";
 import { isOut, wantsAnyway, type RadarOutEntry } from "./out";
+import { withCommas } from "../withCommas";
 
 export interface RadarProfile {
   memberId: string;
@@ -400,7 +401,7 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
       if (!pr || !sig.size) return null;
       score = pr.p * timing(sinceMonths(sig.atMs, nowMs), pr.gap) * fit;
       ahead = aheadOf(pr.gap, sinceMonths(sig.atMs, nowMs));
-      whyNow = `Grew from ${sig.size.from} to ${sig.size.to} people (on file ${monthWords(sig.at.slice(0, 7))}) · ${pr.why}`;
+      whyNow = `Grew from ${sig.size.from} to ${withCommas(sig.size.to)} people (on file ${monthWords(sig.at.slice(0, 7))}) · ${pr.why}`;
       break;
     }
     case "gap": {

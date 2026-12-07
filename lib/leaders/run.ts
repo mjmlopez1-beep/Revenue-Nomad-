@@ -32,6 +32,7 @@ import { isDue, settingOf } from "../schedule";
 import { extractLeaders, linkKind, linksOf, nameTokens, normUrl, sitemapLocs, type Candidate, type LinkKind } from "./extract";
 import { pickFunctions, pickTop } from "./pick";
 import { DAILY_BATCH, leadersEnabled, leadersProgress, NEXT_BATCH, type LeaderFn, type LeadersOutcome, type LeadersRunSummary, type LeadersTarget } from "./types";
+import { withCommas } from "../withCommas";
 
 export const CONCURRENCY = 4;
 /** Pause between requests on one company, and between a worker's companies. */
@@ -344,7 +345,7 @@ export function runLeaders(o: RunOpts = {}): Promise<LeadersRunSummary> {
       run.endedAt = now();
       await saveLeaders([], run, run.endedAt).catch((e) => console.error("leaders: saving the run failed", e));
       console.log(
-        `leaders: ${run.total} companies, read ${run.read}, found ${run.found}, ${run.functions} functions (${run.fractional} fractional or interim, ${run.fullTime} full-time), ${run.named ?? 0} named leaders kept, skipped ${run.skipped}, failed ${run.failed}, ${run.pages} pages, ${((Date.now() - t0) / 1000).toFixed(1)}s`,
+        `leaders: ${withCommas(run.total)} companies, read ${run.read}, found ${run.found}, ${run.functions} functions (${run.fractional} fractional or interim, ${run.fullTime} full-time), ${run.named ?? 0} named leaders kept, skipped ${run.skipped}, failed ${run.failed}, ${run.pages} pages, ${((Date.now() - t0) / 1000).toFixed(1)}s`,
       );
       return { ...run };
     } finally {
