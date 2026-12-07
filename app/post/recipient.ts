@@ -11,6 +11,9 @@ import { clayNeverOf } from "./ui3/personModel";
 
 export { RECIPIENT_WORDS, clayTargetOf, recipientEmail, type ClayTarget, type Recipient, type RecipientFrom } from "./recipientModel";
 
+/** Who the member knows is read again for a named person at most this often, however many cards ask. */
+const ASK_AGAIN_MS = 15_000;
+let askedAt = 0;
 /** The same, with what the page has: the member's contacts, the company's records and what their Clay found. */
 export function useRecipientEmail(o: { given?: string | null; companyId?: string | null; name?: string | null; personId?: string | null; /** Who Enrich with Clay looks up for them (useClayTarget): what it found fills To. */ clayAt?: ClayTarget | null }): Recipient | null {
   const known = useKnown().known?.people ?? null;
@@ -40,6 +43,9 @@ export function useRecipientEmail(o: { given?: string | null; companyId?: string
   useEffect(() => {
     if (!ask || asked.has(ask)) return;
     asked.add(ask);
+    // Once for a whole list of cards, not once each (2026-12-07: a list of people fired thirty reads at once).
+    if (Date.now() - askedAt < ASK_AGAIN_MS) return;
+    askedAt = Date.now();
     void loadKnown(true);
   }, [ask]);
   return found;

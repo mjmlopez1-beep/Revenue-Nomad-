@@ -12,6 +12,10 @@ import { unpackCompany, unpackView, type TodayView } from "@/lib/viewWire";
 import type { FirstList } from "@/app/post/place";
 import type { MovesWire } from "@/lib/moves";
 import { logoIdFor } from "./logoIds";
+import { installNetGuard } from "./netGuard";
+
+// Every read from Merlin's API in this tab: one at a time per address, given up after 10 seconds, no retry storms (app/ui/netGuard.ts).
+installNetGuard();
 
 export type { Action, Cell, View } from "@/lib/tableTypes";
 export type ActResult = {
@@ -589,7 +593,7 @@ export const isNoLogo = (src: string) => {
 /** How many times a logo that failed for a passing reason has been asked again, by address. */
 const LOGO_TRIES = new Map<string, number>();
 /** Asks again for a logo that was busy or still being looked up, at most. */
-const LOGO_RETRIES = 4;
+const LOGO_RETRIES = 3;
 /**
  * A logo didn't load. The browser can't tell "no logo" (a 204, final) from "busy" (the server's queue was full, it is
  * still reading the company's site, or the address asked too fast: a 503 or 429 that is never cached), and a page that
@@ -605,7 +609,7 @@ export function logoFailed(src: string, again: (n: number) => void) {
   fetch(src, { cache: "force-cache" })
     .then((r) => {
       LOGO_TRIES.set(src, n + 1);
-      if (r.status === 503 || r.status === 429) setTimeout(() => again(n + 1), 1500 + n * 2000 + Math.round(Math.random() * 1500));
+      if (r.status === 503 || r.status === 429) setTimeout(() => again(n + 1), 1500 * 2 ** n + Math.round(Math.random() * 1500));
       else if (r.status === 200 && (r.headers.get("content-type") ?? "").startsWith("image/") && r.headers.get("x-logo") !== "none") again(n + 1);
       else noLogoAt(src);
     })

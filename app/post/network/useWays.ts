@@ -26,7 +26,7 @@ type Got<T> = { data: T | null; off: boolean; failed: boolean };
  * A read that never waits for good: past GET_TIMEOUT_MS it is given up and reads as failed, so the page shows its Try
  * again instead of a loader that never ends (the audit's "Drawing your way in").
  */
-export const GET_TIMEOUT_MS = 25_000;
+export const GET_TIMEOUT_MS = 10_000;
 async function getJson<T>(q: string): Promise<{ ok: boolean; j: T | null }> {
   const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
   const t = ac ? setTimeout(() => ac.abort(), GET_TIMEOUT_MS) : null;
