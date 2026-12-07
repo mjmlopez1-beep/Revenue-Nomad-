@@ -798,6 +798,42 @@ details.tp-bm-note > summary {
 }
 
 /* ---------- Health, at the top of Pilot metrics (AdminHealth.tsx) ---------- */
+/* Retention signals: the label with what it counts under it, the value, the target and a status chip. */
+.tp-hl-ret tbody th {
+  display: grid;
+  gap: 2px;
+  min-width: 260px;
+}
+.tp-hl-ret-l {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.tp-hl-ret-d {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.tp-hl-ret-s {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--body-ink);
+}
+.tp-hl-ret-met {
+  background: var(--volt);
+  color: var(--pine);
+}
+.tp-hl-ret-missed {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
 .tp-hl {
   margin: 0 0 24px;
 }

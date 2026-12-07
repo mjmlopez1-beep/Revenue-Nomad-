@@ -163,6 +163,7 @@ import type { PeersState } from "./peersCore";
 
 import type { MyTemplate, SavedSignature, StoredProposal } from "./proposals/types";
 import { isMilestoneKind, milestoneDue, milestonesSeen, type MilestoneKind } from "./milestones";
+import { isLeavingReason, type LeavingReason, type LeavingRec } from "./leaving";
 import { caseReady } from "./evidence/quality";
 import { aiMeter, budgetOf as aiBudgetOf, noticeSeenIn as aiNoticeSeenIn, proposalCountOf, type AiUsageRec } from "./proposals/aiUsage";
 import type { CloseState } from "./close/types";
@@ -475,6 +476,8 @@ interface Profile {
    * invite from Home's invite sheet (ISO), and for whom (record ids). Theirs alone.
    */
   journey?: { invite?: string; invited?: string[] };
+  /** Why they left (lib/leaving.ts): the one optional question when they cancel a paid plan or close their account. The reason and when only. */
+  leaving?: LeavingRec;
 }
 /** One open role the weekly scan follows: when it was first and last listed, and when it closed. */
 interface RoleTrack {
@@ -885,6 +888,8 @@ export interface AccountClosure {
   mail?: string;
   /** Their personal data was deleted on this date: the account can't come back. */
   purgedAt?: string;
+  /** Why they left, when they said (lib/leaving.ts): the reason and when only, kept after their data is deleted so Health can count it. */
+  leaving?: { reason: LeavingReason; at: string };
 }
 /** Days from closing an account to deleting its personal data. Until then the owner, an admin or the member's restore link brings it back. */
 export const CLOSURE_DAYS = 30;
@@ -5960,6 +5965,9 @@ function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowMs: num
         isMember: (id) => idx.byId.has(id),
         billing: billingLive(),
         seatImports: seed.engagements.filter((e) => e.addedAt).map((e) => ({ at: e.addedAt!, facts: Object.values(e.fields).filter(Boolean).length })),
+        // Retention signals (lib/health.ts retentionSignals): every member now, seed members included, and the seed's facts.
+        memberIds: idx.all.map((m) => m.id),
+        seedFacts: [...seed.companies, ...seed.engagements, ...(seed.contacts ?? [])].reduce((n, x) => n + Object.values(x.fields ?? {}).filter(Boolean).length, 0),
       }),
       // Heavy usage (lib/usageGuard.ts), and the trial's company opens today: counts only.
       usage: { ...usageStats(nowMs), ...trialOpenStats(s, nowMs) },
@@ -9239,6 +9247,14 @@ export async function perform(
           const prof = (s.profiles[me.id] ??= {});
           prof.milestones = milestonesSeen(prof.milestones, a.kind, now);
           return { message: "" };
+        }
+        case "leaving": {
+          // Why are you leaving? (lib/leaving.ts), after cancelling a paid plan: optional, on the member's own profile. The plan is cancelled already.
+          if (!isLeavingReason(a.reason)) throw new ActionError(UNKNOWN_ACTION);
+          if (!s.billing?.members[me.id]?.cancelAt) throw new ActionError("There's no cancelled plan to answer this for.");
+          const prof = (s.profiles[me.id] ??= {});
+          prof.leaving = { reason: a.reason, at: now, kind: "cancel" };
+          return { message: "Thanks. That helps Merlin get better." };
         }
         case "journeyMark": {
           // The activation journey's marks, on the member's own profile: nothing anyone else sees.

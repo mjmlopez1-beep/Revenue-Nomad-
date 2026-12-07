@@ -23,7 +23,9 @@ import { HowThis } from "./HowThis";
 import { ServiceIcon } from "../ui/ServiceIcon";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Me, PlanView, View } from "@/lib/tableTypes";
-import { IconCheck, IconLock, IconX, useToast, errorText } from "../ui/shared";
+import { IconCheck, IconLock, IconX, useToast, errorText, post } from "../ui/shared";
+import { LeavingAsk } from "./LeavingAsk";
+import type { LeavingReason } from "@/lib/leaving";
 import { Sheet, useUi } from "./ui";
 import { sendSignal } from "./ProOffer";
 import { FEATURE_NAME } from "@/lib/radar/types";
@@ -52,6 +54,7 @@ export const paidOf = (plan: PlanView) => paidName(plan.paidTier ?? plan.tier);
 export const yourColumn = (plan: PlanView) => (closeHidden() ? TIER_NAME.pro : planName(plan));
 import { EARN_ONE, PRO_COMPANIES_FREE, topupWords, useMarkTrialShowing, useTrialShowing } from "./nudges";
 import "./billing.css";
+import "./leaving.css";
 import { radioKeys, radioTab } from "./radioGroup";
 import { NomadArt, Prop, Scene } from "../ui/fractions/lazy";
 import { PageHead } from "../ui/system";
@@ -1175,8 +1178,30 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
   const { busy, run } = useBilling();
   const [confirm, setConfirm] = useState(false);
   const paidPlan = plan.subscribed && (plan.name === "pro" || plan.pause === "now");
+  // Why are you leaving? (lib/leaving.ts): asked once the cancel went through, so it never stands in the way. Optional.
+  const [askWhy, setAskWhy] = useState(false);
+  const [why, setWhy] = useState<LeavingReason | null>(null);
+  const [whySaid, setWhySaid] = useState<string | null>(null);
+  const [whyBusy, setWhyBusy] = useState(false);
+  const cancelled = async () => {
+    setConfirm(false);
+    setAskWhy(true);
+    await refresh();
+  };
+  const tell = async (r: LeavingReason) => {
+    setWhy(r);
+    setWhyBusy(true);
+    const x = await post<{ message?: string }>({ action: { type: "leaving", reason: r } });
+    setWhyBusy(false);
+    setWhySaid(x.error ?? x.message ?? null);
+  };
   return (
     <>
+      {askWhy && (
+        <section className="tp-card bl-manage" aria-label="Why are you leaving?" data-leaving>
+          <LeavingAsk picked={why} onPick={(r) => void tell(r)} line="Optional. Your plan is cancelled either way." said={whySaid} busy={whyBusy} />
+        </section>
+      )}
       {ai && aiLeftShown(plan) && <AiUsageCard ai={plan.ai} />}
       {plan.aiPackKept && (
         <section className="tp-card bl-ai" aria-labelledby="bl-ai-kept-h" data-ai-kept>
@@ -1194,7 +1219,7 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
           </h2>
           <p className="cr-note">Cancel before {day(plan.proStartsAt)} and nothing is charged. You keep {paidOf(plan)} until then, then you&apos;re on Free.</p>
           <div className="bl-acts">
-            <button type="button" className="btn btn-ghost" disabled={!!busy} aria-busy={busy === "cancel"} onClick={() => run("cancel", {}, refresh)}>
+            <button type="button" className="btn btn-ghost" disabled={!!busy} aria-busy={busy === "cancel"} onClick={() => run("cancel", {}, cancelled)}>
               Cancel {paidOf(plan)}
             </button>
           </div>
@@ -1219,7 +1244,7 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
                 <button type="button" className="btn btn-pine" disabled={!!busy} aria-busy={busy === "pause"} onClick={() => run("pause", {}, async () => (setConfirm(false), await refresh()))}>
                   Pause for a month
                 </button>
-                <button type="button" className="btn" disabled={!!busy} aria-busy={busy === "cancel"} onClick={() => run("cancel", {}, async () => (setConfirm(false), await refresh()))}>
+                <button type="button" className="btn" disabled={!!busy} aria-busy={busy === "cancel"} onClick={() => run("cancel", {}, cancelled)}>
                   Cancel at {day(plan.proUntil)}
                 </button>
                 <button type="button" className="btn btn-ghost" onClick={() => setConfirm(false)}>

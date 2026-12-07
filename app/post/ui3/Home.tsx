@@ -19,6 +19,7 @@ import type { RadarRow } from "@/lib/radar/types";
 import { useApp } from "../shell/pages";
 import { usePipeline } from "../pipelineStore";
 import { STAGE_WORDS } from "@/lib/pipeline";
+import { resultsLine, resultsOf, resultsRec } from "@/lib/results";
 import { useKnown } from "../network/usePaths";
 import { TrialStarted } from "../Home";
 import { TrialEnded } from "../Today";
@@ -89,6 +90,8 @@ export function Ui3Home() {
   useUi3Head([], "Home");
   const data = hp.data;
   const pipe = usePipeline(true).view;
+  // What Merlin got the member this year, real events only (lib/results.ts): no line while everything is zero.
+  const results = useMemo(() => (pipe ? resultsLine(resultsOf(pipe.entries.map(resultsRec))) : null), [pipe]);
   const known = useKnown().known;
   const { opps } = useTargets();
   const warm = useWarmShared().data;
@@ -219,6 +222,13 @@ export function Ui3Home() {
             </ul>
           </nav>
         ) : null}
+
+        {/* What Merlin got the member this year (lib/results.ts): replies detected, calendar meetings on deals, wins through Merlin. */}
+        {results && (
+          <p className="h-results" data-results>
+            {results}
+          </p>
+        )}
 
         {/* The activation journey (CLAUDE.md): the actions that make Merlin part of the member's week, until each is done. */}
         {/* The trial ended into Free: the card for the member's lane takes the journey's place (AfterTrial.tsx, lib/afterTrial.ts). */}

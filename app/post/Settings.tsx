@@ -4,6 +4,9 @@
 import { useState } from "react";
 import { post, useToast, errorText } from "../ui/shared";
 import "./pages.css";
+import "./leaving.css";
+import { LeavingAsk } from "./LeavingAsk";
+import type { LeavingReason } from "@/lib/leaving";
 
 /**
  * Your credits used to hold the weekly email's and the message emails' switches. They are on
@@ -119,10 +122,12 @@ export function CloseAccount({ startAsking = false }: { startAsking?: boolean })
   const toast = useToast();
   const [asking, setAsking] = useState(startAsking);
   const [busy, setBusy] = useState(false);
+  // Why are you leaving? (lib/leaving.ts): optional, sent with the close. Tapping one again takes it back.
+  const [why, setWhy] = useState<LeavingReason | null>(null);
   const close = async () => {
     setBusy(true);
     try {
-      const r = await fetch("/api/account", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "close", confirm: true }) });
+      const r = await fetch("/api/account", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "close", confirm: true, ...(why ? { reason: why } : {}) }) });
       const j = (await r.json().catch(() => ({}))) as { error?: string; message?: string };
       if (!r.ok) {
         setBusy(false);
@@ -155,6 +160,7 @@ export function CloseAccount({ startAsking = false }: { startAsking?: boolean })
           <p className="cr-note">{CLOSE_ACCOUNT.restore}</p>
           <p className="cr-note">{CLOSE_ACCOUNT.after}</p>
           <p className="cr-note">{CLOSE_ACCOUNT.plan}</p>
+          <LeavingAsk picked={why} onPick={(r) => setWhy((cur) => (cur === r ? null : r))} line="Optional. Your account closes either way." busy={busy} />
           <span className="tp-linkcard-acts">
             <button type="button" className="btn btn-sm tp-btn-red" disabled={busy} aria-busy={busy} onClick={() => void close()}>
               {busy ? "Closing" : CLOSE_ACCOUNT.confirm}
