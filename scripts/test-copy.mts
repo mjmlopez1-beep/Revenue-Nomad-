@@ -285,5 +285,60 @@ check('search dates read "since May 2026", never "from 2026-05"', SM.startWords(
   check("no label is written in capitals in the source", caps.length === 0, caps);
 }
 
+/* ---------- templates: a line built from parts never reads broken (owner audit, 2026-12-07) ---------- */
+// "Follow up with them at nTop" names the person or says "Follow up at nTop"; list values read "SMB software, SaaS",
+// never "SMB Software. SaaS"; a missing value never shows as "undefined" or "null", a doubled stop or a space before one.
+{
+  console.log("\n7. Templates");
+  const MR = await import("../lib/matchRules");
+  // In the source: no template that writes "with them at", "Follow up with them" or a bracketed placeholder name.
+  const THEM = /\bwith them at\b|(?:Follow up|Book a meeting) with them(?!,)/;
+  const them = scan([...MEMBER, "lib/pipeline.ts", "lib/moves.ts", "lib/moveNote.ts", "lib/mcp/jobs.ts", "lib/radar/format.ts"], THEM);
+  check('no template says "Follow up with them" or "with them at": it names the person, or says "Follow up at <company>"', them.length === 0, them);
+  // A drafted note never carries a bracketed placeholder where the reader's name goes ("Hi there," when nobody is named).
+  const NOTES = ["lib/moveNote.ts", "lib/mcp/jobs.ts", "lib/messagesDraft.ts", "lib/partners.ts", "lib/signals/index.ts"];
+  const holder = scan(NOTES, /\[(?:their )?(?:first )?name\]|\[first name\]/);
+  check("no drafted note puts a placeholder where a name goes", holder.length === 0, holder);
+  // A value-list joined with ". " (a list read as sentences) in the match pages' models.
+  const dotJoins: string[] = [];
+  for (const f of ["app/post/crystal/crystalModel.ts", "app/post/ui3/model.ts", "lib/radar/present.ts"]) {
+    code(readFileSync(path.join(ROOT, f), "utf8")).forEach((l, i) => /\.split\(" · "\)[\s\S]*\.join\("\. "\)|slice\(1\)\.join\("\. "\)/.test(l) && dotJoins.push(`${f}:${i + 1}`));
+  }
+  check('no " · " parts re-joined with ". " (a list of values read as sentences)', dotJoins.length === 0, dotJoins);
+
+  const P = await import("../lib/pipeline");
+  const nobody = P.followUpWords({ stage: "sent", channel: "email", to: {}, days: 3, stageDays: 3, follow: 0 } as never, "nTop");
+  const named = P.followUpWords({ stage: "sent", channel: "email", to: { name: "Dana Whitfield" }, days: 3, stageDays: 3, follow: 0 } as never, "nTop");
+  const role = P.followUpWords({ stage: "replied", channel: "email", to: { role: "CEO" }, days: 3, stageDays: 1, follow: 0 } as never, "nTop");
+  const noRole = P.followUpWords({ stage: "replied", channel: "email", to: {}, days: 3, stageDays: 1, follow: 0 } as never, "nTop");
+  check('a follow-up with nobody known reads "Follow up at nTop"', nobody.title === "Follow up at nTop", nobody);
+  check('a follow-up names the person: "Follow up with Dana at nTop"', named.title === "Follow up with Dana at nTop", named);
+  check('"Book a meeting with the CEO at nTop", and "Book a meeting at nTop" with nobody known', role.title === "Book a meeting with the CEO at nTop" && noRole.title === "Book a meeting at nTop", [role, noRole]);
+
+  const CM = await import("../app/post/crystal/crystalModel");
+  const parts = CM.sigParts("Raised $4M · SMB Software · SaaS · Money in usually means hiring");
+  check('a line\'s values read as a list: "SMB software, SaaS. Money in usually means hiring"', parts.more === "SMB software, SaaS. Money in usually means hiring", parts);
+  check("cleanList: one list, lower-case plain words, own capitals kept, empties and repeats out", MR.cleanList(["SMB Software", "SaaS", "", null, "saas", "Health Care."]) === "SMB software, SaaS, Health care");
+
+  const J = await import("../lib/mcp/jobs");
+  const V = await import("../lib/voice");
+  const v = V.styleOf(null);
+  const note = J.outreachNote(v, { first: null, myFirst: "Jordan", myFull: "Jordan Avery", myAs: "an interim CFO", company: "nTop", why: "nTop has an open VP Sales role" });
+  check('a connector draft to nobody named greets "Hi there," (never a placeholder or an empty name)', /^(Hi there,|Hello,|Hey there,)/.test(note.body) && !/\[|\{first\}|undefined|null/.test(note.body), note.body);
+
+  // tidyLine on what a template can leave behind.
+  const tidy = [
+    ["Follow up with them at nTop.", "Follow up at nTop."],
+    ["Sent 3 days ago by email..", "Sent 3 days ago by email."],
+    ["Opens with undefined the company .", "Opens with the company."],
+    ["Hello null,", "Hello,"],
+    ["Wait... then go.", "Wait... then go."],
+    ["Fits ( ) your ideal client ,, today", "Fits your ideal client, today"],
+  ];
+  const bad = tidy.filter(([a, b]) => MR.tidyLine(a) !== b).map(([a, b]) => ({ a, want: b, got: MR.tidyLine(a) }));
+  check("tidyLine mends what a template leaves behind, and keeps an ellipsis", bad.length === 0, bad);
+  check("UNTIDY flags each broken pattern and passes clean lines", ["with them at nTop", "x..", "a ,b", "undefined", "()"].every((x) => MR.UNTIDY.test(x)) && !["Follow up at nTop.", "Wait... then go.", "SMB software, SaaS", "merlin.app/x"].some((x) => MR.UNTIDY.test(x)));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

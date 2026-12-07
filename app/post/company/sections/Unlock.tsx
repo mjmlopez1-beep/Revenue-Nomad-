@@ -16,6 +16,7 @@ import { useOpenSay } from "../../ui3/head";
 import { EnvCtx, UNLOCK_COMPANY, UNLOCK_ROLE_SAY, UNLOCK_ROLE_SHORT, earnLine, listOf, openRole, pickExempt, useEnv, useEscape } from "./env";
 import { AddFact } from "./Facts";
 import { LockedPair, lockedPairOn } from "../../LockedPair";
+import { spendMark } from "../../ui3/personModel";
 
 /* ---------- unlock all ---------- */
 
@@ -162,11 +163,11 @@ export function UnlockAll({ plan, bar }: { plan: Plan; bar?: boolean }) {
       ) : bar ? (
         <span className="tp-ua-two">
           <span>{say("Unlock all")} {facts}</span>
-          <span className="tp-ua-cost num">{price}</span>
+          <span className="tp-ua-cost num" {...spendMark(cost)}>{price}</span>
         </span>
       ) : (
         <span>
-          {say("Unlock all")} {facts} · <span className="num">{price}</span>
+          {say("Unlock all")} {facts} · <span className="num" {...spendMark(cost)}>{price}</span>
         </span>
       )}
     </button>

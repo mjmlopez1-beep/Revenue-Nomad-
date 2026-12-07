@@ -779,7 +779,7 @@ export function LockPill({
       {/* At rest the price shows too (never on hover alone). */}
       <span className="lock-rest" aria-hidden>
         <IconLock />
-        {later ? <span className="lock-mask" /> : <span className="lock-price">{broke ? "Earn a credit" : "1 credit"}</span>}
+        {later ? <span className="lock-mask" /> : broke ? <span className="lock-price">Earn a credit</span> : <span className="lock-price" data-spend="1 credit">1 credit</span>}
       </span>
       <span className="lock-cta" aria-hidden>
         <IconLock />
@@ -793,7 +793,11 @@ export function LockPill({
               {busy ? "Unlocking" : "Unlock"}
               {!busy && noun && <span className="lock-noun"> {noun}</span>}
             </span>
-            {!busy && <span className="lock-cost">· 1 credit</span>}
+            {!busy && (
+              <span className="lock-cost">
+                · <span data-spend="1 credit">1 credit</span>
+              </span>
+            )}
           </>
         )}
       </span>

@@ -69,6 +69,15 @@ export function earnMark(amt: EarnAmt | null | undefined, words?: string): { "da
   };
 }
 
+/**
+ * The mark on a price that spends credits (globals.css, "spend marks"): "1 credit", never "+1 credit", in its own ember
+ * ink with a hairline, so spending never looks like earning (owner audit 2026-12-07: earning and spending a credit read
+ * differently everywhere they appear). Nothing spent (free, or 0), no mark.
+ */
+export function spendMark(credits: number | null | undefined): { "data-spend"?: string } {
+  return credits && credits > 0 ? { "data-spend": creditsWord(credits) } : {};
+}
+
 export interface FactAt {
   entity: "company" | "contact";
   field: string;
