@@ -8,6 +8,7 @@ import type { CompanyLeads, LeadersRunSummary } from "./leaders/types";
 import type { CompanyFunding, FundingAdminStats } from "./funding/types";
 import type { HealthStats } from "./health";
 import type { StorageReport } from "./storage";
+import type { Freshness, UsageFunnel } from "./funnel";
 import type { MovesWire } from "./moves";
 import type { Channel, ManualStage, MoveStage, PipelineView } from "./pipeline";
 import type { PeersView } from "./peersCore";
@@ -1302,6 +1303,10 @@ export interface AdminStats {
   health?: HealthStats;
   /** The data volume (lib/storage.ts): the state file, the backups, uploaded files by folder, and free space. Sizes only. */
   storage?: StorageReport;
+  /** Usage (lib/funnel.ts): visits, sign-ups, first open, first pipeline add, trial to paid and return visits, for 7 days, 30 days and all time. Counts only. */
+  usageFunnel?: UsageFunnel;
+  /** Data freshness (lib/funnel.ts): the newest and oldest fact, companies with a fact from the last 90 days, open roles. Counts and dates only. */
+  freshness?: Freshness;
 }
 
 export type Action =
@@ -1323,6 +1328,8 @@ export type Action =
   | { type: "confirmSeat"; engagementId: string }
   /** A locked company's record was opened, or its card expanded: counted for Pilot metrics (once a member, company and day). */
   | { type: "lockedView"; companyId: string }
+  /** A company record was opened (any company): the usage funnel's first open, written once a member (State.firstOpen). */
+  | { type: "companyOpened"; companyId: string }
   /** The discount code the member arrived with (?code=), kept for checkout. Billing live only. */
   | { type: "promoCode"; code: string }
   /**

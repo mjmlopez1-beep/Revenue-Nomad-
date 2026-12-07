@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SKIN_COOKIE, skinMode } from "./lib/skin";
+import { countVisit, isPublicPageView } from "./lib/visits";
 
 /**
  * The page itself (the root address) says whether this browser holds a sign-in cookie, so the app
@@ -17,6 +18,8 @@ export const SIGNED_IN_COOKIE = "rn_in";
 export function middleware(req: NextRequest) {
   const res = NextResponse.next();
   const signedIn = !!req.cookies.get("rn_table")?.value;
+  // Pilot metrics' visits (lib/visits.ts): a public page viewed by a browser that isn't signed in adds 1 to today's total. Nothing else is kept.
+  if (isPublicPageView({ method: req.method, header: (n) => req.headers.get(n), signedIn, rsc: req.nextUrl.searchParams.has("_rsc") })) countVisit();
   const said = req.cookies.get(SIGNED_IN_COOKIE)?.value === "1";
   if (signedIn && !said)
     res.cookies.set(SIGNED_IN_COOKIE, "1", {

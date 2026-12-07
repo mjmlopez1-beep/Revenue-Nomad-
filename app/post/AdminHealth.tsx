@@ -7,6 +7,14 @@
  */
 import { useMemo, useState, type ReactNode } from "react";
 import type { AdminStats } from "@/lib/tableTypes";
+import type { FunnelWindow } from "@/lib/funnel";
+
+/** The usage funnel's windows (lib/funnel.ts FUNNEL_WINDOWS), kept here so the page loads nothing from the server's files. */
+const FUNNEL_WINDOWS: { key: FunnelWindow; label: string }[] = [
+  { key: "d7", label: "Last 7 days" },
+  { key: "d30", label: "Last 30 days" },
+  { key: "all", label: "All time" },
+];
 import { Num } from "../ui/shared";
 import { SortHeader, useSort, type SortCol } from "../ui/sortable";
 
@@ -356,6 +364,66 @@ export function Health({ h }: { h: Health }) {
           foot="People: a person's name and title. Contact details: their email, phone or profile link. Other facts: seats, open roles and the rest. Taken back: credits for a fact a member took back. Free unlocks spend 0."
         />
       </div>
+    </div>
+  );
+}
+
+/** A date as "Dec 7, 2026", or "None yet". */
+const dateName = (iso: string | null) => (iso ? `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ""} ${Number(iso.slice(8, 10))}, ${iso.slice(0, 4)}` : "None yet");
+
+/**
+ * Usage (AdminStats.usageFunnel, lib/funnel.ts): visits, sign-ups, first open, first pipeline add,
+ * trial to paid and coming back, for the last 7 days, the last 30 days and all time. Each cell is
+ * the count, then its share of the step it is out of. Counts only: never a name or an email.
+ */
+export function Usage({ f }: { f: NonNullable<AdminStats["usageFunnel"]> }) {
+  const byKey = new Map(f.rows.map((r) => [r.key, r]));
+  const cell = (r: (typeof f.rows)[number], w: (typeof FUNNEL_WINDOWS)[number]["key"]) => {
+    const base = r.of ? byKey.get(r.of)?.n[w] ?? 0 : null;
+    return base === null ? n0(r.n[w]) : `${n0(r.n[w])} (${pct(r.n[w], base)})`;
+  };
+  return (
+    <div className="tp-hl">
+      <h2 className="tp-hl-h">Usage</h2>
+      <div className="tp-pm-grid tp-hl-grid">
+        <HTable
+          title="Usage funnel"
+          span={6}
+          head={["Step", "Out of", ...FUNNEL_WINDOWS.map((w) => w.label)]}
+          rows={f.rows.map((r) => ({ label: r.label, cells: [r.of ? byKey.get(r.of)?.label ?? "" : "–", ...FUNNEL_WINDOWS.map((w) => cell(r, w.key))] }))}
+          csv={f.rows.map((r) => [r.label, r.of ? byKey.get(r.of)?.label ?? "" : "", ...FUNNEL_WINDOWS.flatMap((w) => [r.n[w.key], r.of ? byKey.get(r.of)?.n[w.key] ?? 0 : ""])])}
+          foot="Visits: public pages loaded by browsers that aren't signed in, counted on the server per UTC day. Clicks from one page to the next inside the site aren't counted. Only the daily totals are kept. Every other step counts members who signed up in that window. Added to the pipeline counts members who also opened a company. On a paid plan is out of the members who started a trial. Each cell is the count, then its share of the step in Out of."
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Data freshness (AdminStats.freshness, lib/funnel.ts): how new the facts on file are, and the open roles. Counts and dates only. */
+export function Freshness({ x }: { x: NonNullable<AdminStats["freshness"]> }) {
+  const rows: [string, string][] = [
+    ["Newest fact", dateName(x.newest)],
+    ["Oldest fact", dateName(x.oldest)],
+    ["Facts with a date", n0(x.facts)],
+    ["Companies with a fact from the last 90 days", `${pct(x.fresh90, x.companies)} (${n0(x.fresh90)} of ${n0(x.companies)})`],
+    ["Open roles", n0(x.openRoles)],
+    ["Newest open role posted", dateName(x.newestPosting)],
+  ];
+  return (
+    <div className="tp-pm-grid">
+      <HCard title="Data freshness" span={6}>
+        <dl className="tp-pm-rows">
+          {rows.map(([l, v]) => (
+            <div key={l}>
+              <dt>{l}</dt>
+              <dd>
+                <Num>{v}</Num>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="tp-small muted">Facts with a date: facts members added, the weekly scan, website reads and seat scans. Records that came without a date aren&apos;t counted. An open role&apos;s date is when it was posted, else when the scan first saw it.</p>
+      </HCard>
     </div>
   );
 }

@@ -26,6 +26,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import type { Benchmarks } from "@/lib/tableTypes";
 import { FOUND_NOTE } from "@/lib/tableFields";
 import { CompanyLogo, IconChevron, IconPlus, IconX, LockedName, hrefFor, post, val } from "../ui/shared";
+import { noteOpened } from "./opened";
 import { fitReason, type CoInfo, type SeatInfo } from "./model";
 import { FactCell, Pro, useUi } from "./ui";
 import { Fit, HiddenCompany } from "./Tables";
@@ -101,6 +102,8 @@ export function Drawer({
   // A locked company's record opened: counted for Pilot metrics' demand (once a member, company and day; counts only).
   useEffect(() => {
     if (c.hidden && !c.found) void post({ action: { type: "lockedView", companyId: c.id } });
+    // Any other company record: the usage funnel's first open (once a page load).
+    else noteOpened(c.id);
   }, [c.id, c.hidden, c.found]);
 
   // Where focus goes back to when the record closes: its row, else whatever opened it.

@@ -136,7 +136,7 @@ const refId = (ref: string) => ref.slice(0, Math.max(0, ref.indexOf(".")));
 const refField = (ref: string) => ref.slice(ref.indexOf(".") + 1);
 
 /** Every time a member did something the state keeps a time for (see the file's note). */
-function activityTimes(s: State): Map<string, number[]> {
+export function activityTimes(s: State): Map<string, number[]> {
   const out = new Map<string, number[]>();
   const add = (id: string, at: string | undefined) => {
     const t = at ? Date.parse(at) : NaN;

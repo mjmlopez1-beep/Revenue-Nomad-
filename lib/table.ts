@@ -109,6 +109,8 @@ import { billingLive, gated, hasPro, pastDueHold, planOf, trialDaysLeft, type Pl
 import { agentAsk } from "./agentAsk";
 import { usageStats } from "./usageGuard";
 import { healthStats } from "./health";
+import { freshness, usageFunnel, type Freshness } from "./funnel";
+import { readVisits } from "./visits";
 import {
   ENDING_DAYS, SUMMARY_DAYS, canClose, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
   type BillingState,
@@ -626,6 +628,16 @@ export interface State extends MessagingState {
    * The newest LOCKED_VIEWS_KEEP.
    */
   lockedViews?: { memberId: string; companyId: string; day: string }[];
+  /**
+   * When each member first opened a company record (any company, locked or not), for Pilot
+   * metrics' usage funnel (lib/funnel.ts). Written once a member. Admins only ever see counts.
+   */
+  firstOpen?: Record<string, string>;
+  /**
+   * How many distinct UTC days each member was seen signed in, and the last such day (touch), for
+   * Pilot metrics' return visits (lib/funnel.ts). Admins only ever see counts.
+   */
+  visitDays?: Record<string, { n: number; last: string }>;
   /** Each member's last visit (written at most once per 6 hours). */
   seen: Record<string, string>;
   scan: ScanState;
@@ -3496,6 +3508,8 @@ export function metricsState(s: State): State {
     members: s.members.filter((m) => !ids.has(m.id)),
     profiles: omit(s.profiles)!,
     seen: omit(s.seen)!,
+    firstOpen: omit(s.firstOpen),
+    visitDays: omit(s.visitDays),
     ledger: keep(s.ledger)!,
     held: keep(s.held)!,
     signals: keep(s.signals)!,
@@ -4412,6 +4426,8 @@ const NOBODY_BLIND = new Set([
   "inbox", "alertLog", "alertPrefs", "alertWatch",
   // Workflows (lib/workflows): each member's alone.
   "workflows",
+  // Pilot metrics' usage counts (lib/funnel.ts): when a member first opened a company, and on how many days they came. No record reads them.
+  "firstOpen", "visitDays",
 ]);
 /** Per fact or confirmation: these change the records of the company they are at. */
 const BY_RECORD = new Set(["values", "verifications"]);
@@ -5024,6 +5040,8 @@ async function fullView(
   const nowMs = Date.now();
   /** Admins: how full the data volume is (Pilot metrics' Storage card). Measured at most once a minute. */
   const storage = admin && !only ? await storageReportCached(DATA_DIR).catch(() => null) : null;
+  /** Admins: public page views by UTC day (lib/visits.ts), for the usage funnel. Daily totals only. */
+  const visits = admin && !only ? (await readVisits()).days : null;
   /** The trial, with companies left to open today: lists name a locked company (CompanyRec.shownName). */
   const trialNamesAll = !!me && accessFor(s, me.id, nowMs) === "trial" && trialOpensLeft(s, me.id, nowMs) > 0;
 
@@ -5620,6 +5638,9 @@ async function fullView(
             finds: findStats(ms, nowMs),
             ...(billingLive() ? { billing: billingStats(ms, idx, nowMs) } : {}),
             ...(storage ? { storage } : {}),
+            // Usage and data freshness (lib/funnel.ts): counts and dates only.
+            usageFunnel: usageFunnel({ s: ms, nowMs, isMember: (id) => idx.byId.has(id), visits: visits ?? {} }),
+            freshness: freshnessOf(seed, ms, g, tracks, nowMs),
           }))(metricsState(s)),
           reportedMessages: reportedMessages(s, memberName),
         }
@@ -5729,6 +5750,23 @@ function lockedViewStats(s: State, nowMs: number): NonNullable<AdminStats["locke
   const w = count(7);
   const m = count(30);
   return { views7: w.views, members7: w.members, unlocked7: w.unlocked, views30: m.views, members30: m.members, unlocked30: m.unlocked };
+}
+
+/**
+ * Data freshness for Pilot metrics' Health (lib/funnel.ts freshness): every live fact with a date
+ * (State.values, and the seed's seat scans by the day they came in), the company each is at, and
+ * the posting date of every open role (as scanSummary counts them open). Counts and dates only.
+ */
+function freshnessOf(seed: Seed, s: State, g: Graph, tracks: Tracks, nowMs: number): Freshness {
+  const facts: { companyId: string | null; at: string }[] = [];
+  for (const [k, v] of Object.entries(s.values)) if (v.status === "live" && v.value && v.at) facts.push({ companyId: refCompany(s, g, k), at: v.at });
+  for (const e of seed.engagements) if (e.addedAt && g.engagements.has(e.id)) facts.push({ companyId: e.companyId, at: e.addedAt });
+  const openRoles: { posted: string | null }[] = [];
+  for (const e of g.engagements.values()) {
+    const t = tracks.get(e.id);
+    if (isOpenRole(e, s, tracks) && !(t && isUnseen(t))) openRoles.push({ posted: t?.postedAt ?? t?.firstSeen ?? null });
+  }
+  return freshness({ nowMs, companies: g.companies.keys(), facts, openRoles });
 }
 
 function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowMs: number, scan: ScanSummary, entityOf: (id: string) => Entity): AdminStats {
@@ -6474,6 +6512,19 @@ export async function perform(
     const scope = a.scope === "all" ? "all" : "next";
     void import("./leaders/run").then((m) => m.runLeaders({ scope })).catch((e) => console.error("leaders run failed", e));
     return { message: `Started on ${scope === "all" ? "every company due" : "the next 200 companies"}. It reads each company's site, four at a time, so it takes a while.` };
+  }
+  if (a?.type === "companyOpened") {
+    // A company record opened: the usage funnel's first open (State.firstOpen, lib/funnel.ts). Written once a member, so later opens change nothing and write nothing.
+    if (opts.dryRun) throw new ActionError(UNKNOWN_ACTION);
+    const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
+    const me0 = memberByToken(seed0, token, s0);
+    if (!me0) throw new ActionError("You're signed out. Sign in again to add, confirm or unlock.");
+    if (s0.firstOpen?.[me0.id]) return { message: "" };
+    if (!companyIndex(viewGraph(seed0, s0)).has(String(a.companyId ?? ""))) return { message: "" };
+    await mutate((d) => {
+      (d.firstOpen ??= {})[me0.id] ??= new Date().toISOString();
+    });
+    return { message: "" };
   }
   // Messages between members live in lib/messages.ts (loaded here, so the two files don't import each other at start).
   if (typeof a?.type === "string" && a.type.startsWith("message.")) return (await import("./messages")).performMessage(token, a, origin);
@@ -8329,7 +8380,10 @@ export async function perform(
         case "lockedView": {
           // A locked company's record opened (or its card expanded): counted once per member, company and UTC day, for Pilot metrics.
           const id = fromPub.get(String(a.companyId ?? "")) ?? "";
-          if (!g.companies.has(id) || !lockedFor(id)) return { message: "" };
+          if (!g.companies.has(id)) return { message: "" };
+          // A company record opened: the usage funnel's first open (lib/funnel.ts).
+          (s.firstOpen ??= {})[me.id] ??= now;
+          if (!lockedFor(id)) return { message: "" };
           const day = now.slice(0, 10);
           const list = (s.lockedViews ??= []);
           if (list.some((x) => x.memberId === me.id && x.companyId === id && x.day === day)) return { message: "" };
@@ -9643,6 +9697,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   if (s.seatClaims) s.seatClaims = s.seatClaims.filter((x) => x.memberId !== id);
   if (s.pendingSeats) s.pendingSeats = s.pendingSeats.filter((x) => x.memberId !== id);
   if (s.lockedViews) s.lockedViews = s.lockedViews.filter((x) => x.memberId !== id);
+  del(s.firstOpen);
+  del(s.visitDays);
   if (s.seatInvites) s.seatInvites = s.seatInvites.filter((x) => x.by !== id);
   if (s.inviteJoins) s.inviteJoins = s.inviteJoins.filter((x) => x.by !== id && x.invitee !== id);
   if (s.seatPrivate) for (const [k, v] of Object.entries(s.seatPrivate)) if (v.by === id) delete s.seatPrivate[k];
@@ -10670,7 +10726,10 @@ export async function touch(token: string | null | undefined, ip?: string): Prom
   if (!me) return;
   const now = Date.now();
   const last = seenAt.get(me.id) ?? Date.parse(s.seen[me.id] ?? "");
-  const due = !(Number.isFinite(last) && now - last < SEEN_EVERY);
+  const today = new Date(now).toISOString().slice(0, 10);
+  // A new UTC day for this member: one more day on Merlin (State.visitDays, the usage funnel's return visits).
+  const newDay = (s.visitDays?.[me.id]?.last ?? "") !== today;
+  const due = !(Number.isFinite(last) && now - last < SEEN_EVERY) || newDay;
   const hash = ip ? ipHashOf(ip) : null;
   const key = `${me.id}:${hash}`;
   const newIp = !!hash && !(s.ips?.[me.id] ?? []).includes(hash) && !ipWriting.has(key);
@@ -10682,6 +10741,8 @@ export async function touch(token: string | null | undefined, ip?: string): Prom
   try {
     await mutate((d) => {
       if (due) d.seen[me.id] = new Date(now).toISOString();
+      const vd = (d.visitDays ??= {});
+      if (vd[me.id]?.last !== today) vd[me.id] = { n: (vd[me.id]?.n ?? 0) + 1, last: today };
       if (hash) keepIp(d, me.id, hash);
       const j = firstIn ? d.inviteJoins?.find((x) => x.invitee === me.id && !x.in) : undefined;
       if (j) j.in = new Date(now).toISOString();

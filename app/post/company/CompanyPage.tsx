@@ -28,6 +28,7 @@ import type { Benchmarks, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { FOUND_NOTE, COMPANY_PRICE_SAY, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { CompanyLogo, IconChevron, IconExternal, IconX, hrefFor, post, useToast, val } from "../../ui/shared";
+import { noteOpened } from "../opened";
 import { COMPANY_GTM, fitReason, fnGap, namedFn, shown, type CoInfo, type SeatInfo } from "../model";
 import { Pro, useUi } from "../ui";
 import { planPrice } from "../price";
@@ -165,6 +166,8 @@ export function CompanyRecord(props: CompanyRecordProps) {
   // A locked company's page opened: counted for Pilot metrics' demand (once a member, company and day; counts only).
   useEffect(() => {
     if (c.hidden && !c.found) void post({ action: { type: "lockedView", companyId: c.id } });
+    // Any other company record: the usage funnel's first open (once a page load).
+    else noteOpened(c.id);
   }, [c.id, c.hidden, c.found]);
 
   // Opening a company (or stepping to the next with J or K): its tab, the top of the page, and focus on its title.
