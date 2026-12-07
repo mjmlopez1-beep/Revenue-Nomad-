@@ -41,6 +41,7 @@ import {
   AWAY_MAX, FILE_MAX_BYTES, IMPORTS_DAILY, TARGETS_MAX, fromFile, lockedMatchesHidden, lockedWaysWords, namesOnlyWords, waysWords,
   type CompanyPathsView, type ContactRow, type KnownPersonView, type KnownView, type LinkedInRow, type MemberPaths, type PathsAnswer, type PathsState, type PathView, type TargetView,
 } from "./types";
+import { EMPTY_SOURCES, warmLine, type PeopleCount } from "../countRules";
 
 /**
  * People you know and ways in are on (RN_PATHS, on unless set to "off"). They need no Google: the
@@ -502,6 +503,32 @@ export function foundFor(seed: Seed, s: State, m: Member, nowMs: number): Found 
   return hit;
 }
 
+/**
+ * People you know, counted once (lib/countRules.ts): everyone the member knows at a company on Merlin, from all their
+ * sources merged, never the member, never someone set aside, those at locked companies too. knownView, the import's
+ * answer, Home, the nav, My Network, Warm Paths and the connector all read this count (lib/counts.ts peopleYouKnow).
+ */
+export function knownTally(seed: Seed, s: State, m: Member, nowMs = Date.now()): PeopleCount {
+  const f = foundFor(seed, s, m, nowMs);
+  const hide = lockedMatchesHidden();
+  const p = pathsOf(s, m.id);
+  const bySource = EMPTY_SOURCES();
+  let listed = 0;
+  let atLocked = 0;
+  // f.contacts holds everyone but those set aside ("Not a relationship"): the same people knownView lists, by its rules.
+  for (const c of f.contacts.values()) {
+    if (c.member === m.id || (c.nameKey && c.nameKey === f.me.nameKey)) continue;
+    // At no company on Merlin (a seat holder they know is listed apart, never counted here).
+    if (!c.companyId && !c.member) continue;
+    const held = hide && !!c.companyId && !c.member && !f.me.visible(c.companyId) && fromFile(c.src);
+    if (held) atLocked++;
+    else listed++;
+    // By source, only people at a company on Merlin: the "N at companies on Merlin" beside a file's rows.
+    if (c.companyId) for (const x of c.src) bySource[x] = (bySource[x] ?? 0) + 1;
+  }
+  return { known: listed + atLocked, listed, atLocked, bySource, files: { linkedin: p?.linkedin ? p.linkedin.rows.length : null, csv: p?.csv ? p.csv.rows.length : null } };
+}
+
 /** Saved views a company matches by free facts: an open role or a seat there in the view's function, the company's facts in its lists. */
 export function viewsMatching(seed: Seed, s: State, views: SavedSearch[], companyId: string): string | null {
   if (!views.length) return null;
@@ -673,6 +700,7 @@ export async function pathsView(token: string | null, nowMs = Date.now()): Promi
   const { seed, s, m } = w;
   const p = pathsOf(s, m.id);
   const f = foundFor(seed, s, m, nowMs);
+  const tally = knownTally(seed, s, m, nowMs);
   let ball = new Set<string>();
   // The Crystal Ball reads the whole table (seconds on the real seed after any change): only worth it when there is a way in to place.
   if (f.byCompany.size)
@@ -695,8 +723,11 @@ export async function pathsView(token: string | null, nowMs = Date.now()): Promi
   targets.sort((a, b) => b.r - a.r || Number(b.ball) - Number(a.ball) || b.count - a.count || a.id.localeCompare(b.id));
   return {
     on: true,
-    linkedin: p?.linkedin ? { at: p.linkedin.at, rows: p.linkedin.rows.length, matched: f.matched, skipped: p.linkedin.skipped, namesOnly: !!p.linkedin.namesOnly, byLink: f.byLink } : null,
-    csv: p?.csv ? { at: p.csv.at, rows: p.csv.rows.length, matched: f.csvMatched, skipped: p.csv.skipped } : null,
+    // At companies on Merlin, from each file: the people you know (knownTally) that file brought, so a file's line and the
+    // people-you-know count are one count wherever the file is the only source.
+    linkedin: p?.linkedin ? { at: p.linkedin.at, rows: p.linkedin.rows.length, matched: tally.bySource.linkedin, skipped: p.linkedin.skipped, namesOnly: !!p.linkedin.namesOnly, byLink: f.byLink } : null,
+    csv: p?.csv ? { at: p.csv.at, rows: p.csv.rows.length, matched: tally.bySource.csv, skipped: p.csv.skipped } : null,
+    known: tally,
     googleOn: networkOn(),
     importsLeft: Math.max(0, IMPORTS_DAILY - importsToday(p, nowMs)),
     targets: targets.slice(0, TARGETS_MAX).map(({ r: _r, ...t }) => t), // eslint-disable-line @typescript-eslint/no-unused-vars
@@ -729,16 +760,19 @@ export async function pathsLine(member: Member, companyPub: string, nowMs = Date
   return {};
 }
 
-/** my_account's one line: how many companies the member has a way into through people they know. Counts only. */
+/**
+ * my_account's one line: warm paths, the one count every screen shows (lib/countRules.ts WarmCount, from warmOf), with the
+ * part at locked companies said apart. Counts only, never who.
+ */
 export async function accountPathsLine(member: Member, nowMs = Date.now()): Promise<{ smart_ways_in?: string }> {
   if (!pathsOn()) return {};
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  const f = foundFor(seed, s, member, nowMs);
-  const k = f.byCompany.size;
-  const held = lockedWaysWords(f.lockedWays.size);
-  if (!k && !held) return {};
-  const line = k ? `Ways in through people you know at ${k} ${k === 1 ? "company" : "companies"}. Your hidden paths on Your network in Merlin lists them with who to ask.` : "";
-  return { smart_ways_in: [line, held].filter(Boolean).join(" ") };
+  const { warmOf } = await import("./ways");
+  const wc = warmOf(seed, s, member, nowMs).warmCount;
+  if (!wc || !wc.companies) return {};
+  const head = `${warmLine(wc.companies)} through people you know or a fellow fractional, the count Warm Paths shows.`;
+  const open = wc.open ? `${wc.open.toLocaleString("en-US")} of them ${wc.open === 1 ? "is a company" : "are companies"} you can see: Warm Paths in Merlin lists them with who to ask.` : "";
+  return { smart_ways_in: [head, open, lockedWaysWords(wc.locked)].filter(Boolean).join(" ") };
 }
 
 /* ---------- People I know (the People page, the person bubble) ---------- */
@@ -834,6 +868,7 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
     // One count of warm paths at locked companies, the one Warm Paths and the import show (foundFor's lockedWays).
     locked: hide ? foundFor(seed, s, m, nowMs).lockedWays.size : locked.size,
     lockedPeople,
+    count: knownTally(seed, s, m, nowMs),
     holders: holders.slice(0, KNOWN_MAX),
     sources: { google: networkOn() && !!(s as WithPaths).network?.[m.id]?.google, linkedin: p?.linkedin ? p.linkedin.rows.length : null, csv: p?.csv ? p.csv.rows.length : null, messages },
   };

@@ -19,6 +19,7 @@ import {
 import type { AskFilters, AskKind } from "@/lib/ask";
 import { HIRED_WINDOWS } from "@/lib/hired";
 import { rankLike } from "./lookalikes";
+import { TRIAL_OPENS_SAY } from "@/lib/priceWords";
 
 export type FindKind = AskKind | "lookalikes";
 export const KIND_LABEL: Record<FindKind, string> = { companies: "Companies", people: "People", seats: "Seats", roles: "Open roles", fractionals: "Fractionals", lookalikes: "Lookalikes" };
@@ -463,7 +464,7 @@ export const NOTES: Record<FindKind, (first: boolean, plan?: "free" | "trial" | 
       ? "Every company here is open on your plan, with no credit. Save the list to keep it and get its alert."
       : first
         ? plan === "trial"
-          ? "Names stay hidden in the preview. Save the list, then open your first company from the table. Your trial opens up to 40 a day free."
+          ? `Names stay hidden in the preview. Save the list, then open your first company from the table. Your trial opens ${TRIAL_OPENS_SAY}, free.`
           : "Names stay hidden in the preview. Save the list, then open your first company from the table."
         : "Names stay hidden in the preview. Saving the list keeps them locked until you choose what to open.",
   // Pro and Close show every name, title, holder and rate with no credit; the trial opens them with the company (screen-by-screen audit, find).

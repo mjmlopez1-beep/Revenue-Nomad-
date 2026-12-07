@@ -59,6 +59,7 @@ import { Glyph, Trail, WelcomeBanner } from "../ui/fractions/art";
 import { BrandMark } from "../ui/BrandMark";
 import { radioKeys, radioTab } from "../post/radioGroup";
 import { withCommas } from "@/lib/withCommas";
+import { COMPANY_SAY } from "@/lib/priceWords";
 
 export interface OnboardingProps {
   view: View;
@@ -723,7 +724,7 @@ function StepYou({
           {trial
             ? // The price once, for this member's plan: the trial's free opens (the 2-credit price is for after them, and for Free).
               `. ${trialWords(TRIAL_DAYS)} starts when you finish here, no card. ${TRIAL_RULE}`
-            : `. A company is 2 credits, and on the Free plan one ${FEATURE_NAME} company a day opens free. ${seatNameWho()}`}
+            : `. A company is ${COMPANY_SAY}, and on the Free plan one ${FEATURE_NAME} company a day opens free. ${seatNameWho()}`}
         </span>
       </p>
 

@@ -31,8 +31,8 @@ import { fitOrder, icpIsBlank, practiceFit, type FitFacts } from "../idealClient
 import type { RadarKind } from "../radar/types";
 import { signalsFor, signalsMode } from "./flag";
 import {
-  ACTNOW_LIMITS, DEFAULT_PREFS, FRESH_MAX, TICK_MS, chipWords, cleanPrefs, freshFor, notNowUntil, ruleMiss, whyLine,
-  type ActNowChip, type ActNowMember, type ActNowRow, type ActNowState, type ActNowView, type RuleSignal, type SignalPrefs,
+  ACTNOW_LIMITS, actNowCut, DEFAULT_PREFS, FRESH_MAX, TICK_MS, chipWords, cleanPrefs, freshFor, notNowUntil, ruleMiss, whyLine,
+  type ActNowChip, type ActNowCut, type ActNowMember, type ActNowRow, type ActNowState, type ActNowView, type RuleSignal, type SignalPrefs,
 } from "./types";
 
 const DAY = 86_400_000;
@@ -105,6 +105,8 @@ export interface Computed {
   prefs: SignalPrefs;
   /** The trial has opened today's companies: the rest are described until tomorrow (lib/radar crystalNames "capped"). */
   trialCap?: boolean;
+  /** How the list was cut (lib/signals/types.ts actNowCut). */
+  cut?: ActNowCut;
 }
 
 export const prefsOf = (s: State, memberId: string): SignalPrefs => {
@@ -200,7 +202,8 @@ export async function computeActNow(c: Ctx, raw: RawSignal[], prefsIn?: SignalPr
       ...(name ? { name } : {}),
       about: aboutWords(co),
       locked: !name,
-      fit: { band: fit.band, n: fit.matched, of: fit.known },
+      // Out of every criterion the ideal client names, as every page says a fit (app/post/ui3/model.ts fitFor).
+      fit: { band: fit.band, n: fit.matched, of: fit.known ? fit.asked : 0 },
       chips,
       way,
       why: whyLine(fit.band, client, chips[0].words, way),
@@ -211,9 +214,11 @@ export async function computeActNow(c: Ctx, raw: RawSignal[], prefsIn?: SignalPr
     keys.set(companyId, list.map((y) => y.x.key));
     byId.set(companyId, row);
   }
-  // Newest signal first; then more signals at once, then the better fit.
-  rows.sort((a, b) => b.newest.localeCompare(a.newest) || b.chips.length - a.chips.length || b.order - a.order || a.id.localeCompare(b.id));
-  return { rows: rows.map(({ order: _o, ...r }) => r), keys, byId, ready: true, icp, prefs, ...(names === "capped" ? { trialCap: true } : {}) }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  // Best fit first (the one fit, out of every criterion the ideal client names), then the newest signal; cut short (actNowCut).
+  const cutTo = actNowCut(rows, practiceFit(p.icp, {}).asked, prefs.fit);
+  const kept = new Set(cutTo.rows.map((r) => r.id));
+  for (const id of [...byId.keys()]) if (!kept.has(byId.get(id)!.id)) (byId.delete(id), keys.delete(id));
+  return { rows: cutTo.rows.map(({ order: _o, ...r }) => r), keys, byId, ready: true, icp, prefs, ...(rows.length ? { cut: cutTo.cut } : {}), ...(names === "capped" ? { trialCap: true } : {}) }; // eslint-disable-line @typescript-eslint/no-unused-vars
 }
 
 /* ---------- the API ---------- */
@@ -236,6 +241,7 @@ function viewOf(seed: Seed, s: State, m: Member, nowMs: number, got: Computed): 
     icp: got.icp,
     rows: got.rows,
     ...(got.trialCap ? { trialCap: true as const } : {}),
+    ...(got.cut ? { cut: got.cut } : {}),
     counts: {
       companies: got.rows.length,
       signals: got.rows.reduce((n, r) => n + r.chips.length, 0),

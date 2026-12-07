@@ -26,6 +26,7 @@
  */
 import { FUNCTIONS, INDUSTRY_GROUPS, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RELATIONSHIPS } from "./tableFields";
 import { COUNTRIES_FIRST, REGIONS } from "./geo";
+import { FIND_SAY } from "./priceWords";
 
 /* ---------- the plan ---------- */
 
@@ -652,7 +653,7 @@ const COST: Record<AskPage, string> = {
   rates: "Free",
   credits: "Free",
   warm: "Free",
-  lookup: "Looking one up is free, up to 25 new companies a day",
+  lookup: `Looking one up is ${FIND_SAY}`,
   proposals: "Drafting uses your allowance, only when you start it",
   pipeline: "Free",
 };

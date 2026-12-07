@@ -15,6 +15,7 @@ import { planShow } from "@/lib/soon";
 import { EARN_CAP, OPEN_LINE, REFERRAL_BONUS, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { SENDER_DUTY } from "@/lib/proposals/types";
 import { ContactLine, LegalShell, TERMS_VERSION, type Part } from "../legal/LegalShell";
+import { EARN_WINDOW } from "@/lib/priceWords";
 
 /** Revenue Nomad is registered in Connecticut: its law governs these terms. */
 export const GOVERNING_LAW = "the State of Connecticut";
@@ -104,7 +105,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
             <li>
               <h3 className="df-h3">Free</h3>
               <p>
-                {starter} credits to start. You earn 1 credit for each missing fact you add, and 1 for confirming a fact another member added (the first {CONFIRM_FIRST} members for a new fact, then 1 member every {CONFIRM_MONTHS} months once it is verified), up to {EARN_CAP} a day. {CONFIRM_WRONG_RULE} {FREE_SAVED_VIEWS} saved view with the weekly email, the
+                {starter} credits to start. You earn 1 credit for each missing fact you add, and 1 for confirming a fact another member added (the first {CONFIRM_FIRST} members for a new fact, then 1 member every {CONFIRM_MONTHS} months once it is verified), up to {EARN_CAP} {EARN_WINDOW}. {CONFIRM_WRONG_RULE} {FREE_SAVED_VIEWS} saved view with the weekly email, the
                 median rates in the benchmarks. Agent access, connecting your own assistant to Merlin, is not included: it is on {TIER_NAME.pro} and {TIER_NAME.close}.
               </p>
             </li>

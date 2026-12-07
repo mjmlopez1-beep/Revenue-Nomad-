@@ -1,3 +1,4 @@
+import { fileLine } from "@/lib/countRules";
 import { GOOGLE_FROM, googleAddedWords, type KnownCounts } from "../network/googleAdded";
 
 /** My Network's Connect your network picker, as data (ImportPicker.tsx draws it): the three sources and what each holds now. */
@@ -15,10 +16,9 @@ export const IMPORT_SOURCES: readonly { k: ImportSource; name: string; icon: "go
  * Merlin", or what it takes ("Connect in one step", "Not on for Merlin yet").
  */
 export function importStatus(k: ImportSource, x: { googleOn: boolean; googleReady: boolean; googleConnected: boolean; li: { rows: number; matched: number } | null; csv: { rows: number; matched: number } | null }): string {
-  const ppl = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
   if (k === "google") return !x.googleOn ? "Not on for Merlin yet" : x.googleConnected ? "Connected" : x.googleReady ? "Contacts and calendar, read-only" : "Not set up on Merlin yet";
   const info = k === "linkedin" ? x.li : x.csv;
-  if (info) return `${ppl(info.rows)}, ${info.matched.toLocaleString("en-US")} at companies on Merlin`;
+  if (info) return fileLine(k, info.rows, info.matched);
   return k === "linkedin" ? "Connections.csv from your own export" : "Any list with a name and a company";
 }
 

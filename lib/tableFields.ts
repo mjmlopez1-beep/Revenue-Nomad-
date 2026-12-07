@@ -278,7 +278,7 @@ export const STATUSES = ["Open role", "Active", "Ended", "Closed"];
 export const HIDDEN_COMPANY = "Locked company";
 /**
  * Credits to unlock a company: its name, website, logo, LinkedIn and About, with the job posting and
- * posted rate of each open role there. Who held a seat there (1 credit) and its people open after it.
+ * posted rate of each open role there. Who held a seat there shows free once it is open (PEERS_FREE), and its people open after it.
  */
 export const COMPANY_PRICE = 2;
 /** "2 credits", for copy. */
@@ -356,10 +356,13 @@ export const FIND_NONE = "No company with that exact name or website.";
 export const FOUND_NOTE = "Found by its exact name";
 /** Unlock company on a record opened from such a search. */
 
+/** find_company: new companies a member can find by exact name in any rolling 24 hours, on Free, and on Pro or a trial (lib/table.ts revealCap). */
+export const REVEAL_DAILY_FREE = 25;
+export const REVEAL_DAILY_PRO = 100;
 /** Max credits a member can earn in any rolling 24 hours: fills, invite and confirmation bonuses together. Bonuses past it are held and paid as room opens. */
 export const EARN_CAP = 25;
 /** Free keeps earning like every plan: up to EARN_CAP credits in any 24 hours, for as long as they are a member (no taper after the first days). */
-export const FREE_EARN_RULE = `On Free you keep earning up to ${EARN_CAP} credits a day, for as long as you're a member.`;
+export const FREE_EARN_RULE = `On Free you keep earning up to ${EARN_CAP} credits in any 24 hours, for as long as you're a member.`;
 /** Credits for inviting a fellow fractional, paid to both once the new member adds their first fact. */
 export const REFERRAL_BONUS = 10;
 /** Paid invites per member per 30 days. */

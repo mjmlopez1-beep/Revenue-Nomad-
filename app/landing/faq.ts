@@ -10,6 +10,7 @@ import { FREE_SAVED_VIEWS, PRICES, TOPUP_CREDITS, TRIAL_LABEL, WORKFLOW_PLAN } f
 import { SCAN_ROLE_FREE } from "./prices";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { RATE_FLOOR, RATE_INDEX_FLOOR } from "@/lib/rates";
+import { COMPANY_SAY, EARN_WINDOW } from "@/lib/priceWords";
 
 /** Unlocks an account gets in its first 24 hours, then in any 24 hours after (the server's limits). */
 const DAY_ONE_UNLOCKS = 25;
@@ -68,7 +69,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "What does an open role cost?",
-      `Its title is free, and so are the company's industry, size, revenue and region. On Free the company's name is locked until you unlock it: 2 credits show the company and the job posting of each open role there, with the posted rate and hours when the posting gave them. The people there open after the company, and so do who held its seats, free. ${paid} every company opens with no credit, and your trial opens up to ${TRIAL_OPENS_DAILY} a day. The preview on the homepage names a few hiring companies as a sample.`,
+      `Its title is free, and so are the company's industry, size, revenue and region. On Free the company's name is locked until you unlock it: ${COMPANY_SAY} show the company and the job posting of each open role there, with the posted rate and hours when the posting gave them. The people there open after the company, and so do who held its seats, free. ${paid} every company opens with no credit, and your trial opens up to ${TRIAL_OPENS_DAILY} a day. The preview on the homepage names a few hiring companies as a sample.`,
     ],
     [
       "What does a seat cost to see?",
@@ -145,7 +146,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
       "Report it. You stop seeing it right away, and so does everyone once a second member reports it, until Merlin reviews it. A seat holder's report on their own seat hides it at once. A job posting that is still listed stays up for others while Merlin checks. If Merlin removes a fact, the member who added it loses that credit and everyone who unlocked it gets theirs back.",
     ],
     [
-      `Why can I only earn ${EARN_CAP} credits a day?`,
+      `Why can I only earn ${EARN_CAP} credits ${EARN_WINDOW}?`,
       `So nobody has a reason to add guesses for credits. Confirming facts, and invite and confirmation bonuses, count toward the ${EARN_CAP}. A bonus that would take you past it is held and paid when you have room.`,
     ],
     [

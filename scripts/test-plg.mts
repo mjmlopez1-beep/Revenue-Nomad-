@@ -371,7 +371,7 @@ async function main() {
   /* ---------- 10. no Free earning taper, with the clock moved ---------- */
   console.log("\n10. Free keeps earning up to 25 a day, past the first 30 days too");
   check("the taper's constants are gone, the daily cap is 25", !("FREE_TAPER_DAYS" in F) && !("FREE_TAPER_CAP" in F) && !("TAPER_RULE" in F) && F.EARN_CAP === 25);
-  check("the rule as members read it", F.FREE_EARN_RULE === "On Free you keep earning up to 25 credits a day, for as long as you're a member.");
+  check("the rule as members read it", F.FREE_EARN_RULE === "On Free you keep earning up to 25 credits in any 24 hours, for as long as you're a member.");
   const fill = (tok: string, k: number, field = "hq", value = "Austin, TX") => t.perform(tok, { type: "fill", entity: "company", id: P(k), field, value }, BASE);
   const ta0 = await credits(TAPER);
   for (let k = 0; k < 11; k++) await fill(TAPER, k);

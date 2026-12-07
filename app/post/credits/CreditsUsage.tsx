@@ -34,7 +34,7 @@ import {
   REFERRAL_BONUS,
 } from "@/lib/tableFields";
 import { FEATURE_NAME } from "@/lib/radar/types";
-import { PRICE_SAY } from "@/lib/priceWords";
+import { EARN_WINDOW, PRICE_SAY } from "@/lib/priceWords";
 import { IconSearch, Num } from "../../ui/shared";
 import { atTime, plural } from "../hooks";
 import { ledgerLine, owedLine, unlockLimitLine } from "../ledger";
@@ -491,8 +491,8 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
               {plan.pause === "now"
                 ? `On Free until ${planDay(plan.pausedUntil)}, then your plan comes back.`
                 : plan.paidEnded
-                  ? `Your ${paidName(plan.paidEnded.tier)} plan ended on ${planDay(plan.paidEnded.at)}. You keep earning up to ${me.earnCap} credits a day.`
-                  : `You keep earning up to ${me.earnCap} credits a day, for as long as you are a member.`}
+                  ? `Your ${paidName(plan.paidEnded.tier)} plan ended on ${planDay(plan.paidEnded.at)}. You keep earning up to ${me.earnCap} credits ${EARN_WINDOW}.`
+                  : `You keep earning up to ${me.earnCap} credits ${EARN_WINDOW}, for as long as you are a member.`}
             </span>
           )}
           <button
@@ -985,7 +985,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
             )}
             {planKind(me) === "trial" && <li>Your trial opens up to {TRIAL_OPENS_DAILY} companies a day, each with everything on it. Nothing is spent on them.</li>}
             <li>
-              Invite bonuses count toward the {EARN_CAP} a day. Someone who
+              Invite bonuses count toward the {EARN_CAP} {EARN_WINDOW}. Someone who
               joins from your own internet connection earns no bonus.
             </li>
             {plan && <li>{FREE_EARN_RULE}</li>}

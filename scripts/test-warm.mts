@@ -49,7 +49,7 @@ const ym = (monthsAgo: number) => new Date(NOW - monthsAgo * 30.44 * DAY).toISOS
 const dir = mkdtempSync(path.join(tmpdir(), "rn-warm-"));
 
 /* ---------- the made-up world ---------- */
-const co = (id: string, name: string, industry = "SaaS", employees = "51–200", hq = "Austin, TX") => ({ id, fields: { name, website: `${id.slice(2)}.example`, industry, employees, hq } });
+const co = (id: string, name: string, industry = "SaaS", employees = "51–200", hq = "Austin, TX", motion?: string) => ({ id, fields: { name, website: `${id.slice(2)}.example`, industry, employees, hq, ...(motion ? { motion } : {}) } });
 const seat = (id: string, companyId: string, fn: string, operator: string, start: string, end: string | null) => ({
   id,
   companyId,
@@ -58,7 +58,7 @@ const seat = (id: string, companyId: string, fn: string, operator: string, start
 const role = (id: string, companyId: string, fn: string) => ({ id, companyId, fields: { source: "Demand scan", function: fn, role: `Fractional VP ${fn}`, status: "Open role", type: "Fractional" } });
 const NAMES = ["Northwind Clinics", "Cedar and Pine", "Halcyon Freight", "Larkspur Learning", "Bluegate Systems", "Fernhill Software", "Quillmoor", "Kestrel Analytics", "Pinecrest Data", "Redwood Pay", "Sable Works", "Osprey Legal", "Tallgrass Foods", "Mesa Robotics", "Wren Print", "Dunmore Hotels", "Alder Row Dental", "Brightwater Labs"];
 const IDS = NAMES.map((_, i) => `c_${String.fromCharCode(97 + i)}${String.fromCharCode(97 + i)}`);
-const companies = NAMES.map((name, i) => co(IDS[i], name, i % 3 === 2 ? "Logistics" : "SaaS", i % 4 === 3 ? "201–500" : "51–200"));
+const companies = NAMES.map((name, i) => co(IDS[i], name, i % 3 === 2 ? "Logistics" : "SaaS", i % 4 === 3 ? "201–500" : "51–200", "Austin, TX", i % 2 === 0 ? "Inside sales" : undefined));
 const engagements = [
   // Rita (in the directory): Marketing now at the first, Marketing and Finance before (never Sales now: a Sales peer's
   // current client is never a way in for a Sales member, acceptance F4; Sam below is that case).
@@ -110,7 +110,7 @@ const state = {
   unlocks: Object.fromEntries(OPEN.map((id) => [`${id}.identity`, ["mem_jo"]])),
   seen: Object.fromEntries(seed.members.map((m) => [m.id, ago(1)])),
   profiles: {
-    mem_jo: { function: "Sales", title: "Fractional VP Sales", onboarded: true, icp: { industries: ["SaaS", "Logistics"], employees: ["51–200", "201–500"], revenue: [], countries: [] } },
+    mem_jo: { function: "Sales", title: "Fractional VP Sales", onboarded: true, icp: { industries: ["SaaS", "Logistics"], employees: ["51–200", "201–500"], revenue: [], countries: [], motion: ["Inside sales"] } },
     mem_rita: { fractionals: true, onboarded: true },
     mem_nell: { fractionals: true, onboarded: true },
     mem_hugo: { fractionals: false, onboarded: true },
@@ -202,7 +202,7 @@ async function main() {
   check("capped: each filter counts what picking it lists", capped.ball === many.filter((r) => r.ball).length && capped.hiring === 2 && capped.fellow === 100 && capped.lists.get("Top accounts") === many.filter((r) => r.list).length);
   const wsrc = readFileSync(new URL("../app/post/network/WarmPaths.tsx", import.meta.url), "utf8");
   check("the page reads its counts from warmCounts, says when the list is capped, and calls the hiring filter a count of companies", /const wc = warmCounts\(rows,/.test(wsrc) && /Your best \{n\(wc\.all\)\} of the \{n\(wc\.total\)\} companies that fit you/.test(wsrc) && /label: "Companies hiring now", n: wc\.hiring/.test(wsrc) && !/v\.countsAll/.test(wsrc));
-  check("the lines say where they sit, honestly, in band words (never a percentage)", /^(Fit \d of 5 or more|The better fitting half)$/.test(v.lines.fit.words) && /^(Warm intro|Good path or warmer|Any way in|Your warmer half of these ways in|No way in yet)$/.test(v.lines.way.words) && !/%/.test(v.lines.way.words), v.lines);
+  check("the lines say where they sit, honestly, in band words (never a percentage)", /^(\d or more of your ideal client's criteria match|The better fitting half)$/.test(v.lines.fit.words) && /^(Warm intro|Good path or warmer|Any way in|Your warmer half of these ways in|No way in yet)$/.test(v.lines.way.words) && !/%/.test(v.lines.way.words), v.lines);
   check("the warmest way in is said: the best of the marks' scores, in words", v.warmest === Math.max(...v.rows.map((r) => r.best ?? 0)) && v.warmestWay === (v.warmest === null ? null : R.wayBandOf(v.warmest)), [v.warmest, v.warmestWay]);
   check("every row's way in is its band word, from the same score that orders it", v.rows.every((r) => (r.best === null ? r.way === null : r.way === R.wayBandOf(r.best) && R.WAY_BANDS.includes(r.way!))), v.rows.map((r) => [r.best, r.way]));
   check("three bands, coldest first, split at the warm line: Long shot, Good path, Warm intro", R.WAY_BANDS.join("|") === "Long shot|Good path|Warm intro" && R.wayBandOf(R.WARM_EST) === "Warm intro" && R.wayBandOf(R.WARM_EST - 5) === "Good path" && R.wayBandOf(R.GOOD_EST) === "Good path" && R.wayBandOf(R.GOOD_EST - 5) === "Long shot" && R.wayBandOf(85) === "Warm intro" && R.wayBandOf(5) === "Long shot");
@@ -212,7 +212,7 @@ async function main() {
   check("Warm intros counts only routes with an introducer: a direct connection as warm is not one", typed.warmIntro === 1, typed);
   check("the band filter: Warm intros counts companies whose best way in is a Warm intro, never a percentage threshold", banded.warmIntro === 1 && /\{ k: "warm", label: "Warm intros", n: wc\.warmIntro \}/.test(wsrc) && /!f\.warm \|\| \(r\.wayType \?\? r\.way\) === "Warm intro"/.test(wsrc) && !/35% or more/.test(wsrc), banded);
   check("a cold note to who decides is the weakest way in, and says so", v.rows.filter((r) => r.src === "direct").every((r) => !r.locked ? /^A cold note to /.test(r.via ?? "") : true) && v.rows.some((r) => r.src === "direct"), v.rows.filter((r) => r.src === "direct").map((r) => r.via));
-  check("fit is of five, and says which", v.rows.every((r) => r.fit >= 0 && r.fit <= 5 && r.fit === r.fitWords.length && r.fitWords.every((x) => ["function", "industry", "size", "revenue", "a hiring signal"].includes(x))));
+  check("fit is the one ideal-client fit: matched of the criteria asked, and says which", v.rows.every((r) => r.fit >= 0 && r.fit <= r.fitOf && r.fitOf === 3 && r.fit === r.fitWords.length && r.fitWords.every((x) => ["industry", "size", "sales motion"].includes(x))) && v.rows.some((r) => r.fit === 3) && v.rows.some((r) => r.fit === 2), v.rows.map((r) => [r.fit, r.fitOf, r.fitWords]));
   const all = JSON.stringify(v);
   check("a fellow who keeps out of the directory is never on a route and never named", !all.includes("Hugo") && !all.includes("Hiddenqa"));
   const locked = v.rows.filter((r) => r.locked);

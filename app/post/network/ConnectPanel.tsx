@@ -20,6 +20,7 @@
  * After a file goes in it says what Merlin found, from the member's own counts (never a guess):
  * how many people they know at companies on Merlin, the warmest three, and the next step.
  */
+import { fileLine } from "@/lib/countRules";
 import { LINKEDIN } from "@/lib/externalSteps";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAutoPick } from "./useAutoPick";
@@ -93,7 +94,7 @@ function statusOf(k: SourceKey, paths: PathsView | null, google: { on: boolean; 
   const info = k === "linkedin" ? paths?.linkedin : paths?.csv;
   if (!info) return null;
   if (k === "linkedin" && info.namesOnly) return `${n(info.rows)} connections, ${n(info.byLink ?? 0)} matched by profile link. Added ${fmtDay(info.at)}`;
-  return `${n(info.rows)} ${k === "linkedin" ? "connections" : "contacts"}, ${n(info.matched)} at companies on Merlin. Added ${fmtDay(info.at)}`;
+  return `${fileLine(k === "linkedin" ? "linkedin" : "csv", info.rows, info.matched)}. Added ${fmtDay(info.at)}`;
 }
 
 /** The first visit's "Step 3 of 6": its eyebrow and its close. */

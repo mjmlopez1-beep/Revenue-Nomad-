@@ -125,7 +125,7 @@ async function main() {
   check("no earning button reads '+1 credit' on the company page, rates or benchmarks", plus.length === 0, plus);
   check("spend labels unchanged: Unlock email · 1 credit", /Unlock \{s\.field === "email" \? "email" : "phone"\} · \{s\.price \?\? 1\} credit/.test(card));
   const rules = creditRules({ earnCap: 25, proOpens: false, crystal: "none" as never });
-  check("How credits work: spend, earn by adding (the member's own cap), earn by confirming, ask first", rules.length === 4 && /up to 25 a day/.test(rules[1].s) && /first 3 members/.test(rules[2].s) && /asks before it spends/.test(rules[3].s), rules);
+  check("How credits work: spend, earn by adding (the member's own cap), earn by confirming, ask first", rules.length === 4 && /up to 25 credits in any 24 hours/.test(rules[1].s) && /first 3 members/.test(rules[2].s) && /asks before it spends/.test(rules[3].s), rules);
   const how = src("app/post/ui3/HowCredits.tsx");
   check("HowCreditsWork: one link that opens the rules in place, and See your credits", /How credits work/.test(how) && /aria-expanded=\{open\}/.test(how) && /creditRules\(c\.me\)/.test(how) && /openPage\("credits"\)/.test(how));
 

@@ -20,6 +20,7 @@
  *   Status    Pitched (the member wrote to the company: their pipeline at Sent or later), New
  *             (first seen since their last visit, and not opened here yet), else Seen.
  */
+import { fitCount, fitFor, fitSentence } from "../ui3/model";
 import { evidenceLine } from "@/lib/billing/rules";
 import { roleAgoWords, roleDateWords } from "@/lib/roleDates";
 import { closestOf } from "../workbench/closest";
@@ -27,10 +28,12 @@ import type { EngagementRec, Me, SavedViewRec } from "@/lib/tableTypes";
 import { wayBandOf } from "@/lib/paths/rank";
 import type { ColumnDef, Fill } from "../workbench/columns";
 import {
-  absolutePlace, criteriaOf, dayOf, icpMatch, icpParts, icpUnknown, isOpenRole, namedFn, newThisWeek, openSince, shown, sortRows, withIcpSpelled,
+  absolutePlace, criteriaOf, dayOf, icpMatch, isOpenRole, namedFn, newThisWeek, openSince, shown, sortRows, withIcpSpelled,
   type CoInfo, type Filters, type HireCounts, type Row, type SortKey,
 } from "../model";
 import { withCommas } from "@/lib/withCommas";
+import { TRIAL_OPENS_SAY } from "@/lib/priceWords";
+import { COMPANY_PRICE } from "@/lib/tableFields";
 
 export type HireView = "mine" | "all" | "pitched" | "closed";
 export type HireChip = "fresh" | "rate" | "path" | "icp";
@@ -120,39 +123,39 @@ export function sizeHq(i: CoInfo): { size: string; hq: string } {
 export const FIT_LABEL = ["Not your function", "Possible", "Good", "Strong"] as const;
 export interface Fit {
   tier: 0 | 1 | 2 | 3;
-  label: (typeof FIT_LABEL)[number];
+  /** The one fit's count ("3 of 9 match", app/post/ui3/model.ts fitCount), or "Not your function". */
+  label: string;
   why: string;
+  /** The one fit's order (fitFor), for sorting by fit. -1 for a role in another function. */
+  order: number;
 }
 
 /**
- * How a role fits the member: another function is "Not your function" (refer it to a peer); then the
- * company against their ideal client. A confirmed match is Strong where the company hired
- * fractionals before, else Good; a maybe (a part not on file) is Good with past hires, else
- * Possible; a known part that conflicts is Possible. Without an ideal client, their function is Good.
+ * How a role fits the member: another function is "Not your function" (refer it to a peer); then the company against
+ * their ideal client, the one fit every page shows (app/post/ui3/model.ts fitFor: criteria matched out of every one the
+ * ideal client names), its band as the tier (Strong 3, Good 2, else 1). Without an ideal client, their function is Good.
  */
-export function fitOf(r: Row, me: Pick<Me, "function" | "icp">): Fit {
+export function fitOf(r: Row, me: Pick<Me, "function" | "icp" | "clients">): Fit {
   const e = r.e;
-  const i = r.i;
   const mine = namedFn(me.function);
   const fn = e ? fnOf(e) : null;
-  const mk = (tier: Fit["tier"], why: string): Fit => ({ tier, label: FIT_LABEL[tier], why });
-  if (mine && fn && fn !== mine) return mk(0, `${fn}, not ${mine}`);
-  const m = icpMatch(me.icp, i.c);
-  const hired = i.c.friendly.fractional > 0;
-  const ind = shown(i.c.cells.industry);
-  const rev = shown(i.c.cells.revenue);
-  const emp = shown(i.c.cells.employees);
-  if (m === null) return mk(fn && mine && fn === mine ? 2 : 1, fn && mine && fn === mine ? `${fn}, your function` : "Set your ideal client to see the fit");
-  if (m === "match") return mk(hired ? 3 : 2, [ind, rev ?? emp].filter(Boolean).join(", ") + (hired ? ", hired fractionals before" : ""));
-  if (m === "maybe") return mk(hired ? 2 : 1, icpUnknown(me.icp, i.c) ?? "Some of it not on file");
-  // A known part conflicts: say which one.
-  const p = icpParts(me.icp!, i.c);
-  const why =
-    p.industry === false && ind ? `${ind}, outside your industries`
-    : p.employees === false && emp ? `${emp} people, outside your sizes`
-    : p.revenue === false && rev ? `${rev}, outside your revenue`
-    : "Outside your ideal client";
-  return mk(1, why);
+  if (mine && fn && fn !== mine) return { tier: 0, label: FIT_LABEL[0], why: `${fn}, not ${mine}`, order: -1e9 };
+  const f = fitFor(r.i, me);
+  if (!f.asked) return { tier: fn && mine && fn === mine ? 2 : 1, label: fitCount(f), why: fn && mine && fn === mine ? `${fn}, your function` : "Set your ideal client to see the fit", order: f.order };
+  const tier: Fit["tier"] = f.client ? 1 : f.band === "Strong opportunity" ? 3 : f.band === "Good opportunity" ? 2 : 1;
+  const on = f.traits.filter((t) => t.on).map((t) => t.value).filter(Boolean);
+  const off = f.traits.find((t) => !t.on && !t.unknown);
+  const unknown = f.traits.filter((t) => t.unknown).map((t) => t.label.toLowerCase());
+  const why = f.client
+    ? f.client.words
+    : off && tier === 1
+      ? `${off.value}, outside your ${off.label.toLowerCase()}`
+      : on.length
+        ? on.slice(0, 2).join(", ") + (unknown.length ? `. Not on file: ${unknown.join(", ")}` : "")
+        : unknown.length
+          ? `Not on file: ${unknown.join(", ")}`
+          : fitSentence(f);
+  return { tier, label: fitCount(f), why, order: f.order };
 }
 
 /* ---------- the way in ---------- */
@@ -245,12 +248,13 @@ export const HIRE_SORTS: { key: HireSort; label: string }[] = [
 export const hireSortOf = (s: SortKey | null | undefined): HireSort => (HIRE_SORTS.some((x) => x.key === s) ? (s as HireSort) : "newest");
 
 /** Newest by the day listed (posted, else first seen); Best fit by the fit, then Merlin's best fit; the rest as the table sorts them. */
-export function sortRoles(rows: readonly Row[], sort: HireSort, me: Pick<Me, "function" | "icp">): Row[] {
+export function sortRoles(rows: readonly Row[], sort: HireSort, me: Pick<Me, "function" | "icp" | "clients">): Row[] {
   const when = (r: Row) => (r.e?.closed ? r.e.closedAt ?? r.e.closed : openSince(r.e!) ?? "");
   const byKey = (a: Row, b: Row) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   if (sort === "newest") return [...rows].sort((a, b) => when(b).localeCompare(when(a)) || byKey(a, b));
   if (sort === "best") {
-    const tier = new Map(rows.map((r) => [r.key, fitOf(r, me).tier]));
+    // Best fit first, by the one fit's order (fitFor), never a coarser tier.
+    const tier = new Map(rows.map((r) => [r.key, fitOf(r, me).order]));
     const ranked = sortRows([...rows], "best", false, "", { me });
     const at = new Map(ranked.map((r, n) => [r.key, n]));
     return [...rows].sort((a, b) => tier.get(b.key)! - tier.get(a.key)! || at.get(a.key)! - at.get(b.key)!);
@@ -295,7 +299,7 @@ export function hiringColumns(x: ColCtx): ColumnDef[] {
       const n = new Set(rows.map((r) => fnOf(r.e!) ?? "")).size;
       return `${n} ${n === 1 ? "function" : "functions"}`;
     }, { def: true, sort: "fn" }),
-    col("company", "Company", "minmax(180px, 1.3fr)", (rows) => `${pct(count(rows, (r) => !r.i.c.hidden), rows.length)}% open`, { def: true, fixed: true, cost: 2, tip: "Its name, website and the postings of its open roles open with the company. On Pro, everything is open. Free in your trial, up to 40 a day." }),
+    col("company", "Company", "minmax(180px, 1.3fr)", (rows) => `${pct(count(rows, (r) => !r.i.c.hidden), rows.length)}% open`, { def: true, fixed: true, cost: COMPANY_PRICE, tip: `Its name, website and the postings of its open roles open with the company. On Pro, everything is open. Free in your trial, ${TRIAL_OPENS_SAY}.` }),
     col("listed", "Posted or first seen", "minmax(112px, 0.6fr)", (rows) => `${count(rows, (r) => newThisWeek(r.e!, x.now))} this week`, { def: true }),
     col("rate", "Rate", "minmax(110px, 0.7fr)", (rows) => `${pct(count(rows, (r) => rateOf(r) !== "none"), rows.length)}% posted a rate`, { def: true, cost: 1, needs: "Comes with the posting", tip: "The rate the posting gave. No rate posted when it gave none." }),
     col("hours", "Hours", "minmax(70px, 0.5fr)", (rows) => `${pct(count(rows, (r) => hoursOf(r).known), rows.length)}% posted`, { def: true, num: true }),

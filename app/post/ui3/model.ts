@@ -23,6 +23,7 @@ import type { RadarRow } from "@/lib/radar/types";
 import { raiseMonth, raisedWithin } from "@/lib/funding/types";
 import type { RouteLink, RouteText, WarmRow, WarmView } from "@/lib/paths/types";
 import { withCommas } from "@/lib/withCommas";
+import type { PeopleCount } from "@/lib/countRules";
 
 export type TraitKey = IcpKey;
 export type SignalKey = "fractional" | "yourFn" | "repeat" | "hiringNow" | "raised";
@@ -307,7 +308,7 @@ const ODDS_RANK: Record<string, number> = { High: 2, Medium: 1, Low: 0 };
 export function warmList(v: WarmView | null | undefined): WarmRow[] {
   return (v?.rows ?? [])
     .filter((r) => isWarm(r) && !r.locked && !!r.name)
-    .sort((a, b) => Number(b.hiringNow) - Number(a.hiringNow) || (ODDS_RANK[b.odds] ?? 0) - (ODDS_RANK[a.odds] ?? 0) || b.fit - a.fit || (b.best ?? 0) - (a.best ?? 0) || a.rank - b.rank);
+    .sort((a, b) => Number(b.hiringNow) - Number(a.hiringNow) || (ODDS_RANK[b.odds] ?? 0) - (ODDS_RANK[a.odds] ?? 0) || (b.fitOrder ?? b.fit) - (a.fitOrder ?? a.fit) || (b.best ?? 0) - (a.best ?? 0) || a.rank - b.rank);
 }
 /**
  * The path Home calls ready: the first of the warm list (the company Warm Paths opens on), and only when its route is
@@ -349,20 +350,22 @@ export const mapStateOf = (way: { data: unknown; failed: boolean; off: boolean }
 
 /** Ways in at companies still locked for the member: a count, said apart ("open the company to see who"). */
 /** The server's own count (WarmView.lockedWays) when it is higher: a way in at a locked company outside the ranked rows still counts. */
-export const lockedWarm = (v: WarmView | null | undefined) => Math.max((v?.rows ?? []).filter((r) => isWarm(r) && (r.locked || !r.name)).length, v?.lockedWays ?? 0);
+export const lockedWarm = (v: WarmView | null | undefined) => v?.warmCount ? v.warmCount.locked : Math.max((v?.rows ?? []).filter((r) => isWarm(r) && (r.locked || !r.name)).length, v?.lockedWays ?? 0);
 /**
  * Companies with a warm way in, open and locked together: the one count Home, the nav and Warm Paths show after a
  * contacts import (features audit F26: three numbers on three screens before).
  */
-export const warmTotal = (v: WarmView | null | undefined) => warmList(v).length + lockedWarm(v);
+/** The server's count (WarmView.warmCount, lib/countRules.ts) over every company; an older answer is counted from its rows. */
+export const warmTotal = (v: WarmView | null | undefined) => (v?.warmCount ? v.warmCount.companies : warmList(v).length + lockedWarm(v));
 /**
  * The one warm-path count every screen shows (Home, the nav, My Network, Warm Paths, the import's answer): warmTotal of
  * Warm Paths' list once it is in, else the server's own count of locked ways in (the same foundFor count, lib/paths).
  */
 export const warmPathCount = (v: WarmView | null | undefined, serverLocked = 0) => (v ? warmTotal(v) : serverLocked);
 /** People the member knows at companies on Merlin, those at locked companies counted too (never listed): Home, the nav, My Network. */
-export const knownCount = (k: { people: { away?: boolean }[]; lockedPeople?: number } | null | undefined): number | null =>
-  k ? k.people.filter((p) => !p.away).length + (k.lockedPeople ?? 0) : null;
+/** The server's count (KnownView.count, lib/countRules.ts PeopleCount.known), never only the people the list carries; an older answer is counted from its list. */
+export const knownCount = (k: { count?: PeopleCount; people: { away?: boolean }[]; lockedPeople?: number } | null | undefined): number | null =>
+  !k ? null : k.count ? k.count.known : k.people.filter((p) => !p.away).length + (k.lockedPeople ?? 0);
 
 /**
  * The button to the last person of a way in: "Write to Dana" for a named person, else "Write to whoever decides" (a

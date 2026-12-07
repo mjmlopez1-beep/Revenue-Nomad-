@@ -120,10 +120,11 @@ export function Ui3Warm() {
   // The one list (data.ts warmList) behind the nav's count, Home and My Network: companies that need the member first.
   const rows = useMemo(() => warmList(warm.data), [warm.data]);
   const lockedN = lockedWarm(warm.data);
-  /** Every company Every way in lists: all that fit, warm or cold, locked or open. */
-  const allN = warm.data?.rows.length ?? rows.length;
+  /** Every company that fits, warm or cold, locked or open (WarmCount.fitting): Every way in says its best ones of these. */
+  const allN = warm.data?.warmCount?.fitting ?? warm.data?.total ?? warm.data?.rows.length ?? rows.length;
   const srcLine = warmSourceLine(kn.known?.sources ?? { google: !!warm.data?.own?.google, linkedin: warm.data?.own?.linkedin ? 1 : null, csv: warm.data?.own?.csv ? 1 : null }, {
-    fit: rows.length,
+    // The open part of the one warm-path count (WarmCount.open), over every company, not only the rows this list carries.
+    fit: warm.data?.warmCount?.open ?? rows.length,
     locked: lockedN,
     fellows: rows.some((r) => r.src === "fellow" || r.src === "seat"),
     knownCos: new Set((kn.known?.people ?? []).filter((p) => !p.away && p.company).map((p) => p.company)).size,

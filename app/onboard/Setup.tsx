@@ -55,6 +55,7 @@ import {
 import { SeatsScreen, LikeScreen } from "./SetupSeats";
 import { KnowScreen, FirstScreen, useKnowCounts } from "./SetupKnow";
 import { AccountMenu, Head, Switch } from "./setupParts";
+import { COMPANY_SAY, FACT_PRICE } from "@/lib/priceWords";
 
 /* ---------- where the member is: history entry, tab storage and the server's draft ---------- */
 
@@ -652,7 +653,7 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
               <strong>You have</strong>
               <strong className="num">{plural(me.credits, "credit", "credits")}</strong>
             </span>
-            <span className="su-small">A company costs 2 credits to open, a fact 1. {SETUP_EARN_LINE}{trialAhead ? ` Your trial starts when you finish here, no card. ${TRIAL_RULE}` : ""}</span>
+            <span className="su-small">A company costs {COMPANY_SAY} to open, a fact {FACT_PRICE}. {SETUP_EARN_LINE}{trialAhead ? ` Your trial starts when you finish here, no card. ${TRIAL_RULE}` : ""}</span>
           </section>
           <section className="su-why" aria-label="Why Merlin asks">
             <strong>{WHY[key][0]}</strong>

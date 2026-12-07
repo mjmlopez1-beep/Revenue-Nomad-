@@ -53,6 +53,9 @@ import { COMPANY_PRICE, COMPANY_PRICE_SAY, OPEN_LINE, TRIAL_OPENS_DAILY, TRIAL_O
 import { benchRead, parseRate } from "../rates";
 import { FEATURE_NAME } from "../radar/types";
 import { NetworkProblem, accountLine, myNetworkForClaude, saveFromClaude } from "../google"; // [google network]
+import { memberCounts } from "../counts";
+import { fileLine, hiringLine, knownLine, rolesLine, seatsLine, warmLine } from "../countRules";
+import { EARN_CAP_SAY } from "../priceWords";
 import { accountPathsLine, pathsLine } from "../paths"; // [smart ways in] counts only, never who
 // Today's moves and the voice their notes are written in (lib/moves.ts, lib/voice.ts): the member's own.
 import { movesFor } from "../movesView";
@@ -836,6 +839,25 @@ function emailNote(mv: MemberView): string {
   return "New matches come in your weekly email after each scan.";
 }
 
+/** my_account's counts, each the app's own number in the app's own words (lib/countRules.ts). Counts only, never who. */
+async function countsOut(member: Member, mv: MemberView): Promise<ToolOut> {
+  const c = await memberCounts(member, Date.now(), mv);
+  const files = c.people
+    ? [
+        c.people.files.linkedin !== null ? fileLine("linkedin", c.people.files.linkedin, c.people.bySource.linkedin) : null,
+        c.people.files.csv !== null ? fileLine("csv", c.people.files.csv, c.people.bySource.csv) : null,
+      ].filter((x): x is string => !!x)
+    : [];
+  return {
+    counts: {
+      ...(c.people ? { people_you_know: knownLine(c.people.known), ...(files.length ? { from_your_files: files } : {}) } : {}),
+      ...(c.warm ? { warm_paths: warmLine(c.warm.companies) } : {}),
+      hiring_now: `${hiringLine(c.hiring)}, with ${rolesLine(c.hiring)}`,
+      seats: seatsLine(c.seats.onFile),
+    },
+  };
+}
+
 export async function myAccount(ctx: Ctx): Promise<ToolOut> {
   const mv = await memberView(ctx.member);
   const me = mv.view.me!;
@@ -893,8 +915,8 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
     facts_added: me.added,
     facts_unlocked: me.unlocked,
     how_credits_work: me.openAll
-      ? `${OPEN_LINE} On their plan every company, seat, rate, end month, posting and person (name, title, LinkedIn) shows with no credit and no daily cap. A person's email or phone is 1 credit each, and exists only where a fellow fractional added it. Adding a missing fact earns 1 credit (up to 25 a day). A fractional who keeps out of the directory stays hidden on every plan.`
-      : `Adding a missing fact earns 1 credit (up to 25 a day, on every plan and for as long as the member is one). Confirming a fact another member added earns 1 credit too, in the Merlin app: the first 3 members for a new fact, then 1 member every 12 months once it is verified. Seeing a fact someone else added costs 1: a person's name comes with their title for that one credit, and their LinkedIn, email and phone are 1 credit each after it. Fellow fractionals are free: who held a seat and the role they held show at no charge once the member can see the company, and the Fractionals page never costs a credit. A company is ${COMPANY_PRICE_SAY}, ${
+      ? `${OPEN_LINE} On their plan every company, seat, rate, end month, posting and person (name, title, LinkedIn) shows with no credit and no daily cap. A person's email or phone is 1 credit each, and exists only where a fellow fractional added it. Adding a missing fact earns 1 credit (${EARN_CAP_SAY}). A fractional who keeps out of the directory stays hidden on every plan.`
+      : `Adding a missing fact earns 1 credit (${EARN_CAP_SAY}, on every plan and for as long as the member is one). Confirming a fact another member added earns 1 credit too, in the Merlin app: the first 3 members for a new fact, then 1 member every 12 months once it is verified. Seeing a fact someone else added costs 1: a person's name comes with their title for that one credit, and their LinkedIn, email and phone are 1 credit each after it. Fellow fractionals are free: who held a seat and the role they held show at no charge once the member can see the company, and the Fractionals page never costs a credit. A company is ${COMPANY_PRICE_SAY}, ${
           me.proOpens
             ? `but in their trial a company opens in full for 0 credits, up to ${TRIAL_OPENS_DAILY} a day, and then everything there shows but email and phone`
             : me.crystal === "one" || me.crystal === "used"
@@ -924,6 +946,8 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
     ...(await accountLine(ctx.member.id).catch(() => ({}))),
     // [smart ways in] one line, counts only.
     ...(await accountPathsLine(ctx.member).catch(() => ({}))),
+    // The numbers the app shows on Home, My Network, Warm Paths, Target Companies and Seats, from the same one count each (lib/counts.ts).
+    ...(await countsOut(ctx.member, mv).catch(() => ({}))),
     // The app's public address (RN_PUBLIC_URL, once a custom domain is set), else the address the connector was reached on.
     invite_link: `${publicBase() ?? ctx.origin}/?ref=${inviteCode(ctx.member.id)}`,
   };

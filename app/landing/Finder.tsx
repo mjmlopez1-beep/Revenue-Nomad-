@@ -29,6 +29,7 @@ import { FUNCTIONS, GTM_FUNCTIONS } from "@/lib/tableFields";
 import { SparkMark } from "./scenes";
 import { populationLine, seatNoun, viewLabel } from "./explore";
 import { withCommas } from "@/lib/withCommas";
+import { COMPANY_SAY } from "@/lib/priceWords";
 
 /** Read by app/onboard/Onboarding.tsx. */
 const TRY_FN_KEY = "tp_try_fn";
@@ -211,7 +212,7 @@ function CompanyCell({ r }: { r: PreviewRow }) {
           <IconLock size={13} />
         </span>
         <span className="lp-rw-cotext">
-          <span className="lp-rw-name lp-rw-name-kept">Company unlocks with 2 credits</span>
+          <span className="lp-rw-name lp-rw-name-kept">Company unlocks with {COMPANY_SAY}</span>
         </span>
       </span>
     );
@@ -601,8 +602,8 @@ export default function Finder({ onJoin, primary, ctaRef, onExample, onTotals }:
             {ask === "rates" ? null : (
               <p className="lp-res-fine">
                 {answer?.openRoleCompanies === false
-                  ? "An open role's title is free. Inside Merlin, 2 credits show the company behind it and its job posting. Who held each seat, and the role they held, then show free."
-                  : "An open role's title is free. Here Merlin names a few of the companies hiring. Inside Merlin, 2 credits show the company behind an open role and its job posting. Who held each seat, and the role they held, then show free."}
+                  ? `An open role's title is free. Inside Merlin, ${COMPANY_SAY} show the company behind it and its job posting. Who held each seat, and the role they held, then show free.`
+                  : `An open role's title is free. Here Merlin names a few of the companies hiring. Inside Merlin, ${COMPANY_SAY} show the company behind an open role and its job posting. Who held each seat, and the role they held, then show free.`}
               </p>
             )}
           </div>

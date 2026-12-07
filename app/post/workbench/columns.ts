@@ -17,6 +17,7 @@ import { COMPANY_PRICE } from "@/lib/tableFields";
 import type { Cell, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { CoInfo, FactRef, RecordType, Row, SortKey } from "../model";
 import { closestOf } from "./closest";
+import { TRIAL_OPENS_SAY } from "@/lib/priceWords";
 
 /** A row's cell for a column: on file and shown, on file and locked, or not on file. */
 export type Fill = "value" | "locked" | "empty";
@@ -88,7 +89,7 @@ export const COMPANY_COLUMNS: ColumnDef[] = [
     counts: "value",
     fill: (r) => (r.i.c.hidden ? "locked" : "value"),
     sort: "name",
-    tip: "Its name, website and job postings open with the company. On Pro, everything is open. Free in your trial, up to 40 a day.",
+    tip: `Its name, website and job postings open with the company. On Pro, everything is open. Free in your trial, ${TRIAL_OPENS_SAY}.`,
     width: "minmax(230px, 1.6fr)",
   },
   {

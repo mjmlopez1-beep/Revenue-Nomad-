@@ -44,6 +44,7 @@ import { defaultSeeds, likeCriteria, profileOf, profileWords, rankLike, seedMatc
 import type { LikeTrait } from "../model";
 import { SortHeader, sorterOf, useSortState, type SortCol, type SortStore } from "../../ui/sortable";
 import "./find.css";
+import { FIND_SAY } from "@/lib/priceWords";
 
 /** The kinds in the switcher, Lookalikes last (the owner's "reverse engineer what works into a target account list"). */
 const KINDS: FindKind[] = ["companies", "people", "seats", "roles", "fractionals", "lookalikes"];
@@ -543,7 +544,7 @@ function Lookup({ initial, me, onBack, openCompany }: { initial: string; me: Me;
         </button>
       </div>
       <span className="fd-note">
-        Type its full name or its website. Merlin finds it even while it is locked. If Merlin does not have it yet, add it by its website and earn credits. Looking one up is free, up to 25 new companies a day.
+        Type its full name or its website. Merlin finds it even while it is locked. If Merlin does not have it yet, add it by its website and earn credits. Looking one up is {FIND_SAY}.
       </span>
       <form
         className="fd-look"

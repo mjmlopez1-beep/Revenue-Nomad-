@@ -33,6 +33,7 @@ import { fitsIcp,
 } from "@/app/post/model";
 import { likeCriteria, likeFilters, profileOf, profileWords, rankLike, traitChips, withoutTrait, type LikeRow } from "@/app/post/find/lookalikes";
 import { firstView } from "./firstView";
+import { EARN_CAP_SAY } from "@/lib/priceWords";
 
 /* ---------- the screens ---------- */
 
@@ -46,7 +47,7 @@ export const SCREEN_COUNT = SCREENS.length;
  * another member to confirm it (lib/table.ts SETUP_PENDING_WHY), then each fact Merlin did not have earns 1 credit,
  * within the daily limit every member has.
  */
-export const SETUP_EARN_LINE = `Typing a company's name earns nothing. A seat you add earns once another member confirms it: then 1 credit for each new fact, up to ${EARN_CAP} a day.`;
+export const SETUP_EARN_LINE = `Typing a company's name earns nothing. A seat you add earns once another member confirms it: then 1 credit for each new fact, ${EARN_CAP_SAY}.`;
 /** The short form, under a count of credits. */
 export const SETUP_EARN_SHORT = "Credits arrive once a seat is confirmed";
 export const screenOf = (n: number): ScreenKey => SCREENS[Math.min(Math.max(1, n), SCREEN_COUNT) - 1];

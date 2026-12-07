@@ -1,0 +1,134 @@
+/**
+ * The four numbers a member sees on many screens, each with one rule (production audit 2026-12-07:
+ * people you know read 1,221, 1,209, 1,173 and 11,998; warm paths 48, 300 and 684; companies hiring
+ * 10, 12 and 15 roles; seats 21,267 and 1,985). The server works each out once (lib/counts.ts) and
+ * ships it with the list it belongs to; every screen, the connector and the emails read that one
+ * number. Where two numbers are different things, both are said in plain words at the point shown
+ * ("11,998 LinkedIn connections, 1,221 at companies on Merlin").
+ *
+ *   People you know   everyone the member knows at a company on Merlin, from all their sources merged
+ *                     (one entry a person), never the member, never someone set aside as "Not a
+ *                     relationship". Those at companies still locked for them count too (never listed).
+ *   Warm paths        companies with a warm way in: through someone the member knows or a fellow
+ *                     fractional (never a cold note), open and locked together. Worked out over every
+ *                     company, never only the rows a list carries.
+ *   Companies hiring  companies with an open fractional role in the member's function (any function
+ *                     while they have none), never a recruiter's posting, never one they hid. Roles
+ *                     are counted apart and always called roles.
+ *   Seats             the seat records on file in the member's table (open roles included, as the
+ *                     Seats list holds them). A filtered list says "N of M".
+ *
+ * Pure and client safe: no state, no environment. lib/counts.ts is the server's side.
+ */
+import { isRecruiterPosting, openRole } from "@/app/post/ui3/model";
+import { isOpenRole, namedFn, shown, type CoInfo } from "@/app/post/model";
+import type { PathSource } from "./paths/types";
+
+/* ---------- the counts ---------- */
+
+export interface PeopleCount {
+  /** People you know at companies on Merlin, open and locked together: the one number every screen shows. */
+  known: number;
+  /** Of those, the ones listed (at companies the member can see, or a fellow member). */
+  listed: number;
+  /** Of those, the ones at companies still locked for the member: counted, never listed. */
+  atLocked: number;
+  /** Of `known`, how many came from each source (a person from two sources counts under both). */
+  bySource: Record<PathSource, number>;
+  /** Rows in the member's own files, whether or not they are at a company on Merlin. */
+  files: { linkedin: number | null; csv: number | null };
+}
+
+export interface WarmCount {
+  /** Companies with a warm way in, open and locked together: the one number every screen shows. */
+  companies: number;
+  /** Of those, the ones the member can see and act on now. */
+  open: number;
+  /** Of those, the ones at companies still locked for the member. */
+  locked: number;
+  /** Every company that fits the member, warm or cold (Every way in). */
+  fitting: number;
+}
+
+export interface HiringCount {
+  /** Companies with an open fractional role in the member's function (any while they have none). */
+  companies: number;
+  /** Those open roles, counted as roles. */
+  roles: number;
+  /** The function counted, or null for every function. */
+  fn: string | null;
+}
+
+export interface SeatCount {
+  /** Seat records on file in the member's table, open roles included (the Seats list). */
+  onFile: number;
+  /** Of those, the open roles. */
+  openRoles: number;
+}
+
+export interface MemberCounts {
+  people: PeopleCount | null;
+  warm: WarmCount | null;
+  hiring: HiringCount;
+  seats: SeatCount;
+}
+
+export const EMPTY_SOURCES = (): Record<PathSource, number> => ({ linkedin: 0, csv: 0, google: 0, messages: 0 });
+
+/** A function the counts can name: never "Other" or "Executive" (they name no seat). */
+export const countedFn = (fn: string | null | undefined): string | null => namedFn(fn ?? null);
+
+/**
+ * Companies hiring: the one test (Target Companies' "Who's hiring for my expertise?", Home's line, My Network's Hiring
+ * now, the connector's my_account). Never a company the member hid from their lists.
+ */
+export function hiringOf(infos: readonly CoInfo[], me: { function?: string | null; ui3Hidden?: readonly string[] | null }): HiringCount {
+  const fn = countedFn(me.function ?? null);
+  const hidden = new Set(me.ui3Hidden ?? []);
+  let companies = 0;
+  let roles = 0;
+  for (const i of infos) {
+    if (hidden.has(i.c.id)) continue;
+    const r = openRole(i, me.function ?? null);
+    if (!r || (fn && !r.mine)) continue;
+    companies++;
+    roles += i.engs.filter((e) => isOpenRole(e) && !isRecruiterPosting(e) && (!fn || shown(e.cells.function) === fn)).length;
+  }
+  return { companies, roles, fn };
+}
+
+/** Seats: the records the member's Seats list holds, open roles counted apart. */
+export function seatsOf(infos: readonly CoInfo[]): SeatCount {
+  let onFile = 0;
+  let openRoles = 0;
+  for (const i of infos) {
+    onFile += i.engs.length;
+    openRoles += i.engs.filter(isOpenRole).length;
+  }
+  return { onFile, openRoles };
+}
+
+/* ---------- the words, said one way ---------- */
+
+const n = (x: number) => x.toLocaleString("en-US");
+/** "1,221 people you know". */
+export const peopleWords = (k: number) => `${n(k)} ${k === 1 ? "person" : "people"} you know`;
+/** "1,221 people you know at companies on Merlin". */
+export const knownLine = (k: number) => `${peopleWords(k)} at companies on Merlin`;
+/**
+ * A file's own line, its rows and the people from it at companies on Merlin, named apart so the two never read as one
+ * count: "11,998 LinkedIn connections, 1,150 at companies on Merlin".
+ */
+export function fileLine(kind: "linkedin" | "csv", rows: number, atMerlin: number): string {
+  const what = kind === "linkedin" ? (rows === 1 ? "LinkedIn connection" : "LinkedIn connections") : rows === 1 ? "contact in your file" : "contacts in your file";
+  return `${n(rows)} ${what}, ${n(atMerlin)} at companies on Merlin`;
+}
+/** "48 companies with a warm way in". */
+export const warmLine = (k: number) => `${n(k)} ${k === 1 ? "company" : "companies"} with a warm way in`;
+/** "12 companies hiring for Sales now" (or "hiring now" with no function). */
+export const hiringLine = (h: Pick<HiringCount, "companies" | "fn">) => `${n(h.companies)} ${h.companies === 1 ? "company" : "companies"} hiring${h.fn ? ` for ${h.fn}` : ""} now`;
+/** "15 open Sales roles". */
+export const rolesLine = (h: Pick<HiringCount, "roles" | "fn">) => `${n(h.roles)} open ${h.fn ? `${h.fn} ` : ""}${h.roles === 1 ? "role" : "roles"}`;
+/** "21,267 seats on file", or with a view "1,985 of 21,267 seats on file". */
+export const seatsLine = (onFile: number, inView?: number | null) =>
+  inView != null && inView !== onFile ? `${n(inView)} of ${n(onFile)} ${onFile === 1 ? "seat" : "seats"} on file` : `${n(onFile)} ${onFile === 1 ? "seat" : "seats"} on file`;

@@ -24,6 +24,7 @@ export function planLine(plan: Me["plan"]): string {
 }
 import type { SixKey } from "./getStarted";
 import { icpEmpty } from "./model";
+import { EARN_CAP_SAY } from "@/lib/priceWords";
 
 /** Each page's strip: what it is for and the two or three things you do there, and its step. */
 export const STRIPS: Record<string, { text: string; step?: SixKey }> = {
@@ -43,7 +44,7 @@ export const STRIPS: Record<string, { text: string; step?: SixKey }> = {
   alerts: { text: "Every email and Slack alert Merlin sends you, and how often. Save a list with an alert and Merlin watches it for you.", step: "alert" },
   agent: { text: "Use Merlin from your own agent through the Merlin connector. Your agent sees what you see and asks before it spends.", step: "network" },
   rates: { text: "What fractionals charge, by function and company size, from rates members shared. Add your own privately to see where you sit.", step: "seat" },
-  credits: { text: "Your balance and every credit in and out. You earn a credit for each fact Merlin does not have, up to 25 a day.", step: "seat" },
+  credits: { text: `Your balance and every credit in and out. You earn a credit for each fact Merlin does not have, ${EARN_CAP_SAY}.`, step: "seat" },
   settings: { text: "Your connections, your ideal client, notifications and your data, in one place.", step: "icp" },
 };
 

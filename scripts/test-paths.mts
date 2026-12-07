@@ -441,7 +441,10 @@ async function main() {
   const file = stateFile();
   check("the state file keeps nothing from the file", !["Lee", "lee-park-fake", "Casey", "Sky", "Morgan Blake", "Stone Consulting"].some((x) => file.includes(x)));
   check("the daily upload count stays (not from the file)", v3.importsLeft === 0);
-  check("the connector's lines go with it", !("smart_ways_in" in (await tools.myAccount({ member: await member("mem_bo"), origin: ORIGIN }))));
+  // The connector's line is Warm Paths' own count (fellow fractionals included), never a number from a deleted file.
+  const boAcc = await tools.myAccount({ member: await member("mem_bo"), origin: ORIGIN });
+  const boWarm = (await import("../lib/paths/ways.ts")).warmOf(await t.loadSeed(), await t.loadState(), (await member("mem_bo"))!).warmCount;
+  check("the connector's lines go with it: only Warm Paths' count is left, and nothing from the file", (!boWarm?.companies ? !("smart_ways_in" in boAcc) : (boAcc.smart_ways_in as string).startsWith(`${boWarm.companies.toLocaleString("en-US")} compan`)) && !["Lee Park", "Casey Fox", "Sky Moss", "Morgan Blake", "Dana Reyes"].some((x) => JSON.stringify(boAcc).includes(x)), [boAcc.smart_ways_in, boWarm]);
   delete process.env.RN_GOOGLE;
   // The sources are independent (the owner's decision): with Google off, ways in stay on, without Google's people.
   const offG = await P.pathsView(ANA);

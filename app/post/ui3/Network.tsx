@@ -32,7 +32,8 @@ import { loadPipeline, markAsSent, pipelineAct } from "../pipelineStore";
 import { defaultSeeds } from "../find/lookalikes";
 import type { CoInfo } from "../model";
 import { useUi3Head } from "./head";
-import { askOf, setWarmFocus, useTargets, useWarmShared, warmList, warmPathCount, type TRow } from "./data";
+import { askOf, knownCount, setWarmFocus, useTargets, useWarmShared, warmList, warmPathCount, type TRow } from "./data";
+import { knownLine, type PeopleCount } from "@/lib/countRules";
 import { Art } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, RowMenu, Wait } from "./parts";
@@ -116,9 +117,14 @@ function noteFor(x: Person, a: Act, me: Me): { m: Move; row: RadarRow } | null {
  * screens agree (fresh-eyes google-what-changed-1); with files too, the people and companies here, and no fit count
  * that only Google's companies could give.
  */
-export function netSummaryOf(people: { p: { src: string[] } }[], cos: number, google: KnownCounts | null): string {
+export function netSummaryOf(people: { p: { src: string[] } }[], cos: number, google: KnownCounts | null, count: PeopleCount | null = null): string {
   const googleOnly = !!google && people.every((x) => x.p.src.every((s) => s === "google"));
-  return knownWords(googleOnly ? google! : { people: people.length, companies: cos, fit: null });
+  if (googleOnly) return knownWords(google!);
+  // People you know is one count (lib/countRules.ts): those at companies still locked are in it, said apart, never left out.
+  const locked = count?.atLocked ?? 0;
+  if (!locked) return knownWords({ people: people.length, companies: cos, fit: null });
+  const num = (x: number) => x.toLocaleString("en-US");
+  return `${knownLine(count!.known)}: ${num(people.length)} at ${num(cos)} ${cos === 1 ? "company" : "companies"} you can see, and ${num(locked)} at companies you haven't opened yet.`;
 }
 /** What an opportunity is here, and with none, what would make one (owner beta 2026-12-04). */
 export function oppLine(n: number, fn: string | null): string {
@@ -245,7 +251,7 @@ export function Ui3Network() {
         <Band
           art="titleCamp"
           title="Your network in motion."
-          lede={people.length ? <span data-nw-summary>{netSummaryOf(people, cos.length, googleAdded(net))}</span> : "The relationships that can grow your practice."}
+          lede={people.length ? <span data-nw-summary>{netSummaryOf(people, cos.length, googleAdded(net), k.known?.count ?? null)}</span> : "The relationships that can grow your practice."}
           extra={
             <div className="nw-hacts">
               <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setImporting(true)}>
@@ -253,7 +259,7 @@ export function Ui3Network() {
                 Connect your network
               </button>
               <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => (setTab("all"), setGrp(null), setQf(null), setSrc(null))}>
-                People you know ({people.length + (k.known?.lockedPeople ?? 0)})
+                People you know ({(knownCount(k.known) ?? people.length).toLocaleString("en-US")})
               </button>
             </div>
           }
@@ -318,7 +324,7 @@ export function Ui3Network() {
                     {(
                       [
                         ["opps", "Opportunities", oppN],
-                        ["all", "People you know", people.length],
+                        ["all", "People you know", knownCount(k.known) ?? people.length],
                         ["cos", "Companies on Merlin", cos.length],
                       ] as const
                     ).map(([key, l, n]) => (
@@ -509,7 +515,7 @@ export function Ui3Network() {
                         </button>
                         {tab === "opps" && (
                           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setTab("all")}>
-                            People you know ({people.length})
+                            People you know ({(knownCount(k.known) ?? people.length).toLocaleString("en-US")})
                           </button>
                         )}
                       </div>

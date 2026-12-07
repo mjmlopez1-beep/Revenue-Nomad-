@@ -14,6 +14,7 @@
  */
 import { Count, ListFailed } from "../loadState";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { hiringOf } from "@/lib/countRules";
 import dynamic from "next/dynamic";
 import { useApp } from "../shell/pages";
 import { IcpSuggestCard } from "../IcpSuggest";
@@ -142,7 +143,8 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
     return m;
   }, [c.legacy.homeProps.data, c.shell.radar.data]);
 
-  const hiringMine = t.all.filter((r) => r.hire);
+  // Companies hiring, the one count (lib/countRules.ts hiringOf): Home, this card, My Network and the connector say the same.
+  const hiringN = useMemo(() => hiringOf(c.infos, c.me), [c.infos, c.me]);
   const ideal = t.all.filter((r) => isGoodFit(r.fit));
   const base = useMemo(() => {
     let xs = tab === "opps" ? t.opps : tab === "saved" ? t.saved : tab === "watching" ? t.watching : t.all;
@@ -231,7 +233,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           <button type="button" className="m-qcard am" aria-pressed={tile === "hiring"} onClick={() => (setTile(tile === "hiring" ? "all" : "hiring"), setTab("all"))}>
             <Ic n="brief" className="m-qi" />
             <h3 className="m-h3">Who&apos;s hiring for my expertise?</h3>
-            <p>{hiringMine.length && !t.loading ? `${plural(hiringMine.length, "company", "companies")} with an open ${fn ? `${fn} ` : ""}role now.` : "Companies with an open role in your function."}</p>
+            <p>{hiringN.companies && !t.loading ? `${plural(hiringN.companies, "company", "companies")} with an open ${fn ? `${fn} ` : ""}role now.` : "Companies with an open role in your function."}</p>
             <Art name="doorway" className="m-qart" />
             <span className="m-iconbtn m-go" aria-hidden="true">
               <Ic n="arrow" />

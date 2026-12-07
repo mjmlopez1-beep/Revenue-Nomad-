@@ -13,6 +13,7 @@ import type { EngagementRec, Me, PersonRec } from "@/lib/tableTypes";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, PERSON_BUNDLE } from "@/lib/tableFields";
 import { checkSteps, icpEmpty, shown, type CheckStep, type CoInfo, type FactRef, type Row } from "./model";
 import { CRYSTAL_FREE_TODAY, yourFeature } from "@/lib/radar/types";
+import { EARN_CAP_SAY } from "@/lib/priceWords";
 
 /** Get started's hint on Trial and Pro: every company in their Crystal Ball opens free. */
 export const CRYSTAL_ALL_FREE = `Free in ${yourFeature}`;
@@ -296,7 +297,7 @@ export function sixSteps(x: SixInput): SixSteps {
   const stuck = (k: SixKey) => !!x.stuck?.has(`six:${k}`);
   const all: SixStep[] = [
     { key: "icp", n: 1, label: "Say who your ideal client is", takes: "The function you sell, the industries and the company sizes.", gives: "Find, Crystal Ball and every list start tuned to these companies.", time: "2 minutes", go: icpOn ? "Change it" : "Set it", done: icpOn },
-    { key: "seat", n: 2, label: "Add the seats you have held", takes: "The company, your role and the dates. The rate and hours if you want to share them.", gives: "1 credit for each fact Merlin does not have, up to 25 a day. Each seat becomes a way in.", time: "5 minutes", go: "Add your seats", pill: "Earns credits", pillKind: "earn", done: x.seatsHeld > 0 },
+    { key: "seat", n: 2, label: "Add the seats you have held", takes: "The company, your role and the dates. The rate and hours if you want to share them.", gives: `1 credit for each fact Merlin does not have, ${EARN_CAP_SAY}. Each seat becomes a way in.`, time: "5 minutes", go: "Add your seats", pill: "Earns credits", pillKind: "earn", done: x.seatsHeld > 0 },
     { key: "network", n: 3, label: "Connect your network", takes: "Google contacts, your LinkedIn connections file or a contacts CSV. Merlin reads names and companies, never message text.", gives: "Warm paths: who can get you into which company.", time: "3 minutes", go: "Connect your network", done: !!me.started?.network },
     { key: "open", n: 4, label: "Open your first company", takes: "One click on a company in your list.", gives: "Its name, its website and who held the seat. It stays open for you.", time: "1 minute", go: "Go to Companies", ...(free ? { pill: me.proOpens ? "Free on your plan" : "Free today", pillKind: "free" as const } : {}), done: opened },
     { key: "alert", n: 5, label: "Save a list with an alert", takes: "Save a list and keep its email on.", gives: "Merlin watches the list and tells you when a company on it starts hiring.", time: "1 minute", go: "Go to your lists", done: (me.savedViews ?? []).some(alertOn) },

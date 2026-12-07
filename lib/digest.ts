@@ -11,6 +11,7 @@
  *
  * RN_EMAIL_FOOTER   optional line for the footer, such as the sender's postal address
  */
+import { COMPANY_SAY } from "./priceWords";
 import { roleDateWords } from "./roleDates";
 import { webLink } from "./links";
 import type { DigestData, DigestHireRow, DigestHires, DigestRole } from "./scanTypes";
@@ -130,8 +131,8 @@ export function renderDigest(d: DigestData): { subject: string; text: string; ht
     plan === "pro"
       ? `${FIRST_FREE}, and so does any company in your Crystal Ball.`
       : plan === "day"
-        ? `${FIRST_FREE}, then each is 2 credits.`
-        : `Unlock ${one ? "it" : "one"} for 2 credits to see which company is hiring.`;
+        ? `${FIRST_FREE}, then each is ${COMPANY_SAY}.`
+        : `Unlock ${one ? "it" : "one"} for ${COMPANY_SAY} to see which company is hiring.`;
   let lead: string;
   if (mine > 0) {
     if (hidden === 0) lead = mine === 1 ? "You can already see the company." : mine === 2 ? "You can already see both companies." : `You can already see all ${withCommas(mine)} companies.`;
@@ -142,7 +143,7 @@ export function renderDigest(d: DigestData): { subject: string; text: string; ht
   } else if (newRoles > 0) {
     const none = fn && fn !== "Other" ? (newRoles === 1 ? `It is not in ${fn}. ` : `None are in ${fn}. `) : "";
     const stays = `${newRoles === 1 ? "The" : "Each"} company stays locked until you`;
-    lead = plan === "credits" ? `${none}${stays} unlock it for 2 credits.` : `${none}${stays} open it. ${opensWords(newRoles === 1)}`;
+    lead = plan === "credits" ? `${none}${stays} unlock it for ${COMPANY_SAY}.` : `${none}${stays} open it. ${opensWords(newRoles === 1)}`;
   } else if (hireOnly) {
     // Why this email came: the view the member saved, by its own name.
     lead = hires[0].name ? `From your list “${hires[0].name}”.` : "";

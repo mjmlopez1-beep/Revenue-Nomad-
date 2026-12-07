@@ -59,7 +59,7 @@ import { useClosest } from "../useClosest";
 import { AlertPanel } from "./AlertPanel";
 import { RoleDrawer, roleTitle } from "./RoleDrawer";
 import {
-  CHIP_LABEL, FIT_LABEL, HIRE_SORTS, HIRING_DEFAULT_COLS, alertKeeps, alertName, alertSaveBody, alertTitle, alertWhat, chipTest, closedLately, fitOf, fnOf, footWords, hireSortOf, hirePlace,
+  CHIP_LABEL, HIRE_SORTS, HIRING_DEFAULT_COLS, alertKeeps, alertName, alertSaveBody, alertTitle, alertWhat, chipTest, closedLately, fitOf, fnOf, footWords, hireSortOf, hirePlace,
   hiringColumns, hoursOf, inView, listedOf, pastHires, pitchedAt, rateOf, roleLists, rolesWords, sizeHq, sortRoles, statusOf, wayOf,
   type HireChip, type HireSort, type HireView, type PipeMap, type WayMap,
   emptyWords,
@@ -172,7 +172,7 @@ export function HiringNow() {
   // A header click sorts every role by that column, both ways; the Sort panel's pick clears it.
   const colSorts: ExtraSorts = useMemo(
     () => ({
-      fit: { kind: "number", get: (r) => fitOf(r, me).tier },
+      fit: { kind: "number", get: (r) => fitOf(r, me).order },
       way: {
         kind: "number",
         get: (r) => {
@@ -341,7 +341,7 @@ export function HiringNow() {
         const f = fitOf(r, me);
         return (
           <span className="hn-two">
-            <span className={`hn-fit hn-fit-${f.tier}`}>{FIT_LABEL[f.tier]}</span>
+            <span className={`hn-fit hn-fit-${f.tier}`}>{f.label}</span>
             <span className="hn-sub hn-clip" title={f.why}>{f.tier ? f.why : "Refer it to a peer"}</span>
           </span>
         );
