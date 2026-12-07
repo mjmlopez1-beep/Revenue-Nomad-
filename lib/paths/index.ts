@@ -12,6 +12,7 @@
  * and together they merge (contactsOf). Google's part still needs Your network (RN_GOOGLE=1). The
  * whole of it switches off with RN_PATHS=off: then every answer is { on: false } and nothing shows.
  */
+import { ownTitle } from "../memberName";
 import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { companiesOf, selfTest } from "../google";
 import { ownSeatTest } from "../google/odds";
@@ -452,7 +453,7 @@ function meOf(seed: Seed, s: State, m: Member, nowMs: number): Me {
       if (v === undefined) seen.set(id, (v = !T.identityHidden(g, s, idx, tracks, m, id)));
       return v;
     },
-    words: { name: m.name, as: myWords(prof.title || (m.title === "Member" ? "" : m.title), prof.function), clients: clientKinds(prof.icp), fn },
+    words: { name: m.name, as: myWords(ownTitle(prof), prof.function), clients: clientKinds(prof.icp), fn },
     voice: (s as WithPaths).voice?.[m.id] ? styleOf((s as WithPaths).voice![m.id]) : null,
     nowMs,
   };
