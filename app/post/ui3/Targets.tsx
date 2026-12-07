@@ -143,11 +143,11 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   }, [c.legacy.homeProps.data, c.shell.radar.data]);
 
   const hiringMine = t.all.filter((r) => r.hire);
-  const ideal = t.all.filter((r) => isGoodFit(r.fit));
+  const ideal = t.all.filter((r) => isGoodFit(r.fit) && !r.own);
   const base = useMemo(() => {
     let xs = tab === "opps" ? t.opps : tab === "saved" ? t.saved : tab === "watching" ? t.watching : t.all;
     if (tile === "hiring") xs = xs.filter((r) => r.hire);
-    if (tile === "ideal") xs = xs.filter((r) => isGoodFit(r.fit));
+    if (tile === "ideal") xs = xs.filter((r) => isGoodFit(r.fit) && !r.own);
     if (q) xs = xs.filter((r) => r.i.hay.toLowerCase().includes(q));
     return xs;
   }, [tab, tile, q, t.opps, t.saved, t.watching, t.all]);

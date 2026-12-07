@@ -17,7 +17,7 @@ import { roleAgoWords } from "@/lib/roleDates";
 import type { ClientMark, IcpKey, Me } from "@/lib/tableTypes";
 import { ICP_FACT, ICP_KEYS, ICP_WORDS, fitBand, fitOrder, matchedSellsFacts, practiceFit, type FitBand } from "@/lib/idealClient";
 import type { Warmth } from "@/lib/google/types";
-import { coFitFacts, isOpenSeat, namedFn, openSince, regionOf, repeatHirer, shown, type CoInfo } from "../model";
+import { coFitFacts, isFullTimeJob, isOpenSeat, namedFn, openSince, regionOf, repeatHirer, shown, type CoInfo } from "../model";
 import type { EngagementRec } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { raiseMonth, raisedWithin } from "@/lib/funding/types";
@@ -120,7 +120,7 @@ export function yourFnWords(i: Pick<CoInfo, "fnState">, fn: string): string {
 export function buyingSignals(i: CoInfo, me: Pick<Me, "function">): Signal[] {
   const fn = namedFn(me.function ?? null);
   const f = i.c.friendly;
-  const open = i.engs.filter((e) => (e.opened ? !e.closed : isOpenSeat(e)));
+  const open = i.engs.filter((e) => (e.opened ? !e.closed : isOpenSeat(e)) && !isFullTimeJob(e));
   const mineOpen = !!fn && open.some((e) => shown(e.cells.function) === fn);
   return [
     { key: "fractional", label: SIGNAL_WORDS.fractional, on: f.fractional > 0 || !!f.services, value: f.fractional ? `${f.fractional} fractional ${f.fractional === 1 ? "hire" : "hires"} on file` : f.services ? "A fractional service on file" : "None on file" },
@@ -255,7 +255,8 @@ export const RECRUITER_TITLE = /\b(?:recruit(?:er|ers|ing|ment)?|talent (?:acqui
 export const isRecruiterPosting = (e: Pick<EngagementRec, "cells">) => RECRUITER_TITLE.test(shown(e.cells.role) ?? "");
 export function openRole(i: CoInfo, myFn: string | null): OpenRole | null {
   const fn = namedFn(myFn);
-  const open = i.engs.filter((e) => isOpen(e) && !isRecruiterPosting(e));
+  // A full-time job is no fractional match (lib/matchRules.ts): never the role a company is "hiring" for here.
+  const open = i.engs.filter((e) => isOpen(e) && !isRecruiterPosting(e) && !isFullTimeJob(e));
   if (!open.length) return null;
   const mineFirst = [...open].sort((a, b) => Number(shown(b.cells.function) === fn) - Number(shown(a.cells.function) === fn) || String(openSince(b) ?? "").localeCompare(String(openSince(a) ?? "")));
   const e = mineFirst[0];

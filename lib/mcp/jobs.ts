@@ -24,7 +24,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE, COMPANY_PRICE_SAY } from "../tableFields";
-import { clayPersonPlace, connectorState, loadSeed, loadState, voiceOf } from "../table";
+import { clayPersonPlace, connectorState, loadSeed, loadState, memberOwnPubIds, voiceOf } from "../table";
 import { shown, isOpenRole, type CoInfo } from "@/app/post/model";
 import { recipientEmail } from "@/app/post/recipientModel";
 import { gmailLink } from "../moveNote";
@@ -39,6 +39,7 @@ import { listProposals } from "../proposals/store";
 import { publicBase } from "../links";
 import { alertMatches, type SavedSearch } from "./alerts";
 import { memberView } from "./view";
+import { tidyLine } from "../matchRules";
 import { waysIn } from "./ways";
 import * as T from "./tools";
 
@@ -155,11 +156,16 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
   if (a.function && !fn) throw new T.ToolProblem(`function "${String(a.function).slice(0, 40)}" isn't one of: ${FUNCTIONS.join(", ")}`);
   const limit = Math.max(1, Math.min(10, Math.floor(Number(a.limit) || 5)));
   const picked = new Map<string, { i: CoInfo; reason: string; role?: T.ToolOut; bucket: string }>();
-  // 1. Hiring now in the member's function (open roles, the last 60 days, newest first).
+  // The member's own companies (a seat held now or before, a former employer, a won deal) are never a client to find.
+  const own = await memberOwnPubIds(ctx.member.id).catch(() => new Set<string>());
+  for (const c of me.clients ?? []) own.add(c.id);
+  for (const i of mv.infos) if (i.engs.some((e) => e.yours)) own.add(i.c.id);
+  // 1. Hiring now in the member's function (open roles, the last 60 days, newest first). One per company: openRoles
+  // already lists one per company and role, and leaves full-time jobs out.
   if (fn) {
     const { roles } = T.openRoles(mv, { function: fn, since_days: 60, industry: a.industry, employees: a.employees, revenue: a.revenue, hq: a.hq });
     for (const { i, e } of roles) {
-      if (picked.has(i.c.id) || (a.query && !`${i.c.name} ${factsLine(i)}`.toLowerCase().includes(String(a.query).toLowerCase()))) continue;
+      if (own.has(i.c.id) || picked.has(i.c.id) || (a.query && !`${i.c.name} ${factsLine(i)}`.toLowerCase().includes(String(a.query).toLowerCase()))) continue;
       const title = shown(e.cells.role) ?? `${fn} role`;
       picked.set(i.c.id, { i, bucket: "Hiring now in your function", role: T.roleOut(i, e, mv), reason: `Open ${title}${e.openedAt || e.opened ? ` listed ${day(e.openedAt ?? e.opened)}` : ""}. ${T.fitWhy(i)}` });
     }
@@ -176,7 +182,7 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
   });
   for (const c of (search.companies as T.ToolOut[]) ?? []) {
     const i = mv.byId.get(String(c.id));
-    if (!i || picked.has(i.c.id)) continue;
+    if (!i || picked.has(i.c.id) || own.has(i.c.id)) continue;
     const others = i.fnState.hired.filter((f) => f !== fn);
     picked.set(i.c.id, {
       i,
@@ -215,9 +221,11 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
 /* ---------- draft_outreach ---------- */
 
 /** A short note in the member's voice, from facts on file only. `first`: the reader's first name, or a placeholder. */
-export function outreachNote(v: VoiceStyle, x: { first: string; myFirst: string; myFull: string; myAs: string; company: string; why: string }): { subject: string; body: string } {
+export function outreachNote(v: VoiceStyle, x: { first: string | null; myFirst: string; myFull: string; myAs: string; company: string; why: string }): { subject: string; body: string } {
   const fix = (s: string) => (v.contractions ? s : expandContractions(s));
-  const greet = v.greeting === "none" ? "" : v.greeting.replace("{first}", x.first);
+  // Nobody named on file: "Hi there," (as the app's notes say it), never an empty name or a placeholder in brackets.
+  const first = x.first?.trim() || null;
+  const greet = v.greeting === "none" ? "" : first ? v.greeting.replace("{first}", first) : v.greeting === "Hey {first}," ? "Hey there," : v.greeting === "Hi {first}," ? "Hi there," : "Hello,";
   const lines = [
     v.opener === "smalltalk" ? "Hope your week is off to a good start." : null,
     fix(`I'm ${x.myAs}, and I noticed ${x.why}.`),
@@ -228,7 +236,7 @@ export function outreachNote(v: VoiceStyle, x: { first: string; myFirst: string;
   const sign = v.signoff === "none" ? "" : v.signoff;
   const name = v.name === "none" ? "" : v.name === "full" ? x.myFull : x.myFirst;
   const body = [greet, "", lines.join(" "), "", [sign, name].filter(Boolean).join("\n")].filter((l, k, all) => !(l === "" && (k === 0 || all[k - 1] === ""))).join("\n").trim();
-  return { subject: `${x.company}: a quick idea`, body };
+  return { subject: tidyLine(`${x.company}: a quick idea`), body: tidyLine(body) };
 }
 
 export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company?: string }): Promise<T.ToolOut> {
@@ -260,7 +268,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
   const v = styleOf(voice);
   const nameCell = p?.cells.name;
   const full = nameCell?.s === "value" ? nameCell.v : null;
-  const first = full ? full.split(/\s+/)[0] : "[their first name]";
+  const first = full ? full.split(/\s+/)[0] : null;
   const myFull = me.name;
   const open = i.engs.filter(isOpenRole)[0];
   const fn = me.function;
@@ -271,7 +279,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
       : i.fnState.hired.length
         ? `${i.c.name} has worked with fractional leaders before`
         : `what ${i.c.name} is building`;
-  const note = outreachNote(v, { first, myFirst: myFull.split(/\s+/)[0], myFull, myAs: me.title ? `a ${me.title}` : fn ? `a fractional ${fn} leader` : "a fractional leader", company: i.c.name, why });
+  const note = outreachNote(v, { first, myFirst: myFull.split(/\s+/)[0], myFull, myAs: me.title ? `${/^[aeiou]/i.test(me.title.trim()) ? "an" : "a"} ${me.title.trim()}` : fn ? `a fractional ${fn} leader` : "a fractional leader", company: i.c.name, why });
   // The address: the member's own lookup (recipientModel), then the send rules, then never California, outside the US or opted out.
   const rcpt = p ? recipientEmail({ record: p, companyId: i.c.id }) : null;
   let gmail: string | null = null;
