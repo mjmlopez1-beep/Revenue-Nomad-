@@ -22,7 +22,7 @@ import { emailEnabled, mailTag, sendEmailResult, type SendOutcome } from "@/lib/
 import { clientIp, limited } from "@/lib/rateLimit";
 import { connectionOf } from "@/lib/mcp/oauth";
 import { OWN_READS, memberRead } from "@/lib/usageGuard";
-import { SHARE_MS, lastWrite, shareResponse, sharedResponse } from "@/lib/readShare";
+import { shareResponse, sharedResponse } from "@/lib/readShare";
 import { guarded } from "@/lib/apiGuard";
 import { shared } from "@/lib/viewQueue";
 import { packedViewJson } from "@/lib/viewWire";
@@ -261,15 +261,14 @@ function keepView(key: string, version: string, enc: Enc, bytes: Uint8Array<Arra
   while (keptViews.size > VIEW_KEEP_MAX) keptViews.delete(keptViews.keys().next().value!);
 }
 /**
- * `member`: who the view is for. Their view built a few seconds ago (SHARE_MS) is still sent after someone else's
- * change, unless they changed something themself since or in the half minute before (a build may have started
- * before their change; lib/readShare.ts lastWrite): a tab that loads the table
- * again and again while others write costs one build every few seconds, not one each.
+ * `member`: who the view is for. A kept view is sent only while the state has not changed since it was built.
  */
 function keptView(key: string, enc: Enc | null, member?: string): NextResponse | null {
   const k = keptViews.get(key);
   const now = Date.now();
-  const current = k ? k.version === viewVersion() || (!!member && now - k.at < SHARE_MS && lastWrite(member) < k.at - 30_000) : false;
+  // Only a view of the state as it is now: another member's change (a refund, an admin's) must reach this member at once.
+  void member;
+  const current = k ? k.version === viewVersion() : false;
   if (!k || !enc || k.enc !== enc || !current || now - k.at > VIEW_KEEP_MS || Math.floor(now / 86_400_000) !== Math.floor(k.at / 86_400_000)) return null;
   return new NextResponse(k.bytes, { headers: { ...JSON_HEADERS, "content-encoding": enc, "x-view-version": k.version } });
 }
