@@ -130,9 +130,9 @@ export function unreadIn(c: StoredConversation, memberId: string): number {
 }
 
 /** Conversations with something the member hasn't read (the badge on the avatar and the menu). */
-export function unreadCount(s: MessagingState, memberId: string): number {
+export function unreadCount(s: MessagingState, memberId: string, shown: (c: StoredConversation) => boolean = () => true): number {
   let n = 0;
-  for (const c of s.conversations ?? []) if ((c.a === memberId || c.b === memberId) && unreadIn(c, memberId) > 0) n++;
+  for (const c of s.conversations ?? []) if ((c.a === memberId || c.b === memberId) && unreadIn(c, memberId) > 0 && shown(c)) n++;
   return n;
 }
 

@@ -19,6 +19,7 @@
 import { publicBase } from "./links";
 import { randomBytes } from "crypto";
 import { ActionError, isAdmin, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { ownTitle } from "./memberName";
 import { HIDDEN_COMPANY, functionOf } from "./tableFields";
 import { MAIL, emailEnabled, escHtml, footerNote, mailButton, mailH, mailP, mailQuote, mailShell, mailSmall, oneLine, sendEmail } from "./email";
 import { sideOf, unreadCount, unreadIn, type StoredConversation } from "./messageState";
@@ -114,7 +115,7 @@ function recFor(seed: Seed, s: State, me: Member, c: StoredConversation): Conver
     started: c.a === me.id,
     ...(c.kind ? { kind: c.kind } : {}),
     ...(c.teamId ? { teamId: c.teamId } : {}),
-    with: { ...(other ? { id: T.pubId(otherId) } : {}), name, first: T.firstName(name), title: (other && s.profiles[otherId]?.title) || (other?.title === "Member" ? "" : other?.title) || "" },
+    with: { ...(other ? { id: T.pubId(otherId) } : {}), name, first: T.firstName(name), title: other ? ownTitle(s.profiles[otherId]) : "" },
     about: {
       companyId: c.about.companyId ? T.pubId(c.about.companyId) : "",
       engagementId: c.about.engagementId ? T.pubId(c.about.engagementId) : "",
@@ -137,15 +138,17 @@ export async function listConversations(token: string | null): Promise<{ convers
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
-  const mine = (s.conversations ?? []).filter((c) => c.a === me.id || c.b === me.id).sort((x, y) => lastAt(y).localeCompare(lastAt(x)));
-  return { conversations: mine.map((c) => recFor(seed, s, me, c)), unread: unreadCount(s, me.id) };
+  // A real member never sees a conversation a test made (lib/testRecords.ts).
+  const shown = T.conversationShown(seed, s, me.id);
+  const mine = (s.conversations ?? []).filter((c) => (c.a === me.id || c.b === me.id) && shown(c)).sort((x, y) => lastAt(y).localeCompare(lastAt(x)));
+  return { conversations: mine.map((c) => recFor(seed, s, me, c)), unread: unreadCount(s, me.id, shown) };
 }
 
 /** GET /api/table?unread=1: just the count, for the badge. */
 export async function unreadFor(token: string | null): Promise<number | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
-  return me ? unreadCount(s, me.id) : null;
+  return me ? unreadCount(s, me.id, T.conversationShown(seed, s, me.id)) : null;
 }
 
 /* ---------- the email ---------- */
@@ -476,7 +479,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
     };
     const res = run();
     const c = res.convId ? convs.find((x) => x.id === res.convId) : undefined;
-    return { ...res, rec: c && sideOf(c, me.id) ? recFor(seed, s, me, c) : undefined, unread: unreadCount(s, me.id) };
+    return { ...res, rec: c && sideOf(c, me.id) ? recFor(seed, s, me, c) : undefined, unread: unreadCount(s, me.id, T.conversationShown(seed, s, me.id)) };
   });
   if (out.notify) {
     const n = out.notify;

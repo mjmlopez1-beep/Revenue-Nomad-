@@ -143,6 +143,13 @@ const GENERIC_END =
  * Sector Intelligence", "The Swedish Association of the Pharmaceutical Industry, LIF".
  */
 const SECTOR_LABEL = /^(?:\S+\s+){0,2}(?:industry|sector)$/i;
+/**
+ * A record someone made to try the product: "Northwind Test Company", "Harborline Test Co 2",
+ * "Pinecrest Dummy Client", "Acme Health (test)". Any name that ends in a test word and a company
+ * word, or carries "(test)".
+ */
+const TEST_RECORD =
+  /\b(?:test|testing|dummy|fake|qa|sandbox)\s+(?:company|co|corp|corporation|inc|llc|ltd|client|account|org|organi[sz]ation|business|record)\.?\s*\d{0,3}$|[(\[]\s*(?:test|testing|dummy|qa|do not use)\s*[)\]]/i;
 
 /**
  * A stand-in for a company that isn't named: "Private Company", "Confidential", "Stealth Startup",
@@ -161,8 +168,12 @@ export function isPlaceholderCompany(name: unknown): boolean {
   if (words.length && words.length <= 6 && words.every((w) => PLACEHOLDER_WORDS.has(w))) return true;
   if (/^an?\s+\S/i.test(n) && GENERIC_END.test(n)) return true;
   if (SECTOR_LABEL.test(n.replace(/[\s.,;:!?]+$/, ""))) return true;
+  if (TEST_RECORD.test(n.trim())) return true;
   return false;
 }
+
+/** A record someone made to try the product ("Northwind Test Company", "Acme Health (test)"): never shown to a real member. */
+export const isTestRecordName = (name: unknown): boolean => TEST_RECORD.test(plain(name).trim());
 
 /** Why a company's name wants an admin's eyes (companyNameFlag). */
 export type CompanyNameFlag = "a bare domain" | "digits only" | "1 or 2 characters";
