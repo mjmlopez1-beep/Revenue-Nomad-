@@ -395,6 +395,10 @@ run ui3work npx tsx scripts/test-ui3-work.mts
 run wf3 npx tsx scripts/test-wf3.mts
 # The invite loop: the inviter told once when a friend joins (app, email, Slack), never the friend's email, and the invitee's onboarding line, on a made-up seed with fetch replaced.
 run invites npx tsx scripts/test-invites.mts
+# Invites and referrals as a contract (scripts/test-referrals.mts): the join through an invite link and its email through a fake mailer, the joiner linked to the inviter, the inviter's email once, the bonus once (replay, double sign-up and self-invite pay nothing extra), REFERRAL_LIMIT, and credits only, never Pro. In process.
+run referrals npx tsx scripts/test-referrals.mts
+# Every outside connection against local fakes (scripts/test-connections.mts): Google connect and the contacts import, Gmail send only after the tap and never reading a message, Slack connect, document signing through the mailer, connecting Claude or ChatGPT, and Stripe's signed webhook (bad signatures refused, Pro once, replays change nothing). In process.
+run connections npx tsx scripts/test-connections.mts
 run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts
 # The backup restore drill (scripts/test-restore-drill.mts, docs/RESTORE-RUNBOOK.md): a state built through the app, its daily snapshot and its off-site copy (SigV4 checked by a fake S3 on 127.0.0.1), restored from a cut-short and a deleted intel.json, from the off-site object (as a backup and as intel.restore.json), and from the admin export, every count exact, no upload over today's copy after a restore; gzipped snapshots (old .json ones still restore, 14 days across both); uploaded files to the bucket once each and back (restoreFiles), a deleted account's copies deleted (the only DELETEs); the admin's storage report and the once-a-day disk warning.
 run restore-drill npx tsx scripts/test-restore-drill.mts
