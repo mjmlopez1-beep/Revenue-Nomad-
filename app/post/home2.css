@@ -8,6 +8,8 @@
 .h2-acts { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 8px; }
 .h2-h1 { margin: 0; font-size: 28px; line-height: 34px; font-weight: 800; color: var(--ink); }
 .h2-day { font-size: 15px; line-height: 22px; }
+/* What Merlin got the member this year (lib/results.ts): one line, real counts only. */
+.h2-results { margin: 0; padding: 14px 18px; border: 1px solid var(--line); border-left: 4px solid var(--volt); border-radius: 12px; background: var(--surface); color: var(--ink); font-size: 17px; line-height: 24px; font-weight: 700; }
 .h2-h2 { margin: 0; font-size: 17px; font-weight: 800; color: var(--ink); }
 .h2-sub { font-size: 13px; color: var(--muted); }
 .h2-sp { flex: 1; }

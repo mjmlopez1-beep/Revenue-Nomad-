@@ -155,6 +155,8 @@ run fact-fix npx tsx scripts/test-fact-fix.mts
 run health npx tsx scripts/test-health.mts
 # Usage and Data freshness in Pilot metrics' Health (lib/funnel.ts, lib/visits.ts): the visit counter keeps daily totals only (no address, browser, page or cookie) and skips signed-in, prefetch and crawler requests; the usage funnel's exact counts for 7 days, 30 days and all time on a made-up state; freshness; a member's days and first company open counted once; admins only. In process.
 run funnel npx tsx scripts/test-funnel.mts
+# The results loop (scripts/test-results.mts): Home's line from real events only (replies Merlin detected, calendar meetings on deals, wins through Merlin, the month only when entered, a zero part left out, no line at all at zero), Health's retention signals each against its target with Not tracked yet where nothing is stored, and Why are you leaving? stored on the member and the closure row and classified. In process.
+run results npx tsx scripts/test-results.mts
 # The Privacy Policy and Terms of Service (app/privacy, app/terms): both render with the effective date and version, Google's Limited Use sentence word for word with its link and #google, the support address, the Terms' numbers from the billing rules and the sender's duty from the proposals, no em dashes or owner notes, the governing law Connecticut's with its state and federal courts, and the links from the landing page, the signing page, the signed copy, Your credits and each Connect Google; the verification kit's scopes and no secrets.
 serve legal npx tsx scripts/test-legal.mts
 # Onboarding: suggestions and their heading, Find your seats cards, a new member's title, the weekly email offered at the end.

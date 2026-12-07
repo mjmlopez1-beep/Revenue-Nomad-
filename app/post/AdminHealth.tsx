@@ -150,6 +150,58 @@ function Said({ title, tone, list, none }: { title: string; tone: "good" | "bad"
   );
 }
 
+type Signal = NonNullable<Health["retention"]>["signals"][number];
+const targetWords = (t: Signal["target"]) => (t.op === "atLeast" ? `${t.pct}%` : t.op === "over" ? `Over ${t.pct}%` : `Under ${t.pct}%`);
+const pctWords = (p: number) => `${p.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
+const STATUS_WORDS: Record<Signal["status"], string> = { met: "On target", missed: "Below target", none: "Nobody to count yet", untracked: "Not tracked yet" };
+
+/** Retention signals (lib/health.ts retentionSignals): each one's value now against its target. Counts only, never who. */
+export function RetentionSignalsCard({ r }: { r: NonNullable<Health["retention"]> }) {
+  return (
+    <HCard title="Retention signals" span={6}>
+      <div className="tp-pm-scroll">
+        <table className="tp-pm-table tp-hl-ret">
+          <thead>
+            <tr>
+              <th scope="col">Signal</th>
+              <th scope="col" className="num">
+                Now
+              </th>
+              <th scope="col" className="num">
+                Target
+              </th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.signals.map((x) => (
+              <tr key={x.key} data-signal={x.key} data-status={x.status}>
+                <th scope="row">
+                  <span className="tp-hl-ret-l">{x.label}</span>
+                  <span className="tp-hl-ret-d">{x.note}</span>
+                </th>
+                <td className={`num${x.status === "untracked" ? " tp-pm-none" : ""}`}>
+                  <Num>{x.status === "untracked" ? "Not tracked yet" : x.pct === null ? "–" : `${pctWords(x.pct)} (${n0(x.n ?? 0)} of ${n0(x.of ?? 0)})`}</Num>
+                </td>
+                <td className="num">
+                  <Num>{targetWords(x.target)}</Num>
+                </td>
+                <td>
+                  <span className={`tp-hl-ret-s tp-hl-ret-${x.status}`}>{STATUS_WORDS[x.status]}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="tp-small muted tp-pm-foot">
+        Left for a good reason (a full-time role, or enough clients): {r.leftGood.of ? `${pctWords(Math.round((r.leftGood.n / r.leftGood.of) * 1000) / 10)} (${n0(r.leftGood.n)} of ${n0(r.leftGood.of)})` : "–"}. Accounts closed without a reason:{" "}
+        {n0(r.closedNoReason)}.
+      </p>
+    </HCard>
+  );
+}
+
 export function Health({ h }: { h: Health }) {
   const joined = h.funnel[0]?.n ?? 0;
   const earnedSum = (w: Health["credits"][number]) => Object.values(w.earned).reduce((a, b) => a + b, 0);
@@ -177,6 +229,8 @@ export function Health({ h }: { h: Health }) {
             </details>
           </section>
         )}
+
+        {h.retention && <RetentionSignalsCard r={h.retention} />}
 
         <HTable
           title="Activation"

@@ -1531,6 +1531,8 @@ export type Action =
   | { type: "noticeSeen"; kind: "trialEnded" | "proWelcome" | "trialStarted" | "aiUsage" } // [ux ws1]
   /** Home's one-time moment for a first (lib/milestones.ts): it was shown. It and the firsts before it don't come back. */
   | { type: "milestoneSeen"; kind: "sent" | "replied" | "won" }
+  /** Why are you leaving? (lib/leaving.ts), after the member cancelled a paid plan: optional, kept on their profile (Profile.leaving). */
+  | { type: "leaving"; reason: "fulltime" | "enough" | "results" | "price" | "other" }
   /** Connections' "I asked for it": the member asked LinkedIn for their data download. Sets Me.linkedinRequestedAt to now (asked again, the new date). */
   | { type: "linkedinRequested" }
   /**

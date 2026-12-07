@@ -27,6 +27,8 @@ import { planOf } from "./plan";
 import { laneCounts, type AfterTrialLane } from "./afterTrial";
 import { aiUsageTotals, type AiUsageTotals } from "./proposals/aiUsage";
 import { outcomeStats, reached as reachedStage, type OutcomeStats, type PipelineLog, type Via } from "./pipeline";
+import { DETECTED_REPLY } from "./results";
+import { LEAVING_CLASS, isLeavingReason, type LeavingReason } from "./leaving";
 
 export const WEEKS = 12;
 
@@ -85,6 +87,8 @@ export interface HealthStats {
   /** Claude on Merlin's server this UTC month (lib/proposals/aiUsage.ts aiUsageTotals): calls, tokens, estimated cost, packs, members past 50/90/100%. Admin only. */
   ai: AiUsageTotals;
   insights: { working: Insight[]; notWorking: Insight[]; waiting: string[] };
+  /** Retention signals (retentionSignals): each one's value now against its target, or "Not tracked yet". Counts only. */
+  retention?: RetentionSignals;
   /**
    * Heavy usage (lib/usageGuard.ts usageStats), today's UTC counts on this server: members who read,
    * members past the heavy line, members a limit stopped and trips by part, with the trial's company
@@ -122,6 +126,10 @@ export interface HealthInput {
   billing: boolean;
   /** Seats the seed's seat scans added, with when and how many facts each carried. */
   seatImports?: { at: string; facts: number }[];
+  /** Every member on Merlin now, seed members (who have no join date) included. Unset: the members who joined. */
+  memberIds?: string[];
+  /** Facts in the seed (filled fields of its companies, seats and people), for the share of facts reported wrong. Unset: State.values alone. */
+  seedFacts?: number;
 }
 
 /** Monday 00:00 UTC of the week `ms` falls in. */
@@ -315,9 +323,154 @@ export function healthStats(o: HealthInput): HealthStats {
     outcomes: [...outcomeRows(outcomeStats(s, nowMs)), ...sendRows(s, nowMs)],
     ai: aiUsageTotals(s, nowMs),
     insights: { working: [], notWorking: [], waiting: [] },
+    retention: retentionSignals(o, joined, times),
   };
   out.insights = insights(o, out, joined, times, firstFill, firstUnlock);
   return out;
+}
+
+/* ---------- retention signals ---------- */
+
+export type SignalKey = "firstNote" | "weeklyActive" | "clientTalk" | "factsWrong" | "invited" | "leftUnhappy";
+export interface RetentionSignal {
+  key: SignalKey;
+  label: string;
+  /** The target in percent: at least it, over it, or under it. */
+  target: { op: "atLeast" | "over" | "under"; pct: number };
+  /** Members (or facts) that count, of how many. Null: not tracked yet, what it needs isn't stored. */
+  n: number | null;
+  of: number | null;
+  /** The share in percent to one decimal, or null with nothing to divide by (or not tracked). */
+  pct: number | null;
+  /** met or missed against the target; none: nobody to count yet; untracked: "Not tracked yet". */
+  status: "met" | "missed" | "none" | "untracked";
+  /** What it counts, in a sentence. */
+  note: string;
+}
+export interface RetentionSignals {
+  signals: RetentionSignal[];
+  /** Members who left for a good reason (a full-time role, enough clients), of the same everyone "Left unhappy" divides by. */
+  leftGood: { n: number; of: number };
+  /** Accounts closed with no reason given (before the question, or skipped). */
+  closedNoReason: number;
+}
+
+const pct1 = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10 : null);
+
+/** One signal, its share and whether it meets its target. `n` null: not tracked yet. */
+export function signalOf(key: SignalKey, label: string, target: RetentionSignal["target"], n: number | null, of: number | null, note: string): RetentionSignal {
+  if (n === null || of === null) return { key, label, target, n: null, of: null, pct: null, status: "untracked", note };
+  const p = pct1(n, of);
+  const met = p === null ? null : target.op === "atLeast" ? p >= target.pct : target.op === "over" ? p > target.pct : p < target.pct;
+  return { key, label, target, n, of, pct: p, status: met === null ? "none" : met ? "met" : "missed", note };
+}
+
+/**
+ * Retention signals for Health, each from what the state already keeps, never a guess:
+ *
+ *  - firstNote: members who joined at least 7 days ago and sent a first note within 7 days of joining
+ *    (a deal reached Sent, or a message they wrote on Merlin). Target 80%.
+ *  - weeklyActive: members who did anything Merlin keeps a time for in the last 7 days (activityTimes,
+ *    the last visit included). Target over 50%.
+ *  - clientTalk: members with a real client conversation in the last 90 days: a reply Merlin detected
+ *    on a deal (Gmail headers or Merlin messages) or a meeting from the calendar. Target over 60%.
+ *    Not tracked on a state without the pipeline at all.
+ *  - factsWrong: facts with a report an admin didn't turn down (State.reportLog, FieldValue.reporters
+ *    less `kept`), of every fact on file (the seed's and State.values). Target under 1%.
+ *  - invited: members who joined at least 90 days ago and invited another fractional within 90 days of
+ *    joining (an invite to connect on a seat, a peer invite, Home's invite sheet, or someone who joined
+ *    with their code). Target over 30%.
+ *  - leftUnhappy: members who left (cancelled a paid plan or closed their account) saying Merlin didn't
+ *    get them results, it was too expensive, or something else (lib/leaving.ts), of everyone who is a
+ *    member or left. Target under 10%. A full-time role or enough clients is counted apart, as leftGood.
+ */
+export function retentionSignals(o: Pick<HealthInput, "s" | "nowMs" | "memberIds" | "seedFacts">, joined: State["members"], times: Map<string, number[]>): RetentionSignals {
+  const { s, nowMs } = o;
+  const ids = o.memberIds ?? joined.map((m) => m.id);
+  const joinAt = (m: { at: string }) => Date.parse(m.at);
+
+  // A first note: the earliest deal at Sent, or message they wrote on Merlin.
+  const firstNote = new Map<string, number>();
+  const note = (id: string, at: string | undefined) => {
+    const t = at ? Date.parse(at) : NaN;
+    if (Number.isFinite(t) && t < (firstNote.get(id) ?? Infinity)) firstNote.set(id, t);
+  };
+  const pipelines: Record<string, PipelineLog | undefined> = s.pipeline ?? {};
+  for (const [id, log] of Object.entries(pipelines)) for (const e of log?.entries ?? []) note(id, e.dates?.sent);
+  for (const c of s.conversations ?? []) for (const m of c.messages) note(m.by, m.at);
+  const week1 = joined.filter((m) => nowMs >= joinAt(m) + WEEK);
+  const firstNoteN = week1.filter((m) => (firstNote.get(m.id) ?? Infinity) <= joinAt(m) + WEEK).length;
+
+  const activeN = ids.filter((id) => times.get(id)?.some((t) => t > nowMs - WEEK && t <= nowMs)).length;
+
+  const since90 = nowMs - 90 * DAY;
+  const in90 = (at: string | undefined) => {
+    const t = at ? Date.parse(at) : NaN;
+    return t >= since90 && t <= nowMs;
+  };
+  const talked = (id: string) =>
+    (pipelines[id]?.entries ?? []).some((e) => (in90(e.dates?.replied) && DETECTED_REPLY.includes(e.via?.replied as Via)) || (in90(e.dates?.meeting) && e.via?.meeting === "calendar"));
+  const talkN = s.pipeline ? ids.filter(talked).length : null;
+
+  // Facts reported wrong: each fact once, however many reported it; one an admin kept for every reporter isn't wrong.
+  const reportedBy = new Map<string, Set<string>>();
+  const report = (ref: string, by: string) => {
+    const set = reportedBy.get(ref) ?? new Set<string>();
+    set.add(by);
+    reportedBy.set(ref, set);
+  };
+  for (const r of s.reportLog ?? []) report(r.ref, r.memberId);
+  for (const [k, v] of Object.entries(s.values)) for (const by of v.reporters ?? []) report(k, by);
+  let wrong = 0;
+  for (const [k, who] of reportedBy) {
+    const kept = new Set(s.values[k]?.kept ?? []);
+    if ([...who].some((by) => !kept.has(by))) wrong++;
+  }
+  let facts = o.seedFacts ?? 0;
+  for (const [k, v] of Object.entries(s.values)) {
+    if (!v.value || (o.seedFacts !== undefined && v.by === "seed")) continue;
+    if (v.status !== "removed" || reportedBy.has(k)) facts++;
+  }
+
+  // Invites: when each member invited someone.
+  const invitedAt = new Map<string, number[]>();
+  const inv = (id: string | undefined, at: string | undefined) => {
+    const t = at ? Date.parse(at) : NaN;
+    if (id && Number.isFinite(t)) invitedAt.set(id, [...(invitedAt.get(id) ?? []), t]);
+  };
+  for (const x of s.seatInvites ?? []) inv(x.by, x.at);
+  for (const x of s.peers?.invites ?? []) inv(x.by, x.at);
+  for (const [id, p] of Object.entries(s.profiles)) inv(id, p?.journey?.invite);
+  for (const m of s.members) inv(m.referredBy, m.at);
+  const ripe90 = joined.filter((m) => nowMs >= joinAt(m) + 90 * DAY);
+  const invitedN = ripe90.filter((m) => (invitedAt.get(m.id) ?? []).some((t) => t <= joinAt(m) + 90 * DAY)).length;
+
+  // Leaving: the closure's reason first (it outlives the profile), else the profile's.
+  const left = new Map<string, LeavingReason>();
+  for (const [id, c] of Object.entries(s.closures ?? {})) {
+    const r = c.leaving?.reason;
+    if (isLeavingReason(r)) left.set(id, r);
+  }
+  for (const [id, p] of Object.entries(s.profiles)) {
+    const r = p?.leaving?.reason;
+    if (!left.has(id) && isLeavingReason(r)) left.set(id, r);
+  }
+  const everyone = new Set([...ids, ...Object.keys(s.closures ?? {}), ...left.keys()]).size;
+  const unhappy = [...left.values()].filter((r) => LEAVING_CLASS[r] === "unhappy").length;
+  const closedNoReason = Object.keys(s.closures ?? {}).filter((id) => !left.has(id)).length;
+
+  return {
+    signals: [
+      signalOf("firstNote", "Sent a first note within 7 days of joining", { op: "atLeast", pct: 80 }, firstNoteN, week1.length, "Members who joined at least 7 days ago. A note is a deal at Sent or a message on Merlin."),
+      signalOf("weeklyActive", "Active in the last 7 days", { op: "over", pct: 50 }, activeN, ids.length, "Members who did anything Merlin keeps a time for, a visit included."),
+      signalOf("clientTalk", "A real client conversation in the last 90 days", { op: "over", pct: 60 }, talkN, talkN === null ? null : ids.length, "A reply Merlin detected on a deal (Gmail or Merlin messages), or a meeting from the calendar."),
+      signalOf("factsWrong", "Facts reported wrong", { op: "under", pct: 1 }, wrong, facts, "Facts with a report an admin didn't turn down, of every fact on file."),
+      signalOf("invited", "Invited another fractional within 90 days of joining", { op: "over", pct: 30 }, invitedN, ripe90.length, "Members who joined at least 90 days ago. An invite to connect, to Merlin, or sent from Home."),
+      signalOf("leftUnhappy", "Left unhappy", { op: "under", pct: 10 }, unhappy, everyone, "Said Merlin didn't get them results, too expensive, or something else, of everyone who joined or left."),
+    ],
+    leftGood: { n: left.size - unhappy, of: everyone },
+    closedNoReason,
+  };
 }
 
 /* ---------- outcomes ---------- */

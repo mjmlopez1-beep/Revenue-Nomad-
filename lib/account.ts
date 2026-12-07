@@ -25,6 +25,7 @@ import { billingLive } from "./plan";
 import { forgetGranolaIn } from "./granola";
 import { forgetClayIn } from "./clay";
 import { forgetFathomIn } from "./calls/fathom";
+import { isLeavingReason } from "./leaving";
 import {
   ActionError,
   CLOSURE_DAYS,
@@ -101,7 +102,7 @@ export interface CloseResult {
  * Close an account now. `token` is the member's own; an admin closes another's with `memberId`.
  * `nowMs` for tests. The restore link is emailed (when email is on).
  */
-export async function closeAccount(token: string | null, o: { origin?: string; memberId?: string; nowMs?: number } = {}): Promise<CloseResult> {
+export async function closeAccount(token: string | null, o: { origin?: string; memberId?: string; nowMs?: number; reason?: unknown } = {}): Promise<CloseResult> {
   const nowMs = o.nowMs ?? Date.now();
   const at = new Date(nowMs).toISOString();
   const purgeAt = new Date(nowMs + CLOSURE_DAYS * DAY).toISOString();
@@ -119,7 +120,10 @@ export async function closeAccount(token: string | null, o: { origin?: string; m
       by = "admin";
     }
     const m = anyMember(seed, s, id)!;
-    (s.closures ??= {})[id] = { at, purgeAt, by, restore: hashKey(key), ...(m.email ? { mail: mailHashOf(m.email) } : {}) };
+    // Why are you leaving? (lib/leaving.ts): optional, and only the member's own answer. Kept on the closure row too, which outlives their data.
+    const leaving = by === "member" && isLeavingReason(o.reason) ? { reason: o.reason, at } : null;
+    (s.closures ??= {})[id] = { at, purgeAt, by, restore: hashKey(key), ...(m.email ? { mail: mailHashOf(m.email) } : {}), ...(leaving ? { leaving } : {}) };
+    if (leaving) (s.profiles[id] ??= {}).leaving = { ...leaving, kind: "close" };
     rotate(s, seed, id);
     // A Granola connection (lib/granola: a key, or a sign-in's tokens, revoked at Granola too) is deleted at once, not after the 30 days: restored, the member connects it again.
     forgetGranolaIn(s, id);
@@ -155,6 +159,12 @@ export async function closeAccount(token: string | null, o: { origin?: string; m
   };
 }
 
+/** Back after all: the reason they gave for closing (lib/leaving.ts) no longer says they left. */
+function forgetCloseReason(s: State, id: string) {
+  const p = s.profiles[id];
+  if (p?.leaving?.kind === "close") delete p.leaving;
+}
+
 /** The restore link: the account is back, signed in. Null when the key is wrong, used, or past its days. */
 export async function restoreByLink(key: unknown, nowMs = Date.now()): Promise<Member | null> {
   const k = String(key ?? "");
@@ -166,6 +176,7 @@ export async function restoreByLink(key: unknown, nowMs = Date.now()): Promise<M
     const [id, c] = hit;
     if (c.purgedAt || Date.parse(c.purgeAt) <= nowMs) return null;
     delete s.closures![id];
+    forgetCloseReason(s, id);
     T.memberIndexReset();
     return anyMember(seed, s, id);
   });
@@ -181,6 +192,7 @@ export async function adminRestore(token: string | null, memberId: unknown, nowM
     if (!id || !c) throw new ActionError("That account isn't closed.");
     if (c.purgedAt || Date.parse(c.purgeAt) <= nowMs) throw new ActionError("Its personal data has been deleted, so it can't come back.");
     delete s.closures![id];
+    forgetCloseReason(s, id);
     T.memberIndexReset();
     return { message: `${anyMember(seed, s, id)?.name ?? "The account"} is back. They sign in with their email as before.` };
   });

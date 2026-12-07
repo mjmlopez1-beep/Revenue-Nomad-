@@ -196,6 +196,9 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
             }
           } else if (op === "cancel") r.cancelAt = r.proUntil ?? new Date(nowMs).toISOString();
           else delete r.cancelAt;
+          // Kept after all: a reason given when they cancelled (lib/leaving.ts) no longer says they left.
+          const prof = d.profiles[me.id];
+          if (op === "keep" && prof?.leaving?.kind === "cancel") delete prof.leaving;
         });
         // The plan they pay for, by name (Pro or Close), in every line.
         const name = paidName(rec.tier);

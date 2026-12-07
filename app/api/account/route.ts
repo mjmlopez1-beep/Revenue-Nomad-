@@ -17,7 +17,8 @@ const originOf = (req: NextRequest) =>
  * Closing an account (lib/account.ts).
  *
  * GET  ?closed=1                         admins: the closed accounts, with when their data goes.
- * POST { op: "close", confirm: true }    the member closes their own account now (signed out at once).
+ * POST { op: "close", confirm: true, reason? }  the member closes their own account now (signed out at once). `reason`: the
+ *                                       optional answer to Why are you leaving? (lib/leaving.ts); closing never waits on it.
  * POST { op: "close", memberId, confirm: true }  an admin closes another member's.
  * POST { op: "restore", memberId }       an admin brings one back within its 30 days.
  * The member's own restore link is GET /api/account/restore?k=...
@@ -35,13 +36,13 @@ export const GET = guarded(async (req: NextRequest) => {
 
 export const POST = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
-  const body = (await req.json().catch(() => null)) as { op?: unknown; confirm?: unknown; memberId?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { op?: unknown; confirm?: unknown; memberId?: unknown; reason?: unknown } | null;
   if (!body || typeof body !== "object") return err("That didn't go through. Refresh the page and try again.");
   if (limited(`account:${token ?? "none"}`, 10, 60 * 60_000)) return err("That's a lot of tries in an hour. Try again later.", 429);
   try {
     if (body.op === "close") {
       if (body.confirm !== true) return err("Confirm that you want to close the account.");
-      const r = await closeAccount(token, { origin: originOf(req), ...(typeof body.memberId === "string" ? { memberId: body.memberId } : {}) });
+      const r = await closeAccount(token, { origin: originOf(req), ...(typeof body.memberId === "string" ? { memberId: body.memberId } : {}), reason: body.reason });
       const res = NextResponse.json(r, { headers: NO_STORE });
       // Their own: this browser signs out too (the token stopped working everywhere already).
       if (typeof body.memberId !== "string") res.cookies.set(COOKIE, "", { httpOnly: true, sameSite: "lax", path: "/", maxAge: 0 });

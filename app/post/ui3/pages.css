@@ -589,6 +589,8 @@
 .u3p .h-since { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 18px; }
 .u3p .h-since ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .u3p .h-since .m-btn { min-height: 44px; }
+/* What Merlin got the member this year (lib/results.ts): one line, real counts only. */
+.u3p .h-results { margin: 0 0 18px; padding: 14px 18px; border-radius: var(--m-r); background: var(--m-forest-wash); color: var(--m-forest-ink); font-family: var(--m-f-text); font-size: 18px; line-height: 26px; font-weight: 600; }
 
 /* Crystal Ball */
 .u3p .cb-meta .m-chip { cursor: default; }

@@ -46,6 +46,7 @@ import { crystalLine, sinceWords, showMeDue } from "./todayModel";
 import { plural } from "./hooks";
 import { useUi } from "./ui";
 import { usePipeline } from "./pipelineStore";
+import { resultsLine, resultsOf, resultsRec } from "@/lib/results";
 import { useGetIn } from "./network/useWays";
 import { placeRows, savedViewPlace } from "./place";
 import { AskBar } from "./AskBar";
@@ -100,6 +101,8 @@ export function Home2(p: Home2Props) {
   const since = data?.since ?? null;
   const pipe = usePipeline(true).view;
   const dueN = pipe?.due.length ?? 0;
+  // What Merlin got the member this year, real events only (lib/results.ts): no line while everything is zero.
+  const results = useMemo(() => (pipe ? resultsLine(resultsOf(pipe.entries.map(resultsRec))) : null), [pipe]);
   const openDeals = pipe ? pipe.counts.reach + pipe.counts.sent + pipe.counts.replied + pipe.counts.meeting + pipe.counts.proposal : null;
   // Someone you know changed jobs: each is a move of today too (counted, not snoozed: the server keeps no Done for them).
   const knownN = useKnownMoves(rest)?.list.length ?? 0;
@@ -141,6 +144,11 @@ export function Home2(p: Home2Props) {
         <span className="h2-day">{daySub}</span>
         {p.actions && <div className="h2-acts">{p.actions}</div>}
       </div>
+      {results && (
+        <p className="h2-results" data-results>
+          {results}
+        </p>
+      )}
 
 
       <TrialSummaryCard plan={me.plan} />
