@@ -54,7 +54,7 @@ import { Ic } from "./icons";
 import { Av } from "./parts";
 import { coTitle, openRole, relOfWarmth, type RelBand } from "./model";
 import { personDraftKey } from "@/lib/personDrafts";
-import { cardOf, earnAmt, earnMark, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type ClayNever, type Contact, type ContactState, type Earn, type Give, type WhyIn } from "./personModel";
+import { cardOf, creditsWord, earnAmt, earnMark, spendMark, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type ClayNever, type Contact, type ContactState, type Earn, type Give, type WhyIn } from "./personModel";
 import { isLeaderTitle, nameKey } from "./coIntel";
 import { useAddThem, type AddThemIn } from "./AddConfirm";
 import { addedWords } from "./addConfirmModel";
@@ -398,7 +398,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
             <span className="pc-st-a">
               <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void openName()}>
                 <Ic n="lock" />
-                Unlock name and title · {card.nameLock.price} credit
+                Unlock name and title · <span {...spendMark(card.nameLock.price)}>{creditsWord(card.nameLock.price)}</span>
               </button>
             </span>
           </div>
@@ -701,14 +701,14 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
     act = (
       <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void ui.unlock(fact)} title="Merlin quotes the price and asks before it spends, and you can undo it.">
         <Ic n="lock" />
-        Unlock {s.field === "email" ? "email" : "phone"} · {s.price ?? 1} credit
+        Unlock {s.field === "email" ? "email" : "phone"} · <span {...spendMark(s.price ?? 1)}>{creditsWord(s.price ?? 1)}</span>
       </button>
     );
   else if (s.k === "unlock" && s.via === "name" && !card.nameLock)
     act = (
       <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onOpenName}>
         <Ic n="lock" />
-        Unlock name and title · {s.price ?? 1} credit
+        Unlock name and title · <span {...spendMark(s.price ?? 1)}>{creditsWord(s.price ?? 1)}</span>
       </button>
     );
   else if (s.k === "unlock" && s.via === "company")
@@ -869,7 +869,7 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
     body = (
       <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => fact && void ui.unlock(fact)} title="Merlin asks before it spends, and you can undo it.">
         <Ic n="lock" />
-        Open · {v.price} credit
+        Open · <span {...spendMark(v.price)}>{creditsWord(v.price)}</span>
       </button>
     );
   else if (v.k === "after") body = <small>{v.what === "name" ? "Opens after their name" : "Opens with the company"}</small>;

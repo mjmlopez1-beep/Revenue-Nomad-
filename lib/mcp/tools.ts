@@ -59,6 +59,7 @@ import { EARN_CAP_SAY } from "../priceWords";
 import { accountPathsLine, pathsLine } from "../paths"; // [smart ways in] counts only, never who
 // Today's moves and the voice their notes are written in (lib/moves.ts, lib/voice.ts): the member's own.
 import { movesFor } from "../movesView";
+import { isFullTimeRole, roleKey } from "../matchRules";
 import { buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
 import { draftNote, noteFacts } from "../moveNote";
 import { VOICE_FIELDS, VoiceProblem, cleanVoice, styleOf, voiceRows } from "../voice";
@@ -738,12 +739,19 @@ export function openRoles(mv: MemberView, a: RoleArgs) {
   const since = days ? new Date(Date.now() - days * 86_400_000).toISOString() : null;
   const alert: SavedSearch = { id: "", name: "", createdAt: "", ...criteria };
   const out: { i: CoInfo; e: EngagementRec; at: string }[] = [];
+  // One per company and role (the same role listed twice is one), and never a full-time job: this tool has no Full-time
+  // filter, so every list it gives is fractional work (lib/matchRules.ts).
+  const seen = new Set<string>();
   for (const i of mv.infos)
     for (const e of i.engs) {
       if (!isOpenRole(e)) continue;
+      if (isFullTimeRole({ type: shown(e.cells.type), title: shown(e.cells.role) })) continue;
+      const key = roleKey(i.c.id, shown(e.cells.role), shown(e.cells.function));
+      if (seen.has(key)) continue;
       const at = e.openedAt ?? e.opened ?? "";
       if (since && (!at || at < since)) continue;
       if (!alertMatches(alert, roleFacts(i, e))) continue;
+      seen.add(key);
       out.push({ i, e, at });
     }
   out.sort((x, y) => y.at.localeCompare(x.at));

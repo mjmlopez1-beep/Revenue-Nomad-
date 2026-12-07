@@ -44,6 +44,7 @@ import { GiveChips, PersonBtn, cardCo, personNote, useClayBack, type PersonRef }
 import { personGives } from "./personModel";
 import { GOOGLE_FILTER, googleAdded, knownWords, type KnownCounts } from "../network/googleAdded";
 import { useNetwork } from "../network/useNetwork";
+import { onePerKey, ownCompanyIds, roleKey } from "@/lib/matchRules";
 import "./auditPages.css";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
@@ -159,7 +160,9 @@ export function Ui3Network() {
     for (const r of predicted([...(c.legacy.homeProps.data?.rows ?? []), ...(c.shell.radar.data?.rows ?? [])])) m.set(r.id, r);
     return m;
   }, [c.legacy.homeProps.data, c.shell.radar.data]);
-  const clientCos = useMemo(() => new Set(defaultSeeds(c.infos, me)), [c.infos, me]);
+  // The member's own companies (a seat held now or before, a former employer, a won deal): a person there is never an
+  // opportunity or a decision maker to win over (lib/matchRules.ts ownCompanyIds), only someone they know.
+  const clientCos = useMemo(() => ownCompanyIds({ clients: me.clients, yours: defaultSeeds(c.infos, me) }), [c.infos, me]);
   const fn = me.function && me.function !== "Other" ? me.function : null;
 
   const people: Person[] = useMemo(
@@ -170,15 +173,16 @@ export function Ui3Network() {
           const i = p.company ? c.byId.get(p.company) ?? null : null;
           const tr = p.company ? byT.get(p.company) ?? null : null;
           const rr = p.company ? radarOf.get(p.company) : undefined;
-          const demand = tr?.role && tr.hire ? { k: "hire" as const, line: tr.role.title } : rr ? { k: "emerge" as const, line: rr.lines[0]?.split(" · ")[0] ?? oppTitle(rr, fn) } : null;
+          const own = !!p.company && clientCos.has(p.company);
+          const demand = own ? null : tr?.role && tr.hire ? { k: "hire" as const, line: tr.role.title } : rr ? { k: "emerge" as const, line: rr.lines[0]?.split(" · ")[0] ?? oppTitle(rr, fn) } : null;
           // A fellow fractional is a fellow member on Merlin: the one count on the card, the chip and the line below (acceptance F32).
-          return { p, i, band: relOfWarmth(p.warmth), demand, dm: !!p.title && DM_TITLE.test(p.title) && !FRACTIONAL_TITLE.test(p.title), client: !!p.company && clientCos.has(p.company), fellow: !!p.member, t: tr };
+          return { p, i, band: relOfWarmth(p.warmth), demand, dm: !!p.title && DM_TITLE.test(p.title) && !FRACTIONAL_TITLE.test(p.title), client: own, fellow: !!p.member, t: tr };
         }),
     [k.known, c.byId, byT, radarOf, clientCos, fn],
   );
   const GRP: { k: Grp; l: string; s: string; ic: IconName; f: (x: Person) => boolean }[] = [
-    { k: "opps", l: "Business opportunities", s: "Contacts connected to active demand", ic: "bolt", f: (x) => !!x.demand },
-    { k: "dm", l: "Decision makers", s: "Titles that decide", ic: "network", f: (x) => x.dm },
+    { k: "opps", l: "Business opportunities", s: "Contacts connected to active demand", ic: "bolt", f: (x) => isOpp(x) },
+    { k: "dm", l: "Decision makers", s: "Titles that decide", ic: "network", f: (x) => x.dm && !x.client },
     { k: "clients", l: "Former clients", s: "Where you held a seat", ic: "layers", f: (x) => x.client },
     { k: "fellows", l: "Fellow fractionals", s: "Members of Merlin who can open doors", ic: "team", f: (x) => x.fellow },
   ];
@@ -196,10 +200,18 @@ export function Ui3Network() {
   ];
   const due = (x: Person) => (x.demand ? (x.demand.k === "hire" ? 0 : 1) : x.band === "Fading" || x.band === "Cold" ? 2 : 3);
   const lastMs = (x: Person) => (x.p.last ? Date.parse(`${x.p.last}T12:00:00Z`) : 0);
-  const oppN = people.filter((x) => !!x.demand).length;
+  // Opportunities: one row per company and role, never one per person there (owner audit 2026-12-07). The person on the
+  // row is the best way to it: someone who decides first, then the strongest relationship, then the latest touch.
+  const opps = useMemo(() => {
+    const rank = (x: Person) => (x.dm ? 0 : 4) + (x.band === "Strong" ? 0 : x.band === "Good" ? 1 : x.band === "Fading" ? 2 : 3);
+    const xs = people.filter((x) => !!x.demand && !!x.i).sort((a, b) => rank(a) - rank(b) || lastMs(b) - lastMs(a));
+    return new Set(onePerKey(xs, (x) => roleKey(x.i!.c.id, x.demand!.line, x.demand!.k)));
+  }, [people]); // eslint-disable-line react-hooks/exhaustive-deps
+  const isOpp = (x: Person) => opps.has(x);
+  const oppN = opps.size;
   // The first list with something in it (owner beta 2026-12-04): never an empty Opportunities while people are here.
   const tab: Tab = tabSet ?? (oppN ? "opps" : people.length ? "all" : "cos");
-  let base = tab === "opps" ? people.filter((x) => !!x.demand) : people;
+  let base = tab === "opps" ? people.filter(isOpp) : people;
   const g = GRP.find((x) => x.k === grp);
   if (g) base = base.filter(g.f);
   const sf = SRC.find((x) => x.k === src);

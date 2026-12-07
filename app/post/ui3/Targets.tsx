@@ -145,11 +145,12 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
 
   // Companies hiring, the one count (lib/countRules.ts hiringOf): Home, this card, My Network and the connector say the same.
   const hiringN = useMemo(() => hiringOf(c.infos, c.me), [c.infos, c.me]);
-  const ideal = t.all.filter((r) => isGoodFit(r.fit));
+  // The member's own companies (seats, clients, wins) are never an ideal-client pick.
+  const ideal = t.all.filter((r) => isGoodFit(r.fit) && !r.own);
   const base = useMemo(() => {
     let xs = tab === "opps" ? t.opps : tab === "saved" ? t.saved : tab === "watching" ? t.watching : t.all;
     if (tile === "hiring") xs = xs.filter((r) => r.hire);
-    if (tile === "ideal") xs = xs.filter((r) => isGoodFit(r.fit));
+    if (tile === "ideal") xs = xs.filter((r) => isGoodFit(r.fit) && !r.own);
     if (q) xs = xs.filter((r) => r.i.hay.toLowerCase().includes(q));
     return xs;
   }, [tab, tile, q, t.opps, t.saved, t.watching, t.all]);

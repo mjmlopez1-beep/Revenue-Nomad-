@@ -32,6 +32,7 @@ import { SEAT_YIELD, tappedWhat, wallBack } from "./earnBack";
 import { companyLater, freeCompanyNow, marksConfirmed, proOpensUsed, unlockFreeWords } from "./display";
 import { useOpenSay } from "./ui3/head";
 import type { AddWho } from "./ui3/addConfirmModel";
+import { spendMark } from "./ui3/personModel";
 
 /** "company": a search found nothing, so the form opens on adding that company, its name or website filled in. */
 export type AddMode = "engagement" | "person" | "facts" | "company";
@@ -494,7 +495,7 @@ function Lock({
       {/* At rest the price shows too (never on hover alone), so a click never spends by surprise. */}
       <span className="lock-rest" aria-hidden>
         <IconLock />
-        {later ? <span className="lock-mask" /> : <span className="lock-price">{broke ? earn : cost === 0 ? "Free" : creditsSay(cost)}</span>}
+        {later ? <span className="lock-mask" /> : <span className="lock-price" {...(broke ? {} : spendMark(cost))}>{broke ? earn : cost === 0 ? "Free" : creditsSay(cost)}</span>}
       </span>
       <span className="lock-cta" aria-hidden>
         <IconLock />
@@ -511,7 +512,7 @@ function Lock({
             {!busy && (
               <span className="lock-cost">
                 <span className="lock-dot">· </span>
-                {price}
+                <span {...spendMark(cost)}>{price}</span>
               </span>
             )}
           </>

@@ -77,7 +77,13 @@ export function WayInBuyer({ i, b, onDraft }: { i: CoInfo; b: BuyerOnFile; onDra
             </button>
             {email?.s === "locked" && (
               <button type="button" className="btn btn-sm" disabled={emailBusy} aria-busy={emailBusy} onClick={() => void ui.unlock({ entity: "contact", id: b.p.id, field: "email" })}>
-                {emailBusy ? "Unlocking" : "Their email · 1 credit"}
+                {emailBusy ? (
+                  "Unlocking"
+                ) : (
+                  <>
+                    Their email · <span data-spend="1 credit">1 credit</span>
+                  </>
+                )}
               </button>
             )}
             <span className="tp-reach-note">

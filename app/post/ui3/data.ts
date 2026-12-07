@@ -17,6 +17,7 @@ import { fit7, openRole, type Fit7, type OpenRole } from "./model";
 import { namedFn } from "../model";
 import type { ToastFn } from "../../ui/shared";
 import { setCompanyIntent } from "./companyIntent";
+import { ownCompanyIds } from "@/lib/matchRules";
 
 /* ---------- Warm paths' list, fetched once a visit ---------- */
 
@@ -75,6 +76,11 @@ export interface TRow {
    * My Network's gold Hiring now and the Opportunities list, so every count agrees (acceptance F17).
    */
   hire: boolean;
+  /**
+   * The member's own: a client now or before (a seat they hold or held, a former employer), or a deal they
+   * won (lib/matchRules.ts ownCompanyIds). Never a prospect: not in Opportunities, never "hiring for my expertise".
+   */
+  own: boolean;
   /** Ways in there through people the member knows (GET /api/paths counts), or null. */
   ways: { n: number; first: number } | null;
   /** Warm paths' row: who the best way in goes through. */
@@ -100,13 +106,15 @@ export function useTargets() {
   const warmBy = useMemo(() => new Map((warm?.rows ?? []).map((r) => [r.id, r])), [warm]);
   const lockedAt = useMemo(() => new Set(warm?.lockedAt ?? []), [warm]);
   const myFn = namedFn(c.me.function ?? null);
+  const own = useMemo(() => ownCompanyIds({ clients: c.me.clients, yours: c.infos.filter((i) => i.engs.some((e) => e.yours)).map((i) => i.c.id) }), [c.infos, c.me.clients]);
   const base = useMemo(
     () =>
       c.infos.map((i) => {
         const role = openRole(i, c.me.function ?? null);
-        return { i, fit: fit7(i, c.me), role, hire: !!role && (role.mine || !myFn) };
+        const mine = own.has(i.c.id);
+        return { i, fit: fit7(i, c.me), role, own: mine, hire: !mine && !!role && (role.mine || !myFn) };
       }),
-    [c.infos, c.me, myFn],
+    [c.infos, c.me, myFn, own],
   );
   const rows: TRow[] = useMemo(
     () =>
@@ -132,7 +140,7 @@ export function useTargets() {
     () =>
       visible
         // The member's own client is not an opportunity to win: it shows under All companies, marked as theirs.
-        .filter((r) => !r.fit.client && (r.hire || (isGoodFit(r.fit) && (!!r.ways?.n || isWarm(r.warm) || r.lockedWay))))
+        .filter((r) => !r.fit.client && !r.own && (r.hire || (isGoodFit(r.fit) && (!!r.ways?.n || isWarm(r.warm) || r.lockedWay))))
         // Best fit first, then hiring in the member's own function (owner audit 2026-12-03: the top row is a top fit).
         .sort((a, b) => b.fit.order - a.fit.order || Number(b.hire) - Number(a.hire) || (b.ways?.n ?? 0) - (a.ways?.n ?? 0) || a.i.c.name.localeCompare(b.i.c.name)),
     [visible],

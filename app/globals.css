@@ -1632,6 +1632,39 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
   box-shadow: inset 0 0 0 1.25px var(--line-strong, #bfb6a2);
   color: var(--muted);
 }
+/* ---------- spend marks: a price that spends credits (owner audit 2026-12-07) ----------
+ * Earning reads "+1 credit" on the lime coin above. Spending reads "1 credit", never with a plus, in ember ink on a
+ * hairline outline with no fill (personModel.spendMark sets data-spend from the amount). Only the label changes: the
+ * same font size and line, so no row or button moves. */
+:root {
+  --spend-ink: var(--ember-ink, #b23a0a);
+  --spend-hair: color-mix(in srgb, var(--spend-ink) 40%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --spend-ink: var(--ember-on-pine, #ff9a70);
+  }
+}
+:root[data-theme="dark"] {
+  --spend-ink: var(--ember-on-pine, #ff9a70);
+}
+[data-spend] {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--spend-hair);
+  background: transparent;
+  color: var(--spend-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Inside a lime or evergreen button the ink is the button's own, so the outline alone marks the spend. */
+:is(.btn-pine, .m-btn-primary) [data-spend] {
+  color: inherit;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
 /* Phones: 44 to the thumb, and long words wrap inside the button, never past the screen. */
 @media (max-width: 767px) {
   :is(.m-give, .hn-earn, .ppl-earn, .pb-earn) {

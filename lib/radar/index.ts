@@ -491,7 +491,8 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
     const j = judged.get(d);
     const dayLive = () => liveAll.filter((x) => x.at.slice(0, 10) === d).map(sentRow);
     const base = j?.dropped ? [...j.rows.map(retuned), ...dayLive()] : j?.rows.length ? j.rows.map(retuned) : live.filter((x) => x.at.slice(0, 10) === d).map(sentRow);
-    const listed = (d === today ? [...base, ...extra] : base).filter((x) => !seatFilled(x));
+    // The member's own companies (a client now or before, a former employer, a won deal) are never a prospect, kept or not.
+    const listed = (d === today ? [...base, ...extra] : base).filter((x) => !seatFilled(x) && !p.clients?.has(x.c));
     const rows = listed.map(redated);
     // A company merged away or taken out since is no row.
     const onFile = rows.filter((x) => c.g.companies.has(x.c));

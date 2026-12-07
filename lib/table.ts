@@ -4842,7 +4842,7 @@ export async function moveState(token: string | null, nowMs = Date.now()): Promi
   // A company in their pipeline (lib/pipeline.ts pipelineHidden) lives there, not in today's moves.
   // The member's own clients (a seat of theirs there, past, present or waiting to be confirmed) are never a move either:
   // "the seat may be open again" about their own seat reads as Merlin not knowing them (features audit F14).
-  const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs), ...memberSeatCompanyIds(seed, s, me.id)]);
+  const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs), ...memberOwnCompanyIds(seed, s, me.id)]);
   return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs) };
 }
 
@@ -9845,6 +9845,23 @@ export function memberSeatCompanyIds(seed: Seed, s: State, memberId: string): Se
   for (const p of s.pendingSeats ?? []) if (p.memberId === memberId) out.add(p.companyId);
   return out;
 }
+/**
+ * The internal ids of every company that is the member's own work, never offered to them as a prospect: a seat they
+ * hold or held (memberSeatCompanyIds: a client now, a past client, a former employer), a deal they won (Pipeline), an
+ * Evidence Bank case of theirs (memberClients). Crystal Ball, Act now, today's moves and the connector's find_clients
+ * leave these out (lib/matchRules.ts, owner audit 2026-12-07: a past employer read as the member's top prospect).
+ */
+export function memberOwnCompanyIds(seed: Seed, s: State, memberId: string): Set<string> {
+  const out = memberSeatCompanyIds(seed, s, memberId);
+  for (const c of memberClients(seed, s, memberId)) if (c.companyId) out.add(c.companyId);
+  for (const e of s.pipeline?.[memberId]?.entries ?? []) if (e.stage === "won") out.add(e.companyId);
+  return out;
+}
+/** memberOwnCompanyIds by public id, for a member by id (the connector's find_clients). Empty for nobody. */
+export async function memberOwnPubIds(memberId: string): Promise<Set<string>> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  return new Set([...memberOwnCompanyIds(seed, s, memberId)].map((id) => pubId(id)));
+}
 /** An Evidence Bank case's motion (CASE_MOTIONS) as the ideal client spells it. Founder-led is not a motion on the company's list. */
 const CASE_MOTION: Record<string, string> = { "Product-led": "PLG", "Sales-led": SALES_LED, Channel: "Channel" };
 /**
@@ -10057,7 +10074,7 @@ export const tableInternals = {
   // Suggested additions (lib/paths/suggest.ts): Remove my name's mark at a company, and what the member earned today.
   leaderOff: (s: State, companyId: string, name: string) => leaderOff(s, companyId, name), earning,
   // The ideal client that learns (lib/idealClient.ts): what fit reads for a member, their own clients, a company's facts as the criteria read them.
-  idealFor, idealIcpOf, memberClients, memberSeatCompanyIds, fitFactsOf,
+  idealFor, idealIcpOf, memberClients, memberSeatCompanyIds, memberOwnCompanyIds, fitFactsOf,
 };
 
 /** What Fractionals (lib/fractionals.ts) reads: the fractionals on file, and who bought or shows which. */

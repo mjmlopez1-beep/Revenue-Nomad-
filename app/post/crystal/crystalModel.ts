@@ -9,6 +9,7 @@ import type { Icp } from "@/lib/tableTypes";
 import { STRENGTH_WORD, type RadarKind, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type RadarTune, type TuneGroup } from "@/lib/radar/tune";
 import { withCommas } from "@/lib/withCommas";
+import { sentenceParts } from "@/lib/matchRules";
 
 /** A signal's short name on a row's chip: the real kind, in the member's words. */
 export function kindLabel(kind: RadarKind, fn: string | null): string {
@@ -120,7 +121,8 @@ export function sigParts(line: string): { what: string; more: string | null } {
     .split(" · ")
     .map((x) => x.trim())
     .filter((x) => x && !/^(ongoing|no date|still the case|still a good time)\.?$/i.test(x));
-  return { what: cleanLead(parts[0] ?? line), more: parts.length > 1 ? parts.slice(1).join(". ").replace(/\.\./g, ".") : null };
+  // The rest as sentences: a run of values ("SMB Software · SaaS") reads as one list, "SMB software, SaaS" (lib/matchRules.ts).
+  return { what: cleanLead(parts[0] ?? line), more: parts.length > 1 ? sentenceParts(parts.slice(1)) || null : null };
 }
 
 /**

@@ -63,7 +63,9 @@ export function dueWords(due: string | null, today: string): { text: string; hot
 }
 
 /** Who it went to, in the card's words: their first name as the member saw it, else "the CEO", else "them". */
-const whoOf = (r: PipelineRec) => (r.to.name ? first(r.to.name) : r.to.label && r.to.label !== "nobody yet" ? r.to.label : "them");
+const whoOf = (r: PipelineRec) => (r.to.name ? first(r.to.name) : r.to.label && r.to.label !== "nobody yet" && r.to.label !== "them" ? r.to.label : "them");
+/** " with Sam", " with the CEO", or "" when nobody is known (never "Follow up with them"). */
+const withWho = (r: PipelineRec) => (whoOf(r) === "them" ? "" : ` with ${whoOf(r)}`);
 
 /**
  * The member's own calendar day (lib/localDay.ts), the one "today" for the pipeline's summary, every card, the
@@ -106,14 +108,13 @@ export function dueSummaryWords(c: { today: number; late: number }): string | nu
 
 function nextOfRaw(r: PipelineRec, today: string): { title: string; due: string; hot: boolean } {
   const d = dueWords(r.due, today);
-  const who = whoOf(r);
   switch (r.stage) {
     case "reach":
       return { title: r.route ? "Take the first step of your route" : r.name ? `Write your note${r.to.name ? ` to ${first(r.to.name)}` : ""}` : "Open the company, then write your note", due: "Nothing sent yet", hot: false };
     case "sent":
-      return { title: r.ask ? "No reply seen. Did they reply?" : `Follow up with ${who}`, due: d.text || "Waiting to hear back", hot: d.hot };
+      return { title: r.ask ? "No reply seen. Did they reply?" : `Follow up${withWho(r)}`, due: d.text || "Waiting to hear back", hot: d.hot };
     case "replied":
-      return { title: `Book a meeting with ${who}`, due: d.text, hot: d.hot };
+      return { title: `Book a meeting${withWho(r)}`, due: d.text, hot: d.hot };
     case "meeting":
       if (r.paper?.kind === "contract" || proposalsSoon()) return { title: r.paper ? "Send the contract" : "Send your contract", due: d.text, hot: d.hot };
       return { title: r.paper ? "Send the proposal" : "Send a proposal", due: d.text, hot: d.hot };

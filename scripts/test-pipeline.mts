@@ -469,7 +469,7 @@ async function main() {
   const sBuyer = MV.moveSent({ do: "buyer", way: buyerWay("Dana Whitfield", "CEO") });
   check("a buyer's drafted note, marked sent: by email, to the buyer by name and title", sBuyer.channel === "email" && sBuyer.to.name === "Dana Whitfield" && sBuyer.to.role === "CEO" && !sBuyer.intro && words(sBuyer) === "Follow up with Dana at Larkfield Robotics", [sBuyer, words(sBuyer)]);
   const sLocked = MV.moveSent({ do: "seeBuyer", way: buyerWay(null, null) });
-  check("a buyer still locked is never named or titled", !sLocked.to.name && !sLocked.to.role && words(sLocked) === "Follow up with them at Larkfield Robotics", sLocked);
+  check("a buyer still locked is never named or titled", !sLocked.to.name && !sLocked.to.role && words(sLocked) === "Follow up at Larkfield Robotics", sLocked);
   const sRole = MV.moveSent({ do: "reply", way: { kind: "role", seatId: "e1", title: "Fractional CRO", fn: "Sales", since: null, posting: "https://jobs.example/x" } });
   check("Reply to the open role with nobody on file: to its hiring team", sRole.channel === "email" && sRole.to.role === MV.HIRING_TEAM && !sRole.to.name && words(sRole) === "Follow up with the hiring team at Larkfield Robotics", [sRole, words(sRole)]);
   const sRoleBuyer = MV.moveSent({ do: "reply", way: buyerWay("Dana Whitfield", "CEO") });

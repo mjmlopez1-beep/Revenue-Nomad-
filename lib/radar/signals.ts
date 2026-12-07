@@ -39,6 +39,7 @@
  * company's recent fractional leadership seats, and, for an ended seat, why it ended.
  */
 import { isCommittedState, sameRecords, tableInternals as T, type Seed, type State } from "../table";
+import { isFullTimeRole } from "../matchRules";
 import { FRACTIONAL_TYPES } from "../tableFields";
 import { hireMonth, monthsAgo } from "../hired";
 import { seatAddedTimes } from "../hireAlerts";
@@ -672,6 +673,8 @@ function openRoles(r: TableRead, s: State, nowMs: number): { e: EngNode; fn: str
     const t = tracks.get(e.id);
     if (t && (t.closedAt || T.isUnseen(t))) continue;
     if (T.offBarRole(e, s, tracks, !!t && t.source !== "seed")) continue;
+    // A full-time job is no fractional opening (lib/matchRules.ts): never an open role in Crystal Ball or Act now.
+    if (isFullTimeRole({ type: T.live(e, s, "type"), title: T.live(e, s, "role") })) continue;
     const fn = named(T.fnOf(e, s));
     if (!fn) continue;
     const posted = Date.parse(t?.postedAt ?? "");

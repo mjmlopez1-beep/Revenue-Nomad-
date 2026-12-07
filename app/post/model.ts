@@ -18,6 +18,7 @@ import { HIRED_DEFAULT_WINDOW, HIRED_WINDOWS, cleanWindow, fnLeader, hireMonth, 
 import { isFractionalLead, isFullTimeLead, ledFullTimeWords, onTheTeamWords, type LeadLine } from "@/lib/leaders/types";
 import { CRYSTAL_FREE_TODAY } from "@/lib/radar/types";
 import { raisedWithin } from "@/lib/funding/types";
+import { isFullTimeRole, onePerKey, roleKey, wantsFullTime } from "@/lib/matchRules";
 import { rememberLogo } from "@/app/ui/logoIds";
 
 export type RecordType = "companies" | "engagements" | "people";
@@ -247,6 +248,16 @@ export const ADD_AFTER_NAME = "Unlock their name and title first. Then you can a
  * open until it closes.
  */
 export const isOpenRole = (e: EngagementRec) => (e.opened ? !e.closed : isOpenSeat(e));
+/** A full-time job (lib/matchRules.ts isFullTimeRole): its type or its title says so. Never a fractional match. */
+export const isFullTimeJob = (e: Pick<EngagementRec, "cells">) => isFullTimeRole({ type: shown(e.cells.type), title: shown(e.cells.role) });
+/** One open role as a match (lib/matchRules.ts roleKey): the company, and the role's title, else its function. */
+export const openRoleKey = (companyId: string, e: Pick<EngagementRec, "cells">) => roleKey(companyId, shown(e.cells.role), shown(e.cells.function));
+/**
+ * Hiring now's rows, one per company and role (owner audit 2026-12-07): a seat row, or a person tied
+ * to an open role, stands for that role, so two people on one role (or the same role listed twice)
+ * are one row. Rows not tied to an open role keep their own.
+ */
+export const onePerRole = (rows: Row[]): Row[] => onePerKey(rows, (r) => (r.e && isOpenRole(r.e) ? openRoleKey(r.i.c.id, r.e) : null));
 /**
  * What one credit opens on an open role, together: BUNDLE_FIELDS in lib/table.ts, and the posted
  * hours, which the server locks with them until they are bought (they are part of the posting).
@@ -1377,6 +1388,9 @@ export const icpApplies = (f: Pick<Filters, "icp">, tab: Tab, me: Pick<Me, "icp"
 function clauses(f: Filters, tab: Tab, q: string, me: Me): Clause[] {
   const out: Clause[] = [];
   if (tab !== "all") out.push({ group: "tab", test: (r) => tabTest(tab, r) });
+  // A full-time job is no fractional match: Hiring now leaves it out unless the member asks for Full-time (Type, so its
+  // facet still counts the full-time jobs there are).
+  if (tab === "hiring" && !wantsFullTime(f.type)) out.push({ group: "type", test: (r) => !r.e || !isOpenRole(r.e) || !isFullTimeJob(r.e) });
   // A fractional firm (agency, marketplace) is not a client: a guard, should a record ever carry firm.
   out.push({ group: "firms", test: (r) => !isFirm(r.i.c) });
   // The member's Ideal Fractional Profile, while its pill is on (never on Following or Unlocked).
@@ -1458,7 +1472,9 @@ export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: M
 export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: Me, rowsOnly: true): { rows: Row[] };
 export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: Me, rowsOnly = false): { rows: Row[]; facets?: Facets } {
   const cs = clauses(f, tab, q, me);
-  if (rowsOnly) return { rows: rows.filter((r) => failsOf(r, cs) === null) };
+  // Hiring now: one row per company and role, never one per person on it (onePerRole).
+  const one = (xs: Row[]) => (tab === "hiring" ? onePerRole(xs) : xs);
+  if (rowsOnly) return { rows: one(rows.filter((r) => failsOf(r, cs) === null)) };
   const fails = new Map<Row, string | null>();
   for (const r of rows) fails.set(r, failsOf(r, cs));
   /** The row passes every clause, leaving out the group `except`. */
@@ -1466,7 +1482,7 @@ export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: M
     const bad = fails.get(r)!;
     return bad === null || bad === except;
   };
-  const result = rows.filter((r) => pass(r, cs));
+  const result = one(rows.filter((r) => pass(r, cs)));
   const toggles = {} as Record<ToggleKey, number>;
   for (const k of TOGGLES) {
     const t = toggleTest(k, me);

@@ -162,7 +162,8 @@ export async function computeActNow(c: Ctx, raw: RawSignal[], prefsIn?: SignalPr
   const g = T.graph(seed, s);
   const idx = T.memberIndex(seed, s);
   const tracks = T.tracksOf(seed, s);
-  const clients = new Set(T.memberClients(seed, s, m.id).map((x) => x.companyId).filter((x): x is string => !!x));
+  // Their own companies: a seat held now or before (a former employer too), a won deal, an Evidence Bank case.
+  const clients = T.memberOwnCompanyIds(seed, s, m.id);
   const stage = new Map((s.pipeline?.[m.id]?.entries ?? []).map((e) => [e.companyId, e.stage as string]));
   const hidden = new Set(s.profiles[m.id]?.ui3Hidden ?? []);
   const hides = s.actnow?.members?.[m.id]?.hide ?? {};
