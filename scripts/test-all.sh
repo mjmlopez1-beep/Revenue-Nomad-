@@ -259,6 +259,8 @@ run leaders-names env LEADERS_PORT="$PORT" npx tsx scripts/test-leaders-names.mt
 # Own sites (lib/ownsites, scripts/add-own-sites.mjs): the import (US only, California out, person keys only, counts only), which address is theirs (a name match with first initial forms, nicknames with the last name, their own bio page, obfuscations, a generic inbox only on a one-person site and then invites only: never on a table, the connector or the export, never another domain), robots.txt, the 5-page cap, same site only, the start-up dry run's counts-only log, the switch off and on, 1 credit after the name, Invite to connect and claim outreach, the connector, Remove my name, Undo, the job's row. A mock server on $PORT.
 run ownsites env OWNSITES_PORT="$PORT" npx tsx scripts/test-ownsites.mts
 run signin env SIGNIN_PORT="$PORT" npx tsx scripts/test-signin.mjs
+# Accessibility on the key screens (landing, sign-in, onboarding, Home, Pipeline, a company page, the plans): labels, names, alt text, visible focus, dialogs that hold focus and close on Escape.
+run a11y env A11Y_PORT="$PORT" npx tsx scripts/test-a11y.mts
 run model npx tsx scripts/test-model.mts
 # Bundles and prices on the server module: Ongoing end months free and refunded once on load, SEAT_SCAN_ROLE_FREE both ways (a copy of lib/ flips it).
 run econ npx tsx scripts/test-econ.mts
@@ -397,6 +399,10 @@ run ui3work npx tsx scripts/test-ui3-work.mts
 run wf3 npx tsx scripts/test-wf3.mts
 # The invite loop: the inviter told once when a friend joins (app, email, Slack), never the friend's email, and the invitee's onboarding line, on a made-up seed with fetch replaced.
 run invites npx tsx scripts/test-invites.mts
+# Invites and referrals as a contract (scripts/test-referrals.mts): the join through an invite link and its email through a fake mailer, the joiner linked to the inviter, the inviter's email once, the bonus once (replay, double sign-up and self-invite pay nothing extra), REFERRAL_LIMIT, and credits only, never Pro. In process.
+run referrals npx tsx scripts/test-referrals.mts
+# Every outside connection against local fakes (scripts/test-connections.mts): Google connect and the contacts import, Gmail send only after the tap and never reading a message, Slack connect, document signing through the mailer, connecting Claude or ChatGPT, and Stripe's signed webhook (bad signatures refused, Pro once, replays change nothing). In process.
+run connections npx tsx scripts/test-connections.mts
 run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts
 # The backup restore drill (scripts/test-restore-drill.mts, docs/RESTORE-RUNBOOK.md): a state built through the app, its daily snapshot and its off-site copy (SigV4 checked by a fake S3 on 127.0.0.1), restored from a cut-short and a deleted intel.json, from the off-site object (as a backup and as intel.restore.json), and from the admin export, every count exact, no upload over today's copy after a restore; gzipped snapshots (old .json ones still restore, 14 days across both); uploaded files to the bucket once each and back (restoreFiles), a deleted account's copies deleted (the only DELETEs); the admin's storage report and the once-a-day disk warning.
 run restore-drill npx tsx scripts/test-restore-drill.mts

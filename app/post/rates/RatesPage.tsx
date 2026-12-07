@@ -539,7 +539,7 @@ export function RatesPage() {
       {g.sizeLocked && (
         <div className="rt-status" role="status">
           <span>
-            <strong>Client size is Pro.</strong> Free shows the median for each
+            <strong>See rates by client size on Pro.</strong> Free shows the median for each
             function across every size. Showing {groupLabel(fn, "All")} instead.
           </span>
           <button type="button" className="btn btn-sm" onClick={onPro}>
@@ -1200,7 +1200,7 @@ export function RatesPage() {
               {!x.row ? (
                 <td colSpan={6} className="rt-td rt-locked">
                   <button type="button" className="rt-lock m-btn m-btn-secondary m-btn-sm" onClick={onPro}>
-                    <IconLock size={12} /> Client size is Pro. See Pro
+                    <IconLock size={12} /> See rates by client size on Pro
                   </button>
                 </td>
               ) : x.mine && !hasFig(x.row) ? (
