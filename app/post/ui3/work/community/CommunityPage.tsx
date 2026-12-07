@@ -40,7 +40,7 @@ import { peersAct, takePeersWant, usePeers } from "../../../peersStore";
 import { useFractionals, sharedOf, type SeatAt } from "../../../Fractionals";
 import { InvitePanel, InviteConnect } from "../../../Invite";
 import { CardPanel, MutedList, PassButtonFor, RowAction, Teams, YourCard } from "../../../fractionals/FractionalsPage";
-import { FX_CHIPS, FX_VIEWS, askFx, commonWords, fxAny, fxChipCounts, fxFlip, fxNone, fxPickers, fxRows, fxViewCounts, keyOf, leadTitle, leadsWord, onePerPerson, withPeers, type FxCtx, type FxFilters, type FxView, type PeerLike } from "../../../fractionalsModel";
+import { FX_CHIPS, FX_VIEWS, askFx, commonWords, fxAny, fxChipCounts, fxFlip, fxNone, fxPickers, fxRows, fxViewCounts, keyOf, leadTitle, leadsWord, onePerPerson, seatsLine, withPeers, type FxCtx, type FxFilters, type FxView, type PeerLike } from "../../../fractionalsModel";
 import { partnerGroups, seatLead, holderIsMember } from "../../../partnersModel";
 import { shown as cellShown } from "../../../model";
 import { Av, Band, Chips, CoMark, Sheet, Skel, Tabs, WorkMain, useCoFinder } from "../parts";
@@ -48,6 +48,7 @@ import { WIc } from "../icons";
 import "../../../workbench/workbench.css";
 import "../../../fractionals/fractionals2.css";
 import "./community.css";
+import { withCommas } from "@/lib/withCommas";
 
 export type CommunityTab = "fractionals" | "referrals" | "messages";
 const STEP = 60;
@@ -344,9 +345,11 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
                 </div>
                 <span className="m-ph-hide" role="cell">
                   {leadTitle(r)}
-                  <small className="cm3-sub">
-                    {r.now} now, {r.past} past
-                  </small>
+                  {r.seats.length > 0 && (
+                    <small className="cm3-sub">
+                      {r.now} now, {r.past} past
+                    </small>
+                  )}
                 </span>
                 <span className="m-ph-hide cm-common" role="cell">
                   {cw ? <b title={cw.b}>{cw.a}</b> : <span className="m-small">None yet</span>}
@@ -399,10 +402,7 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
 
 /** One fractional as a card: who they are, what they bring, how you would work together. Only facts on file. */
 /** "6 seats on file · 1 now": one card a person, with every seat of theirs counted on it. */
-export const seatsOnFile = (r: Pick<FractionalRec, "now" | "past">) => {
-  const n = r.now + r.past;
-  return `${n === 1 ? "1 seat" : `${n} seats`} on file${r.now ? ` · ${r.now} now` : ""}`;
-};
+export const seatsOnFile = (r: Pick<FractionalRec, "seats">) => seatsLine(r);
 
 function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalRec; myFn: string | null; know?: { from: string; why: string }; muted: boolean; onOpen: () => void; reload: () => Promise<void>; find: ReturnType<typeof useCoFinder> }) {
   const lw = leadsWord(r);
@@ -445,10 +445,12 @@ function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalR
             </dd>
           </div>
         )}
-        <div>
-          <dt>Seats held</dt>
-          <dd>{seatsOnFile(r)}</dd>
-        </div>
+        {seatsOnFile(r) && (
+          <div>
+            <dt>Seats held</dt>
+            <dd>{seatsOnFile(r)}</dd>
+          </div>
+        )}
         {know && (
           <div>
             <dt>How you know them</dt>
@@ -680,7 +682,7 @@ function Partners({ groups, fits }: { groups: ReturnType<typeof partnerGroups>["
     return (
       <div className="pr3-empty">
         <b className="w-h4">No referral partners yet</b>
-        <p className="w-help">{fits ? `${fits} companies fit your ideal client, and none has a seat in another function on file yet.` : "No company on file fits your ideal client yet."}</p>
+        <p className="w-help">{fits ? `${withCommas(fits)} companies fit your ideal client, and none has a seat in another function on file yet.` : "No company on file fits your ideal client yet."}</p>
       </div>
     );
   return (

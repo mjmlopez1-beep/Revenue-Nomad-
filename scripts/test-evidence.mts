@@ -298,6 +298,13 @@ async function main() {
   const rows = await S.matchEvidence(J, { companyIds: [pub("c_halcyon"), pub("c_larkspur"), "c_nothing"] });
   check("a list's rows: the closest case per company, null for one not on file", "rows" in rows && rows.rows[pub("c_halcyon")]?.caseId === d1.id && rows.rows[pub("c_larkspur")]?.caseId === c2.id && rows.rows["c_nothing"] === null, rows);
   check("an internal company id from outside is not a company", (await refused(S.matchEvidence(J, { companyId: "c_halcyon" })))?.status === 404);
+  // Keyboard mash is never Ready (production audit 2026-12-07: "dgfsg in cfgds" read Ready and was offered in proposals).
+  const mash = await S.saveCase(J, { title: "dgfsg in cfgds", industry: "EdTech", fn: "Sales", answers: { problem: "dgfsg in cfgds", did: "sdfsdf sdfgsd" } });
+  const mashReady = await refused(S.saveCase(J, { id: mash.id, status: "ready" }));
+  check("a case of keyboard mash can't be made Ready, and says why", !!mashReady && /full sentence/.test(mashReady.message), mashReady);
+  const afterMash = await S.matchEvidence(J, { companyId: pub("c_larkspur") });
+  check("  and is never offered in a match", "cases" in afterMash && !afterMash.cases.some((c: { caseId: string }) => c.caseId === mash.id), afterMash);
+  await S.removeCase(J, mash.id);
   const mm = await MC.matchEvidenceTool(ctxJ, { company_id: pub("c_larkspur") });
   check("the connector's match_evidence: words, the closest first", (mm.ranked as { match: string; closest: boolean }[])[0].closest && ["Same", "Close", "Different"].includes((mm.ranked as { match: string }[])[0].match) && !JSON.stringify(mm).includes("Larkspur"), mm);
   const dr = await S.draftFromSeat(J, seatJ);

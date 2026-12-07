@@ -26,6 +26,7 @@
 import { cardCases } from "./evidenceWire";
 import { claimToken } from "./claimToken";
 import { fractionalInternals as F, inviteCode, loadSeed, normName, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { ownTitle as profileTitle } from "./memberName";
 import { clientsFromIcp, clientsFromSeats, clientsLine, fitsIcp, levelOf, levelRank, shortName, type ClientCo, type Clients, type Level } from "./fractionalsCore";
 import { PEERS_FREE, functionOf } from "./tableFields";
 import { crystalCompanyIds } from "./radar";
@@ -40,6 +41,8 @@ interface Base {
   on: boolean;
   seats: string[];
   current: Set<string>;
+  /** Seats known to be going now: Active, or an end of Ongoing. A seat with neither status nor end is not counted as now (the cards' counts). */
+  nowKnown: Set<string>;
   fn: string | null;
   level: Level | null;
   fns: string[];
@@ -54,6 +57,12 @@ interface Base {
 
 const bases = new WeakMap<object, Base[]>();
 
+/** Going now as the record says it: Active, or an end of Ongoing (never a guess from a blank). */
+const knownNow = (s: State, e: Parameters<typeof T.live>[0]) => {
+  const status = T.live(e, s, "status");
+  if (status === "Ended") return false;
+  return status === "Active" || T.live(e, s, "end") === "Ongoing";
+};
 const isCurrent = (s: State, e: Parameters<typeof T.live>[0]) => {
   const status = T.live(e, s, "status");
   const end = T.live(e, s, "end");
@@ -100,6 +109,7 @@ function baseOf(seed: Seed, s: State): Base[] {
       on: !!member && T.signedIn(s, idx, member.id),
       seats: ordered,
       current,
+      nowKnown: new Set(engs.filter((e) => knownNow(s, e)).map((e) => e.id)),
       fn,
       level,
       fns,
@@ -201,7 +211,7 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
     const stated = b.member && (optedIn || you || short) ? clientsFromIcp(prof?.icp) : null;
     const clients = stated ?? (b.cos.some((c) => c.industry || c.employees || c.revenue || c.country) ? b.fromSeats : null);
     // The title: a member's own (they said it), else their newest seat's role once the viewer sees it.
-    const ownTitle = b.member && (full || short) ? (prof?.title || (b.member.title === "Member" ? "" : b.member.title) || "").trim() : "";
+    const ownTitle = b.member && (full || short) ? profileTitle(prof) : "";
     // The newest seat whose role the viewer sees (a seat at a locked company keeps its role locked until the company opens).
     const roleCell = full ? b.seats.map((id) => T.cellOf(s, me, g.engagements.get(id), "engagement", "role", idx)).find((c) => c.s === "value") ?? null : null;
     const title = ownTitle || (roleCell?.s === "value" ? roleCell.v : "");
@@ -218,9 +228,10 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
       fn: b.fn,
       level: b.level,
       fns: b.fns,
-      seats: engs.map((e) => ({ id: T.pubId(e.id), co: T.pubId(e.companyId), now: b.current.has(e.id) })),
-      now: b.current.size,
-      past: b.seats.length - b.current.size,
+      // Real counts, one person: their seats on file, and the ones known to be going now (nowKnown).
+      seats: engs.map((e) => ({ id: T.pubId(e.id), co: T.pubId(e.companyId), now: b.nowKnown.has(e.id) })),
+      now: b.nowKnown.size,
+      past: b.seats.length - b.nowKnown.size,
       clients: clients ? { ...clients, line: clientsLine(clients) } : null,
       fits: fitsIcp(icp, stated, b.cos),
     };

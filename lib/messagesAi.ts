@@ -19,6 +19,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { aiConfigured, aiModel, aiTestBase } from "./proposals/aiConfig";
 import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "./proposals/aiUsage";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { ownTitle } from "./memberName";
 import { HIDDEN_COMPANY } from "./tableFields";
 import { conversationRec } from "./messages";
 import { sideOf } from "./messageState";
@@ -177,7 +178,7 @@ export async function draftReply(token: string | null, a: { conversationId?: unk
         .slice(-10)
         .map((m) => ({ from: m.mine ? "you" : rec.with.first, text: m.text.slice(0, 1200) })),
       about,
-      me: { title: String(s.profiles[me.id]?.title || me.title || "").slice(0, 80), voice: voiceSummary(voice ? styleOf(voice) : NEUTRAL_VOICE, T.firstName(me.name)) },
+      me: { title: ownTitle(s.profiles[me.id]).slice(0, 80), voice: voiceSummary(voice ? styleOf(voice) : NEUTRAL_VOICE, T.firstName(me.name)) },
       them: { first: rec.with.first, title: rec.with.title.slice(0, 80) },
       short: a.short === true,
     };

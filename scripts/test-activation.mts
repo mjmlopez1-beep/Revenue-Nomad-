@@ -6,7 +6,7 @@
  *  - a step whose tool is off for Merlin is left out (Google and files off, email finding off)
  *  - the copy: plain words with a one-line why, the owner's words, no em dashes, no tool's name for finding emails
  *  - on screen: a framing line, a done or to-do mark on every step, the same button on every step not done
- *  - Home leads with the panel, every other page carries the next step, and nothing hides it
+ *  - Home leads with the panel; once all but one step is done it folds to one line on Home, which can be closed
  *  - one step count: every "Step N of M" and "Step N done" on screen comes from the journey (stepOf, stepWords, stepDoneWord)
  * Changed 2026-12-04 (owner): the order is CLAUDE.md's seven actions again (the beta rework's ideal client step and its
  * Define/Find/Get in stages are gone; the ideal client lives in set-up and Crystal Ball), and the credit step is back.
@@ -89,8 +89,11 @@ const ui = readFileSync("app/post/ui3/Journey.tsx", "utf8").replace(/\/\*[\s\S]*
 const css = readFileSync("app/post/ui3/journey.css", "utf8");
 const tp = readFileSync("app/post/TradingPost.tsx", "utf8");
 check("Home leads with the journey", home.indexOf("<JourneyPanel") > 0 && home.indexOf("<JourneyPanel") < home.indexOf("<FirstMove"));
-check("every other page carries the next step", /p\.page !== "home"/.test(frame) && /<JourneyStrip \/>/.test(frame));
-check("nothing hides it: no Hide or dismiss on the journey", !/Hide|dismiss|Not now/.test(ui));
+// Changed 2026-12-07 (production audit): the one-line "Step N of 7" shows on Home only, once the list folds (all but one done),
+// and the member can close it for now. The full list on Home has no Hide.
+check("the one-line step shows on Home only", /p\.page === "home" && <StripInPage \/>/.test(frame) && /<JourneyStrip \/>/.test(frame) && !/p\.page !== "home" && <StripInPage/.test(frame));
+check("the one-line step can be closed for now, the list itself has no Hide", /data-journey-close/.test(ui) && /aria-label="Close this step for now"/.test(ui) && !/Hide|Not now/.test(ui));
+check("the list folds into the one line at all but one step done", /journeyFolded\(/.test(ui));
 check("the panel says the framing line, one goal line for the whole path", /journeyLine\(j\.of\)/.test(ui) && /data-journey-goal/.test(ui));
 check("every step not done has the same button, one size and width; only the next step's is the lime primary (one primary per panel)", /className=\{`m-btn \$\{now \? "m-btn-primary" : "m-btn-secondary"\} m-btn-sm jr-go`\}/.test(ui) && /\.jr \.jr-go \{[^}]*width: 100%/.test(css) && /grid-template-columns: 36px minmax\(0, 1fr\) 232px/.test(css));
 check("a done step says Done with a check, a step to do shows its number in a ring (never a solid block)", /jr-done/.test(ui) && /Done/.test(ui) && /\.jr-step\.now \.jr-mark \{[^}]*border-color/.test(css) && !/\.jr-step\.now \.jr-mark \{[^}]*background: var\(--m-forest\)/.test(css));

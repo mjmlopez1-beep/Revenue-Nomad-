@@ -205,7 +205,8 @@ writeFileSync(
     unlocks: {},
     // Everyone has signed in but the admin (Hana too: a seat holder who is on Merlin).
     seen: Object.fromEntries(members.map((m) => [m.id, iso(-HOUR)])),
-    profiles: Object.fromEntries(members.map((m) => [m.id, { function: m.id === "mem_han" ? "Sales" : "RevOps", onboarded: true, icp: { industries: [], employees: [], revenue: [], countries: [] } }])),
+    // The title a note uses is the member's own, from their profile (lib/memberName.ts ownTitle), never the member record's.
+    profiles: Object.fromEntries(members.map((m) => [m.id, { function: m.id === "mem_han" ? "Sales" : "RevOps", title: m.title, onboarded: true, icp: { industries: [], employees: [], revenue: [], countries: [] } }])),
     billing: {
       members: {
         mem_mor: trial,

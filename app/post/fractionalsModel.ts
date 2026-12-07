@@ -548,6 +548,24 @@ export function withPeers(records: FractionalRec[], peers: PeerLike[], unlisted:
 
 /* ---------- one card a person ---------- */
 
+/** A person's seats on file and the ones going now, counted from their seats. */
+export const seatCounts = (seats: readonly { now: boolean }[]) => {
+  const now = seats.filter((x) => x.now).length;
+  return { now, past: seats.length - now };
+};
+
+/**
+ * "6 seats on file · 1 now", from the person's own seats; null when none is on file (the line is
+ * hidden then, never "0 seats"). "now" only for seats known to be going.
+ */
+export function seatsLine(r: { seats?: readonly { now: boolean }[] | null }): string | null {
+  const seats = r.seats ?? [];
+  if (!seats.length) return null;
+  const { now } = seatCounts(seats);
+  const n = seats.length;
+  return `${n === 1 ? "1 seat" : `${n.toLocaleString("en-US")} seats`} on file${now ? ` · ${now.toLocaleString("en-US")} now` : ""}`;
+}
+
 const foldName = (n: string) => n.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\s'-]/gu, " ").replace(/\s+/g, " ").trim();
 
 /**
@@ -569,11 +587,12 @@ export function onePerPerson<R extends FractionalRec>(records: readonly R[]): R[
     }
     const a = out[at];
     const seen = new Set(a.seats.map((x) => x.id));
+    const seats = [...a.seats, ...r.seats.filter((x) => !seen.has(x.id))];
     out[at] = {
       ...a,
-      seats: [...a.seats, ...r.seats.filter((x) => !seen.has(x.id))],
-      now: a.now + r.now,
-      past: a.past + r.past,
+      seats,
+      // Counted from the merged seats, each once: the same seat on two records is one seat.
+      ...seatCounts(seats),
       fns: [...new Set([...(a.fns ?? []), ...(r.fns ?? [])])],
       fits: a.fits || r.fits,
       unlocked: a.unlocked || r.unlocked || undefined,

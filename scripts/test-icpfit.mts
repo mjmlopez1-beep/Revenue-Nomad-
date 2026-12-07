@@ -76,7 +76,7 @@ writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: ago(3
 const OLD_ICP = { industries: ["Fintech"], employees: [], revenue: [], countries: ["United States"] };
 const caseBase = {
   clientNamed: false, clientLabel: "A security company", title: "Rebuilt the pipeline", role: "Fractional VP Sales", fn: "Sales", hours: "", soldTo: "", problems: [], workType: [], outcomes: [], workedWith: [],
-  answers: { before: "", did: "", numbers: "" }, text: "Made-up case.", textBy: "member", showOnCard: false, usedIn: [], createdAt: ago(40 * DAY), updatedAt: ago(40 * DAY),
+  answers: { before: "", did: "", numbers: "" }, text: "The founder was the only person selling, so I built a sales process and hired two reps.", textBy: "member", showOnCard: false, usedIn: [], createdAt: ago(40 * DAY), updatedAt: ago(40 * DAY),
 };
 writeFileSync(
   path.join(dir, "intel.json"),
@@ -250,8 +250,9 @@ async function main() {
     check("who the clients sell to is learned", !!from("sellsTo", "Healthcare Providers & Health Systems") && !!from("sellsTo", "Pharma & Biotech"));
     check("the won deal's facts are learned", !!from("dealSize", "$15K–$50K")?.includes("Wonderlow") && !!from("industries", "Fintech")?.includes("Wonderlow"));
     check("what she chose is sent apart, unchanged", eq(me().ideal!.stated, OLD_ICP), me().ideal!.stated);
-    // Owner audit (2026-12-02): what her clients have in common is offered (Me.icpSuggest), never applied: Me.icp is what she chose.
-    check("Me.icp is what she chose: learned values are offered, not applied", eq(me().icp!.industries, ["Fintech"]) && !me().icp!.industries.includes("Cybersecurity") && eq(me().icp!.countries, ["United States"]) && !!me().icpSuggest, [me().icp, me().icpSuggest]);
+    // Owner audit (2026-12-02): what her clients have in common is never applied: Me.icp is what she chose.
+    // Production audit (2026-12-07): with an ideal client set, no page offers another one (Me.icpSuggest is null).
+    check("Me.icp is what she chose: learned values are not applied, and not offered once one is set", eq(me().icp!.industries, ["Fintech"]) && !me().icp!.industries.includes("Cybersecurity") && eq(me().icp!.countries, ["United States"]) && !me().icpSuggest, [me().icp, me().icpSuggest]);
     const stored = (await t.exportState()).profiles.mem_ava;
     check("the stored ideal client is still exactly what she chose", eq(stored.icp, OLD_ICP), stored.icp);
     const cy = (await t.buildView(CY)).me!;

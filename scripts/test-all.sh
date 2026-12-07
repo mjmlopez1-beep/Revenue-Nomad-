@@ -566,6 +566,8 @@ run find-bar npx tsx scripts/test-find-bar.mts
 run shared-bar npx tsx scripts/test-shared-bar.mts
 # The copy and messaging fixes of the 2026-12-06 audit (scripts/test-copyfix.mts): one action set in one order on every company surface, Write your note in place on the pipeline, nothing sold that can't be bought (Close, proposal alerts, Contracts under More), one plan label per card, own Gmail only when connected, the price sentences. In process.
 run copyfix npx tsx scripts/test-copyfix.mts
+# The production audit's fixes (2026-12-07): test records, case words, titles, deal status, seat counts, quick wins.
+run quickwins npx tsx scripts/test-quickwins.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 

@@ -26,6 +26,7 @@
  * that company (and its open roles' postings) opens for the member it went to, free (giftCompany).
  */
 import { randomBytes } from "crypto";
+import { ownTitle } from "./memberName";
 import { publicBase } from "./links";
 import { ActionError, fractionalInternals as F, isAdmin, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { nameMayShow, type PersonPlace } from "./california";
@@ -78,8 +79,7 @@ function ctxOf(seed: Seed, s: State, me: Member, nowMs: number) {
     return f && f !== "Other" ? f : null;
   };
   const titleOf = (id: string) => {
-    const m = idx.byId.get(id);
-    return (prof(id).title || (m?.title === "Member" ? "" : m?.title) || "").trim();
+    return ownTitle(prof(id));
   };
   const shapeOf = (id: string): ClientShape | null => {
     const icp = prof(id).icp;

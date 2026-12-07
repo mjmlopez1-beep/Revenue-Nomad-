@@ -93,13 +93,20 @@
 }
 .rt-kinds {
   display: inline-flex;
+  flex: 0 0 auto;
+  align-items: stretch;
   border: 1px solid var(--line-input, #cdd4d0);
   border-radius: 10px;
   overflow: hidden;
 }
+/* Per month and Per hour: one toggle, both halves the same size, the picked one filled (production audit 2026-12-07). */
 .rt-kinds button {
-  min-height: 36px;
+  flex: 1 1 0;
+  min-height: 44px;
+  min-width: 112px;
   padding: 0 14px;
+  white-space: nowrap;
+  text-align: center;
   border: 0;
   background: var(--surface);
   font: inherit;
@@ -936,4 +943,17 @@
 .rt-big {
   font-size: 30px;
   line-height: 36px;
+}
+
+.rt-kinds button + button {
+  border-left: 1px solid var(--line-input, #cdd4d0);
+}
+.rt-kinds button:focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: -3px;
+}
+/* "What asking costs" lines up with the card's own words, 16px in, like the ask box above it. */
+.rt-askc > .how-this {
+  margin: 0;
+  padding: 0 16px 12px;
 }

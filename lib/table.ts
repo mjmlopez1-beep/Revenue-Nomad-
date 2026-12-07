@@ -73,11 +73,11 @@ import { renderDigest } from "./digest";
 import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./scan/collect";
 import { removeScreenedOut } from "./scan/remove";
 import { isBelowLead, keepsNonGtm } from "./seniority";
-import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
+import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import {
-  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, cleanValue, fieldDef, functionOf,
+  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, cleanValue, fieldDef, functionOf, NOT_GTM_DESPITE_WORDS,
   stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
   SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, trialCapped, PAID_DETAILS, PEERS_FREE, NAME_HIDDEN, OPENS_RULE, type Entity,
   FIX_DAILY_MAX, FIX_LIMIT_SAY, fixable,
@@ -92,13 +92,13 @@ import type {
 import { BEFORE_MAX, CLIENT_COUNTS, type ConfirmItem, type ConfirmQueue, type PlanView } from "./tableTypes";
 import type { DigestData, DigestHires, PostingCheckResult, ScanApplyResult, ScanCollectResult, ScanSourceResult } from "./scanTypes";
 import { followsHires, hireMonth, startMs } from "./hired";
-import { messageStats, reportedMessages, unreadCount, type MessagingState } from "./messageState";
+import { messageStats, reportedMessages, unreadCount, type MessagingState, type StoredConversation } from "./messageState";
 import { emptyConnector, type ConnectorState } from "./mcp/types";
 import { alertMatches } from "./mcp/alerts";
 import { HuntError, cleanIcp, savedViewAction, savedViewsOut } from "./hunt";
 import { pillPlace } from "../app/onboard/place";
 import { nameKey, sameName } from "./personName";
-import { NAME_CHANGES_MAX, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
+import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
 import { neverAName } from "./nameWords";
 import { claimToken, seatForToken } from "./claimToken";
 import { cleanNote, connectText, notePitch } from "./partners";
@@ -163,6 +163,7 @@ import type { PeersState } from "./peersCore";
 
 import type { MyTemplate, SavedSignature, StoredProposal } from "./proposals/types";
 import { isMilestoneKind, milestoneDue, milestonesSeen, type MilestoneKind } from "./milestones";
+import { caseReady } from "./evidence/quality";
 import { aiMeter, budgetOf as aiBudgetOf, noticeSeenIn as aiNoticeSeenIn, proposalCountOf, type AiUsageRec } from "./proposals/aiUsage";
 import type { CloseState } from "./close/types";
 import { aiConfigured } from "./proposals/aiConfig";
@@ -178,6 +179,7 @@ import { ui3Me, ui3Setting } from "./ui3";
 import { nameMayShow } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY } from "./confirmWords";
 import { displayCompanyName } from "./companyDisplayName";
+import { isTestConversation, madeUpMembers } from "./testRecords";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
 
@@ -1716,9 +1718,15 @@ function graph(seed: Seed, s: State): Graph {
   for (const [id, f] of firms) if (!memberHoldsSeat(s, [...f.engagements, ...s.engagements.filter((e) => e.companyId === id).map((e) => e.id)])) out.add(id);
   // A placeholder name ("Private Company", "Stealth Startup", "N/A") is no company: left out, unless a member holds a seat there
   // (then it stays, listed for an admin to review with the firms). Nothing about it is deleted.
+  // A record someone made to try Merlin ("Northwind Test Company") stays only for a real member's own seat, never a test member's.
+  const testIds = testIdsOf(s);
   const placeholderOut = (id: string, name: string) => {
     if (!placeholderName(name)) return false;
     const seats = [...seed.engagements.filter((e) => e.companyId === id), ...s.engagements.filter((e) => e.companyId === id)].map((e) => e.id);
+    if (testIds.size && isTestRecordName(name)) {
+      const real = { ...s, seatClaims: (s.seatClaims ?? []).filter((c) => !testIds.has(c.memberId)) };
+      return !memberHoldsSeat(real, seats.filter((e) => !testIds.has(s.values[`${e}.operator`]?.memberId ?? "")));
+    }
     return !memberHoldsSeat(s, seats);
   };
   for (const c of seed.companies) if (!out.has(c.id) && placeholderOut(c.id, c.fields.name ?? "")) out.add(c.id);
@@ -5473,7 +5481,8 @@ async function fullView(
       name: me.name,
       email: me.email,
       // Accounts that joined before titles started empty were stored as "Member": that is no title.
-      title: prof.title || (me.title === "Member" ? "" : me.title),
+      // The member's own title from their profile (lib/memberName.ts ownTitle), never the title on the member record.
+      title: ownTitle(prof),
       function: prof.function ?? functionOf(me.title),
       goal: prof.goal ?? null,
       onboarded: !!prof.onboarded,
@@ -5507,7 +5516,7 @@ async function fullView(
       contactsUnlocked,
       companiesUnlocked,
       digest: !prof.digestOff,
-      unread: unreadCount(s, me.id),
+      unread: unreadCount(s, me.id, conversationShown(seed, s, me.id)),
       messageEmail: !prof.messageEmailOff,
       peerEmail: !prof.peerEmailOff,
       partners: !prof.partnersOff,
@@ -9867,7 +9876,7 @@ function memberClients(seed: Seed, s: State, memberId: string): ClientFacts[] {
     by.set(c.id, { companyId: c.id, name: c.name, current: true, start: month(e.won?.start) ?? month(e.dates.won), end: null, facts: fitFactsOf(c, s) });
   }
   for (const k of s.evidence?.[memberId] ?? []) {
-    if (k.status !== "ready" || k.review) continue;
+    if (!caseReady(k) || k.review) continue;
     const c = k.companyId ? g.companies.get(k.companyId) : undefined;
     if (c && by.has(c.id)) continue;
     const facts = fitFactsOf(c, s);
@@ -9905,10 +9914,15 @@ function idealFor(seed: Seed, s: State, memberId: string): { stated: Icp | null;
  * haven't dropped). Not one they answered "Not now" to. Null when there is none. The company is named only when the
  * member's table shows it.
  */
+/** The member set an ideal client: any part of it (industry, size, revenue, country, or how their clients sell). */
+export const icpIsSet = (icp: Icp | null | undefined): boolean => !!icp && Object.values(icp).some((v) => Array.isArray(v) && v.some((x) => typeof x === "string" && x.trim()));
 /** How a client sells, offered with its industry, size and country (icpSuggestFor). */
 const SUGGEST_SELL_KEYS = ["sellsTo", "customerSize", "businessModel", "motion", "dealSize", "salesCycle"] as const satisfies readonly IcpKey[];
 function icpSuggestFor(seed: Seed, s: State, me: Member): { companyId: string; kind: "win" | "seat" | "case"; name: string | null; industry: string | null; size: string | null; country: string | null; sells: string[]; icp: Icp } | null {
   const prof = s.profiles[me.id] ?? {};
+  // One stored ideal client (Profile.icp, set in Settings or onboarding) is what every page reads: once the member set it,
+  // nothing offers a client in its place (production audit 2026-12-07: "Use Clarus as your ideal client?" over a set one).
+  if (icpIsSet(prof.icp)) return null;
   const off = new Set(prof.icpSuggestOff ?? []);
   const g = viewGraph(seed, s);
   const dropped = prof.icpDropped ?? {};
@@ -9922,7 +9936,7 @@ function icpSuggestFor(seed: Seed, s: State, me: Member): { companyId: string; k
     .filter((e): e is EngNode => !!e)
     .sort((a, b) => String(live(b, s, "start") ?? "").localeCompare(String(live(a, s, "start") ?? "")))
     .map((e) => ({ companyId: e.companyId, kind: "seat" as const }));
-  const cases = (s.evidence?.[me.id] ?? []).filter((k) => k.status === "ready" && !k.review && k.companyId).map((k) => ({ companyId: k.companyId!, kind: "case" as const }));
+  const cases = (s.evidence?.[me.id] ?? []).filter((k) => caseReady(k) && !k.review && k.companyId).map((k) => ({ companyId: k.companyId!, kind: "case" as const }));
   const seen = new Set<string>();
   for (const x of [...won, ...seats, ...cases]) {
     if (seen.has(x.companyId) || off.has(x.companyId)) continue;
@@ -9964,11 +9978,37 @@ function clientMarks(clients: readonly ClientFacts[]): ClientMark[] {
  * The parts of this file that lib/messages.ts and lib/signin.ts build on. They change the state
  * only through `mutate` (one writer, in order), and read it through the same helpers the view uses.
  */
+/**
+ * The conversations `meId` sees: a real member never sees one a test made (lib/testRecords.ts),
+ * in Messages or in the unread badge. Nothing is deleted.
+ */
+function conversationShown(seed: Seed, s: State, meId: string): (c: StoredConversation) => boolean {
+  const idx = memberIndex(seed, s);
+  const madeUpSeed = madeUpMembers(seed.members);
+  const viewer = idx.byId.get(meId);
+  const viewerIsTest = idx.test.has(meId);
+  const nameOf = (id: string) => s.companies.find((c) => c.id === id)?.name ?? seed.companies.find((c) => c.id === id)?.fields.name ?? null;
+  return (c) => {
+    const otherId = c.a === meId ? c.b : c.a;
+    return !isTestConversation({
+      viewerIsTest,
+      viewer,
+      madeUpSeed,
+      otherIsTest: idx.test.has(otherId),
+      other: idx.byId.get(otherId),
+      companyName: c.about.companyId ? nameOf(c.about.companyId) : null,
+      messages: c.messages,
+    });
+  };
+}
+
 export const tableInternals = {
   // The committed state's graph is built once and shared, as the views share it (viewGraph); a draft's is its own. Read it, never change it.
   mutate, graph: viewGraph, memberIndex, seatHolder, signedIn, valueOf, live, cellOf, identityHidden, tracksOf, pubId, inboxKey, firstName, ID_KEY,
   // Your network's "Your seat" card: who is already on file at the member's own seat company; the seat a seat guess's Confirm claims.
   onFileAt, claimableSeats,
+  // Messages: the conversations a member sees (a real member never sees a test one).
+  conversationShown,
   // Alerts (lib/notify/events.ts) match new open roles the way the weekly email does.
   fnOf, hqRegion, isOpenRole, friendliness,
   // A role's country and region (lib/geo.ts), and the firms kept for review, as digestList reads them.
@@ -10151,7 +10191,7 @@ function personPage(seed: Seed, s: State, g: Graph, e: EngNode, locked: boolean,
         ? {
             // The inviter's name the way they chose to show (lib/memberName.ts).
             name: memberNameFor(s, who, null),
-            title: (prof.title || (who.title === "Member" ? "" : who.title) || "").trim(),
+            title: ownTitle(prof),
             since: s.members.find((m) => m.id === who.id)?.at ?? null,
             // Their note as they wrote it, without the claim link in it.
             note: note ? tidy(note.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " "), 400) || null : null,
@@ -11247,8 +11287,10 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     // A function under review (reported) or removed is left alone.
     if (s.values[k] && s.values[k].status !== "live") continue;
     const cur = read(t.engagementId, "function");
-    if (cur && (cur.value !== "Executive" || !isSystem(cur.by))) continue;
     const role = read(t.engagementId, "role");
+    // A fundraising, investor relations, billing or recruiting title the scan once filed under a GTM function takes its own.
+    const misfiled = !!cur && isSystem(cur.by) && GTM_FUNCTIONS.includes(cur.value) && NOT_GTM_DESPITE_WORDS.some(([re]) => re.test(` ${String(role?.value ?? "").toLowerCase()} `));
+    if (cur && !misfiled && (cur.value !== "Executive" || !isSystem(cur.by))) continue;
     const fn = functionOf(role?.value);
     // A GTM title already read as its function (the view fills an empty one from the title): only the functions outside GTM were missing.
     if (!fn || fn === "Executive" || GTM_FUNCTIONS.includes(fn)) continue;
