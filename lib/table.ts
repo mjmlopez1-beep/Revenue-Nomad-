@@ -180,6 +180,7 @@ import { nameMayShow } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY } from "./confirmWords";
 import { displayCompanyName } from "./companyDisplayName";
 import { isTestConversation, madeUpMembers } from "./testRecords";
+import { useStateVersion } from "./readShare";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
 
@@ -1160,6 +1161,8 @@ let stateDown: { error: Unavailable; until: number } | null = null;
 /** Writes that reached the disk since this process started. A reader can tell whether a view it began is still current. */
 let commits = 0;
 export const stateVersion = () => commits;
+// A kept read (lib/readShare.ts) is shared only while no write has landed since it began.
+useStateVersion(stateVersion);
 /**
  * The state the server serves now (never a draft an action is changing): only work read from it may be kept and
  * shared between requests, since it is never changed in place (a change is a new state).

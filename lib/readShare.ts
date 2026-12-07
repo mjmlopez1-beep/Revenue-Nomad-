@@ -8,8 +8,8 @@
  * memory that way (2026-12-07). Now:
  *
  *  - a read already being worked out for the member is joined, never started again (one flight per key);
- *  - its answer, turned into JSON once, is kept for SHARE_MS, whatever else changed in the state
- *    meanwhile (another member's write used to throw every answer away);
+ *  - its answer, turned into JSON once, is kept for SHARE_MS while the state is unchanged: any write,
+ *    by anyone, starts a new answer (a member must never read another's change late, e.g. a refund);
  *  - anything the member changes themself (any request that is not a GET, through lib/apiGuard.ts
  *    guarded) forgets their kept answers at once, so they never read their own change late;
  *  - at most HEAVY_AT_ONCE reads are worked out side by side across all members; the rest wait in line
@@ -38,6 +38,11 @@ let works = 0;
 let joins = 0;
 /** When each member last changed something (forgetReads): an answer kept from before it is never used. */
 const wrote = new Map<string, number>();
+/** The state's version (lib/table.ts registers stateVersion): an answer is only shared within one version. */
+let versionOf: () => number | string = () => 0;
+export function useStateVersion(fn: () => number | string): void {
+  versionOf = fn;
+}
 
 let active = 0;
 const waiting: (() => void)[] = [];
@@ -71,7 +76,7 @@ function trim() {
 }
 
 function shareWork(member: string, what: string, work: () => Promise<Shared>, nowMs: number): Promise<Shared> {
-  const key = `${member}\u0000${what}`;
+  const key = `${member}\u0000${what}\u0000${versionOf()}`;
   const e = entries.get(key);
   if (e && (!e.done || nowMs - e.at < SHARE_MS)) {
     joins++;
