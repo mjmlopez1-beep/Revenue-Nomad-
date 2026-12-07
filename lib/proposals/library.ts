@@ -204,6 +204,8 @@ export const placeholders = (text: string): string[] => [...text.matchAll(PH)].m
  */
 export function fill(body: string, fields: Record<string, string>, blank?: (key: string) => string): string {
   const val = (k: string) => (fields[k] ?? "").trim();
+  // "Prepared by Ana Reyes, {{provider.title}}" with no title of the member's own reads as the name alone.
+  if (!val("provider.title")) body = body.replace(/,\s*\{\{\s*provider\.title\s*\}\}/g, "");
   const lines = body.split("\n").flatMap((line) => {
     const only = line.trim().match(/^(- )?\{\{\s*([A-Za-z0-9_.]+)\s*\}\}$/);
     if (only) {

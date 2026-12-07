@@ -31,6 +31,7 @@ import { Prop } from "../ui/fractions/lazy";
 import { Chip, EmptyState, PageHead } from "../ui/system";
 import { useAppMaybe } from "./shell/pages";
 import "./peers.css";
+import { withCommas } from "@/lib/withCommas";
 
 /** The new look's one Fractionals page (fractionals/FractionalsPage.tsx), loaded on its own so the old look carries none of it. */
 const FractionalsPage = dynamic(() => import("./fractionals/FractionalsPage").then((m) => m.FractionalsPage), {
@@ -263,7 +264,7 @@ function PeerCard({ r, infos }: { r: PeerRec; infos: CoInfo[] }) {
       )}
       {r.passed && (
         <p className="pe-line pe-muted">
-          {[r.passed.toThem ? `You referred ${r.passed.toThem === 1 ? "a company" : `${r.passed.toThem} companies`} to ${r.first}` : "", r.passed.fromThem ? `${r.first} referred ${r.passed.fromThem === 1 ? "one" : r.passed.fromThem} to you` : ""].filter(Boolean).join(". ")}
+          {[r.passed.toThem ? `You referred ${r.passed.toThem === 1 ? "a company" : `${withCommas(r.passed.toThem)} companies`} to ${r.first}` : "", r.passed.fromThem ? `${r.first} referred ${r.passed.fromThem === 1 ? "one" : r.passed.fromThem} to you` : ""].filter(Boolean).join(". ")}
         </p>
       )}
       <div className="pe-card-acts">

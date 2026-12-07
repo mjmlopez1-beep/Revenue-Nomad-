@@ -124,7 +124,7 @@ export function atTime(iso: string | null | undefined): string {
   return d.toDateString() === new Date().toDateString() ? `at ${t}` : `tomorrow at ${t}`;
 }
 
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 /** A rate the benchmarks can't read, with the forms that work (lib/rates.ts, the one reader). */
 export { BENCH_RATE_HELP } from "@/lib/rates";

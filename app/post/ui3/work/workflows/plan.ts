@@ -231,3 +231,18 @@ export function runTimeline(run: RunLike, names: Record<string, string> = {}): T
  * (the member sends it themselves). Null without their address: never a bare Gmail (lib/moveNote.ts gmailLink).
  */
 export const gmailComposeUrl = (to: string | null | undefined, subject: string, body: string): string | null => gmailLink(to, subject, body);
+
+/** A name as two lists compare it: case, spaces and punctuation aside. */
+export const nameKeyOf = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** Each name once, the first kept (production audit 2026-12-07: "Be first in the door" listed twice). */
+export function uniqueByName<T>(items: readonly T[], nameOf: (t: T) => string): T[] {
+  const seen = new Set<string>();
+  return items.filter((t) => {
+    const k = nameKeyOf(nameOf(t));
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+/** The member's workflow already made from a template of this name, or null: Use template opens it instead of making a second. */
+export const madeFrom = <W extends { id: string; name: string }>(workflows: readonly W[], name: string): W | null => workflows.find((w) => nameKeyOf(w.name) === nameKeyOf(name)) ?? null;

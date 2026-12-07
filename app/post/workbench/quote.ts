@@ -10,6 +10,7 @@ import { post } from "../../ui/shared";
 import type { FactRef } from "../model";
 import type { Ui } from "../ui";
 import type { RunDeps } from "./run";
+import { withCommas } from "@/lib/withCommas";
 
 const wire = (items: FactRef[]) => items.map(({ entity, id, field }) => ({ entity, id, field }));
 
@@ -35,7 +36,7 @@ export const creditWords = (n: number) => (n ? plural(n, "credit") : "free");
 export function quoteWords(q: UnlockQuote, noun: [string, string], freeOpensLeft?: number | null): { total: string; after: string; stop: string | null } {
   const what = q.fits === 1 ? noun[0] : noun[1];
   const total = q.fits === 0 ? `None of these can open now` : q.cost ? `${plural(q.fits, what, what)} · ${plural(q.cost, "credit")}` : `${plural(q.fits, what, what)} · free`;
-  const opens = noun[0] === "company" && freeOpensLeft != null && freeOpensLeft > 0 && q.fits > 0 ? ` Uses ${Math.min(q.fits, freeOpensLeft)} of the ${freeOpensLeft} companies your trial still opens today.` : "";
+  const opens = noun[0] === "company" && freeOpensLeft != null && freeOpensLeft > 0 && q.fits > 0 ? ` Uses ${Math.min(q.fits, freeOpensLeft)} of the ${withCommas(freeOpensLeft)} companies your trial still opens today.` : "";
   const after = q.cost ? `You have ${plural(q.credits, "credit")}. ${plural(q.after, "credit")} after.${opens}` : `No credits spent.${opens}`;
   const stop = q.stop ? (q.fits < q.asked ? `Only the first ${plural(q.fits, what, what)} fit. ${q.stop}` : q.stop) : null;
   return { total, after, stop };

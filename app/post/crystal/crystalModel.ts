@@ -8,6 +8,7 @@
 import type { Icp } from "@/lib/tableTypes";
 import { STRENGTH_WORD, type RadarKind, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type RadarTune, type TuneGroup } from "@/lib/radar/tune";
+import { withCommas } from "@/lib/withCommas";
 
 /** A signal's short name on a row's chip: the real kind, in the member's words. */
 export function kindLabel(kind: RadarKind, fn: string | null): string {
@@ -191,7 +192,7 @@ export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { mo
   if (known)
     return {
       move: "Ask for an introduction",
-      way: w.paths > 1 ? `${w.paths} people you know` : "You know someone",
+      way: w.paths > 1 ? `${withCommas(w.paths)} people you know` : "You know someone",
       go: w.open ? "record" : "open",
       goText: w.open ? "See who and draft a note" : "Open it to see who",
       long: "Ask the person you know there who owns this now, and for an introduction.",

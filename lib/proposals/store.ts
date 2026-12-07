@@ -21,6 +21,7 @@
  */
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, perform, viewPatch, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { ownTitle } from "../memberName";
 import { MAX_ATTACHMENT_BYTES, emailEnabled, sendEmail } from "../email";
 import { FIND_MIN, functionOf } from "../tableFields";
 import { PRICES } from "../billing/rules";
@@ -182,6 +183,34 @@ function sendStatus(x: StoredSend, nowMs: number): Exclude<ProposalStatus, "draf
 /** The send of the proposal's current version (the newest), if it has one. */
 const currentSend = (p: StoredProposal) => [...p.sends].reverse().find((x) => x.version === p.version) ?? null;
 const live = (x: StoredSend | null, nowMs: number): x is StoredSend => !!x && (sendStatus(x, nowMs) === "sent" || sendStatus(x, nowMs) === "viewed");
+/** How long before a proposal was made an agreement signed for the same company still counts as its deal. */
+const AGREEMENT_BEFORE_MS = 14 * 86_400_000;
+/**
+ * When an agreement (a contract sent from Merlin) for the same deal was signed by everyone: the
+ * member's own, for the same company (by its record, else its name), signed no earlier than
+ * AGREEMENT_BEFORE_MS before the proposal was made. Null when there is none.
+ */
+export function agreementSignedAt(s: Pick<State, "documents">, p: Pick<StoredProposal, "memberId" | "companyId" | "companyName" | "createdAt">): string | null {
+  const name = (p.companyName ?? "").trim().toLowerCase();
+  const from = Date.parse(p.createdAt) - AGREEMENT_BEFORE_MS;
+  let best: string | null = null;
+  for (const d of s.documents ?? []) {
+    if (d.memberId !== p.memberId || d.saved || d.voided || !d.sentAt || !d.signers.length || !d.signers.every((x) => !!x.signed)) continue;
+    const same = (!!p.companyId && d.companyId === p.companyId) || (!!name && (d.companyName ?? "").trim().toLowerCase() === name);
+    if (!same) continue;
+    const at = d.completed?.at ?? d.signers.map((x) => x.signed!.at).sort().pop()!;
+    if (!(Date.parse(at) >= from)) continue;
+    if (!best || at > best) best = at;
+  }
+  return best;
+}
+/** The status from the real deal: a proposal not signed itself reads Signed once an agreement for the same deal is (agreementSignedAt). */
+export function dealStatusOf(s: Pick<State, "documents">, p: StoredProposal, nowMs = Date.now()): ProposalStatus {
+  const st = statusOf(p, nowMs);
+  if (st === "signed" || st === "declined" || st === "void") return st;
+  return agreementSignedAt(s, p) ? "signed" : st;
+}
+
 export const statusOf = (p: StoredProposal, nowMs = Date.now()): ProposalStatus => {
   const x = currentSend(p);
   return x ? sendStatus(x, nowMs) : "draft";
@@ -275,7 +304,26 @@ const memberOf = (seed: Seed, s: State, token: string | null): Member => {
   if (!me) throw new ProposalProblem("You're signed out. Sign in again to see your proposals.", 401);
   return me;
 };
-const titleOf = (s: State, me: Member) => s.profiles[me.id]?.title || (me.title === "Member" ? "" : me.title) || "";
+/** The member's own title from their profile (lib/memberName.ts ownTitle), never a seat's: empty shows the name alone. */
+const titleOf = (s: State, me: Member) => ownTitle(s.profiles[me.id]);
+/** A proposal's record with its status from the real deal (dealStatusOf). */
+export const withDealStatus = (s: State, p: StoredProposal, rec: ProposalRec, nowMs = Date.now()): ProposalRec => ({ ...rec, status: dealStatusOf(s, p, nowMs) });
+
+/**
+ * The proposal with "Prepared by"'s title as the member's own profile says it now, while that title
+ * came from their profile (a title they typed into the proposal stays). An older proposal took the
+ * title on the member record, which could be a seat's at a client: it reads their own now, or none.
+ */
+export function withOwnTitle(s: State, p: StoredProposal): StoredProposal {
+  const had = p.fields["provider.title"] ?? "";
+  if (had && p.sources?.["provider.title"] !== "profile") return p;
+  const t = ownTitle(s.profiles[p.memberId]);
+  if (had === t) return p;
+  const fields = { ...p.fields };
+  if (t) fields["provider.title"] = t;
+  else delete fields["provider.title"];
+  return { ...p, fields };
+}
 const fnOf = (s: State, me: Member) => s.profiles[me.id]?.function ?? functionOf(me.title) ?? null;
 /** Not on Close now (Free and Pro alike, after the trial): proposals are read only. The one gate is canClose. */
 const onFree = (s: State, memberId: string, nowMs: number) => !T.closeNow(s, memberId, nowMs);
@@ -299,7 +347,7 @@ export async function listProposals(token: string | null, origin?: string, nowMs
     proposals: (s.proposals ?? [])
       .filter((p) => p.memberId === me.id)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .map((p) => recOf(p, nowMs, origin)),
+      .map((p) => withDealStatus(s, p, recOf(withOwnTitle(s, p), nowMs, origin), nowMs)),
     documents: docRecsOf(s, me.id, nowMs, origin),
     templates: templateChoices(s, me.id, free),
     mySignature: await signatureViewOf(s, me.id, { name: me.name, title: titleOf(s, me) }),
@@ -325,7 +373,8 @@ export async function listProposals(token: string | null, origin?: string, nowMs
 
 export async function getProposal(token: string | null, id: string, origin?: string, nowMs = Date.now()): Promise<ProposalRec> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  return recOf(mine(s, memberOf(seed, s, token), id), nowMs, origin);
+  const p = mine(s, memberOf(seed, s, token), id);
+  return withDealStatus(s, p, recOf(withOwnTitle(s, p), nowMs, origin), nowMs);
 }
 
 /* ---------- cleaning what comes in ---------- */
@@ -852,6 +901,8 @@ export async function sendProposal(
         if (!(o.price > 0)) throw new ProposalProblem(`Give ${o.name} a price first.`);
       }
     }
+    // "Prepared by" with the member's own title as their profile says it now (withOwnTitle).
+    p.fields = withOwnTitle(s, p).fields;
     const doc = freeze(p, signer, now, close);
     // The sender's name taken out of the fields: the member's own, as the editor shows it ("by <name>"), never an empty "from".
     if (!doc.from.name.trim()) doc.from = { name: me.name, title: doc.from.title || titleOf(s, me) };

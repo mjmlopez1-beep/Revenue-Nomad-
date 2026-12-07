@@ -16,6 +16,7 @@
  */
 import { BUSINESS_MODELS, CUSTOMER_SIZES, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES } from "./tableFields";
 import type { Icp, IcpDropped, IcpKey, IcpLearned, LearnedValue } from "./tableTypes";
+import { withCommas } from "./withCommas";
 
 export const ICP_KEYS: readonly IcpKey[] = ["industries", "sellsTo", "customerSize", "businessModel", "motion", "revenue", "employees", "dealSize", "salesCycle", "countries"];
 /** The criteria added with the richer fit: optional on a saved ideal client. */
@@ -402,7 +403,7 @@ export function cleanNewCriteria(r: Record<string, unknown>): Partial<Icp> {
  */
 export function icpSuggestWords(x: { name: string | null; kind: "win" | "seat" | "case"; industry: string | null; size: string | null; country: string | null; sells?: string[] }): string {
   const what = x.kind === "win" ? "your win" : x.kind === "case" ? "your case" : "your work";
-  const facts = [x.industry, x.size ? `${x.size} people` : null, x.country, ...(x.sells ?? [])].filter(Boolean).join(", ");
+  const facts = [x.industry, x.size ? `${withCommas(x.size)} people` : null, x.country, ...(x.sells ?? [])].filter(Boolean).join(", ");
   const at = x.name ?? (x.industry ? `a ${x.industry} company` : "a client of yours");
   return `Merlin noticed ${what} at ${at}${facts && x.name ? ` (${facts})` : ""}. Use it as your ideal client?`;
 }

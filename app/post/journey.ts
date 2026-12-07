@@ -239,6 +239,12 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   return { steps, done, of: steps.length, next: open.find((s) => s.wait !== "waiting") ?? open[0] ?? null };
 }
 
+/**
+ * The Getting started list folds into one line ("Step 7 of 7", Home only, dismissible) once all but one step is done
+ * (owner, production audit 2026-12-07: 6 of 7 done is no longer a list to read).
+ */
+export const journeyFolded = (j: Pick<Journey, "done" | "of" | "next">) => !!j.next && j.of > 1 && j.done >= j.of - 1;
+
 /** A step's place on the path, or null when it is left out for this member. */
 export function stepOf(j: Pick<Journey, "steps" | "of">, k: JourneyKey): { n: number; of: number } | null {
   const s = j.steps.find((x) => x.key === k);

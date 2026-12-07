@@ -16,6 +16,7 @@ import { isNewRole } from "../roleDates";
 import { STRENGTH_WORD, type RadarBand, type RadarCard, type RadarDay, type RadarKind, type RadarSigView } from "./types";
 import type { RawSignal } from "./signals";
 import { monthWords } from "./predict";
+import { withCommas } from "../withCommas";
 
 /** A signal as a member gets it: why it is theirs, and (scored) its band and why-now. */
 export type MemberSignal = RawSignal & { why: string; band?: RadarBand; whyNow?: string };
@@ -229,7 +230,7 @@ export function signalWords(sig: MemberSignal, title: string): string {
     case "team-build":
       return `Posted ${sig.team?.to ?? "several"} full-time ${TEAM_WORDS[fn] ?? fn.toLowerCase()} roles`;
     case "headcount":
-      return sig.size ? `Grew from ${sig.size.from} to ${sig.size.to} people` : "Grew";
+      return sig.size ? `Grew from ${sig.size.from} to ${withCommas(sig.size.to)} people` : "Grew";
     case "gap":
       return `Lists no ${fn} leader on its team page`;
   }

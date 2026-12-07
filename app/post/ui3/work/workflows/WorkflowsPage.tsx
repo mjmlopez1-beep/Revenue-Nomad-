@@ -34,7 +34,7 @@ import { Chips, Failed, Gate, MatchCount, NoMatch, Sheet, Skel, St, Switch, Tabs
 import { openPlans } from "../../../Billing";
 import { WIc, type WIconName } from "../icons";
 import { Canvas } from "./Canvas";
-import { DEFAULT_CAP, RUNS_LIST_LINE, RUNS_RULE, capWords, creditWords, gmailComposeUrl, planSpendLine, planStages, runSummary, runTimeline, runsCell, simpleCeiling, stepPrice, templateGate, type TemplateGate } from "./plan";
+import { DEFAULT_CAP, madeFrom, uniqueByName, RUNS_LIST_LINE, RUNS_RULE, capWords, creditWords, gmailComposeUrl, planSpendLine, planStages, runSummary, runTimeline, runsCell, simpleCeiling, stepPrice, templateGate, type TemplateGate } from "./plan";
 import { ClayIcon, ClaySource } from "../../../clay/Clay";
 import { useClay } from "../../../clayClient";
 import "./workflows.css";
@@ -380,6 +380,13 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
   const [busy, setBusy] = useState<string | null>(null);
   const [prev, setPrev] = useState<(typeof TEMPLATES)[number] | null>(null);
   const use = async (t: (typeof TEMPLATES)[number]) => {
+    // One workflow a template: one made from it already opens, never a second of the same name.
+    const had = madeFrom(list.workflows, t.t);
+    if (had) {
+      setPrev(null);
+      toast(`You have ${t.t} already. It's open.`);
+      return onMade(had.id);
+    }
     setBusy(t.k);
     const r = await wf<{ id: string; message: string }>("POST", "", { op: "save", name: t.t, mode: "simple", cap: DEFAULT_CAP, warn: null, version: compileSimple(t.cfg) });
     setBusy(null);
@@ -389,11 +396,15 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
     onMade(r.id);
   };
   // Proposals "Coming soon" (RN_SOON) for this member: its template is hidden, not shown and refused.
-  const tpls = TEMPLATES.filter((t) => (t.cfg.trigger !== "actnow" || !!list.switches?.signals) && (t.cfg.trigger !== "opened" || !list.plan.soon?.proposals));
+  const tpls = uniqueByName(
+    TEMPLATES.filter((t) => (t.cfg.trigger !== "actnow" || !!list.switches?.signals) && (t.cfg.trigger !== "opened" || !list.plan.soon?.proposals)),
+    (t) => t.t,
+  );
   const shown = tpls.filter((t) => goal === "All" || t.goal === goal);
   const gateOf = (t: (typeof TEMPLATES)[number]) => templateGate(t.cfg, list.plan, list.switches);
   // Deal desk (lib/workflows/desk.ts): with the new Proposals on for this member. Drafts, tells and reminders only: nothing goes to a client without the member's tap.
-  const desk = list.switches?.desk ? DESK_PRESETS : [];
+  // Each template once by name: a Deal desk one never repeats a strategy above.
+  const desk = list.switches?.desk ? uniqueByName([...tpls.map((t) => ({ k: "", t: t.t })), ...DESK_PRESETS], (p) => p.t).filter((p): p is DeskPreset => p.k !== "") : [];
   const deskShown = goal === "All" || goal === "Deal desk" ? desk : [];
   const useDesk = async (p: DeskPreset) => {
     setBusy(p.k);

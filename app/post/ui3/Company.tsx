@@ -53,6 +53,7 @@ import { HowThis } from "../HowThis";
 import { ShareButton } from "./ShareButton";
 import { checkedWords } from "@/lib/provenance";
 import "./company.css";
+import { withCommas } from "@/lib/withCommas";
 
 /** The words for this page's fit (the same as Crystal Ball's): what the count is, and a fact not on file. */
 const FIT_HEAD = FITS_IDEAL;
@@ -264,13 +265,13 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
   const stage = shown(i.c.cells.revenue);
   // Each fact once (F30): a locked company's line already carries its size and revenue.
   const line = coLine(i);
-  const sub = [line, size && !line.includes(size) ? `${size} people` : null, stage && !line.includes(stage) ? stage : null].filter(Boolean).join(" · ");
+  const sub = [line, size && !line.includes(size) ? `${withCommas(size)} people` : null, stage && !line.includes(stage) ? stage : null].filter(Boolean).join(" · ");
   const ind = shown(i.c.cells.industry);
   // The same line as `sub`, fact by fact, each with the field it comes from (null: a region, not a fact to fix).
   const hqV = shown(i.c.cells.hq);
   const headFacts: { text: string; field: string | null }[] = [
     ...line.split(" · ").filter(Boolean).map((t) => ({ text: t, field: t === ind ? "industry" : hqV && t === hqV.split(",")[0].trim() ? "hq" : null })),
-    ...(size && !line.includes(size) ? [{ text: `${size} people`, field: "employees" }] : []),
+    ...(size && !line.includes(size) ? [{ text: `${withCommas(size)} people`, field: "employees" }] : []),
     ...(stage && !line.includes(stage) ? [{ text: stage, field: "revenue" }] : []),
   ];
 

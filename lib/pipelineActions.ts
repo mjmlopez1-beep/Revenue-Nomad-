@@ -24,6 +24,7 @@ import type { StoredProposal } from "./proposals/types";
 import type { StoredDocument } from "./documents/types";
 import { networkOn } from "./google/types";
 import { gmailTester } from "./google/config";
+import { withCommas } from "./withCommas";
 
 const SIGNED_OUT = "You're signed out. Sign in again to see your pipeline.";
 const GONE = "That isn't in your pipeline anymore.";
@@ -158,7 +159,7 @@ function nameFor(seed: Seed, s: State, me: Member) {
 
 /* ---------- the member's own proposals and contracts, by company ---------- */
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const firstName = (name: string | undefined | null) => String(name ?? "").trim().split(/\s+/)[0] || "They";
 
 /** One proposal as its deal shows it: the current send's state and what happened, newest first. Read from the stored proposal only. */
@@ -509,7 +510,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           else had++;
         }
         const parts = [
-          added ? `Added ${added === 1 ? "1 company" : `${added} companies`} to your pipeline as ${added === 1 ? "a target" : "targets"}.` : "",
+          added ? `Added ${added === 1 ? "1 company" : `${withCommas(added)} companies`} to your pipeline as ${added === 1 ? "a target" : "targets"}.` : "",
           had ? `${had === 1 ? "1 was" : `${had} were`} in it already.` : "",
           locked ? `${locked === 1 ? "1 is" : `${locked} are`} still locked: open ${locked === 1 ? "it" : "them"} first.` : "",
           gone ? `${gone === 1 ? "1 isn't" : `${gone} aren't`} on Merlin anymore.` : "",

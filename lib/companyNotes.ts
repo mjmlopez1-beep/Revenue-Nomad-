@@ -1,3 +1,4 @@
+import { withCommas } from "./withCommas";
 /**
  * Your private notes on a company (the company page's Notes and activity tab): what the member
  * learned there, in their own words, kept on any company on file, open or locked, in the pipeline
@@ -30,7 +31,7 @@ export const COMPANY_NOTE_LIMITS = { perCompany: 100, chars: 2000, companies: 10
 export const NOTE_EMPTY = "Write the note first.";
 export const NOTE_GONE = "That note isn't here anymore.";
 export const NOTE_FULL = `You have ${COMPANY_NOTE_LIMITS.perCompany} notes on this company. Remove one to add another.`;
-export const NOTES_FULL = `You have notes on ${COMPANY_NOTE_LIMITS.companies} companies. Remove the notes on one to start on another.`;
+export const NOTES_FULL = `You have notes on ${withCommas(COMPANY_NOTE_LIMITS.companies)} companies. Remove the notes on one to start on another.`;
 
 export class NoteProblem extends Error {}
 

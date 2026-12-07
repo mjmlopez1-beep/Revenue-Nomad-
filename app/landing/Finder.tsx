@@ -28,6 +28,7 @@ import { CompanyLogo, IconChevron, IconLock, IconSearch, IconX, LockedSite, Num,
 import { FUNCTIONS, GTM_FUNCTIONS } from "@/lib/tableFields";
 import { SparkMark } from "./scenes";
 import { populationLine, seatNoun, viewLabel } from "./explore";
+import { withCommas } from "@/lib/withCommas";
 
 /** Read by app/onboard/Onboarding.tsx. */
 const TRY_FN_KEY = "tp_try_fn";
@@ -376,14 +377,14 @@ export default function Finder({ onJoin, primary, ctaRef, onExample, onTotals }:
   const emptyText = () => {
     if (scoped)
       return view === "hiring"
-        ? `No open ${fnLow} roles on file for that mix right now. Try ${viewLabel("all", shownFn)}, or any industry or country.`
+        ? `No open ${withCommas(fnLow)} roles on file for that mix right now. Try ${viewLabel("all", shownFn)}, or any industry or country.`
         : "Nothing on file for that mix yet. Try any industry or any country.";
     if (view === "hiring")
-      return `No open ${fnLow} roles on file right now. Merlin checks every week. Try ${viewLabel("all", shownFn)} to see the companies that hired a fractional ${noun}.`;
+      return `No open ${withCommas(fnLow)} roles on file right now. Merlin checks every week. Try ${viewLabel("all", shownFn)} to see the companies that hired a fractional ${noun}.`;
     if (view === "notyet") return `Every company on file that hires fractionals has hired a fractional ${noun} already.`;
     return c && c.notYet > 0
-      ? `No fractional ${noun} seats on file yet. ${fmt(c.notYet)} companies hire fractionals in other functions, so they are good places to start. Join, add a seat you held and earn credits.`
-      : `No fractional ${noun} seats on file yet. Join, add a seat you held and earn credits.`;
+      ? `No fractional ${withCommas(noun)} seats on file yet. ${fmt(c.notYet)} companies hire fractionals in other functions, so they are good places to start. Join, add a seat you held and earn credits.`
+      : `No fractional ${withCommas(noun)} seats on file yet. Join, add a seat you held and earn credits.`;
   };
   const ctaText =
     ask === "rates"

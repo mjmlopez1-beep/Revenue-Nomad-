@@ -468,15 +468,15 @@ export function RatesPage() {
         <span className="rt-sp" />
         <div
           className="rt-kinds"
-          role="tablist"
+          role="group"
           aria-label="How the work is priced"
         >
           {(["monthly", "hourly"] as const).map((k) => (
             <button
               key={k}
               type="button"
-              role="tab"
-              aria-selected={kind === k}
+              aria-pressed={kind === k}
+              data-kind={k}
               className={kind === k ? "on" : undefined}
               onClick={() => setGroup({ kind: k })}
             >

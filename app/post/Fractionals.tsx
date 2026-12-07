@@ -38,6 +38,7 @@ import { SortHeader, useSort, type SortCol } from "../ui/sortable";
 import "./fractionals.css";
 import { Prop } from "../ui/fractions/lazy";
 import { PageHead } from "../ui/system";
+import { withCommas } from "@/lib/withCommas";
 
 /** A seat the record asks for: the company's info and the seat, from the member's own table. */
 export type SeatAt = { i: CoInfo; e: EngagementRec };
@@ -334,7 +335,7 @@ export function Welcome({ m, mine, onRecord }: { m: string | null; mine: Fractio
         Welcome to Merlin, {first}
       </h2>
       <p className="fr-welcome-p">
-        {seats ? `Your ${seats === 1 ? "seat is" : `${seats} seats are`} on your profile` : "You're on Merlin"}
+        {seats ? `Your ${seats === 1 ? "seat is" : `${withCommas(seats)} seats are`} on your profile` : "You're on Merlin"}
         {conv ? `, and you're connected with ${conv.with.first}.` : "."}
       </p>
       <div className="fr-welcome-grid">

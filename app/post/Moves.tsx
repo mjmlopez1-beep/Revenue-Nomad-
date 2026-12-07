@@ -36,6 +36,7 @@ import { CRYSTAL_USED_UNLOCK, roleTermsLine, TOMORROW_LINE } from "./todayModel"
 import { loadPipeline } from "./pipelineStore";
 import "./moves.css";
 import { Chip, WarmthChip } from "../ui/system";
+import { withCommas } from "@/lib/withCommas";
 
 /*
  * The note's sheet, its templates and the voice load on their own: Home paints without them, and
@@ -216,7 +217,7 @@ export function MovesSection({
               "That's today's moves done. Tomorrow's arrive with the morning's Crystal Ball."
             ) : crystalN > 0 ? (
               <>
-                Your {FEATURE_NAME} has {crystalN === 1 ? "1 company" : `${crystalN} companies`}.{" "}
+                Your {FEATURE_NAME} has {crystalN === 1 ? "1 company" : `${withCommas(crystalN)} companies`}.{" "}
                 {link(
                   <>
                     Open one to start <IconChevron dir="right" size={13} />
@@ -249,7 +250,7 @@ export function MovesSection({
           {now?.google === "on" && !!now.warm && (
             <p className="mv-google">
               <button type="button" className="mv-link" onClick={() => ui.openPage("network")}>
-                {now.warm === 1 ? "Your warm path" : `Your ${now.warm} warm paths`} into companies likely to hire you
+                {now.warm === 1 ? "Your warm path" : `Your ${withCommas(now.warm)} warm paths`} into companies likely to hire you
               </button>
             </p>
           )}

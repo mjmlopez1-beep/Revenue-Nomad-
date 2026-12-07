@@ -23,6 +23,7 @@
 import type { Cell, CompanyRec, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { FN_HEADS, decidesByTitle, deciderRank, largeCompany, smallCompany } from "@/lib/decidesTitle";
+import { withCommas } from "@/lib/withCommas";
 
 /** What these read of a company (CoInfo's own fields). */
 export interface CoLike {
@@ -143,7 +144,7 @@ export function reportLine(list: CoPerson[], fn: string | null, title: string | 
   let why: string | null = null;
   if (cLevel || small) {
     to = top;
-    why = top ? (small ? `the top of the company, at ${size!.trim()} people` : "a C-level seat reports to the top of the company") : null;
+    why = top ? (small ? `the top of the company, at ${withCommas(size!.trim())} people` : "a C-level seat reports to the top of the company") : null;
   } else if (head) {
     to = head;
     why = `the head of ${fn} on file`;
@@ -192,7 +193,7 @@ export interface SeatLine {
 /** Open roles there, counted apart from the seats on file (both views say "Plus 1 open role"). */
 export const openRolesN = (i: Pick<CoLike, "engs">) => i.engs.filter((e) => isOpenRole(e)).length;
 /** "Plus 1 open role, counted apart in Open roles.", or null with none. */
-export const openRolesApart = (n: number) => (n ? `Plus ${n === 1 ? "1 open role" : `${n} open roles`}, counted apart in Open roles.` : null);
+export const openRolesApart = (n: number) => (n ? `Plus ${n === 1 ? "1 open role" : `${withCommas(n)} open roles`}, counted apart in Open roles.` : null);
 const isOpenRole = (e: EngagementRec) => (e.opened ? !e.closed : !e.closed && (e.source === "Demand scan" || val(e.cells.status) === "Open role"));
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2024-03" as "Mar 2024", "2024" as "2024". */

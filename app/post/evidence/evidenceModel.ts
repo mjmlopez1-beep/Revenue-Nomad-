@@ -15,8 +15,9 @@
  */
 import { datesOf, outcomeLine } from "@/lib/evidence/types";
 import type { Study, TagCatalogue, TagRef } from "./types";
+import { withCommas } from "@/lib/withCommas";
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 /* ---------- who sees it ---------- */
 
@@ -61,7 +62,7 @@ export interface SeatLite {
 /** What a reader sees in place of the client's name: "A health care company, $20M to $50M". */
 export function labelFrom(f: { industry?: string; size?: string; revenue?: string }): string {
   const ind = (f.industry ?? "").trim();
-  const band = (f.revenue ?? "").trim() || ((f.size ?? "").trim() ? `${f.size!.trim()} people` : "");
+  const band = (f.revenue ?? "").trim() || ((f.size ?? "").trim() ? `${withCommas(f.size!.trim())} people` : "");
   // "Health Care" reads "health care"; a word with capitals inside it (EdTech, SaaS) keeps them.
   const words = ind.replace(/&/g, "and").split(/\s+/).map((w) => (/^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w)).join(" ");
   const what = ind ? `${/^[aeiou]/i.test(ind) ? "An" : "A"} ${words} company` : "A company";

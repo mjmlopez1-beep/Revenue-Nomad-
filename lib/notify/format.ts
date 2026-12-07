@@ -71,7 +71,7 @@ const noEmails = (v: string) => v.replace(/[^\s@<>()"']+@[^\s@<>()"']+\.[a-z]{2,
 const cut = (v: string, n: number) => ([...v].length > n ? `${[...v].slice(0, n).join("").trimEnd()}…` : v);
 /** The first 140 characters of a message, on one line, without email addresses. */
 export const snippetOf = (text: string) => cut(noEmails(flat(text)), 140);
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const an = (word: string) => (/^[aeiou]/i.test(word) && !/^(one|uni|use)/i.test(word) ? "an" : "a");
 
 /**

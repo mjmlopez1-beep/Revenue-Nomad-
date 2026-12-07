@@ -29,7 +29,7 @@ export interface RunOutcome {
   stopped: string | null;
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 /**
  * Run what the quote covers (its first `fits` items), only with `confirmed` from the confirm's

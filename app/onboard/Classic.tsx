@@ -58,6 +58,7 @@ import { OnboardGoogle, startGoogle } from "@/app/post/network/Network"; // [goo
 import { Glyph, Trail, WelcomeBanner } from "../ui/fractions/art";
 import { BrandMark } from "../ui/BrandMark";
 import { radioKeys, radioTab } from "../post/radioGroup";
+import { withCommas } from "@/lib/withCommas";
 
 export interface OnboardingProps {
   view: View;
@@ -163,7 +164,7 @@ function SeatsNext({ n, busy, onFill }: { n: number; busy?: boolean; onFill?: ()
       </span>
       <span className="ob-next-text">
         <span>
-          <strong>{n === 1 ? "1 seat on file carries your name." : `${n} seats on file carry your name.`}</strong> You see everything on{" "}
+          <strong>{n === 1 ? "1 seat on file carries your name." : `${withCommas(n)} seats on file carry your name.`}</strong> You see everything on{" "}
           {n === 1 ? "it" : "them"} free, and each answer you add there earns a credit.
         </span>
         {onFill ? (
@@ -636,14 +637,14 @@ export default function Onboarding({ view, act, onDone, onSkip, viewReady = true
  * Nomad's own seat scan ("Revenue Nomad found 1 seat with your name"), or members.
  */
 function seatsLine(seats: number, published: number, scanned: number): string {
-  const n = (k: number) => (k === 1 ? "1 seat" : `${k} seats`);
-  if (published === seats) return `Merlin started it from the fractional work you published in the fractional directory, so ${seats === 1 ? "1 seat already carries" : `${seats} seats already carry`} your name.`;
+  const n = (k: number) => (k === 1 ? "1 seat" : `${withCommas(k)} seats`);
+  if (published === seats) return `Merlin started it from the fractional work you published in the fractional directory, so ${seats === 1 ? "1 seat already carries" : `${withCommas(seats)} seats already carry`} your name.`;
   if (scanned === seats) return `Merlin found ${n(seats)} with your name.`;
   if (!published && !scanned) return `Members have already put your name on ${n(seats)}.`;
   const members = seats - published - scanned;
   const parts = [...(published ? [`Merlin matched ${published} to the fractional work you published in the fractional directory`] : []), ...(scanned ? [`Merlin found ${scanned}`] : []), ...(members ? ["members added the rest"] : [])];
   const said = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
-  return `${seats} seats already carry your name: ${said}.`;
+  return `${withCommas(seats)} seats already carry your name: ${said}.`;
 }
 
 /**

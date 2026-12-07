@@ -60,6 +60,8 @@ export const ASK_KEYS = new Set(["client.signerName", "client.companyName", "pri
 const STANDING = ["term.initialMonths", "term.noticeDays", "term.optOutDay", "billing.dueDays", "terms.governingLaw", "provider.about"];
 /** "What I heard" while Merlin reads the call, and when it couldn't: plain words, never an empty box, never sent (sendCheck.ts). */
 import { HEARD_MISS, HEARD_WAIT } from "./sendCheck";
+import { ownTitle } from "../memberName";
+import { caseReady } from "../evidence/quality";
 export { HEARD_MISS, HEARD_WAIT };
 /** The sections of the Senior operator family the call brief writes (the rest are Merlin's data). */
 export const BRIEF_BLOCKS = ["cover", "what_we_heard", "thesis", "pitfalls", "why_fractional", "engagement_glance", "phases_workstreams", "day30", "the_math", "org_chart", "questions", "next_steps"] as const;
@@ -155,7 +157,7 @@ export interface QuickResult {
 }
 
 const role = (s: State, me: Member, pitch?: string | null) => {
-  const t = pitch || s.profiles[me.id]?.title || (me.title === "Member" ? "" : me.title);
+  const t = pitch || ownTitle(s.profiles[me.id]);
   const fn = s.profiles[me.id]?.function;
   return (t && t.trim()) || (fn ? `Fractional ${fn} leadership` : "Fractional leadership");
 };
@@ -360,7 +362,7 @@ export function ctxFor(p: Pick<StoredProposal, "companyName" | "fields">, me: { 
 
 /** The companies a member named in their ready Evidence Bank cases: real data only, for Why us. */
 export function workedWithOf(s: State, memberId: string): string[] {
-  const names = (s.evidence?.[memberId] ?? []).filter((c) => c.status === "ready" && c.clientNamed && c.clientName).map((c) => String(c.clientName).trim());
+  const names = (s.evidence?.[memberId] ?? []).filter((c) => caseReady(c) && c.clientNamed && c.clientName).map((c) => String(c.clientName).trim());
   return [...new Set(names)].slice(0, 12);
 }
 
@@ -462,7 +464,7 @@ async function finish(p: StoredProposal, me: Member, s: State, brief0: CallBrief
   }
   // The days a week: what the member set, else what the call said. Never assumed.
   const allocation = p.fields["pricing.allocation"] || (brief.shape.daysPerWeek ? daysWords(brief.shape.daysPerWeek) : null);
-  const ctx = ctxFor(p, { name: me.name, title: s.profiles[me.id]?.title || (me.title === "Member" ? "" : me.title) || "", firm: firmOf(s, me) }, workedWithOf(s, me.id), allocation);
+  const ctx = ctxFor(p, { name: me.name, title: ownTitle(s.profiles[me.id]), firm: firmOf(s, me) }, workedWithOf(s, me.id), allocation);
   let written: Record<string, { title: string; body: string }> = {};
   const op = isOperatorTemplate(p.templateId);
   if (ai) {
@@ -603,7 +605,7 @@ export async function draftAgreement(token: string | null, id: string, origin?: 
   const { agreementSections } = await import("./operator");
   const { OPERATOR_AGREEMENT } = await import("./operatorLib");
   const brief = p.brief ?? briefByRules("", me, { company: p.companyName });
-  const ctx = ctxFor(p, { name: me.name, title: s.profiles[me.id]?.title || (me.title === "Member" ? "" : me.title) || "", firm: firmOf(s, me) }, workedWithOf(s, me.id), p.fields["pricing.allocation"] || null);
+  const ctx = ctxFor(p, { name: me.name, title: ownTitle(s.profiles[me.id]), firm: firmOf(s, me) }, workedWithOf(s, me.id), p.fields["pricing.allocation"] || null);
   const secs = agreementSections(brief, ctx, nowMs);
   const fields: Record<string, string> = Object.fromEntries(Object.entries(p.fields).filter(([k]) => AGREEMENT_FIELDS.test(k)));
   // A firm placing an operator signs as the firm.

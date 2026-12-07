@@ -75,7 +75,7 @@ const dayWord = (iso: string) => {
   if (d.toDateString() === y.toDateString()) return "Yesterday";
   return t.getTime() - d.getTime() < 6 * 86_400_000 ? d.toLocaleDateString("en-US", { weekday: "long" }) : day(iso);
 };
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 /* ---------- small parts ---------- */
 

@@ -41,11 +41,11 @@ export interface Ui3FrameProps {
 }
 
 export function Ui3Frame(p: Ui3FrameProps) {
-  // Every page but Home carries the journey's next step until each is done (Journey.tsx, CLAUDE.md).
+  // The "Step N of 7" banner is on Home only (owner, production audit 2026-12-07), once the path's list has folded into it (Journey.tsx).
   if (p.part === "page")
     return (
       <>
-        {p.page !== "home" && <StripInPage />}
+        {p.page === "home" && <StripInPage />}
         <Ui3Page k={p.page!} />
       </>
     );

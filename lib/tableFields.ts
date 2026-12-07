@@ -635,6 +635,15 @@ const NON_GTM_RULES: [RegExp, string][] = [
 ];
 
 /**
+ * Fundraising, investor relations, billing and recruiting seats. Their titles often carry a GTM
+ * word ("revenue", "sales", "account"), so these are tried before the GTM rules.
+ */
+export const NOT_GTM_DESPITE_WORDS: [RegExp, string][] = [
+  [/\bfund ?raising\b|\bfund[- ]raiser\b|\binvestor relations\b|\bcapital rais(?:e|ing)\b|\bdonor relations\b|\bmajor gifts\b|\bbilling\b|\brevenue cycle\b|\baccounts receivable\b/, "Finance"],
+  [/\brecruit(?:er|ers|ing|ment)\b|\btalent sourc(?:er|ing)\b|\bsourcer\b/, "People"],
+];
+
+/**
  * Best-guess function from a role title ("Fractional VP Sales" -> "Sales", "Fractional CFO" ->
  * "Finance"). GTM first, then the seats outside GTM (NON_GTM_RULES), then Executive.
  */
@@ -649,6 +658,8 @@ export function functionOf(role: string | null | undefined): string | null {
     ],
     // People seats whose title holds a GTM word ("HR Business Partner", "Talent Acquisition"): before the Partnerships and Growth rules catch them.
     [/\b(?:hr|human resources|people|talent)(?: business)? partner\b|\btalent acquisition\b/, "People"],
+    // Money-in and hiring seats that carry a GTM word ("Fundraising Lead", "Investor Relations", "Billing Account Manager", "Sales Recruiter"): never Sales.
+    ...NOT_GTM_DESPITE_WORDS,
     [/rev ?ops|revenue operations|sales operations|sales ops|marketing operations|gtm operations|operations analyst/, "RevOps"],
     [/enablement|training/, "Enablement"],
     [/product marketing|\bpmm\b/, "Product Marketing"],

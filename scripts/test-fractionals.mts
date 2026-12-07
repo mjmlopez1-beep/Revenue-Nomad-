@@ -298,7 +298,10 @@ async function main() {
     const six = Array.from({ length: 6 }, (_, k) => ({ ...recOf(d, "e_pat_a")!, id: `f_six${k}`, seats: [{ id: `e_six${k}`, co: "c", now: k === 0 }], now: k === 0 ? 1 : 0, past: k === 0 ? 0 : 1 }));
     const one = FM.onePerPerson(six);
     const cp = readFileSync(path.join(process.cwd(), "app/post/ui3/work/community/CommunityPage.tsx"), "utf8");
-    check("P2.6 six seats under one name: one card, \"6 seats on file\"", one.length === 1 && one[0].seats.length === 6 && /\$\{n\} seats`\} on file/.test(cp) && /onePerPerson\(data\?\.records \?\? \[\]\)/.test(cp));
+    check("P2.6 six seats under one name: one card, \"6 seats on file\"", one.length === 1 && one[0].seats.length === 6 && FM.seatsLine(one[0]) === "6 seats on file · 1 now" && /seatsLine\(/.test(cp) && /onePerPerson\(data\?\.records \?\? \[\]\)/.test(cp), FM.seatsLine(one[0]));
+    // The counts come from the seats on the card, never a sum of each record's own counts (production audit 2026-12-07: every card read "3 seats on file, 3 now").
+    check("P2.6 the folded card counts its own seats: 1 now, 5 past", one[0].now === 1 && one[0].past === 5, [one[0].now, one[0].past]);
+    check("P2.6 a card with no seats on file shows no seats line", FM.seatsLine({ seats: [] }) === null);
   }
   const dana = recOf(d, "e_dana_kite")!;
   check("a member shown in the directory: full name, on Merlin, one record for both seats, what she states", dana?.name === "Dana Whitfield" && dana.onMerlin && !dana.locked && dana.seats.length === 2 && dana.clients?.from === "stated" && !!dana.memberId, dana);

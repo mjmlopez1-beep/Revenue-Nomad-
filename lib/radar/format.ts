@@ -18,8 +18,9 @@ import { HERO_ART, artOrigin, artShell, iconArt, mailBanner, mailImg, mailWordma
 import { COMPANY_PRICE_SAY } from "../tableFields";
 import type { Alert, AlertEntry } from "../notify/format";
 import { FEATURE_NAME, RADAR_STILL, STRENGTH_WORD, YOUR_FEATURE, likelyWord, type RadarBand, type RadarCard, type RadarDay, type RadarEvery, type RadarItem, type RadarKind } from "./types";
+import { withCommas } from "../withCommas";
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const companies = (n: number) => plural(n, "company", "companies");
 /** How many cards a Slack post lists before "And N more". */
 export const SLACK_CARDS = 5;
@@ -33,7 +34,7 @@ export const seeWords = (n: number) => (n === 1 ? "See the company" : `See the $
  * The email's button for the whole list: "See all 3 companies", "See both companies", or with one
  * company (its card already opens it) "Open Crystal Ball".
  */
-export const seeAllWords = (n: number) => (n <= 1 ? `Open ${FEATURE_NAME}` : n === 2 ? "See both companies" : `See all ${n} companies`);
+export const seeAllWords = (n: number) => (n <= 1 ? `Open ${FEATURE_NAME}` : n === 2 ? "See both companies" : `See all ${withCommas(n)} companies`);
 /** "And 3 more." */
 const moreWords = (n: number) => `And ${plural(n, "more signal")}.`;
 

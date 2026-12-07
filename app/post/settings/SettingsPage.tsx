@@ -58,6 +58,7 @@ import { useClay } from "../clayClient";
 import { closePref, send } from "./calls";
 import "../hunt.css";
 import "./settings.css";
+import { withCommas } from "@/lib/withCommas";
 
 type Flash = { t: string; err?: boolean } | null;
 const SLACK_WORDS = {
@@ -655,7 +656,7 @@ function IdealSources() {
               {r.vals.map((x) => (
                 <span key={x.v} className={`st-src-v${x.stated ? "" : " learned"}`}>
                   <span className="st-src-t">
-                    <strong>{r.k === "employees" ? `${x.v} people` : x.v}</strong>
+                    <strong>{r.k === "employees" ? `${withCommas(x.v)} people` : x.v}</strong>
                     <small>{sourceWords(x.stated, x.from)}</small>
                   </span>
                   {!x.stated && (

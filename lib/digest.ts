@@ -17,6 +17,7 @@ import type { DigestData, DigestHireRow, DigestHires, DigestRole } from "./scanT
 import { MAIL, escHtml as esc, footerNote as footerLine, mailButton, mailCallout, mailFootLink, mailP, mailShell, oneLine } from "./email";
 import { hiresLine, startWords } from "./hired";
 import { askAbout, askLinks, askRole } from "./agentAsk";
+import { withCommas } from "./withCommas";
 
 /**
  * "Ask Claude · Ask ChatGPT" under an item, for members with agent access (DigestData.ask, AlertMailData.ask):
@@ -54,7 +55,7 @@ const dayOf = (iso: unknown) => {
 const count = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.round(n) : 0);
 /** Only web links go in an href (escaped where used). A scheme-less "merlin.example.com/x" gets https://; javascript: and data: never pass. */
 const link = (u: unknown) => (/^https?:\/\/\S+$/i.test(oneLine(u)) ? oneLine(u) : webLink(oneLine(u)) ?? "");
-const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 /** A new hire's question: the company by name only when the email names it (never a locked one). */
 const hireAsk = (company: string, meta: string) =>
@@ -133,11 +134,11 @@ export function renderDigest(d: DigestData): { subject: string; text: string; ht
         : `Unlock ${one ? "it" : "one"} for 2 credits to see which company is hiring.`;
   let lead: string;
   if (mine > 0) {
-    if (hidden === 0) lead = mine === 1 ? "You can already see the company." : mine === 2 ? "You can already see both companies." : `You can already see all ${mine} companies.`;
+    if (hidden === 0) lead = mine === 1 ? "You can already see the company." : mine === 2 ? "You can already see both companies." : `You can already see all ${withCommas(mine)} companies.`;
     else if (mine === 1) lead = `The company is locked. ${opensWords(true)}`;
-    else if (hidden === mine) lead = `${mine === 2 ? "Both companies are" : `All ${mine} companies are`} locked. ${opensWords(false)}`;
-    else if (hidden === 1) lead = `1 of the ${mine} companies is locked. ${opensWords(true)}`;
-    else lead = `${hidden} of the ${mine} companies are locked. ${opensWords(false)}`;
+    else if (hidden === mine) lead = `${mine === 2 ? "Both companies are" : `All ${withCommas(mine)} companies are`} locked. ${opensWords(false)}`;
+    else if (hidden === 1) lead = `1 of the ${withCommas(mine)} companies is locked. ${opensWords(true)}`;
+    else lead = `${hidden} of the ${withCommas(mine)} companies are locked. ${opensWords(false)}`;
   } else if (newRoles > 0) {
     const none = fn && fn !== "Other" ? (newRoles === 1 ? `It is not in ${fn}. ` : `None are in ${fn}. `) : "";
     const stays = `${newRoles === 1 ? "The" : "Each"} company stays locked until you`;
@@ -170,7 +171,7 @@ export function renderDigest(d: DigestData): { subject: string; text: string; ht
   const alertNew = (n: number) => `${n} new`;
 
   const closedLine =
-    closed === 0 ? "" : closed === 1 ? "1 role closed this week. Its company is visible again." : `${closed} roles closed this week. Their companies are visible again.`;
+    closed === 0 ? "" : closed === 1 ? "1 role closed this week. Its company is visible again." : `${withCommas(closed)} roles closed this week. Their companies are visible again.`;
   // The seats line and the credits line, each with the words that link (Your seats, Your credits: signed in).
   const seatsParts: [string, string, string] | null =
     missing === 0

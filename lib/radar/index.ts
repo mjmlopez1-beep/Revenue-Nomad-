@@ -91,6 +91,7 @@ import {
   type RadarDay, type RadarEmail, type RadarRange, type RadarSentRow, type RadarState, type RadarView,
 } from "./types";
 import { NOTIFICATIONS_PATH, emailLinker, grantQuery, safePath } from "../emailIn";
+import { withCommas } from "../withCommas";
 
 const DAY = 24 * 60 * 60 * 1000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
@@ -908,7 +909,7 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
     }
   }
   console.log(
-    `radar: ${fresh} signals since the last run (${all.length} unsent-eligible in ${RADAR_CARRY_DAYS} days), ${standing.length} standing states, sent to ${out.members} members (${out.emails} emails, ${out.slack} Slack; ${fromEvents} companies from events, ${fromStanding} standing)`,
+    `radar: ${fresh} signals since the last run (${all.length} unsent-eligible in ${RADAR_CARRY_DAYS} days), ${standing.length} standing states, sent to ${withCommas(out.members)} members (${withCommas(out.emails)} emails, ${out.slack} Slack; ${withCommas(fromEvents)} companies from events, ${fromStanding} standing)`,
   );
   return out;
 }

@@ -22,6 +22,7 @@ import type { EngagementRec } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { raiseMonth, raisedWithin } from "@/lib/funding/types";
 import type { RouteLink, RouteText, WarmRow, WarmView } from "@/lib/paths/types";
+import { withCommas } from "@/lib/withCommas";
 
 export type TraitKey = IcpKey;
 export type SignalKey = "fractional" | "yourFn" | "repeat" | "hiringNow" | "raised";
@@ -125,7 +126,7 @@ export function buyingSignals(i: CoInfo, me: Pick<Me, "function">): Signal[] {
     { key: "fractional", label: SIGNAL_WORDS.fractional, on: f.fractional > 0 || !!f.services, value: f.fractional ? `${f.fractional} fractional ${f.fractional === 1 ? "hire" : "hires"} on file` : f.services ? "A fractional service on file" : "None on file" },
     { key: "yourFn", label: SIGNAL_WORDS.yourFn, on: !!fn && i.fnState.hired.includes(fn), value: !fn ? "Set your function" : yourFnWords(i, fn) },
     { key: "repeat", label: SIGNAL_WORDS.repeat, on: repeatHirer(i), value: repeatHirer(i) ? "2 or more fractional hires" : "Not yet" },
-    { key: "hiringNow", label: SIGNAL_WORDS.hiringNow, on: open.length > 0, value: mineOpen ? `An open ${fn} role` : open.length ? `${open.length === 1 ? "An open role" : `${open.length} open roles`} on file` : "No open role on file" },
+    { key: "hiringNow", label: SIGNAL_WORDS.hiringNow, on: open.length > 0, value: mineOpen ? `An open ${fn} role` : open.length ? `${open.length === 1 ? "An open role" : `${withCommas(open.length)} open roles`} on file` : "No open role on file" },
     // A raise from SEC filings: a fact, never a prediction (funding as a predictor is untested).
     ...(i.c.funding?.raises.length ? [{ key: "raised" as const, label: SIGNAL_WORDS.raised, on: raisedWithin(i.c.funding, 12, Date.now()), value: `Raised ${i.c.funding.raises[0].amount} in ${raiseMonth(i.c.funding.raises[0].on)}` }] : []),
   ];
@@ -174,7 +175,7 @@ export function coFacts(i: CoInfo): string {
   if (!i.c.hidden) return "";
   const size = shown(i.c.cells.employees);
   const hq = shown(i.c.cells.hq) ?? regionOf(i.c);
-  return [...new Set([size ? `${size} people` : null, shown(i.c.cells.revenue), hq].filter((x): x is string => !!x))].join(" · ");
+  return [...new Set([size ? `${withCommas(size)} people` : null, shown(i.c.cells.revenue), hq].filter((x): x is string => !!x))].join(" · ");
 }
 
 const ROLE_LINE = /^\s*(new open role|open role|role posted)\b/i;

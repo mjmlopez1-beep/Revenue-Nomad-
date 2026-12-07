@@ -28,6 +28,7 @@ import { AI_CONSENT_CASE, AiCaseProblem, caseText, clientLabelOf, clientSpelling
 import { caseMotionOf, rankCases, scoreCase, type CompanyFacts } from "./match";
 import { allTags, cleanTags, fitTags, suggestTags } from "./tags";
 import { nameMayShow } from "../california";
+import { NEEDS_WORDS, caseHasContent, caseReady, shownStatus } from "./quality";
 import {
   CASE_MOTIONS,
   HAS_BLANKS,
@@ -172,7 +173,7 @@ export function quoteOut(c: EvidenceCase): { text: string; by: string } | undefi
   return { text: safeText(c, c.quote.text), by: safeText(c, quoteByOut(c)) };
 }
 /** Usable in proposals, matching and the card: ready, and checked by the member when their agent saved it. */
-export const usable = (c: EvidenceCase) => c.status === "ready" && !c.review;
+export const usable = (c: EvidenceCase) => caseReady(c) && !c.review;
 
 /** A case for its own member's page. `reveal`: the client's name too, for the member's own eye (never through the connector). */
 export function caseView(c: EvidenceCase, reveal = false): CaseView {
@@ -181,7 +182,8 @@ export function caseView(c: EvidenceCase, reveal = false): CaseView {
   const out = (t: string) => (reveal ? t : safe(t));
   return {
     id: c.id,
-    status: c.status,
+    // Ready only with real words in it (lib/evidence/quality.ts): a stored "ready" without them shows as a draft.
+    status: shownStatus(c),
     seatId: c.seatId ? T.pubId(c.seatId) : null,
     companyId: c.companyId ? T.pubId(c.companyId) : null,
     client: { named: c.clientNamed, label: c.clientLabel, ...(showName ? { name: c.clientName } : {}) },
@@ -375,8 +377,12 @@ function applyPatch(c: EvidenceCase, p: Record<string, unknown>, nowIso: string)
   }
   if (c.status === "ready" && (!c.answers.problem || !c.answers.did)) throw new EvidenceProblem(NOT_READY);
   if (c.status === "ready" && has("status") && blanksIn(...caseWords(c)).length) throw new EvidenceProblem(HAS_BLANKS);
+  if (c.status === "ready" && has("status") && p.status === "ready" && !caseHasContent(c)) throw new EvidenceProblem(NEEDS_WORDS);
   if (has("showOnCard")) c.showOnCard = p.showOnCard === true;
-  if (c.showOnCard && c.status !== "ready") throw new EvidenceProblem(ONLY_READY);
+  if (c.showOnCard && !caseReady(c)) {
+    if (has("showOnCard")) throw new EvidenceProblem(ONLY_READY);
+    c.showOnCard = false;
+  }
   c.updatedAt = nowIso;
 }
 
@@ -449,9 +455,9 @@ function markWho(c: EvidenceCase, agent: string | undefined, wantReady: boolean)
     c.from = agentWord(agent);
     c.review = true;
     const blanks = blanksIn(...caseWords(c)).length > 0;
-    if (wantReady) c.status = c.answers.problem && c.answers.did && !blanks ? "ready" : "draft";
+    if (wantReady) c.status = c.answers.problem && c.answers.did && !blanks && caseHasContent(c) ? "ready" : "draft";
     else if (blanks) c.status = "draft";
-    if (c.status !== "ready") c.showOnCard = false;
+    if (!caseReady(c)) c.showOnCard = false;
   } else if (c.review) delete c.review;
 }
 /** A save's fields, and whether it asks for ready. An agent's "ready" is decided after the save (markWho): its blanks keep it a draft. */
@@ -684,7 +690,7 @@ export function markUsedIn(s: State, memberId: string, caseIds: string[], propos
 export function readyItemsIn(s: State, memberId: string, ids: string[]): ProofItem[] {
   const cases = ids.map((id) => mineIn(s, memberId).find((c) => c.id === id));
   if (cases.some((c) => !c)) throw new EvidenceProblem(NOT_YOURS, 404);
-  if (cases.some((c) => c!.status !== "ready")) throw new EvidenceProblem(ONLY_READY);
+  if (cases.some((c) => !caseReady(c!))) throw new EvidenceProblem(ONLY_READY);
   if (cases.some((c) => c!.review)) throw new EvidenceProblem(IN_REVIEW);
   return cases.map((c) => proofItem(c!));
 }
@@ -742,7 +748,7 @@ export async function setCard(token: string | null, id: unknown, on: unknown, o:
     if (id !== undefined) {
       const c = mineIn(s, me.id).find((x) => x.id === id);
       if (!c) throw new EvidenceProblem(NOT_YOURS, 404);
-      if (on === true && c.status !== "ready") throw new EvidenceProblem(ONLY_READY);
+      if (on === true && !caseReady(c)) throw new EvidenceProblem(ONLY_READY);
       if (on === true && c.review) throw new EvidenceProblem(IN_REVIEW);
       c.showOnCard = on === true;
       c.updatedAt = now(nowMs);

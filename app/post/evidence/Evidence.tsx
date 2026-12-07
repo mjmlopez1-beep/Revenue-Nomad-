@@ -39,7 +39,7 @@ const EV_SORT: SortCol<CompanyRow>[] = [
   { key: "company", label: "Company", get: (r) => r.name || null },
   { key: "cases", label: "Case studies", kind: "number", get: (r) => r.cases.length || null },
 ];
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const store = {
   get(k: string): string | null {
     try {

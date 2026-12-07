@@ -21,6 +21,7 @@ import { IconX } from "../ui/shared";
 import { plural, store } from "./hooks";
 import { UiCtx } from "./ui";
 import "./seats.css";
+import { withCommas } from "@/lib/withCommas";
 
 export type MoveKind = "seats" | "roles" | "low";
 const KINDS: MoveKind[] = ["seats", "roles", "low"];
@@ -84,7 +85,7 @@ export function NextMove({
     kind === "seats"
       ? {
           chip: `+${plural(earn, "credit")}`,
-          title: seats.n === 1 ? "Merlin has a seat under your name." : `Merlin has ${seats.n} seats under your name.`,
+          title: seats.n === 1 ? "Merlin has a seat under your name." : `Merlin has ${withCommas(seats.n)} seats under your name.`,
           line:
             seats.missing === 1
               ? `1 thing is still missing on ${seats.n === 1 ? "it" : "them"}. Add it and earn a credit.`

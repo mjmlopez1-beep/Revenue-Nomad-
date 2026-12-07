@@ -103,3 +103,19 @@ export interface NameChange {
 /** Changes in the last NAME_CHANGE_DAYS, from the log. */
 export const recentNameChanges = (log: readonly NameChange[] | null | undefined, nowMs: number) =>
   (log ?? []).filter((c) => nowMs - Date.parse(c.at) < NAME_CHANGE_DAYS * 86_400_000).length;
+
+/** A headline short enough to stand as a title after a name ("Fractional CRO"), not a sentence about them. */
+const TITLE_LIKE_MAX = 60;
+/**
+ * The member's own title, as they gave it on their profile: their title, else a short headline.
+ * Never the title on their member record, which can come from a seat they hold at a client
+ * (production audit 2026-12-07: "Prepared by Matt Lopez, VP Sales", the seat's title at a client).
+ * Empty when they gave none: show the name alone.
+ */
+export function ownTitle(prof: { title?: string | null; headline?: string | null } | null | undefined): string {
+  const t = String(prof?.title ?? "").trim();
+  if (t && t !== "Member") return t;
+  const h = String(prof?.headline ?? "").replace(/\s+/g, " ").trim();
+  if (h && h.length <= TITLE_LIKE_MAX && !/[.!?]$/.test(h)) return h;
+  return "";
+}

@@ -17,6 +17,7 @@
 import type { CoInfo, Filters, Row } from "../model";
 import { isEndedSeat, shown } from "../model";
 import type { EngagementRec, LedgerRow, Me } from "@/lib/tableTypes";
+import { withCommas } from "@/lib/withCommas";
 
 export type SeatTab = "all" | "ended" | "mine";
 /** "Seats that ended lately": the last 90 days (3 months, as Find says it). */
@@ -80,7 +81,7 @@ export function verificationOf(e: EngagementRec, waitingCredits = 0): Verificati
   const ver = op && op.s !== "empty" && op.s !== "reported" ? op.ver : 0;
   if (PUBLISHED.includes(e.source)) return { word: "Verified", sub: "Matched to work you published", ok: true };
   if (e.verified) return { word: "Verified", sub: "The company confirmed it", ok: true };
-  if (ver >= 2) return { word: "Verified", sub: `${ver} members confirmed it`, ok: true };
+  if (ver >= 2) return { word: "Verified", sub: `${withCommas(ver)} members confirmed it`, ok: true };
   if (op?.s === "value" && op.iv) return { word: "Verified", sub: "Your name matched the one on file", ok: true };
   if (waitingCredits > 0) return { word: "Waiting for a member", sub: `New to Merlin. ${waitingCredits} ${waitingCredits === 1 ? "credit waits" : "credits wait"} until then`, ok: false };
   return { word: "Waiting for a member", sub: "Verified when a member confirms a fact", ok: false };

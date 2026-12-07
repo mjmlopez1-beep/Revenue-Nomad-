@@ -23,6 +23,7 @@ import { earnRoom } from "../NextMove";
 import { SEAT_YIELD } from "../earnBack";
 import { load, monthYear, netAct, useNetwork } from "./useNetwork";
 import "./network.css";
+import { withCommas } from "@/lib/withCommas";
 
 /** "Dec 2025 to Sep 2026 · 50 meetings over 10 months" */
 export const guessLine = (g: Pick<SeatGuessView, "from" | "to" | "meetings" | "months">) =>
@@ -195,7 +196,7 @@ export function SeatGuesses({ infos, seats, onShown }: { infos: CoInfo[]; /** Th
       <div className="sg-top">
         <div className="sg-top-t">
           <h2 className="sg-h" id="sg-h">
-            {total === 1 ? "You may have held this seat" : `You may have held these ${total} seats`}
+            {total === 1 ? "You may have held this seat" : `You may have held these ${withCommas(total)} seats`}
           </h2>
           <p className="sg-p">
             Your calendar shows months of regular meetings with {total === 1 ? "this company" : "each company"}. Confirm {total === 1 ? "it if it was a fractional seat" : "the ones that were fractional seats"}. Nothing is

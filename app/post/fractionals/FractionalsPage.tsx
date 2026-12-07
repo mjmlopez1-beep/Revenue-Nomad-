@@ -84,6 +84,7 @@ import "./fractionals2.css";
 import { ClayFill } from "../clay/Clay";
 import { clayValueOf, useClay } from "../clayClient";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
+import { withCommas } from "@/lib/withCommas";
 
 type Bottom = "dir" | "teams" | "circle" | "muted";
 type Panel = { kind: "card"; id: string } | { kind: "you" } | null;
@@ -449,7 +450,8 @@ export function FractionalsPage() {
               <span className="fy-who-t">
                 <strong>{nameOf(r)}</strong>
                 <span className="fy-sub">
-                  {leadTitle(r)} · {r.now} now, {r.past} past
+                  {leadTitle(r)}
+                  {r.seats.length > 0 && ` · ${r.now} now, ${r.past} past`}
                 </span>
               </span>
             </div>
@@ -479,7 +481,7 @@ export function FractionalsPage() {
           const ids = selRecs.map((r) => r.memberId).filter((x): x is string => !!x && !muted.has(x));
           let last = "";
           for (const id of ids) last = (await peersAct({ type: "peer.mute", memberId: id, on: true })).message;
-          toast(ids.length === 1 ? last : `Muted ${ids.length} fractionals. Their leads, team-ups and circle posts won't reach you.`);
+          toast(ids.length === 1 ? last : `Muted ${withCommas(ids.length)} fractionals. Their leads, team-ups and circle posts won't reach you.`);
           setSel(new Set());
         }}
       >
@@ -564,7 +566,7 @@ export function FractionalsPage() {
                   <Two a={leadTitle(r)} b={levelLine(r)} />
                 </td>
                 <td>
-                  <Two a={`${r.now} now`} b={`${r.past} past`} />
+                  {r.seats.length ? <Two a={`${r.seats.filter((x) => x.now).length.toLocaleString("en-US")} now`} b={`${r.seats.filter((x) => !x.now).length.toLocaleString("en-US")} past`} /> : <Muted>Not on file</Muted>}
                 </td>
                 <td>{cw ? <Two a={cw.a} b={cw.b} /> : <Muted>None yet</Muted>}</td>
                 <td>{iw ? <Two a={iw.a} b={iw.b} /> : <Muted>Not on file</Muted>}</td>
@@ -591,7 +593,7 @@ export function FractionalsPage() {
           </button>
           <span className="fy-card-t">
             {leadTitle(r)}
-            <span className="fy-sub"> · {r.now} now, {r.past} past</span>
+            {r.seats.length > 0 && <span className="fy-sub"> · {r.now} now, {r.past} past</span>}
           </span>
           <span className="fy-card-line">{cardLine(r)}</span>
           <div className="fy-card-acts">
@@ -1088,7 +1090,7 @@ export function CardPanel({
   const fnm = firstOfRec(r);
   const total = r.now + r.past;
   const cl = r.clients;
-  const serve = cl ? [...cl.industries.slice(0, 4), ...cl.employees.slice(0, 2).map((x) => `${x} people`), ...cl.countries.slice(0, 2).map(countryShort)] : [];
+  const serve = cl ? [...cl.industries.slice(0, 4), ...cl.employees.slice(0, 2).map((x) => `${withCommas(x)} people`), ...cl.countries.slice(0, 2).map(countryShort)] : [];
   const conn: { k: string; v: string; link?: { t: string; go: () => void } }[] = [];
   const cw = commonWords(r);
   if (cw) conn.push({ k: "Companies in common", v: `${cw.a}. ${cw.b}.` });
@@ -1098,7 +1100,7 @@ export function CardPanel({
   if (leadsWith.length) {
     const to = leadsWith.filter((l) => l.side === "from-you");
     const from = leadsWith.filter((l) => l.side === "to-you");
-    conn.push({ k: "Referrals between you", v: [from.length ? `${fnm} referred ${from.length === 1 ? from[0].name ?? "a company" : `${from.length} companies`} to you.` : "", to.length ? `You referred ${to.length === 1 ? to[0].name ?? "a company" : `${to.length} companies`} to ${fnm}${to.some((l) => l.won) ? ", and one was won" : ""}.` : ""].filter(Boolean).join(" ") });
+    conn.push({ k: "Referrals between you", v: [from.length ? `${fnm} referred ${from.length === 1 ? from[0].name ?? "a company" : `${withCommas(from.length)} companies`} to you.` : "", to.length ? `You referred ${to.length === 1 ? to[0].name ?? "a company" : `${withCommas(to.length)} companies`} to ${fnm}${to.some((l) => l.won) ? ", and one was won" : ""}.` : ""].filter(Boolean).join(" ") });
   }
   const ball = ballChip(r);
   if (ball && !cw) conn.push({ k: "Your Crystal Ball", v: `${ball}.` });
@@ -1134,7 +1136,7 @@ export function CardPanel({
               {nameOf(r)}
             </h2>
             <span className="fy-card-title">{leadTitle(r)}</span>
-            <span className="fy-sub">{[levelLine(r), `${r.now} now, ${r.past} past`].filter(Boolean).join(" · ")}</span>
+            <span className="fy-sub">{[levelLine(r), r.seats.length ? `${r.now} now, ${r.past} past` : ""].filter(Boolean).join(" · ")}</span>
           </div>
         </div>
         {(r.headline || r.city) && (
@@ -1283,7 +1285,7 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
   const ini = me.nameHidden ? "?" : me.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   const cases = mine?.cases?.length ?? 0;
   const icp = me.icp;
-  const chips = [...(icp?.industries.slice(0, 4) ?? []), ...(icp?.employees.slice(0, 2).map((x) => `${x} people`) ?? [])];
+  const chips = [...(icp?.industries.slice(0, 4) ?? []), ...(icp?.employees.slice(0, 2).map((x) => `${withCommas(x)} people`) ?? [])];
   const sw = (key: string, name: string, on: boolean, note: string, flip: () => void, link?: { t: string; go: () => void; href: string }, disabled?: boolean) => (
     <div className="fy-sw">
       <button type="button" role="switch" aria-checked={on} className="fy-sw-b" disabled={disabled || busy === key} aria-busy={busy === key} onClick={flip}>

@@ -32,6 +32,7 @@ import { extract } from "./extract";
 import { properCase, signerInCall, siteFromCall } from "./startCall";
 import { sectionsSoFar } from "./streamParse";
 import { LiveProblem, type Progress } from "./live";
+import { withCommas } from "../withCommas";
 
 export const AI_OFF = "Drafting with Merlin isn't switched on yet. Draft it from the template, and Merlin fills in what it finds in the call.";
 export const AI_PLAN = `Drafting with Merlin is on Close: $${PRICES.closeMonth} a month.`;
@@ -234,7 +235,7 @@ async function draftNow(
     if (ruled.name) progress.step("signer", `Who's signing: ${ruled.name}${ruled.title ? `, ${ruled.title}` : ""}`);
   }
   const kit = await proposalKit(token, { templateId, companyId, companyName });
-  if (progress && "function" in kit.rate_band && kit.rate_band.people) progress.step("rates", `Pricing from ${kit.rate_band.people} fractional ${kit.rate_band.function.toLowerCase()} leaders on Merlin`);
+  if (progress && "function" in kit.rate_band && kit.rate_band.people) progress.step("rates", `Pricing from ${kit.rate_band.people} fractional ${withCommas(kit.rate_band.function.toLowerCase())} leaders on Merlin`);
   const call = { date: clip(String(a.callDate ?? "").trim(), 40), with: clip(String(a.callWith ?? "").trim(), 120) };
 
   const testBase = aiTestBase();

@@ -121,7 +121,8 @@ export function PeoplePage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const sources = known.known?.sources ?? null;
   const hasSources = !!me.started?.network || !!(sources && (sources.google || sources.linkedin !== null || sources.csv !== null));
-  const [side, setSide] = useState<Side>(startAt.current?.step || (first && !hasSources) ? "step" : "tools");
+  // The Tools panel is closed until the member opens it (owner, production audit 2026-12-07); the network step still opens first when it is asked for.
+  const [side, setSide] = useState<Side>(startAt.current?.step || (first && !hasSources) ? "step" : "none");
   const [src, setSrc] = useState<SourceKey>("google");
   const [toolsTab, setToolsTab] = useState<ToolTab>("enrich");
   const [run, setRun] = useState<string | null>(null);
@@ -789,7 +790,7 @@ export function PeoplePage() {
               <ConnectPanel
                 key={src}
                 start={src}
-                step={netStep ? { ...netStep, onClose: () => setSide(first && !hasSources ? "none" : "tools") } : null}
+                step={netStep ? { ...netStep, onClose: () => setSide("none") } : null}
                 onSeeKnown={() => (setView("known"), setChips(new Set()))}
                 onNext={() => t.setRecordType("companies")}
               />

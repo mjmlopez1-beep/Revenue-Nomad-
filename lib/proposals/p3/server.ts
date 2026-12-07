@@ -16,6 +16,7 @@
  * few lines worth quoting and the figures said, never the transcript.
  */
 import { randomBytes } from "crypto";
+import { caseReady } from "../../evidence/quality";
 import { loadSeed, loadState, tableInternals as T, type State } from "../../table";
 import { emailEnabled } from "../../email";
 import { rankedLines, type CaseLine } from "../../evidenceWire";
@@ -108,7 +109,7 @@ function bank(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, memberId: st
 const bankSources = (all: CaseLine[]) => ({ figures: figuresIn(all.map((c) => `${c.title} ${c.story} ${c.outs.map((o) => `${o.k} ${o.was} ${o.now}`).join(" ")}`).join("\n")), lines: all.map((c) => norm(`${c.title} ${c.story}`)) });
 
 /** A case's version: its own updated-at, as the bank keeps it. */
-const versionsOf = (s: State, memberId: string, ids: string[]) => ids.flatMap((id) => (s.evidence?.[memberId] ?? []).filter((c) => c.id === id && c.status === "ready").map((c) => ({ id: c.id, title: c.title, version: c.updatedAt })));
+const versionsOf = (s: State, memberId: string, ids: string[]) => ids.flatMap((id) => (s.evidence?.[memberId] ?? []).filter((c) => c.id === id && caseReady(c)).map((c) => ({ id: c.id, title: c.title, version: c.updatedAt })));
 /** The bank's own "used in" list follows the cases a proposal holds (the existing record the Evidence Bank shows). */
 function syncBank(s: State, p: P): void {
   const ids = p.p3.proof.map((c) => c.id);

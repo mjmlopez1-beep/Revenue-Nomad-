@@ -12,11 +12,11 @@
  * The network step knows LinkedIn's file takes about a day: "I asked LinkedIn for my data" is kept on the member's
  * profile, the step says it is waiting and the path moves on; after a day it asks for the file with Upload.
  *
- * Every other page carries a slim strip with the next step until each is done, at the page's own width. There is no
- * Hide: a skipped step comes back.
+ * Once all but one step is done the list folds into a slim strip on Home ("Step 7 of 7", journeyFolded), at the page's
+ * own width. The member can close the strip; it stays closed for that step on this device, and the next step brings it back.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { journeyLine, stepWords, type Journey, type JourneyStep } from "../journey";
+import { journeyFolded, journeyLine, stepWords, type Journey, type JourneyStep } from "../journey";
 import { useApp } from "../shell/pages";
 import { LINKEDIN } from "@/lib/externalSteps";
 import { Ic } from "./icons";
@@ -71,6 +71,8 @@ export function JourneyPanel({ first }: { first?: ReactNode } = {}) {
   const j = c.start.journey;
   const just = useJustDone(c.me.id, j);
   if (!j.next && !just.size) return null;
+  // All but one step done: the list folds into Home's strip (JourneyStrip).
+  if (journeyFolded(j)) return null;
   const pct = Math.round((j.done / Math.max(1, j.of)) * 100);
   return (
     <section className="m-panel m-tabbed jr" aria-labelledby="jr-h" data-journey>
@@ -174,11 +176,30 @@ function StepRow({ s, now, just, first }: { s: JourneyStep; now: boolean; just: 
   );
 }
 
-/** Every page but Home: the next step, one tap away, at the page's own width. */
+const CLOSED = (id: string) => `tp_journey_strip_closed_${id}`;
+/** The step whose strip the member closed on this device, or null. Never throws. */
+function closedStep(id: string): string | null {
+  try {
+    return localStorage.getItem(CLOSED(id));
+  } catch {
+    return null;
+  }
+}
+
+/** Home, once the list folds (journeyFolded): the last step, one tap away, at the page's own width. The member can close it. */
 export function JourneyStrip() {
   const c = useApp();
   const j = c.start.journey;
-  if (!j.next) return null;
+  const [closed, setClosed] = useState<string | null>(null);
+  useEffect(() => setClosed(closedStep(c.me.id)), [c.me.id]);
+  if (!j.next || !journeyFolded(j) || closed === j.next.key) return null;
+  const close = () => {
+    const k = j.next!.key;
+    setClosed(k);
+    try {
+      localStorage.setItem(CLOSED(c.me.id), k);
+    } catch {}
+  };
   return (
     <div className="jr-strip" role="region" aria-label="Your next step">
       <span className="jr-strip-t">
@@ -188,6 +209,9 @@ export function JourneyStrip() {
       <button type="button" className="m-btn m-btn-secondary m-btn-sm jr-strip-go" onClick={() => c.start.runJourney(j.next!.key)}>
         {j.next.go}
         <Ic n="arrow" />
+      </button>
+      <button type="button" className="m-btn m-btn-ghost m-btn-sm jr-strip-x" aria-label="Close this step for now" onClick={close} data-journey-close>
+        <span aria-hidden>×</span>
       </button>
     </div>
   );

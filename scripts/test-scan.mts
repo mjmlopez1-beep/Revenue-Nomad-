@@ -247,6 +247,19 @@ for (const [title, fn] of [
   ["Fractional GTM Engineer", "AI GTM"],
   ["Fractional Partnerships Lead", "Partnerships"],
 ] as const) eq(`a GTM title keeps its GTM function: ${title}`, functionOf(title), fn);
+// Fundraising, investor relations, billing and recruiting seats are never Sales, whatever GTM word their title carries.
+for (const [title, fn] of [
+  ["Fractional Head of Fundraising", "Finance"],
+  ["Interim VP Investor Relations", "Finance"],
+  ["Fractional Capital Raising Lead", "Finance"],
+  ["Billing Account Manager", "Finance"],
+  ["Revenue Cycle Director", "Finance"],
+  ["Fractional Sales Recruiter", "People"],
+  ["Fractional Recruiting Lead", "People"],
+] as const) {
+  eq(`not Sales: ${title} reads as ${fn}`, functionOf(title), fn);
+  check(`  and the scan never files it as Sales`, screenJob(job({ title, description: salesy }), NOW).role?.function !== "Sales");
+}
 // The board's own label for a seat outside GTM counts when the title names no function.
 eq("a board's Finance label is kept for a title that names none", roleFunction("Interim Director (Contract)", { functions: [] }, "Finance"), "Finance");
 eq("a board's Engineering label reads as Technology", roleFunction("Interim Director (Contract)", { functions: [] }, "Engineering"), "Technology");
@@ -414,6 +427,11 @@ for (const n of ["Acme", "ACME Inc.", "Acme, Inc.", "Test", "Test Company 2", "E
   check(`an example name is a placeholder: "${n}"`, isPlaceholderCompany(n));
 for (const n of ["Demo Converts", "Testament", "Test.io", "Example Health", "Your Celebrity Magazines", "Make Your Mark", "X Corp", "Yield.xyz", "Samplify", "Acme Brick"])
   check(`a real name that starts like one is not: "${n}"`, !isPlaceholderCompany(n));
+// A record someone made to try the product never shows as a company (made-up names).
+for (const n of ["Northwind Test Company", "Harborline Test Company", "Pinecrest Test Co 2", "Bluefield Dummy Client", "Granite Labs (test)", "Cobalt Fake Inc."])
+  check(`a test record is a placeholder: "${n}"`, isPlaceholderCompany(n));
+for (const n of ["Test Kitchen", "Testing Solutions Group", "QA Wolf", "Fake Meat Company Brands", "Sandbox VR"])
+  check(`a real name with a test word stays: "${n}"`, !isPlaceholderCompany(n));
 // A sector label is no company: 1 to 3 words ending in the singular "Industry" or "Sector". The graph leaves it out unless a member holds a seat there.
 for (const n of ["Non-Profit Sector", "Beauty Industry", "Public Sector", "The Tech Industry", "Industry", "Sector", "Not-For-Profit Sector", "Public Sector.", "  beauty   industry "])
   check(`a sector label is not a company: "${n}"`, isPlaceholderCompany(n) && !isRealCompany(n));

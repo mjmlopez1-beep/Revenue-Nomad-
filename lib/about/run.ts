@@ -26,6 +26,7 @@ import { readSells, sellLinks, type SellPage } from "./sells";
 import type { SellFacts } from "./types";
 import { ABOUT_DAILY_LIMIT, aboutEnabled, aboutProgress, type AboutOutcome, type AboutRunSummary, type AboutTarget } from "./types";
 import { isDue, settingOf } from "../schedule";
+import { withCommas } from "../withCommas";
 
 export const CONCURRENCY = 4;
 /** Pause between one worker's companies. */
@@ -197,7 +198,7 @@ export function runAbout(o: RunOpts = {}): Promise<AboutRunSummary> {
       run.endedAt = now();
       await saveAbout([], run, run.endedAt).catch((e) => console.error("about: saving the run failed", e));
       console.log(
-        `about: ${run.total} companies, filled ${run.filled}, unchanged ${run.unchanged}, skipped ${run.skipped}, failed ${run.failed}, ${((Date.now() - t0) / 1000).toFixed(1)}s`,
+        `about: ${withCommas(run.total)} companies, filled ${run.filled}, unchanged ${run.unchanged}, skipped ${run.skipped}, failed ${run.failed}, ${((Date.now() - t0) / 1000).toFixed(1)}s`,
       );
       return { ...run };
     } finally {

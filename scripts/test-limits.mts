@@ -91,6 +91,7 @@ const TESTED: Tested[] = [
  * whose member-facing words matter belongs in TESTED instead.
  */
 const REGISTERED: [string, string, string][] = [
+  ["TITLE_LIKE_MAX", "lib/memberName.ts", "The longest headline read as a member's own title on a proposal (checked in test-quickwins)."],
   ["PAGE_CAP", "lib/ownsites/types.ts", "Pages read on a site, the homepage included."],
   ["CLAY_PER_DAY", "lib/clay/types.ts", "Clay lookups a member can run a day (checked in test-clay)."],
   ["VOICE_PHRASES_MAX", "lib/voice.ts", "The most stock phrases kept, and the most characters in one."],

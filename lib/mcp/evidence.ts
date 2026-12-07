@@ -22,6 +22,7 @@ import { CLOSE_EVIDENCE, EvidenceProblem, caseIn, evidenceOpen, listEvidence, ma
 import { whoOf } from "../evidence/draft";
 import { CASE_MOTIONS, PROBLEMS, blanksIn, caseWords, datesOf, type EvidenceCase } from "../evidence/types";
 import { FIT_CATEGORIES } from "../evidence/tags";
+import { caseReady } from "../evidence/quality";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
 
 type Run = (ctx: Ctx, work: () => Promise<ToolOut>) => Promise<CallToolResult>;
@@ -46,7 +47,7 @@ export function caseOut(c: EvidenceCase): ToolOut {
   const t = (x: string) => safeText(c, x);
   return {
     case_id: c.id,
-    status: c.status === "ready" ? "Ready" : "Draft",
+    status: caseReady(c) ? "Ready" : "Draft",
     title: t(c.title),
     client: whoOf(c),
     client_named: c.clientNamed && !!c.clientName,

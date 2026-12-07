@@ -7,6 +7,7 @@
 import type { Cell, CompanyRec, EngagementRec, Icp } from "@/lib/tableTypes";
 import { EMPTY_FILTERS, criteriaOf, icpEmpty, isUnheldOpenRole, viewName, withIcpSpelled, type Filters } from "@/app/post/model";
 import { onboardingPlace } from "./place";
+import { withCommas } from "@/lib/withCommas";
 
 /** A cell's value when the viewer can see it. */
 const val = (c: Cell | undefined) => (c && c.s === "value" ? c.v : null);
@@ -46,7 +47,7 @@ export function metaOf(c: CompanyRec): string {
   const n = c.engagements.length;
   const f = c.friendly;
   if (n === 1) parts.push(f.recent > 0 ? "1 recent seat" : f.fractional > 0 ? "1 past seat" : "1 seat");
-  else if (n > 1) parts.push(f.recent > 0 ? `${n} seats, ${Math.min(n, f.recent)} recent` : f.fractional > 0 ? `${n} past seats` : `${n} seats`);
+  else if (n > 1) parts.push(f.recent > 0 ? `${withCommas(n)} seats, ${Math.min(n, f.recent)} recent` : f.fractional > 0 ? `${n} past seats` : `${withCommas(n)} seats`);
   return parts.join(" · ");
 }
 
@@ -55,7 +56,7 @@ const holderOnFile = (e: EngagementRec, fn: string | null) => !!e.cells.operator
 
 /* ---------- Find your seats: what a client card says ---------- */
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 /** One seat as a line: its role or function, then when ("VP Sales, Mar 2023 to Jan 2024"). */
 export function seatLine(e: EngagementRec, month: (iso: string) => string = (x) => x): string {
@@ -94,7 +95,7 @@ export function seatsAt(c: CompanyRec | null | undefined, fn: string | null): { 
   const fnsThere = [...new Set(c.engagements.map((e) => val(e.cells.function)).filter((x): x is string => !!x))];
   let note: string;
   if (inFn) note = `${plural(inFn, `${nfn} seat`)} on file here ${inFn === 1 ? "is" : "are"} under someone else. Held a different one? Add it.`;
-  else if (nfn) note = `No ${nfn} seat on file here yet. ${total === 1 ? "There is 1 seat" : `There are ${total} seats`} in ${fnsThere.length ? fnsThere.join(", ") : "other functions"}. Add yours if you held one.`;
+  else if (nfn) note = `No ${nfn} seat on file here yet. ${total === 1 ? "There is 1 seat" : `There are ${withCommas(total)} seats`} in ${fnsThere.length ? fnsThere.join(", ") : "other functions"}. Add yours if you held one.`;
   else note = `${plural(total, "seat")} on file here, under someone else. Held a different one? Add it.`;
   return { claim, others, note };
 }

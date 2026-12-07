@@ -10,6 +10,7 @@
  * drafter (lib/proposals/draft.ts) reads the same thing, so both draft from the same inputs.
  */
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Member } from "../table";
+import { ownTitle } from "../memberName";
 import { functionOf } from "../tableFields";
 import { styleOf, voiceSummary } from "../voice";
 import { memberView } from "../mcp/view";
@@ -58,7 +59,7 @@ export const KEY_FIELDS: Record<string, string> = {
   nextStep: "The dated next step.",
 };
 
-const titleOf = (s: Awaited<ReturnType<typeof loadState>>, me: Member) => s.profiles[me.id]?.title || (me.title === "Member" ? "" : me.title) || "";
+const titleOf = (s: Awaited<ReturnType<typeof loadState>>, me: Member) => ownTitle(s.profiles[me.id]);
 
 /** The kit for one proposal. `templateId`: a library template, one of theirs (mt_...), or none for the blank page. */
 export async function proposalKit(token: string | null, a: { templateId?: string | null; companyId?: string | null; companyName?: string | null }): Promise<ProposalKit> {

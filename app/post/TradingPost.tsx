@@ -870,6 +870,13 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const setSigDay = useCallback((d: string | null, r: RadarRange | null = null) => (setSigDayRaw(d), setRadarRange(d ? null : r)), []);
   /** The page on screen: the table's own place, except under a record opened from Home or Crystal Ball, which opens over that page. */
   const onScreen: Page = page === "table" && drawer?.over ? drawer.over : page;
+  // Leaving the search results for another page clears the search box (production audit 2026-12-07): the next page never opens under an old search.
+  useEffect(() => {
+    if (!results || onScreen === "table") return;
+    setResults(false);
+    setQuery("");
+    setGq("");
+  }, [results, onScreen, setQuery]);
   // A record opened from Crystal Ball (or an email's card straight to it) keeps the day's companies loaded: its Open reads them.
   // A record open anywhere reads Crystal Ball's companies once too, so its Need says what Crystal Ball says (owner audit
   // 2026-12-03: Strong there, Quiet here). Once loaded it stays; the page itself reads them again when it opens.

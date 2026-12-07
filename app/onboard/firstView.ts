@@ -226,7 +226,7 @@ export function firstView(infos: CoInfo[], me: Me, a: { fn: string | null; icp: 
   };
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 /** "Marketing", "Marketing and RevOps", "Marketing, RevOps and Finance". */
 export const andList = (xs: string[]) => (xs.length <= 1 ? xs[0] ?? "" : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 

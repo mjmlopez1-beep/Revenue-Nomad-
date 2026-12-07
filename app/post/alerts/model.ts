@@ -124,7 +124,7 @@ export const countingWords = (iso: string | null | undefined) => {
   return `Counting since ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
 };
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 /** The member is on Free now (billing live). Off or on Pro, the trial or Close: nothing is held back. */
 export const onFree = (me: Pick<Me, "plan">) => me.plan?.name === "free";

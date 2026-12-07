@@ -41,6 +41,7 @@ import { companyOpen, deciderContact, deciderName, newWfId, paidPlan, quotePaid,
 import { capWorkflows, matches, monthSpent, planFor, wfIn, type WfEvent } from "./run";
 import * as G from "./graph";
 import { emailsFrom, v2Any, v2Mode, v2Of } from "./v2mode";
+import { withCommas } from "../withCommas";
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -854,7 +855,7 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
       const titles = i.engs.filter((e) => /open/i.test(cellVal((e.cells as Record<string, unknown>).status) ?? "")).map((e) => cellVal((e.cells as Record<string, unknown>).role)).filter((x): x is string => !!x);
       const out: G.Fields = { "Open roles": titles.length, "Role titles": titles.slice(0, 5).join("; ") || null, "Hiring for": i.fnState.hiring.join(", ") || null };
       Object.assign(run.item, out);
-      return void put(cx, n, "done", titles.length ? `${titles.length === 1 ? "1 open role" : `${titles.length} open roles`} there.` : "No open role there now.", 0, { output: out });
+      return void put(cx, n, "done", titles.length ? `${titles.length === 1 ? "1 open role" : `${withCommas(titles.length)} open roles`} there.` : "No open role there now.", 0, { output: out });
     }
     case "find.proposal": {
       // The proposal this run is about (a client opened it, or signed it): where it stands now, read from the member's own proposals.
@@ -904,7 +905,7 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
       const net = (await loadState()).network?.[m.id] as { cal?: { companies?: Record<string, { people?: unknown[] }> }; con?: { companies?: Record<string, { people?: unknown[] }> }; gm?: { companies?: Record<string, { people?: unknown[] }> } } | undefined;
       const count = [net?.cal, net?.con, net?.gm].reduce((k, src) => k + (src?.companies?.[ev.companyId!]?.people?.length ?? 0), 0);
       run.item["Google contacts there"] = count;
-      return void put(cx, n, "done", net ? `${count === 1 ? "1 person" : `${count} people`} from your Google account there.` : "Google isn't connected, so there is nothing to check.", 0, { output: { "Google contacts there": count } });
+      return void put(cx, n, "done", net ? `${count === 1 ? "1 person" : `${withCommas(count)} people`} from your Google account there.` : "Google isn't connected, so there is nothing to check.", 0, { output: { "Google contacts there": count } });
     }
     case "act.follow": {
       if (!run.event.company) return void put(cx, n, "skipped", "Nothing to follow: this isn't about a company.");
