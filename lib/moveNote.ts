@@ -12,6 +12,7 @@
  * Pure: no I/O and relative imports only.
  */
 import type { RadarKind, RadarRow } from "./radar/types";
+import { tidyLine } from "./matchRules";
 import { clientKinds, firstOf, myWords, seatWords, sharedLine, type SharedCompanies } from "./partners";
 import { NEUTRAL_VOICE, asSentence, expandContractions, phraseSlot, styleOf, type VoiceFormality, type VoiceProfile, type VoiceStyle } from "./voice";
 import { hiredWords, sinceMonth, type BuyerCtx, type Move, type MoveMe } from "./moves";
@@ -556,7 +557,8 @@ export function draftNote(f: NoteFacts, voice?: VoiceProfile | VoiceStyle | null
   const name = v.name === "none" ? "" : v.name === "full" ? f.me.name : f.me.first;
   const sign = [signoff, name].filter(Boolean).join("\n");
   if (sign) lines.push(sign);
-  return { kind: f.kind, subject: t.subject, body: lines.join("\n\n"), to: f.to, voiced: !!voice };
+  // Tidied at the source (lib/matchRules.ts): no "undefined", no doubled stop, no space before one, never "with them at".
+  return { kind: f.kind, subject: tidyLine(t.subject), body: tidyLine(lines.join("\n\n")), to: f.to, voiced: !!voice };
 }
 
 /** The sentences a note's own template wrote (its greeting, sign-off, small talk, claim link and stock phrase aside): 3 or 5. */

@@ -1303,16 +1303,18 @@ const ago = (n: number) => (n === 0 ? "today" : n === 1 ? "yesterday" : `${n} da
 export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" | "days" | "stageDays" | "follow">, company: string | null, names: "all" | "merlin" = "all"): { title: string; line: string } {
   const who = whoWords(f.to, f.channel, names);
   const at = company ?? "a company in your pipeline";
+  // Nobody known by name or role: "Follow up at nTop", never "Follow up with them at nTop".
+  const withWho = who === "them" ? "" : ` with ${who}`;
   const followed = f.follow ? ` You followed up ${f.follow === 1 ? "once" : `${f.follow} times`}.` : "";
   switch (f.stage) {
     case "replied":
-      return { title: `Book a meeting with ${who} at ${at}`, line: `They replied ${ago(f.stageDays)}.` };
+      return { title: `Book a meeting${withWho} at ${at}`, line: `They replied ${ago(f.stageDays)}.` };
     case "meeting":
       return { title: `Send ${at} a proposal`, line: `You met ${ago(f.stageDays)}.` };
     case "proposal":
       return { title: `Check in on your proposal to ${at}`, line: `Sent ${ago(f.stageDays)}.${followed}` };
     default:
-      return { title: `Follow up with ${who} at ${at}`, line: `Sent ${ago(f.days)} ${CHANNEL_HOW[f.channel]}.${followed}` };
+      return { title: `Follow up${withWho} at ${at}`, line: `Sent ${ago(f.days)} ${CHANNEL_HOW[f.channel]}.${followed}` };
   }
 }
 
