@@ -216,6 +216,10 @@ async function main() {
     skew = 6 * DAY;
     await G.growTick(now(), "https://post.example.com");
     check("never a second reminder", to(pat).length === 2);
+    // The tick runs on members' visits: with nothing due it writes nothing (a write builds every member's table again).
+    const still = await load();
+    await G.growTick(now(), "https://post.example.com");
+    check("a tick with nothing due writes nothing (the state is the same object)", (await load()) === still && !G.inviteWork(await t.loadSeed(), still, now()));
     skew = 7 * DAY + 3600_000;
     const tk = await G.growTick(now(), "https://post.example.com");
     const closed = await G.openInvite(id);
@@ -412,6 +416,9 @@ async function main() {
     // The first look stays quiet; the next one rings when new paths opened.
     await G.mapBells(now());
     const quiet = (((await load()) as { inbox?: Record<string, { id: string }[]> }).inbox?.mem_ivy ?? []).filter((x) => x.id.startsWith("map:")).length;
+    const looked = await load();
+    const again = await G.mapBells(now());
+    check("a second look with no map changed writes nothing", again === 0 && (await load()) === looked);
     // Dee leaves Merlin.
     await T.mutate((s) => void ((s.closures ??= {}).mem_dee = { at: new Date(now()).toISOString() } as never));
     const v2 = await G.growMap("tok-mem_ivy");

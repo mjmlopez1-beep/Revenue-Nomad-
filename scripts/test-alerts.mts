@@ -19,9 +19,9 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const seed = {
   builtAt: iso(t0 - 60 * DAY),
   members: [
-    { id: "mem_jordan", name: "Jordan Avery", email: "jordan@avery.example", title: "Fractional VP Sales", token: "tok-jordan-0001" },
-    { id: "mem_riley", name: "Riley Moss", email: "riley@moss.example", title: "Fractional CMO", token: "tok-riley-0001" },
-    { id: "mem_free", name: "Frankie Free", email: "frankie@free.example", title: "Fractional CFO", token: "tok-free-0001" },
+    { id: "mem_jordan", name: "Jordan Avery", email: "jordan.avery@example.com", title: "Fractional VP Sales", token: "tok-jordan-0001" },
+    { id: "mem_riley", name: "Riley Moss", email: "riley.moss@example.com", title: "Fractional CMO", token: "tok-riley-0001" },
+    { id: "mem_free", name: "Frankie Free", email: "frankie.free@example.com", title: "Fractional CFO", token: "tok-free-0001" },
   ],
   companies: [
     { id: "c_north", fields: { name: "Northwind Clinics", website: "northwind.example", industry: "Hospitals and Health Care", employees: "51-200", hq: "Denver, CO" } },
@@ -204,7 +204,7 @@ async function main() {
 
   /* ---------- the page's table (app/post/alerts/model.ts) ---------- */
   const M = await import("../app/post/alerts/model");
-  const baseMe = { id: "x", name: "Jordan Avery", email: "jordan@avery.example", title: "Fractional VP Sales", function: "Sales", digest: true, radarEmail: "daily", radarSlack: true, messageEmail: true, peerEmail: true } as never as import("../lib/tableTypes").Me;
+  const baseMe = { id: "x", name: "Jordan Avery", email: "jordan.avery@example.com", title: "Fractional VP Sales", function: "Sales", digest: true, radarEmail: "daily", radarSlack: true, messageEmail: true, peerEmail: true } as never as import("../lib/tableTypes").Me;
   const lists = [{ id: "al_a", name: "First", createdAt: now, place: "v=all&t=companies", email: true, criteria: {}, alert: { on: true, triggers: ["seat"], every: "instant", email: true, slack: true, bell: true } }, { id: "al_b", name: "Second", createdAt: now, place: "v=all&t=companies&f=fn:Sales", email: true, criteria: {} }];
   const starters = [{ key: "icp", name: "Your ideal client", kind: "companies", place: "v=all&t=companies&f=icp", criteria: {} }];
   const integ = { allowed: true, slackApp: false, function: "Sales", savedViews: 2, slack: null, webhook: null, alerts: { roles: true, message: true, seat: true, radar: true } };
@@ -239,11 +239,11 @@ async function main() {
   check("a name at two companies in the sources is never matched", !/Pat Lee/.test(all));
   check("no line names a company Jordan hasn't opened", !/Cedar and Pine|Larkspur|Halcyon/.test(all), lines);
   check("every line opens a company record inside the app", box.every((x) => /^\/\?c=/.test(x.href)));
-  const mails = outbox.filter((x) => /resend|emails/.test(x.url) && (x.body.to as string[] | undefined)?.[0] === "jordan@avery.example");
+  const mails = outbox.filter((x) => /resend|emails/.test(x.url) && (x.body.to as string[] | undefined)?.[0] === "jordan.avery@example.com");
   check("one email for the instant alerts", mails.length === 1, outbox.map((x) => x.url));
   const mail = mails[0]?.body ?? {};
   check("the email names no locked company", !/Cedar and Pine|Larkspur|Halcyon/.test(`${mail.text}${mail.html}${mail.subject}`));
-  const fmail = outbox.find((x) => (x.body.to as string[] | undefined)?.[0] === "frankie@free.example")?.body ?? {};
+  const fmail = outbox.find((x) => (x.body.to as string[] | undefined)?.[0] === "frankie.free@example.com")?.body ?? {};
   check("each alert in the email has its own turn-off link", /Turn this alert off: https:\/\/post\.example\.com\/api\/table\/unsubscribe\?m=[^&]+&r=alert&a=list%3Aal_jordan01&s=/.test(String(mail.text)) && /a=list%3Aal_free0001&s=/.test(String(fmail.text)) && /a=follows&s=/.test(String(fmail.text)));
   check("the email carries one-click unsubscribe", /List-Unsubscribe/.test(JSON.stringify(mail.headers ?? {})));
   const log1 = s1.alertLog?.mem_jordan ?? [];
@@ -251,7 +251,7 @@ async function main() {
   // Free: the seat alert's email waits for the morning; no Slack.
   const fw = s1.alertWatch?.members.mem_free;
   const fbox = s1.inbox?.mem_free ?? [];
-  check("with billing off nothing is held back: the alert went as it happens, by email and the bell", fbox.some((x) => x.kind === "seat") && outbox.some((x) => (x.body.to as string[] | undefined)?.[0] === "frankie@free.example") && !fw?.daily?.length, fw);
+  check("with billing off nothing is held back: the alert went as it happens, by email and the bell", fbox.some((x) => x.kind === "seat") && outbox.some((x) => (x.body.to as string[] | undefined)?.[0] === "frankie.free@example.com") && !fw?.daily?.length, fw);
   check("a company the member hasn't opened is described for them, even where another member sees its name", fbox.some((x) => /seat ended at a locked .+ company with 51.200 employees$/.test(x.line)) && !/Northwind/.test(JSON.stringify(fbox)), fbox);
   check("Companies you follow: a fact changed at a locked company, described", fbox.some((x) => x.alert === "follows" && /^New at a locked .+ company with 51.200 employees: the revenue range$/.test(x.line)), fbox);
   check("one event is one line, whichever alerts watch it", new Set(box.map((x) => x.id)).size === box.length && box.filter((x) => /revenue range/.test(x.line)).length === 1);

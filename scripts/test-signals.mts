@@ -25,8 +25,8 @@ const ym = (ms: number) => iso(ms).slice(0, 7);
 const seed = {
   builtAt: iso(t0 - 200 * DAY),
   members: [
-    { id: "mem_jordan", name: "Jordan Avery", email: "jordan@avery.example", title: "Fractional VP Sales", token: "tok-jordan-0001" },
-    { id: "mem_free", name: "Frankie Free", email: "frankie@free.example", title: "Fractional VP Sales", token: "tok-free-0001" },
+    { id: "mem_jordan", name: "Jordan Avery", email: "jordan.avery@example.com", title: "Fractional VP Sales", token: "tok-jordan-0001" },
+    { id: "mem_free", name: "Frankie Free", email: "frankie.free@example.com", title: "Fractional VP Sales", token: "tok-free-0001" },
   ],
   companies: [
     { id: "c_north", fields: { name: "Northwind Clinics", website: "northwind.example", industry: "Software Development", employees: "51-200", hq: "Denver, CO" } },
@@ -216,9 +216,9 @@ async function main() {
   /* ---------- optin ---------- */
   console.log("\nRN_SIGNALS=optin: admins only");
   process.env.RN_SIGNALS = "optin";
-  process.env.RN_ADMIN_EMAILS = "jordan@avery.example";
-  check("optin: an admin gets it", (await get(J)).status === 200 && F.signalsFor("jordan@avery.example"));
-  check("optin: anyone else gets a 404", (await get(FR)).status === 404 && !F.signalsFor("frankie@free.example"));
+  process.env.RN_ADMIN_EMAILS = "jordan.avery@example.com";
+  check("optin: an admin gets it", (await get(J)).status === 200 && F.signalsFor("jordan.avery@example.com"));
+  check("optin: anyone else gets a 404", (await get(FR)).status === 404 && !F.signalsFor("frankie.free@example.com"));
   check("optin: the admin's view carries the flag, the other's doesn't", (await t.buildView(J)).me?.signals === true && !("signals" in ((await t.buildView(FR)).me ?? {})));
   process.env.RN_SIGNALS = "1";
   delete process.env.RN_ADMIN_EMAILS;

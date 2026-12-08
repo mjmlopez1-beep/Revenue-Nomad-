@@ -69,7 +69,8 @@
 .ui3 .gm-node:hover .gm-co, .ui3 .gm-node:focus-visible .gm-co { fill: var(--m-ink-2); }
 .ui3 .gm-node:hover .gm-co.two, .ui3 .gm-node:focus-visible .gm-co.two { fill: var(--m-gold-ink); }
 .ui3 .gm-node:focus-visible .gm-hit { stroke: var(--m-focus); stroke-width: 3; }
-.ui3 .gm-empty { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; text-align: center; padding: 0 22%; pointer-events: none; }
+.ui3 .gm-empty { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 8px; text-align: center; padding: 0 16% 12%; pointer-events: none; }
+.ui3 .gm-empty .gm-empty-go { pointer-events: auto; min-height: 44px; }
 .ui3 .gm-empty .gw-big { background: color-mix(in srgb, var(--m-panel) 88%, transparent); border-radius: 12px; padding: 4px 8px; }
 .ui3 .gm-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: var(--m-fs-14); color: var(--m-muted); justify-content: center; }
 .ui3 .gm-legend span { display: inline-flex; align-items: center; gap: 8px; }
@@ -99,12 +100,14 @@
   .ui3 .gm-invite { width: 100%; justify-content: center; }
   .ui3 .gm-stats { grid-template-columns: 1fr 1fr; }
   .ui3 .gm-list { max-height: none; }
+  .ui3 .gm-empty { padding: 0 4% 4%; }
+  .ui3 .gm-empty .gw-big { font-size: var(--m-fs-16); }
 }
 
 /* ---------- Home's map tile ---------- */
 .ui3 .gt { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; margin-bottom: 16px; }
 .ui3 .gt-h { margin: 0; font-size: var(--m-fs-14); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--m-muted); }
-.ui3 .gt-why { margin: 4px 0 0; font-size: var(--m-fs-16, 16px); line-height: 1.4; font-weight: 600; color: var(--m-ink); }
+.ui3 .gt-why { margin: 4px 0 0; font-size: var(--m-fs-16); line-height: 1.4; font-weight: 600; color: var(--m-ink); }
 .ui3 .gt-row { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: flex-end; }
 .ui3 .gt-row > div { display: flex; flex-direction: column; }
 .ui3 .gt-row b { font-family: var(--m-f-display); font-size: var(--m-fs-40); line-height: 1; color: var(--m-ink); }

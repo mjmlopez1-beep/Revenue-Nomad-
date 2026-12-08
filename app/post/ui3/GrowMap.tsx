@@ -101,7 +101,7 @@ export function GrowMap({ preload }: { preload?: MapView }) {
           <h2 className="m-h2" id="gm-h">
             Your map
           </h2>
-          <p className="m-sub">{COLD_STOP} Each fractional you know brings the companies they held seats at. Those are warm paths in, not cold outreach.</p>
+          <p className="m-sub">{COLD_STOP} Go in warm through fractionals you know.</p>
         </div>
         <button type="button" className="m-btn m-btn-primary gm-invite" onClick={openInviteKnown} data-invite-more>
           <Ic n="plus" />
@@ -109,21 +109,21 @@ export function GrowMap({ preload }: { preload?: MapView }) {
         </button>
       </div>
 
-      <div className="gm-stats" data-map-counts>
-        <div>
+      <div className="gm-stats" role="list" data-map-counts>
+        <div role="listitem">
           <b data-n="fractionals">{k.fractionals.toLocaleString("en-US")}</b>
           <span>{k.fractionals === 1 ? "fractional you know" : "fractionals you know"}</span>
         </div>
-        <div>
+        <div role="listitem">
           <b data-n="paths">{k.paths.toLocaleString("en-US")}</b>
           <span>{k.paths === 1 ? "warm path" : "warm paths"}</span>
         </div>
-        <div>
+        <div role="listitem">
           <b data-n="two">{k.twoWays.toLocaleString("en-US")}</b>
           <span>with 2 ways in</span>
         </div>
         {k.newWeek > 0 && (
-          <div className="gm-up">
+          <div className="gm-up" role="listitem">
             <b data-n="week">+{k.newWeek.toLocaleString("en-US")}</b>
             <span>this week</span>
           </div>
@@ -184,23 +184,25 @@ export function GrowMap({ preload }: { preload?: MapView }) {
         </svg>
         {empty && (
           <div className="gm-empty">
-            <p className="gw-big">No fractionals you know are on Merlin yet.</p>
-            <p className="gw-note">Invite the ones in your contacts. When they join, their companies show here.</p>
+            <h3 className="gw-big">No fractionals you know are on Merlin yet.</h3>
+            <button type="button" className="m-btn m-btn-secondary gm-empty-go" onClick={openInviteKnown} data-empty-invite>
+              Invite the fractionals you know
+            </button>
           </div>
         )}
       </div>
 
-      <div className="gm-legend" aria-hidden>
-        <span>
+      <div className="gm-legend" role="list" aria-label="What the map shows">
+        <span role="listitem">
           <i className="fr" />A fractional you know
         </span>
-        <span>
+        <span role="listitem">
           <i className="co" />A company with a warm path
         </span>
-        <span>
+        <span role="listitem">
           <i className="two" />2 or more ways in
         </span>
-        <span>
+        <span role="listitem">
           <i className="new" />
           New this week
         </span>

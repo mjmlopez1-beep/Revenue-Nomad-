@@ -34,9 +34,9 @@ const seed = {
   // Built long ago: every seat and role here came in well before the last 30 days (nothing is "new" on the calendar).
   builtAt: iso(t0 - 300 * DAY),
   members: [
-    { id: "mem_new", name: "Nia Newcomer", email: "nia@new.example", title: "Fractional VP Sales", token: "tok-cbday1-new" },
-    { id: "mem_free", name: "Fay Freeman", email: "fay@free.example", title: "Fractional VP Sales", token: "tok-cbday1-free" },
-    { id: "mem_mkt", name: "Max Marketer", email: "max@mkt.example", title: "Fractional CMO", token: "tok-cbday1-mkt" },
+    { id: "mem_new", name: "Nia Newcomer", email: "nia.new@example.com", title: "Fractional VP Sales", token: "tok-cbday1-new" },
+    { id: "mem_free", name: "Fay Freeman", email: "fay.free@example.com", title: "Fractional VP Sales", token: "tok-cbday1-free" },
+    { id: "mem_mkt", name: "Max Marketer", email: "max.mkt@example.com", title: "Fractional CMO", token: "tok-cbday1-mkt" },
   ],
   companies: [
     co("c_ra", "Alderpoint Software", SW),
@@ -143,10 +143,10 @@ async function main() {
   check("each opens free from Crystal Ball (the server's own list has them)", want.every((x) => ball.has(x)), [...ball]);
   check("nothing was emailed at onboarding", outbox.filter((x) => x.url.startsWith("https://mail.test")).length === 0, outbox);
   const run1 = await radar.runRadar({ force: true });
-  const mails1 = outbox.filter((x) => x.url.startsWith("https://mail.test") && x.to === "nia@new.example").length;
+  const mails1 = outbox.filter((x) => x.url.startsWith("https://mail.test") && x.to === "nia.new@example.com").length;
   check("a forced run sends the new member their first Crystal Ball email", mails1 === 1, [run1, mails1]);
   await radar.runRadar({ force: true });
-  const mails2 = outbox.filter((x) => x.url.startsWith("https://mail.test") && x.to === "nia@new.example").length;
+  const mails2 = outbox.filter((x) => x.url.startsWith("https://mail.test") && x.to === "nia.new@example.com").length;
   check("and never a second one about the same companies", mails2 === 1, mails2);
   const v1b = await view(NEW);
   check("Crystal Ball still lists the six after the email", want.every((x) => ids(v1b).includes(x)), ids(v1b));

@@ -720,6 +720,8 @@ console.log("\nThe API's routes");
     "api/evidence", "api/evidence/closest",
     // A link in the weekly email or an email's footer: a signed grant for one member, 7 days, used once (lib/emailIn.ts); it only ever goes to a path in the app.
     "api/go",
+    // "Don't email me again" in an invite or its reminder (lib/grow.ts stopMail): the invite id is the only key; the address goes on the never-email list as a one-way hash.
+    "api/grow/stop",
     "api/health", "api/integrations",
     // Enrich with Clay (lib/clay): the member's cookie and their own Clay sign-in (OAuth with PKCE, a one-time state); off (404) unless RN_CLAY=1.
     "api/integrations/clay/[op]",
@@ -759,6 +761,8 @@ console.log("\nThe API's routes");
     // Approve, then send (lib/send, RN_SEND): the member's cookie and a tap in the app only (never a bearer token or an agent);
     // api/send/connect asks Google for gmail.send the first time, with a one-time state, and comes back to the note.
     "api/send", "api/send/connect",
+    // "Sent with Merlin" (lib/sentWith.ts): one count of a visit from that line, by where it was (proposal, contract, sign); no cookie, nothing else kept, 5 a minute.
+    "api/sent",
     // Share a company (lib/table.ts shareCompany): the member's cookie only; the link it makes shows the company described, never named.
     "api/share",
     // api/sign/pdf: the sealed PDF of a signed proposal, with the signed copy's own link.

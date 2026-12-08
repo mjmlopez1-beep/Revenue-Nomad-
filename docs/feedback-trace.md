@@ -130,3 +130,5 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 8 | Close members can turn Sent with Merlin off; on other plans the limit is said | rel18 owner list | `scripts/test-peergrow.mts` | `on Free, turning it off is refused, and says it is part of Close` |
 | Dec 8 | Admin Health counts visits and sign-ups from Sent with Merlin | rel18 owner list | `scripts/test-peergrow.mts` | `Admin Health shows the visits and sign-ups` |
 | Dec 8 | The growth story: stop cold pitching, in the growth emails | rel18 owner list | `scripts/test-peergrow.mts` | `the growth emails tell it: the invite, the reminder, you already know each other` |
+| Dec 8 | The full table stays fast: the growth check on each visit writes nothing when nothing is due | rel18 full suite (burst) | `scripts/test-peergrow.mts` | `a tick with nothing due writes nothing (the state is the same object)` |
+| Dec 8 | The map's hourly look writes only when a map moved | rel18 full suite (burst) | `scripts/test-peergrow.mts` | `a second look with no map changed writes nothing` |

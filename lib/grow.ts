@@ -672,6 +672,31 @@ let lastMapLook = 0;
  * closes, queued invites as today's room opens, the mutual sweep for members whose sources changed,
  * and hourly the map's bell. Never throws. Counts only in what it returns.
  */
+/**
+ * Whether growTick's write would change anything (reads only, the same tests as the write): an invite
+ * whose person joined, one to close, a reminder due, or a queued invite with room to go today.
+ */
+export function inviteWork(seed: Seed, s: State, nowMs: number): boolean {
+  const g = s.grow;
+  if (!g?.invites?.length) return false;
+  const open = g.invites.filter((x) => !x.joined);
+  if (!open.length) return false;
+  const byMail = new Map<string, Member & { at?: string }>();
+  for (const m of s.members) if (m.email) byMail.set(mailKey(m.email), m);
+  for (const m of seed.members) if (m.email && !byMail.has(mailKey(m.email))) byMail.set(mailKey(m.email), m);
+  const noMail = new Set(g.noMail ?? []);
+  for (const inv of open) {
+    const m = byMail.get(inv.to);
+    const ref = s.members.find((x) => x.referredBy === inv.by && x.at >= inv.at && !!inv.email && x.email?.toLowerCase() === inv.email);
+    const who = (m && ((m as { at?: string }).at ?? "") >= inv.at ? m : null) ?? ref ?? null;
+    if (who && who.id !== inv.by) return true;
+    if (closeDue(inv, nowMs)) return true;
+    if (remindDue(inv, nowMs) && inv.email && !noMail.has(inv.to)) return true;
+    if (inv.queued && inv.email && !noMail.has(inv.to) && !s.closures?.[inv.by] && capRoom(g, addrKey(inv.email), nowMs) > 0 && (inv.src === "contacts" ? MANY_DAILY : ONE_DAILY) - sentToday(g.invites, inv.by, inv.src, nowMs) > 0) return true;
+  }
+  return false;
+}
+
 export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ joined: number; reminded: number; closed: number; sent: number; told: number; bells: number }> {
   const out = { joined: 0, reminded: 0, closed: 0, sent: 0, told: 0, bells: 0 };
   if (ticking) return out;
@@ -682,7 +707,9 @@ export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ j
     const s0 = await loadState();
     if (!s0.grow && !Object.keys((s0 as { network?: object }).network ?? {}).length && !Object.keys((s0 as { paths?: object }).paths ?? {}).length) return out;
     const joinedNow: { by: string; member: string }[] = [];
-    const due = await T.mutate((s, seed) => {
+    // A write only when an invite changes: this runs on members' visits, and every write builds every member's table again.
+    const work = inviteWork(await loadSeed(), s0, nowMs);
+    const due = !work ? { reminders: [], sends: [], seed: await loadSeed(), s: s0 } : await T.mutate((s, seed) => {
       const g = growOf(s);
       const byMail = new Map<string, Member & { at?: string }>();
       for (const m of s.members) if (m.email) byMail.set(mailKey(m.email), m);
@@ -801,6 +828,13 @@ export async function mapBells(nowMs = Date.now()): Promise<number> {
     const m = idx.byId.get(id);
     if (m && !s.closures?.[id]) views.set(id, mapFor(seed, s, m, nowMs));
   }
+  // Only the maps that moved since the last look are written: a write builds every member's table again.
+  const same = (a: string[] | undefined, b: string[]) => !!a && a.length === b.length && b.every((x) => a.includes(x));
+  for (const [id, v] of views) {
+    const seen = s.grow?.mapSeen?.[id];
+    if (seen && same(seen.cos, v.cos.map((c) => c.id)) && same(seen.frs, v.frs.map((f) => f.id))) views.delete(id);
+  }
+  if (!views.size) return 0;
   return T.mutate((d) => {
     const g = growOf(d);
     let n = 0;
