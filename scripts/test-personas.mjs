@@ -680,7 +680,8 @@ async function personaTrial(r, device) {
     if (await see.filter({ visible: true }).count()) await r.tap(see, "See what opens it");
     else if (/Opens with the company/.test(rec)) {
       r.promise("a company found by its name on the trial shows named but locked, with no Open button on its page");
-      await r.tap(p.getByRole("tab", { name: /^Full record$/ }), "Full record");
+      // One company page (layout audit 2026-12-07): the full record is under the rest, no tab.
+      await p.locator("#co-record").first().scrollIntoViewIfNeeded().catch(() => null);
     }
     await p.waitForTimeout(800);
     const c0 = await creditsOf(r.token);
@@ -1087,7 +1088,10 @@ async function personaContrib(r, device) {
   await p.goto(`${BASE}/?c=${co(K).id}`);
   r.taps++;
   await settle(p);
-  await r.tap(p.getByRole("tab", { name: /^Full record$/ }), "Full record");
+  // One company page (layout audit 2026-12-07): the full record is under the rest, no Full record tab to tap.
+  await p.locator("#co-record").first().scrollIntoViewIfNeeded().catch(() => null);
+  await p.waitForTimeout(800);
+  await r.look("Full record");
   const c2 = await creditsOf(r.token);
   // Desktop: the row's ⋯ menu ("Industry: confirm or report"); a phone: the row itself ("Industry, E-Commerce. Open to confirm or report it.").
   await r.tap(p.getByRole("button", { name: /^Industry(: confirm or report$|, .+ Open to confirm(, fix)? or report it\.$)/ }), "Industry: confirm or report");
