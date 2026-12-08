@@ -33,8 +33,10 @@ import { memberForToken } from "@/lib/table";
 import { companyPaths, deleteConnections, deleteContacts, importConnections, importContacts, knownView, pathsView, setAway } from "@/lib/paths";
 import { FILE_MAX_BYTES } from "@/lib/paths/types";
 import { getInView, planLines, warmView, wayAct, wayIn, type WayOp } from "@/lib/paths/ways";
+import type { WarmView } from "@/lib/paths/types";
 import { suggestAdd, suggestSkip, suggestView } from "@/lib/paths/suggest";
-import { shareRead, sharedResponse } from "@/lib/readShare";
+import { shareReadPacked, sharedResponse } from "@/lib/readShare";
+import { encodingOf } from "@/lib/compress";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -47,10 +49,16 @@ type Read = { status: number; value: unknown };
 const signedOut = (): Read => ({ status: 401, value: { error: SIGNED_OUT } });
 const answer = <T,>(v: T | null, wrap: (v: T) => unknown): Read => (v ? { status: 200, value: wrap(v) } : signedOut());
 
+/**
+ * Warm paths as sent: each row without what no page reads (its fit band and its freshness line, about a fifth of the
+ * answer). The server's own readers (lib/targetsPage.ts, the MCP tools) read warmView itself, whole.
+ */
+const slimWarm = <T extends WarmView | { on: false }>(w: T): T => (!w.on ? w : { ...w, rows: (w as WarmView).rows.map(({ fitBand: _b, fresh, ...r }) => ({ ...r, fresh: fresh && { word: fresh.word, days: fresh.days } })) });
+
 /** The read a GET asks for, worked out (each of them reads the whole table: lib/readShare.ts keeps it shared). */
 function readOf(token: string | null, sp: URLSearchParams): { what: string; work: () => Promise<Read> } {
   if (sp.get("map") !== null) return { what: "map", work: async () => answer(await getInView(token), (map) => ({ map })) };
-  if (sp.get("warm") !== null) return { what: "warm", work: async () => answer(await warmView(token), (warm) => ({ warm })) };
+  if (sp.get("warm") !== null) return { what: "warm", work: async () => answer(await warmView(token), (warm) => ({ warm: slimWarm(warm) })) };
   if (sp.get("suggest") !== null) return { what: "suggest", work: async () => answer(await suggestView(token), (suggest) => ({ suggest })) };
   if (sp.get("known") !== null) return { what: "known", work: async () => answer(await knownView(token), (known) => ({ known })) };
   if (sp.get("plans") !== null) return { what: "plans", work: async () => answer(await planLines(token), (v) => v) };
@@ -73,8 +81,9 @@ export const GET = guarded(async (req: NextRequest) => {
     const r = await work();
     return NextResponse.json(r.value, { status: r.status, headers: noStore });
   }
-  // The same read from the same member at about the same time is worked out once (lib/readShare.ts).
-  const r = await shareRead(who, what, work);
+  // The same read from the same member at about the same time is worked out once (lib/readShare.ts), and sent
+  // compressed when the browser takes it (lib/compress.ts: Warm paths is a few hundred KB of JSON).
+  const r = await shareReadPacked(who, what, encodingOf(req.headers.get("accept-encoding")), work);
   return sharedResponse(r, noStore);
 });
 

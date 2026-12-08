@@ -1309,6 +1309,15 @@ export interface AdminStats {
   usageFunnel?: UsageFunnel;
   /** Data freshness (lib/funnel.ts): the newest and oldest fact, companies with a fact from the last 90 days, open roles. Counts and dates only. */
   freshness?: Freshness;
+  /**
+   * Server errors (lib/errorRate.ts): the last 5 minutes of answers and how many were 5xx (`full` once the server has
+   * counted for 5 minutes), and the last alert emailed to the admins since the server started. `on`: counting (production).
+   */
+  errors?: {
+    on: boolean;
+    now: { requests: number; errors: number; rate: number; full: boolean; since: string };
+    last: { at: string; rate: number; requests: number; errors: number; top: { path: string; n: number }[]; mailed: number; to: number } | null;
+  };
 }
 
 export type Action =

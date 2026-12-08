@@ -179,6 +179,7 @@ import { closeHiddenFor, soonOf } from "./soon";
 import { skinFor } from "./skin";
 import { ui2Me, ui2Setting } from "./ui2";
 import { ui3Me, ui3Setting } from "./ui3";
+import { errorHealth } from "./errorRate";
 import { nameMayShow } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY } from "./confirmWords";
 import { displayCompanyName } from "./companyDisplayName";
@@ -5704,6 +5705,8 @@ async function fullView(
             // Usage and data freshness (lib/funnel.ts): counts and dates only.
             usageFunnel: usageFunnel({ s: ms, nowMs, isMember: (id) => idx.byId.has(id), visits: visits ?? {} }),
             freshness: freshnessOf(seed, ms, g, tracks, nowMs),
+            // Server errors in the last 5 minutes and the last alert (lib/errorRate.ts).
+            errors: errorHealth(),
           }))(metricsState(s)),
           reportedMessages: reportedMessages(s, memberName),
         }

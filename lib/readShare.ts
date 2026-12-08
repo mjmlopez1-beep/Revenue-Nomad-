@@ -18,6 +18,7 @@
  * Kept in memory, one server, bounded by entries and bytes.
  */
 import { Busy } from "./viewQueue";
+import { MIN_COMPRESS, compressText, type Enc } from "./compress";
 
 /** How long an answer is kept for the member who asked (and joined by anyone asking meanwhile). */
 export const SHARE_MS = 5000;
@@ -125,6 +126,25 @@ export function shareRead(member: string, what: string, work: () => Promise<{ st
     async () => {
       const { status, value } = await work();
       return { status, body: JSON.stringify(value), headers: { "content-type": "application/json" } };
+    },
+    nowMs,
+  );
+}
+
+/**
+ * shareRead, compressed for the encoding the request takes (lib/compress.ts): the compressed bytes are what is kept and
+ * joined, so thirty reads at once compress once. Each encoding is its own answer.
+ */
+export function shareReadPacked(member: string, what: string, enc: Enc | null, work: () => Promise<{ status: number; value: unknown }>, nowMs = Date.now()): Promise<Shared> {
+  return shareWork(
+    member,
+    `${what}\u0000${enc ?? "identity"}`,
+    async () => {
+      const { status, value } = await work();
+      const body = JSON.stringify(value);
+      const headers: Record<string, string> = { "content-type": "application/json", vary: "Accept-Encoding" };
+      if (!enc || body.length <= MIN_COMPRESS) return { status, body, headers };
+      return { status, body: await compressText(body, enc), headers: { ...headers, "content-encoding": enc } };
     },
     nowMs,
   );

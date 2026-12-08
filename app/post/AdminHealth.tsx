@@ -5,7 +5,7 @@
  * numbers behind them (AdminStats.health, lib/health.ts). Counts only: never a name. Every table
  * has "Copy as CSV", which copies it to the clipboard (no download).
  */
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { AdminStats } from "@/lib/tableTypes";
 import type { FunnelWindow } from "@/lib/funnel";
 
@@ -536,6 +536,76 @@ export function Storage({ s }: { s: NonNullable<AdminStats["storage"]> }) {
             </div>
           ))}
         </dl>
+      </HCard>
+    </div>
+  );
+}
+
+type ErrorsStats = NonNullable<AdminStats["errors"]>;
+/** A share as a percent with one decimal ("2.4%"). */
+const pct1 = (x: number) => `${(Math.round(x * 1000) / 10).toFixed(1)}%`;
+/** How often the card reads the live numbers again (GET /api/table?errors=1). */
+const ERRORS_EVERY_MS = 30_000;
+
+/**
+ * Server errors (lib/errorRate.ts): the share of answers that failed in the last 5 minutes, and the last alert the
+ * admins were emailed (more than 2% of at least 50 answers in a full 5 minutes, once an hour at most). Read live
+ * every 30 seconds; the view's copy shows until then.
+ */
+export function ServerErrors({ e: first }: { e: ErrorsStats }) {
+  const [e, setE] = useState(first);
+  useEffect(() => setE(first), [first]);
+  useEffect(() => {
+    let on = true;
+    const read = () =>
+      void fetch("/api/table?errors=1", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { errors?: ErrorsStats } | null) => on && j?.errors && setE(j.errors))
+        .catch(() => {});
+    read();
+    const t = setInterval(read, ERRORS_EVERY_MS);
+    return () => {
+      on = false;
+      clearInterval(t);
+    };
+  }, []);
+  const n = e.now;
+  const high = n.full && n.requests >= 50 && n.rate > 0.02;
+  return (
+    <div className="tp-pm-grid">
+      <HCard title="Server errors" span={6}>
+        {!e.on ? (
+          <p className="tp-small muted">Counted on the live server only.</p>
+        ) : (
+          <p className={high ? "tp-small tp-pm-disk-warn" : "tp-small muted"} role={high ? "alert" : undefined} data-errors-now>
+            Last 5 minutes: {n0(n.errors)} of {n0(n.requests)} {n.requests === 1 ? "answer" : "answers"} failed ({pct1(n.rate)}).
+            {n.full ? "" : " Counting started under 5 minutes ago."}
+          </p>
+        )}
+        <dl className="tp-pm-rows">
+          <div>
+            <dt>Last alert</dt>
+            <dd data-errors-last>
+              {e.last ? (
+                <>
+                  <Num>{pct1(e.last.rate)}</Num> of <Num>{n0(e.last.requests)}</Num> answers, {new Date(e.last.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                  {e.last.to ? `, emailed to ${e.last.mailed} of ${e.last.to} ${e.last.to === 1 ? "admin" : "admins"}` : ", no admin email on file"}
+                </>
+              ) : (
+                "None since the server started"
+              )}
+            </dd>
+          </div>
+          {e.last?.top.map((x) => (
+            <div key={x.path}>
+              <dt>{x.path}</dt>
+              <dd>
+                <Num>{n0(x.n)}</Num> failed
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="tp-small muted">Merlin emails the admins when more than 2% of at least 50 answers fail in 5 minutes, at most once an hour.</p>
       </HCard>
     </div>
   );

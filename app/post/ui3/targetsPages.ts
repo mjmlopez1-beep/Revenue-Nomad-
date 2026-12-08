@@ -1,0 +1,173 @@
+"use client";
+
+/**
+ * Target Companies from the server, 50 rows at a time (rel19, lib/targetsPage.ts GET /api/table?targets=1): the
+ * first screen draws its rows without waiting for the member's whole table, Show more and scrolling ask for the next
+ * 50, and a new tab, question, quick filter or search asks the server again. Every count is the server's, on every
+ * company.
+ *
+ * The server says which rows, in which order, with what only it knows (ways in, Warm paths, the pipeline, whether the
+ * company is the member's own). Each row's company is the freshest the page has: the whole table's record once it is
+ * here (an unlock, a follow or a fact shows at once), else the record the page came with.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CompanyRec, Me } from "@/lib/tableTypes";
+import { unpackCompany } from "@/lib/viewWire";
+import type { TargetsAnswer, TargetsRowWire } from "@/lib/targetsPage";
+import { deriveAll, namedFn, type CoInfo } from "../model";
+import { fit7, openRole } from "./model";
+import { askKey, type TargetsAsk, type TargetsCounts, type TRow } from "./targetsModel";
+
+/** Rows a page asks for (lib/targetsPage.ts TARGETS_PAGE). */
+export const TARGETS_PAGE = 50;
+/** The most rows one read asks for when the page draws its list again (lib/targetsPage.ts TARGETS_ROWS_MAX). */
+const AGAIN_MAX = 200;
+/** A search waits this long after the last key before it asks. */
+const TYPE_WAIT_MS = 250;
+/** A change on the page (an unlock, a follow, the whole table landing) asks for the rows again after this. */
+const AGAIN_WAIT_MS = 600;
+
+export type TargetsPage = TargetsAnswer["targets"] & { companies: CompanyRec[] };
+
+const query = (a: TargetsAsk, from: number, n: number) => {
+  const q = new URLSearchParams({ targets: "1", tab: a.tab, tile: a.tile, from: String(from) });
+  if (a.q) q.set("q", a.q);
+  if (a.qf) q.set("qf", a.qf);
+  if (n !== TARGETS_PAGE) q.set("n", String(n));
+  return `/api/table?${q}`;
+};
+
+/** One page, or null on any answer without one (signed out, busy, offline). */
+export async function fetchTargets(a: TargetsAsk, from = 0, n = TARGETS_PAGE): Promise<TargetsPage | null> {
+  try {
+    const r = await fetch(query(a, from, n), { cache: "no-store", headers: { accept: "application/json" } });
+    const j = (await r.json().catch(() => null)) as TargetsAnswer | null;
+    return r.ok ? pageOf(j) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The answer of GET ?targets=1, read: its rows and counts, its companies with their empty cells put back. */
+const pageOf = (j: TargetsAnswer | null): TargetsPage | null => (j?.targets ? { ...j.targets, companies: (j.companies ?? []).map(unpackCompany) } : null);
+
+/** The first page app/Root.tsx asked for while the app's code downloaded, taken once by the page that wants that list. */
+type Early = { key: string; p: Promise<unknown> };
+const takeEarly = (a: TargetsAsk): Promise<TargetsPage | null> | null => {
+  const g = globalThis as { __merlinTargetsEarly?: Early };
+  const e = g.__merlinTargetsEarly;
+  g.__merlinTargetsEarly = undefined;
+  return e && e.key === askKey(a) ? e.p.then((j) => pageOf(j as TargetsAnswer | null)) : null;
+};
+
+type State = { key: string; rows: TargetsRowWire[]; cos: Map<string, CompanyRec>; counts: TargetsCounts | null; next: number | null; pathsOn: boolean };
+const EMPTY: State = { key: "", rows: [], cos: new Map(), counts: null, next: null, pathsOn: false };
+
+/**
+ * The list `ask` names, a page at a time. `byId`: the whole table's companies when they are here. `changed`: anything
+ * that should make the page ask again (the view, the member's lists). `inPipe`: the pipeline as the page knows it now.
+ */
+export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<string, CoInfo>; changed: unknown; inPipe: ReadonlySet<string> }) {
+  const key = askKey(ask);
+  const [s, setS] = useState<State>(EMPTY);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const askRef = useRef(ask);
+  askRef.current = ask;
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  const loaded = useRef(0);
+  loaded.current = s.key === key ? s.rows.length : 0;
+  const gen = useRef(0);
+
+  /** Rows [0, n) of the list on screen, asked again (a new list, or the same one after a change). */
+  const load = useCallback((n: number, early: Promise<TargetsPage | null> | null = null) => {
+    const g = ++gen.current;
+    const a = askRef.current;
+    setBusy(true);
+    void (early ?? fetchTargets(a, 0, Math.min(Math.max(n, TARGETS_PAGE), AGAIN_MAX))).then((p) => {
+      if (g !== gen.current) return;
+      setBusy(false);
+      if (!p || p.key !== askKey(a)) return setFailed(true);
+      setFailed(false);
+      setS({ key: p.key, rows: p.rows, cos: new Map(p.companies.map((c) => [c.id, c])), counts: p.counts, next: p.next, pathsOn: p.pathsOn });
+    });
+  }, []);
+
+  // A new list: at once, or after the last key of a search.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return load(TARGETS_PAGE, takeEarly(askRef.current));
+    }
+    const t = setTimeout(() => load(TARGETS_PAGE), ask.q ? TYPE_WAIT_MS : 0);
+    return () => clearTimeout(t);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The same list after a change on the page: the rows it had, asked again.
+  const seen = useRef(o.changed);
+  useEffect(() => {
+    if (seen.current === o.changed) return;
+    seen.current = o.changed;
+    const t = setTimeout(() => load(loaded.current), AGAIN_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [o.changed, load]);
+
+  /** The next 50 (Show more, or the end of the list scrolled into view). */
+  const more = useCallback(() => {
+    if (busy || s.key !== keyRef.current || s.next == null) return;
+    const g = gen.current;
+    const a = askRef.current;
+    setBusy(true);
+    void fetchTargets(a, s.next).then((p) => {
+      if (g !== gen.current) return;
+      setBusy(false);
+      if (!p || p.key !== askKey(a)) return setFailed(true);
+      setFailed(false);
+      setS((cur) => {
+        if (cur.key !== p.key) return cur;
+        const have = new Set(cur.rows.map((r) => r.id));
+        const cos = new Map(cur.cos);
+        for (const c of p.companies) cos.set(c.id, c);
+        return { ...cur, rows: [...cur.rows, ...p.rows.filter((r) => !have.has(r.id))], cos, counts: p.counts, next: p.next };
+      });
+    });
+  }, [busy, s.key, s.next]);
+
+  const myFn = namedFn(o.me.function ?? null);
+  const hidden = useMemo(() => new Set(o.me.ui3Hidden ?? []), [o.me.ui3Hidden]);
+  const saved = useMemo(() => new Set(o.me.ui3Saved ?? []), [o.me.ui3Saved]);
+  const rows: TRow[] = useMemo(() => {
+    // A newer list on its way: the last one's rows stay until it lands (stale), never an empty list in between.
+    const out: TRow[] = [];
+    for (const w of s.rows) {
+      // Hidden just now: it goes at once (the next answer leaves it out too).
+      if (hidden.has(w.id) && askRef.current.tab !== "watching" && askRef.current.tab !== "saved") continue;
+      const rec = s.cos.get(w.id);
+      const i = o.byId.get(w.id) ?? (rec ? deriveAll([rec])[0] : null);
+      if (!i) continue;
+      const role = openRole(i, o.me.function ?? null);
+      out.push({ i, fit: fit7(i, o.me), role, own: w.own, hire: !w.own && !!role && (role.mine || !myFn), ways: w.ways, warm: w.warm, lockedWay: w.lockedWay && !!i.c.hidden, saved: saved.has(w.id), hidden: hidden.has(w.id), inPipe: w.inPipe || o.inPipe.has(w.id) });
+    }
+    return out;
+  }, [s, o.byId, o.me, o.inPipe, hidden, saved, myFn]);
+
+  const ready = s.key === key;
+  return {
+    rows,
+    counts: s.counts,
+    /** Every row of the list, on the server. */
+    total: s.counts?.n ?? null,
+    next: ready ? s.next : null,
+    more,
+    /** Nothing to draw for this list yet. */
+    loading: !s.counts,
+    /** A newer list is on its way (the rows on screen are the last one's until it lands). */
+    stale: !ready || busy,
+    busy,
+    failed: failed && !s.counts,
+    retry: () => load(Math.max(loaded.current, TARGETS_PAGE)),
+    pathsOn: s.pathsOn,
+  };
+}

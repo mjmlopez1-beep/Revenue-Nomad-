@@ -161,12 +161,21 @@ export async function getView(): Promise<View> {
  * seconds the server asked us to wait (Retry-After) when it sent them. Throws only when the
  * network is down.
  */
-export type ViewResult = { view: View; error?: undefined } | { view: null; error: string; status: number; retryAfter: number | null };
-export async function fetchView(): Promise<ViewResult> {
+export type ViewResult =
+  | { view: View; error?: undefined; notModified?: undefined; etag?: string | null }
+  | { view: null; error: string; status: number; retryAfter: number | null; notModified?: undefined }
+  /** The table the page holds is still the member's table (304): only its version moved, or nothing did. */
+  | { view: null; notModified: true; version: string | null; error?: undefined };
+/**
+ * `etag`: the ETag of the table the page holds (the last one it drew). Unchanged, the server answers 304 with the
+ * version in x-view-version, not the whole table again (rel19: the minute's refresh downloaded megabytes for nothing).
+ */
+export async function fetchView(etag?: string | null): Promise<ViewResult> {
   // Without its empty cells on the wire (lib/viewWire.ts), put back here.
-  const r = await fetch("/api/table?compact=1", { cache: "no-store" });
+  const r = await fetch("/api/table?compact=1", { cache: "no-store", ...(etag ? { headers: { "if-none-match": etag } } : {}) });
+  if (r.status === 304) return { view: null, notModified: true, version: r.headers.get("x-view-version") };
   const j = (await r.json().catch(() => null)) as (View & { error?: string }) | null;
-  if (r.ok && j && j.stats) return { view: Array.isArray(j.companies) ? unpackView(j) : j };
+  if (r.ok && j && j.stats) return { view: Array.isArray(j.companies) ? unpackView(j) : j, etag: r.headers.get("etag") };
   const wait = Number(r.headers.get("Retry-After"));
   return {
     view: null,

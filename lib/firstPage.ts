@@ -20,7 +20,9 @@ import type { View } from "./tableTypes";
 import { deriveAll } from "@/app/post/model";
 import { FIRST_ROWS, isHome, listAt, parsePlace, type FirstList } from "@/app/post/place";
 
-export type FirstAnswer = { today: TodayView } | { view: View & { packed: true }; first: FirstList };
+/** A later page of the list (?from=N): where it starts, where the next starts (null at the end), and its rows' keys in order. */
+export type ListPage = { from: number; next: number | null; keys: string[] };
+export type FirstAnswer = { today: TodayView } | { view: View & { packed: true }; first: FirstList; page?: ListPage };
 
 /**
  * The first screen for `token`'s member, or null when the token is nobody's. `built` hands the
@@ -29,7 +31,7 @@ export type FirstAnswer = { today: TodayView } | { view: View & { packed: true }
 export async function firstPage(
   token: string | null,
   search: string,
-  opts: { off?: string | null; since?: string | null; asMember?: boolean; built?: (v: View) => void } = {},
+  opts: { off?: string | null; since?: string | null; from?: number; asMember?: boolean; built?: (v: View) => void } = {},
 ): Promise<FirstAnswer | null> {
   const place = String(search ?? "").slice(0, 2000);
   if (isHome(place)) {
@@ -39,11 +41,13 @@ export async function firstPage(
   const view = await buildView(token, { asMember: opts.asMember });
   if (!view.me) return null;
   opts.built?.(view);
+  const from = Math.max(0, Math.floor(Number(opts.from) || 0));
   const first = listFor(view, place, opts.off ?? "").first;
   // "Since your last visit": the companies they follow that changed, counted as the page counts them (on the previous visit's own text).
   const since = opts.since ? String(opts.since).slice(0, 40) : "";
   const follows = since ? view.companies.filter((c) => c.following && c.updatedAt && c.updatedAt > since).length : undefined;
-  return { view: firstView(view, place, opts.off ?? ""), first: follows === undefined ? first : { ...first, follows } };
+  const v = firstView(view, place, opts.off ?? "", from);
+  return { view: v, first: follows === undefined ? first : { ...first, follows }, ...(from ? { page: pageOf(view, place, opts.off ?? "", from) } : {}) };
 }
 
 const offSet = (off: string) => new Set(off.split(",").map((x) => x.trim()).filter(Boolean));
@@ -57,7 +61,20 @@ function listOf(view: View, place: string, off: string) {
   for (const r of rows.slice(0, FIRST_ROWS)) ids.add(r.i.c.id);
   // A link to a company (?c=) opens its record at once.
   if (p.c) ids.add(p.c);
-  return { first, ids };
+  return { first, ids, rows, c: p.c };
+}
+
+/** The ids of the companies of rows [from, from + FIRST_ROWS). */
+function idsFrom(view: View, place: string, off: string, from: number): Set<string> {
+  const l = listFor(view, place, off);
+  if (!from) return l.ids;
+  return new Set(l.rows.slice(from, from + FIRST_ROWS).map((r) => r.i.c.id));
+}
+function pageOf(view: View, place: string, off: string, from: number): ListPage {
+  const rows = listFor(view, place, off).rows;
+  const start = Math.min(from, rows.length);
+  const page = rows.slice(start, start + FIRST_ROWS);
+  return { from: start, next: start + page.length < rows.length ? start + page.length : null, keys: page.map((r) => r.key) };
 }
 const memo = new WeakMap<View, Map<string, ReturnType<typeof listOf>>>();
 const listFor = (view: View, place: string, off: string) => {
@@ -70,8 +87,8 @@ const listFor = (view: View, place: string, off: string) => {
 };
 
 /** The view with only the first page's companies, in the view's own order, packed as the view packs them (lib/viewWire.ts). */
-export function firstView(view: View, place: string, off = ""): View & { packed: true } {
-  const { ids } = listFor(view, place, off);
+export function firstView(view: View, place: string, off = "", from = 0): View & { packed: true } {
+  const ids = idsFrom(view, place, off, from);
   // The rates are the Rates page's, which waits for the full view.
   const { benchmarks: _b, ...rest } = view;
   void _b;

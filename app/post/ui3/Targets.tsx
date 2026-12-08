@@ -16,7 +16,6 @@ import { PageShell } from "./frames";
  */
 import { Count, ListFailed } from "../loadState";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { hiringOf } from "@/lib/countRules";
 import dynamic from "next/dynamic";
 import { useApp } from "../shell/pages";
 import { IcpSuggestCard } from "../IcpSuggest";
@@ -26,7 +25,9 @@ import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { useToast } from "../../ui/shared";
 import { ui3Action } from "@/lib/ui3";
 import { useUi3Head } from "./head";
-import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, useTargets, type TRow } from "./data";
+import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, type TRow } from "./data";
+import { useTargetsPages } from "./targetsPages";
+import { useTargetIds } from "../pipelineStore";
 import { Art } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Wait, ownClick } from "./parts";
@@ -48,9 +49,8 @@ import { shown } from "../model";
 const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait /> });
 const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait /> });
 
-type TabK = "opps" | "all" | "saved" | "watching";
-type Tile = "all" | "hiring" | "ideal";
-type QF = "fit" | "hiring" | "warm" | "new" | "raised12" | "raised36";
+import type { QF, TabK, Tile } from "./targetsModel";
+// The labels and icons; the server counts and applies the same tests (targetsModel.ts QF_TESTS, checked to agree).
 const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
   // The same fit as the page's headline count ("54 companies match ... your ideal client"): one definition, one number
   // on the page (fresh-eyes trial-decider-email-2).
@@ -63,7 +63,8 @@ const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
   { k: "raised12", l: "Raised in 12 months", ic: "coin", f: (r) => raisedWithin(r.i.c.funding, 12, Date.now()) },
   { k: "raised36", l: "Raised in 3 years", ic: "coin", f: (r) => raisedWithin(r.i.c.funding, 36, Date.now()) },
 ];
-const PAGE = 40;
+/** Rows a page of the list carries (the server sends them 50 at a time: lib/targetsPage.ts). */
+const PAGE = 50;
 const cellV = (c: import("@/lib/tableTypes").Cell | undefined) => (c?.s === "value" ? c.v : "");
 let mode: "list" | "table" | "lookalikes" = "list";
 let lastTab: TabK = "opps";
@@ -101,7 +102,8 @@ function TableHead({ onBack }: { onBack: () => void }) {
 function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: () => void; onLike: () => void }) {
   useUi3Head([{ label: "Find" }], "Target Companies");
   useClayBack();
-  const t = useTargets();
+  // The list from the server, 50 rows at a time (targetsPages.ts): sorted, filtered, searched and counted there.
+  const inPipe = useTargetIds(true);
   const acts = useCoActs();
   const toast = useToast();
   const ui = useUi();
@@ -121,7 +123,6 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   const setTab = (k: TabK) => {
     lastTab = k;
     setTabRaw(k);
-    setLimit(PAGE);
     // The address says which list is on screen, so a reload or a shared link opens the same one.
     if (k === "watching" && c.table.tab !== "following") c.table.setTab("following");
     else if (k !== "watching" && c.table.tab === "following") c.table.setTab("all");
@@ -132,7 +133,6 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   }, [c.table.tab]);
   const [tile, setTile] = useState<Tile>("all");
   const [qf, setQf] = useState<QF | null>(null);
-  const [limit, setLimit] = useState(PAGE);
   const q = c.table.query.trim().toLowerCase();
   const fn = c.me.function && c.me.function !== "Other" ? c.me.function : null;
   const hasIcp = !icpEmpty(c.me.icp);
@@ -145,17 +145,16 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
     return m;
   }, [c.legacy.homeProps.data, c.shell.radar.data]);
 
-  // Companies hiring, the one count (lib/countRules.ts hiringOf): Home, this card, My Network and the connector say the same.
-  const hiringN = useMemo(() => hiringOf(c.infos, c.me), [c.infos, c.me]);
+  // Every list and count is worked out on the server, on every company (targetsModel.ts targetsList and targetsCounts):
+  // the tile's "hiring" keeps TRow.hire, "ideal" a good fit that isn't the member's own, the search reads what they see.
+  const ask = useMemo(() => ({ tab, tile, q, qf }), [tab, tile, q, qf]);
+  const pg = useTargetsPages(ask, { me: c.me, byId: c.byId, changed: c.view, inPipe });
+  const t = { loading: pg.loading };
+  const counts = pg.counts;
+  // Companies hiring, the one count (lib/countRules.ts hiringOf, on the server): Home, this card, My Network and the connector say the same.
+  const hiringN = { companies: counts?.hiring ?? 0 };
   // The member's own companies (seats, clients, wins) are never an ideal-client pick.
-  const ideal = t.all.filter((r) => isGoodFit(r.fit) && !r.own);
-  const base = useMemo(() => {
-    let xs = tab === "opps" ? t.opps : tab === "saved" ? t.saved : tab === "watching" ? t.watching : t.all;
-    if (tile === "hiring") xs = xs.filter((r) => r.hire);
-    if (tile === "ideal") xs = xs.filter((r) => isGoodFit(r.fit) && !r.own);
-    if (q) xs = xs.filter((r) => r.i.hay.toLowerCase().includes(q));
-    return xs;
-  }, [tab, tile, q, t.opps, t.saved, t.watching, t.all]);
+  const ideal = { length: counts?.ideal ?? 0 };
   const chip = QFS.find((x) => x.k === qf);
   // A company opened from this list keeps its row (and is marked) until the list itself changes, back from its page too.
   const listKey = JSON.stringify([tab, tile, q, qf]);
@@ -172,13 +171,26 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
       setPinnedRaw(pinStore.m);
     }
   }, [listKey]);
-  const rows = keepPlace(chip ? base.filter(chip.f) : base, (r) => r.i.c.id, pinned);
-  const n = rows.length;
+  const rows = keepPlace(pg.rows, (r) => r.i.c.id, pinned);
+  // The whole list's count, from the server: the rows on screen are its first pages.
+  const n = pg.total ?? rows.length;
+  // The end of the list scrolled into view asks for the next 50, as Show more does.
+  const endRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef(pg.more);
+  moreRef.current = pg.more;
+  const hasMore = pg.next != null;
+  useEffect(() => {
+    const el = endRef.current;
+    if (!el || !hasMore || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && moreRef.current(), { rootMargin: "600px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, rows.length]);
   // Back from a company opened here, or one just opened in its row: the row scrolls into view and is highlighted for a moment (keepOpened.ts).
   const { flashId, flash } = useFlashRow("targets", rows.length > 0);
 
   const head = t.loading
-    ? "Loading every company."
+    ? "Loading your companies."
     : tab === "saved"
       ? n
         ? `${numWord(n)} ${n === 1 ? "company" : "companies"} in your pipeline${chip ? `, ${chip.l.toLowerCase()}` : ""}.`
@@ -267,10 +279,10 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           <div className="m-tabs" role="tablist" aria-label="Lists">
             {(
               [
-                ["opps", "Opportunities", t.opps.length],
-                ["all", "All Companies", t.all.length],
-                ["saved", "In pipeline", t.saved.length],
-                ["watching", "Watching", t.watching.length],
+                ["opps", "Opportunities", counts?.tabs.opps ?? 0],
+                ["all", "All Companies", counts?.tabs.all ?? 0],
+                ["saved", "In pipeline", counts?.tabs.saved ?? 0],
+                ["watching", "Watching", counts?.tabs.watching ?? 0],
               ] as const
             ).map(([k, l, cnt]) => (
               <button key={k} type="button" className="m-tab" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
@@ -303,9 +315,9 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
 
         <div className="m-fchips tg-qf" role="group" aria-label="Quick filters">
           {QFS.map((x) => {
-            const cnt = base.filter(x.f).length;
+            const cnt = counts?.qf[x.k] ?? 0;
             return (
-              <button key={x.k} type="button" className="m-fchip" aria-pressed={qf === x.k} disabled={(t.loading || !cnt) && qf !== x.k} onClick={() => (setQf(qf === x.k ? null : x.k), setLimit(PAGE))}>
+              <button key={x.k} type="button" className="m-fchip" aria-pressed={qf === x.k} disabled={(t.loading || !cnt) && qf !== x.k} onClick={() => setQf(qf === x.k ? null : x.k)}>
                 <Ic n={x.ic} />
                 <span>
                   {x.l} (<Count n={t.loading ? null : cnt} />)
@@ -329,19 +341,19 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           {tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Watching" : "In pipeline"} · <Count n={t.loading ? null : n} />
         </p>
         <h2 className="m-h2 tg-h">{head}</h2>
-        {tab === "opps" && !t.opps.length && !t.loading && (
+        {tab === "opps" && !counts?.tabs.opps && !t.loading && (
           <p className="m-sub tg-why">Opportunities are companies hiring in your function, or a good fit for your practice with a way in. {c.me.icp ? "Widen your ideal client, or" : "Set your ideal client, or"} bring in who you know on Warm Paths.</p>
         )}
 
-        {t.loading && c.fullFailed ? (
-          <ListFailed what="Every company" retry={c.fullFailed} />
+        {t.loading && pg.failed ? (
+          <ListFailed what="Your companies" retry={pg.retry} />
         ) : t.loading ? (
           <Wait line="Loading every company" />
         ) : (
           // A table to assistive technology (table, rows, column headers, cells), laid out by the grid as before.
           // #tp-results: the shell's first Tab stop ("Skip to the page") lands on the companies themselves, so the first row's
           // Open is a few Tabs from the top, not 50 (features audit F20).
-          <div className="m-table tg" role="table" aria-label={tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Companies you watch" : "Companies in your pipeline"} id="tp-results" tabIndex={-1} aria-rowcount={rows.length + 1} style={{ "--cols": cols } as CSSProperties}>
+          <div className="m-table tg" role="table" aria-label={tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Companies you watch" : "Companies in your pipeline"} id="tp-results" tabIndex={-1} aria-rowcount={n + 1} aria-busy={pg.stale || undefined} style={{ "--cols": cols } as CSSProperties}>
             <div className="m-thead" role="row" style={{ "--cols": cols } as CSSProperties}>
               <span role="columnheader">Company</span>
               <span role="columnheader" title={FIT_TIP}>
@@ -359,7 +371,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
               </span>
             </div>
             {rows.length ? (
-              rows.slice(0, limit).map((r, at) => (
+              rows.map((r, at) => (
                 <TRowView
                   key={r.i.c.id}
                   r={r}
@@ -388,19 +400,19 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
             )}
           </div>
         )}
-        {rows.length > limit && (
-          <div className="tg-more">
-            <button type="button" className="m-btn m-btn-secondary" onClick={() => setLimit((l) => l + PAGE)}>
-              Show {Math.min(PAGE, rows.length - limit)} more
+        {!t.loading && hasMore && (
+          <div className="tg-more" ref={endRef}>
+            <button type="button" className="m-btn m-btn-secondary" disabled={pg.busy} aria-busy={pg.busy || undefined} onClick={pg.more}>
+              {pg.busy ? "Loading 50 more" : `Show ${Math.min(PAGE, n - rows.length)} more`}
             </button>
             <span className="m-small">
-              {limit} of {rows.length.toLocaleString("en-US")}
+              {rows.length.toLocaleString("en-US")} of {n.toLocaleString("en-US")}
             </span>
           </div>
         )}
-        {t.hiddenN > 0 && (
+        {(counts?.hiddenN ?? 0) > 0 && (
           <p className="m-small tg-hidden">
-            {plural(t.hiddenN, "company", "companies")} hidden from these lists.{" "}
+            {plural(counts?.hiddenN ?? 0, "company", "companies")} hidden from these lists.{" "}
             <button type="button" className="u3-link" onClick={() => (c.me.ui3Hidden ?? []).forEach((id) => void c.act(ui3Action({ ui3Hide: { id, on: false } }), { quiet: true }))}>
               Show them again
             </button>

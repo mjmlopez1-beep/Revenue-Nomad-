@@ -11,8 +11,8 @@ const publicBenchLive = async () => {
   }
 };
 import { NextRequest, NextResponse } from "next/server";
-import { promisify } from "util";
-import { brotliCompress, constants as zc, gzip } from "zlib";
+import { createHash } from "crypto";
+import { MIN_COMPRESS, compressText, encodingOf, type Enc as CompressEnc } from "@/lib/compress";
 import {
   ABOUT_MAX, ActionError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, touch, viewPatch, viewVersion, type Action,
 } from "@/lib/table";
@@ -37,6 +37,9 @@ import { networkOn } from "@/lib/google/types";
 import { googleConfigured } from "@/lib/google/config";
 import { granolaOn } from "@/lib/granola/types";
 import { sendOn } from "@/lib/send";
+import { errorHealth } from "@/lib/errorRate";
+import { TARGETS_PAGE, targetsPage } from "@/lib/targetsPage";
+import { targetsAsk } from "@/app/post/ui3/targetsModel";
 import { tidy, wellFormed } from "@/lib/tableFields";
 import { SIGNIN_TTL_MS, approveWait, claimWait, createSignIn, isOneTimeToken, newWaitKey, noAccountEmail, oneTimeEmail, redeemCode, redeemLinkFrom, rotateToken } from "@/lib/signin";
 import { listConversations, unreadFor } from "@/lib/messages";
@@ -60,8 +63,6 @@ const COOKIE = "rn_table";
 const WAIT_COOKIE = "rn_wait";
 /** "See it as a member": an admin's view built as a member's (buildView's asMember). Does nothing for anyone else. */
 const AS_MEMBER_COOKIE = "rn_as_member";
-const gz = promisify(gzip);
-const br = promisify(brotliCompress);
 /** The largest request body a POST may carry. The biggest real one (Add with ten people) is a few KB. */
 const MAX_BODY = 64 * 1024;
 
@@ -166,32 +167,10 @@ async function sendNoAccount(req: NextRequest, to: string): Promise<void> {
 
 const JSON_HEADERS = { "content-type": "application/json", "cache-control": "no-store", vary: "Accept-Encoding" };
 
-/** How an answer is compressed. Brotli when the client takes it (every current browser does over https), else gzip. */
-type Enc = "br" | "gzip";
-/** The encoding to answer in, from Accept-Encoding (a coding with q=0 is refused). Null: send it as it is. */
-function encodingFor(req: NextRequest): Enc | null {
-  const ok = new Set<string>();
-  for (const part of (req.headers.get("accept-encoding") ?? "").toLowerCase().split(",")) {
-    const [name, ...params] = part.trim().split(";");
-    const q = params.map((p) => p.trim()).find((p) => p.startsWith("q="));
-    if (name && !(q && Number(q.slice(2)) === 0)) ok.add(name.trim());
-  }
-  return ok.has("br") ? "br" : ok.has("gzip") ? "gzip" : null;
-}
-/** Smaller than this is sent as it is: compressing saves nothing worth the time. */
-const MIN_COMPRESS = 2048;
-/**
- * Brotli quality 5: the member's table (about 1 MB of JSON) comes to about a fifth less than gzip
- * level 6 in about the same time. Higher qualities save a few more KB for several times the CPU.
- */
-const compress = async (body: string, enc: Enc): Promise<Uint8Array<ArrayBuffer>> =>
-  new Uint8Array(
-    enc === "br"
-      ? await br(body, {
-          params: { [zc.BROTLI_PARAM_QUALITY]: 5, [zc.BROTLI_PARAM_MODE]: zc.BROTLI_MODE_TEXT, [zc.BROTLI_PARAM_SIZE_HINT]: Buffer.byteLength(body) },
-        })
-      : await gz(body, { level: 6 }),
-  );
+/** How an answer is compressed (lib/compress.ts). */
+type Enc = CompressEnc;
+const encodingFor = (req: NextRequest): Enc | null => encodingOf(req.headers.get("accept-encoding"));
+const compress = compressText;
 
 /** JSON, compressed when the client accepts it (Next doesn't compress route handlers). */
 async function sendJson(req: NextRequest, data: unknown, extra: Record<string, string> = {}) {
@@ -209,7 +188,15 @@ async function sendJson(req: NextRequest, data: unknown, extra: Record<string, s
  * fires a burst of loads costs one. It is compressed in the encoding the first request asked for;
  * a request that joins it asking for another encoding compresses its own copy once.
  */
-type Built = { body: string; packed: Map<Enc, Promise<Uint8Array<ArrayBuffer>>>; version: string };
+type Built = { body: string; packed: Map<Enc, Promise<Uint8Array<ArrayBuffer>>>; version: string; etag: string };
+/**
+ * The full view's ETag (rel19): a hash of what the member would read, the view's own version left out (it moves with
+ * every change by anyone, most of which change nothing this member sees). Root's refresh sends it back as
+ * If-None-Match, and an unchanged table is a 304 with the version in x-view-version instead of the whole table again.
+ */
+const etagOf = (body: string, version: string) => `"v1-${createHash("sha1").update(version ? body.split(`"version":${JSON.stringify(version)}`).join("") : body).digest("base64url")}"`;
+/** The answer for a page that holds this table already. */
+const notModified = (etag: string, version: string) => new NextResponse(null, { status: 304, headers: { etag, "x-view-version": version, "cache-control": "no-store", vary: "Accept-Encoding" } });
 const viewFlights = new Map<string, { p: Promise<Built>; started: number | null }>();
 const viewKey = (token: string | null, asMember = false, packed = false) => `${token ?? ""}${asMember ? "|member" : ""}${packed ? "|packed" : ""}`;
 /**
@@ -235,7 +222,7 @@ const builtView = (token: string | null, enc: Enc | null, asMember = false, pack
     const view = takeFirst(viewKey(token, asMember)) ?? (await buildView(token, { asMember }));
     // Packed: each company's JSON is kept with its record, and most records are shared between members (packedViewJson).
     const body = packed ? packedViewJson(view) : JSON.stringify(view);
-    const built: Built = { body, packed: new Map(), version: view.version ?? "" };
+    const built: Built = { body, packed: new Map(), version: view.version ?? "", etag: etagOf(body, view.version ?? "") };
     if (enc && body.length > MIN_COMPRESS) {
       const p = compress(body, enc);
       built.packed.set(enc, p);
@@ -254,33 +241,35 @@ const builtView = (token: string | null, enc: Enc | null, asMember = false, pack
  */
 const VIEW_KEEP_MS = 5 * 60_000;
 const VIEW_KEEP_MAX = 64;
-const keptViews = new Map<string, { version: string; at: number; enc: Enc; bytes: Uint8Array<ArrayBuffer> }>();
-function keepView(key: string, version: string, enc: Enc, bytes: Uint8Array<ArrayBuffer>) {
+const keptViews = new Map<string, { version: string; at: number; enc: Enc; bytes: Uint8Array<ArrayBuffer>; etag: string }>();
+function keepView(key: string, version: string, enc: Enc, bytes: Uint8Array<ArrayBuffer>, etag: string) {
   keptViews.delete(key);
-  keptViews.set(key, { version, at: Date.now(), enc, bytes });
+  keptViews.set(key, { version, at: Date.now(), enc, bytes, etag });
   while (keptViews.size > VIEW_KEEP_MAX) keptViews.delete(keptViews.keys().next().value!);
 }
 /**
  * `member`: who the view is for. A kept view is sent only while the state has not changed since it was built.
  */
-function keptView(key: string, enc: Enc | null, member?: string): NextResponse | null {
+function keptView(key: string, enc: Enc | null, member?: string, ifNoneMatch: string | null = null): NextResponse | null {
   const k = keptViews.get(key);
   const now = Date.now();
   // Only a view of the state as it is now: another member's change (a refund, an admin's) must reach this member at once.
   void member;
   const current = k ? k.version === viewVersion() : false;
   if (!k || !enc || k.enc !== enc || !current || now - k.at > VIEW_KEEP_MS || Math.floor(now / 86_400_000) !== Math.floor(k.at / 86_400_000)) return null;
-  return new NextResponse(k.bytes, { headers: { ...JSON_HEADERS, "content-encoding": enc, "x-view-version": k.version } });
+  if (ifNoneMatch === k.etag) return notModified(k.etag, k.version);
+  return new NextResponse(k.bytes, { headers: { ...JSON_HEADERS, "content-encoding": enc, "x-view-version": k.version, etag: k.etag } });
 }
 
 /** The view as an answer, in the encoding this request asked for. */
-async function viewAnswer(view: Built, enc: Enc | null, key?: string): Promise<NextResponse> {
-  const headers = { ...JSON_HEADERS, "x-view-version": view.version };
+async function viewAnswer(view: Built, enc: Enc | null, key?: string, ifNoneMatch: string | null = null): Promise<NextResponse> {
+  const headers = { ...JSON_HEADERS, "x-view-version": view.version, etag: view.etag };
+  if (ifNoneMatch === view.etag) return notModified(view.etag, view.version);
   if (!enc || view.body.length <= MIN_COMPRESS) return new NextResponse(view.body, { headers });
   let p = view.packed.get(enc);
   if (!p) view.packed.set(enc, (p = compress(view.body, enc)));
   const bytes = await p;
-  if (key) keepView(key, view.version, enc, bytes);
+  if (key) keepView(key, view.version, enc, bytes, view.etag);
   return new NextResponse(bytes, { headers: { ...headers, "content-encoding": enc } });
 }
 
@@ -344,6 +333,11 @@ const patchless = (a: Action) =>
  *                  address (QUERY names no place) { today: TodayView }, else { view, first }: the member's view with the
  *                  companies of the list's first 50 rows only (and the one ?c= opens), exactly as the full view has them,
  *                  and `first`, the counts the table's first screen shows on the whole table. 401 signed out.
+ * GET ?targets=1&tab=opps|all|saved|watching&tile=all|hiring|ideal&q=TEXT&qf=KEY&from=N[&n=50]   Target Companies
+ *                  (lib/targetsPage.ts): the rows from N on (50, at most 200), worked out on every company, their companies
+ *                  packed, and every count on the whole list. 401 signed out.
+ * GET ?first=1&place=QUERY&from=N   the list's rows from N on (50) instead of its first page, the same counts.
+ * GET ?errors=1   admins: server errors in the last 5 minutes and the last alert (lib/errorRate.ts errorHealth).
  * GET ?export=1   admins: download the runtime state (a backup).
  * GET ?as=member   admins: the table as a member sees it (so does the cookie rn_as_member=1).
  * GET ?compact=1   the table without its empty cells (lib/viewWire.ts). The page asks for this.
@@ -583,6 +577,11 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
       throw e;
     }
   }
+  // Health's server errors, live (lib/errorRate.ts): the last 5 minutes and the last alert. Admins only.
+  if (req.nextUrl.searchParams.get("errors")) {
+    if (!isAdmin(await memberForToken(token))) return err("Only admins can see server errors.", 403);
+    return NextResponse.json({ errors: errorHealth() }, { headers: { "cache-control": "no-store" } });
+  }
   if (req.nextUrl.searchParams.get("export")) {
     if (!isAdmin(await memberForToken(token))) return err("Only admins can download the export.", 403);
     return sendJson(req, await exportState(), {
@@ -603,18 +602,29 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     // (expired, or from another server), the signed-out view itself, so the landing page draws without a second request
     // (app/ui/shared.tsx fetchFirst, scripts/test-firstvisit.mts).
     if (req.nextUrl.searchParams.get("first") !== null && !token) return err("You're signed out. Sign in again to see your table.", 401);
+    // Target Companies' pages are a member's alone (lib/targetsPage.ts).
+    if (req.nextUrl.searchParams.get("targets") !== null) return err("You're signed out. Sign in again to see your companies.", 401);
     const view: View = { ...(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), granola: granolaOn(), ...(sendOn() ? { send: true } : {}), ...(soonList().length ? { soon: soonList() } : {}), ...(closeHiddenOn() ? { closeHidden: true as const } : {}), ...(skinMode() === "on" ? { skin: true as const } : {}), ...(skinMode() !== "off" ? await publicBenchLive() : {}) } };
     return sendJson(req, view, { "x-view-version": view.version ?? "" });
   }
   // Plans (only while billing is live): a trial due to start, or a month's Pro credits, lands before the view is built. Nothing to do costs nothing.
   await billingVisit(token, origin(req)).catch((e) => console.error("plan visit failed", e));
+  // Target Companies, 50 rows at a time (lib/targetsPage.ts): sorted, filtered, searched and counted here on every
+  // company, the rows' companies packed as the full view packs them. It builds the member's table, so it waits in the view queue.
+  if (req.nextUrl.searchParams.get("targets") !== null) {
+    const q = req.nextUrl.searchParams;
+    const ask = targetsAsk({ tab: q.get("tab"), tile: q.get("tile"), q: q.get("q"), qf: q.get("qf") });
+    const t0 = performance.now();
+    const t = await inSlot(() => targetsPage(token, ask, Number(q.get("from") ?? 0), Number(q.get("n") ?? TARGETS_PAGE)));
+    return t ? sendJson(req, t, { "server-timing": `targets;dur=${Math.round(performance.now() - t0)}` }) : err("You're signed out. Sign in again to see your companies.", 401);
+  }
   // The first screen before the full view (lib/firstPage.ts): Today's answer for Today's address, else the list's first page.
   // The list's first page builds the member's whole table, so it waits in the view queue like the view.
   if (req.nextUrl.searchParams.get("first") !== null) {
     const q = req.nextUrl.searchParams;
     const place = q.get("place") ?? "";
     const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || q.get("as") === "member";
-    const opts = { off: q.get("off"), since: q.get("since"), asMember, built: (v: View) => keepFirst(viewKey(token, asMember), v) };
+    const opts = { off: q.get("off"), since: q.get("since"), from: Number(q.get("from") ?? 0), asMember, built: (v: View) => keepFirst(viewKey(token, asMember), v) };
     const f = isHome(place) ? await firstPage(token, place, opts) : await inSlot(() => firstPage(token, place, opts));
     return f ? sendJson(req, f, "view" in f ? { "x-view-version": f.view.version ?? "" } : {}) : err("You're signed out. Sign in again to see your table.", 401);
   }
@@ -629,7 +639,9 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   // ?compact=1 (the page asks for it): empty cells left out, put back by unpackView (lib/viewWire.ts).
   const packed = req.nextUrl.searchParams.get("compact") === "1";
   const key = viewKey(token, asMember, packed);
-  return keptView(key, enc, (await memberForToken(token))?.id) ?? viewAnswer(await builtView(token, enc, asMember, packed), enc, key);
+  // Root's refresh sends the ETag of the table it holds: unchanged, a 304 and the version, not the table again.
+  const inm = req.headers.get("if-none-match");
+  return keptView(key, enc, (await memberForToken(token))?.id, inm) ?? viewAnswer(await builtView(token, enc, asMember, packed), enc, key, inm);
 }
 
 /** The request body as JSON, or null when it is not JSON. "too large" past MAX_BODY, whatever Content-Length says. */

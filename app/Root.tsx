@@ -340,6 +340,19 @@ function prefetchUi3Page() {
   const p = q.get("p");
   const page = q.has("c") ? null : p === "table" ? () => import("./post/ui3/Targets") : p === "radar" ? () => import("./post/ui3/Crystal") : !p ? () => import("./post/ui3/Home") : null;
   if (page) void page().catch(() => null);
+  // Target Companies' first 50 rows, asked for beside the app's code (rel19, lib/targetsPage.ts): its first screen draws
+  // from them, never waiting for the whole table. The list it opens on: Opportunities, or Watching for ?v=following.
+  // The page takes the answer (ui3/targetsPages.ts takeEarly) when it asks for that same list.
+  if (p === "table" && !q.has("c")) {
+    const tab = q.get("v") === "following" ? "watching" : "opps";
+    const text = (q.get("q") ?? "").trim().toLowerCase().slice(0, 200);
+    const u = new URLSearchParams({ targets: "1", tab, tile: "all", from: "0" });
+    if (text) u.set("q", text);
+    (globalThis as { __merlinTargetsEarly?: { key: string; p: Promise<unknown> } }).__merlinTargetsEarly = {
+      key: JSON.stringify([tab, "all", text, null]),
+      p: fetch(`/api/table?${u}`, { cache: "no-store", headers: { accept: "application/json" } }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    };
+  }
 }
 let early: Promise<ViewResult> | null = null;
 let earlyFirst: Promise<FirstResult | null> | null = null;
@@ -491,6 +504,8 @@ function App({ start: drawn = null, beta = false, landing = null, look = null }:
   /** The view on screen is the join answer's Me with no companies (see joined): the table is still on its way. */
   const [viewReady, setViewReady] = useState(true);
   const waitingView = useRef(false);
+  /** The ETag of the whole table the page holds (GET /api/table answers 304 to it while the table is unchanged). */
+  const etagRef = useRef<string | null>(null);
   const syncRef = useRef<() => void>(() => {});
   /** A view with companies reached this page (deriveInSlices ran for it). */
   const hadTable = useRef(false);
@@ -547,9 +562,22 @@ function App({ start: drawn = null, beta = false, landing = null, look = null }:
     try {
       const pending = early;
       early = null;
-      r = signedOut ? { view: signedOut } : await (pending ?? fetchView());
+      // Holding the whole table already: asked as "unless it is still this one" (rel19), so an unchanged table is a 304.
+      const holding = loaded.current && !waitingView.current ? etagRef.current : null;
+      r = signedOut ? { view: signedOut } : await (pending ?? fetchView(holding));
     } catch {
       r = { view: null, error: NETWORK, status: 0, retryAfter: null };
+    }
+    if (r.notModified) {
+      // The table on the page is still the member's table: only its version moved (someone else's change elsewhere), or nothing did.
+      toldBusy.current = false;
+      lastLoad.current = Date.now();
+      fullTries.current = 0;
+      setFullFailed(false);
+      if (g !== gen.current) return waitingView.current ? syncRef.current() : markStaleRef.current();
+      if (r.version) version.current = r.version;
+      stale.current = false;
+      return;
     }
     if (!r.view) {
       // An error answer has no table in it. Keep what is on screen, and try again when the server says
@@ -605,6 +633,7 @@ function App({ start: drawn = null, beta = false, landing = null, look = null }:
     waitingView.current = false;
     setViewReady(true);
     setPartial(null);
+    etagRef.current = r.etag ?? null;
     setView((prev) => reuse(prev, v));
   }, [toast, onDrawn]);
   refreshRef.current = refresh;
@@ -772,6 +801,8 @@ function App({ start: drawn = null, beta = false, landing = null, look = null }:
   const act: Act = useCallback(
     async (a, opts) => {
       gen.current++; // a refresh still in flight predates this action
+      // The page's table is changed here by hand (a flip, a patch, a count kept): the next download is a whole one, never a 304.
+      etagRef.current = null;
       // Follow flips at once; the answer brings the company as the server now has it.
       const flip = a.type === "follow" ? a : null;
       if (flip) setView((v) => (v ? { ...v, companies: v.companies.map((c) => (c.id === flip.companyId ? { ...c, following: flip.on } : c)) } : v));

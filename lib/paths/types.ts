@@ -588,6 +588,9 @@ export interface GetInView {
 
 /* ---------- Warm paths (the new look's map) ---------- */
 
+/** How fresh a Warm paths row's best route is: GET ?warm=1 sends the word and the days, not the line (no page shows it there). */
+export type WarmFresh = Omit<Freshness, "line"> & { line?: string };
+
 /** One company on Warm paths: placed by how well it fits the member (up) and how strong their way in is (across). */
 export interface WarmRow {
   id: string;
@@ -598,12 +601,13 @@ export interface WarmRow {
   /**
    * The one fit (app/post/ui3/model.ts fitFor, lib/idealClient.ts practiceFit): criteria of the member's ideal client it
    * matches (`fit`, which in `fitWords`), out of every one the ideal client names (`fitOf`, 0 while nothing asked is on
-   * file), its band, and the order every list sorts by (`fitOrder`, never shown).
+   * file), its band, and the order every list sorts by (`fitOrder`, never shown). GET ?warm=1 leaves the band out (no page
+   * reads it; app/api/paths/route.ts slimWarm).
    */
   fit: number;
   fitWords: string[];
   fitOf: number;
-  fitBand: FitBand;
+  fitBand?: FitBand;
   fitOrder: number;
   odds: OddsBand;
   hiringNow: boolean;
@@ -628,7 +632,7 @@ export interface WarmRow {
   /** Every person on a route there the member can see, for the People tab. */
   people: { key: string; name: string; sub: string | null; band: PathBand | null }[];
   /** How fresh the best route is. */
-  fresh: Freshness | null;
+  fresh: WarmFresh | null;
   zone: Zone;
   /** Where its mark goes, 0 to 100 each way (50 is the line). */
   x: number;

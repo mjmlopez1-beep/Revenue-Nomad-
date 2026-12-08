@@ -7,17 +7,14 @@
  * app already loads: the table (AppCtx.infos), GET /api/paths (ways in) and the pipeline.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { WarmRow, WarmView } from "@/lib/paths/types";
+import type { WarmView } from "@/lib/paths/types";
 import { ui3Action } from "@/lib/ui3";
 import { useApp } from "../shell/pages";
 import { onPathsChanged, usePaths } from "../network/usePaths";
 import { addTargets, useTargetIds } from "../pipelineStore";
-import type { CoInfo } from "../model";
-import { fit7, openRole, type Fit7, type OpenRole } from "./model";
-import { namedFn } from "../model";
+import { baseRows, targetLists, targetRows } from "./targetsModel";
 import { useToast, type ToastFn } from "../../ui/shared";
 import { setCompanyIntent } from "./companyIntent";
-import { ownCompanyIds } from "@/lib/matchRules";
 
 /* ---------- Warm paths' list, fetched once a visit ---------- */
 
@@ -62,38 +59,12 @@ export function useWarmShared(): WarmSnap {
 
 // The warm list and the ask live in model.ts (pure, so the checks read them); re-exported here for the pages.
 export { askOf, isWarm, knownCount, lockedWarm, warmList, warmPathCount, warmTotal } from "./model";
-import { isGoodFit, isWarm } from "./model";
+
 
 /* ---------- every company, as the new design reads it ---------- */
 
-export interface TRow {
-  i: CoInfo;
-  fit: Fit7;
-  role: OpenRole | null;
-  /**
-   * Hiring for the member's expertise now: an open role in their function (any open role while they
-   * have no function set). The one test behind "Who's hiring for my expertise?", the Hiring now chip,
-   * My Network's gold Hiring now and the Opportunities list, so every count agrees (acceptance F17).
-   */
-  hire: boolean;
-  /**
-   * The member's own: a client now or before (a seat they hold or held, a former employer), or a deal they
-   * won (lib/matchRules.ts ownCompanyIds). Never a prospect: not in Opportunities, never "hiring for my expertise".
-   */
-  own: boolean;
-  /** Ways in there through people the member knows (GET /api/paths counts), or null. */
-  ways: { n: number; first: number } | null;
-  /** Warm paths' row: who the best way in goes through. */
-  warm: WarmRow | null;
-  /**
-   * A way in from the member's own file waits here until the company is opened (WarmView.lockedAt): who stays hidden,
-   * but it counts as a warm way in (Target Companies' "Warm ways in"), and the row says to open it.
-   */
-  lockedWay: boolean;
-  saved: boolean;
-  hidden: boolean;
-  inPipe: boolean;
-}
+// The lists and their order are pure (targetsModel.ts), so the server's paged read works them out the same way.
+export type { TRow } from "./targetsModel";
 
 export function useTargets() {
   const c = useApp();
@@ -101,57 +72,12 @@ export function useTargets() {
   const warm = useWarmShared().data;
   // On the target list, and on its way there (pipelineStore addTargets: added the moment it is tapped).
   const inPipe = useTargetIds(true);
-  const saved = useMemo(() => new Set(c.me.ui3Saved ?? []), [c.me.ui3Saved]);
-  const hidden = useMemo(() => new Set(c.me.ui3Hidden ?? []), [c.me.ui3Hidden]);
-  const warmBy = useMemo(() => new Map((warm?.rows ?? []).map((r) => [r.id, r])), [warm]);
-  const lockedAt = useMemo(() => new Set(warm?.lockedAt ?? []), [warm]);
-  const myFn = namedFn(c.me.function ?? null);
-  const own = useMemo(() => ownCompanyIds({ clients: c.me.clients, yours: c.infos.filter((i) => i.engs.some((e) => e.yours)).map((i) => i.c.id) }), [c.infos, c.me.clients]);
-  const base = useMemo(
-    () =>
-      c.infos.map((i) => {
-        const role = openRole(i, c.me.function ?? null);
-        const mine = own.has(i.c.id);
-        return { i, fit: fit7(i, c.me), role, own: mine, hire: !mine && !!role && (role.mine || !myFn) };
-      }),
-    [c.infos, c.me, myFn, own],
+  const base = useMemo(() => baseRows(c.infos, c.me), [c.infos, c.me]);
+  const lists = useMemo(
+    () => targetLists(targetRows(base, c.me, { counts: paths?.counts ?? null, warm: warm?.rows ?? null, lockedAt: warm?.lockedAt ?? null, inPipe })),
+    [base, c.me, paths, warm, inPipe],
   );
-  const rows: TRow[] = useMemo(
-    () =>
-      base.map((b) => ({
-        ...b,
-        ways: paths?.counts[b.i.c.id] ?? null,
-        warm: warmBy.get(b.i.c.id) ?? null,
-        lockedWay: lockedAt.has(b.i.c.id) && !!b.i.c.hidden,
-        saved: saved.has(b.i.c.id),
-        hidden: hidden.has(b.i.c.id),
-        inPipe: inPipe.has(b.i.c.id),
-      })),
-    [base, paths, warmBy, lockedAt, saved, hidden, inPipe],
-  );
-  const visible = useMemo(() => rows.filter((r) => !r.hidden), [rows]);
-  /**
-   * Opportunities: hiring for the member's function now, or a good fit for their practice that is
-   * hiring or has a warm way in (someone between the member and the company). Best fit first, then hiring.
-   * Kept as built for the owner's review (coordinator, 2026-11-25): a thin ideal client gives few
-   * traits, so hiring in the member's own function always counts.
-   */
-  const opps = useMemo(
-    () =>
-      visible
-        // The member's own client is not an opportunity to win: it shows under All companies, marked as theirs.
-        .filter((r) => !r.fit.client && !r.own && (r.hire || (isGoodFit(r.fit) && (!!r.ways?.n || isWarm(r.warm) || r.lockedWay))))
-        // Best fit first, then hiring in the member's own function (owner audit 2026-12-03: the top row is a top fit).
-        .sort((a, b) => b.fit.order - a.fit.order || Number(b.hire) - Number(a.hire) || (b.ways?.n ?? 0) - (a.ways?.n ?? 0) || a.i.c.name.localeCompare(b.i.c.name)),
-    [visible],
-  );
-  const all = useMemo(() => [...visible].sort((a, b) => b.fit.order - a.fit.order || Number(!!b.role) - Number(!!a.role) || a.i.c.name.localeCompare(b.i.c.name)), [visible]);
-  // Saved is folded into the pipeline (competitive audit section 7: one "keep this" list): the In pipeline tab lists the
-  // pipeline's companies and any saved before the fold (Profile ui3Saved is kept as it was, nothing is moved or lost).
-  const savedRows = useMemo(() => rows.filter((r) => r.inPipe || r.saved), [rows]);
-  // Watching: the companies the member follows (the table's "following" view), hidden from the lists or not.
-  const watching = useMemo(() => rows.filter((r) => r.i.c.following), [rows]);
-  return { rows, opps, all, saved: savedRows, watching, hiddenN: rows.length - visible.length, loading: c.waiting, pathsOn: !!paths };
+  return { ...lists, loading: c.waiting, pathsOn: !!paths };
 }
 
 /* ---------- the actions on a company ---------- */

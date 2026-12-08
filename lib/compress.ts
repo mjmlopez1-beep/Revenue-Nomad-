@@ -1,0 +1,40 @@
+/**
+ * JSON answers compressed for the browser (Next's own compression does not reach route handlers under `next start`:
+ * an answer leaves as it was made). Brotli when the client takes it (every current browser does over https), else
+ * gzip, else as it is. GET /api/table and GET /api/paths use it.
+ */
+import { promisify } from "util";
+import { brotliCompress, constants as zc, gzip } from "zlib";
+
+const gz = promisify(gzip);
+const br = promisify(brotliCompress);
+
+/** How an answer is compressed. */
+export type Enc = "br" | "gzip";
+
+/** The encoding to answer in, from Accept-Encoding (a coding with q=0 is refused). Null: send it as it is. */
+export function encodingOf(acceptEncoding: string | null | undefined): Enc | null {
+  const ok = new Set<string>();
+  for (const part of (acceptEncoding ?? "").toLowerCase().split(",")) {
+    const [name, ...params] = part.trim().split(";");
+    const q = params.map((p) => p.trim()).find((p) => p.startsWith("q="));
+    if (name && !(q && Number(q.slice(2)) === 0)) ok.add(name.trim());
+  }
+  return ok.has("br") ? "br" : ok.has("gzip") ? "gzip" : null;
+}
+
+/** Smaller than this is sent as it is: compressing saves nothing worth the time. */
+export const MIN_COMPRESS = 2048;
+
+/**
+ * Brotli quality 5: the member's table comes to about a fifth less than gzip level 6 in about the same time.
+ * Higher qualities save a few more KB for several times the CPU.
+ */
+export const compressText = async (body: string, enc: Enc): Promise<Uint8Array<ArrayBuffer>> =>
+  new Uint8Array(
+    enc === "br"
+      ? await br(body, {
+          params: { [zc.BROTLI_PARAM_QUALITY]: 5, [zc.BROTLI_PARAM_MODE]: zc.BROTLI_MODE_TEXT, [zc.BROTLI_PARAM_SIZE_HINT]: Buffer.byteLength(body) },
+        })
+      : await gz(body, { level: 6 }),
+  );
