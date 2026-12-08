@@ -15,7 +15,7 @@ import { addTargets, useTargetIds } from "../pipelineStore";
 import type { CoInfo } from "../model";
 import { fit7, openRole, type Fit7, type OpenRole } from "./model";
 import { namedFn } from "../model";
-import type { ToastFn } from "../../ui/shared";
+import { useToast, type ToastFn } from "../../ui/shared";
 import { setCompanyIntent } from "./companyIntent";
 
 /* ---------- Warm paths' list, fetched once a visit ---------- */
@@ -148,12 +148,28 @@ export function useTargets() {
 
 /* ---------- the actions on a company ---------- */
 
+/** The confirmation after Watch is turned on or off: "Watching Acme." or "Stopped watching Acme." */
+export function watchWords(message: string | undefined, on: boolean): string {
+  const m = /^(?:Following|Stopped following) (.+?)\.?$/.exec(message ?? "");
+  const name = m?.[1] ?? "this company";
+  return on ? `Watching ${name}. You hear when it moves.` : `Stopped watching ${name}.`;
+}
+
 export function useCoActs() {
   const c = useApp();
   const [busy, setBusy] = useState<string | null>(null);
   const save = useCallback((id: string, on: boolean) => c.act(ui3Action({ ui3Save: { id, on } })), [c]);
   const hide = useCallback((id: string, on: boolean) => c.act(ui3Action({ ui3Hide: { id, on } })), [c]);
-  const follow = useCallback((id: string, on: boolean) => c.act({ type: "follow", companyId: id, on }), [c]);
+  const toast = useToast();
+  // Watch on or off: a short confirmation in the words the page uses (Watch, not Follow).
+  const follow = useCallback(
+    async (id: string, on: boolean) => {
+      const r = await c.act({ type: "follow", companyId: id, on }, { quiet: true });
+      if (r.ok !== false) toast(watchWords(r.message, on));
+      return r;
+    },
+    [c, toast],
+  );
   /** Add to pipeline: a company the member can see goes in as Target. */
   const addPipe = useCallback(
     async (id: string) => {

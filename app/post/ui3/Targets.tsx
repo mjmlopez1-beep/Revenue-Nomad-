@@ -1,5 +1,7 @@
 "use client";
 
+import { PageShell } from "./frames";
+
 /**
  * Target Companies in the new design (find-design/v5, ref-target-companies-v2): three questions
  * (who's hiring for my expertise, who fits my ideal client, find clients like my past clients),
@@ -221,9 +223,9 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   const cols = "minmax(190px,1.4fr) 64px minmax(190px,1.5fr) minmax(140px,1fr) minmax(100px,.7fr) auto";
 
   return (
-    <main className="tp-main tp-main-page u3 u3p u3-tg" id="tp-page">
+    <PageShell template="list" className="u3-tg">
       <div className="u3-wrap">
-        <Band art="titleSpy" title="Target Companies" lede="Find and prioritize the right companies for your next fractional client." />
+        <Band title="Target Companies" lede="The companies to win as your next client." />
         <IcpSuggestCard />
 
         <h2 className="sr-only">Start from a question</h2>
@@ -402,7 +404,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           </p>
         )}
       </div>
-    </main>
+    </PageShell>
   );
 }
 
@@ -410,6 +412,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
   const c = useApp();
   // One click opens it: the button waits for that answer (no second request, no second toast).
   const [opening, setOpening] = useState(false);
+  const [sheet, setSheet] = useState<"draft" | "refer" | null>(null);
   /** The company's own link in the row: where focus goes once it opens in place, so a keyboard member keeps their place (F19). */
   const coRef = useRef<HTMLAnchorElement>(null);
   const openIt = async () => {
@@ -603,20 +606,21 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
             {CO_ACT_WORDS.pipeline}
           </button>
         )}
+        {/* One main button per row: Draft a note and Refer it open from the three-dot menu. */}
         <span className="tg-quick" data-co-act="draft">
-          <DraftBtn r={personRef ?? deciderRef} className="m-iconbtn sm">
-            <Ic n="send" />
-          </DraftBtn>
+          <DraftBtn r={personRef ?? deciderRef} open={sheet === "draft"} onClose={() => setSheet(null)} />
         </span>
         {!i.c.hidden && (
           <span className="tg-quick" data-co-act="refer">
-            <PassButton company={i.c.id} from="record" className="m-btn m-btn-ghost m-btn-sm" />
+            <PassButton company={i.c.id} from="record" open={sheet === "refer"} onClose={() => setSheet(null)} />
           </span>
         )}
         <RowMenu
           label={`More for ${name}`}
           title={name}
           items={[
+            { icon: "send", label: "Draft a note", sub: personRef ?? deciderRef ? "In your voice, sent only by you" : "Nobody named here yet", disabled: !(personRef ?? deciderRef), onClick: () => setSheet("draft") },
+            ...(!i.c.hidden ? [{ icon: "team" as const, label: "Refer it to a peer", sub: "Free for them", onClick: () => setSheet("refer") }] : []),
             { icon: "building", label: "Open company", sub: i.c.hidden ? "See what opens it" : "Fit, need, who you know", onClick: open },
             { icon: "eye", label: i.c.following ? "Watching" : "Watch", sub: i.c.following ? "Stop watching it" : "Tell me when it moves", onClick: () => void acts.follow(i.c.id, !i.c.following) },
             { icon: "route", label: "Find my warmest introduction", sub: warm || r.ways?.n ? "See the path in" : "No path on file yet", disabled: !warm && !r.ways?.n, onClick: () => (setWarmFocus(i.c.id), c.openPage("warm")) },

@@ -384,6 +384,7 @@ export function SeatCard({
   const ui = useUi();
   const { i, e } = s;
   const [confirm, setConfirm] = useState(false);
+  const [giveMenu, setGiveMenu] = useState(false);
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<string | null>(startAt);
   const [skipped, setSkipped] = useState<string[]>([]);
@@ -702,9 +703,19 @@ export function SeatCard({
                 </button>
               </>
             ) : (
-              <button type="button" className="ys-notme" onClick={() => setConfirm(true)}>
-                {giveUp.link}
-              </button>
+              // Guarded: in the seat's three-dot menu, and a confirm step after it. Never a plain link.
+              <span className="ys-foot-more">
+                <button type="button" className="ys-more" aria-haspopup="menu" aria-expanded={giveMenu} aria-label={`More for this seat`} onClick={() => setGiveMenu((x) => !x)} data-seat-more>
+                  <span aria-hidden>⋯</span>
+                </button>
+                {giveMenu && (
+                  <span className="ys-menu" role="menu">
+                    <button type="button" role="menuitem" className="ys-notme" data-guarded onClick={() => (setGiveMenu(false), setConfirm(true))}>
+                      {giveUp.link}
+                    </button>
+                  </span>
+                )}
+              </span>
             )}
           </footer>
   );

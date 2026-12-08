@@ -1,5 +1,7 @@
 "use client";
 
+import { PageShell } from "./frames";
+
 /**
  * Lookalikes in the new design ("Repeat your success", find-design/v5): pick one of your past
  * clients (the companies of your own seats), see its profile (the traits on file: industry, revenue,
@@ -53,6 +55,7 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
   const [off, setOff] = useState<Set<LikeTrait>>(new Set());
   const [profOpen, setProfOpen] = useState(true);
   const [feat, setFeat] = useState<string | null>(null);
+  const [referOf, setReferOf] = useState<string | null>(null);
   const [cmp, setCmp] = useState<"compare" | "opp">("compare");
   const [lq, setLq] = useState<"hire" | "warm" | "most" | "raised12" | "raised36" | null>(null);
 
@@ -99,26 +102,11 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
   if (c.waiting && !c.infos.length) return <Wait />;
 
   return (
-    <main className="tp-main tp-main-page u3 u3p" id="tp-page">
+    <PageShell template="list">
       <div className="u3-wrap">
         <Band
-          art="titleWalk"
-          eyebrow={
-            <>
-              <Ic n="layers" />
-              Lookalikes
-            </>
-          }
-          title={
-            seed ? (
-              <>
-                Find your next <em>{seed.c.name}.</em>
-              </>
-            ) : (
-              "Repeat your success."
-            )
-          }
-          lede="Discover companies like the clients you've already helped: similar profile, similar needs, and a way in."
+          title={seed ? `Lookalikes of ${seed.c.name}` : "Lookalikes"}
+          lede="Companies like the clients you've already helped, with a way in."
         />
 
         <div className="lk-past">
@@ -296,15 +284,17 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
                                 {CO_ACT_WORDS.pipeline}
                               </button>
                             )}
+                            {/* One main button per row: Refer it opens from the three-dot menu. */}
                             {!i.c.hidden && (
                               <span data-co-act="refer">
-                                <PassButton company={i.c.id} from="record" className="m-btn m-btn-ghost m-btn-sm" />
+                                <PassButton company={i.c.id} from="record" open={referOf === i.c.id} onClose={() => setReferOf(null)} />
                               </span>
                             )}
                             <RowMenu
                               label={`More for ${coName(i)}`}
                               title={coName(i)}
                               items={[
+                                ...(!i.c.hidden ? [{ icon: "team" as const, label: "Refer it to a peer", sub: "Free for them", onClick: () => setReferOf(i.c.id) }] : []),
                                 { icon: "layers", label: "View match details", sub: "Compare it trait by trait", onClick: () => setFeat(i.c.id) },
                                 { icon: "building", label: "Explore company", sub: "Fit, need, who you know, how you get in", onClick: () => c.openCompany(i.c.id) },
                                 { icon: "eye", label: i.c.following ? "Watching" : "Watch", sub: "Tell me when it moves", onClick: () => void acts.follow(i.c.id, !i.c.following) },
@@ -328,7 +318,7 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
           </div>
         )}
       </div>
-    </main>
+    </PageShell>
   );
 }
 

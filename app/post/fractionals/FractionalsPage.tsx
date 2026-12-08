@@ -98,7 +98,7 @@ const tintOf = (id: string) => TINTS[[...id].reduce((n, ch) => (n * 31 + ch.char
 function Face({ r, size = 32 }: { r: Pick<FractionalRec, "id" | "initials" | "locked">; size?: number }) {
   const grey = !r.initials;
   return (
-    <span className="fy-av" aria-hidden style={{ width: size, height: size, flexBasis: size, fontSize: size > 40 ? 15 : 12, background: grey ? "#EEF1EF" : tintOf(r.id) }}>
+    <span className="fy-av" aria-hidden style={{ width: size, height: size, flexBasis: size, fontSize: size > 40 ? 16 : 12, background: grey ? "#EEF1EF" : tintOf(r.id) }}>
       {r.initials ?? "?"}
     </span>
   );
@@ -879,10 +879,12 @@ export function RowAction({ r, reload, wide }: { r: FractionalRec; reload: () =>
   return null;
 }
 
-export function PassButtonFor({ r, className = "btn fy-btn-line" }: { r: FractionalRec; className?: string }) {
+export function PassButtonFor({ r, className = "btn fy-btn-line", open: shown, onClose }: { r: FractionalRec; className?: string; open?: boolean; onClose?: () => void }) {
   const c = useApp();
   const [open, setOpen] = useState(false);
   if (!r.memberId) return null;
+  // Opened from a three-dot menu: no button of its own, only the sheet.
+  if (onClose) return shown ? <PassSheet from="record" to={{ id: r.memberId, first: firstOfRec(r) }} infos={c.infos} onClose={onClose} /> : null;
   const off = r.leads === "off";
   return (
     <>

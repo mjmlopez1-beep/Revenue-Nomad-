@@ -516,8 +516,10 @@ export function TeamBlockOffer({ company, has, onAdd }: { company: string | null
 }
 
 /** One small "Refer it to a peer" button (a Crystal Ball card, a deal's row): the referral sheet for that company. */
-export function PassButton({ company, role, from, className = "btn btn-sm" }: { company: string; role?: string | null; from: PassFrom; className?: string }) {
+export function PassButton({ company, role, from, className = "btn btn-sm", open: shown, onClose }: { company: string; role?: string | null; from: PassFrom; className?: string; open?: boolean; onClose?: () => void }) {
   const [open, setOpen] = useState(false);
+  // Opened from a row's three-dot menu: no button of its own, only the sheet.
+  if (onClose) return shown ? <PassSheet company={company} role={role ?? null} from={from} onClose={onClose} /> : null;
   return (
     <>
       <button type="button" className={className} onClick={() => setOpen(true)} title="Not your fit? Refer it to a peer, free for them.">

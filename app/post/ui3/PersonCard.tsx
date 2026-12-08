@@ -571,7 +571,7 @@ export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts }: {
 }
 
 /** Draft a note, straight from a list row: to the person the row names (someone the member knows, else who decides there). */
-export function DraftBtn({ r, className = "", children }: { r: PersonRef | null; className?: string; children: ReactNode }) {
+export function DraftBtn({ r, className = "", children, open: shown, onClose }: { r: PersonRef | null; className?: string; children?: ReactNode; open?: boolean; onClose?: () => void }) {
   const c = useApp();
   const empty: PersonRef = { companyId: null };
   const { i, p, k } = useResolved(r ?? empty);
@@ -579,6 +579,8 @@ export function DraftBtn({ r, className = "", children }: { r: PersonRef | null;
   const own = useRecipientEmail({ companyId: i?.c.id ?? null, name: card.named ? card.label : null, personId: p?.id ?? null });
   const n = r ? noteOf(c.me, card, i, p, k, own?.email ?? null) : null;
   const [open, setOpen] = useState(false);
+  // Opened from a row's three-dot menu: no button of its own, only the note.
+  if (onClose) return shown && n ? <DraftSheet draft={n} to={{ name: card.label, role: card.title }} hideWarmth={!relOfWarmth(k?.warmth)} onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} /> : null;
   return (
     <>
       <button

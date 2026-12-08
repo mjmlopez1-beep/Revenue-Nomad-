@@ -1,5 +1,7 @@
 "use client";
 
+import { PageShell } from "./frames";
+
 /**
  * Crystal Ball in the new design (find-design/v5 flagship): the editorial top with the count, the
  * new ones and the ideal client; Demand over six months (each company's dated signals on one lane,
@@ -29,7 +31,7 @@ import { goTargets, pipeAddedToast, useCoActs } from "./data";
 import { useTargetIds } from "../pipelineStore";
 import { useToast } from "../../ui/shared";
 import { Ic } from "./icons";
-import { Av, Band, Chip, CoLogo, FitRing, Traits, Wait } from "./parts";
+import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Traits, Wait } from "./parts";
 import { isNoLogo, logoFailed, logoSrc } from "../../ui/shared";
 import { FITS_IDEAL, NOT_IN_FIT, coFacts, coLine, coTitle, fit7, fitCountWhy, openRole, plural } from "./model";
 import { oppTitle } from "./Home";
@@ -137,16 +139,16 @@ export function Ui3Crystal() {
             Back to the overview
           </button>
         </div>
-        <main className="tp-main tp-main-page wb-host cb-host">
+        <PageShell template="list" legacy className="wb-host cb-host">
           <Legacy />
-        </main>
+        </PageShell>
       </>
     );
 
   // Its companies are matched to the whole table (c.byId): until that is here, every count would read low (trust audit, 2026-12-04).
   if (!view || c.waiting)
     return (
-      <main className="tp-main tp-main-page u3 u3p">
+      <PageShell template="list">
         {c.waiting && c.fullFailed ? (
           <div className="u3-wrap empty" role="alert">
             <b>Crystal Ball didn&apos;t load.</b>
@@ -164,7 +166,7 @@ export function Ui3Crystal() {
         ) : (
           <Wait big line="Reading your Crystal Ball" />
         )}
-      </main>
+      </PageShell>
     );
 
   // No ideal client set: Crystal Ball ranks any company by its signals (lib/radar anyCompany), so the page says that, never
@@ -174,21 +176,10 @@ export function Ui3Crystal() {
   const ranges = (view.ranges ?? []).filter((r) => RADAR_RANGES.some((x) => x.range === r.range));
 
   return (
-    <main className="tp-main tp-main-page u3 u3p" id="tp-page">
+    <PageShell template="list">
       <div className="u3-wrap">
         <Band
-          art="titleBall"
-          eyebrow={
-            <>
-              <Ic n="sparkle" />
-              Crystal Ball
-            </>
-          }
-          title={
-            <>
-              See demand before it becomes a <em>job posting.</em>
-            </>
-          }
+          title="Crystal Ball"
           lede={
             anyCo
               ? "Any company, ranked by its signals: where they show it may be planning or ready for its next fractional hire. Set your ideal client to see the ones that fit you."
@@ -337,7 +328,7 @@ export function Ui3Crystal() {
           </>
         )}
       </div>
-    </main>
+    </PageShell>
   );
 }
 
@@ -356,6 +347,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   const fit = fit7(i, c.me);
   const name = row.name ?? coTitle(i);
   const following = i.c.following;
+  const [sheet, setSheet] = useState<"draft" | "refer" | null>(null);
   const first = sigs[0];
   // Free: Explore on a locked company spends the day's one free open, so the button says so (CrystalOpen's words).
   const cb = i.c.hidden && !row.name ? crystalButton(c.me) : null;
@@ -385,6 +377,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
     }
   };
   const dec = i.c.hidden || mine.length ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring/i.test(x.p.cells.relationship?.s === "value" ? x.p.cells.relationship.v : "")) ?? null;
+  const draftRef = dec ? { companyId: i.c.id, recordId: dec.p.id, label: dec.p.cells.name?.s === "value" ? dec.p.cells.name.v : undefined, named: true } : mine[0] ? { companyId: i.c.id, knownKey: mine[0].key, recordId: mine[0].record, label: mine[0].name, named: true } : null;
   return (
     <article className={`op${open ? " open" : ""}${r.fresh ? " fresh" : ""}`} data-card={row.id}>
       {/* The whole card opens the record (owner beta 2026-12-03: "I click it, it does nothing"): the name's button stretches
@@ -430,39 +423,42 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           <button type="button" className="m-btn m-btn-primary m-btn-sm" data-co-act="open" onClick={onExplore} title={go !== CO_ACT_WORDS.open ? "Opens this company with everything on it, free. One a day on Free." : undefined}>
             {go}
           </button>
-          {lockedAdd ? (
-            <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-add-pipe disabled={opening} aria-busy={opening || undefined} onClick={() => void openAndAdd()} title="Opens it free, then adds it to your pipeline.">
-              <Ic n="plus" />
-              Add to pipeline
-            </button>
-          ) : null}
-          {!i.c.hidden &&
-            (inPipe ? (
-              <span className="m-btn m-btn-done m-btn-sm" data-in-pipe data-co-act="pipeline">
-                <Ic n="check" />
-                {IN_PIPELINE}
-              </span>
-            ) : (
-              <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-add-pipe data-co-act="pipeline" disabled={acts.busy === i.c.id} onClick={() => void addPipe()}>
-                <Ic n="plus" />
-                {CO_ACT_WORDS.pipeline}
-              </button>
-            ))}
+          {/* In the pipeline already: said where the add would be. Adding is in the three-dot menu (one main button per row). */}
+          {!i.c.hidden && inPipe && (
+            <span className="m-btn m-btn-done m-btn-sm" data-in-pipe data-co-act="pipeline">
+              <Ic n="check" />
+              {IN_PIPELINE}
+            </span>
+          )}
+          {/* One main button per row: Draft a note, Refer it and Watch open from the three-dot menu. */}
           {!i.c.hidden && (
             <span data-co-act="draft">
-              <DraftBtn r={dec ? { companyId: i.c.id, recordId: dec.p.id, label: dec.p.cells.name?.s === "value" ? dec.p.cells.name.v : undefined, named: true } : mine[0] ? { companyId: i.c.id, knownKey: mine[0].key, recordId: mine[0].record, label: mine[0].name, named: true } : null} className="m-iconbtn sm">
-                <Ic n="send" />
-              </DraftBtn>
+              <DraftBtn r={draftRef} open={sheet === "draft"} onClose={() => setSheet(null)} />
             </span>
           )}
           {!i.c.hidden && (
             <span data-co-act="refer">
-              <PassButton company={i.c.id} from="crystal" className="m-btn m-btn-ghost m-btn-sm" />
+              <PassButton company={i.c.id} from="crystal" open={sheet === "refer"} onClose={() => setSheet(null)} />
             </span>
           )}
-          <button type="button" className="m-iconbtn sm" onClick={onWatch} aria-pressed={following} aria-label={following ? `Watching ${name}` : `Watch ${name}`} title={following ? "Watching. Merlin tells you when it moves." : "Watch: tell me when it moves"}>
-            <Ic n={following ? "check" : "eye"} />
-          </button>
+          <RowMenu
+            label={`More for ${name}`}
+            title={name}
+            items={[
+              ...(lockedAdd
+                ? [{ icon: "plus" as const, label: CO_ACT_WORDS.pipeline, sub: "Opens it free, then adds it", disabled: opening, onClick: () => void openAndAdd() }]
+                : !i.c.hidden && !inPipe
+                  ? [{ icon: "plus" as const, label: CO_ACT_WORDS.pipeline, sub: "In as a target", disabled: acts.busy === i.c.id, onClick: () => void addPipe() }]
+                  : []),
+              ...(!i.c.hidden
+                ? [
+                    { icon: "send" as const, label: CO_ACT_WORDS.draft, sub: draftRef ? "In your voice, sent only by you" : "Nobody named here yet", disabled: !draftRef, onClick: () => setSheet("draft") },
+                    { icon: "team" as const, label: "Refer it to a peer", sub: "Free for them", onClick: () => setSheet("refer") },
+                  ]
+                : []),
+              { icon: following ? ("check" as const) : ("eye" as const), label: following ? "Watching" : "Watch", sub: following ? "Stop watching it" : "Tell me when it moves", onClick: onWatch },
+            ]}
+          />
           <button type="button" className="m-iconbtn sm plain wm" onClick={onWhy} aria-expanded={open} aria-label="Why it matters" title="Why it matters">
             <Ic n="down" />
           </button>
