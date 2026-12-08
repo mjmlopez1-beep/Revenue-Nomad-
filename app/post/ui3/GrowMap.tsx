@@ -13,7 +13,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import type { MapView } from "@/lib/grow";
-import type { MapCo, MapFr } from "@/lib/growCore";
+import { COLD_STOP, type MapCo, type MapFr } from "@/lib/growCore";
 import { loadGrowMap, openInviteKnown } from "../growStore";
 import { takeOpenedGrow, useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
@@ -101,7 +101,7 @@ export function GrowMap({ preload }: { preload?: MapView }) {
           <h2 className="m-h2" id="gm-h">
             Your map
           </h2>
-          <p className="m-sub">Each fractional you know brings the companies they held seats at. Those are warm paths for you.</p>
+          <p className="m-sub">{COLD_STOP} Each fractional you know brings the companies they held seats at. Those are warm paths in, not cold outreach.</p>
         </div>
         <button type="button" className="m-btn m-btn-primary gm-invite" onClick={openInviteKnown} data-invite-more>
           <Ic n="plus" />

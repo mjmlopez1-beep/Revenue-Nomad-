@@ -90,6 +90,9 @@ console.log("\nContact states");
   const c2c = PM.cardOf({ me, co: { ...TX, locked: true, words: "A logistics company" }, p: hidden, clay: { on: true } });
   const s2c = PM.contactState(c2c, "email", { clay: clayOn });
   check("2. at a locked company: it opens with the company (described, never named)", s2c.k === "unlock" && s2c.via === "company" && c2c.label.includes("a locked company") && !c2c.label.includes("Lattice"), { s2c, label: c2c.label });
+  // Owner 2026-12-08 (rel18): the email and phone at a locked company read "Opens with the company" alone, never beside "On Merlin: unlock it".
+  const s2cp = PM.contactState(c2c, "phone", { clay: clayOn });
+  check("2. at a locked company, email and phone: the head is \"Opens with the company\" and nothing else (no \"On Merlin: unlock it\", no line under it)", [s2c, s2cp].every((x) => x.k === "unlock" && x.via === "company" && PM.contactHead(x) === "Opens with the company" && PM.contactSub(x, "Tess") === "" && !/unlock it/i.test(PM.contactHead(x))), { s2c, s2cp });
 
   const c3 = PM.cardOf({ me, co: TX, p: tess, clay: { on: true } });
   const ready = PM.contactState(c3, "email", { clay: clayOn, site: true });
@@ -111,9 +114,11 @@ console.log("\nContact states");
   const ph = PM.contactState(c3, "phone", { clay: clayOn, site: true });
   check("3. a missing phone: \"Phone not on file\", never a Clay button (Clay finds emails only)", ph.k === "missing" && ph.clay === "off" && PM.contactHead(ph) === "Phone not on file" && /Clay finds work emails only/.test(PM.contactSub(ph, "Tess")) && !c3.clay.phone, ph);
   const card = src("app/post/ui3/PersonCard.tsx");
-  check("the person view draws each state with its one action: Unlock, Unlock name and title, Opens with the company (words, never a button: owner 2026-12-08), the find-email button (ClayEnrich: ready, connect or never), Add the company's website or HQ, Add it, Use it and Add it to Merlin", /Unlock \{s\.field === "email" \? "email" : "phone"\} · <span \{\.\.\.spendMark\(s\.price \?\? 1\)\}>\{creditsWord\(s\.price \?\? 1\)\}<\/span>/.test(card) && /Unlock name and title/.test(card) && /data-opens-with>[\s\S]{0,60}Opens with the company/.test(card) && /<ClayEnrich /.test(card) && /s\.clay === "ready" \|\| s\.clay === "connect" \|\| s\.clay === "never"/.test(card) && /Add the company's website/.test(card) && /Add the company's HQ/.test(card) && /<AddToMerlin /.test(card) && /Use it/.test(card));
+  check("the person view draws each state with its one action: Unlock, Unlock name and title, Opens with the company (words, never a button: owner 2026-12-08), the find-email button (ClayEnrich: ready, connect or never), Add the company's website or HQ, Add it, Use it and Add it to Merlin", /Unlock \{s\.field === "email" \? "email" : "phone"\} · <span \{\.\.\.spendMark\(s\.price \?\? 1\)\}>\{creditsWord\(s\.price \?\? 1\)\}<\/span>/.test(card) && /Unlock name and title/.test(card) && /data-opens-with>\s*<Ic n="lock" \/>\s*\{contactHead\(s\)\}/.test(card) && /<ClayEnrich /.test(card) && /s\.clay === "ready" \|\| s\.clay === "connect" \|\| s\.clay === "never"/.test(card) && /Add the company's website/.test(card) && /Add the company's HQ/.test(card) && /<AddToMerlin /.test(card) && /Use it/.test(card));
   // Owner 2026-12-08: a locked company's person cards repeated "See what opens the company" on every email and phone.
-  check("a locked company's email and phone say it opens with the company in words, never a button of their own", /else if \(s\.k === "unlock" && s\.via === "company"\)[\s\S]{0,400}?<span className="pc-st-note" data-opens-with>/.test(card) && !/s\.via === "company"\)\s*act = \(\s*<button/.test(card));
+  check("a locked company's email and phone say it opens with the company in words, with the lock, in the head alone: no action, no line under it, never a button of their own", /s\.k === "unlock" && s\.via === "company" \? \(\s*<b className="pc-st-note" data-opens-with>\s*<Ic n="lock" \/>/.test(card) && /contactSub\(s, first\) && <small>/.test(card) && !/s\.via === "company"\)\s*act = /.test(card));
+  const cp = src("app/post/ui3/CompanyPeople.tsx");
+  check("a seat holder's email at a locked company: \"Opens with the company\" with the lock, never \"On Merlin: unlock it\" beside it", /w\.act === "company" \? \(\s*<b className="pc-st-note" data-opens-with>\s*<Ic n="lock" \/>\s*Opens with the company/.test(cp) && !/w\.act === "see" \|\| w\.act === "company" \? "On Merlin: unlock it"/.test(cp) && !/Who held this seat opens with the company\./.test(cp));
   check("an unlock is the record's own unlock (it quotes, asks first, offers Undo): ui.unlock, never a spend of its own", /onClick=\{\(\) => void ui\.unlock\(fact\)\}/.test(card) && !/fetch\(/.test(card));
 }
 

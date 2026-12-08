@@ -350,7 +350,7 @@ export function SettingsPage() {
         />
       )}
       {sec === "notif" && <NotifSec integ={integ} setInteg={setInteg} say={say} onSlack={() => go("conn", "slack")} />}
-      {sec === "sig" && <SigSec canClose={canClose} st={sigSt} setSig={setSig} />}
+      {sec === "sig" && <SigSec canClose={canClose} st={sigSt} setSig={setSig} say={say} />}
       {sec === "priv" && <PrivSec say={say} />}
       {sec === "agents" && <AgentsSec apps={apps} />}
       {sec === "plan" && <PlanSec />}
@@ -1049,12 +1049,50 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
 
 /* ---------- Signature ---------- */
 
-function SigSec({ canClose, st, setSig }: { canClose: boolean; st: ReturnType<typeof useMySignature>[0]; setSig: ReturnType<typeof useMySignature>[1] }) {
+/**
+ * "Sent with Merlin" (lib/sentWith.ts): the small line with Merlin's link at the foot of the proposals, contracts and
+ * signed copies the member sends clients. On by default. Close members can turn it off; on any other plan the row says
+ * so at the switch (the limit, where it applies).
+ */
+function SentWithRow({ canClose, say }: { canClose: boolean; say: (t: string, err?: boolean) => void }) {
+  const c = useApp();
+  const [busy, setBusy] = useState(false);
+  const on = c.me.sentWith !== false;
+  if (!canClose)
+    return (
+      <div className="st-act" data-sent-with-row="locked">
+        <span className="st-two">
+          <strong>Sent with Merlin</strong>
+          <span>A small &quot;Sent with Merlin&quot; line shows at the foot of the proposals and contracts you send clients. Turning it off is part of {closeTierName()}.</span>
+        </span>
+      </div>
+    );
+  return (
+    <div data-sent-with-row="switch">
+      <SwitchRow
+        id="st-sent-with"
+        t="Show Sent with Merlin"
+        d="A small line at the foot of the proposals, contracts and signed copies you send clients, with a link to Merlin. Nothing about you or your client goes with it."
+        on={on}
+        busy={busy}
+        onFlip={async () => {
+          setBusy(true);
+          const r = await c.act({ type: "settings", sentWith: !on }, { quiet: true, silentError: true });
+          setBusy(false);
+          say(r.message || (r.ok ? "Saved." : "That didn't go through. Try again."), !r.ok);
+        }}
+      />
+    </div>
+  );
+}
+
+function SigSec({ canClose, st, setSig, say }: { canClose: boolean; st: ReturnType<typeof useMySignature>[0]; setSig: ReturnType<typeof useMySignature>[1]; say: (t: string, err?: boolean) => void }) {
   const c = useApp();
   if (!canClose)
     return (
       <div className="st-body">
         <div className="st-col">
+          <SentWithRow canClose={false} say={say} />
           <div className="st-callout">
             <span>
               <strong>Your signature is part of {closeTierName()}.</strong> With {closeTierName()} you sign {c.me.soon?.keys.includes("proposals") ? "a contract" : "a proposal"} as it goes out, or countersign in one tap after your client signs.
@@ -1068,7 +1106,10 @@ function SigSec({ canClose, st, setSig }: { canClose: boolean; st: ReturnType<ty
     );
   return (
     <div className="st-body">
-      <div className="st-col st-sig">{st.loaded ? <MySignature value={st.sig} name={st.name} title={st.title} onChange={setSig} /> : <div className="st-wait" aria-busy="true" />}</div>
+      <div className="st-col st-sig">
+        {st.loaded ? <MySignature value={st.sig} name={st.name} title={st.title} onChange={setSig} /> : <div className="st-wait" aria-busy="true" />}
+        <SentWithRow canClose say={say} />
+      </div>
       <Side kicker="HOW IT IS USED" label="How it is used" foot="Your name and title come from Profile and card.">
         <SideLines
           lines={[

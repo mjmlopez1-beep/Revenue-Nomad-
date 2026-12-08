@@ -33,6 +33,7 @@ import { ActivityNotice, useProposalActivity } from "./activity";
 import { Rich, inline, itemsOf } from "../post/proposals3/rich";
 import "./client3.css";
 import "./page3.css";
+import { SentWithLine } from "./SentWith";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
@@ -219,7 +220,7 @@ export function Page3(p: Omit<Body3, "b">) {
  * with the sender's card, the page, and on a phone the foot bar. The live link, "Preview as the
  * client" and Present all draw this one component from the same payload, so they cannot differ.
  */
-export function BuyerPage({ c, title, prepared, openUntil, pick, onPick, open, onAccept, accept, foot = true, children, className, notice }: { c: Client3; title: string; prepared: string | null; openUntil: string | null; pick: MoneyPick; onPick?: (p: MoneyPick) => void; open: boolean; onAccept: () => void; accept: React.ReactNode; foot?: boolean; children?: React.ReactNode; className?: string; /** The live link's line on reading activity, under the page. */ notice?: React.ReactNode }) {
+export function BuyerPage({ c, title, prepared, openUntil, pick, onPick, open, onAccept, accept, foot = true, children, className, notice, sentWith }: { c: Client3; title: string; prepared: string | null; openUntil: string | null; pick: MoneyPick; onPick?: (p: MoneyPick) => void; open: boolean; onAccept: () => void; accept: React.ReactNode; foot?: boolean; children?: React.ReactNode; className?: string; /** The live link's line on reading activity, under the page. */ notice?: React.ReactNode; /** "Sent with Merlin" under the page (lib/sentWith.ts): false when the sender turned it off on Close, absent in the member's own editor. */ sentWith?: boolean }) {
   const m = useMemo(() => moneyOf(c), [c]);
   const [toc, setToc] = useState<boolean | null>(null);
   const [at, setAt] = useState<string | null>(c.blocks[0]?.id ?? null);
@@ -283,6 +284,11 @@ export function BuyerPage({ c, title, prepared, openUntil, pick, onPick, open, o
       <main className="c3-main">
         <Page3 c={c} pick={pick} onPick={onPick} locked={!open} title={title} prepared={prepared} openUntil={openUntil} accept={accept} />
         {notice ? <div className="c3-notice">{notice}</div> : null}
+        {sentWith !== undefined ? (
+          <div className="c3-sentwith">
+            <SentWithLine src="proposal" on={sentWith} />
+          </div>
+        ) : null}
       </main>
       {open && foot ? (
         <div className="c3-bar">
@@ -448,7 +454,7 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
       </>
     ));
   return (
-    <BuyerPage c={c} title={v.doc.title} prepared={v.doc.preparedAt} openUntil={v.expiresAt} pick={pick} onPick={onPick} open={open} onAccept={start} accept={acceptNode} foot={!step} notice={open ? <ActivityNotice sender={c.author.name} /> : v.status === "signed" && v.sealed ? <ActivityNotice sender={c.author.name} signed /> : null}>
+    <BuyerPage c={c} title={v.doc.title} prepared={v.doc.preparedAt} openUntil={v.expiresAt} pick={pick} onPick={onPick} open={open} onAccept={start} accept={acceptNode} foot={!step} sentWith={v.sentWith ?? true} notice={open ? <ActivityNotice sender={c.author.name} /> : v.status === "signed" && v.sealed ? <ActivityNotice sender={c.author.name} signed /> : null}>
       {step === "code" || step === "decline" ? (
         <div className="c3-sheet" role="dialog" aria-modal="true" aria-labelledby="c3-sheet-h" style={{ "--c-accent": c.brand.accent, "--c-on-accent": c.brand.onAccent, "--c-ink": c.brand.ink } as React.CSSProperties}>
           <div className="c3-sheet-in">

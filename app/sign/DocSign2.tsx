@@ -29,6 +29,7 @@ import "../ui/pdf.css";
 import "./sign.css";
 import "./sign2.css";
 import { LinkGone } from "./LinkGone";
+import { SentWithLine } from "./SentWith";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
@@ -333,6 +334,7 @@ export function DocSign2({ token }: { token: string }) {
             Sent by {v.from.name} with Merlin. Each signature is checked with a code to the signer&#39;s email. Document fingerprint (SHA-256): <span className="sg-hash">{v.sha256}</span>
           </p>
           {(v.status === "open" || v.status === "waiting") && <ActivityNotice sender={v.from.name} />}
+          <SentWithLine src="contract" on={v.sentWith} />
           <SignLegal />
         </footer>
       </main>

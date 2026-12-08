@@ -93,7 +93,8 @@ function useInviter(): string | null {
       } catch {
         ref = null;
       }
-    if (!ref) return;
+    // "Sent with Merlin" (?ref=sent, lib/sentWith.ts) is no invite: nobody to name.
+    if (!ref || ref === "sent") return;
     const ctl = new AbortController();
     fetch(`/api/table?ref=${encodeURIComponent(ref)}`, { cache: "no-store", signal: ctl.signal })
       .then((r) => (r.ok ? r.json() : null))

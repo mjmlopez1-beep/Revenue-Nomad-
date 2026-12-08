@@ -27,6 +27,7 @@ import { ActivityNotice, useProposalActivity } from "./activity";
 import "./sign.css";
 import "./clientview.css";
 import { LinkGone } from "./LinkGone";
+import { SentWithLine } from "./SentWith";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
@@ -830,12 +831,11 @@ export function SignView({ token, first }: { token: string; /** The link already
         />
 
         <footer className="sg-foot cv-foot">
-          <p>
-            <strong>Sent with Merlin.</strong> {d.from.name} sent this with Merlin, from Revenue Nomad. Merlin keeps the signed copy and an audit trail: when it was sent, opened, the email confirmed and signed.
-          </p>
+          <p>{d.from.name} sent this with Merlin, from Revenue Nomad. Merlin keeps the signed copy and an audit trail: when it was sent, opened, the email confirmed and signed.</p>
           <p>
             Document fingerprint (SHA-256): <span className="sg-hash">{v.hash}</span>
           </p>
+          <SentWithLine src="proposal" on={v.sentWith} />
           <SignLegal />
         </footer>
       </main>

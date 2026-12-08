@@ -14,6 +14,7 @@ import { post } from "../ui/shared";
 import { PERSON_NAME_RE } from "@/lib/tableFields";
 import type { Me } from "@/lib/tableTypes";
 import { betaNow, dropBeta } from "./beta";
+import { dropSent, sentNow } from "./sent";
 import { useLinkWait } from "./linkWait";
 
 /** Under the code box: what the first screen in Merlin will be (owner audit 2026-12-03). */
@@ -110,8 +111,11 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
     setError(null);
     // Through the beta link: { src? } goes with the join, so the new member is a beta member. Without it, a normal join.
     const beta = betaNow();
-    const r = await post<{ ok?: boolean; sent?: boolean; me?: Me }>({ join: { name: n, email, ref: readRef(), code: readCode(), ...(beta ? { beta } : {}) } });
+    // Through "Sent with Merlin" (lib/sentWith.ts): where the line was goes with the join, a count for Admin Health only.
+    const sentFrom = sentNow();
+    const r = await post<{ ok?: boolean; sent?: boolean; me?: Me }>({ join: { name: n, email, ref: readRef(), code: readCode(), ...(beta ? { beta } : {}), ...(sentFrom ? { sent: sentFrom } : {}) } });
     if (!r.error && beta) dropBeta();
+    if (!r.error && sentFrom) dropSent();
     if (r.error) {
       setBusy(false);
       const member = MEMBER_RE.test(r.error);

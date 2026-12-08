@@ -525,15 +525,23 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
           <div className="pc-st" data-state={w.act === "see" || w.act === "company" ? "unlock" : "missing"} data-field="email">
             <span className="pc-st-h">
               <span className="pc-st-l">Email</span>
-              <b>{w.act === "see" || w.act === "company" ? "On Merlin: unlock it" : "Not on Merlin yet"}</b>
+              {/* A locked company: one line with the lock, never "On Merlin: unlock it" beside it (owner 2026-12-08). */}
+              {w.act === "company" ? (
+                <b className="pc-st-note" data-opens-with>
+                  <Ic n="lock" />
+                  Opens with the company
+                </b>
+              ) : (
+                <b>{w.act === "see" ? "On Merlin: unlock it" : "Not on Merlin yet"}</b>
+              )}
             </span>
-            <small>
-              {w.act === "see"
-                ? "Who held this seat is on Merlin. 1 credit opens who it is and their role. Merlin asks before it spends."
-                : w.act === "company"
-                  ? "Who held this seat opens with the company."
+            {w.act !== "company" && (
+              <small>
+                {w.act === "see"
+                  ? "Who held this seat is on Merlin. 1 credit opens who it is and their role. Merlin asks before it spends."
                   : `${noEmailWords(firstName)} ${s.member ? "Message them on Merlin instead." : s.invite ? "Invite them to connect: the note carries their seat's claim link, and you send it yourself." : "Find them on LinkedIn to reach them."}`}
-            </small>
+              </small>
+            )}
           </div>
         )}
         <span className="pc-st-a">

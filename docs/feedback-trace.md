@@ -115,3 +115,18 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 4 | Clay for contacts: the outcome is the member's alone | Clay for contacts | `scripts/test-clay.mts` | `the outcome is kept for Jordan alone, under k` |
 | Dec 4 | Loading screen: the new mark, never the old lockup | loading logo | `scripts/test-studio.mts` | `served: the page's first HTML is the shell with the new mark in it, never the old lockup` |
 | Dec 4 | The visitor's shell: the new mark on the dark bar | loading logo | `scripts/test-studio.mts` | `the visitor's shell: the landing's own dark bar with the new mark, never the old lockup` |
+
+## December 8: peer growth release (rel18)
+
+| Date | Feedback item | Source | Test file | Check |
+| --- | --- | --- | --- | --- |
+| Dec 8 | A locked company's email and phone show only Opens with the company, with the lock | rel18 owner list | `scripts/test-people.mts` | `a locked company's email and phone say it opens with the company in words, with the lock, in the head alone: no action, no line under it, never a button of their own` |
+| Dec 8 | The person card draws the lock and those words in the head | rel18 owner list | `scripts/test-peergrow.mts` | `the card draws the lock and those words in the head, with no action of its own` |
+| Dec 8 | The weekly email has one map line, the tile's counts, only when something is new | rel18 owner list | `scripts/test-peergrow.mts` | `the weekly email's counts are the tile's counts (one buildMap)` |
+| Dec 8 | No map line in a week with nothing new on the map | rel18 owner list | `scripts/test-peergrow.mts` | `nothing new on the map, or no map: no map line at all` |
+| Dec 8 | Never an invented number in the map line | rel18 owner list | `scripts/test-peergrow.mts` | `never an invented number: new can't exceed the total, and anything that isn't a count is nothing` |
+| Dec 8 | Every growth email keeps the compact pine wordmark header | rel18 owner list | `scripts/test-peergrow.mts` | `every growth email: the compact pine wordmark bar, the same as the live release's, and no image` |
+| Dec 8 | Sent with Merlin on proposals, contracts and signed copies, with a tagged link | rel18 owner list | `scripts/test-peergrow.mts` | `proposals, contracts and signed copies carry the line, tagged with where it is` |
+| Dec 8 | Close members can turn Sent with Merlin off; on other plans the limit is said | rel18 owner list | `scripts/test-peergrow.mts` | `on Free, turning it off is refused, and says it is part of Close` |
+| Dec 8 | Admin Health counts visits and sign-ups from Sent with Merlin | rel18 owner list | `scripts/test-peergrow.mts` | `Admin Health shows the visits and sign-ups` |
+| Dec 8 | The growth story: stop cold pitching, in the growth emails | rel18 owner list | `scripts/test-peergrow.mts` | `the growth emails tell it: the invite, the reminder, you already know each other` |

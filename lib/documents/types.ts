@@ -165,6 +165,8 @@ export interface DocumentRec {
 /* ---------- what a signer gets ---------- */
 
 export interface DocSignerView {
+  /** "Sent with Merlin" at the page's foot (lib/sentWith.ts): false when the sender turned it off on Close. Set by app/api/sign. */
+  sentWith?: boolean;
   kind: "document";
   status: "open" | "waiting" | "signed" | "declined" | "void" | "expired" | "done";
   title: string;

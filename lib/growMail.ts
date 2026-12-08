@@ -31,11 +31,12 @@ export function inviteEmail(o: FavorIn & { link: string; stopUrl: string }) {
   const link = oneLine(o.link);
   const why = `${firstOf(o.inviter)} asked Merlin to send you this. Merlin sends one reminder at most, then stops.`;
   const f = foot([why], o.stopUrl);
-  const text = [w.head, "", w.lead, ...(w.reason ? ["", w.reason] : []), "", `${JOIN_WORDS}: ${link}`, "", w.foot, "", ...f.text].join("\n");
+  const text = [w.head, "", w.lead, ...(w.reason ? ["", w.reason] : []), "", w.story, "", `${JOIN_WORDS}: ${link}`, "", w.foot, "", ...f.text].join("\n");
   const body = [
     mailH(escHtml(w.head)),
     mailP(escHtml(w.lead)),
     w.reason ? mailCallout(escHtml(w.reason)) : "",
+    mailP(escHtml(w.story)),
     mailButton(link, JOIN_WORDS, "margin:8px 0 20px"),
     mailSmall(escHtml(w.foot), "margin:0;"),
   ].join("\n");
@@ -48,8 +49,8 @@ export function remindEmail(o: { inviter: string; daysLeft: number; link: string
   const w = remindWords(o);
   const link = oneLine(o.link);
   const f = foot([`${firstOf(o.inviter)} asked Merlin to send you an invite.`], o.stopUrl);
-  const text = [w.head, "", w.lead, "", `${JOIN_WORDS}: ${link}`, "", w.foot, "", ...f.text].join("\n");
-  const body = [mailH(escHtml(w.head)), mailP(escHtml(w.lead)), mailButton(link, JOIN_WORDS, "margin:8px 0 20px"), mailSmall(escHtml(w.foot), "margin:0;")].join("\n");
+  const text = [w.head, "", w.lead, "", w.story, "", `${JOIN_WORDS}: ${link}`, "", w.foot, "", ...f.text].join("\n");
+  const body = [mailH(escHtml(w.head)), mailP(escHtml(w.lead)), mailP(escHtml(w.story)), mailButton(link, JOIN_WORDS, "margin:8px 0 20px"), mailSmall(escHtml(w.foot), "margin:0;")].join("\n");
   const html = mailShell({ title: w.subject, preheader: w.lead.slice(0, 120), body, link, art: "letter", footer: f.html });
   return { subject: w.subject, text, html, fromName: `${oneLine(o.inviter).slice(0, 60)} via Merlin` };
 }
@@ -59,11 +60,12 @@ export function knownEmail(o: { name: string; title: string | null; justJoined: 
   const w = knownWords(o);
   const why = "Merlin tells you when someone you have in your contacts or connections is on Merlin and has you in theirs too. Nobody else sees your contacts.";
   const f = foot([why], undefined, o.settingsUrl);
-  const text = [w.head, "", w.lead, "", w.reason, "", `${w.hi}: ${oneLine(o.hiUrl)}`, `${w.seats}: ${oneLine(o.seatsUrl)}`, "", ...f.text].join("\n");
+  const text = [w.head, "", w.lead, "", w.reason, "", w.story, "", `${w.hi}: ${oneLine(o.hiUrl)}`, `${w.seats}: ${oneLine(o.seatsUrl)}`, "", ...f.text].join("\n");
   const body = [
     mailH(escHtml(w.head)),
     mailP(escHtml(w.lead)),
     mailCallout(escHtml(w.reason)),
+    mailP(escHtml(w.story)),
     mailButton(o.hiUrl, w.hi, "margin:8px 0 12px"),
     mailButton(o.seatsUrl, w.seats, "margin:0 0 8px", "outline"),
   ].join("\n");

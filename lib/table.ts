@@ -161,6 +161,7 @@ import { ACTIVATE_INVITERS_PAID, groupSeats, type SeatLink } from "./fractionals
 // Peers: leads passed, teams and circles (lib/peersCore.ts, lib/peers.ts).
 import type { PeersState } from "./peersCore";
 import { purgeGrow, type GrowState } from "./growCore";
+import { cleanSentSrc, type SentLinks, type SentSrc } from "./sentWith";
 
 import type { MyTemplate, SavedSignature, StoredProposal } from "./proposals/types";
 import { isMilestoneKind, milestoneDue, milestonesSeen, type MilestoneKind } from "./milestones";
@@ -421,6 +422,11 @@ interface Profile {
   /** Turned "Open to leads" off on their card in Fractionals: nobody can pass them a lead (lib/peers.ts peer.pass). */
   leadsOff?: boolean;
   /**
+   * Turned "Sent with Merlin" off (Settings, Signature): the line is left off what they send clients. Close only: it
+   * counts while they have Close (sentWithShown); without Close the line shows again.
+   */
+  sentWithOff?: boolean;
+  /**
    * "Show me in the Fractionals directory": true shows their full name, their seats and the clients
    * they serve to every member, free; false takes them out of the directory. Absent: not chosen yet
    * (Home asks once), and they show by first name and last initial.
@@ -575,7 +581,7 @@ export interface State extends MessagingState {
    * ends in .invalid, so no email can reach it (lib/email.ts refuses them too). Left out of every list, the metrics, the
    * weekly email, Peers, the Fractionals directory and invite credit (memberIndex, metricsState); it signs in as normal.
    */
-  members: (Member & { at: string; referredBy?: string; ipHash?: string; proven?: boolean; promo?: string; beta?: { at: string; src?: string }; test?: TestMark })[];
+  members: (Member & { at: string; referredBy?: string; ipHash?: string; proven?: boolean; promo?: string; beta?: { at: string; src?: string }; test?: TestMark; /** Joined through "Sent with Merlin" (lib/sentWith.ts): where the line was. */ sentFrom?: SentSrc })[];
   /**
    * Each member's recent networks as hashes (never the address), newest last, at most IP_KEEP.
    * Seed members too. Written at sign-in and on visits. An invite that joins from one of the
@@ -850,6 +856,11 @@ export interface State extends MessagingState {
    * map's last-told companies for the bell.
    */
   grow?: GrowState;
+  /**
+   * "Sent with Merlin" (lib/sentWith.ts): visits to Merlin through the line on what members send clients, and the
+   * sign-ups that came from them, by where the line was. Counts only, for Admin Health.
+   */
+  sentLinks?: SentLinks;
   /**
    * Accounts their member (or an admin) closed (lib/account.ts), by member id: closed at once
    * (signed out, out of Peers and the directory, no email), restorable until purgeAt, then their
@@ -3583,7 +3594,7 @@ const JOIN_NAME_RE = /^\p{L}[\p{L}'’.-]*(?: \p{L}[\p{L}'’.-]*)+$/u;
  * it is most likely the same person with a second email.
  */
 export async function joinMember(
-  nameRaw: unknown, emailRaw: unknown, ref?: unknown, ip = "local", operatorSecret?: string | null, promoRaw?: unknown, betaRaw?: unknown,
+  nameRaw: unknown, emailRaw: unknown, ref?: unknown, ip = "local", operatorSecret?: string | null, promoRaw?: unknown, betaRaw?: unknown, sentRaw?: unknown,
 ): Promise<Member & { existing?: boolean }> {
   const ipHash = createHash("sha256").update("rn-ip:" + ip).digest("hex").slice(0, 16);
   return mutate((s, seed) => {
@@ -3621,11 +3632,18 @@ export async function joinMember(
       ...(cleanPromo(promoRaw) ? { promo: cleanPromo(promoRaw) } : {}),
       // Through the beta link (/beta?src=...): a beta member, for the beta price at checkout. A join without it is a normal one.
       ...((b) => (b ? { beta: { at: new Date().toISOString(), ...(b.src ? { src: b.src } : {}) } } : {}))(cleanBeta(betaRaw)),
+      // Came through "Sent with Merlin" on something a member sent a client (lib/sentWith.ts): where the line was.
+      ...(cleanSentSrc(sentRaw) ? { sentFrom: cleanSentSrc(sentRaw)! } : {}),
       // With email on, the one-time link to finish joining goes only to this address: using it
       // proves the address and sets `proven` (lib/signin.ts, see trustOf).
     };
     s.members.push(m);
     keepIp(s, m.id, ipHash);
+    // A sign-up through "Sent with Merlin": counted for Admin Health (State.sentLinks), a count only.
+    if (m.sentFrom) {
+      const sl = (s.sentLinks ??= { visits: {}, joins: {} });
+      sl.joins[m.sentFrom] = (sl.joins[m.sentFrom] ?? 0) + 1;
+    }
     // The invite loop: the inviter hears about it once the invitee is in (announceJoin).
     if (m.referredBy) (s.inviteJoins ??= []).push({ by: m.referredBy, invitee: m.id, at: m.at });
     memberIndexCache = null; // the draft changed in place: later jobs in this batch must see the new member
@@ -5585,6 +5603,8 @@ async function fullView(
       ...(prof.headline ? { headline: prof.headline } : {}),
       ...(prof.city ? { city: prof.city } : {}),
       leads: !prof.leadsOff,
+      // "Sent with Merlin" on what they send clients: on unless a Close member turned it off (sentWithShown).
+      sentWith: sentWithShown(s, me.id, nowMs),
       radar: ((x) => x.email !== "off" || x.slack)(radarPrefs(prof)),
       // Notifications: how often the Crystal Ball email comes, and whether it posts to Slack.
       radarEmail: radarPrefs(prof).email,
@@ -9097,6 +9117,15 @@ export async function perform(
             const listed = p.fractionals === true && !p.nameHidden;
             return { message: listed ? "Saved. Members see it on your card." : "Saved. It shows on your card once you are in the Fractionals directory." };
           }
+          // "Sent with Merlin" on what they send clients (lib/sentWith.ts): Close members can turn it off.
+          if (typeof a.sentWith === "boolean") {
+            if (!a.sentWith && !closeNow(s, me.id)) throw new ActionError("Turning off Sent with Merlin is part of Close.");
+            const p = { ...(s.profiles[me.id] ?? {}) };
+            if (a.sentWith) delete p.sentWithOff;
+            else p.sentWithOff = true;
+            s.profiles[me.id] = p;
+            return { message: a.sentWith ? "Sent with Merlin is on. It shows at the foot of what you send clients." : "Sent with Merlin is off. What you send clients no longer shows it." };
+          }
           // "Open to leads" on their card: off, nobody can pass them a company.
           if (typeof a.leads === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
@@ -10896,6 +10925,22 @@ function promoView(code: string): PlanView["code"] {
 function freeNow(s: State, memberId: string, nowMs = Date.now()): boolean {
   return gated(planRec(s, memberId), nowMs);
 }
+/** "Sent with Merlin" shows on what this member sends clients: always, unless they turned it off while they have Close. */
+export function sentWithShown(s: State, memberId: string, nowMs = Date.now()): boolean {
+  return !(s.profiles[memberId]?.sentWithOff && closeNow(s, memberId, nowMs));
+}
+
+/** A visit to Merlin through "Sent with Merlin" (lib/sentWith.ts), counted for Admin Health. Counts only: nothing about who. */
+export async function noteSentVisit(srcRaw: unknown): Promise<boolean> {
+  const src = cleanSentSrc(srcRaw);
+  if (!src) return false;
+  await mutate((s) => {
+    const sl = (s.sentLinks ??= { visits: {}, joins: {} });
+    sl.visits[src] = (sl.visits[src] ?? 0) + 1;
+  });
+  return true;
+}
+
 /** Close features (proposals sent for signature, your own templates, Claude drafting) are open to this member now: lib/billing/rules.ts canClose. */
 function closeNow(s: State, memberId: string, nowMs = Date.now()): boolean {
   return canClose(planRec(s, memberId), nowMs);
@@ -12303,6 +12348,8 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
 
   // Every link in it signs the member in, once (lib/emailIn.ts), loaded here so the two files don't import each other at start.
   const emailIn = await import("./emailIn");
+  // The member's map (lib/grow.ts): the same counts as Home's tile, for the one map line when something is new this week.
+  const growMod = await import("./grow");
   // Only members who have signed in get it, unless RN_DIGEST_ALL=1 sends it to everyone on file.
   const everyone = process.env.RN_DIGEST_ALL === "1";
   const joined = new Set(s.members.map((m) => m.id));
@@ -12346,6 +12393,14 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
     };
     // How a locked company opens for them (the email says it as their plan does).
     const rec = planRec(s, m.id);
+    // Real counts only (buildMap), and only a week with something new on the map (lib/growCore.ts mapWeekWords).
+    let map: DigestData["map"];
+    try {
+      const mc = growMod.mapCountsOf(seed, s, m, nowMs);
+      if (mc.newWeek > 0 || mc.newFr > 0) map = { fractionals: mc.fractionals, paths: mc.paths, newWeek: mc.newWeek, newFr: mc.newFr, url: linker("/?p=network") };
+    } catch (e) {
+      console.error("weekly email: the map failed for one member", e);
+    }
     const freeDay = !(process.env.RN_SCAN_TEST === "1" && process.env.RN_FREE_COMPANY === "off");
     const unlock = hasPro(rec, nowMs) ? "pro" : gated(rec, nowMs) ? "free" : freeDay ? "day" : undefined;
     out.push({
@@ -12373,6 +12428,7 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
         rolesUrl: signed(listed.url),
         roles: listed.roles.map((r) => ({ ...r, url: signed(r.url) })),
         ...(hires.length ? { hires: hires.map((h) => ({ ...h, url: signed(h.url), rows: h.rows.map((r) => ({ ...r, url: signed(r.url) })) })) } : {}),
+        ...(map ? { map } : {}),
       },
     });
   }

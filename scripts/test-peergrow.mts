@@ -17,6 +17,10 @@
  *  5. Your map: the counts, 2 ways in, new this week, a fractional who leaves counts down, a locked
  *     company described and never named; the tile and the bell's words.
  *  6. The screens and the policy: the consent line, the buttons, the privacy page.
+ *  7. rel18: a locked company's email and phone read "Opens with the company" alone; the weekly email's one map
+ *     line (the tile's counts, only when something is new); every growth email's compact pine header; the story
+ *     (stop cold pitching); "Sent with Merlin" on proposals, contracts and signed copies, its Close switch, and
+ *     Admin Health's visits and sign-ups.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -434,6 +438,113 @@ async function main() {
     // "AI GTM" is a function's own name on Merlin; "We both" is the member's own note, in their voice. Merlin itself never says "we".
     check("no em dash, no tool words, no \"we\" in the new member copy", !/—/.test(words) && !/["'`>][^"'`<]*\b(AI(?! GTM| go-to-market)|artificial intelligence)\b/.test(words) && !/["'`>]\s*We\b(?! both)|\bwe'll\b|\bwe're\b/.test(words));
     check("every join button says Find your way in", /Find your way in/.test(read("app/i/[id]/page.tsx")) && M.JOIN_WORDS === "Find your way in");
+  }
+
+  /* ---------- 7. rel18: the locked person card, the weekly email's map line, Sent with Merlin, the story ---------- */
+  console.log("\n7. rel18: the locked card, the weekly map line, Sent with Merlin, the story");
+  {
+    // 7a. A locked company's email and phone: "Opens with the company" with the lock, never beside "On Merlin: unlock it".
+    const PM = await import("../app/post/ui3/personModel.ts");
+    const st = (field: "email" | "phone") => ({ k: "unlock" as const, field, via: "company" as const, price: null });
+    check("locked person card: email and phone read \"Opens with the company\" alone, no \"On Merlin: unlock it\", no line under it", (["email", "phone"] as const).every((f) => PM.contactHead(st(f) as never) === "Opens with the company" && PM.contactSub(st(f) as never, "Tess") === ""));
+    check("a record's own unlock still reads \"On Merlin: unlock it\"", PM.contactHead({ k: "unlock", field: "email", via: "self", price: 1 } as never) === "On Merlin: unlock it");
+    const card = read("app/post/ui3/PersonCard.tsx");
+    check("the card draws the lock and those words in the head, with no action of its own", /s\.k === "unlock" && s\.via === "company" \? \(\s*<b className="pc-st-note" data-opens-with>\s*<Ic n="lock" \/>/.test(card) && !/s\.via === "company"\)\s*act = /.test(card));
+    const cp = read("app/post/ui3/CompanyPeople.tsx");
+    check("a seat holder at a locked company: the same one line, never \"On Merlin: unlock it\"", /w\.act === "company" \? \(\s*<b className="pc-st-note" data-opens-with>/.test(cp) && !/w\.act === "see" \|\| w\.act === "company" \? "On Merlin: unlock it"/.test(cp));
+
+    // 7b. The weekly email's map line: the same counts as the tile, only when something is new, real numbers only.
+    const D = await import("../lib/digest.ts");
+    check("the map line's words", C.mapWeekWords({ fractionals: 9, paths: 40, newWeek: 6, newFr: 2 })?.line === "Your map this week: 9 fractionals you know on Merlin, 40 warm paths. New this week: +2 fractionals, +6 warm paths.", C.mapWeekWords({ fractionals: 9, paths: 40, newWeek: 6, newFr: 2 }));
+    check("one of each: singular words", C.mapWeekWords({ fractionals: 1, paths: 1, newWeek: 1, newFr: 0 })?.line === "Your map this week: 1 fractional you know on Merlin, 1 warm path. New this week: +1 warm path.");
+    check("nothing new this week: no map line", C.mapWeekWords({ fractionals: 9, paths: 40, newWeek: 0, newFr: 0 }) === null && C.mapWeekWords(null) === null);
+    check("never an invented number: new can't exceed the total, and anything that isn't a count is nothing", C.mapWeekWords({ fractionals: 2, paths: 3, newWeek: 99, newFr: 99 })?.line.includes("+2 fractionals, +3 warm paths") === true && C.mapWeekWords({ fractionals: NaN, paths: -4, newWeek: "7" as never, newFr: Infinity }) === null);
+    const base = { name: "Ivy Inviter", email: "ivy@example.com", function: "Sales", newRoles: 3, newRolesMine: 2, newRolesMineHidden: 0, byFunction: [{ function: "Sales", n: 2 }, { function: "Marketing", n: 1 }], closedRoles: 0, seatFactsMissing: 0, credits: 12, appUrl: "https://post.example.com/", unsubscribeUrl: "https://post.example.com/api/table/unsubscribe?m=x&s=y", rolesUrl: "https://post.example.com/?v=hiring" };
+    const withMap = D.renderDigest({ ...base, map: { fractionals: 9, paths: 40, newWeek: 6, newFr: 2, url: "https://post.example.com/?p=network&k=x" } } as never);
+    check("the weekly email carries the one map line and See your map, in the text and the HTML", withMap.text.includes("Your map this week: 9 fractionals you know on Merlin, 40 warm paths. New this week: +2 fractionals, +6 warm paths.") && withMap.text.includes("See your map: https://post.example.com/?p=network&k=x") && withMap.html.includes("Your map this week: 9 fractionals") && /data-map-line[^>]*>See your map</.test(withMap.html));
+    const flat = D.renderDigest({ ...base, map: { fractionals: 9, paths: 40, newWeek: 0, newFr: 0, url: "https://post.example.com/?p=network" } } as never);
+    const none = D.renderDigest(base as never);
+    check("nothing new on the map, or no map: no map line at all", !/Your map/.test(flat.text + flat.html) && !/Your map/.test(none.text + none.html));
+    check("the weekly email keeps the compact pine wordmark header, no pictures", withMap.html.includes(">merlin</span>") && !/<img\b/i.test(withMap.html));
+    const mc = G.mapCountsOf(await t.loadSeed(), await load(), (await load()).members.find((m) => m.id === "mem_quinn") ?? (await t.loadSeed()).members.find((m) => m.id === "mem_ivy")!, now());
+    const ivy = (await t.loadSeed()).members.find((m) => m.id === "mem_ivy")!;
+    const ivyCounts = G.mapCountsOf(await t.loadSeed(), await load(), ivy as never, now());
+    const tile = await G.growTile("tok-mem_ivy");
+    check("the weekly email's counts are the tile's counts (one buildMap)", !!mc && JSON.stringify(ivyCounts) === JSON.stringify(tile!.counts), [ivyCounts, tile!.counts]);
+    const tb = read("lib/table.ts");
+    check("the weekly list adds the map only when something is new, signed in to My Network", /mapCountsOf\(seed, s, m, nowMs\)/.test(tb) && /if \(mc\.newWeek > 0 \|\| mc\.newFr > 0\) map = \{[^}]*url: linker\("\/\?p=network"\)/.test(tb) && /\.\.\.\(map \? \{ map \} : \{\}\)/.test(tb));
+
+    // 7c. Every growth email keeps the live release's header: the compact pine bar with the "merlin" wordmark, no pictures.
+    const inv = M.inviteEmail({ inviter: "Ivy Inviter", title: "Fractional VP Sales", clients: null, theirFn: null, reason: null, first: null, bonus: 10, link: "https://post.example.com/i/x", stopUrl: "https://post.example.com/api/grow/stop?i=x" });
+    const rem = M.remindEmail({ inviter: "Ivy Inviter", daysLeft: 2, link: "https://post.example.com/i/x", stopUrl: "https://post.example.com/api/grow/stop?i=x" });
+    const kn = M.knownEmail({ name: "Ann Mutual", title: null, justJoined: false, reason: "You both work with SaaS companies.", hiUrl: "https://x/hi", seatsUrl: "https://x/seats" });
+    const { mailHeader } = await import("../lib/emailArt.ts");
+    // As the frame sets it (artShell folds blank lines).
+    const bar = mailHeader("https://post.example.com").replace(/\n{2,}/g, "\n");
+    check("every growth email: the compact pine wordmark bar, the same as the live release's, and no image", [inv, rem, kn].every((m) => m.html.includes(bar) && m.html.includes(">merlin</span>") && !/<img\b/i.test(m.html) && !/background-image:url/i.test(m.html)));
+
+    // 7d. The story: stop cold pitching, warm paths through fractionals you know, where it fits.
+    check("the story's words", C.COLD_LINE === "Stop cold pitching. A warm path through a fractional you know beats cold outreach.");
+    check("the growth emails tell it: the invite, the reminder, you already know each other", [inv, rem, kn].every((m) => /cold pitch/i.test(m.text) && /warm path/i.test(m.text)));
+    check("the invite screen, the map and Home's tile tell it", /\{COLD_STOP\}/.test(read("app/post/ui3/InviteKnown.tsx")) && /\{COLD_STOP\}/.test(read("app/post/ui3/GrowMap.tsx")) && /t\.words\.why/.test(read("app/post/ui3/GrowTile.tsx")) && C.tileWords({ fractionals: 1, paths: 1, newWeek: 0 }).why === "Stop cold pitching. Go in warm through fractionals you know.");
+    const owner = ["The fractional world. Connected.", "Your next Fractional client is looking for you.", "More operators move into fractional work every year. Cut through noise and stand out.", "Real rates, shared."];
+    const landing = ["app/landing/Landing.tsx", "app/landing/skin/SkinLanding.tsx"].map((p) => { try { return read(p); } catch { return ""; } }).join("\n");
+    check("the owner's lines stand as written wherever they are", owner.every((l) => !landing.includes(l.slice(0, 20)) || landing.includes(l)));
+
+    // 7e. Sent with Merlin: the line, its tagged link, the Close switch, and Admin Health's counts.
+    const SW = await import("../lib/sentWith.ts");
+    check("the tagged link: ?ref=sent&src=<where>, and nothing else", SW.sentHref("proposal") === "/?ref=sent&src=proposal" && SW.sentHref("contract", "https://post.example.com/") === "https://post.example.com/?ref=sent&src=contract" && SW.sentHref("sign") === "/?ref=sent&src=sign");
+    check("a visit reads where it was, and only a known place", SW.sentFromUrl("?ref=sent&src=sign") === "sign" && SW.sentFromUrl("?ref=sent&src=evil") === null && SW.sentFromUrl("?ref=ABC123&src=proposal") === null);
+    const pages: [string, string][] = [["app/sign/Sign.tsx", "proposal"], ["app/sign/Client3.tsx", "proposal"], ["app/sign/DocSign.tsx", "contract"], ["app/sign/DocSign2.tsx", "contract"], ["app/signed/[token]/page.tsx", "sign"], ["app/signed/DocCopy.tsx", "sign"]];
+    check("proposals, contracts and signed copies carry the line, tagged with where it is", pages.every(([p, src]) => new RegExp(`<SentWithLine src="${src}" on=\\{`).test(read(p))), pages.filter(([p, src]) => !new RegExp(`<SentWithLine src="${src}"`).test(read(p))));
+    const swc = read("app/sign/SentWith.tsx");
+    check("the line: Sent with Merlin, a new tab, no referrer (the page's own link never leaves it), hidden only when off", /\{SENT_WORDS\}/.test(swc) && SW.SENT_WORDS === "Sent with Merlin" && /rel="noopener noreferrer"/.test(swc) && /if \(on === false\) return null/.test(swc));
+    check("the signing route says whether it shows, from the sender's setting", (read("app/api/sign/route.ts").match(/sentWith: await sentWithForToken\(token\)/g) ?? []).length === 2);
+
+    // The switch: on by default; off only on Close, and refused otherwise with the reason.
+    const envBefore = { b: process.env.RN_BILLING, k: process.env.STRIPE_SECRET_KEY, w: process.env.STRIPE_WEBHOOK_SECRET, m: process.env.STRIPE_PRICE_MONTH, y: process.env.STRIPE_PRICE_YEAR, h: process.env.RN_CLOSE_HIDDEN };
+    Object.assign(process.env, { RN_BILLING: "1", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_x", STRIPE_PRICE_MONTH: "price_m", STRIPE_PRICE_YEAR: "price_y" });
+    delete process.env.RN_CLOSE_HIDDEN;
+    try {
+      check("on by default", t.sentWithShown(await load(), "mem_ann", now()) === true);
+      const refused = await t.perform("tok-mem_ann", { type: "settings", sentWith: false } as never).then(() => "saved", (e: Error) => e.message);
+      check("on Free, turning it off is refused, and says it is part of Close", /part of Close/.test(refused) && t.sentWithShown(await load(), "mem_ann", now()), refused);
+      await T.mutate((s) => {
+        const b = ((s as { billing?: { members: Record<string, unknown> } }).billing ??= { members: {} } as never);
+        b.members.mem_ann = { proUntil: new Date(now() + 30 * DAY).toISOString(), tier: "close" };
+      });
+      const off = await t.perform("tok-mem_ann", { type: "settings", sentWith: false } as never);
+      check("on Close, the switch turns it off", /off/i.test((off as { message?: string }).message ?? "") && t.sentWithShown(await load(), "mem_ann", now()) === false && (await load()).profiles.mem_ann?.sentWithOff === true, off);
+      await T.mutate((s) => void ((s as { billing: { members: Record<string, unknown> } }).billing.members.mem_ann = { proUntil: new Date(now() - DAY).toISOString(), tier: "close" }));
+      check("off counts only while they have Close: after it ends, the line shows again", t.sentWithShown(await load(), "mem_ann", now()) === true);
+      await T.mutate((s) => void ((s as { billing: { members: Record<string, unknown> } }).billing.members.mem_ann = { proUntil: new Date(now() + 30 * DAY).toISOString(), tier: "close" }));
+      await t.perform("tok-mem_ann", { type: "settings", sentWith: true } as never);
+      check("and back on", t.sentWithShown(await load(), "mem_ann", now()) === true && !(await load()).profiles.mem_ann?.sentWithOff);
+    } finally {
+      for (const [k, v] of Object.entries({ RN_BILLING: envBefore.b, STRIPE_SECRET_KEY: envBefore.k, STRIPE_WEBHOOK_SECRET: envBefore.w, STRIPE_PRICE_MONTH: envBefore.m, STRIPE_PRICE_YEAR: envBefore.y, RN_CLOSE_HIDDEN: envBefore.h })) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+    const sp = read("app/post/settings/SettingsPage.tsx");
+    check("Settings: the switch for Close members, and the limit said at the row on any other plan", /function SentWithRow/.test(sp) && /<SentWithRow canClose say=\{say\} \/>/.test(sp) && /<SentWithRow canClose=\{false\} say=\{say\} \/>/.test(sp) && /Turning it off is part of \{closeTierName\(\)\}/.test(sp) && /type: "settings", sentWith: !on/.test(sp));
+
+    // Visits and sign-ups through the link: counts only, for Admin Health.
+    const h0 = SW.sentHealth((await load()).sentLinks);
+    await t.noteSentVisit("proposal");
+    await t.noteSentVisit("proposal");
+    await t.noteSentVisit("sign");
+    const bad = await t.noteSentVisit("nowhere");
+    await t.joinMember("Sam Sentlink", `sam.sentlink@${MAIL}`, undefined, "10.9.8.7", null, undefined, undefined, "proposal");
+    await t.joinMember("Rae Plainjoin", `rae.plainjoin@${MAIL}`, undefined, "10.9.8.6", null, undefined, undefined, undefined);
+    const s7 = await load();
+    const h1 = SW.sentHealth(s7.sentLinks);
+    check("visits through the line are counted by where it was, and an unknown place is not", !bad && h1.visits - h0.visits === 3 && h1.by.find((x) => x.src === "proposal")!.visits === 2 && h1.by.find((x) => x.src === "sign")!.visits === 1, h1);
+    check("a sign-up through the line is counted, a plain one is not", h1.joins - h0.joins === 1 && s7.members.find((m) => m.email === `sam.sentlink@${MAIL}`)?.sentFrom === "proposal" && !s7.members.find((m) => m.email === `rae.plainjoin@${MAIL}`)?.sentFrom, h1);
+    check("Admin Health shows the visits and sign-ups", /sentLinks: sentHealth\(s\.sentLinks\)/.test(read("lib/health.ts")) && /Visits from Sent with Merlin/.test(read("app/post/AdminHealth.tsx")) && /Sign-ups from Sent with Merlin/.test(read("app/post/AdminHealth.tsx")));
+    check("nothing about who is kept or sent: the counts hold no ids, and the link no member", !JSON.stringify(s7.sentLinks).includes("mem_") && !/memberId|token|email/.test(read("lib/sentWith.ts").split("\n").filter((l) => !l.trim().startsWith("*") && !l.trim().startsWith("/")).join("\n")));
+    const root = read("app/Root.tsx");
+    check("the visit: no invite code is kept from it, it is counted once in the browser, and a join from it says where it came from", /sentFromUrl\(url\.search\)/.test(root) && /keepSent\(sentSrc\)/.test(root) && /\} else if \(ref\) \{/.test(root) && /sent: sentFrom/.test(read("app/landing/JoinForm.tsx")) && /body\.join\.sent\)/.test(read("app/api/table/route.ts")));
   }
 }
 

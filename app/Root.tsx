@@ -31,6 +31,8 @@ import { Logo } from "./ui/Logo";
 import { NavMark } from "./ui/BrandMark";
 import { showPlans } from "@/lib/billing/rules";
 import { keepBeta } from "./landing/beta";
+import { sentFromUrl } from "@/lib/sentWith";
+import { keepSent } from "./landing/sent";
 import { SKIN_COOKIE } from "@/lib/skin";
 import { Problem } from "./ui/Problem";
 import type { RootLook, RootStart } from "@/lib/rootStart";
@@ -688,7 +690,13 @@ function App({ start: drawn = null, beta = false, landing = null, look = null }:
       const url = new URL(window.location.href);
       const k = url.searchParams.get("k");
       const ref = url.searchParams.get("ref");
-      if (ref) {
+      // "Sent with Merlin" (lib/sentWith.ts): no invite code. The visit is counted once in this browser, and a join from
+      // here is counted as one from that line (keepSent).
+      const sentSrc = sentFromUrl(url.search);
+      if (sentSrc) {
+        url.searchParams.delete("src");
+        keepSent(sentSrc);
+      } else if (ref) {
         try {
           localStorage.setItem("tp_ref", ref);
         } catch {}

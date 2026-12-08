@@ -475,6 +475,8 @@ export interface ProposalsView {
 /* ---------- what the client who signs gets ---------- */
 
 export interface SignerView {
+  /** "Sent with Merlin" at the page's foot (lib/sentWith.ts): false when the sender turned it off on Close. Set by app/api/sign. */
+  sentWith?: boolean;
   status: "open" | "signed" | "declined" | "void" | "changed" | "expired" | "passed";
   /** Who signs on this link (the addressee, or who it was passed to), for the signature card. */
   signer: { name: string; title: string };

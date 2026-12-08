@@ -473,6 +473,8 @@ export interface Me {
   city?: string;
   /** "Open to leads" on their card in Fractionals (on unless they turned it off, Profile.leadsOff): a fellow fractional can pass them a company. */
   leads?: boolean;
+  /** "Sent with Merlin" at the foot of what they send clients (lib/sentWith.ts): on unless a Close member turned it off. */
+  sentWith?: boolean;
   /** Crystal Ball goes out by email or Slack at all (Notifications). */
   radar?: boolean;
   /** How often the Crystal Ball email comes, or "off" (Notifications, or the email's own link). */
@@ -1513,7 +1515,7 @@ export type Action =
    * (false), only while RN_UI2 is optin; `stripOff` dismisses a page's "what this page is for"
    * strip and `stripOn` brings it back (Profile.stripsOff).
    */
-  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; headline?: string; city?: string; leads?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean } }
+  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean } }
   /**
    * Fractionals: "Unlock · 1 credit" on a fractional not on Merlin yet (FractionalRec.id). The same
    * purchase as who held one of their seats: every seat of theirs then shows who held it, with the role.

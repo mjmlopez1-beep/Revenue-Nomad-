@@ -53,6 +53,7 @@ const initialsOf = (n: string) =>
 export { DrawPad } from "./DrawPad";
 import { DrawPad } from "./DrawPad";
 import { LinkGone } from "./LinkGone";
+import { SentWithLine } from "./SentWith";
 
 export function DocSignView({ token }: { token: string }) {
   const [v, setV] = useState<DocSignerView | null>(null);
@@ -443,6 +444,7 @@ export function DocSignView({ token }: { token: string }) {
             Document fingerprint (SHA-256): <span className="sg-hash">{v.sha256}</span>
           </p>
           {(v.status === "open" || v.status === "waiting") && <ActivityNotice sender={v.from.name} />}
+          <SentWithLine src="contract" on={v.sentWith} />
           <SignLegal />
         </footer>
       </main>

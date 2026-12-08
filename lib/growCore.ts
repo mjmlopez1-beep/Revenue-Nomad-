@@ -25,6 +25,16 @@
  *  joined, referral partners) and the companies their seats open (buildMap). Real counts only.
  */
 
+/* ---------- the story ---------- */
+
+/**
+ * The growth story, for fractionals (owner 2026-12-08): stop cold pitching. A warm path through a fractional you know
+ * beats cold outreach. Said on the invite screen, the map, Home's tile and the growth emails, where it fits.
+ */
+export const COLD_STOP = "Stop cold pitching.";
+export const COLD_WHY = "A warm path through a fractional you know beats cold outreach.";
+export const COLD_LINE = `${COLD_STOP} ${COLD_WHY}`;
+
 /* ---------- the numbers ---------- */
 
 /** Merlin's own emails one member (or one address) gets in any CAP_DAYS days, at most. */
@@ -316,13 +326,15 @@ export function favorWords(o: FavorIn) {
   ].join(" ");
   const reason = !o.reason ? null : o.reason.k === "seat" ? `You both held seats at companies like ${o.reason.co}.` : o.reason.k === "client" ? `You both work with ${o.reason.ind} companies.` : `${first} works with ${o.reason.clients}.`;
   const foot = `Your invite is open for ${INVITE_OPEN_DAYS} days. You both get ${o.bonus} credits when you add your first fact.`;
+  // The story, in the invitee's terms: fractionals on Merlin go in warm through each other instead of cold pitching.
+  const story = `${COLD_STOP} On Merlin, fractionals open doors for each other: every company a fractional you know held a seat at is a warm path in.`;
   const mine = !o.reason ? null : o.reason.k === "seat" ? `We both held seats at ${o.reason.co}.` : o.reason.k === "client" ? `We both work with ${o.reason.ind} companies.` : null;
   const hi = o.first ? `Hi ${firstOf(o.first)},` : "Hi,";
   const iWork = o.reason?.k === "type" ? `I work with ${o.reason.clients} and want` : clients ? `I work with ${clients} and want` : "I want";
   const note = [hi, `I added you as a referral partner on Merlin. ${iWork} to be able to send you work ${when}.`, mine, `Join with my link and add your first fact, and we both get ${o.bonus} credits. The link is open for ${INVITE_OPEN_DAYS} days.`]
     .filter(Boolean)
     .join(" ");
-  return { subject, head, lead, reason, foot, note, from: `${who} via Merlin` };
+  return { subject, head, lead, reason, story, foot, note, from: `${who} via Merlin` };
 }
 
 /** The reminder on day REMIND_DAY: the same favor, shorter. */
@@ -333,6 +345,7 @@ export function remindWords(o: { inviter: string; daysLeft: number }) {
     subject: `${first}'s invite closes in ${left} ${left === 1 ? "day" : "days"}`,
     head: `${first} still wants to be able to send you work`,
     lead: `${first} added you as a referral partner on Merlin. The invite is open for ${left} more ${left === 1 ? "day" : "days"}.`,
+    story: `${COLD_STOP} Join and every company ${first} held a seat at is a warm path for you, and yours are for ${first}.`,
     foot: "This is the only reminder Merlin sends for this invite.",
   };
 }
@@ -403,6 +416,7 @@ export function knownWords(o: { name: string; title: string | null; justJoined: 
     head: `You and ${first} already know each other`,
     lead: `${name} ${o.justJoined ? "just joined Merlin" : "is on Merlin"}.${title ? ` ${first} is ${an(title)} ${title}.` : ""}`,
     reason: o.reason,
+    story: `Fractionals who know each other open warm paths, so neither of you has to cold pitch. Say hi and see which of ${first}'s companies you can go into warm.`,
     hi: "Say hi",
     seats: `See ${first}'s seats`,
     bell: `You and ${first} already know each other`,
@@ -510,11 +524,31 @@ export function lockedAbout(industry: string | null | undefined, employees: stri
 /** Home's tile. */
 export const tileWords = (c: Pick<MapCounts, "fractionals" | "paths" | "newWeek">) => ({
   head: "Your map",
+  why: `${COLD_STOP} Go in warm through fractionals you know.`,
   fr: `${c.fractionals === 1 ? "fractional" : "fractionals"} you know`,
   paths: `${c.paths === 1 ? "warm path" : "warm paths"}`,
   week: c.newWeek ? `+${num(c.newWeek)} this week` : null,
   line: `Your map: ${num(c.fractionals)} ${c.fractionals === 1 ? "fractional" : "fractionals"} you know, ${num(c.paths)} ${c.paths === 1 ? "warm path" : "warm paths"}${c.newWeek ? `, +${num(c.newWeek)} this week` : ""}`,
 });
+
+/**
+ * The weekly email's map line: the same counts as Home's tile and the map (buildMap), what is new this
+ * week first. Null when nothing is new this week: the email then says nothing about the map. Counts are
+ * whole numbers from buildMap; anything else reads as nothing new.
+ */
+export function mapWeekWords(c: Pick<MapCounts, "fractionals" | "paths" | "newWeek" | "newFr"> | null | undefined): { line: string; cta: string } | null {
+  const whole = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+  const fr = whole(c?.fractionals);
+  const paths = whole(c?.paths);
+  const newFr = Math.min(whole(c?.newFr), fr);
+  const newPaths = Math.min(whole(c?.newWeek), paths);
+  if (!newFr && !newPaths) return null;
+  const fresh = [newFr ? `+${num(newFr)} ${newFr === 1 ? "fractional" : "fractionals"}` : "", newPaths ? `+${num(newPaths)} ${newPaths === 1 ? "warm path" : "warm paths"}` : ""].filter(Boolean).join(", ");
+  return {
+    line: `Your map this week: ${num(fr)} ${fr === 1 ? "fractional" : "fractionals"} you know on Merlin, ${num(paths)} ${paths === 1 ? "warm path" : "warm paths"}. New this week: ${fresh}.`,
+    cta: "See your map",
+  };
+}
 
 /** The bell when someone the member knows joins (or adds a seat) and opens new warm paths. */
 export function mapBellLine(name: string, n: number, onList: number, joined: boolean): string {

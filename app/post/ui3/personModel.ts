@@ -406,6 +406,8 @@ export function contactState(card: Card, field: "email" | "phone", x: ContactCtx
 export function contactHead(s: ContactState): string {
   if (s.k === "have" && s.src === "yours") return s.known === "google" ? "In your Google contacts" : "In your own contacts";
   if (s.k === "have") return s.field === "email" ? "You have their email" : "You have their phone";
+  // A locked company's person: one line, "Opens with the company" (owner 2026-12-08: never beside "On Merlin: unlock it").
+  if (s.k === "unlock" && s.via === "company") return LOCKED_CO_WORDS;
   if (s.k === "unlock") return "On Merlin: unlock it";
   return s.field === "email" ? "Not on Merlin yet" : "Phone not on file";
 }
@@ -418,9 +420,13 @@ export const CLAY_NEVER_WORDS: Record<ClayNever, string> = {
   opted_out: "This person asked not to be on Merlin, so they are never sent to Clay.",
 };
 
-/** The line under the head: what the state means and what the one action does. */
+/** The one line an email or phone at a locked company shows, with the lock. */
+export const LOCKED_CO_WORDS = "Opens with the company";
+
+/** The line under the head: what the state means and what the one action does. "" when the head says it all. */
 export function contactSub(s: ContactState, first: string | null): string {
   const who = first ?? "them";
+  if (s.k === "unlock" && s.via === "company") return "";
   if (s.k === "have")
     return s.src === "clay"
       ? "Found with your Clay. Private to you until you add it."

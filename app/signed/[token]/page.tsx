@@ -9,6 +9,8 @@ import { PrintButton } from "../Print";
 import { DocCopyPage } from "../DocCopy";
 import "../../sign/sign.css";
 import "../../sign/clientview.css";
+import { SentWithLine } from "../../sign/SentWith";
+import { sentWithForToken } from "@/lib/sentWithServer";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Signed copy · Revenue Nomad", robots: { index: false, follow: false }, openGraph: null, twitter: null };
@@ -43,6 +45,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
       </div>
     );
   const d = c.doc;
+  const sentWith = await sentWithForToken(String(token ?? "").slice(0, 120));
   const ok = c.hash === c.hashNow && c.signed.hash === c.hash;
   return (
     <div className="sg sg-copy">
@@ -203,6 +206,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
           <p>Sent by {d.from.name} with Merlin, from Revenue Nomad.</p>
           {/* Nothing is read here; only a download of the signed PDF is told to the sender (lib/close). */}
           {c.sealed && <ActivityNotice sender={d.from.name} signed />}
+          <SentWithLine src="sign" on={sentWith} />
           <SignLegal />
         </footer>
       </main>

@@ -19,6 +19,7 @@ import { MAIL, escHtml as esc, footerNote as footerLine, mailButton, mailCallout
 import { hiresLine, startWords } from "./hired";
 import { askAbout, askLinks, askRole } from "./agentAsk";
 import { withCommas } from "./withCommas";
+import { mapWeekWords } from "./growCore";
 
 /**
  * "Ask Claude · Ask ChatGPT" under an item, for members with agent access (DigestData.ask, AlertMailData.ask):
@@ -193,6 +194,9 @@ export function renderDigest(d: DigestData): { subject: string; text: string; ht
           : [`You have ${plural(credits, "credit")} left. `, "Add a fact you know", " and you earn another."]
         : ["You have ", `${credits} credits`, " to spend."];
   const creditsLine = creditsParts.join("");
+  // The member's map this week (lib/growCore.ts mapWeekWords): one line, only when something on it is new, real counts only.
+  const mapUrl = link(d.map?.url);
+  const mapW = d.map ? mapWeekWords(d.map) : null;
   // A week with nothing new: the button says what it shows, the roles already open (never "this week's").
   const cta = heroCount > 0 ? "See this week's roles" : "See all open roles";
   const why = `You get this once a week because you're a Merlin member.${settingsUrl ? " Choose which emails you get in Notifications." : ""}`;
@@ -222,6 +226,7 @@ export function renderDigest(d: DigestData): { subject: string; text: string; ht
     ]),
     ...(showList ? ["", listTitle, ...shown.map((r) => `  ${r.function}  ${r.n}`), ...(rest ? [`  ${restLabel}  ${rest}`] : [])] : []),
     ...(alerts.length ? ["", alertsTitle, ...alerts.map((a) => `  ${a.name}  ${alertNew(a.n)}`)] : []),
+    ...(mapW ? ["", mapW.line, ...(mapUrl ? [`${mapW.cta}: ${mapUrl}`] : [])] : []),
     ...(closedLine ? ["", closedLine] : []),
     ...(seatsLine ? ["", seatsLine, ...(seatsUrl ? [seatsUrl] : [])] : []),
     "",
@@ -330,6 +335,7 @@ ${h.rows
     hireBlocks,
     list,
     alertList,
+    mapW ? mailCallout(`${esc(mapW.line)}${mapUrl ? ` <a href="${esc(mapUrl)}" class="cb-ink" data-map-line style="color:${MAIL.ink};font-weight:700;text-decoration:underline;white-space:nowrap">${esc(mapW.cta)}</a>` : ""}`, "mint") : "",
     closedLine ? mailP(esc(closedLine)) : "",
     seats,
     mailP(linked(creditsParts, creditsUrl), "margin-bottom:0;"),

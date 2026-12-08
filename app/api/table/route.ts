@@ -791,7 +791,7 @@ export const POST = guarded(async (req: NextRequest) => {
       return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     try {
       // x-cron-secret: only so whoever runs the server can create the first admin while email is off (see joinMember).
-      const m = await joinMember(body.join.name, body.join.email, body.join.ref, ip, req.headers.get("x-cron-secret"), body.join.code, body.join.beta);
+      const m = await joinMember(body.join.name, body.join.email, body.join.ref, ip, req.headers.get("x-cron-secret"), body.join.code, body.join.beta, body.join.sent);
       if (emailEnabled()) {
         // A one-time link to finish joining (using it proves the address), or for a member, a sign-in link whose
         // email says Welcome back (owner audit 2026-12-03). Same answer here either way, waiting key included.

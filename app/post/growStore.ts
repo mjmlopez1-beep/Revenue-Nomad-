@@ -25,7 +25,7 @@ export const loadGrowNote = (q: { who?: string; email?: string; name?: string })
 
 export const loadKnownInvite = () => get<KnownInvite>({ grow: "known" }, "The fractionals you know didn't load. Try again.");
 export const loadGrowMap = () => get<MapView>({ grow: "map" }, "Your map didn't load. Try again.");
-export const loadGrowTile = () => get<{ counts: MapCounts; words: { head: string; fr: string; paths: string; week: string | null; line: string } }>({ grow: "tile" }, "Your map didn't load.");
+export const loadGrowTile = () => get<{ counts: MapCounts; words: { head: string; why?: string; fr: string; paths: string; week: string | null; line: string } }>({ grow: "tile" }, "Your map didn't load.");
 export const loadGrowOffer = () => get<{ offer: boolean; n: number }>({ grow: "offer" }, "");
 
 export const sendInvite = (a: { who?: string; email?: string; name?: string; how: "send" | "copy" | "linkedin" | "gmail" }) =>

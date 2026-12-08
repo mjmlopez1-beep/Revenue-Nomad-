@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useId, useState } from "react";
 import type { KnownInvite } from "@/lib/grow";
-import { INVITE_CONSENT, inviteButton, roomWords, sentWords } from "@/lib/growCore";
+import { COLD_STOP, INVITE_CONSENT, inviteButton, roomWords, sentWords } from "@/lib/growCore";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { GROW_CHECK_EVENT, INVITE_KNOWN_EVENT, loadGrowOffer, loadKnownInvite, offerSeen, sendInvites } from "../growStore";
 import { takeOpenedGrow, useApp } from "../shell/pages";
@@ -137,7 +137,7 @@ export function InviteKnown({ onClose, preload }: { onClose: () => void; preload
         ) : (
           <>
             <p className="gw-big">
-              {people.length === 1 ? "1 person in your contacts works as a fractional" : `${people.length.toLocaleString("en-US")} people in your contacts work as fractionals`} and {people.length === 1 ? "isn't" : "aren't"} on Merlin yet. When they join, the companies they held seats at become warm paths for you.
+              {people.length === 1 ? "1 person in your contacts works as a fractional" : `${people.length.toLocaleString("en-US")} people in your contacts work as fractionals`} and {people.length === 1 ? "isn't" : "aren't"} on Merlin yet. {COLD_STOP} When they join, the companies they held seats at become warm paths for you.
             </p>
             <p className="jri-reward gw-reward">
               <Ic n="spark" />

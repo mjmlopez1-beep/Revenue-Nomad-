@@ -9,6 +9,8 @@ import { SignLegal, SignTop } from "../sign/Sign";
 import { stamp, dayOf } from "../sign/doc";
 import { SealCard } from "../sign/ProposalView";
 import { ActivityNotice, TrackedDownload } from "../sign/activity";
+import { SentWithLine } from "../sign/SentWith";
+import { sentWithForToken } from "@/lib/sentWithServer";
 
 const SAY: Record<string, string> = {
   uploaded: "Uploaded",
@@ -122,6 +124,7 @@ export async function DocCopyPage({ token }: { token: string }) {
         <footer className="sg-foot">
           <p>Sent by {c.from.name} with Merlin, from Revenue Nomad.</p>
           <ActivityNotice sender={c.from.name} signed />
+          <SentWithLine src="sign" on={await sentWithForToken(token)} />
           <SignLegal />
         </footer>
       </main>

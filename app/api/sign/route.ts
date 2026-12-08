@@ -5,6 +5,7 @@ import { ProposalProblem, askQuestion, chooseOption, handOff, declineProposal, o
 import { docDecline, docRequestCode, docSavedSignature, docSign, docSignerView, docVerifyCode, isDocToken } from "@/lib/documents/store";
 import { afterSignerStep } from "@/lib/close/server";
 import { badShape } from "@/lib/proposals/signShape";
+import { sentWithForToken } from "@/lib/sentWithServer";
 
 export const dynamic = "force-dynamic";
 
@@ -65,7 +66,8 @@ export const POST = guarded(async (req: NextRequest) => {
         case "view": {
           // The sender signing their own document, signed in here: their saved signature, for one click.
           const v = await docSignerView(token, who, o);
-          return NextResponse.json({ ...v, saved: await docSavedSignature(token, req.cookies.get("rn_table")?.value) }, { headers: NO_STORE });
+          // sentWith: "Sent with Merlin" at the page's foot, unless the sender turned it off on Close (lib/sentWith.ts).
+          return NextResponse.json({ ...v, saved: await docSavedSignature(token, req.cookies.get("rn_table")?.value), sentWith: await sentWithForToken(token) }, { headers: NO_STORE });
         }
         case "code":
           if (limited(`sign-code:${ip}`, 10, 60 * 60_000)) return err("That's a lot of codes from here in an hour. Use the newest one, or try again in an hour.", 429);
@@ -83,7 +85,8 @@ export const POST = guarded(async (req: NextRequest) => {
     switch (b.op) {
       case "view":
         // The member who wrote it, signed in here and opening their own live link: shown, never counted as the client's view.
-        return NextResponse.json(await signerView(token, { ...who, own: await ownLink(token, req.cookies.get("rn_table")?.value) }, o), { headers: NO_STORE });
+        // sentWith: "Sent with Merlin" at the page's foot, unless the sender turned it off on Close (lib/sentWith.ts).
+        return NextResponse.json({ ...(await signerView(token, { ...who, own: await ownLink(token, req.cookies.get("rn_table")?.value) }, o)), sentWith: await sentWithForToken(token) }, { headers: NO_STORE });
       case "code":
         if (limited(`sign-code:${ip}`, 10, 60 * 60_000)) return err("That's a lot of codes from here in an hour. Use the newest one, or try again in an hour.", 429);
         return NextResponse.json(await requestCode(token, who), { headers: NO_STORE });

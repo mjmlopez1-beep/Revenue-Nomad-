@@ -254,6 +254,10 @@ export function Health({ h }: { h: Health }) {
                   ["Accepted", n0(h.favorInvites?.accepted ?? 0)],
                   ["Acceptance rate", h.favorInvites?.rate === null || h.favorInvites?.rate === undefined ? "–" : `${h.favorInvites.rate}%`],
                   ["Mutual pairs found, and told", `${n0(h.favorInvites?.pairs ?? 0)}, ${n0(h.favorInvites?.told ?? 0)}`],
+                  // "Sent with Merlin" on proposals, contracts and signed copies (lib/sentWith.ts): visits and sign-ups through it.
+                  ["Visits from Sent with Merlin", n0(h.sentLinks?.visits ?? 0)],
+                  ["Sign-ups from Sent with Merlin", n0(h.sentLinks?.joins ?? 0)],
+                  ...(h.sentLinks?.by ?? []).filter((x) => x.visits || x.joins).map((x) => [`From a ${x.src === "sign" ? "signed copy" : x.src}`, `${n0(x.visits)} visits, ${n0(x.joins)} sign-ups`] as const),
                 ] as const
               ).map(([l, v]) => (
                 <div key={l}>

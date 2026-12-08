@@ -713,15 +713,9 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
         Unlock name and title · <span {...spendMark(s.price ?? 1)}>{creditsWord(s.price ?? 1)}</span>
       </button>
     );
-  else if (s.k === "unlock" && s.via === "company")
-    // Words, not a button (owner 2026-12-08: a locked company's cards read "See what opens the company" on every email and
-    // phone). The company's own "See what opens it" at the top is the one way to open it.
-    act = (
-      <span className="pc-st-note" data-opens-with>
-        <Ic n="lock" />
-        Opens with the company
-      </span>
-    );
+  // A locked company's email or phone: no action of its own. The head says "Opens with the company" with the lock, and
+  // nothing else (owner 2026-12-08: never "On Merlin: unlock it" beside it). The company's own "See what opens it" at the
+  // top is the one way to open it.
   else if (s.k === "missing") {
     const parts: ReactNode[] = [];
     // The find-email button, always there for someone Merlin can look up: it runs with Clay connected, says how to connect
@@ -742,7 +736,14 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
     <div className={`pc-st${compact ? " sm" : ""}`} data-state={s.k} data-field={s.field} {...(s.k === "missing" ? { "data-clay": s.clay } : s.k === "unlock" ? { "data-via": s.via } : {})}>
       <span className="pc-st-h">
         <span className="pc-st-l">{label}</span>
-        <b>{contactHead(s)}</b>
+        {s.k === "unlock" && s.via === "company" ? (
+          <b className="pc-st-note" data-opens-with>
+            <Ic n="lock" />
+            {contactHead(s)}
+          </b>
+        ) : (
+          <b>{contactHead(s)}</b>
+        )}
       </span>
       {s.k === "have" && (
         <span className="pc-st-v">
@@ -751,7 +752,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
           {s.src === "record" && compact && <small className="pc-onm">On Merlin</small>}
         </span>
       )}
-      {!compact && !(s.k === "have" && s.src === "clay") && <small>{contactSub(s, first)}</small>}
+      {!compact && !(s.k === "have" && s.src === "clay") && contactSub(s, first) && <small>{contactSub(s, first)}</small>}
       {act && <span className="pc-st-a">{act}</span>}
     </div>
   );

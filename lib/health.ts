@@ -30,6 +30,7 @@ import { outcomeStats, reached as reachedStage, type OutcomeStats, type Pipeline
 import { DETECTED_REPLY } from "./results";
 import { LEAVING_CLASS, isLeavingReason, type LeavingReason } from "./leaving";
 import { growHealth } from "./growCore";
+import { sentHealth } from "./sentWith";
 
 export const WEEKS = 12;
 
@@ -71,6 +72,8 @@ export interface HealthStats {
   invites: { sent: number; joined: number; bonusMembers: number; bonusCredits: number };
   /** Invites as a favor (lib/grow.ts): made, emailed by Merlin, opened, accepted and the rate; mutual pairs found and told. */
   favorInvites: ReturnType<typeof growHealth>;
+  /** "Sent with Merlin" on what members send clients (lib/sentWith.ts): visits through the line and sign-ups from it, by where it was. Counts only. */
+  sentLinks: ReturnType<typeof sentHealth>;
   /** `beta`: members who joined through the beta link (lib/billing/rules.ts BETA_OFF), and of those, how many have paid for a plan. */
   plans: {
     billing: boolean;
@@ -323,6 +326,7 @@ export function healthStats(o: HealthInput): HealthStats {
     credits,
     invites,
     favorInvites: growHealth(s.grow),
+    sentLinks: sentHealth(s.sentLinks),
     plans: { billing: o.billing, trialsEnded, trialsPaid, paidNow, beta: betaCounts(s), lanes: laneCounts(s, nowMs, o.isMember) },
     outcomes: [...outcomeRows(outcomeStats(s, nowMs)), ...sendRows(s, nowMs)],
     ai: aiUsageTotals(s, nowMs),

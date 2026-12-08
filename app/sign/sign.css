@@ -578,3 +578,23 @@
 /* A link that didn't open (LinkGone.tsx): the line, then one button. */
 .sg-gone .sg-p { margin-top: 8px; }
 .sg-gone-a { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 12px; }
+/* "Sent with Merlin" (app/sign/SentWith.tsx): one small line at the foot, a 44px tap, quiet. */
+.sg-sentwith {
+  margin: 0;
+  font-size: 13px;
+  line-height: 19px;
+}
+.sg-sentwith a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted, #5d6b64);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+@media print {
+  .sg-sentwith {
+    display: none;
+  }
+}

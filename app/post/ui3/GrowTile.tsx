@@ -28,6 +28,7 @@ export function GrowTile({ preload }: { preload?: Tile }) {
   return (
     <section className="m-panel gt" aria-label={t.words.line} data-grow-tile>
       <h2 className="gt-h">{t.words.head}</h2>
+      {t.words.why && <p className="gt-why">{t.words.why}</p>}
       <div className="gt-row">
         <div>
           <b>{k.fractionals.toLocaleString("en-US")}</b>

@@ -203,3 +203,25 @@
 .c3-notice .sg-notice { margin: 0; font: 400 12.5px/1.5 "Geist Variable", system-ui, sans-serif; color: color-mix(in srgb, var(--c-ink, #15211b) 72%, transparent); text-align: center; }
 /* A phone: the closed contents drawer casts no shadow onto the page's left edge. */
 @media (max-width: 899px) { .c3-shell:not(.c3-toc-yes) .c3-toc { box-shadow: none; } }
+
+/* "Sent with Merlin" under the client's page (app/sign/SentWith.tsx): one small line, a 44px tap. */
+.c3-sentwith {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 24px 24px;
+  text-align: center;
+}
+.c3-sentwith .sg-sentwith { margin: 0; font: 600 13px/19px "Geist Variable", system-ui, sans-serif; }
+.c3-sentwith .sg-sentwith a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  color: color-mix(in srgb, var(--c-ink, #15211b) 72%, transparent);
+}
+@media print {
+  .c3-sentwith {
+    display: none;
+  }
+}

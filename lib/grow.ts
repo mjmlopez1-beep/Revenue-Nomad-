@@ -647,6 +647,11 @@ export async function growMap(token: string | null, nowMs = Date.now()): Promise
   return me ? mapFor(seed, s, me, nowMs) : null;
 }
 
+/** One member's map counts from a loaded seed and state (the weekly email): the same buildMap as the tile and the map. */
+export function mapCountsOf(seed: Seed, s: State, me: Member, nowMs: number): GrowMap["counts"] {
+  return mapFor(seed, s, me, nowMs).counts;
+}
+
 /** Home's tile: the three counts and the words. */
 export async function growTile(token: string | null, nowMs = Date.now()) {
   const m = await growMap(token, nowMs);
