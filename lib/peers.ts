@@ -871,6 +871,21 @@ export async function joinInviteTo(token: string | null, who: string, nowMs = Da
 }
 
 /**
+ * A fractional from Home's invite search as Merlin's own invite needs them (lib/grow.ts): their name, the
+ * address only when the member has it already (reachOf), the seat's claim link with the member's code,
+ * their function and the companies their seats are at (internal ids). Null when they can't be invited.
+ */
+export function inviteeFor(seed: Seed, s: State, me: Member, who: string, nowMs: number): { name: string; email: string | null; path: string; fn: string | null; seatCos: string[]; company: string | null } | null {
+  const x = ctxOf(seed, s, me, nowMs);
+  const hit = inviteeOf(seed, s, x, who, nowMs);
+  if (!hit) return null;
+  const e = x.g.engagements.get(hit.seatId);
+  const { to } = reachOf(seed, s, x, hit.rec.id, hit.seatId, hit.name, nowMs);
+  const seatCos = [...new Set(hit.rec.seats.map((st) => x.pubCompany.get(st.co)).filter((v): v is string => !!v))];
+  return { name: hit.name, email: to, path: hit.rec.invite!.path, fn: hit.rec.fn, seatCos, company: e ? x.companyName(e.companyId) : null };
+}
+
+/**
  * Who joined from an invite and is on Merlin now: the holder of the invited seat (they claimed it), or a
  * member who joined through the inviter's invite code with the invited name. `only`: invites by or to
  * this member. Read only.

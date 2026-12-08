@@ -49,9 +49,29 @@ export async function sendEmail(
   subject: string,
   text: string,
   html: string,
-  opts: { unsubscribeUrl?: string; replyTo?: string; attachments?: { filename: string; content: Uint8Array }[]; evenClosed?: boolean } = {},
+  opts: SendOpts = {},
 ): Promise<boolean> {
   return (await sendEmailResult(to, subject, text, html, opts)).ok;
+}
+
+/**
+ * `fromName` (a member's invite, lib/grow.ts): the name the email shows as sent by, "Dana Whitlock via
+ * Merlin", with RN_EMAIL_FROM's own address kept, so the mail still goes out from Merlin's domain.
+ */
+export interface SendOpts {
+  unsubscribeUrl?: string;
+  replyTo?: string;
+  attachments?: { filename: string; content: Uint8Array }[];
+  evenClosed?: boolean;
+  fromName?: string;
+}
+
+/** RN_EMAIL_FROM with another name in front of its address. */
+export function fromWithName(from: string, name: string | undefined): string {
+  const n = String(name ?? "").replace(/[\u0000-\u001f\u007f"<>\\,;]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!n) return from;
+  const addr = from.match(/<([^<>\s]+@[^<>\s]+)>/)?.[1] ?? (/^[^\s@<>]+@[^\s@<>]+$/.test(from.trim()) ? from.trim() : null);
+  return addr ? `"${n}" <${addr}>` : from;
 }
 
 /** What happened to one email: sent (with Resend's id when it gave one), skipped and why, refused with the provider's status, or an error. */
@@ -63,7 +83,7 @@ export async function sendEmailResult(
   subject: string,
   text: string,
   html: string,
-  opts: { unsubscribeUrl?: string; replyTo?: string; attachments?: { filename: string; content: Uint8Array }[]; evenClosed?: boolean } = {},
+  opts: SendOpts = {},
 ): Promise<SendOutcome> {
   if (!emailEnabled()) return { ok: false, outcome: "off" };
   if (!opts.evenClosed && mailBlocked(to)) return { ok: false, outcome: "blocked" };
@@ -80,7 +100,7 @@ export async function sendEmailResult(
       // Sign-in and join emails are awaited inside the request: never longer than this.
       signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: process.env.RN_EMAIL_FROM, to: [to], subject, text, html, ...(reply ? { reply_to: reply } : {}), ...headers, ...attachments }),
+      body: JSON.stringify({ from: fromWithName(process.env.RN_EMAIL_FROM ?? "", opts.fromName), to: [to], subject, text, html, ...(reply ? { reply_to: reply } : {}), ...headers, ...attachments }),
     });
     const body = await r.text().catch(() => "");
     if (!r.ok) {

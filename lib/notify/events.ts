@@ -31,7 +31,7 @@ import { agentAsk, askAboutLine } from "../agentAsk";
 const ASKABLE = new Set(["roles", "hire", "seat", "fact", "funding"]);
 /** A batch of alerts in Slack: one question about all of them, naming nothing. */
 const WATCH_ASK = "Using Merlin: what changed at the companies on my alerts, and which one should I act on first? Prep me and draft a first note.";
-import { emailEnabled, sendEmail } from "../email";
+import { emailEnabled } from "../email";
 import { emailLinker } from "../emailIn";
 import { alertOnPlan } from "../billing/rules";
 import { BATCH_WINDOW_MS } from "./types";
@@ -682,7 +682,8 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
             appUrl: base,
             unsubscribeUrl,
           });
-          if (await sendEmail(m.email, mail.subject, mail.text, mail.html, { unsubscribeUrl })) {
+          // The one gate for Merlin's own emails (lib/grow.ts): past the 3-a-week cap the bell line above is all they get.
+          if ((await (await import("../grow")).sendCapped(m.id, "alert", mail, { unsubscribeUrl })) === "sent") {
             out.emails++;
             await T.mutate((d) => logAlert(d, m.id, [...byAlert].map(([alert, gr]) => ({ at: new Date().toISOString(), alert, kind: "watch", channel: "email" as const, count: gr.lines.length }))));
           }

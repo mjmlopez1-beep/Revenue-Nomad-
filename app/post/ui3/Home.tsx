@@ -42,6 +42,7 @@ import { crystalButton, sinceWords } from "../todayModel";
 import { FinishSetup } from "./FinishSetup";
 import type { CoInfo } from "../model";
 import { InviteJoins } from "../HomePeers";
+import { GrowTile } from "./GrowTile";
 
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
 
@@ -208,6 +209,8 @@ export function Ui3Home() {
         <FinishSetup me={me} />
         {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
         <InviteJoins />
+        {/* Your map (lib/grow.ts): the fractionals you know and the warm paths they open, with See your map and Invite more fractionals. */}
+        <GrowTile />
 
         {/* Since your last visit: real counts only (new roles in their function, alerts, follows with news, Crystal Ball, conversations), each opening its place; hidden when all are zero. */}
         {since.length ? (

@@ -159,7 +159,12 @@ async function main() {
     [...tt.matchAll(/[^.]*(Agent access|requests a day|new proposals)[^.]*\./g)].map((m) => m[0]),
   );
   // Privacy 1.5 (December 2, 2026): backup storage holds data and uploaded files, its copies are kept, a deleted account's files leave it.
-  check("Privacy 1.5: backups say what they hold and how long", PRIVACY_VERSION === "1.5" && pt.includes("files members upload") && pt.includes("kept and not deleted") && pt.includes("removed from backup storage too"));
+  check("Privacy 1.5: backups say what they hold and how long", Number(PRIVACY_VERSION) >= 1.5 && pt.includes("files members upload") && pt.includes("kept and not deleted") && pt.includes("removed from backup storage too"));
+  // Privacy 1.6 (December 8, 2026): Invite the fractionals you know emails only the people the member picks, once, with one reminder.
+  check(
+    "Privacy 1.6: invites go only to the people the member picks, once, with one reminder, and to no one else in their contacts",
+    PRIVACY_VERSION === "1.6" && pt.includes("Merlin emails only the people you pick, once, with one reminder.") && pt.includes("never to anyone else in your contacts") && pt.includes("Email anyone in your contacts you didn") && pt.includes("Don") && pt.includes("email me again link"),
+  );
   check(
     "the Terms carry Close as merged: reading activity told to the client, reminders and their switches, link length, options, the sealed PDF and /check, the member's signature, contracts, Anthropic, Granola off until switched on",
     [

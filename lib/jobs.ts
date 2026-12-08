@@ -45,6 +45,9 @@ export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<R
   await import("./close/server").then((m) => m.closeTick(origin, nowMs)).catch((e) => console.error("proposal follow-ups check failed", e instanceof Error ? e.message : "error"));
   // Nor this: the alerts' watch (lib/notify/events.ts afterWatch): a list's seat, leader, fact and funding triggers, Companies you follow, Someone you know. At most every 15 minutes; cheap when nobody watches.
   await import("./notify/events").then((m) => m.afterWatch(nowMs, origin)).catch((e) => console.error("alerts watch failed", e instanceof Error ? e.message : "error"));
+  // Nor this: growing through members (lib/grow.ts): invites joined, the day-5 reminder and day-8 close, the invite queue, the mutual
+  // sweep (you already know each other) and the map's bell. Cheap when nobody invited or brought in contacts.
+  await import("./grow").then((m) => m.growTick(nowMs, origin)).catch((e) => console.error("grow check failed", e instanceof Error ? e.message : "error"));
   // Nor this: workflows' reminders that are due go to the bell (lib/workflows, RN_WORKFLOWS). Cheap when none are; nothing while off.
   await import("./workflows").then((m) => m.workflowTick(nowMs)).catch((e) => console.error("workflow reminders failed", e instanceof Error ? e.message : "error"));
   // Nor this: My signals (lib/signals, RN_SIGNALS): who entered each member's Act now list sets off their Act now workflows once, and Mondays bring the weekly summary. At most hourly; nothing while off.

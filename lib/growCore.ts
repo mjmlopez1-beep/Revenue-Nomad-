@@ -1,0 +1,542 @@
+/**
+ * Growing through members (the owner's peer growth plan, approved 2026-12-08), the pure half: the
+ * rules, the words and the counts. No I/O, no Node imports and relative imports only, so the server
+ * half (lib/grow.ts), the app, the table and the checks all read it.
+ *
+ *  The cap. At most CAP_MAX of Merlin's own emails reach one member (or one address that is no
+ *  member yet) in any rolling CAP_DAYS days. Sign-in, receipts, signing and messages a member wrote
+ *  never count and are never stopped. Past the cap, only the bell shows it. No capped email goes to a
+ *  member who turned that email off, who hides from members, or to a test account (capGate).
+ *
+ *  Flow 1, the invite is a favor. "<Name> wants to be able to send you work": the member reads the
+ *  note and taps Send. With an address, Merlin sends it as "<Inviter> via Merlin"; without one, the
+ *  member copies it as before. The link stays open INVITE_OPEN_DAYS days, one reminder goes on day
+ *  REMIND_DAY when they haven't joined, and on day 8 the link closes ("Ask <Inviter> for a new one").
+ *
+ *  Flow 1b, invite the fractionals you know. Right after a member connects Google or brings in their
+ *  own LinkedIn connections file: only contacts who look like fractionals (pickCandidates), nothing
+ *  picked for them, up to MANY_DAILY a day from that screen (the rest wait for tomorrow), one
+ *  reminder, then never again from that member to that person.
+ *
+ *  Flow 2, you already know each other. Only when both members have each other in their own contacts
+ *  or connections, and only with a real reason (knownReason). One-way matches send and show nothing.
+ *
+ *  Your map. Fractionals the member knows (mutual contacts on Merlin, people they invited who
+ *  joined, referral partners) and the companies their seats open (buildMap). Real counts only.
+ */
+
+/* ---------- the numbers ---------- */
+
+/** Merlin's own emails one member (or one address) gets in any CAP_DAYS days, at most. */
+export const CAP_MAX = 3;
+export const CAP_DAYS = 7;
+/** Days an invite's link stays open. On the day after, it closes. */
+export const INVITE_OPEN_DAYS = 7;
+/** The one reminder goes this many days after the invite, when they haven't joined. */
+export const REMIND_DAY = 5;
+/** Invites one member can send from the single invite in any 24 hours. */
+export const ONE_DAILY = 20;
+/** Invites one member can send from Invite the fractionals you know in any 24 hours. */
+export const MANY_DAILY = 50;
+/** Nobody Merlin invited in this many days is offered again on that screen. */
+export const REINVITE_DAYS = 90;
+/** What "new" means on the map and on Home's tile. */
+export const NEW_DAYS = 7;
+
+const DAY = 86_400_000;
+
+/* ---------- what is kept (State.grow) ---------- */
+
+/** Which of Merlin's own emails a send is. Every one of them counts toward the cap. */
+export type CapKind = "digest" | "alert" | "radar" | "signals" | "joined" | "known" | "invite" | "remind";
+export const CAP_KINDS: readonly CapKind[] = ["digest", "alert", "radar", "signals", "joined", "known", "invite", "remind"];
+/** Emails that never count and are never stopped by the cap. Said here so nobody routes one through it. */
+export const CAP_EXEMPT = ["sign-in", "receipts and billing", "proposals and documents to sign", "messages members write to each other"] as const;
+
+/**
+ * One invite a member sent (or asked Merlin to send). `to`: a one-way hash of the address, kept for
+ * good (a second invite within REINVITE_DAYS, and the join). `email`: the address itself, kept only
+ * while the invite is open, for its one reminder; it is removed when the invite closes or they join.
+ */
+export interface MailInvite {
+  id: string;
+  by: string;
+  to: string;
+  email?: string;
+  /** The name the member knows them by, for "Hi Sam". Removed with the address. */
+  name?: string;
+  src: "one" | "contacts";
+  /** When the member tapped Send. The link is open INVITE_OPEN_DAYS from `at`. */
+  at: string;
+  /** When the email went out. Absent: waiting (the daily limit, or the address's cap), or the member sends it themselves. */
+  sent?: string;
+  /** Waiting for tomorrow's room (the daily limit) or the address's cap. */
+  queued?: boolean;
+  /** The member sends it themselves (copy, LinkedIn, Gmail): Merlin never emails it. */
+  self?: boolean;
+  /** Where the link leads: a seat's claim link with the inviter's code, else the join page with it. */
+  path: string;
+  opened?: string;
+  reminded?: string;
+  joined?: string;
+  joinedAt?: string;
+  closed?: string;
+}
+
+/** Two members who have each other in their own contacts or connections (mutual only). `told`: both were told, with this reason. */
+export interface KnownPair {
+  a: string;
+  b: string;
+  at: string;
+  told?: string;
+  reason?: string;
+}
+
+export interface GrowState {
+  /** Member id, or "e:<address hash>" for someone not on Merlin -> when Merlin's own emails went (ISO), the last CAP_DAYS. */
+  cap: Record<string, string[]>;
+  invites: MailInvite[];
+  /** Mutual pairs found by the sweep (lib/grow.ts). Dropped when either no longer has the other. */
+  pairs: KnownPair[];
+  /** Addresses (one-way hashes) that asked Merlin never to email them. */
+  noMail: string[];
+  /** Member id -> the stamp of their sources when they last saw or skipped Invite the fractionals you know. */
+  offer: Record<string, string>;
+  /** Member id -> the stamp of their sources at the last sweep. */
+  swept: Record<string, string>;
+  /** Member id -> the map's companies they were last told about (public ids), for the bell when new ones open. */
+  mapSeen: Record<string, { at: string; cos: string[]; frs: string[] }>;
+}
+export const emptyGrow = (): GrowState => ({ cap: {}, invites: [], pairs: [], noMail: [], offer: {}, swept: {}, mapSeen: {} });
+export const growOf = (s: { grow?: GrowState }): GrowState => {
+  const g = (s.grow ??= emptyGrow());
+  g.cap ??= {};
+  g.invites ??= [];
+  g.pairs ??= [];
+  g.noMail ??= [];
+  g.offer ??= {};
+  g.swept ??= {};
+  g.mapSeen ??= {};
+  return g;
+};
+
+/** A closed account's part of it, gone: their invites, pairs, counters and marks (lib/table.ts purgeMember). */
+export function purgeGrow(g: GrowState | undefined, id: string): void {
+  if (!g) return;
+  g.invites = (g.invites ?? []).filter((x) => x.by !== id);
+  for (const x of g.invites) if (x.joined === id) delete x.joined;
+  g.pairs = (g.pairs ?? []).filter((x) => x.a !== id && x.b !== id);
+  for (const r of [g.cap, g.offer, g.swept, g.mapSeen]) if (r) delete r[id];
+}
+
+/* ---------- the cap ---------- */
+
+/** The sends still inside the window. */
+export const capWindow = (list: string[] | undefined, nowMs: number) => (list ?? []).filter((t) => nowMs - Date.parse(t) < CAP_DAYS * DAY);
+/** How many more of Merlin's own emails this key may get now. */
+export const capRoom = (g: Pick<GrowState, "cap">, key: string, nowMs: number) => Math.max(0, CAP_MAX - capWindow(g.cap[key], nowMs).length);
+/** Take one place under the cap: false (and nothing kept) when the window is full. */
+export function capTake(g: Pick<GrowState, "cap">, key: string, nowMs: number): boolean {
+  const list = capWindow(g.cap[key], nowMs);
+  if (list.length >= CAP_MAX) {
+    g.cap[key] = list;
+    return false;
+  }
+  g.cap[key] = [...list, new Date(nowMs).toISOString()];
+  return true;
+}
+/** Give a place back: the email didn't go out after all. */
+export function capGive(g: Pick<GrowState, "cap">, key: string, at: string): void {
+  const list = g.cap[key] ?? [];
+  const i = list.lastIndexOf(at);
+  if (i >= 0) g.cap[key] = [...list.slice(0, i), ...list.slice(i + 1)];
+}
+
+/** Why a member gets no capped email, or null when one may go (the cap itself is checked apart). */
+export type GateStop = "closed" | "hidden" | "test" | "off" | "no-address";
+export function memberGate(m: { email?: string | null; closed?: boolean; hidden?: boolean; test?: boolean; off?: boolean }): GateStop | null {
+  if (m.closed) return "closed";
+  if (m.test) return "test";
+  if (m.hidden) return "hidden";
+  if (m.off) return "off";
+  if (!/@/.test(m.email ?? "")) return "no-address";
+  return null;
+}
+
+/* ---------- invites: open, reminded, closed ---------- */
+
+export const expOf = (atIso: string) => Date.parse(atIso) + INVITE_OPEN_DAYS * DAY;
+export type InviteStage = "queued" | "open" | "joined" | "closed";
+export function inviteStage(inv: MailInvite, nowMs: number): InviteStage {
+  if (inv.joined) return "joined";
+  if (inv.closed || nowMs >= expOf(inv.at)) return "closed";
+  if (inv.queued) return "queued";
+  return "open";
+}
+/** The one reminder is due: the email went out, they haven't joined, it is day REMIND_DAY or later and the link is still open. */
+export const remindDue = (inv: MailInvite, nowMs: number) =>
+  !!inv.sent && !inv.self && !inv.reminded && !inv.joined && !inv.closed && nowMs >= Date.parse(inv.at) + REMIND_DAY * DAY && nowMs < expOf(inv.at);
+/** The link closes on day 8: it was open INVITE_OPEN_DAYS days and they didn't join. */
+export const closeDue = (inv: MailInvite, nowMs: number) => !inv.closed && !inv.joined && nowMs >= expOf(inv.at);
+/** Invites a member made from one path in the last 24 hours (queued ones count: the member asked for them). */
+export const madeToday = (list: MailInvite[], by: string, src: MailInvite["src"], nowMs: number) => list.filter((x) => x.by === by && x.src === src && nowMs - Date.parse(x.at) < DAY).length;
+/** Emails that went out for one path in the last 24 hours, for the queue's room. */
+export const sentToday = (list: MailInvite[], by: string, src: MailInvite["src"], nowMs: number) => list.filter((x) => x.by === by && x.src === src && !!x.sent && nowMs - Date.parse(x.sent) < DAY).length;
+
+/* ---------- Flow 1b: who is offered ---------- */
+
+/** A title that says they work as a fractional, interim or part-time leader (lib/google/judge.ts FRACTIONAL_TITLE, the same rule). */
+export const FRACTIONAL_TITLE = /\b(fractional|interim|part[- ]time (cfo|cmo|cro|coo|cto|ciso|cpo|chro|exec\w*|leader|vp|head))\b/i;
+export const looksFractional = (title: string | null | undefined) => FRACTIONAL_TITLE.test(String(title ?? ""));
+
+/** One person from the member's own contacts, as the server reads them. Only the member ever sees this. */
+export interface RawContact {
+  email: string | null;
+  name: string | null;
+  title: string | null;
+  src: "google" | "linkedin" | "csv";
+  /** They hold a seat on Merlin: the company's name when the member may see it, else "" (described as "on Merlin"). */
+  seatAt?: string | null;
+  /** Known to be in California or outside the United States: never emailed. */
+  away?: boolean;
+}
+
+/** Someone offered on the invite screen. `id` names them for this member alone; the address never leaves the server. */
+export interface Candidate {
+  id: string;
+  name: string;
+  initials: string;
+  title: string;
+  line: string;
+}
+
+const EMAIL_RE = /^[^\s@<>,]+@[^\s@<>,]+\.[a-z]{2,}$/i;
+export const cleanEmail = (v: unknown) => {
+  const e = String(v ?? "").trim().toLowerCase();
+  return EMAIL_RE.test(e) ? e : null;
+};
+export const initialsOf = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0])
+    .filter((c) => /\p{L}/u.test(c))
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
+/**
+ * Who the invite screen offers: people in the member's own contacts who look like fractionals (the
+ * title says so, or they hold a seat on Merlin), with an address, and none of: the member, a member
+ * already, someone invited in the last REINVITE_DAYS days by anyone, someone this member invited
+ * ever, someone who asked Merlin not to email, someone known to be in California or outside the
+ * US, a test account. One row an address. Nothing is picked here: the screen starts with no box ticked.
+ */
+export function pickCandidates(
+  raw: RawContact[],
+  o: { self: string; idOf: (email: string) => string; isMember: (email: string) => boolean; invitedRecently: (email: string) => boolean; invitedByMe: (email: string) => boolean; noMail: (email: string) => boolean; isTest: (name: string, email: string) => boolean },
+): Candidate[] {
+  const out = new Map<string, Candidate>();
+  for (const r of raw) {
+    const email = cleanEmail(r.email);
+    if (!email || email === o.self.toLowerCase() || out.has(email)) continue;
+    const seat = r.seatAt !== undefined && r.seatAt !== null;
+    if (!looksFractional(r.title) && !seat) continue;
+    const name = String(r.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (!name || name.includes("@")) continue;
+    if (r.away || o.isMember(email) || o.invitedRecently(email) || o.invitedByMe(email) || o.noMail(email) || o.isTest(name, email)) continue;
+    const title = String(r.title ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+    const from = r.src === "google" ? "In your Google contacts" : r.src === "linkedin" ? "One of your connections" : "In your contacts file";
+    const line = seat ? (r.seatAt ? `Held a seat at ${r.seatAt}` : "Holds a seat on Merlin") : from;
+    out.set(email, { id: o.idOf(email), name, initials: initialsOf(name), title, line });
+  }
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/* ---------- the words ---------- */
+
+const flat = (v: unknown) =>
+  String(v ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+export const firstOf = (name: string) => flat(name).split(" ")[0] || "They";
+const an = (w: string) => (/^[aeiou]/i.test(w) && !/^(one|use|uni)/i.test(w) ? "an" : "a");
+const num = (n: number) => n.toLocaleString("en-US");
+
+/** "sales", "finance", "RevOps": a function as it reads inside a sentence. */
+export function fnWords(fn: string | null | undefined): string | null {
+  const f = flat(fn);
+  if (!f || f === "Other") return null;
+  if (f === "AI GTM") return "AI go-to-market";
+  return /[A-Z]/.test(f.slice(1)) ? f : f.toLowerCase();
+}
+
+/** Why the invitee would want to hear from this inviter, in the order the owner set. */
+export type InviteReason = { k: "seat"; co: string } | { k: "client"; ind: string } | { k: "type"; clients: string };
+export function inviteReason(o: { sharedCos: string[]; sharedInd: string[]; clients: string | null }): InviteReason | null {
+  const co = o.sharedCos.map(flat).find(Boolean);
+  if (co) return { k: "seat", co };
+  const ind = o.sharedInd.map(flat).find(Boolean);
+  if (ind) return { k: "client", ind };
+  const cl = flat(o.clients);
+  return cl ? { k: "type", clients: cl } : null;
+}
+
+export interface FavorIn {
+  /** The inviter's name as the invitee will see it, and first name. */
+  inviter: string;
+  title: string | null;
+  /** "SaaS companies of 51–200 people in the US" (lib/partners.ts clientKinds), or null. */
+  clients: string | null;
+  /** The invitee's function, when Merlin knows it. */
+  theirFn: string | null;
+  reason: InviteReason | null;
+  /** The invitee's first name, when known. */
+  first?: string | null;
+  bonus: number;
+}
+
+/**
+ * The invite as a favor (the owner's mock-up): the subject, the headline, the lead, the reason line
+ * and the small print of the email, and the note the member copies when Merlin has no address.
+ */
+export function favorWords(o: FavorIn) {
+  const who = flat(o.inviter) || "A fractional";
+  const first = firstOf(who);
+  const title = flat(o.title);
+  const need = fnWords(o.theirFn);
+  const when = need ? `when one of them needs ${need} leadership` : "when one of them needs someone like you";
+  const clients = o.reason?.k === "type" ? null : flat(o.clients) || null;
+  const subject = `${first} wants to be able to send you work`;
+  const head = `${first} added you as a referral partner`;
+  const lead = [
+    title ? `${who} is ${an(title)} ${title}.` : `${who} is a fractional leader on Merlin.`,
+    clients ? `${first} works with ${clients} and wants to be able to send you work ${when}.` : `${first} wants to be able to send you work ${when}.`,
+  ].join(" ");
+  const reason = !o.reason ? null : o.reason.k === "seat" ? `You both held seats at companies like ${o.reason.co}.` : o.reason.k === "client" ? `You both work with ${o.reason.ind} companies.` : `${first} works with ${o.reason.clients}.`;
+  const foot = `Your invite is open for ${INVITE_OPEN_DAYS} days. You both get ${o.bonus} credits when you add your first fact.`;
+  const mine = !o.reason ? null : o.reason.k === "seat" ? `We both held seats at ${o.reason.co}.` : o.reason.k === "client" ? `We both work with ${o.reason.ind} companies.` : null;
+  const hi = o.first ? `Hi ${firstOf(o.first)},` : "Hi,";
+  const iWork = o.reason?.k === "type" ? `I work with ${o.reason.clients} and want` : clients ? `I work with ${clients} and want` : "I want";
+  const note = [hi, `I added you as a referral partner on Merlin. ${iWork} to be able to send you work ${when}.`, mine, `Join with my link and add your first fact, and we both get ${o.bonus} credits. The link is open for ${INVITE_OPEN_DAYS} days.`]
+    .filter(Boolean)
+    .join(" ");
+  return { subject, head, lead, reason, foot, note, from: `${who} via Merlin` };
+}
+
+/** The reminder on day REMIND_DAY: the same favor, shorter. */
+export function remindWords(o: { inviter: string; daysLeft: number }) {
+  const first = firstOf(o.inviter);
+  const left = Math.max(1, o.daysLeft);
+  return {
+    subject: `${first}'s invite closes in ${left} ${left === 1 ? "day" : "days"}`,
+    head: `${first} still wants to be able to send you work`,
+    lead: `${first} added you as a referral partner on Merlin. The invite is open for ${left} more ${left === 1 ? "day" : "days"}.`,
+    foot: "This is the only reminder Merlin sends for this invite.",
+  };
+}
+
+/** What the invite's link says once it closed. */
+export const closedWords = (inviter: string) => ({ head: "This invite has closed", lead: `Invites are open for ${INVITE_OPEN_DAYS} days. Ask ${firstOf(inviter)} for a new one.` });
+
+/** The one line under the invite screen's button: what Merlin will do with the people picked (the member's tap is the consent). */
+export const INVITE_CONSENT = "Merlin emails only the people you pick, once, with one reminder.";
+
+/** The invite screen's button: "Invite all 14", or "Invite 3" once boxes are ticked. */
+export const inviteButton = (all: number, picked: number) => (picked ? `Invite ${num(picked)}` : `Invite all ${num(all)}`);
+/** After the send: "14 invites sent", and the ones that wait for tomorrow. */
+export function sentWords(sent: number, waiting: number): { head: string; more: string | null } {
+  return {
+    head: `${num(sent)} ${sent === 1 ? "invite" : "invites"} sent`,
+    more: waiting ? `More tomorrow. The other ${num(waiting)} ${waiting === 1 ? "goes" : "go"} out then, up to ${MANY_DAILY} a day.` : null,
+  };
+}
+
+/** The line above the invite screen's button when not everyone fits today: "Merlin sends 50 today. More tomorrow." */
+export function roomWords(room: number, want: number): string | null {
+  if (room <= 0) return `You sent ${MANY_DAILY} today. More tomorrow.`;
+  return want > room ? `Merlin sends ${num(room)} today. More tomorrow.` : null;
+}
+
+/* ---------- Flow 2: you already know each other ---------- */
+
+/** One side of a mutual pair, as the reason reads it. */
+export interface KnownSide {
+  first: string;
+  fn: string | null;
+  /** Companies they held seats at (internal ids) and the name each may be shown by to the other side (null: not named). */
+  seats: { id: string; name: string | null }[];
+  industries: string[];
+  /** Companies on their list (pipeline and follows), internal ids. Counted, never named. */
+  targets: string[];
+}
+
+/**
+ * The reason line, as `me` reads it about `them`, in the owner's order: a past company they share,
+ * the same kind of client (and their functions when they differ), different functions serving the
+ * same companies. Null: no real reason, so nothing is sent or shown.
+ */
+export function knownReason(me: KnownSide, them: KnownSide): string | null {
+  const mine = new Set(me.seats.map((x) => x.id));
+  const co = them.seats.find((x) => mine.has(x.id) && !!x.name && !!me.seats.find((y) => y.id === x.id)?.name);
+  if (co) return `You both held seats at ${co.name}.`;
+  const myFn = fnWords(me.fn);
+  const theirFn = fnWords(them.fn);
+  const fns = myFn && theirFn && myFn !== theirFn ? ` ${them.first} leads ${theirFn} and you lead ${myFn}.` : "";
+  const ind = me.industries.find((i) => them.industries.includes(i));
+  if (ind) return `You both work with ${ind} companies.${fns}`;
+  if (fns) {
+    const t = new Set(me.targets);
+    const both = new Set(them.targets.filter((x) => t.has(x))).size;
+    if (both) return `${num(both)} ${both === 1 ? "company on your list is" : "companies on your list are"} on ${them.first}'s too.${fns}`;
+  }
+  return null;
+}
+
+export function knownWords(o: { name: string; title: string | null; justJoined: boolean; reason: string }) {
+  const name = flat(o.name);
+  const first = firstOf(name);
+  const title = flat(o.title);
+  return {
+    subject: `${name} is on Merlin`,
+    head: `You and ${first} already know each other`,
+    lead: `${name} ${o.justJoined ? "just joined Merlin" : "is on Merlin"}.${title ? ` ${first} is ${an(title)} ${title}.` : ""}`,
+    reason: o.reason,
+    hi: "Say hi",
+    seats: `See ${first}'s seats`,
+    bell: `You and ${first} already know each other`,
+  };
+}
+
+/* ---------- your map ---------- */
+
+export type KnowWhy = "mutual" | "invited" | "partner";
+export const KNOW_WORDS: Record<KnowWhy, string> = { mutual: "In both your contacts", invited: "Joined from your invite", partner: "Referral partner" };
+
+export interface MapFrIn {
+  id: string;
+  name: string;
+  title: string;
+  why: KnowWhy;
+  /** When the member came to know them on Merlin (the pair found, the join, the first lead or team). */
+  since: string;
+  /** Companies their seats are at (public ids), with when each seat came on file (null: before). */
+  cos: { id: string; at: string | null }[];
+}
+export interface MapCoIn {
+  id: string;
+  /** Null: locked for the member, described by `about` and never named. */
+  name: string | null;
+  about: string;
+  target: boolean;
+}
+export interface MapFr {
+  id: string;
+  name: string;
+  initials: string;
+  title: string;
+  why: string;
+  isNew: boolean;
+  cos: string[];
+}
+export interface MapCo {
+  id: string;
+  name: string | null;
+  about: string;
+  locked: boolean;
+  ways: number;
+  isNew: boolean;
+  target: boolean;
+  /** The fractionals who open it (their ids). */
+  via: string[];
+}
+export interface MapCounts {
+  fractionals: number;
+  paths: number;
+  twoWays: number;
+  newWeek: number;
+  newFr: number;
+}
+export interface GrowMap {
+  frs: MapFr[];
+  cos: MapCo[];
+  counts: MapCounts;
+}
+
+/**
+ * The map from what the member may see: each fractional they know, the companies their seats open
+ * (never a company the member holds a seat at now: no way in is needed there), and when each way
+ * opened. A company is new when its first way in opened in the last NEW_DAYS days; a fractional is
+ * new when the member came to know them on Merlin in that time. Counts are of what is here: a
+ * fractional who leaves Merlin is not passed in, and their companies go with them.
+ */
+export function buildMap(frsIn: MapFrIn[], info: Map<string, MapCoIn>, own: Set<string>, nowMs: number): GrowMap {
+  const fresh = (iso: string | null | undefined) => !!iso && nowMs - Date.parse(iso) < NEW_DAYS * DAY && Date.parse(iso) <= nowMs + DAY;
+  const opened = new Map<string, { via: string[]; first: number }>();
+  const frs: MapFr[] = [];
+  for (const f of frsIn) {
+    const cos = [...new Set(f.cos.map((c) => c.id))].filter((id) => !own.has(id) && info.has(id));
+    for (const id of cos) {
+      const seatAt = f.cos.filter((c) => c.id === id).map((c) => (c.at ? Date.parse(c.at) : 0)).reduce((a, b) => Math.min(a, b), Infinity);
+      const t = Math.max(Date.parse(f.since) || 0, Number.isFinite(seatAt) ? seatAt : 0);
+      const o = opened.get(id) ?? { via: [], first: Infinity };
+      o.via.push(f.id);
+      o.first = Math.min(o.first, t);
+      opened.set(id, o);
+    }
+    frs.push({ id: f.id, name: f.name, initials: initialsOf(f.name), title: f.title, why: KNOW_WORDS[f.why], isNew: fresh(f.since), cos });
+  }
+  const cos: MapCo[] = [...opened].map(([id, o]) => {
+    const c = info.get(id)!;
+    return { id, name: c.name, about: c.about, locked: !c.name, ways: o.via.length, isNew: fresh(Number.isFinite(o.first) ? new Date(o.first).toISOString() : null), target: c.target, via: o.via };
+  });
+  cos.sort((a, b) => b.ways - a.ways || Number(b.isNew) - Number(a.isNew) || Number(b.target) - Number(a.target) || (a.name ?? a.about).localeCompare(b.name ?? b.about));
+  frs.sort((a, b) => Number(b.isNew) - Number(a.isNew) || b.cos.length - a.cos.length || a.name.localeCompare(b.name));
+  return {
+    frs,
+    cos,
+    counts: { fractionals: frs.length, paths: cos.length, twoWays: cos.filter((c) => c.ways >= 2).length, newWeek: cos.filter((c) => c.isNew).length, newFr: frs.filter((f) => f.isNew).length },
+  };
+}
+
+/** "SaaS, 51–200 people": a locked company, described and never named. */
+export function lockedAbout(industry: string | null | undefined, employees: string | null | undefined): string {
+  const i = flat(industry);
+  const e = flat(employees);
+  return i && e ? `${i}, ${e} people` : i ? `${i} company` : e ? `Company of ${e} people` : "A company on Merlin";
+}
+
+/** Home's tile. */
+export const tileWords = (c: Pick<MapCounts, "fractionals" | "paths" | "newWeek">) => ({
+  head: "Your map",
+  fr: `${c.fractionals === 1 ? "fractional" : "fractionals"} you know`,
+  paths: `${c.paths === 1 ? "warm path" : "warm paths"}`,
+  week: c.newWeek ? `+${num(c.newWeek)} this week` : null,
+  line: `Your map: ${num(c.fractionals)} ${c.fractionals === 1 ? "fractional" : "fractionals"} you know, ${num(c.paths)} ${c.paths === 1 ? "warm path" : "warm paths"}${c.newWeek ? `, +${num(c.newWeek)} this week` : ""}`,
+});
+
+/** The bell when someone the member knows joins (or adds a seat) and opens new warm paths. */
+export function mapBellLine(name: string, n: number, onList: number, joined: boolean): string {
+  const lead = joined ? `${flat(name)} joined Merlin.` : `${flat(name)} added a seat.`;
+  const paths = `${num(n)} new ${n === 1 ? "warm path" : "warm paths"} opened for you.`;
+  const list = onList ? ` ${num(onList)} ${onList === 1 ? "is" : "are"} on your target list.` : "";
+  return `${lead} ${paths}${list}`;
+}
+
+/* ---------- Health ---------- */
+
+/** Invites members asked Merlin to send or sent themselves: made, emailed, opened (the link), accepted (joined), the rate; mutual pairs found and told. Counts only. */
+export function growHealth(g: GrowState | undefined): { made: number; emailed: number; opened: number; accepted: number; rate: number | null; pairs: number; told: number } {
+  const list = g?.invites ?? [];
+  const accepted = list.filter((x) => x.joined).length;
+  return {
+    made: list.length,
+    emailed: list.filter((x) => x.sent).length,
+    opened: list.filter((x) => x.opened).length,
+    accepted,
+    rate: list.length ? Math.round((accepted / list.length) * 1000) / 10 : null,
+    pairs: (g?.pairs ?? []).length,
+    told: (g?.pairs ?? []).filter((p) => p.told).length,
+  };
+}

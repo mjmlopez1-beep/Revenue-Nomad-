@@ -52,6 +52,8 @@ import "./auditPages.css";
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
 // Import contacts: the three sources, each started in place (ImportPicker.tsx), never the whole Settings table.
 const ImportPicker = dynamic(() => import("./ImportPicker").then((m) => m.ImportPicker), { ssr: false });
+// Your map comes first (lib/grow.ts): you, the fractionals you know, the companies they open for you.
+const GrowMap = dynamic(() => import("./GrowMap").then((m) => m.GrowMap), { ssr: false });
 
 type Grp = "opps" | "dm" | "clients" | "fellows";
 type Tab = "opps" | "all" | "cos";
@@ -277,6 +279,8 @@ export function Ui3Network() {
             </div>
           }
         />
+
+        <GrowMap />
 
         {!people.length ? (
           <section className="m-panel nw-empty-p">

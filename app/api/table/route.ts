@@ -307,7 +307,7 @@ function touchedIds(a: Action, out: ActionResult): string[] {
   return ids;
 }
 const patchless = (a: Action) =>
-  !a || typeof a.type !== "string" || a.type.startsWith("message.") || a.type.startsWith("pipeline.") || a.type.startsWith("peer.") || a.type.startsWith("inbox.") || a.type.startsWith("alerts.") || (a.type.startsWith("workflow.") && (a.type as string) !== "workflow.approve") || NO_PATCH.has(a.type) || (a.type === "claimSeat" && !!a.preview) || (a.type === "signal" && a.name !== "pro_interest");
+  !a || typeof a.type !== "string" || a.type.startsWith("message.") || a.type.startsWith("pipeline.") || a.type.startsWith("peer.") || a.type.startsWith("grow.") || a.type.startsWith("inbox.") || a.type.startsWith("alerts.") || (a.type.startsWith("workflow.") && (a.type as string) !== "workflow.approve") || NO_PATCH.has(a.type) || (a.type === "claimSeat" && !!a.preview) || (a.type === "signal" && a.name !== "pro_interest");
 
 /**
  * GET              the table as the signed-in member sees it (signed out: counts only).
@@ -484,6 +484,25 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   if (fr !== null) {
     const f = fr === "home" ? await fractionalsHome(token) : await fractionalsView(token);
     return f ? sendJson(req, f) : err("You're signed out. Sign in again to see Fractionals.", 401);
+  }
+  // Growing through members (lib/grow.ts): the invite as a favor for one person, Invite the fractionals you know, whether
+  // that screen opens by itself, Your map and Home's tile. The member's own, never anyone else's contacts.
+  const gr = req.nextUrl.searchParams.get("grow");
+  if (gr !== null) {
+    const q = req.nextUrl.searchParams;
+    const g = await import("@/lib/grow");
+    const out =
+      gr === "note"
+        ? await g.growNote(token, { who: q.get("who"), email: q.get("email"), name: q.get("name") })
+        : gr === "known"
+          ? await g.knownInvite(token)
+          : gr === "offer"
+            ? await g.growOffer(token)
+            : gr === "tile"
+              ? await g.growTile(token)
+              : await g.growMap(token);
+    if (out) return NextResponse.json(out, { headers: { "cache-control": "no-store" } });
+    return (await memberForToken(token)) ? err(gr === "note" ? "That person can't be invited from here." : "That isn't on Merlin.", 404) : err("You're signed out. Sign in again.", 401);
   }
   // Peers (lib/peers.ts): the Peers page, Home's From your peers, and who to pass a company to or team up with.
   const pr = req.nextUrl.searchParams.get("peers");

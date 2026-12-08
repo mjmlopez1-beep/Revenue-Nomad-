@@ -1,0 +1,52 @@
+"use client";
+
+/**
+ * Home's map tile (lib/grow.ts growTile): "Your map: X fractionals you know, Y warm paths, +N this week",
+ * with See your map (My Network, where the map comes first) and Invite more fractionals. Real counts only:
+ * they go down when a fractional leaves.
+ */
+import { useEffect, useState } from "react";
+import { loadGrowTile, openInviteKnown } from "../growStore";
+import { useApp } from "../shell/pages";
+import "./grow.css";
+
+type Tile = Exclude<Awaited<ReturnType<typeof loadGrowTile>>, { error: string }>;
+
+export function GrowTile({ preload }: { preload?: Tile }) {
+  const c = useApp();
+  const [t, setT] = useState<Tile | null>(preload ?? null);
+  useEffect(() => {
+    if (preload) return;
+    let live = true;
+    void loadGrowTile().then((r) => live && !("error" in r) && setT(r));
+    return () => {
+      live = false;
+    };
+  }, [preload]);
+  if (!t) return null;
+  const k = t.counts;
+  return (
+    <section className="m-panel gt" aria-label={t.words.line} data-grow-tile>
+      <h2 className="gt-h">{t.words.head}</h2>
+      <div className="gt-row">
+        <div>
+          <b>{k.fractionals.toLocaleString("en-US")}</b>
+          <span>{t.words.fr}</span>
+        </div>
+        <div>
+          <b>{k.paths.toLocaleString("en-US")}</b>
+          <span>{t.words.paths}</span>
+        </div>
+        {t.words.week && <span className="gt-up">{t.words.week}</span>}
+      </div>
+      <div className="gt-acts">
+        <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("network")} data-see-map>
+          See your map
+        </button>
+        <button type="button" className="m-btn m-btn-secondary" onClick={openInviteKnown} data-invite-more>
+          Invite more fractionals
+        </button>
+      </div>
+    </section>
+  );
+}

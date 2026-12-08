@@ -274,6 +274,20 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             Google data is used only to show you your own warm paths, meetings and pipeline: who you know at companies on Merlin, how recently you were in touch, meetings that
             move your own pipeline, seats your calendar suggests you held (nothing is added unless you confirm it), and Crystal Ball ranked by the people you really know.
           </p>
+          <h3 className="df-h3" id="invite-known">
+            Inviting the fractionals you know
+          </h3>
+          <p className="cl-p">
+            Merlin emails only the people you pick, once, with one reminder. After you connect Google or upload a file of your connections, Merlin can show you the people in your
+            own contacts whose title says they work as a fractional or interim leader, and who aren&apos;t on Merlin yet. Nothing is picked for you. Merlin emails your invite
+            only to the people you tick, or to everyone listed when you tap Invite all, and never to anyone else in your contacts.
+          </p>
+          <ul className="df-bullets">
+            <li>Each person gets your invite once, and one reminder 5 days later if they haven&apos;t joined. The invite closes after 7 days. Merlin never invites them again for you.</li>
+            <li>Merlin sends up to 50 a day for you. Nobody who was invited in the last 90 days, who is a member already, or who asked Merlin not to email them is listed.</li>
+            <li>Every invite has a Don&apos;t email me again link. Merlin keeps only a one-way code of that address, so no member can invite it by email again.</li>
+            <li>Merlin keeps who you invited, when, and whether they joined, so you both get your credits. The address is deleted once the invite closes.</li>
+          </ul>
           <h3 className="df-h3">What Merlin keeps</h3>
           <p className="cl-p">
             Conclusions, not your calendar or address book. For each company on Merlin: counts and dates of meetings and contacts, and up to 8 people there with their name,
@@ -287,6 +301,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             <li>Use it for advertising.</li>
             <li>Use it to train AI models, ours or anyone else&apos;s.</li>
             <li>Add it to shared counts, other members&apos; results or Crystal Ball&apos;s shared model.</li>
+            <li>Email anyone in your contacts you didn&apos;t pick.</li>
             <li>
               Let people read it. Humans at Revenue Nomad don&apos;t read your Google data, except with your permission, for security (such as looking into abuse), or as the
               law requires.
@@ -294,7 +309,8 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           </ul>
           <h3 className="df-h3">Transfers</h3>
           <p className="cl-p">
-            Merlin transfers Google data to no one, with one exception you control: if you add Merlin&apos;s connector to your own AI assistant and ask it about your
+            Merlin transfers Google data to no one, with two exceptions you control. The people you pick on Invite the fractionals you know get your invite by email
+            (see above). And if you add Merlin&apos;s connector to your own AI assistant and ask it about your
             network, Merlin answers with the companies you know people at, how warm each is and when you were last in touch. It never sends your contacts&apos; names or email
             addresses that way. See <a href="#assistant">Your own AI assistant</a>.
           </p>

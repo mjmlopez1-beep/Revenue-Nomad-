@@ -11,8 +11,12 @@
  *     member (it goes into the Gmail link, never on screen).
  *  2. Your invite link: Copy, Post it on LinkedIn (LinkedIn's own share page with the link) and Copy the message.
  *
- * The reward is said plainly where it applies. Merlin sends nothing: every way is the member's own tap, and each
- * one counts for the step (the journeyMark action, kept on their profile), never just opening the sheet.
+ * The reward is said plainly where it applies. Every way is the member's own tap, and each one counts for the step
+ * (the journeyMark action, kept on their profile), never just opening the sheet.
+ *
+ * Flow 1, the invite is a favor (lib/grow.ts): when Merlin has the person's address (a typed email, or one the member
+ * knows), the member reads the note Merlin would send ("<Name> wants to be able to send you work") and taps Send. Merlin
+ * sends it once as "<Name> via Merlin", open 7 days, with one reminder on day 5. Copy, LinkedIn and Gmail stay as they were.
  */
 import { useEffect, useId, useState } from "react";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
@@ -24,6 +28,8 @@ import { useApp } from "../shell/pages";
 import { copyText } from "../hooks";
 import { inviteMessage, inviteUrl } from "../earnBack";
 import { findToInvite, loadJoinInvite } from "../peersStore";
+import { loadGrowNote, sendInvite } from "../growStore";
+import type { GrowNote } from "@/lib/grow";
 import { Ic } from "./icons";
 import { Av } from "./parts";
 import "./journey.css";
@@ -48,6 +54,21 @@ export function JourneyInvite() {
   // own mail, ready to send. Merlin keeps nothing of the address and sends nothing.
   const [mail, setMail] = useState("");
   const mailOk = EMAIL_RE.test(mail.trim());
+  const [mailNote, setMailNote] = useState<GrowNote | null>(null);
+  const [mailSent, setMailSent] = useState<string | null>(null);
+  useEffect(() => {
+    setMailNote(null);
+    setMailSent(null);
+    if (!mailOk) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      void loadGrowNote({ email: mail.trim() }).then((r) => live && !("error" in r) && setMailNote(r));
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [mail, mailOk]);
   const [copied, setCopied] = useState<"link" | "message" | null>(null);
   const t = q.trim();
   const link = inviteUrl(c.me.inviteCode);
@@ -106,17 +127,41 @@ export function JourneyInvite() {
         </label>
         <input id={mailId} className="input jri-in" type="email" inputMode="email" placeholder="name@company.com" value={mail} onChange={(e) => setMail(e.target.value)} autoComplete="off" />
         {mailOk ? (
-          <div className="jri-acts">
-            <a className="m-btn m-btn-primary" href={gmailLink(mail.trim(), "Join me on Merlin", message) ?? "#"} target="_blank" rel="noopener noreferrer" data-invite-gmail onClick={() => mark()}>
-              Open in Gmail
-            </a>
-            <a className="m-btn m-btn-secondary" href={`mailto:${encodeURIComponent(mail.trim())}?subject=${encodeURIComponent("Join me on Merlin")}&body=${encodeURIComponent(message)}`} data-invite-mailto onClick={() => mark()}>
-              Other mail app
-            </a>
-          </div>
+          <>
+            {mailNote && <FavorCard note={mailNote} sent={mailSent} />}
+            <div className="jri-acts">
+              {mailNote?.canSend && !mailSent && (
+                <SendButton
+                  onSend={async () => {
+                    const r = await sendInvite({ email: mail.trim(), how: "send" });
+                    if (r.error) return toast(r.error, true);
+                    setMailSent(r.message);
+                    mark();
+                  }}
+                />
+              )}
+              <a
+                className={`m-btn ${mailNote?.canSend && !mailSent ? "m-btn-secondary" : "m-btn-primary"}`}
+                href={gmailLink(mail.trim(), "Join me on Merlin", message) ?? "#"}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-invite-gmail
+                onClick={() => {
+                  void sendInvite({ email: mail.trim(), how: "gmail" });
+                  mark();
+                }}
+              >
+                Open in Gmail
+              </a>
+              <a className="m-btn m-btn-secondary" href={`mailto:${encodeURIComponent(mail.trim())}?subject=${encodeURIComponent("Join me on Merlin")}&body=${encodeURIComponent(message)}`} data-invite-mailto onClick={() => mark()}>
+                Other mail app
+              </a>
+            </div>
+            {mailNote && !mailNote.canSend && mailNote.why && <p className="jri-muted">{mailNote.why}</p>}
+          </>
         ) : (
           <p className="jri-muted" data-invite-email-hint>
-            {mail.trim() ? "That doesn't look like an email yet, like pat@company.com." : "Type their email. Your invite opens in your own mail, ready to send."}
+            {mail.trim() ? "That doesn't look like an email yet, like pat@company.com." : "Type their email. You see the note before anything goes."}
           </p>
         )}
       </section>
@@ -203,7 +248,7 @@ export function JourneyInvite() {
             {copied === "message" ? "Copied. Paste it to a fractional you know." : "Copy a ready message with the link"}
           </button>
         </div>
-        <p className="jri-muted">Merlin sends nothing. Only you send it.</p>
+        <p className="jri-muted">Merlin sends nothing from here. Only you send it.</p>
       </section>
     </div>
   );
@@ -214,6 +259,9 @@ function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; 
   const [to, setTo] = useState<JoinInvite | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [favor, setFavor] = useState<GrowNote | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  const [sendErr, setSendErr] = useState<string | null>(null);
   const noteId = useId();
   useEffect(() => {
     let live = true;
@@ -223,6 +271,7 @@ function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; 
       setTo(r);
       setNote(r.note);
     });
+    void loadGrowNote({ who: who.id }).then((r) => live && !("error" in r) && setFavor(r));
     return () => {
       live = false;
     };
@@ -250,13 +299,45 @@ function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; 
         </p>
       ) : (
         <>
+          {favor?.canSend && (
+            <>
+              <FavorCard note={favor} sent={sent} />
+              {!sent && (
+                <div className="jri-acts">
+                  <SendButton
+                    onSend={async () => {
+                      setSendErr(null);
+                      const r = await sendInvite({ who: who.id, how: "send" });
+                      if (r.error) return setSendErr(r.error);
+                      setSent(r.message);
+                      onUsed();
+                    }}
+                  />
+                </div>
+              )}
+              {sendErr && (
+                <p className="jri-err" role="alert">
+                  {sendErr}
+                </p>
+              )}
+              <p className="jri-l">Or send it yourself</p>
+            </>
+          )}
           <label className="jri-l" htmlFor={noteId}>
             Your note to {to.first}
           </label>
           <textarea id={noteId} className="input jri-note" rows={5} value={note} maxLength={600} onChange={(e) => setNote(e.target.value)} />
           <p className="jri-muted">Your invite link goes at the end. It claims {to.company ? `their seat at ${to.company}` : "their seat"} with your invite.</p>
           <div className="jri-acts">
-            <button type="button" className="m-btn m-btn-primary" data-copy-invite onClick={() => onCopy(text)}>
+            <button
+              type="button"
+              className={`m-btn ${favor?.canSend ? "m-btn-secondary" : "m-btn-primary"}`}
+              data-copy-invite
+              onClick={() => {
+                void sendInvite({ who: who.id, how: "copy" });
+                onCopy(text);
+              }}
+            >
               <Ic n="copy" />
               Copy invite
             </button>
@@ -266,13 +347,26 @@ function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; 
               target="_blank"
               rel="noopener noreferrer"
               data-find-linkedin
-              onClick={() => void copyText(text).then((ok) => ok && onUsed())}
+              onClick={() => {
+                void sendInvite({ who: who.id, how: "linkedin" });
+                void copyText(text).then((ok) => ok && onUsed());
+              }}
               title={`Copies your invite and opens ${to.profile ? `${to.first}'s LinkedIn` : `a LinkedIn search for ${to.name}`}. Nothing is sent.`}
             >
               Find {to.first} on LinkedIn
             </a>
             {gmail && (
-              <a className="m-btn m-btn-secondary" href={gmail} target="_blank" rel="noopener noreferrer" data-open-gmail onClick={onUsed}>
+              <a
+                className="m-btn m-btn-secondary"
+                href={gmail}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-open-gmail
+                onClick={() => {
+                  void sendInvite({ who: who.id, how: "gmail" });
+                  onUsed();
+                }}
+              >
                 Open in Gmail
               </a>
             )}
@@ -285,5 +379,48 @@ function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; 
         Back to search
       </button>
     </div>
+  );
+}
+
+/** The note Merlin would send, as the person will read it: who it is from, the subject, and the words. */
+export function FavorCard({ note, sent }: { note: GrowNote; sent?: string | null }) {
+  const m = note.mail;
+  return (
+    <div className="jri-favor" data-favor-note>
+      <p className="jri-favor-from">
+        <b>From</b> {m.from}
+      </p>
+      <p className="jri-favor-subj">{m.subject}</p>
+      <p className="jri-favor-head">{m.head}</p>
+      <p>{m.lead}</p>
+      {m.reason && <p className="jri-favor-why">{m.reason}</p>}
+      <p className="jri-favor-foot">{m.foot}</p>
+      {sent && (
+        <p className="jri-favor-sent" role="status">
+          <Ic n="check" />
+          {sent}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Send: Merlin emails the note above, once. The button holds while it goes. */
+function SendButton({ onSend }: { onSend: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      className="m-btn m-btn-primary"
+      data-invite-send
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void onSend().finally(() => setBusy(false));
+      }}
+    >
+      <Ic n="send" />
+      {busy ? "Sending…" : "Send"}
+    </button>
   );
 }

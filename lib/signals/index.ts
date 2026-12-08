@@ -468,13 +468,14 @@ async function sendWeekly(m: Member, rows: ActNowRow[], nowMs: number, origin?: 
       const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       await n.postWatch(m.id, { kind: "watch", count: rows.length, headline: esc(w.head), lines: w.lines.map(esc), url: base ? `${base}${href}` : "", footer: "My signals from Merlin. Change them in Crystal Ball, Act now." }, [{ alert: "actnow", count: rows.length }]);
     }
-    const { emailEnabled, sendEmail } = await import("../email");
+    const { emailEnabled } = await import("../email");
     if (base && emailEnabled() && /@/.test(m.email ?? "")) {
       const [{ renderAlertEmail }, { emailLinker }, { alertOffUrl }, seed] = await Promise.all([import("../digest"), import("../emailIn"), import("../notify/events"), loadSeed()]);
       const linker = emailLinker(seed, s, m.id, base, nowMs);
       const off = alertOffUrl(base, m.id, ["actnow"]);
       const mail = renderAlertEmail({ name: m.name, every: "weekly", groups: [{ name: "Act now this week", lines: w.lines.map((text) => ({ text, url: linker(href) })), offUrl: off }], alertsUrl: linker(href), appUrl: base, unsubscribeUrl: off, oneRun: true });
-      await sendEmail(m.email, mail.subject, mail.text, mail.html, { unsubscribeUrl: off });
+      // Through the one gate for Merlin's own emails (lib/grow.ts): past the 3-a-week cap, the bell line above is all they get.
+      await (await import("../grow")).sendCapped(m.id, "signals", mail, { unsubscribeUrl: off });
     }
     return true;
   } catch (e) {

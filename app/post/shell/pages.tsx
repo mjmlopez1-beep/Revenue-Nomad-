@@ -352,6 +352,16 @@ export const takeOpenedWith = (): string => {
   openedTaken = true;
   return new URLSearchParams(openedWith).get("p") === "contracts" ? openedWith : "";
 };
+/**
+ * Your map (lib/grow.ts): the app opened from a "you already know each other" email (?p=network&hi=<id> or &seats=<id>),
+ * or with Invite the fractionals you know (?invite=known). Each is read once.
+ */
+const growTaken = new Set<string>();
+export const takeOpenedGrow = (k: "hi" | "seats" | "invite"): string | null => {
+  if (growTaken.has(k)) return null;
+  growTaken.add(k);
+  return new URLSearchParams(openedWith).get(k);
+};
 /** My signals (RN_SIGNALS): the app opened on Act now (?p=radar&actnow=1, the Monday summary's link). Read once. */
 let actNowTaken = false;
 export const takeOpenedActNow = (): boolean => {
