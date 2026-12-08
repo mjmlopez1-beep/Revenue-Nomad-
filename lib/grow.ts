@@ -1,0 +1,826 @@
+/**
+ * Growing through members, the server's half (lib/growCore.ts has the rules and the words):
+ *
+ *   sendCapped(member, kind, mail)   every one of Merlin's own emails to a member goes through here: the
+ *                                    member's switch, hidden or test, then the 3-a-week cap. Past it, nothing
+ *                                    is sent and the caller's bell line stands.
+ *   GET ?grow=note&who=r:…|&email=…  the invite as a favor, drafted for one person (the member reads it first)
+ *   GET ?grow=known                  Invite the fractionals you know: the people offered, nothing picked
+ *   GET ?grow=offer                  whether that screen should open by itself (new contacts since last time)
+ *   GET ?grow=map | ?grow=tile       Your map, and Home's tile
+ *   POST grow.invite                 one invite: Merlin sends it ("<Inviter> via Merlin"), or the member does
+ *   POST grow.inviteMany             the ones the member picked on the invite screen (up to MANY_DAILY a day)
+ *   POST grow.offerSeen              the screen was seen or skipped: it doesn't open by itself again until new contacts
+ *   growTick                         the scheduler's look: joins, the day-5 reminders, day-8 closes, the queue,
+ *                                    the mutual sweep (Flow 2) and the map's bell
+ *
+ * Privacy. A member's contacts are read for that member alone. Flow 2 tells two members about each other
+ * only when each has the other in their own contacts or connections, and only with a real reason. The map
+ * counts fractionals the member knows on Merlin and their seats as the member may see them: a locked
+ * company is described, never named. An invitee's address is kept only while their invite is open, then
+ * only as a one-way hash. Merlin never emails anyone the member didn't pick.
+ */
+import { createHash, randomBytes } from "crypto";
+import { ActionError, inviteCode, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { emailEnabled, sendEmail, type SendOpts } from "./email";
+import { publicBase } from "./links";
+import { ownTitle } from "./memberName";
+import { clientKinds } from "./partners";
+import { REFERRAL_BONUS, functionOf } from "./tableFields";
+import { looksLikeTestAccount } from "./peersCore";
+import { nameMayShow, type PersonPlace } from "./california";
+import { networkOn, type MemberNetwork } from "./google/types";
+import { inviteEmail, knownEmail, remindEmail } from "./growMail";
+import {
+  CAP_KINDS, MANY_DAILY, ONE_DAILY, REINVITE_DAYS, INVITE_OPEN_DAYS,
+  buildMap, capGive, capRoom, capTake, cleanEmail, closeDue, expOf, favorWords, fnWords, growOf, initialsOf, inviteReason, inviteStage, knownReason, knownWords, lockedAbout, madeToday, mapBellLine, memberGate, pickCandidates, remindDue, sentToday, tileWords,
+  type Candidate, type CapKind, type GateStop, type GrowMap, type GrowState, type InviteReason, type KnowWhy, type KnownSide, type MailInvite, type MapCoIn, type MapFrIn, type RawContact,
+} from "./growCore";
+
+const DAY = 86_400_000;
+const SIGNED_OUT = "You're signed out. Sign in again.";
+const newId = () => randomBytes(12).toString("base64url");
+/** A one-way hash of an address: kept in place of the address once an invite closes. */
+export const mailKey = (email: string) => createHash("sha256").update(`rn-grow-mail:${email.trim().toLowerCase()}`).digest("hex").slice(0, 32);
+/** The cap's key for an address that is no member yet. */
+const addrKey = (email: string) => `e:${mailKey(email)}`;
+const baseUrl = (origin?: string) => (publicBase() || origin || "").replace(/\/+$/, "");
+
+/* ---------- who a member is, for the gates ---------- */
+
+/** The seed is made up (the checks' seeds: every member at example.com), so example.com is no sign of a test account. */
+/** The checks' made-up seeds: every member with an address is at example.com, so example.com is no sign of a test account there. */
+const madeUp = (seed: Seed) => ((l) => l.length > 0 && l.every((m) => /@example\.com$/i.test(m.email)))(seed.members.filter((m) => !!m.email));
+/** Out of view of other members by their own choice: hid their name on their seats, or said no to the directory. */
+const hiddenMember = (s: State, id: string) => {
+  const p = s.profiles[id] ?? {};
+  return !!p.nameHidden || p.fractionals === false || (p.fractionals === undefined && !!p.partnersOff);
+};
+function isTest(seed: Seed, s: State, id: string): boolean {
+  const idx = T.memberIndex(seed, s);
+  const m = idx.byId.get(id);
+  return idx.test.has(id) || (!!m && looksLikeTestAccount(m, madeUp(seed)));
+}
+/** The member's own switch for this email. Alerts, Crystal Ball and signals check their own switches before they get here. */
+const offFor = (s: State, id: string, kind: CapKind) => {
+  const p = s.profiles[id] ?? {};
+  return kind === "digest" ? !!p.digestOff : kind === "joined" ? !!p.messageEmailOff : kind === "known" ? !!p.peerEmailOff : false;
+};
+/** Why this member gets no capped email of this kind now, or null. Reads only. */
+export function gateOf(seed: Seed, s: State, memberId: string, kind: CapKind, nowMs: number): GateStop | "cap" | null {
+  const m = T.memberIndex(seed, s).byId.get(memberId);
+  const stop = memberGate({ email: m?.email, closed: !!s.closures?.[memberId], hidden: hiddenMember(s, memberId), test: isTest(seed, s, memberId), off: offFor(s, memberId, kind) });
+  if (stop) return stop;
+  return s.grow && capRoom(s.grow, memberId, nowMs) <= 0 ? "cap" : null;
+}
+
+/**
+ * The one gate for Merlin's own emails to a member (the weekly email, alerts, Crystal Ball, signals, invite
+ * joins, Flow 2): their switch, hidden or test, then a place under the cap, taken before the send and given
+ * back when the send fails. "sent", or why not. The caller's bell line stands either way.
+ */
+export async function sendCapped(memberId: string, kind: CapKind, mail: { subject: string; text: string; html: string }, opts: SendOpts = {}, nowMs = Date.now()): Promise<"sent" | "off" | "cap" | GateStop | "failed"> {
+  if (!emailEnabled()) return "off";
+  if (!CAP_KINDS.includes(kind)) return "failed";
+  const got = await T.mutate((s, seed): { to: string; at: string } | { stop: GateStop | "cap" } => {
+    const stop = gateOf(seed, s, memberId, kind, nowMs);
+    if (stop) return { stop };
+    const g = growOf(s);
+    if (!capTake(g, memberId, nowMs)) return { stop: "cap" };
+    const list = g.cap[memberId];
+    return { to: T.memberIndex(seed, s).byId.get(memberId)!.email, at: list[list.length - 1] };
+  });
+  if ("stop" in got) return got.stop;
+  const ok = await sendEmail(got.to, mail.subject, mail.text, mail.html, opts).catch(() => false);
+  if (!ok) {
+    await T.mutate((s) => void capGive(growOf(s), memberId, got.at));
+    return "failed";
+  }
+  return "sent";
+}
+
+/* ---------- the inviter and the invitee, for the favor's words ---------- */
+
+/** The member's companies (internal ids) and their names, the seats under their name. */
+function seatCosOf(seed: Seed, s: State, memberId: string): Set<string> {
+  return T.memberSeatCompanyIds(seed, s, memberId);
+}
+const coName = (seed: Seed, s: State, id: string) => T.graph(seed, s).companies.get(id)?.name ?? null;
+const industryOf = (seed: Seed, s: State, id: string) => {
+  const c = T.graph(seed, s).companies.get(id);
+  return c ? T.live(c, s, "industry") : null;
+};
+
+/** The favor's words for one invitee: the inviter as they will read them, and the reason in the owner's order. */
+function favorFor(seed: Seed, s: State, me: Member, them: { first?: string | null; fn: string | null; seatCos: string[] }) {
+  const prof = s.profiles[me.id] ?? {};
+  const mine = seatCosOf(seed, s, me.id);
+  const shared = them.seatCos.filter((id) => mine.has(id)).map((id) => coName(seed, s, id)).filter((n): n is string => !!n);
+  const icpInd = prof.icp?.industries ?? [];
+  const theirInd = new Set(them.seatCos.map((id) => industryOf(seed, s, id)).filter((v): v is string => !!v));
+  const sharedInd = icpInd.filter((i) => theirInd.has(i));
+  const clients = clientKinds(prof.icp ?? null);
+  const reason: InviteReason | null = inviteReason({ sharedCos: shared, sharedInd, clients });
+  const title = ownTitle(prof) || (me as { title?: string }).title || null;
+  return { inviter: me.name, title, clients, theirFn: them.fn, reason, first: them.first ?? null, bonus: REFERRAL_BONUS };
+}
+
+/** GET ?grow=note: the favor for one person, drafted for the member to read before anything goes. */
+export interface GrowNote {
+  name: string | null;
+  /** Merlin has an address for them: the member can tap Send. The address itself is never sent back. */
+  canSend: boolean;
+  /** Why Send isn't offered, when it isn't. */
+  why: string | null;
+  mail: { from: string; subject: string; head: string; lead: string; reason: string | null; foot: string };
+  /** The note to copy when the member sends it themselves (their own link goes after it). */
+  note: string;
+  link: string;
+}
+
+function noteOf(seed: Seed, s: State, me: Member, target: { name: string | null; email: string | null; path: string; fn: string | null; seatCos: string[] }, nowMs: number): GrowNote {
+  const f = favorFor(seed, s, me, { first: target.name, fn: target.fn, seatCos: target.seatCos });
+  const w = favorWords(f);
+  const why = !target.email ? null : refuseSend(seed, s, me, target.email, nowMs);
+  // The copied note uses the member's own link, which doesn't close: it says nothing about 7 days.
+  const note = w.note.replace(/ The link is open for \d+ days\.$/, "");
+  return {
+    name: target.name,
+    canSend: !!target.email && emailEnabled() && !why,
+    why: !target.email ? null : why ?? (emailEnabled() ? null : "Merlin can't send email right now. Copy the invite and send it yourself."),
+    mail: { from: w.from, subject: w.subject, head: w.head, lead: w.lead, reason: w.reason, foot: w.foot },
+    note,
+    link: target.path,
+  };
+}
+
+/** Why Merlin won't email this address for this member, or null. */
+function refuseSend(seed: Seed, s: State, me: Member, email: string, nowMs: number): string | null {
+  const e = cleanEmail(email);
+  if (!e) return "That doesn't look like an email yet, like pat@company.com.";
+  if (e === me.email.toLowerCase()) return "That's your own email.";
+  if (memberEmails(seed, s).has(e)) return "They're on Merlin already.";
+  const g = s.grow;
+  const k = mailKey(e);
+  if (g?.noMail.includes(k)) return "They asked Merlin not to email them. Copy the invite and send it yourself.";
+  if (looksLikeTestAccount({ email: e }, madeUp(seed))) return "That address can't get email.";
+  if (g?.invites.some((x) => x.by === me.id && x.to === k && inviteStage(x, nowMs) !== "closed" && inviteStage(x, nowMs) !== "joined" && !x.self)) return "Your invite to them is still open.";
+  if (g && capRoom(g, addrKey(e), nowMs) <= 0) return "Merlin has emailed them enough this week. Copy the invite and send it yourself.";
+  return null;
+}
+
+let memberEmailCache: { s: State; seed: Seed; set: Set<string> } | null = null;
+function memberEmails(seed: Seed, s: State): Set<string> {
+  if (memberEmailCache && memberEmailCache.s === s && memberEmailCache.seed === seed) return memberEmailCache.set;
+  const set = new Set<string>();
+  for (const m of [...seed.members, ...s.members]) if (m.email) set.add(m.email.trim().toLowerCase());
+  memberEmailCache = { s, seed, set };
+  return set;
+}
+
+/** What `who` (a fractional from Home's search, "r:<record>") or `email` names, as the invite needs it. */
+async function targetOf(seed: Seed, s: State, me: Member, q: { who?: string | null; email?: string | null; name?: string | null }, nowMs: number) {
+  if (q.who) {
+    const { inviteeFor } = await import("./peers");
+    const hit = inviteeFor(seed, s, me, q.who, nowMs);
+    return hit ? { name: hit.name, email: hit.email, path: hit.path, fn: hit.fn, seatCos: hit.seatCos } : null;
+  }
+  const email = cleanEmail(q.email);
+  if (!email) return null;
+  const name = String(q.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || null;
+  return { name, email, path: `/?ref=${inviteCode(me.id)}`, fn: null, seatCos: [] as string[] };
+}
+
+export async function growNote(token: string | null, q: { who?: string | null; email?: string | null; name?: string | null }, nowMs = Date.now()): Promise<GrowNote | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  const t = await targetOf(seed, s, me, q, nowMs);
+  return t ? noteOf(seed, s, me, t, nowMs) : null;
+}
+
+/* ---------- Flow 1b: the people offered ---------- */
+
+/** What the member's sources are now, so the invite screen opens by itself once after new contacts. "" with none. */
+function stampOf(s: State, id: string): string {
+  const net = (s as { network?: Record<string, MemberNetwork> }).network?.[id];
+  const paths = (s as { paths?: Record<string, { linkedin?: { at: string }; csv?: { at: string } }> }).paths?.[id];
+  const parts = [networkOn() ? net?.con?.at ?? "" : "", networkOn() ? net?.cal?.at ?? "" : "", paths?.linkedin?.at ?? "", paths?.csv?.at ?? ""];
+  return parts.some(Boolean) ? parts.join("|") : "";
+}
+
+/** People in the member's own sources, as the invite screen reads them. Only this member's data. */
+async function rawContactsOf(seed: Seed, s: State, me: Member, nowMs: number): Promise<RawContact[]> {
+  const out: RawContact[] = [];
+  const g = T.graph(seed, s);
+  const idx = T.memberIndex(seed, s);
+  const tracks = T.tracksOf(seed, s);
+  const { contactsOf } = await import("./paths");
+  const { worldOf } = await import("./paths/world");
+  const w = worldOf(seed, s, nowMs);
+  // Seat holders among the member's contacts first: "Held a seat at …" is the better line.
+  try {
+    for (const c of contactsOf(seed, s, me, nowMs).contacts) {
+      if (!c.seats?.length || !c.email || c.member) continue;
+      const e = g.engagements.get(c.seats[0]);
+      const op = e ? T.valueOf(e, s, "operator") : null;
+      const geo = e ? T.geoOf(g.companies.get(e.companyId), s) : null;
+      const away = !e || !op || !nameMayShow(op as PersonPlace) || geo?.country !== "United States";
+      const seatAt = e && !T.identityHidden(g, s, idx, tracks, me, e.companyId) ? g.companies.get(e.companyId)?.name ?? "" : "";
+      out.push({ email: c.email, name: c.name, title: c.title, src: c.src.includes("google") ? "google" : c.src.includes("linkedin") ? "linkedin" : "csv", seatAt, away });
+    }
+  } catch {
+    /* their contacts couldn't be matched: the titles below still count */
+  }
+  const net = (s as { network?: Record<string, MemberNetwork> }).network?.[me.id];
+  if (networkOn() && net)
+    for (const src of [net.con, net.cal, net.gm]) {
+      if (!src) continue;
+      for (const co of Object.values(src.companies ?? {})) for (const p of co.people) out.push({ email: p.email ?? null, name: p.name ?? null, title: p.title ?? null, src: "google" });
+      for (const p of src.loose ?? []) out.push({ email: p.email ?? null, name: p.name ?? null, title: p.title ?? null, src: "google" });
+    }
+  const paths = (s as { paths?: Record<string, { linkedin?: { rows: { f: string; l: string; p?: string; e?: string; u?: string }[] }; csv?: { rows: { n: string; t?: string; e?: string }[] } }> }).paths?.[me.id];
+  for (const r of paths?.linkedin?.rows ?? []) if (r.e) out.push({ email: r.e, name: `${r.f} ${r.l}`.trim(), title: r.p ?? null, src: "linkedin", away: !!r.u && w.caSlugs.has(r.u) });
+  for (const r of paths?.csv?.rows ?? []) if (r.e) out.push({ email: r.e, name: r.n, title: r.t ?? null, src: "csv" });
+  return out;
+}
+
+const candId = (memberId: string, email: string) => createHash("sha256").update(`rn-grow-cand:${memberId}:${email}`).digest("base64url").slice(0, 16);
+
+async function candidatesOf(seed: Seed, s: State, me: Member, nowMs: number): Promise<(Candidate & { email: string })[]> {
+  const g = s.grow;
+  const raw = await rawContactsOf(seed, s, me, nowMs);
+  const members = memberEmails(seed, s);
+  const recent = new Set((g?.invites ?? []).filter((x) => nowMs - Date.parse(x.at) < REINVITE_DAYS * DAY).map((x) => x.to));
+  const mine = new Set((g?.invites ?? []).filter((x) => x.by === me.id).map((x) => x.to));
+  const off = new Set(g?.noMail ?? []);
+  const byId = new Map<string, string>();
+  const list = pickCandidates(raw, {
+    self: me.email,
+    idOf: (e) => {
+      const id = candId(me.id, e);
+      byId.set(id, e);
+      return id;
+    },
+    isMember: (e) => members.has(e),
+    invitedRecently: (e) => recent.has(mailKey(e)),
+    invitedByMe: (e) => mine.has(mailKey(e)),
+    noMail: (e) => off.has(mailKey(e)),
+    isTest: (name, email) => looksLikeTestAccount({ name, email }, madeUp(seed)),
+  });
+  return list.map((c) => ({ ...c, email: byId.get(c.id)! }));
+}
+
+/** GET ?grow=known: Invite the fractionals you know. */
+export interface KnownInvite {
+  people: Candidate[];
+  /** How many more Merlin sends today from this screen; past it, the rest wait for tomorrow. */
+  room: number;
+  /** Fractionals the member knows on Merlin today (the map's count). */
+  onMerlin: number;
+  /** The member has connected Google or brought in a file at all. */
+  sources: boolean;
+  canSend: boolean;
+}
+
+export async function knownInvite(token: string | null, nowMs = Date.now()): Promise<KnownInvite | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  const people = (await candidatesOf(seed, s, me, nowMs)).map(({ email: _e, ...c }) => c); // eslint-disable-line @typescript-eslint/no-unused-vars
+  const room = Math.max(0, MANY_DAILY - madeToday(s.grow?.invites ?? [], me.id, "contacts", nowMs));
+  return { people, room, onMerlin: mapFor(seed, s, me, nowMs).counts.fractionals, sources: !!stampOf(s, me.id), canSend: emailEnabled() };
+}
+
+/** GET ?grow=offer: open the invite screen by itself? Only once after new contacts, and only with someone to offer. */
+export async function growOffer(token: string | null, nowMs = Date.now()): Promise<{ offer: boolean; n: number } | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  const stamp = stampOf(s, me.id);
+  if (!stamp || s.grow?.offer[me.id] === stamp || isTest(seed, s, me.id)) return { offer: false, n: 0 };
+  const n = (await candidatesOf(seed, s, me, nowMs)).length;
+  return { offer: n > 0, n };
+}
+
+/* ---------- the actions ---------- */
+
+type GrowAction =
+  | { type: "grow.invite"; who?: string; email?: string; name?: string; how?: "send" | "copy" | "linkedin" | "gmail" }
+  | { type: "grow.inviteMany"; ids: string[] | "all" }
+  | { type: "grow.offerSeen" };
+
+interface Outgoing {
+  inv: string;
+  to: string;
+  mail: { subject: string; text: string; html: string; fromName: string };
+  stop: string;
+}
+
+/** The invite's email for one MailInvite, with its link (/i/<id>) and its "Don't email me again". */
+function inviteMailOf(seed: Seed, s: State, me: Member, inv: MailInvite, base: string, fav: ReturnType<typeof favorFor>) {
+  const link = `${base}/i/${inv.id}`;
+  const stopUrl = `${base}/api/grow/stop?i=${encodeURIComponent(inv.id)}`;
+  return { mail: inviteEmail({ ...fav, link, stopUrl }), stop: stopUrl };
+}
+
+export async function performGrow(token: string | null, raw: { type: string } & Record<string, unknown>, origin?: string): Promise<{ message: string; sent?: number; waiting?: number; id?: string }> {
+  const a = raw as unknown as GrowAction;
+  const base = baseUrl(origin);
+  const nowMs = Date.now();
+  if (a.type === "grow.offerSeen") {
+    await T.mutate((s, seed) => {
+      const me = memberByToken(seed, token, s);
+      if (!me) throw new ActionError(SIGNED_OUT);
+      growOf(s).offer[me.id] = stampOf(s, me.id);
+    });
+    return { message: "" };
+  }
+  if (a.type === "grow.invite") {
+    // The person is read outside the write (it reads the member's contacts), then the invite is kept inside it.
+    const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
+    const me0 = memberByToken(seed0, token, s0);
+    if (!me0) throw new ActionError(SIGNED_OUT);
+    const t = await targetOf(seed0, s0, me0, { who: a.who ?? null, email: a.email ?? null, name: a.name ?? null }, nowMs);
+    if (!t) throw new ActionError(a.who ? "That fractional can't be invited from here." : "That doesn't look like an email yet, like pat@company.com.");
+    const how = a.how ?? "send";
+    const fav = favorFor(seed0, s0, me0, { first: t.name, fn: t.fn, seatCos: t.seatCos });
+    const out = await T.mutate((s, seed): { message: string; send?: Outgoing; id: string } => {
+      const me = memberByToken(seed, token, s);
+      if (!me) throw new ActionError(SIGNED_OUT);
+      const g = growOf(s);
+      const first = (t.name ?? "").split(" ")[0] || "them";
+      if (how !== "send") {
+        // The member sends it themselves: kept for Health and the join, never emailed by Merlin, no address kept.
+        const k = t.email ? mailKey(t.email) : `n:${randomBytes(6).toString("hex")}`;
+        const had = g.invites.find((x) => x.by === me.id && x.to === k && x.self && inviteStage(x, nowMs) === "open");
+        if (had) return { message: "", id: had.id };
+        const inv: MailInvite = { id: newId(), by: me.id, to: k, src: "one", at: new Date(nowMs).toISOString(), self: true, path: t.path };
+        g.invites.push(inv);
+        return { message: "", id: inv.id };
+      }
+      if (!t.email) throw new ActionError(`Merlin doesn't have ${first}'s email. Copy the invite and send it yourself.`);
+      const why = refuseSend(seed, s, me, t.email, nowMs);
+      if (why) throw new ActionError(why);
+      if (!emailEnabled()) throw new ActionError("Merlin can't send email right now. Copy the invite and send it yourself.");
+      if (madeToday(g.invites.filter((x) => !x.self), me.id, "one", nowMs) >= ONE_DAILY) throw new ActionError(`You can send ${ONE_DAILY} invites a day this way. Send more tomorrow.`);
+      const at = new Date(nowMs).toISOString();
+      const inv: MailInvite = { id: newId(), by: me.id, to: mailKey(t.email), email: t.email.toLowerCase(), ...(t.name ? { name: t.name } : {}), src: "one", at, path: t.path };
+      if (!capTake(g, addrKey(t.email), nowMs)) throw new ActionError("Merlin has emailed them enough this week. Copy the invite and send it yourself.");
+      inv.sent = at;
+      g.invites.push(inv);
+      const { mail, stop } = inviteMailOf(seed, s, me, inv, base, fav);
+      return { message: `Sent. Merlin emailed ${first} your invite. It is open for ${INVITE_OPEN_DAYS} days.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id };
+    });
+    if (out.send) {
+      const ok = await deliver(out.send);
+      if (!ok) throw new ActionError("That didn't go out. Copy the invite and send it yourself.");
+    }
+    return { message: out.message, id: out.id };
+  }
+  if (a.type === "grow.inviteMany") {
+    const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
+    const me0 = memberByToken(seed0, token, s0);
+    if (!me0) throw new ActionError(SIGNED_OUT);
+    if (!emailEnabled()) throw new ActionError("Merlin can't send email right now. Try again later.");
+    const all = await candidatesOf(seed0, s0, me0, nowMs);
+    const want = a.ids === "all" ? all : all.filter((c) => (Array.isArray(a.ids) ? a.ids : []).includes(c.id));
+    if (!want.length) throw new ActionError("Tick the people to invite, or tap Invite all.");
+    // Their words, worked out once per person (their function from their title).
+    const favs = new Map(want.map((c) => [c.id, favorFor(seed0, s0, me0, { first: c.name, fn: functionOf(c.title) === "Other" ? null : functionOf(c.title), seatCos: [] })]));
+    const out = await T.mutate((s, seed): { sends: Outgoing[]; waiting: number } => {
+      const me = memberByToken(seed, token, s);
+      if (!me) throw new ActionError(SIGNED_OUT);
+      const g = growOf(s);
+      let room = Math.max(0, MANY_DAILY - madeToday(g.invites, me.id, "contacts", nowMs));
+      const sends: Outgoing[] = [];
+      let waiting = 0;
+      const at = new Date(nowMs).toISOString();
+      for (const c of want) {
+        const k = mailKey(c.email);
+        // Picked twice, or invited since the screen was drawn: once only.
+        if (g.invites.some((x) => x.to === k && (x.by === me.id || nowMs - Date.parse(x.at) < REINVITE_DAYS * DAY))) continue;
+        const inv: MailInvite = { id: newId(), by: me.id, to: k, email: c.email, name: c.name, src: "contacts", at, path: `/?ref=${inviteCode(me.id)}` };
+        if (room > 0 && capTake(g, addrKey(c.email), nowMs)) {
+          inv.sent = at;
+          room--;
+          const { mail, stop } = inviteMailOf(seed, s, me, inv, base, favs.get(c.id)!);
+          sends.push({ inv: inv.id, to: c.email, mail, stop });
+        } else {
+          // Past today's room (or the address's cap): it waits, and the scheduler sends it when there is room.
+          inv.queued = true;
+          inv.at = at;
+          waiting++;
+        }
+        g.invites.push(inv);
+      }
+      growOf(s).offer[me.id] = stampOf(s, me.id);
+      return { sends, waiting };
+    });
+    let sent = 0;
+    for (const x of out.sends) if (await deliver(x)) sent++;
+    return { message: "", sent, waiting: out.waiting };
+  }
+  throw new ActionError("That isn't something Merlin can do yet. Reload the page and try again.");
+}
+
+/** Send one invite email. On a failure, the place under the cap is given back and the invite is marked not sent. */
+async function deliver(x: Outgoing): Promise<boolean> {
+  const ok = await sendEmail(x.to, x.mail.subject, x.mail.text, x.mail.html, { fromName: x.mail.fromName, unsubscribeUrl: x.stop }).catch(() => false);
+  if (!ok)
+    await T.mutate((s) => {
+      const g = growOf(s);
+      const inv = g.invites.find((i) => i.id === x.inv);
+      if (inv?.sent) {
+        capGive(g, addrKey(x.to), inv.sent);
+        delete inv.sent;
+        inv.queued = true;
+      }
+    });
+  return ok;
+}
+
+/* ---------- the invite's link, and "Don't email me again" ---------- */
+
+/** /i/<id>: where an open invite leads (marked opened), or why it doesn't. */
+export async function openInvite(id: string, nowMs = Date.now()): Promise<{ to: string } | { closed: string } | null> {
+  const s0 = await loadState();
+  const inv0 = s0.grow?.invites.find((x) => x.id === String(id ?? ""));
+  if (!inv0) return null;
+  const seed = await loadSeed();
+  const inviter = T.memberIndex(seed, s0).byId.get(inv0.by);
+  const stage = inviteStage(inv0, nowMs);
+  if (stage === "closed" || !inviter) return { closed: inviter?.name ?? "the person who invited you" };
+  if (!inv0.opened)
+    await T.mutate((s) => {
+      const inv = growOf(s).invites.find((x) => x.id === inv0.id);
+      if (inv && !inv.opened) inv.opened = new Date(nowMs).toISOString();
+    });
+  return { to: inv0.path || "/" };
+}
+
+/** "Don't email me again" from an invite: the address goes on Merlin's never-email list (as a one-way hash). */
+export async function stopMail(id: string): Promise<boolean> {
+  return T.mutate((s) => {
+    const g = growOf(s);
+    const inv = g.invites.find((x) => x.id === String(id ?? ""));
+    if (!inv) return false;
+    if (!g.noMail.includes(inv.to)) g.noMail.push(inv.to);
+    // Nothing more goes to them from any invite: queued ones are dropped, open ones get no reminder.
+    for (const x of g.invites)
+      if (x.to === inv.to && !x.joined) {
+        x.reminded ??= new Date().toISOString();
+        if (x.queued) {
+          delete x.queued;
+          x.closed = new Date().toISOString();
+          delete x.email;
+          delete x.name;
+        }
+      }
+    return true;
+  });
+}
+
+/* ---------- Flow 2: you already know each other ---------- */
+
+/** Members in this member's own contacts or connections (Google, LinkedIn file, contacts file), never from messages alone. */
+async function membersInContacts(seed: Seed, s: State, m: Member, nowMs: number): Promise<Set<string>> {
+  const { contactsOf } = await import("./paths");
+  const out = new Set<string>();
+  try {
+    for (const c of contactsOf(seed, s, m, nowMs).contacts) if (c.member && c.member !== m.id && c.src.some((x) => x !== "messages")) out.add(c.member);
+  } catch {
+    /* unreadable: nobody */
+  }
+  return out;
+}
+
+const pairOk = (seed: Seed, s: State, a: string, b: string) => {
+  const idx = T.memberIndex(seed, s);
+  const blocked = (x: string, y: string) => (s.blocks?.[x] ?? []).includes(y);
+  return idx.byId.has(a) && idx.byId.has(b) && !s.closures?.[a] && !s.closures?.[b] && !isTest(seed, s, a) && !isTest(seed, s, b) && !hiddenMember(s, a) && !hiddenMember(s, b) && !blocked(a, b) && !blocked(b, a) && T.signedIn(s, idx, a) && T.signedIn(s, idx, b);
+};
+
+function sideOf(seed: Seed, s: State, id: string, viewer: string): KnownSide {
+  const idx = T.memberIndex(seed, s);
+  const g = T.graph(seed, s);
+  const tracks = T.tracksOf(seed, s);
+  const v = idx.byId.get(viewer)!;
+  const prof = s.profiles[id] ?? {};
+  const fn = prof.function ?? functionOf(prof.title || idx.byId.get(id)?.title);
+  const seats = [...seatCosOf(seed, s, id)].map((co) => ({ id: co, name: T.identityHidden(g, s, idx, tracks, v, co) && !seatCosOf(seed, s, viewer).has(co) ? null : g.companies.get(co)?.name ?? null }));
+  const targets = [...new Set([...(s.pipeline?.[id]?.entries ?? []).map((e) => e.companyId), ...(s.follows?.[id] ?? [])])];
+  return { first: T.memberNameById(seed, s, id, viewer).split(" ")[0] || "They", fn: fn && fn !== "Other" ? fn : null, seats, industries: prof.icp?.industries ?? [], targets };
+}
+
+/**
+ * The sweep for one member whose sources changed: every member in their contacts who has them in
+ * theirs too is a pair (kept for the map); a pair that is no longer mutual is dropped. A new pair is
+ * told, both ways, only when both sides have a real reason and only when `tell` (a fresh join or new
+ * contacts, never the first look at old ones). One-way: nothing kept, nothing said.
+ */
+export async function sweepMember(memberId: string, tell: boolean, base: string, nowMs: number): Promise<number> {
+  inboxMod ??= await import("./inbox");
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = T.memberIndex(seed, s).byId.get(memberId);
+  if (!me) return 0;
+  const mine = await membersInContacts(seed, s, me, nowMs);
+  const mutual: string[] = [];
+  for (const other of mine) {
+    const them = T.memberIndex(seed, s).byId.get(other);
+    if (!them || !pairOk(seed, s, memberId, other)) continue;
+    if ((await membersInContacts(seed, s, them, nowMs)).has(memberId)) mutual.push(other);
+  }
+  const stamp = stampOf(s, memberId);
+  const told = await T.mutate((d, sd) => {
+    const g = growOf(d);
+    g.swept[memberId] = stamp;
+    const now = new Date(nowMs).toISOString();
+    // No longer mutual (their contacts changed, or the other left): the pair goes, and the map counts down.
+    g.pairs = g.pairs.filter((p) => !(p.a === memberId || p.b === memberId) || mutual.includes(p.a === memberId ? p.b : p.a));
+    const out: { to: string; about: string; reason: string }[] = [];
+    for (const other of mutual) {
+      let p = g.pairs.find((x) => (x.a === memberId && x.b === other) || (x.b === memberId && x.a === other));
+      if (!p) g.pairs.push((p = { a: memberId, b: other, at: now }));
+      if (p.told || !tell) continue;
+      const r1 = knownReason(sideOf(sd, d, memberId, memberId), sideOf(sd, d, other, memberId));
+      const r2 = knownReason(sideOf(sd, d, other, other), sideOf(sd, d, memberId, other));
+      // No reason, no message: neither of them hears anything.
+      if (!r1 || !r2) continue;
+      p.told = now;
+      p.reason = r1;
+      out.push({ to: memberId, about: other, reason: r1 }, { to: other, about: memberId, reason: r2 });
+    }
+    for (const t of out) {
+      const name = T.memberNameById(sd, d, t.about, t.to);
+      const w = knownWords({ name, title: null, justJoined: false, reason: t.reason });
+      pushBell(d, t.to, { id: `known-pair:${T.pubId(t.about)}`, at: now, line: w.bell, sub: t.reason, href: `/?p=network&hi=${encodeURIComponent(T.pubId(t.about))}` });
+    }
+    return out;
+  });
+  for (const t of told) await tellKnown(t.to, t.about, t.reason, base, nowMs);
+  return told.length;
+}
+
+let inboxMod: typeof import("./inbox") | null = null;
+function pushBell(d: State, memberId: string, e: { id: string; at: string; line: string; sub?: string; href: string }) {
+  if (!inboxMod) return;
+  inboxMod.pushInbox(d as Parameters<typeof inboxMod.pushInbox>[0], memberId, [{ ...e, kind: "known", alert: "grow" }]);
+}
+
+async function tellKnown(to: string, about: string, reason: string, base: string, nowMs: number) {
+  if (!base || !emailEnabled()) return;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const idx = T.memberIndex(seed, s);
+  const other = idx.byId.get(about);
+  if (!other) return;
+  const name = T.memberNameById(seed, s, about, to);
+  const prof = s.profiles[about] ?? {};
+  const joinedAt = s.members.find((m) => m.id === about)?.at;
+  const { emailLinker, NOTIFICATIONS_PATH } = await import("./emailIn");
+  const link = emailLinker(seed, s, to, base, nowMs);
+  const pub = encodeURIComponent(T.pubId(about));
+  const mail = knownEmail({ name, title: ownTitle(prof) || null, justJoined: !!joinedAt && nowMs - Date.parse(joinedAt) < 30 * DAY, reason, hiUrl: link(`/?p=network&hi=${pub}`), seatsUrl: link(`/?p=network&seats=${pub}`), settingsUrl: link(NOTIFICATIONS_PATH) });
+  await sendCapped(to, "known", mail, {}, nowMs);
+}
+
+/* ---------- your map ---------- */
+
+/** Fractionals the member knows on Merlin, why, and since when. */
+function knownOf(seed: Seed, s: State, me: Member): Map<string, { why: KnowWhy; since: string }> {
+  const out = new Map<string, { why: KnowWhy; since: string }>();
+  const put = (id: string | undefined, why: KnowWhy, since: string | undefined) => {
+    if (!id || id === me.id || !since) return;
+    const had = out.get(id);
+    if (!had || since < had.since) out.set(id, { why: had && since >= had.since ? had.why : why, since });
+  };
+  for (const p of s.grow?.pairs ?? []) if (p.a === me.id || p.b === me.id) put(p.a === me.id ? p.b : p.a, "mutual", p.at);
+  for (const i of s.grow?.invites ?? []) if (i.by === me.id && i.joined) put(i.joined, "invited", i.joinedAt ?? i.at);
+  for (const i of s.peers?.invites ?? []) if (i.by === me.id && i.joined) put(i.joined, "invited", i.joinedAt ?? i.at);
+  for (const m of s.members) if (m.referredBy === me.id) put(m.id, "invited", m.at);
+  for (const q of s.peers?.passes ?? []) if (q.by === me.id || q.to === me.id) put(q.by === me.id ? q.to : q.by, "partner", q.at);
+  for (const t of s.peers?.teams ?? []) if ((t.by === me.id || t.with === me.id) && t.status !== "declined") put(t.by === me.id ? t.with : t.by, "partner", t.at);
+  // Only fractionals still on Merlin and in view: one who left, hid, or is blocked either way counts no longer.
+  for (const id of [...out.keys()]) {
+    const ok = pairOk(seed, s, me.id, id) || (out.get(id)!.why === "partner" && T.memberIndex(seed, s).byId.has(id) && !s.closures?.[id] && !isTest(seed, s, id));
+    if (!ok) out.delete(id);
+  }
+  return out;
+}
+
+export interface MapView extends GrowMap {
+  me: { name: string; initials: string };
+}
+
+function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
+  const idx = T.memberIndex(seed, s);
+  const g = T.graph(seed, s);
+  const tracks = T.tracksOf(seed, s);
+  const known = knownOf(seed, s, me);
+  const targets = new Set([...(s.pipeline?.[me.id]?.entries ?? []).filter((e) => e.stage !== "lost").map((e) => e.companyId), ...(s.follows?.[me.id] ?? [])]);
+  const info = new Map<string, MapCoIn>();
+  const frs: MapFrIn[] = [];
+  for (const [id, k] of known) {
+    const cos: { id: string; at: string | null }[] = [];
+    for (const seat of T.memberSeatIds(g, s, id)) {
+      const e = g.engagements.get(seat);
+      if (!e || !g.companies.has(e.companyId)) continue;
+      const pub = T.pubId(e.companyId);
+      cos.push({ id: pub, at: s.values[`${e.id}.operator`]?.at ?? null });
+      if (!info.has(pub)) {
+        const c = g.companies.get(e.companyId)!;
+        const hidden = T.identityHidden(g, s, idx, tracks, me, e.companyId);
+        info.set(pub, { id: pub, name: hidden ? null : c.name, about: lockedAbout(T.live(c, s, "industry"), T.live(c, s, "employees")), target: targets.has(e.companyId) || targets.has(pub) });
+      }
+    }
+    const prof = s.profiles[id] ?? {};
+    frs.push({ id: T.pubId(id), name: T.memberNameById(seed, s, id, me.id), title: ownTitle(prof) || "", why: k.why, since: k.since, cos });
+  }
+  const own = new Set([...T.memberOwnCompanyIds(seed, s, me.id)].map((x) => T.pubId(x)));
+  const map = buildMap(frs, info, own, nowMs);
+  return { ...map, me: { name: me.name, initials: initialsOf(me.name) } };
+}
+
+export async function growMap(token: string | null, nowMs = Date.now()): Promise<MapView | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  return me ? mapFor(seed, s, me, nowMs) : null;
+}
+
+/** Home's tile: the three counts and the words. */
+export async function growTile(token: string | null, nowMs = Date.now()) {
+  const m = await growMap(token, nowMs);
+  if (!m) return null;
+  return { counts: m.counts, words: tileWords(m.counts) };
+}
+
+/* ---------- Health: lib/growCore.ts growHealth ---------- */
+
+/* ---------- the scheduler's look ---------- */
+
+let ticking = false;
+let lastSweep = 0;
+let lastMapLook = 0;
+
+/**
+ * Every few minutes: invites whose person joined (by their address), the day-5 reminders, the day-8
+ * closes, queued invites as today's room opens, the mutual sweep for members whose sources changed,
+ * and hourly the map's bell. Never throws. Counts only in what it returns.
+ */
+export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ joined: number; reminded: number; closed: number; sent: number; told: number; bells: number }> {
+  const out = { joined: 0, reminded: 0, closed: 0, sent: 0, told: 0, bells: 0 };
+  if (ticking) return out;
+  ticking = true;
+  try {
+    inboxMod ??= await import("./inbox");
+    const base = baseUrl(origin);
+    const s0 = await loadState();
+    if (!s0.grow && !Object.keys((s0 as { network?: object }).network ?? {}).length && !Object.keys((s0 as { paths?: object }).paths ?? {}).length) return out;
+    const joinedNow: { by: string; member: string }[] = [];
+    const due = await T.mutate((s, seed) => {
+      const g = growOf(s);
+      const byMail = new Map<string, Member & { at?: string }>();
+      for (const m of s.members) if (m.email) byMail.set(mailKey(m.email), m);
+      for (const m of seed.members) if (m.email && !byMail.has(mailKey(m.email))) byMail.set(mailKey(m.email), m);
+      const now = new Date(nowMs).toISOString();
+      const reminders: { inv: MailInvite; inviter: string }[] = [];
+      for (const inv of g.invites) {
+        if (!inv.joined) {
+          const m = byMail.get(inv.to);
+          // Joined after the invite, by the invited address: accepted. (A join through the link with another address counts by referredBy.)
+          const ref = s.members.find((x) => x.referredBy === inv.by && x.at >= inv.at && !!inv.email && x.email?.toLowerCase() === inv.email);
+          const who = (m && ((m as { at?: string }).at ?? "") >= inv.at ? m : null) ?? ref ?? null;
+          if (who && who.id !== inv.by) {
+            inv.joined = who.id;
+            inv.joinedAt = (who as { at?: string }).at ?? now;
+            delete inv.queued;
+            delete inv.email;
+            delete inv.name;
+            out.joined++;
+            joinedNow.push({ by: inv.by, member: who.id });
+            continue;
+          }
+        }
+        if (closeDue(inv, nowMs)) {
+          inv.closed = now;
+          delete inv.queued;
+          delete inv.email;
+          delete inv.name;
+          out.closed++;
+          continue;
+        }
+        if (remindDue(inv, nowMs) && inv.email && !g.noMail.includes(inv.to)) {
+          inv.reminded = now;
+          if (capTake(g, addrKey(inv.email), nowMs)) reminders.push({ inv: { ...inv }, inviter: inv.by });
+        }
+      }
+      // The queue: invites waiting for today's room, oldest first, as long as each address is under its cap.
+      const sends: { inv: MailInvite; fav: ReturnType<typeof favorFor> }[] = [];
+      const idx = T.memberIndex(seed, s);
+      for (const inv of g.invites.filter((x) => x.queued && x.email).sort((a, b) => a.at.localeCompare(b.at))) {
+        const inviter = idx.byId.get(inv.by);
+        if (!inviter || s.closures?.[inv.by]) continue;
+        const room = (inv.src === "contacts" ? MANY_DAILY : ONE_DAILY) - sentToday(g.invites, inv.by, inv.src, nowMs);
+        if (room <= 0 || g.noMail.includes(inv.to) || !capTake(g, addrKey(inv.email!), nowMs)) continue;
+        delete inv.queued;
+        inv.sent = now;
+        // The link is open 7 days from the day it really went out.
+        inv.at = now;
+        sends.push({ inv: { ...inv }, fav: favorFor(seed, s, inviter, { first: inv.name ?? null, fn: null, seatCos: [] }) });
+      }
+      return { reminders, sends, seed, s };
+    });
+    if (base && emailEnabled()) {
+      for (const r of due.reminders) {
+        const inviter = T.memberIndex(due.seed, due.s).byId.get(r.inviter);
+        if (!inviter || !r.inv.email) continue;
+        const left = Math.ceil((expOf(r.inv.at) - nowMs) / DAY);
+        const mail = remindEmail({ inviter: inviter.name, daysLeft: left, link: `${base}/i/${r.inv.id}`, stopUrl: `${base}/api/grow/stop?i=${encodeURIComponent(r.inv.id)}` });
+        if (await sendEmail(r.inv.email, mail.subject, mail.text, mail.html, { fromName: mail.fromName, unsubscribeUrl: `${base}/api/grow/stop?i=${encodeURIComponent(r.inv.id)}` }).catch(() => false)) out.reminded++;
+      }
+      for (const x of due.sends) {
+        const inviter = T.memberIndex(due.seed, due.s).byId.get(x.inv.by)!;
+        const { mail, stop } = inviteMailOf(due.seed, due.s, inviter, x.inv, base, x.fav);
+        if (await deliver({ inv: x.inv.id, to: x.inv.email!, mail, stop })) out.sent++;
+      }
+    }
+    // The mutual sweep, at most every 5 minutes: members whose sources changed since the last look.
+    if (nowMs - lastSweep >= 5 * 60_000) {
+      lastSweep = nowMs;
+      const s1 = await loadState();
+      const seed1 = await loadSeed();
+      const g = s1.grow;
+      const ids = new Set<string>([...Object.keys((s1 as { network?: object }).network ?? {}), ...Object.keys((s1 as { paths?: object }).paths ?? {})]);
+      for (const id of ids) {
+        const stamp = stampOf(s1, id);
+        if (!stamp || g?.swept[id] === stamp) continue;
+        // Told only on a change (swept before), a fresh join, or contacts brought in lately: the first look at old contacts is kept quiet.
+        if (isTest(seed1, s1, id)) continue;
+        const joinedAt = s1.members.find((m) => m.id === id)?.at;
+        const newest = Math.max(0, ...stamp.split("|").filter(Boolean).map((t) => Date.parse(t)).filter(Number.isFinite));
+        const tell = !!g?.swept[id] || (!!joinedAt && nowMs - Date.parse(joinedAt) < 30 * DAY) || nowMs - newest < 2 * DAY;
+        out.told += await sweepMember(id, tell, base, nowMs);
+      }
+    }
+    // The map's bell: someone the member knows joined or added a seat, and new warm paths opened. Hourly, and at once after a join.
+    if (joinedNow.length || nowMs - lastMapLook >= 60 * 60_000) {
+      lastMapLook = nowMs;
+      out.bells += await mapBells(nowMs);
+    }
+  } catch (e) {
+    console.error("grow tick failed", e instanceof Error ? e.message : "error");
+  } finally {
+    ticking = false;
+  }
+  return out;
+}
+
+/**
+ * The bell when a fractional the member knows opens new warm paths: "<Name> joined Merlin. N new warm
+ * paths opened for you. K are on your target list." Once per new company; the first look only notes
+ * what is there (no bell for what was already on the map).
+ */
+export async function mapBells(nowMs = Date.now()): Promise<number> {
+  inboxMod ??= await import("./inbox");
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const idx = T.memberIndex(seed, s);
+  // Only members who know someone: the rest have no map to change.
+  const who = new Set<string>();
+  for (const p of s.grow?.pairs ?? []) (who.add(p.a), who.add(p.b));
+  for (const i of s.grow?.invites ?? []) if (i.joined) who.add(i.by);
+  for (const i of s.peers?.invites ?? []) if (i.joined) who.add(i.by);
+  for (const m of s.members) if (m.referredBy) who.add(m.referredBy);
+  for (const q of s.peers?.passes ?? []) (who.add(q.by), who.add(q.to));
+  const views = new Map<string, MapView>();
+  for (const id of [...who].slice(0, 400)) {
+    const m = idx.byId.get(id);
+    if (m && !s.closures?.[id]) views.set(id, mapFor(seed, s, m, nowMs));
+  }
+  return T.mutate((d) => {
+    const g = growOf(d);
+    let n = 0;
+    const now = new Date(nowMs).toISOString();
+    for (const [id, v] of views) {
+      const seen = g.mapSeen[id];
+      const cos = v.cos.map((c) => c.id);
+      const frs = v.frs.map((f) => f.id);
+      g.mapSeen[id] = { at: now, cos, frs };
+      if (!seen) continue;
+      const before = new Set(seen.cos);
+      const fresh = v.cos.filter((c) => !before.has(c.id));
+      if (!fresh.length) continue;
+      // Who opened them: a fractional new to the map first (they joined), else the one with the most of them (a seat added).
+      const newFr = v.frs.filter((f) => !seen.frs.includes(f.id));
+      const by = [...(newFr.length ? newFr : v.frs)].sort((a, b) => fresh.filter((c) => c.via.includes(b.id)).length - fresh.filter((c) => c.via.includes(a.id)).length)[0];
+      if (!by) continue;
+      const line = mapBellLine(by.name, fresh.length, fresh.filter((c) => c.target).length, newFr.includes(by));
+      pushBell(d, id, { id: `map:${by.id}:${now.slice(0, 13)}`, at: now, line, href: "/?p=network&map=1" });
+      n++;
+    }
+    return n;
+  });
+}
+
+/** Read the counts a member's capped emails used this week (for the checks and Notifications). */
+export const capUsed = (g: GrowState | undefined, key: string, nowMs: number) => (g ? 3 - capRoom(g, key, nowMs) : 0);
+export { fnWords };

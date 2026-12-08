@@ -160,6 +160,7 @@ import { signalsFor } from "./signals/flag";
 import { ACTIVATE_INVITERS_PAID, groupSeats, type SeatLink } from "./fractionalsCore";
 // Peers: leads passed, teams and circles (lib/peersCore.ts, lib/peers.ts).
 import type { PeersState } from "./peersCore";
+import { purgeGrow, type GrowState } from "./growCore";
 
 import type { MyTemplate, SavedSignature, StoredProposal } from "./proposals/types";
 import { isMilestoneKind, milestoneDue, milestonesSeen, type MilestoneKind } from "./milestones";
@@ -842,6 +843,13 @@ export interface State extends MessagingState {
    * draft, a circle post) is members' writing: it leaves the export without it, as messages do.
    */
   peers?: PeersState;
+  /**
+   * Growing through members (lib/grow.ts, lib/growCore.ts): the 3-a-week cap on Merlin's own emails,
+   * the invites members sent (an address kept only while its invite is open, then a one-way hash),
+   * mutual pairs found in members' own contacts, addresses that asked never to be emailed, and the
+   * map's last-told companies for the bell.
+   */
+  grow?: GrowState;
   /**
    * Accounts their member (or an admin) closed (lib/account.ts), by member id: closed at once
    * (signed out, out of Peers and the directory, no email), restorable until purgeAt, then their
@@ -6570,6 +6578,11 @@ export async function perform(
   if (typeof a?.type === "string" && a.type.startsWith("pipeline.")) return (await import("./pipelineActions")).performPipeline(token, a);
   // Peers (lib/peers.ts): pass a lead, team up, circles, mute. Loaded the same way.
   if (typeof a?.type === "string" && a.type.startsWith("peer.")) return (await import("./peers")).performPeer(token, a, origin);
+  // Growing through members (lib/grow.ts): an invite as a favor, Invite the fractionals you know, the screen seen.
+  if (typeof a?.type === "string" && a.type.startsWith("grow.")) {
+    if (opts.dryRun) throw new ActionError(UNKNOWN_ACTION);
+    return (await import("./grow")).performGrow(token, a as unknown as { type: string } & Record<string, unknown>, origin);
+  }
   // The bell's inbox and the alerts that are no list (lib/inbox.ts): inbox.read, alerts.fixed, alerts.test.
   if (typeof a?.type === "string" && (a.type.startsWith("inbox.") || a.type.startsWith("alerts."))) {
     if (opts.dryRun) throw new ActionError(UNKNOWN_ACTION);
@@ -9746,6 +9759,7 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   del(s.firstOpen);
   del(s.visitDays);
   if (s.seatInvites) s.seatInvites = s.seatInvites.filter((x) => x.by !== id);
+  purgeGrow(s.grow, id);
   if (s.inviteJoins) s.inviteJoins = s.inviteJoins.filter((x) => x.by !== id && x.invitee !== id);
   if (s.seatPrivate) for (const [k, v] of Object.entries(s.seatPrivate)) if (v.by === id) delete s.seatPrivate[k];
   // Messages they wrote go; a conversation left with nothing goes too. Their blocks and reports go.
@@ -10091,6 +10105,8 @@ export const tableInternals = {
   leaderOff: (s: State, companyId: string, name: string) => leaderOff(s, companyId, name), earning,
   // The ideal client that learns (lib/idealClient.ts): what fit reads for a member, their own clients, a company's facts as the criteria read them.
   idealFor, idealIcpOf, memberClients, memberSeatCompanyIds, memberOwnCompanyIds, fitFactsOf,
+  // Growing through members (lib/grow.ts): the seats under a member's name, for the companies a fractional the member knows opens.
+  memberSeatIds,
 };
 
 /** What Fractionals (lib/fractionals.ts) reads: the fractionals on file, and who bought or shows which. */
@@ -12385,15 +12401,18 @@ export async function sendDigests(nowIso?: string, origin?: string): Promise<num
         // Someone may have unsubscribed while the run was going.
         if ((await loadState()).profiles[memberId]?.digestOff) continue;
         const mail = renderDigest(data);
-        if (!(await sendEmail(data.email, mail.subject, mail.text, mail.html, { unsubscribeUrl: data.unsubscribeUrl }))) continue;
-        sent++;
+        // Through the one gate for Merlin's own emails (lib/grow.ts sendCapped): past the 3-a-week cap, hidden or a
+        // test account, the week's line goes to the bell only. A send that failed is tried again next run.
+        const how = await (await import("./grow")).sendCapped(memberId, "digest", mail, { unsubscribeUrl: data.unsubscribeUrl });
+        if (how === "failed" || how === "off" || how === "no-address") continue;
+        if (how === "sent") sent++;
         await mutate((draft) => {
           draft.digest.members[memberId] = now;
-          draft.digest.sent++;
-          draft.digest.lastSentAt = now;
+          if (how === "sent") draft.digest.sent++;
+          if (how === "sent") draft.digest.lastSentAt = now;
           // The bell and the alert log (lib/inbox.ts): the email's headline, which names no company.
           pushInbox(draft, memberId, [{ id: `digest:${now.slice(0, 10)}`, at: now, kind: "roles", line: mail.subject, sub: "The weekly email", href: "/?v=hiring", alert: "digest" }]);
-          logAlert(draft, memberId, [{ at: now, alert: "digest", kind: "roles", channel: "email", count: Math.max(1, data.newRolesMine || data.newRoles || 1) }]);
+          logAlert(draft, memberId, [{ at: now, alert: "digest", kind: "roles", channel: how === "sent" ? "email" : "bell", count: Math.max(1, data.newRolesMine || data.newRoles || 1) }]);
         });
       } catch (e) {
         console.error("weekly email failed for one member", e);

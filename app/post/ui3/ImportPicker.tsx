@@ -8,7 +8,8 @@
  * what it never does). Settings › Connections, at that source's own row, is one link away for
  * everything else (Disconnect, Read again, Delete).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { growCheck } from "../growStore";
 import { ServiceIcon } from "../../ui/ServiceIcon";
 import { ConnectPanel, SOURCE_TEXT, type SourceKey } from "../network/ConnectPanel";
 import { startGoogle } from "../network/Network";
@@ -26,6 +27,8 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
   const net = useNetwork();
   const { view: paths } = usePaths();
   const [pick, setPick] = useState<SourceKey | null>(null);
+  // Closed after Google or a file came in: Invite the fractionals you know opens by itself once, when there is someone to offer (InviteKnown.tsx).
+  useEffect(() => () => growCheck(), []);
   const g = net.view?.google ?? null;
   const st = {
     googleOn: !net.off && !!net.view,

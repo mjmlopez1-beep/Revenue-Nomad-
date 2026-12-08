@@ -119,6 +119,8 @@ const AddModal = dynamic(() => loadAdd().then((m) => m.AddModal), { ssr: false }
 const AddConfirm = dynamic(() => import("./ui3/AddConfirm").then((m) => m.AddConfirm), { ssr: false });
 // Approve and send (lib/send, RN_SEND): the toasts after a tap and the way back from Google's consent page. Draws nothing while sending is off.
 const SendHost = dynamic(() => import("./send/Send").then((m) => m.SendHost), { ssr: false });
+// Invite the fractionals you know (lib/grow.ts): opens by itself once after new contacts, or from My Network and Home's map tile.
+const InviteKnownHost = dynamic(() => import("./ui3/InviteKnown").then((m) => m.InviteKnownHost), { ssr: false });
 // The journey's Connect your network: the same picker My Network and Warm Paths open (ui3/ImportPicker.tsx).
 const JourneyImportPicker = dynamic(() => import("./ui3/ImportPicker").then((m) => m.ImportPicker), { ssr: false });
 /** Fetch them while the member reads (the Add form first): opening one is then instant. */
@@ -4021,6 +4023,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
           />
         )}
         <SendHost />
+        {ui3 && <InviteKnownHost />}
       </div>
       </SkinArtCtx.Provider>
       </Ui3HeaderCtx.Provider>

@@ -603,3 +603,54 @@
   margin: 0;
   box-shadow: none;
 }
+
+/* Flow 1: the note Merlin would send, read before Send (JourneyInvite FavorCard). */
+.ui3 .jri-favor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  background: var(--m-panel);
+  color: var(--m-ink);
+  font-size: var(--m-fs-16);
+  line-height: 1.45;
+}
+.ui3 .jri-favor p {
+  margin: 0;
+}
+.ui3 .jri-favor-from {
+  color: var(--m-muted);
+  font-size: var(--m-fs-14);
+}
+.ui3 .jri-favor-subj {
+  font-weight: 650;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--m-line);
+}
+.ui3 .jri-favor-head {
+  font-family: var(--m-f-display);
+  font-size: var(--m-fs-20);
+  padding-top: 4px;
+}
+.ui3 .jri-favor-why {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--m-forest-wash);
+  color: var(--m-forest-ink);
+}
+.ui3 .jri-favor-foot {
+  color: var(--m-muted);
+  font-size: var(--m-fs-14);
+}
+.ui3 .jri-favor-sent {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: var(--m-forest-ink);
+  font-weight: 600;
+}
+.ui3 .jri [data-invite-send] {
+  min-height: 44px;
+}

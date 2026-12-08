@@ -1643,6 +1643,9 @@ export type Action =
    *    circlePost (this month's thread), circleRead.
    *  - seen: From your peers on Home was seen.
    */
+  | { type: "grow.invite"; who?: string; email?: string; name?: string; how?: "send" | "copy" | "linkedin" | "gmail" }
+  | { type: "grow.inviteMany"; ids: string[] | "all" }
+  | { type: "grow.offerSeen" }
   | { type: "peer.pass"; companyId: string; memberId: string; note?: string; roleId?: string | null; from?: "crystal" | "role" | "record" | "deal" | "connector" }
   | { type: "peer.answer"; id: string; take: boolean; /** "Not for me": the reason picked (lib/peersCore.ts DECLINE_WHYS). */ why?: string }
   | { type: "peer.mute"; memberId: string; on: boolean }

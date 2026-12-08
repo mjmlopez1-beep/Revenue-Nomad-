@@ -7,7 +7,7 @@
  */
 import { loadState, tableInternals as T, type JoinNews } from "../table";
 import { REFERRAL_BONUS } from "../tableFields";
-import { emailEnabled, escHtml, footerNote, mailButton, mailFootLink, mailH, mailP, mailShell, oneLine, sendEmail } from "../email";
+import { emailEnabled, escHtml, footerNote, mailButton, mailFootLink, mailH, mailP, mailShell, oneLine } from "../email";
 import { addSignIn } from "../signin";
 import { NOTIFICATIONS_PATH, emailLinker } from "../emailIn";
 import { joinedHeadline } from "./format";
@@ -61,5 +61,6 @@ export async function afterJoin(news: JoinNews): Promise<void> {
     const settingsUrl = emailLinker(seed, s, inviter.id, base, Date.now())(NOTIFICATIONS_PATH);
     return { to: inviter.email, ...joinedEmail({ first: news.first, both: news.both, bonus: REFERRAL_BONUS, link: `${base}/?k=${encodeURIComponent(once)}`, settingsUrl }) };
   });
-  if (mail) await sendEmail(mail.to, mail.subject, mail.text, mail.html).catch((e) => console.error("join email failed", e));
+  // Through the one gate for Merlin's own emails (lib/grow.ts): past the 3-a-week cap, the app's line is all they get.
+  if (mail) await (await import("../grow")).sendCapped(news.inviterId, "joined", mail).catch((e) => console.error("join email failed", e));
 }

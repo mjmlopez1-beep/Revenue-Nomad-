@@ -614,10 +614,14 @@ export interface JoinInvite {
   note: string;
 }
 
-/** Home's invite to one fractional: their seat is on Merlin already, and the reward for both (REFERRAL_BONUS credits, said plainly). */
+/**
+ * Home's invite to one fractional, written as a favor (lib/growCore.ts favorWords): the member
+ * wants to be able to send them work. Their seat is on Merlin already, and the reward for both
+ * (REFERRAL_BONUS credits) is said plainly.
+ */
 export function joinNote(first: string, company: string | null, bonus = 10): string {
   const seat = flat(company ?? "") ? ` Your seat at ${flat(company ?? "")} is on it already.` : "";
-  return `Hi ${firstOf(first)}, I use Merlin from Revenue Nomad to see which companies hire fractionals, who held each seat and which roles are open now.${seat} Join with my link and add your first fact, and we both get ${bonus} credits.`;
+  return `Hi ${firstOf(first)}, I'd like to be able to send you work when one of my clients needs you, so I added you as a referral partner on Merlin.${seat} Join with my link and add your first fact, and we both get ${bonus} credits.`;
 }
 
 /** The invite as it is copied: the note, then the link on its own line. */

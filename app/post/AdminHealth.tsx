@@ -248,6 +248,12 @@ export function Health({ h }: { h: Health }) {
                   ["Members who joined through an invite", n0(h.invites.joined)],
                   ["Members paid the invite bonus", n0(h.invites.bonusMembers)],
                   ["Invite bonus credits paid", n0(h.invites.bonusCredits)],
+                  ["Invites sent (Merlin or the member)", n0(h.favorInvites?.made ?? 0)],
+                  ["Emailed by Merlin", n0(h.favorInvites?.emailed ?? 0)],
+                  ["Opened", n0(h.favorInvites?.opened ?? 0)],
+                  ["Accepted", n0(h.favorInvites?.accepted ?? 0)],
+                  ["Acceptance rate", h.favorInvites?.rate === null || h.favorInvites?.rate === undefined ? "–" : `${h.favorInvites.rate}%`],
+                  ["Mutual pairs found, and told", `${n0(h.favorInvites?.pairs ?? 0)}, ${n0(h.favorInvites?.told ?? 0)}`],
                 ] as const
               ).map(([l, v]) => (
                 <div key={l}>

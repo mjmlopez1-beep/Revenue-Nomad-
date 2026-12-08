@@ -29,6 +29,7 @@ import { aiUsageTotals, type AiUsageTotals } from "./proposals/aiUsage";
 import { outcomeStats, reached as reachedStage, type OutcomeStats, type PipelineLog, type Via } from "./pipeline";
 import { DETECTED_REPLY } from "./results";
 import { LEAVING_CLASS, isLeavingReason, type LeavingReason } from "./leaving";
+import { growHealth } from "./growCore";
 
 export const WEEKS = 12;
 
@@ -68,6 +69,8 @@ export interface HealthStats {
   confirmed: { facts: number; confirmed: number };
   credits: CreditWeek[];
   invites: { sent: number; joined: number; bonusMembers: number; bonusCredits: number };
+  /** Invites as a favor (lib/grow.ts): made, emailed by Merlin, opened, accepted and the rate; mutual pairs found and told. */
+  favorInvites: ReturnType<typeof growHealth>;
   /** `beta`: members who joined through the beta link (lib/billing/rules.ts BETA_OFF), and of those, how many have paid for a plan. */
   plans: {
     billing: boolean;
@@ -319,6 +322,7 @@ export function healthStats(o: HealthInput): HealthStats {
     confirmed: { facts, confirmed },
     credits,
     invites,
+    favorInvites: growHealth(s.grow),
     plans: { billing: o.billing, trialsEnded, trialsPaid, paidNow, beta: betaCounts(s), lanes: laneCounts(s, nowMs, o.isMember) },
     outcomes: [...outcomeRows(outcomeStats(s, nowMs)), ...sendRows(s, nowMs)],
     ai: aiUsageTotals(s, nowMs),
@@ -440,6 +444,7 @@ export function retentionSignals(o: Pick<HealthInput, "s" | "nowMs" | "memberIds
   };
   for (const x of s.seatInvites ?? []) inv(x.by, x.at);
   for (const x of s.peers?.invites ?? []) inv(x.by, x.at);
+  for (const x of s.grow?.invites ?? []) inv(x.by, x.at);
   for (const [id, p] of Object.entries(s.profiles)) inv(id, p?.journey?.invite);
   for (const m of s.members) inv(m.referredBy, m.at);
   const ripe90 = joined.filter((m) => nowMs >= joinAt(m) + 90 * DAY);

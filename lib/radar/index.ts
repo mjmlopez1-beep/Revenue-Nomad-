@@ -67,7 +67,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
 import { siteKey } from "../tableFields";
-import { emailEnabled, sendEmail } from "../email";
+import { emailEnabled } from "../email";
 import { billingLive, gated, hasPro, type PlanRecord } from "../plan";
 import { deliver, functionFor } from "../notify";
 import { logAlert, pushInbox } from "../inbox";
@@ -876,7 +876,8 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
           followUps: ups.map((f, i) => ({ title: f.title, line: f.line, url: i < EMAIL_FOLLOW_UPS ? go(f.path) : "" })),
           pipelineUrl: go(PIPELINE_PATH),
         });
-        if (await sendEmail(m.email, mail.subject, mail.text, mail.html, { unsubscribeUrl })) (via.push("email"), out.emails++);
+        // Through the one gate for Merlin's own emails (lib/grow.ts): past the 3-a-week cap, the page and the bell keep the day.
+        if ((await (await import("../grow")).sendCapped(m.id, "radar", mail, { unsubscribeUrl })) === "sent") (via.push("email"), out.emails++);
       }
       if (slack && now1.slack && !upsOnly) {
         await deliver(m.id, { kind: "radar", at: nowIso, day: tracked(day, base, m.id, "slack") });
