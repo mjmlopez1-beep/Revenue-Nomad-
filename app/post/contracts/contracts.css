@@ -22,7 +22,7 @@
   white-space: nowrap;
 }
 .ct-sub {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 17px;
   color: var(--muted);
 }
@@ -34,7 +34,7 @@
 }
 .ct-h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--m-fs-20);
   line-height: 24px;
   font-weight: 800;
   color: var(--ink);
@@ -56,19 +56,19 @@
 }
 .ct-h1 {
   margin: 0;
-  font-size: 28px;
+  font-size: var(--m-fs-28);
   line-height: 34px;
   font-weight: 800;
   color: var(--ink);
 }
 .ct-lead {
   flex: 1 1 360px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   color: var(--body-ink);
 }
 .ct-planpill {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--pine);
   border: 1px solid var(--pine);
@@ -77,7 +77,7 @@
   white-space: nowrap;
 }
 .ct-link {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 600;
   color: var(--pine);
 }
@@ -122,7 +122,7 @@
   gap: 4px;
 }
 .ct-zone-h {
-  font-size: 24px;
+  font-size: var(--m-fs-20);
   line-height: 30px;
   font-weight: 800;
   color: var(--ink);
@@ -131,7 +131,7 @@
   gap: 8px;
 }
 .ct-zone-s {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
 }
 .ct-zone-bar {
@@ -174,7 +174,7 @@
   gap: 8px 10px;
 }
 .ct-quick-h {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--ink);
 }
@@ -203,15 +203,15 @@
   flex-direction: column;
 }
 .ct-qbtn-t strong {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ct-qbtn-t span {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .ct-qbtn-go {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--pine);
 }
@@ -243,7 +243,7 @@
   background: transparent;
   color: var(--body-ink);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 500;
   cursor: pointer;
 }
@@ -254,7 +254,7 @@
   font-weight: 700;
 }
 .ct-alertslink {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .ct-tablebox {
   display: flex;
@@ -270,12 +270,12 @@
   width: 100%;
   min-width: 1040px;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .ct-table th {
   text-align: left;
   padding: 8px 10px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--ink);
   background: var(--surface-2);
@@ -285,7 +285,7 @@
 }
 .ct-table th span {
   display: block;
-  font-size: 11px;
+  font-size: var(--m-fs-12);
   font-weight: 500;
   color: var(--muted);
 }
@@ -315,7 +315,7 @@
 }
 .ct-cell-t {
   display: block;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--ink);
   overflow: hidden;
@@ -331,7 +331,7 @@
 }
 .ct-cell-s {
   display: block;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -343,7 +343,7 @@
   padding: 0 7px;
   border: 1px solid var(--pine);
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--pine);
   vertical-align: 1px;
@@ -352,7 +352,7 @@
 li.ct-exrow {
   padding: 8px 12px;
   background: var(--volt-soft);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ct-with {
@@ -369,7 +369,7 @@ li.ct-exrow {
   height: 30px;
   flex: 0 0 30px;
   border-radius: 8px;
-  font-size: 11px;
+  font-size: var(--m-fs-12);
   font-weight: 800;
   color: var(--ink);
   display: inline-flex;
@@ -378,7 +378,7 @@ li.ct-exrow {
 }
 .ct-chip {
   display: inline-block;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   border-radius: 999px;
   padding: 2px 9px;
@@ -409,7 +409,7 @@ li.ct-exrow {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--volt-ink);
 }
@@ -429,7 +429,7 @@ li.ct-exrow {
   padding: 8px 18px;
   background: var(--surface-2);
   border-bottom: 1px solid var(--line);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
 }
 
@@ -444,7 +444,7 @@ li.ct-exrow {
   padding: 12px 14px;
   border-left: 1px solid var(--line);
   background: var(--surface);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   min-width: 0;
 }
 .ct-detail-top {
@@ -462,7 +462,7 @@ li.ct-exrow {
 }
 .ct-detail-h {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--m-fs-20);
   line-height: 23px;
   font-weight: 800;
   color: var(--ink);
@@ -494,7 +494,7 @@ li.ct-exrow {
 }
 .ct-hint p {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 21px;
   color: var(--ink);
 }
@@ -513,7 +513,7 @@ li.ct-exrow {
 .ct-sealcard code {
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
 }
 .ct-checkbtn {
   align-self: flex-start;
@@ -525,7 +525,7 @@ li.ct-exrow {
   padding: 10px;
   border-radius: 10px;
   background: #fff;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ct-checked strong {
@@ -548,7 +548,7 @@ li.ct-exrow {
   background: transparent;
   color: var(--body-ink);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   cursor: pointer;
 }
 .ct-dtab[data-on="true"] {
@@ -588,7 +588,7 @@ li.ct-exrow {
   overflow-wrap: anywhere;
 }
 .ct-dwho-s {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
   text-align: right;
 }
@@ -598,7 +598,7 @@ li.ct-exrow {
   gap: 10px;
   padding: 6px 0;
   border-bottom: 1px solid #eef1ef;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ct-secs {
@@ -611,7 +611,7 @@ li.ct-exrow {
   height: 24px;
   flex: 0 0 24px;
   border-radius: 50%;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 800;
   display: inline-flex;
   align-items: center;
@@ -672,7 +672,7 @@ li.ct-exrow {
 }
 .ct-tilecard-h strong,
 .ct-tilecard > strong {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   line-height: 21px;
   color: var(--ink);
 }
@@ -687,7 +687,7 @@ li.ct-exrow {
   border-color: var(--line-input);
 }
 .ct-tag {
-  font-size: 11px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--pine);
   border: 1px solid var(--pine);
@@ -705,7 +705,7 @@ li.ct-exrow {
   border: 1px solid #b9d9ca;
   border-radius: 14px;
   background: #e8f3ee;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -800,14 +800,14 @@ li.ct-exrow {
 }
 .ct-flowt-h {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--m-fs-20);
   line-height: 24px;
   font-weight: 800;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 .ct-flowt-s {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -827,7 +827,7 @@ li.ct-exrow {
   background: var(--surface);
   color: var(--body-ink);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -850,7 +850,7 @@ li.ct-exrow {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 800;
   background: var(--surface-2);
   color: var(--body-ink);
@@ -890,7 +890,7 @@ li.ct-exrow {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 4px 14px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
 }
 .ct-legend {
@@ -950,7 +950,7 @@ li.ct-exrow {
   box-sizing: border-box;
 }
 .ct-kicker {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -960,7 +960,7 @@ li.ct-exrow {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--ink);
 }
@@ -968,7 +968,7 @@ li.ct-exrow {
   font-weight: 400;
 }
 .ct-label-t {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--ink);
 }
@@ -983,12 +983,12 @@ li.ct-exrow {
   padding: 12px;
   border-radius: 12px;
   background: var(--surface-2);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
 .ct-placed strong {
-  font-size: 18px;
+  font-size: var(--m-fs-20);
 }
 .ct-facts {
   margin: 0;
@@ -997,7 +997,7 @@ li.ct-exrow {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 19px;
   color: var(--ink);
 }
@@ -1022,13 +1022,13 @@ li.ct-exrow {
   gap: 8px;
   min-height: 36px;
   border-bottom: 1px solid var(--line);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ct-flist-s {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .ct-flist .ct-x {
@@ -1054,7 +1054,7 @@ li.ct-exrow {
   background: var(--surface);
   color: var(--body-ink);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   cursor: pointer;
 }
@@ -1068,7 +1068,7 @@ li.ct-exrow {
   color: var(--pine);
 }
 .ct-note {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 17px;
   color: var(--muted);
 }
@@ -1115,11 +1115,11 @@ li.ct-exrow {
   overflow-wrap: anywhere;
 }
 .ct-signer-main strong {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   color: var(--ink);
 }
 .ct-email {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
 }
 .ct-change {
@@ -1148,11 +1148,11 @@ li.ct-exrow {
   flex-direction: column;
 }
 .ct-sw-l {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ct-sw-s {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .ct-track {
@@ -1186,14 +1186,14 @@ li.ct-exrow {
   border-radius: 12px;
 }
 .ct-alerts .tp-flink {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
 }
 .ct-cost {
   margin: 0;
   padding: 10px 12px;
   border-radius: 10px;
   background: var(--volt-soft);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -1206,14 +1206,14 @@ li.ct-exrow {
 }
 .ct-sent-h {
   margin: 0;
-  font-size: 26px;
+  font-size: var(--m-fs-28);
   line-height: 32px;
   font-weight: 800;
   color: var(--ink);
 }
 .ct-sent-s {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   color: var(--body-ink);
 }
@@ -1230,7 +1230,7 @@ li.ct-exrow {
   gap: 14px;
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ct-time-w {
@@ -1272,11 +1272,11 @@ li.ct-exrow {
     padding-right: 16px;
   }
   .ct-h1 {
-    font-size: 24px;
+    font-size: var(--m-fs-20);
     line-height: 30px;
   }
   .ct-zone-h {
-    font-size: 19px;
+    font-size: var(--m-fs-20);
     line-height: 25px;
   }
   .ct-zone-ic {

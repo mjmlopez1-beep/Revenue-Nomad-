@@ -1,5 +1,7 @@
 "use client";
 
+import { PageShell } from "./frames";
+
 /**
  * The company intelligence view in the new design (find-design/v5, Company): the name and its free
  * facts, one primary action, and four answers at a glance (fit, need, who you know, how you get in),
@@ -67,8 +69,10 @@ export function Ui3Company() {
   const c = useApp();
   const rec = c.record!;
   const i = rec.info;
-  // Back from connecting Clay with a Clay tap waiting: the full record, where every person's email and phone are.
-  const [tab, setTab] = useState<"intel" | "record">(() => (clayTapWaiting() ? "record" : "intel"));
+  // Back from connecting Clay with a Clay tap waiting: down to the full record, where every person's email and phone are.
+  useEffect(() => {
+    if (clayTapWaiting()) setTimeout(toRecord, 400);
+  }, [i.c.id]);
   // Opened from a list of companies: it sits under Target Companies. From another page (Crystal Ball, Warm Paths, Pipeline...): under that page.
   const from = rec.crumbs.filter((x) => x.label !== "Home");
   const pageCrumb = from.length === 1 && !/compan|ideal client|lookalike/i.test(from[0].label);
@@ -82,14 +86,6 @@ export function Ui3Company() {
           <Ic n="back" />
           {crumbs[crumbs.length - 1]?.label ?? "Back"}
         </button>
-        <div className="m-seg" role="tablist" aria-label="View">
-          <button type="button" role="tab" aria-pressed={tab === "intel"} aria-selected={tab === "intel"} onClick={() => setTab("intel")}>
-            Intelligence
-          </button>
-          <button type="button" role="tab" aria-pressed={tab === "record"} aria-selected={tab === "record"} onClick={() => setTab("record")}>
-            Full record
-          </button>
-        </div>
         {rec.pos && (
           <span className="m-small u3-pos">
             {rec.pos.n} of {rec.pos.of}
@@ -102,19 +98,23 @@ export function Ui3Company() {
           </span>
         )}
       </div>
-      {tab === "record" ? (
-        // Today's record draws its own header: inside the new design the shell's top bar is already there.
+      {/* One company page: what Merlin knows first, then the full record (its facts, seats, ways in, roles, notes and deal) under it. Each person shows once, in People to target. */}
+      <Intel i={i} onRecord={toRecord}>
         <Ui3HeaderCtx.Provider value={api ? { ...api, top: (h) => <>{h.hosts}</> } : null}>
-          <Record />
+          <h2 className="lt-sec" id="co-record-h">Everything on file</h2>
+          <Record embedded />
         </Ui3HeaderCtx.Provider>
-      ) : (
-        <Intel i={i} onRecord={() => setTab("record")} />
-      )}
+      </Intel>
     </>
   );
 }
 
-function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
+/** Down to the full record on the company page. */
+function toRecord() {
+  document.getElementById("co-record")?.scrollIntoView({ block: "start", behavior: "smooth" });
+}
+
+function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; children?: React.ReactNode }) {
   const c = useApp();
   const me = c.me;
   const id = i.c.id;
@@ -277,7 +277,7 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
 
   if (!fit) return <Wait />;
   return (
-    <main className="tp-main tp-main-page u3 u3p" id="tp-page">
+    <PageShell template="record">
       <div className="u3-wrap">
         <header className="cv-h">
           <CoLogo i={i} s={64} />
@@ -683,9 +683,10 @@ function Intel({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
         <PeerSection i={i} card />
         <SeatsPanel i={i} seats={seats} ways={sways} onRecord={onRecord} />
       </div>
+      {children}
       {noteTo === "company" && <CompanyNoteSheet i={i} radar={radar} onClose={() => setNoteTo(null)} />}
       {noteTo && noteTo !== "company" && <PersonDraftSheet r={noteTo} onClose={() => setNoteTo(null)} onNone={() => setNoteTo("company")} />}
-    </main>
+    </PageShell>
   );
 }
 

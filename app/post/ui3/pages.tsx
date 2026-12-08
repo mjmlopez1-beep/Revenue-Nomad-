@@ -1,5 +1,7 @@
 "use client";
 
+import { PageShell } from "./frames";
+
 /** The new design's own pages, by key (head.ts UI3_BUILT lists the ones built). Each loads on its own. */
 import dynamic from "next/dynamic";
 import type { Ui3PageKey } from "./head";
@@ -9,9 +11,9 @@ import { isUi3WorkKey } from "./work/pages";
 export type { Ui3PageKey };
 
 const wait = () => (
-  <main className="tp-main tp-main-page u3 u3p">
+  <PageShell template="list">
     <Wait />
-  </main>
+  </PageShell>
 );
 const Home = dynamic(() => import("./Home").then((m) => m.Ui3Home), { ssr: false, loading: wait });
 const Targets = dynamic(() => import("./Targets").then((m) => m.Ui3Targets), { ssr: false, loading: wait });

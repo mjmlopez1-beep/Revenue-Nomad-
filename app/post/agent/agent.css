@@ -16,14 +16,14 @@
 /* The page's name on a phone (no breadcrumb there), as Settings' section heading on a phone. */
 .ag-h1 {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--m-fs-20);
   line-height: 30px;
   font-weight: 800;
   color: var(--ink);
 }
 .ag-lead {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
 }
 .ag-card {
@@ -52,23 +52,23 @@
 }
 .ag-head h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   font-weight: 800;
   color: var(--ink);
 }
 .ag-sub {
   flex: 1 1 240px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
 .ag-meta {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 17px;
   color: var(--muted);
 }
 .ag-note {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 18px;
   color: var(--muted);
 }
@@ -90,7 +90,7 @@
   overflow-wrap: anywhere;
 }
 .ag-tool {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .ag-page a {
@@ -105,7 +105,7 @@
 .ag-pill {
   display: inline-flex;
   align-items: center;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   white-space: nowrap;
   border-radius: 999px;
@@ -156,7 +156,7 @@
   background: #f7f8f7;
   border: 1px solid var(--line);
   border-radius: 10px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -192,7 +192,7 @@
   padding: 8px 12px;
   border-radius: 10px;
   background: #e8f3ee;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -253,11 +253,11 @@
   flex: 1;
 }
 .ag-tile-name strong {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   color: var(--ink);
 }
 .ag-tile-line {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .ag-tile-acts {
@@ -272,7 +272,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ag-ask strong {
@@ -295,7 +295,7 @@
   background: #f7f8f7;
 }
 .ag-another strong {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ag-code {
@@ -307,7 +307,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 10px;
   background: var(--surface);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ag-steps {
@@ -325,7 +325,7 @@
   gap: 4px 10px;
 }
 .ag-steps-head strong {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   color: var(--ink);
 }
 .ag-steplist {
@@ -357,7 +357,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 800;
   background: var(--surface);
   border: 2px solid var(--line-input);
@@ -378,11 +378,11 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .ag-step-body > strong {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 26px;
   color: var(--ink);
 }
@@ -400,7 +400,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: var(--surface);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 17px;
   color: var(--ink);
 }
@@ -432,7 +432,7 @@
 .ag-dev {
   margin: 0;
   padding: 0 16px 14px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 19px;
   color: var(--body-ink);
 }
@@ -472,7 +472,7 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -493,14 +493,14 @@
   gap: 5px;
 }
 .ag-can strong {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ag-can-i {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .ag-can-i svg {
@@ -553,11 +553,11 @@
   gap: 2px 6px;
 }
 .ag-group-name strong {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   color: var(--ink);
 }
 .ag-group-d {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .ag-group-foot {
@@ -571,7 +571,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--pine);
 }
@@ -585,7 +585,7 @@
   align-items: center;
   gap: 8px;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--ink);
   cursor: pointer;
@@ -634,12 +634,12 @@
   min-height: 56px;
   padding: 5px 16px;
   border-bottom: 1px solid #eef1ef;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .ag-th {
   min-height: 0;
   padding: 9px 16px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--body-ink);
   background: #f7f8f7;
@@ -658,7 +658,7 @@
   color: var(--muted);
 }
 .ag-d {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .ag-cost {
@@ -677,18 +677,18 @@
   color: var(--pine);
 }
 .ag-used {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .ag-agent {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 3px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ag-credits {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .ag-credits.ag-ink {
@@ -700,7 +700,7 @@
 }
 .ag-empty {
   padding: 16px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -711,7 +711,7 @@
   gap: 4px 12px;
   padding: 10px 16px;
   background: #f7f8f7;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .ag-foot > span:first-child {
   flex: 1 1 280px;
@@ -740,7 +740,7 @@
   border-bottom: 3px solid transparent;
   background: transparent;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
   cursor: pointer;
 }
@@ -751,7 +751,7 @@
 }
 .ag-tab-n {
   margin-left: 6px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   color: var(--muted);
 }
@@ -763,13 +763,13 @@
   gap: 8px;
 }
 .ag-big strong {
-  font-size: 28px;
+  font-size: var(--m-fs-28);
   line-height: 32px;
   color: var(--ink);
   font-family: var(--font-num);
 }
 .ag-big span {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .ag-meter {
   height: 8px;
@@ -784,7 +784,7 @@
   background: var(--volt-ink);
 }
 .ag-meter-t {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -799,7 +799,7 @@
 }
 /* The credits meter near the top (credits/Meter.tsx). */
 .ag-credits-lim {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
@@ -812,7 +812,7 @@
   padding: 0;
   border-radius: 10px;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 600;
   border: 1px solid var(--line-strong);
   background: var(--surface);
@@ -838,7 +838,7 @@
   gap: 4px 10px;
   padding: 8px 0;
   border-bottom: 1px solid #eef1ef;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .ag-caps > span strong {
   color: var(--ink);
@@ -871,12 +871,12 @@
   gap: 4px;
 }
 .ag-q-t {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
 .ag-q-body a {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .ag-q .btn {
   flex: 0 0 auto;
@@ -890,7 +890,7 @@
   gap: 4px;
   padding: 10px 0;
   border-bottom: 1px solid #eef1ef;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .ag-taught:last-child {
@@ -936,7 +936,7 @@
     grid-column: 1;
     grid-row: 4;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--m-fs-12);
   }
   .ag-tools-row > :nth-child(5) {
     grid-column: 2;
@@ -964,7 +964,7 @@
     display: none;
   }
   .ag-radios button {
-    font-size: 14px;
+    font-size: var(--m-fs-14);
   }
 }
 
@@ -984,4 +984,4 @@
   align-self: flex-start;
 }
 /* The locked card's label tab (messaging audit, card rule). */
-.ag-eyebrow { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #5b6b66); }
+.ag-eyebrow { margin: 0 0 6px; font-size: var(--m-fs-12); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #5b6b66); }

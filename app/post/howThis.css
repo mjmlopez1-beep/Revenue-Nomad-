@@ -2,11 +2,11 @@
 .how-this { margin-top: 8px; }
 .how-this-b {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer;
-  font: inherit; font-size: 14px; font-weight: 600; color: var(--m-forest-ink, #155240);
+  font: inherit; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-forest-ink, #155240);
 }
 .how-this-b svg { transition: transform 0.15s ease; }
 .how-this-b[aria-expanded="true"] svg { transform: rotate(180deg); }
 .how-this-b:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
-.how-this-t { max-width: 60ch; font-size: 14px; line-height: 1.5; color: var(--m-muted, #5c625c); }
+.how-this-t { max-width: 60ch; font-size: var(--m-fs-14); line-height: 1.5; color: var(--m-muted, #5c625c); }
 .how-this-t p { margin: 0 0 6px; }
 @media (prefers-reduced-motion: reduce) { .how-this-b svg { transition: none; } }

@@ -64,6 +64,8 @@ export interface EditorFrameProps {
   /** The banners above the columns: the two-tab conflict, not linked, Close, read only, signed, a change saved. */
   banners: ReactNode;
   fixLine: ReactNode;
+  /** Nothing left to fix or fill: Send for signature is the main button only then (secondary before). */
+  complete?: boolean;
   changeIt: ReactNode;
   versions: ReactNode;
   callPanel: ReactNode;
@@ -224,7 +226,7 @@ export function EditorFrame(x: EditorFrameProps) {
               Sent to {who}
             </button>
           ) : canSendNow ? (
-            <button type="button" className="btn btn-pine btn-lg" data-send-open onClick={() => (v2 ? v2.onSend() : setTab("send"))}>
+            <button type="button" className={x.complete === false ? "btn btn-lg" : "btn btn-pine btn-lg"} data-send-open data-send-main={x.complete === false ? undefined : ""} onClick={() => (v2 ? v2.onSend() : setTab("send"))}>
               Send for signature
             </button>
           ) : null}

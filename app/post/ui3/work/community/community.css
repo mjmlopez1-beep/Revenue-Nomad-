@@ -1,5 +1,5 @@
 /* Community in the new design (RN_UI3): extras on work.css's .cm-* classes. */
-.ui3 .w3 .cm3-body { margin-top: 18px; }
+.ui3 .w3 .cm3-body { margin-top: 16px; }
 .ui3 .w3 .cm3-k { display: inline-flex; align-items: center; gap: 6px; }
 .ui3 .w3 .cm3-k svg { width: 15px; height: 15px; }
 .ui3 .w3 .cm3-k.gold { color: var(--m-gold-ink); } .ui3 .w3 .cm3-k.am { color: var(--m-am-ink); } .ui3 .w3 .cm3-k.forest { color: var(--m-forest-ink); }
@@ -9,21 +9,21 @@
 .ui3 .w3 .cm3-chips { margin: 0 0 12px; }
 .ui3 .w3 .cm3-chips .m-chip[aria-pressed="true"] { background: var(--m-action); border-color: var(--m-action); color: var(--m-on-action); }
 .ui3 .w3 .cm3-count { margin: 4px 0 12px; }
-.ui3 .w3 .m-seg button { height: 34px; padding: 0 14px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--m-muted); }
+.ui3 .w3 .m-seg button { height: 34px; padding: 0 16px; border-radius: 9px; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-muted); }
 .ui3 .w3 .m-seg button[aria-pressed="true"] { background: var(--m-panel); color: var(--m-ink); box-shadow: var(--m-sh-1); }
 .ui3 .w3 .cm-card:focus-visible, .ui3 .w3 .cm-dir .m-tr:focus-visible { outline: 2px solid var(--m-focus); outline-offset: 2px; }
-.ui3 .w3 .cm3-avail { font-size: 13px; font-weight: 600; color: var(--m-muted); }
+.ui3 .w3 .cm3-avail { font-size: var(--m-fs-14); font-weight: 600; color: var(--m-muted); }
 .ui3 .w3 .cm3-avail.on { color: var(--m-forest-ink); }
-.ui3 .w3 .cm3-line { font-size: 14px; color: var(--m-ink-2); line-height: 1.45; }
+.ui3 .w3 .cm3-line { font-size: var(--m-fs-14); color: var(--m-ink-2); line-height: 1.45; }
 .ui3 .w3 .cm-comp svg { width: 16px; height: 16px; flex: none; }
-.ui3 .w3 .cm3-sub { display: block; font-size: 13px; color: var(--m-muted); }
-.ui3 .w3 .cm3-more { margin-top: 14px; }
+.ui3 .w3 .cm3-sub { display: block; font-size: var(--m-fs-14); color: var(--m-muted); }
+.ui3 .w3 .cm3-more { margin-top: 16px; }
 .ui3 .w3 .cm3-side { overflow-y: auto; }
 .ui3 .w3 .cm3-side > .fy-panel { position: static; width: 100% !important; min-width: 0 !important; max-width: none !important; flex: 1 1 auto; height: auto; max-height: none; border: 0; box-shadow: none; }
 .ui3 .w3 .cm3-pan .m-panel-h { padding-bottom: 6px; }
-.ui3 .w3 .cm3-pgroup { margin: 8px 0 22px; }
+.ui3 .w3 .cm3-pgroup { margin: 8px 0 24px; }
 .ui3 .w3 .cm3-pgroup h2 { margin-bottom: 10px; }
-.ui3 .w3 .cm3-pco { display: block; font-size: 15.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui3 .w3 .cm3-pco { display: block; font-size: var(--m-fs-16); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui3 .w3 .cm3-msgs { margin-top: -6px; }
 .ui3 .w3.w3-cm-messages .cm3-body { margin-top: 10px; }
 @media (max-width: 760px) {
@@ -31,12 +31,12 @@
 }
 
 /* Owner audit 2026-12-03: two tabs (Find fractionals, Referrals) and one How credits work link. */
-.ui3 .w3 .cm3-circle { margin-bottom: 26px; }
+.ui3 .w3 .cm3-circle { margin-bottom: 24px; }
 .ui3 .w3 .cm3-partners > h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 12px; }
-.ui3 .w3 .cm3-muted { margin-top: 22px; }
+.ui3 .w3 .cm3-muted { margin-top: 24px; }
 .ui3 .w3 .cm3-how { position: relative; display: inline-flex; align-items: center; }
 /* The band clips its art (overflow hidden) and isolates its stacking: while How credits work is open, let it show whole over the tabs below (audit 2026-12-04: it was cut to a sliver). */
 .ui3 .w3.w3-cm > .m-band:has(.cm3-how-p) { overflow: visible; z-index: 30; }
-.ui3 .w3 .cm3-how-p { position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; width: min(380px, calc(100vw - 32px)); padding: 16px 18px 12px; box-shadow: var(--m-sh-2); }
-.ui3 .w3 .cm3-how-p ul { margin: 0 0 8px; padding-left: 18px; display: grid; gap: 8px; font-size: 14px; line-height: 1.45; color: var(--m-ink-2); }
+.ui3 .w3 .cm3-how-p { position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; width: min(380px, calc(100vw - 32px)); padding: 16px 16px 12px; box-shadow: var(--m-sh-2); }
+.ui3 .w3 .cm3-how-p ul { margin: 0 0 8px; padding-left: 16px; display: grid; gap: 8px; font-size: var(--m-fs-14); line-height: 1.45; color: var(--m-ink-2); }
 @media (max-width: 760px) { .ui3 .w3 .cm3-how-p { position: fixed; left: 16px; right: 16px; top: auto; bottom: 88px; width: auto; } }

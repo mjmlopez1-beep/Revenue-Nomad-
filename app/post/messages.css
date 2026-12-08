@@ -15,7 +15,7 @@
   border-radius: 10px;
   background: var(--volt);
   color: var(--pine);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 20px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -27,7 +27,7 @@
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  font-size: 11px;
+  font-size: var(--m-fs-12);
   line-height: 18px;
   box-shadow: 0 0 0 2px var(--pine);
 }
@@ -87,7 +87,7 @@
   border-radius: 50%;
   background: var(--pine-8);
   color: var(--pine);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
 }
 .ms-row-main {
@@ -104,7 +104,7 @@
 .ms-row-name {
   flex: 1;
   min-width: 0;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   font-weight: 700;
   color: var(--ink);
@@ -114,12 +114,12 @@
 }
 .ms-row-when {
   flex: none;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .ms-row-about,
 .ms-row-last {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
   overflow: hidden;
@@ -139,7 +139,7 @@
   border-radius: 10px;
   background: var(--pine);
   color: #fff;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 20px;
   font-weight: 700;
   text-align: center;
@@ -147,7 +147,7 @@
 .ms-closed {
   flex: none;
   align-self: center;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 
@@ -178,7 +178,7 @@
 }
 .ms-head-name {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -186,7 +186,7 @@
 }
 .ms-head-sub {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -214,7 +214,7 @@
   padding: 12px 16px;
   border-bottom: 1px solid var(--line);
   background: var(--surface-2);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .ms-ask p {
@@ -242,7 +242,7 @@
   border-radius: var(--r-btn);
   background: var(--pine-8);
   color: var(--pine);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   text-align: center;
   text-wrap: balance;
@@ -263,7 +263,7 @@
   border-radius: 10px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -284,7 +284,7 @@
   min-height: 20px;
 }
 .ms-msg-meta {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--muted);
 }
@@ -293,7 +293,7 @@
   padding: 0 2px;
   background: none;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--muted);
   text-decoration: underline;
@@ -315,7 +315,7 @@
 .ms-note {
   align-self: center;
   margin: 4px 0 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
   text-align: center;
@@ -336,7 +336,7 @@
   max-height: 180px;
   resize: vertical;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   padding: 10px 12px;
 }
@@ -346,7 +346,7 @@
 .ms-reply-note {
   grid-column: 1 / -1;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
@@ -395,7 +395,7 @@
   padding: 8px 12px max(8px, env(safe-area-inset-bottom));
 }
 .ms-thread-phone .ms-input {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   resize: none;
 }
 .ms-thread-phone .ms-msg {
@@ -410,7 +410,7 @@
 }
 .ms-compose-about {
   margin: 0 0 8px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -419,7 +419,7 @@
   min-height: 140px;
   resize: vertical;
   font: inherit;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   padding: 10px 12px;
 }
@@ -453,7 +453,7 @@
 }
 .ms-report-who {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .ms-report-acts {
@@ -486,21 +486,21 @@
   box-shadow: 0 0 0 2px var(--surface, #fff);
 }
 .ms-rec-state {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 
 /* Under an unlocked seat holder (Drawer.tsx Reach): why there's no Message button. */
 .tp-reach-note {
   flex-basis: 100%;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
 /* A seat the member named themselves on, waiting for another member to confirm. */
 .tp-claim-wait {
   margin: 4px 0 8px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   font-weight: 600;
   color: var(--pine);
@@ -530,7 +530,7 @@
   min-height: 600px;
   background: var(--surface);
   color: var(--body-ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .ms2 button {
   font-family: inherit;
@@ -552,7 +552,7 @@
   color: var(--ink);
 }
 .ms2-small {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .ms2-full {
@@ -567,7 +567,7 @@
   border: 0;
   background: transparent;
   color: var(--pine);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   text-align: left;
   display: inline-flex;
@@ -585,7 +585,7 @@
   border-radius: 8px;
   background: transparent;
   color: var(--body-ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   text-decoration: underline;
 }
 .ms2-btn {
@@ -595,7 +595,7 @@
   border-radius: 8px;
   background: var(--surface);
   color: var(--body-ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -636,14 +636,14 @@
 }
 .ms2-btn-mint {
   background: var(--surface);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .ms2-earn {
   align-self: flex-start;
   max-width: 100%;
   /* One line, never a lone word on a second one (audit 2026-12-04). */
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   font-weight: 700;
   color: var(--pine);
@@ -652,7 +652,7 @@
   padding: 2px 9px;
 }
 .ms2-pill {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--pine);
   border: 1px solid var(--pine);
@@ -660,7 +660,7 @@
   padding: 0 7px;
 }
 .ms2-label {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--muted);
   text-transform: uppercase;
@@ -672,7 +672,7 @@
   flex: 0 0 38px;
   border-radius: 50%;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -682,7 +682,7 @@
   width: 44px;
   height: 44px;
   flex-basis: 44px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .ms2-av-s {
   width: 28px;
@@ -695,14 +695,14 @@
   flex: 0 0 34px;
   border-radius: 8px;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 800;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .ms2-kind {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   border-radius: 999px;
   padding: 2px 8px;
@@ -713,7 +713,7 @@
   background: #f1f3f2;
 }
 .ms2-tag {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--body-ink);
   background: #f1f3f2;
@@ -728,7 +728,7 @@
   border-radius: 999px;
   background: var(--ember);
   color: #fff;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   line-height: 20px;
   text-align: center;
@@ -755,7 +755,7 @@
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--body-ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -768,7 +768,7 @@
   font-weight: 700;
 }
 .ms2-filter-n {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--muted);
 }
@@ -801,7 +801,7 @@
   border: 0;
   background: transparent;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
   outline: none;
 }
@@ -812,7 +812,7 @@
   border: 1px solid var(--pine);
   background: var(--surface);
   color: var(--pine);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -857,18 +857,18 @@
   padding: 9px 14px;
   background: #f7f8f7;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
 }
 .ms2-list-h .ms2-muted {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
 }
 .ms2-list-note {
   margin: 0;
   padding: 10px 14px;
   border-bottom: 1px solid #eef1ef;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--ink);
 }
@@ -876,7 +876,7 @@
   margin: auto 0 0;
   padding: 10px 14px;
   border-top: 1px solid #eef1ef;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 17px;
   color: var(--muted);
 }
@@ -891,7 +891,7 @@
   background: var(--surface);
   text-align: left;
   color: var(--body-ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .ms2-row:hover {
   background: var(--row-hover);
@@ -914,7 +914,7 @@
 .ms2-row-name {
   flex: 1;
   min-width: 0;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 600;
   color: var(--ink);
   white-space: nowrap;
@@ -925,7 +925,7 @@
   font-weight: 800;
 }
 .ms2-row-when {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -936,14 +936,14 @@
   min-width: 0;
 }
 .ms2-row-about {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .ms2-row-last {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
   white-space: nowrap;
@@ -984,7 +984,7 @@
 }
 .ms2-outside-in h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   font-weight: 800;
   color: var(--ink);
 }
@@ -1021,21 +1021,21 @@
 .ms2-head h2,
 .ms2-compose-t h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   font-weight: 800;
   color: var(--ink);
 }
 .ms2-head-title {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .ms2-head-about {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
 .ms2-head-about .ms2-link {
   min-height: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   white-space: nowrap;
 }
 .ms2-back {
@@ -1098,7 +1098,7 @@
   align-self: center;
   max-width: 460px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
@@ -1118,7 +1118,7 @@
 .ms2-bubble {
   padding: 9px 13px;
   border-radius: 14px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   background: var(--surface);
   color: var(--ink);
@@ -1144,7 +1144,7 @@
   align-items: center;
   gap: 2px 8px;
   min-height: 20px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .ms2-report {
@@ -1154,7 +1154,7 @@
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   text-decoration: underline;
 }
 .ms2-new-line {
@@ -1162,7 +1162,7 @@
   align-items: center;
   gap: 10px;
   margin: 4px 0;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--pine);
 }
@@ -1192,7 +1192,7 @@
 .ms2-err {
   margin: 0;
   color: var(--red);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .ms2-lead {
@@ -1218,7 +1218,7 @@
   border: 0;
   background: transparent;
   text-align: left;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 700;
   color: var(--ink);
 }
@@ -1295,7 +1295,7 @@ button.ms2-co-name:hover {
   color: var(--pine);
 }
 .ms2-reason-t strong {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   color: var(--ink);
 }
 .ms2-body {
@@ -1330,7 +1330,7 @@ button.ms2-co-name:hover {
 }
 .ms2-to-k {
   flex: 0 0 48px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--muted);
 }
@@ -1348,7 +1348,7 @@ button.ms2-co-name:hover {
 }
 .ms2-after h3 {
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--ink);
 }
@@ -1364,7 +1364,7 @@ button.ms2-co-name:hover {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .ms2-after strong {
@@ -1377,7 +1377,7 @@ button.ms2-co-name:hover {
   border-radius: 50%;
   background: #f1f3f2;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -1401,12 +1401,12 @@ button.ms2-co-name:hover {
   gap: 2px 12px;
 }
 .ms2-composer-top label {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--ink);
 }
 .ms2-count {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .ms2-count.bad {
@@ -1420,7 +1420,7 @@ button.ms2-co-name:hover {
   border: 1px solid var(--line-input);
   border-radius: 10px;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   color: var(--ink);
   resize: vertical;
@@ -1434,7 +1434,7 @@ button.ms2-co-name:hover {
   padding: 6px 6px 6px 12px;
   background: #e8f3ee;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--ink);
 }
@@ -1454,7 +1454,7 @@ button.ms2-co-name:hover {
   border-radius: 10px;
   background: var(--surface);
   color: var(--pine);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -1462,7 +1462,7 @@ button.ms2-co-name:hover {
 }
 .ms2-privacy {
   flex: 1 1 200px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 17px;
   color: var(--muted);
 }
@@ -1473,7 +1473,7 @@ button.ms2-co-name:hover {
   border-radius: 10px;
   background: var(--pine);
   color: #fff;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 700;
 }
 .ms2-send[aria-disabled="true"] {
@@ -1504,10 +1504,10 @@ button.ms2-co-name:hover {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .ms2-person-main strong {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   color: var(--ink);
 }
 .ms2-chips {
@@ -1516,7 +1516,7 @@ button.ms2-co-name:hover {
   gap: 4px 6px;
 }
 .ms2-chip {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   border-radius: 6px;
   padding: 2px 7px;
   color: var(--body-ink);
@@ -1535,7 +1535,7 @@ button.ms2-co-name:hover {
   border-bottom: 3px solid transparent;
   background: transparent;
   color: var(--body-ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -1554,7 +1554,7 @@ button.ms2-co-name:hover {
   margin: 0;
 }
 .ms2-pane-h {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--ink);
 }
@@ -1573,11 +1573,11 @@ button.ms2-co-name:hover {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
 }
 .ms2-common-main strong {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ms2-co {
@@ -1608,7 +1608,7 @@ button.ms2-co-name:hover {
   min-height: 40px;
   padding: 5px 12px;
   border-bottom: 1px solid #eef1ef;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .ms2-co-k {
@@ -1648,11 +1648,11 @@ button.ms2-co-name:hover {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
 }
 .ms2-sug-main strong {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ms2-ledger {
@@ -1669,14 +1669,14 @@ button.ms2-co-name:hover {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
 }
 .ms2-ledger-main strong {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ms2-ledger-st {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
 }
 .ms2-note-box {
@@ -1686,7 +1686,7 @@ button.ms2-co-name:hover {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .ms2-note-box strong {
@@ -1700,7 +1700,7 @@ button.ms2-co-name:hover {
   padding: 9px 18px;
   border-top: 1px solid var(--line);
   background: #f7f8f7;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .ms2-status-r {

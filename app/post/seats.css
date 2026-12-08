@@ -11,7 +11,7 @@
 .ys-lead {
   max-width: 640px;
   margin: -4px 0 12px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   color: var(--body-ink);
 }
@@ -46,13 +46,13 @@
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 28px;
   font-weight: 600;
   color: var(--body-ink);
 }
 .ys-progress-n strong {
-  font-size: 22px;
+  font-size: var(--m-fs-20);
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--ink);
@@ -61,7 +61,7 @@
   align-self: center;
 }
 .ys-progress-r {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
   text-align: right;
@@ -126,7 +126,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -147,7 +147,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -155,7 +155,7 @@
 .ys-complete {
   flex: none;
   padding-right: 4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -178,7 +178,7 @@
   gap: 4px 20px;
   margin: 0;
   padding: 0 16px 14px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .ys-kv {
@@ -235,7 +235,7 @@
   height: 16px;
 }
 .ys-plus {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--volt-ink);
 }
@@ -259,7 +259,7 @@
   gap: 12px;
 }
 .ys-q-h {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -267,7 +267,7 @@
 }
 .ys-q-earn {
   flex: none;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--volt-ink);
@@ -278,7 +278,7 @@
 }
 .ys-q-hint {
   margin-top: 2px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -294,7 +294,7 @@
 .ys-inputrow .ys-chip {
   height: 36px;
   padding: 0 12px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
   transition: border-color 0.12s, background 0.12s, color 0.12s;
 }
@@ -321,18 +321,18 @@
   width: auto;
   flex: 0 1 320px;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .ys-kind-number .ys-input {
   flex: 0 0 84px;
 }
 .ys-unit {
   margin-right: 4px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
 }
 .ys-or {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .ys-save {
@@ -344,7 +344,7 @@
 }
 .ys-err {
   margin-top: 8px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   font-weight: 600;
   color: var(--red);
@@ -379,7 +379,7 @@
 }
 .ys-who-l {
   grid-column: 1 / -1;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 700;
   color: var(--ink);
@@ -419,12 +419,12 @@
 .ys-who-t {
   display: grid;
   gap: 2px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
 .ys-who-t b {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 700;
   color: var(--ink);
@@ -439,7 +439,7 @@
   margin-top: 16px;
   padding-top: 12px;
   border-top: 1px solid var(--surface-2);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -452,7 +452,7 @@
   border: 0;
   border-radius: 4px;
   background: none;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--pine);
   text-decoration: underline;
@@ -473,7 +473,7 @@
   border: 0;
   border-radius: 4px;
   background: none;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .ys-more:hover {
@@ -482,7 +482,7 @@
 .ys-allin {
   padding: 12px 16px 14px;
   border-top: 1px solid var(--line);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -495,7 +495,7 @@
   min-height: 40px;
   padding: 4px 16px;
   border-top: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--body-ink);
 }
@@ -505,7 +505,7 @@
   border: 0;
   border-radius: 4px;
   background: none;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--muted);
   text-decoration: underline;
@@ -521,7 +521,7 @@
 .ys-lead-sub {
   max-width: 640px;
   margin: -4px 0 12px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -562,7 +562,7 @@
 }
 .ys-known-hint {
   margin-top: 8px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
@@ -576,7 +576,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-btn);
   background: var(--surface-2);
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -598,7 +598,7 @@
 /* Under the rate choices: what an invited member should know. */
 .ys-who-note {
   grid-column: 1 / -1;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--body-ink);
 }
@@ -612,7 +612,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   background: var(--surface);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -624,7 +624,7 @@
   margin-top: 24px;
 }
 .ys-wait-h {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -632,7 +632,7 @@
 .ys-wait-p {
   max-width: 640px;
   margin-top: 4px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -657,7 +657,7 @@
 }
 .ys-wait-tag {
   flex: none;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--muted);
@@ -682,7 +682,7 @@ button.ys-yours:hover {
   padding: 0;
   border: 0;
   background: none;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   font-family: var(--font-num);
   color: var(--pine);
@@ -720,7 +720,7 @@ button.ys-yours:hover {
 }
 .my-big .select {
   min-height: 48px;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 
 /* Phones: one column, 44px targets, the progress line under the top bar. */
@@ -782,12 +782,12 @@ button.ys-yours:hover {
 .tp-phone .ys-inputrow .ys-chip {
   height: 44px;
   padding: 0 14px;
-  font-size: 14.5px;
+  font-size: var(--m-fs-14);
 }
 .tp-phone .ys-input,
 .tp-phone .ys-q .my .select {
   min-height: 44px;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 .tp-phone .ys-kind-text .ys-input {
   flex: 1 1 180px;
@@ -829,7 +829,7 @@ button.ys-yours:hover {
   min-width: 44px;
   min-height: 44px;
   padding: 0 4px 0 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   text-align: left;
 }
 .tp-phone .ys-later {
@@ -856,7 +856,7 @@ button.ys-yours:hover {
 }
 .tp-phone .ys-notme {
   min-height: 44px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
 }
 .tp-phone .ys-addseat {
   width: 100%;
@@ -898,7 +898,7 @@ button.ys-yours:hover {
 }
 .tp-phone .ys-fill-link {
   min-height: 44px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
 }
 .tp-phone .ys-yours,
 .tp-rsheet .ys-yours {
@@ -947,7 +947,7 @@ button.ys-yours:hover {
   border-radius: var(--r-chip);
   background: var(--ember);
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 700;
   white-space: nowrap;
@@ -959,14 +959,14 @@ button.ys-yours:hover {
   gap: 2px;
 }
 .nm-h {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
   color: #fff;
 }
 .nm-p {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: rgba(255, 255, 255, 0.84);
 }
@@ -1042,7 +1042,7 @@ button.ys-yours:hover {
   border-radius: var(--r-chip);
   background: var(--pine);
   color: #fff;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
 }
 .pro-card-t {
@@ -1050,7 +1050,7 @@ button.ys-yours:hover {
   min-width: 0;
 }
 .pro-card-h {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -1058,7 +1058,7 @@ button.ys-yours:hover {
 .pro-card-p {
   max-width: 620px;
   margin-top: 2px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -1070,7 +1070,7 @@ button.ys-yours:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--volt-ink);
@@ -1086,7 +1086,7 @@ button.ys-yours:hover {
   display: grid;
   justify-items: start;
   gap: 2px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -1100,7 +1100,7 @@ button.ys-yours:hover {
   border: 0;
   border-radius: 4px;
   background: none;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--pine);
   text-decoration: underline;
@@ -1111,7 +1111,7 @@ button.ys-yours:hover {
 }
 .pro-line .pro-done {
   min-height: 28px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 /* After the add-a-fact options in the zero-credits popover. */
 .tp-zero .pro-line {
@@ -1171,12 +1171,12 @@ button.ys-yours:hover {
 .tp-rsheet .pro-link,
 .tp-sheet .pro-link {
   min-height: 44px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 @media (max-width: 767px) {
   .tp-zero .pro-link {
     min-height: 44px;
-    font-size: 14px;
+    font-size: var(--m-fs-14);
   }
   .tp-zero .btn {
     min-height: 44px;
@@ -1209,7 +1209,7 @@ button.ys-yours:hover {
   gap: 8px 12px;
   padding: 12px 16px;
   border-top: 1px solid var(--line);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .ys-fncheck p {
@@ -1222,7 +1222,7 @@ button.ys-yours:hover {
 .ys-fncheck .ys-chip {
   height: 36px;
   padding: 0 12px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 /* Phones: every control on a seat card is a 44px target. */
@@ -1255,7 +1255,7 @@ button.ys-yours:hover {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: #fff;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
 }
 .ys-evcase > span {
@@ -1264,3 +1264,10 @@ button.ys-yours:hover {
 .ys-evcase .btn {
   min-height: 44px;
 }
+
+/* Remove this seat (and Not my seat): a guarded item in the seat's three-dot menu, then a confirm step. */
+.ys-foot-more { position: relative; display: inline-flex; margin-left: auto; }
+.ys-more { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line, #e3e6e0); border-radius: 8px; background: #fff; color: inherit; font-size: var(--m-fs-20); line-height: 1; cursor: pointer; }
+.ys-more:hover { background: var(--ws-ground, #fafaf7); }
+.ys-menu { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 20; display: flex; flex-direction: column; min-width: 200px; padding: 8px; background: #fff; border: 1px solid var(--line, #e3e6e0); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); }
+.ys-menu .ys-notme { min-height: 44px; text-align: left; padding: 0 8px; }

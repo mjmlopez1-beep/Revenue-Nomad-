@@ -12,7 +12,7 @@
   border-radius: 12px;
   background: var(--m-panel, #fff);
   font: inherit;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   color: var(--m-ink, #14201a);
 }
 .cf-input:focus {
@@ -67,21 +67,21 @@
   flex-direction: column;
 }
 .cf-text strong {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   color: var(--m-ink, #14201a);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .cf-sub {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--m-ink-3, #5b6660);
 }
 .cf-change {
   border: 0;
   background: none;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--m-forest, #285b44);
   text-decoration: underline;
@@ -103,7 +103,7 @@
 .cf-ask {
   display: block;
   margin-top: 6px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 1.4;
   color: var(--m-ink-2, #3d4a43);
 }

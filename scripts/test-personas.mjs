@@ -560,7 +560,8 @@ async function personaFree(r, device) {
   const rows = (await marked.count()) ? marked : q.locator("main a[href^='?c=']");
   await free.tap(rows, "the company just opened");
   await settle(q);
-  await free.tap(q.getByRole("tab", { name: /^Full record$/ }), "Full record");
+  // One company page (layout audit 2026-12-07): the full record is under the rest, no tab to switch.
+  await q.locator("#co-record").first().scrollIntoViewIfNeeded().catch(() => null);
   await q.waitForTimeout(800);
   await free.look("Full record");
   await free.shot("full record");

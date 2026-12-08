@@ -1,5 +1,7 @@
 "use client";
 
+import { PageShell } from "../ui3/frames";
+
 /**
  * The page registry: every page the app draws in place of the table, by its key, and the one
  * context they all read (AppCtx). TradingPost.tsx owns the place (the address, the record, the
@@ -468,9 +470,9 @@ function SeatsP() {
 /** Seats in place of the table while it lists seats: All seats, or Seats that ended lately. */
 function Seats2P() {
   return (
-    <main className="tp-main tp-main-page wb-host sp-host">
+    <PageShell template="list" legacy className="wb-host sp-host">
       <SeatsPage at="data" />
-    </main>
+    </PageShell>
   );
 }
 function PipelineP() {

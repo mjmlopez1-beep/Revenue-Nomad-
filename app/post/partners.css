@@ -5,7 +5,7 @@
 .pt-lead {
   margin: -6px 0 8px;
   max-width: 62ch;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   color: var(--body-ink);
 }
@@ -18,7 +18,7 @@
 }
 .pt-note {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 22px;
   color: var(--muted);
 }
@@ -57,12 +57,12 @@
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: var(--r-card);
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   color: var(--ink);
 }
 .pt-when {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -85,12 +85,12 @@
   align-items: baseline;
   gap: 8px;
   margin: 0 0 8px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   font-weight: 700;
 }
 .pt-group-n {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 500;
   color: var(--muted);
 }
@@ -115,7 +115,7 @@
   min-width: 0;
 }
 .pt-title {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   font-weight: 700;
   color: var(--ink);
@@ -128,7 +128,7 @@
   gap: 4px 8px;
   min-width: 0;
   min-height: 22px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -157,7 +157,7 @@
   gap: 8px;
   min-width: 0;
   max-width: 100%;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
@@ -204,7 +204,7 @@ button.pt-co svg {
   flex-wrap: wrap;
   gap: 0 6px;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -241,7 +241,7 @@ button.pt-co svg {
   border-radius: var(--r-btn);
   background: var(--pine);
   color: #fff;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .pt-act .tp-cell > button.lock:hover {
   background: var(--pine-hover);
@@ -292,18 +292,18 @@ button.pt-co svg {
   text-align: center;
 }
 .pt-act-note {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
 .pt-more {
   margin-top: 8px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .pt-unnamed {
   margin: 8px 0 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -331,7 +331,7 @@ button.pt-co svg {
   border-radius: 50%;
   background: var(--row-on);
   color: var(--pine);
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 700;
 }
 .pt-member-main {
@@ -339,13 +339,13 @@ button.pt-co svg {
   min-width: 0;
 }
 .pt-member-name {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   font-weight: 700;
 }
 .pt-member-title {
   overflow: hidden;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
   white-space: nowrap;
@@ -357,7 +357,7 @@ button.pt-co svg {
   align-items: center;
   gap: 4px 8px;
   margin-top: 4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -376,7 +376,7 @@ button.pt-co svg {
   border: 0;
   background: none;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--pine);
   text-align: left;
@@ -389,20 +389,20 @@ button.pt-co svg {
 }
 /* Invite to connect: the date it went, and the sheet's lead and warning. */
 .tp-invited {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--volt-ink);
 }
 .tp-invite-lead {
   margin: 0 0 4px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 22px;
   color: var(--body-ink);
 }
 .tp-invite-warn {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--red);
 }

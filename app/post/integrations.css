@@ -52,14 +52,14 @@
   min-width: 0;
 }
 .in-pick-h {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--ink);
 }
 .in-pick-d {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -70,7 +70,7 @@
 }
 .in-h {
   margin: 0 0 4px;
-  font-size: 22px;
+  font-size: var(--m-fs-20);
   line-height: 28px;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -102,7 +102,7 @@
   margin: 8px 0 4px;
 }
 .in-details {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .in-details > summary {
@@ -136,7 +136,7 @@
 .in-label {
   display: block;
   margin-bottom: 6px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
@@ -148,7 +148,7 @@
 .in-input {
   flex: 1;
   min-width: 0;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
 }
 /* A refused URL: said under the field, kept until the URL changes. */
 .in-input.bad {
@@ -156,14 +156,14 @@
 }
 .in-err {
   margin: 8px 0 0;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--red);
 }
 .in-hint {
   margin: 8px 0 0;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -183,19 +183,19 @@
   gap: 8px 10px;
 }
 .in-masked {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 .in-conn-meta {
   margin: 8px 0 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
 .in-problem {
   margin: 8px 0 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--red);
 }
@@ -208,7 +208,7 @@
   margin-top: 12px;
 }
 .in-ask span {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   margin-right: 4px;
@@ -238,13 +238,13 @@
   max-width: 620px;
 }
 .in-alert-h {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   font-weight: 700;
   color: var(--ink);
 }
 .in-alert-d {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -260,7 +260,7 @@
   gap: 12px;
 }
 .in-fields dt {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .in-fields dd {
@@ -270,7 +270,7 @@
 
 /* The Claude connector inside this page: its own cards, no page frame. */
 .uc-embedded > .uc-lead {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
 }
 
@@ -298,7 +298,7 @@
   }
   .in-input {
     min-height: 44px;
-    font-size: 16px;
+    font-size: var(--m-fs-16);
   }
   .in-ask span {
     flex-basis: 100%;
@@ -340,7 +340,7 @@
 }
 .in-conn-where {
   margin: 10px 0 0;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   color: var(--ink);
   overflow-wrap: anywhere;
@@ -360,7 +360,7 @@
   border-left: 4px solid var(--ember);
   border-radius: var(--r-card);
   background: var(--surface);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -378,7 +378,7 @@
 
 /* The top row's status line under a card's description: what is connected, when it was last used. */
 .in-pick-s {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   font-weight: 600;
   color: var(--volt-ink);

@@ -43,7 +43,8 @@ import { CardPanel, MutedList, PassButtonFor, RowAction, Teams, YourCard } from 
 import { FX_CHIPS, FX_VIEWS, askFx, commonWords, fxAny, fxChipCounts, fxFlip, fxNone, fxPickers, fxRows, fxViewCounts, keyOf, leadTitle, leadsWord, onePerPerson, seatsLine, withPeers, type FxCtx, type FxFilters, type FxView, type PeerLike } from "../../../fractionalsModel";
 import { partnerGroups, seatLead, holderIsMember } from "../../../partnersModel";
 import { shown as cellShown } from "../../../model";
-import { Av, Band, Chips, CoMark, Sheet, Skel, Tabs, WorkMain, useCoFinder } from "../parts";
+import { Av, Band, Chips, CoMark, Failed, Sheet, Skel, Tabs, WorkMain, useCoFinder } from "../parts";
+import { RowMenu } from "../../parts";
 import { WIc } from "../icons";
 import "../../../workbench/workbench.css";
 import "../../../fractionals/fractionals2.css";
@@ -100,7 +101,7 @@ export function Ui3Community({ tab: tab0 }: { tab: CommunityTab }) {
       {(
         <Band
           art="community"
-          title={tab === "messages" ? "Messages." : "Your fellow fractionals."}
+          title={tab === "messages" ? "Messages" : "Fractionals"}
           sub={tab === "messages" ? "Intros, referrals and questions with other fractionals. Their email and phone never show here." : "Fractionals who serve your kind of client, the ones you know, and the work you pass each other. Free on every plan."}
           extra={
             <div className="w-row" style={{ marginTop: 6, flexWrap: "wrap" }}>
@@ -293,9 +294,7 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
       </div>
       {!data ? (
         failed ? (
-          <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => void load()}>
-            Try again
-          </button>
+          <Failed what="Fellow fractionals" error="Merlin couldn't be reached. Check your connection and try again." retry={() => void load()} />
         ) : (
           <Skel rows={3} />
         )
@@ -406,6 +405,7 @@ export const seatsOnFile = (r: Pick<FractionalRec, "seats">) => seatsLine(r);
 
 function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalRec; myFn: string | null; know?: { from: string; why: string }; muted: boolean; onOpen: () => void; reload: () => Promise<void>; find: ReturnType<typeof useCoFinder> }) {
   const lw = leadsWord(r);
+  const [refer, setRefer] = useState(false);
   const expertise = [...new Set([...(r.fns ?? []), ...(r.clients?.industries ?? [])])].slice(0, 3);
   const complement = !r.fn || !myFn ? null : r.fn !== myFn ? `Works beside your ${myFn} work: ${r.fn}` : `Same function: someone to pass the clients you can't take`;
   const cw = r.common;
@@ -469,7 +469,9 @@ function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalR
           {r.memberId ? (
             <>
               <ConnectButton member={{ id: r.memberId, first: firstOf(r) }} conversationId={r.conversationId} label="Message" className="m-btn m-btn-sm m-btn-primary" shared={sharedOf(r)} />
-              <PassButtonFor r={r} className="m-btn m-btn-sm m-btn-secondary" />
+              {/* One main button: Refer it to a peer is in the three-dot menu. */}
+              <PassButtonFor r={r} open={refer} onClose={() => setRefer(false)} />
+              <RowMenu label={`More for ${nameOf(r)}`} items={[{ icon: "team", label: "Refer it to a peer", sub: r.leads === "off" ? `${firstOf(r)} is not taking leads right now` : "Free for them", disabled: r.leads === "off", onClick: () => setRefer(true) }]} />
             </>
           ) : (
             <RowAction r={r} reload={reload} wide />

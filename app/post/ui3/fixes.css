@@ -20,19 +20,19 @@
 .u3p .rv-list i.new { background: var(--m-gold); box-shadow: 0 0 0 4px color-mix(in srgb, var(--m-gold) 25%, transparent); }
 .u3p .rv-list i.old { background: var(--m-panel); box-shadow: inset 0 0 0 2px var(--m-amethyst); }
 .u3p .rv-li-b { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.u3p .rv-li-b b { font-size: 15px; font-weight: 600; color: var(--m-ink); }
-.u3p .rv-li-b span { font-size: 14px; color: var(--m-ink-2); }
-.u3p .rv-li-b small { font-size: 13px; color: var(--m-muted); }
+.u3p .rv-li-b b { font-size: var(--m-fs-16); font-weight: 600; color: var(--m-ink); }
+.u3p .rv-li-b span { font-size: var(--m-fs-14); color: var(--m-ink-2); }
+.u3p .rv-li-b small { font-size: var(--m-fs-14); color: var(--m-muted); }
 
 /* Pipeline with no money in it yet: "Add a deal" beside the title, the totals in one compact row. */
-.ui3 .w3 .pl-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.ui3 .w3 .pl-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
 .ui3 .w3 .pl-head > :first-child { flex: 1 1 320px; min-width: 0; }
-.ui3 .w3 .pl-head-add { margin-bottom: 22px; }
-.ui3 .w3 .pl-mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 18px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-panel); }
-.ui3 .w3 .pl-mini > span { display: flex; flex-direction: column; gap: 2px; padding: 12px 18px; font-size: 13.5px; color: var(--m-muted); }
+.ui3 .w3 .pl-head-add { margin-bottom: 24px; }
+.ui3 .w3 .pl-mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 16px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-panel); }
+.ui3 .w3 .pl-mini > span { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; font-size: var(--m-fs-14); color: var(--m-muted); }
 .ui3 .w3 .pl-mini > span + span { border-left: 1px solid var(--m-line); }
-.ui3 .w3 .pl-mini b { font-size: 22px; font-weight: 750; color: var(--m-ink); font-variant-numeric: tabular-nums; }
-.ui3 .w3 .pl-mini .pl-mini-n { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--m-line); padding: 8px 18px; }
+.ui3 .w3 .pl-mini b { font-size: var(--m-fs-20); font-weight: 750; color: var(--m-ink); font-variant-numeric: tabular-nums; }
+.ui3 .w3 .pl-mini .pl-mini-n { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--m-line); padding: 8px 16px; }
 /* One lime button in view: the empty card keeps its own Add a deal (every empty state ends in a button, docs/QUALITY-BAR.md 3),
    drawn secondary, so the title's Add a deal stays the one lime button. */
 .ui3 .w3 .pl3-first-add { margin-top: 12px; justify-self: start; background: var(--m-panel); color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line-2); }
@@ -40,11 +40,11 @@
 @media (max-width: 700px) {
   .ui3 .w3 .pl-head-add { width: 100%; justify-content: center; margin: 0 0 12px; }
   .ui3 .w3 .pl-mini > span { padding: 10px 12px; }
-  .ui3 .w3 .pl-mini b { font-size: 18px; }
+  .ui3 .w3 .pl-mini b { font-size: var(--m-fs-20); }
 }
 
 /* Crystal Ball with the brand on a desktop: the company list beside the timeline. */
-.u3p .rv-split { display: grid; grid-template-columns: minmax(0, 44fr) minmax(0, 56fr); gap: 20px; align-items: start; }
+.u3p .rv-split { display: grid; grid-template-columns: minmax(0, 44fr) minmax(0, 56fr); gap: 24px; align-items: start; }
 .u3p .rv-split .rv-list { border: 1px solid var(--m-line); border-radius: 14px; padding: 4px 12px; background: var(--m-panel); }
 
 /* A table cell's wrapper that takes no place in the grid (Targets' Your way in): the row's grid lays out what is inside. */

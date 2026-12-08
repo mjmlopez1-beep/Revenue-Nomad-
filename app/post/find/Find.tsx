@@ -174,6 +174,7 @@ export function Find(p: FindProps) {
 
   return (
     <div className="fd">
+      <h1 className="lt-title lt-title-own">Find</h1>
       <div className="fd-bar">
         <div role="group" aria-label="What to find" className="fd-kinds">
           {kinds}

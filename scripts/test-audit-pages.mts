@@ -54,7 +54,7 @@ console.log("\n2. Laptop width (1,024 to 1,040px)");
   check("My Network: the four cards two by two up to 1,440px", /@media \(max-width: 1440px\) and \(min-width: 761px\) \{\s*\.u3p\.u3-nw \.m-kpis \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/.test(css));
   check("My Network: the list takes the width under 1,280px, the side cards below it", /@media \(max-width: 1280px\) and \(min-width: 761px\) \{\s*\.u3p\.u3-nw \.nw-grid \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(css));
   check("My Network: the tab row wraps, never clipped", /\.u3p\.u3-nw \.nw-main \.tg-bar \{ flex-wrap: wrap;/.test(css) && /\.u3p\.u3-nw \.nw-main \.m-tabs \{ flex-wrap: wrap;/.test(css));
-  check("the page carries the class the rules read", /className="tp-main tp-main-page u3 u3p u3-nw"/.test(read("app/post/ui3/Network.tsx")) && /className="tp-main tp-main-page u3 u3p u3-tg"/.test(read("app/post/ui3/Targets.tsx")));
+  check("the page carries the class the rules read", /<PageShell template="list" className="u3-nw"/.test(read("app/post/ui3/Network.tsx")) && /<PageShell template="list" className="u3-tg"/.test(read("app/post/ui3/Targets.tsx")) && /tp-main tp-main-page\$\{legacy \? "" : " u3 u3p"\}/.test(read("app/post/ui3/frames.tsx")));
   check("both pages load the styles", /import "\.\/auditPages\.css";/.test(read("app/post/ui3/Network.tsx")) && /import "\.\/auditPages\.css";/.test(read("app/post/ui3/Targets.tsx")));
   // At 1,040px: 212px navigation, 28px padding a side, the table's own 18px padding a side. Columns that can shrink to nothing
   // (minmax(0, ...)) plus the fixed fit column and the gaps must fit, so nothing scrolls sideways.

@@ -12,6 +12,7 @@
  * says "Loading" where only text fits (an <option>, a title). phaseOf picks the state from the parts.
  */
 import "./loadState.css";
+import { Failed, Loading, reloadPage } from "./states";
 
 export { countOf, countText, phaseOf, type Phase } from "./loadPhase";
 
@@ -26,29 +27,12 @@ export function Count({ n, className }: { n: number | null | undefined; classNam
   return <span className={className}>{n.toLocaleString("en-US")}</span>;
 }
 
-/** Where a list will be: a few quiet lines and "Loading people", never an empty message. */
-export function ListLoading({ line, rows = 4 }: { line: string; rows?: number }) {
-  return (
-    <div className="ld-list" role="status" aria-busy data-loading="list">
-      <p className="ld-list-t">{line}</p>
-      {Array.from({ length: rows }, (_, k) => (
-        <span key={k} className="ld-line" style={{ width: `${[92, 78, 86, 64, 72][k % 5]}%` }} aria-hidden />
-      ))}
-    </div>
-  );
+/** Where a list will be: the app's one loading state (states.tsx Loading), never an empty message. `rows` is kept for the callers. */
+export function ListLoading({ line, rows: _rows = 4 }: { line: string; rows?: number }) {
+  return <Loading line={line} mark="list" />;
 }
 
-/** The answer failed: what didn't load, and Try again. Never a zero. */
+/** The answer failed: the app's one error state (states.tsx Failed), always with Try again. Never a zero. */
 export function ListFailed({ what, retry, line }: { what: string; retry?: (() => void) | null; line?: string }) {
-  return (
-    <div className="ld-failed" role="alert" data-loading="failed">
-      <b>{what} didn&apos;t load.</b>
-      <span>{line ?? "Merlin couldn't be reached. Check your connection and try again."}</span>
-      {retry && (
-        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={retry}>
-          Try again
-        </button>
-      )}
-    </div>
-  );
+  return <Failed what={what} line={line} retry={retry ?? reloadPage} mark="failed" />;
 }

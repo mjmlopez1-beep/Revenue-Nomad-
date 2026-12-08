@@ -13,15 +13,15 @@ export const UI3_LABEL: Record<string, string> = {
 };
 /** Pages the new design lists that the new look's rail has no item of its own for: the page each opens. */
 export const SYNTH_PAGE: Record<string, string> = { network: "network", warm: "warm", yourseats: "seats", billing: "billing" };
-/** Where each item sits: Find holds the data (Seats, Hiring now, People, Rate benchmarks with it), Work holds the member's own (Your seats). */
+/** Where each item sits: Find (the search page) at the top with Home and Crystal Ball, the Find group holds the data (Seats, Hiring now, People, Rate benchmarks with it), Work holds the member's own (Your seats, Contracts), the gear the account. */
 export const UI3_GROUP_KEYS = {
-  top: ["today", "radar"],
+  // Find (search everything) and Contracts are in the main menu; the gear keeps the account's own pages only
+  // (owner, production audit 2026-12-07).
+  top: ["today", "radar", "find"],
   find: ["network", "companies", "warm", "people", "engagements", "hiring", "rates"],
-  // Contracts is no top-level item (features audit 2026-12-06: reposition behind the pipeline): a deal at Meeting or
-  // Proposal sends its contract from its drawer, and the page stays one tap away under More (the gear's menu, the phone's More).
-  work: ["pipeline", "yourseats", "alerts", "proposals", "evidence"],
+  work: ["pipeline", "yourseats", "alerts", "proposals", "contracts", "evidence"],
   community: ["fractionals", "messages"],
-  more: ["find", "contracts", "settings", "billing", "credits", "agent", "metrics"],
+  more: ["settings", "billing", "credits", "agent", "metrics"],
 } as const;
 
 /**
@@ -47,3 +47,26 @@ export function splitSoon<T extends { pill?: string | null }>(items: T[]): { liv
  */
 export const crumbParents = <C extends { label: string }>(crumbs: C[], title: string, room: boolean): C[] => (title === "Home" || !room ? [] : crumbs.filter((c) => c.label !== title));
 export const showCrumb = (crumbs: unknown[], title: string) => !(title === "Home" && !crumbs.length);
+
+/** The name a menu group's crumb shows (the top group has none: Home, Crystal Ball and Find stand alone). */
+export const GROUP_CRUMB: Record<string, string | null> = { top: null, find: "Find", work: "Work", community: "Community", more: "Account" };
+/** The group a menu item sits in, or null for a page with no item. */
+export const groupOf = (key: string | null): string | null => (key ? (Object.keys(UI3_GROUP_KEYS) as (keyof typeof UI3_GROUP_KEYS)[]).find((g) => (UI3_GROUP_KEYS[g] as readonly string[]).includes(key)) ?? null : null);
+
+/**
+ * The breadcrumb that matches the highlighted menu item (owner, production audit 2026-12-07): the item's group, then the
+ * item, then the view inside it when the page is one (a company, "All people"). A page whose own name differs from its
+ * menu item ("Find fractionals" under Fractionals) shows the item's name. With no item highlighted, the page's own.
+ */
+export function menuCrumbs<C extends { label: string }>(current: string | null, crumbs: C[], title: string, label: (k: string) => string | null): { crumbs: (C | { label: string })[]; title: string } {
+  const g = groupOf(current);
+  const item = current ? label(current) : null;
+  if (!g || !item) return { crumbs, title };
+  const parents: (C | { label: string })[] = GROUP_CRUMB[g] ? [{ label: GROUP_CRUMB[g]! }] : [];
+  if (title === item) return { crumbs: parents, title };
+  // A view inside the item's page: the item is a parent (with the page's own link when it gave one).
+  const own = crumbs.find((c) => c.label === item);
+  if (own) return { crumbs: [...parents, own], title };
+  if (title.startsWith(`${item} `) || title.startsWith(`${item}:`)) return { crumbs: parents, title };
+  return { crumbs: parents, title: item };
+}

@@ -5,12 +5,12 @@
  * and tablets the forest top bar, the tab bar and More. TradingPost draws these in place of the new
  * look's rail, header and tab bar while Me.ui3 is on; every page and address works as before.
  *
- *   Ui3Nav      Home and Crystal Ball, then Find (My Network, Target Companies, Warm Paths,
- *               People, Seats, Hiring now, Rate benchmarks), Work (Pipeline, Your seats, Workflows,
- *               Proposals, Contracts, Evidence Bank) and Community (Fractionals, Messages), each
- *               with a count from real data. The foot is a landscape behind the account row (the
- *               account menu) and its gear (settings and the account: Find, Settings, Plan and
- *               billing, Credits and usage, Agent access, Pilot metrics).
+ *   Ui3Nav      Home, Crystal Ball and Find, then the Find group (My Network, Target Companies, Warm
+ *               Paths, People, Seats, Hiring now, Rate benchmarks), Work (Pipeline, Your seats,
+ *               Workflows, Proposals, Contracts, Evidence Bank) and Community (Fractionals, Messages),
+ *               each with a count from real data. The foot is a landscape behind the account row (the
+ *               account menu) and its gear (the account only: Settings, Plan and billing, Credits and
+ *               usage, Agent access, Pilot metrics).
  *   Ui3Top      the breadcrumb, the search, the bell, credits and Add what you know.
  *   Ui3MobileTop, Ui3TabBar, Ui3More   phones and tablets.
  */
@@ -74,7 +74,7 @@ export interface U3Groups {
   find: U3Item[];
   work: U3Item[];
   community: U3Item[];
-  /** Behind the gear (and in More on phones): the rest of Merlin. */
+  /** Behind the gear (and in More on phones): the account's own pages. */
   more: U3Item[];
   /** Pages marked Coming soon (Proposals, Evidence Bank): one "Coming soon" line at the foot of the nav, not slots in Work. */
   soon: U3Item[];
@@ -308,7 +308,7 @@ export function Ui3Nav({
             <small>{sub}</small>
           </span>
         </button>
-        <button type="button" className="m-gear" ref={gearRef} onClick={onGear} aria-label="Settings and more" aria-haspopup="menu">
+        <button type="button" className="m-gear" ref={gearRef} onClick={onGear} aria-label="Your account and settings" aria-haspopup="menu">
           <Ic n="gear" />
         </button>
       </div>
@@ -561,14 +561,14 @@ export function Ui3More({ groups, onNav, onClose, theme, setTheme }: { groups: U
         </div>
       </section>
     ) : null;
-  const find = groups.find.filter((x) => !(TABS as readonly string[]).includes(x.key));
+  const find = [...groups.top, ...groups.find].filter((x) => !(TABS as readonly string[]).includes(x.key));
   return (
     <div className="m-scrim u3" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="m-sheet u3-more" role="dialog" aria-label="More" ref={ref}>
         {sec("Find", find)}
         {sec("Work", groups.work)}
         {sec("Community", groups.community)}
-        {sec("More", groups.more)}
+        {sec("Account", groups.more)}
         {sec(SOON_LINE, groups.soon.map((it) => ({ ...it, pill: null })))}
         <div className="u3-more-sec">
           <h2 className="m-nav-sec">Theme</h2>

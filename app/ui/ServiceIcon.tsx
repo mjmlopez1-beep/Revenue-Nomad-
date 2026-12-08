@@ -76,7 +76,7 @@ function Glyph({ service, size }: { service: Service; size: number }) {
       </svg>
     );
   return (
-    <span className="svc-letter" style={{ fontSize: Math.max(9, Math.round(size * 0.58)) }}>
+    <span className="svc-letter" style={{ fontSize: [12, 14, 16, 20, 28, 40].reduce((a, b) => (Math.abs(b - size * 0.58) < Math.abs(a - size * 0.58) ? b : a)) }}>
       {LETTER[service]}
     </span>
   );

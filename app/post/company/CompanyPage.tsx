@@ -117,6 +117,8 @@ export interface CompanyRecordProps {
   alsoKnown?: KnownPersonView[];
   /** The tab to open at, in place of the one `focus` picks. */
   startTab?: TabKey;
+  /** Shown under the new design's company page, as one page: no name row of its own and no People tab (the page lists each person once). */
+  embedded?: boolean;
   /** The "what this page is for" strip is dismissed, and dismissing it. */
   stripOff?: boolean;
   onStripOff?: () => void;
@@ -137,7 +139,9 @@ function whyFits(i: CoInfo, mine: string | null): string {
 }
 
 export function CompanyRecord(props: CompanyRecordProps) {
-  const { i, focus, pos, onClose, onStep, crystal, crumbs, first = false, benchmarks, mySeats, contact, actions, bubble, knownOf, alsoKnown = [], startTab, stripOff, onStripOff } = props;
+  const { i, focus, pos, onClose, onStep, crystal, crumbs, first = false, benchmarks, mySeats, contact, actions, bubble, knownOf, alsoKnown = [], startTab, stripOff, onStripOff, embedded = false } = props;
+  const tabs: readonly TabKey[] = embedded ? TABS.filter((k) => k !== "people") : TABS;
+  const pick = (k: TabKey): TabKey => (embedded && k === "people" ? "overview" : k);
   const ui = useUi();
   const app = useAppMaybe();
   // The new design's shell (RN_UI3): it draws the one header; this record leaves its own out.
@@ -147,11 +151,12 @@ export function CompanyRecord(props: CompanyRecordProps) {
   const env = recordEnv(i, { touch: coarse, phone: false, contact: contact ?? ui.contact ?? null });
   const fromBall = !!crystal && (ui.me.crystal === "all" || ui.me.crystal === "one");
   // Back from connecting Clay with a Clay tap waiting: People, where that button is, so it runs by itself.
-  const [tab, setTab] = useState<TabKey>(() => startTab ?? (clayTapWaiting() ? "people" : tabFor(i, focus)));
+  const [tab, setTab] = useState<TabKey>(() => pick(startTab ?? (clayTapWaiting() ? "people" : tabFor(i, focus))));
   const [peek, setPeek] = useState<{ p: PersonRec; e: EngagementRec | null; el: HTMLElement } | null>(null);
   const [details, setDetails] = useState<string | null>(null);
   const [cardOf, setCardOf] = useState<string | null>(null);
   const rootRef = useRef<HTMLElement>(null);
+  const Wrap = embedded ? "section" : "main";
   const tabRefs = useRef<Partial<Record<TabKey, HTMLButtonElement | null>>>({});
   // Opened while locked: once it opens, the strip says what changed (Step 4). Per company (J and K step to another).
   const lockedAt = useRef({ id: c.id, locked: !!c.hidden });
@@ -172,7 +177,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
 
   // Opening a company (or stepping to the next with J or K): its tab, the top of the page, and focus on its title.
   useEffect(() => {
-    setTab(clayTapWaiting() ? "people" : tabFor(i, focus));
+    setTab(pick(clayTapWaiting() ? "people" : tabFor(i, focus)));
     setPeek(null);
     setDetails(null);
     window.scrollTo?.(0, 0);
@@ -212,17 +217,18 @@ export function CompanyRecord(props: CompanyRecordProps) {
     };
   }, []);
 
-  const go = (k: TabKey) => {
+  const go = (to: TabKey) => {
+    const k = pick(to);
     setTab(k);
     setPeek(null);
     requestAnimationFrame(() => tabRefs.current[k]?.focus({ preventScroll: true }));
   };
   const onTabKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const at = TABS.indexOf(tab);
-    const to = e.key === "ArrowRight" ? (at + 1) % TABS.length : e.key === "ArrowLeft" ? (at - 1 + TABS.length) % TABS.length : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : -1;
+    const at = tabs.indexOf(tab);
+    const to = e.key === "ArrowRight" ? (at + 1) % tabs.length : e.key === "ArrowLeft" ? (at - 1 + tabs.length) % tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
     if (to < 0) return;
     e.preventDefault();
-    go(TABS[to]);
+    go(tabs[to]);
   };
   const openPage = (p: Parameters<typeof ui.openPage>[0]) => ui.openPage(p);
   // Add to pipeline adds at once (optimistic, pipelineStore addTargets): the header moves on to the next step before the server answers.
@@ -397,12 +403,14 @@ export function CompanyRecord(props: CompanyRecordProps) {
       case "overview":
         return (
           <>
+            {!embedded && (
             <section className="co-card" aria-labelledby="co-fit-h">
               <h2 id="co-fit-h">Why it fits you</h2>
               {ui3Head && <p className="co-fit-count">{fit3.client ? fit3.client.words : `Fits your ideal client: ${fitCountWhy(fit3)}.`}</p>}
               <p>{whyFits(i, mine)}</p>
               <LeadsLine c={c} />
             </section>
+            )}
             <FunctionsSection i={i} />
             <AboutSection i={i} />
             <div className="co-facts">
@@ -410,7 +418,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
               <DetailsSection i={i} all head={<span className="co-th-f num"> · {filledOf(c.cells, COMPANY_ROWS)}</span>} />
               <FundingSection c={c} />
             </div>
-            <PeerSection i={i} crystal={crystal} />
+            {!embedded && <PeerSection i={i} crystal={crystal} />}
           </>
         );
       case "seats":
@@ -526,7 +534,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
               <p className="co-sub">{c.following ? "You follow this company. A new open role, a seat that ends or a new fact here reaches you by email, and by Slack once you connect it." : "Follow this company and Merlin tells you when it posts a role or a seat ends. Following is free."}</p>
               <FollowButton i={i} />
             </section>
-            <PeerSection i={i} crystal={crystal} />
+            {!embedded && <PeerSection i={i} crystal={crystal} />}
           </>
         );
       case "notes":
@@ -572,7 +580,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
 
   return (
     <RecordEnvProvider env={env}>
-      <main ref={rootRef} className="tp-main tp-main-page co-page" id="tp-page" aria-label={c.hidden ? "Locked company" : c.name}>
+      <Wrap ref={rootRef} className={embedded ? "co-page co-embedded" : "tp-main tp-main-page co-page"} id={embedded ? "co-record" : "tp-page"} aria-label={embedded ? "Full record" : c.hidden ? "Locked company" : c.name}>
         {/* Inside the new design (RN_UI3) the shell's top bar and the record's own row already say where it is, with the credits and Add: one header, not two. */}
         {ui3Head ? null : (
         <header className="ws-head co-topbar">
@@ -613,6 +621,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
             )}
           </section>
         )}
+        {!embedded && (
         <header className="co-head">
           <span className="co-logo">
             <CompanyLogo name={c.hidden ? "" : c.name} domain={c.hidden ? null : c.iconDomain ?? i.domain} hidden={c.hidden} seed={c.id} size="lg" />
@@ -658,9 +667,11 @@ export function CompanyRecord(props: CompanyRecordProps) {
               ))}
           </div>
         </header>
-        {gates}
+        )}
+        {/* On the one company page the offer to open it is in the page's own head: one credit offer, never two. */}
+        {!embedded && gates}
         <div className="co-tabs" role="tablist" aria-label="Sections of this company" onKeyDown={onTabKey}>
-          {TABS.map((k) => (
+          {tabs.map((k) => (
             <button
               key={k}
               ref={(el) => {
@@ -700,7 +711,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
             </span>
           )}
         </RecordFoot>
-      </main>
+      </Wrap>
     </RecordEnvProvider>
   );
 }
@@ -747,7 +758,7 @@ function AlsoKnown({ companyId, people }: { companyId: string; people: KnownPers
   );
 }
 
-export function CompanyPage() {
+export function CompanyPage({ embedded = false }: { embedded?: boolean } = {}) {
   const app = useAppMaybe();
   const ui3 = !!useUi3Header();
   const r = app?.record;
@@ -776,6 +787,7 @@ export function CompanyPage() {
       onStripOff={() => app.start.dismissStrip("company")}
       knownOf={(p) => byRecord.get(p.id) ?? null}
       alsoKnown={alsoKnown}
+      embedded={embedded}
       bubble={(o) =>
         // The new design: a name in the record's People opens the same person view as everywhere else in it.
         ui3 ? (

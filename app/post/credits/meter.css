@@ -16,16 +16,16 @@
   gap: 2px 12px;
 }
 .cm-pct {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   font-weight: 800;
   color: var(--ink);
 }
 .cm-card .cm-pct {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
 }
 .cm-sub {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
@@ -45,7 +45,7 @@
 }
 .cm-lead {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 19px;
   color: var(--body-ink, var(--ink));
 }
@@ -56,7 +56,7 @@
   gap: 8px;
 }
 .cm-said {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 /* In the credits popover (TopBar.tsx CreditsPopover): its first block, on the popover's own padding. */
@@ -67,7 +67,7 @@
   border-bottom: 1px solid var(--line);
 }
 .cm-pop .cm-pct {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
 }
 .cm-pop .cm-bar {
   height: 4px;

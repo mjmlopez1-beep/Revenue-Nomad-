@@ -30,7 +30,7 @@
   border-radius: 8px;
   background: #fff;
   color: var(--body-ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -58,7 +58,7 @@
   gap: 6px 8px;
   padding: 8px 18px;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .hn-panel {
@@ -77,7 +77,7 @@
   border-radius: 999px;
   background: #fff;
   color: var(--pine);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   cursor: pointer;
 }
@@ -92,7 +92,7 @@
   background: #f1f3f2;
   color: var(--ink);
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
 }
 .hn-mini {
   height: 36px;
@@ -101,7 +101,7 @@
   border-radius: 8px;
   background: #fff;
   color: var(--pine);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   cursor: pointer;
 }
@@ -113,7 +113,7 @@
   padding: 10px 18px;
   background: #e8f3ee;
   border-bottom: 1px solid #b9d9ca;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -128,7 +128,7 @@
   min-height: 44px;
 }
 .hn-find {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 
 /* ----- cells ----- */
@@ -139,13 +139,13 @@
   min-width: 0;
 }
 .hn-sub {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--muted);
 }
 .hn-muted {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .hn-clip {
   white-space: nowrap;
@@ -154,7 +154,7 @@
   max-width: 100%;
 }
 .hn-role {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   font-weight: 600;
   color: var(--ink);
@@ -171,7 +171,7 @@
 }
 .hn-fit {
   align-self: flex-start;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   border-radius: 6px;
   padding: 2px 8px;
@@ -198,7 +198,7 @@
 }
 .hn-st {
   align-self: flex-start;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   border-radius: 999px;
   padding: 1px 9px;
@@ -211,7 +211,7 @@
 .hn-st-seen {
   padding: 0;
   font-weight: 400;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .hn-st-pitched {
@@ -232,7 +232,7 @@
   gap: 6px 12px;
   padding: 8px 14px;
   border-bottom: 1px solid #eef1ef;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 /* The earning chip: the one earn button (app/globals.css, "earn buttons"), a lime wash with its credit coin. Never filled
@@ -258,7 +258,7 @@
 }
 .hn-cap {
   flex: 1;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--muted);
   text-transform: uppercase;
@@ -278,7 +278,7 @@
 }
 .hn-dr-role {
   margin: 0;
-  font-size: 19px;
+  font-size: var(--m-fs-20);
   line-height: 24px;
   color: var(--ink);
 }
@@ -293,7 +293,7 @@
   height: 36px;
   flex: 0 0 36px;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -310,12 +310,12 @@
   flex-direction: column;
   gap: 1px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--muted);
 }
 .hn-dr-co-t strong {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .hn-tags {
@@ -327,7 +327,7 @@
   list-style: none;
 }
 .hn-tags li {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
@@ -341,20 +341,20 @@
   padding: 12px;
   border-radius: 10px;
   background: #f7f8f7;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .hn-box h3,
 .hn-k {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.02em;
 }
 .hn-box h3 {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   text-transform: none;
   letter-spacing: 0;
   color: var(--ink);
@@ -366,14 +366,14 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px 18px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .hn-link {
   align-self: flex-start;
   min-height: 36px;
   display: inline-flex;
   align-items: center;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
 }
 .hn-buy {
@@ -385,11 +385,11 @@
   gap: 3px;
   border-top: 1px solid #eef1ef;
   padding-top: 10px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .hn-sec strong {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .hn-who {
@@ -413,7 +413,7 @@
   border-radius: 10px;
   background: #fff;
   color: var(--pine);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   cursor: pointer;
 }
@@ -445,7 +445,7 @@
 }
 .hn-line {
   flex: 1 1 100%;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--ink);
 }
@@ -455,7 +455,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
 }
 .hn-field .input {
@@ -477,7 +477,7 @@
   border: 0;
 }
 .hn-fs legend {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   margin-bottom: 6px;
 }
@@ -493,7 +493,7 @@
   align-items: center;
   gap: 10px;
   text-align: left;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .hn-chan {
@@ -521,7 +521,7 @@
   border-radius: 6px;
   background: var(--pine);
   color: #fff;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -533,7 +533,7 @@
   min-width: 0;
 }
 .hn-free {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--pine);
   background: #e8f3ee;
@@ -552,7 +552,7 @@
   border: 1px solid var(--line-strong);
   background: #fff;
   color: var(--body-ink);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   cursor: pointer;
 }
@@ -563,7 +563,7 @@
 }
 .hn-note {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   padding: 8px 10px;
   border-radius: 10px;

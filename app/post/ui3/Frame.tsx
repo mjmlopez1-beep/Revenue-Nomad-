@@ -18,6 +18,7 @@ import type { Crumb } from "../shell/Header";
 import { useApp } from "../shell/pages";
 import { Ui3GearMenu, Ui3More, Ui3MobileTop, Ui3Nav, Ui3TabBar, Ui3Top, useUi3Groups, useUi3Theme } from "./Shell";
 import { Ui3Page, type Ui3PageKey } from "./pages";
+import { menuCrumbs } from "./navGroups";
 
 export interface Ui3FrameProps {
   part: "nav" | "top" | "mtop" | "tabbar" | "page";
@@ -38,6 +39,8 @@ export interface Ui3FrameProps {
   setMoreOpen?: (f: (x: boolean) => boolean) => void;
   moreRef?: RefObject<HTMLButtonElement | null>;
   page?: Ui3PageKey;
+  /** The highlighted menu item and the menu's labels: the breadcrumb matches them (navGroups.ts menuCrumbs). */
+  menu?: { current: string | null; label: (k: string) => string | null };
 }
 
 export function Ui3Frame(p: Ui3FrameProps) {
@@ -49,7 +52,11 @@ export function Ui3Frame(p: Ui3FrameProps) {
         <Ui3Page k={p.page!} />
       </>
     );
-  if (p.part === "top") return <Ui3Top crumbs={(p.crumbs ?? []).filter((c) => c.label !== "Home")} title={p.title ?? ""} search={p.search} actions={p.actions} hosts={p.hosts} />;
+  if (p.part === "top") {
+    const own = (p.crumbs ?? []).filter((c) => c.label !== "Home");
+    const m = p.menu ? menuCrumbs(p.menu.current, own, p.title ?? "", p.menu.label) : { crumbs: own, title: p.title ?? "" };
+    return <Ui3Top crumbs={m.crumbs as Crumb[]} title={m.title} search={p.search} actions={p.actions} hosts={p.hosts} />;
+  }
   if (p.part === "mtop") return <Ui3MobileTop onHome={p.onHome!} search={p.search} actions={p.actions} onAccount={p.onAccount!} accountRef={p.accountRef!} hosts={p.hosts} />;
   return <NavParts {...p} />;
 }

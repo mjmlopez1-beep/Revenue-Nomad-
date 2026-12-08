@@ -1,0 +1,110 @@
+/* The app's three states (states.tsx): one loading, one empty, one error. Light, in the page's tokens, on the 8px grid. */
+.st-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--m-sp-2, 16px);
+  width: 100%;
+  min-height: 240px;
+  padding: var(--m-sp-5, 40px) var(--m-sp-2, 16px);
+  text-align: center;
+  color: var(--m-ink, #15211b);
+  font-family: var(--m-f-text, inherit);
+}
+.st-state .st-title {
+  display: block;
+  max-width: 560px;
+  font-size: var(--m-fs-20);
+  line-height: 28px;
+  font-weight: 600;
+}
+.st-state .st-line {
+  max-width: 560px;
+  margin: 0;
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  color: var(--m-muted, #5c625c);
+}
+.st-state .st-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--m-sp-1, 8px);
+}
+.st-state .st-acts :is(button, a) {
+  min-height: var(--m-tap, 44px);
+}
+.st-empty,
+.st-failed {
+  border: 1px solid var(--m-line, #e8e1d5);
+  border-radius: var(--m-r-lg, 16px);
+  background: var(--m-panel, #fffdf9);
+}
+.st-failed {
+  border-color: var(--m-gold-soft, #f1d7a8);
+}
+/* Loading: the garden's gold path drawing itself, on a loop. */
+.st-loading .u3-loader {
+  width: 140px;
+  height: 120px;
+  overflow: visible;
+}
+.st-loading .u3-loader :is(path, circle) {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.st-loading .u3-ld-ground {
+  stroke: var(--m-line-2, #d9d0c1);
+  stroke-width: 1;
+}
+.st-loading .u3-ld-line {
+  stroke: var(--m-ink, #15211b);
+  stroke-opacity: 0.55;
+  stroke-width: 1.1;
+  fill: var(--m-bg, #f7f3ec) !important;
+}
+.st-loading .u3-ld-path {
+  stroke: var(--m-gold, #d6a04d);
+  stroke-width: 3;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: u3-ld-draw 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.st-loading .u3-ld-you {
+  fill: var(--m-action, #103e32) !important;
+  stroke: var(--m-ink, #15211b);
+  stroke-width: 1.2;
+}
+.st-loading .u3-ld-end {
+  fill: var(--m-gold, #d6a04d) !important;
+  opacity: 0;
+  animation: u3-ld-end 2.4s ease infinite;
+}
+.st-loading.big {
+  min-height: calc(100dvh - 160px);
+}
+.st-loading.big .u3-loader {
+  width: 280px;
+  height: 240px;
+}
+@keyframes u3-ld-draw {
+  0% { stroke-dashoffset: 100; }
+  62% { stroke-dashoffset: 0; }
+  88% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes u3-ld-end {
+  0%, 55% { opacity: 0; }
+  65%, 88% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-loading .u3-ld-path { animation: none; stroke-dashoffset: 0; }
+  .st-loading .u3-ld-end { animation: none; opacity: 1; }
+}
+@media (max-width: 760px) {
+  .st-state { min-height: 200px; padding: var(--m-sp-4, 32px) var(--m-sp-2, 16px); }
+  .st-loading.big .u3-loader { width: 220px; height: 188px; }
+}

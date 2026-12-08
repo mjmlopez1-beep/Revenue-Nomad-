@@ -77,7 +77,7 @@ export function Ui3Evidence() {
   if (!open)
     return (
       <WorkMain group="Work" title="Evidence Bank" cls="w3-ev">
-        <Band art="evidence" title="Evidence Bank." sub="Your proof, private to you: every client you did great work for, what you did and what changed." />
+        <Band art="evidence" title="Evidence Bank" sub="Your proof, private to you: every client you did great work for, what you did and what changed." />
         <div className="w3-host w3-ev-up">
           <EvidenceUpgrade tier={c.me.plan?.tier ?? "free"} />
         </div>
@@ -218,7 +218,7 @@ function Bank() {
   if (!cases)
     return (
       <>
-        <Band art="evidence" title="Evidence Bank." sub="Your proof, private to you." />
+        <Band art="evidence" title="Evidence Bank" sub="Your proof, private to you." />
         {loadErr ? <Failed what="Your case studies" error={loadErr} retry={() => void load()} /> : <Skel rows={4} />}
       </>
     );
@@ -238,7 +238,7 @@ function Bank() {
 
   return (
     <>
-      <Band art="evidence" title="Evidence Bank." sub={sub} />
+      <Band art="evidence" title="Evidence Bank" sub={sub} />
       {ready > 0 && <Matcher cases={cases} />}
       {unfinished.length > 0 && !wiz && (
         <div className="ev-seats" role="note">
@@ -291,7 +291,7 @@ function Bank() {
         </div>
       )}
       <div className="w-row ev3-head">
-        <h2 className="m-h2" style={{ fontSize: 26 }}>
+        <h2 className="m-h2" style={{ fontSize: 28 }}>
           Case studies
         </h2>
         <span className="w-sp" />

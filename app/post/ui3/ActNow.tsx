@@ -1,5 +1,6 @@
 "use client";
 
+import { Failed } from "../states";
 /**
  * Act now and My signals (RN_SIGNALS, lib/signals), in Crystal Ball's own tab of the new design.
  * Layer one is fit (which companies fit me); this is layer two: which of those to approach now,
@@ -100,12 +101,7 @@ export function ActNowPanel({ onSettings, inBall }: { onSettings: () => void; in
   const v = a.data;
   if (!v)
     return a.failed ? (
-      <div className="empty">
-        <b>Act now didn&apos;t load.</b>
-        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void a.reload()}>
-          Try again
-        </button>
-      </div>
+      <Failed what="Act now" retry={() => void a.reload()} />
     ) : (
       <Wait line="Reading your signals" />
     );
@@ -165,6 +161,7 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
   // Added to the pipeline: shown at once, before the list reads again (owner, 2026-12-01: a click must answer right away).
   const [added, setAdded] = useState(false);
   const [draft, setDraft] = useState<{ subject: string; body: string; company: string } | null>(null);
+  const [refer, setRefer] = useState(false);
   const parts = r.about.split(" · ");
   const title = r.name ?? parts[0];
   const sub = r.name ? (i ? coLine(i) : r.about) : parts.slice(1).join(" · ") || "Details open with the company";
@@ -258,25 +255,18 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
               {CO_ACT_WORDS.pipeline}
             </button>
           )}
-          <button
-            type="button"
-            data-co-act="draft"
-            className="m-btn m-btn-secondary m-btn-sm"
-            disabled={!!busy}
-            aria-busy={busy === "draft" || undefined}
-            title={r.locked ? "Open the company first: a note names it." : "A draft in your voice, for you to send yourself"}
-            onClick={() => void write()}
-          >
-            {busy === "draft" ? "Drafting your note" : CO_ACT_WORDS.draft}
-          </button>
+          {/* One main button per row: Draft a note and Refer it open from the three-dot menu. */}
+          <span data-co-act="draft">{draft && <DraftSheet d={draft} onClose={() => setDraft(null)} />}</span>
           {!r.locked && (
             <span data-co-act="refer">
-              <PassButton company={r.id} from="crystal" className="m-btn m-btn-ghost m-btn-sm" />
+              <PassButton company={r.id} from="crystal" open={refer} onClose={() => setRefer(false)} />
             </span>
           )}
           <RowMenu
             label={`More for ${title}`}
             items={[
+              { icon: "send", label: busy === "draft" ? "Drafting your note" : CO_ACT_WORDS.draft, sub: r.locked ? "Open the company first" : "In your voice, sent only by you", disabled: !!busy, onClick: () => void write() },
+              ...(!r.locked ? [{ icon: "team" as const, label: "Refer it to a peer", sub: "Free for them", onClick: () => setRefer(true) }] : []),
               { icon: "building", label: "Open the company", onClick: open },
               { icon: "cal", label: "Not now", sub: "Back when something new happens there, or once its signals go stale", disabled: !!busy, onClick: () => void hide("notnow") },
               { icon: "x", label: "Not a fit", sub: "Off your Act now list until you bring it back", disabled: !!busy, onClick: () => void hide("nofit") },
@@ -284,7 +274,6 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
           />
         </div>
       </div>
-      {draft && <DraftSheet d={draft} onClose={() => setDraft(null)} />}
     </article>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { PageShell } from "../ui3/frames";
+
 /**
  * People (People.dc.html, Data / People in the new look): the people at companies that hire
  * fractionals, on the Stage 1 workbench (workbench/Workbench.tsx, ToolsPanel, SelectionBar,
@@ -454,9 +456,9 @@ export function PeoplePage() {
   /* ----- the phone: the card list ----- */
   if (layout === "phone")
     return (
-      <main className="tp-main tp-main-page wb-host">
+      <PageShell template="list" legacy className="wb-host">
         <div className="wb wb-phone pp ppl-phone">
-          <h1 className="sr-only">People: {listName}</h1>
+          <h1 className="lt-title lt-title-own">People<span className="sr-only">: {listName}</span></h1>
           <div className="wb-phone-bar">
             <label className="wb-phone-view">
               <span>View</span>
@@ -504,13 +506,13 @@ export function PeoplePage() {
           )}
           {bubble}
         </div>
-      </main>
+      </PageShell>
     );
 
   return (
-    <main className="tp-main tp-main-page wb-host">
+    <PageShell template="list" legacy className="wb-host">
       <div className="wb pp">
-        <h1 className="sr-only">People: {aside ? "Set aside" : listName}</h1>
+        <h1 className="lt-title lt-title-own">People<span className="sr-only">: {aside ? "Set aside" : listName}</span></h1>
         {showStrip && (
           <section aria-label="About this page" className={`wb-strip${stage ? " wb-strip-done" : ""}`}>
             {stage === 0 ? (
@@ -839,7 +841,7 @@ export function PeoplePage() {
           })()}
         {passes[0] && <PassSheet key={passes[0].c.id} company={passes[0].c.id} from="record" infos={c.infos} onClose={() => setPasses((p) => p.slice(1))} />}
       </div>
-    </main>
+    </PageShell>
   );
 }
 

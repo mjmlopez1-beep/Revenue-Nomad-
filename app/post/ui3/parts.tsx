@@ -3,6 +3,8 @@
 /** The new design's small parts, shared by its pages: the title band, a company's logo, the fit ring, chips, the row menu. */
 import "./loader.css";
 import "./fixes.css";
+import { Loading } from "../states";
+import { PageHead } from "./frames";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CompanyLogo } from "../../ui/shared";
@@ -23,7 +25,16 @@ export type TerraceOpt = { lit: boolean; arches: number };
  * `terrace` (the brand's "Terraces in daylight", RN_SKIN only): the eyebrow, heading and line stand on
  * a bone band with arches cut into its lower edge; anything in `extra` sits below it, on the page.
  */
-export function Band({ art, eyebrow, ec, title, lede, extra, tight, terrace }: { art?: ArtName; eyebrow?: ReactNode; ec?: string; title: ReactNode; lede?: ReactNode; extra?: ReactNode; tight?: boolean; terrace?: TerraceOpt }) {
+/**
+ * A list or record page's heading: the template's one (frames.tsx PageHead): the page's name on one line, one line under
+ * it, and the page's actions. `art`, `tight` and `terrace` are kept for the callers; the list template draws no scene.
+ */
+export function Band({ eyebrow, ec, title, lede, extra }: { art?: ArtName; eyebrow?: ReactNode; ec?: string; title: ReactNode; lede?: ReactNode; extra?: ReactNode; tight?: boolean; terrace?: TerraceOpt }) {
+  return <PageHead title={title} line={lede} eyebrow={eyebrow ? <p className={`m-eyebrow${ec ? ` ${ec}` : ""}`}>{eyebrow}</p> : undefined} actions={extra} />;
+}
+
+/** The summary page's (Home's) title band: eyebrow, the greeting, a line, and a small scene at the right. */
+export function SummaryBand({ art, eyebrow, ec, title, lede, extra, tight, terrace }: { art?: ArtName; eyebrow?: ReactNode; ec?: string; title: ReactNode; lede?: ReactNode; extra?: ReactNode; tight?: boolean; terrace?: TerraceOpt }) {
   const skin = useSkinArt();
   const head = (
     <>
@@ -61,7 +72,7 @@ export function CoLogo({ i, s = 40, name }: { i: CoInfo; s?: number; name?: stri
   const shown = i.c.hidden ? (name ?? i.c.shownName ?? null) : i.c.name;
   const locked = i.c.hidden && !shown;
   return (
-    <span className={`m-logo${locked ? " locked" : ""}`} style={{ "--s": `${s}px` } as CSSProperties} aria-hidden="true">
+    <span className={`m-logo${locked ? " locked" : ""}`} style={{ "--s": `${s}px`, "--fs": avFs(s) } as CSSProperties} aria-hidden="true">
       <CompanyLogo name={locked ? "Locked company" : shown!} domain={i.domain} hidden={locked} seed={i.c.id} />
     </span>
   );
@@ -276,15 +287,18 @@ export function RelChip({ band, from }: { band: RelBand; from: string }) {
   );
 }
 
+/** The type scale's size for initials in a circle of `s` px (12, 14, 16 or 20: the six sizes only). */
+export const avFs = (s: number) => `${s < 36 ? 12 : s < 48 ? 14 : s < 64 ? 16 : 20}px`;
+
 export function Av({ name, s = 40, you, hid }: { name: string; s?: number; you?: boolean; hid?: boolean }) {
   if (hid)
     return (
-      <span className="m-av hid" style={{ "--s": `${s}px` } as CSSProperties} aria-hidden="true">
+      <span className="m-av hid" style={{ "--s": `${s}px`, "--fs": avFs(s) } as CSSProperties} aria-hidden="true">
         <Ic n="lock" />
       </span>
     );
   return (
-    <span className="m-av" style={{ "--s": `${s}px`, "--t": you ? "#2f7a5f" : tintOf(name), ...(you ? { color: "#fff" } : {}) } as CSSProperties} aria-hidden="true">
+    <span className="m-av" style={{ "--s": `${s}px`, "--fs": avFs(s), "--t": you ? "#2f7a5f" : tintOf(name), ...(you ? { color: "#fff" } : {}) } as CSSProperties} aria-hidden="true">
       {initialsOf(name)}
     </span>
   );
@@ -359,32 +373,7 @@ export function RowMenu({ label, items, title }: { label: string; items: MenuIte
   );
 }
 
-/** A quiet "loading" panel (counted as busy by the screenshot harness). */
-/**
- * The new design's loading state: a small line-drawn terraced garden whose gold path draws itself
- * from the "you" dot up to the arch, over and over (SVG and CSS only, loader.css), with the words
- * under it for everyone and for screen readers (role="status"). Drawn in the page's own tokens
- * (--m-ink lines, --m-gold path, --m-action dot), so it reads in today's new design and in the brand.
- * Reduced motion: the drawing, still, with the path shown.
- */
-/** `big`: a page's own first load (Crystal Ball): centered in the page and about twice the size (owner, 2026-12-01). */
+/** The new design's loading state is the app's one (states.tsx Loading): the garden drawing and a line. `big`: a page's own first load. */
 export function Wait({ line = "Loading", big }: { line?: string; big?: boolean }) {
-  return (
-    <div className={`u3-wait${big ? " big" : ""}`} role="status" aria-busy>
-      <svg className="u3-loader" viewBox="0 0 140 120" width="140" height="120" aria-hidden="true" focusable="false">
-        <path className="u3-ld-ground" d="M8 112H132" />
-        <path className="u3-ld-line" d="M70 112V96A30 8 0 0 0 130 96V112M70 96A30 8 0 0 1 130 96" />
-        <path className="u3-ld-line" d="M78 92V80A22 6 0 0 0 122 80V92" />
-        <path className="u3-ld-line" d="M78 80A22 6 0 0 1 122 80" />
-        <path className="u3-ld-line" d="M88 76V54A12 12 0 0 1 112 54V76" />
-        <path className="u3-ld-line" d="M94 76V58A6 6 0 0 1 106 58V76" />
-        <path className="u3-ld-line" d="M28 112C26 98 28 86 32 78C36 86 38 98 36 112Z" />
-        <path className="u3-ld-line" d="M44 112C43 102 44 94 47 88C50 94 51 102 50 112Z" />
-        <path className="u3-ld-path" pathLength="100" d="M16 110C34 110 48 106 64 104S84 98 86 92S92 86 100 84L100 70" />
-        <circle className="u3-ld-you" cx="16" cy="110" r="4" />
-        <circle className="u3-ld-end" cx="100" cy="68" r="3" />
-      </svg>
-      <span className="m-small">{line}</span>
-    </div>
-  );
+  return <Loading line={line} big={big} />;
 }

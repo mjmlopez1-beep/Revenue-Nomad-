@@ -110,7 +110,7 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
   if (c.phone)
     return (
       <div className="sp-phone">
-        <h1 className="sr-only">Seats: {TITLE[tab]}</h1>
+        <h1 className="lt-title lt-title-own">{tab === "mine" ? "Your seats" : "Seats"}<span className="sr-only">: {TITLE[tab]}</span></h1>
         <div className="sp-phone-tabs">{tabs}</div>
         <PageStrip page="seats" own={seats.length} />
         {tab === "mine" ? (
@@ -129,7 +129,7 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
 
   return (
     <div className="wb sp">
-      <h1 className="sr-only">Seats: {TITLE[tab]}</h1>
+      <h1 className="lt-title lt-title-own">{tab === "mine" ? "Your seats" : "Seats"}<span className="sr-only">: {TITLE[tab]}</span></h1>
       {tab === "mine" ? (
         <YourSeats bottom={bottom} />
       ) : c.waiting ? (

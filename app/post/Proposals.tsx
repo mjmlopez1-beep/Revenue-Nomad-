@@ -1259,6 +1259,7 @@ function Editor({
       <EditorFrame
         p={p}
         data={data}
+        complete={!fixes.length && !blanks.length}
         readOnly={readOnly}
         locked={locked}
         signed={signed}

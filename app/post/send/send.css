@@ -26,7 +26,7 @@
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
@@ -52,7 +52,7 @@
   border-radius: 999px;
   background: var(--surface);
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--ink);
   cursor: pointer;
@@ -66,7 +66,7 @@
 .sd-when-none {
   flex-basis: 100%;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -86,11 +86,11 @@
   gap: 2px;
 }
 .sd-outbox-h strong {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .sd-sub {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 18px;
   color: var(--muted);
 }
@@ -98,7 +98,7 @@
 .sd-h3 {
   margin: 6px 0 0;
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -137,7 +137,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--ink);
 }
@@ -146,7 +146,7 @@
   color: var(--muted);
 }
 .sd-row-s {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 18px;
   color: var(--muted);
 }
@@ -163,5 +163,5 @@
 }
 .sd-row-x {
   flex: none;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
 }

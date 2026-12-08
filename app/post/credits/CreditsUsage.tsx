@@ -1114,7 +1114,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
     return (
       <div className="cnu-page cnu-billing" data-page="billing">
         {/* Phones have no breadcrumb: the page's name heads it, as Settings' sections do. */}
-        {phone && <h1 className="cnu-h1">Plan and billing</h1>}
+        {(phone || !!c.me.ui3) && <h1 className="cnu-h1">Plan and billing</h1>}
         <p className="cnu-lead">Your plan, what it costs, and changing or pausing it. Your credits are in Credits and usage.</p>
         {plansPanel}
         <p className="cnu-settings">
@@ -1136,7 +1136,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
 
   return (
     <div className="cnu-page" data-tab={tab}>
-      {phone && <h1 className="cnu-h1">Credits and usage</h1>}
+      {(phone || !!c.me.ui3) && <h1 className="cnu-h1">Credits and usage</h1>}
       <p className="cnu-lead">
         What you earned, what you spent and what your plan gives you.
       </p>

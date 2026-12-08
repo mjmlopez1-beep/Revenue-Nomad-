@@ -161,12 +161,12 @@ const SKELETON_CSS = `
 @media (max-width:1100px){.sk-u3 .sk-rail{width:212px}.sk-u3 .sk-top,.sk-u3 .sk-main{padding-left:28px;padding-right:28px}}
 @media (max-width:1023px){.sk-u3 .sk-top{height:58px;padding:0 16px;background:#0f3a2f}.sk-u3s .sk-top{background:#0b1d18}.sk-u3 .sk-search{display:none}.sk-u3 .sk-main{padding:12px 16px}}
 @media (prefers-color-scheme:dark){
-  .sk-u3{background:#0f1412}
-  .sk-u3 .sk-rail,.sk-u3s .sk-rail{background:#0a1f19}
-  .sk-u3 .sk-line{background:rgba(246,242,232,.09)}
-  .sk-u3 .sk-frame{background:#161d1a;border-color:#26302b}
-  .sk-u3 .sk-row{border-top-color:#26302b}
-  .sk-u3 .sk-search{background:rgba(246,242,232,.07)}
+  .sk-u3:not(.sk-u3s){background:#0f1412}
+  .sk-u3:not(.sk-u3s) .sk-rail{background:#0a1f19}
+  .sk-u3:not(.sk-u3s) .sk-line{background:rgba(246,242,232,.09)}
+  .sk-u3:not(.sk-u3s) .sk-frame{background:#161d1a;border-color:#26302b}
+  .sk-u3:not(.sk-u3s) .sk-row{border-top-color:#26302b}
+  .sk-u3:not(.sk-u3s) .sk-search{background:rgba(246,242,232,.07)}
 }
 `;
 

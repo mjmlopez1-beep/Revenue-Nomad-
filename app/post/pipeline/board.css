@@ -15,7 +15,7 @@
   min-height: 560px;
   background: var(--surface);
   color: var(--body-ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .pl2 button {
   font-family: inherit;
@@ -65,7 +65,7 @@
   border-radius: 8px;
   background: transparent;
   color: var(--body-ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   cursor: pointer;
 }
 .pl2-seg button.on {
@@ -89,7 +89,7 @@
   border: 0;
   background: transparent;
   color: var(--pine);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   text-decoration: underline;
   cursor: pointer;
@@ -98,7 +98,7 @@
   height: 40px;
   padding: 0 14px;
   border-radius: 10px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   white-space: nowrap;
   display: inline-flex;
@@ -155,7 +155,7 @@
   border-radius: 999px;
   background: var(--surface);
   color: var(--body-ink);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   cursor: pointer;
 }
 .pl2-chip.on,
@@ -215,7 +215,7 @@
 }
 .pl2-col-head h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 800;
   color: var(--ink);
 }
@@ -226,7 +226,7 @@
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   line-height: 18px;
   text-align: center;
@@ -239,14 +239,14 @@
   border: 0;
   background: transparent;
   color: var(--pine);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   text-decoration: underline;
   cursor: pointer;
 }
 .pl2-val {
   flex: 1 0 100%;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--body-ink);
 }
@@ -257,13 +257,13 @@
   padding: 10px;
   border: 1px dashed var(--line-strong);
   border-radius: 10px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
 .pl2-tablenote {
   margin: 14px 18px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -273,7 +273,7 @@
   border-radius: 10px;
   background: var(--surface);
   color: var(--pine);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   cursor: pointer;
 }
@@ -311,11 +311,11 @@
   flex-direction: column;
   gap: 6px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .pl2-exlabel {
   align-self: flex-start;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   border-radius: 999px;
   padding: 1px 8px;
@@ -340,30 +340,30 @@
   flex-direction: column;
 }
 .pl2-co-n {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 .pl2-co-s,
 .pl2-sub {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--muted);
 }
 .pl2-money {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .pl2-money strong {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   color: var(--ink);
 }
 .pl2-muted {
   color: var(--muted);
 }
 .pl2-way {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
 }
 .pl2-next {
@@ -380,17 +380,17 @@
   min-width: 0;
 }
 .pl2-next-t strong {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 17px;
   color: var(--ink);
 }
 .pl2-due {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--muted);
 }
 .pl2-due-hot {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--ink);
   font-weight: 700;
@@ -420,7 +420,7 @@
   padding: 0 10px 8px;
 }
 .pl2-pill {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   line-height: 16px;
   border-radius: 6px;
@@ -454,7 +454,7 @@
   border-radius: 999px;
   background: var(--surface);
   color: var(--pine);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
@@ -467,7 +467,7 @@
   border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -491,7 +491,7 @@
   border-radius: 8px;
   background: var(--surface);
   color: var(--pine);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   cursor: pointer;
 }
@@ -508,7 +508,7 @@
   box-sizing: border-box;
   border-left: 1px solid var(--line);
   background: var(--surface);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   overflow: auto;
 }
 .pl2-dr-head {
@@ -531,7 +531,7 @@
 }
 .pl2-dr-t > strong,
 .pl2-dr-name {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   font-weight: 800;
   color: var(--ink);
 }
@@ -546,7 +546,7 @@
   cursor: pointer;
 }
 .pl2-dr-sub {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .pl2-dr-body {
@@ -567,7 +567,7 @@
   min-height: 40px;
   padding: 0 2px;
   border: 0;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 14px;
   background: #f1f3f2;
   color: var(--body-ink);
@@ -592,7 +592,7 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 0 8px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .pl2-how > span {
@@ -616,15 +616,15 @@
   padding: 0;
 }
 .pl2-nextbox .pl2-next-t strong {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
 }
 .pl2-nextbox .pl2-due,
 .pl2-nextbox .pl2-due-hot {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .pl2-kicker {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--pine);
   text-transform: uppercase;
@@ -637,7 +637,7 @@
   gap: 6px;
 }
 .pl2-small {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .pl2-grow {
@@ -650,7 +650,7 @@
 }
 .pl2-sec h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--ink);
 }
@@ -661,7 +661,7 @@
   border: 0;
   background: transparent;
   color: var(--pine);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -678,7 +678,7 @@
 .pl2-log li {
   display: flex;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .pl2-log li > :first-child {
@@ -701,7 +701,7 @@
   padding: 8px 10px;
   border-radius: 10px;
   background: #f1f3f2;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .pl2-exnote > span {
@@ -713,7 +713,7 @@
   gap: 8px;
 }
 .pl2-lab {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--ink);
 }
@@ -727,7 +727,7 @@
   border-radius: 10px;
   background: var(--surface);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .pl2-radios {
@@ -736,7 +736,7 @@
   gap: 6px;
 }
 .pl2-err {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--red);
 }
 /* The value a month: a $ before the number, the box as wide as the others. */
@@ -787,7 +787,7 @@
   border-radius: 10px;
   background: var(--surface);
   text-align: left;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
   cursor: pointer;
   box-sizing: border-box;
@@ -828,7 +828,7 @@
   gap: 1px;
 }
 .pl2-pick-t strong {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .pl2-addbtn {
@@ -839,7 +839,7 @@
   border-radius: 8px;
   background: var(--surface);
   color: var(--pine);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
@@ -853,7 +853,7 @@
   padding: 10px 12px;
   border-radius: 10px;
   background: var(--surface-2);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 /* Add <Name> to Merlin, as on a proposal (AddCompany.tsx), inside the panel. */
@@ -872,7 +872,7 @@
   gap: 4px;
 }
 .pl2 .ac .pp-field-l {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--ink);
 }
@@ -884,7 +884,7 @@
 }
 .pl2 .ac-note,
 .pl2 .ac-t {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 
@@ -898,7 +898,7 @@
   flex-direction: column;
   gap: 1px;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 17px;
 }
 .pl2-ell {
@@ -938,7 +938,7 @@
   padding: 6px 12px;
   border-top: 1px solid var(--line);
   background: #f7f8f7;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .pl2-btabs {
   display: flex;
@@ -951,7 +951,7 @@
   border-radius: 8px;
   background: transparent;
   color: var(--body-ink);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   cursor: pointer;
 }
 .pl2-btabs button.on {
@@ -971,7 +971,7 @@
   border: 0;
   background: transparent;
   color: var(--pine);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   text-decoration: underline;
   cursor: pointer;

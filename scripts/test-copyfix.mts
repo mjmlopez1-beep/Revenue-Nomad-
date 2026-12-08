@@ -76,7 +76,7 @@ console.log("\n3. Nothing sold that can't be bought");
   const nav = await import("../app/post/ui3/navGroups.ts");
   const groups = (nav as unknown as { GROUPS?: Record<string, string[]> }).GROUPS;
   const src = read("app/post/ui3/navGroups.ts");
-  check("Contracts: under More, reached from the pipeline, no top-level Work item", /more: \[[^\]]*"contracts"/.test(src) && !/work: \[[^\]]*"contracts"/.test(src), groups);
+  check("Contracts: in the main menu under Work (layout audit 2026-12-07), not under the gear", /work: \[[^\]]*"contracts"/.test(src) && !/more: \[[^\]]*"contracts"/.test(src), groups);
   check("Alerts: the case-study strip only while Evidence Bank is live", /!planShow\(\)\.soon\.includes\("evidence"\)/.test(read("app/post/alerts/Alerts.tsx")));
   check("Fractionals: See what it does only while Evidence Bank is live", /evidencePlan\(\) !== SOON_TAG/.test(read("app/post/fractionals/FractionalsPage.tsx")));
 }

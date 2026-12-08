@@ -13,14 +13,14 @@
 }
 .pe-h {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 800;
   color: var(--ink);
 }
 .pe-s {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -36,7 +36,7 @@
 }
 .pe-legend {
   padding: 0 4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--pine);
 }
@@ -54,7 +54,7 @@
   display: grid;
   gap: 4px;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--muted);
 }
@@ -70,7 +70,7 @@
 }
 .pe-f .input {
   min-height: 44px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
 }
 .pe-grow {
   flex: 1 1 220px;
@@ -92,7 +92,7 @@
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
   cursor: pointer;
 }
@@ -155,12 +155,12 @@
 }
 .ms-opt strong {
   display: block;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   color: var(--ink);
 }
 .ms-say {
   display: block;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 19px;
   color: var(--muted);
 }
@@ -184,12 +184,12 @@
 .ms-script {
   color: #10284a;
   font-family: "Segoe Script", "Bradley Hand", "Snell Roundhand", "Brush Script MT", "Apple Chancery", cursive;
-  font-size: 28px;
+  font-size: var(--m-fs-28);
   line-height: 48px;
   font-style: italic;
 }
 .ms-who {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .ms-acts {
@@ -209,7 +209,7 @@
   padding: 10px 12px;
   border-radius: 10px;
   background: var(--surface-2);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 19px;
   cursor: pointer;
 }
@@ -228,7 +228,7 @@
 }
 .ms-counter-h {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   font-weight: 800;
   color: var(--ink);
 }
@@ -246,7 +246,7 @@
   border: 2px solid var(--pine);
   border-radius: var(--r-card);
   background: var(--surface);
-  font-size: 15px;
+  font-size: var(--m-fs-16);
 }
 .ms-due-row .btn {
   min-height: 44px;

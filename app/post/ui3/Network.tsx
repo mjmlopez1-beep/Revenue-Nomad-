@@ -1,5 +1,7 @@
 "use client";
 
+import { PageShell } from "./frames";
+
 /**
  * My Network in the new design (find-design/v5, rounds 7 to 9): "Your network in motion." The four
  * summary cards are filters (business opportunities, decision makers, former clients, fellow
@@ -245,24 +247,23 @@ export function Ui3Network() {
   // they wait for it too; a failed read says so with Try again, never "Your contacts aren't here yet".
   if ((!k.known && !k.off && !k.failed) || c.waiting)
     return (
-      <main className="tp-main tp-main-page u3 u3p">
+      <PageShell template="list">
         {c.waiting && c.fullFailed ? <ListFailed what="Your network" retry={c.fullFailed} /> : <Wait line="Reading who you know" />}
-      </main>
+      </PageShell>
     );
   if (k.failed && !k.known)
     return (
-      <main className="tp-main tp-main-page u3 u3p">
+      <PageShell template="list">
         <ListFailed what="Your network" retry={() => void loadKnown(true)} />
-      </main>
+      </PageShell>
     );
 
   return (
-    <main className="tp-main tp-main-page u3 u3p u3-nw" id="tp-page" onClick={() => pop && setPop(null)}>
+    <PageShell template="list" className="u3-nw" onClick={() => pop && setPop(null)}>
       {importer}
       <div className="u3-wrap">
         <Band
-          art="titleCamp"
-          title="Your network in motion."
+          title="My Network"
           lede={people.length ? <span data-nw-summary>{netSummaryOf(people, cos.length, googleAdded(net), k.known?.count ?? null)}</span> : "The relationships that can grow your practice."}
           extra={
             <div className="nw-hacts">
@@ -642,7 +643,7 @@ export function Ui3Network() {
           onClaude={() => (setDraft(null), c.openPage("agent"))}
         />
       )}
-    </main>
+    </PageShell>
   );
 }
 

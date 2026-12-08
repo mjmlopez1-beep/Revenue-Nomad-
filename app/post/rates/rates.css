@@ -21,7 +21,7 @@
 }
 .rt-lead {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
 }
 .rt-card {
@@ -50,14 +50,14 @@
 .rt-head h2,
 .rt-ask-top h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   font-weight: 800;
   color: var(--ink);
 }
 .rt-subh,
 .rt-subp {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 19px;
   color: var(--muted);
 }
@@ -110,7 +110,7 @@
   border: 0;
   background: var(--surface);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
   cursor: pointer;
 }
@@ -146,7 +146,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--muted);
 }
@@ -154,7 +154,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 700;
   color: var(--pine);
 }
@@ -168,7 +168,7 @@
 }
 .rt-opts-t {
   flex: 1 1 100%;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .rt-opt {
@@ -181,7 +181,7 @@
   border: 1px solid var(--line-input, #cdd4d0);
   background: var(--surface);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--pine);
   cursor: pointer;
@@ -193,7 +193,7 @@
 }
 .rt-opt-n {
   font-family: var(--font-num);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .rt-status {
@@ -205,7 +205,7 @@
   border-radius: 12px;
   border: 1px solid var(--ws-mint-line, #b9d9ca);
   background: var(--ws-mint, #e8f3ee);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -242,23 +242,23 @@
   gap: 2px;
 }
 .rt-who {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
 }
 .rt-big {
   font-family: var(--font-num);
-  font-size: 34px;
+  font-size: var(--m-fs-40);
   line-height: 40px;
   font-weight: 800;
   color: var(--ink);
 }
 .rt-per {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--ink);
 }
 .rt-sub {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .rt-tile {
@@ -270,18 +270,18 @@
   background: var(--surface-2);
 }
 .rt-tile-k {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--muted);
 }
 .rt-tile strong {
   font-family: var(--font-num);
-  font-size: 22px;
+  font-size: var(--m-fs-20);
   line-height: 28px;
   color: var(--ink);
 }
 .rt-tile-s {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .rt-medline {
@@ -327,10 +327,10 @@
 }
 .rt-noown {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .rt-how {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 19px;
   color: var(--body-ink);
 }
@@ -366,15 +366,15 @@
 }
 .rt-mrow-t strong {
   font-family: var(--font-num);
-  font-size: 18px;
+  font-size: var(--m-fs-20);
   color: var(--ink);
 }
 .rt-mrow-w {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .rt-mrow-s {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .rt-mrow-s strong {
@@ -432,7 +432,7 @@
   padding: 8px 10px;
   border-radius: 10px;
   background: var(--surface-2);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .rt-ask-b {
   display: inline-flex;
@@ -441,14 +441,14 @@
 .rt-mfoot {
   padding: 12px 16px;
   border-top: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .rt-pill {
   display: inline-block;
   padding: 1px 8px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   background: var(--surface-2);
   color: var(--body-ink);
@@ -484,10 +484,10 @@
 }
 .rt-more strong {
   color: var(--pine);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .rt-more button > span:first-child > span {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 
@@ -527,7 +527,7 @@
   background: var(--surface);
   color: var(--pine);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -540,7 +540,7 @@
 .rt-ask-none {
   margin: 0;
   padding: 0 16px 14px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -558,7 +558,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   min-width: 0;
 }
@@ -585,12 +585,12 @@
   justify-content: center;
   background: var(--pine);
   color: #fff;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 800;
 }
 .rt-work-unk,
 .rt-work-l {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
 }
 .rt-work-res {
@@ -604,13 +604,13 @@
 }
 .rt-work-big {
   font-family: var(--font-num);
-  font-size: 22px;
+  font-size: var(--m-fs-20);
   line-height: 28px;
   font-weight: 800;
   color: var(--ink);
 }
 .rt-work-sub {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .rt-work-acts {
@@ -623,7 +623,7 @@
   margin: 0;
   padding: 10px 16px 14px;
   border-top: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 
@@ -637,7 +637,7 @@
   border-bottom: 1px solid var(--line);
 }
 .rt-rows {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .rt-tool {
@@ -647,7 +647,7 @@
   border: 1px solid var(--line-input, #cdd4d0);
   background: var(--surface);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--pine);
   cursor: pointer;
@@ -663,7 +663,7 @@
 .rt-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .rt-table th,
 .rt-table td {
@@ -673,7 +673,7 @@
 }
 .rt-table thead th {
   background: var(--surface-2);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--muted);
   text-align: left;
@@ -711,7 +711,7 @@
   padding: 0;
   min-height: 32px;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--pine);
   cursor: pointer;
@@ -726,7 +726,7 @@
   margin-left: 8px;
   padding: 1px 8px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   background: var(--surface-2);
   color: var(--body-ink);
@@ -746,7 +746,7 @@
   margin-bottom: 4px;
 }
 .rt-few-t {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .rt-lock {
@@ -759,7 +759,7 @@
   border: 1px solid var(--line-input, #cdd4d0);
   background: var(--surface);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--pine);
   cursor: pointer;
@@ -772,7 +772,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .rt-th-yours {
   color: var(--pine) !important;
@@ -787,7 +787,7 @@
   align-items: center;
   gap: 8px 12px;
   padding: 24px 16px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .rt-seats .wb-th-check input,
 .rt-seats .wb-th-add button {
@@ -797,7 +797,7 @@
   border-top: 1px solid var(--line);
 }
 .rt-later {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
 }
 
@@ -813,7 +813,7 @@
   gap: 8px 12px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 
@@ -836,7 +836,7 @@
     grid-column: 1 / -1;
   }
   .rt-big {
-    font-size: 28px;
+    font-size: var(--m-fs-28);
     line-height: 34px;
   }
   .rt-pick {
@@ -883,7 +883,7 @@
     content: attr(data-cap);
     display: block;
     font-family: var(--font);
-    font-size: 11px;
+    font-size: var(--m-fs-12);
     font-weight: 700;
     color: var(--muted);
   }
@@ -934,14 +934,14 @@
 }
 .rt-ex-t {
   font-family: var(--font) !important;
-  font-size: 15px !important;
+  font-size: var(--m-fs-16) !important;
 }
 /* The chart sits inside the card's side padding. */
 .rt-bench > .ch-range {
   width: calc(100% - 32px);
 }
 .rt-big {
-  font-size: 30px;
+  font-size: var(--m-fs-28);
   line-height: 36px;
 }
 

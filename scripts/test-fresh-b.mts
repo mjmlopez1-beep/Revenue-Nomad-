@@ -159,7 +159,8 @@ async function browser() {
     await pg.waitForTimeout(400);
 
     /* 4. the Full record's ⋯ */
-    await pg.locator("[role=tab]", { hasText: /^Full record$/ }).first().click();
+    // One company page (layout audit 2026-12-07): the full record is under the rest, no tab to switch.
+    await pg.locator("#co-record").first().scrollIntoViewIfNeeded().catch(() => null);
     await pg.waitForTimeout(2500);
     await pg.getByRole("tab", { name: /^Overview/ }).first().click().catch(() => null);
     await pg.waitForTimeout(800);
@@ -249,7 +250,7 @@ async function browser() {
     await pg.waitForTimeout(1500);
     const h1 = (await pg.locator("main h1").first().innerText().catch(() => "")).trim();
     const main = await pg.locator("main").innerText();
-    check(`2. ${dev}: Warm Paths says how to get introduced, and what to do until then`, h1 === "To get introduced, connect your network." && /Until then you can write to/.test(main), { h1 });
+    check(`2. ${dev}: Warm Paths says how to get introduced, and what to do until then`, h1 === "Warm Paths" && /To get introduced, connect your network\./.test(main) && /Until then you can write to/.test(main), { h1 }); // the page's name heads it (layout audit 2026-12-07), the ask is its line
     check(`2. ${dev}: no promise of ways in before an import`, !/ways in already/.test(main));
     await ctx.close();
   }

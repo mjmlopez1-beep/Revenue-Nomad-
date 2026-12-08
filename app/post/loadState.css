@@ -20,7 +20,7 @@
 }
 .ld-list-t {
   margin: 0 0 4px;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   color: var(--m-ink, var(--ink, #2a2218));
@@ -37,11 +37,11 @@
   gap: 8px;
   justify-items: start;
   padding: 24px 20px;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
 }
 .ld-failed b {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
 }
 @keyframes ld-pulse {
   50% {

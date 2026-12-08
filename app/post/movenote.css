@@ -29,11 +29,11 @@
 .mn-who .mv-av {
   width: 40px;
   height: 40px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   background: var(--surface);
 }
 .mn-who-n {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   font-weight: 700;
   color: var(--ink);
@@ -43,7 +43,7 @@
 }
 .mn-now {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -67,14 +67,14 @@
   gap: 4px 12px;
   flex-wrap: wrap;
   padding: 9px 14px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   border-bottom: 1px solid var(--line);
 }
 .mn-k {
   flex: none;
   width: 56px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .mn-v {
@@ -91,13 +91,13 @@
 .mn-addr {
   margin-left: 6px;
   font-family: var(--font-num);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 400;
   color: var(--muted);
 }
 .mn-from {
   flex: none;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .mn-subject {
@@ -122,20 +122,20 @@
   resize: none;
   background: none;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   color: var(--ink);
 }
 .mn-warn {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ember-ink);
 }
 /* The member's own version of the note to this person, kept for every page (lib/personDrafts.ts). */
 .mn-kept {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted, #5b6470);
 }
@@ -177,7 +177,7 @@
   text-decoration: none;
 }
 .mn-other {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--pine);
@@ -188,7 +188,7 @@
   align-items: flex-start;
   gap: 8px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -224,7 +224,7 @@
   .mn-acts .mn-go {
     flex: 1 1 auto;
     padding: 0 10px;
-    font-size: 14px;
+    font-size: var(--m-fs-14);
     white-space: nowrap;
   }
   .mn-acts .mn-go svg {
@@ -241,7 +241,7 @@
   .mn-last .mn-promise {
     order: 4;
     flex: 1 1 100%;
-    font-size: 12.5px;
+    font-size: var(--m-fs-12);
   }
   /* The promise in a line; the rest of it is the same on every note. */
   .mn-promise-more {
@@ -267,12 +267,12 @@
   flex-wrap: wrap;
   gap: 2px 10px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
 .vo-line .mv-link {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
 }
 .vo-muted {
@@ -301,7 +301,7 @@
   gap: 12px;
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   min-width: 0;
 }
@@ -321,7 +321,7 @@
 }
 .vo-when {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .vo-acts {
@@ -345,7 +345,7 @@
   min-width: 0;
 }
 .vo-small {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
   margin-bottom: 8px !important;
@@ -367,7 +367,7 @@
 }
 .vo-body {
   margin: 8px 0 0;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   color: var(--body-ink);
 }
@@ -377,7 +377,7 @@
   border-left: 3px solid var(--volt);
   background: var(--bg);
   border-radius: 0 var(--r-btn) var(--r-btn) 0;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
 }
 .vo-card .vo-when {

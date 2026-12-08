@@ -174,7 +174,7 @@ export function Ui3Contracts() {
     const tier = c.me.plan?.tier ?? "free";
     return (
       <WorkMain group="Work" title="Contracts">
-        <Band density="none" title="Contracts." sub="For now, everything you send for signature lives in Proposals: contracts and signed proposals are under Signed or closed there, with each signer, the audit trail and the signed PDF." />
+        <Band density="none" title="Contracts" sub="For now, everything you send for signature lives in Proposals: contracts and signed proposals are under Signed or closed there, with each signer, the audit trail and the signed PDF." />
         {!c.me.plan?.canClose && tier !== "close" && (
           <Gate title={`Sending for signature is on ${sendPlan}`} onPlans={() => openPlans("billing")}>
             {tier === "pro" && !c.me.closeHidden ? "Pro opens every company. Sending contracts and proposals for signature, with the signed copy and its audit trail, is on Close." : `You can prepare a contract now and send it after you upgrade to ${sendPlan}.`}
@@ -191,12 +191,12 @@ export function Ui3Contracts() {
     <WorkMain group="Work" title={title} crumbs={crumbs} cls="w3-ct">
       {error && !view ? (
         <>
-          <Band density="none" title="Contracts." />
+          <Band density="none" title="Contracts" />
           <Failed what="Contracts" error={error} retry={() => void reload()} />
         </>
       ) : !view ? (
         <>
-          <Band density="none" title="Contracts." sub={lead} />
+          <Band density="none" title="Contracts" sub={lead} />
           <Skel rows={5} />
         </>
       ) : screen.k === "flow" ? (
@@ -252,7 +252,7 @@ export function Ui3Contracts() {
     return (
       <>
         {/* One Send for signature on screen (owner audit 2026-12-03): with nothing sent yet, the one inside the empty state. */}
-        <Band density="none" title="Contracts." sub={sub} extra={v.rows.length ? send : undefined} />
+        <Band density="none" title="Contracts" sub={sub} extra={v.rows.length ? send : undefined} />
         {!v.canSend && (
           // Sending is Close (lib/proposals/store.ts PRO_SEND; onFree is "not Close"): Free and Pro are told so, by name (F34).
           <Gate title={`Sending for signature is on ${sendPlan}`} onPlans={() => openPlans("billing")}>

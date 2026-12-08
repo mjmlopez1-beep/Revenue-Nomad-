@@ -32,7 +32,7 @@
 
 /* ---------- a chip ---------- */
 .u3p .cbs { position: relative; display: inline-flex; vertical-align: middle; }
-.u3p .cbs-b { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border: 0; border-radius: 99px; font: 600 12.5px/1 var(--m-f-text); letter-spacing: 0; text-transform: none; white-space: nowrap; background: var(--sg-bg); color: var(--sg-ink); box-shadow: inset 0 0 0 1px var(--sg-line, transparent); }
+.u3p .cbs-b { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border: 0; border-radius: 99px; font: 600 var(--m-fs-12)/1 var(--m-f-text); letter-spacing: 0; text-transform: none; white-space: nowrap; background: var(--sg-bg); color: var(--sg-ink); box-shadow: inset 0 0 0 1px var(--sg-line, transparent); }
 .u3p button.cbs-b { cursor: help; }
 .u3p button.cbs-b:focus-visible { outline: 2px solid var(--m-focus, #0b1d18); outline-offset: 2px; }
 .u3p .cbs-b i { width: 8px; height: 8px; border-radius: 99px; background: var(--sg-dot); flex: none; }
@@ -44,26 +44,26 @@
 .u3p .cbs-lime { --sg-bg: var(--sg-lime-bg); --sg-ink: var(--sg-lime-ink); --sg-dot: var(--sg-lime-dot); }
 .u3p .cbs-coral { --sg-bg: var(--sg-coral-bg); --sg-ink: var(--sg-coral-ink); --sg-dot: var(--sg-coral-dot); }
 /* strength: the label style (text face, sentence case), each its own fill */
-.u3p .cbs-st .cbs-b { font: 600 13px/1 var(--m-f-text); letter-spacing: 0; height: 22px; padding: 0 9px; }
+.u3p .cbs-st .cbs-b { font: 600 var(--m-fs-14)/1 var(--m-f-text); letter-spacing: 0; height: 22px; padding: 0 9px; }
 .u3p .cbs-strong { --sg-bg: var(--sg-strong-bg); --sg-ink: var(--sg-strong-ink); }
 .u3p .cbs-building { --sg-bg: var(--sg-building-bg); --sg-ink: var(--sg-building-ink); }
 .u3p .cbs-early { --sg-bg: var(--sg-early-bg); --sg-ink: var(--sg-early-ink); --sg-line: var(--sg-early-line); }
 /* its sentence: on hover, on focus, or tapped */
-.u3p .cbs-tip { position: absolute; z-index: 30; left: 0; bottom: calc(100% + 8px); width: max-content; max-width: min(300px, 80vw); padding: 9px 12px; border-radius: 10px; background: var(--sg-tip-bg); color: var(--sg-tip-ink); font: 500 13px/1.4 var(--m-f-text); text-transform: none; letter-spacing: 0; white-space: normal; box-shadow: var(--m-sh-3); opacity: 0; visibility: hidden; transform: translateY(4px); transition: opacity .12s, transform .12s, visibility .12s; pointer-events: none; }
+.u3p .cbs-tip { position: absolute; z-index: 30; left: 0; bottom: calc(100% + 8px); width: max-content; max-width: min(300px, 80vw); padding: 9px 12px; border-radius: 10px; background: var(--sg-tip-bg); color: var(--sg-tip-ink); font: 500 var(--m-fs-14)/1.4 var(--m-f-text); text-transform: none; letter-spacing: 0; white-space: normal; box-shadow: var(--m-sh-3); opacity: 0; visibility: hidden; transform: translateY(4px); transition: opacity .12s, transform .12s, visibility .12s; pointer-events: none; }
 .u3p .cbs:hover .cbs-tip, .u3p .cbs:focus-within .cbs-tip, .u3p .cbs.on .cbs-tip { opacity: 1; visibility: visible; transform: none; }
 .u3p .cb-st { align-items: center; }
 
 /* ---------- the key: what each chip means ---------- */
-.u3p .cbs-key { margin: -4px 0 14px; }
-.u3p .cbs-key > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 600; color: var(--m-ink-2); }
+.u3p .cbs-key { margin: -4px 0 16px; }
+.u3p .cbs-key > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-ink-2); }
 .u3p .cbs-key > summary::-webkit-details-marker { display: none; }
 .u3p .cbs-key > summary svg { width: 16px; height: 16px; }
-.u3p .cbs-key-b { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px 28px; margin-top: 12px; padding: 16px 18px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-panel); }
+.u3p .cbs-key-b { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px 32px; margin-top: 12px; padding: 16px 16px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-panel); }
 .u3p .cbs-key-b ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; align-content: start; }
-.u3p .cbs-key-b li { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; align-items: start; font-size: 13.5px; line-height: 1.4; color: var(--m-ink-2); }
+.u3p .cbs-key-b li { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; align-items: start; font-size: var(--m-fs-14); line-height: 1.4; color: var(--m-ink-2); }
 .u3p .cbs-key-b li > .cbs { justify-self: start; }
 @media (max-width: 1100px) { .u3p .cbs-key-b { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 760px) { .u3p .cbs-key-b li { grid-template-columns: minmax(0, 1fr); gap: 6px; } .u3p .cbs-key-b { padding: 14px; } }
+@media (max-width: 760px) { .u3p .cbs-key-b li { grid-template-columns: minmax(0, 1fr); gap: 6px; } .u3p .cbs-key-b { padding: 16px; } }
 
 /* ---------- a card opens the record wherever it is tapped ---------- */
 .u3p .op .op-main { position: relative; cursor: pointer; transition: background .15s; }
@@ -100,7 +100,7 @@
 .u3p .rv-split { grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); gap: 0; align-items: start; }
 .u3p .rv-split ul.rv-list { border: 0; border-radius: 0; padding: var(--rv-top, 28px) 0 0; background: none; }
 /* the list's chip keeps its own ink and size (the list's line rule would grey it) */
-.u3p .rv-list .rv-li-b .cbs-b { color: var(--sg-ink); font-size: 11.5px; }
+.u3p .rv-list .rv-li-b .cbs-b { color: var(--sg-ink); font-size: var(--m-fs-12); }
 .u3p .rv-split .rv-list li { height: var(--rv-row, 76px); box-sizing: border-box; display: flex; }
 .u3p .rv-split .rv-list li + li { border-top: 1px solid var(--m-line); }
 .u3p .rv-split .rv-list button { align-items: center; padding: 0 12px 0 4px; height: 100%; border-radius: 10px; }
