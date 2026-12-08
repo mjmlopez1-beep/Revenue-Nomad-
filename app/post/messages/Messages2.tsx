@@ -194,7 +194,7 @@ export function Messages2() {
     setFilter("all");
     setQ("");
     // Focus goes back to the conversation that was picked (or the first one), not to the page.
-    setTimeout(() => (document.querySelector<HTMLElement>(".ms2-list .ms2-row[aria-current='true']") ?? document.querySelector<HTMLElement>(".ms2-list .ms2-row") ?? document.querySelector<HTMLElement>(".ms2-filter"))?.focus(), 30);
+    setTimeout(() => (document.querySelector<HTMLElement>(".ms2-list .ms2-row[aria-current='true']") ?? document.querySelector<HTMLElement>(".ms2-list .ms2-row") ?? document.querySelector<HTMLElement>(".ms2-filter"))?.focus({ preventScroll: true }), 30);
   };
 
   // Opening a conversation with something unread marks it read, and the rail and the bell follow.
@@ -737,7 +737,7 @@ function PhoneLayer({ children, onClose }: { children: ReactNode; onClose: () =>
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
-    ref.current?.focus();
+    ref.current?.focus({ preventScroll: true });
     return () => {
       document.body.style.overflow = prev;
       document.removeEventListener("keydown", onKey);

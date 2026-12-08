@@ -237,7 +237,7 @@ function Thread({
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose?.();
     document.addEventListener("keydown", onKey);
-    boxRef.current?.focus();
+    boxRef.current?.focus({ preventScroll: true });
     return () => {
       document.body.style.overflow = prev;
       document.removeEventListener("keydown", onKey);
