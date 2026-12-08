@@ -97,7 +97,7 @@ check("the list folds into the one line at all but one step done", /journeyFolde
 check("the panel says the framing line, one goal line for the whole path", /journeyLine\(j\.of\)/.test(ui) && /data-journey-goal/.test(ui));
 check("every step not done has the same button, one size and width; only the next step's is the lime primary (one primary per panel)", /className=\{`m-btn \$\{now \? "m-btn-primary" : "m-btn-secondary"\} m-btn-sm jr-go`\}/.test(ui) && /\.jr \.jr-go \{[^}]*width: 100%/.test(css) && /grid-template-columns: 36px minmax\(0, 1fr\) 232px/.test(css));
 check("a done step says Done with a check, a step to do shows its number in a ring (never a solid block)", /jr-done/.test(ui) && /Done/.test(ui) && /\.jr-step\.now \.jr-mark \{[^}]*border-color/.test(css) && !/\.jr-step\.now \.jr-mark \{[^}]*background: var\(--m-forest\)/.test(css));
-check("the panel keeps its distance from the card under it", /\.ui3 \.jr \{[^}]*margin-bottom: 18px/.test(css));
+check("the panel keeps its distance from the card under it", /\.ui3 \.jr \{[^}]*margin-bottom: 16px/.test(css));
 check("the target step opens Crystal Ball, where Add to pipeline is", /if \(k === "pipeline"\) return openShellPage\("radar"/.test(tp));
 const picker = readFileSync("app/post/ui3/ImportPicker.tsx", "utf8");
 check("the network step opens the picker of where it is, titled and worded as the owner said", /if \(k === "network"\) return ui3 \? setNetworkOpen\(true\)/.test(tp) && /<JourneyImportPicker onClose=/.test(tp) && /"Connect your network"/.test(picker) && picker.includes('{lede ?? "Merlin shows how to use your network to get connected to companies."}</p>'));

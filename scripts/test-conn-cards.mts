@@ -166,7 +166,7 @@ try {
   check("who you know in the asked order: Google, LinkedIn, Claude, ChatGPT, then other contacts files", ["conn-google", "conn-linkedin", "conn-claude", "conn-chatgpt", "conn-csv"].map((x) => html.indexOf(x)).every((v, i, a) => v > 0 && (i === 0 || v > a[i - 1])));
   check("every card's one line says what it gives you (no bare labels)", rows.every((x) => x.sub.split(" ").length >= 4), rows.map((x) => x.sub));
   const css = rd("app/post/settings/settings.css");
-  check("big cards: a 52px icon, an 18px name, 92px tall at least; Details is a 44px tap", /\.st-ccard-top \.st-tile \{\s*width: 52px;/.test(css) && /\.st-ccard-name \{\s*font-size: 18px;/.test(css) && /min-height: 92px;/.test(css) && /\.st-ccard-act \.st-manage \{\s*min-height: 44px;/.test(css));
+  check("big cards: a 52px icon, an 18px name, 92px tall at least; Details is a 44px tap", /\.st-ccard-top \.st-tile \{\s*width: 52px;/.test(css) && /\.st-ccard-name \{\s*font-size: var\(--m-fs-20\);/.test(css) && /min-height: 92px;/.test(css) && /\.st-ccard-act \.st-manage \{\s*min-height: 44px;/.test(css));
   const words = [ac, code("app/post/agent/kinds.ts"), code("app/post/settings/ClayConnRow.tsx"), cx].join("\n");
   check("no em dashes and no AI words in the new words", !/—/.test(words) && !/\bAI\b/.test(words.replace(/[A-Za-z]*AI[A-Za-z]+/g, "")));
 } catch (e) {

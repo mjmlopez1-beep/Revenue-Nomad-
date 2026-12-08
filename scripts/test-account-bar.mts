@@ -65,7 +65,7 @@ check("Free card note per plan", /Where you land when the trial ends, with no ca
 const cu = src("app/post/credits/CreditsUsage.tsx");
 check("Row by row uses yourColumn", /Everything in the \$\{yourColumn\(plan\)\} column is yours/.test(cu) && !/Everything in the \$\{planName\(plan\)\} column/.test(cu));
 check("By kind's New proposals gated", /aiLeftShown\(plan\)/.test(cu));
-check("phone titles on billing and credits", /\{phone && <h1 className="cnu-h1">Plan and billing<\/h1>\}/.test(cu) && /\{phone && <h1 className="cnu-h1">Credits and usage<\/h1>\}/.test(cu));
+check("phone titles on billing and credits", /\{\(phone \|\| !!c\.me\.ui3\) && <h1 className="cnu-h1">Plan and billing<\/h1>\}/.test(cu) && /\{\(phone \|\| !!c\.me\.ui3\) && <h1 className="cnu-h1">Credits and usage<\/h1>\}/.test(cu));
 check("Overview ledger opens with the starting balance when every line shows", /\(\(tab === "overview" \|\| \(filter === "all" && !q\.trim\(\)\)\) &&\s*cut\.length === shownLines\.length\)/.test(cu));
 
 // Meter.

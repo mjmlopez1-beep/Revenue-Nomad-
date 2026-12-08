@@ -123,7 +123,7 @@ async function main() {
   const ui3 = ["app/post/ui3/CompanyPeople.tsx", "app/post/ui3/Company.tsx", "app/post/rates/RatesPage.tsx", "app/post/Charge.tsx", "app/post/Benchmarks.tsx", "app/post/company/sections/WayIn.tsx"];
   const plus = ui3.filter((f) => /[">]\s*\+1 credit|· \+1 credit|Enrich \+1/.test(src(f)));
   check("no earning button reads '+1 credit' on the company page, rates or benchmarks", plus.length === 0, plus);
-  check("spend labels unchanged: Unlock email · 1 credit", /Unlock \{s\.field === "email" \? "email" : "phone"\} · \{s\.price \?\? 1\} credit/.test(card));
+  check("spend labels unchanged: Unlock email · 1 credit", /Unlock \{s\.field === "email" \? "email" : "phone"\} · <span \{\.\.\.spendMark\(s\.price \?\? 1\)\}>\{creditsWord\(s\.price \?\? 1\)\}<\/span>/.test(card));
   const rules = creditRules({ earnCap: 25, proOpens: false, crystal: "none" as never });
   check("How credits work: spend, earn by adding (the member's own cap), earn by confirming, ask first", rules.length === 4 && /up to 25 credits in any 24 hours/.test(rules[1].s) && /first 3 members/.test(rules[2].s) && /asks before it spends/.test(rules[3].s), rules);
   const how = src("app/post/ui3/HowCredits.tsx");

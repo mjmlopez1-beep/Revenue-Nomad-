@@ -94,7 +94,7 @@ const fnFrom = (file: string, name: string) => {
 
   // My Network: the same sentence; with Google the only source, Google's counts.
   const nw = read("app/post/ui3/Network.tsx");
-  check("My Network's summary is the shared sentence", /netSummaryOf\(people, cos\.length, googleAdded\(net\)\)/.test(nw) && /knownWords\(googleOnly \? google! :/.test(nw));
+  check("My Network's summary is the shared sentence", /netSummaryOf\(people, cos\.length, googleAdded\(net\)(, k\.known\?\.count \?\? null)?\)/.test(nw) && (/knownWords\(googleOnly \? google! :/.test(nw) || (/if \(googleOnly\) return knownWords\(google!\);/.test(nw) && /return knownWords\(\{ people: people\.length, companies: cos, fit: null \}\);/.test(nw))));
   check("My Network's filter is Contacts and calendar", /l: GOOGLE_FILTER/.test(nw) && GA.GOOGLE_FILTER === "Contacts and calendar" && !/"Mail and calendar"/.test(nw));
   for (const f of ["app/post/ui3/Warm.tsx", "app/post/ui3/Network.tsx", "app/post/ui3/Company.tsx", "app/post/ui3/importModel.ts"]) {
     const code = read(f).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");

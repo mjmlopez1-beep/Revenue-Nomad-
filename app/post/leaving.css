@@ -1,6 +1,6 @@
 /* Why are you leaving? (LeavingAsk.tsx): five big answers, one tap each. Tokens from app/globals.css. */
 .lv { display: grid; gap: 8px; margin: 4px 0 8px; }
-.lv-q { margin: 0; font-size: 18px; line-height: 24px; font-weight: 700; color: var(--ink); }
+.lv-q { margin: 0; font-size: var(--m-fs-20); line-height: 24px; font-weight: 700; color: var(--ink); }
 .lv-line { margin: 0; font-size: 14px; line-height: 20px; color: var(--muted); }
 .lv-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .lv-opt { min-height: 52px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; line-height: 22px; font-weight: 600; text-align: left; cursor: pointer; }

@@ -811,7 +811,7 @@ details.tp-bm-note > summary {
   color: var(--ink);
 }
 .tp-hl-ret-d {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 18px;
   color: var(--muted);
 }
@@ -821,7 +821,7 @@ details.tp-bm-note > summary {
   min-height: 24px;
   padding: 0 10px;
   border-radius: 999px;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   background: var(--surface-2);
   color: var(--body-ink);

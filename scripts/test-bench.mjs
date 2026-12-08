@@ -58,8 +58,8 @@ const seed = {
   builtAt: new Date(Date.now() - 30 * DAY).toISOString(),
   members: seedMembers,
   companies: [
-    { id: "c_ownseats", fields: { name: "Own Seats Test Co", revenue: "Under $1M" } },
-    { id: "c_records", fields: { name: "Our Records Test Co", revenue: "$50M+" } },
+    { id: "c_ownseats", fields: { name: "Own Seats Bench Works", revenue: "Under $1M" } },
+    { id: "c_records", fields: { name: "Our Records Bench Works", revenue: "$50M+" } },
   ],
   engagements: [
     ...[1, 2, 3, 4].map((i) => ({

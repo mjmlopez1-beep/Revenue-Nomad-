@@ -206,7 +206,7 @@ async function main() {
   const pipeFn = an.slice(an.indexOf("const pipe = async"), an.indexOf("const write = async"));
   check("Add to pipeline shows it added before the server answers, and takes it back on a failure", pipeFn.indexOf("setAdded(true)") >= 0 && pipeFn.indexOf("setAdded(true)") < pipeFn.indexOf("await acts.addPipe") && /if \(!x\.ok\) setAdded\(false\)/.test(pipeFn) && /r\.inPipe \|\| added/.test(an));
   check("busy words while it works", /Adding to your pipeline/.test(an) && /Drafting your note/.test(an));
-  check("Draft a note is never a dead button: disabled only while busy; a locked company opens with a word why", /disabled=\{!!busy\}\n\s+aria-busy=\{busy === "draft"/.test(an) && !/disabled=\{!!busy \|\| r\.locked\}/.test(an) && /if \(r\.locked\) \{\n\s+toast\("Open the company first/.test(an));
+  check("Draft a note is never a dead button: disabled only while busy; a locked company opens with a word why", /label: busy === "draft" \? "Drafting your note" : CO_ACT_WORDS\.draft, [^}]*disabled: !!busy, onClick: \(\) => void write\(\)/.test(an) && !/disabled: !!busy \|\| r\.locked/.test(an) && /if \(r\.locked\) \{\n\s+toast\("Open the company first/.test(an));
 
   /* ---------- the words ---------- */
   console.log("\nThe words");

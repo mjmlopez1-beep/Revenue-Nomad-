@@ -169,7 +169,7 @@ check("Pro: an email bought ticks it, and says what changed", step(J.journeyStep
 {
   const css = read("app/post/ui3/journey.css");
   const wrap = /\.jr-strip-wrap \{([^}]*)\}/.exec(css)?.[1] ?? "";
-  check("the strip has no gutter of its own inside the page's", /padding: 0;/.test(wrap) && /margin: 0 0 20px/.test(wrap), wrap);
+  check("the strip has no gutter of its own inside the page's", /padding: 0;/.test(wrap) && /margin: 0 0 24px/.test(wrap), wrap);
 }
 
 console.log(failures ? `\n${failures} failed` : "\nok");

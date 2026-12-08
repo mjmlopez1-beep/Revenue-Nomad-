@@ -587,8 +587,9 @@ async function main() {
         /Team up/.test(sheets),
     );
     check(
-      "never twice on one screen: the Intelligence view and the Full record are tabs, one drawn at a time",
-      /\{tab === "record" \? \([\s\S]*?<Record \/>[\s\S]*?\) : \(\s*<Intel i=\{i\} onRecord=\{\(\) => setTab\("record"\)\} \/>\s*\)\}/.test(co3) && /<PeerSection i=\{i\} crystal=\{crystal\} \/>/.test(said("app/post/company/CompanyPage.tsx")),
+      // layout3 (one company page): the record is drawn once, under what Merlin knows, never as a second tab or copy.
+      "never twice on one screen: one company page, the full record drawn once under what Merlin knows",
+      /<Intel i=\{i\} onRecord=\{toRecord\}>[\s\S]*?<Record embedded \/>[\s\S]*?<\/Intel>/.test(co3) && (co3.match(/<Record\b/g) ?? []).length === 1 && !/setTab\("record"\)/.test(co3) && /<PeerSection i=\{i\} crystal=\{crystal\} \/>/.test(said("app/post/company/CompanyPage.tsx")),
     );
   }
 
