@@ -225,7 +225,7 @@ export function Ui3ProposalsHome({ data, view, infos, onOpen, onOpenTab, onGone,
   const sub = data.canBuild ? "Tap a call and Merlin drafts the whole proposal from it. You edit, then send it for signature." : "Your proposals, and where each one is.";
   return (
     <div className="pr3">
-      <Band art="proposals" density="minimal" title="Proposals." sub={sub} />
+      <Band art="proposals" density="minimal" title="Proposals" sub={sub} />
       {feat && (
         <section className="m-panel m-tabbed pr-feat" aria-label="Draft ready">
           <div className="pr-feat-l">
@@ -265,7 +265,7 @@ export function Ui3ProposalsHome({ data, view, infos, onOpen, onOpenTab, onGone,
           <section className="m-panel pr-new" aria-labelledby="pr3-new-h">
             <div className="m-panel-h">
               <div>
-                <h2 className="m-h2" id="pr3-new-h" style={{ fontSize: 26 }}>
+                <h2 className="m-h2" id="pr3-new-h" style={{ fontSize: 28 }}>
                   New proposal
                 </h2>
                 <p className="m-sub" style={{ marginTop: 4 }}>
@@ -373,7 +373,7 @@ export function Ui3ProposalsHome({ data, view, infos, onOpen, onOpenTab, onGone,
         )}
         <section aria-labelledby="pr3-mine-h">
           <div className="w-row" style={{ margin: "4px 0 12px", flexWrap: "wrap" }}>
-            <h2 className="m-h2" id="pr3-mine-h" style={{ fontSize: 26 }}>
+            <h2 className="m-h2" id="pr3-mine-h" style={{ fontSize: 28 }}>
               Your proposals
             </h2>
           </div>

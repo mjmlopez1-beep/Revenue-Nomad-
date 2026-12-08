@@ -1,0 +1,107 @@
+/* =====================================================================
+   The three page templates (frames.tsx): summary, list and record.
+   One set of edges, one heading, tables that scroll in their own box.
+   Sizes from the type scale (--m-fs-*), spacing in steps of 8 (--m-sp-*).
+   ===================================================================== */
+
+/* ---------- the edges: the same on every page, lined up with the top bar ---------- */
+.tp-app.ui3 .tp-main-page.lt {
+  padding: 0 var(--m-sp-5) var(--m-sp-8);
+  background: var(--m-bg);
+  min-width: 0;
+  overflow-x: hidden;
+}
+.ui3 .m-top { padding-left: var(--m-sp-5); padding-right: var(--m-sp-5); }
+@media (max-width: 1100px) {
+  .tp-app.ui3 .tp-main-page.lt, .ui3 .m-top { padding-left: var(--m-sp-4); padding-right: var(--m-sp-4); }
+}
+.tp-app.ui3.tp-phone .tp-main-page.lt, .tp-app.ui3.tp-tablet.tp-navbar .tp-main-page.lt { padding: 0 var(--m-sp-2) var(--m-sp-5); }
+/* Today's pages drawn in a template bring their own wrapper: it takes the template's edges, never a second set. */
+.tp-app.ui3 .tp-main-page.lt > :is(.wb, .u3-wrap, .page-wide, .page-narrow, .cnu-page, .rt-page, .st-page, .fy-page) { max-width: none; margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
+.tp-app.ui3 .tp-main-page.lt :is(.wb, .wb-phone) { padding-left: 0; padding-right: 0; }
+/* Nothing in a page is wider than the page: wide things scroll in their own box. */
+.ui3 .lt * { min-width: 0; }
+.ui3 .lt :is(img, svg, video, canvas) { max-width: 100%; }
+
+/* ---------- the heading: the page's name, one line, the actions at the right ---------- */
+.ui3 .lt-head { display: grid; gap: var(--m-sp-2); padding: var(--m-sp-3) 0 var(--m-sp-3); }
+.ui3 .lt-head-row { display: flex; align-items: center; gap: var(--m-sp-2); flex-wrap: wrap; }
+.ui3 .lt-head-t { flex: 1 1 320px; display: grid; gap: var(--m-sp-h); }
+.ui3 .lt .lt-title,
+.ui3 .lt .lt-head h1,
+.ui3 .lt > .m-band h1.m-h1 {
+  margin: 0;
+  font-family: var(--m-f-display);
+  font-weight: 500;
+  font-variation-settings: "SOFT" 30, "opsz" 72;
+  font-size: var(--m-fs-28);
+  line-height: 36px;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--m-ink);
+}
+.ui3 .lt .lt-line { margin: 0; font-size: var(--m-fs-16); line-height: 24px; color: var(--m-muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+.ui3 .lt .lt-acts { display: flex; align-items: center; gap: var(--m-sp-1); flex-wrap: wrap; }
+.ui3 .lt .lt-acts :is(.m-btn, button.btn) { min-height: var(--m-tap); }
+@media (max-width: 760px) {
+  .ui3 .lt-head { padding: var(--m-sp-2) 0; }
+  .ui3 .lt .lt-line { -webkit-line-clamp: 2; }
+  .ui3 .lt .lt-acts { width: 100%; }
+}
+
+/* The summary page (Home) keeps its greeting larger: one line, 40px on a laptop, 28px on a phone. */
+.ui3 .lt-summary .m-band h1.m-h1 { font-size: var(--m-fs-40); line-height: 48px; white-space: normal; }
+@media (max-width: 760px) { .ui3 .lt-summary .m-band h1.m-h1 { font-size: var(--m-fs-28); line-height: 36px; } }
+
+/* The old title bands left on a page in a template: no scene, one line, the list right under it. */
+.ui3 .lt :is(.lt-list, .lt-record) .m-band-art, .ui3 .lt-list .m-band-art, .ui3 .lt-record .m-band-art { display: none !important; }
+.ui3 .lt-list > .m-band, .ui3 .lt-list .u3-wrap > .m-band, .ui3 .lt-record > .m-band { min-height: 0 !important; padding: var(--m-sp-3) 0 var(--m-sp-2) !important; gap: var(--m-sp-1); }
+.ui3 :is(.lt-list, .lt-record) .m-band > :not(.m-band-art) { max-width: none !important; }
+
+/* Today's pages: their own big headings become the template's heading. */
+.tp-app.ui3 .lt :is(.cnu-page, .rt-page, .st-page, .ys-main, .ag-page) h1:not(.sr-only),
+.tp-app.ui3 .lt :is(.cnu-h1, .rt-h1, .st-h1, .ag-h1, .page-head h1) {
+  font-family: var(--m-f-display);
+  font-weight: 500;
+  font-size: var(--m-fs-28);
+  line-height: 36px;
+  letter-spacing: -0.015em;
+  margin: var(--m-sp-3) 0 var(--m-sp-2);
+}
+
+/* ---------- tables: they scroll inside their own box, never the page ---------- */
+.ui3 .lt-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.ui3 .lt-scroll:focus-visible { outline: 2px solid var(--m-focus); outline-offset: 2px; }
+.ui3 .lt :is(.wb-table, .wb-scroll, .tg, .w-table, .w3-table, .rt-table-wrap, .cnu-table, .bl-table, .pl2-table, .tbl-wrap, .tw) { max-width: 100%; overflow-x: auto; }
+.ui3 .lt table { max-width: none; }
+
+/* ---------- a record's head: face, name, facts, one main action and the menu ---------- */
+.ui3 .lt-rec-head { display: grid; gap: var(--m-sp-2); padding: var(--m-sp-3) 0; }
+.ui3 .lt-rec-row { display: flex; align-items: center; gap: var(--m-sp-2); flex-wrap: wrap; }
+.ui3 .lt-rec-media { flex: none; display: inline-flex; }
+.ui3 .lt-rec-t { flex: 1 1 240px; display: grid; gap: var(--m-sp-h); }
+.ui3 .lt-facts { display: flex !important; flex-wrap: wrap; gap: var(--m-sp-h) var(--m-sp-2); -webkit-line-clamp: unset !important; }
+
+/* Today's list pages (People, Seats, Hiring now) name themselves with the template's heading. */
+.tp-app.ui3 .lt .lt-title-own { display: block; margin: var(--m-sp-3) 0 var(--m-sp-2); }
+.tp-app.ui3 .lt :is(.wb-phone, .sp-phone, .hn-phone) > .lt-title-own { margin-top: var(--m-sp-2); }
+
+/* ---------- My Network: a name never runs over its avatar or the next column ---------- */
+.ui3 .u3p .nw-row > * { min-width: 0; }
+.ui3 .u3p .nw-p { display: flex; align-items: flex-start; gap: var(--m-sp-2); }
+.ui3 .u3p .nw-p > .pc-btn { flex: none; }
+.ui3 .u3p .nw-p > div { flex: 1 1 auto; min-width: 0; display: grid; justify-items: start; gap: var(--m-sp-h); }
+.ui3 .u3p .nw-p .nw-name { display: block; max-width: 100%; text-align: left; }
+.ui3 .u3p .nw-p .nw-name b { display: block; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.ui3 .u3p .nw-p small { overflow-wrap: anywhere; }
+.ui3 .u3p .nw-cos .m-stack .pc-btn { flex: none; }
+
+/* The company page is one record page: what Merlin knows, then everything on file under it. */
+.tp-app.ui3 .lt-record .lt-sec { font-family: var(--m-display, inherit); font-size: var(--m-fs-20); line-height: 28px; margin: 48px 0 16px; padding-top: 24px; border-top: 1px solid var(--m-line, rgba(0,0,0,.08)); }
+.tp-app.ui3 .lt-record .co-embedded { padding: 0; margin: 0; max-width: none; background: transparent; }
+.tp-app.ui3 .lt-record .co-embedded .co-tabs { overflow-x: auto; }
+
+/* A small with no size of its own is on the scale (the browser's "smaller" is not). */
+:where(.ui3) small { font-size: var(--m-fs-14); }

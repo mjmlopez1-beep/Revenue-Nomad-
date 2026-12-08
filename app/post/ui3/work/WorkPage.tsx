@@ -3,14 +3,11 @@
 /** The new design's Work and Community pages, by key (pages.ts). Each loads on its own, only while the new design is on. */
 import dynamic from "next/dynamic";
 import type { Ui3WorkKey } from "./pages";
+import { Loading } from "../../states";
 
 const wait = () => (
-  <main className="tp-main tp-main-page u3 u3p w3" aria-busy="true">
-    <div className="w3-skel">
-      <i />
-      <i />
-      <i />
-    </div>
+  <main className="tp-main tp-main-page u3 u3p w3 lt lt-list" data-template="list" aria-busy="true">
+    <Loading />
   </main>
 );
 const PAGES: Partial<Record<Ui3WorkKey, React.ComponentType>> = {

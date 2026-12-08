@@ -137,6 +137,7 @@ import { UI3_BUILT, Ui3HeaderCtx, type Ui3Head, type Ui3HeaderApi, type Ui3PageK
 import { ui3Current } from "./ui3/current";
 import { UI3_LABEL } from "./ui3/navGroups";
 import { ui3WorkKey } from "./ui3/work/pages";
+import { templateOf } from "./ui3/templates";
 import { ComingSoon } from "./ComingSoon";
 const Ui3Frame = nextDynamic(() => import("./ui3/Frame").then((m) => m.Ui3Frame), { ssr: false });
 const JourneyInvite = nextDynamic(() => import("./ui3/JourneyInvite").then((m) => m.JourneyInvite), { ssr: false });
@@ -3586,15 +3587,14 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (r.ok && r.message) toast(r.message, false, { only: true });
   };
   // The top bar's search and actions as they are now, read when a page's own header draws it (the API itself stays put).
-  const ui3Live = useRef<{ search: React.ReactNode; actions: React.ReactNode }>({ search: null, actions: null });
-  ui3Live.current = { search: searchField, actions: headerActions };
+  const ui3Live = useRef<{ search: React.ReactNode; actions: React.ReactNode; menu: { current: string | null; label: (k: string) => string | null } }>({ search: null, actions: null, menu: { current: null, label: () => null } });
   const ui3Api = useMemo<Ui3HeaderApi | null>(
     () =>
       ui3
         ? {
             setHead: setUi3Head,
             phone: !navSide,
-            top: (h) => (navSide ? <Ui3Frame part="top" crumbs={h.crumbs} title={h.title} search={ui3Live.current.search} actions={h.actions ?? ui3Live.current.actions} hosts={h.hosts} /> : <>{h.hosts}</>),
+            top: (h) => (navSide ? <Ui3Frame part="top" crumbs={h.crumbs} title={h.title} search={ui3Live.current.search} actions={h.actions ?? ui3Live.current.actions} hosts={h.hosts} menu={ui3Live.current.menu} /> : <>{h.hosts}</>),
           }
         : null,
     [ui3, navSide],
@@ -3628,6 +3628,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   // A Coming soon page (soonKey) takes the place of the new design's own page.
   const ui3Page = ui3Key && !soonKey && (UI3_BUILT as readonly string[]).includes(ui3Key) ? ui3Key : null;
   const ui3Nav = ui3 ? ui3Current(onScreen, recordType, tab, !!RecordPage, navOn2?.key ?? null, RecordPage && drawer ? (drawer.over ?? drawer.returnTo ?? null) : null) : null;
+  // The breadcrumb follows the highlighted menu item (navGroups.ts menuCrumbs): its group, then the item, then a view inside it.
+  const ui3Menu2 = { current: ui3Nav, label: (k: string) => UI3_LABEL[k] ?? nav2.find((n) => n.key === k)?.label ?? null };
+  ui3Live.current = { search: searchField, actions: headerActions, menu: ui3Menu2 };
   const ui3Menu = ui3 ? (navSide ? menuRef : moreRef) : null;
 
   /* ----- layout ----- */
@@ -3678,7 +3681,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         {ui2 ? (
           <>
             {ui3 ? (
-              navSide && (ui3Page || !headOwn) && <Ui3Frame part="top" crumbs={(ui3Page || soonKey) && ui3Head ? ui3Head.crumbs : headCrumbs} title={(ui3Page || soonKey) && ui3Head ? ui3Head.title : headTitle} search={searchField} actions={headerActions} />
+              navSide && (ui3Page || !headOwn) && <Ui3Frame part="top" crumbs={(ui3Page || soonKey) && ui3Head ? ui3Head.crumbs : headCrumbs} title={(ui3Page || soonKey) && ui3Head ? ui3Head.title : headTitle} search={searchField} actions={headerActions} menu={ui3Menu2} />
             ) : !headOwn && (
               <ShellHeader
                 crumbs={headCrumbs}
@@ -3738,7 +3741,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         <CloseEndingBanner plan={me.plan} />
 
         {soonKey ? (
-          <main className="tp-main tp-main-page" id="tp-page">
+          <main className={`tp-main tp-main-page${ui3 ? " lt lt-list" : ""}`} data-template={ui3 ? "list" : undefined} id="tp-page">
             <ComingSoon k={soonKey} me={me} contractsHref={ui2 ? undefined : proposalsHref(true)} onContracts={soonContracts} onHome={() => openPage("today" as AppPage)} />
           </main>
         ) : resultsShown ? (
@@ -3761,12 +3764,12 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         ) : onScreen === "today" ? (
           Home2 ? <Home2 /> : homeEl
         ) : waiting && onScreen !== "table" ? (
-          <main className="tp-main tp-main-page">
+          <main className={`tp-main tp-main-page${ui3 ? ` lt lt-${templateOf(onScreen)}` : ""}`} data-template={ui3 ? templateOf(onScreen) : undefined}>
             {/* A page about companies waits for all of them; any other page shows its own head while the table lands. */}
             {pageDef(onScreen)?.needsTable ? <AllLoading failed={fullFailed} /> : <PageWait title={pageTitle(onScreen, ui2)} failed={fullFailed} />}
           </main>
         ) : PageNow ? (
-          <main className={`tp-main tp-main-page${pageMain ? ` ${pageMain}` : ""}`}>
+          <main className={`tp-main tp-main-page${pageMain ? ` ${pageMain}` : ""}${ui3 ? ` lt lt-${templateOf(onScreen)}` : ""}`} data-template={ui3 ? templateOf(onScreen) : undefined}>
             <PageNow key={`${onScreen}:${pageBump}`} />
           </main>
         ) : Companies2 ? (

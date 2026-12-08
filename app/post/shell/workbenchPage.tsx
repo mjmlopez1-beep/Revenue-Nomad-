@@ -1,5 +1,7 @@
 "use client";
 
+import { PageShell } from "../ui3/frames";
+
 /**
  * The Companies workbench as the page registry mounts it (shell/pages.tsx companies2), loaded on
  * its own so the old look carries none of its code. Its view, filters and sort are the table's own
@@ -26,7 +28,7 @@ export function WorkbenchPage() {
   const list = t.views.find((v) => v.id === t.currentView) ?? null;
   const vocab: AskVocab = useMemo(() => ({ myFn: c.me.function ?? null, hasIcp: !icpEmpty(c.me.icp) }), [c.me.function, c.me.icp]);
   return (
-    <main className="tp-main tp-main-page wb-host">
+    <PageShell template="list" legacy className="wb-host">
       <CompaniesWorkbench
         view={c.view}
         infos={c.infos}
@@ -56,7 +58,7 @@ export function WorkbenchPage() {
           />
         )}
       />
-    </main>
+    </PageShell>
   );
 }
 

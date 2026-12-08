@@ -15,7 +15,7 @@
  *
  * Nothing here holds data: each page reads and acts through the app's own APIs.
  */
-import { TerraceHead, Wait, type TerraceOpt } from "../parts";
+import { TerraceHead, Wait, avFs, type TerraceOpt } from "../parts";
 import { useSkinArt } from "../skinArt";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CompanyLogo } from "../../../ui/shared";
@@ -27,43 +27,31 @@ import { initialsOf, tintOf } from "../model";
 import { WArt, type WorkArt } from "./art";
 import { WIc, type WIconName } from "./icons";
 import { matchLine, noMatchWords, type Noun } from "./empty";
+import { Empty as StEmpty, Failed as StFailed } from "../../states";
+import { PageHead, PageShell } from "../frames";
 import "./work.css";
 import "./w3.css";
 
 export const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
-/** The page's <main>, and its crumbs (Work or Community, then the page) in the new top bar. */
+/** The page's <main> in the list template (../frames.tsx), and its crumbs (Work or Community, then the page) in the new top bar. */
 export function WorkMain({ group, title, crumbs, cls, children }: { group: "Work" | "Community"; title: string; crumbs?: Crumb[]; cls?: string; children: ReactNode }) {
   const c = useApp();
   useUi3Head([{ label: group }, ...(crumbs ?? [])], title);
   return (
-    <main className={`tp-main tp-main-page u3 u3p w3${cls ? ` ${cls}` : ""}${c.phone ? " w3-phone" : ""}`} id="tp-page">
+    <PageShell template="list" className={`w3${cls ? ` ${cls}` : ""}${c.phone ? " w3-phone" : ""}`}>
       {children}
-    </main>
+    </PageShell>
   );
 }
 
 /**
- * The compact title band: the display heading, one line, and the module's scene at the density the
- * owner set (round 9: the deeper into productive work, the less decoration). "minimal" is a small
- * scene (Pipeline, Proposals); "none" is no scene at all (Contracts, the workflow builder).
+ * A work page's heading: the template's one (../frames.tsx PageHead): the page's name on one line, one line under it,
+ * and the page's actions at the right. `art`, `density`, `terrace` and `cls` are kept for the callers: the list
+ * template draws no scene, so the list starts on the first screen.
  */
-export function Band({ art, density = "moderate", title, sub, eyebrow, extra, cls, terrace }: { art?: WorkArt; density?: "moderate" | "minimal" | "none"; title: ReactNode; sub?: ReactNode; eyebrow?: ReactNode; extra?: ReactNode; cls?: string; terrace?: TerraceOpt }) {
-  const skin = useSkinArt();
-  const head = (
-    <>
-      {eyebrow}
-      <h1 className="m-display m-h1">{title}</h1>
-      {sub && <p className="m-sub">{sub}</p>}
-    </>
-  );
-  return (
-    <section className={`m-band tight ${cls ?? "ex-band"} w3-band-${density}`}>
-      {art && density !== "none" && <WArt name={art} className="m-band-art" />}
-      {terrace && skin ? <TerraceHead t={terrace}>{head}</TerraceHead> : head}
-      {extra}
-    </section>
-  );
+export function Band({ title, sub, eyebrow, extra }: { art?: WorkArt; density?: "moderate" | "minimal" | "none"; title: ReactNode; sub?: ReactNode; eyebrow?: ReactNode; extra?: ReactNode; cls?: string; terrace?: TerraceOpt }) {
+  return <PageHead title={title} line={sub} eyebrow={eyebrow} actions={extra} />;
 }
 
 export interface ChipDef<K extends string> {
@@ -277,7 +265,7 @@ export function Av({ name, s = 40, photo }: { name: string; s?: number; photo?: 
     // eslint-disable-next-line @next/next/no-img-element
     return <img className="m-av" src={photo} alt="" style={{ "--s": `${s}px`, objectFit: "cover" } as CSSProperties} />;
   return (
-    <span className="m-av" style={{ "--s": `${s}px`, "--t": tintOf(name || "?") } as CSSProperties} aria-hidden="true">
+    <span className="m-av" style={{ "--s": `${s}px`, "--fs": avFs(s), "--t": tintOf(name || "?") } as CSSProperties} aria-hidden="true">
       {initialsOf(name || "?")}
     </span>
   );
@@ -296,35 +284,14 @@ export function useCoFinder() {
   };
 }
 
-/** An empty state: the module's scene, a heading, a line and one action. */
-export function Empty({ art, title, children, act }: { art?: WorkArt; title: string; children?: ReactNode; act?: ReactNode }) {
-  return (
-    <div className={`w-empty${art ? "" : " w3-noart"}`}>
-      {art && <WArt name={art} className="w-art" />}
-      <div className="w-stack" style={{ gap: 8 }}>
-        <b className="w-h4">{title}</b>
-        {children && <p className="w-help">{children}</p>}
-        {act && <div>{act}</div>}
-      </div>
-    </div>
-  );
+/** An empty state: the app's one (states.tsx Empty), a heading, a line and one action. `art` is kept for the callers. */
+export function Empty({ art: _art, title, children, act }: { art?: WorkArt; title: string; children?: ReactNode; act?: ReactNode }) {
+  return <StEmpty className="w-empty" title={title} line={children} action={act} />;
 }
 
-/** A page that didn't load: said plainly, with Try again. */
+/** A page that didn't load: the app's one error state (states.tsx Failed), with Try again. */
 export function Failed({ what, error, retry }: { what: string; error: string; retry: () => void }) {
-  return (
-    <div className="w-empty w3-failed" role="alert">
-      <div className="w-stack" style={{ gap: 8, gridColumn: "1 / -1" }}>
-        <b className="w-h4">{what} didn&apos;t load</b>
-        <p className="w-help">{error}</p>
-        <div>
-          <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={retry}>
-            <WIc n="refresh" /> Try again
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+  return <StFailed what={what} line={error} retry={retry} />;
 }
 
 /** A plan gate: the feature is named, never hidden, with the way to get it. */

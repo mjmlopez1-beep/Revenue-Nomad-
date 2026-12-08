@@ -168,7 +168,7 @@ export function Ui3Pipeline() {
   if (!view)
     return (
       <WorkMain group="Work" title="Pipeline" cls="w3-pl">
-        <Band art="pipeline" density="minimal" title="Your pipeline." cls="pl-band" terrace={TERRACE} />
+        <Band art="pipeline" density="minimal" title="Pipeline" cls="pl-band" terrace={TERRACE} />
         {failed ? <Failed what="Your pipeline" error="Reload the page to try again." retry={() => void loadPipeline(true)} /> : <Skel rows={3} />}
       </WorkMain>
     );
@@ -479,13 +479,13 @@ export function Ui3Pipeline() {
     <WorkMain group="Work" title="Pipeline" cls="w3-pl w3-plpage">
       {noMoney ? (
         <div className="pl-head">
-          <Band art="pipeline" density="minimal" title="Your pipeline." sub={sub} cls="pl-band" terrace={TERRACE} />
+          <Band art="pipeline" density="minimal" title="Pipeline" sub={sub} cls="pl-band" terrace={TERRACE} />
           <button type="button" className="m-btn m-btn-primary pl-head-add" onClick={() => setPanel({ kind: "add" })}>
             <WIc n="plus" /> Add a deal
           </button>
         </div>
       ) : (
-        <Band art="pipeline" density="minimal" title="Your pipeline." sub={sub} cls="pl-band" terrace={TERRACE} />
+        <Band art="pipeline" density="minimal" title="Pipeline" sub={sub} cls="pl-band" terrace={TERRACE} />
       )}
       {noMoney ? (
         // Nothing priced or won yet (owner review, 2026-12-01): the first step right under the title, and the money in one quiet row.
@@ -691,7 +691,7 @@ function IntroRow({ x }: { x: IntroRec }) {
       <div className="w-row" style={{ minWidth: 0 }}>
         <CoMark i={x.company ? c.byId.get(x.company) ?? null : null} name={x.name ?? "?"} s={36} />
         <div style={{ minWidth: 0 }}>
-          <b style={{ fontSize: 15 }}>{x.side === "asked" ? `You asked ${x.who} for an intro at ${where}` : `${x.who} asked you for an intro at ${where}`}</b>
+          <b style={{ fontSize: 16 }}>{x.side === "asked" ? `You asked ${x.who} for an intro at ${where}` : `${x.who} asked you for an intro at ${where}`}</b>
           <div className="m-small">
             {x.status === "made" ? `Made ${day(x.madeAt ?? x.askedAt)}` : x.status === "declined" ? "Declined" : `Asked ${day(x.askedAt)}`}
             {x.won ? " · Led to a win" : ""}

@@ -1,5 +1,7 @@
 "use client";
 
+import { PageShell } from "./frames";
+
 /**
  * Home in the new design (find-design/v5 flagship, Home): the greeting and the day's line, Crystal
  * Ball's newest companies with their fit, your next move (the warmest path Merlin found), what
@@ -32,7 +34,7 @@ import { Ic } from "./icons";
 import { JourneyPanel } from "./Journey";
 import { AfterTrialCard } from "./AfterTrial";
 import { ConfirmQueueCard } from "./ConfirmQueue";
-import { Band, Chip, CoLogo, FitRing, ownClick } from "./parts";
+import { Chip, CoLogo, FitRing, SummaryBand, ownClick } from "./parts";
 import { coFacts, coTitle, fit7, numWord, plural, predicted, readyPath } from "./model";
 import { crystalButton, sinceWords } from "../todayModel";
 import { FinishSetup } from "./FinishSetup";
@@ -193,10 +195,10 @@ export function Ui3Home() {
   const radarHref = c.hrefOf("radar");
 
   return (
-    <main className="tp-main tp-main-page u3 u3p" id="tp-page">
+    <PageShell template="summary">
       <div className="u3-wrap">
         {/* The terrace band (RN_SKIN): a door lit while Crystal Ball shows companies below. */}
-        <Band art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={ledeText} terrace={{ lit: ball.length > 0, arches: 3 }} />
+        <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={ledeText} terrace={{ lit: ball.length > 0, arches: 3 }} />
         {/* Set-up put off (Not now): a quiet way back, where they left it. */}
         <FinishSetup me={me} />
         {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
@@ -487,7 +489,7 @@ export function Ui3Home() {
           </div>
         </div>
       </div>
-    </main>
+    </PageShell>
   );
 }
 

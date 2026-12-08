@@ -1,5 +1,7 @@
 "use client";
 
+import { PageShell } from "../ui3/frames";
+
 /**
  * Hiring now (HiringNow.dc.html, Signals / Hiring now in the new look): every open fractional role
  * Merlin finds on job boards, on the Stage 1 workbench (workbench/Workbench.tsx, SelectionBar), in
@@ -512,10 +514,10 @@ export function HiringNow() {
    */
   if (c.waiting)
     return (
-      <main className="tp-main tp-main-page wb-host hn-host">
+      <PageShell template="list" legacy className="wb-host hn-host">
         {header}
         <div className="wb hn">
-          <h1 className="sr-only">Hiring now: {title}</h1>
+          <h1 className="lt-title lt-title-own">Hiring now<span className="sr-only">: {title}</span></h1>
           <div className="wb-toolbar hn-toolbar" role="toolbar" aria-label="Table">
             <div role="tablist" aria-label="Views" className="hn-views">
               {(myFn ? (["mine", "all"] as HireView[]) : (["all"] as HireView[])).map((v) => (
@@ -527,13 +529,13 @@ export function HiringNow() {
           </div>
           {c.fullFailed ? <ListFailed what="Open roles" retry={c.fullFailed} /> : <ListLoading line="Loading open roles" />}
         </div>
-      </main>
+      </PageShell>
     );
 
   /* ----- phones: the card list, as today ----- */
   if (c.phone)
     return (
-      <main className="tp-main tp-main-page wb-host hn-host">
+      <PageShell template="list" legacy className="wb-host hn-host">
         {header}
         <div className="hn-phone">
           {strip}
@@ -582,7 +584,7 @@ export function HiringNow() {
             <IconPlus size={18} /> Add what you know
           </button>
         )}
-      </main>
+      </PageShell>
     );
 
   /* ----- wider screens: the workbench ----- */
@@ -635,10 +637,10 @@ export function HiringNow() {
     ) : null;
 
   return (
-    <main className="tp-main tp-main-page wb-host hn-host">
+    <PageShell template="list" legacy className="wb-host hn-host">
       {header}
       <div className="wb hn">
-        <h1 className="sr-only">Hiring now: {title}</h1>
+        <h1 className="lt-title lt-title-own">Hiring now<span className="sr-only">: {title}</span></h1>
         {strip}
         <div className="wb-toolbar hn-toolbar" role="toolbar" aria-label="Table">
           <div role="tablist" aria-label="Views" className="hn-views">
@@ -880,6 +882,6 @@ export function HiringNow() {
           );
         })()}
       {passes[0] && <PassSheet key={passes[0].key} company={passes[0].i.c.id} role={passes[0].e?.id ?? null} from="role" infos={c.infos} onClose={() => setPasses((p) => p.slice(1))} />}
-    </main>
+    </PageShell>
   );
 }

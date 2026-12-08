@@ -30,7 +30,7 @@ import { DESK_PRESETS, type DeskPreset } from "@/lib/workflows/desk";
 import { compileSimple, kindOf, parseSimple, SIMPLE_CALL, SIMPLE_DEFAULT, SIMPLE_OPENED, STAGE_OF, TRIGGER_SAY, triggerLine, type SimpleCfg, type SimpleTrigger } from "@/lib/workflows/simple";
 import type { GraphVersion, GraphWorkflow, GraphCheck, GraphRun, GNode, NodeType } from "@/lib/workflows/graph";
 import type { StepPrices } from "@/lib/workflows/types";
-import { Chips, Failed, Gate, MatchCount, NoMatch, Sheet, Skel, St, Switch, Tabs, WorkMain, type Tone } from "../parts";
+import { Band, Chips, Failed, Gate, MatchCount, NoMatch, Sheet, Skel, St, Switch, Tabs, WorkMain, type Tone } from "../parts";
 import { openPlans } from "../../../Billing";
 import { WIc, type WIconName } from "../icons";
 import { Canvas } from "./Canvas";
@@ -199,10 +199,7 @@ export function Ui3Workflows() {
     const Legacy = pageDef("alerts")?.component;
     return (
       <WorkMain group="Work" title="Workflows" cls="w3-wf">
-        <div className="wf3-head">
-          <h1 className="m-display m-h1">Workflows.</h1>
-          <p className="m-sub">Tell Merlin what to watch and what to do. Nothing goes out without you.</p>
-        </div>
+        <Band title="Workflows" sub="Tell Merlin what to watch and what to do. Nothing goes out without you." />
         <div className="w3-host">{Legacy ? <Legacy /> : null}</div>
       </WorkMain>
     );
@@ -212,10 +209,7 @@ export function Ui3Workflows() {
   return (
     <WorkMain group="Work" title={tab === "editor" && cur ? cur.name : "Workflows"} crumbs={tab === "editor" && cur ? [{ label: "Workflows", go: () => setTab("mine") }] : []} cls="w3-wf">
       {tab !== "editor" && (
-        <div className="wf3-head">
-          <h1 className="m-display m-h1">Workflows.</h1>
-          <p className="m-sub">Tell Merlin what to watch and what to do, like giving an assistant instructions. Nothing goes out without you.</p>
-        </div>
+        <Band title="Workflows" sub="Tell Merlin what to watch and what to do. Nothing goes out without you." />
       )}
       <div className="wf3-tabs">
         <Tabs

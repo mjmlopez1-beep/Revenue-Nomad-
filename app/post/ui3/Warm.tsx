@@ -1,5 +1,8 @@
 "use client";
 
+import { PageShell } from "./frames";
+
+import { Failed } from "../states";
 /**
  * Warm Paths in the new design (find-design/v5): the relationship graph is the hero. Pick a company
  * (the ones with a way in through someone, warmest first), see "Start with Dana" and Merlin's best
@@ -193,15 +196,15 @@ export function Ui3Warm() {
             {view === "plan" && planBack === "all" ? "Back to every way in" : "Back to the path"}
           </button>
         </div>
-        <main className={`tp-main tp-main-page${view === "all" ? " wp-main" : ""}`}>{view === "all" ? <LegacyWarm /> : <LegacyWay company={id!} phone={c.phone} infos={c.infos} onBack={() => setView(planBack)} />}</main>
+        <PageShell template="list" legacy className={view === "all" ? "wp-main" : undefined}>{view === "all" ? <LegacyWarm /> : <LegacyWay company={id!} phone={c.phone} infos={c.infos} onBack={() => setView(planBack)} />}</PageShell>
       </>
     );
 
   if (!warm.data && !warm.off && !warm.failed)
     return (
-      <main className="tp-main tp-main-page u3 u3p">
+      <PageShell template="list">
         <Wait line="Finding your warm paths" />
-      </main>
+      </PageShell>
     );
 
   const target = route?.nodes[route.nodes.length - 1] ?? null;
@@ -269,22 +272,9 @@ export function Ui3Warm() {
 
   const skinArt = useSkinArt();
   return (
-    <main className="tp-main tp-main-page u3 u3p" id="tp-page">
+    <PageShell template="list">
       <div className="u3-wrap">
-        <Band
-          tight
-          art="titleSign"
-          eyebrow={
-            <>
-              <Ic n="route" />
-              Warm Paths
-            </>
-          }
-          ec="cobalt"
-          title={title}
-          lede={lede}
-          terrace={TERRACE}
-        />
+        <Band title="Warm Paths" lede={title === NO_OWN_TITLE ? <>{title} {lede}</> : lede} />
 
         {importing && <ImportPicker onClose={() => setImporting(false)} />}
         {!rows.length && !id && !lockedN && pastRoutes.length > 0 && (
@@ -611,7 +601,7 @@ export function Ui3Warm() {
           }}
         />
       )}
-    </main>
+    </PageShell>
   );
 }
 
@@ -655,16 +645,8 @@ export function TextRoute({ t, company, act }: { t: RouteText; company: string; 
 export function MapWait({ state, hasText, onRetry }: { state: "loading" | "slow" | "failed"; hasText: boolean; onRetry: () => void }) {
   if (state === "failed")
     return (
-      <section className="m-panel wp-mapwait" data-map-state="failed" role="alert">
-        <div className="empty">
-          <b>{hasText ? "The map didn't load. Your way in is above." : "The map didn't load."}</b>
-          <span className="m-sub">Check your connection and try again.</span>
-          <div className="nm-acts">
-            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onRetry}>
-              Try again
-            </button>
-          </div>
-        </div>
+      <section className="wp-mapwait" data-map-state="failed">
+        <Failed what="The map" line={hasText ? "Your way in is above. Check your connection and try again." : "Check your connection and try again."} retry={onRetry} />
       </section>
     );
   return (
