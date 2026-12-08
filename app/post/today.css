@@ -11,7 +11,7 @@
   min-width: 0;
 }
 .td-h1 {
-  font-size: 28px;
+  font-size: var(--m-fs-28);
   line-height: 34px;
   font-weight: 800;
   color: var(--ink);
@@ -26,7 +26,7 @@
   background: var(--surface);
 }
 .td-card-t {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -44,7 +44,7 @@
   min-width: 0;
 }
 .td-co-name {
-  font-size: 22px;
+  font-size: var(--m-fs-20);
   line-height: 28px;
   font-weight: 800;
   color: var(--ink);
@@ -53,18 +53,18 @@
   white-space: nowrap;
 }
 .td-co-facts {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
 .td-what {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 600;
   color: var(--ink);
 }
 .td-why {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink, #2b3631);
 }
@@ -72,7 +72,7 @@
   display: flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink, #2b3631);
 }
@@ -98,7 +98,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--pine);
   cursor: pointer;
@@ -126,7 +126,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 700;
   color: var(--pine);
   cursor: pointer;
@@ -135,7 +135,7 @@
   margin: 0;
 }
 .td-since {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 22px;
   color: var(--muted);
 }
@@ -159,7 +159,7 @@
   border-radius: var(--r-card);
   border: 1px solid var(--pine);
   background: var(--volt-soft);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 /* With its picture (the trial-ending scene, square): it stands on the card's bottom edge at the far end, clear of the words. */
@@ -184,7 +184,7 @@
   }
 }
 .td-trial-h {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 800;
   color: var(--ink);
@@ -214,7 +214,7 @@
     gap: 12px;
   }
   .td-h1 {
-    font-size: 24px;
+    font-size: var(--m-fs-20);
     line-height: 30px;
     margin-top: 16px;
   }
@@ -222,7 +222,7 @@
     padding: 16px;
   }
   .td-co-name {
-    font-size: 19px;
+    font-size: var(--m-fs-20);
     line-height: 26px;
   }
   .td-main {
@@ -241,7 +241,7 @@
 }
 /* Free, after today's free Crystal Ball company: why the button says Upgrade. */
 .td-used {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }

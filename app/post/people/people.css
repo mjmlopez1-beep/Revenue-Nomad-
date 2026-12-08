@@ -28,7 +28,7 @@
   border-radius: 8px;
   background: transparent;
   color: var(--body-ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 500;
   display: inline-flex;
   align-items: center;
@@ -42,7 +42,7 @@
   font-weight: 700;
 }
 .ppl-view-n {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
   font-weight: 600;
 }
@@ -52,7 +52,7 @@
 }
 .ppl-rows {
   margin-left: auto;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 700;
   color: var(--ink);
 }
@@ -62,7 +62,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
 }
 /* How you know them leads the asks: relationship discovery first. */
@@ -80,7 +80,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
 }
 .ppl-chips {
@@ -97,7 +97,7 @@
   border-radius: 999px;
   background: #fff;
   color: var(--body-ink);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   cursor: pointer;
 }
@@ -134,7 +134,7 @@
   outline: 0;
   background: transparent;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ppl-search:focus-within {
@@ -172,7 +172,7 @@
   text-decoration-color: var(--pine);
 }
 .ppl-name-s {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -182,7 +182,7 @@
   align-items: center;
 }
 .ppl-yours {
-  font-size: 11px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   border-radius: 999px;
   padding: 0 6px;
@@ -191,11 +191,11 @@
 }
 .ppl-muted {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .ppl-warm {
   align-self: flex-start;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   border-radius: 999px;
   padding: 2px 8px;
@@ -240,7 +240,7 @@
   border-radius: 999px;
   background: #e8f3ee;
   color: var(--pine);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -252,12 +252,12 @@
   border-radius: 8px;
   background: #fff;
   color: var(--body-ink);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   cursor: pointer;
 }
 .ppl-own {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -299,7 +299,7 @@
   height: 60px;
 }
 .ppl-ex-tag {
-  font-size: 11px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   border-radius: 999px;
   padding: 1px 7px;
@@ -308,7 +308,7 @@
   color: #5b6661;
 }
 .ppl-rel {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   border-radius: 999px;
   padding: 2px 8px;
@@ -353,7 +353,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 14px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: #28322d;
 }

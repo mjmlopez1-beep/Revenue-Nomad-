@@ -59,7 +59,7 @@
   padding: 0 0 48px;
 }
 .tp-small {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .tp-mt8 {
@@ -71,7 +71,7 @@
   background: transparent;
   min-width: 0;
   flex: 1;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: inherit;
 }
 .tp-bare::-webkit-search-cancel-button {
@@ -79,7 +79,7 @@
 }
 /* A count beside a label (a tab, a filter, a section title): the text face, tabular, quiet. */
 .tp-cnt {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   color: var(--faint);
   font-family: var(--font-num);
@@ -184,7 +184,7 @@
   padding: 2px 5px;
   margin: 0 -5px;
   border-radius: 4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--muted);
@@ -225,7 +225,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 4px;
   font-family: var(--font);
-  font-size: 11.5px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   line-height: 16px;
   text-align: center;
@@ -241,7 +241,7 @@
   border-radius: var(--r-btn);
   background: var(--volt);
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 700;
   text-decoration: none;
@@ -330,7 +330,7 @@
 }
 .tp-kbd {
   font-family: var(--font);
-  font-size: 11.5px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   line-height: 18px;
   min-width: 20px;
@@ -374,7 +374,7 @@
   border: 1px solid rgba(255, 255, 255, 0.22);
   background: rgba(255, 255, 255, 0.06);
   color: rgba(255, 255, 255, 0.82);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   line-height: 34px;
   transition: background var(--t), border-color var(--t);
@@ -386,7 +386,7 @@
   background: rgba(255, 255, 255, 0.18);
 }
 .tp-credits-n {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 800;
   color: #fff;
 }
@@ -419,7 +419,7 @@
   gap: 5px;
 }
 .tp-credits-cap {
-  font-size: 11px;
+  font-size: var(--m-fs-12);
   line-height: 13px;
   font-weight: 600;
   white-space: nowrap;
@@ -444,7 +444,7 @@
   left: 50%;
   top: 100%;
   transform: translateX(-50%);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   font-family: var(--font-num);
   line-height: 18px;
@@ -491,7 +491,7 @@
   border-radius: var(--r-btn);
   background: none;
   color: rgba(255, 255, 255, 0.78);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 400;
   min-width: 112px;
   transition: background var(--t);
@@ -541,7 +541,7 @@
   grid-column: 1 / -1;
   grid-row: 1;
   padding-right: 40px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
 }
 /* The close button keeps its 44px target in the corner, out of the rows. */
@@ -554,7 +554,7 @@
   grid-column: 1 / -1;
   grid-row: 2;
   padding-right: 12px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .tp-phone .nm-compact .nm-note {
@@ -599,7 +599,7 @@
   border: 1px solid rgba(255, 255, 255, 0.25);
   background: rgba(255, 255, 255, 0.1);
   color: #fff;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   transition: background var(--t);
   line-height: 20px;
@@ -642,7 +642,7 @@
   margin-bottom: 4px;
 }
 .tp-menu-name {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 700;
   color: var(--ink);
   overflow: hidden;
@@ -662,7 +662,7 @@
   border: 0;
   border-radius: 6px;
   background: none;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--ink);
   text-align: left;
@@ -712,7 +712,7 @@
   padding: 8px 16px;
   border-bottom: 1px solid var(--line);
   background: var(--pine-8);
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -738,7 +738,7 @@
   }
 }
 .tp-menu-hint {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   color: var(--volt-ink);
 }
@@ -754,7 +754,7 @@
   border-bottom: 1px solid var(--line);
 }
 .tp-credpop-n {
-  font-size: 32px;
+  font-size: var(--m-fs-28);
   line-height: 36px;
   letter-spacing: -0.02em;
   color: var(--ink);
@@ -764,7 +764,7 @@
   color: var(--ember-ink);
 }
 .tp-credpop-l {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
   margin-top: 4px;
@@ -776,7 +776,7 @@
   margin-top: 0;
 }
 .tp-credpop-e {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   margin: 0 0 6px;
   color: var(--ink);
@@ -799,7 +799,7 @@
 .tp-credpop-rules {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -826,7 +826,7 @@
   gap: 8px;
   align-items: baseline;
   padding: 5px 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 /* Two lines at most, so the company at the end of a row is read, not cut (WORD-11). */
@@ -848,7 +848,7 @@
   color: var(--pine);
 }
 .tp-lrow-at {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--faint);
 }
 .tp-credpop-all {
@@ -860,7 +860,7 @@
   gap: 8px;
 }
 .tp-spend-q {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 21px;
   font-weight: 700;
   letter-spacing: -0.005em;
@@ -868,7 +868,7 @@
   overflow-wrap: anywhere;
 }
 .tp-spend-after {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -891,14 +891,14 @@
   gap: 10px;
 }
 .tp-zero-h {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   font-weight: 700;
   letter-spacing: -0.005em;
   color: var(--ink);
 }
 .tp-zero-t {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -922,7 +922,7 @@
 /* The account menu's section headings (Find, You, Settings, Admin). */
 .tp-menu-group {
   padding: 8px 10px 2px;
-  font-size: 11px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -949,7 +949,7 @@
   padding: 6px 10px 8px;
 }
 .tp-menu-ask-t {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
@@ -1026,7 +1026,7 @@ body:has(.tp-drawer) .pro-foot {
 .tp-filters-title {
   font-weight: 700;
   color: var(--ink);
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   letter-spacing: -0.01em;
   flex: 1;
   line-height: 24px;
@@ -1037,7 +1037,7 @@ body:has(.tp-drawer) .pro-foot {
   border-radius: 4px;
   background: none;
   padding: 4px 2px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--pine);
@@ -1059,7 +1059,7 @@ body:has(.tp-drawer) .pro-foot {
 }
 /* Group titles are sentence case and ink. The labels under them are smaller and muted. */
 .tp-fgroup-h {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   font-weight: 700;
   letter-spacing: -0.005em;
@@ -1070,7 +1070,7 @@ body:has(.tp-drawer) .pro-foot {
   margin-bottom: 14px;
 }
 .tp-flabel {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--muted);
@@ -1087,7 +1087,7 @@ body:has(.tp-drawer) .pro-foot {
   border: 0;
   border-radius: 6px;
   background: none;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 400;
   text-align: left;
@@ -1102,7 +1102,7 @@ body:has(.tp-drawer) .pro-foot {
 }
 .tp-ftoggle-sm {
   min-height: 28px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .tp-ftoggle-l {
   flex: 1;
@@ -1188,7 +1188,7 @@ body:has(.tp-drawer) .pro-foot {
   outline-offset: 2px;
 }
 .tp-fsearch input {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .tp-fsearch input::placeholder {
@@ -1198,7 +1198,7 @@ body:has(.tp-drawer) .pro-foot {
   display: grid;
 }
 .tp-fnote {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
   margin: 4px 0 8px;
@@ -1243,7 +1243,7 @@ body:has(.tp-drawer) .pro-foot {
 }
 /* Phones: the filter sheet's search fields are 16px, so iOS doesn't zoom the page on focus. */
 .tp-sheet .tp-fsearch input {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 
 /* ---------- content header ---------- */
@@ -1267,7 +1267,7 @@ body:has(.tp-drawer) .pro-foot {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--body-ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .tp-strip-t {
@@ -1308,7 +1308,7 @@ body:has(.tp-drawer) .pro-foot {
   border-radius: var(--r-chip);
   background: var(--pine);
   color: #fff;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   line-height: 18px;
   text-align: center;
@@ -1330,7 +1330,7 @@ body:has(.tp-drawer) .pro-foot {
   border: 0;
   border-radius: 6px;
   background: none;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
@@ -1408,7 +1408,7 @@ body:has(.tp-drawer) .pro-foot {
   border-bottom: 2px solid transparent;
   border-radius: 6px 6px 0 0;
   background: none;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
@@ -1446,7 +1446,7 @@ body:has(.tp-drawer) .pro-foot {
   background: var(--surface-2);
 }
 .tp-count {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
   white-space: nowrap;
@@ -1477,7 +1477,7 @@ body:has(.tp-drawer) .pro-foot {
   border: 1px solid var(--line-strong);
   border-radius: var(--r-btn);
   background: var(--surface);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--ink);
   white-space: nowrap;
@@ -1508,7 +1508,7 @@ body:has(.tp-drawer) .pro-foot {
   border-radius: 0 0 var(--r-card) var(--r-card);
   background: var(--pine);
   color: rgba(255, 255, 255, 0.84);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 /* A link on pine: volt, because it leads to earning. */
@@ -1553,13 +1553,13 @@ body:has(.tp-drawer) .pro-foot {
 }
 .tp-check-title {
   font-weight: 700;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   color: var(--ink);
   letter-spacing: -0.005em;
 }
 .tp-check-n {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -1582,7 +1582,7 @@ body:has(.tp-drawer) .pro-foot {
   border: 0;
   border-radius: var(--r-btn);
   background: none;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--body-ink);
@@ -1604,7 +1604,7 @@ body:has(.tp-drawer) .pro-foot {
   height: 20px;
   border-radius: 50%;
   border: 1.5px solid var(--line-strong);
-  font-size: 11.5px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   line-height: 1;
   color: var(--muted);
@@ -1636,7 +1636,7 @@ body:has(.tp-drawer) .pro-foot {
   text-decoration-color: var(--line-strong);
 }
 .tp-step-h {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 400;
   color: var(--muted);
   line-height: 16px;
@@ -1654,7 +1654,7 @@ body:has(.tp-drawer) .pro-foot {
   padding-right: 8px;
 }
 .tp-check-card.vertical .tp-check-title {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
 }
 .tp-check-card.vertical .tp-check-n {
   flex: 1;
@@ -1696,7 +1696,7 @@ body:has(.tp-drawer) .pro-foot {
 /* On the card, each step says what it costs or earns on a second line (FIRST-12). */
 .tp-check-card.vertical .tp-step-h {
   display: block;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
 }
 
@@ -1742,7 +1742,7 @@ body:has(.tp-drawer) .pro-foot {
   border-spacing: 0;
   width: max-content;
   min-width: 100%;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .tp-table th {
@@ -1753,7 +1753,7 @@ body:has(.tp-drawer) .pro-foot {
   padding: 0 12px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   color: var(--muted);
   text-align: left;
@@ -1764,7 +1764,7 @@ body:has(.tp-drawer) .pro-foot {
   height: 44px;
   padding: 0 12px;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
   white-space: nowrap;
   vertical-align: middle;
@@ -1894,7 +1894,7 @@ body:has(.tp-drawer) .pro-foot {
   gap: 5px;
   min-width: 0;
   font-weight: 700;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   letter-spacing: -0.005em;
   color: var(--ink);
@@ -1911,7 +1911,7 @@ body:has(.tp-drawer) .pro-foot {
   display: inline-flex;
 }
 .tp-co-dom {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--muted);
   overflow: hidden;
@@ -1920,7 +1920,7 @@ body:has(.tp-drawer) .pro-foot {
 }
 /* A company's website in a row: the interface face, as every other word in the cell (audit 2026-12-04: no mono in cells). */
 .tp-co-dom.tp-co-site {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
 }
 .tp-new {
   position: absolute;
@@ -1948,7 +1948,7 @@ body:has(.tp-drawer) .pro-foot {
 }
 .tp-stack-sub,
 .tp-stack .tp-role-date {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--muted);
 }
@@ -2011,7 +2011,7 @@ body:has(.tp-drawer) .pro-foot {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   line-height: 16px;
   color: var(--muted);
@@ -2040,7 +2040,7 @@ body:has(.tp-drawer) .pro-foot {
   color: var(--faint);
 }
 .tp-more {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 /* An open role has nobody in the seat yet. Quiet text: the dot on its date carries the ember. */
@@ -2050,11 +2050,11 @@ body:has(.tp-drawer) .pro-foot {
 /* A seat Revenue Nomad found whose holder has not joined: said in words, not a dash. */
 .tp-notyet {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   white-space: nowrap;
 }
 .tp-src {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
   line-height: 20px;
 }
@@ -2072,7 +2072,7 @@ body:has(.tp-drawer) .pro-foot {
   border: 0;
   border-top: 1px solid var(--line);
   background: var(--surface);
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--pine);
   position: sticky;
@@ -2109,7 +2109,7 @@ body:has(.tp-drawer) .pro-foot {
   min-width: 0;
 }
 .tp-val.raw {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
 }
 .tp-val-t {
   min-width: 0;
@@ -2249,7 +2249,7 @@ body:has(.tp-drawer) .pro-foot {
   margin-top: -8px;
 }
 .tp-noresults h3 {
-  font-size: 19px;
+  font-size: var(--m-fs-20);
   line-height: 26px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -2257,7 +2257,7 @@ body:has(.tp-drawer) .pro-foot {
 }
 .tp-noresults p {
   max-width: 46ch;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   color: var(--muted);
 }
@@ -2270,7 +2270,7 @@ body:has(.tp-drawer) .pro-foot {
 }
 .tp-empty-small {
   padding: 8px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
@@ -2325,7 +2325,7 @@ body:has(.tp-drawer) .pro-foot {
   align-items: center;
   gap: 6px;
   color: var(--faint);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   cursor: inherit;
 }
 .tp-covered .lock-mask,
@@ -2413,7 +2413,7 @@ th.num .tp-th-link {
   border-radius: 50%;
   background: var(--surface);
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   line-height: 16px;
   cursor: pointer;
@@ -2428,7 +2428,7 @@ th.num .tp-th-link {
 }
 .tp-th-pop p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 400;
   color: var(--body-ink);
@@ -2450,7 +2450,7 @@ th.num .tp-th-link {
 }
 .tp-ed-head {
   font-weight: 700;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   color: var(--ink);
   letter-spacing: -0.005em;
@@ -2461,20 +2461,20 @@ th.num .tp-th-link {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 400;
   letter-spacing: 0;
   color: var(--muted);
 }
 .tp-ed-hint {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
   margin-top: -4px;
 }
 .tp-ed-err {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--red);
   font-weight: 600;
@@ -2484,12 +2484,12 @@ th.num .tp-th-link {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 18px;
 }
 .tp-ed-keys {
   color: var(--faint);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
 }
 .tp-ed-foot-r {
@@ -2535,7 +2535,7 @@ th.num .tp-th-link {
 .tp-chip-big {
   height: 40px;
   padding: 0 14px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .tp-month {
   display: flex;
@@ -2551,7 +2551,7 @@ th.num .tp-th-link {
 }
 .tp-input-big {
   min-height: 48px;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 .tp-choice-search {
   display: grid;
@@ -2588,7 +2588,7 @@ th.num .tp-th-link {
   border-radius: 6px;
   background: none;
   text-align: left;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   font-weight: 400;
   color: var(--ink);
 }
@@ -2608,7 +2608,7 @@ th.num .tp-th-link {
   align-items: center;
   justify-content: space-between;
   gap: 8px 10px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   font-weight: 600;
   color: var(--ink);
@@ -2628,7 +2628,7 @@ th.num .tp-th-link {
 }
 /* An empty rate the member shared for the benchmarks only: quiet text, not a gap to fill. */
 .tp-benchonly {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -2667,13 +2667,13 @@ th.num .tp-th-link {
   flex: 1;
 }
 .tp-dpos {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
   margin-left: 4px;
   line-height: 20px;
 }
 .tp-dkeys {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--faint);
   margin-right: 6px;
   white-space: nowrap;
@@ -2714,7 +2714,7 @@ th.num .tp-th-link {
   padding-top: 0;
 }
 .tp-dname {
-  font-size: 22px;
+  font-size: var(--m-fs-20);
   line-height: 28px;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
@@ -2730,11 +2730,11 @@ th.num .tp-th-link {
   gap: 2px 12px;
   margin-top: 2px;
   min-height: 24px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .tp-dlinks .raw {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   overflow-wrap: anywhere;
 }
 .tp-dlinks .add {
@@ -2742,14 +2742,14 @@ th.num .tp-th-link {
 }
 .tp-dline {
   margin-top: 14px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
 /* Who leads each function, from the company's own website (lib/leaders). */
 .tp-dleads {
   margin: 6px 0 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 19px;
   color: var(--body-ink);
   overflow-wrap: anywhere;
@@ -2768,7 +2768,7 @@ th.num .tp-th-link {
   margin-top: 12px;
 }
 .tp-dfit-r {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -2785,7 +2785,7 @@ th.num .tp-th-link {
 /* The day's unlock limit, under the record's unlock line: "25 unlocks left today". */
 .tp-capline {
   margin: 8px 0 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
@@ -2800,7 +2800,7 @@ th.num .tp-th-link {
   border-top: 1px solid var(--line);
 }
 .tp-dsec-h {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -2817,7 +2817,7 @@ th.num .tp-th-link {
 }
 .tp-dsec-note {
   margin: -4px 0 12px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -2826,7 +2826,7 @@ th.num .tp-th-link {
 }
 /* Funding: each raise from SEC filings on its own line, newest first (company/sections/Funding.tsx). */
 .tp-dfund-last {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 500;
   color: var(--muted);
 }
@@ -2834,7 +2834,7 @@ th.num .tp-th-link {
   list-style: none;
   margin: 0 0 12px;
   padding: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .tp-dfund li {
@@ -2846,14 +2846,14 @@ th.num .tp-th-link {
   padding-top: 0;
 }
 .tp-about {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
 /* Under a locked company's About: what the text leaves out until the unlock. */
 .tp-about-note {
   margin-top: 4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--faint);
 }
@@ -2877,14 +2877,14 @@ th.num .tp-th-link {
 }
 .tp-eng-when {
   margin-left: auto;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .tp-verified {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   color: var(--volt-ink);
 }
@@ -2915,13 +2915,13 @@ th.num .tp-th-link {
   border-top: 0;
 }
 .tp-frow-l {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
   line-height: 20px;
 }
 .tp-frow-v {
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .tp-frow-v .tp-val {
@@ -3023,12 +3023,12 @@ th.num .tp-th-link {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   color: var(--volt-ink);
 }
 .tp-yours {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -3043,7 +3043,7 @@ th.num .tp-th-link {
   margin-left: 2px;
 }
 .tp-sublabel {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--muted);
@@ -3083,7 +3083,7 @@ th.num .tp-th-link {
 .tp-person-title {
   font-weight: 700;
   color: var(--ink);
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   overflow-wrap: anywhere;
   letter-spacing: -0.005em;
@@ -3110,7 +3110,7 @@ th.num .tp-th-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--pine);
   text-decoration: none;
@@ -3154,7 +3154,7 @@ th.num .tp-th-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
@@ -3167,7 +3167,7 @@ th.num .tp-th-link {
   margin-top: 24px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -3186,7 +3186,7 @@ th.num .tp-th-link {
   align-items: center;
   gap: 8px;
   margin-left: 8px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 700;
   color: var(--ink);
@@ -3199,7 +3199,7 @@ th.num .tp-th-link {
   width: 20px;
   height: 20px;
   border-radius: 5px;
-  font-size: 9px;
+  font-size: var(--m-fs-12);
 }
 .tp-dbar-name {
   min-width: 0;
@@ -3227,7 +3227,7 @@ th.num .tp-th-link {
 
 /* Where a fact came from, when no member has confirmed it yet. Quiet. */
 .tp-from {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 20px;
   color: var(--muted);
   white-space: nowrap;
@@ -3242,7 +3242,7 @@ th.num .tp-th-link {
 /* A closed role's posting: the link, then when it came down. */
 .tp-frow-note {
   margin-left: 8px;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -3257,7 +3257,7 @@ th.num .tp-th-link {
   padding: 8px 12px;
   border-radius: 8px;
   background: var(--surface-2);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -3305,7 +3305,7 @@ th.num .tp-th-link {
   padding: 12px 14px;
   border-radius: var(--r-card);
   background: var(--surface-2);
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -3324,20 +3324,20 @@ th.num .tp-th-link {
   line-height: 18px;
 }
 .tp-ua-cost {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 14px;
   font-weight: 600;
   color: var(--muted);
 }
 .tp-ua-q {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 600;
   color: var(--ink);
 }
 .tp-ua-what {
   margin-top: 8px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -3390,7 +3390,7 @@ th.num .tp-th-link {
 /* "You added this" on its own line, so the value keeps the width. */
 .tp-frow-cap {
   display: block;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 18px;
   color: var(--muted);
 }
@@ -3421,7 +3421,7 @@ th.num .tp-th-link {
 
 /* The fact sheet: the fact, where it came from, and two rows to act on it. */
 .tp-fs-val {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 600;
   color: var(--ink);
@@ -3432,7 +3432,7 @@ th.num .tp-th-link {
 }
 .tp-fs-src {
   margin-top: 4px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -3461,12 +3461,12 @@ button.tp-fs-row:active {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   font-weight: 700;
 }
 .tp-fs-row span {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -3485,7 +3485,7 @@ button.tp-fs-row:active {
   padding: 12px 0 4px;
 }
 .tp-fs-ask p {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   color: var(--ink);
 }
@@ -3505,7 +3505,7 @@ button.tp-fs-row:active {
   margin-top: 16px;
 }
 .tp-fs-pick-q {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   color: var(--ink);
@@ -3532,13 +3532,13 @@ button.tp-fs-row:active {
   background: var(--pine-8);
 }
 .tp-fs-pickbtn b {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   overflow-wrap: anywhere;
 }
 .tp-fs-pickbtn span {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -3620,7 +3620,7 @@ button.tp-fs-row:active {
 }
 .tp-modal-title {
   flex: 1;
-  font-size: 22px;
+  font-size: var(--m-fs-20);
   line-height: 28px;
   letter-spacing: -0.02em;
 }
@@ -3651,7 +3651,7 @@ button.tp-fs-row:active {
   box-shadow: 0 0 0 3px var(--pine-8);
 }
 .tp-find-input input {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   color: var(--ink);
 }
 .tp-find-hint {
@@ -3659,12 +3659,12 @@ button.tp-fs-row:active {
 }
 /* Helper copy in the add flow: a full sentence at reading size, never a caption. */
 .am-note {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
 .am-hint {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -3672,7 +3672,7 @@ button.tp-fs-row:active {
   margin-top: -6px;
 }
 .am-h3 {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   font-weight: 700;
   letter-spacing: -0.005em;
@@ -3680,7 +3680,7 @@ button.tp-fs-row:active {
 }
 .tp-find .tp-sublabel {
   margin: 4px 0 -4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .tp-matches {
@@ -3734,7 +3734,7 @@ button.tp-fs-row:active {
   flex: 1;
 }
 .tp-match-n {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   font-weight: 700;
   color: var(--ink);
@@ -3786,7 +3786,7 @@ button.tp-fs-row:active {
   padding: 10px 12px;
   border-radius: var(--r-btn);
   background: var(--volt-soft);
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--pine);
 }
@@ -3825,7 +3825,7 @@ button.tp-fs-row:active {
 }
 .tp-newco-name {
   font-weight: 700;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 .tp-newco-desc {
   line-height: 1.4;
@@ -3851,7 +3851,7 @@ button.tp-fs-row:active {
 /* What the form will earn, beside its button. */
 .am-earn {
   flex: 1 1 200px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
@@ -3887,7 +3887,7 @@ button.tp-fs-row:active {
   flex: none;
   min-height: 32px;
   padding: 0 8px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 /* A seat is asked about in three short groups, so the form reads top to bottom. */
 .tp-engform {
@@ -3943,7 +3943,7 @@ button.tp-fs-row:active {
 .am-claim-what {
   flex: 1 1 180px;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
@@ -3981,11 +3981,11 @@ button.tp-fs-row:active {
 .am-done-t {
   display: grid;
   gap: 2px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .am-done-t b {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 700;
   color: var(--ink);
 }
@@ -4025,13 +4025,13 @@ button.tp-fs-row:active {
   transition: border-color 0.12s, background 0.12s;
 }
 .am-next-b b {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 700;
   color: var(--ink);
 }
 .am-next-b span {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
@@ -4073,7 +4073,7 @@ button.tp-fs-row:active {
   border: 0;
   border-radius: 6px;
   background: none;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
@@ -4169,14 +4169,14 @@ button.tp-fs-row:active {
   box-shadow: var(--overlay-shadow);
 }
 .am-ask-h {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--ink);
 }
 .am-ask-p {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -4214,7 +4214,7 @@ button.tp-fs-row:active {
   gap: 12px;
 }
 .tp-stat-of {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 600;
   letter-spacing: 0;
   color: var(--muted);
@@ -4234,7 +4234,7 @@ button.tp-fs-row:active {
 }
 .cr-stat-sub {
   margin-top: 6px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -4270,14 +4270,14 @@ button.tp-fs-row:active {
   align-items: baseline;
   padding: 9px 0;
   border-top: 1px solid var(--surface-2);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .cr-rules > div:first-child {
   border-top: 0;
 }
 .cr-rules dt {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 800;
   color: var(--ink);
 }
@@ -4294,19 +4294,19 @@ button.tp-fs-row:active {
   padding: 14px 16px 16px;
   border-radius: var(--r-btn);
   background: var(--surface-2);
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
 .cr-limit-h {
   margin-bottom: 4px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   font-weight: 700;
   letter-spacing: -0.005em;
 }
 .cr-note {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -4353,14 +4353,14 @@ button.tp-fs-row:active {
   align-items: center;
   gap: 8px;
   margin-bottom: 4px;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 .tp-linkinput {
   margin: 12px 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
   background: var(--surface-2);
   text-overflow: ellipsis;
@@ -4391,7 +4391,7 @@ button.tp-fs-row:active {
   gap: 12px 16px;
   padding: 12px 0;
   border-top: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .tp-review-row:last-child {
@@ -4418,7 +4418,7 @@ button.tp-fs-row:active {
 }
 .tp-review-v {
   margin-top: 2px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   font-weight: 600;
   color: var(--ink);
@@ -4427,7 +4427,7 @@ button.tp-fs-row:active {
 .tp-review-who {
   display: block;
   margin-top: 2px;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 18px;
   color: var(--muted);
 }
@@ -4439,14 +4439,14 @@ button.tp-fs-row:active {
 .tp-ltable {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .tp-ltable thead th {
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
   text-align: left;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 20px;
   font-weight: 600;
   color: var(--muted);
@@ -4475,7 +4475,7 @@ button.tp-fs-row:active {
   padding: 18px 0 6px;
   border-bottom: 1px solid var(--line);
   text-align: left;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 18px;
   font-weight: 700;
   color: var(--ink);
@@ -4542,7 +4542,7 @@ button.tp-fs-row:active {
   }
   .cr-what-time {
     display: block;
-    font-size: 12px;
+    font-size: var(--m-fs-12);
     line-height: 16px;
     color: var(--muted);
   }
@@ -4565,7 +4565,7 @@ button.tp-fs-row:active {
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   background: var(--surface);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -4626,7 +4626,7 @@ button.tp-fs-row:active {
   justify-content: flex-end;
 }
 .cr-review-q {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -4718,7 +4718,7 @@ button.tp-fs-row:active {
   flex: 1;
   min-width: 0;
   font-weight: 800;
-  font-size: 19px;
+  font-size: var(--m-fs-20);
   line-height: 26px;
   letter-spacing: -0.015em;
   color: var(--ink);
@@ -4766,7 +4766,7 @@ button.tp-fs-row:active {
   .tp-pop input,
   .tp-pop select,
   .tp-bare {
-    font-size: 16px;
+    font-size: var(--m-fs-16);
   }
 }
 /* Above phone width every sheet is a centered dialog (owner, Dec 2026): it opens in the middle of the screen, never at the bottom edge. */
@@ -4804,7 +4804,7 @@ button.tp-fs-row:active {
 .tp-help-sec {
   display: grid;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 21px;
 }
 .tp-help-sec + .tp-help-sec {
@@ -4812,7 +4812,7 @@ button.tp-fs-row:active {
   border-top: 1px solid var(--line);
 }
 .tp-help-h {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   font-weight: 700;
   letter-spacing: -0.005em;
@@ -4838,7 +4838,7 @@ button.tp-fs-row:active {
   min-height: 44px;
   padding: 10px 0;
   gap: 12px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 21px;
   font-weight: 600;
   letter-spacing: 0;
@@ -4855,7 +4855,7 @@ button.tp-fs-row:active {
 }
 .tp-help .lp-qa p {
   padding: 0 0 12px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 21px;
   color: var(--body-ink);
 }
@@ -4885,7 +4885,7 @@ button.tp-fs-row:active {
   border-radius: 4px;
   background: var(--surface-2);
   font-family: var(--font);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   line-height: 18px;
   text-align: center;
@@ -4910,7 +4910,7 @@ button.tp-fs-row:active {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 600;
   color: var(--ink);
@@ -4932,7 +4932,7 @@ button.tp-fs-row:active {
   border-bottom: 1px solid var(--line);
   background: none;
   text-align: left;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
@@ -4944,7 +4944,7 @@ button.tp-fsheet-row:disabled {
   opacity: 0.5;
 }
 .tp-fsheet-hint {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   font-weight: 400;
   color: var(--muted);
@@ -4959,7 +4959,7 @@ button.tp-fsheet-row:disabled {
   display: grid;
   gap: 12px;
   padding: 12px 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 /* Get started at 320px: the invite step reads "Invite", so no word breaks inside itself. */
@@ -5040,7 +5040,7 @@ button.tp-fsheet-row:disabled {
   width: 100%;
   min-width: 0;
   color: var(--ink) !important;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 .tp-search-phone input::placeholder {
   color: var(--faint) !important;
@@ -5137,7 +5137,7 @@ button.tp-fsheet-row:disabled {
   border-radius: var(--r-btn);
   background: rgba(255, 255, 255, 0.06);
   color: #fff;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   line-height: 20px;
   white-space: nowrap;
@@ -5237,7 +5237,7 @@ button.tp-fsheet-row:disabled {
 /* What each step costs or earns stays on phones, as a second line (FIRST-12). */
 .tp-phone .tp-step-h {
   display: block;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
 }
 /* Companies, Engagements, People on the first screen. */
@@ -5288,7 +5288,7 @@ button.tp-fsheet-row:disabled {
   .tp-menu-ask-acts .btn {
     width: 100%;
     min-height: 48px;
-    font-size: 15px;
+    font-size: var(--m-fs-16);
   }
 }
 .tp-sheet .tp-ftoggle {
@@ -5303,7 +5303,7 @@ button.tp-fsheet-row:disabled {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 16px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -5359,14 +5359,14 @@ button.tp-fsheet-row:disabled {
 }
 /* The card's title. */
 .tp-pcard .tp-co-name {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   letter-spacing: -0.01em;
   font-weight: 700;
 }
 .tp-pcard-line {
   margin-top: 10px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
   font-family: var(--font-num);
@@ -5388,7 +5388,7 @@ button.tp-fsheet-row:disabled {
   max-width: 100%;
 }
 .tp-pcard-title {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
@@ -5396,7 +5396,7 @@ button.tp-fsheet-row:disabled {
   overflow-wrap: anywhere;
 }
 .tp-pcard-when {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .tp-pfacts {
@@ -5418,15 +5418,15 @@ button.tp-fsheet-row:disabled {
 }
 .tp-pfact-l {
   flex: none;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .tp-pfact .tp-val {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   text-align: right;
 }
 .tp-pfact .tp-open {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
 }
 .tp-phone .add,
 .tp-sheet .add,
@@ -5453,7 +5453,7 @@ button.tp-fsheet-row:disabled {
   padding: 0;
   margin: 0;
   color: var(--pine);
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
 }
 .tp-phone button.lock .lock-rest,
 .tp-rsheet button.lock .lock-rest,
@@ -5489,7 +5489,7 @@ button.tp-fsheet-row:disabled {
 .tp-pcard-miss {
   padding: 12px 0 8px;
   border-top: 1px solid var(--surface-2);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
@@ -5539,7 +5539,7 @@ button.tp-fsheet-row:disabled {
   margin-right: 4px;
 }
 .tp-rsheet .tp-dname {
-  font-size: 24px;
+  font-size: var(--m-fs-20);
   line-height: 30px;
   letter-spacing: -0.025em;
 }
@@ -5576,7 +5576,7 @@ button.tp-fsheet-row:disabled {
   grid-template-columns: 1fr;
 }
 .tp-rsheet .tp-pform input {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   min-height: 44px;
 }
 .tp-rsheet .btn-sm {
@@ -5601,12 +5601,12 @@ button.tp-fsheet-row:disabled {
   display: grid;
   min-width: 44px;
   margin-right: 4px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 14px;
   color: var(--muted);
 }
 .tp-rsheet-bal b {
-  font-size: 18px;
+  font-size: var(--m-fs-20);
   line-height: 20px;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -5617,7 +5617,7 @@ button.tp-fsheet-row:disabled {
 }
 .tp-rsheet-none {
   flex: 1;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .tp-rsheet-bar .tp-unlockall .btn,
@@ -5653,7 +5653,7 @@ button.tp-fsheet-row:disabled {
 .tp-rsheet-cap {
   flex: 1 0 100%;
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--muted);
 }
@@ -5675,7 +5675,7 @@ button.tp-fsheet-row:disabled {
 .tp-sheet .tp-find-input input,
 .tp-sheet .input,
 .tp-sheet .select {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 .tp-sheet .input,
 .tp-sheet .select {
@@ -5768,7 +5768,7 @@ button.tp-fsheet-row:disabled {
   padding-right: 32px;
 }
 .tp-phone .tp-banners .nm-h {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
 }
 .tp-phone .tp-banners .nm-p {
@@ -5794,7 +5794,7 @@ button.tp-fsheet-row:disabled {
 }
 .tp-phone .tp-move-note {
   padding: 8px 12px 12px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 /* A phone on its side has little height: the record type lives only in the Filters sheet. */
@@ -5818,14 +5818,14 @@ button.tp-fsheet-row:disabled {
  * the editor's credit note. Card values stay at the scale's 13.5px.
  */
 .tp-phone .tp-co-dom.tp-co-site {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .tp-phone .tp-cnt,
 .tp-phone .tp-yours,
 .tp-phone .tp-ver,
 .tp-phone .tp-earn-note {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 /* Phones: "Add what you know", labeled, at the foot of the list where the thumb is. The list leaves room under its last card, and toasts sit above it. */
 .tp-fab {
@@ -5838,7 +5838,7 @@ button.tp-fsheet-row:disabled {
   padding: 0 18px 0 14px;
   gap: 8px;
   border-radius: var(--r-btn);
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   box-shadow: var(--overlay-shadow);
   transition: background var(--t), border-color var(--t), color var(--t), opacity var(--t), visibility var(--t);
 }
@@ -5916,7 +5916,7 @@ button.tp-fsheet-row:disabled {
   }
   .tp-check-card:not(.vertical) .tp-step-h {
     grid-column: 2;
-    font-size: 12px;
+    font-size: var(--m-fs-12);
     line-height: 16px;
   }
 }
@@ -5972,7 +5972,7 @@ button.tp-fsheet-row:disabled {
 }
 /* An eyebrow: the one place this popover uses capitals. */
 .tp-seat-cap {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -6005,7 +6005,7 @@ button.tp-fsheet-row:disabled {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 11px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
 }
 .tp-seat-who {
@@ -6016,10 +6016,10 @@ button.tp-fsheet-row:disabled {
 }
 .tp-seat-who b {
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .tp-seat-who span {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -6054,14 +6054,14 @@ button.tp-fsheet-row:disabled {
   color: var(--ink);
 }
 .tp-seat-none {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 18px;
   color: var(--muted);
 }
 /* "Member" or "You" after a seat holder's name. Quiet text after a dot, not a pill. */
 .tp-member-badge {
   flex: none;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   font-weight: 400;
   color: var(--muted);
   white-space: nowrap;
@@ -6151,7 +6151,7 @@ button.tp-fsheet-row:disabled {
 .tp-co-price {
   flex: none;
   margin-left: 6px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 500;
   color: var(--muted);
   white-space: nowrap;
@@ -6190,14 +6190,14 @@ button.tp-fsheet-row:disabled {
   gap: 12px;
 }
 .tp-co-hidden.big .tp-co-dom {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   margin-top: 2px;
 }
 /* What a credit buys here, in plain text. No wash. */
 .tp-hidden-note {
   margin: 12px 0 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -6212,7 +6212,7 @@ button.tp-fsheet-row:disabled {
   min-height: 44px;
   margin-top: 12px;
   border-top: 1px solid var(--line);
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -6226,21 +6226,21 @@ button.tp-fsheet-row:disabled {
 /* The latest seat's type and start month, under the function chips. */
 div.tp-pcard-when {
   margin-top: 8px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
 /* A card leads with its own facts, so its rows read at 13.5px like the rest of the card. */
 .tp-pfact .tp-covered,
 .tp-pfact .tp-lockwait {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
 }
 
 /* ---------- rate benchmarks ---------- */
 .tp-bm-lead {
   max-width: 680px;
   margin: -4px 0 20px;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   color: var(--body-ink);
 }
@@ -6262,7 +6262,7 @@ div.tp-pcard-when {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .bm-c-med {
@@ -6278,7 +6278,7 @@ div.tp-pcard-when {
   padding: 4px 12px 8px;
   background: var(--surface-2);
   text-align: right;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 20px;
   font-weight: 600;
   color: var(--muted);
@@ -6329,7 +6329,7 @@ div.tp-pcard-when {
 }
 .bm-fn-name {
   margin-right: 8px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 700;
   letter-spacing: -0.005em;
@@ -6344,7 +6344,7 @@ div.tp-pcard-when {
   height: 24px;
   margin: 2px 6px 2px 0;
   padding: 0 8px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   vertical-align: middle;
 }
 .bm-chip-mine {
@@ -6352,7 +6352,7 @@ div.tp-pcard-when {
   color: var(--pine);
 }
 .bm-med {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   font-weight: 800;
   letter-spacing: -0.01em;
   color: var(--ink);
@@ -6412,7 +6412,7 @@ div.tp-pcard-when {
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   background: var(--surface);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 21px;
 }
 .tp-bm-cta p {
@@ -6470,7 +6470,7 @@ div.tp-pcard-when {
   }
   .bm-med {
     grid-row: 2;
-    font-size: 20px;
+    font-size: var(--m-fs-20);
     line-height: 26px;
   }
   .bm-range {
@@ -6488,7 +6488,7 @@ div.tp-pcard-when {
     content: attr(data-cap);
     display: block;
     margin-bottom: 2px;
-    font-size: 12px;
+    font-size: var(--m-fs-12);
     line-height: 16px;
     font-weight: 700;
     letter-spacing: 0;
@@ -6513,7 +6513,7 @@ div.tp-pcard-when {
     align-items: flex-start;
     gap: 6px;
     padding: 3px 0 5px;
-    font-size: 14px;
+    font-size: var(--m-fs-14);
     color: var(--body-ink);
   }
   .bm-need-in .tp-bm-bar {
@@ -6590,7 +6590,7 @@ div.tp-pcard-when {
 .tp-phone .tp-pm-rows > div,
 .tp-phone .tp-pm-table,
 .tp-sheet .tp-ftoggle {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
 }
 
 /* ---------- universal search ---------- */
@@ -6620,7 +6620,7 @@ div.tp-pcard-when {
   width: 100%;
   min-width: 0;
   color: var(--ink);
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 .tp-search.tp-search-list input::placeholder {
   color: var(--faint);
@@ -6655,7 +6655,7 @@ div.tp-pcard-when {
   border: 1px dashed var(--line-strong);
   border-radius: var(--r-btn);
   background: none;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--pine);
   white-space: nowrap;
@@ -6797,7 +6797,7 @@ div.tp-pcard-when {
   line-height: 18px;
 }
 .tp-uc-bar .tp-ua-cost {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 500;
   line-height: 16px;
   color: rgba(255, 255, 255, 0.82);
@@ -6903,7 +6903,7 @@ div.tp-pcard-when {
 }
 .tp-check-line .tp-check-title {
   flex: none;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .tp-check-line .tp-check-n {
   flex: none;
@@ -6914,7 +6914,7 @@ div.tp-pcard-when {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 700;
   color: var(--pine);
@@ -6950,7 +6950,7 @@ div.tp-pcard-when {
   gap: 8px;
 }
 .tp-invite-l {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
@@ -6959,7 +6959,7 @@ div.tp-pcard-when {
   height: auto;
   padding: 10px 12px;
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
   resize: none;
@@ -6973,7 +6973,7 @@ div.tp-pcard-when {
   text-decoration: none;
 }
 .tp-invite-note {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -6999,7 +6999,7 @@ div.tp-pcard-when {
   margin: 0 0 24px;
 }
 .ys-find-h {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -7008,7 +7008,7 @@ div.tp-pcard-when {
 .ys-find-p {
   max-width: 640px;
   margin-top: 4px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
   text-wrap: pretty;
@@ -7018,7 +7018,7 @@ div.tp-pcard-when {
 }
 .ys-find-n {
   margin-top: 12px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--volt-ink);
@@ -7032,7 +7032,7 @@ div.tp-pcard-when {
   margin-top: 0;
 }
 .ys-empty .ys-find-h {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
 }
 .ys-empty-add.tp-flink {
@@ -7052,7 +7052,7 @@ div.tp-pcard-when {
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   background: var(--volt-soft);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -7080,7 +7080,7 @@ div.tp-pcard-when {
   border: 0;
   border-radius: var(--r-btn);
   background: none;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
   cursor: pointer;
@@ -7156,7 +7156,7 @@ div.tp-pcard-when {
 }
 .tp-found-dnote {
   margin: 12px 0 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -7168,7 +7168,7 @@ div.tp-pcard-when {
   border: 0;
   background: none;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--pine);
   cursor: pointer;
@@ -7185,7 +7185,7 @@ div.tp-pcard-when {
 .lr-field {
   display: grid;
   gap: 4px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
 }
 .lr-actions {
@@ -7196,7 +7196,7 @@ div.tp-pcard-when {
 .lr-note,
 .lr-err {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
@@ -7229,7 +7229,7 @@ div.tp-pcard-when {
   flex: 1 1 auto;
   min-width: 0;
   padding: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .tp-phone .nudge-go {
   min-height: 36px;
@@ -7254,7 +7254,7 @@ div.tp-pcard-when {
   background: rgba(255, 255, 255, 0.06);
   color: #fff;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -7273,7 +7273,7 @@ div.tp-pcard-when {
   border-radius: 11px;
   background: var(--volt);
   color: var(--pine);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
 }
 @media (max-width: 1179px) {
@@ -7295,7 +7295,7 @@ div.tp-pcard-when {
   padding-top: 0;
 }
 .tp-wayin-what {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -7327,7 +7327,7 @@ div.tp-pcard-when {
 .tp-rowmore {
   min-width: 32px;
   min-height: 32px;
-  font-size: 18px;
+  font-size: var(--m-fs-20);
   line-height: 1;
   letter-spacing: 1px;
 }
@@ -7362,7 +7362,7 @@ div.tp-pcard-when {
   display: none;
 }
 .tp-phone .tp-pcard .tp-co-name {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
 }
 .tp-phone .tp-pcard-line,
@@ -7418,7 +7418,7 @@ div.tp-pcard-when {
 }
 .tp-allwait-t {
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .tp-allwait-card {
@@ -7452,7 +7452,7 @@ div.tp-pcard-when {
   background: none;
   padding: 4px 2px;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--pine);
@@ -7477,7 +7477,7 @@ div.tp-pcard-when {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -7625,7 +7625,7 @@ div.tp-pcard-when {
 .tp-dsec[data-record-ways] + .tp-wayin > .tp-dsec-h {
   display: none;
 }
-.tp-pick-max { margin: 6px 0 0; font-size: 12px; color: var(--mute, #6b7280); }
+.tp-pick-max { margin: 6px 0 0; font-size: var(--m-fs-12); color: var(--mute, #6b7280); }
 
 /* ---------- the locked moment (LockedPair.tsx): Free, a locked company that fits, two choices side by side ---------- */
 .lkp {
@@ -7651,7 +7651,7 @@ div.tp-pcard-when {
 }
 .lkp-line {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   font-weight: 600;
   line-height: 1.35;
 }
@@ -7665,7 +7665,7 @@ div.tp-pcard-when {
   text-align: center;
   width: 100%;
   justify-content: center;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   white-space: normal;
   line-height: 1.2;
 }
@@ -7675,12 +7675,12 @@ div.tp-pcard-when {
   }
 }
 .lkp-compact .lkp-line {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
 }
 .lkp-bal {
   display: block;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 1.35;
   color: var(--m-ink-2, inherit);
 }
@@ -7706,13 +7706,13 @@ div.tp-pcard-when {
 .at-card h2,
 .cq h2 {
   margin: 6px 0 6px;
-  font-size: 24px;
+  font-size: var(--m-fs-20);
   line-height: 1.2;
 }
 .at-lead,
 .cq-lead {
   margin: 0 0 14px;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 .at-nums {
   display: grid;
@@ -7729,7 +7729,7 @@ div.tp-pcard-when {
 }
 .at-nums b {
   display: block;
-  font-size: 28px;
+  font-size: var(--m-fs-28);
   line-height: 1.1;
 }
 .at-acts {
@@ -7740,7 +7740,7 @@ div.tp-pcard-when {
 .at-acts .m-btn,
 .cq-yn .m-btn {
   min-height: 44px;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 .at-step {
   border-top: 1px solid var(--m-line, rgba(0, 0, 0, 0.12));
@@ -7753,7 +7753,7 @@ div.tp-pcard-when {
   padding-top: 0;
 }
 .at-credits {
-  font-size: 18px;
+  font-size: var(--m-fs-20);
   margin: 0 0 8px;
 }
 .at-facts,
@@ -7782,12 +7782,12 @@ div.tp-pcard-when {
 }
 .at-fact-t b,
 .cq-t b {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   overflow-wrap: anywhere;
 }
 .at-fact-t span,
 .cq-t span {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   opacity: 0.8;
   overflow-wrap: anywhere;
 }
@@ -7800,7 +7800,7 @@ div.tp-pcard-when {
 }
 .cq-cap {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   font-weight: 600;
 }
 @media (max-width: 520px) {
@@ -7867,7 +7867,7 @@ div.tp-pcard-when {
 }
 .lock-src {
   flex-basis: 100%;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--muted);
 }
@@ -7875,4 +7875,14 @@ div.tp-pcard-when {
 .tp-co-hidden.in-table .lock-src,
 .pt-act .lock-src {
   display: none;
+}
+
+/* A page's own heading for the new design's list template (ui3/frames.css): read out, not drawn, in the current look. */
+.tp-app:not(.ui3) .lt-title-own {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }

@@ -21,7 +21,7 @@
 }
 .hired-s {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 36px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -80,7 +80,7 @@
 }
 .hired-n {
   margin: 2px 0 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: rgba(255, 255, 255, 0.78);
   text-wrap: balance;
@@ -102,7 +102,7 @@
   background: transparent;
   color: #fff;
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   line-height: 20px;
   cursor: pointer;
@@ -138,7 +138,7 @@
 .hired-fold-t {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   text-wrap: pretty;
@@ -156,7 +156,7 @@
   border: 1px solid rgba(255, 255, 255, 0.4);
   border-radius: var(--r-chip);
   background: rgba(255, 255, 255, 0.1);
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   transition: background var(--t), border-color var(--t);
 }
@@ -195,7 +195,7 @@
 }
 .hired-cnt {
   margin-left: auto;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--muted);
 }
@@ -212,7 +212,7 @@
 }
 .hired-note {
   margin: 6px 10px 4px;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 18px;
   color: var(--muted);
 }
@@ -251,7 +251,7 @@
   align-items: baseline;
   min-width: 0;
   max-width: 100%;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -286,7 +286,7 @@
 /* Phone cards: the hire line under the firmographics. */
 .tp-pcard .hired-line {
   margin-top: 6px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 
 /* Phones: the list's children carry their own 16px gutter (as the profile pill does). */
@@ -298,7 +298,7 @@
     padding: 6px 4px 10px 12px;
   }
   .hired-s {
-    font-size: 16px;
+    font-size: var(--m-fs-16);
     line-height: 46px;
   }
   .hired-b {

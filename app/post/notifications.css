@@ -34,19 +34,19 @@
   max-width: 440px;
 }
 .nt-row-h {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   font-weight: 700;
   color: var(--ink);
 }
 .nt-row-d {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
 .nt-row-note {
   margin-top: 4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--body-ink);
 }

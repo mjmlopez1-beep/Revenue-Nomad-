@@ -28,7 +28,7 @@
   padding: 0;
   min-height: 32px;
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--pine);
   cursor: pointer;
@@ -41,7 +41,7 @@
 .ev-err {
   margin: 8px 0 0;
   color: #9b1c31;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
 }
 .ev-loading,
@@ -62,7 +62,7 @@
   margin: 0;
   flex: 1 1 420px;
   max-width: 720px;
-  font-size: 14.5px;
+  font-size: var(--m-fs-14);
   line-height: 21px;
   color: var(--muted);
 }
@@ -85,7 +85,7 @@
   border-radius: 10px;
   background: #e8f3ee;
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 19px;
 }
 .ev-note {
@@ -120,17 +120,17 @@
 }
 .ev-bfm-head strong {
   flex: 1;
-  font-size: 15.5px;
+  font-size: var(--m-fs-16);
   color: var(--ink);
 }
 .ev-bfm-p {
   margin: 8px 0 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .ev-bfm-quiet {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .ev-bfm-actions {
   display: flex;
@@ -146,7 +146,7 @@
   background: #f7f8f7;
   border: 1px solid var(--line);
   white-space: pre-wrap;
-  font: 13px/19px var(--font);
+  font: var(--m-fs-14)/19px var(--font);
   color: var(--ink);
   max-height: 320px;
   overflow: auto;
@@ -156,7 +156,7 @@
   padding: 0 0 0 22px;
   display: grid;
   gap: 12px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .ev-bfm-steps li strong {
@@ -174,7 +174,7 @@
   padding: 6px 10px;
   border-radius: 6px;
   background: #f1f3f2;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   word-break: break-all;
 }
 
@@ -204,7 +204,7 @@
   border: 0;
   outline: 0;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   background: transparent;
   color: var(--ink);
 }
@@ -213,7 +213,7 @@
   box-shadow: 0 0 0 3px rgba(7, 63, 47, 0.12);
 }
 .ev-count {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 
@@ -232,7 +232,7 @@
 .ev-thead {
   background: #fafaf7;
   border-bottom: 1px solid var(--line);
-  font-size: 11.5px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -262,20 +262,20 @@
   gap: 2px;
 }
 .ev-co-name {
-  font-size: 15.5px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 .ev-co-sub {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 17px;
   color: var(--muted);
 }
 .ev-co-add {
   flex-basis: 100%;
   margin-left: 56px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .ev-cases {
   padding: 14px 16px;
@@ -299,7 +299,7 @@
 }
 .ev-foot {
   margin: 12px 2px 0;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 
@@ -337,12 +337,12 @@
   background: #fffaf2;
 }
 .ev-tile-title {
-  font-size: 14.5px;
+  font-size: var(--m-fs-14);
   line-height: 19px;
   color: var(--ink);
 }
 .ev-tile-result {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--pine);
   font-weight: 600;
@@ -354,7 +354,7 @@
 }
 .ev-tile-meta,
 .ev-tile-used {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 17px;
   color: var(--muted);
 }
@@ -371,7 +371,7 @@
   height: 20px;
   padding: 0 8px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   background: #f1f3f2;
   color: var(--muted);
@@ -410,7 +410,7 @@
   border-radius: 8px;
   background: #fffaf2;
   border: 1px solid #e9c48f;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 19px;
 }
 .ev-grid {
@@ -428,12 +428,12 @@
   grid-column: 1 / -1;
 }
 .ev-field-k {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--ink);
 }
 .ev-field-hint {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--muted);
   font-weight: 400;
@@ -442,7 +442,7 @@
 .ev-typed .input {
   width: 100%;
   box-sizing: border-box;
-  font-size: 14.5px;
+  font-size: var(--m-fs-14);
   min-height: 40px;
 }
 .ev-field textarea.input {
@@ -471,7 +471,7 @@
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   min-height: 32px;
   cursor: pointer;
 }
@@ -492,7 +492,7 @@
 }
 .ev-vouch legend {
   padding: 0 6px;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--ink);
 }
@@ -530,7 +530,7 @@
   border-top: 1px solid var(--line);
 }
 .ev-form-state {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .ev-remove {
@@ -538,7 +538,7 @@
 }
 .ev-confirm span {
   flex: 1 1 260px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
 }
 
 /* ----- tags: search and quick picks ----- */
@@ -564,7 +564,7 @@
   border-radius: 999px;
   background: #e8f3ee;
   color: var(--pine);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
 }
 .ev-tagpicks .ev-tagchip {
@@ -596,7 +596,7 @@
   border: 1px solid var(--line-input, var(--line));
   border-radius: 8px;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .ev-tagbox input:focus {
   outline: 0;
@@ -626,14 +626,14 @@
   gap: 12px;
   padding: 8px 10px;
   border-radius: 6px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   cursor: pointer;
 }
 .ev-taglist li.on {
   background: #e8f3ee;
 }
 .ev-taglist-sub {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -644,7 +644,7 @@
   gap: 6px;
 }
 .ev-tagpicks-k {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--muted);
   margin-right: 2px;
@@ -656,7 +656,7 @@
   border-radius: 999px;
   background: #fff;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
   cursor: pointer;
 }
@@ -707,21 +707,21 @@
   background: var(--pine);
 }
 .ev-wiz-n {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
   font-weight: 600;
 }
 .ev-wiz-head h2,
 .ev-wiz-done h2 {
   margin: 14px 0 4px;
-  font-size: 21px;
+  font-size: var(--m-fs-20);
   line-height: 27px;
   color: var(--ink);
 }
 .ev-wiz-head p,
 .ev-wiz-done > p {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .ev-seatpicks {
@@ -761,11 +761,11 @@
   min-width: 0;
 }
 .ev-seatpick-t strong {
-  font-size: 14.5px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .ev-seatpick-t span {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .ev-seatpick-has {
@@ -805,7 +805,7 @@
 }
 .ev-wiz-alt-t {
   flex: 1 1 280px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .ev-wiz-card {
@@ -821,7 +821,7 @@
 .ev-wiz-card span {
   color: var(--pine);
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
 }
 
 /* ----- phones: the company over its case studies ----- */
@@ -898,7 +898,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   padding: 1px 9px;
   border-radius: 999px;
@@ -907,14 +907,14 @@
 }
 .ev-upg-title {
   margin: 0;
-  font-size: 28px;
+  font-size: var(--m-fs-28);
   line-height: 34px;
   font-weight: 800;
   color: var(--ink);
 }
 .ev-upg-lead {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   color: var(--body-ink);
 }
@@ -938,13 +938,13 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 19px;
   color: var(--body-ink);
 }
 .ev-upg-points strong {
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .ev-upg-tick {
   flex: none;
@@ -964,7 +964,7 @@
   gap: 10px 14px;
 }
 .ev-upg-note {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 
@@ -1029,5 +1029,5 @@
 
 /* Sent from a proposal: the add form with a start, and where a case study is used. */
 .ev-handoff { margin: 0 0 18px; }
-.ev-handoff-note, .ev-usedin { margin: 0 0 10px; font-size: 13.5px; color: var(--m-muted, #5c625c); }
+.ev-handoff-note, .ev-usedin { margin: 0 0 10px; font-size: var(--m-fs-14); color: var(--m-muted, #5c625c); }
 .ev-usedin a { color: inherit; font-weight: 600; text-underline-offset: 3px; }

@@ -35,13 +35,13 @@
   margin: 0 0 28px;
 }
 .pe-h2 {
-  font-size: 18px;
+  font-size: var(--m-fs-20);
   line-height: 24px;
   margin: 0 0 4px;
   color: var(--ink);
 }
 .pe-h4 {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   margin: 0 0 6px;
   color: var(--ink);
@@ -49,17 +49,17 @@
 .pe-sub {
   margin: 0 0 12px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .pe-muted {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .pe-eyebrow {
   margin: 0 0 4px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   font-weight: 650;
   letter-spacing: 0.02em;
@@ -74,7 +74,7 @@
 }
 .pe-limits {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 
 /* A person. */
@@ -105,14 +105,14 @@
 }
 .pe-name {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 .pe-title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
   overflow-wrap: anywhere;
@@ -127,13 +127,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
 }
 .pe-av-sm {
   width: 28px;
   height: 28px;
-  font-size: 11px;
+  font-size: var(--m-fs-12);
 }
 /* Chips wrap inside the card, never over their neighbours. */
 .pe-chips {
@@ -150,12 +150,12 @@
   padding: 3px 8px;
   white-space: normal;
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
 }
 .pe-line {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--body-ink);
   overflow-wrap: anywhere;
@@ -180,7 +180,7 @@
   border-radius: 999px;
   padding: 2px 8px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--muted);
   cursor: pointer;
@@ -200,7 +200,7 @@
   background: none;
   padding: 4px 2px;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
   text-decoration: underline;
   cursor: pointer;
@@ -246,7 +246,7 @@
   background: var(--bg);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .pe-lead-meta {
@@ -286,7 +286,7 @@
   flex-direction: column;
 }
 .pe-team-t span {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .pe-teamed {
@@ -325,7 +325,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .pe-thread-box {
   background: var(--bg);
@@ -335,7 +335,7 @@
 }
 .pe-prompt {
   margin: 0 0 10px;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   font-weight: 650;
   color: var(--pine);
@@ -364,19 +364,19 @@
 }
 .pe-post-who {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .pe-post-text {
   margin: 2px 0 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .pe-wayslist {
   margin: 0 0 12px;
   padding-left: 18px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 22px;
 }
 
@@ -412,7 +412,7 @@ p.pe-lead {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--ink);
 }
@@ -453,7 +453,7 @@ p.pe-lead {
   flex-direction: column;
 }
 .pe-pick-t span {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--muted);
 }
@@ -466,7 +466,7 @@ p.pe-lead {
 .pe-err {
   margin: 0;
   color: var(--red);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .pe-cpick-list {
   list-style: none;
@@ -490,7 +490,7 @@ p.pe-lead {
   cursor: pointer;
 }
 .pe-cpick-b span {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .pe-acts {
@@ -511,7 +511,7 @@ p.pe-lead {
 }
 .pe-space-co {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--m-fs-20);
 }
 .pe-linkish {
   appearance: none;
@@ -539,7 +539,7 @@ p.pe-lead {
 .pe-pair-one > span:last-child {
   display: flex;
   flex-direction: column;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 17px;
 }
 .pe-pair-one > span:last-child span {
@@ -571,7 +571,7 @@ p.pe-lead {
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: var(--r-btn);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .pe-stages li span {
   color: var(--muted);
@@ -584,7 +584,7 @@ p.pe-lead {
 .pl-peer {
   display: block;
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   font-weight: 600;
   color: var(--pine);
@@ -643,11 +643,11 @@ p.pe-lead {
   gap: 8px;
 }
 .pe-find-l {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
 }
 .pe-find-in {
   min-height: 44px;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 .pe-found {
   list-style: none;
@@ -682,7 +682,7 @@ p.pe-lead {
 }
 .pe-invite-h {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--m-fs-20);
   line-height: 26px;
   font-weight: 700;
   color: var(--ink);
@@ -703,7 +703,7 @@ p.pe-lead {
   font-weight: 600;
 }
 .pe-joined .pe-lead-line b {
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 .pe-joins {
   margin: 0 0 16px;

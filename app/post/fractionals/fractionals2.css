@@ -20,7 +20,7 @@
 }
 .fy-big {
   height: 44px !important;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 700;
   justify-content: center;
   flex: none;
@@ -47,7 +47,7 @@
   opacity: 0.5;
 }
 .fy-sub {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--muted);
 }
@@ -63,12 +63,12 @@
   min-width: 0;
 }
 .fy-k {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--muted);
 }
 .fy-note {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--body-ink);
 }
@@ -78,7 +78,7 @@
   border: 0;
   background: transparent;
   color: var(--pine);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -95,7 +95,7 @@
   text-decoration: underline;
 }
 .fy-pill {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   border-radius: 999px;
   padding: 2px 9px;
@@ -124,7 +124,7 @@
   border-radius: 999px;
   background: #ff5a1f;
   color: #fff;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
 }
 .fy-av {
@@ -140,7 +140,7 @@
 .fy-av-me {
   background: var(--pine);
   color: #fff;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .fy-who {
   display: flex;
@@ -166,7 +166,7 @@
   white-space: nowrap;
 }
 .fy-two > span:first-child {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 
@@ -198,7 +198,7 @@
 }
 .fy-leadcol-h h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 800;
   color: var(--ink);
 }
@@ -223,7 +223,7 @@
   gap: 1px;
 }
 .fy-lead-t strong {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--ink);
 }
@@ -237,7 +237,7 @@
   margin: 0;
   padding-top: 6px;
   border-top: 1px solid #eef1ef;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 
@@ -262,7 +262,7 @@
   border: 0;
   border-bottom: 3px solid transparent;
   background: transparent;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: #28322d;
   white-space: nowrap;
   cursor: pointer;
@@ -289,7 +289,7 @@
   border: 0;
   background: #fff;
   color: #28322d;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   cursor: pointer;
 }
 .fy-seg button.on {
@@ -308,7 +308,7 @@
   border: 1px solid var(--pine);
   background: #fff;
   color: var(--pine);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   cursor: pointer;
 }
@@ -348,14 +348,14 @@
   flex: 1;
   min-width: 0;
   border: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
   outline: none;
   background: transparent;
 }
 .fy-headline {
   margin-left: auto;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: #28322d;
 }
 .fy-chips {
@@ -367,13 +367,13 @@
   gap: 6px;
   padding: 8px 18px;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .fy-chip {
   min-height: 36px;
   padding: 0 11px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   border: 1px solid var(--line-strong);
   background: #fff;
   color: #28322d;
@@ -396,7 +396,7 @@
   background: #fff;
   color: #28322d;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   max-width: 170px;
 }
 .fy-picker.on select {
@@ -411,7 +411,7 @@
   border: 0;
   background: transparent;
   color: var(--pine);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   text-decoration: underline;
   cursor: pointer;
@@ -425,7 +425,7 @@
   gap: 6px 8px;
   padding: 6px 18px;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .fy-ichip {
   padding: 3px 10px;
@@ -440,7 +440,7 @@
   gap: 8px;
   padding: 10px 18px;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .fy-net-h {
@@ -450,7 +450,7 @@
   gap: 4px 12px;
 }
 .fy-net-h strong {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   color: var(--ink);
 }
 .fy-net-h span {
@@ -482,11 +482,11 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 10px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .fy-three-h h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   font-weight: 800;
   color: var(--ink);
 }
@@ -505,11 +505,11 @@
   gap: 8px;
 }
 .fy-three-card strong {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   color: var(--ink);
 }
 .fy-why {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .fy-three-acts {
@@ -522,7 +522,7 @@
   justify-content: center;
 }
 .fy-selnote {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 
 /* ----- the table ----- */
@@ -557,7 +557,7 @@
   color: inherit;
 }
 .fy-name {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 700;
   color: var(--ink);
   white-space: nowrap;
@@ -593,7 +593,7 @@
   border-radius: 999px;
   background: #fff;
   color: var(--pine);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   cursor: pointer;
 }
@@ -629,11 +629,11 @@
   border: 2px solid var(--pine);
 }
 .fy-card-t {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .fy-card-line {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .fy-card-acts {
@@ -675,7 +675,7 @@
   min-height: 44px;
   padding: 0 8px 0 14px;
   border-bottom: 1px solid var(--line);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   position: sticky;
   top: 0;
   background: #fff;
@@ -692,7 +692,7 @@
 }
 .fy-card-name {
   margin: 0;
-  font-size: 19px;
+  font-size: var(--m-fs-20);
   line-height: 24px;
   font-weight: 800;
   color: var(--ink);
@@ -701,7 +701,7 @@
   outline: none;
 }
 .fy-card-title {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .fy-headline-own {
@@ -709,7 +709,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -738,14 +738,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
 }
 .fy-schip {
   padding: 2px 8px;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
   color: #28322d;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
 }
 .fy-seats {
   list-style: none;
@@ -762,15 +762,15 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .fy-case strong {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .fy-conn-h {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .fy-conn {
@@ -779,7 +779,7 @@
   gap: 1px;
   padding-top: 8px;
   border-top: 1px solid #eef1ef;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -796,7 +796,7 @@
   gap: 8px;
   border: 1px solid var(--line);
   background: #fff;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .fy-mine-first {
   border: 2px solid var(--pine);
@@ -836,7 +836,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--ink);
   text-align: left;
@@ -871,7 +871,7 @@
   border-top: 1px solid #eef1ef;
   display: flex;
   flex-direction: column;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
 }
 .fy-mynet .fy-link {
@@ -889,7 +889,7 @@
 }
 .fy-extra h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   font-weight: 800;
   color: var(--ink);
 }

@@ -7,7 +7,7 @@
   flex-direction: column;
   gap: 12px;
   color: var(--body-ink, #28322d);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   min-width: 0;
 }
@@ -16,7 +16,7 @@
   outline-offset: 2px;
 }
 .lx-h {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   color: #0a1a13;
 }
@@ -24,7 +24,7 @@
 .lx-foot,
 .lx-note {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: #5b6661;
 }
 .lx-early {
@@ -66,7 +66,7 @@
   min-width: 0;
 }
 .lx-box > strong {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: #0a1a13;
 }
 .lx-box ul {
@@ -93,18 +93,18 @@
 }
 .lx-n {
   margin-left: 4px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: #5b6661;
 }
 .lx-takes {
   display: block;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 17px;
   color: #5b6661;
 }
 .lx-never p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .lx-never .lx-files {
   color: #5b6661;
@@ -124,7 +124,7 @@
 }
 .lx-uses legend {
   font-weight: 800;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: #0a1a13;
   margin-bottom: 4px;
 }
@@ -162,7 +162,7 @@
   cursor: default;
 }
 .lx-count {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: #0b6b45;
   font-weight: 600;
 }
@@ -174,7 +174,7 @@
   gap: 4px;
   padding: 1px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   background: #eef2f0;
   color: #073f2f;
@@ -223,7 +223,7 @@
 }
 .lx-seats-h {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--m-fs-20);
   line-height: 24px;
   color: #0a1a13;
 }
@@ -250,7 +250,7 @@
   overflow-wrap: anywhere;
 }
 .lx-seat-t span {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: #5b6661;
 }
 .lx-seat-acts {
@@ -280,7 +280,7 @@
   color: #28322d;
 }
 .lx-proof-by {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: #073f2f;
 }

@@ -7,7 +7,7 @@
 }
 .kn-sub,
 .kn-meta {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--body-ink, #4a5a54);
 }
@@ -52,13 +52,13 @@
   flex: 1 1 auto;
 }
 .kn-line {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 .kn-go {
   flex: none;
-  font-size: 20px;
+  font-size: var(--m-fs-20);
   color: var(--pine, #073f2f);
 }

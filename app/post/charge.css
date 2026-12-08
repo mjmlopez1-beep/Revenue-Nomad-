@@ -8,7 +8,7 @@
 }
 .ch-unit {
   font-weight: 500;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   letter-spacing: 0;
   color: var(--muted);
 }
@@ -17,7 +17,7 @@
 }
 .ch-for {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -26,14 +26,14 @@
 }
 .ch-big {
   margin: 2px 0 0;
-  font-size: 28px;
+  font-size: var(--m-fs-28);
   line-height: 34px;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--ink);
 }
 .ch-per {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 500;
   letter-spacing: 0;
@@ -41,7 +41,7 @@
 }
 .ch-sub {
   margin: -4px 0 0;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -50,7 +50,7 @@
 }
 .ch-none {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 21px;
   color: var(--body-ink);
 }
@@ -77,13 +77,13 @@
 }
 .ch-range-lbl {
   font-family: var(--font-num);
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   fill: var(--ink);
 }
 .ch-range-tick {
   font-family: var(--font-num);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   fill: var(--muted);
 }
 .ch-key {
@@ -92,7 +92,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -127,7 +127,7 @@
   padding: 10px 14px;
   border-radius: var(--r-btn);
   background: var(--pine-8);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -139,7 +139,7 @@
   min-height: 36px;
   padding: 6px 0;
   border-top: 1px solid var(--surface-2);
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -176,7 +176,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 2px 8px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .ch-share-go .plus1 {
@@ -194,7 +194,7 @@
 }
 .ch-fine {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 19px;
   color: var(--muted);
 }

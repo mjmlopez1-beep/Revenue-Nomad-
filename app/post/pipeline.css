@@ -7,10 +7,10 @@
 /* ---------- a stage: a Chip on the status scale (PipelineParts.tsx StageChip) ---------- */
 .pl-stage {
   height: 22px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
 }
 .pl-how {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 18px;
   color: var(--muted);
 }
@@ -22,7 +22,7 @@
 .pl-fix-s {
   list-style: none;
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 28px;
   font-weight: 600;
   color: var(--muted);
@@ -59,7 +59,7 @@
   background: var(--surface);
 }
 .pl-ask-q {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   font-weight: 600;
   color: var(--ink);
@@ -85,7 +85,7 @@
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 19px;
   color: var(--body-ink);
 }
@@ -97,7 +97,7 @@
 }
 .pl-log-more {
   margin-top: 4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .pl-note {
   display: grid;
@@ -125,7 +125,7 @@
   gap: 8px;
 }
 .pl-note-n {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 /* A long word or link in a note wraps instead of widening the drawer. */
@@ -174,13 +174,13 @@
   min-width: 0;
 }
 .pl-fu-title {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   font-weight: 700;
   color: var(--ink);
 }
 .pl-fu-line {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -202,7 +202,7 @@
 }
 .pl-fu-more {
   justify-self: start;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 
 /* ---------- the record's block ---------- */
@@ -211,7 +211,7 @@
 }
 .pl-block-who,
 .pl-block-next {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 21px;
   color: var(--body-ink);
 }
@@ -226,7 +226,7 @@
   margin-top: 10px;
 }
 .pl-block-all {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 
 /* ---------- the page ---------- */
@@ -234,13 +234,13 @@
 .pl-sees {
   max-width: 640px;
   margin: -12px 0 20px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
 .pl-empty {
   margin: 12px 0;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   color: var(--muted);
 }
 .pl-page > .empty-state {
@@ -267,7 +267,7 @@
   display: flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 22px;
   font-weight: 700;
   color: var(--ink);
@@ -277,7 +277,7 @@
   color: var(--muted);
 }
 .pl-col-none {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 19px;
   color: var(--muted);
 }
@@ -314,18 +314,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 700;
   color: var(--ink);
 }
 .pl-card-to {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--body-ink);
 }
 .pl-card-next {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   font-weight: 600;
   color: var(--ink);
@@ -367,7 +367,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-btn);
   background: var(--surface);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .pl-intro-t {
@@ -386,7 +386,7 @@
   margin: 0;
   padding: 8px 16px;
   border-bottom: 1px solid var(--line);
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
   background: var(--surface-2);
@@ -413,7 +413,7 @@
   gap: 14px;
 }
 .pl-won-lead {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 21px;
   color: var(--body-ink);
 }
@@ -441,7 +441,7 @@
 .pl-won-f {
   display: grid;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   font-weight: 600;
   color: var(--muted);
@@ -454,7 +454,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14.5px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--ink);
 }
@@ -466,7 +466,7 @@
 .pl-won-v,
 .pl-won-intro,
 .pl-won-seat {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -484,11 +484,11 @@
 /* a few quick picks about a client just won (ClientPicks): optional, each a normal company fact */
 .cp-picks { display: flex; flex-direction: column; gap: 12px; }
 /* Its heading is a whole line (the shared .mn-k is a 56px key column elsewhere, which broke it one word a line). */
-.cp-picks > legend.mn-k { width: auto; float: none; padding: 0; margin: 0 0 2px; font-size: 15px; line-height: 20px; font-weight: 700; color: var(--ink); }
-.cp-note { margin: 0; font-size: 13px; color: var(--muted); }
+.cp-picks > legend.mn-k { width: auto; float: none; padding: 0; margin: 0 0 2px; font-size: var(--m-fs-16); line-height: 20px; font-weight: 700; color: var(--ink); }
+.cp-note { margin: 0; font-size: var(--m-fs-14); color: var(--muted); }
 .cp-q { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-.cp-ql { font-size: 13.5px; font-weight: 600; color: var(--ink); }
-.cp-done { font-size: 13.5px; color: var(--pine); font-weight: 600; }
+.cp-ql { font-size: var(--m-fs-14); font-weight: 600; color: var(--ink); }
+.cp-done { font-size: var(--m-fs-14); color: var(--pine); font-weight: 600; }
 /* The Won sheet's heading: whole words on as few lines as fit, never squeezed to one word a line beside the Done button. */
 .pl-won-sheet .tp-sheet-head {
   flex-wrap: nowrap;

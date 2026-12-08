@@ -7,7 +7,7 @@
   background: var(--surface);
 }
 .fs-h {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -15,7 +15,7 @@
 .fs-p {
   max-width: 640px;
   margin-top: 4px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -33,7 +33,7 @@
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   cursor: pointer;
 }
@@ -54,12 +54,12 @@
 }
 .fs-err {
   margin-top: 8px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ember-ink);
 }
 .fs-said {
   margin: 16px 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }

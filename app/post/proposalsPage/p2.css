@@ -43,19 +43,19 @@
 }
 .p2-head h1 {
   margin: 0;
-  font-size: 28px;
+  font-size: var(--m-fs-28);
   line-height: 1.2;
   letter-spacing: -0.01em;
 }
 .p2-muted {
   color: var(--p2-ink3);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .p2-pill {
   display: inline-flex;
   align-items: center;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   padding: 2px 9px;
   border-radius: 999px;
@@ -65,7 +65,7 @@
 }
 .p2-k {
   margin: 0 0 8px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -87,11 +87,11 @@
 }
 .p2-new-h h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--m-fs-20);
 }
 .p2-new > .p2-muted {
   margin: 4px 0 14px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   color: var(--p2-ink2);
 }
 .p2-search {
@@ -100,7 +100,7 @@
   padding: 0 16px;
   border-radius: 12px;
   background: var(--p2-soft);
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 .p2-cols {
   display: grid;
@@ -158,7 +158,7 @@
   display: grid;
   place-items: center;
   background: var(--p2-soft);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--p2-ink2);
 }
@@ -178,7 +178,7 @@
   font-weight: 600;
 }
 .p2-row-m .p2-muted {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .p2-go {
   font-weight: 600;
@@ -207,7 +207,7 @@
 }
 .p2-mine-h h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--m-fs-20);
 }
 .p2-filters {
   display: flex;
@@ -221,7 +221,7 @@
   border: 1px solid var(--p2-line2);
   background: #fff;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   cursor: pointer;
 }
 .p2-filter[aria-pressed="true"] {
@@ -258,7 +258,7 @@
   color: var(--pine);
 }
 .p2-next .p2-muted {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 
 /* ---------- the document: progress line, rail ---------- */
@@ -275,7 +275,7 @@
   align-items: center;
   gap: 6px 8px;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .p2-chip {
@@ -286,7 +286,7 @@
   background: #fff1c7;
   color: #6b4f00;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   cursor: pointer;
 }
@@ -340,7 +340,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .p2-card p {
@@ -354,15 +354,15 @@
 }
 .p2-card-h h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
 }
 .p2-big {
-  font-size: 24px;
+  font-size: var(--m-fs-20);
   font-weight: 700;
   line-height: 30px;
 }
 .p2-big .p2-muted {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 400;
 }
 .p2-chips {
@@ -383,7 +383,7 @@
   cursor: pointer;
 }
 .p2-fee span {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--p2-ink3);
 }
 .p2-fee[aria-pressed="true"] {
@@ -397,7 +397,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--p2-ink2);
 }
 .p2-cases li {
@@ -414,7 +414,7 @@
   min-width: 0;
 }
 .p2-cases .p2-muted {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .p2-switch {
   flex: none;
@@ -458,7 +458,7 @@
 }
 .p2-line .p2-muted {
   display: block;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
 }
 .p2-more summary {
   cursor: pointer;
@@ -498,7 +498,7 @@
   place-items: center;
   background: #fff;
   border: 1px solid var(--p2-line2);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
 }
 .p2-signer,
@@ -516,7 +516,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: var(--p2-ink2);
 }
@@ -541,17 +541,17 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .p2-mode legend {
   font-weight: 600;
   margin-bottom: 4px;
 }
 .p2-duty {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
 }
 .p2-why {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: #8a3a12;
 }
 .p2-hits {
@@ -611,11 +611,11 @@
   padding: 0;
   display: grid;
   gap: 4px;
-  font-size: 0.9rem;
+  font-size: var(--m-fs-14);
 }
 .p2-brief {
   margin: 6px 0;
-  font-size: 0.9rem;
+  font-size: var(--m-fs-14);
 }
 .p2-brief summary {
   cursor: pointer;

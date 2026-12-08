@@ -12,7 +12,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
   white-space: nowrap;
@@ -37,7 +37,7 @@
 }
 /* Hiring now: how fresh the open roles are. */
 .tp-scanline {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -52,7 +52,7 @@
 .tp-bm-note {
   max-width: 680px;
   margin-top: 12px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -75,7 +75,7 @@
 .tp-bm-share-lead {
   max-width: 640px;
   margin-top: -8px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -90,7 +90,7 @@
   height: 32px;
 }
 .tp-bm-opt {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 400;
   color: var(--faint);
 }
@@ -102,7 +102,7 @@
 }
 .tp-bm-earn {
   flex: 1 1 200px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   color: var(--muted);
 }
@@ -119,7 +119,7 @@
 .tp-phone .tp-bm-share .input,
 .tp-phone .tp-bm-share .select {
   min-height: 44px;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 .tp-phone .tp-bm-share .tp-seg-b {
   height: 44px;
@@ -137,7 +137,7 @@
   border-top: 1px solid var(--line);
 }
 .tp-bm-mine-h {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   font-weight: 700;
   letter-spacing: -0.005em;
@@ -145,7 +145,7 @@
 .tp-bm-mine-p {
   max-width: 640px;
   margin-top: 2px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -160,7 +160,7 @@
   gap: 16px;
   min-height: 44px;
   border-top: 1px solid var(--surface-2);
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .tp-bm-mine-row:first-child {
@@ -217,7 +217,7 @@
 }
 .tp-pm-sub {
   margin-top: 2px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -270,7 +270,7 @@
 .tp-pm-leads-act .tp-pm-select {
   width: auto;
   min-height: 32px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .tp-phone .tp-pm-card-top .btn {
   min-height: 44px;
@@ -286,7 +286,7 @@
   gap: 12px;
   padding: 7px 0;
   border-top: 1px solid var(--surface-2);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .tp-pm-rows > div:first-child {
@@ -305,7 +305,7 @@
 }
 .tp-pm-h3 {
   margin: 16px 0 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   letter-spacing: 0;
@@ -335,7 +335,7 @@
   grid-template-columns: minmax(96px, 150px) minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .tp-pm-bar-l {
@@ -389,7 +389,7 @@
   width: 100%;
   margin-top: 8px;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .tp-pm-table th,
@@ -408,7 +408,7 @@
 }
 .tp-pm-table thead th {
   border-bottom: 1px solid var(--line);
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 20px;
   font-weight: 600;
   color: var(--muted);
@@ -485,7 +485,7 @@
 .tp-pm-item {
   padding: 10px 0;
   border-top: 1px solid var(--surface-2);
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .tp-pm-item:first-child {
@@ -522,7 +522,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-btn);
   background: var(--surface-2);
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -553,7 +553,7 @@
   gap: 8px 20px;
   padding: 10px 0;
   border-top: 1px solid var(--surface-2);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }
@@ -573,7 +573,7 @@
   color: var(--muted);
 }
 .tp-jobs-l {
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
 }
 .tp-jobs-pick {
@@ -584,7 +584,7 @@
 .tp-jobs-pick .tp-pm-select {
   width: auto;
   min-height: 32px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .tp-jobs-off {
   font-weight: 600;
@@ -673,7 +673,7 @@
   border: 0;
   border-radius: var(--r-btn);
   background: none;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--muted);
 }
@@ -722,7 +722,7 @@
 /* Rate benchmarks: functions with no figure yet, as one line under the table (Benchmarks.tsx). */
 .tp-bm-later {
   margin: 12px 0 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 22px;
   color: var(--muted);
 }
@@ -745,7 +745,7 @@
 
 /* [ux ws3] Rates: the member's own empty function says how far it is and opens the share form in place; the footnotes fold. */
 .bm-table td.bm-ownempty {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
   text-align: left;
 }
@@ -803,7 +803,7 @@ details.tp-bm-note > summary {
 }
 .tp-hl-h {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--m-fs-20);
   line-height: 26px;
   font-weight: 700;
   color: var(--ink);
@@ -848,19 +848,19 @@ details.tp-bm-note > summary {
   border-left-color: var(--red);
 }
 .tp-hl-said-t {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
 }
 .tp-hl-said-d {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
 .tp-hl-wait summary {
   min-height: 32px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--pine);
@@ -874,7 +874,7 @@ details.tp-bm-note > summary {
 .tp-hl-wait ul {
   margin: 8px 0 0;
   padding-left: 18px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -915,7 +915,7 @@ details.tp-bm-note > summary {
   flex: 1 1 260px;
   min-width: 0;
   font-family: var(--font-num);
-  font-size: 12px;
+  font-size: var(--m-fs-12);
 }
 .tp-tm-table th[scope="row"] {
   overflow-wrap: anywhere;

@@ -19,7 +19,7 @@
   white-space: nowrap;
 }
 .mv-head-s {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -111,7 +111,7 @@
 }
 .mv-label {
   display: block;
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 20px;
   font-weight: 600;
   color: var(--muted);
@@ -126,7 +126,7 @@
   display: inline-block;
   padding: 0 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--m-fs-12);
   line-height: 18px;
   font-weight: 700;
   letter-spacing: 0.01em;
@@ -147,7 +147,7 @@
 .mv-chip {
   height: 20px;
   padding: 0 7px;
-  font-size: 11.5px;
+  font-size: var(--m-fs-12);
   border-radius: 999px;
 }
 .mv-co-open {
@@ -179,7 +179,7 @@
 }
 .mv-name {
   display: block;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -190,7 +190,7 @@
 }
 .mv-facts {
   display: block;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
   white-space: nowrap;
@@ -199,7 +199,7 @@
 }
 .mv-why {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -214,7 +214,7 @@
   border-radius: 50%;
   background: var(--sand);
   color: var(--pine);
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 800;
   letter-spacing: 0.01em;
 }
@@ -234,7 +234,7 @@
   flex: 1;
 }
 .mv-who-n {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -245,7 +245,7 @@
 }
 .mv-who-x {
   margin: 0;
-  font-size: 14.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 650;
   color: var(--ink);
@@ -254,7 +254,7 @@
   color: var(--body-ink);
 }
 .mv-who-s {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
   overflow: hidden;
@@ -270,20 +270,20 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
   min-width: 0;
 }
 .mv-who-line.mv-quiet {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .mv-who-line > .chip {
   flex: none;
 }
 .mv-do-t {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -291,7 +291,7 @@
 }
 .mv-do-p {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -327,7 +327,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 700;
   color: var(--pine);
@@ -355,7 +355,7 @@
   border-radius: 6px;
   background: var(--volt);
   color: var(--pine);
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 20px;
   font-weight: 700;
 }
@@ -364,12 +364,12 @@
 }
 .mv-none {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 22px;
   color: var(--body-ink);
 }
 .mv-none-more {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 /* Under the moves: the month's count, and the one line about Google. Quiet. */
@@ -382,7 +382,7 @@
 .mv-tally,
 .mv-google {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -448,7 +448,7 @@
   .mv-av {
     width: 36px;
     height: 36px;
-    font-size: 12.5px;
+    font-size: var(--m-fs-12);
   }
   .mv-acts .mv-main {
     flex: 1;
@@ -466,13 +466,13 @@
   margin: 0;
 }
 .mv-role-t {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
 }
 .mv-role-f {
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--body-ink);
 }
@@ -484,7 +484,7 @@
   min-width: 0;
 }
 .mv-find-h {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 18px;
   font-weight: 650;
   color: var(--body-ink);
@@ -501,7 +501,7 @@
   border-radius: 6px;
   background: var(--volt);
   color: var(--pine);
-  font-size: 12.5px;
+  font-size: var(--m-fs-12);
   line-height: 20px;
   font-weight: 700;
   text-decoration: none;

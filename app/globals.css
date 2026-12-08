@@ -28,6 +28,24 @@
  *   app/post/post.css         the signed-in app
  */
 :root {
+  /* The type scale (owner, production audit 2026-12-07): six sizes only. Every font size in the app is one of these. */
+  --m-fs-12: 12px;
+  --m-fs-14: 14px;
+  --m-fs-16: 16px;
+  --m-fs-20: 20px;
+  --m-fs-28: 28px;
+  --m-fs-40: 40px;
+  /* Spacing in steps of 8px (half a step, 4px, only inside small controls). */
+  --m-sp-h: 4px;
+  --m-sp-1: 8px;
+  --m-sp-2: 16px;
+  --m-sp-3: 24px;
+  --m-sp-4: 32px;
+  --m-sp-5: 40px;
+  --m-sp-6: 48px;
+  --m-sp-8: 64px;
+  /* The smallest tap target. */
+  --m-tap: 44px;
   --pine: #073f2f;
   --pine-hover: #0e5640;
   --pine-8: rgba(7, 63, 47, 0.08);
@@ -107,7 +125,7 @@ body {
   background: var(--bg);
   color: var(--body-ink);
   font-family: var(--font);
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
@@ -217,7 +235,7 @@ pre {
   background: var(--surface);
   color: var(--ink);
   font-weight: 700;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   white-space: nowrap;
   text-decoration: none;
@@ -304,12 +322,12 @@ pre {
 .btn-sm {
   min-height: 32px;
   padding: 0 10px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .btn-lg {
   min-height: 48px;
   padding: 0 22px;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 
 /* ---------- inputs ---------- */
@@ -321,7 +339,7 @@ pre {
   border: 1px solid var(--line-input);
   border-radius: var(--r-btn);
   background: var(--surface);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 /* The app's own chevron, not the browser's arrow (the same 2px stroke as the Sort button). */
 .select {
@@ -338,7 +356,7 @@ pre {
   .input,
   .select,
   textarea {
-    font-size: 16px;
+    font-size: var(--m-fs-16);
   }
 }
 .input,
@@ -377,7 +395,7 @@ pre {
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--body-ink);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0;
@@ -491,7 +509,7 @@ pre {
   align-items: center;
   gap: 5px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -518,7 +536,7 @@ button.lock {
 }
 /* The price at rest, beside the lock: a click is never a surprise (it is the label's price, quieter). */
 .lock-price {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 500;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -562,7 +580,7 @@ button.lock {
   position: static;
   transform: none;
   display: inline-flex;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -661,7 +679,7 @@ button.lock.later .lock-cta {
   border: 1px dashed var(--line-strong);
   background: transparent;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -692,7 +710,7 @@ button.add:active {
   border: 1px solid var(--line);
   background: #fff;
   object-fit: contain;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 800;
   overflow: hidden;
 }
@@ -700,7 +718,7 @@ button.add:active {
   width: 44px;
   height: 44px;
   border-radius: 10px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
 }
 
 /*
@@ -852,7 +870,7 @@ body:has(.m-tabbar) .toasts {
   border-radius: var(--r-card);
   background: var(--ink);
   color: #fff;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   box-shadow: var(--overlay-shadow);
   animation: toast-in var(--t) ease-out;
@@ -885,7 +903,7 @@ body:has(.m-tabbar) .toasts {
   border-radius: var(--r-btn);
   background: transparent;
   color: var(--volt);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
 }
 .toast-btn:hover {
@@ -942,7 +960,7 @@ body:has(.m-tabbar) .toasts {
 /* ---------- type: one class a role, sizes 12/13/14/15/17/22/28 only ---------- */
 .t-page {
   margin: 0;
-  font-size: 28px;
+  font-size: var(--m-fs-28);
   line-height: 34px;
   font-weight: 800;
   letter-spacing: -0.025em;
@@ -950,7 +968,7 @@ body:has(.m-tabbar) .toasts {
 }
 .t-title {
   margin: 0;
-  font-size: 22px;
+  font-size: var(--m-fs-20);
   line-height: 28px;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -958,7 +976,7 @@ body:has(.m-tabbar) .toasts {
 }
 .t-section {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -966,34 +984,34 @@ body:has(.m-tabbar) .toasts {
 }
 .t-sub {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   font-weight: 700;
   letter-spacing: -0.005em;
   color: var(--ink);
 }
 .t-body {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   color: var(--body-ink);
 }
 .t-ui {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .t-label {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--body-ink);
 }
 .t-hint {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
 .t-caption {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--muted);
 }
@@ -1003,7 +1021,7 @@ body:has(.m-tabbar) .toasts {
 }
 @media (max-width: 767px) {
   .t-page {
-    font-size: 24px;
+    font-size: var(--m-fs-20);
     line-height: 30px;
   }
 }
@@ -1056,7 +1074,7 @@ body:has(.m-tabbar) .toasts {
 .btn-md {
   min-height: 40px;
   padding: 0 16px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .btn-block {
   width: 100%;
@@ -1076,7 +1094,7 @@ body:has(.m-tabbar) .toasts {
   padding: 14px 16px;
   background: var(--volt-soft);
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .callout-sand {
@@ -1103,14 +1121,14 @@ body:has(.m-tabbar) .toasts {
 }
 .stat-n {
   font-family: var(--font-num);
-  font-size: 32px;
+  font-size: var(--m-fs-28);
   line-height: 36px;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--ink);
 }
 .stat-l {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--muted);
 }
@@ -1119,7 +1137,7 @@ body:has(.m-tabbar) .toasts {
   border: 0;
   background: none;
   padding: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 700;
   color: var(--pine);
@@ -1148,7 +1166,7 @@ body:has(.m-tabbar) .toasts {
 }
 .empty-state p {
   max-width: 480px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   color: var(--body-ink);
 }
@@ -1193,7 +1211,7 @@ body:has(.m-tabbar) .toasts {
 }
 .page-head-lead {
   max-width: 640px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   color: var(--body-ink);
 }
@@ -1206,7 +1224,7 @@ body:has(.m-tabbar) .toasts {
   border-radius: 4px;
   background: none;
   padding: 6px 2px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 600;
   color: var(--pine);
@@ -1264,13 +1282,13 @@ body:has(.m-tabbar) .toasts {
   min-width: 0;
 }
 .won-k {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   font-weight: 700;
   color: var(--volt-ink);
 }
 .won-h {
-  font-size: 22px;
+  font-size: var(--m-fs-20);
   line-height: 28px;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -1278,7 +1296,7 @@ body:has(.m-tabbar) .toasts {
   overflow-wrap: anywhere;
 }
 .won-v {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   color: var(--body-ink);
 }
@@ -1296,12 +1314,12 @@ body:has(.m-tabbar) .toasts {
   justify-self: center;
 }
 .won-compact .won-h {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   letter-spacing: -0.01em;
 }
 .won-compact .won-v {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 @media (max-width: 767px) {
@@ -1328,14 +1346,14 @@ body:has(.m-tabbar) .toasts {
   margin-bottom: -4px;
 }
 .problem-h {
-  font-size: 24px;
+  font-size: var(--m-fs-20);
   line-height: 30px;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--ink);
 }
 .problem-p {
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 24px;
   color: var(--body-ink);
 }
@@ -1417,7 +1435,7 @@ html[data-skin="merlin"] .btn {
   padding: 0 20px;
   border-radius: 10px;
   border-color: var(--line-strong);
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   font-weight: 600;
   text-transform: none;
   letter-spacing: normal;
@@ -1425,12 +1443,12 @@ html[data-skin="merlin"] .btn {
 html[data-skin="merlin"] .btn.btn-sm {
   min-height: 36px;
   padding: 0 14px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 html[data-skin="merlin"] .btn.btn-lg {
   min-height: 48px;
   padding: 0 24px;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
 }
 html[data-skin="merlin"] .btn:is(.btn-pine, .btn-volt, .btn-primary) {
   background: var(--volt);
@@ -1502,7 +1520,7 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
   box-shadow: inset 0 0 0 1px var(--earn-hair);
   color: var(--earn-ink);
   font-family: inherit;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
   line-height: 20px;
   font-weight: 600;
   letter-spacing: -0.005em;
@@ -1577,7 +1595,7 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
   height: 17px;
   margin-right: 6px;
   padding: 0 6px;
-  font-size: 10.5px;
+  font-size: var(--m-fs-12);
   vertical-align: -2px;
 }
 /* Words in a row's chip group sit one after another, with room between them. */
@@ -1603,7 +1621,7 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
   border-radius: 999px;
   background: var(--earn);
   color: var(--pine);
-  font: 700 11.5px/1 var(--font-num, inherit);
+  font: 700 var(--m-fs-12)/1 var(--font-num, inherit);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
   white-space: nowrap;
@@ -1611,7 +1629,7 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
 .m-give.sm[data-earn]::before {
   min-width: 20px;
   height: 18px;
-  font-size: 11px;
+  font-size: var(--m-fs-12);
 }
 /* Pending: the same coin, hollow, until the member's own seat is checked. */
 :is(.m-give, .hn-earn, .ppl-earn, .pb-earn, .btn)[data-later]::before,

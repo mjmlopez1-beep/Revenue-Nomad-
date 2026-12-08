@@ -8,7 +8,7 @@
   gap: 12px;
   padding: 16px;
   color: var(--body-ink, #28322d);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
 }
 .cp button {
@@ -29,7 +29,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -51,7 +51,7 @@
   background: #f1f3f2;
 }
 .cp-title {
-  font-size: 18px;
+  font-size: var(--m-fs-20);
   line-height: 24px;
   color: #0a1a13;
 }
@@ -112,10 +112,10 @@
   min-width: 0;
 }
 .cp-src-t strong {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .cp-src-t span {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: #5b6661;
 }
 .cp-reads {
@@ -127,7 +127,7 @@
   background: #f7f8f7;
 }
 .cp-reads strong {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: #0a1a13;
 }
 .cp-reads strong + .cp-read {
@@ -137,7 +137,7 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .cp-read svg {
   flex: 0 0 16px;
@@ -187,7 +187,7 @@
 .cp-note,
 .cp-foot {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: #5b6661;
 }
 .cp-ok {
@@ -200,7 +200,7 @@
   border-radius: 8px;
   background: #fdf0ec;
   color: #8a2e17;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .cp-danger {
   color: #8a2e17;
@@ -239,7 +239,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   color: #28322d;
 }
@@ -266,7 +266,7 @@
 .cp-ptable {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   table-layout: fixed;
 }
 .cp-ptable th,
@@ -310,7 +310,7 @@
   min-width: 0;
 }
 .cp-top-t span {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: #5b6661;
   white-space: nowrap;
   overflow: hidden;
@@ -318,7 +318,7 @@
 }
 .cp-warm {
   flex: 0 0 auto;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   border-radius: 999px;
   padding: 2px 8px;
@@ -343,7 +343,7 @@
   color: #5b6661;
 }
 .cp-next {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: #28322d;
 }
 
@@ -354,7 +354,7 @@
   border-radius: 8px;
   background: #f1f8f4;
   border: 1px solid #d3e8dc;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
 }

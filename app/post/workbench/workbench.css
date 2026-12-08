@@ -14,7 +14,7 @@
   min-height: 560px;
   background: var(--surface);
   color: var(--body-ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .wb button {
   font-family: inherit;
@@ -67,7 +67,7 @@
   border-radius: 8px;
   background: var(--surface);
   color: var(--body-ink);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -113,7 +113,7 @@
 
 /* ----- popovers: menus, columns, filters ----- */
 .wb-pop {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .wb-menu {
   padding: 6px;
@@ -147,13 +147,13 @@
   gap: 1px;
 }
 .wb-mi-sub {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 400;
   color: var(--muted);
 }
 .wb-mi-n {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .wb-pop-head {
   display: flex;
@@ -164,7 +164,7 @@
 .wb-pop-foot {
   margin: 0;
   padding: 8px 12px 12px;
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
   line-height: 17px;
 }
@@ -201,7 +201,7 @@
   font-weight: 600;
 }
 .wb-col-sub {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .wb-filterpop {
@@ -217,7 +217,7 @@
   gap: 6px 8px;
   padding: 6px 18px;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .wb-chip {
   padding: 3px 10px;
@@ -245,7 +245,7 @@
   border-radius: 999px;
   background: var(--surface);
   color: var(--pine);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -253,7 +253,7 @@
   cursor: pointer;
 }
 .wb-pill-gate {
-  font-size: 11px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   border: 1px solid var(--pine);
   border-radius: 999px;
@@ -281,7 +281,7 @@
   border-radius: 8px;
   background: transparent;
   color: #fff;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   cursor: pointer;
 }
@@ -307,15 +307,15 @@
 .wb-sel-after,
 .wb-sel-wait {
   color: rgba(255, 255, 255, 0.85);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .wb-sel-stop {
   flex-basis: 100%;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: #fff;
 }
 .wb-sel-err {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .wb-sel-clear {
   margin-left: auto;
@@ -324,7 +324,7 @@
   border: 0;
   background: transparent;
   color: #fff;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   text-decoration: underline;
   cursor: pointer;
 }
@@ -353,7 +353,7 @@
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
 }
 .wb-table thead {
   position: sticky;
@@ -363,7 +363,7 @@
 .wb-head th {
   background: #f7f8f7;
   padding: 9px 10px 2px;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--body-ink);
   text-align: left;
@@ -408,7 +408,7 @@
   height: 36px;
   border: 0;
   background: transparent;
-  font-size: 20px;
+  font-size: var(--m-fs-20);
   color: var(--pine);
   cursor: pointer;
 }
@@ -417,7 +417,7 @@
   padding: 0 10px 7px;
   border-bottom: 1px solid var(--line);
   border-right: 1px solid #eef1ef;
-  font-size: 11px;
+  font-size: var(--m-fs-12);
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
@@ -471,7 +471,7 @@
   text-align: right;
 }
 .wb-td-n {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .wb-td-add {
@@ -519,7 +519,7 @@
   background: #fff !important;
 }
 .wb-note {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .wb-hero {
@@ -542,7 +542,7 @@
   font-weight: 700;
 }
 .wb-hero-note {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   line-height: 16px;
   color: var(--ink);
   white-space: normal;
@@ -551,7 +551,7 @@
   color: var(--pine);
 }
 .wb-hero-facts {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .wb-more {
@@ -604,7 +604,7 @@
   min-width: 0;
   border: 0;
   background: transparent;
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   outline: none;
   color: var(--ink);
 }
@@ -637,7 +637,7 @@
   border: 0;
   border-bottom: 3px solid transparent;
   background: transparent;
-  font-size: 13.5px;
+  font-size: var(--m-fs-14);
   color: var(--body-ink);
   white-space: nowrap;
   cursor: pointer;
@@ -676,15 +676,15 @@
   min-width: 0;
 }
 .wb-item-t strong {
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   color: var(--ink);
 }
 .wb-item-t span {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: var(--muted);
 }
 .wb-cost {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   /* The price and the balance it spends from ("1 credit a row · 24 left") wrap at the dot, never cut. */
   white-space: normal;
@@ -708,7 +708,7 @@
   border: 1px solid var(--pine);
 }
 .wb-empty {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .wb-back {
@@ -717,7 +717,7 @@
   border: 0;
   background: transparent;
   color: var(--pine);
-  font-size: 14px;
+  font-size: var(--m-fs-14);
   font-weight: 600;
   padding: 0;
   cursor: pointer;
@@ -728,14 +728,14 @@
   gap: 4px;
 }
 .wb-eyebrow {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   font-weight: 700;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.02em;
 }
 .wb-cfg-title {
-  font-size: 19px;
+  font-size: var(--m-fs-20);
   color: var(--ink);
 }
 .wb-cfg-desc {
@@ -750,7 +750,7 @@
   gap: 6px;
 }
 .wb-scopes legend {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   font-weight: 700;
   padding: 0;
   margin-bottom: 6px;
@@ -781,7 +781,7 @@
   flex: 1;
 }
 .wb-scope-n {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 .wb-total {
@@ -796,7 +796,7 @@
   color: var(--ink);
 }
 .wb-total span {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
   line-height: 18px;
 }
@@ -811,14 +811,14 @@
   padding-top: 12px;
 }
 .wb-cfg-per {
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
   margin-right: auto;
 }
 .wb-run {
   height: 44px;
   padding: 0 20px;
-  font-size: 15px;
+  font-size: var(--m-fs-16);
 }
 
 /* ----- bottom tabs and the status line ----- */
@@ -830,7 +830,7 @@
   padding: 6px 12px;
   border-top: 1px solid var(--line);
   background: #f7f8f7;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
 }
 .wb-bottom-tabs {
   display: flex;
@@ -844,7 +844,7 @@
   border-radius: 8px;
   background: transparent;
   color: var(--body-ink);
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   cursor: pointer;
 }
 .wb-btab.on {
@@ -898,7 +898,7 @@
 }
 .wb-icp-line {
   margin: 8px 16px 0;
-  font-size: 13px;
+  font-size: var(--m-fs-14);
   color: var(--muted);
 }
 @media (max-width: 1100px) {
@@ -936,7 +936,7 @@
   white-space: nowrap;
 }
 .wb-ev-why {
-  font-size: 12px;
+  font-size: var(--m-fs-12);
   color: #5b6661;
   overflow: hidden;
   text-overflow: ellipsis;
