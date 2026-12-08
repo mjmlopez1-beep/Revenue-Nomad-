@@ -191,7 +191,7 @@ async function main() {
   check("the connector says the same", acc.counts?.hiring_now === `${R.hiringLine(hiring)}, with ${R.rolesLine(hiring)}`, acc.counts);
   const home = readFileSync(path.join(ROOT, "app/post/ui3/Home.tsx"), "utf8");
   const targets = readFileSync(path.join(ROOT, "app/post/ui3/Targets.tsx"), "utf8");
-  check("Home and Target Companies count with hiringOf over the member's view", /hiringOf\(c\.infos, me\)/.test(home) && /hiringOf\(c\.infos, c\.me\)/.test(targets));
+  check("Home and Target Companies count with hiringOf over the member's view", /hiringOf\(c\.infos, me\)/.test(home) && /hiring: hiringOf\(infos, me\)\.companies/.test(readFileSync(path.join(ROOT, "app/post/ui3/targetsModel.ts"), "utf8")) && /counts\?\.hiring/.test(targets));
 
   /* ---------- 4. seats ---------- */
   console.log("\n4. Seats on file");

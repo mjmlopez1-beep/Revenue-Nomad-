@@ -99,7 +99,7 @@ console.log("\n4. Target Companies: Watching, empty states, the grid");
 {
   const tg = read("app/post/ui3/Targets.tsx");
   check("a Watching tab, and ?v=following opens it", /"watching"/.test(tg) && /c\.table\.tab === "following"/.test(tg) && /setTab\("following"\)/.test(tg));
-  check("the watched list comes from following", /watching = useMemo\(\(\) => rows\.filter\(\(r\) => r\.i\.c\.following\)/.test(read("app/post/ui3/data.ts")));
+  check("the watched list comes from following", /watching = rows\.filter\(\(r\) => r\.i\.c\.following\)/.test(read("app/post/ui3/targetsModel.ts")));
   const empties = (tg.match(/\{ b: "[^"]+", s: "[^"]+", l: "[^"]+", go: /g) ?? []).length;
   check("every empty case has words and a button (6 cases)", empties >= 6, empties);
   check("no ideal client: the tile opens the profile at its ideal client section", /function openIcp\(\)|const openIcp = /.test(tg) && /hunt-icp/.test(tg) && /id="hunt-icp"/.test(read("app/post/Hunt.tsx")));

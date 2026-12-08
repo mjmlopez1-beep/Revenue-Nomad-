@@ -201,7 +201,7 @@ async function main() {
   check("today's moves hide both own companies", !!ms && ms.hidden.has(P("c_skylark")) && ms.hidden.has(P("c_ferncliff")) && !ms.hidden.has(P("c_tallpine")), ms ? [...ms.hidden] : null);
   const pubs = await t.memberOwnPubIds("mem_pat");
   check("the connector's find_clients reads them by public id, and skips them in both its lists", pubs.has(P("c_skylark")) && pubs.has(P("c_ferncliff")) && /if \(own\.has\(i\.c\.id\) \|\| picked\.has\(i\.c\.id\)/.test(src("lib/mcp/jobs.ts")) && /picked\.has\(i\.c\.id\) \|\| own\.has\(i\.c\.id\)/.test(src("lib/mcp/jobs.ts")));
-  check("Target Companies: an own company is never an opportunity or hiring for my expertise", /\.filter\(\(r\) => !r\.fit\.client && !r\.own && /.test(src("app/post/ui3/data.ts")) && /hire: !mine && !!role/.test(src("app/post/ui3/data.ts")));
+  check("Target Companies: an own company is never an opportunity or hiring for my expertise", /\.filter\(\(r\) => !r\.fit\.client && !r\.own && /.test(src("app/post/ui3/targetsModel.ts")) && /hire: !mine && !!role/.test(src("app/post/ui3/targetsModel.ts")));
   check("My Network: nobody at an own company is an opportunity or a decision maker to win", /const demand = own \? null/.test(src("app/post/ui3/Network.tsx")) && /f: \(x\) => x\.dm && !x\.client/.test(src("app/post/ui3/Network.tsx")));
 
   /* ===== 3. words ===== */

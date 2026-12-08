@@ -44,7 +44,7 @@ console.log("\n1. Target Companies: recruiter postings and the order");
   const both = UM.openRole(co([eng("e1", "GTM Recruiter", "Sales", "2026-11-28"), eng("e2", "Fractional VP of Sales", "Sales", "2026-11-01")]), "Sales");
   check("beside a real seat, the real seat is the open role even when the recruiter posting is newer", both?.title === "Fractional VP of Sales" && both.mine, both?.title);
   const data = read("app/post/ui3/data.ts");
-  check("Opportunities: best fit first, then hiring in the member's function", /\.sort\(\(a, b\) => b\.fit\.order - a\.fit\.order \|\| Number\(b\.hire\) - Number\(a\.hire\) \|\|/.test(data));
+  check("Opportunities: best fit first, then hiring in the member's function", /\.sort\(\(a, b\) => b\.fit\.order - a\.fit\.order \|\| Number\(b\.hire\) - Number\(a\.hire\) \|\|/.test(data + read("app/post/ui3/targetsModel.ts")));
 }
 
 /* ---------- 2. Laptop width ---------- */

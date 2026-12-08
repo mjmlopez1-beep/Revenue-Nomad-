@@ -282,8 +282,8 @@ async function main() {
     check("F5: the company's timeline draws a hire or a posting once (the seat's own date, Crystal Ball's same event skipped)", /kinds\.some\(\(x\) => x\.k === k && near\(/.test(co));
     // F17: one hiring count: the card, the chip, the tile and Opportunities read TRow.hire (the member's function).
     const tg = read("app/post/ui3/Targets.tsx");
-    check("F17: Who's hiring for my expertise, the Hiring now chip and the tile all count TRow.hire", /k: "hiring", l: "Hiring now", ic: "brief", f: \(r\) => r\.hire/.test(tg) && /const hiringN = useMemo\(\(\) => hiringOf\(c\.infos, c\.me\)/.test(tg) && /tile === "hiring"\) xs = xs\.filter\(\(r\) => r\.hire\)/.test(tg));
-    check("F17: Opportunities put hiring in the member's function first", /Number\(b\.hire\) - Number\(a\.hire\)/.test(read("app/post/ui3/data.ts")));
+    check("F17: Who's hiring for my expertise, the Hiring now chip and the tile all count TRow.hire", /k: "hiring", l: "Hiring now", ic: "brief", f: \(r\) => r\.hire/.test(tg) && /hiring: hiringOf\(infos, me\)\.companies/.test(read("app/post/ui3/targetsModel.ts")) && /counts\?\.hiring/.test(tg) && /tile === "hiring"\) xs = xs\.filter\(\(r\) => r\.hire\)/.test(read("app/post/ui3/targetsModel.ts")));
+    check("F17: Opportunities put hiring in the member's function first", /Number\(b\.hire\) - Number\(a\.hire\)/.test(read("app/post/ui3/targetsModel.ts")));
     // F1 in the pages: the band only from RouteLink.rel; F28 headline; F32 one fellow count; F33 who you know.
     const wp = read("app/post/ui3/Warm.tsx");
     check("F1: Warm Paths says a band only from rel, else how the two are connected", (/l0\.rel \?/.test(wp) || (/howWords\(route\?\.links\[0\]\)/.test(wp) && /l\.rel \? `\$\{l\.rel\} relationship/.test(read("app/post/ui3/model.ts")))) && !/\.band\} relationship/.test(wp) && /\{l\.rel && \(/.test(wp));

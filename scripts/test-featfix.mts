@@ -132,7 +132,7 @@ async function main() {
   check("one verb: no second Save beside Add to pipeline", saves.length === 0, saves.map((f) => path.relative(process.cwd(), f)));
   const data = src("app/post/ui3/data.ts");
   check("one verb: an add offers the next step (Draft a note)", /export function pipeAddedToast/.test(data) && /Next: draft a note\./.test(data) && /"Draft a note"/.test(data));
-  check("one verb: a company saved before shows in the pipeline tab (Saved folded in, nothing removed)", /r\.inPipe \|\| r\.saved/.test(data));
+  check("one verb: a company saved before shows in the pipeline tab (Saved folded in, nothing removed)", /r\.inPipe \|\| r\.saved/.test(data + src("app/post/ui3/targetsModel.ts")));
   for (const f of ["Targets.tsx", "Lookalikes.tsx", "ActNow.tsx", "Company.tsx"]) {
     const p = path.join("app/post/ui3", f);
     let t = "";
