@@ -91,6 +91,9 @@ const TESTED: Tested[] = [
  * whose member-facing words matter belongs in TESTED instead.
  */
 const REGISTERED: [string, string, string][] = [
+  ["CAP_MAX", "lib/growCore.ts", "Merlin's own emails one member or address gets in any 7 days (checked in test-peergrow)."],
+  ["ONE_DAILY", "lib/growCore.ts", "Invites one member can send from the single invite in any 24 hours (checked in test-peergrow)."],
+  ["MANY_DAILY", "lib/growCore.ts", "Invites one member can send from Invite the fractionals you know in any 24 hours (checked in test-peergrow)."],
   ["TITLE_LIKE_MAX", "lib/memberName.ts", "The longest headline read as a member's own title on a proposal (checked in test-quickwins)."],
   ["PAGE_CAP", "lib/ownsites/types.ts", "Pages read on a site, the homepage included."],
   ["CLAY_PER_DAY", "lib/clay/types.ts", "Clay lookups a member can run a day (checked in test-clay)."],
