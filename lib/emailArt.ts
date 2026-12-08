@@ -14,8 +14,8 @@
  *   - layout is tables and inline styles; the <style> block only adds dark mode (Apple Mail,
  *     Outlook) and a phone's tighter gutters, and the email reads the same without it.
  *
- * The frame (mailShell): on the paper page, 600 wide, an evergreen header (the mark and the
- * wordmark, then the email's strip of the garden, HEADER_ART), the white sheet with the words and
+ * The frame (mailShell): on the paper page, 600 wide, a compact evergreen bar with the wordmark in
+ * text (no picture, owner 2026-12-08; HEADER_ART stays for emails already sent), the white sheet with the words and
  * one lime button with evergreen words, then the footer in small muted type on the page. Type: a
  * 22/28 headline, 15/24 words, 14/20 small print, 12/18 footer.
  *
@@ -94,17 +94,14 @@ export function mailImg(origin: string, a: MailArt, o: { fluid?: boolean; altCol
 }
 
 /**
- * The wordmark as live text: never a picture, so the header reads finished with images off, still
- * loading or blocked. "merlin" in the serif and in bone, lower case as the app's sidebar sets it
- * (.m-brand); a screen reader reads the name. With a site to load it from, the mark sits before it
- * as a cell background (just evergreen until it loads).
+ * The wordmark, in text only: "merlin" in the serif and in bone, lower case as the app's sidebar sets it
+ * (.m-brand). No picture at all (owner 2026-12-08: with images blocked the header was a big empty dark
+ * block), so it reads the same with images on, off, loading or blocked. `origin` is kept for the callers
+ * that pass it; nothing is loaded from it.
  */
-export function mailWordmark(origin = ""): string {
-  const word = `<span style="font-family:${MAIL.serif};font-size:26px;line-height:28px;font-weight:400;letter-spacing:-0.01em;text-transform:lowercase;color:${MAIL.bone};text-decoration:none">Merlin</span>`;
-  const src = artUrl(origin, MARK_ART);
-  if (!src) return word;
-  const url = escHtml(src);
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td width="24" height="24" bgcolor="${MAIL.pine}" background="${url}" style="width:24px;height:24px;background-color:${MAIL.pine};background-image:url('${url}');background-repeat:no-repeat;background-position:center;background-size:24px 24px;line-height:0;font-size:0">&nbsp;</td><td style="padding-left:10px;line-height:28px">${word}</td></tr></table>`;
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function mailWordmark(_origin = ""): string {
+  return `<span style="font-family:${MAIL.serif};font-size:26px;line-height:28px;font-weight:400;letter-spacing:-0.01em;text-transform:lowercase;color:${MAIL.bone};text-decoration:none">merlin</span>`;
 }
 
 /**
@@ -229,19 +226,19 @@ const F = MAIL.font;
 export const PINE_BG = `background-color:${MAIL.pine};background-image:linear-gradient(${MAIL.pine},${MAIL.pine})`;
 
 /**
- * The evergreen header: the mark and the wordmark, an optional line on the right (Crystal Ball's
- * date), then the email's strip of the garden as a cell background (just evergreen until it loads).
+ * The header: one compact evergreen bar with the wordmark in text, and an optional line on the right
+ * (a date). Text and a solid colour only, no picture (owner 2026-12-08: the garden strip was a cell
+ * background, and with images blocked it showed as a big empty dark block). The garden pictures stay on
+ * the server for emails already sent. `origin` and `art` are kept for the callers that pass them.
  */
-export function mailHeader(origin: string, art: HeaderArt, right = ""): string {
-  const lockup = mailWordmark(origin);
-  const strip = mailBanner(origin, headerArt(art), "0 0 14px 14px");
-  return `<tr><td bgcolor="${MAIL.pine}" class="cb-gut" style="padding:20px 24px 0;${PINE_BG};border-radius:14px 14px 0 0">
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function mailHeader(origin: string, _art?: HeaderArt, right = ""): string {
+  return `<tr><td bgcolor="${MAIL.pine}" class="cb-gut cb-bar" style="padding:14px 24px;${PINE_BG};border-radius:12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td valign="middle" style="font-family:${F};font-size:17px;line-height:24px;font-weight:800;color:${MAIL.bone}">${lockup}</td>
+<td valign="middle" style="line-height:28px">${mailWordmark(origin)}</td>
 ${right ? `<td valign="middle" align="right" style="font-family:${F};font-size:13px;line-height:18px;color:${MAIL.onPine}">${right}</td>` : ""}
 </tr></table>
-</td></tr>
-<tr><td bgcolor="${MAIL.pine}" style="padding:${strip ? "12px 0 0" : "20px 0 0"};${PINE_BG};line-height:0;font-size:0;border-radius:0 0 14px 14px;overflow:hidden">${strip}</td></tr>`;
+</td></tr>`;
 }
 
 /**

@@ -125,9 +125,10 @@ console.log("\n5. One main button per row, and the rest of the audit");
   check("the checklist folds into the strip once 6 of 7 are done", J.journeyFolded({ done: 6, of: 7, next: {} as never }) && !J.journeyFolded({ done: 5, of: 7, next: {} as never }));
   check("the Step banner is on Home only, and can be closed", /p\.page === "home" && <StripInPage \/>/.test(read("app/post/ui3/Frame.tsx")) && /data-journey-close/.test(read("app/post/ui3/Journey.tsx")));
   const co = read("app/post/ui3/Company.tsx");
-  check("one company page: no Intelligence / Full record switch", !/>\s*Intelligence\s*</.test(co) && !/>\s*Full record\s*</.test(co) && /<Record embedded \/>/.test(co));
+  check("one company page: no Intelligence / Full record switch", !/>\s*Intelligence\s*</.test(co) && !/>\s*Full record\s*</.test(co) && /<Record embedded( gate=\{[^}]+\})? \/>/.test(co));
   const cp = read("app/post/company/CompanyPage.tsx");
-  check("the record under it drops its People tab (each person once) and its second open offer", /TABS\.filter\(\(k\) => k !== "people"\)/.test(cp) && /\{!embedded && gates\}/.test(cp));
+  // rel17: the open offer shows in the record only once the head's See what opens it asks for it (it was dropped, and a locked company could not open).
+  check("the record under it drops its People tab (each person once), and shows its open offer only when the head asks", /TABS\.filter\(\(k\) => k !== "people"\)/.test(cp) && /\{\(!embedded \|\| gate\) && gates\}/.test(cp) && /<Record embedded gate=\{locked && gateFor === i\.c\.id\} \/>/.test(co) && /setGateFor\(i\.c\.id\)/.test(co));
   const ed = read("app/post/proposalsPage/EditorFrame.tsx");
   check("Send for signature is secondary until the proposal is complete", /x\.complete === false \? "btn btn-lg" : "btn btn-pine btn-lg"/.test(ed) && /complete=\{!fixes\.length && !blanks\.length\}/.test(read("app/post/Proposals.tsx")));
   const se = read("app/post/Seats.tsx");

@@ -10,9 +10,9 @@
 .fd-kinds { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 10px; background: #f1f3f2; margin-right: auto; }
 .fd-kind { height: 36px; padding: 0 12px; border: 0; border-radius: 8px; font-size: var(--m-fs-14); background: transparent; color: var(--body-ink); }
 .fd-kind.on { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: 0 1px 2px rgba(10, 26, 19, 0.06); }
-.fd-tbtn { height: 38px; padding: 0 12px; border-radius: 8px; font-size: var(--m-fs-14); display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--body-ink); }
-.fd-tbtn.on { border-color: #b9d9ca; background: #e8f3ee; color: var(--pine); font-weight: 700; }
-.fd-askbtn { color: var(--pine); font-weight: 700; }
+.fd-tbtn { height: 36px; padding: 0 12px; border-radius: 10px; font-size: var(--m-fs-14); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--body-ink); }
+.fd .fd-tbtn.on { border-color: #b9d9ca; background: #e8f3ee; color: var(--pine); font-weight: 600; }
+.fd .fd-askbtn { color: var(--pine); font-weight: 600; }
 .fd-strip { display: flex; align-items: center; gap: 12px; padding: 8px 18px; background: #f7f8f7; border-bottom: 1px solid var(--line); font-size: var(--m-fs-14); line-height: 20px; }
 .fd-strip strong { color: var(--ink); }
 .fd-strip > span { flex: 1; min-width: 0; }
@@ -46,10 +46,10 @@
 .fd-chip-x { padding-right: 10px; }
 .fd-note { font-size: var(--m-fs-12); line-height: 17px; color: var(--muted); }
 .fd-pad { padding: 16px; margin: 0; }
-.fd-browse { align-self: flex-start; min-height: 40px; padding: 0 12px; border: 1px dashed var(--line-input); border-radius: 10px; background: var(--surface); color: var(--body-ink); font-size: var(--m-fs-14); font-weight: 600; }
+.fd-browse { align-self: flex-start; min-height: 44px; padding: 0 12px; border: 1px dashed var(--line-input); border-radius: 10px; background: var(--surface); color: var(--body-ink); font-size: var(--m-fs-14); font-weight: 600; }
 .fd-foot { margin-top: auto; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
 .fd-foot > span { font-size: var(--m-fs-14); color: var(--muted); margin-right: auto; }
-.fd-primary { height: 44px; padding: 0 20px; border: 0; border-radius: 10px; background: var(--pine); color: #fff; font-size: var(--m-fs-16); font-weight: 700; }
+.fd-primary { height: 44px; padding: 0 20px; border: 0; border-radius: 10px; background: var(--pine); color: #fff; font-size: var(--m-fs-16); font-weight: 600; }
 .fd-primary:disabled { opacity: 0.55; cursor: default; }
 .fd-primary.fd-grow { flex: 1; }
 .fd-outline { height: 44px; padding: 0 16px; border: 1px solid var(--pine); border-radius: 10px; background: var(--surface); color: var(--pine); font-size: var(--m-fs-14); font-weight: 700; }
@@ -161,6 +161,7 @@
 /* Phones: 44px tap targets (the kinds). */
 @media (max-width: 767px) {
   .fd-kind { height: 44px; }
+  .fd-search { height: 44px; max-width: none; }
 }
 .fd-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .fd-empty p { margin: 0; }

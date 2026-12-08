@@ -431,8 +431,9 @@ async function main() {
   const EM = await import("../lib/emailArt");
   const shell = EM.mailShell({ title: "t", preheader: "p", body: "<p>b</p>", footer: ["f"], link: "https://post.example.com/x", art: "plan" });
   const eimgs = shell.match(/<img [^>]*>/g) ?? [];
-  check("email: the wordmark is live text, no logo image", />Merlin<\/span>/.test(shell) && !/merlin@2x/.test(shell));
-  check("email: the header strip is a cell background with its height and colour, never an <img>", /<td height="120" bgcolor="#0B1D18" background="https:\/\/post\.example\.com\/email\/header\/plan@2x\.png/.test(shell) && !eimgs.some((x) => x.includes("/email/header/")));
+  check("email: the wordmark is live text, no logo image", />merlin<\/span>/.test(shell) && !/merlin@2x/.test(shell));
+  // owner 2026-12-08: with images blocked the picture header was a big empty dark block.
+  check("email: the header is a compact evergreen bar in text, with no picture behind it", /class="cb-gut cb-bar"/.test(shell) && !/\/email\/header\//.test(shell) && !/ background="|background-image:url\(/.test(shell) && !eimgs.length);
   check("email: every <img> has alt, width and height", eimgs.every((x) => / alt="[^"]*"/.test(x) && / width="\d+"/.test(x) && / height="\d+"/.test(x)), eimgs);
 
   /* ---------- 8. the live benchmark (aggregates only) ---------- */

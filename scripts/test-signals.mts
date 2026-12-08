@@ -10,7 +10,7 @@
  *
  *   npx tsx scripts/test-signals.mts      exits 1 on any failure
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -165,7 +165,7 @@ async function main() {
   console.log("\nThe words and the rules");
   const d0 = ST.DEFAULT_PREFS();
   check("every kind has a plain name and a default freshness", ST.SIGNAL_KINDS.length === 12 && ST.SIGNAL_KINDS.every((k) => ST.SIGNAL_NAMES[k].name && ST.FRESH_DEFAULT[k] > 0));
-  check("the defaults: every signal on, Good opportunity or better, 1 signal, no way-in rule, clients, pipeline and hidden left out", ST.SIGNAL_KINDS.every((k) => d0.kinds[k].on) && d0.fit === "good" && d0.min === 1 && !d0.wayIn && d0.exclude.clients && d0.exclude.pipeline && d0.exclude.hidden && d0.preset === "all");
+  check("the defaults: every signal on, Good opportunity or better, 1 signal, no way-in rule, pipeline and hidden left out, and no clients switch (own clients are always left out, owner 2026-12-08)", ST.SIGNAL_KINDS.every((k) => d0.kinds[k].on) && d0.fit === "good" && d0.min === 1 && !d0.wayIn && !("clients" in d0.exclude) && d0.exclude.pipeline && d0.exclude.hidden && d0.preset === "all");
   check("the defaults' freshness comes from Crystal Ball's windows: a role 14 days, an ended seat 180", d0.kinds.role.days === 14 && d0.kinds.seat.days === 180);
   check("the four presets are there, by their plain names", ["Seat just opened", "New money", "New leader", "Everything"].every((x) => ST.PRESETS.some((p) => p.name === x)));
   const money = ST.cleanPrefs({ preset: "money" });
@@ -173,7 +173,7 @@ async function main() {
   const cleaned = ST.cleanPrefs({ kinds: { seat: { on: false, days: 9999 }, role: { days: -4 }, bogus: { on: true } }, fit: "great", min: 40, wayIn: "yes", exclude: { clients: false }, weekly: true, extra: 1 });
   check("prefs are cleaned: days clamped to 1..365, an unknown fit falls back, min to 1..5, unknown keys gone", cleaned.kinds.seat.days === 365 && !cleaned.kinds.seat.on && cleaned.kinds.role.days === 1 && cleaned.fit === "good" && cleaned.min === 5 && cleaned.wayIn === false && !("bogus" in cleaned.kinds) && !("extra" in cleaned), cleaned);
   check("a kind changed by hand leaves the preset", cleaned.preset === null);
-  check("exclusions kept or set one by one", cleaned.exclude.clients === false && cleaned.exclude.pipeline === true && cleaned.weekly === true);
+  check("exclusions kept or set one by one; a saved clients switch from before is dropped", !("clients" in cleaned.exclude) && cleaned.exclude.pipeline === true && cleaned.weekly === true);
   check("dates in words: 3 weeks ago, on Nov 12 style, a month", ST.whenWords("2026-11-09", "2026-11-30") === "3 weeks ago" && ST.whenWords("2026-10-12", "2026-11-30") === "on Oct 12" && ST.whenWords("2026-10-01", "2026-11-30", true) === "in Oct" && ST.whenWords("2026-11-29", "2026-11-30") === "yesterday");
   check("a chip says what happened and when", ST.chipWords({ kind: "seat", fn: "Sales", at: "2026-11-09" }, "2026-11-30") === "Sales seat ended 3 weeks ago" && ST.chipWords({ kind: "funding", at: "2026-11-12" }, "2026-11-30") === "Raised a round on Nov 12");
   check("the why line: fit, the newest signal, a way in", ST.whyLine("Good opportunity", false, "Sales seat ended 3 weeks ago", { n: 1, first: 1, strength: "Strong" }) === "Good opportunity, sales seat ended 3 weeks ago, you know someone there");
@@ -187,7 +187,8 @@ async function main() {
   check("rule: freshness by kind (a departure 30 days)", ST.ruleMiss({ ...base, signals: [sig("a", "departure", "2026-10-20")] }, P, "2026-11-30") === "no fresh signal" && ST.ruleMiss({ ...base, signals: [sig("a", "departure", "2026-10-20")] }, ST.cleanPrefs({ kinds: { departure: { days: 60 } } }, P), "2026-11-30") === null);
   check("rule: a kind turned off doesn't count", ST.ruleMiss(base, ST.cleanPrefs({ kinds: { departure: { on: false } } }, P), "2026-11-30") === "no fresh signal");
   check("rule: only where I have a way in", ST.ruleMiss(base, { ...P, wayIn: true }, "2026-11-30") === "no way in" && ST.ruleMiss({ ...base, ways: 2 }, { ...P, wayIn: true }, "2026-11-30") === null);
-  check("rule: my client is left out (and never scored)", ST.ruleMiss({ ...base, client: true }, P, "2026-11-30") === "your client" && ST.ruleMiss({ ...base, client: true }, { ...P, exclude: { ...P.exclude, clients: false } }, "2026-11-30") === "your client" && ST.ruleMiss({ ...base, client: true, band: "Worth watching" }, { ...P, fit: "any", exclude: { ...P.exclude, clients: false } }, "2026-11-30") === null);
+  check("rule: my client is always left out (and never scored), Any fit and an old clients: false included", ST.ruleMiss({ ...base, client: true }, P, "2026-11-30") === "your client" && ST.ruleMiss({ ...base, client: true }, { ...P, exclude: { ...P.exclude, clients: false } as never }, "2026-11-30") === "your client" && ST.ruleMiss({ ...base, client: true, band: "Worth watching" }, { ...P, fit: "any", exclude: { ...P.exclude, clients: false } as never }, "2026-11-30") === "your client");
+  check("Act now's settings have no Leave out my clients switch", !/Leave out my clients/.test(readFileSync("app/post/ui3/ActNow.tsx", "utf8")));
   check("rule: the pipeline past Target is left out, Target stays", ST.ruleMiss({ ...base, stage: "meeting" }, P, "2026-11-30") === "in your pipeline" && ST.ruleMiss({ ...base, stage: "reach" }, P, "2026-11-30") === null && ST.ruleMiss({ ...base, stage: "meeting" }, { ...P, exclude: { ...P.exclude, pipeline: false } }, "2026-11-30") === null);
   check("rule: a company I hid is left out", ST.ruleMiss({ ...base, hiddenByMember: true }, P, "2026-11-30") === "hidden");
   check("rule: Not a fit holds; Not now holds until its day or a new signal", ST.ruleMiss({ ...base, hide: { r: "nofit", at: "x" } }, P, "2026-11-30") === "not a fit" && ST.ruleMiss({ ...base, hide: { r: "notnow", at: "x", until: "2026-12-20", keys: ["a"] } }, P, "2026-11-30") === "not now" && ST.ruleMiss({ ...base, signals: [...base.signals, sig("c", "funding", "2026-11-29")], hide: { r: "notnow", at: "x", until: "2026-12-20", keys: ["a"] } }, P, "2026-11-30") === null && ST.ruleMiss({ ...base, hide: { r: "notnow", at: "x", until: "2026-11-29", keys: ["a"] } }, P, "2026-11-30") === null);

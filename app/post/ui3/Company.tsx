@@ -79,6 +79,14 @@ export function Ui3Company() {
   const crumbs = pageCrumb ? from : [{ label: "Find" }, { label: "Target Companies", href: from[from.length - 1]?.href, go: rec.onClose }];
   const api = useUi3Header();
   useUi3Head(crumbs.length ? crumbs : [{ label: "Find" }, { label: "Target Companies" }], coName(i));
+  // A locked company: See what opens it shows the offer (what opens, the price, Unlock) at the top of the record, then goes to it.
+  const [gateFor, setGateFor] = useState<string | null>(null);
+  const locked = !!i.c.hidden || (!!i.c.found && !i.c.unlocked);
+  const onRecord = () => {
+    if (!locked) return toRecord();
+    setGateFor(i.c.id);
+    setTimeout(() => (document.getElementById("co-gates") ?? document.getElementById("co-record"))?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
+  };
   return (
     <>
       <div className="u3 u3-cvtabs">
@@ -99,10 +107,10 @@ export function Ui3Company() {
         )}
       </div>
       {/* One company page: what Merlin knows first, then the full record (its facts, seats, ways in, roles, notes and deal) under it. Each person shows once, in People to target. */}
-      <Intel i={i} onRecord={toRecord}>
+      <Intel i={i} onRecord={onRecord}>
         <Ui3HeaderCtx.Provider value={api ? { ...api, top: (h) => <>{h.hosts}</> } : null}>
           <h2 className="lt-sec" id="co-record-h">Everything on file</h2>
-          <Record embedded />
+          <Record embedded gate={locked && gateFor === i.c.id} />
         </Ui3HeaderCtx.Provider>
       </Intel>
     </>

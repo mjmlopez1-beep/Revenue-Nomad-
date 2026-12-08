@@ -39,4 +39,6 @@
 .ui3 .w3.w3-cm > .m-band:has(.cm3-how-p) { overflow: visible; z-index: 30; }
 .ui3 .w3 .cm3-how-p { position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; width: min(380px, calc(100vw - 32px)); padding: 16px 16px 12px; box-shadow: var(--m-sh-2); }
 .ui3 .w3 .cm3-how-p ul { margin: 0 0 8px; padding-left: 16px; display: grid; gap: 8px; font-size: var(--m-fs-14); line-height: 1.45; color: var(--m-ink-2); }
+/* In the page head's actions, at the right edge (layout3's one-line headings): it opens to the left, never past the screen. */
+@media (min-width: 761px) { .ui3 .w3 .lt-acts .cm3-how-p { left: auto; right: 0; } }
 @media (max-width: 760px) { .ui3 .w3 .cm3-how-p { position: fixed; left: 16px; right: 16px; top: auto; bottom: 88px; width: auto; } }

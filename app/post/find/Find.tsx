@@ -179,16 +179,16 @@ export function Find(p: FindProps) {
         <div role="group" aria-label="What to find" className="fd-kinds">
           {kinds}
         </div>
-        <button type="button" className={`fd-tbtn${step === "lookup" ? " on" : ""}`} aria-pressed={step === "lookup"} onClick={() => setStep(step === "lookup" ? "filter" : "lookup")}>
+        <button type="button" className={`m-btn m-btn-secondary m-btn-sm fd-tbtn${step === "lookup" ? " on" : ""}`} aria-pressed={step === "lookup"} onClick={() => setStep(step === "lookup" ? "filter" : "lookup")}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
             <path d="M12 5v14M5 12h14" />
           </svg>
           Add a company by its website
         </button>
-        <button type="button" className={`fd-tbtn fd-askbtn${askOpen ? " on" : ""}`} aria-pressed={askOpen} onClick={() => setAskOpen(!askOpen)}>
+        <button type="button" className={`m-btn m-btn-secondary m-btn-sm fd-tbtn fd-askbtn${askOpen ? " on" : ""}`} aria-pressed={askOpen} onClick={() => setAskOpen(!askOpen)}>
           Ask Merlin
         </button>
-        <button type="button" className="fd-tbtn" aria-expanded={panel === "saved"} onClick={() => setPanel(panel === "saved" ? "" : "saved")}>
+        <button type="button" className="m-btn m-btn-secondary m-btn-sm fd-tbtn" aria-expanded={panel === "saved"} onClick={() => setPanel(panel === "saved" ? "" : "saved")}>
           Saved searches · {lists.length}
         </button>
       </div>
@@ -282,7 +282,7 @@ export function Find(p: FindProps) {
                 </div>
               )}
               <ExtraChips f={f} setF={setF} quick={quick.flatMap((g) => g.items.map((v) => v.key))} groups={groups} />
-              {groups.length > 0 && <button type="button" className="fd-browse" onClick={() => setStep("browse")}>
+              {groups.length > 0 && <button type="button" className="m-btn m-btn-secondary fd-browse" onClick={() => setStep("browse")}>
                 Browse all {groups.reduce((n, g) => n + g.filters.length, 0)} filters
               </button>}
               <Foot n={found} noun={noun} waiting={p.waiting} onNext={() => setStep("save")} />
@@ -437,7 +437,7 @@ function Foot({ n, noun, waiting, onNext }: { n: number; noun: (n: number) => st
   return (
     <div className="fd-foot">
       <span>{waiting ? "Counting…" : noun(n)}</span>
-      <button type="button" className="fd-primary" onClick={onNext} disabled={waiting || n === 0}>
+      <button type="button" className="m-btn m-btn-primary fd-primary" onClick={onNext} disabled={waiting || n === 0}>
         Continue
       </button>
     </div>
@@ -556,7 +556,7 @@ function Lookup({ initial, me, onBack, openCompany }: { initial: string; me: Me;
       >
         <label htmlFor="fd-lk">Company name or website</label>
         <input id="fd-lk" type="text" value={text} onChange={(e) => (setText(e.target.value), setRes(null))} placeholder="Full name or website, like cedarandpine.example" />
-        <button type="submit" className="fd-primary" disabled={busy || text.trim().length < 3} aria-busy={busy}>
+        <button type="submit" className="m-btn m-btn-primary fd-primary" disabled={busy || text.trim().length < 3} aria-busy={busy}>
           Look it up
         </button>
       </form>
@@ -744,7 +744,7 @@ function SavePane(p: {
         <button type="button" className="fd-outline" onClick={p.onBack}>
           Back
         </button>
-        <button type="button" className="fd-primary fd-grow" onClick={() => void save()} disabled={busy || quoting} aria-busy={busy}>
+        <button type="button" className="m-btn m-btn-primary fd-primary fd-grow" onClick={() => void save()} disabled={busy || quoting} aria-busy={busy}>
           {total > 0 ? `Save and spend ${total.toLocaleString("en-US")} ${total === 1 ? "credit" : "credits"}` : "Save and open the table"}
         </button>
       </div>
@@ -792,7 +792,7 @@ function SavedPanel({ me, emailOn, openList, onKeep, openAgent }: { me: Me; emai
                   <input type="text" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={100} />
                 </label>
                 <div className="fd-saved-acts">
-                  <button type="button" className="fd-primary fd-sm" onClick={async () => (await ui.act({ type: "savedView", op: "rename", id: v.id, name: draft }), setRen(null))}>
+                  <button type="button" className="m-btn m-btn-primary m-btn-sm fd-primary fd-sm" onClick={async () => (await ui.act({ type: "savedView", op: "rename", id: v.id, name: draft }), setRen(null))}>
                     Save name
                   </button>
                   <button type="button" className="fd-outline fd-sm" onClick={() => setRen(null)}>

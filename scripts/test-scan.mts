@@ -1129,9 +1129,11 @@ check("says why they got it", d.text.includes("because you're a Merlin member") 
 // The header (lib/emailArt.ts): on evergreen, "Merlin" in live bone text, then the weekly email's garden strip as the
 // background of a cell of its own height, from the site the email links to. No <img>: with pictures off or still
 // loading, the header is solid evergreen and the strip its solid colour, never a broken-image box.
-const WORDMARK = /<td bgcolor="#0B1D18"[^>]*>[\s\S]*?color:#F3EFE6[^>]*>Merlin<\/span>/;
+const WORDMARK = /<td bgcolor="#0B1D18"[^>]*>[\s\S]*?color:#F3EFE6[^>]*>merlin<\/span>/;
+// owner 2026-12-08: with images blocked the picture header was a big empty dark block: the header is one compact bar in text, nothing loaded.
+const NO_PICTURE = (html: string) => !/\/email\/header\//.test(html) && !/background-image:url\(| background="/.test(html);
 const BANNER = /<td height="120" bgcolor="[^"]+" background="[^"]+" style="[^"]*background-image:url\('([^']+\/email\/header\/week@2x\.png)\?v=\d+'\)/;
-check("header is the name in text and the week's strip on evergreen, from the app's own site", WORDMARK.test(d.html) && d.html.match(BANNER)?.[1] === "https://table-pilot.up.railway.app/email/header/week@2x.png", d.html.slice(0, 1600));
+check("header is the name in text on a compact evergreen bar, no picture", WORDMARK.test(d.html) && NO_PICTURE(d.html) && !BANNER.test(d.html), d.html.slice(0, 1600));
 check("no <img> anywhere: the strip is a cell background, so nothing can show as a broken image", !d.html.includes("<img"));
 check("the text part has no header", d.text.startsWith("Hi "));
 {
@@ -1142,7 +1144,7 @@ check("the text part has no header", d.text.startsWith("Hi "));
   check("no site to load the pictures from: the pine header with the name in text", WORDMARK.test(bare.html) && !bare.html.includes("<img") && !/background-image:url\(/.test(bare.html));
   process.env.RN_PUBLIC_URL = "https://merlin.example.com/";
   const viaEnv = renderDigest({ ...base, appUrl: "", unsubscribeUrl: "" } as DigestData);
-  check("no link in the email: the pictures come from RN_PUBLIC_URL", viaEnv.html.match(BANNER)?.[1] === "https://merlin.example.com/email/header/week@2x.png", viaEnv.html.match(/background-image:url\('[^']*'\)/g));
+  check("no link in the email: the same bar, still nothing to load", WORDMARK.test(viaEnv.html) && NO_PICTURE(viaEnv.html), viaEnv.html.match(/background-image:url\('[^']*'\)/g));
   if (was === undefined) delete process.env.RN_PUBLIC_URL;
   else process.env.RN_PUBLIC_URL = was;
 }
@@ -1170,7 +1172,7 @@ const hostile = digest({
   unsubscribeUrl: "https://example.com/u?t=<tok>&x='1'",
 });
 // The lockup and the strip are the only images the frame adds; their address is only the link's origin.
-check("the header's pictures come from the link's site only", hostile.html.match(BANNER)?.[1] === "https://example.com/email/header/week@2x.png" && (hostile.html.match(/background-image:url\('([^']*)'\)/g) ?? []).every((u) => u.includes("https://example.com/email/")), hostile.html.match(/background-image:url\('[^']*'\)/g));
+check("the header loads no picture, from the link's site or any other", NO_PICTURE(hostile.html), hostile.html.match(/background-image:url\('[^']*'\)/g));
 const hostileBody = hostile.html.replace(/<img src="https:\/\/example\.com\/email\/(crystal-ball\/merlin|header\/week)@2x\.png\?v=\d+"[^>]*>/g, "");
 check("HTML is escaped: no raw tags from data", !/<script|<img|<i>|<b>/i.test(hostileBody), hostileBody.match(/<(script|img|i|b)[ >][^\n]{0,60}/i)?.[0]);
 check("HTML is escaped: name, function, footer", hostile.html.includes("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;") && hostile.html.includes("Sales &amp; &quot;Ops&quot; &lt;i&gt;") && hostile.html.includes("Revenue Nomad &lt;b&gt;LLC&lt;/b&gt;, 1 Main St &amp; &quot;Suite&quot; 2"));
@@ -1209,7 +1211,7 @@ eq("subject", si.subject, "Your Merlin sign-in link");
 check("greets by first name", si.text.startsWith("Hi Maya,") && si.html.includes("Hi Maya,"));
 check("an empty name still gets a greeting", signInEmail("", "https://example.com/?k=a").text.startsWith("Hi there,"));
 check("text carries the link on its own line", si.text.split("\n").includes("https://table-pilot.up.railway.app/?k=abc123&x=<1>"));
-check("same frame as the weekly email: the name in text, its own strip (the door)", WORDMARK.test(si.html) && /<td height="120"[^>]*background-image:url\('https:\/\/table-pilot\.up\.railway\.app\/email\/header\/door@2x\.png\?v=\d+'\)/.test(si.html) && si.html.includes("max-width:600px") && !si.html.includes("<img"), si.html.slice(0, 1600));
+check("same frame as the weekly email: the name in text on the compact bar, no picture", WORDMARK.test(si.html) && NO_PICTURE(si.html) && si.html.includes("max-width:600px") && !si.html.includes("<img"), si.html.slice(0, 1600));
 check("one lime button with evergreen text, to the link", (si.html.match(/class="cb-cta"/g) ?? []).length === 1 && /bgcolor="#C9F24D" class="cb-cta"[^>]*><a href="https:\/\/table-pilot\.up\.railway\.app\/\?k=abc123&amp;x=&lt;1&gt;"[^>]*color:#0B1D18[^>]*>Sign in to Merlin</.test(si.html), si.html.match(/<a [^>]*>/g));
 check("no gold (the live mark) in the sign-in email", !/#F2B63A/i.test(si.html));
 check("the link is also shown as text, in the text face (never monospace)", !/monospace/.test(si.html) && /font-family:-apple-system[^>]*><a [^>]*>https:\/\/table-pilot\.up\.railway\.app\/\?k=abc123&amp;x=&lt;1&gt;<\/a>/.test(si.html));

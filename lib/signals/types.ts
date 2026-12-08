@@ -88,8 +88,12 @@ export interface SignalPrefs {
   min: number;
   /** Only where I have a way in. */
   wayIn: boolean;
-  /** Leave out my clients (current and past), companies in my pipeline past Target, and companies I hid. */
-  exclude: { clients: boolean; pipeline: boolean; hidden: boolean };
+  /**
+   * Leave out companies in my pipeline past Target, and companies I hid. The member's own clients are always left out
+   * (lib/table.ts memberOwnCompanyIds): the old "Leave out my clients" switch did nothing and is gone (owner 2026-12-08).
+   * A saved `clients` from before is read by nothing; cleanPrefs drops it on the next save.
+   */
+  exclude: { pipeline: boolean; hidden: boolean };
   /** Every Monday, tell me who entered Act now this week (bell, and email and Slack where alerts go). */
   weekly: boolean;
   /** The preset they started from, while nothing in the kinds changed since. */
@@ -100,7 +104,7 @@ export function presetKinds(key: PresetKey, days?: Partial<Record<RadarKind, num
   const on = new Set(PRESETS.find((p) => p.key === key)?.kinds ?? SIGNAL_KINDS);
   return Object.fromEntries(SIGNAL_KINDS.map((k) => [k, { on: on.has(k), days: days?.[k] ?? FRESH_DEFAULT[k] }])) as Record<RadarKind, KindPref>;
 }
-export const DEFAULT_PREFS = (): SignalPrefs => ({ kinds: presetKinds("all"), fit: "good", min: 1, wayIn: false, exclude: { clients: true, pipeline: true, hidden: true }, weekly: false, preset: "all" });
+export const DEFAULT_PREFS = (): SignalPrefs => ({ kinds: presetKinds("all"), fit: "good", min: 1, wayIn: false, exclude: { pipeline: true, hidden: true }, weekly: false, preset: "all" });
 
 const int = (v: unknown, min: number, max: number, d: number) => {
   const n = Math.round(Number(v));
@@ -128,14 +132,13 @@ export function cleanPrefs(raw: unknown, cur: SignalPrefs = DEFAULT_PREFS()): Si
   const asked = PRESETS.find((p) => p.key === r.preset)?.key ?? null;
   const set = asked ? presetKinds(asked, Object.fromEntries(SIGNAL_KINDS.map((k) => [k, kinds[k].days]))) : kinds;
   const ex = (r.exclude && typeof r.exclude === "object" ? r.exclude : {}) as Record<string, unknown>;
-  const was = cur.exclude ?? { clients: true, pipeline: true, hidden: true };
+  const was = cur.exclude ?? { pipeline: true, hidden: true };
   return {
     kinds: set,
     fit: FIT_RULES.includes(r.fit as FitRule) ? (r.fit as FitRule) : FIT_RULES.includes(cur.fit) ? cur.fit : "good",
     min: int(r.min ?? cur.min, 1, MIN_SIGNALS_MAX, 1),
     wayIn: typeof r.wayIn === "boolean" ? r.wayIn : !!cur.wayIn,
     exclude: {
-      clients: typeof ex.clients === "boolean" ? ex.clients : was.clients !== false,
       pipeline: typeof ex.pipeline === "boolean" ? ex.pipeline : was.pipeline !== false,
       hidden: typeof ex.hidden === "boolean" ? ex.hidden : was.hidden !== false,
     },
@@ -359,8 +362,8 @@ export function ruleMiss(c: RuleCompany, prefs: SignalPrefs, today: string): str
   if (new Set(fresh.map((x) => x.key)).size < prefs.min) return "too few signals";
   if (c.hide?.r === "nofit") return "not a fit";
   if (notNowHolds(c.hide, fresh, today)) return "not now";
-  // A client of theirs is never scored (lib/idealClient.ts): it is left out, or kept only when fit doesn't count.
-  if (c.client && (prefs.exclude.clients || prefs.fit !== "any")) return "your client";
+  // A company that is the member's own work (a client now or before, a won deal, a case) is never a prospect, whatever the fit rule.
+  if (c.client) return "your client";
   if (prefs.exclude.pipeline && c.stage && c.stage !== "reach") return "in your pipeline";
   if (prefs.exclude.hidden && c.hiddenByMember) return "hidden";
   if (!c.client && !BAND_OK[prefs.fit](c.band)) return "fit";

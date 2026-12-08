@@ -589,7 +589,7 @@ async function main() {
     check(
       // layout3 (one company page): the record is drawn once, under what Merlin knows, never as a second tab or copy.
       "never twice on one screen: one company page, the full record drawn once under what Merlin knows",
-      /<Intel i=\{i\} onRecord=\{toRecord\}>[\s\S]*?<Record embedded \/>[\s\S]*?<\/Intel>/.test(co3) && (co3.match(/<Record\b/g) ?? []).length === 1 && !/setTab\("record"\)/.test(co3) && /<PeerSection i=\{i\} crystal=\{crystal\} \/>/.test(said("app/post/company/CompanyPage.tsx")),
+      /<Intel i=\{i\} onRecord=\{(toRecord|onRecord)\}>[\s\S]*?<Record embedded( gate=\{[^}]+\})? \/>[\s\S]*?<\/Intel>/.test(co3) && (co3.match(/<Record\b/g) ?? []).length === 1 && !/setTab\("record"\)/.test(co3) && /<PeerSection i=\{i\} crystal=\{crystal\} \/>/.test(said("app/post/company/CompanyPage.tsx")),
     );
   }
 

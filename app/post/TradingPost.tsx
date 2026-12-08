@@ -3189,7 +3189,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       engagements: tableHref("engagements", listTab),
       people: tableHref("people", listTab),
       hiring: tableHref("engagements", "hiring", hiringFilters, null, false),
-      find: opensTable("find") ? tableHref("companies", listTab) : placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p: "find", all: allFns }),
+      // Find is in the main menu (layout3): one address from every page, like the other pages' own (a People or Seats list's type stays out of it).
+      find: opensTable("find") ? tableHref("companies", listTab) : pageOnlyHref("find"),
       contracts: pageOnlyHref("contracts"),
       // A page's own address, the same from every page (the table's list, view and filters stay out of it): People, Seats and Hiring now link to Crystal Ball as Home does.
       page: (x) => (x === "proposals" ? proposalsHref(false) : pageOnlyHref(x as Page)),

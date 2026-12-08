@@ -119,6 +119,8 @@ export interface CompanyRecordProps {
   startTab?: TabKey;
   /** Shown under the new design's company page, as one page: no name row of its own and no People tab (the page lists each person once). */
   embedded?: boolean;
+  /** Embedded: the member asked what opens the company (the page head's See what opens it), so the offer shows here, once. */
+  gate?: boolean;
   /** The "what this page is for" strip is dismissed, and dismissing it. */
   stripOff?: boolean;
   onStripOff?: () => void;
@@ -139,7 +141,7 @@ function whyFits(i: CoInfo, mine: string | null): string {
 }
 
 export function CompanyRecord(props: CompanyRecordProps) {
-  const { i, focus, pos, onClose, onStep, crystal, crumbs, first = false, benchmarks, mySeats, contact, actions, bubble, knownOf, alsoKnown = [], startTab, stripOff, onStripOff, embedded = false } = props;
+  const { i, focus, pos, onClose, onStep, crystal, crumbs, first = false, benchmarks, mySeats, contact, actions, bubble, knownOf, alsoKnown = [], startTab, stripOff, onStripOff, embedded = false, gate = false } = props;
   const tabs: readonly TabKey[] = embedded ? TABS.filter((k) => k !== "people") : TABS;
   const pick = (k: TabKey): TabKey => (embedded && k === "people" ? "overview" : k);
   const ui = useUi();
@@ -325,7 +327,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
   // A company found by its exact name is named for this answer only and still unbought: the same gate opens it
   // (on the trial for 0 credits). Without it, "Open all" priced each fact on its own (7 credits on the trial).
   const gates = (c.hidden || (c.found && !c.unlocked)) && (
-    <section className="co-gates" aria-label="Open this company">
+    <section className="co-gates" id="co-gates" aria-label="Open this company">
       <div className="co-gate">
         <span className="co-gate-h">
           <strong>Free, showing now</strong>
@@ -668,8 +670,9 @@ export function CompanyRecord(props: CompanyRecordProps) {
           </div>
         </header>
         )}
-        {/* On the one company page the offer to open it is in the page's own head: one credit offer, never two. */}
-        {!embedded && gates}
+        {/* On the one company page the offer to open it waits for the page head's See what opens it: one credit offer, never two.
+            Without it a locked company had no way to open at all (rel17: See what opens it scrolled to a record with no offer). */}
+        {(!embedded || gate) && gates}
         <div className="co-tabs" role="tablist" aria-label="Sections of this company" onKeyDown={onTabKey}>
           {tabs.map((k) => (
             <button
@@ -758,7 +761,7 @@ function AlsoKnown({ companyId, people }: { companyId: string; people: KnownPers
   );
 }
 
-export function CompanyPage({ embedded = false }: { embedded?: boolean } = {}) {
+export function CompanyPage({ embedded = false, gate = false }: { embedded?: boolean; gate?: boolean } = {}) {
   const app = useAppMaybe();
   const ui3 = !!useUi3Header();
   const r = app?.record;
@@ -788,6 +791,7 @@ export function CompanyPage({ embedded = false }: { embedded?: boolean } = {}) {
       knownOf={(p) => byRecord.get(p.id) ?? null}
       alsoKnown={alsoKnown}
       embedded={embedded}
+      gate={gate}
       bubble={(o) =>
         // The new design: a name in the record's People opens the same person view as everywhere else in it.
         ui3 ? (

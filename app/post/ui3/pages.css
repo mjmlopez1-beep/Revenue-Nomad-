@@ -863,6 +863,7 @@
 .u3p .tg-cocell .m-gives { min-width: 0; }
 .u3p .tg-cocell .m-gives .m-give { max-width: 100%; white-space: normal; text-align: left; }
 .u3p .tg-cocell .m-gives { padding-left: 56px; margin-top: 4px; }
+.u3p .tg-cocell .m-gives:has(> .m-give.sm) { margin-top: 12px; }
 .u3p .tg-quick { display: inline-flex; gap: 6px; }
 .u3p .nw-ev .m-gives { margin-top: 6px; }
 .u3p .op-who { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 8px; font-size: var(--m-fs-14); color: var(--m-muted); }
@@ -918,6 +919,8 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .ui3 .pc-st-v { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
 .ui3 .pc-st small { font-size: var(--m-fs-12); line-height: 1.4; color: var(--m-ink-2); }
 .ui3 .pc-st-a { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 2px; min-width: 0; }
+.ui3 .pc-st-a .pc-st-note { display: inline-flex; align-items: center; gap: 6px; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-ink-2); }
+.ui3 .pc-st-a .pc-st-note svg { width: 14px; height: 14px; }
 .ui3 .pc-st-a .m-btn-sm { height: 36px; padding: 0 12px; font-size: var(--m-fs-14); }
 .ui3 .pc-st.sm { padding: 6px 10px; gap: 2px; }
 .ui3 .pc-clay { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }

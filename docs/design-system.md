@@ -176,10 +176,10 @@ screen already shows ember, art is drawn calm (its ember piece turns saffron).
 Every email is one family, set by the Crystal Ball email:
 
 - **Frame** (`mailShell({ title, preheader, body, footer, link, art })`): on the page colour, 600
-  wide; a pine header with the white lockup and the email's Fractions strip (`art`: `door` sign-in
-  and codes, `letter` messages and invites, `proposal`, `signed`, `plan` the trial and the plan,
-  `week` the weekly email); the white sheet with the words; the footer in 12/18 muted type on the
-  page.
+  wide; a compact pine bar with the wordmark "merlin" in text, never a picture, so it reads the
+  same with images blocked (owner 2026-12-08; the old strips in `public/email/header/` stay on the
+  server for emails already sent, and `art` is no longer drawn); the white sheet with the words; the
+  footer in 12/18 muted type on the page. Crystal Ball's email has no hero picture either.
 - **Type:** a 22/28 headline (`mailH`), 15/24 words (`mailP`), 14/20 small print (`mailSmall`),
   links shown as data in mono (`mailLinkLine`), a code to type (`mailCode`).
 - **Buttons** (`mailButton(href, label, style, tone)`): one a mail, pine with white words; `volt`

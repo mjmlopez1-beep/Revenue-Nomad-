@@ -403,8 +403,8 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
             </span>
           </div>
         )}
-        <ContactBlock s={emailS} card={card} p={p} i={i} first={first} onOpenName={() => void openName()} onCompany={() => i && (onClose(), c.openCompany(i.c.id))} use={note ? <UseIt onClick={draftIt} /> : null} addIn={!p && card.addThem !== false ? addIn : null} />
-        <ContactBlock s={phoneS} card={card} p={p} i={i} first={first} onOpenName={() => void openName()} onCompany={() => i && (onClose(), c.openCompany(i.c.id))} />
+        <ContactBlock s={emailS} card={card} p={p} i={i} first={first} onOpenName={() => void openName()} use={note ? <UseIt onClick={draftIt} /> : null} addIn={!p && card.addThem !== false ? addIn : null} />
+        <ContactBlock s={phoneS} card={card} p={p} i={i} first={first} onOpenName={() => void openName()} />
         {(card.linkedin.k === "value" || card.linkedin.k === "yours" || card.linkedin.k === "locked") && (
           <dl className="pc-dl pc-li">
             <ContactRow label="LinkedIn" field="linkedin" v={card.linkedin} card={card} p={p} who={first} />
@@ -622,7 +622,7 @@ export function PersonDraftSheet({ r, onClose, onNone }: { r: PersonRef; onClose
  * (the value), "On Merlin: unlock it" (the price, the record's own unlock), "Not on Merlin yet" (Enrich with Clay,
  * Connect Clay in Settings, why Clay can't be used, or Add the company's website), "Phone not on file".
  */
-export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, compact = false, use = null, addIn = null }: { s: ContactState; card: Card; p: PersonRec | null; i: CoInfo | null; first: string | null; onOpenName: () => void; onCompany: () => void; compact?: boolean; /** "Use it" for an email from the member's own contacts: the drafted note, To filled. */ use?: ReactNode; /** Someone with no record: who Add them adds (the Clay box's one tap adds their name and the email). */ addIn?: AddThemIn | null }) {
+export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false, use = null, addIn = null }: { s: ContactState; card: Card; p: PersonRec | null; i: CoInfo | null; first: string | null; onOpenName: () => void; compact?: boolean; /** "Use it" for an email from the member's own contacts: the drafted note, To filled. */ use?: ReactNode; /** Someone with no record: who Add them adds (the Clay box's one tap adds their name and the email). */ addIn?: AddThemIn | null }) {
   const ui = useUi();
   const addThem = useAddThem();
   const toast = useToast();
@@ -714,11 +714,13 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, onCompany, comp
       </button>
     );
   else if (s.k === "unlock" && s.via === "company")
+    // Words, not a button (owner 2026-12-08: a locked company's cards read "See what opens the company" on every email and
+    // phone). The company's own "See what opens it" at the top is the one way to open it.
     act = (
-      <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onCompany}>
+      <span className="pc-st-note" data-opens-with>
         <Ic n="lock" />
-        See what opens the company
-      </button>
+        Opens with the company
+      </span>
     );
   else if (s.k === "missing") {
     const parts: ReactNode[] = [];
@@ -923,7 +925,6 @@ export function PersonContacts({ r, profile = false, compact = false }: { r: Per
         i={i}
         first={first}
         onOpenName={openName}
-        onCompany={() => i && c.openCompany(i.c.id)}
         compact={compact}
         addIn={!p && card.addThem !== false ? addInOf(card, r, k) : null}
         use={
@@ -936,7 +937,7 @@ export function PersonContacts({ r, profile = false, compact = false }: { r: Per
         }
       />
       {/* Someone with no record on Merlin: no phone line with nothing to do on it. */}
-      {(p || phoneS.k !== "missing") && <ContactBlock s={phoneS} card={card} p={p} i={i} first={first} onOpenName={openName} onCompany={() => i && c.openCompany(i.c.id)} compact={compact} />}
+      {(p || phoneS.k !== "missing") && <ContactBlock s={phoneS} card={card} p={p} i={i} first={first} onOpenName={openName} compact={compact} />}
       {profile && (card.linkedin.k === "value" || card.linkedin.k === "yours" || card.linkedin.k === "locked") && (
         <dl className="pc-dl pc-li">
           <ContactRow label="LinkedIn" field="linkedin" v={card.linkedin} card={card} p={p} who={first} />

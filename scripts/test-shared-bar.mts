@@ -42,7 +42,8 @@ console.log("\n1. Member emails in the Merlin brand");
   check("tokens: evergreen, lime, bone, gold", MAIL.pine === "#0B1D18" && MAIL.volt === "#C9F24D" && MAIL.bone === "#F3EFE6" && MAIL.ember === "#F2B63A" && MAIL.page === "#FBF9F4", MAIL);
   check("art version moved on (new pictures reach inboxes)", art.ART_VERSION !== "2" && art.ART_VERSION !== "1");
   const wm = art.mailWordmark("https://post.example.com");
-  check("wordmark: lowercase serif with the mark as a cell background", /text-transform:lowercase/.test(wm) && /Georgia/.test(wm) && /mark@2x\.png/.test(wm) && !/<img/i.test(wm), wm);
+  // owner 2026-12-08: with images blocked the picture header was a big empty dark block: the wordmark is text alone.
+  check("wordmark: \"merlin\" in the serif, in text alone (no mark picture, no background)", />merlin<\/span>$/.test(wm) && /Georgia/.test(wm) && !/mark@2x\.png|background|<img/i.test(wm), wm);
   check("wordmark without an origin: words only, no picture", !/mark@2x/.test(art.mailWordmark("")));
   const btn = art.mailButton("https://post.example.com/x", "Open Merlin");
   check("button: lime with evergreen words", /#C9F24D/i.test(btn) && /color:#0B1D18/i.test(btn), btn);

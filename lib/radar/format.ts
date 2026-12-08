@@ -14,7 +14,7 @@
  * table shows has its logo; a locked one has neither, and its button opens the day's companies.
  */
 import { MAIL, escHtml as esc, footerNote, mailButton, oneLine } from "../email";
-import { HERO_ART, artOrigin, artShell, iconArt, mailBanner, mailImg, mailWordmark, type IconArt } from "../emailArt";
+import { artOrigin, artShell, iconArt, mailImg, mailWordmark, type IconArt } from "../emailArt";
 import { COMPANY_PRICE_SAY } from "../tableFields";
 import type { Alert, AlertEntry } from "../notify/format";
 import { FEATURE_NAME, RADAR_STILL, STRENGTH_WORD, YOUR_FEATURE, likelyWord, type RadarBand, type RadarCard, type RadarDay, type RadarEvery, type RadarItem, type RadarKind } from "./types";
@@ -408,7 +408,6 @@ export function renderRadarEmail(m: RadarMail): { subject: string; text: string;
   const F = MAIL.font;
   // Evergreen as a colour and as a one-colour background image: Gmail's apps recolour the first in dark mode, not the second.
   const pineBg = `background-color:${MAIL.pine};background-image:linear-gradient(${MAIL.pine},${MAIL.pine})`;
-  const heroArt = HERO_ART[fresh.length ? "morning" : "quiet"];
   const lockup = mailWordmark(origin);
   const top = `<tr><td bgcolor="${MAIL.pine}" class="cb-gut" style="padding:20px 24px 0;${pineBg};border-radius:14px 14px 0 0">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
@@ -416,12 +415,12 @@ export function renderRadarEmail(m: RadarMail): { subject: string; text: string;
 <td valign="middle" align="right" style="font-family:${F};font-size:13px;line-height:18px;color:${MAIL.onPine}">${esc(date)}</td>
 </tr></table>
 </td></tr>
-<tr><td bgcolor="${MAIL.pine}" class="cb-gut" style="padding:24px 24px 0;${pineBg}">
+<tr><td bgcolor="${MAIL.pine}" class="cb-gut" style="padding:24px 24px 28px;${pineBg};border-radius:0 0 14px 14px">
 <p style="margin:0 0 6px;font-family:${F};font-size:15px;line-height:20px;color:${MAIL.onPine}">Hi ${esc(first)},</p>
 <h1 class="cb-h1" style="margin:0 0 10px;font-family:${F};font-size:28px;line-height:34px;font-weight:800;letter-spacing:-0.02em;color:${MAIL.bone}">${esc(hero)}</h1>
 <p style="margin:0;font-family:${F};font-size:15px;line-height:22px;font-weight:700;color:${MAIL.volt}">${count.split(" · ").map((x) => `<span style="white-space:nowrap">${esc(x)}</span>`).join(" · ")}</p>
-</td></tr>
-<tr><td bgcolor="${MAIL.pine}" style="padding:${origin ? "8px 0 0" : "24px 0 0"};${pineBg};line-height:0;font-size:0;border-radius:0 0 14px 14px;overflow:hidden">${mailBanner(origin, heroArt, "0 0 14px 14px")}</td></tr>`;
+</td></tr>`;
+  // No hero picture under the words (owner 2026-12-08): with images blocked it was a big empty dark block. Text and solid colour only.
 
   const chip = (b: RadarBand) =>
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="right"><tr><td${CHIP[b].cls ? ` class="${CHIP[b].cls}"` : ""} bgcolor="${CHIP[b].bg}" style="padding:3px 9px;border-radius:999px;background-color:${CHIP[b].bg};font-family:${F};font-size:12px;line-height:16px;font-weight:700;color:${CHIP[b].ink};white-space:nowrap">${esc(likelyWord(b))}</td></tr></table>`;

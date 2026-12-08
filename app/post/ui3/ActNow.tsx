@@ -454,10 +454,6 @@ export function MySignalsSheet({ onClose }: { onClose: () => void }) {
                   <span>Only where I have a way in</span>
                 </li>
                 <li>
-                  <Switch sm on={p.exclude.clients} label="Leave out my clients" set={(on) => setP({ ...p, exclude: { ...p.exclude, clients: on } })} />
-                  <span>Leave out my clients, current and past</span>
-                </li>
-                <li>
                   <Switch sm on={p.exclude.pipeline} label="Leave out companies in my pipeline" set={(on) => setP({ ...p, exclude: { ...p.exclude, pipeline: on } })} />
                   <span>Leave out companies in my pipeline past Target</span>
                 </li>

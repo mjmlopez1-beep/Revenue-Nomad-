@@ -1601,6 +1601,9 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
 /* Words in a row's chip group sit one after another, with room between them. */
 .m-gives:has(> .m-give.sm) {
   column-gap: 16px;
+  /* Each one's 44px target is 12px of padding above and below its 20px line: wrapped lines and the line above keep
+     clear of it, so no target is drawn over another (rel17: the table's Add sells to sat over the Industry fact). */
+  row-gap: 24px;
 }
 /* The coin: a small flat lime token reading +1 credit (or +3 credits) in evergreen, the same on every earn button and sheet. */
 :is(.m-give, .hn-earn, .ppl-earn, .pb-earn, .btn)[data-earn]::before {

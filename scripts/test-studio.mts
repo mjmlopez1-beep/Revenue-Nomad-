@@ -146,8 +146,9 @@ for (const [name, art, m] of MAILS) {
   const html = m.html;
   const imgs = html.match(/<img [^>]*>/g) ?? [];
   // The wordmark is live text and the strip a cell background: nothing in the header can show as a broken image while it loads.
-  check(`${name}: opens with the wordmark in live text on evergreen, no logo image`, !html.includes(LOCKUP) && !/merlin@2x\.png/.test(html) && /<td bgcolor="#0B1D18"[^>]*>[\s\S]*?>Merlin<\/span>/.test(html));
-  check(`${name}: its garden strip is the "${art}" header, as an evergreen cell's background (just evergreen until it loads)`, html.includes(`background="${ORIGIN}/email/header/${art}@2x.png?v=${ART_VERSION}"`) && /<td height="120" bgcolor="#0B1D18" background="[^"]*\/email\/header\//.test(html) && !imgs.some((x) => x.includes("/email/header/")));
+  check(`${name}: opens with the wordmark in live text on evergreen, no logo image`, !html.includes(LOCKUP) && !/merlin@2x\.png/.test(html) && /<td bgcolor="#0B1D18"[^>]*>[\s\S]*?>merlin<\/span>/.test(html));
+  // owner 2026-12-08: with images blocked the picture header was a big empty dark block: one compact bar in text, nothing to load (the "${art}" strip stays on the server for emails already sent).
+  check(`${name}: the header is a compact evergreen bar in text, with no picture behind it`, /class="cb-gut cb-bar"/.test(html) && !html.includes(`/email/header/${art}@2x.png`) && !/ background="|background-image:url\(/.test(html) && !imgs.some((x) => x.includes("/email/header/")));
   check(`${name}: every <img> has alt, width and height, and no border`, imgs.every((x) => / alt="[^"]*"/.test(x) && / width="\d+"/.test(x) && / height="\d+"/.test(x) && /border:0/.test(x)), imgs);
   check(`${name}: no photo banner, no old frame`, !/merlin-banner|max-width:560px|\.webp|\.jpe?g/i.test(html));
   check(`${name}: the white sheet, dark mode, a phone's gutters`, html.includes('class="cb-sheet"') && /prefers-color-scheme:dark/.test(html) && html.includes("[data-ogsc]") && html.includes("cb-sheet-pad"));
@@ -164,7 +165,7 @@ for (const [name, art, m] of MAILS) {
 }
 {
   const imgs = cb.html.match(/<img [^>]*>/g) ?? [];
-  check("Crystal Ball: the same wordmark in text, its own hero as a background, no header strip", !cb.html.includes(LOCKUP) && />Merlin<\/span>/.test(cb.html) && /background="[^"]*\/email\/crystal-ball\/hero-morning@2x\.png/.test(cb.html) && !imgs.some((x) => /hero-|merlin@2x/.test(x)) && !cb.html.includes("/email/header/"), imgs.slice(0, 2));
+  check("Crystal Ball: the same wordmark in text, no hero picture (owner 2026-12-08: with images blocked the picture header was a big empty dark block), no header strip", !cb.html.includes(LOCKUP) && />merlin<\/span>/.test(cb.html) && !/hero-(morning|quiet)@2x\.png/.test(cb.html) && !imgs.some((x) => /hero-|merlin@2x/.test(x)) && !cb.html.includes("/email/header/"), imgs.slice(0, 2));
   check("Crystal Ball: every <img> has alt, width and height", imgs.every((x) => / alt="[^"]*"/.test(x) && / width="\d+"/.test(x) && / height="\d+"/.test(x)), imgs);
   check("Crystal Ball: its big button is the brand's lime", /<td bgcolor="#C9F24D" class="cb-cta" style="border-radius:8px;background-color:#C9F24D"><a [^>]*>See all 3 companies</.test(cb.html), cb.html.match(/See all[^<]*/)?.[0]);
   if (OUT) writeFileSync(join(OUT, "email-crystalball.html"), cb.html);
@@ -175,10 +176,10 @@ for (const [name, art, m] of MAILS) {
   delete process.env.RN_PUBLIC_URL;
   const bare = P.codeEmail({ member: "Jordan Avery", title: "A plan", code: "111222" });
   process.env.RN_PUBLIC_URL = was;
-  check("no site: the evergreen header says Merlin in text, and no image is left broken", !/<img /.test(bare.html) && />Merlin<\/span><\/td>/.test(bare.html) && !/background="/.test(bare.html), bare.html.match(/<img [^>]*>/g));
+  check("no site: the evergreen header says Merlin in text, and no image is left broken", !/<img /.test(bare.html) && />merlin<\/span><\/td>/.test(bare.html) && !/background="/.test(bare.html), bare.html.match(/<img [^>]*>/g));
   // The pictures come from the email's own link, never another site.
   const own = signInEmail("Jordan", "https://other.example.org/in/x");
-  check("pictures come from the site the email links to", own.html.includes('background="https://other.example.org/email/header/door@2x.png?v=') && !own.html.includes(ORIGIN));
+  check("the header loads no picture from any site, and nothing comes from another site than the email's own", !/ background="|background-image:url\(/.test(own.html) && !own.html.includes(ORIGIN));
 }
 
 /* ---------- the pictures ---------- */
