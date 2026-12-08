@@ -39,6 +39,7 @@ import { plural, useMedia } from "../hooks";
 import { CrystalOpen } from "../CrystalOpen";
 import { RecordWays } from "../network/Ways";
 import { SmartWaysIn } from "../network/SmartPaths";
+import { WarmLayers } from "./sections/WarmLayers";
 import { Charge } from "../Charge";
 import { PipelineBlock } from "../PipelineBlock";
 import { WriteProposal } from "../WriteProposal";
@@ -498,6 +499,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
       case "ways":
         return (
           <>
+            <WarmLayers i={i} />
             <RecordWays i={i} fallback={<SmartWaysIn i={i} />} />
             <YourWayIn i={i} seats={wayInSeatsOf(i, mine)} />
             <p className="co-legend">

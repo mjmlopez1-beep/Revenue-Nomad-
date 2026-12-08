@@ -941,3 +941,20 @@
     min-height: 44px;
   }
 }
+
+/* rel20: Your warm path here, in layers (sections/WarmLayers.tsx). */
+.wl-badge { padding: 4px 12px; border-radius: 99px; font-weight: 700; font-size: 14px; color: #fff; }
+.wl-badge.l2 { background: var(--m-forest, #1f5d47); }
+.wl-badge.l1 { background: var(--m-gold-ink, #8a6512); }
+.wl-badge.l3 { background: var(--m-amethyst, #6b4fa0); }
+.wl-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.wl-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; border: 1px solid var(--m-line, #e4e1da); border-radius: 14px; flex-wrap: wrap; }
+.wl-t { display: flex; flex-direction: column; flex: 1 1 200px; min-width: 0; }
+.wl-t b { font-size: 16px; }
+.wl-t span { font-size: 14px; color: var(--m-muted, #6b6b6b); }
+.wl-dot { width: 14px; height: 14px; border-radius: 50%; margin: 0 13px; flex: none; }
+.wl-dot.l1 { background: var(--m-gold, #d9a52b); }
+.wl-go { min-height: 44px; font-size: 16px; }
+.wl-ask { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.wl-acts { display: flex; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 560px) { .wl-go { width: 100%; justify-content: center; } }

@@ -140,10 +140,10 @@ export interface DigestData {
   ask?: boolean;
   /**
    * The member's map this week (lib/grow.ts mapCountsOf, the same counts as Home's tile): fractionals they know
-   * on Merlin, warm paths, and what is new in the last 7 days, with My Network's link (signed in). Absent when
+   * on Merlin, warm paths (and by layer: lib/paths/layers.ts), and what is new in the last 7 days, with My Network's link (signed in). Absent when
    * nothing on the map is new this week: the email then has no map line.
    */
-  map?: { fractionals: number; paths: number; newWeek: number; newFr: number; url: string };
+  map?: { fractionals: number; paths: number; known?: number; linked?: number; sight?: number; held?: number; newWeek: number; newFr: number; url: string };
   /**
    * The list the headline counts, in the app: Hiring now in the member's function with the
    * profile off, newest first (every function when the headline counts every new role).

@@ -154,6 +154,11 @@ export interface Me {
   words: Omit<MeWords, "voice">;
   voice: VoiceStyle | null;
   nowMs: number;
+  /**
+   * Members the member is connected with on Merlin (lib/paths/links.ts, warm paths' layer 2): a way in through one of
+   * them ranks above the same way through a plain contact. Absent in the checks' hand-built worlds: nobody is.
+   */
+  linked?: ReadonlySet<string>;
 }
 
 /* ---------- scoring ---------- */
@@ -185,6 +190,12 @@ export function tieOf(c: Contact, nowMs: number): number {
   const d = c.connected ? Date.parse(`${c.connected}T12:00:00Z`) : NaN;
   return Number.isFinite(d) && nowMs - d < 3 * YEAR_MS ? 0.74 : 0.66;
 }
+/**
+ * A contact who is a member the member is connected with on Merlin (both sides linked): their tie counts at least this
+ * much, so the way in through them ranks above the same way through someone only in a file (warm paths' layer 2).
+ */
+export const LINKED_TIE = 0.94;
+export const linkedTie = (c: Contact, me: Pick<Me, "linked">, nowMs: number) => (c.member && me.linked?.has(c.member) ? Math.max(LINKED_TIE, tieOf(c, nowMs)) : tieOf(c, nowMs));
 /** Recent over old: 1 for now, 8% less a year since, never under 0.55. */
 const recency = (yearsAgo: number) => Math.max(0.55, 1 - 0.08 * Math.max(0, yearsAgo));
 
@@ -268,7 +279,7 @@ export function findAll(w: World, me: Me, contacts: Contact[]): { byCompany: Map
   for (const c of contacts) {
     if (c.nameKey && c.nameKey === me.nameKey) continue;
     if (c.member && c.member === me.memberId) continue;
-    const tie = tieOf(c, me.nowMs);
+    const tie = linkedTie(c, me, me.nowMs);
     const pc = personOfContact(w, c);
     if (pc && pc === myPerson) continue;
     const add = (target: string, degree: 1 | 2, base: number, rec: number, parts: Raw["parts"]) => {

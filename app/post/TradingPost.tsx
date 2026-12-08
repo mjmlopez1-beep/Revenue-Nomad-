@@ -2893,7 +2893,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const journeyNetCounts = useMemo(
     () => ({
       google: googleAdded(network),
-      warm: journeyPaths ? Object.keys(journeyPaths.counts).length : network ? network.warm.length : null,
+      warm: journeyPaths ? (journeyPaths.warm?.paths ?? Object.keys(journeyPaths.counts).length) : network ? network.warm.length : null,
       linkedinRows: journeyPaths?.linkedin?.rows ?? null,
       csvRows: journeyPaths?.csv?.rows ?? null,
     }),

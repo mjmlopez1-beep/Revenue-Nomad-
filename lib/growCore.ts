@@ -21,9 +21,12 @@
  *  Flow 2, you already know each other. Only when both members have each other in their own contacts
  *  or connections, and only with a real reason (knownReason). One-way matches send and show nothing.
  *
- *  Your map. Fractionals the member knows (mutual contacts on Merlin, people they invited who
- *  joined, referral partners) and the companies their seats open (buildMap). Real counts only.
+ *  Your map (rel20). Warm paths, the one number every screen shows (lib/paths/layers.ts): every company with a warm
+ *  way in, at its strongest layer (you know them, connected on Merlin, their line of sight), and the fractionals the
+ *  member is connected with (buildMap). Real counts only.
  */
+
+import { LAYER_WORDS, type WarmLayer } from "./paths/types";
 
 /* ---------- the story ---------- */
 
@@ -428,6 +431,12 @@ export function knownWords(o: { name: string; title: string | null; justJoined: 
 export type KnowWhy = "mutual" | "invited" | "partner";
 export const KNOW_WORDS: Record<KnowWhy, string> = { mutual: "In both your contacts", invited: "Joined from your invite", partner: "Referral partner" };
 
+/** Companies the map lists, at most (strongest first); every count is over all of them. */
+export const MAP_COS_MAX = 200;
+/** People the map offers to invite ("Invite Pat to make this path stronger"), at most. */
+export const NUDGE_MAX = 12;
+
+/** A fractional the member is connected with on Merlin (lib/paths/links.ts), as the map reads them. */
 export interface MapFrIn {
   id: string;
   name: string;
@@ -435,15 +444,25 @@ export interface MapFrIn {
   why: KnowWhy;
   /** When the member came to know them on Merlin (the pair found, the join, the first lead or team). */
   since: string;
-  /** Companies their seats are at (public ids), with when each seat came on file (null: before). */
-  cos: { id: string; at: string | null }[];
+  /** They turned on "Let fractionals I'm connected with see where I can help". */
+  shares?: boolean;
 }
+/** One company with a warm path (lib/paths/layers.ts), as the member may see it. */
 export interface MapCoIn {
   id: string;
   /** Null: locked for the member, described by `about` and never named. */
   name: string | null;
   about: string;
   target: boolean;
+  layer: WarmLayer;
+  /** Layer 2: the fractionals (public ids) the member is connected with who open it. */
+  via: string[];
+  /** Layer 3: connected fractionals (public ids) who can reach someone there. Never who. */
+  sight: string[];
+  /** People the member knows there from their own sources: a count, never who here. */
+  know: number;
+  /** When its strongest way opened (ISO), or null. */
+  since: string | null;
 }
 export interface MapFr {
   id: string;
@@ -452,65 +471,91 @@ export interface MapFr {
   title: string;
   why: string;
   isNew: boolean;
+  /** Companies they open (layer 2, public ids). */
   cos: string[];
+  /** Companies they can reach someone at and show the member (layer 3): a count. */
+  sees: number;
 }
 export interface MapCo {
   id: string;
   name: string | null;
   about: string;
   locked: boolean;
+  layer: WarmLayer;
+  /** Ways in: fractionals who open it, connected fractionals who can reach someone there, and people the member knows there. */
   ways: number;
   isNew: boolean;
   target: boolean;
   /** The fractionals who open it (their ids). */
   via: string[];
+  /** Connected fractionals who can reach someone there (their ids). */
+  sight: string[];
+  know: number;
 }
+/** Someone the member knows at a company on the map, not on Merlin yet: invite them and the path gets stronger. `id` names them for this member alone. */
+export interface MapNudge {
+  id: string;
+  first: string;
+  /** The company (public id) they are a way into. */
+  co: string;
+}
+/** Warm paths, the one number (lib/paths/types.ts WarmLayerCounts), with the map's own counts beside it. */
 export interface MapCounts {
   fractionals: number;
   paths: number;
   twoWays: number;
   newWeek: number;
   newFr: number;
+  known: number;
+  linked: number;
+  sight: number;
+  held: number;
 }
 export interface GrowMap {
   frs: MapFr[];
   cos: MapCo[];
   counts: MapCounts;
+  nudges: MapNudge[];
+  /** Companies with a warm path not listed here (past MAP_COS_MAX): counted above. */
+  more: number;
 }
 
+const LAYER_RANK: Record<WarmLayer, number> = { 2: 3, 1: 2, 3: 1 };
+
 /**
- * The map from what the member may see: each fractional they know, the companies their seats open
- * (never a company the member holds a seat at now: no way in is needed there), and when each way
- * opened. A company is new when its first way in opened in the last NEW_DAYS days; a fractional is
- * new when the member came to know them on Merlin in that time. Counts are of what is here: a
- * fractional who leaves Merlin is not passed in, and their companies go with them.
+ * The map: every company with a warm path, at its strongest layer (lib/paths/layers.ts), and the fractionals the
+ * member is connected with. Never a company the member holds a seat at. A company is new when its way opened in the
+ * last NEW_DAYS days (a connection's date, or a seat's); a fractional is new when the member came to know them on
+ * Merlin in that time. Counts are over every company, `held` (locked, from the member's own files) included; the
+ * list holds the strongest MAP_COS_MAX. A fractional who leaves Merlin is not passed in, and their companies go too.
  */
-export function buildMap(frsIn: MapFrIn[], info: Map<string, MapCoIn>, own: Set<string>, nowMs: number): GrowMap {
+export function buildMap(frsIn: MapFrIn[], cosIn: MapCoIn[], own: Set<string>, held: number, nowMs: number, nudges: MapNudge[] = []): GrowMap {
   const fresh = (iso: string | null | undefined) => !!iso && nowMs - Date.parse(iso) < NEW_DAYS * DAY && Date.parse(iso) <= nowMs + DAY;
-  const opened = new Map<string, { via: string[]; first: number }>();
-  const frs: MapFr[] = [];
-  for (const f of frsIn) {
-    const cos = [...new Set(f.cos.map((c) => c.id))].filter((id) => !own.has(id) && info.has(id));
-    for (const id of cos) {
-      const seatAt = f.cos.filter((c) => c.id === id).map((c) => (c.at ? Date.parse(c.at) : 0)).reduce((a, b) => Math.min(a, b), Infinity);
-      const t = Math.max(Date.parse(f.since) || 0, Number.isFinite(seatAt) ? seatAt : 0);
-      const o = opened.get(id) ?? { via: [], first: Infinity };
-      o.via.push(f.id);
-      o.first = Math.min(o.first, t);
-      opened.set(id, o);
-    }
-    frs.push({ id: f.id, name: f.name, initials: initialsOf(f.name), title: f.title, why: KNOW_WORDS[f.why], isNew: fresh(f.since), cos });
-  }
-  const cos: MapCo[] = [...opened].map(([id, o]) => {
-    const c = info.get(id)!;
-    return { id, name: c.name, about: c.about, locked: !c.name, ways: o.via.length, isNew: fresh(Number.isFinite(o.first) ? new Date(o.first).toISOString() : null), target: c.target, via: o.via };
-  });
-  cos.sort((a, b) => b.ways - a.ways || Number(b.isNew) - Number(a.isNew) || Number(b.target) - Number(a.target) || (a.name ?? a.about).localeCompare(b.name ?? b.about));
+  const all: MapCo[] = cosIn
+    .filter((c) => !own.has(c.id))
+    .map((c) => ({ id: c.id, name: c.name, about: c.about, locked: !c.name, layer: c.layer, ways: c.via.length + c.sight.length + c.know, isNew: c.layer !== 1 && fresh(c.since), target: c.target, via: c.via, sight: c.sight, know: c.know }));
+  all.sort((a, b) => LAYER_RANK[b.layer] - LAYER_RANK[a.layer] || b.ways - a.ways || Number(b.isNew) - Number(a.isNew) || Number(b.target) - Number(a.target) || (a.name ?? a.about).localeCompare(b.name ?? b.about) || a.id.localeCompare(b.id));
+  const frs: MapFr[] = frsIn.map((f) => ({
+    id: f.id,
+    name: f.name,
+    initials: initialsOf(f.name),
+    title: f.title,
+    why: KNOW_WORDS[f.why],
+    isNew: fresh(f.since),
+    cos: all.filter((c) => c.layer === 2 && c.via.includes(f.id)).map((c) => c.id),
+    sees: all.filter((c) => c.sight.includes(f.id)).length,
+  }));
   frs.sort((a, b) => Number(b.isNew) - Number(a.isNew) || b.cos.length - a.cos.length || a.name.localeCompare(b.name));
+  const n = (l: WarmLayer) => all.filter((c) => c.layer === l).length;
+  const heldN = Math.max(0, Math.floor(held) || 0);
+  const cos = all.slice(0, MAP_COS_MAX);
+  const listed = new Set(cos.map((c) => c.id));
   return {
     frs,
     cos,
-    counts: { fractionals: frs.length, paths: cos.length, twoWays: cos.filter((c) => c.ways >= 2).length, newWeek: cos.filter((c) => c.isNew).length, newFr: frs.filter((f) => f.isNew).length },
+    counts: { fractionals: frs.length, paths: all.length + heldN, twoWays: all.filter((c) => c.ways >= 2).length, newWeek: all.filter((c) => c.isNew).length, newFr: frs.filter((f) => f.isNew).length, known: n(1), linked: n(2), sight: n(3), held: heldN },
+    nudges: nudges.filter((x) => listed.has(x.co)).slice(0, NUDGE_MAX),
+    more: all.length - cos.length,
   };
 }
 
@@ -521,22 +566,49 @@ export function lockedAbout(industry: string | null | undefined, employees: stri
   return i && e ? `${i}, ${e} people` : i ? `${i} company` : e ? `Company of ${e} people` : "A company on Merlin";
 }
 
+/** The layers in a line, only those with any: "25 you know, 12 connected on Merlin, 3 in their line of sight". Held ones count as known. */
+export function layerLine(c: Partial<Pick<MapCounts, "known" | "linked" | "sight" | "held">> | null | undefined): string | null {
+  const whole = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  const known = whole(c?.known) + whole(c?.held);
+  const parts = [known ? `${num(known)} you know` : "", whole(c?.linked) ? `${num(whole(c?.linked))} connected on Merlin` : "", whole(c?.sight) ? `${num(whole(c?.sight))} in their line of sight` : ""].filter(Boolean);
+  return parts.length ? parts.join(", ") : null;
+}
+
+/** The words for each layer on a company, on the map and the company's Ways in. */
+export const LAYER_SAY: Record<WarmLayer, { head: string; short: string }> = {
+  1: { head: LAYER_WORDS[1], short: "You know someone there" },
+  2: { head: LAYER_WORDS[2], short: "Through a fractional you're connected with" },
+  3: { head: LAYER_WORDS[3], short: "A fractional you're connected with can reach someone there" },
+};
+/** Layer 3, on a company: "<First> can reach someone at this company", and the next step. Never who. */
+export const sightWords = (first: string) => ({ line: `${firstOf(first)} can reach someone at this company`, ask: `Ask ${firstOf(first)} for an intro` });
+/** The note the member reads before sending the ask (Messages; nothing sends without their tap). Says the company only as the member may see it. */
+export function sightAsk(first: string, company: string | null, about: string): string {
+  const where = company ?? (about === "A company on Merlin" ? "a company I'm looking at" : `a company I'm looking at (${about})`);
+  return `Hi ${firstOf(first)}, Merlin shows you can reach someone at ${where}. Would you be open to introducing me?`;
+}
+/** Layer 1, someone not on Merlin yet: "Invite Pat to make this path stronger". */
+export const nudgeWords = (first: string) => `Invite ${firstOf(first)} to make this path stronger`;
+/** The map's one line about layer 3 and the setting behind it. */
+export const SIGHT_MAP_LINE = "Their line of sight shows only from fractionals who turned it on in Settings, Privacy. Nobody sees who anyone knows.";
+
 /** Home's tile. */
-export const tileWords = (c: Pick<MapCounts, "fractionals" | "paths" | "newWeek">) => ({
+export const tileWords = (c: Pick<MapCounts, "fractionals" | "paths" | "newWeek"> & Partial<Pick<MapCounts, "known" | "linked" | "sight" | "held">>) => ({
   head: "Your map",
   why: `${COLD_STOP} Go in warm through fractionals you know.`,
   fr: `${c.fractionals === 1 ? "fractional" : "fractionals"} you know`,
   paths: `${c.paths === 1 ? "warm path" : "warm paths"}`,
   week: c.newWeek ? `+${num(c.newWeek)} this week` : null,
+  layers: layerLine(c),
   line: `Your map: ${num(c.fractionals)} ${c.fractionals === 1 ? "fractional" : "fractionals"} you know, ${num(c.paths)} ${c.paths === 1 ? "warm path" : "warm paths"}${c.newWeek ? `, +${num(c.newWeek)} this week` : ""}`,
 });
 
 /**
- * The weekly email's map line: the same counts as Home's tile and the map (buildMap), what is new this
- * week first. Null when nothing is new this week: the email then says nothing about the map. Counts are
- * whole numbers from buildMap; anything else reads as nothing new.
+ * The weekly email's map line: the same counts as Home's tile and the map (buildMap, warm paths' one number), what is
+ * new this week first. Null when nothing is new this week: the email then says nothing about the map. Counts are whole
+ * numbers; anything else reads as nothing new. The layers are said only when they add up to the warm paths.
  */
-export function mapWeekWords(c: Pick<MapCounts, "fractionals" | "paths" | "newWeek" | "newFr"> | null | undefined): { line: string; cta: string } | null {
+export function mapWeekWords(c: (Pick<MapCounts, "fractionals" | "paths" | "newWeek" | "newFr"> & Partial<Pick<MapCounts, "known" | "linked" | "sight" | "held">>) | null | undefined): { line: string; cta: string } | null {
   const whole = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
   const fr = whole(c?.fractionals);
   const paths = whole(c?.paths);
@@ -544,18 +616,25 @@ export function mapWeekWords(c: Pick<MapCounts, "fractionals" | "paths" | "newWe
   const newPaths = Math.min(whole(c?.newWeek), paths);
   if (!newFr && !newPaths) return null;
   const fresh = [newFr ? `+${num(newFr)} ${newFr === 1 ? "fractional" : "fractionals"}` : "", newPaths ? `+${num(newPaths)} ${newPaths === 1 ? "warm path" : "warm paths"}` : ""].filter(Boolean).join(", ");
+  const sum = whole(c?.known) + whole(c?.held) + whole(c?.linked) + whole(c?.sight);
+  const layers = sum === paths ? layerLine(c) : null;
   return {
-    line: `Your map this week: ${num(fr)} ${fr === 1 ? "fractional" : "fractionals"} you know on Merlin, ${num(paths)} ${paths === 1 ? "warm path" : "warm paths"}. New this week: ${fresh}.`,
+    line: `Your map this week: ${num(fr)} ${fr === 1 ? "fractional" : "fractionals"} you know on Merlin, ${num(paths)} ${paths === 1 ? "warm path" : "warm paths"}${layers ? ` (${layers})` : ""}. New this week: ${fresh}.`,
     cta: "See your map",
   };
 }
 
-/** The bell when someone the member knows joins (or adds a seat) and opens new warm paths. */
-export function mapBellLine(name: string, n: number, onList: number, joined: boolean): string {
+/**
+ * The bell when a fractional the member knows joins (or adds a seat) and their warm paths go through them now: the
+ * new ones, and the ones that were there through someone the member knows and are stronger now.
+ */
+export function mapBellLine(name: string, n: number, onList: number, joined: boolean, stronger = 0): string {
   const lead = joined ? `${flat(name)} joined Merlin.` : `${flat(name)} added a seat.`;
-  const paths = `${num(n)} new ${n === 1 ? "warm path" : "warm paths"} opened for you.`;
+  const fresh = n - Math.min(n, stronger);
+  const paths = fresh ? ` ${num(fresh)} new ${fresh === 1 ? "warm path" : "warm paths"} opened for you.` : "";
+  const up = stronger ? ` ${num(stronger)} of your warm paths ${stronger === 1 ? "is" : "are"} stronger now.` : "";
   const list = onList ? ` ${num(onList)} ${onList === 1 ? "is" : "are"} on your target list.` : "";
-  return `${lead} ${paths}${list}`;
+  return `${lead}${paths}${up}${list}`;
 }
 
 /* ---------- Health ---------- */

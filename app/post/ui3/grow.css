@@ -118,3 +118,25 @@
 @media (max-width: 760px) {
   .ui3 .gt-acts .m-btn { flex: 1 1 100%; justify-content: center; }
 }
+
+/* rel20: warm paths in three layers (lib/paths/layers.ts). 2 Connected on Merlin, 1 You know them, 3 Their line of sight. */
+.ui3 .gm-co.l2 { fill: var(--m-forest); }
+.ui3 .gm-co.l1 { fill: var(--m-gold); }
+.ui3 .gm-co.l3 { fill: var(--m-amethyst); }
+.ui3 .gm-node:hover .gm-co.l2, .ui3 .gm-node:focus-visible .gm-co.l2 { fill: var(--m-forest-ink); }
+.ui3 .gm-node:hover .gm-co.l1, .ui3 .gm-node:focus-visible .gm-co.l1 { fill: var(--m-gold-ink); }
+.ui3 .gm-node:hover .gm-co.l3, .ui3 .gm-node:focus-visible .gm-co.l3 { fill: var(--m-am-ink); }
+.ui3 .gm-e0 { stroke: var(--m-gold); stroke-width: 1; stroke-dasharray: 1 5; opacity: .6; }
+.ui3 .gm-e3 { stroke: var(--m-amethyst); stroke-width: 1.4; stroke-dasharray: 4 4; opacity: .8; }
+.ui3 .gm-legend i.l2, .ui3 .gm-dot.l2 { background: var(--m-forest); }
+.ui3 .gm-legend i.l1, .ui3 .gm-dot.l1 { background: var(--m-gold); }
+.ui3 .gm-legend i.l3, .ui3 .gm-dot.l3 { background: var(--m-amethyst); }
+.ui3 .gm-stats .gm-l2 { border-left: 4px solid var(--m-forest); }
+.ui3 .gm-stats .gm-l1 { border-left: 4px solid var(--m-gold); }
+.ui3 .gm-stats .gm-l3 { border-left: 4px solid var(--m-amethyst); }
+.ui3 .gm-lh .gm-dot { display: inline-block; vertical-align: middle; margin-right: 8px; }
+.ui3 .gm-lh-n { color: var(--m-muted); font-weight: 600; }
+.ui3 .gm-act { margin: 6px 0 10px 50px; min-height: 44px; font-size: var(--m-fs-16); }
+.ui3 .gm-sight { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--m-am-wash); color: var(--m-am-ink); font-size: var(--m-fs-14); line-height: 1.5; }
+.ui3 .gt-layers { margin: 4px 0 0; font-size: var(--m-fs-16); color: var(--m-ink-2); }
+@media (max-width: 560px) { .ui3 .gm-act { margin-left: 0; width: 100%; justify-content: center; } }

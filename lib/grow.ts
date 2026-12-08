@@ -31,10 +31,15 @@ import { looksLikeTestAccount } from "./peersCore";
 import { nameMayShow, type PersonPlace } from "./california";
 import { networkOn, type MemberNetwork } from "./google/types";
 import { inviteEmail, knownEmail, remindEmail } from "./growMail";
+import { hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
+import { warmLayersOf } from "./paths/layers";
+import { foundFor } from "./paths";
+import { worldOf } from "./paths/world";
+import { inCalifornia } from "./california";
 import {
   CAP_KINDS, MANY_DAILY, ONE_DAILY, REINVITE_DAYS, INVITE_OPEN_DAYS,
   buildMap, capGive, capRoom, capTake, cleanEmail, closeDue, expOf, favorWords, fnWords, growOf, initialsOf, inviteReason, inviteStage, knownReason, knownWords, lockedAbout, madeToday, mapBellLine, memberGate, pickCandidates, remindDue, sentToday, tileWords,
-  type Candidate, type CapKind, type GateStop, type GrowMap, type GrowState, type InviteReason, type KnowWhy, type KnownSide, type MailInvite, type MapCoIn, type MapFrIn, type RawContact,
+  type Candidate, type CapKind, type GateStop, type GrowMap, type GrowState, type InviteReason, type KnownSide, type MailInvite, type MapCoIn, type MapFrIn, type MapNudge, type RawContact,
 } from "./growCore";
 
 const DAY = 86_400_000;
@@ -48,19 +53,7 @@ const baseUrl = (origin?: string) => (publicBase() || origin || "").replace(/\/+
 
 /* ---------- who a member is, for the gates ---------- */
 
-/** The seed is made up (the checks' seeds: every member at example.com), so example.com is no sign of a test account. */
-/** The checks' made-up seeds: every member with an address is at example.com, so example.com is no sign of a test account there. */
-const madeUp = (seed: Seed) => ((l) => l.length > 0 && l.every((m) => /@example\.com$/i.test(m.email)))(seed.members.filter((m) => !!m.email));
-/** Out of view of other members by their own choice: hid their name on their seats, or said no to the directory. */
-const hiddenMember = (s: State, id: string) => {
-  const p = s.profiles[id] ?? {};
-  return !!p.nameHidden || p.fractionals === false || (p.fractionals === undefined && !!p.partnersOff);
-};
-function isTest(seed: Seed, s: State, id: string): boolean {
-  const idx = T.memberIndex(seed, s);
-  const m = idx.byId.get(id);
-  return idx.test.has(id) || (!!m && looksLikeTestAccount(m, madeUp(seed)));
-}
+/* madeUp, hiddenMember, isTest and pairOk: lib/paths/links.ts (the paths engine reads them too). */
 /** The member's own switch for this email. Alerts, Crystal Ball and signals check their own switches before they get here. */
 const offFor = (s: State, id: string, kind: CapKind) => {
   const p = s.profiles[id] ?? {};
@@ -178,8 +171,13 @@ function memberEmails(seed: Seed, s: State): Set<string> {
   return set;
 }
 
-/** What `who` (a fractional from Home's search, "r:<record>") or `email` names, as the invite needs it. */
-async function targetOf(seed: Seed, s: State, me: Member, q: { who?: string | null; email?: string | null; name?: string | null }, nowMs: number) {
+/** What `who` (a fractional from Home's search, "r:<record>"), `cand` (someone on the map not on Merlin yet) or `email` names, as the invite needs it. */
+async function targetOf(seed: Seed, s: State, me: Member, q: { who?: string | null; email?: string | null; name?: string | null; cand?: string | null }, nowMs: number) {
+  if (q.cand) {
+    // The map's "Invite Pat to make this path stronger": resolved here, the address never left the server.
+    const t = nudgeTargets(seed, s, me, nowMs).get(String(q.cand).slice(0, 40));
+    return t ? { name: t.name, email: t.email, path: `/?ref=${inviteCode(me.id)}`, fn: null, seatCos: [] as string[] } : null;
+  }
   if (q.who) {
     const { inviteeFor } = await import("./peers");
     const hit = inviteeFor(seed, s, me, q.who, nowMs);
@@ -191,7 +189,7 @@ async function targetOf(seed: Seed, s: State, me: Member, q: { who?: string | nu
   return { name, email, path: `/?ref=${inviteCode(me.id)}`, fn: null, seatCos: [] as string[] };
 }
 
-export async function growNote(token: string | null, q: { who?: string | null; email?: string | null; name?: string | null }, nowMs = Date.now()): Promise<GrowNote | null> {
+export async function growNote(token: string | null, q: { who?: string | null; email?: string | null; name?: string | null; cand?: string | null }, nowMs = Date.now()): Promise<GrowNote | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
@@ -289,7 +287,7 @@ export async function knownInvite(token: string | null, nowMs = Date.now()): Pro
   if (!me) return null;
   const people = (await candidatesOf(seed, s, me, nowMs)).map(({ email: _e, ...c }) => c); // eslint-disable-line @typescript-eslint/no-unused-vars
   const room = Math.max(0, MANY_DAILY - madeToday(s.grow?.invites ?? [], me.id, "contacts", nowMs));
-  return { people, room, onMerlin: mapFor(seed, s, me, nowMs).counts.fractionals, sources: !!stampOf(s, me.id), canSend: emailEnabled() };
+  return { people, room, onMerlin: linksOf(seed, s, me).size, sources: !!stampOf(s, me.id), canSend: emailEnabled() };
 }
 
 /** GET ?grow=offer: open the invite screen by itself? Only once after new contacts, and only with someone to offer. */
@@ -306,7 +304,7 @@ export async function growOffer(token: string | null, nowMs = Date.now()): Promi
 /* ---------- the actions ---------- */
 
 type GrowAction =
-  | { type: "grow.invite"; who?: string; email?: string; name?: string; how?: "send" | "copy" | "linkedin" | "gmail" }
+  | { type: "grow.invite"; who?: string; email?: string; name?: string; cand?: string; how?: "send" | "copy" | "linkedin" | "gmail" }
   | { type: "grow.inviteMany"; ids: string[] | "all" }
   | { type: "grow.offerSeen" };
 
@@ -341,8 +339,8 @@ export async function performGrow(token: string | null, raw: { type: string } & 
     const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
     const me0 = memberByToken(seed0, token, s0);
     if (!me0) throw new ActionError(SIGNED_OUT);
-    const t = await targetOf(seed0, s0, me0, { who: a.who ?? null, email: a.email ?? null, name: a.name ?? null }, nowMs);
-    if (!t) throw new ActionError(a.who ? "That fractional can't be invited from here." : "That doesn't look like an email yet, like pat@company.com.");
+    const t = await targetOf(seed0, s0, me0, { who: a.who ?? null, email: a.email ?? null, name: a.name ?? null, cand: a.cand ?? null }, nowMs);
+    if (!t) throw new ActionError(a.cand ? "Merlin can't invite them from here now. Refresh your map." : a.who ? "That fractional can't be invited from here." : "That doesn't look like an email yet, like pat@company.com.");
     const how = a.how ?? "send";
     const fav = favorFor(seed0, s0, me0, { first: t.name, fn: t.fn, seatCos: t.seatCos });
     const out = await T.mutate((s, seed): { message: string; send?: Outgoing; id: string } => {
@@ -495,11 +493,6 @@ async function membersInContacts(seed: Seed, s: State, m: Member, nowMs: number)
   return out;
 }
 
-const pairOk = (seed: Seed, s: State, a: string, b: string) => {
-  const idx = T.memberIndex(seed, s);
-  const blocked = (x: string, y: string) => (s.blocks?.[x] ?? []).includes(y);
-  return idx.byId.has(a) && idx.byId.has(b) && !s.closures?.[a] && !s.closures?.[b] && !isTest(seed, s, a) && !isTest(seed, s, b) && !hiddenMember(s, a) && !hiddenMember(s, b) && !blocked(a, b) && !blocked(b, a) && T.signedIn(s, idx, a) && T.signedIn(s, idx, b);
-};
 
 function sideOf(seed: Seed, s: State, id: string, viewer: string): KnownSide {
   const idx = T.memberIndex(seed, s);
@@ -584,61 +577,84 @@ async function tellKnown(to: string, about: string, reason: string, base: string
   await sendCapped(to, "known", mail, {}, nowMs);
 }
 
-/* ---------- your map ---------- */
+/* ---------- your map: warm paths in layers (lib/paths/layers.ts) ---------- */
 
-/** Fractionals the member knows on Merlin, why, and since when. */
-function knownOf(seed: Seed, s: State, me: Member): Map<string, { why: KnowWhy; since: string }> {
-  const out = new Map<string, { why: KnowWhy; since: string }>();
-  const put = (id: string | undefined, why: KnowWhy, since: string | undefined) => {
-    if (!id || id === me.id || !since) return;
-    const had = out.get(id);
-    if (!had || since < had.since) out.set(id, { why: had && since >= had.since ? had.why : why, since });
-  };
-  for (const p of s.grow?.pairs ?? []) if (p.a === me.id || p.b === me.id) put(p.a === me.id ? p.b : p.a, "mutual", p.at);
-  for (const i of s.grow?.invites ?? []) if (i.by === me.id && i.joined) put(i.joined, "invited", i.joinedAt ?? i.at);
-  for (const i of s.peers?.invites ?? []) if (i.by === me.id && i.joined) put(i.joined, "invited", i.joinedAt ?? i.at);
-  for (const m of s.members) if (m.referredBy === me.id) put(m.id, "invited", m.at);
-  for (const q of s.peers?.passes ?? []) if (q.by === me.id || q.to === me.id) put(q.by === me.id ? q.to : q.by, "partner", q.at);
-  for (const t of s.peers?.teams ?? []) if ((t.by === me.id || t.with === me.id) && t.status !== "declined") put(t.by === me.id ? t.with : t.by, "partner", t.at);
-  // Only fractionals still on Merlin and in view: one who left, hid, or is blocked either way counts no longer.
-  for (const id of [...out.keys()]) {
-    const ok = pairOk(seed, s, me.id, id) || (out.get(id)!.why === "partner" && T.memberIndex(seed, s).byId.has(id) && !s.closures?.[id] && !isTest(seed, s, id));
-    if (!ok) out.delete(id);
+/**
+ * People the member knows at a company with a warm path who aren't on Merlin yet, with an address Merlin may email:
+ * "Invite Pat to make this path stronger". The same gates as every invite (refuseSend: the address's cap, an open
+ * invite, never-email, a test address) and as Invite the fractionals you know (nobody invited by anyone in
+ * REINVITE_DAYS, nobody this member ever invited), and never anyone at a company outside the US or in California,
+ * nor a profile known to be in California. Keyed by an id that names them for this member alone; the address stays here.
+ */
+function nudgeTargets(seed: Seed, s: State, me: Member, nowMs: number): Map<string, { email: string; name: string; co: string }> {
+  const out = new Map<string, { email: string; name: string; co: string }>();
+  const L = warmLayersOf(seed, s, me, nowMs);
+  const f = foundFor(seed, s, me, nowMs);
+  const w = worldOf(seed, s, nowMs);
+  const g = T.graph(seed, s);
+  const members = memberEmails(seed, s);
+  const grow = s.grow;
+  const recent = new Set((grow?.invites ?? []).filter((x) => nowMs - Date.parse(x.at) < REINVITE_DAYS * DAY).map((x) => x.to));
+  const mine = new Set((grow?.invites ?? []).filter((x) => x.by === me.id).map((x) => x.to));
+  const seen = new Set<string>();
+  for (const [co, x] of L.cos) {
+    const geo = T.geoOf(g.companies.get(co), s);
+    if (geo.country !== "United States" || inCalifornia(geo.region)) continue;
+    for (const key of x.keys) {
+      const c = f.contacts.get(key);
+      const email = cleanEmail(c?.email);
+      if (!c || !email || c.member || seen.has(email)) continue;
+      seen.add(email);
+      const name = String(c.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+      if (!name || name.includes("@") || members.has(email) || (c.slug && w.caSlugs.has(c.slug))) continue;
+      const k = mailKey(email);
+      if (recent.has(k) || mine.has(k) || looksLikeTestAccount({ name, email }, madeUp(seed)) || refuseSend(seed, s, me, email, nowMs)) continue;
+      out.set(candId(me.id, email), { email, name, co });
+    }
   }
   return out;
 }
 
 export interface MapView extends GrowMap {
   me: { name: string; initials: string };
+  /** Invites the member can still send today from the map's nudges (the single invite's ONE_DAILY). */
+  inviteRoom: number;
+  /** The member's own setting for layer 3 (Settings, Privacy). */
+  sightShare: boolean;
+  /** Some connections' lines of sight were still being worked out: a later look has them. */
+  partial?: boolean;
 }
 
 function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
   const idx = T.memberIndex(seed, s);
   const g = T.graph(seed, s);
   const tracks = T.tracksOf(seed, s);
-  const known = knownOf(seed, s, me);
+  const L = warmLayersOf(seed, s, me, nowMs);
   const targets = new Set([...(s.pipeline?.[me.id]?.entries ?? []).filter((e) => e.stage !== "lost").map((e) => e.companyId), ...(s.follows?.[me.id] ?? [])]);
-  const info = new Map<string, MapCoIn>();
-  const frs: MapFrIn[] = [];
-  for (const [id, k] of known) {
-    const cos: { id: string; at: string | null }[] = [];
-    for (const seat of T.memberSeatIds(g, s, id)) {
-      const e = g.engagements.get(seat);
-      if (!e || !g.companies.has(e.companyId)) continue;
-      const pub = T.pubId(e.companyId);
-      cos.push({ id: pub, at: s.values[`${e.id}.operator`]?.at ?? null });
-      if (!info.has(pub)) {
-        const c = g.companies.get(e.companyId)!;
-        const hidden = T.identityHidden(g, s, idx, tracks, me, e.companyId);
-        info.set(pub, { id: pub, name: hidden ? null : c.name, about: lockedAbout(T.live(c, s, "industry"), T.live(c, s, "employees")), target: targets.has(e.companyId) || targets.has(pub) });
-      }
-    }
-    const prof = s.profiles[id] ?? {};
-    frs.push({ id: T.pubId(id), name: T.memberNameById(seed, s, id, me.id), title: ownTitle(prof) || "", why: k.why, since: k.since, cos });
+  const frs: MapFrIn[] = [...L.links].map(([id, k]) => ({ id: T.pubId(id), name: T.memberNameById(seed, s, id, me.id), title: ownTitle(s.profiles[id] ?? {}) || "", why: k.why, since: k.since, shares: L.sightFrom.includes(id) }));
+  const cos: MapCoIn[] = [];
+  for (const [id, x] of L.cos) {
+    const c = g.companies.get(id);
+    if (!c) continue;
+    const pub = T.pubId(id);
+    const hidden = T.identityHidden(g, s, idx, tracks, me, id);
+    cos.push({
+      id: pub,
+      name: hidden ? null : c.name,
+      about: lockedAbout(T.live(c, s, "industry"), T.live(c, s, "employees")),
+      target: targets.has(id) || targets.has(pub),
+      layer: x.layer,
+      via: x.links.map((m) => T.pubId(m)),
+      sight: x.sight.map((m) => T.pubId(m)),
+      know: x.keys.length,
+      since: x.since,
+    });
   }
+  const nudges: MapNudge[] = [...nudgeTargets(seed, s, me, nowMs)].map(([cid, t]) => ({ id: cid, first: t.name.split(" ")[0], co: T.pubId(t.co) }));
   const own = new Set([...T.memberOwnCompanyIds(seed, s, me.id)].map((x) => T.pubId(x)));
-  const map = buildMap(frs, info, own, nowMs);
-  return { ...map, me: { name: me.name, initials: initialsOf(me.name) } };
+  const map = buildMap(frs, cos, own, L.counts.held, nowMs, nudges);
+  const inviteRoom = Math.max(0, ONE_DAILY - madeToday((s.grow?.invites ?? []).filter((x) => !x.self), me.id, "one", nowMs));
+  return { ...map, me: { name: me.name, initials: initialsOf(me.name) }, inviteRoom, sightShare: !!s.profiles[me.id]?.sightShare, ...(L.partial ? { partial: true } : {}) };
 }
 
 export async function growMap(token: string | null, nowMs = Date.now()): Promise<MapView | null> {
@@ -652,7 +668,7 @@ export function mapCountsOf(seed: Seed, s: State, me: Member, nowMs: number): Gr
   return mapFor(seed, s, me, nowMs).counts;
 }
 
-/** Home's tile: the three counts and the words. */
+/** Home's tile: the counts and the words. */
 export async function growTile(token: string | null, nowMs = Date.now()) {
   const m = await growMap(token, nowMs);
   if (!m) return null;
@@ -808,15 +824,17 @@ export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ j
 }
 
 /**
- * The bell when a fractional the member knows opens new warm paths: "<Name> joined Merlin. N new warm
- * paths opened for you. K are on your target list." Once per new company; the first look only notes
- * what is there (no bell for what was already on the map).
+ * The bell when a fractional the member is connected with joins (or adds a seat) and warm paths go through them now
+ * (layer 2): "<Name> joined Merlin. N new warm paths opened for you. K of your warm paths are stronger now (they were
+ * there through someone you know). L are on your target list." Once per change; the first look only notes what is
+ * there. Only layer 2 is kept to compare (the companies a connection opens), so the state stays small, and a write
+ * happens only when one of them moved.
  */
 export async function mapBells(nowMs = Date.now()): Promise<number> {
   inboxMod ??= await import("./inbox");
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const idx = T.memberIndex(seed, s);
-  // Only members who know someone: the rest have no map to change.
+  // Only members who know someone: the rest have no layer 2 to change.
   const who = new Set<string>();
   for (const p of s.grow?.pairs ?? []) (who.add(p.a), who.add(p.b));
   for (const i of s.grow?.invites ?? []) if (i.joined) who.add(i.by);
@@ -828,11 +846,12 @@ export async function mapBells(nowMs = Date.now()): Promise<number> {
     const m = idx.byId.get(id);
     if (m && !s.closures?.[id]) views.set(id, mapFor(seed, s, m, nowMs));
   }
+  const strongOf = (v: MapView) => v.cos.filter((c) => c.layer === 2).map((c) => c.id);
   // Only the maps that moved since the last look are written: a write builds every member's table again.
   const same = (a: string[] | undefined, b: string[]) => !!a && a.length === b.length && b.every((x) => a.includes(x));
   for (const [id, v] of views) {
     const seen = s.grow?.mapSeen?.[id];
-    if (seen && same(seen.cos, v.cos.map((c) => c.id)) && same(seen.frs, v.frs.map((f) => f.id))) views.delete(id);
+    if (seen && same(seen.cos, strongOf(v)) && same(seen.frs, v.frs.map((f) => f.id))) views.delete(id);
   }
   if (!views.size) return 0;
   return T.mutate((d) => {
@@ -841,18 +860,20 @@ export async function mapBells(nowMs = Date.now()): Promise<number> {
     const now = new Date(nowMs).toISOString();
     for (const [id, v] of views) {
       const seen = g.mapSeen[id];
-      const cos = v.cos.map((c) => c.id);
+      const cos = strongOf(v);
       const frs = v.frs.map((f) => f.id);
       g.mapSeen[id] = { at: now, cos, frs };
       if (!seen) continue;
       const before = new Set(seen.cos);
-      const fresh = v.cos.filter((c) => !before.has(c.id));
+      const fresh = v.cos.filter((c) => c.layer === 2 && !before.has(c.id));
       if (!fresh.length) continue;
       // Who opened them: a fractional new to the map first (they joined), else the one with the most of them (a seat added).
       const newFr = v.frs.filter((f) => !seen.frs.includes(f.id));
       const by = [...(newFr.length ? newFr : v.frs)].sort((a, b) => fresh.filter((c) => c.via.includes(b.id)).length - fresh.filter((c) => c.via.includes(a.id)).length)[0];
       if (!by) continue;
-      const line = mapBellLine(by.name, fresh.length, fresh.filter((c) => c.target).length, newFr.includes(by));
+      // Stronger: the member already knew someone there (layer 1 before), so the path was warm and is stronger now.
+      const stronger = fresh.filter((c) => c.know > 0).length;
+      const line = mapBellLine(by.name, fresh.length, fresh.filter((c) => c.target).length, newFr.includes(by), stronger);
       pushBell(d, id, { id: `map:${by.id}:${now.slice(0, 13)}`, at: now, line, href: "/?p=network&map=1" });
       n++;
     }

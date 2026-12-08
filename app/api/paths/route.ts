@@ -3,6 +3,7 @@
  *
  * GET                        PathsView: the member's LinkedIn import, ways in by company (counts), Your hidden paths
  * GET ?company=<public id>   CompanyPathsView: that company's ways in, best first
+ * GET ?layers=<public id>    CompanyLayerView: that company's warm path in layers (lib/paths/layers.ts), never who a connection knows
  * POST { op: "import", csv } the member's own Connections.csv, as text (replaces the last one)
  * POST { op: "delete" }      delete the import and everything worked out from it
  * GET ?known=1               KnownView: everyone the member knows at companies on Merlin, from each of their own sources
@@ -30,7 +31,7 @@ import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { memberRead } from "@/lib/usageGuard";
 import { memberForToken } from "@/lib/table";
-import { companyPaths, deleteConnections, deleteContacts, importConnections, importContacts, knownView, pathsView, setAway } from "@/lib/paths";
+import { companyLayers, companyPaths, deleteConnections, deleteContacts, importConnections, importContacts, knownView, pathsView, setAway } from "@/lib/paths";
 import { FILE_MAX_BYTES } from "@/lib/paths/types";
 import { getInView, planLines, warmView, wayAct, wayIn, type WayOp } from "@/lib/paths/ways";
 import type { WarmView } from "@/lib/paths/types";
@@ -64,6 +65,8 @@ function readOf(token: string | null, sp: URLSearchParams): { what: string; work
   if (sp.get("plans") !== null) return { what: "plans", work: async () => answer(await planLines(token), (v) => v) };
   const way = sp.get("way");
   if (way !== null) return { what: `way=${way.slice(0, 80)}`, work: async () => answer(await wayIn(token, way), (v) => ({ way: v })) };
+  const layers = sp.get("layers");
+  if (layers !== null) return { what: `layers=${layers.slice(0, 80)}`, work: async () => answer(await companyLayers(token, layers), (v) => ({ layers: v })) };
   const company = sp.get("company");
   if (company !== null) return { what: `company=${company.slice(0, 80)}`, work: async () => answer(await companyPaths(token, company), (c) => ({ company: c })) };
   return { what: "view", work: async () => answer(await pathsView(token), (view) => ({ view })) };

@@ -34,6 +34,7 @@ import { CrystalOpen } from "./CrystalOpen";
 import { plural, useMedia } from "./hooks";
 import { SmartWaysIn } from "./network/SmartPaths"; // [smart ways in]
 import { RecordWays } from "./network/Ways";
+import { WarmLayers } from "./company/sections/WarmLayers";
 import { Charge } from "./Charge";
 import { PipelineBlock } from "./PipelineBlock";
 import { WriteProposal } from "./WriteProposal";
@@ -329,6 +330,8 @@ export function Drawer({
           {/* About, right after the member's own deal and before the ways in: a hidden company's About shows too, without its name, web address and links (the server cuts them). */}
           <AboutSection i={i} />
           {/* Your ways in (network/Ways.tsx): the member's plan, or the route Merlin recommends, the others folded; Smart ways in (SmartPaths.tsx) while there is no route. After About and above Your way in. */}
+          {/* rel20: your warm path here in layers (company/sections/WarmLayers.tsx): connected fractionals, people you know, their line of sight. */}
+          <WarmLayers i={i} />
           <RecordWays i={i} fallback={<SmartWaysIn i={i} />} />
           {/* [ux ws3] Your way in: who held the seats here and the next step with each, after About and before seats and people. */}
           <YourWayIn i={i} seats={wayInSeatsOf(i, ui.me.function)} />

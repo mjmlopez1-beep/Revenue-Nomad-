@@ -261,6 +261,8 @@ export interface PathsView {
   lockedWays: number;
   /** People you know, the one count (lib/countRules.ts PeopleCount): the same as KnownView.count. */
   known?: PeopleCount;
+  /** Warm paths, the one number with its layers (lib/paths/layers.ts): the same as the map, Home's tile and the weekly email. */
+  warm?: WarmLayerCounts;
 }
 export type PathsAnswer = PathsView | { on: false };
 
@@ -329,6 +331,49 @@ export interface KnownView {
 export interface CompanyPathsView {
   id: string;
   paths: PathView[];
+}
+
+/* ---------- warm paths, one number with three layers (rel20, lib/paths/layers.ts) ---------- */
+
+/**
+ * The layers of a warm path, strongest first in rank (2, then 1, then 3):
+ *   1 You know them         someone from any of the member's own sources is there, led it, hired for it or held a seat
+ *   2 Connected on Merlin   that person is a member and both sides are linked (in both contacts, joined from an invite, referral partner)
+ *   3 Their line of sight   a fractional the member is connected with can reach someone there (they turned it on). Never who.
+ */
+export type WarmLayer = 1 | 2 | 3;
+export const LAYER_WORDS: Record<WarmLayer, string> = { 1: "You know them", 2: "Connected on Merlin", 3: "Their line of sight" };
+
+/**
+ * Warm paths, the one number (the map, Home's tile, the weekly email, the bell, Ways in): companies with a warm way in,
+ * each counted once at its strongest layer. `held`: companies still locked whose ways in from the member's own files wait
+ * until they open them (fromFile), counted with layer 1 and never listed.
+ */
+export interface WarmLayerCounts {
+  paths: number;
+  known: number;
+  linked: number;
+  sight: number;
+  held: number;
+}
+export const NO_LAYERS: WarmLayerCounts = { paths: 0, known: 0, linked: 0, sight: 0, held: 0 };
+
+/** The member's own setting: off until they turn it on (Settings, Privacy). */
+export const SIGHT_SETTING = "Let fractionals I'm connected with see where I can help. They never see who I know.";
+
+/**
+ * GET /api/paths?layers=<public id>: one company's warm path in layers. Layer 2 names the fractionals the member is
+ * connected with (as members see each other's names); layer 3 says only that a connected fractional can reach someone
+ * there, never who.
+ */
+export interface CompanyLayerView {
+  id: string;
+  /** The company's strongest layer, or null with no warm path. */
+  layer: WarmLayer | null;
+  /** People the member knows there, from their own sources: a count (the Ways in tab lists them). */
+  know: number;
+  links: { id: string; name: string; first: string; why: string }[];
+  sight: { id: string; first: string }[];
 }
 
 /* ---------- words the app shares ---------- */
@@ -584,6 +629,8 @@ export interface GetInView {
   lockedWays?: number;
   /** The zones over every company that fits (counts above are the dots on the map). */
   countsAll?: Record<Zone, number>;
+  /** Warm paths, the one number with its layers (lib/paths/layers.ts): five counts, nothing else. */
+  layers?: WarmLayerCounts;
 }
 
 /* ---------- Warm paths (the new look's map) ---------- */

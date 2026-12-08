@@ -417,6 +417,12 @@ interface Profile {
   partnersOff?: boolean;
   /** "Hide my name on my seats": who held their seats reads NAME_HIDDEN to everyone else, the connector included (State.namesHidden lists them). */
   nameHidden?: boolean;
+  /**
+   * "Let fractionals I'm connected with see where I can help. They never see who I know." (rel20, off by default): a
+   * fractional linked with them both ways sees the companies they can reach (warm paths' layer 3, lib/paths/layers.ts),
+   * never a name, a title or an address of anyone they know.
+   */
+  sightShare?: boolean;
   /** Their card in Fractionals: one line about them (up to CARD_LINE_MAX) and where they are based (up to CARD_CITY_MAX). Shown to members while they are in the directory. */
   headline?: string;
   city?: string;
@@ -5577,6 +5583,8 @@ async function fullView(
       fractionals: prof.fractionals ?? (prof.partnersOff ? false : null),
       // "Hide my name on my seats".
       nameHidden: !!prof.nameHidden,
+      // Let fractionals I'm connected with see where I can help (warm paths' layer 3): off until they turn it on.
+      sightShare: !!prof.sightShare,
       // How other members see their name, and how many name changes are left (lib/memberName.ts).
       shownAs: memberNameFor(s, me, null),
       nameChangesLeft: Math.max(0, NAME_CHANGES_MAX - recentNameChanges(prof.nameLog, nowMs)),
@@ -9100,6 +9108,18 @@ export async function perform(
                 : "Your name shows on your seats again.",
             };
           }
+          // Warm paths' layer 3 (lib/paths/layers.ts): connected fractionals see the companies this member can reach, never who.
+          if (typeof a.sightShare === "boolean") {
+            const p = { ...(s.profiles[me.id] ?? {}) };
+            if (a.sightShare) p.sightShare = true;
+            else delete p.sightShare;
+            s.profiles[me.id] = p;
+            return {
+              message: a.sightShare
+                ? "On. Fractionals you're connected with see the companies you can reach. They never see who you know."
+                : "Off. Fractionals you're connected with no longer see where you can help.",
+            };
+          }
           // Their card in Fractionals: one line about them and where they are based. Empty takes it off.
           if (typeof a.headline === "string" || typeof a.city === "string") {
             const p = { ...(s.profiles[me.id] ?? {}) };
@@ -12400,7 +12420,7 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
     let map: DigestData["map"];
     try {
       const mc = growMod.mapCountsOf(seed, s, m, nowMs);
-      if (mc.newWeek > 0 || mc.newFr > 0) map = { fractionals: mc.fractionals, paths: mc.paths, newWeek: mc.newWeek, newFr: mc.newFr, url: linker("/?p=network") };
+      if (mc.newWeek > 0 || mc.newFr > 0) map = { fractionals: mc.fractionals, paths: mc.paths, known: mc.known, linked: mc.linked, sight: mc.sight, held: mc.held, newWeek: mc.newWeek, newFr: mc.newFr, url: linker("/?p=network") };
     } catch (e) {
       console.error("weekly email: the map failed for one member", e);
     }

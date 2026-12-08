@@ -1532,3 +1532,7 @@
     margin-left: 0;
   }
 }
+
+/* rel20: the one warm-paths number, in layers (lib/paths/layers.ts). */
+.gi-warm { margin: 0 0 12px; font-size: 18px; }
+.gi-warm b { font-size: 24px; }

@@ -32,6 +32,7 @@ import { peerPicks } from "../peers";
 import { PATH_RAW, personOfContact, type Contact, type WLeader, type WSeat, type World } from "./find";
 import { factsOf, foundFor, pathsOn, shownName, who, type Found } from "./index";
 import { worldOf } from "./world";
+import { warmLayersOf } from "./layers";
 import {
   EST, HOW_ESTIMATED, WAY_BANDS, betweenWords, compareRoutes, estRaw, evidenceWords, fitLevel, freshOf, initialsOf, isHigh, linkStrength, bandOf, relBandOf, mapPoint, monthDay, oddsFallback, oddsIdx, placeAxis, roundEst, splitLine, spreadBox, strongestOf, wayBandOf, wayCoarse, companyScore, routeTypeOf,
   type Evidence, type OddsBand, type PathBand, type Split, type Zone,
@@ -286,6 +287,8 @@ function youEvidence(cx: Cx, c: Contact | null, directory: string | null, bridge
   else if (c.src.includes("google") || c.src.includes("csv")) ev.push({ kind: "contact" });
   if (c.msgCount) ev.push({ kind: "messages", count: c.msgCount, last: c.msgLast ?? null });
   if (c.member) ev.push({ kind: "peer" });
+  // Warm paths' layer 2: a fractional the member is connected with on Merlin, both sides linked.
+  if (c.member && cx.f.me.linked?.has(c.member)) ev.push({ kind: "linked" });
   // From the member's own LinkedIn export: messages each way (never the words), a vouch, or an invitation still pending.
   if (c.liMsg) ev.push({ kind: "limsg", count: c.liMsg.sent + c.liMsg.received, both: c.liMsg.sent > 0 && c.liMsg.received > 0, last: c.liMsg.last });
   if (c.vouch) ev.push({ kind: "vouch", rec: /[rR]/.test(c.vouch), theirs: /[re]/.test(c.vouch) });
@@ -320,6 +323,7 @@ function kindWords(c: Contact | null, ev: Evidence[], nowMs: number, kind: PathV
   const top = strongestOf(ev, nowMs);
   if (top?.kind === "client") return "A former client";
   if (top?.kind === "together") return "Someone you worked with";
+  if (c.member && ev.some((e) => e.kind === "linked")) return kind === "seat" ? "Connected on Merlin, held the seat" : "Connected on Merlin";
   if (c.member) return kind === "seat" ? "A peer who held the seat" : "A peer on Merlin";
   if (top?.kind === "linkedin" || top?.kind === "limsg" || top?.kind === "vouch" || top?.kind === "invited") return "From your LinkedIn";
   return "Through someone you know";
@@ -662,6 +666,8 @@ function clause(a: string, b: string, e: Evidence | null, at: string | null, now
       return e.active ? `${pair} work together${where}` : `${pair} worked together${where}${e.endYear ? ` until ${e.endYear}` : ""}`;
     case "peer":
       return `${b} is a peer on Merlin`;
+    case "linked":
+      return `${pair} are connected on Merlin`;
     case "linkedin":
       return `${pair} are connected on your LinkedIn but haven't met`;
     case "limsg":
@@ -1621,7 +1627,8 @@ export async function getInView(token: string | null, nowMs = Date.now()): Promi
   if (!pathsOn()) return { on: false };
   const w = await who(token);
   if (!w) return null;
-  return getInOf(w.seed, w.s, w.m, nowMs);
+  // The one warm-paths number in layers (lib/paths/layers.ts), five numbers: the map's rows stay as they are.
+  return { ...getInOf(w.seed, w.s, w.m, nowMs), layers: warmLayersOf(w.seed, w.s, w.m, nowMs).counts };
 }
 
 /** GET /api/paths?warm=1. */

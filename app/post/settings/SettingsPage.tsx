@@ -59,6 +59,7 @@ import { closePref, send } from "./calls";
 import "../hunt.css";
 import "./settings.css";
 import { withCommas } from "@/lib/withCommas";
+import { SIGHT_SETTING } from "@/lib/paths/types";
 
 type Flash = { t: string; err?: boolean } | null;
 const SLACK_WORDS = {
@@ -1167,6 +1168,15 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
           busy={busy === "leads"}
           onFlip={() => void flip("leads", { type: "settings", leads: me.leads === false })}
         />
+        <SwitchRow
+          id="sight-share"
+          t={SIGHT_SETTING}
+          d="Only fractionals you're connected with on Merlin. They see a company and that you can help there, never the person."
+          note={me.sightShare ? undefined : "Off until you turn it on."}
+          on={!!me.sightShare}
+          busy={busy === "sight"}
+          onFlip={() => void flip("sight", { type: "settings", sightShare: !me.sightShare })}
+        />
         {!evidenceSoon && (
         <div className="st-act">
           <span className="st-two">
@@ -1185,6 +1195,7 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
           lines={[
             { k: "Your email", v: "Never shown" },
             { k: "Contacts and calendar", v: "Only you" },
+            { k: "Where you can help", v: me.sightShare ? "Fractionals you're connected with, companies only" : "Only you" },
             { k: `Pipeline and ${sent}s`, v: "You, and the client you send to" },
             { k: "Your voice", v: "Only you" },
           ]}

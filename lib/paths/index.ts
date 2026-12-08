@@ -37,9 +37,12 @@ import { cleanPersonName } from "../personName";
 import { directoryOf, worldOf } from "./world";
 import { tieWarmth, tieWords, vouchKey } from "../linkedin/warmth";
 import { forgetSource } from "./plan";
+import { linksOf } from "./links";
+import { warmLayersOf } from "./layers";
+import { KNOW_WORDS } from "../growCore";
 import {
   AWAY_MAX, FILE_MAX_BYTES, IMPORTS_DAILY, TARGETS_MAX, fromFile, lockedMatchesHidden, lockedWaysWords, namesOnlyWords, waysWords,
-  type CompanyPathsView, type ContactRow, type KnownPersonView, type KnownView, type LinkedInRow, type MemberPaths, type PathsAnswer, type PathsState, type PathView, type TargetView,
+  type CompanyLayerView, type CompanyPathsView, type ContactRow, type KnownPersonView, type KnownView, type LinkedInRow, type MemberPaths, type PathsAnswer, type PathsState, type PathView, type TargetView,
 } from "./types";
 import { EMPTY_SOURCES, warmLine, type PeopleCount } from "../countRules";
 
@@ -457,6 +460,8 @@ function meOf(seed: Seed, s: State, m: Member, nowMs: number): Me {
     words: { name: m.name, as: myWords(ownTitle(prof), prof.function), clients: clientKinds(prof.icp), fn },
     voice: (s as WithPaths).voice?.[m.id] ? styleOf((s as WithPaths).voice![m.id]) : null,
     nowMs,
+    // Warm paths' layer 2 (lib/paths/layers.ts): a way in through a fractional the member is connected with ranks higher.
+    linked: new Set(linksOf(seed, s, m).keys()),
   };
 }
 
@@ -734,6 +739,36 @@ export async function pathsView(token: string | null, nowMs = Date.now()): Promi
     counts,
     people: introPlansOf(seed, s, m, f, nowMs),
     lockedWays: f.lockedWays.size,
+    // The one warm-paths number, in layers: the same the map, Home's tile, the weekly email and the bell show.
+    warm: warmLayersOf(seed, s, m, nowMs).counts,
+  };
+}
+
+/**
+ * GET /api/paths?layers=<public id>: one company's warm path in layers. Layer 2 names the connected fractionals (members
+ * see each other's names); layer 3 says only that a connected fractional who turned it on can reach someone there.
+ */
+export async function companyLayers(token: string | null, companyPub: unknown, nowMs = Date.now()): Promise<CompanyLayerView | { on: false } | null> {
+  if (!pathsOn()) return { on: false };
+  const w = await who(token);
+  if (!w) return null;
+  const { seed, s, m } = w;
+  const pub = typeof companyPub === "string" ? companyPub.slice(0, 80) : "";
+  const none: CompanyLayerView = { id: pub, layer: null, know: 0, links: [], sight: [] };
+  const L = warmLayersOf(seed, s, m, nowMs);
+  const x = [...L.cos].find(([id]) => T.pubId(id) === pub)?.[1];
+  if (!x) return none;
+  const first = (n: string) => n.split(" ")[0] || n;
+  return {
+    id: pub,
+    layer: x.layer,
+    know: x.keys.length,
+    links: x.links.map((k) => {
+      const name = T.memberNameById(seed, s, k, m.id);
+      return { id: T.pubId(k), name, first: first(name), why: KNOW_WORDS[L.links.get(k)?.why ?? "mutual"] };
+    }),
+    // Never who they know there: the first name of the fractional who can help, and nothing else.
+    sight: x.sight.map((k) => ({ id: T.pubId(k), first: first(T.memberNameById(seed, s, k, m.id)) })),
   };
 }
 

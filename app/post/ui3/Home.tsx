@@ -496,7 +496,7 @@ export function Ui3Home() {
                     <span className="m-bignum" style={{ color: "var(--m-am-ink)" }}>
                       {warm ? warmN : "·"}
                     </span>
-                    <span>{warmN === 1 ? "company with a warm way in" : "companies with a warm way in"}</span>
+                    <span>{warmN === 1 ? "company that fits you, with a warm way in" : "companies that fit you, with a warm way in"}</span>
                   </button>
                 </div>
               </div>

@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Home's map tile (lib/grow.ts growTile): "Your map: X fractionals you know, Y warm paths, +N this week",
+ * Home's map tile (lib/grow.ts growTile): "Your map: X fractionals you know, Y warm paths, +N this week", and the
+ * warm paths by layer ("12 you know, 5 connected on Merlin, 3 in their line of sight": lib/paths/layers.ts),
  * with See your map (My Network, where the map comes first) and Invite more fractionals. Real counts only:
  * they go down when a fractional leaves.
  */
@@ -40,6 +41,11 @@ export function GrowTile({ preload }: { preload?: Tile }) {
         </div>
         {t.words.week && <span className="gt-up">{t.words.week}</span>}
       </div>
+      {t.words.layers && (
+        <p className="gt-layers" data-tile-layers>
+          {t.words.layers}
+        </p>
+      )}
       <div className="gt-acts">
         <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("network")} data-see-map>
           See your map

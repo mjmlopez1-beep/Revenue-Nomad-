@@ -384,21 +384,22 @@ async function main() {
   console.log("\n5. Your map");
   {
     const n0 = Date.parse("2026-12-08T12:00:00Z");
-    const info = new Map([
-      ["c1", { id: "c1", name: "Acme", about: "SaaS, 51–200 people", target: true }],
-      ["c2", { id: "c2", name: null, about: "Fintech, 11–50 people", target: false }],
-      ["c3", { id: "c3", name: "Mine Co", about: "x", target: false }],
-    ]);
+    // rel20: the map takes every company with a warm path at its strongest layer (lib/paths/layers.ts).
+    const since2 = new Date(n0 - 2 * DAY).toISOString();
+    const co = (id: string, name: string | null, about: string, target: boolean, via: string[], know = 0) => ({ id, name, about, target, layer: (via.length ? 2 : 1) as 1 | 2, via, sight: [] as string[], know, since: via.length ? since2 : null });
     const frs = [
-      { id: "f1", name: "Ana B", title: "", why: "mutual" as const, since: new Date(n0 - 2 * DAY).toISOString(), cos: [{ id: "c1", at: null }, { id: "c2", at: null }, { id: "c3", at: null }] },
-      { id: "f2", name: "Cal D", title: "", why: "invited" as const, since: new Date(n0 - 30 * DAY).toISOString(), cos: [{ id: "c1", at: null }] },
+      { id: "f1", name: "Ana B", title: "", why: "mutual" as const, since: since2 },
+      { id: "f2", name: "Cal D", title: "", why: "invited" as const, since: new Date(n0 - 30 * DAY).toISOString() },
     ];
-    const m = C.buildMap(frs, info, new Set(["c3"]), n0);
-    check("counts: fractionals you know, warm paths, with 2 ways in, new this week", m.counts.fractionals === 2 && m.counts.paths === 2 && m.counts.twoWays === 1 && m.counts.newWeek === 1, m.counts);
+    const cosAll = [co("c1", "Acme", "SaaS, 51–200 people", true, ["f1", "f2"]), co("c2", null, "Fintech, 11–50 people", false, ["f1"]), co("c3", "Mine Co", "x", false, ["f1"])];
+    const m = C.buildMap(frs, cosAll, new Set(["c3"]), 0, n0);
+    check("counts: fractionals you know, warm paths, with 2 ways in, new this week", m.counts.fractionals === 2 && m.counts.paths === 2 && m.counts.twoWays === 1 && m.counts.newWeek === 2 && m.counts.linked === 2, m.counts);
     check("never a company the member holds a seat at", !m.cos.some((c) => c.id === "c3"));
     check("a locked company is described, never named", m.cos.find((c) => c.id === "c2")?.name === null && m.cos.find((c) => c.id === "c2")?.about === "Fintech, 11–50 people" && m.cos.find((c) => c.id === "c2")!.locked);
-    const m2 = C.buildMap(frs.slice(1), info, new Set(["c3"]), n0);
-    check("a fractional who leaves: the counts go down", m2.counts.fractionals === 1 && m2.counts.paths === 1 && m2.counts.twoWays === 0, m2.counts);
+    // Cal leaves: only Acme's link through him goes; Ana's c2 only through her stays.
+    const m2 = C.buildMap(frs.slice(0, 1), [co("c1", "Acme", "SaaS, 51–200 people", true, ["f1"]), cosAll[1]], new Set(["c3"]), 0, n0);
+    const m3 = C.buildMap([], [], new Set(["c3"]), 0, n0);
+    check("a fractional who leaves: the counts go down", m2.counts.fractionals === 1 && m2.counts.twoWays === 0 && m3.counts.paths === 0 && m3.counts.fractionals === 0, [m2.counts, m3.counts]);
     check("described: industry and size", C.lockedAbout("SaaS", "51–200") === "SaaS, 51–200 people" && C.lockedAbout(null, null) === "A company on Merlin");
     check("the tile's line", C.tileWords({ fractionals: 9, paths: 40, newWeek: 6 }).line === "Your map: 9 fractionals you know, 40 warm paths, +6 this week");
     check("the bell's line", C.mapBellLine("Priya Nair", 6, 2, true) === "Priya Nair joined Merlin. 6 new warm paths opened for you. 2 are on your target list.");

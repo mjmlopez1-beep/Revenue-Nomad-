@@ -487,7 +487,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const g = await import("@/lib/grow");
     const out =
       gr === "note"
-        ? await g.growNote(token, { who: q.get("who"), email: q.get("email"), name: q.get("name") })
+        ? await g.growNote(token, { who: q.get("who"), email: q.get("email"), name: q.get("name"), cand: q.get("cand") })
         : gr === "known"
           ? await g.knownInvite(token)
           : gr === "offer"
@@ -495,7 +495,8 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
             : gr === "tile"
               ? await g.growTile(token)
               : await g.growMap(token);
-    if (out) return NextResponse.json(out, { headers: { "cache-control": "no-store" } });
+    // Compressed: the map lists every company with a warm path (rel20), up to MAP_COS_MAX.
+    if (out) return sendJson(req, out, { "cache-control": "no-store" });
     return (await memberForToken(token)) ? err(gr === "note" ? "That person can't be invited from here." : "That isn't on Merlin.", 404) : err("You're signed out. Sign in again.", 401);
   }
   // Peers (lib/peers.ts): the Peers page, Home's From your peers, and who to pass a company to or team up with.

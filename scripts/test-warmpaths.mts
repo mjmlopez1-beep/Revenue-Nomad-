@@ -1,0 +1,368 @@
+/**
+ * Checks of warm paths, one number in three layers (rel20: lib/paths/layers.ts, lib/paths/links.ts, lib/grow.ts's map,
+ * lib/growCore.ts's words):
+ *
+ *   npx tsx scripts/test-warmpaths.mts
+ *
+ * No private data and no network: a made-up seed and state in a temporary folder, removed at the end, and fetch
+ * replaced, so every email that would go out is caught here. Every person and company is made up.
+ *
+ *  1. One number: the map, Home's tile, the weekly email's counts and line, Ways in (GET /api/paths and ?map=1) agree.
+ *  2. Layer 1: someone from the member's own file holds a seat there and is not on Merlin: counted, You know them.
+ *  3. Layer 2: they join and link (a pair), and the company moves up to Connected on Merlin and ranks above layer 1;
+ *     a connected fractional's own seats are layer 2; the bell says the path is stronger, once.
+ *  4. Layer 3: only from a connected fractional who turned it on; off, not linked, or off again shows nothing.
+ *  5. Layer 3 never says who: no name, title or email of the person behind it anywhere in the member's answers.
+ *  6. Free: layer 3 and layer 1 companies still locked are described, never named; file-based ones are held, counted.
+ *  7. Invite <First> to make this path stronger: not members, not California, the single invite's daily room and the
+ *     3-a-week cap, nothing sent without the member's tap.
+ *  8. The state is not written when nothing changed (the bell's look), and the costs: at most 25 lines of sight, and a
+ *     read never waits past its budget (partial, then whole).
+ *  9. The screens: the opt-in copy and switch, the map's one line, Ask <First> for an intro sends only on a tap, no em
+ *     dash, no tool words.
+ */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`.slice(0, 900)}`);
+};
+const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+
+const TEST_KEY = Buffer.alloc(32, 9).toString("base64");
+const dir = mkdtempSync(path.join(tmpdir(), "rn-warmpaths-"));
+const DAY = 24 * 60 * 60 * 1000;
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+
+const people = [
+  ["mem_ann", "Ann Layers", "Fractional VP Sales"],
+  ["mem_fay", "Fay Freebie", "Fractional VP Sales"],
+  ["mem_bob", "Bob Linked", "Fractional CRO"],
+  ["mem_cal", "Cal Quiet", "Fractional CFO"],
+  ["mem_dot", "Dot Stranger", "Fractional CMO"],
+  ["mem_quin", "Quin Later", "Fractional CMO"],
+] as const;
+const mail = (name: string) => `${name.toLowerCase().replace(/\s+/g, ".")}@example.com`;
+const co = (id: string, name: string, hq = "Austin, TX") => ({ id, fields: { name, website: `${id.slice(2)}.example`, industry: "SaaS", employees: "51–200", hq } });
+const seat = (id: string, companyId: string, operator: string) => ({ id, companyId, fields: { source: "Published engagement", function: "Sales", role: "Fractional CRO", start: "2024-03", status: "Active", type: "Fractional", operator } });
+const seed = {
+  builtAt: ago(60 * DAY),
+  members: people.map(([id, name, title]) => ({ id, name, email: mail(name), title, token: `tok-${id}` })),
+  companies: [co("c_pat", "Patfield Robotics"), co("c_quin", "Quinward Health"), co("c_bob", "Bobworks Freight"), co("c_sight", "Sightline Analytics"), co("c_cal", "Calmwater Labs"), co("c_dot", "Dotmark Retail"), co("c_rae", "Raeburn Energy"), co("c_ca", "Pacifica Grove", "San Diego, CA")],
+  engagements: [
+    seat("e_pat", "c_pat", "Pat Outsider"),
+    seat("e_quin", "c_quin", "Quin Later"),
+    seat("e_bob", "c_bob", "Bob Linked"),
+    seat("e_sid", "c_sight", "Sid Secret"),
+    seat("e_cora", "c_cal", "Cora Hidden"),
+    seat("e_dex", "c_dot", "Dex Unlinked"),
+    seat("e_rae", "c_rae", "Rae Outsider"),
+    seat("e_cai", "c_ca", "Cali Coastal"),
+  ],
+  contacts: [],
+};
+writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
+const at0 = ago(40 * DAY);
+const row = (name: string, company: string, title = "Fractional CRO") => ({ f: name.split(" ")[0], l: name.split(" ")[1], e: mail(name), c: company, p: title });
+const li = (rows: ReturnType<typeof row>[]) => ({ at: at0, skipped: 0, rows });
+// Ann and Fay know the same people: Pat and Rae (not on Merlin), Quin (on Merlin, not linked yet), and Cali at a California company.
+const annRows = [row("Pat Outsider", "Patfield Robotics"), row("Quin Later", "Quinward Health"), row("Rae Outsider", "Raeburn Energy"), row("Cali Coastal", "Pacifica Grove")];
+const profiles: Record<string, Record<string, unknown>> = {};
+for (const [id, , title] of people) profiles[id] = { onboarded: true, fractionals: true, title, function: "Sales" };
+Object.assign(profiles.mem_bob, { sightShare: true });
+Object.assign(profiles.mem_dot, { sightShare: true });
+const all = seed.companies.map((c) => c.id);
+writeFileSync(
+  path.join(dir, "intel.json"),
+  JSON.stringify({
+    ledger: [],
+    values: {},
+    // Ann has every company open (as on Pro); Fay has none (Free). Bob, Cal and Dot have their own companies open.
+    unlocks: Object.fromEntries(all.map((c) => [`${c}.identity`, ["mem_ann", ...(c === "c_sight" ? ["mem_bob"] : c === "c_cal" ? ["mem_cal"] : c === "c_dot" ? ["mem_dot"] : [])]])),
+    seen: Object.fromEntries(people.map(([id]) => [id, at0])),
+    profiles,
+    paths: {
+      mem_ann: { linkedin: li(annRows) },
+      mem_fay: { linkedin: li(annRows) },
+      // Sid (Sightline), Cora (Calmwater) and Dex (Dotmark) are known only to Bob, Cal and Dot.
+      mem_bob: { linkedin: li([row("Sid Secret", "Sightline Analytics", "Chief Revenue Officer")]) },
+      mem_cal: { linkedin: li([row("Cora Hidden", "Calmwater Labs", "Head of Finance")]) },
+      mem_dot: { linkedin: li([row("Dex Unlinked", "Dotmark Retail", "VP Marketing")]) },
+    },
+    grow: {
+      cap: {},
+      invites: [],
+      // Ann and Fay are each linked with Bob and Cal. Nobody is linked with Dot, or (yet) with Quin.
+      pairs: [
+        { a: "mem_ann", b: "mem_bob", at: ago(3 * DAY) },
+        { a: "mem_ann", b: "mem_cal", at: ago(30 * DAY) },
+        { a: "mem_fay", b: "mem_bob", at: ago(3 * DAY) },
+        { a: "mem_fay", b: "mem_cal", at: ago(30 * DAY) },
+      ],
+      noMail: [],
+      offer: {},
+      swept: {},
+      mapSeen: {},
+    },
+  }),
+);
+Object.assign(process.env, {
+  RN_DATA_DIR: dir,
+  RN_INTEL_SEED: path.join(dir, "intel-seed.json"),
+  RN_INTEL_SEED_KEY: TEST_KEY,
+  RN_STARTER_CREDITS: "25",
+  RN_PUBLIC_URL: "https://post.example.com",
+  RN_LOGO_LOOKUP: "off",
+  RESEND_API_KEY: "test-key",
+  RN_EMAIL_FROM: "Merlin <post@example.com>",
+  // The checks work every line of sight out in the read (the server's budget is a quarter of a second).
+  RN_SIGHT_BUDGET_MS: "60000",
+});
+for (const k of ["RN_EMAIL_API_URL", "RN_DIGEST", "RN_DIGEST_ALL", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_ADMIN_EMAILS", "RN_UNVERIFIED_NAMES_UNTIL", "RN_PATHS", "RN_LOCKED_MATCHES"]) delete process.env[k];
+
+type Mail = { to: string; subject: string; text: string; html: string };
+const mails: Mail[] = [];
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const body = JSON.parse(String(init?.body ?? "{}"));
+  if (String(input) === "https://api.resend.com/emails") mails.push({ to: body.to[0], subject: body.subject, text: body.text, html: body.html });
+  return new Response("{}", { status: 200 });
+}) as typeof fetch;
+
+async function main() {
+  const t = await import("../lib/table.ts");
+  const G = await import("../lib/grow.ts");
+  const C = await import("../lib/growCore.ts");
+  const P = await import("../lib/paths/index.ts");
+  const W = await import("../lib/paths/ways.ts");
+  const L = await import("../lib/paths/layers.ts");
+  const LT = await import("../lib/paths/types.ts");
+  const T = t.tableInternals;
+  const pub = T.pubId;
+  const load = () => t.loadState();
+  const now = () => Date.now();
+  const member = async (id: string) => (await t.loadSeed()).members.find((m) => m.id === id)!;
+  const layersOf = async (id: string) => L.warmLayersOf(await t.loadSeed(), await load(), await member(id), now());
+  const layerAt = async (id: string, co: string) => (await layersOf(id)).cos.get(co)?.layer ?? null;
+  const bells = async (id: string) => (((await load()) as { inbox?: Record<string, { id: string; line?: string }[]> }).inbox?.[id] ?? []).filter((x) => x.id.startsWith("map:"));
+
+  /* ---------- 1. one number ---------- */
+  console.log("\n1. One number everywhere");
+  {
+    const map = await G.growMap("tok-mem_ann");
+    const tile = await G.growTile("tok-mem_ann");
+    const view = await P.pathsView("tok-mem_ann");
+    const getIn = await W.getInView("tok-mem_ann");
+    const counts = G.mapCountsOf(await t.loadSeed(), await load(), await member("mem_ann"), now());
+    const n = map!.counts.paths;
+    const warm = view && "warm" in view ? view.warm : null;
+    const layers = getIn && "layers" in getIn ? getIn.layers : null;
+    check("the map, Home's tile, the weekly email's counts, Ways in and Where you can get in: one number", n > 0 && tile!.counts.paths === n && counts.paths === n && warm?.paths === n && layers?.paths === n, { map: n, tile: tile!.counts.paths, email: counts.paths, waysIn: warm?.paths, getIn: layers?.paths });
+    check("and the same layers in each", [tile!.counts, counts, warm, layers].every((c) => c?.known === map!.counts.known && c?.linked === map!.counts.linked && c?.sight === map!.counts.sight && c?.held === map!.counts.held));
+    check("the layers add up to the number", map!.counts.known + map!.counts.linked + map!.counts.sight + map!.counts.held === n, map!.counts);
+    const line = C.mapWeekWords({ ...counts, newWeek: Math.max(1, counts.newWeek) });
+    check("the weekly email's line says that number, and the layers", !!line && line.line.includes(`${n} warm path`) && line.line.includes(C.layerLine(counts)!), line);
+    check("Home's tile says the layers", tile!.words.layers === C.layerLine(map!.counts) && !!tile!.words.layers);
+    const tb = read("lib/table.ts");
+    check("the weekly email passes the map's own counts, layers included", /mapCountsOf\(seed, s, m, nowMs\)/.test(tb) && /known: mc\.known, linked: mc\.linked, sight: mc\.sight, held: mc\.held/.test(tb));
+  }
+
+  /* ---------- 2. layer 1 ---------- */
+  console.log("\n2. You know them (layer 1)");
+  {
+    check("Pat, in Ann's file and not on Merlin, holds a seat: Patfield is a warm path, layer 1", (await layerAt("mem_ann", "c_pat")) === 1);
+    check("Quin is on Merlin but not linked: Quinward is layer 1 too", (await layerAt("mem_ann", "c_quin")) === 1);
+    const map = await G.growMap("tok-mem_ann");
+    const pat = map!.cos.find((c) => c.id === pub("c_pat"));
+    check("on the map: named (Ann has it open), You know them, 1 way in, never new", !!pat && pat.name === "Patfield Robotics" && pat.layer === 1 && pat.know === 1 && !pat.isNew, pat);
+    check("a company Ann holds a seat at is never on her map (none here), and no company twice", new Set(map!.cos.map((c) => c.id)).size === map!.cos.length);
+  }
+
+  /* ---------- 3. layer 2 ---------- */
+  console.log("\n3. Connected on Merlin (layer 2)");
+  {
+    check("Bob, whom Ann is linked with, holds a seat at Bobworks: layer 2", (await layerAt("mem_ann", "c_bob")) === 2);
+    // The bell's first look notes what is there and rings nothing.
+    await G.mapBells(now());
+    check("the first look at a map rings nothing", (await bells("mem_ann")).length === 0);
+    const before = await G.growMap("tok-mem_ann");
+    const rank = (m: typeof before, id: string) => m!.cos.findIndex((c) => c.id === pub(id));
+    // Quin and Ann find each other: a pair, as the mutual sweep keeps it.
+    await T.mutate((s) => void (s.grow!.pairs.push({ a: "mem_ann", b: "mem_quin", at: new Date(now()).toISOString() } as never)));
+    check("Quin linked: Quinward moves up to layer 2", (await layerAt("mem_ann", "c_quin")) === 2);
+    const after = await G.growMap("tok-mem_ann");
+    const q = after!.cos.find((c) => c.id === pub("c_quin"));
+    check("and ranks above every layer 1 company (it was below Bobworks' layer before)", rank(after, "c_quin") < rank(after, "c_pat") && rank(before, "c_quin") > rank(before, "c_bob") && q?.layer === 2 && q.via.includes(pub("mem_quin")) && q.isNew, { before: before!.cos.map((c) => [c.name, c.layer]), after: after!.cos.map((c) => [c.name, c.layer]) });
+    check("the number stays one: Quinward counted once, at its strongest layer", after!.counts.paths === before!.counts.paths && after!.counts.linked === before!.counts.linked + 1 && after!.counts.known === before!.counts.known - 1, [before!.counts, after!.counts]);
+    const cl = await P.companyLayers("tok-mem_ann", pub("c_quin"));
+    check("the company page names the connected fractional (members see each other's names)", !!cl && "layer" in cl && cl.layer === 2 && cl.links.some((x) => x.first === "Quin") && cl.know === 1, cl);
+    const rung = await G.mapBells(now());
+    const bell = await bells("mem_ann");
+    check("the bell: one, and it says the path is stronger now", rung >= 1 && bell.length === 1 && /stronger now/.test(bell[0].line ?? "") && !/new warm path/.test(bell[0].line ?? ""), bell);
+    check("the bell's words", C.mapBellLine("Quin L.", 3, 1, true, 2) === "Quin L. joined Merlin. 1 new warm path opened for you. 2 of your warm paths are stronger now. 1 is on your target list." && C.mapBellLine("Ann M.", 1, 0, false, 1) === "Ann M. added a seat. 1 of your warm paths is stronger now.");
+  }
+
+  /* ---------- 4. layer 3 ---------- */
+  console.log("\n4. Their line of sight (layer 3)");
+  {
+    L.forgetSights();
+    check("Bob turned it on and is linked with Ann: Sightline is layer 3", (await layerAt("mem_ann", "c_sight")) === 3);
+    check("Cal is linked but left it off: Calmwater is nowhere", (await layerAt("mem_ann", "c_cal")) === null);
+    check("Dot turned it on but isn't linked with Ann: Dotmark is nowhere", (await layerAt("mem_ann", "c_dot")) === null);
+    check("off by default: a member who never chose shows nothing", (await load()).profiles.mem_cal?.sightShare === undefined && (await load()).profiles.mem_ann?.sightShare === undefined);
+    const map = await G.growMap("tok-mem_ann");
+    const sl = map!.cos.find((c) => c.id === pub("c_sight"));
+    check("on the map: layer 3, through Bob, nobody Ann knows there, ranked below layers 2 and 1", !!sl && sl.layer === 3 && sl.sight.includes(pub("mem_bob")) && sl.know === 0 && sl.via.length === 0 && map!.cos.indexOf(sl) > map!.cos.findIndex((c) => c.layer === 1), sl);
+    check("Bob's card counts where he can help", map!.frs.find((f) => f.id === pub("mem_bob"))?.sees === 1);
+    // Bob turns it off in Settings.
+    const off = await t.perform("tok-mem_bob", { type: "settings", sightShare: false } as never);
+    check("Settings: off says what changed", /no longer see where you can help/.test(off.message ?? ""), off);
+    check("off: Sightline goes from Ann's map", (await layerAt("mem_ann", "c_sight")) === null);
+    const on = await t.perform("tok-mem_bob", { type: "settings", sightShare: true } as never);
+    check("on again: it comes back, and Settings says they never see who", (await layerAt("mem_ann", "c_sight")) === 3 && /never see who you know/.test(on.message ?? ""), on);
+    // Bob unlinks (blocks Ann): his line of sight goes too.
+    await T.mutate((s) => void ((s.blocks ??= {}).mem_bob = ["mem_ann"]));
+    check("only links both ways: Bob blocks Ann and Sightline goes", (await layerAt("mem_ann", "c_sight")) === null && (await layerAt("mem_ann", "c_bob")) === null);
+    await T.mutate((s) => void delete s.blocks!.mem_bob);
+    check("and comes back when he unblocks", (await layerAt("mem_ann", "c_sight")) === 3);
+  }
+
+  /* ---------- 5. never who ---------- */
+  console.log("\n5. Layer 3 never says who");
+  {
+    const answers = [
+      await G.growMap("tok-mem_ann"),
+      await G.growTile("tok-mem_ann"),
+      await P.pathsView("tok-mem_ann"),
+      await W.getInView("tok-mem_ann"),
+      await P.companyLayers("tok-mem_ann", pub("c_sight")),
+      await P.companyPaths("tok-mem_ann", pub("c_sight")),
+      await P.knownView("tok-mem_ann"),
+      await G.growMap("tok-mem_fay"),
+      await P.companyLayers("tok-mem_fay", pub("c_sight")),
+    ];
+    const json = JSON.stringify(answers);
+    const secret = ["Sid", "Secret", "Chief Revenue Officer", "sid.secret", "Cora", "Hidden", "Head of Finance", "Dex", "Unlinked"];
+    check("no name, title or email of who Bob, Cal or Dot know, in any of Ann's or Fay's answers", secret.every((w) => !json.includes(w)), secret.filter((w) => json.includes(w)));
+    const cl = await P.companyLayers("tok-mem_ann", pub("c_sight"));
+    check("the company page says only that Bob can reach someone there", !!cl && "sight" in cl && cl.layer === 3 && cl.sight.length === 1 && Object.keys(cl.sight[0]).sort().join() === "first,id" && cl.sight[0].first === "Bob" && cl.links.length === 0 && cl.know === 0, cl);
+    check("the words: <First> can reach someone at this company, Ask <First> for an intro", C.sightWords("Bob").line === "Bob can reach someone at this company" && C.sightWords("Bob").ask === "Ask Bob for an intro");
+    const ask = C.sightAsk("Bob Linked", null, "SaaS, 51–200 people");
+    check("the intro note names the company (or describes it), never a person", ask === "Hi Bob, Merlin shows you can reach someone at a company I'm looking at (SaaS, 51–200 people). Would you be open to introducing me?", ask);
+  }
+
+  /* ---------- 6. Free ---------- */
+  console.log("\n6. Free: described, never named");
+  {
+    const fay = await G.growMap("tok-mem_fay");
+    const sl = fay!.cos.find((c) => c.id === pub("c_sight"));
+    check("layer 3 at a locked company: described by its free facts, never named", !!sl && sl.layer === 3 && sl.name === null && sl.locked && sl.about === "SaaS, 51–200 people", sl);
+    const bw = fay!.cos.find((c) => c.id === pub("c_bob"));
+    check("layer 2 at a locked company: described, never named", !!bw && bw.name === null && bw.locked);
+    const json = JSON.stringify(fay);
+    check("no locked company's name anywhere in Fay's map", !["Patfield", "Quinward", "Bobworks", "Sightline", "Raeburn", "Pacifica"].some((w) => json.includes(w)));
+    check("ways in from her own file at locked companies wait: counted (held), never listed", fay!.counts.held >= 2 && !fay!.cos.some((c) => c.id === pub("c_pat") || c.id === pub("c_rae")) && fay!.nudges.length === 0, fay!.counts);
+    // Bob can also reach someone at Patfield: for Fay it stays held (her own file, layer 1), never layer 3.
+    await T.mutate((s) => void (s.paths as Record<string, { linkedin: { rows: unknown[] } }>).mem_bob.linkedin.rows.push(row("Pat Outsider", "Patfield Robotics")));
+    await T.mutate((s) => void ((s.unlocks["c_pat.identity"] ??= []).push("mem_bob")));
+    L.forgetSights();
+    const fay2 = await G.growMap("tok-mem_fay");
+    check("a company held from her own file and in a connection's line of sight counts once, as held (layer 1 ranks above 3)", fay2!.counts.held === fay!.counts.held && fay2!.counts.paths === fay!.counts.paths && !fay2!.cos.some((c) => c.id === pub("c_pat")), [fay!.counts, fay2!.counts]);
+    const ann3 = await layersOf("mem_ann");
+    check("and for Ann (open) Patfield stays layer 1, with Bob's line of sight beside it", ann3.cos.get("c_pat")?.layer === 1 && ann3.cos.get("c_pat")!.sight.includes("mem_bob"));
+    const fv = await P.pathsView("tok-mem_fay");
+    check("and her Ways in says the same number", !!fv && "warm" in fv && fv.warm?.paths === fay!.counts.paths);
+  }
+
+  /* ---------- 7. invite nudges ---------- */
+  console.log("\n7. Invite <First> to make this path stronger");
+  {
+    const map = await G.growMap("tok-mem_ann");
+    const firsts = map!.nudges.map((x) => x.first).sort();
+    check("offered: Pat and Rae (not on Merlin); never Quin (a member) or Cali (a California company)", firsts.join() === "Pat,Rae", map!.nudges);
+    check("the nudge carries no address: an id, a first name and the company", map!.nudges.every((x) => Object.keys(x).sort().join() === "co,first,id") && !JSON.stringify(map).includes("@example.com"));
+    check("the words", C.nudgeWords("Pat") === "Invite Pat to make this path stronger");
+    const pat = map!.nudges.find((x) => x.first === "Pat")!;
+    const note = await G.growNote("tok-mem_ann", { cand: pat.id });
+    check("the invite note: the rel18 favor note, and Send offered", !!note && note.canSend && note.name === "Pat Outsider");
+    const m0 = mails.length;
+    check("nothing is sent by looking", mails.length === m0);
+    const sent = await G.performGrow("tok-mem_ann", { type: "grow.invite", cand: pat.id, how: "send" });
+    check("Send: one email, to Pat, through the single invite", /Sent/.test(sent.message) && mails.length === m0 + 1 && mails[mails.length - 1].to === "pat.outsider@example.com");
+    const again = await G.growMap("tok-mem_ann");
+    check("invited: Pat is no longer offered", !again!.nudges.some((x) => x.first === "Pat"));
+    // Ann has sent today's single invites (the daily room): Rae's nudge says so and Send is refused.
+    const rae = again!.nudges.find((x) => x.first === "Rae")!;
+    const room = again!.inviteRoom;
+    await T.mutate((s) => {
+      for (let i = 0; i < C.ONE_DAILY; i++) s.grow!.invites.push({ id: `fill${i}`, by: "mem_ann", to: `fill-${i}`, src: "one", at: new Date(now()).toISOString(), sent: new Date(now()).toISOString() } as never);
+    });
+    const full = await G.growMap("tok-mem_ann");
+    const m1 = mails.length;
+    const refused = await G.performGrow("tok-mem_ann", { type: "grow.invite", cand: rae.id, how: "send" }).then(() => "sent", (e: Error) => e.message);
+    check("the day's room: the map says none left, and Send is refused with the limit, nothing sent", room > 0 && full!.inviteRoom === 0 && /invites a day/.test(refused) && mails.length === m1, [room, full!.inviteRoom, refused]);
+    await T.mutate((s) => void (s.grow!.invites = s.grow!.invites.filter((x) => !x.id.startsWith("fill"))));
+    // The 3-a-week cap on Rae's address: Merlin emailed her enough this week.
+    await T.mutate((s) => void ((s.grow!.cap as Record<string, string[]>)[`e:${G.mailKey("rae.outsider@example.com")}`] = Array.from({ length: C.CAP_MAX }, () => new Date(now()).toISOString())));
+    const capped = await G.performGrow("tok-mem_ann", { type: "grow.invite", cand: rae.id, how: "send" }).then(() => "sent", (e: Error) => e.message);
+    const left = await G.growMap("tok-mem_ann");
+    check("the 3-a-week cap holds: never bypassed from the map, and Rae is no longer offered", capped !== "sent" && mails.length === m1 && !left!.nudges.some((x) => x.first === "Rae"), capped);
+    const gm = read("app/post/ui3/GrowMap.tsx");
+    check("the map sends an invite only on the member's tap, with the room said when it runs out", /data-nudge-send/.test(gm) && /sendInvite\(\{ cand: x\.id, how: "send" \}\)/.test(gm) && /You've sent today's invites\. More tomorrow\./.test(gm) && !/useEffect\([^)]*sendInvite/.test(gm));
+  }
+
+  /* ---------- 8. writes and costs ---------- */
+  console.log("\n8. No write when nothing changed, and the costs");
+  {
+    await G.mapBells(now());
+    const s0 = await load();
+    const n = await G.mapBells(now());
+    check("the bell's look with nothing changed writes nothing", n === 0 && (await load()) === s0);
+    const links = new Map(Array.from({ length: 30 }, (_, i) => [`m${i}`, { why: "mutual" as const, since: new Date(Date.UTC(2026, 0, 1 + i)).toISOString() }]));
+    const prof = Object.fromEntries([...links.keys()].map((id) => [id, { sightShare: true }]));
+    const from = L.sightFromOf({ profiles: prof } as never, links);
+    check("at most 25 connections' lines of sight, the longest connected first", L.SIGHT_LINKS_MAX === 25 && from.length === 25 && from[0] === "m0" && !from.includes("m29"));
+    // A read never waits: with no time to spare, the answer says partial, and the next has it.
+    process.env.RN_SIGHT_BUDGET_MS = "0";
+    L.forgetSights();
+    await T.mutate((s) => void (s.profiles.mem_ann.title = "Fractional VP Sales and RevOps"));
+    const quick = await G.growMap("tok-mem_ann");
+    check("past its budget: the map comes back without waiting, and says partial", quick!.partial === true && !quick!.cos.some((c) => c.layer === 3), quick!.counts);
+    await new Promise((r) => setTimeout(r, 50));
+    await T.mutate((s) => void (s.profiles.mem_ann.title = "Fractional VP Sales"));
+    const whole = await G.growMap("tok-mem_ann");
+    check("a moment later: whole", !whole!.partial && whole!.cos.some((c) => c.layer === 3));
+    process.env.RN_SIGHT_BUDGET_MS = "60000";
+  }
+
+  /* ---------- 9. the screens ---------- */
+  console.log("\n9. The screens");
+  {
+    const st = read("app/post/settings/SettingsPage.tsx");
+    check("the opt-in, in the owner's words, in Privacy, off by default", LT.SIGHT_SETTING === "Let fractionals I'm connected with see where I can help. They never see who I know." && /t=\{SIGHT_SETTING\}/.test(st) && /sightShare: !me\.sightShare/.test(st) && /on=\{!!me\.sightShare\}/.test(st));
+    const gm = read("app/post/ui3/GrowMap.tsx");
+    check("the map: the three layers and the one line about the setting", /\{SIGHT_MAP_LINE\}/.test(gm) && /LAYER_WORDS\[l\]/.test(gm) && C.SIGHT_MAP_LINE.includes("Settings, Privacy") && LT.LAYER_WORDS[1] === "You know them" && LT.LAYER_WORDS[2] === "Connected on Merlin" && LT.LAYER_WORDS[3] === "Their line of sight");
+    const wl = read("app/post/company/sections/WarmLayers.tsx");
+    check("Ask <First> for an intro opens a message the member edits; it sends only on Send", /data-ask-intro/.test(wl) && /data-ask-send/.test(wl) && /message\.connect/.test(wl) && !/useEffect\([^)]*message\.connect/.test(wl) && /data-ask-intro/.test(gm));
+    check("the company page shows the layers on Ways in", /<WarmLayers i=\{i\} \/>/.test(read("app/post/company/CompanyPage.tsx")));
+    const words = [gm, wl, read("app/post/ui3/GrowTile.tsx"), read("lib/growCore.ts"), read("lib/paths/layers.ts"), read("lib/paths/types.ts")].join("\n");
+    // "We both" is the member's own invite note, in their voice (rel18). Merlin itself never says "we".
+    check("no em dash, no tool words, no \"we\" in the new copy", !/—/.test(words) && !/["'`>][^"'`<]*\b(AI(?! GTM| go-to-market)|artificial intelligence)\b/.test(words) && !/["'`>]\s*We\b(?! both)|\bwe'll\b|\bwe're\b/.test(words));
+  }
+
+  console.log(`\n${passed} passed, ${failed} failed`);
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    failed++;
+  })
+  .finally(() => {
+    rmSync(dir, { recursive: true, force: true });
+    process.exit(failed ? 1 : 0);
+  });

@@ -59,6 +59,8 @@ export type Evidence =
   | { kind: "together"; active: boolean; endYear: number | null }
   /** A peer on Merlin the member can message there, with the client they share, when they share one. */
   | { kind: "peer"; shared?: { active: boolean; year: number | null } | null }
+  /** A fractional the member is connected with on Merlin, both sides linked (warm paths' layer 2, lib/paths/links.ts). */
+  | { kind: "linked" }
   /** A connection in the member's own LinkedIn import, and nothing else: weak. */
   | { kind: "linkedin"; since: string | null }
   /** Messages on LinkedIn between the two, from the member's own export: how many, both ways or not, and the last day. Never the words. */
@@ -126,6 +128,9 @@ export function evidenceStrength(e: Evidence, nowMs: number): number {
     case "peer":
       if (!e.shared) return 0.5;
       return e.shared.active ? 0.68 : 0.55;
+    case "linked":
+      // Above a plain contact, a LinkedIn connection and a peer met nowhere else; below meeting often.
+      return 0.76;
     case "linkedin": {
       const d = daysSince(e.since, nowMs);
       return d !== null && d <= 5 * 365.25 ? 0.42 : 0.28;
@@ -631,6 +636,8 @@ export function evidenceWords(e: Evidence, nowMs: number, at?: string | null): s
       return e.active ? `Work together${at ? ` at ${at}` : ""} now` : `Worked together${at ? ` at ${at}` : ""}${e.endYear ? ` until ${e.endYear}` : ""}`;
     case "peer":
       return e.shared ? "A peer on Merlin, you share a client" : "A peer on Merlin";
+    case "linked":
+      return "Connected on Merlin";
     case "linkedin":
       return `From your LinkedIn${y(e.since) ? ` since ${y(e.since)}` : ""}, not met`;
     case "limsg":
