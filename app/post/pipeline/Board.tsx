@@ -1,5 +1,6 @@
 "use client";
 
+import { Failed, Loading, reloadPage } from "../states";
 /**
  * Pipeline in the new look (Pipeline.dc.html, both states): the board right under a one-row
  * toolbar (Board or Table, Filter, Sort, Add from a list, Add a deal), the columns in Merlin's own
@@ -191,9 +192,7 @@ export function PipelineBoard() {
   if (!view) {
     return (
       <div className="pl2">
-        <p className="pl2-wait" role={failed ? "alert" : "status"}>
-          {failed ? "Your pipeline didn't load. Reload the page to try again." : "Loading your pipeline"}
-        </p>
+        {failed ? <Failed what="Your pipeline" retry={reloadPage} /> : <Loading line="Loading your pipeline" />}
       </div>
     );
   }
