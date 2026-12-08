@@ -106,7 +106,7 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 4 | Logos: no 7-day lock-in on a passing failure | logofix | `scripts/test-company-lock.mts` | `a site that times out is a miss that may pass: RETRY_LATER, never written to the volume as a 7-day miss` |
 | Dec 4 | Logos from website-builder file hosts the homepage links | logofix | `scripts/test-company-lock.mts` | `a Webflow site's icon its homepage links on cdn.prod.website-files.com is used (the 256px webclip)` |
 | Dec 4 | A builder address the homepage never links is refused | logofix | `scripts/test-company-lock.mts` | `a builder address the homepage never links as its icon (only in an <img> or <a>) is refused: no logo, the builder's host never asked` |
-| Dec 4 | With a peer on the company view, once a screen | logofix | `scripts/test-peers.mts` | `never twice on one screen: the Intelligence view and the Full record are tabs, one drawn at a time` |
+| Dec 4 | With a peer on the company view, once a screen | logofix | `scripts/test-peers.mts` | `never twice on one screen: one company page, the full record drawn once under what Merlin knows` |
 | Dec 4 | Warm Paths: on a phone, a tap opens that company's way in | Warm Paths taps | `scripts/test-warm.mts` | `phone: every company a row button that says it opens (aria-expanded), none open before a tap` |
 | Dec 4 | Warm Paths: wider screens show the first company's way in | Warm Paths taps | `scripts/test-warm.mts` | `wider screens: the first company's path shows in the aside before any tap` |
 | Dec 4 | Clay for the member's own contacts: only a name and the company's domain go | Clay for contacts | `scripts/test-clay.mts` | `only her name and her company's domain went to Clay` |
