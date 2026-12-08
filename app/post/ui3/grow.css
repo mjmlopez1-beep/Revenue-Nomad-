@@ -12,6 +12,8 @@
 .ui3 .gw-note { margin: 0; font-size: var(--m-fs-16); line-height: 1.5; color: var(--m-muted); }
 .ui3 .gw-wide { width: 100%; min-height: 48px; justify-content: center; font-size: var(--m-fs-16); }
 .ui3 .gw-reward { margin: 0; }
+.ui3 .gw-reward svg, .ui3 .gw-done-mark svg { flex: none; }
+.ui3 .gw-reward svg { width: 18px; height: 18px; margin-top: 2px; }
 .ui3 .gw-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .ui3 .gw-person { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-panel); cursor: pointer; }
 .ui3 .gw-person:hover { border-color: var(--m-line-2); background: var(--m-panel-2); }

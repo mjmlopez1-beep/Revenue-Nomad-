@@ -33,7 +33,10 @@ const coLabel = (c: MapCo) => c.name ?? c.about;
 
 /** Where each node sits: companies evenly round the outer ring, each fractional at the middle of the companies it opens. */
 function layout(m: MapView) {
-  const cos = m.cos.slice(0, RING_MAX);
+  // Round the ring in the order of the fractionals who open them, so each one's lines stay short.
+  const frOrder = new Map(m.frs.map((f, i) => [f.id, i]));
+  const firstVia = (c: MapCo) => Math.min(...c.via.map((v) => frOrder.get(v) ?? 99));
+  const cos = m.cos.slice(0, RING_MAX).sort((a, b) => firstVia(a) - firstVia(b) || b.ways - a.ways);
   const n = Math.max(cos.length, 12);
   const ang = new Map(cos.map((c, i) => [c.id, ((-90 + (i * 360) / n) * Math.PI) / 180]));
   const frs = m.frs.slice(0, FR_MAX);
