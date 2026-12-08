@@ -60,14 +60,16 @@ const takeEarly = (a: TargetsAsk): Promise<TargetsPage | null> | null => {
   return e && e.key === askKey(a) ? e.p.then((j) => pageOf(j as TargetsAnswer | null)) : null;
 };
 
-type State = { key: string; rows: TargetsRowWire[]; cos: Map<string, CompanyRec>; counts: TargetsCounts | null; next: number | null; pathsOn: boolean };
-const EMPTY: State = { key: "", rows: [], cos: new Map(), counts: null, next: null, pathsOn: false };
+type State = { key: string; rows: TargetsRowWire[]; cos: Map<string, CompanyRec>; counts: TargetsCounts | null; next: number | null; pathsOn: boolean; version: string };
+const EMPTY: State = { key: "", rows: [], cos: new Map(), counts: null, next: null, pathsOn: false, version: "" };
 
 /**
- * The list `ask` names, a page at a time. `byId`: the whole table's companies when they are here. `changed`: anything
- * that should make the page ask again (the view, the member's lists). `inPipe`: the pipeline as the page knows it now.
+ * The list `ask` names, a page at a time. `byId`: the whole table's companies when they are here. `changed`: the table's
+ * version as the page has it; a version the rows were not read at makes the page ask again (the whole table arriving at
+ * the version the first page was read at does not). `pipe`: the member's pipeline as the page has it; a change after it
+ * first arrives (an add or a move, which leave the version alone) asks again too. `inPipe`: the pipeline as the page knows it now.
  */
-export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<string, CoInfo>; changed: unknown; inPipe: ReadonlySet<string> }) {
+export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<string, CoInfo>; changed: string | null | undefined; pipe: unknown; inPipe: ReadonlySet<string> }) {
   const key = askKey(ask);
   const [s, setS] = useState<State>(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -90,7 +92,7 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
       setBusy(false);
       if (!p || p.key !== askKey(a)) return setFailed(true);
       setFailed(false);
-      setS({ key: p.key, rows: p.rows, cos: new Map(p.companies.map((c) => [c.id, c])), counts: p.counts, next: p.next, pathsOn: p.pathsOn });
+      setS({ key: p.key, rows: p.rows, cos: new Map(p.companies.map((c) => [c.id, c])), counts: p.counts, next: p.next, pathsOn: p.pathsOn, version: p.version });
     });
   }, []);
 
@@ -107,12 +109,23 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
 
   // The same list after a change on the page: the rows it had, asked again.
   const seen = useRef(o.changed);
+  const readAt = useRef("");
+  readAt.current = s.version;
   useEffect(() => {
     if (seen.current === o.changed) return;
     seen.current = o.changed;
+    if (!o.changed || o.changed === readAt.current) return;
     const t = setTimeout(() => load(loaded.current), AGAIN_WAIT_MS);
     return () => clearTimeout(t);
   }, [o.changed, load]);
+  const seenPipe = useRef(o.pipe);
+  useEffect(() => {
+    const was = seenPipe.current;
+    seenPipe.current = o.pipe;
+    if (was === o.pipe || !was) return;
+    const t = setTimeout(() => load(loaded.current), AGAIN_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [o.pipe, load]);
 
   /** The next 50 (Show more, or the end of the list scrolled into view). */
   const more = useCallback(() => {

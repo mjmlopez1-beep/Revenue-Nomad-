@@ -27,7 +27,7 @@ import { ui3Action } from "@/lib/ui3";
 import { useUi3Head } from "./head";
 import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, type TRow } from "./data";
 import { useTargetsPages } from "./targetsPages";
-import { useTargetIds } from "../pipelineStore";
+import { usePipeline, useTargetIds } from "../pipelineStore";
 import { Art } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Wait, ownClick } from "./parts";
@@ -104,6 +104,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   useClayBack();
   // The list from the server, 50 rows at a time (targetsPages.ts): sorted, filtered, searched and counted there.
   const inPipe = useTargetIds(true);
+  const pipe = usePipeline(false).view;
   const acts = useCoActs();
   const toast = useToast();
   const ui = useUi();
@@ -148,7 +149,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   // Every list and count is worked out on the server, on every company (targetsModel.ts targetsList and targetsCounts):
   // the tile's "hiring" keeps TRow.hire, "ideal" a good fit that isn't the member's own, the search reads what they see.
   const ask = useMemo(() => ({ tab, tile, q, qf }), [tab, tile, q, qf]);
-  const pg = useTargetsPages(ask, { me: c.me, byId: c.byId, changed: c.view, inPipe });
+  const pg = useTargetsPages(ask, { me: c.me, byId: c.byId, changed: c.view?.version, pipe, inPipe });
   const t = { loading: pg.loading };
   const counts = pg.counts;
   // Companies hiring, the one count (lib/countRules.ts hiringOf, on the server): Home, this card, My Network and the connector say the same.
