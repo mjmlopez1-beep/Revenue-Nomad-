@@ -257,8 +257,8 @@ check('search dates read "since May 2026", never "from 2026-05"', SM.startWords(
   check("labels (.m-eyebrow) are never upper case or tracked", eyebrowRules.length > 0 && eyebrowRules.every((r) => !/text-transform:\s*uppercase/.test(r) && !/letter-spacing:\s*(?!0[;\s}])[\d.]+/.test(r)), eyebrowRules.filter((r) => /uppercase|letter-spacing:\s*\.\d/.test(r)));
   const tab = u3.match(/\.ui3 \.m-eyebrow\.tab \{[^}]*\}/)?.[0] ?? "";
   check(
-    "a card's label is a tab on its top edge: forest #103e32 with cream #f7f3ec, 7px 14px, 10px top corners, SemiBold 13/16, sentence case",
-    /position: absolute/.test(tab) && /bottom: 100%/.test(tab) && /padding: 7px 14px/.test(tab) && /border-radius: 10px 10px 0 0/.test(tab) && /background: #103e32/.test(tab) && /color: #f7f3ec/.test(tab) && /font: 600 13px\/16px var\(--m-f-text\)/.test(tab) && /text-transform: none/.test(tab) && /letter-spacing: 0/.test(tab),
+    "a card's label is a tab on its top edge: forest #103e32 with cream #f7f3ec, 7px 16px, 10px top corners, SemiBold 14/16 (the type scale), sentence case",
+    /position: absolute/.test(tab) && /bottom: 100%/.test(tab) && /padding: 7px 16px/.test(tab) && /border-radius: 10px 10px 0 0/.test(tab) && /background: #103e32/.test(tab) && /color: #f7f3ec/.test(tab) && /font: 600 var\(--m-fs-14\)\/16px var\(--m-f-text\)/.test(tab) && /text-transform: none/.test(tab) && /letter-spacing: 0/.test(tab),
     tab,
   );
   check("a gold card's tab is gold #d6a04d with ink #15211b; the card under a tab has a square top-left corner", /\.m-eyebrow\.tab\.gold[^{]*\{[^}]*background: #d6a04d; color: #15211b;/.test(u3) && /\.ui3 \.m-tabbed \{[^}]*border-top-left-radius: 0/.test(u3), null);

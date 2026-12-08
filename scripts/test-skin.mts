@@ -389,26 +389,30 @@ async function main() {
   const bandOf = (skin: boolean, el: unknown) => renderToStaticMarkup(React.createElement(SA.SkinArtCtx.Provider, { value: skin }, el as never));
   const lit = { lit: true, arches: 4 };
   const unlit = { lit: false, arches: 3 };
-  const onB = bandOf(true, React.createElement(P3.Band, { title: "Crystal Ball", lede: "A line.", terrace: lit }));
-  const onW = bandOf(true, React.createElement(WP.Band, { title: "Your pipeline.", sub: "A line.", terrace: unlit }));
-  const offB = bandOf(false, React.createElement(P3.Band, { title: "Crystal Ball", lede: "A line.", terrace: lit }));
-  const offW = bandOf(false, React.createElement(WP.Band, { title: "Your pipeline.", sub: "A line.", terrace: unlit }));
+  // The terrace band is Home's (the summary page). List pages head with the one-line list head, so the list starts on
+  // the first screen (layout audit 2026-12-07): no terrace there, brand on or off.
+  const onB = bandOf(true, React.createElement(P3.SummaryBand, { title: "Crystal Ball", lede: "A line.", terrace: lit }));
+  const onW = bandOf(true, React.createElement(P3.SummaryBand, { title: "Your pipeline.", lede: "A line.", terrace: unlit }));
+  const offB = bandOf(false, React.createElement(P3.SummaryBand, { title: "Crystal Ball", lede: "A line.", terrace: lit }));
+  const offW = bandOf(false, React.createElement(P3.SummaryBand, { title: "Your pipeline.", lede: "A line.", terrace: unlit }));
+  const listHeads = bandOf(true, React.createElement(P3.Band, { title: "Crystal Ball", lede: "A line.", terrace: lit })) + bandOf(true, React.createElement(WP.Band, { title: "Pipeline", sub: "A line.", terrace: unlit }));
+  check("terraces: never on a list page's head (one line, the list starts on the first screen)", !/m-terrace/.test(listHeads) && (listHeads.match(/class="lt-title"/g) ?? []).length === 2, listHeads.slice(0, 300));
   check("terraces: the band renders in both page headers with the brand on, aria-hidden, inline SVG only", /<span class="m-terrace" aria-hidden="true"/.test(onB) && /<span class="m-terrace" aria-hidden="true"/.test(onW) && /<svg class="m-terrace-arches"/.test(onB) && !/<img|<image|url\(|\.png|\.webp|<animate|<text/.test(onB + onW));
   check("terraces: switch off (no Me.skin), no band and the header as before", !/m-terrace/.test(offB + offW) && /<h1 class="m-display m-h1">Crystal Ball<\/h1>/.test(offB) && /<header class="m-band"><h1/.test(offB));
   const gold = (h: string) => (h.match(/#f8d584/gi) ?? []).length;
   check("terraces: lit means exactly one door in gold-light, unlit none; 4 arches and 3 as asked", gold(onB) === 1 && gold(onW) === 0 && (onB.match(/class="m-terrace-arch( lit)?"/g) ?? []).length === 4 && (onW.match(/class="m-terrace-arch"/g) ?? []).length === 3 && /m-terrace-arch lit/.test(onB) && !/ lit"/.test(onW));
   check("terraces: the Figma colours only (bone, line, paper, gold-light), flat planes, no outlines or gradients", [onB, onW].every((h) => (h.match(/#[0-9a-f]{6}/gi) ?? []).every((x) => ["#f3efe6", "#dfd9ca", "#fbf9f4", "#f8d584"].includes(x.toLowerCase()))) && !/Gradient|stroke="#0b1d18"/.test(onB + onW) && TR.T_BONE === "#f3efe6" && TR.T_GOLD_LIGHT === "#f8d584");
   // Where: the four pages, lit by the rule (Home while it shows companies, Crystal Ball while it has signals).
-  check("terraces: Home's header, lit while Crystal Ball shows companies there", /<Band art="titleHome"[^\n]*terrace=\{\{ lit: ball\.length > 0, arches: 3 \}\}/.test(read("app/post/ui3/Home.tsx")));
+  check("terraces: Home's header, lit while Crystal Ball shows companies there", /<SummaryBand art="titleHome"[^\n]*terrace=\{\{ lit: ball\.length > 0, arches: 3 \}\}/.test(read("app/post/ui3/Home.tsx")));
   check("terraces: Crystal Ball's header, lit while there are signals", /terrace=\{\{ lit: rows\.length > 0, arches: 4 \}\}/.test(cb));
   const warmSrc = read("app/post/ui3/Warm.tsx");
-  check("terraces: Warm Paths' header, never lit", /const TERRACE = \{ lit: false, arches: 4 \};/.test(warmSrc) && /lede=\{lede\}\s*terrace=\{TERRACE\}/.test(warmSrc));
+  check("terraces: Warm Paths heads with the list head (no terrace)", /<Band title="Warm Paths"/.test(warmSrc) && !/terrace=\{TERRACE\}/.test(warmSrc));
   check("terraces: Pipeline's header in every state, never lit", /const TERRACE = \{ lit: false, arches: 3 \};/.test(pp) && (pp.match(/cls="pl-band" terrace=\{TERRACE\}/g) ?? []).length === 3);
   const others = ["app/post/ui3/Targets.tsx", "app/post/ui3/Network.tsx", "app/post/ui3/Lookalikes.tsx", "app/post/ui3/work/community/CommunityPage.tsx", "app/post/ui3/work/proposals/ProposalsHome.tsx", "app/post/ui3/work/contracts/ContractsPage.tsx", "app/post/ui3/work/evidence/EvidencePage.tsx"];
   check("terraces: only those four pages (no band on the other headers)", others.every((f) => !/terrace=/.test(read(f))));
   check("terraces: shown only with no ?art (any ?art hides it), hidden otherwise; the page ground paper under the bone band", skcss.includes('.ui3[data-skin="merlin"] .m-terrace, .ui3[data-skin="merlin"] .u3p .wp-g-door, .ui3[data-skin="merlin"] .w3 .pl3-first-art { display: none; }') && skcss.includes(`${terr} .m-terrace { display: block;`) && skcss.includes(`html:not([data-art]) .ui3.ui3[data-skin="merlin"] { --m-bg: #fbf9f4; --m-bg-2: #f3efe6; }`) && /\.m-terrace::before \{[^}]*background: #f3efe6;/.test(skcss));
   check("terraces: the top bar stands on the band too (desktop)", skcss.includes(`${terr}:has(.m-terrace) .m-top { z-index: 2; background: #f3efe6; }`));
-  check("terraces: the words keep clear of the arches; on phones the band grows and the arches sit below the words; no sideways scroll", skcss.includes(`${terr} .m-terraced > :not(.m-terrace) { position: relative; z-index: 1; max-width: min(720px, calc(100% - var(--t-w) - 62px)); }`) && /@media \(max-width: 760px\) \{[^@]*\.m-band > \.m-terraced \{ gap: 6px; padding-bottom: 54px; \}[^@]*\.m-terraced > :not\(\.m-terrace\) \{ max-width: 100%; \}[^@]*\.m-terrace-arches \{ right: -16px; width: calc\(var\(--t-w\) \* 40 \/ 96\); height: 40px; \}/.test(skcss) && skcss.includes(`${terr} .tp-main-page.u3p:has(.m-terrace) { overflow-x: clip; }`));
+  check("terraces: the words keep clear of the arches; on phones the band grows and the arches sit below the words; no sideways scroll", skcss.includes(`${terr} .m-terraced > :not(.m-terrace) { position: relative; z-index: 1; max-width: min(720px, calc(100% - var(--t-w) - 62px)); }`) && /@media \(max-width: 760px\) \{[^@]*\.m-band > \.m-terraced \{ gap: 6px; padding-bottom: 56px; \}[^@]*\.m-terraced > :not\(\.m-terrace\) \{ max-width: 100%; \}[^@]*\.m-terrace-arches \{ right: -16px; width: calc\(var\(--t-w\) \* 40 \/ 96\); height: 40px; \}/.test(skcss) && skcss.includes(`${terr} .tp-main-page.u3p:has(.m-terrace) { overflow-x: clip; }`));
   const door = renderToStaticMarkup(React.createElement(TR.TerraceDoor));
   const steps = renderToStaticMarkup(React.createElement(TR.TerraceSteps));
   check("terraces: the empty states: Warm Paths' terraces to a door not open yet, Pipeline's small steps; never lit, aria-hidden", gold(door + steps) === 0 && /aria-hidden="true"/.test(door) && /aria-hidden="true"/.test(steps) && /<TerraceDoor \/>/.test(warmSrc) && /className="wp-g-door" aria-hidden="true"/.test(warmSrc) && /<TerraceSteps \/>/.test(pp) && /\{skin && \(\s*<span className="pl3-first-art" aria-hidden="true">/.test(pp) && skcss.includes(`${terr} .u3p .wp-g-door { display: block;`) && /pl3-first-art \{ display: block;/.test(skcss));
