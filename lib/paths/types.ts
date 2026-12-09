@@ -358,6 +358,12 @@ export interface WarmLayerCounts {
 }
 export const NO_LAYERS: WarmLayerCounts = { paths: 0, known: 0, linked: 0, sight: 0, held: 0 };
 
+/**
+ * The sidebar's Warm Paths count (rel21): the same one number, from GET /api/paths' `warm` (lib/paths/layers.ts
+ * warmLayersOf). Null until it is here, or while ways in are off: no badge rather than a different number.
+ */
+export const warmPathsTotal = (v: { warm?: WarmLayerCounts } | null | undefined): number | null => (v?.warm ? v.warm.paths : null);
+
 /** The member's own setting: off until they turn it on (Settings, Privacy). */
 export const SIGHT_SETTING = "Let fractionals I'm connected with see where I can help. They never see who I know.";
 
