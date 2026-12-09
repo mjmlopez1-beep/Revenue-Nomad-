@@ -1139,7 +1139,7 @@ async function deadBandOf(page) {
         who = `${el.tagName.toLowerCase()}${typeof el.className === "string" && el.className ? "." + el.className.split(" ")[0] : ""}`;
       }
     }
-    return { band: Math.round(right - maxR), who, right: Math.round(right) };
+    return { band: Math.round(right - maxR), who, right: Math.round(right), says: (main.innerText || "").replace(/\s+/g, " ").slice(0, 160) };
   });
 }
 async function navReachable(page, keys) {
