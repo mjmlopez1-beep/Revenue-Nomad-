@@ -72,7 +72,7 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
   for (const x of [M.warmSourceLine({ google: true, linkedin: 1, csv: null }, { fit: 2, fellows: true }).line, M.warmSourceLine({ google: false, linkedin: null, csv: null }, { fit: 0 }).line])
     check(`no em dash, no "we": ${x}`, !/—/.test(x) && !/\bwe\b/i.test(x));
   const w = read("app/post/ui3/Warm.tsx");
-  check("Warm Paths shows the source line and See every way in (N companies)", /srcLine\.line/.test(w) && /`See every way in \(\$\{allN\.toLocaleString\("en-US"\)\}/.test(w));
+  check("Warm Paths shows the source line and See every way in, with no second number beside the warm-path count", /srcLine\.line/.test(w) && /data-see-all>[\s\S]{0,400}See every way in\s*\n/.test(w) && !/`See every way in \(/.test(w));
   check("the locked companies a way in waits at are all listed in place, never cut at five", /const shownCos = allShown \? cos : cos\.slice\(0, 5\);/.test(w) && /`Show all \$\{cos\.length\.toLocaleString\("en-US"\)\}`/.test(w));
   check("and the plan shows beside them", /<span className="wp-plan3" data-plan-state>/.test(w));
   check("the picker lists every company with a warm path, never the first 40", !/rows\.slice\(0, 40\)/.test(w) && /\{rows\.map\(\(r\) => \{/.test(w));

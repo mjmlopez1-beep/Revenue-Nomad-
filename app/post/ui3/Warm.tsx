@@ -399,8 +399,9 @@ export function Ui3Warm() {
               <p className="wp-sum-l">{srcLine.line}</p>
               <div className="wp-sum-acts">
                 <button type="button" className="m-btn m-btn-primary" onClick={() => setView("all")} data-see-all>
-                  {/* Every way in lists every company that fits, cold ways in too: its own count, never the warm list's. */}
-                  {`See every way in (${allN.toLocaleString("en-US")} ${allN === 1 ? "company" : "companies"})`}
+                  {/* Every way in lists every company that fits, cold ways in too. Its count shows on that list, never beside the
+                      warm-path number here, so the line above has the only number (owner: one number, 2026-12-09). */}
+                  See every way in
                   <Ic n="arrow" />
                 </button>
                 {srcLine.missing.length > 0 && (
