@@ -8,7 +8,8 @@
  */
 import type { Cell, CompanyRec, EngagementRec, Me } from "../lib/tableTypes";
 import { GROUPS } from "../lib/tableFields";
-import { EMPTY_FILTERS, applyFilters, decodeFilters, deriveAll, encodeFilters, rowsFor, setFilterSets, activeChips } from "../app/post/model";
+import { EMPTY_FILTERS, applyFilters, countryOf, decodeFilters, deriveAll, encodeFilters, likeCountryWords, rowsFor, setFilterSets, activeChips } from "../app/post/model";
+import { likeStep } from "../app/onboard/setupModel";
 import { defaultSeeds, likeCriteria, lookalikesFor, profileOf, profileWords, rankLike, seedMatches, traitChips, withoutTrait } from "../app/post/find/lookalikes";
 import { starterLists } from "../app/post/find/lists";
 import { ask } from "../lib/ask";
@@ -124,6 +125,27 @@ check("no seats: the words say so", profileWords([]) === "No past clients picked
 check("no seats: no starter", !starterLists(me, newcomer).some((s) => s.key === "like"));
 check("no profile matches nothing (never every company)", applyFilters(rowsFor("companies", infos), { ...EMPTY_FILTERS, like: ["x:c_quillmoor"] }, "all", "", me, true).rows.length === 0);
 check("Ask reads 'more like my past clients' as Lookalikes", ask("Find more like my past clients", { myFn: "Sales" }).kind === "lookalikes");
+
+/* ---------- fix3 #6: the member's country choice counts, and a company with no country on file stays ---------- */
+{
+  const cs = [
+    co("Seed One", { industry: "SaaS", employees: "51–200", revenue: "$5M–$20M", hq: "Austin, TX", fns: ["Sales"], mine: true }),
+    co("Home Match", { industry: "SaaS", employees: "51–200", revenue: "$5M–$20M", hq: "Houston, TX", fns: ["Sales"] }),
+    co("Abroad Match", { industry: "SaaS", employees: "51–200", revenue: "$5M–$20M", hq: "Toronto, Canada", fns: ["Sales"] }),
+    co("Nowhere Match", { industry: "SaaS", employees: "51–200", revenue: "$5M–$20M", fns: ["Sales"] }),
+  ];
+  const inf = deriveAll(cs);
+  const ids = (m: Me) => lookalikesFor(inf, m).ranked.map((x) => x.row.i.c.id).sort();
+  const abroad = countryOf(cs[2]);
+  check("the fixture: one match is on file in another country, one has none", !!abroad && countryOf(cs[3]) === null && countryOf(cs[1]) !== abroad, [countryOf(cs[1]), abroad, countryOf(cs[3])]);
+  check("no country choice: every match is listed", same(ids(me), ["c_abroad_match", "c_home_match", "c_nowhere_match"]), ids(me));
+  const us = { ...me, icp: { industries: [], employees: [], revenue: [], countries: [countryOf(cs[1])!] } } as unknown as Me;
+  check("a country choice leaves out the company on file elsewhere, and keeps the one with no country on file", same(ids(us), ["c_home_match", "c_nowhere_match"]), ids(us));
+  const step = likeStep(inf, me, ["c_seed_one"], [], us.icp);
+  check("set-up's lookalikes read the country set-up holds, the same rule (one function)", same(step.ranked.map((x) => x.row.i.c.id).sort(), ids(us)) && likeStep(inf, us, ["c_seed_one"]).ranked.length === 2 && likeStep(inf, me, ["c_seed_one"]).ranked.length === 3);
+  check("the list says what it keeps to", /^in /.test(step.where) && likeStep(inf, me, ["c_seed_one"]).where === "" && likeCountryWords(["United States", "UK"]) === "in the US or the UK", step.where);
+  check("the same answers twice give the same number (Back and forward never change it)", likeStep(inf, me, ["c_seed_one"], [], us.icp).ranked.length === step.ranked.length);
+}
 
 console.log(`\n${failed ? "FAILED" : "ok"}: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

@@ -161,7 +161,7 @@ async function main() {
     await pg.waitForTimeout(500);
     await pg.click("text=Add the deal");
     const e1 = await pg.evaluate(() => document.getElementById("pl2-aco-err")?.textContent ?? null);
-    check("Add the deal with no company: said at the company box", /Type the company first/.test(e1 ?? ""), e1);
+    check("Add the deal with no company: said beside the button", /Type the company first/.test(e1 ?? ""), e1);
     await pg.fill("#pl2-aval", "about nine");
     await pg.locator("#pl2-aval").blur();
     const e2 = await pg.evaluate(() => ({ err: document.getElementById("pl2-aval-err")?.textContent, inv: document.getElementById("pl2-aval")?.getAttribute("aria-invalid"), mode: document.getElementById("pl2-aval")?.getAttribute("inputmode") }));
@@ -170,11 +170,12 @@ async function main() {
       const v = await (await fetch("/api/table")).json();
       return ((v.companies as { name: string; hidden?: boolean }[]).find((c) => !c.hidden && c.name.length > 4)?.name ?? "").slice(0, 4);
     });
-    await pg.fill("#pl2-aco", name);
-    await pg.waitForTimeout(300);
-    const opts = await pg.evaluate(() => ({ list: document.querySelectorAll("#pl2-aco-list[role=listbox]").length, opts: document.querySelectorAll("#pl2-aco-list [role=option]").length }));
+    const box = pg.locator(".pl2-drawer .cf-input");
+    await box.fill(name);
+    await pg.waitForTimeout(600);
+    const opts = await pg.evaluate(() => ({ list: document.querySelectorAll(".pl2-drawer .cf-list[role=listbox]").length, opts: document.querySelectorAll(".pl2-drawer .cf-list [role=option]").length }));
     check("the suggestions are a listbox of options", opts.list === 1 && opts.opts > 0, opts);
-    await pg.locator("#pl2-aco-list [role=option]").first().click();
+    await pg.locator(".pl2-drawer .cf-list [role=option]").first().click();
     const e3 = await pg.evaluate(() => document.getElementById("pl2-aco-err")?.textContent ?? null);
     check("picking the company clears what was said before", e3 === null, e3);
     await ctx.close();

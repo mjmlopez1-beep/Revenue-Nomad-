@@ -49,7 +49,7 @@ import { localCountry, type OnboardingProps } from "./Classic";
 import { realTitle, titlesFor } from "./suggest";
 import { BEFORE_FULL_SAY, BEFORE_MAX, beforeOrder, firstView, goalFor, newerAnswers, tapBefore, andList } from "./firstView";
 import {
-  FIRST_MANUAL, LAST_MANUAL, SETUP_EARN_LINE, SETUP_EARN_SHORT, MANUAL_SCREENS, PROFILE_SCREEN, SETUP_STEPS, companyLabel, factsLine, idealCounts, idealLine, ledgerLines, likeStep, resumeScreen, screenN, screenOf, stepOfScreen, sellFromSeats, suggestIcp, timeLeftWords,
+  FIRST_MANUAL, LAST_MANUAL, doneHead, SETUP_EARN_LINE, SETUP_EARN_SHORT, MANUAL_SCREENS, PROFILE_SCREEN, SETUP_STEPS, companyLabel, factsLine, idealCounts, idealLine, ledgerLines, likeStep, resumeScreen, screenN, screenOf, stepOfScreen, sellFromSeats, suggestIcp, timeLeftWords,
   type ScreenKey,
 } from "./setupModel";
 import { SeatsScreen, LikeScreen } from "./SetupSeats";
@@ -204,7 +204,7 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
     setIcp((v) => ({ ...v, ...(JSON.parse(sellSig) as Partial<Icp>) }));
     setSellFilled(true);
   }, [sellSig]);
-  const like = useMemo(() => likeStep(infos, me, seedIds, likeOff), [infos, me, seedIds, likeOff]);
+  const like = useMemo(() => likeStep(infos, me, seedIds, likeOff, icpNow), [infos, me, seedIds, likeOff, icpNow]);
   const known = useKnowCounts();
   const lines = ledgerLines(me, view.ledger);
   const earnedNow = lines.earned + lines.bonus;
@@ -965,7 +965,7 @@ function Done(p: {
   const { me } = p;
   // Getting started as Home counts it (journey.ts): one list, one count, in the same order.
   const six = journeyCard(journeySteps(me));
-  const head = { label: six.done >= six.of ? `All ${six.of} done` : `${six.done} of ${six.of} done, the rest are waiting`, head: p.opened ? `You are set up, and ${p.opened} is open` : six.done ? "You are set up" : "Nothing is set up yet, and that is fine" };
+  const head = doneHead(six.done, six.of, p.opened, me.function ?? null);
   const JUMP: Partial<Record<string, ScreenKey>> = { enrich: "seats", network: "know" };
   const LINK: Partial<Record<string, string>> = { pipeline: "?p=radar" };
   const [link, setLink] = useState("");
@@ -984,11 +984,20 @@ function Done(p: {
   return (
     <>
       <Head eyebrow={head.label} title={head.head}>
-        {six.done
-          ? "Here is what Merlin built from your answers and the steps left. The rest happen inside the product, with your own data already in place."
-          : "Merlin's own data is all there, so Home is not empty. Each step below takes about a minute whenever you want it, here or from Getting started in the nav."}
+        {head.sub}
       </Head>
       <section className="su-six" aria-label="The steps">
+        {me.function && me.function !== "Other" ? (
+          <div className="su-six-row done">
+            <span className="su-dot done" aria-hidden>
+              <IconCheck size={13} />
+            </span>
+            <span className="su-six-t">
+              <strong>Your function: {me.function}</strong>
+              <span>{realTitle(me.title) ? `${realTitle(me.title)}. ` : ""}Change it any time in Settings.</span>
+            </span>
+          </div>
+        ) : null}
         {six.steps.map((s) => (
           <div key={s.key} className={`su-six-row${s.done ? " done" : ""}`}>
             <span className={`su-dot${s.done ? " done" : ""}`} aria-hidden>
@@ -1015,7 +1024,7 @@ function Done(p: {
           on={p.radarEmail}
           onChange={p.setRadarEmail}
           label="New moves every morning, by email"
-          hint={p.view.scan?.digest ? "Three companies from your Crystal Ball and your best way in to each, only on mornings when something moved." : "Email starts once it's switched on for the pilot. Your moves are on Home either way."}
+          hint={p.view.scan?.digest ? "Three companies from your Crystal Ball and your best way in to each, only on mornings when something moved." : "Merlin is not sending this email yet. Your moves are on Home every morning."}
         />
         <div className="su-link-row">
           <span className="su-link-t">

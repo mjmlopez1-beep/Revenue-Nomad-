@@ -508,7 +508,7 @@ export interface PeersView {
   circle: CircleRec | null;
   offer: CircleOffer | null;
   passesLeft: number;
-  /** Fractionals in the directory, for "See every fractional". */
+  /** Fractionals the directory lists (app/post/fractionalsModel.ts directoryCount, the page's own count), for "See all N fractionals". */
   everyone: number;
   /** The viewer's own sources: whether they connected Google or imported LinkedIn (so the empty state can say what to do). */
   sources: { linkedin: boolean; google: boolean };

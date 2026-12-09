@@ -9,9 +9,10 @@
  *   People you know   everyone the member knows at a company on Merlin, from all their sources merged
  *                     (one entry a person), never the member, never someone set aside as "Not a
  *                     relationship". Those at companies still locked for them count too (never listed).
- *   Warm paths        companies with a warm way in: through someone the member knows or a fellow
- *                     fractional (never a cold note), open and locked together. Worked out over every
- *                     company, never only the rows a list carries.
+ *   Warm paths        companies with a warm way in, the one layered number (lib/paths/layers.ts): someone
+ *                     the member knows is there, a fractional they are connected with holds or held a
+ *                     seat there, or one of those can reach someone there. Open and locked together,
+ *                     over every company, whether or not it fits the ideal client. Never a cold note.
  *   Companies hiring  companies with an open fractional role in the member's function (any function
  *                     while they have none), never a recruiter's posting, never one they hid. Roles
  *                     are counted apart and always called roles.
@@ -46,7 +47,7 @@ export interface WarmCount {
   open: number;
   /** Of those, the ones at companies still locked for the member. */
   locked: number;
-  /** Every company that fits the member, warm or cold (Every way in). */
+  /** Every company Every way in lists: the ones that fit the member, warm or cold, and the ones with a warm path. */
   fitting: number;
 }
 

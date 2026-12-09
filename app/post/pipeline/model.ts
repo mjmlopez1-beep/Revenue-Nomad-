@@ -304,3 +304,25 @@ export function dealValue(raw: string): string | null | false {
   if (!t) return null;
   return /^\d{1,7}$/.test(t) ? t : false;
 }
+/* ---------- Add a deal: the company box ---------- */
+
+/** What Add a deal says about its company (AddDeal.tsx). A blocked "Add the deal" always says one of these, beside the button. */
+export const ADD_DEAL_SAY = {
+  none: "Type the company first. A name or a website works.",
+  locked: "That company is on Merlin and still locked for you. Open it above, then add the deal.",
+  value: "Fix the value above, then add the deal.",
+  fresh: "New to Merlin. It is added with the deal.",
+} as const;
+
+const foldDealCo = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+/**
+ * The company the member can already see that a company-field value is: the one picked by its id, else the one with
+ * that name (case and punctuation aside) or that website. Null when it is none of them: looked up by its exact name
+ * next, and added as the member named it when Merlin doesn't have it (a reasonable entry is never refused).
+ */
+export function dealCompany<I extends { c: { id: string; name: string; hidden?: boolean }; domain: string | null }>(infos: readonly I[], v: { name: string; website: string | null; id?: string }): I | null {
+  const open = infos.filter((i) => !i.c.hidden);
+  if (v.id) return open.find((i) => i.c.id === v.id) ?? null;
+  const k = foldDealCo(v.name);
+  return open.find((i) => (!!k && foldDealCo(i.c.name) === k) || (!!v.website && i.domain === v.website)) ?? null;
+}

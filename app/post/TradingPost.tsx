@@ -29,6 +29,7 @@
  * be turned off from the account menu (WCAG 2.1.4), for speech input and for anyone who
  * types into the page by accident.
  */
+import { setTargetsMode } from "./ui3/targetsMode";
 import { SKIN_ATTR } from "@/lib/skin";
 import { ArtVariantFlag, SKIN_NEW_ART, SkinArtCtx } from "./ui3/skinArt";
 import { useClosest } from "./useClosest";
@@ -2562,6 +2563,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const openView = (v: SavedViewRec) => {
     // A search saved in Claude has no place: open its open roles from what it looks for (place.ts savedViewPlace).
     const x = savedViewPlace(me, v, presetsOff(me));
+    // A list of companies opens as the list itself, in the full table: never Target Companies' overview with no trace of it.
+    if (x.t === "companies") setTargetsMode("table");
     setPage("table");
     setDrawer(null);
     setPop(null);

@@ -603,3 +603,33 @@ export function onePerPerson<R extends FractionalRec>(records: readonly R[]): R[
   }
   return out;
 }
+
+/** What the directory reads off Peers: who it suggests, who the viewer knows, and the leads and teams between them. */
+export interface PeersLike {
+  serve: { memberId?: string; name: string; first?: string; title?: string; fn: string | null; why?: string; thread?: { id: string } | null }[];
+  know: { memberId?: string; name: string; first?: string; title?: string; fn: string | null; thread?: { id: string } | null }[];
+  inbox: { who: { id: string; name: string; first: string }; conversationId?: string }[];
+  sent: { who: { id: string; name: string; first: string }; conversationId?: string }[];
+  teams: { with: { id: string; name: string; first: string; title?: string; fn: string | null } }[];
+  unlisted?: string[];
+}
+
+/**
+ * The directory's list, the one every count of "fractionals" reads (Find fractionals' tab and list, and Messages'
+ * "See all N fractionals", lib/peers.ts everyone): one card a person (onePerPerson), plus the members Peers shows
+ * that hold no seat on file (withPeers). Two places counting it their own way disagreed by the people who hold
+ * more than one seat (fix3 #5: 217 on the page, 221 in Messages).
+ */
+export function directoryRecords<R extends FractionalRec>(records: readonly R[], peers: PeersLike | null): FractionalRec[] {
+  const list: FractionalRec[] = onePerPerson(records);
+  if (!peers) return list;
+  const extra: PeerLike[] = [
+    ...peers.serve.map((p) => ({ ...p, memberId: p.memberId ?? "", fits: !!p.why && /clients like yours|Crystal Ball/.test(p.why), conversationId: p.thread?.id })),
+    ...peers.know.map((p) => ({ ...p, memberId: p.memberId ?? "", conversationId: p.thread?.id })),
+    ...[...peers.inbox, ...peers.sent].map((l) => ({ memberId: l.who.id, name: l.who.name, first: l.who.first, fn: null, conversationId: l.conversationId })),
+    ...peers.teams.map((t) => ({ memberId: t.with.id, name: t.with.name, first: t.with.first, title: t.with.title, fn: t.with.fn })),
+  ];
+  return withPeers(list, extra, peers.unlisted ?? []);
+}
+/** How many fractionals the directory lists, the viewer's own card left out. */
+export const directoryCount = (records: readonly FractionalRec[], peers: PeersLike | null): number => directoryRecords(records, peers).filter((r) => !r.you).length;

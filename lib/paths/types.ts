@@ -764,7 +764,8 @@ export interface WarmView {
   /** Locked companies whose ways in from the member's own files wait until opened: a count only. */
   lockedWays: number;
   /**
-   * Those companies' public ids (at most LOCKED_AT_MAX), so the page can say which, the way a locked company is described
+   * The public ids of the locked companies the warm-path count holds (WarmCount.locked: those held from the member's own
+   * files first; at most LOCKED_AT_MAX), so the page can say which, the way a locked company is described
    * on the member's plan (its free facts on Free, never its name), and open them in one step. Never who the way in is.
    */
   lockedAt?: string[];

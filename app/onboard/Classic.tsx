@@ -1076,7 +1076,7 @@ function StepFirstView({
           <span className="ob-alerts-text">
             <span className="ob-alerts-label">New moves every morning, by email</span>
             <span className="ob-alerts-hint">
-              {emailOn ? "Three companies from your Crystal Ball, and your best way in to each, on mornings when something moved." : "Email starts once it's switched on for the pilot. Your moves are on Home either way."}
+              {emailOn ? "Three companies from your Crystal Ball, and your best way in to each, on mornings when something moved." : "Merlin is not sending this email yet. Your moves are on Home every morning."}
             </span>
           </span>
         </label>
@@ -1092,7 +1092,7 @@ function StepFirstView({
           <span className="ob-alerts-text">
             <span className="ob-alerts-label">Email me new ones each week</span>
             <span className="ob-alerts-hint">
-              {emailOn ? "Only when a company newly matches. Slack too, once you connect it in Integrations." : "Email starts once it's switched on for the pilot. Your view is saved either way."}
+              {emailOn ? "Only when a company newly matches. Slack too, once you connect it in Integrations." : "Merlin is not sending this email yet. Your view is saved either way."}
             </span>
           </span>
         </label>

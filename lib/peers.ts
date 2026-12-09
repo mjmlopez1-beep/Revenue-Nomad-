@@ -32,6 +32,7 @@ import { ActionError, fractionalInternals as F, isAdmin, loadSeed, loadState, me
 import { nameMayShow, type PersonPlace } from "./california";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
 import { fractionalRecords } from "./fractionals";
+import { directoryCount } from "@/app/post/fractionalsModel";
 import { crystalCompanyIds } from "./radar";
 import { contactsOf } from "./paths";
 import { personOfContact } from "./paths/find";
@@ -469,17 +470,19 @@ function viewOf(seed: Seed, s: State, me: Member, nowMs: number): PeersView {
   const unlisted = [...new Set([...knowShown.map((r) => r.memberId), ...inbox.map((l) => l.who.id), ...sent.map((l) => l.who.id), ...teams.map((t) => t.with.id)])].filter(
     (pid): pid is string => !!pid && ((m) => !!m && x.hidden(m.id))(x.memberByPub.get(pid)),
   );
+  const serve = serveScored.slice(0, SECTION_MAX).map((x) => x.r);
   return {
     fn: myFn,
     know: knowShown,
-    serve: serveScored.slice(0, SECTION_MAX).map((x) => x.r),
+    serve,
     inbox,
     sent,
     teams,
     circle: circle ? circleRec(x, circle, recs) : null,
     offer: circle ? null : offerFor(x),
     passesLeft: Math.max(0, PASS_DAILY - x.p.passes.filter((q) => q.by === me.id && nowMs - Date.parse(q.at) < DAY).length),
-    everyone: recs.filter((r) => !r.you).length,
+    // The page's own count (Find fractionals), by the page's own function: one card a person, and the members with no seat on file.
+    everyone: directoryCount(recs, { know: knowShown, serve, inbox, sent, teams, unlisted }),
     sources: { linkedin: !!(s as State & { paths?: Record<string, { linkedin?: unknown }> }).paths?.[me.id]?.linkedin, google: networkOn() && !!n?.google },
     muted: (x.p.mutes[me.id] ?? []).filter((id) => x.idx.byId.has(id)).map((id) => ({ id: T.pubId(id), name: x.nameOf(id) })),
     ...(unlisted.length ? { unlisted } : {}),

@@ -182,7 +182,24 @@ const fnFrom = (file: string, name: string) => {
   check("the fit table passes the headquarters", /of=\{ICP_FACT\[tr\.key\] === "hq" \? "headquarters" : undefined\}/.test(read("app/post/ui3/Company.tsx")));
 
   const tg = read("app/post/ui3/Targets.tsx");
-  check("Target Companies counts fit one way: the chip is the headline's fit", /\{ k: "fit", l: "Fits your ideal client", ic: "diamond", f: \(r\) => isGoodFit\(r\.fit\) \}/.test(tg) && !/High fit/.test(tg));
+  check("Target Companies counts fit one way: the chip is the headline's fit", /\{ k: "fit", l: "Matches most of your ideal client", ic: "diamond", f: \(r\) => isGoodFit\(r\.fit\) \}/.test(tg) && !/High fit/.test(tg));
+  // fix3 #5: set-up said 78 fit, Targets' tile 2,445 "match most" and its chip "Fits your ideal client (1)": three numbers, two
+  // definitions, one wording. The wide count is named for what it is everywhere, and the strict one is said beside it.
+  {
+    const TM = await import("../app/post/ui3/targetsModel");
+    eq("the tile names both counts, each for what it is", TM.idealTileWords(2445, 78), "2,445 companies match most of your ideal client, from the facts on file. 78 fit every part.");
+    eq("one, and none", [TM.idealTileWords(1, 1), TM.idealTileWords(3, 0), TM.idealTileWords(3, null)], ["1 company matches most of your ideal client, from the facts on file. 1 fits every part.", "3 companies match most of your ideal client, from the facts on file. None fits every part.", "3 companies match most of your ideal client, from the facts on file."]);
+    const tmSrc = read("app/post/ui3/targetsModel.ts");
+    check("the strict count is the one function set-up, Home and Find count fit with (icpFitCount, fitsIcp)", /fit: icpFitCount\(infos as CoInfo\[\], me\.icp\)/.test(tmSrc) && /idealTileWords\(ideal\.length, counts\?\.fit \?\? null\)/.test(tg) && !/Fits your ideal client/.test(tg));
+  }
+  // fix3 #10: the past client's main button said "Reconnect"; the summary tiles' "Write to Dana" and "Connect your network" were text.
+  {
+    const co = read("app/post/ui3/Company.tsx");
+    const M3 = await import("../app/post/ui3/model");
+    check("the main button says what it does", M3.RECONNECT_SAY === "Write a catch-up note" && /\{role \? "Discuss opportunity" : RECONNECT_SAY\}/.test(co) && !/"Reconnect"/.test(co));
+    check("the Way in tile's line is a real button, the main button's own move", /<button type="button" className="m-link" data-way-go onClick=\{best\.between > 0 \|\| best\.src !== "direct" \? ask : openDraft\}>\s*\{best\.short\}/.test(co));
+    check("the Network tile's Connect your network is the real button (the picker opens here)", /<span className="m-small cv-cell-act">\s*<ConnectContacts className="m-link" \/>/.test(co) && !/: "Connect your network"\}<\/span>/.test(co));
+  }
 
   const J = await import("../app/post/journey");
   const me = { started: { note: false, network: false }, added: 3 } as unknown as Parameters<typeof J.journeySteps>[0];

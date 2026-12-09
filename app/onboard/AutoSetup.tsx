@@ -27,7 +27,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "@/app/post/ui3/fonts";
 import "./auto.css";
 import { CHATGPT, CLAUDE } from "@/lib/externalSteps";
-import { fmtMonth, type Act, type View } from "../ui/shared";
+import { fmtMonth, post, type Act, type View } from "../ui/shared";
 import { FUNCTIONS } from "@/lib/tableFields";
 import type { CompanyRec } from "@/lib/tableTypes";
 import { ICP_KEYS, ICP_WORDS } from "@/lib/idealClient";
@@ -37,6 +37,7 @@ import { Art } from "@/app/post/ui3/illustrations";
 import { findCompany } from "../ui/find";
 import { BrandMark } from "../ui/BrandMark";
 import { CompanyField, lockedWords, settleOnFile, type CompanyValue } from "../ui/CompanyField";
+import { typedCompany } from "../ui/companyMatch";
 import { DRAFT_PROMPT, type SetupDraft } from "@/lib/setupDraft";
 import { CONNECT_PAGE, CONNECT_POLL_MS, NEW_CHAT, appName, type App } from "./connectApps";
 import { SKIN_ATTR } from "@/lib/skin";
@@ -49,7 +50,7 @@ import { BEFORE_FULL_SAY, BEFORE_MAX, beforeOrder, tapBefore } from "./firstView
 import { localCountry, type OnboardingProps } from "./Classic";
 import { AccountMenu } from "./setupParts";
 import {
-  NAME_RULE, QUICK_CLIENTS, signsWords, auditPreview, previewLine, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords,
+  NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLine, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords,
   type AuditPicks, type ClientPick, type RoleRow,
   type AuditInput,
 } from "./audit";
@@ -66,6 +67,9 @@ interface Kept {
   picks: AuditPicks;
   hide: boolean;
   drafted?: AuditInput["drafted"];
+  /** "Three quick questions": the companies picked, and the words still in each box, so a reload keeps them. */
+  quick?: (CompanyValue | null)[];
+  quickText?: string[];
 }
 const KEY = "tp_auto";
 /** The set-up screen a history entry holds, and how many set-up entries sit above the start's. */
@@ -104,7 +108,13 @@ export const linkShaped = (t: string) => !t.trim() || /^(?:https?:\/\/)?(?:[a-z0
 export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true, onManual, signOut }: OnboardingProps & { onManual: () => void }) {
   const me = view.me!;
   const first = (me.name || "").trim().split(/\s+/)[0] || "there";
-  const [init] = useState(() => readKept(me.id));
+  const [init] = useState<Kept | null>(() => {
+    const kept = readKept(me.id);
+    if (kept) return kept;
+    // Nothing kept in this browser (another device, or its storage was cleared): what they told Merlin before Not now.
+    const d = startFromDraft(me.draft);
+    return d ? { id: me.id, phase: "quick", roles: [], link: "", fn: d.fn, country: d.country, picks: {}, hide: !!me.nameHidden, quick: [0, 1, 2].map((k) => typedCompany(d.companies[k] ?? "")), quickText: ["", "", ""] } : null;
+  });
   const [phase, setScreen] = useState<Phase>(init?.phase ?? "start");
   /*
    * History (owner audit 2026-12-04): each screen past "Pick one way to start" is a history entry, so the phone's back
@@ -179,7 +189,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [fnOpen, setFnOpen] = useState(false);
   /** A tap past the limit on "Usually hired before you": said at once, in words. */
   const [beforeFull, setBeforeFull] = useState(false);
-  const [quick, setQuick] = useState<(CompanyValue | null)[]>([null, null, null]);
+  const [quick, setQuick] = useState<(CompanyValue | null)[]>(() => [0, 1, 2].map((k) => init?.quick?.[k] ?? null));
+  /** The words in each company box that are not a pick yet: kept with the picks, and taken as typed on Continue. */
+  const [quickText, setQuickText] = useState<string[]>(() => [0, 1, 2].map((k) => (typeof init?.quickText?.[k] === "string" ? init.quickText[k] : "")));
   /** What the member's own AI app drafted (set_up_my_merlin): its ideal client and preferences, shown on the review. */
   const [drafted, setDrafted] = useState<AuditInput["drafted"]>(init?.drafted ?? null);
   /** Which app the member connects on the AI screen. */
@@ -205,8 +217,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const order = useMemo(() => beforeOrder(infos, pr.fn), [infos, pr.fn]);
 
   useEffect(() => {
-    writeKept({ id: me.id, phase, roles, link, fn, country, picks, hide, drafted });
-  }, [me.id, phase, roles, link, fn, country, picks, hide, drafted]);
+    writeKept({ id: me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText });
+  }, [me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText]);
   useEffect(() => {
     headRef.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
@@ -244,6 +256,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     if (busy) return;
     setBusy("Opening Merlin");
     onSkip?.();
+    // What they gave so far goes to the server too, so Finish setting up shows it in any browser (this one keeps the whole screen).
+    const draft = startDraft({ fn, country, companies: [...quick.map((q, k) => q?.name ?? quickText[k] ?? ""), ...roles.map((r) => r.company)] });
+    if (draft) await post({ action: { type: "onboardDraft", draft } });
     const done = await act({ type: "profile", setupLater: true }, { quiet: true });
     if (!done.ok) {
       setBusy(null);
@@ -305,15 +320,27 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null);
       const on = settleOnFile(Array.isArray(j?.matches) ? j.matches : []);
-      if (on && "pick" in on) return { rec: null, row: { company: on.pick.name ?? lockedWords(on.pick), title: "", companyId: on.pick.id } };
+      if (on && "pick" in on) {
+        if (on.pick.name) return { rec: null, row: { company: on.pick.name, title: "", companyId: on.pick.id } };
+        // Their client's whole name, typed, at a company still locked for them: the lookup by exact name names it
+        // (within its daily limit). Past the limit it is still that company, described until they name it on the review.
+        const byName = (await findCompany(v.name))?.recs.find((c) => c.found && !c.hidden && c.id === on.pick.id) ?? null;
+        return { rec: byName, row: { company: byName?.name ?? lockedWords(on.pick), title: "", companyId: on.pick.id } };
+      }
     }
     const f = await findCompany(v.website ?? v.name);
     const rec = f?.recs.find((c) => c.found && !c.hidden) ?? null;
     return { rec, row: { company: rec?.name ?? v.name, title: "", ...(rec || !v.website ? {} : { website: v.website }) } };
   };
+  /** A company is given: one picked, or words in a box that Continue takes as typed. */
+  const anyCo = quick.some(Boolean) || quickText.some((t) => t.trim().length > 1);
   const quickGo = async () => {
     setErr(null);
-    const typed = quick.filter((q): q is CompanyValue => !!q && q.name.trim().length > 1).slice(0, QUICK_CLIENTS);
+    // A box with words in it and no pick yet (Continue pressed straight after typing) is taken as typed, never dropped.
+    const typed = quick
+      .map((q, k) => q ?? typedCompany(quickText[k] ?? ""))
+      .filter((q): q is CompanyValue => !!q && q.name.trim().length > 1)
+      .slice(0, QUICK_CLIENTS);
     setBusy("Looking up your companies");
     const cs: CompanyRec[] = [];
     const rs: RoleRow[] = [];
@@ -763,6 +790,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   label={`Company ${k + 1}`}
                   placeholder={k === 0 ? "Like Salesforce or salesforce.com" : "Another company (optional)"}
                   onChange={(v) => setQuick((x) => x.map((old, j) => (j === k ? v : old)))}
+                  draft={quickText[k]}
+                  onDraft={(t) => setQuickText((x) => (x[k] === t ? x : x.map((old, j) => (j === k ? t : old))))}
                 />
               ))}
             </div>
@@ -789,13 +818,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             <button type="button" className="as-manual" onClick={() => setPhase("start")} disabled={!!busy}>
               Back
             </button>
-            <button type="button" className="m-btn m-btn-primary" onClick={() => void quickGo()} disabled={!fn || !quick.some(Boolean) || !!busy || !ready} aria-busy={!!busy} aria-describedby={!busy && ready && (!fn || !quick.some(Boolean)) ? "as-quick-why" : undefined}>
+            <button type="button" className="m-btn m-btn-primary" onClick={() => void quickGo()} disabled={!fn || !anyCo || !!busy || !ready} aria-busy={!!busy} aria-describedby={!busy && ready && (!fn || !anyCo) ? "as-quick-why" : undefined}>
               {busy ?? (ready ? "Show me my matches" : "Loading Merlin's companies")}
             </button>
           </div>
-          {!busy && ready && (!fn || !quick.some(Boolean)) ? (
+          {!busy && ready && (!fn || !anyCo) ? (
             <p className="m-small as-fine" id="as-quick-why">
-              {!fn && !quick.some(Boolean) ? "Pick what you do and add one company to continue." : !fn ? "Pick what you do to continue." : "Add one company you have worked with to continue."}
+              {!fn && !anyCo ? "Pick what you do and add one company to continue." : !fn ? "Pick what you do to continue." : "Add one company you have worked with to continue."}
             </p>
           ) : null}
         </main>

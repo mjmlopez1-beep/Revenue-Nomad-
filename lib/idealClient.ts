@@ -162,7 +162,8 @@ export const MODEL_CHOICES: readonly SellsChoice[] = [
   { v: "Marketplace", label: "Marketplace" },
 ];
 export const MOTION_CHOICES: readonly SellsChoice[] = [
-  { v: "PLG", label: "PLG", short: true },
+  // "PLG" alone told a member nothing (fix3 #9): spelled out, the short form kept beside it like "Businesses (B2B)".
+  { v: "PLG", label: "Product-led (PLG)", short: true },
   { v: SALES_LED, label: "Sales", short: true },
   { v: "Channel", label: "Through partners (channel)" },
 ];

@@ -111,9 +111,47 @@ async function main() {
   check("1. a genuinely new company is added (never refuse a reasonable entry)", (await add("Fernhollow Studio")).ok && (await coCount()) === before + 1);
 
   const field = code("app/ui/CompanyField.tsx");
+  const auto0 = () => code("app/onboard/AutoSetup.tsx");
   check("1. the field asks Merlin for on-file matches as you type", /\/api\/table\/lookup\?name=/.test(field));
-  check("1. leaving the field waits for Merlin's answer before taking a name as typed", /const settle = async \(\) =>/.test(field) && /settleOnFile\(await askFile\(nq\)\)/.test(field));
-  check("1. Enter waits for that answer too", /nameQ\.length >= 3 && !Array\.isArray\(fileRef\.current\[nameQ\]\)\) void settle\(\)/.test(field));
+  check("1. leaving the field waits for Merlin's answer before taking a name as typed", /const settle = async \(\) =>/.test(field) && /settleOnFile\(namedOnFile\(await askFile\(nq\)\)\)/.test(field));
+  check("1. Enter waits for that answer too", /nameQ\.length >= 3 && !Array\.isArray\(fileRef\.current\[nameQ\]\)\) void enterLate\(\)/.test(field) && /const list = await askFile\(nameQ\);/.test(field));
+  // Fix3 #1: "sale" + Enter added a chip "A company on Merlin", because locked matches led the suggestions, described.
+  {
+    const locked = [0, 1, 2].map((k) => ({ id: `c${k}`, name: null, website: null, industry: null, employees: null, starts: true, exact: false }));
+    const dir = [{ name: "Salesforce", domain: "salesforce.com" }];
+    const o = CM.fieldOptions({ text: "sale", host: null, onFile: locked, known: [], directory: dir });
+    check('1. "sale" with only locked companies on file: Enter takes Salesforce, never "A company on Merlin"', o[0]?.name === "Salesforce" && o.every((x) => !/company on Merlin|^An? .* company$/.test(x.name)) && o[o.length - 1].name === "sale", o);
+    const mixed = CM.fieldOptions({ text: "sale", host: null, onFile: [locked[0], { ...locked[1], id: "c9", name: "Salebright", website: "salebright.example" }], known: [{ name: "Wholesale Works", domain: null }, { name: "Hidden Sale", domain: null, hidden: true }], directory: dir });
+    check("1. named matches come first: on Merlin by name, the member's own, then well-known ones, then the words typed", mixed.map((x) => x.name).join("|") === "Salebright|Wholesale Works|Salesforce|sale", mixed.map((x) => x.name));
+    check("1. no suggestion is a company the member cannot identify", CM.namedOnFile(locked).length === 0 && mixed.every((x) => x.name.length > 0));
+    check("1. a brand-new name is offered as typed, first (never refused)", CM.fieldOptions({ text: "Zzyzx Fabrication", host: null, onFile: [], known: [], directory: [] })[0]?.sub === "Add it as you typed it");
+    check("1. a website is taken in any form", CM.fieldOptions({ text: "www.zzyzx.example", host: "zzyzx.example", siteName: "Zzyzx", onFile: null, known: [], directory: [] })[0]?.website === "zzyzx.example");
+    check("1. the field draws no locked row and hands on no locked chip", !/lockedWords\(m\)/.test(field) && !/locked: true/.test(field));
+    check("1. set-up names a client typed by its whole name through the lookup by exact name", /findCompany\(v\.name\)\)\?\.recs\.find\(\(c\) => c\.found && !c\.hidden && c\.id === on\.pick\.id\)/.test(auto0()));
+    // fix3 #7: "Three quick questions" kept nothing a reload could bring back, so every company typed was gone.
+    {
+      const a = auto0();
+      const f = code("app/ui/CompanyField.tsx");
+      check("7. the picked companies and the words still in each box are kept with the rest of set-up", /writeKept\(\{ id: me\.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText \}\)/.test(a) && /init\?\.quick\?\.\[k\] \?\? null/.test(a) && /init\.quickText\[k\]/.test(a));
+      check("7. each box starts with its kept words and tells set-up as they change", /draft=\{quickText\[k\]\}/.test(a) && /onDraft=\{/.test(a) && /useState\(draft \?\? ""\)/.test(f) && /tell\.current\?\.\(text\)/.test(f));
+      check("7. Continue takes a box with words and no pick as typed, never drops it", /q \?\? typedCompany\(quickText\[k\] \?\? ""\)/.test(a));
+      check("7. typed words read as the member meant them: a name, or the company at a website", JSON.stringify([CM.typedCompany("  Zzyzx Fabrication "), CM.typedCompany("www.zzyzx.example"), CM.typedCompany("z"), CM.typedCompany("")]) === JSON.stringify([{ name: "Zzyzx Fabrication", website: null }, { name: CM.typedCompany("zzyzx.example")!.name, website: "zzyzx.example" }, null, null]), [CM.typedCompany("www.zzyzx.example")]);
+    }
+    // fix3 #8: Not now on set-up's first screens kept the answers in this browser only, so Finish setting up in another one
+    // came back at "Pick one way to start" with the function gone.
+    {
+      const AU = await import("../app/onboard/audit");
+      const a = auto0();
+      const d = AU.startDraft({ fn: "Sales", country: "United States", companies: ["Salesforce", " Zzyzx Fabrication ", "", "Salesforce"] }, "2026-12-09T00:00:00.000Z")!;
+      check("8. Not now sends what was given as the server's draft: the function, the country, the companies by name", d.step === 1 && d.function === "Sales" && JSON.stringify(d.clients) === JSON.stringify(["name:Salesforce", "name:Zzyzx Fabrication"]) && JSON.stringify(d.icp?.countries) === JSON.stringify(["United States"]), d);
+      check("8. nothing given sends nothing", AU.startDraft({ fn: null, country: "United States", companies: [" "] }) === null);
+      check("8. the draft reads back to the same answers", JSON.stringify(AU.startFromDraft(d)) === JSON.stringify({ fn: "Sales", country: "United States", companies: ["Salesforce", "Zzyzx Fabrication"] }));
+      check("8. a draft of the step-by-step path (step 2 and on) is that path's, never read here", AU.startFromDraft({ ...d, step: 2 }) === null && AU.startFromDraft(null) === null);
+      check("8. set-up opens on the three questions with them when this browser kept nothing", /const kept = readKept\(me\.id\);\s*if \(kept\) return kept;[\s\S]{0,200}startFromDraft\(me\.draft\)/.test(a) && /phase: "quick", roles: \[\], link: "", fn: d\.fn, country: d\.country/.test(a) && /quick: \[0, 1, 2\]\.map\(\(k\) => typedCompany\(d\.companies\[k\] \?\? ""\)\)/.test(a));
+      check("8. words in a box count as a company given, so the button to go on is never dead with a company typed", /const anyCo = quick\.some\(Boolean\) \|\| quickText\.some\(\(t\) => t\.trim\(\)\.length > 1\);/.test(a) && /disabled=\{!fn \|\| !anyCo \|\| !!busy \|\| !ready\}/.test(a));
+      check("8. Not now posts the draft before it puts set-up off", /const draft = startDraft\(\{ fn, country, companies:[^\n]+\n\s*if \(draft\) await post\(\{ action: \{ type: "onboardDraft", draft \} \}\);\s*const done = await act\(\{ type: "profile", setupLater: true \}/.test(a));
+    }
+  }
   const auto = code("app/onboard/AutoSetup.tsx");
   check("1. set-up's best clients resolve a part of a name to the company on file, by id", /settleOnFile\(/.test(auto) && /companyId: on\.pick\.id/.test(auto));
   const seats = code("app/onboard/FindSeats.tsx");

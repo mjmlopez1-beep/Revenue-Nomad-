@@ -15,7 +15,8 @@ import { PageShell } from "./frames";
  * click away ("Full table"). The top bar's search narrows these lists too.
  */
 import { Count, ListFailed } from "../loadState";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { onTargetsMode, setTargetsMode, targetsMode } from "./targetsMode";
 import dynamic from "next/dynamic";
 import { useApp } from "../shell/pages";
 import { IcpSuggestCard } from "../IcpSuggest";
@@ -49,12 +50,12 @@ import { shown } from "../model";
 const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait /> });
 const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait /> });
 
-import type { QF, TabK, Tile } from "./targetsModel";
+import { idealTileWords, type QF, type TabK, type Tile } from "./targetsModel";
 // The labels and icons; the server counts and applies the same tests (targetsModel.ts QF_TESTS, checked to agree).
 const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
-  // The same fit as the page's headline count ("54 companies match ... your ideal client"): one definition, one number
-  // on the page (fresh-eyes trial-decider-email-2).
-  { k: "fit", l: "Fits your ideal client", ic: "diamond", f: (r) => isGoodFit(r.fit) },
+  // The same fit as the page's headline count ("54 companies match most of your ideal client"): one definition
+  // (fresh-eyes trial-decider-email-2), in the same words, counted in the list on screen (the tile counts every company).
+  { k: "fit", l: "Matches most of your ideal client", ic: "diamond", f: (r) => isGoodFit(r.fit) },
   { k: "hiring", l: "Hiring now", ic: "brief", f: (r) => r.hire },
   // A way in waiting at a locked company counts too (TRow.lockedWay): who it is shows once the company is open.
   { k: "warm", l: "Warm ways in", ic: "route", f: (r) => isWarm(r.warm) || r.lockedWay },
@@ -66,7 +67,6 @@ const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
 /** Rows a page of the list carries (the server sends them 50 at a time: lib/targetsPage.ts). */
 const PAGE = 50;
 const cellV = (c: import("@/lib/tableTypes").Cell | undefined) => (c?.s === "value" ? c.v : "");
-let mode: "list" | "table" | "lookalikes" = "list";
 let lastTab: TabK = "opps";
 
 /** The rows opened from the list on screen, kept for this visit (Target Companies keeps them in place). */
@@ -74,8 +74,9 @@ let pinStore: { key: string; m: Map<string, number> } = { key: "", m: new Map() 
 
 export function Ui3Targets() {
   const c = useApp();
-  const [view, setViewRaw] = useState(mode);
-  const setView = (v: typeof mode) => ((mode = v), setViewRaw(v));
+  // The shell opens a saved list in the table (targetsMode.ts): the list itself, not the overview.
+  const view = useSyncExternalStore(onTargetsMode, targetsMode, () => "list" as const);
+  const setView = setTargetsMode;
   if (view === "lookalikes") return <Lookalikes onBack={() => setView("list")} />;
   if (view === "table")
     return (
@@ -259,7 +260,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           <button type="button" className="m-qcard co" aria-pressed={hasIcp ? tile === "ideal" : undefined} onClick={() => (hasIcp ? (setTile(tile === "ideal" ? "all" : "ideal"), setTab("all")) : openIcp())}>
             <Ic n="star" className="m-qi" />
             <h3 className="m-h3">Who fits my ideal client?</h3>
-            <p>{!hasIcp ? "Say who you want as clients, and Merlin lists the companies that match." : ideal.length && !t.loading ? `${plural(ideal.length, "company", "companies")} match most of what is on file against your ideal client.` : "Companies that match most of your ideal client, from the facts on file."}</p>
+            <p>{!hasIcp ? "Say who you want as clients, and Merlin lists the companies that match." : ideal.length && !t.loading ? idealTileWords(ideal.length, counts?.fit ?? null) : "Companies that match most of your ideal client, from the facts on file."}</p>
             <Art name="summit" className="m-qart" />
             <span className="m-iconbtn m-go" aria-hidden="true">
               <Ic n="arrow" />

@@ -29,18 +29,18 @@ import { usePipeline } from "../pipelineStore";
 import { useGetIn } from "../network/useWays";
 import { openWay } from "../network/useWays";
 import {
-  EMPTY_FILTERS, absolutePlace, activeCount, clearedFilters, criteriaOf, icpEmpty, icpLabel, setFilterSets, sortsFor, viewName, withIcpSpelled,
+  EMPTY_FILTERS, activeCount, clearedFilters, icpEmpty, icpLabel, likeCountryWords, setFilterSets, sortsFor, viewName,
   type CoInfo, type Filters, type Row, type SortKey,
 } from "../model";
 import {
-  HEADS, KIND_LABEL, KIND_TYPE, NOTES, examples, deciderRefs, filterGroups, filtersFromAsk, findRun, fractionalRow, icpLine, insideStats, nounOf, previewRow, quickGroups, runCompanies, saveCost,
+  HEADS, KIND_LABEL, KIND_TYPE, NOTES, examples, deciderRefs, filterGroups, filtersFromAsk, findRun, fractionalRow, icpLine, icpSplit, icpSplitWords, insideStats, listPlace, nounOf, previewRow, quickGroups, runCompanies, saveCost,
   type FilterValue, type FindKind, type PreviewRow,
 } from "./findModel";
 import { alertWords, kindOfList, listAct, listsOf } from "./lists";
 import { listenFindStart, takeFindStart, type FindStart } from "./start";
 import { appDeps, fetchQuote, quoteWords } from "../workbench/quote";
 import { runUnlock } from "../workbench/run";
-import { defaultSeeds, likeCriteria, profileOf, profileWords, rankLike, seedMatches, traitChips, withoutTrait, type LikeRow } from "./lookalikes";
+import { defaultSeeds, profileOf, profileWords, rankLike, seedMatches, traitChips, withoutTrait, type LikeRow } from "./lookalikes";
 import type { LikeTrait } from "../model";
 import { SortHeader, sorterOf, useSortState, type SortCol, type SortStore } from "../../ui/sortable";
 import "./find.css";
@@ -150,6 +150,8 @@ export function Find(p: FindProps) {
   const quick = useMemo(() => quickGroups(groups, f, me, p.first), [groups, f, me, p.first]);
   const vocab: AskVocab = useMemo(() => ({ myFn: me.function ?? null, hasIcp }), [me.function, hasIcp]);
   const noun = (n: number) => nounOf(kind, n);
+  // With the ideal client on, the count is the companies that fit it and the ones that might: said apart, so it never reads as a second "fit" count.
+  const split = useMemo(() => (run && kind === "companies" ? icpSplit(run.rows, df, me) : null), [run, kind, df, me]);
   const found = run?.n ?? 0;
   const lists = listsOf(me);
 
@@ -258,6 +260,7 @@ export function Find(p: FindProps) {
                   infos={infos}
                   setSeeds={(ids) => setSeeds(ids)}
                   isDefault={seeds === null}
+                  where={likeCountryWords(me.icp?.countries)}
                   onAddSeat={() => ui.openAdd({ mode: "engagement", mine: true })}
                 />
               ) : (
@@ -315,7 +318,7 @@ export function Find(p: FindProps) {
           <div className="fd-prev-top">
             <strong>Preview</strong>
             <span className="fd-prev-n" role="status">
-              {kind === "lookalikes" && !like.length ? "Pick a past client first. Nothing is spent here." : p.waiting || !run ? "Counting the whole table…" : <>{Math.min(PREVIEW, found)} of <b>{found.toLocaleString("en-US")}</b> {noun(found).replace(/^[\d,]+ /, "")}{df.icp && hasIcp && kind !== "lookalikes" ? " in your ideal client" : ""} found · updates as you filter · nothing is spent yet</>}
+              {kind === "lookalikes" && !like.length ? "Pick a past client first. Nothing is spent here." : p.waiting || !run ? "Counting the whole table…" : <>{Math.min(PREVIEW, found)} of <b>{found.toLocaleString("en-US")}</b> {noun(found).replace(/^[\d,]+ /, "")} found{split ? `: ${icpSplitWords(split)}` : ""} · updates as you filter · nothing is spent yet</>}
             </span>
             <input type="search" aria-label="Search these results" placeholder="Search by name, website, industry or function" value={q} onChange={(e) => setQ(e.target.value)} className="fd-search" />
             <label className="fd-sort">
@@ -624,7 +627,6 @@ function SavePane(p: {
   const { me } = p;
   const type = KIND_TYPE[p.kind];
   const tab = p.kind === "roles" ? "hiring" : "all";
-  const fnOne = p.f.fn.length === 1 ? p.f.fn[0] : null;
   const [name, setName] = useState(() => (p.kind === "lookalikes" ? "Like your past clients" : p.first && p.kind === "companies" && p.f.icp ? `${icpLabel(me.icp)}`.slice(0, 100) || "Your ideal client" : viewName(p.f, tab, type, null, me.function ?? null)));
   const [many, setMany] = useState<"all" | "25">(p.n > 25 ? "25" : "all");
   const [adds, setAdds] = useState<{ names: boolean; dm: boolean }>({ names: false, dm: false });
@@ -662,9 +664,8 @@ function SavePane(p: {
   const save = async () => {
     if (busy) return;
     setBusy(true);
-    const f = withIcpSpelled(p.f, me.icp);
-    const place = absolutePlace({ t: type, v: tab, s: p.sort, f, q: p.q });
-    const criteria = f.like.length ? { ...criteriaOf({ ...f, like: [] }, fnOne), ...likeCriteria(f.like) } : criteriaOf(f, fnOne);
+    // One definition of the list: the place keeps the filters the preview ran (findModel.ts listPlace), so the table it opens holds the rows counted here.
+    const { place, criteria } = listPlace(p.kind, p.f, p.q, p.sort, me.icp);
     const kind = p.kind === "lookalikes" ? "companies" : p.kind;
     const r = await p.act(listAct({ op: "save", name: name.trim(), place, criteria, email: alert, list: { kind, alert: { on: alert, email: alert, slack: alert } } }));
     if (!r.ok) {
@@ -970,6 +971,7 @@ function LikePanel({
   setSeeds,
   isDefault,
   onAddSeat,
+  where,
 }: {
   tokens: string[];
   all: string[];
@@ -980,6 +982,8 @@ function LikePanel({
   setSeeds: (ids: string[]) => void;
   isDefault: boolean;
   onAddSeat: () => void;
+  /** "in the US": the country choice the matches keep to, or "". */
+  where: string;
 }) {
   const [text, setText] = useState("");
   const [picking, setPicking] = useState(false);
@@ -1027,7 +1031,7 @@ function LikePanel({
   return (
     <div className="fd-like">
       <span className="fd-like-words">
-        <strong>{profileWords(tokens).replace(/:.*$/, "")}.</strong> Each match shares at least 3 of these. Take one off to widen it.
+        <strong>{profileWords(tokens).replace(/:.*$/, "")}.</strong> Each match shares at least 3 of these. Take one off to widen it.{where ? ` Kept to companies ${where}, and those with no country on file.` : ""}
       </span>
       <div className="fd-chips" aria-label="The profile">
         {chips.map((c) => (

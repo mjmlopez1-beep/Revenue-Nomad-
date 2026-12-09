@@ -21,6 +21,8 @@
  *  9. The screens: the opt-in copy and switch, the map's one line, Ask <First> for an intro sends only on a tap, no em
  *     dash, no tool words.
  * 10. rel21: the sidebar's Warm Paths count is the map's number (Free too), read from ways in, held until it is in.
+ * 13. fix3: the count the import's answer, My Network and Home say is that number too, its open and locked parts add
+ *     up, and every open company where the member knows someone is in Warm Paths' list, whether or not it fits.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -415,6 +417,44 @@ async function main() {
     check("the page passes GET /api/paths' layered counts to its line", /total: pathsNow\.view\?\.warm \?\? null/.test(page));
     check("the page's count attribute is the layered number", /data-warm-count=\{pathsNow\.view\?\.warm\?\.paths \?\? rows\.length\}/.test(page));
     check("with layered paths the page never says No warm paths yet or shows the first-run picture", /skinArt && !lockedN && !layeredN/.test(page) && /\(lockedN \|\| !layeredN\) &&/.test(page));
+  }
+
+  /* ---------- 13. fix3: every screen's count is the layered number, and what it counts is listed ---------- */
+  console.log("\n13. The import's answer, My Network and Warm Paths' list agree with that number");
+  {
+    // The audit: a file with people at companies outside the ideal client said "warm way in at 4 companies", Warm Paths
+    // listed none of them, and the open company where the member knew five people was nowhere. The count read its own
+    // rows (only companies that fit), and a locked way in at any company.
+    const UM = await import("../app/post/ui3/model");
+    for (const who of ["mem_ann", "mem_fay"] as const) {
+      const tok = `tok-${who}`;
+      const view = await P.pathsView(tok);
+      const A = view && "warm" in view ? view.warm! : null;
+      const wv = (await W.warmView(tok)) as import("../lib/paths/types.ts").WarmView;
+      const lay = await layersOf(who);
+      const f = P.foundFor(await t.loadSeed(), await load(), await member(who), now());
+      check(`${who}: the pages' count (the import's answer, My Network, Home) is the layered number`, !!A && A.paths > 0 && wv.warmCount?.companies === A.paths && UM.warmTotal(wv) === A.paths && UM.warmPathCount(wv, 99) === A.paths, { layered: A, count: wv.warmCount });
+      check(`${who}: open and locked add up to it`, wv.warmCount!.open + wv.warmCount!.locked === wv.warmCount!.companies && wv.warmCount!.open >= 0, wv.warmCount);
+      check(`${who}: the locked companies Warm Paths offers to open are the locked part of the count`, (wv.lockedAt ?? []).length === wv.warmCount!.locked && UM.lockedWarm(wv) === wv.warmCount!.locked, { at: wv.lockedAt, count: wv.warmCount });
+      // Every company the count holds through someone the member knows, that they can see, is in the warm list by name.
+      const listed = new Set(UM.warmList(wv).map((r) => r.id));
+      const known = [...lay.cos].filter(([id, x]) => x.keys.length > 0 && f.me.visible(id)).map(([id]) => pub(id));
+      // (A fractional in the member's own function at their current client is never a route, so such a company has no way in to list.)
+      check(`${who}: each open company where they know someone is a row of Every way in, fit or not`, known.length === 0 || known.every((id) => wv.rows.some((r) => r.id === id && !r.locked)), { known, listed: [...listed] });
+      check(`${who}: and the ones with a way in through that person are in Warm Paths' list`, wv.rows.filter((r) => known.includes(r.id) && UM.isWarm(r)).every((r) => listed.has(r.id)));
+    }
+    // Ann set no ideal client, so no company "fits". Her file gains someone who works at Dotmark (not a fractional there).
+    const before = ((await W.warmView("tok-mem_ann")) as import("../lib/paths/types.ts").WarmView).warmCount!.companies;
+    await T.mutate((s) => void (s as unknown as { paths: Record<string, { linkedin: { rows: unknown[] } }> }).paths.mem_ann.linkedin.rows.push(row("Eve Insider", "Dotmark Retail", "VP Operations")));
+    const annWv = (await W.warmView("tok-mem_ann")) as import("../lib/paths/types.ts").WarmView;
+    const annView = await P.pathsView("tok-mem_ann");
+    const dotm = annWv.rows.find((r) => r.id === pub("c_dot"));
+    check("someone she knows at an open company outside any ideal client: the company is a warm path she can act on, by name", !!dotm && !dotm.locked && dotm.name === "Dotmark Retail" && UM.isWarm(dotm) && /Eve Insider/.test(dotm.via ?? "") && UM.warmList(annWv).some((r) => r.id === pub("c_dot")), dotm);
+    check("...and the one number moved with it, on every screen", annWv.warmCount!.companies === before + 1 && annView && "warm" in annView && annView.warm!.paths === before + 1, { before, now: annWv.warmCount });
+    const fayWv = (await W.warmView("tok-mem_fay")) as import("../lib/paths/types.ts").WarmView;
+    check("Fay (Free, nothing open): none is named in the list, all wait locked", UM.warmList(fayWv).length === 0 && fayWv.warmCount!.open === 0 && fayWv.warmCount!.locked === fayWv.warmCount!.companies && !JSON.stringify(fayWv).includes("Patfield"), fayWv.warmCount);
+    const ways = read("lib/paths/ways.ts");
+    check("the count is worked out from the layers, never from the list's own rows", /const warmCount = warmCountOf\(layers, cx\.f\.me\.visible, cores\.length\);/.test(ways) && /coresOf\(cx, L, layers\.cos\.keys\(\)\)/.test(ways));
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

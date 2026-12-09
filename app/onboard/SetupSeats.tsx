@@ -323,7 +323,7 @@ export function LikeScreen(p: {
               ) : null}
             </div>
             <span className="su-count-line">
-              <strong className="num">{like.ranked.length.toLocaleString("en-US")}</strong> {like.ranked.length === 1 ? "company shares" : "companies share"} most of these with your past clients, the closest first.
+              <strong className="num">{like.ranked.length.toLocaleString("en-US")}</strong> {like.ranked.length === 1 ? "company shares" : "companies share"} most of these with your past clients, the closest first.{like.where ? ` Kept to companies ${like.where}, and those with no country on file.` : ""}
             </span>
           </div>
           {top.length ? (

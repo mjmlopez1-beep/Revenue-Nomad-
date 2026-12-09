@@ -9,7 +9,7 @@ import type { WarmRow } from "@/lib/paths/types";
 import { hiringOf } from "@/lib/countRules";
 import { ownCompanyIds } from "@/lib/matchRules";
 import { raisedWithin } from "@/lib/funding/types";
-import { namedFn, type CoInfo } from "../model";
+import { icpFitCount, namedFn, type CoInfo } from "../model";
 import { fit7, isGoodFit, isWarm, openRole, type Fit7, type OpenRole } from "./model";
 
 export interface TRow {
@@ -141,6 +141,16 @@ export function targetsAsk(o: { tab?: string | null; tile?: string | null; q?: s
     qf: (QFS_KEYS as readonly string[]).includes(o.qf ?? "") ? (o.qf as QF) : null,
   };
 }
+/**
+ * "Who fits my ideal client?" in one line: how many match most of it, and how many of those fit every part (the
+ * number set-up and Find call "fit"). Two different counts, each named for what it is.
+ */
+export function idealTileWords(most: number, fit: number | null): string {
+  const n = (x: number) => x.toLocaleString("en-US");
+  const a = `${n(most)} ${most === 1 ? "company matches" : "companies match"} most of your ideal client, from the facts on file.`;
+  return fit == null ? a : `${a} ${fit === 0 ? "None fits" : fit === 1 ? "1 fits" : `${n(fit)} fit`} every part.`;
+}
+
 export const askKey = (a: TargetsAsk) => JSON.stringify([a.tab, a.tile, a.q, a.qf]);
 
 /** The list before the quick filter (the chips count on it), and with it. */
@@ -157,8 +167,16 @@ export function targetsList(l: TargetLists, a: TargetsAsk, nowMs = Date.now()) {
 export interface TargetsCounts {
   tabs: Record<TabK, number>;
   qf: Record<QF, number>;
-  /** Companies that fit the ideal client, the member's own left out ("Who fits my ideal client?"). */
+  /**
+   * Companies that match most of the ideal client, of the facts on file (isGoodFit), the member's own left out
+   * ("Who fits my ideal client?"). Wider than `fit`: a part not on file never counts against a company here.
+   */
   ideal: number;
+  /**
+   * Companies that fit every part of the ideal client (app/post/model.ts fitsIcp): the one count set-up, Home,
+   * Settings and Find call "fit". Null with no ideal client. Said beside `ideal`, so the two never read as one number.
+   */
+  fit: number | null;
   /** Companies hiring in the member's function (lib/countRules.ts hiringOf): the "Who's hiring" tile. */
   hiring: number;
   hiddenN: number;
@@ -173,6 +191,7 @@ export function targetsCounts(l: TargetLists, base: TRow[], n: number, infos: re
     tabs: { opps: l.opps.length, all: l.all.length, saved: l.saved.length, watching: l.watching.length },
     qf,
     ideal: l.all.filter((r) => isGoodFit(r.fit) && !r.own).length,
+    fit: icpFitCount(infos as CoInfo[], me.icp),
     hiring: hiringOf(infos, me).companies,
     hiddenN: l.hiddenN,
     n,

@@ -28,7 +28,7 @@ import { EARN_CAP, RN_EMPLOYEES, industryWords } from "@/lib/tableFields";
 /** The seat scan's source on a seat (lib/table.ts SEAT_SCAN). */
 const SEAT_SCAN = "Seat scan";
 import { fitsIcp,
-  EMPTY_FILTERS, absolutePlace, applyFilters, coFitFacts, isOpenRole, countryOf, criteriaOf, icpEmpty, icpLabel, mySeats, namedFn, regionOf, rowsFor, shown,
+  EMPTY_FILTERS, absolutePlace, applyFilters, coFitFacts, isOpenRole, countryOf, criteriaOf, icpEmpty, icpLabel, likeCountryWords, mySeats, namedFn, regionOf, rowsFor, shown,
   type CoInfo, type Filters, type LikeTrait, type Row,
 } from "@/app/post/model";
 import { likeCriteria, likeFilters, profileOf, profileWords, rankLike, traitChips, withoutTrait, type LikeRow } from "@/app/post/find/lookalikes";
@@ -239,24 +239,30 @@ export interface LikeStep {
   chips: { k: LikeTrait; label: string }[];
   words: string;
   ranked: LikeRow[];
+  /** "in the US", the country choice the list keeps to (a company with no country on file stays), or "". */
+  where: string;
   /** Why the step has nothing to show: no seat yet, or nothing on file at the seeds to match. */
   empty: "noSeats" | "noTraits" | null;
 }
 
 /**
  * The lookalikes for the member's seats. `seedIds` default to the companies of every seat under
- * their name (lookalikes.ts defaultSeeds); `off` are the chips the member took off.
+ * their name (lookalikes.ts defaultSeeds); `off` are the chips the member took off. `icp`: the ideal
+ * client as set-up holds it (not saved yet), so the list keeps to the country picked there, the same
+ * way Find's lookalikes keep to the saved one (model.ts likeTest). Without it the saved one counts.
  */
-export function likeStep(infos: CoInfo[], me: Me, seedIds: string[], off: LikeTrait[] = []): LikeStep {
+export function likeStep(infos: CoInfo[], me0: Me, seedIds: string[], off: LikeTrait[] = [], icp?: Icp | null): LikeStep {
+  const me = icp === undefined ? me0 : { ...me0, icp };
   const byId = new Map(infos.map((i) => [i.c.id, i]));
   const seeds = [...new Set(seedIds)].map((id) => byId.get(id)).filter((i): i is CoInfo => !!i);
-  if (!seeds.length) return { seeds, tokens: [], chips: [], words: profileWords([]), ranked: [], empty: "noSeats" };
-  let tokens = profileOf(seeds);
+  const where = likeCountryWords(me.icp?.countries);
+  if (!seeds.length) return { seeds, tokens: [], chips: [], words: profileWords([]), ranked: [], where, empty: "noSeats" };
+  let tokens = profileOf(seeds, me.ideal?.dropped);
   for (const k of off) tokens = withoutTrait(tokens, k);
   const chips = traitChips(tokens);
-  if (!chips.length) return { seeds, tokens, chips, words: profileWords(tokens), ranked: [], empty: "noTraits" };
+  if (!chips.length) return { seeds, tokens, chips, words: profileWords(tokens), ranked: [], where, empty: "noTraits" };
   const rows = applyFilters(rowsFor("companies", infos), likeFilters(tokens), "all", "", me, true).rows;
-  return { seeds, tokens, chips, words: profileWords(tokens), ranked: rankLike(rows, tokens, seeds), empty: null };
+  return { seeds, tokens, chips, words: profileWords(tokens), ranked: rankLike(rows, tokens, seeds), where, empty: null };
 }
 
 /** One ranked row as the step shows it: a locked company described by its free facts, never named. */
@@ -318,11 +324,18 @@ export interface FirstRow {
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
-/** The done screen's head: what got done. */
-export function doneHead(done: number, of: number, opened: string | null): { label: string; head: string } {
+/**
+ * The done screen's head: what got done. `fn`: the function the member picked. A member who picked it and skipped
+ * the rest is told so (fix3 #8: it read "Nothing is set up yet" with their function already saved).
+ */
+export function doneHead(done: number, of: number, opened: string | null, fn: string | null = null): { label: string; head: string; sub: string } {
+  const named = fn && fn !== "Other" ? fn : null;
   return {
     label: done >= of ? `All ${of} done` : `${done} of ${of} done, the rest are waiting`,
-    head: opened ? `You are set up, and ${opened} is open` : done ? "You are set up" : "Nothing is set up yet, and that is fine",
+    head: opened ? `You are set up, and ${opened} is open` : done ? "You are set up" : named ? `Your function is set: ${named}` : "Nothing is set up yet, and that is fine",
+    sub: done
+      ? "Here is what Merlin built from your answers and the steps left. The rest happen inside the product, with your own data already in place."
+      : `${named ? `Merlin shows you ${named} work first. ` : "Merlin's own data is all there, so Home is not empty. "}Each step below takes about a minute whenever you want it, here or from Getting started in the nav.`,
   };
 }
 

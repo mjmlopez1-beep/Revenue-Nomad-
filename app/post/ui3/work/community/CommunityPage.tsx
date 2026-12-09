@@ -40,7 +40,7 @@ import { peersAct, takePeersWant, usePeers } from "../../../peersStore";
 import { useFractionals, sharedOf, type SeatAt } from "../../../Fractionals";
 import { InvitePanel, InviteConnect } from "../../../Invite";
 import { CardPanel, MutedList, PassButtonFor, RowAction, Teams, YourCard } from "../../../fractionals/FractionalsPage";
-import { FX_CHIPS, FX_VIEWS, askFx, commonWords, fxAny, fxChipCounts, fxFlip, fxNone, fxPickers, fxRows, fxViewCounts, keyOf, leadTitle, leadsWord, onePerPerson, seatsLine, withPeers, type FxCtx, type FxFilters, type FxView, type PeerLike } from "../../../fractionalsModel";
+import { FX_CHIPS, FX_VIEWS, askFx, commonWords, fxAny, fxChipCounts, fxFlip, fxNone, fxPickers, fxRows, fxViewCounts, keyOf, leadTitle, leadsWord, directoryRecords, seatsLine, type FxCtx, type FxFilters, type FxView } from "../../../fractionalsModel";
 import { partnerGroups, seatLead, holderIsMember } from "../../../partnersModel";
 import { shown as cellShown } from "../../../model";
 import { Av, Band, Chips, CoMark, Failed, Sheet, Skel, Tabs, WorkMain, useCoFinder } from "../parts";
@@ -71,18 +71,8 @@ export function Ui3Community({ tab: tab0 }: { tab: CommunityTab }) {
     const w = takePeersWant();
     if (w?.team) setSpace(w.team);
   }, []);
-  // One card a person (fractionalsModel.ts onePerPerson): the same full name on several seats is one fractional, "6 seats on file".
-  const records = useMemo(() => {
-    const list = onePerPerson(data?.records ?? []);
-    if (!peers || !data) return list;
-    const extra: PeerLike[] = [
-      ...peers.serve.map((p) => ({ ...p, memberId: p.memberId ?? "", fits: !!p.why && /clients like yours|Crystal Ball/.test(p.why), conversationId: p.thread?.id })),
-      ...peers.know.map((p) => ({ ...p, memberId: p.memberId ?? "", conversationId: p.thread?.id })),
-      ...[...peers.inbox, ...peers.sent].map((l) => ({ memberId: l.who.id, name: l.who.name, first: l.who.first, fn: null, conversationId: l.conversationId })),
-      ...peers.teams.map((t) => ({ memberId: t.with.id, name: t.with.name, first: t.with.first, title: t.with.title, fn: t.with.fn })),
-    ];
-    return withPeers(list, extra, peers.unlisted ?? []);
-  }, [data, peers]);
+  // The one list every count of fractionals reads (fractionalsModel.ts directoryRecords), Messages' "See all N" too.
+  const records = useMemo(() => directoryRecords(data?.records ?? [], data ? (peers ?? null) : null), [data, peers]);
   const partners = useMemo(() => partnerGroups(c.infos, c.me), [c.infos, c.me]);
   const partnerN = partners.groups.reduce((n, g) => n + g.seats.length, 0);
   // Waiting for the member on Referrals: a referral to take or leave, a team-up to answer.

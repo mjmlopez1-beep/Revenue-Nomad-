@@ -32,7 +32,7 @@ import { peerPicks } from "../peers";
 import { PATH_RAW, personOfContact, type Contact, type WLeader, type WSeat, type World } from "./find";
 import { factsOf, foundFor, pathsOn, shownName, who, type Found } from "./index";
 import { worldOf } from "./world";
-import { warmLayersOf } from "./layers";
+import { warmLayersOf, type WarmLayers } from "./layers";
 import {
   EST, HOW_ESTIMATED, WAY_BANDS, betweenWords, compareRoutes, estRaw, evidenceWords, fitLevel, freshOf, initialsOf, isHigh, linkStrength, bandOf, relBandOf, mapPoint, monthDay, oddsFallback, oddsIdx, placeAxis, roundEst, splitLine, spreadBox, strongestOf, wayBandOf, wayCoarse, companyScore, routeTypeOf,
   type Evidence, type OddsBand, type PathBand, type Split, type Zone,
@@ -1108,7 +1108,13 @@ interface Core {
 }
 
 /** Every company that fits the member (their Crystal Ball, a saved view, their profile), never their own clients. */
-function coresOf(cx: Cx, L: Lists): Core[] {
+/**
+ * The companies Warm Paths and Where you can get in work over: every company that fits the member (Crystal Ball, a saved
+ * view, the ideal client), and every company with a warm path in the one layered number (`warm`: lib/paths/layers.ts
+ * warmLayersOf), whether or not it fits. A company where the member knows people was left out when it did not fit, so
+ * the count said a warm path the list never showed.
+ */
+function coresOf(cx: Cx, L: Lists, warm: Iterable<string> = []): Core[] {
   const own = ownSeatTest(cx.seed, cx.s, cx.m);
   const held = new Set([...cx.g.engagements.values()].filter(own).map((e) => e.companyId));
   const fits = new Map<string, { ball: boolean; view: string | null; profile: boolean }>();
@@ -1117,6 +1123,7 @@ function coresOf(cx: Cx, L: Lists): Core[] {
     const fit = fitOfCo(cx, L, id);
     if (fit.ball || fit.view || fit.profile) fits.set(id, fit);
   }
+  for (const id of warm) if (!fits.has(id) && cx.g.companies.has(id) && !held.has(id) && !cx.f.me.clients.has(id)) fits.set(id, { ball: false, view: null, profile: false });
   const odds = oddsOf(cx, L, [...fits.keys()]);
   const out: Core[] = [];
   for (const [id, fit] of fits) {
@@ -1161,7 +1168,7 @@ export function getInOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Ge
   if (hit) return hit;
   const cx = cxOf(seed, s, m, nowMs);
   const L = listsOf(cx);
-  const cores = coresOf(cx, L);
+  const cores = coresOf(cx, L, warmLayersOf(seed, s, m, nowMs).cos.keys());
   // Across by the way-in band (Long shot, Good path, Warm intro), so the middle line falls between bands.
   const coarseWay = cores.map((c) => wayCoarse(c.top?.view.est ?? null));
   const sp = splitLine(coarseWay, cores.map((c) => wayFine(c.top)));
@@ -1270,20 +1277,20 @@ const wayLineWords = (sp: Split): WarmLine => ({
 const warmMemo = new WeakMap<State, Map<string, WarmView>>();
 
 /**
- * Warm paths, the one count (lib/countRules.ts): companies whose best way in goes through someone (app/post/ui3/model.ts
- * isWarm: never a cold note), open ones the member can see and name, locked ones apart; the locked part is never below
- * the companies whose ways in from the member's own files wait until opened (lockedWays).
+ * Warm paths, the one count (lib/countRules.ts): the layered number (lib/paths/layers.ts warmLayersOf) the sidebar, the
+ * map, Home's tile, the weekly email and Warm Paths' headline already say, split into the companies the member can see
+ * and act on now and the ones still locked. Counted from its own rows it was a second number: an open way in only at a
+ * company that fit, a locked one at any company, and a fellow fractional the member is not connected with as a warm path.
  */
-export function warmCountOf(rows: readonly Pick<WarmRow, "via" | "src" | "locked" | "name">[], lockedWays: number, fitting: number): WarmCount {
-  let open = 0;
-  let lockedRows = 0;
-  for (const r of rows) {
-    if (!r.via || r.src === "direct") continue;
-    if (r.locked || !r.name) lockedRows++;
-    else open++;
-  }
-  const locked = Math.max(lockedRows, lockedWays);
-  return { companies: open + locked, open, locked, fitting };
+export function warmCountOf(layers: Pick<WarmLayers, "cos" | "counts">, visible: (id: string) => boolean, fitting: number): WarmCount {
+  let locked = layers.counts.held;
+  for (const id of layers.cos.keys()) if (!visible(id)) locked++;
+  return { companies: layers.counts.paths, open: layers.counts.paths - locked, locked, fitting };
+}
+/** The locked companies of that count (internal ids): the ones held from the member's own files first, then the rest. */
+export function warmLockedIds(layers: Pick<WarmLayers, "cos">, heldWays: ReadonlySet<string>, visible: (id: string) => boolean, own: ReadonlySet<string>): string[] {
+  const held = [...heldWays].filter((id) => !layers.cos.has(id) && !own.has(id));
+  return [...held, ...[...layers.cos.keys()].filter((id) => !visible(id))];
 }
 
 /**
@@ -1301,7 +1308,9 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
   if (hit) return hit;
   const cx = cxOf(seed, s, m, nowMs);
   const L = listsOf(cx);
-  const cores = coresOf(cx, L);
+  // The one layered number, and its companies: each is a row here, so what is counted can be listed.
+  const layers = warmLayersOf(seed, s, m, nowMs);
+  const cores = coresOf(cx, L, layers.cos.keys());
   const icp = T.idealIcpOf(cx.seed, cx.s, cx.m.id);
   const traits = cores.map((c) => fitTraits(cx, icp, c.id, !!c.name));
   const fitC = traits.map((t) => t.matched);
@@ -1397,7 +1406,8 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
   });
   rows.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   // Warm paths, counted once over every company (lib/countRules.ts WarmCount), never only the WARM_MAX rows the list carries.
-  const warmCount = warmCountOf(rows, cx.f.lockedWays.size, cores.length);
+  const warmCount = warmCountOf(layers, cx.f.me.visible, cores.length);
+  const lockedIds = warmLockedIds(layers, cx.f.lockedWays, cx.f.me.visible, T.memberOwnCompanyIds(seed, s, m.id));
   const kept = rows.slice(0, WARM_MAX);
   kept.forEach((r, k2) => (r.rank = k2 + 1));
   const on = balanced(kept, WARM_MAP_MAX);
@@ -1432,13 +1442,16 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
     directory: cx.directory.size,
     lockedWays: cx.f.lockedWays.size,
     warmCount,
-    lockedAt: [...cx.f.lockedWays].slice(0, LOCKED_AT_MAX).map((id) => T.pubId(id)),
+    lockedAt: lockedIds.slice(0, LOCKED_AT_MAX).map((id) => T.pubId(id)),
     icp: icpWords(cx, L),
     ball,
     lists: [...listN].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
   };
-  if (per.size > 500) per.clear();
-  per.set(k, view);
+  // While a connection's line of sight is still being worked out the layered number is not whole yet: not kept, so the next read has it.
+  if (!layers.partial) {
+    if (per.size > 500) per.clear();
+    per.set(k, view);
+  }
   return view;
 }
 

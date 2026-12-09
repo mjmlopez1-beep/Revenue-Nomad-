@@ -853,8 +853,17 @@ async function main() {
     check("Add a deal's value: empty is none, a whole number (commas and $ allowed) is kept, anything else is said under the box", AD.dealValue("") === null && AD.dealValue(" 9000 ") === "9000" && AD.dealValue("$12,500") === "12500" && AD.dealValue("9k") === false && AD.dealValue("nine") === false && AD.dealValue("12.5") === false && /whole number of dollars/.test(AD.VALUE_SHAPE));
     const ADS = readFileSync(path.join(process.cwd(), "app/post/pipeline/AddDeal.tsx"), "utf8");
     check("the value box is numeric with its error inline (aria-invalid, described by the error under it)", /inputMode="numeric"[\s\S]{0,200}pattern="\[0-9,\]\*"/.test(ADS) && /aria-describedby=\{valErr \? "pl2-aval-err" : undefined\}/.test(ADS) && /id="pl2-aval-err"/.test(ADS));
-    check("picking the company clears what was said about it before", /const pick = \(p: [^)]*\) => \{\s*setPicked\(p\);\s*setErr\(null\);/.test(ADS) && !/onClick=\{\(\) => setPicked\(\{/.test(ADS));
-    check("the company suggestions are a listbox of options, reached from the box by the arrow keys", /role="listbox" id="pl2-aco-list"/.test(ADS) && /role="option"/.test(ADS) && /role="combobox"/.test(ADS) && /ArrowDown/.test(ADS));
+    check("picking the company clears what was said about it before", /const choose = async[\s\S]{0,260}setErr\(null\);/.test(ADS) && /const pickRec = [^\n]*setErr\(null\)/.test(ADS));
+    // Fix3 #2: the box had no suggestions, refused "tech" and a brand-new name, and a blocked Add the deal said nothing.
+    check("the company box is the shared company field (suggests as you type, a name or a website in any form)", /<CompanyField value=\{co\} known=\{known\}/.test(ADS) && !/useExactFind|Add it from its website|AddCompany/.test(ADS));
+    const infos = [
+      { c: { id: "c1", name: "Fintech Harbor" }, domain: "fintechharbor.example" },
+      { c: { id: "c2", name: "Locked Co", hidden: true }, domain: "locked.example" },
+    ];
+    check("a company the member can see is that company: by its id, its name in any case, or its website", AD.dealCompany(infos, { id: "c1", name: "x", website: null })?.c.id === "c1" && AD.dealCompany(infos, { name: "FINTECH harbor", website: null })?.c.id === "c1" && AD.dealCompany(infos, { name: "Whatever", website: "fintechharbor.example" })?.c.id === "c1");
+    check("...never a locked one, and a name Merlin doesn't have is nobody's (it is added with the deal)", AD.dealCompany(infos, { name: "Locked Co", website: null }) === null && AD.dealCompany(infos, { name: "Brand New Co", website: null }) === null);
+    check("a brand-new company is added with the deal, as the member named it", /type: "add", company: picked\.fresh\.name, website: picked\.fresh\.website \?\? undefined/.test(ADS) && /setPicked\(\{ fresh: v, name: v\.name \}\)/.test(ADS));
+    check("a blocked Add the deal says why, beside the button", /if \(!picked\) return setErr\(ADD_DEAL_SAY\.none\)/.test(ADS) && /if \(lockedRec\) return setErr\(ADD_DEAL_SAY\.locked\)/.test(ADS) && ADS.indexOf('role="alert" id="pl2-aco-err"') > ADS.indexOf("pl2-stage-l") && ADS.indexOf('role="alert" id="pl2-aco-err"') < ADS.indexOf("pl2-dr-foot") && /Type the company first/.test(AD.ADD_DEAL_SAY.none));
     const SH = readFileSync(path.join(process.cwd(), "app/ui/shared.tsx"), "utf8");
     check("one toast at a time, read out from one live region (the toast itself is not a second one)", /const \[toast, setToast\] = useState<Toast \| null>/.test(SH) && (SH.match(/aria-live=/g) ?? []).length === 1 && /<div className="toasts"( ref=\{\w+\})?>/.test(SH) && !/className=\{`toast[^`]*`\}[^>]*(role=|aria-live)/.test(SH) && /data-toast-live/.test(SH));
     const G = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
