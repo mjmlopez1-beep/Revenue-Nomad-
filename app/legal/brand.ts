@@ -5,3 +5,5 @@
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import "@fontsource/young-serif/400.css";
 import "./brand.css";
+// The signing pages' own old-palette literals in the brand's, under data-skin (scripts/make-skin-legacy.mts).
+import "../post/ui3/skin-legacy.css";

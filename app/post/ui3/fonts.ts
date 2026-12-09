@@ -11,4 +11,7 @@ import "./ui3.css";
 // under data-skin="merlin" on the new design's root, and a font loads only when a rule uses it, so with the switch off nothing changes.
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import "@fontsource/young-serif/400.css";
+// The older stylesheets' literal old-palette colours in the brand's, also only under data-skin (scripts/make-skin-legacy.mts);
+// first, so skin.css's own choices win a tie.
+import "./skin-legacy.css";
 import "./skin.css";

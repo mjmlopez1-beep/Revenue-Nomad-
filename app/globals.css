@@ -1434,6 +1434,10 @@ html[data-skin="merlin"] {
   --sand-deep: #e9d6a8;
   --saffron: #f2b63a;
   --saffron-hi: #f8d594;
+  /* Hiring now and a follow-up due today: the brand's coral (3.4:1 as a mark), its ink 8.5:1 on paper. */
+  --ember: #d0694a;
+  --ember-ink: #7a3420;
+  --ember-on-pine: #f0a58a;
 }
 /* Fractions under the brand (the in-app pictures, art.tsx): the mint family becomes the brand's mint (#B9C7BF) and
  * bone, the cloak the brand's gold-ink amber, so lime stays on buttons (the emails' icons use the same set,
@@ -1467,21 +1471,6 @@ html[data-skin="merlin"] .fx-on-pine {
   --fxq-light: #183329;
   --fxq-b: #b9c7bf;
   --fxq-pop: #3f6b5a;
-}
-/* The new look's shell tokens (app/post/shell/shell.css .tp-ui2), which the company record, rates and the shell's
- * strips read: the brand's paper, lines and inks. */
-html[data-skin="merlin"] .tp-app.tp-ui2 {
-  --ws-ground: var(--m-bg, #f3efe6);
-  --ws-line: #d6cfbe;
-  --ws-hair: #e9e3d6;
-  --ws-strong: #bfb6a2;
-  --ws-ink: #0b1d18;
-  --ws-body: #3c4b43;
-  --ws-muted: #55655c;
-  --ws-mint: #e7ede8;
-  --ws-mint-line: #b9c7bf;
-  --ws-deep: #3f6b5a;
-  --ws-quiet: #ebe5d8;
 }
 html[data-skin="merlin"] .num {
   font-variant-numeric: tabular-nums;

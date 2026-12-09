@@ -447,6 +447,22 @@ html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first:has(.pl3-first-art)
    settings and credits pages and the record all follow.
    ===================================================================== */
 
+/* The new look's shell tokens (app/post/shell/shell.css .tp-ui2), which the company record, rates and the shell's
+ * strips read: the brand's paper, lines and inks (after skin-legacy.css, which restates shell.css's own). */
+html[data-skin="merlin"] .tp-app.tp-ui2 {
+  --ws-ground: var(--m-bg, #f3efe6);
+  --ws-line: #d6cfbe;
+  --ws-hair: #e9e3d6;
+  --ws-strong: #bfb6a2;
+  --ws-ink: #0b1d18;
+  --ws-body: #3c4b43;
+  --ws-muted: #55655c;
+  --ws-mint: #e7ede8;
+  --ws-mint-line: #b9c7bf;
+  --ws-deep: #3f6b5a;
+  --ws-quiet: #ebe5d8;
+}
+
 /* Initials avatars and tiles: the old design's pastel tints (blue, lilac,
    pink, butter, mint; model.ts tintOf and the pages' own TINTS) become the
    brand's quiet grounds: evergreen wash, bone, sand and gold wash. "You" is

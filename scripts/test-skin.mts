@@ -311,8 +311,18 @@ async function main() {
     return out;
   };
   const appSel = selectors(appSkin);
-  const strayApp = appSel.filter((s) => parts(s).some((one) => !/\.ui3(\.ui3)?\[data-skin="merlin"\]/.test(one)));
+  // On the app's root (.ui3[data-skin]) or on the page (html[data-skin], set only while the member has the brand).
+  const underSkin = (one: string) => /\.ui3(\.ui3)?\[data-skin="merlin"\]|^html\[data-skin="merlin"\]/.test(one);
+  const strayApp = appSel.filter((s) => parts(s).some((one) => !underSkin(one)));
   check("every rule of the app's skin.css is under data-skin=\"merlin\" (off: nothing matches)", appSel.length > 5 && strayApp.length === 0, strayApp);
+  // The older stylesheets' literal old-palette colours (scripts/make-skin-legacy.mts): current, and every rule under html[data-skin].
+  const legacy = read("app/post/ui3/skin-legacy.css");
+  const { build: buildLegacy } = await import("./make-skin-legacy.mts");
+  check("skin-legacy.css is current with the stylesheets (run scripts/make-skin-legacy.mts)", buildLegacy() === legacy);
+  const legSel = selectors(legacy);
+  const strayLeg = legSel.filter((s) => parts(s).some((one) => !/^html\[data-skin="merlin"\] /.test(one)));
+  check("every rule of skin-legacy.css is under html[data-skin=\"merlin\"], and it maps the old volt ink and ember", legSel.length > 100 && strayLeg.length === 0 && !/#0b6b45|#ff5a1f|#073f2f/i.test(legacy.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\[[^\]]*\]/g, "")), strayLeg.slice(0, 5));
+  check("skin-legacy.css loads before skin.css (skin.css wins a tie) and on the signing pages", /import "\.\/skin-legacy\.css";\nimport "\.\/skin\.css";/.test(read("app/post/ui3/fonts.ts")) && /skin-legacy\.css/.test(read("app/legal/brand.ts")));
   const landSel = selectors(landSkin);
   const strayLand = landSel.filter((s) => parts(s).some((one) => !/^(\.mk\b|\.mk-|:is\(\.mk-)/.test(one)));
   check("every rule of the landing's skin.css is its own (.mk or mk- classes)", landSel.length > 20 && strayLand.length === 0, strayLand);
