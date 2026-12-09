@@ -1,5 +1,12 @@
 # Merlin design system
 
+> **The brand is "A Familiar Way In"** (Figma, Brand Guidelines V1.0). Start with
+> [docs/brand.md](brand.md): the Figma file is the source, with the palette, the accent rule
+> (lime is action, gold is discovery) and where the code lives (`app/post/ui3/skin.css`,
+> `app/legal/brand.css`, `lib/skin.ts`). Once `RN_SKIN=1` is set for everyone, the pine, volt,
+> ember and violet rules and the token values below are retired: they describe the old look,
+> which shows only while `RN_SKIN` is unset. The layout, type scale and component rules still apply.
+
 The rules every Merlin surface keeps: the app, the landing page, the emails, the link preview.
 The best surfaces already follow them (the landing page, onboarding, the Crystal Ball email, the
 empty states, the 404), and since phase 2 of the studio pass every signed-in page does: each opens

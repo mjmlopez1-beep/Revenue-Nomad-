@@ -8,7 +8,7 @@
  *
  * Makes:
  *   hero-morning@2x.png, hero-quiet@2x.png   1200 x 400 (shown 600 x 200): views of the garden
- *   icon-<kind>@2x.png, icon-<kind>@3x.png   80 and 120 square (shown 40): the email uses 2x, Slack and the app can take 3x
+ *   icon-<kind>@2x.png, icon-<kind>@3x.png   80 and 120 square (shown 40), in the brand's illustration tones (BRAND_HEX): the email uses 2x, Slack and the app can take 3x
  *   merlin@2x.png                            the lockup on pine for the header, from public/brand/merlin-lockup-on-dark.png
  *   ../header/<kind>@2x.png                  1200 x 240 (shown 600 x 120): the header strip of every other email, a view of the garden each
  *   ../brand/mark@2x.png                     48 x 48 (shown 24): the mark in bone on evergreen, beside the wordmark
@@ -23,7 +23,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ICON, ICON_KINDS, icon, solid, type IconKind } from "../app/ui/fractions/icons";
+import { BRAND_HEX, ICON, ICON_KINDS, icon, solid, type IconKind } from "../app/ui/fractions/icons";
 import { HEADER_KINDS } from "../app/ui/fractions/mail";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -91,7 +91,7 @@ for (const kind of HEADER_KINDS) {
 for (const kind of ICON_KINDS) {
   for (const [scale, px] of [[2, 80], [3, 120]] as const) {
     const f = join(OUT, `icon-${kind}@${scale}x.png`);
-    sizes.push([f, await raster(solid(icon(kind), ICON, ICON, { w: px, h: px }, 0.35), px, px, f, 32)]);
+    sizes.push([f, await raster(solid(icon(kind), ICON, ICON, { w: px, h: px }, 0.35, BRAND_HEX), px, px, f, 32)]);
   }
 }
 // The lockup, white on pine: 2x of 96 by 28. Painted onto pine so it never shows a transparent edge.

@@ -110,13 +110,33 @@ export const HEX: Record<string, string> = {
 };
 
 /**
+ * The same tokens in the "A familiar way in" brand's illustration tones (Figma Brand Guidelines BG16: night, stone,
+ * door light), for the emails, which wear that brand (lib/mailTokens.ts): evergreens for pine, stone for the mint
+ * field, bone and parchment for sand, gold for the lit pieces. No mint, ember or saffron.
+ */
+export const BRAND_HEX: Record<string, string> = {
+  pine: "#0b1d18",
+  pine2: "#183329",
+  mint: "#b9c7bf",
+  mints: "#f3efe6",
+  mintd: "#93a89f",
+  ember: "#c98a1e",
+  sand: "#f3efe6",
+  sandd: "#e9d6a8",
+  acc: "#f2b63a",
+  acchi: "#f8d594",
+  white: "#fffdf9",
+  bgf: "#fbf9f4",
+};
+
+/**
  * Standalone SVG with the brand hexes written in (each piece filled and stroked a hair in its
  * own colour, as fractions.css does, so pieces that meet leave no seam). Throws on a token it
  * doesn't know, violet included: art for email never carries it.
  */
-export function solid(markup: string, w: number, hh: number, px = { w, h: hh }, hair = 0.7): string {
+export function solid(markup: string, w: number, hh: number, px = { w, h: hh }, hair = 0.7, hexes: Record<string, string> = HEX): string {
   const body = markup.replaceAll("§", "s").replace(/class="fxc-([a-z0-9-]+)"/g, (_, t: string) => {
-    const hex = HEX[t];
+    const hex = hexes[t];
     if (!hex) throw new Error(`fractions: no hex for token "${t}"`);
     return `fill="${hex}" stroke="${hex}" stroke-width="${hair}" stroke-linejoin="round"`;
   });

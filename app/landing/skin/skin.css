@@ -120,6 +120,8 @@
 .mk .lp-join-row:has(.lp-join-input:focus) { outline: 2px solid var(--lime); outline-offset: 2px; border-color: var(--lime); }
 .mk .lp-join-input.input { background: transparent; color: var(--bone); font: 400 17px/1 var(--sans); }
 .mk .lp-join-input.input::placeholder { color: var(--sage); }
+/* the sign-in dialog's scrim in the evergreen (landing.css draws it in the old ink) */
+.mk .lp-scrim { background: rgba(11, 29, 24, 0.56); }
 .mk .btn { font-family: var(--sans); }
 .mk .btn.btn-primary { background: var(--lime); color: var(--evergreen); border-color: var(--lime); }
 .mk .btn.btn-primary:hover { background: var(--lime-hover); }

@@ -3,6 +3,7 @@ import { SignView } from "../Sign";
 import { SignGate } from "../Client3";
 import { DocSignView } from "../DocSign";
 import { DocSign2 } from "../DocSign2";
+import "../../legal/brand";
 
 /** RN_CONTRACTS2, as lib/documents/store.ts contracts2On reads it (inline: this page loads no server store). */
 const contracts2On = () => /^(1|on|true)$/i.test(process.env.RN_CONTRACTS2 ?? "");

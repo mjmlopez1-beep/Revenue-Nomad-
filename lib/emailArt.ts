@@ -59,20 +59,20 @@ export const headerArt = (kind: HeaderArt): MailArt => ({ path: `/email/header/$
 
 /** The icons (app/ui/fractions/icons.ts IconKind), each a 48-unit tile, shown at 40 (2x file); the 3x file is for Slack and the app. */
 export type IconArt = "hired" | "role" | "ended" | "rehire" | "tenure" | "arrival" | "departure" | "gap" | "funding" | "team" | "growing" | "new" | "still";
-/** Each icon's field colour: behind the image, and the tile that shows when images are off. */
+/** Each icon's field colour (app/ui/fractions/icons.ts BRAND_HEX): behind the image, and the tile that shows when images are off. */
 const ICON_BG: Record<IconArt, string> = {
-  hired: "#2EE59D",
-  role: "#2EE59D",
-  ended: "#2EE59D",
-  rehire: "#2EE59D",
-  tenure: "#2EE59D",
-  arrival: "#F5ECD9",
-  departure: "#F5ECD9",
-  gap: "#F5ECD9",
+  hired: "#B9C7BF",
+  role: "#B9C7BF",
+  ended: "#B9C7BF",
+  rehire: "#B9C7BF",
+  tenure: "#B9C7BF",
+  arrival: "#F3EFE6",
+  departure: "#F3EFE6",
+  gap: "#F3EFE6",
   funding: MAIL.pine,
   team: MAIL.pine,
   growing: MAIL.pine,
-  new: "#F5ECD9",
+  new: "#F3EFE6",
   still: MAIL.pine,
 };
 /** An icon is decoration beside its label (the label says what it means), so its alt text is empty. */

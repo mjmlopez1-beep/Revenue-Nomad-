@@ -155,9 +155,9 @@ html[data-theme="dark"]:has(.tp-app.ui3) body { background: #0f1412; }
 /* On a phone the wordmark gives way to the logo mark, so the credits pill can say "12 credits" with every button on screen. */
 /* The mark alone is still a 44px tap: the box widens around it and the negative margin keeps the mark where it was. */
 @media (max-width: 440px) { .ui3 .m-mtop .m-brand { font-size: 0; gap: 0; min-width: 44px; min-height: 44px; justify-content: center; margin-left: -10px; } }
-/* a lettered logo tile keeps its light tint in dark mode, so its letters stay readable */
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ui3 .m-logo > span.logo { background: #e9e2d4 !important; color: #1d2a23 !important; } }
-:root[data-theme="dark"] .ui3 .m-logo > span.logo { background: #e9e2d4 !important; color: #1d2a23 !important; }
+/* a lettered logo tile keeps its light tint in dark mode, so its letters stay readable (the brand's skin is light only) */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ui3:not([data-skin="merlin"]) .m-logo > span.logo { background: #e9e2d4 !important; color: #1d2a23 !important; } }
+:root[data-theme="dark"] .ui3:not([data-skin="merlin"]) .m-logo > span.logo { background: #e9e2d4 !important; color: #1d2a23 !important; }
 
 /* Keyboard focus on the dark sidebar and the phone's dark top bar: the lime/volt ring (--m-nav-focus), never the page's dark ink,
    on every focusable thing there. A light menu that opens from them (the account menu) goes back to ink. */

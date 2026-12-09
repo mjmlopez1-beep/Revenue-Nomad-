@@ -98,3 +98,51 @@ html[data-brand="merlin"] .nf .nf-brand {
   height: auto;
   border-radius: 12px;
 }
+
+/*
+ * The signing pages (a client's link, the signed copy, Check a copy: app/sign, app/signed, app/check; sign.css, clientview.css,
+ * check.css). They already read the brand's tokens (app/globals.css html[data-skin]); here the header takes the brand's mark and
+ * wordmark in place of the old lockup, the one primary turns lime, and the old pine and mint left in their own CSS take the brand's.
+ */
+html[data-brand="merlin"] .sg-top .logo-svg {
+  display: none;
+}
+html[data-brand="merlin"] .sg-top:not(.cv-top)::before {
+  content: "merlin";
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding-left: 34px;
+  background: url("/brand/skin/mark.svg") left center / 24px 24px no-repeat;
+  font: 400 26px/1 "Young Serif", Georgia, serif;
+  letter-spacing: -0.01em;
+  color: #0b1d18;
+}
+html[data-brand="merlin"] .sg-secure svg {
+  color: #3f6b5a;
+}
+html[data-brand="merlin"] :is(.cv-bar-go, .cv-btn-pine) {
+  background: #c9f24d;
+  color: #0b1d18;
+}
+html[data-brand="merlin"] :is(.cv-bar-go, .cv-btn-pine):hover {
+  background: #d5f56e;
+  color: #0b1d18;
+}
+html[data-brand="merlin"] :is(.cv-kicker-l, .cv-parties) {
+  color: #b9c7bf;
+}
+html[data-brand="merlin"] :is(.sg, .s2) :focus-visible {
+  outline-color: #0b1d18;
+}
+html[data-brand="merlin"] .ck-drop {
+  border-color: #bfb6a2;
+  background: #f3efe6;
+}
+html[data-brand="merlin"] .ck-drop[data-over="true"] {
+  border-color: #0b1d18;
+  background: #e7ede8;
+}
+html[data-brand="merlin"] .ck-drop:focus-within {
+  outline-color: #0b1d18;
+}

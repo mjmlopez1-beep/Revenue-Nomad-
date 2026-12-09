@@ -10,7 +10,8 @@
  *   6. em dashes, AI words, tired words or "we" in the words on screen (scripts/copyRules.mts, the copy suite's rules);
  *   7. a button outside the one button system (.m-btn in the app, .btn on the older pages, .mk-btn on the landing: one primary, one secondary,
  *      one quiet) or a system button off its height, corners, font or casing;
- *   8. a font family outside the brand's (one for the interface and headings, one for labels and figures, the wordmark's);
+ *   8. a font family outside the brand's (one for the interface and headings, one for labels and figures, the wordmark's), and
+ *      with the brand on a colour outside it (the old design's amethyst, cobalt, volt, ember, pine: docs/brand.md);
  *   9. an empty state on screen with no button or link to fix it;
  *  10. a tap target under 44 by 44 on the phone;
  *  11. words cut off or spilling out of their box;
@@ -106,6 +107,19 @@ const LEGAL = /^\/(privacy|terms|data)$/;
 const NO_LINKEDIN = /^\/(|privacy|terms|data|remove|beta|check)$/;
 /** Where a member connects or uses their own Claude or Clay (scripts/test-copy.mts CLAUDE_OK and CLAY_OK, by page). */
 const TOOL_PAGES = /[?&]p=(integrations|settings|workflows|billing|evidence|network|warm)\b|^\/(beta)?$/;
+
+/**
+ * The brand's colours (docs/brand.md, Figma BG13): evergreens, paper and bone, ink and moss, sage and mist, lime for action and gold
+ * for discovery. With the brand on (RN_SKIN=1, as this suite's server runs) no page shows the old design's colours: amethyst, cobalt,
+ * volt and ember by hue, and the old pine, forest and gold by value. Errors keep their red. Other companies' own marks (a sign-in
+ * button's logo, a connected app's tile) and a member's own document are theirs, not the brand's.
+ */
+const BRAND_ON = /^(1|on|true|yes)$/i.test((process.env.RN_SKIN ?? "1").trim());
+const OLD_HEX: Record<string, string> = {
+  "#073f2f": "pine", "#0e5640": "pine", "#103e32": "forest", "#1d5a47": "forest", "#2f7a5f": "forest", "#155240": "forest", "#0f3a2f": "forest", "#164a3c": "forest", "#2c5e4c": "forest",
+  "#0b6b45": "volt ink", "#e8fbf2": "volt soft", "#d6a04d": "old gold", "#8a5f17": "old gold", "#fbefdb": "old gold", "#f1d7a8": "old gold", "#ffc12e": "saffron", "#b23a0a": "ember ink",
+};
+const NOT_PALETTE = "[data-third-party], .svc-i svg, .pe-canvas, [data-own-doc]";
 
 /** The empty states: their classes (app/ui/system.tsx EmptyState, and each page's own). */
 const EMPTY = "[class~=empty], [class*='-empty '], [class$='-empty'], .empty-state, [data-empty]";
@@ -255,6 +269,41 @@ const PROBE = `(${String.raw`(cfg) => {
     }
   }
 
+  // Colours outside the brand (docs/brand.md): the old design's amethyst, cobalt, volt and ember by hue, and its pine, gold and
+  // forest by value, on any visible box (its words, ground, edges, rings, shadows and drawn marks). A picture is not a colour.
+  const OLDHEX = cfg.oldHex;
+  const hx = (r, g, b) => "#" + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, "0")).join("");
+  const cols = (v) => { const o = []; const re = /rgba?\(([^)]+)\)/g; let m; while ((m = re.exec(v))) { const p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); o.push({ r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }); } return o; };
+  const off = (c) => {
+    if (c.a < 0.06) return null;
+    const x = hx(c.r, c.g, c.b);
+    if (OLDHEX[x]) return OLDHEX[x];
+    const r = c.r / 255, g = c.g / 255, b = c.b / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+    if (mx === mn) return null;
+    const d = mx - mn, sat = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    let h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h *= 60;
+    if (l < 0.08 || l > 0.97) return null;
+    if (h >= 250 && h <= 335 && sat > 0.2) return "amethyst";
+    if (h >= 195 && h < 250 && sat > 0.25) return "cobalt";
+    if (h >= 135 && h <= 175 && sat > 0.45 && l > 0.3 && l < 0.92) return "volt";
+    if (h >= 8 && h <= 28 && sat > 0.7 && l > 0.3 && l < 0.85) return "ember";
+    return null;
+  };
+  out.palette = [];
+  if (cfg.brand) for (const e of document.querySelectorAll("body *")) {
+    if (out.palette.length >= 12 || !vis(e) || e.closest(cfg.notPalette)) continue;
+    const s = getComputedStyle(e);
+    const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim());
+    const props = [s.backgroundColor, s.boxShadow];
+    if (own) props.push(s.color);
+    if (s.backgroundImage && !/url\(/.test(s.backgroundImage)) props.push(s.backgroundImage);
+    for (const x of ["Top", "Right", "Bottom", "Left"]) if (parseFloat(s["border" + x + "Width"]) > 0 && s["border" + x + "Style"] !== "none") props.push(s["border" + x + "Color"]);
+    if (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) props.push(s.outlineColor);
+    if (e instanceof SVGElement) props.push(s.fill, s.stroke);
+    for (const v of props) for (const c of cols(v || "")) { const k = off(c); if (k) { out.palette.push(where(e).slice(0, 90) + " " + k + " " + hx(c.r, c.g, c.b)); break; } }
+  }
+
   for (const i of document.images) if (i.complete && i.naturalWidth === 0 && i.getAttribute("src") && vis(i)) out.images.push(i.currentSrc || i.src);
   for (const a of document.querySelectorAll("a[href]")) {
     const u = new URL(a.getAttribute("href"), location.href);
@@ -339,7 +388,7 @@ async function main() {
           continue;
         }
         await pg.waitForTimeout(1200);
-        const res: any = await pg.evaluate(`(${PROBE})({ phone: ${phone}, sys: ${SYSTEM_BTN}, notButtons: ${JSON.stringify(NOT_BUTTONS.join(", "))}, empty: ${JSON.stringify(EMPTY)}, wordmark: ${JSON.stringify(WORDMARK)} })`);
+        const res: any = await pg.evaluate(`(${PROBE})({ phone: ${phone}, sys: ${SYSTEM_BTN}, notButtons: ${JSON.stringify(NOT_BUTTONS.join(", "))}, empty: ${JSON.stringify(EMPTY)}, wordmark: ${JSON.stringify(WORDMARK)}, brand: ${BRAND_ON}, oldHex: ${JSON.stringify(OLD_HEX)}, notPalette: ${JSON.stringify(NOT_PALETTE)} })`);
         if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, `${plan}-${vp}-${p.replace(/[^a-z0-9]+/gi, "_") || "home"}.png`), fullPage: false });
         await pg.waitForTimeout(300);
         for (const e of errs) if (!(p === "/no-such-page-bar" && /status of 404/.test(e))) add("console", `${where}: ${e}`);
@@ -377,6 +426,7 @@ async function main() {
         }
         const fams = Object.keys(res.fonts);
         for (const f of fams) if (!FONTS.includes(f)) add("fonts", `${where}: ${f} (${res.fonts[f].join("; ")})`);
+        for (const c of res.palette) add("colours outside the brand", `${where}: ${c}`);
         for (const e of res.empty) add("empty states without an action", `${where}: ${e}`);
         if (phone) for (const s of res.small) add("tap targets under 44 on the phone", `${where}: ${s}`);
         for (const o of res.overflow) add("words cut off", `${where}: ${o}`);
@@ -395,7 +445,7 @@ async function main() {
   }
   await br.close();
 
-  const KINDS = ["loads", "console", "requests", "images", "links", "scroll", "copy: em dash", "copy: AI words", "copy: Claude or Clay outside a member's own tool", "copy: tired words", 'copy: "Connect your network", never "Connect your contacts"', "copy: we", "copy: LinkedIn on a public page", "buttons: outside the system", "buttons: off the system's sizes", "fonts", "empty states without an action", "tap targets under 44 on the phone", "words cut off", "overlaps"];
+  const KINDS = ["loads", "console", "requests", "images", "links", "scroll", "copy: em dash", "copy: AI words", "copy: Claude or Clay outside a member's own tool", "copy: tired words", 'copy: "Connect your network", never "Connect your contacts"', "copy: we", "copy: LinkedIn on a public page", "buttons: outside the system", "buttons: off the system's sizes", "fonts", "colours outside the brand", "empty states without an action", "tap targets under 44 on the phone", "words cut off", "overlaps"];
   for (const k of KINDS) {
     const w = [...new Set(all[k] || [])];
     for (const x of w) findings.push({ check: k, where: x, detail: null });

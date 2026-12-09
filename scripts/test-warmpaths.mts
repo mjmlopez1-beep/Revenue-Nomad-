@@ -354,6 +354,40 @@ async function main() {
     check("no em dash, no tool words, no \"we\" in the new copy", !/—/.test(words) && !/["'`>][^"'`<]*\b(AI(?! GTM| go-to-market)|artificial intelligence)\b/.test(words) && !/["'`>]\s*We\b(?! both)|\bwe'll\b|\bwe're\b/.test(words));
   }
 
+  /* ---------- 10. under the brand (RN_SKIN=1, app/post/ui3/skin.css) ---------- */
+  console.log("\n10. Under the brand");
+  {
+    const skin = read("app/post/ui3/skin.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rules = skin.split("}").map((r) => r.split("{")).filter((x) => x.length === 2).map(([sel, body]) => ({ sel: sel.trim(), body }));
+    const ruleFor = (re: RegExp) => rules.filter((r) => r.sel.includes('[data-skin="merlin"]') && re.test(r.sel));
+    const gold = (b: string) => /var\(--wp-|var\(--m-gold/.test(b);
+    // Every warm paths piece has a skinned rule, in the gold family (--wp-* / --m-gold*), never amethyst or cobalt.
+    const pieces: [string, RegExp][] = [
+      ["the map's layer 2 point", /\.gm-co\.l2\b/], ["the map's layer 1 point", /\.gm-co\.l1\b/], ["the map's layer 3 point", /\.gm-co\.l3\b/],
+      ["the map's paths from you", /\.gm-e0\b/], ["the map's line-of-sight paths", /\.gm-e3\b/], ["New this week's ring", /\.gm-ring\b/],
+      ["the legend and the lists' marks, layer 2", /\.gm-dot.*\.l2\b/], ["layer 1", /\.gm-dot.*\.l1\b/], ["layer 3", /\.gm-dot.*\.l3\b/],
+      ["the counts by layer", /\.gm-stats \.gm-l3\b/], ["Ways in's badge, layer 2", /\.wl-badge\.l2\b/], ["layer 3", /\.wl-badge\.l3\b/], ["Ways in's dot", /\.wl-dot\b/],
+    ];
+    for (const [name, re] of pieces) {
+      const rs = ruleFor(re);
+      check(`brand: ${name} is drawn from the skin's tokens`, rs.length > 0 && rs.some((r) => gold(r.body) || /var\(--m-ink\)|var\(--m-panel\)/.test(r.body)) && rs.every((r) => !/--m-(amethyst|am-|cobalt|co-)/.test(r.body)), rs.map((r) => r.sel));
+    }
+    const warm = rules.filter((r) => /\.(gm-|wl-|gt-|gi-warm)/.test(r.sel) && r.sel.includes('[data-skin="merlin"]'));
+    check("brand: no warm paths rule reaches for an amethyst or cobalt token", warm.length > 10 && warm.every((r) => !/--m-(amethyst|am-|cobalt|co-)/.test(r.body)));
+    // The three layers differ by strength: solid, gold with an edge, dashed and hollow; New this week is the evergreen ring.
+    const body = (re: RegExp) => ruleFor(re).map((r) => r.body).join(";");
+    check("brand: Connected on Merlin is the solid deep gold, Their line of sight hollow and dashed", /fill:\s*var\(--wp-2\)/.test(body(/\.gm-co\.l2\b/)) && /stroke-dasharray/.test(body(/\.gm-co\.l3\b/)) && /fill:\s*var\(--m-panel\)/.test(body(/\.gm-co\.l3\b/)) && /dashed/.test(body(/\.wl-badge\.l3\b/)));
+    const tok = (n: string) => (skin.match(new RegExp(`--wp-${n}:\\s*(#[0-9a-f]{6})`)) ?? [])[1];
+    check("brand: the layer tokens are the brand's gold and gold ink, New this week the evergreen", tok("2") === "#7a540c" && tok("1") === "#f2b63a" && tok("new") === "#0b1d18", { l2: tok("2"), l1: tok("1"), n: tok("new") });
+    check("brand: New this week is a ring on the map and a word in the lists, so never colour alone", /stroke:\s*var\(--wp-new\)/.test(body(/\.gm-ring\b/)) && />New</.test(read("app/post/ui3/GrowMap.tsx")));
+    // The brand's amethyst and cobalt tokens, wherever an older rule still reads them, are gold and sage: no purple or blue.
+    const hue = (hex: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx === mn) return 0; const d = mx - mn; const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return h * 60; };
+    const head = skin.slice(0, skin.indexOf("}"));
+    const am = [...head.matchAll(/--m-(amethyst|am-[a-z0-9]+|cobalt|co-[a-z0-9]+):\s*(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2], Math.round(hue(m[2]))] as const);
+    check("brand: the amethyst and cobalt tokens under the brand are no purple or blue (gold and sage)", am.length >= 9 && am.every(([, , h]) => h < 190 || h > 340), am);
+    check("brand: the brand's tokens outweigh the dark theme's (:root and a doubled class), and a sheet that is its own .ui3 box inside the app takes them too", /:root \.ui3\.ui3\[data-skin="merlin"\], :root \.ui3\[data-skin="merlin"\] \.ui3\.ui3 \{/.test(skin));
+  }
+
   console.log(`\n${passed} passed, ${failed} failed`);
 }
 

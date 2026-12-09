@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { CheckView } from "./CheckView";
+import "../legal/brand";
 
 export const metadata: Metadata = {
   title: "Check a copy · Revenue Nomad",

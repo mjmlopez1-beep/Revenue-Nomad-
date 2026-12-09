@@ -9,10 +9,16 @@
    and interface, labels and data (figures tabular), Young Serif for the
    wordmark only. Palette: Figma brand guidelines BG13 (variables).
 
-   The selector is doubled (.ui3.ui3) so these tokens also win over the
-   dark theme's: the brand's product theme is light for now.
+   The selector is :root plus a doubled .ui3.ui3, so these tokens beat the
+   dark theme's (ui3.css :root:not([data-theme]) .ui3, whose weight would
+   tie a plain doubled class and then win on load order on a phone): the brand's product theme is light (Figma BG24: the
+   product is light, marketing is dark), whatever the device's setting.
+   A sheet drawn inside the app is its own .ui3 box (the invite sheet, a
+   fractional's card, the import picker), which would declare the old
+   design's tokens again (ui3.css .ui3): the nested selector gives it the
+   brand's too.
    ===================================================================== */
-.ui3.ui3[data-skin="merlin"] {
+:root .ui3.ui3[data-skin="merlin"], :root .ui3[data-skin="merlin"] .ui3.ui3 {
   /* ground and ink */
   --m-bg: #fbf9f4; --m-bg-2: #f3efe6; --m-panel: #ffffff; --m-panel-2: #f7f4ec;
   --m-line: #dfd9ca; --m-line-2: #cfc8b6;
@@ -42,8 +48,8 @@
   --m-sh-2: 0 1px 2px rgba(11, 29, 24, .04), 0 8px 24px -12px rgba(11, 29, 24, .16);
   --m-sh-3: 0 2px 6px rgba(11, 29, 24, .06), 0 24px 56px -18px rgba(11, 29, 24, .3);
   color-scheme: light;
-  background: var(--m-bg);
 }
+:root .ui3.ui3[data-skin="merlin"] { background: var(--m-bg); }
 
 /* headlines: Plus Jakarta Sans ExtraBold, tight */
 .ui3[data-skin="merlin"] .m-display { font-weight: 800; font-variation-settings: normal; letter-spacing: -.03em; }
@@ -84,7 +90,7 @@
 
 /* ===== contrast: layers (owner, 2026-12-01) =====
    The page a step darker (bone), cards lighter (paper white) with a crisper hairline. No new hues. */
-.ui3.ui3[data-skin="merlin"] { --m-bg: #f3efe6; --m-bg-2: #ebe5d8; --m-panel: #fffdf9; --m-panel-2: #fbf9f4; --m-line: #d6cfbe; --m-line-2: #bfb6a2; }
+:root .ui3.ui3[data-skin="merlin"], :root .ui3[data-skin="merlin"] .ui3.ui3 { --m-bg: #f3efe6; --m-bg-2: #ebe5d8; --m-panel: #fffdf9; --m-panel-2: #fbf9f4; --m-line: #d6cfbe; --m-line-2: #bfb6a2; }
 .ui3[data-skin="merlin"] .m-panel { border-color: var(--m-line); box-shadow: 0 1px 0 rgba(11, 29, 24, .04); }
 
 /* ===== the art system ===== */
@@ -333,7 +339,7 @@ html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g
 .ui3[data-skin="merlin"] .m-terrace, .ui3[data-skin="merlin"] .u3p .wp-g-door, .ui3[data-skin="merlin"] .w3 .pl3-first-art { display: none; }
 .ui3[data-skin="merlin"] .m-band > .m-band-head { display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 760px) { .ui3[data-skin="merlin"] .m-band > .m-band-head { gap: 6px; } }
-html:not([data-art]) .ui3.ui3[data-skin="merlin"] { --m-bg: #fbf9f4; --m-bg-2: #f3efe6; }
+html:not([data-art]) :is(:root .ui3.ui3[data-skin="merlin"], :root .ui3[data-skin="merlin"] .ui3.ui3) { --m-bg: #fbf9f4; --m-bg-2: #f3efe6; }
 html:not([data-art]) .ui3[data-skin="merlin"] .tp-main-page.u3p:has(.m-terrace) { overflow-x: clip; }
 html:not([data-art]) .ui3[data-skin="merlin"]:has(.m-terrace) .m-top { z-index: 2; background: #f3efe6; }
 html:not([data-art]) .ui3[data-skin="merlin"] .m-band:has(> .m-terraced) { min-height: 0; justify-content: flex-start; padding: 24px 0 16px; }
@@ -380,3 +386,120 @@ html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first:has(.pl3-first-art)
   html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first-art svg { width: 84px; height: 56px; }
   html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first:has(.pl3-first-art) > .pl3-first-add { grid-column: 1 / -1; }
 }
+
+/* ===== Warm paths in three layers (rel20: GrowMap.tsx, GrowTile.tsx, company/sections/WarmLayers.tsx; grow.css, company.css) =====
+   A warm path is something Merlin found, so it is gold (Figma BG14), never a second hue. The layers differ by strength:
+   Connected on Merlin (2) is the strongest, solid deep gold; You know them (1) is gold with a gold-ink edge (gold alone
+   is 1.8:1 on paper, under the 3:1 an interface mark needs, BG15); Their line of sight (3) is the weakest, hollow and
+   dashed. "New this week" is an evergreen ring and the word "New", so it never rests on colour alone. Lime stays on actions. */
+.ui3[data-skin="merlin"] {
+  --wp-2: #7a540c;      /* gold ink: 6.7:1 on paper */
+  --wp-2-ink: #5c3f09;
+  --wp-1: #f2b63a;      /* gold */
+  --wp-1-edge: #8a5f0e; /* 5.4:1 on paper */
+  --wp-3: #8a5f0e;      /* the dashed outline of the weakest */
+  --wp-line: #c48a12;   /* a path drawn between two points */
+  --wp-new: #0b1d18;    /* new this week: the evergreen ring */
+}
+/* the map's company points */
+.ui3[data-skin="merlin"] .gm-co.l2 { fill: var(--wp-2); stroke: none; }
+.ui3[data-skin="merlin"] .gm-co.l1 { fill: var(--wp-1); stroke: var(--wp-1-edge); stroke-width: 1.5; }
+.ui3[data-skin="merlin"] .gm-co.l3 { fill: var(--m-panel); stroke: var(--wp-3); stroke-width: 2; stroke-dasharray: 3 2.4; }
+.ui3[data-skin="merlin"] .gm-co.target { stroke: var(--m-ink); stroke-width: 2.5; stroke-dasharray: none; }
+.ui3[data-skin="merlin"] .gm-co.two { fill: var(--wp-1); }
+.ui3[data-skin="merlin"] .gm-node:hover .gm-co.l2, .ui3[data-skin="merlin"] .gm-node:focus-visible .gm-co.l2 { fill: var(--wp-2-ink); }
+.ui3[data-skin="merlin"] .gm-node:hover .gm-co.l1, .ui3[data-skin="merlin"] .gm-node:focus-visible .gm-co.l1 { fill: #e0a42a; }
+.ui3[data-skin="merlin"] .gm-node:hover .gm-co.l3, .ui3[data-skin="merlin"] .gm-node:focus-visible .gm-co.l3 { fill: var(--m-gold-wash); }
+.ui3[data-skin="merlin"] .gm-node:hover .gm-co.two, .ui3[data-skin="merlin"] .gm-node:focus-visible .gm-co.two { fill: #e0a42a; }
+/* the map's lines: solid for the stronger paths, dashed for line of sight, dotted from you */
+.ui3[data-skin="merlin"] .gm-e0 { stroke: var(--wp-line); stroke-width: 1; stroke-dasharray: 1 5; opacity: .7; }
+.ui3[data-skin="merlin"] .gm-e2.hot { stroke: var(--wp-line); stroke-width: 1.8; }
+.ui3[data-skin="merlin"] .gm-e3 { stroke: var(--wp-line); stroke-width: 1.2; stroke-dasharray: 4 4; opacity: .8; }
+/* new this week: an evergreen ring, not a gold one, so it shows on gold points too */
+.ui3[data-skin="merlin"] .gm-ring { stroke: var(--wp-new); stroke-width: 2.5; }
+.ui3[data-skin="merlin"] .gm-legend i.new { border-color: var(--wp-new); }
+/* the legend, the lists' dots and Ways in's dot: the same three marks */
+.ui3[data-skin="merlin"] :is(.gm-legend i, .gm-dot, .wl-dot):is(.l1, .l2, .l3) { box-sizing: border-box; }
+.ui3[data-skin="merlin"] :is(.gm-legend i, .gm-dot, .wl-dot).l2 { background: var(--wp-2); border: 0; }
+.ui3[data-skin="merlin"] :is(.gm-legend i, .gm-dot, .wl-dot).l1 { background: var(--wp-1); border: 1.5px solid var(--wp-1-edge); }
+.ui3[data-skin="merlin"] :is(.gm-legend i, .gm-dot, .wl-dot).l3 { background: var(--m-panel); border: 2px dashed var(--wp-3); }
+.ui3[data-skin="merlin"] .gm-legend i.two, .ui3[data-skin="merlin"] .gm-dot.two { background: var(--wp-1); box-shadow: inset 0 0 0 1.5px var(--wp-1-edge); }
+/* the counts by layer: a solid, a gold and a dashed edge */
+.ui3[data-skin="merlin"] .gm-stats .gm-l2 { border-left: 4px solid var(--wp-2); }
+.ui3[data-skin="merlin"] .gm-stats .gm-l1 { border-left: 4px solid var(--wp-1); }
+.ui3[data-skin="merlin"] .gm-stats .gm-l3 { border-left: 4px dashed var(--wp-line); }
+.ui3[data-skin="merlin"] .gm-legend .gm-sight { background: var(--m-gold-wash); color: var(--m-gold-ink); }
+/* a company's Ways in: the layer's badge is a gold chip in the same three strengths, words in gold ink (6:1 on the wash) */
+.ui3[data-skin="merlin"] .wl-badge { padding: 2px 12px; border: 2px solid transparent; color: var(--m-gold-ink); }
+.ui3[data-skin="merlin"] .wl-badge.l2 { background: var(--m-gold-wash); border-color: var(--wp-2); }
+.ui3[data-skin="merlin"] .wl-badge.l1 { background: var(--m-gold-wash); border-color: var(--wp-1); }
+.ui3[data-skin="merlin"] .wl-badge.l3 { background: var(--m-panel); border-style: dashed; border-color: var(--wp-line); }
+.ui3[data-skin="merlin"] .wl-row[data-layer-row="2"] { box-shadow: inset 4px 0 0 var(--wp-2); }
+.ui3[data-skin="merlin"] .wl-row[data-layer-row="1"] { box-shadow: inset 4px 0 0 var(--wp-1); }
+.ui3[data-skin="merlin"] .wl-row[data-layer-row="3"] { border-left: 3px dashed var(--wp-line); }
+
+
+/* =====================================================================
+   The rest of the app under the brand (RN_SKIN, audit 2026-12-09).
+   What the older pages still drew in the old palette, brought into the
+   brand here so the switch stays one flag. Scoped to html[data-skin],
+   which the app sets for a member with the brand, so sheets, the
+   settings and credits pages and the record all follow.
+   ===================================================================== */
+
+/* Initials avatars and tiles: the old design's pastel tints (blue, lilac,
+   pink, butter, mint; model.ts tintOf and the pages' own TINTS) become the
+   brand's quiet grounds: evergreen wash, bone, sand and gold wash. "You" is
+   the evergreen. The tints are inline, so the brand's needs !important; a
+   tile drawn in the browser writes its tint as rgb(), so both forms match. */
+html[data-skin="merlin"] :is(.m-av, .ms2-av, .ms2-tile, .fy-av, .wp-av, .wp-tile, .fd-tile, .ms2-kind, .ct-tile):is([style*="#dfe8f6" i], [style*="rgb(223, 232, 246)"], [style*="#e3e8f7" i], [style*="rgb(227, 232, 247)"], [style*="#ddf0f7" i], [style*="rgb(221, 240, 247)"], [style*="#dcefee" i], [style*="rgb(220, 239, 238)"], [style*="#e5f0e8" i], [style*="rgb(229, 240, 232)"], [style*="#e8f3ee" i], [style*="rgb(232, 243, 238)"]) { background: #e7ede8 !important; }
+html[data-skin="merlin"] .ui3 circle:is([fill="#dfe8f6" i], [fill="#e3e8f7" i], [fill="#ddf0f7" i], [fill="#dcefee" i], [fill="#e5f0e8" i], [fill="#e8f3ee" i]) { fill: #e7ede8; }
+html[data-skin="merlin"] :is(.m-av, .ms2-av, .ms2-tile, .fy-av, .wp-av, .wp-tile, .fd-tile, .ms2-kind, .ct-tile):is([style*="#efe4f7" i], [style*="rgb(239, 228, 247)"], [style*="#f3e8f5" i], [style*="rgb(243, 232, 245)"], [style*="#eef1ef" i], [style*="rgb(238, 241, 239)"]) { background: #ebe5d8 !important; }
+html[data-skin="merlin"] .ui3 circle:is([fill="#efe4f7" i], [fill="#f3e8f5" i], [fill="#eef1ef" i]) { fill: #ebe5d8; }
+html[data-skin="merlin"] :is(.m-av, .ms2-av, .ms2-tile, .fy-av, .wp-av, .wp-tile, .fd-tile, .ms2-kind, .ct-tile):is([style*="#f6dfe3" i], [style*="rgb(246, 223, 227)"], [style*="#fbe3d6" i], [style*="rgb(251, 227, 214)"], [style*="#f1dccb" i], [style*="rgb(241, 220, 203)"]) { background: #f1e6d0 !important; }
+html[data-skin="merlin"] .ui3 circle:is([fill="#f6dfe3" i], [fill="#fbe3d6" i], [fill="#f1dccb" i]) { fill: #f1e6d0; }
+html[data-skin="merlin"] :is(.m-av, .ms2-av, .ms2-tile, .fy-av, .wp-av, .wp-tile, .fd-tile, .ms2-kind, .ct-tile):is([style*="#f7ecc9" i], [style*="rgb(247, 236, 201)"], [style*="#ffe7a8" i], [style*="rgb(255, 231, 168)"]) { background: #fcf1d8 !important; }
+html[data-skin="merlin"] .ui3 circle:is([fill="#f7ecc9" i], [fill="#ffe7a8" i]) { fill: #fcf1d8; }
+html[data-skin="merlin"] .m-av:is([style*="#2f7a5f" i], [style*="rgb(47, 122, 95)"]) { background: #0b1d18 !important; color: #fbf9f4 !important; }
+html[data-skin="merlin"] .ui3 circle[fill="#2f7a5f" i] { fill: #0b1d18; }
+
+/* A card's label tab (ui3.css .m-eyebrow.tab): evergreen with paper words; the gold tab gold with evergreen words. */
+html[data-skin="merlin"] .ui3 .m-eyebrow.tab { background: #0b1d18; color: #fbf9f4; }
+html[data-skin="merlin"] .ui3 .m-eyebrow.tab:is(.gold, .am) { background: #f2b63a; color: #0b1d18; }
+
+/* The company record's next steps (ui3/company.css .cvn-n reads cobalt tokens by an older name). */
+:root .ui3[data-skin="merlin"] { --m-cobalt-wash: #e9efeb; --m-cobalt-ink: #3a5449; }
+
+/* Switches: on is the evergreen (connToggle.css, settings .st-sw); the knob's shadow in evergreen. */
+html[data-skin="merlin"] .ctg.on .ctg-track,
+html[data-skin="merlin"] .st-sw.on .st-sw-track { background: #0b1d18; }
+html[data-skin="merlin"] .ctg.pending .ctg-track { background: #3f6b5a; }
+html[data-skin="merlin"] .ctg-track span { box-shadow: 0 1px 2px rgba(11, 29, 24, 0.25); }
+html[data-skin="merlin"] .ctg:focus-visible { outline-color: #0b1d18; }
+
+/* Settings: done and added in sage ink (5.1:1 on the evergreen wash), the section on screen on the evergreen wash. */
+html[data-skin="merlin"] .st-wrap :is(button, a, input, select):focus-visible { outline-color: #0b1d18; }
+html[data-skin="merlin"] :is(.st-ticks span.on, .done > .st-dot) { background: #3f6b5a; }
+html[data-skin="merlin"] .st-pill.on { background: #e7ede8; color: #3f6b5a; }
+html[data-skin="merlin"] .st-sec.on { background: #e7ede8; color: #0b1d18; }
+html[data-skin="merlin"] :is(.st-flash > svg, .st-payoff-counts dd em, .st-fixed-c, .st-plan-l svg) { color: #3f6b5a; }
+/* A connection's tile: bone, evergreen letters (the app's own mark stays its own; only the pastel ground changes). */
+html[data-skin="merlin"] .st-tile { background: #f3efe6; box-shadow: inset 0 0 0 1px #dfd9ca; }
+html[data-skin="merlin"] .svc-letter { color: #0b1d18; }
+
+/* Credits: earned bars are data, not an action, so not lime: the brand's mint with a sage edge; spent stays evergreen. */
+html[data-skin="merlin"] :is(.cnu-be, .cnu-key-e) { background: #b9c7bf; border-color: #3f6b5a; }
+
+/* The record's "+1" earn mark: the earn wash (globals.css --earn-wash), evergreen words. */
+html[data-skin="merlin"] .co-earn { background: color-mix(in srgb, #c9f24d 30%, #fffdf9); color: #0b1d18; }
+
+/* Messages: the screen's primary is lime with evergreen words; chips and tags on bone. */
+html[data-skin="merlin"] .ms2-btn-pine { background: #c9f24d; border-color: #c9f24d; color: #0b1d18; }
+html[data-skin="merlin"] .ms2-btn-pine:hover:not(:disabled) { background: #d5f56e; border-color: #d5f56e; }
+html[data-skin="merlin"] :is(.ms2-btn-on, .ms2-btn-mint) { border-color: #b9c7bf; }
+html[data-skin="merlin"] .ms2-btn-on { background: #e7ede8; }
+html[data-skin="merlin"] :is(.ms2-tag, .ms2-kind-plain) { background: #ebe5d8; }
+html[data-skin="merlin"] .ms2-earn { background: color-mix(in srgb, #c9f24d 30%, #fffdf9); color: #0b1d18; }
+/* Settings' section icons carry their colour as an attribute (SettingsPage.tsx): body ink, evergreen when on. */
+html[data-skin="merlin"] .st-sec > svg { stroke: #3c4b43; }
+html[data-skin="merlin"] .st-sec.on > svg { stroke: #0b1d18; }

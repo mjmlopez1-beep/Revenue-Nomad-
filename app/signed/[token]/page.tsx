@@ -11,6 +11,7 @@ import "../../sign/sign.css";
 import "../../sign/clientview.css";
 import { SentWithLine } from "../../sign/SentWith";
 import { sentWithForToken } from "@/lib/sentWithServer";
+import "../../legal/brand";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Signed copy · Revenue Nomad", robots: { index: false, follow: false }, openGraph: null, twitter: null };

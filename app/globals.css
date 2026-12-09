@@ -1426,6 +1426,62 @@ html[data-skin="merlin"] {
   --row-hover: #f7f4ec;
   --row-on: #e7ede8;
   --r-btn: 10px;
+  /* The quietest text, 4.5:1 on paper, bone and the evergreen wash. */
+  --faint: #5a6a61;
+  --ink-6: rgba(11, 29, 24, 0.06);
+  /* Illustration only (Fractions): the brand's sand, bone and gold stand in for sand and saffron. */
+  --sand: #f3efe6;
+  --sand-deep: #e9d6a8;
+  --saffron: #f2b63a;
+  --saffron-hi: #f8d594;
+}
+/* Fractions under the brand (the in-app pictures, art.tsx): the mint family becomes the brand's mint (#B9C7BF) and
+ * bone, the cloak the brand's gold-ink amber, so lime stays on buttons (the emails' icons use the same set,
+ * app/ui/fractions/icons.ts BRAND_HEX). The quiet register's tints, per surface, from paper, bone and evergreen. */
+html[data-skin="merlin"] .fx {
+  --volt: #b9c7bf;
+  --volt-soft: #f3efe6;
+  --volt-hover: #93a89f;
+  --ember: #c98a1e;
+  --pine-hover: #183329;
+  --bg: #fbf9f4;
+}
+html[data-skin="merlin"] :is(.fx-on-white, .fx-on-bg, .fx-on-mint) {
+  --fxq-ink: #93a89f;
+  --fxq-ink2: #cfd8d2;
+  --fxq-tone: #f3efe6;
+  --fxq-hill: #e7ede8;
+  --fxq-light: #f3efe6;
+  --fxq-b: #f3efe6;
+  --fxq-pop: #e9d6a8;
+}
+html[data-skin="merlin"] .fx-on-white { --fxq-bg: #fffdf9; }
+html[data-skin="merlin"] .fx-on-bg { --fxq-bg: #f3efe6; --fxq-tone: #ebe5d8; }
+html[data-skin="merlin"] .fx-on-mint { --fxq-bg: #e7ede8; --fxq-hill: #d4ded8; --fxq-light: #fffdf9; }
+html[data-skin="merlin"] .fx-on-pine {
+  --fxq-bg: #0b1d18;
+  --fxq-ink: #3f6b5a;
+  --fxq-ink2: #2a4a3e;
+  --fxq-tone: #183329;
+  --fxq-hill: #183329;
+  --fxq-light: #183329;
+  --fxq-b: #b9c7bf;
+  --fxq-pop: #3f6b5a;
+}
+/* The new look's shell tokens (app/post/shell/shell.css .tp-ui2), which the company record, rates and the shell's
+ * strips read: the brand's paper, lines and inks. */
+html[data-skin="merlin"] .tp-app.tp-ui2 {
+  --ws-ground: var(--m-bg, #f3efe6);
+  --ws-line: #d6cfbe;
+  --ws-hair: #e9e3d6;
+  --ws-strong: #bfb6a2;
+  --ws-ink: #0b1d18;
+  --ws-body: #3c4b43;
+  --ws-muted: #55655c;
+  --ws-mint: #e7ede8;
+  --ws-mint-line: #b9c7bf;
+  --ws-deep: #3f6b5a;
+  --ws-quiet: #ebe5d8;
 }
 html[data-skin="merlin"] .num {
   font-variant-numeric: tabular-nums;
