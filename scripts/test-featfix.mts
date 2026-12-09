@@ -120,7 +120,7 @@ async function main() {
   const home = src("app/post/ui3/Home.tsx");
   const shell = src("app/post/ui3/Shell.tsx");
   check("10. Home reads them", /warmTotal\(warm\)/.test(home) && /knownCount\(known\)/.test(home));
-  check("10. the sidebar reads them", /warmTotal\(/.test(shell) && /knownCount\(/.test(shell));
+  check("10. the sidebar reads them (warm paths: the one layered number, rel21)", /warmPathsTotal\(paths\.view\)/.test(shell) && /knownCount\(/.test(shell));
   const paths = src("lib/paths/index.ts");
   check("10. Your network's locked count is Warm Paths' own (foundFor lockedWays)", /locked: hide \? foundFor\(seed, s, m, nowMs\)\.lockedWays\.size : locked\.size/.test(paths));
 

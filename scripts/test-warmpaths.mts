@@ -20,6 +20,7 @@
  *     read never waits past its budget (partial, then whole).
  *  9. The screens: the opt-in copy and switch, the map's one line, Ask <First> for an intro sends only on a tap, no em
  *     dash, no tool words.
+ * 10. rel21: the sidebar's Warm Paths count is the map's number (Free too), read from ways in, held until it is in.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -167,6 +168,7 @@ async function main() {
     const line = C.mapWeekWords({ ...counts, newWeek: Math.max(1, counts.newWeek) });
     check("the weekly email's line says that number, and the layers", !!line && line.line.includes(`${n} warm path`) && line.line.includes(C.layerLine(counts)!), line);
     check("Home's tile says the layers", tile!.words.layers === C.layerLine(map!.counts) && !!tile!.words.layers);
+    check("the sidebar's Warm Paths count is the map's number (rel21)", LT.warmPathsTotal(view && "warm" in view ? view : null) === n && LT.warmPathsTotal(null) === null && LT.warmPathsTotal({}) === null, { map: n, nav: LT.warmPathsTotal(view && "warm" in view ? view : null) });
     const tb = read("lib/table.ts");
     check("the weekly email passes the map's own counts, layers included", /mapCountsOf\(seed, s, m, nowMs\)/.test(tb) && /known: mc\.known, linked: mc\.linked, sight: mc\.sight, held: mc\.held/.test(tb));
   }
@@ -276,6 +278,7 @@ async function main() {
     check("and for Ann (open) Patfield stays layer 1, with Bob's line of sight beside it", ann3.cos.get("c_pat")?.layer === 1 && ann3.cos.get("c_pat")!.sight.includes("mem_bob"));
     const fv = await P.pathsView("tok-mem_fay");
     check("and her Ways in says the same number", !!fv && "warm" in fv && fv.warm?.paths === fay!.counts.paths);
+    check("and her sidebar too: a count, never a name (rel21)", LT.warmPathsTotal(fv && "warm" in fv ? fv : null) === fay!.counts.paths);
   }
 
   /* ---------- 7. invite nudges ---------- */
@@ -386,6 +389,15 @@ async function main() {
     const am = [...head.matchAll(/--m-(amethyst|am-[a-z0-9]+|cobalt|co-[a-z0-9]+):\s*(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2], Math.round(hue(m[2]))] as const);
     check("brand: the amethyst and cobalt tokens under the brand are no purple or blue (gold and sage)", am.length >= 9 && am.every(([, , h]) => h < 190 || h > 340), am);
     check("brand: the brand's tokens outweigh the dark theme's (:root and a doubled class), and a sheet that is its own .ui3 box inside the app takes them too", /:root \.ui3\.ui3\[data-skin="merlin"\], :root \.ui3\[data-skin="merlin"\] \.ui3\.ui3 \{/.test(skin));
+  }
+
+  /* ---------- 11. rel21: one number in the sidebar ---------- */
+  console.log("\n11. One number in the sidebar");
+  {
+    const shell = read("app/post/ui3/Shell.tsx");
+    const counts = shell.slice(shell.indexOf("function useCounts()"), shell.indexOf("export function useUi3Groups"));
+    check("the sidebar's Warm Paths reads the one layered number from ways in, held until it is in", /warm: holdCount\(held\.warm, paths\.ready, warmPathsTotal\(paths\.view\)\)/.test(counts) && !/warmTotal\(/.test(counts));
+    check("ways in carries the layered count the map, Home's tile and the email read", /warm: warmLayersOf\(seed, s, m, nowMs\)\.counts/.test(read("lib/paths/index.ts")));
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

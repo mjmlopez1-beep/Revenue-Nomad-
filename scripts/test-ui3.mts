@@ -248,7 +248,8 @@ async function main() {
     check("F7: one warm list: locked companies and cold notes are not in it, and the count is its length", wl.map((r) => r.id).join() === "b,a" && M.lockedWarm(wv) === 1, wl.map((r) => r.id));
     // F4: the next move favours a company that needs the member (hiring, then odds, then fit) over a warmer path to a quiet one.
     check("F4: the next move is the company hiring for the member, ahead of a warmer path to one with no sign of need", wl[0].id === "b");
-    for (const f of ["app/post/ui3/Home.tsx", "app/post/ui3/Network.tsx", "app/post/ui3/Warm.tsx", "app/post/ui3/Shell.tsx"])
+    // The sidebar reads the one layered number instead (rel21, lib/paths/types.ts warmPathsTotal): checked in test-warmpaths.
+    for (const f of ["app/post/ui3/Home.tsx", "app/post/ui3/Network.tsx", "app/post/ui3/Warm.tsx"])
       check(`F7: ${f} reads the one warm list (warmList, or warmTotal built on it), never its own filter`, /warm(List|Total)\(/.test(read(f)) && !/rows\.filter\(isWarm\)|\.filter\(\(r\) => isWarm\(r\) && !r\.locked/.test(read(f)));
     // F19: the person the member knows who decides is never asked for an intro to themself.
     check("F19: someone in between: Request an intro", M.askOf({ direct: false, hiringNow: true, src: "google" }, "Tess").l === "Request an intro from Tess");

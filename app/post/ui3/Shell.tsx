@@ -23,7 +23,8 @@ import { useKnown, usePaths } from "../network/usePaths";
 import { store } from "../hooks";
 import { Art, MarkIcon } from "./illustrations";
 import { Ic, type IconName } from "./icons";
-import { knownCount, useTargets, useWarmShared, warmTotal } from "./data";
+import { warmPathsTotal } from "@/lib/paths/types";
+import { knownCount, useTargets, useWarmShared } from "./data";
 import { usePipeline } from "../pipelineStore";
 import { initialsOf } from "./model";
 import { SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, showCrumb, splitSoon } from "./navGroups";
@@ -110,8 +111,9 @@ function useCounts() {
   const next = {
     network: holdCount(held.network, !!k.known || k.off || k.failed, knownCount(k.known)),
     companies: holdCount(held.companies, targetsReady, t.opps.length),
-    // The same count Home and Warm Paths show (model.ts warmTotal): open and locked together.
-    warm: holdCount(held.warm, warmReady, warm.data ? warmTotal(warm.data) : null),
+    // The one warm-paths number in layers (rel21): the same your map, Home's tile, the weekly email and the bell show
+    // (lib/paths/layers.ts, over GET /api/paths' `warm`). Counts only, never a locked company's name.
+    warm: holdCount(held.warm, paths.ready, warmPathsTotal(paths.view)),
   };
   useEffect(() => {
     held = next;

@@ -300,7 +300,7 @@ export const routeTypeWord = (w: Pick<WarmRow, "direct" | "wayType">): "Direct c
 
 const ODDS_RANK: Record<string, number> = { High: 2, Medium: 1, Low: 0 };
 /**
- * The warm paths the member can act on, best first: the one list behind the nav's count, Home's
+ * The warm paths the member can act on, best first: the one list behind Home's
  * "warm ways in" and Your next move, My Network's next move and Warm Paths' picker. A locked
  * company's way in is counted apart (lockedWarm), never in this count while the list leaves it out.
  * Companies that need the member come first: an open role, then Crystal Ball's odds, then fit,
@@ -353,13 +353,14 @@ export const mapStateOf = (way: { data: unknown; failed: boolean; off: boolean }
 /** The server's own count (WarmView.lockedWays) when it is higher: a way in at a locked company outside the ranked rows still counts. */
 export const lockedWarm = (v: WarmView | null | undefined) => v?.warmCount ? v.warmCount.locked : Math.max((v?.rows ?? []).filter((r) => isWarm(r) && (r.locked || !r.name)).length, v?.lockedWays ?? 0);
 /**
- * Companies with a warm way in, open and locked together: the one count Home, the nav and Warm Paths show after a
+ * Companies with a warm way in, open and locked together: the one count Home and Warm Paths show after a
  * contacts import (features audit F26: three numbers on three screens before).
  */
 /** The server's count (WarmView.warmCount, lib/countRules.ts) over every company; an older answer is counted from its rows. */
 export const warmTotal = (v: WarmView | null | undefined) => (v?.warmCount ? v.warmCount.companies : warmList(v).length + lockedWarm(v));
 /**
- * The one warm-path count every screen shows (Home, the nav, My Network, Warm Paths, the import's answer): warmTotal of
+ * The warm-path count Home's KPI, My Network, Warm Paths and the import's answer show (the sidebar reads the layered
+ * number, lib/paths/types.ts warmPathsTotal): warmTotal of
  * Warm Paths' list once it is in, else the server's own count of locked ways in (the same foundFor count, lib/paths).
  */
 export const warmPathCount = (v: WarmView | null | undefined, serverLocked = 0) => (v ? warmTotal(v) : serverLocked);

@@ -41,7 +41,7 @@ export function loadWarm(force = false): Promise<void> {
   return run;
 }
 // A file imported or removed anywhere (My Network, Warm Paths, Settings): the list is read again, so every warm-path count
-// (warmTotal: Home, the nav, My Network, Warm Paths) moves together.
+// (warmTotal: Home, My Network, Warm Paths) moves together; the sidebar's layered number reloads with ways in.
 onPathsChanged(() => void loadWarm(true));
 
 export function useWarmShared(): WarmSnap {

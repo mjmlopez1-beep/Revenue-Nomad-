@@ -174,7 +174,7 @@ async function main() {
   const warm = await C.warmPaths(jo);
   check("the server's count is there", !!warm && warm.companies > 0, warm);
   check("GET /api/paths?warm=1 carries the count", wv.warmCount?.companies === warm!.companies && wv.warmCount.locked === warm!.locked, [wv.warmCount, warm]);
-  check("the pages (Home, the nav, Warm Paths) read warmTotal: the same number", UM.warmTotal(wv) === warm!.companies && UM.lockedWarm(wv) === warm!.locked);
+  check("the pages (Home, Warm Paths) read warmTotal: the same number", UM.warmTotal(wv) === warm!.companies && UM.lockedWarm(wv) === warm!.locked);
   check("open and locked add up", warm!.open + warm!.locked >= warm!.companies && warm!.open <= warm!.companies, warm);
   check("the connector's smart_ways_in and counts say the same number", (acc.smart_ways_in ?? "").startsWith(R.warmLine(warm!.companies)) && acc.counts?.warm_paths === R.warmLine(warm!.companies), [acc.smart_ways_in, acc.counts]);
   check("the list's own count is the fitting companies, never its 300-row cap", wv.warmCount!.fitting === wv.total && wv.rows.length <= 300);
