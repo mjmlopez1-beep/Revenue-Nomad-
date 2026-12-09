@@ -166,6 +166,25 @@ async function main() {
   const pl = starter ? model.placeFilters(starter.place) : null;
   const listed = pl ? model.applyFilters(model.rowsFor("companies", infos), pl.f, pl.v ?? "all", "", me, true).rows.length : -1;
   check("the Your ideal client list holds the same companies", listed === fit, { listed, fit });
+  // Fix3 #3: a list saved from Find is the list its preview counted (37 in the preview was 7 in the table: the ideal
+  // client was written out as hard filters, which dropped every company with a part not on file).
+  {
+    const on = { ...model.EMPTY_FILTERS, icp: true };
+    const run = FM.findRun("companies", infos, me, on, "", "best", null);
+    const saved = FM.listPlace("companies", on, "", "best", me.icp);
+    const sp = model.placeFilters(saved.place);
+    const inTable = model.applyFilters(model.rowsFor(sp.t ?? "companies", infos), sp.f, sp.v ?? "all", sp.q, me, true).rows.length;
+    check("Find's preview count is the saved list's rows: one definition of the filter", run.n === inTable && run.n > fit, { preview: run.n, inTable, fit });
+    const hard = model.applyFilters(model.rowsFor("companies", infos), model.withIcpSpelled(on, me.icp), "all", "", me, true).rows.length;
+    check("...which the ideal client written out as hard filters was not (the bug)", hard < run.n, { hard, preview: run.n });
+    check("...and the alert still spells the ideal client out for the email", JSON.stringify(saved.criteria) === JSON.stringify(model.criteriaOf(model.withIcpSpelled(on, me.icp), null)));
+    const sx = FM.icpSplit(run.rows, on, me);
+    check("the preview says what its count is: the fit (the one count), and the ones that might, apart", sx?.fit === fit && sx.fit + sx.might === run.n && /fit your ideal client, \d+ might \(a part is not on file\)/.test(FM.icpSplitWords(sx!)), sx);
+    check("...and nothing with the ideal client off", FM.icpSplit(run.rows, { icp: false }, me) === null);
+    const findSrc = src("app/post/find/Find.tsx");
+    check("Find saves through that one definition and no longer says N in your ideal client", findSrc.includes("listPlace(p.kind, p.f, p.q, p.sort, me.icp)") && !findSrc.includes("in your ideal client\" : \"\"") && findSrc.includes("icpSplitWords(split)"));
+    check("a saved list of companies opens as the list itself, in the table", tp.includes('if (x.t === "companies") setTargetsMode("table");') && src("app/post/ui3/Targets.tsx").includes("useSyncExternalStore(onTargetsMode, targetsMode"));
+  }
   check("Home's market strip and Find card read it", home2.includes("const market = hasIcp ? infos.filter((i) => fitsIcp(me.icp, i.c)) : infos;") && home2.includes("icpFitCount(infos, me.icp)"));
   check("Settings reads it", src("app/post/settings/SettingsPage.tsx").includes("list.filter((i) => fitsIcp(d.icp, i.c))"));
   const wb = src("app/post/workbench/CompaniesWorkbench.tsx");

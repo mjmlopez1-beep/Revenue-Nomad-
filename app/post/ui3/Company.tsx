@@ -32,7 +32,7 @@ import { Ui3HeaderCtx, useUi3Head, useUi3Header } from "./head";
 import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, useTargets } from "./data";
 import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, Traits, Wait } from "./parts";
-import { ENRICH_TIP, FITS_IDEAL, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, lockedLine, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth } from "./model";
+import { ENRICH_TIP, FITS_IDEAL, RECONNECT_SAY, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, lockedLine, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth } from "./model";
 import { Graph, GraphLegend } from "./Graph";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
@@ -257,6 +257,8 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
   const draftRef = tailRef ?? leaderRef;
   const [noteTo, setNoteTo] = useState<PersonRef | "company" | null>(null);
   const openDraft = () => setNoteTo(draftRef ?? "company");
+  /** The company is still locked for the member: its main button is See what opens it, and the tiles offer no move of their own. */
+  const tileLocked = !!i.c.hidden || (!!i.c.found && !i.c.unlocked);
   // A note marked sent here already: the button says so and drafts the follow-up (Mark as sent answers with the pipeline, so this changes at once).
   const sentHere = !!usePipeline(false).view?.entries.some((e) => e.company === id && !!e.dates.sent);
   const draftFirst = draftRef?.named && draftRef.label ? draftRef.label.trim().split(/\s+/)[0] : null;
@@ -332,8 +334,9 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
             ) : best && best.src !== "direct" ? (
               // The person the member knows decides: talk to them, never an intro to themself.
               <button type="button" className="m-btn m-btn-primary" onClick={ask}>
-                <Ic n="cal" />
-                {role ? "Discuss opportunity" : "Reconnect"}
+                <Ic n={role ? "cal" : "send"} />
+                {/* The old one-word label said nothing of what the button does (fix3 #10): it opens the drafted catch-up note. */}
+                {role ? "Discuss opportunity" : RECONNECT_SAY}
               </button>
             ) : best ? (
               // A cold note, nobody in between: the note opens here, at once (never a trip to Warm Paths to find it).
@@ -428,7 +431,14 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
             <div>
               <p className="m-eyebrow">Network</p>
               <b>{people.length ? `${people.length} there` : wayWait ? "Looking" : via && !viaFellow ? `Through ${via.label.split(" ")[0]}` : "Nobody there yet"}</b>
-              <span className="m-small">{people.length ? people[0].title ?? "Someone you know" : wayWait ? "One moment" : viaFellow ? `A fellow fractional, ${via!.locked ? "on Merlin" : via!.label.split(" ")[0]}, can help` : via ? "Someone you know knows them" : "Connect your network"}</span>
+              {/* A line that names an action is the action (fix3 #10): Connect your network opens the picker, here. */}
+              {people.length || wayWait || via || i.c.hidden ? (
+                <span className="m-small">{people.length ? people[0].title ?? "Someone you know" : wayWait ? "One moment" : viaFellow ? `A fellow fractional, ${via!.locked ? "on Merlin" : via!.label.split(" ")[0]}, can help` : via ? "Someone you know knows them" : "Shows once the company is open"}</span>
+              ) : (
+                <span className="m-small cv-cell-act">
+                  <ConnectContacts className="m-link" />
+                </span>
+              )}
             </div>
           </div>
           <div className="cv-cell">
@@ -447,7 +457,16 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
               ) : (
                 <>
                   <b>{best ? (best.between === 0 ? (best.src === "direct" ? "Write to them yourself" : "Who decides, in your network") : best.between === 1 ? "1 introduction" : `${best.between} introductions`) : sways.length ? "Through a fractional" : "Three next steps"}</b>
+                  {best && !tileLocked ? (
+                    // "Write to Dana" read as a button and did nothing: it is one now, the same move as the page's main button.
+                    <span className="m-small cv-cell-act">
+                      <button type="button" className="m-link" data-way-go onClick={best.between > 0 || best.src !== "direct" ? ask : openDraft}>
+                        {best.short}
+                      </button>
+                    </span>
+                  ) : (
                   <span className="m-small">{best ? best.short : sways.length ? (sways[0].s.name ? `${sways[0].s.name.split(" ")[0]} held a seat there` : "A fractional who held a seat there") : "No warm path yet"}</span>
+                  )}
                 </>
               )}
             </div>

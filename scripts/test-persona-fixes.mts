@@ -97,7 +97,10 @@ async function main() {
   const pvSome = A.previewLine({ match: 14, hiring: 3, view: { name: "x", n: 24 }, fn: "Marketing", outside: 2 }, 3);
   check('onboarding promises only roles in the member\'s function: "3 companies that fit are hiring for Marketing now"', pvSome === "3 companies that fit are hiring for Marketing now. Crystal Ball lists them today.", pvSome);
   const pvNone = A.previewLine({ match: 14, hiring: 0, view: { name: "x", n: 24 }, fn: "Marketing", outside: 8 }, 3);
-  check("none in the member's function: it says so, and offers the nearest set (roles outside the ideal client, in Hiring now)", /^14 companies fit\. None is hiring for Marketing right now/.test(pvNone) && /8 outside your ideal client are, in Hiring now\./.test(pvNone), pvNone);
+  check("none in the member's function: it says so, and offers the nearest set (roles outside the ideal client, in Hiring now)", /^14 companies fit\. None is hiring for Marketing right now/.test(pvNone) && / 8 companies outside your ideal client are hiring\. They are in Hiring now\.$/.test(pvNone), pvNone);
+  // fix3 #9: one company read "1 company outside your ideal client is, in Hiring now."
+  const pvOne = A.previewLine({ match: 78, hiring: 0, view: null, fn: "Sales", outside: 1 }, 3);
+  check("one company outside the ideal client reads as a sentence", pvOne === "78 companies fit. None is hiring for Sales right now; Crystal Ball adds one the day it opens. 1 company outside your ideal client is hiring. It is in Hiring now.", pvOne);
   const pvView = A.previewLine({ match: 14, hiring: 0, view: { name: "x", n: 24 }, fn: "Marketing", outside: 0 }, 3);
   check("none anywhere: the nearest set is the first saved view", /None is hiring for Marketing right now/.test(pvView) && /Your first saved view lists 24 that may need Marketing next\./.test(pvView), pvView);
   check("the onboarding preview reads the day-one count, never every function's hiring", /hiring: c\.roles\.yours/.test(src("app/onboard/audit.ts")) && /c\.roles\.yours/.test(src("app/onboard/Setup.tsx")));

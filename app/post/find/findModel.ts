@@ -11,14 +11,14 @@
 import type { FractionalRec, Me } from "@/lib/tableTypes";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import {
-  EMPTY_FILTERS, ENDED_WINDOWS, FIT_STEPS, LIST_OPTIONS, SIGNAL_LABEL, TOGGLE_LABEL, applyFilters, endedLabel, endedTest, icpEmpty, icpMatch,
+  EMPTY_FILTERS, ENDED_WINDOWS, FIT_STEPS, LIST_OPTIONS, SIGNAL_LABEL, TOGGLE_LABEL, absolutePlace, applyFilters, criteriaOf, endedLabel, endedTest, fitsIcp, icpEmpty, icpMatch, withIcpSpelled,
   isFirm, isOpenRole, known, listedDays,
   notMineLabel, RAISED_WINDOWS, raisedLabel, rowsFor, shown, signalTest, sortRows, sortsFor,
   type CoInfo, type Facets, type Filters, type ListKey, type RecordType, type Row, type SignalKey, type SortKey, type ToggleKey,
 } from "../model";
 import type { AskFilters, AskKind } from "@/lib/ask";
 import { HIRED_WINDOWS } from "@/lib/hired";
-import { rankLike } from "./lookalikes";
+import { likeCriteria, rankLike } from "./lookalikes";
 import { TRIAL_OPENS_SAY } from "@/lib/priceWords";
 
 export type FindKind = AskKind | "lookalikes";
@@ -287,6 +287,45 @@ export function findRun(kind: FindKind, infos: CoInfo[], me: Me, f: Filters, q: 
     return { rows: sorted, facets, fractionals: fr, n: fr?.length ?? 0 };
   }
   return { rows: sorted, facets, fractionals: null, n: sorted.length };
+}
+
+/**
+ * A Find list as it is saved: the place the table opens it at, and what its weekly alert looks for.
+ * The place keeps the filters as the preview ran them, the ideal client as its own switch (Filters.icp), so the table
+ * opened from the list holds the very rows the preview counted. Written out as hard Industry, Size, Revenue and
+ * Country filters it was a narrower list (a company with a part not on file fell out: "37 companies" saved as 7).
+ * The alert's criteria still spell the ideal client out: the email reads facts, not the member's profile.
+ */
+export function listPlace(kind: FindKind, f: Filters, q: string, sort: SortKey, icp: Me["icp"]): { place: string; criteria: ReturnType<typeof criteriaOf> } {
+  const type = KIND_TYPE[kind];
+  const tab = kind === "roles" ? "hiring" : "all";
+  const fnOne = f.fn.length === 1 ? f.fn[0] : null;
+  const kept: Filters = { ...f, icp: f.icp && !icpEmpty(icp) };
+  const spelled = withIcpSpelled(f, icp);
+  const criteria = spelled.like.length ? { ...criteriaOf({ ...spelled, like: [] }, fnOne), ...likeCriteria(spelled.like) } : criteriaOf(spelled, fnOne);
+  return { place: absolutePlace({ t: type, v: tab, s: sort, f: kept, q }), criteria };
+}
+
+/**
+ * What the preview's count is made of while the ideal client is on: the companies that fit it (fitsIcp, the one count
+ * set-up, Home and Target Companies give) and the ones that might, where a part it asks for is not on file. Null when
+ * the ideal client is off or not set. Each company once.
+ */
+export function icpSplit(rows: Row[], f: Pick<Filters, "icp">, me: Pick<Me, "icp">): { fit: number; might: number } | null {
+  if (!f.icp || icpEmpty(me.icp)) return null;
+  const seen = new Set<string>();
+  let fit = 0;
+  for (const r of rows) {
+    if (seen.has(r.i.c.id)) continue;
+    seen.add(r.i.c.id);
+    if (fitsIcp(me.icp, r.i.c)) fit++;
+  }
+  return { fit, might: seen.size - fit };
+}
+/** "78 fit your ideal client, 309 might (a part is not on file)". */
+export function icpSplitWords(x: { fit: number; might: number }): string {
+  const n = (v: number) => v.toLocaleString("en-US");
+  return x.might ? `${n(x.fit)} fit your ideal client, ${n(x.might)} might (a part is not on file)` : `${x.fit === 1 ? "it fits" : "all fit"} your ideal client`;
 }
 
 /** "Inside these N companies": how many of the rows have each, and the filter each turns on. */

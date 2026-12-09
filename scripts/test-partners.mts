@@ -55,6 +55,8 @@ check(
 );
 check("Message: a role without Fractional, and no role, read right", W.seatWords("VP Marketing", "Marketing") === "the fractional VP Marketing seat" && W.seatWords(null, "Finance") === "the fractional Finance seat" && W.seatWords("Interim CFO", null) === "the interim CFO seat");
 check("Message: no title reads from the function, else a fractional leader", W.myWords("", "RevOps") === "a fractional RevOps leader" && W.myWords(null, null) === "a fractional leader" && W.myWords("Fractional CRO at Acme", "Sales") === "a fractional CRO");
+// fix3 #9: a title that is only the function ("Sales") drafted "I'm a fractional Sales".
+check("Message: a title that is only a function reads as a role (a fractional Sales leader)", W.myWords("Sales", "Sales") === "a fractional Sales leader" && W.myWords("Fractional Sales", null) === "a fractional Sales leader" && W.myWords("sales leader", null) === "a fractional Sales leader" && W.myWords("VP Sales", "Sales") === "a fractional VP Sales" && W.bareFunction("Fractional CMO") === null);
 const icp = { industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: ["United States"] };
 check("kinds of clients from an Ideal Fractional Profile", W.clientKinds(icp) === "SaaS companies of 51–200 people in the US", W.clientKinds(icp));
 check("no profile, no kinds", W.clientKinds(null) === null && W.clientKinds({ industries: [], employees: [], revenue: [], countries: [] }) === null);

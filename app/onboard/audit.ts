@@ -24,7 +24,7 @@
  * A profile link is read on the device only, for the name in it: it is never opened, sent or kept.
  */
 import type { SetupDraft } from "@/lib/setupDraft";
-import type { CompanyRec, EngagementRec, Icp, IcpKey, Me, SavedViewCriteria } from "@/lib/tableTypes";
+import type { CompanyRec, EngagementRec, Icp, IcpKey, Me, OnboardDraft, SavedViewCriteria } from "@/lib/tableTypes";
 import { FUNCTIONS, functionOf } from "@/lib/tableFields";
 import { ICP_KEYS, ICP_WORDS, learnIcp, type ClientFacts } from "@/lib/idealClient";
 import { coFitFacts, icpEmpty, isLeaderHire, mySeats, namedFn, shown, type CoInfo } from "@/app/post/model";
@@ -519,7 +519,7 @@ export function previewLine(pv: Pick<AuditPreview, "match" | "hiring" | "view"> 
   if (pv.hiring > 0) return `${pv.hiring === 1 ? "1 company that fits is" : `${n(pv.hiring)} companies that fit are`} hiring${forFn} now. Crystal Ball lists ${pv.hiring === 1 ? "it" : "them"} today.`;
   if (pv.match > 0) {
     const near = pv.outside
-      ? ` ${pv.outside === 1 ? "1 company outside your ideal client is" : `${n(pv.outside)} outside your ideal client are`}, in Hiring now.`
+      ? ` ${pv.outside === 1 ? "1 company outside your ideal client is hiring. It is" : `${n(pv.outside)} companies outside your ideal client are hiring. They are`} in Hiring now.`
       : pv.view?.n
         ? ` Your first saved view lists ${n(pv.view.n)} that may need ${pv.fn ?? "you"} next.`
         : "";
@@ -538,7 +538,7 @@ export function auditPreview(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPick
   const c = idealCounts(infos, me, { fn: pr.fn, icp, before: pr.before.picks, suggested });
   const fv = infos.length ? firstView(infos, me, { fn: pr.fn, icp, before: pr.before.picks, suggested }) : null;
   const seeds = [...new Set(pr.clients.filter((x) => clientOn(x, p) && x.companyId).map((x) => x.companyId!))];
-  const like = likeStep(infos, me, seeds);
+  const like = likeStep(infos, me, seeds, [], icp);
   return { match: c.match, total: c.total, hiring: c.roles.yours, fn: namedFn(pr.fn), outside: c.roles.yoursOutside, view: fv ? { name: fv.name, n: fv.rows.length } : null, like: like.empty ? 0 : like.ranked.length };
 }
 
@@ -590,7 +590,7 @@ export function confirmPlan(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks
   const icp = icpOfChips(pr.chips);
   const suggested = beforeOrder(infos, pr.fn).suggested;
   const seeds = [...new Set(pr.clients.filter((x) => clientOn(x, p) && x.companyId).map((x) => x.companyId!))];
-  const like = likeStep(infos, me, seeds);
+  const like = likeStep(infos, me, seeds, [], icp);
   const fv = infos.length && pr.fn ? firstView(infos, me, { fn: pr.fn, icp, before: pr.before.picks, suggested }) : null;
   return {
     seats,
@@ -626,4 +626,32 @@ export const looksLikeSite = (v: string) => /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]
 /** The quick path's answers as the audit reads them: up to three clients by name (a website is swapped for the company's name once it is found). */
 export function quickRoles(clients: string[]): RoleRow[] {
   return cleanRoles(clients.map((c) => ({ company: c.trim(), title: "" })).filter((r) => r.company && !looksLikeSite(r.company))).slice(0, QUICK_CLIENTS);
+}
+
+/* ---------- Not now, then Finish setting up on another device ---------- */
+
+/** What the first screens of set-up hold when the member says Not now: the function, the country, the companies typed. */
+export interface StartAnswers {
+  fn: string | null;
+  country: string | null;
+  /** The companies given so far, by name (picked, typed and not picked yet, or read from a profile). */
+  companies: string[];
+}
+/**
+ * Those answers as the server's draft (OnboardDraft, step 1: before the step-by-step path's first screen), so Finish
+ * setting up shows them again in any browser. This device keeps the whole screen itself; the server keeps only what
+ * the member said (fix3 #8: with nothing on the server, set-up came back at "Pick one way to start", the function gone).
+ * Null when nothing was given.
+ */
+export function startDraft(a: StartAnswers, at = new Date().toISOString()): OnboardDraft | null {
+  const names = [...new Set(a.companies.map((n) => n.trim()).filter((n) => n.length > 1))].slice(0, 20);
+  if (!a.fn && !names.length) return null;
+  return { step: 1, function: a.fn, title: "", icp: a.country ? { industries: [], employees: [], revenue: [], countries: [a.country] } : null, before: null, roles: false, email: true, clients: names.map((n) => `name:${n}`), views: [], saved: null, at };
+}
+/** The draft read back where this device kept nothing: the function, the country and the companies, on the three questions. Null with nothing to show. */
+export function startFromDraft(d: Pick<OnboardDraft, "step" | "function" | "icp" | "clients"> | null | undefined): StartAnswers | null {
+  if (!d || d.step > 1) return null;
+  const companies = (d.clients ?? []).filter((c) => c.startsWith("name:")).map((c) => c.slice(5).trim()).filter(Boolean);
+  if (!d.function && !companies.length) return null;
+  return { fn: d.function ?? null, country: d.icp?.countries?.[0] ?? null, companies };
 }

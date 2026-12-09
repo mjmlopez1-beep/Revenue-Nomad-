@@ -815,12 +815,29 @@ export function likeShared(parts: ReturnType<typeof likeParts>, r: Row): LikeTra
   }
   return out;
 }
-/** A company like the profile: not a seed, not in the member's pipeline, sharing at least `min` traits. */
-export function likeTest(tokens: readonly string[]): (r: Row) => boolean {
+/**
+ * A company like the profile: not a seed, not in the member's pipeline, sharing at least `min` traits.
+ * `countries`: the member's country choice (their ideal client's). With one set, a company on file in
+ * another country is left out, and a company with no country on file stays (nothing says it is elsewhere).
+ */
+export function likeTest(tokens: readonly string[], countries: readonly string[] = []): (r: Row) => boolean {
   const parts = likeParts(tokens);
   if (!parts.traits.length) return () => false;
-  return (r) => !parts.seeds.has(r.i.c.id) && !memberSets.pipeline?.has(r.i.c.id) && likeShared(parts, r).length >= parts.min;
+  const want = new Set(countries.map(countryKey));
+  const here = (r: Row) => {
+    if (!want.size) return true;
+    const c = countryOf(r.i.c);
+    return !c || want.has(countryKey(c));
+  };
+  return (r) => !parts.seeds.has(r.i.c.id) && !memberSets.pipeline?.has(r.i.c.id) && here(r) && likeShared(parts, r).length >= parts.min;
 }
+/** "in the US or the UK", the country choice a lookalike list keeps to, or "" with none. */
+export const likeCountryWords = (countries: readonly string[] | null | undefined): string => {
+  const xs = (countries ?? []).map(countryShort);
+  if (!xs.length) return "";
+  const the = xs.map((x) => (x === "US" || x === "UK" ? `the ${x}` : x));
+  return `in ${the.length > 1 ? `${the.slice(0, -1).join(", ")} or ${the[the.length - 1]}` : the[0]}`;
+};
 
 /* ---------- Find's signals: what the member's own data and the company's news say ---------- */
 
@@ -1424,7 +1441,7 @@ function clauses(f: Filters, tab: Tab, q: string, me: Me): Clause[] {
   for (const k of SIGNAL_KEYS) if (f[k]) out.push({ group: k, test: signalTest(k) });
   if (f.endedWithin > 0) out.push({ group: "endedWithin", test: endedTest(f.endedWithin, f.fn) });
   if (f.raisedWithin > 0) out.push({ group: "raisedWithin", test: raisedTest(f.raisedWithin) });
-  if (f.like.length) out.push({ group: "like", test: likeTest(f.like) });
+  if (f.like.length) out.push({ group: "like", test: likeTest(f.like, me.icp?.countries ?? []) });
   // Recently hired: a hire in the functions picked, inside the window (lib/hired.ts).
   if (hiredOn(f)) {
     const now = Date.now();

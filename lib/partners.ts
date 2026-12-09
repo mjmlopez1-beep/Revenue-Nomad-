@@ -13,7 +13,7 @@
  * imports only from lib/ (relative paths): the server's modules load without the app's "@/" paths.
  */
 import type { Icp } from "./tableTypes";
-import { RN_EMPLOYEES, RN_REVENUE, industryWords } from "./tableFields";
+import { FUNCTIONS, RN_EMPLOYEES, RN_REVENUE, industryWords } from "./tableFields";
 
 /**
  * Picked bands as ranges, as the table's pill says them (app/post/model.ts bandRange): neighbours
@@ -78,9 +78,22 @@ export function seatWords(role: string | null | undefined, fn: string | null | u
   return f && f !== "Other" ? `the fractional ${f} seat` : "a fractional seat";
 }
 
+/**
+ * A title that is only a function's name ("Sales", "Fractional Sales", "sales leader"): the function, as the platform
+ * spells it. Null for a real title ("VP Sales"). A function alone is no role noun, so a note never reads
+ * "I'm a fractional Sales" (fix3 #9).
+ */
+export function bareFunction(title: string | null | undefined): string | null {
+  const t = titleOnly(title).replace(/^fractional\s+/i, "").replace(/\s+(?:leader|lead)$/i, "").trim().toLowerCase();
+  if (!t) return null;
+  return FUNCTIONS.find((f) => f !== "Other" && f !== "Executive" && f.toLowerCase() === t) ?? null;
+}
+
 /** "a fractional VP Sales", from the member's title, else "a fractional Sales leader", else "a fractional leader". */
 export function myWords(title: string | null | undefined, fn: string | null | undefined): string {
   const t = titleOnly(title);
+  const bare = bareFunction(t);
+  if (bare) return `a fractional ${bare} leader`;
   if (t && !/^member$/i.test(t)) return `a fractional ${t.replace(/^fractional\s+/i, "")}`;
   const f = flat(fn);
   return f && f !== "Other" && f !== "Executive" ? `a fractional ${f} leader` : "a fractional leader";

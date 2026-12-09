@@ -267,6 +267,9 @@
 .u3p .cv-cell:first-child { border-left: 0; }
 .u3p .cv-cell b { display: block; font-size: var(--m-fs-16); font-weight: 650; margin-top: 6px; }
 .u3p .cv-cell .m-small { display: block; margin-top: 2px; }
+/* A tile's line that is a move (Connect your network, Write to Dana): a real text button, with a finger-sized target. */
+.u3p .cv-cell .cv-cell-act .m-link { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; background: none; border: 0; text-align: left; }
+.u3p .cv-cell .cv-cell-act .m-link .m-ic { width: 14px; height: 14px; }
 .u3p .cv-ic { width: 48px; height: 48px; border-radius: 99px; display: grid; place-items: center; flex: none; }
 .u3p .cv-ic svg { width: 22px; height: 22px; }
 .u3p .cv-ic.gold { background: var(--m-gold-wash); color: var(--m-gold-ink); } .u3p .cv-ic.co { background: var(--m-co-wash); color: var(--m-co-ink); }

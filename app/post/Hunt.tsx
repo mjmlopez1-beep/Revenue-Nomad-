@@ -670,7 +670,7 @@ export function SaveViewSheet({
         </button>
         <p className="hunt-note">
           {!emailOn
-            ? "Email isn't switched on for the pilot yet. Your view is saved, and the weekly email starts once it is. A tool you connect to Merlin (Integrations) can open this view too."
+            ? "Merlin is not sending email yet. Your view is saved, and the weekly email starts when it does. A tool you connect to Merlin (Integrations) can open this view too."
             : hires
               ? "The weekly email lists the companies that newly match this view, when a hire like this one is added. Slack gets them too if you connect it (Integrations)."
               : "The weekly email lists the open roles that came in matching this view. A tool you connect to Merlin (Integrations) can open this view too."}

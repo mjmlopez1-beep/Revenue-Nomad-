@@ -32,6 +32,7 @@ import { isBuyer } from "../moves";
 import { styleOf, expandContractions, type VoiceStyle } from "../voice";
 import { addressProblem } from "../send";
 import { neverWhy } from "../clay/rules";
+import { bareFunction } from "../partners";
 import { pathsOn } from "../paths/index";
 import { pipelineViewFor } from "../pipelineActions";
 import { STAGE_WORDS } from "../pipeline";
@@ -279,7 +280,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
       : i.fnState.hired.length
         ? `${i.c.name} has worked with fractional leaders before`
         : `what ${i.c.name} is building`;
-  const note = outreachNote(v, { first, myFirst: myFull.split(/\s+/)[0], myFull, myAs: me.title ? `${/^[aeiou]/i.test(me.title.trim()) ? "an" : "a"} ${me.title.trim()}` : fn ? `a fractional ${fn} leader` : "a fractional leader", company: i.c.name, why });
+  const note = outreachNote(v, { first, myFirst: myFull.split(/\s+/)[0], myFull, myAs: bareFunction(me.title) ? `a fractional ${bareFunction(me.title)} leader` : me.title ? `${/^[aeiou]/i.test(me.title.trim()) ? "an" : "a"} ${me.title.trim()}` : fn ? `a fractional ${fn} leader` : "a fractional leader", company: i.c.name, why });
   // The address: the member's own lookup (recipientModel), then the send rules, then never California, outside the US or opted out.
   const rcpt = p ? recipientEmail({ record: p, companyId: i.c.id }) : null;
   let gmail: string | null = null;

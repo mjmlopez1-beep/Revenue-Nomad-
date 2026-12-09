@@ -316,6 +316,14 @@ check("no seats: the step is skipped with an honest line, nothing ranked, nothin
 const bare = co("Bare Seat Co", [seat({ type: v("Fractional"), operator: v("Olive Onboard") }, { yours: true })]);
 check("a seat with nothing on file to match: said so, nothing ranked", likeStep(deriveAll([bare, openLike]), ME2, [bare.id]).empty === "noTraits");
 const setupSrc = ["Setup.tsx", "SetupSeats.tsx", "SetupKnow.tsx"].map((f) => readFileSync(`app/onboard/${f}`, "utf8")).join("\n");
+// fix3 #8: a member who picked their function and skipped the rest was told "Nothing is set up yet".
+{
+  const SM = await import("../app/onboard/setupModel");
+  const picked = SM.doneHead(0, 7, null, "Sales");
+  check("the done screen names the function a member picked, though no step is done", picked.head === "Your function is set: Sales" && /^Merlin shows you Sales work first\. /.test(picked.sub) && !/Nothing is set up/.test(picked.head + picked.sub), picked);
+  check("with no function either it still says nothing is set up; with steps done, You are set up", SM.doneHead(0, 7, null, null).head === "Nothing is set up yet, and that is fine" && SM.doneHead(0, 7, null, "Other").head === "Nothing is set up yet, and that is fine" && SM.doneHead(2, 7, null, "Sales").head === "You are set up" && SM.doneHead(2, 7, "Dotmark", "Sales").head === "You are set up, and Dotmark is open");
+  check("the done screen reads the head from the one function and lists the function with the steps", /const head = doneHead\(six\.done, six\.of, p\.opened, me\.function \?\? null\)/.test(setupSrc) && /<strong>Your function: \{me\.function\}<\/strong>/.test(setupSrc));
+}
 check("the set-up seeds lookalikes with the member's seats and saves the list with likeListAction", /likeStep\(infos, me, seedIds/.test(setupSrc) && /seats\.map\(\(s\) => s\.i\.c\.id\)/.test(setupSrc) && /likeListAction\(like\.tokens, alertOn\)/.test(setupSrc));
 check("the ideal client's count: what fits, inside the table's count", (() => {
   const c = idealCounts(likeInfos, ME2, { fn: "Sales", icp: { ...US, countries: [], industries: ["Software"] }, before: null, suggested: ["Marketing"] });

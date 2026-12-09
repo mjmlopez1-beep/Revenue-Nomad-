@@ -3,28 +3,28 @@
 /**
  * Add a deal, and Add from a list (Pipeline.dc.html's two side panels).
  *
- *   Add a deal       pick a company: any the member can see (typed by name or website), one found
- *                    by its exact name or website, or one not on Merlin yet, added from its website
- *                    (AddCompany, as a proposal adds a client). Then the seat pitched, what it is
+ *   Add a deal       the company, in the shared company field (app/ui/CompanyField.tsx): it suggests as
+ *                    the member types and takes a name or a website in any form. One they can see is
+ *                    that company, one found by its exact name or website is too, and one Merlin
+ *                    doesn't have yet is added with the deal, as they named it. Then the seat pitched, what it is
  *                    worth a month (the member's own figure, with the benchmark range as a hint),
  *                    and the stage to start it in. Free: adding a deal never spends a credit.
  *   Add from a list  companies on the member's own lists (opened, the ideal client, followed) not
  *                    in the pipeline yet. A company they can see adds free; a locked one opens
  *                    first, asked and priced before anything is spent (ui.unlock).
  */
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { LINE, STAGE_WORDS, pitchesFor, type MoveStage } from "@/lib/pipeline";
 import type { Benchmarks, CompanyRec } from "@/lib/tableTypes";
 import { COMPANY_PRICE } from "@/lib/tableFields";
-import { normaliseSite } from "@/lib/proposals/startCall";
 import { CompanyLogo, IconX, LockedName, useToast } from "../../ui/shared";
-import { useExactFind } from "../../ui/find";
+import { CompanyField, type CompanyValue } from "../../ui/CompanyField";
+import { findCompany } from "../../ui/find";
 import { useUi } from "../ui";
 import { icpEmpty, icpMatch, shown, type CoInfo } from "../model";
 import { useApp } from "../shell/pages";
 import { pipelineAct } from "../pipelineStore";
-import { AddCompany } from "../AddCompany";
-import { VALUE_SHAPE, dealValue, money } from "./model";
+import { ADD_DEAL_SAY, VALUE_SHAPE, dealCompany, dealValue, money } from "./model";
 
 /**
  * The benchmark's hint beside the value box: "Members charge $7,500 to $11,000 a month for Sales at
@@ -57,8 +57,13 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
-  const [text, setText] = useState("");
-  const [picked, setPicked] = useState<{ id: string; name: string; i?: CoInfo } | null>(null);
+  /** The company as the field holds it (CompanyField): a chip once the member picks or types one. */
+  const [co, setCo] = useState<CompanyValue | null>(null);
+  /** The company on Merlin the deal goes to. `fresh`: not on Merlin yet, added with the deal, as the member named it. */
+  const [picked, setPicked] = useState<{ id: string; name: string; i?: CoInfo } | { fresh: CompanyValue; name: string } | null>(null);
+  /** On Merlin by that exact name or website, still locked for the member: it opens first (asked and priced). */
+  const [lockedRec, setLockedRec] = useState<CompanyRec | null>(null);
+  const [looking, setLooking] = useState(false);
   const pitches = pitchesFor(c.me.function);
   const [pitch, setPitch] = useState<string>(pitches[0]);
   const [other, setOther] = useState("");
@@ -68,37 +73,62 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
   const [err, setErr] = useState<string | null>(null);
   /** The value box's own error, said under it (the server's answer about the value lands here too). */
   const [valErr, setValErr] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [now, setNow] = useState(0);
-  const q = text.trim().toLowerCase();
-  const matches = useMemo(() => (q.length < 2 || picked ? [] : c.infos.filter((i) => !i.c.hidden && i.nameHay.toLowerCase().includes(q)).slice(0, 6)), [q, c.infos, picked]);
-  const [found] = useExactFind(text, !picked && q.length >= 3 && matches.length === 0, now);
-  const site = normaliseSite(text) && /\./.test(text) ? normaliseSite(text) : null;
-  /** A company picked: what was said about the company before (Pick the company first) no longer stands. */
-  const pick = (p: { id: string; name: string; i?: CoInfo }) => {
-    setPicked(p);
+  /** The companies the member can see, for the field's suggestions. */
+  const known = useMemo(() => c.infos.filter((i) => !i.c.hidden && i.c.name).map((i) => ({ name: i.c.name, domain: i.domain })), [c.infos]);
+  const seq = useRef(0);
+  const pickRec = (r: CompanyRec) => (setPicked({ id: r.id, name: r.name, i: c.byId.get(r.id) }), setLockedRec(null), setErr(null));
+  /**
+   * What the member gave, matched to a company: one they can see (by its id, name or website), one found by its exact
+   * name or website, else a company new to Merlin, added with the deal as they named it. Never refused (CLAUDE.md).
+   */
+  const choose = async (v: CompanyValue | null) => {
+    const n = ++seq.current;
+    setCo(v);
+    setPicked(null);
+    setLockedRec(null);
     setErr(null);
+    if (!v) return;
+    const mine = dealCompany(c.infos, v);
+    if (mine) return setPicked({ id: mine.c.id, name: mine.c.name, i: mine });
+    setLooking(true);
+    const f = await findCompany(v.website ?? v.name);
+    if (n !== seq.current) return;
+    setLooking(false);
+    const r = f?.recs[0] ?? null;
+    if (r && !r.hidden) return pickRec(r);
+    if (r) return setLockedRec(r);
+    setPicked({ fresh: v, name: v.name });
   };
-  const pickRec = (r: CompanyRec) => pick({ id: r.id, name: r.name, i: c.byId.get(r.id) });
   const openFound = async (r: CompanyRec) => {
     const ok = await ui.unlock({ entity: "company", id: r.id, field: "identity" });
     if (ok) pickRec(r);
   };
-  const hint = benchHint(c.view.benchmarks, c.me.function ?? null, picked?.i);
+  const hint = benchHint(c.view.benchmarks, c.me.function ?? null, picked && "id" in picked ? picked.i : undefined);
   const pitchNow = pitch === "other" ? other.trim() : pitch;
   const go = async () => {
-    if (!picked) return setErr(q ? "Pick the company from the list first." : "Type the company first.");
     if (busy) return;
+    // A blocked submit says why, beside the button (the company box may be scrolled out of sight).
+    if (looking) return setErr("One moment. Merlin is looking that company up.");
+    if (lockedRec) return setErr(ADD_DEAL_SAY.locked);
+    if (!picked) return setErr(ADD_DEAL_SAY.none);
     const v = dealValue(val);
-    if (v === false) return setValErr(VALUE_SHAPE);
+    if (v === false) return (setValErr(VALUE_SHAPE), setErr(ADD_DEAL_SAY.value));
     setBusy(true);
     setErr(null);
     setValErr(null);
-    const r = await pipelineAct({ type: "pipeline.deal", companyId: picked.id, stage, value: v, pitch: pitchNow || null } as never);
+    let id = "id" in picked ? picked.id : null;
+    if (!id && "fresh" in picked) {
+      // A company the member names that Merlin doesn't have: added the way Add a company adds one, then the deal.
+      const a = await ui.act({ type: "add", company: picked.fresh.name, website: picked.fresh.website ?? undefined }, { quiet: true, silentError: true });
+      id = a.ok ? ((a as { id?: string }).id ?? null) : null;
+      if (!id) return (setBusy(false), setErr(a.ok ? "Merlin couldn't add that company. Check its name, then try again." : a.message));
+      setPicked({ id, name: picked.name });
+    }
+    const r = await pipelineAct({ type: "pipeline.deal", companyId: id!, stage, value: v, pitch: pitchNow || null } as never);
     setBusy(false);
-    if (!r.ok) return /value|worth|number|month/i.test(r.message) ? setValErr(r.message) : setErr(r.message);
+    if (!r.ok) return /value|worth|number|month/i.test(r.message) ? (setValErr(r.message), setErr(ADD_DEAL_SAY.value)) : setErr(r.message);
     toast(r.message);
-    onAdded(picked.id);
+    onAdded(id!);
   };
   return (
     <aside className="pl2-drawer" aria-label="Add a deal">
@@ -113,118 +143,30 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
       </div>
       {/* A div, not a form: Add <Name> to Merlin inside it is a form of its own. */}
       <div className="pl2-dr-body pl2-form">
-        <label className="pl2-lab" htmlFor="pl2-aco">
+        <span className="pl2-lab" id="pl2-aco-l">
           Company
-        </label>
-        {picked ? (
-          <span className="pl2-picked">
-            <CompanyLogo name={picked.name} domain={picked.i?.c.iconDomain ?? picked.i?.domain ?? null} seed={picked.id} />
-            <strong>{picked.name}</strong>
-            <button type="button" className="pl2-link" onClick={() => (setPicked(null), setAdding(false), setErr(null))}>
-              Change
+        </span>
+        <CompanyField value={co} known={known} label="Company" placeholder="Start typing a company or its website" onChange={(v) => void choose(v)} />
+        {looking && (
+          <span className="pl2-small" role="status">
+            Looking it up
+          </span>
+        )}
+        {co && picked && "id" in picked && stageAt.has(picked.id) && <span className="pl2-small">In your pipeline already, at {stageAt.get(picked.id)}.</span>}
+        {co && picked && "fresh" in picked && <span className="pl2-small">{ADD_DEAL_SAY.fresh}</span>}
+        {lockedRec && (
+          <span className="pl2-found">
+            <CompanyLogo name="" domain={null} hidden seed={lockedRec.id} />
+            <span>
+              <strong>{lockedRec.name}</strong>
+              <span className="pl2-sub">On Merlin, still locked for you</span>
+            </span>
+            <button type="button" className="pl2-open" onClick={() => void openFound(lockedRec)}>
+              Open · {ui.me.proOpens && ui.me.proOpens.left > 0 ? "free" : `${COMPANY_PRICE} credits`}
             </button>
           </span>
-        ) : (
-          <>
-            <input
-              id="pl2-aco"
-              className="pl2-in"
-              autoComplete="off"
-              role="combobox"
-              aria-autocomplete="list"
-              aria-expanded={matches.length > 0}
-              aria-controls="pl2-aco-list"
-              aria-invalid={!!err}
-              aria-describedby={err ? "pl2-aco-err" : undefined}
-              value={text}
-              placeholder="Name or website, like northwind.example"
-              onChange={(e) => (setText(e.target.value), setAdding(false), setErr(null))}
-              onKeyDown={(e) => {
-                // Enter picks the first company you can see, else looks it up by its exact name or website.
-                if (e.key === "Enter") (e.preventDefault(), matches[0] ? pick({ id: matches[0].c.id, name: matches[0].c.name, i: matches[0] }) : setNow(Date.now()));
-                // Down moves to the suggestions.
-                if (e.key === "ArrowDown" && matches.length) (e.preventDefault(), document.querySelector<HTMLElement>("#pl2-aco-list [role=option]")?.focus());
-              }}
-            />
-            {matches.length > 0 && (
-              <ul className="pl2-matches" role="listbox" id="pl2-aco-list" aria-label="Companies you can see">
-                {matches.map((i) => (
-                  <li key={i.c.id} role="presentation">
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={false}
-                      onClick={() => pick({ id: i.c.id, name: i.c.name, i })}
-                      onKeyDown={(e) => {
-                        const opts = [...(e.currentTarget.closest("[role=listbox]")?.querySelectorAll<HTMLElement>("[role=option]") ?? [])];
-                        const at = opts.indexOf(e.currentTarget);
-                        if (e.key === "ArrowDown") (e.preventDefault(), opts[Math.min(at + 1, opts.length - 1)]?.focus());
-                        if (e.key === "ArrowUp") (e.preventDefault(), at > 0 ? opts[at - 1].focus() : document.getElementById("pl2-aco")?.focus());
-                      }}
-                    >
-                      <CompanyLogo name={i.c.name} domain={i.c.iconDomain ?? i.domain} seed={i.c.id} />
-                      <span>
-                        <strong>{i.c.name}</strong>
-                        <span className="pl2-sub">{stageAt.has(i.c.id) ? `In your pipeline, at ${stageAt.get(i.c.id)}` : i.domain ?? ""}</span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {!matches.length && found?.recs.length ? (
-              <ul className="pl2-matches" aria-label="Found by its exact name or website">
-                {found.recs.slice(0, 3).map((r) => (
-                  <li key={r.id}>
-                    {r.hidden ? (
-                      <span className="pl2-found">
-                        <CompanyLogo name="" domain={null} hidden seed={r.id} />
-                        <span>
-                          <strong>{r.name}</strong>
-                          <span className="pl2-sub">On Merlin, still locked for you</span>
-                        </span>
-                        <button type="button" className="pl2-open" onClick={() => void openFound(r)}>
-                          Open · {ui.me.proOpens && ui.me.proOpens.left > 0 ? "free" : `${COMPANY_PRICE} credits`}
-                        </button>
-                      </span>
-                    ) : (
-                      <button type="button" onClick={() => pickRec(r)}>
-                        <CompanyLogo name={r.name} domain={r.iconDomain} seed={r.id} />
-                        <span>
-                          <strong>{r.name}</strong>
-                          <span className="pl2-sub">On Merlin</span>
-                        </span>
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {found?.error && <span className="pl2-err">{found.error}</span>}
-            {!matches.length && found?.none && !adding && (
-              <span className="pl2-small">
-                {found.none}{" "}
-                <button type="button" className="mv-link" onClick={() => setAdding(true)}>
-                  Add it from its website
-                </button>
-              </span>
-            )}
-            {adding && (
-              <AddCompany
-                name={site ? "" : text.trim()}
-                website={site}
-                onAdded={(r) => (pick({ id: r.companyId, name: r.name }), setAdding(false))}
-                onCancel={() => setAdding(false)}
-              />
-            )}
-            {!q && <span className="pl2-small">Type the company. Any company you can see works, and one Merlin doesn&apos;t have yet adds from its website.</span>}
-          </>
         )}
-        {err && (
-          <span className="pl2-err" role="alert" id="pl2-aco-err">
-            {err}
-          </span>
-        )}
+        {!co && <span className="pl2-small">A name or a website, in any form. A company Merlin doesn&apos;t have yet is added with the deal.</span>}
         <span className="pl2-lab" id="pl2-seat-l">
           Seat you are pitching
         </span>
@@ -281,6 +223,11 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
             </button>
           ))}
         </div>
+        {err && (
+          <span className="pl2-err" role="alert" id="pl2-aco-err">
+            {err}
+          </span>
+        )}
         <div className="pl2-dr-foot">
           <span className="pl2-small pl2-grow">Free. Adding a deal never spends a credit.</span>
           <button type="button" className="pl2-big pl2-pine" disabled={busy} aria-busy={busy} onClick={() => void go()}>

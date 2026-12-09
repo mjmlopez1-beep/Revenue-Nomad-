@@ -447,3 +447,6 @@ export function oneRoutePerTarget<R extends { between: number; type?: string | n
   }
   return out;
 }
+
+/** A past client's page, where the person the member knows decides: what its main button does, in its own words (was "Reconnect"). */
+export const RECONNECT_SAY = "Write a catch-up note";
