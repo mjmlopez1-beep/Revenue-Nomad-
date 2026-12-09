@@ -75,7 +75,7 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 4 | Big cards and 44px taps | fb2-conn | `scripts/test-conn-cards.mts` | `big cards: a 52px icon, an 18px name, 92px tall at least; Details is a 44px tap` |
 | Dec 4 | Every sheet and dialog opens centered at 720px and wider | fb2-netw | `scripts/test-netw-beta.mts` | `every shared sheet is centered at 720px and up, not only the dialog ones` |
 | Dec 4 | Phones keep the bottom sheet | fb2-netw | `scripts/test-netw-beta.mts` | `phones keep the bottom sheet` |
-| Dec 4 | Warm Paths says where paths come from, with See every way in | fb2-netw | `scripts/test-netw-beta.mts` | `Warm Paths shows the source line and See every way in (N companies)` |
+| Dec 4 | Warm Paths says where paths come from, with See every way in | fb2-netw | `scripts/test-netw-beta.mts` | `Warm Paths shows the source line and See every way in, with no second number beside the warm-path count` |
 | Dec 4 | Every locked company is shown in place, never cut short | fb2-netw | `scripts/test-netw-beta.mts` | `the locked companies a way in waits at are all listed in place, never cut at five` |
 | Dec 4 | Warm Paths reloads when the member comes back | fb2-netw | `scripts/test-netw-beta.mts` | `Warm Paths reads its list again when the member comes back to the tab` |
 | Dec 4 | Every way in: Open free fits | fb2-netw | `scripts/test-netw-beta.mts` | `the short button says Open free in the trial` |
