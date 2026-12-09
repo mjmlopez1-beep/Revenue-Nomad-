@@ -400,6 +400,23 @@ async function main() {
     check("ways in carries the layered count the map, Home's tile and the email read", /warm: warmLayersOf\(seed, s, m, nowMs\)\.counts/.test(read("lib/paths/index.ts")));
   }
 
+  /* ---------- 12. rel22: the Warm Paths page says the same number ---------- */
+  console.log("\n12. The Warm Paths page says the same number");
+  {
+    const M = await import("../app/post/ui3/importModel");
+    const src = { google: false, linkedin: 5, csv: null };
+    const t = { paths: 42, known: 20, linked: 10, sight: 7, held: 5 };
+    const line = M.warmSourceLine(src, { fit: 12, locked: 3, total: t }).line;
+    check("the page's line leads with the layered total, not the fit-filtered count", line.startsWith("42 companies have a warm path") && !/\b12\b/.test(line), line);
+    check("the part still locked is said as part of that total", /5 of them wait until you open them\./.test(line), line);
+    check("one company, one locked: singular words", /^1 company has a warm path.* It waits until you open it\./.test(M.warmSourceLine(src, { fit: 0, total: { paths: 1, known: 0, linked: 0, sight: 0, held: 1 } }).line));
+    check("no total yet: the old line stands", M.warmSourceLine(src, { fit: 12 }).line.startsWith("12 companies that fit you have a warm path"));
+    const page = read("app/post/ui3/Warm.tsx");
+    check("the page passes GET /api/paths' layered counts to its line", /total: pathsNow\.view\?\.warm \?\? null/.test(page));
+    check("the page's count attribute is the layered number", /data-warm-count=\{pathsNow\.view\?\.warm\?\.paths \?\? rows\.length\}/.test(page));
+    check("with layered paths the page never says No warm paths yet or shows the first-run picture", /skinArt && !lockedN && !layeredN/.test(page) && /\(lockedN \|\| !layeredN\) &&/.test(page));
+  }
+
   console.log(`\n${passed} passed, ${failed} failed`);
 }
 

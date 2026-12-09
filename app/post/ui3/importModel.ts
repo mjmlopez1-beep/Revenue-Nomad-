@@ -1,4 +1,5 @@
 import { fileLine } from "@/lib/countRules";
+import type { WarmLayerCounts } from "@/lib/paths/types";
 import { GOOGLE_FROM, googleAddedWords, type KnownCounts } from "../network/googleAdded";
 
 /** My Network's Connect your network picker, as data (ImportPicker.tsx draws it): the three sources and what each holds now. */
@@ -37,7 +38,7 @@ const andList = (xs: string[]) => (xs.length <= 1 ? xs[0] ?? "" : `${xs.slice(0,
  * someone, all of them (My Network lists every one). `google`: what Google added (network/googleAdded.ts); with Google the
  * only source, the line says exactly that, the same words and counts as Home, Settings and My Network.
  */
-export function warmSourceLine(src: { google: boolean; linkedin: number | null; csv: number | null }, n: { fit: number; locked?: number; fellows?: boolean; knownCos?: number; google?: KnownCounts | null }): { line: string; missing: ImportSource[] } {
+export function warmSourceLine(src: { google: boolean; linkedin: number | null; csv: number | null }, n: { fit: number; total?: WarmLayerCounts | null; locked?: number; fellows?: boolean; knownCos?: number; google?: KnownCounts | null }): { line: string; missing: ImportSource[] } {
   const on: ImportSource[] = [];
   if (src.google) on.push("google");
   if (src.linkedin) on.push("linkedin");
@@ -56,6 +57,14 @@ export function warmSourceLine(src: { google: boolean; linkedin: number | null; 
   if (n.google && on.length === 1 && on[0] === "google") {
     const fellows = n.fellows ? " Fellow fractionals on Merlin open more ways in." : "";
     return { line: `${googleAddedWords(n.google)}${fellows}${more}`, missing };
+  }
+  // rel22: the one layered number (GET /api/paths' warm, the sidebar's and the map's), told first; the part still locked after it.
+  if (n.total) {
+    const t = n.total.paths, h = n.total.held;
+    const lead = t ? `${num(t)} ${t === 1 ? "company has" : "companies have"} a warm path${where}` : `No warm paths yet${where}`;
+    const wait = t && h ? ` ${h === t ? (t === 1 ? "It waits" : "They all wait") : `${num(h)} of them ${h === 1 ? "waits" : "wait"}`} until you open ${h === 1 ? "it" : "them"}.` : "";
+    const allT = n.knownCos && n.knownCos > t ? ` My Network lists all ${num(n.knownCos)} companies where you know someone.` : "";
+    return { line: `${lead}${wait}${more}${allT}`, missing };
   }
   const all = n.knownCos && n.knownCos > n.fit + locked ? ` My Network lists all ${num(n.knownCos)} companies where you know someone.` : "";
   return { line: `${head}${where}${more}${all}`, missing };

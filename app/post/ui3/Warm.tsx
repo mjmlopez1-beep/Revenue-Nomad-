@@ -89,7 +89,10 @@ export function Ui3Warm() {
     return () => (window.removeEventListener("focus", back), document.removeEventListener("visibilitychange", back));
   }, []);
   // A file imported or removed on this page (the Connect your network picker): the ways in changed, so the list is read again.
-  const { version: pathsV } = usePaths();
+  const pathsNow = usePaths();
+  const pathsV = pathsNow.version;
+  /** The one layered number (sidebar, map, Home's tile): GET /api/paths' warm.paths, 0 until it is in. */
+  const layeredN = pathsNow.view?.warm?.paths ?? 0;
   const firstV = useRef(pathsV);
   useEffect(() => {
     if (pathsV !== firstV.current) void loadWarm(true);
@@ -128,6 +131,8 @@ export function Ui3Warm() {
   const srcLine = warmSourceLine(kn.known?.sources ?? { google: !!warm.data?.own?.google, linkedin: warm.data?.own?.linkedin ? 1 : null, csv: warm.data?.own?.csv ? 1 : null }, {
     // The open part of the one warm-path count (WarmCount.open), over every company, not only the rows this list carries.
     fit: warm.data?.warmCount?.open ?? rows.length,
+    // rel22: the headline reads the same layered number as the sidebar, the map and Home's tile.
+    total: pathsNow.view?.warm ?? null,
     locked: lockedN,
     fellows: rows.some((r) => r.src === "fellow" || r.src === "seat"),
     knownCos: new Set((kn.known?.people ?? []).filter((p) => !p.away && p.company).map((p) => p.company)).size,
@@ -321,7 +326,7 @@ export function Ui3Warm() {
             </div>
           </section>
         )}
-        {!rows.length && !id && skinArt && !lockedN ? (
+        {!rows.length && !id && skinArt && !lockedN && !layeredN ? (
           // The brand (RN_SKIN): three painted arches, You, Mutual contact and Introduction on the gold path (live
           // labels, never baked into the picture), then the one way to start.
           <section className="m-panel wp-garden" aria-labelledby="wp-g-h">
@@ -358,7 +363,10 @@ export function Ui3Warm() {
               <p className="m-sub wp-sum-l" data-warm-source>
                 {srcLine.line}
               </p>
-              <b>{lockedN ? `${lockedN === 1 ? "A warm path waits" : `${numWord(lockedN)} warm paths wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.` : pastRoutes.length ? "Your own contacts aren't here yet." : "No warm paths yet: Merlin doesn't know who you know."}</b>
+              {/* rel22: with warm paths in the one layered number, never "No warm paths yet": the line above says how many. */}
+              {(lockedN || !layeredN) && (
+                <b>{lockedN ? `${lockedN === 1 ? "A warm path waits" : `${numWord(lockedN)} warm paths wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.` : pastRoutes.length ? "Your own contacts aren't here yet." : "No warm paths yet: Merlin doesn't know who you know."}</b>
+              )}
               {lockedN ? (
                 <LockedWays ids={warm.data?.lockedAt ?? []} n={lockedN} />
               ) : (
@@ -387,7 +395,7 @@ export function Ui3Warm() {
               </section>
             )}
             {/* Where the paths come from and how many there are, with every one a tap away (owner beta 2026-12-04). */}
-            <section className="m-panel wp-sum" aria-label="Your warm paths" data-warm-count={rows.length}>
+            <section className="m-panel wp-sum" aria-label="Your warm paths" data-warm-count={pathsNow.view?.warm?.paths ?? rows.length}>
               <p className="wp-sum-l">{srcLine.line}</p>
               <div className="wp-sum-acts">
                 <button type="button" className="m-btn m-btn-primary" onClick={() => setView("all")} data-see-all>
