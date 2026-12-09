@@ -444,7 +444,7 @@ async function main() {
   console.log("\nShell and record");
   const cur = await import("../app/post/ui3/current");
   check("a record opened from Crystal Ball sits under Crystal Ball in the nav, from a list under Target Companies (F15)", cur.ui3Current("table", "companies", "all", true, null, "radar") === "radar" && cur.ui3Current("table", "companies", "all", true, null, null) === "companies" && cur.ui3Current("table", "companies", "all", true, null, "getin") === "warm");
-  check("…and the nav reads where it was opened from, over a page included", /drawer \? \(drawer\.over \?\? drawer\.returnTo \?\? null\) : null/.test(tp));
+  check("…and the nav reads where it was opened from, over a page included", /drawer && !drawer\.searched \? \(drawer\.over \?\? drawer\.returnTo \?\? null\) : null/.test(tp));
   const cpage = readFileSync(path.join(ROOT, "app/post/company/CompanyPage.tsx"), "utf8");
   check("the full record inside the new design draws no header of its own: one breadcrumb, one credits pill, one Add (F15)", /const ui3Head = useUi3Header\(\);/.test(cpage) && /\{ui3Head \? null : \(\s*\n\s*<header className="ws-head co-topbar">/.test(cpage));
   const H = await import("../app/post/ui3/head");
