@@ -228,6 +228,25 @@ async function main() {
   check("a criterion nobody has added a fact for is Not on file, and counts as not matched yet", more.traits.find((x) => x.key === "motion")?.unknown === true && more.traits.find((x) => x.key === "motion")?.fact === "motion" && more.of === 4 && more.n === 2 && more.asked === 4, more);
   check("the member's own client is never scored", ((f) => !!f.client && f.traits.length === 0 && f.of === 0)(fitFor(i0, { icp: { industries: ["SaaS"], employees: [], revenue: [], countries: [] }, function: "Sales", clients: [{ id: i0.c.id, current: true, words: "Your client since Feb 2025" }] })));
   check("the older name reads the same fit", fit7 === fitFor);
+  // Audit 2026-12-09: one change to the view froze the page for a second or two, because every company's fit, row and
+  // open role was worked out again in one go. Each is kept per record now, and the first pass runs in slices.
+  {
+    const M = await import("../app/post/model");
+    const W = await import("../lib/viewWire");
+    const icpA = { industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: [] };
+    const meA = { icp: icpA, function: "Sales" };
+    check("speed: a company's fit is worked out once for the same ideal client, and again when the ideal client changes", fitFor(i0, meA) === fitFor(i0, meA) && fitFor(i0, { icp: { ...icpA }, function: "Sales" }) === fitFor(i0, meA) && fitFor(i0, { icp: { ...icpA, industries: ["Fintech"] }, function: "Sales" }) !== fitFor(i0, meA) && fitFor(i0, { icp: icpA, function: "Finance" }) !== fitFor(i0, meA));
+    check("speed: a company's match to the ideal client is kept per record, by what the ideal client says", M.icpParts(icpA as never, i0.c) === M.icpParts({ ...icpA } as never, i0.c) && M.icpParts({ ...icpA, employees: [] } as never, i0.c) !== M.icpParts(icpA as never, i0.c) && M.icpKeyOf(icpA as never) === M.icpKeyOf({ ...icpA } as never));
+    const packed = W.packView(JSON.parse(JSON.stringify(v)));
+    const whole = W.unpackView(JSON.parse(JSON.stringify(packed)));
+    const sliced = await W.unpackViewInSlices(JSON.parse(JSON.stringify(packed)));
+    check("speed: a view unpacked in slices is the view unpacked in one go", JSON.stringify(sliced) === JSON.stringify(whole) && whole.companies.length === v.companies.length);
+    await M.deriveInSlices(v.companies, 1, v.me);
+    check("speed: deriving in slices leaves the same records the lists read", M.deriveAll(v.companies).every((x, k) => x === infos[k]));
+    const rootSrc = read("app/Root.tsx");
+    check("speed: the first full download is derived in slices and lands as a transition; an action's answer stays at once", /deriveInSlices\(v\.companies, undefined, v\.me\)/.test(rootSrc) && /startTransition\(land\)/.test(rootSrc) && /await unpackViewInSlices\(j\)/.test(read("app/ui/shared.tsx")));
+    check("speed: a list that only needs its rows does not count every filter's choices", /placeRows[\s\S]{0,200}listCore\(infos, me, place, off, true\)/.test(read("app/post/place.ts")));
+  }
   check("bands are words from the share of known criteria matched", bandOf(4, 4) === "Strong opportunity" && bandOf(3, 4) === "Strong opportunity" && bandOf(2, 4) === "Good opportunity" && bandOf(1, 4) === "Worth watching" && bandOf(2, 2) === "Good opportunity" && bandOf(0, 0) === "Worth watching");
   // The ring reads as criteria matched of the ones on file, never a chance of winning: a "fit" caption, its count in its name, and which match, which don't and which are not on file.
   const parts = read("app/post/ui3/parts.tsx");
@@ -306,6 +325,22 @@ async function main() {
     check("P2.1 every item is in one group only", ((all) => all.length === new Set(all).size)([...G.top, ...G.find, ...G.work, ...G.community, ...G.more]));
     check("P2.1 labels are the pages' titles", ng.UI3_LABEL.engagements === "Seats" && ng.UI3_LABEL.hiring === "Hiring now" && ng.UI3_LABEL.people === "People" && ng.UI3_LABEL.rates === "Rate benchmarks" && ng.UI3_LABEL.yourseats === "Your seats" && ng.UI3_LABEL.alerts === "Workflows" && ng.UI3_LABEL.billing === "Plan and billing" && ng.UI3_LABEL.credits === "Credits and usage");
     check("P2.1 the sidebar marks Your seats and Plan and billing on their own pages, Seats and Hiring now on the table", ui3Current("seats", "companies", "all", false, "engagements") === "yourseats" && ui3Current("billing", "companies", "all", false, "credits") === "billing" && ui3Current("table", "engagements", "all", false, "engagements") === "engagements" && ui3Current("table", "engagements", "hiring", false, "hiring") === "hiring" && ui3Current("rates", "companies", "all", false, "rates") === "rates");
+    // Audit 2026-12-09: the top bar's search.
+    const tpSrc = read("app/post/TradingPost.tsx");
+    check("search: a company opened from the top bar's search sits under Target Companies, never under the page the member was on", ui3Current("today", "companies", "all", true, null, null) === "companies" && ui3Current("today", "companies", "all", true, null, "today") === "today" && /openCompany\(id, key, true\);/.test(tpSrc) && /RecordPage && drawer && !drawer\.searched \? \(drawer\.over \?\? drawer\.returnTo \?\? null\) : null/.test(tpSrc));
+    check("search: words typed and never searched leave the box when the member moves on", /const placeKey = `\$\{onScreen\}\|\$\{drawer\?\.id \?\? ""\}\|\$\{tab\}\|\$\{recordType\}`;/.test(tpSrc) && /if \(!drawer\) setGq\(query\);/.test(tpSrc));
+    const cur9 = await import("../app/post/ui3/current");
+    check("search: the browser tab names an open company as its page does (the trial names a locked one), and says Locked company only for one with no name to show", cur9.recordTitle({ hidden: false, name: "Quill" }) === "Quill" && cur9.recordTitle({ hidden: true, shownName: "Quill", name: "" }) === "Quill" && cur9.recordTitle({ hidden: true, name: "" }) === "Locked company" && /recordOpen && drawerInfo \? recordTitle\(drawerInfo\.c\) :/.test(tpSrc));
+    check("search: the top bar's box keeps room for its own words", /\.ui3 \.m-top \.m-search \{ min-width: min\(348px, 46vw\); \}/.test(read("app/post/ui3/fixes.css")));
+    // Audit 2026-12-09: layout.
+    const fx = read("app/post/ui3/fixes.css");
+    const ppl = read("app/post/people/People.tsx");
+    check("audit: People on a phone with nobody to list says so and offers the same ways on as a wide screen", /const emptyList = \(/.test(ppl) && (ppl.match(/\bemptyList\b/g) ?? []).length === 3 && /!listed\.length \? \(\s*<>\s*\{emptyList\}[\s\S]{0,200}<ConnectPanel variant="inline"/.test(ppl));
+    check("audit: a Messages row's kind keeps its width and the preview takes the rest; Workflows' Made for you wraps under a long name", /\.ms2-row-mid > \.ms2-kind, \.ms2-row-mid > \.ms2-tag \{ flex: none; \}/.test(fx) && /\.ms2-row-mid > \.ms2-row-about \{ flex: 1 1 0; min-width: 0; \}/.test(fx) && /\.ui3 \.w3-wf \.al-name-l \{ flex-wrap: wrap; row-gap: 2px; \}/.test(fx));
+    check("audit: on a phone the floating add button has room under Seats and Hiring now", /\.tp-app\.tp-navbar :is\(\.sp-phone, \.hn-phone\):has\(> \.tp-fab\) \{ padding-bottom: calc\(80px \+ env\(safe-area-inset-bottom\)\); \}/.test(fx) && /\.tp-app\.tp-navbar \.tp-main-page\.wb-host:has\(> \.tp-fab\) \{ padding-bottom: calc\(80px \+ env\(safe-area-inset-bottom\)\) !important; \}/.test(fx));
+    check("audit: People, Seats, Hiring now and Your seats line their name up with the page", /\.tp-app\.ui3 \.tp-main-page\.wb-host \.lt-title-own \{ padding-left: var\(--m-sp-5\); padding-right: var\(--m-sp-5\); \}/.test(fx) && /\.tp-app\.ui3\.tp-phone \.tp-main-page\.wb-host \.lt-title-own,[^{]*\{ padding-left: var\(--m-sp-2\); padding-right: var\(--m-sp-2\); \}/.test(fx));
+    check("audit: Hiring now says its name on a phone, and Your seats says it once", /<div className="hn-phone">\s*\{\/\*[^*]*\*\/\}\s*<h1 className="lt-title lt-title-own">Hiring now/.test(read("app/post/hiring/HiringNow.tsx")) && /\{tab !== "mine" && <h1 className="lt-title lt-title-own">Seats/.test(read("app/post/seatsPage/SeatsPage.tsx")));
+    check("audit: on a phone a dialog's round buttons, a company's Watch and Share, and set-up's chips are 44 by 44", /\.tp-app\.ui3\.tp-phone \.m-sheet button\.m-iconbtn, \.tp-app\.ui3\.tp-phone \[role="dialog"\] button\.m-iconbtn, \.tp-app\.ui3\.tp-phone \.cv-sec button\.m-iconbtn \{ width: 44px; height: 44px; min-width: 44px; \}/.test(fx) && /@media \(max-width: 720px\) \{\s*\.su-chip, \.su-sell-b \.hunt-chip, \.su-sells-b \.hunt-chip \{ min-height: 44px; \}/.test(read("app/onboard/setup.css")));
     const shell = read("app/post/ui3/Shell.tsx");
     check("P2.1 the shell draws its groups from UI3_GROUP_KEYS (sidebar, gear and More)", /group\(UI3_GROUP_KEYS\.find\)/.test(shell) && /group\(UI3_GROUP_KEYS\.work\)/.test(shell) && /group\(UI3_GROUP_KEYS\.more\)/.test(shell) && /sec\("Find", find\)/.test(shell) && /sec\("Account", groups\.more\)/.test(shell));
     check("P2.1 the phone keeps four tabs and More (the rest of Find, Work, Community, the gear's items)", /const TABS = \["today", "radar", "companies", "warm"\] as const/.test(shell) && /\[\.\.\.groups\.top, \.\.\.groups\.find\]\.filter\(\(x\) => !\(TABS as readonly string\[\]\)\.includes\(x\.key\)\)/.test(shell));

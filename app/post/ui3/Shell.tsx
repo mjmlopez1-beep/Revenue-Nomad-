@@ -43,18 +43,29 @@ export const readTheme = (): Ui3Theme => {
   const v = store.get(THEME_KEY);
   return v === "light" || v === "dark" ? v : "system";
 };
-/** The theme on <html> while the new design is on; taken off again when it goes. */
-export function useUi3Theme(): [Ui3Theme, (t: Ui3Theme) => void] {
+/**
+ * The theme on <html> while the new design is on; taken off again when it goes.
+ *
+ * The brand (`light`, Me.skin) is light only: under it the page is always marked light, whatever was stored and
+ * whatever the device prefers, and the menus leave the Theme control out (themeChoice). A stored "dark" darkened
+ * the page's edges and nothing else before (audit 2026-12-09). The stored choice is kept for the day the brand is off.
+ */
+export function useUi3Theme(light = false): [Ui3Theme, (t: Ui3Theme) => void] {
   const [t, setT] = useState<Ui3Theme>("system");
   useEffect(() => setT(readTheme()), []);
+  const shown = themeShown(t, light);
   useEffect(() => {
     const el = document.documentElement;
-    if (t === "system") el.removeAttribute("data-theme");
-    else el.setAttribute("data-theme", t);
+    if (shown === "system") el.removeAttribute("data-theme");
+    else el.setAttribute("data-theme", shown);
     return () => el.removeAttribute("data-theme");
-  }, [t]);
+  }, [shown]);
   return [t, (x) => (store.set(THEME_KEY, x), setT(x))];
 }
+/** The theme the page is drawn in: the member's choice, or light while the brand is on. */
+export const themeShown = (t: Ui3Theme, light: boolean): Ui3Theme => (light ? "light" : t);
+/** Is there a theme to choose? Not under the brand, which has one. */
+export const themeChoice = (light: boolean) => !light;
 
 /* ---------- the items ---------- */
 
@@ -323,7 +334,7 @@ const SOON_LINE = "Coming soon";
 
 /* ---------- the gear's menu: the rest of Merlin, and the theme ---------- */
 
-export function Ui3GearMenu({ groups, anchor, onNav, onClose, theme, setTheme }: { groups: U3Groups; anchor: HTMLElement; onNav: (n: NavItem2) => void; onClose: () => void; theme: Ui3Theme; setTheme: (t: Ui3Theme) => void }) {
+export function Ui3GearMenu({ groups, anchor, onNav, onClose, theme, setTheme }: { groups: U3Groups; anchor: HTMLElement; onNav: (n: NavItem2) => void; onClose: () => void; theme?: Ui3Theme; setTheme?: (t: Ui3Theme) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
   useEffect(() => {
@@ -349,14 +360,18 @@ export function Ui3GearMenu({ groups, anchor, onNav, onClose, theme, setTheme }:
           </span>
         </button>
       ))}
-      <div className="u3-menu-sec">Theme</div>
-      <div className="m-seg u3-theme" role="group" aria-label="Theme">
-        {(["light", "dark", "system"] as const).map((t) => (
-          <button key={t} type="button" aria-pressed={theme === t} onClick={() => setTheme(t)}>
-            {t === "system" ? "Auto" : t === "light" ? "Light" : "Dark"}
-          </button>
-        ))}
-      </div>
+      {theme && setTheme && (
+        <>
+          <div className="u3-menu-sec">Theme</div>
+          <div className="m-seg u3-theme" role="group" aria-label="Theme">
+            {(["light", "dark", "system"] as const).map((t) => (
+              <button key={t} type="button" aria-pressed={theme === t} onClick={() => setTheme(t)}>
+                {t === "system" ? "Auto" : t === "light" ? "Light" : "Dark"}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -530,7 +545,7 @@ export function Ui3TabBar({ groups, onNav, onMore, moreOpen, moreRef }: { groups
   );
 }
 
-export function Ui3More({ groups, onNav, onClose, theme, setTheme }: { groups: U3Groups; onNav: (n: NavItem2) => void; onClose: () => void; theme: Ui3Theme; setTheme: (t: Ui3Theme) => void }) {
+export function Ui3More({ groups, onNav, onClose, theme, setTheme }: { groups: U3Groups; onNav: (n: NavItem2) => void; onClose: () => void; theme?: Ui3Theme; setTheme?: (t: Ui3Theme) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>("a,button")?.focus();
@@ -572,16 +587,18 @@ export function Ui3More({ groups, onNav, onClose, theme, setTheme }: { groups: U
         {sec("Community", groups.community)}
         {sec("Account", groups.more)}
         {sec(SOON_LINE, groups.soon.map((it) => ({ ...it, pill: null })))}
-        <div className="u3-more-sec">
-          <h2 className="m-nav-sec">Theme</h2>
-          <div className="m-seg u3-theme" role="group" aria-label="Theme">
-            {(["light", "dark", "system"] as const).map((t) => (
-              <button key={t} type="button" aria-pressed={theme === t} onClick={() => setTheme(t)}>
-                {t === "system" ? "Auto" : t === "light" ? "Light" : "Dark"}
-              </button>
-            ))}
+        {theme && setTheme && (
+          <div className="u3-more-sec">
+            <h2 className="m-nav-sec">Theme</h2>
+            <div className="m-seg u3-theme" role="group" aria-label="Theme">
+              {(["light", "dark", "system"] as const).map((t) => (
+                <button key={t} type="button" aria-pressed={theme === t} onClick={() => setTheme(t)}>
+                  {t === "system" ? "Auto" : t === "light" ? "Light" : "Dark"}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

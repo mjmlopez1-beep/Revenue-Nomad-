@@ -538,6 +538,8 @@ export function HiringNow() {
       <PageShell template="list" legacy className="wb-host hn-host">
         {header}
         <div className="hn-phone">
+          {/* The page says its name on a phone too (audit 2026-12-09: it opened on a banner, with no heading). */}
+          <h1 className="lt-title lt-title-own">Hiring now<span className="sr-only">: {title}</span></h1>
           {strip}
           {band}
           <div className="hn-phone-views" role="tablist" aria-label="Views">

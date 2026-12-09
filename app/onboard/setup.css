@@ -1361,3 +1361,7 @@
 .su-sells-b legend.su-sell-h { color: var(--ink); }
 .su-sells-b .hunt-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .su-sells-b .hunt-note { margin: 6px 0 0; font-size: 13px; color: var(--muted, #5b6b63); }
+/* On a phone every chip is a full 44 tall, so a thumb lands on the one it meant (audit 2026-12-09: they were 36). */
+@media (max-width: 720px) {
+  .su-chip, .su-sell-b .hunt-chip, .su-sells-b .hunt-chip { min-height: 44px; }
+}

@@ -223,6 +223,38 @@ export function unpackCompany(w: CompanyRec): CompanyRec {
   return c as unknown as CompanyRec;
 }
 
+/** Back to the page for a moment (a message to ourselves runs after what is waiting: input, a paint), sooner than a timer. */
+export const yieldToPage = (): Promise<void> =>
+  new Promise<void>((go) => {
+    if (typeof MessageChannel === "undefined") return void setTimeout(go, 0);
+    const ch = new MessageChannel();
+    ch.port1.onmessage = () => (ch.port1.close(), go());
+    ch.port2.postMessage(0);
+  });
+/** `f` for each of `xs`, about `sliceMs` at a time, giving the page back between slices: a few thousand records never freeze it in one go. */
+export async function inSlices<T>(xs: readonly T[], f: (x: T, k: number) => void, sliceMs = 12): Promise<void> {
+  let i = 0;
+  while (i < xs.length) {
+    const end = performance.now() + sliceMs;
+    for (; i < xs.length && performance.now() < end; i++) f(xs[i], i);
+    if (i < xs.length) await yieldToPage();
+  }
+}
+/**
+ * unpackView a slice at a time (the page's own download of the whole table): the same view, with the page given back
+ * between slices and once before the first, so reading megabytes of JSON and putting every empty cell back are never
+ * one long freeze (PERF: every cold load froze for a second or two).
+ */
+export async function unpackViewInSlices(v: View): Promise<View> {
+  if (!(v as View & { packed?: boolean }).packed) return v;
+  await yieldToPage();
+  const out: CompanyRec[] = new Array(v.companies.length);
+  await inSlices(v.companies, (c, k) => void (out[k] = unpackCompany(c)));
+  delete (v as View & { packed?: boolean }).packed;
+  v.companies = out;
+  return v;
+}
+
 /** A packed view whole again, in place (it was just parsed). A full view comes back as it is. */
 export function unpackView(v: View): View {
   if (!(v as View & { packed?: boolean }).packed) return v;

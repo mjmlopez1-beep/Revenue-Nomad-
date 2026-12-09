@@ -90,3 +90,37 @@
 .ui3 .m-crumb .u3-cr { flex: none; }
 .ui3 .m-crumb .u3-cr > svg { flex: none; }
 .ui3 .m-crumb b { flex: 0 1 auto; min-width: min(9em, 100%); }
+
+/* ---- Owner audit 2026-12-09 ---- */
+/* Messages: a row's kind and tag keep their own width, and the preview line takes what is left. The badge sat on
+   top of the preview before (both screens). */
+.ms2-row-mid > .ms2-kind, .ms2-row-mid > .ms2-tag { flex: none; }
+.ms2-row-mid > .ms2-row-about { flex: 1 1 0; min-width: 0; }
+/* Workflows: "Made for you" drops under a long name. It ran into the Trigger column before. */
+.ui3 .w3-wf .al-name-l { flex-wrap: wrap; row-gap: 2px; }
+.ui3 .w3-wf .al-name-l > .al-tag { flex: none; }
+/* People, Seats, Hiring now and Your seats: the page's name lines up with the page. Their main has no padding of
+   its own (workbench.css .wb-host), so the name sat flush against the edge. */
+.tp-app.ui3 .tp-main-page.wb-host .lt-title-own { padding-left: var(--m-sp-5); padding-right: var(--m-sp-5); }
+@media (max-width: 1100px) { .tp-app.ui3 .tp-main-page.wb-host .lt-title-own { padding-left: var(--m-sp-4); padding-right: var(--m-sp-4); } }
+.tp-app.ui3.tp-phone .tp-main-page.wb-host .lt-title-own, .tp-app.ui3.tp-tablet.tp-navbar .tp-main-page.wb-host .lt-title-own { padding-left: var(--m-sp-2); padding-right: var(--m-sp-2); }
+/* Seats and Hiring now on a phone: room under the list for the floating add button, so the last lines can be
+   scrolled clear of it. */
+.tp-app.tp-navbar :is(.sp-phone, .hn-phone):has(> .tp-fab) { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+/* Hiring now's button floats over the page itself (its list is not the button's parent), and its phone list has a
+   gutter of its own, so its name takes none twice. */
+.tp-app.tp-navbar .tp-main-page.wb-host:has(> .tp-fab) { padding-bottom: calc(80px + env(safe-area-inset-bottom)) !important; }
+.tp-app.ui3 .tp-main-page.wb-host .hn-phone.hn-phone > .lt-title-own.lt-title-own { padding-left: 0; padding-right: 0; }
+/* On a phone a round button in a dialog (Close, Back) and a company's Watch and Share are 44 by 44. */
+.tp-app.ui3.tp-phone .m-sheet button.m-iconbtn, .tp-app.ui3.tp-phone [role="dialog"] button.m-iconbtn, .tp-app.ui3.tp-phone .cv-sec button.m-iconbtn { width: 44px; height: 44px; min-width: 44px; }
+/* The top bar's search always has room for its own words ("Search companies, seats and people" was cut off: the
+   bar squeezed the box to 320). It never shrinks under 348 (shell.css narrows it to 320, 300 and 240 as the window narrows); on a
+   bar too narrow for that it takes what there is, and words that still cannot fit end in an ellipsis. */
+@media (min-width: 761px) {
+  .ui3 .m-top .m-search { min-width: min(348px, 46vw); }
+  .ui3 .m-top .m-search input { text-overflow: ellipsis; }
+}
+/* People on a phone, nobody to list: the words read as a paragraph with the way out under them, a full 44 tall
+   (as one row they were squeezed into three thin columns and the button ran off the screen). */
+.tp-app.ui3.tp-phone .wb-empty-list { display: block; padding: 16px; text-align: left; white-space: normal; }
+.tp-app.ui3.tp-phone .wb-empty-list .tp-flink { display: flex; align-items: center; min-height: 44px; margin: 4px 0 0; padding: 0; white-space: normal; }

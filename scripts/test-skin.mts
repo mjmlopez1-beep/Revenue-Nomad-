@@ -275,6 +275,11 @@ async function main() {
   check("the dark Close card keeps the lime focus ring inside the light plans section", /\.mk \.mk-light \.mk-plan-best :focus-visible \{ outline-color: var\(--lime\); \}/.test(landSkinCss));
   const shellCss = read("app/post/ui3/shell.css");
   check("the app's dark sidebar and phone top bar: a lime/volt focus ring on everything there", /\.ui3 :is\(\.m-nav, \.m-mtop\) \{ --m-focus: var\(--m-nav-focus\); \}/.test(shellCss) && /\.ui3 :is\(\.m-nav, \.m-mtop\) :focus-visible \{ outline: 2px solid var\(--m-nav-focus\)/.test(shellCss) && /--m-nav-focus: #c9f24d/.test(read("app/post/ui3/skin.css")) && /--m-nav-focus: #2ee59d/.test(read("app/post/ui3/ui3.css")));
+  // The brand is light only (audit 2026-12-09: the Theme control did nothing under it but darken the page's edge).
+  const ShellMod = await import("../app/post/ui3/Shell");
+  check("the brand is light only: the page is marked light whatever theme was stored or the device prefers", (["light", "dark", "system"] as const).every((x) => ShellMod.themeShown(x, true) === "light") && ShellMod.themeShown("dark", false) === "dark" && ShellMod.themeShown("system", false) === "system");
+  check("the brand has no Theme control, in the gear's menu or under More on a phone", !ShellMod.themeChoice(true) && ShellMod.themeChoice(false) && /useUi3Theme\(!!c\.me\.skin\)/.test(read("app/post/ui3/Frame.tsx")) && /themeChoice\(!!c\.me\.skin\) \? \{ theme, setTheme \} : \{\}/.test(read("app/post/ui3/Frame.tsx")) && (read("app/post/ui3/Shell.tsx").match(/\{theme && setTheme && \(/g) ?? []).length === 2);
+  check("the brand's page edge stays paper: its rule comes after the dark ones and outweighs them", /html\[data-theme="dark"\]:has\(\.tp-app\.ui3\) body \{ background: #0f1412; \}\n[^\n]*\nhtml\[data-skin="merlin"\]\[data-skin="merlin"\]:has\(\.tp-app\.ui3\) body \{ background: #f7f3ec; \}/.test(shellCss));
   void rules;
 
   /* ---------- 5. tokens and fonts ---------- */

@@ -20,6 +20,7 @@ import { CRYSTAL_FREE_TODAY } from "@/lib/radar/types";
 import { raisedWithin } from "@/lib/funding/types";
 import { isFullTimeRole, onePerKey, roleKey, wantsFullTime } from "@/lib/matchRules";
 import { rememberLogo } from "@/app/ui/logoIds";
+import { inSlices } from "@/lib/viewWire";
 
 export type RecordType = "companies" | "engagements" | "people";
 export type Tab = "all" | "repeat" | "hiring" | "following" | "unlocked" | "needs";
@@ -544,26 +545,36 @@ export function cardSeat(i: CoInfo, fn: string | null): EngagementRec | null {
 
 /** Derived info per company object. A patched view keeps unchanged companies, so their info (and rows) keep identity too. */
 const infoCache = new WeakMap<CompanyRec, CoInfo>();
-/** Back to the page for a moment: a message to ourselves runs after what is waiting (input, a paint), sooner than a timer. */
-const yieldToPage = () =>
-  new Promise<void>((go) => {
-    if (typeof MessageChannel === "undefined") return void setTimeout(go, 0);
-    const ch = new MessageChannel();
-    ch.port1.onmessage = () => go();
-    ch.port2.postMessage(0);
-  });
+/**
+ * What else is worked out once per company and kept with its record (the new design's fit and open role, ui3/model.ts,
+ * which says so here when its code loads): deriveInSlices fills those too, so the first render finds them ready.
+ */
+type Warm = (i: CoInfo, me: Me) => void;
+const warmers: Warm[] = [];
+export const alsoDerive = (w: Warm) => void (warmers.includes(w) || warmers.push(w));
 /**
  * deriveAll a slice at a time: fills its cache for `companies` in slices of about `sliceMs`,
  * giving the page back between them, so a phone that just downloaded a few thousand companies
- * never freezes on them in one go. deriveAll then finds every one ready.
+ * never freezes on them in one go. deriveAll then finds every one ready. With `me`, what the lists
+ * ask of every company for this member is worked out here too (how it stands against their ideal
+ * client, its rows, and what alsoDerive names), so the render that follows only reads it.
  */
-export async function deriveInSlices(companies: CompanyRec[], sliceMs = 12): Promise<void> {
-  let i = 0;
-  while (i < companies.length) {
-    const end = performance.now() + sliceMs;
-    for (; i < companies.length && performance.now() < end; i++) if (!infoCache.has(companies[i])) infoCache.set(companies[i], infoOf(companies[i]));
-    if (i < companies.length) await yieldToPage();
-  }
+export async function deriveInSlices(companies: CompanyRec[], sliceMs = 12, me?: Me | null): Promise<void> {
+  const icp = me && !icpEmpty(me.icp) ? me.icp! : null;
+  await inSlices(
+    companies,
+    (c) => {
+      let i = infoCache.get(c);
+      if (!i) infoCache.set(c, (i = infoOf(c)));
+      if (!me) return;
+      if (icp) icpParts(icp, c);
+      for (const w of warmers) w(i, me);
+    },
+    sliceMs,
+  );
+  if (!me) return;
+  // The rows of each list, kept with each company (rowsFor), a slice at a time too.
+  for (const t of RECORD_TYPES) await inSlices(companies, (c) => void rowsFor(t.key, [infoCache.get(c)!]), sliceMs);
 }
 export function deriveAll(companies: CompanyRec[]): CoInfo[] {
   return companies.map((c) => {
@@ -1812,22 +1823,47 @@ export const statedIcp = (me: Pick<Me, "icp" | "ideal">): Icp | null => (me.idea
 
 /** A company's facts as the ideal client's criteria read them (lib/idealClient.ts): only what the viewer sees on its record. */
 export function coFitFacts(c: CompanyRec): FitFacts {
+  // Kept with the record (a record is never changed once built): every list, count and card reads the same company's
+  // facts many times a render, and a few thousand companies each time froze the page.
+  let facts = fitFactsCache.get(c);
+  if (facts) return facts;
   const one = (f: string) => ((v) => (v ? [v] : []))(shown(c.cells[f]));
   const ctry = countryOf(c);
-  return {
+  facts = {
     industries: one("industry"), sellsTo: picksOf(fieldDef("company", "sellsTo") ?? { sep: "; " }, shown(c.cells.sellsTo)), customerSize: one("customerSize"), businessModel: one("businessModel"),
     motion: one("motion"), revenue: one("revenue"), employees: one("employees"), dealSize: one("dealSize"), salesCycle: one("salesCycle"), countries: ctry ? [ctry] : [],
   };
+  fitFactsCache.set(c, facts);
+  return facts;
 }
+const fitFactsCache = new WeakMap<CompanyRec, FitFacts>();
 
 /**
  * Which criteria of the ideal client a company matches: true, false, null when its record doesn't
  * say, undefined when the ideal client doesn't have that criterion. `industry`, `employees` and
  * `country` are the first lists under the names the older pages read.
  */
-export function icpParts(icp: Icp, c: CompanyRec) {
+export function icpParts(icp: Icp, c: CompanyRec): IcpParts {
+  // One answer per record and ideal client, kept with the record: the filters, the counts and the cards all ask, for
+  // every company, on every change to the table. An unchanged company is asked once (PERF: Watch froze the page).
+  const key = icpKeyOf(icp);
+  const kept = icpPartsCache.get(c);
+  if (kept && kept.key === key) return kept.parts;
   const p = fitParts(icp, coFitFacts(c));
-  return { industry: p.industries, employees: p.employees, revenue: p.revenue, country: p.countries, sellsTo: p.sellsTo, customerSize: p.customerSize, businessModel: p.businessModel, motion: p.motion, dealSize: p.dealSize, salesCycle: p.salesCycle };
+  const parts: IcpParts = { industry: p.industries, employees: p.employees, revenue: p.revenue, country: p.countries, sellsTo: p.sellsTo, customerSize: p.customerSize, businessModel: p.businessModel, motion: p.motion, dealSize: p.dealSize, salesCycle: p.salesCycle };
+  icpPartsCache.set(c, { key, parts });
+  return parts;
+}
+type Part = boolean | null | undefined;
+export type IcpParts = Readonly<Record<"industry" | "employees" | "revenue" | "country" | "sellsTo" | "customerSize" | "businessModel" | "motion" | "dealSize" | "salesCycle", Part>>;
+const icpPartsCache = new WeakMap<CompanyRec, { key: string; parts: IcpParts }>();
+/** An ideal client by what it says (two objects that say the same are the same one), worked out once per object. */
+const icpKeys = new WeakMap<object, string>();
+export function icpKeyOf(icp: Icp | null | undefined): string {
+  if (!icp) return "";
+  let k = icpKeys.get(icp);
+  if (k === undefined) icpKeys.set(icp, (k = JSON.stringify(icp)));
+  return k;
 }
 
 /**

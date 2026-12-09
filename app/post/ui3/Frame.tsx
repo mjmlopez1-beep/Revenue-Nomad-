@@ -16,7 +16,7 @@ import type { Me } from "@/lib/tableTypes";
 import type { NavItem2 } from "../navModel";
 import type { Crumb } from "../shell/Header";
 import { useApp } from "../shell/pages";
-import { Ui3GearMenu, Ui3More, Ui3MobileTop, Ui3Nav, Ui3TabBar, Ui3Top, useUi3Groups, useUi3Theme } from "./Shell";
+import { Ui3GearMenu, Ui3More, Ui3MobileTop, Ui3Nav, Ui3TabBar, Ui3Top, themeChoice, useUi3Groups, useUi3Theme } from "./Shell";
 import { Ui3Page, type Ui3PageKey } from "./pages";
 import { menuCrumbs } from "./navGroups";
 
@@ -106,20 +106,22 @@ function NavParts(p: Ui3FrameProps) {
   const hrefOf = useCallback((k: string) => c.hrefOf(k as never), [c]);
   // Plan and billing is listed while billing is live (Me.plan).
   const groups = useUi3Groups(p.nav2 ?? [], p.current ?? null, hrefOf, !!c.me.plan);
-  const [theme, setTheme] = useUi3Theme();
+  // The brand is light only: no Theme control under it, and the page is always marked light (Shell.tsx useUi3Theme).
+  const [theme, setTheme] = useUi3Theme(!!c.me.skin);
+  const pick = themeChoice(!!c.me.skin) ? { theme, setTheme } : {};
   const [gear, setGear] = useState<HTMLButtonElement | null>(null);
   const [gearRef] = useState<{ current: HTMLButtonElement | null }>({ current: null });
   if (p.part === "nav")
     return (
       <>
         <Ui3Nav groups={groups} me={p.me!} onNav={p.onNav!} onHome={p.onHome!} onAccount={p.onAccount!} accountRef={p.accountRef!} onGear={() => setGear((g) => (g ? null : gearRef.current))} gearRef={gearRef} />
-        {gear && <Ui3GearMenu groups={groups} anchor={gear} onNav={p.onNav!} onClose={() => setGear(null)} theme={theme} setTheme={setTheme} />}
+        {gear && <Ui3GearMenu groups={groups} anchor={gear} onNav={p.onNav!} onClose={() => setGear(null)} {...pick} />}
       </>
     );
   return (
     <>
       <Ui3TabBar groups={groups} onNav={p.onNav!} onMore={() => p.setMoreOpen?.((x) => !x)} moreOpen={!!p.moreOpen} moreRef={p.moreRef!} />
-      {p.moreOpen && <Ui3More groups={groups} onNav={p.onNav!} onClose={() => p.setMoreOpen?.(() => false)} theme={theme} setTheme={setTheme} />}
+      {p.moreOpen && <Ui3More groups={groups} onNav={p.onNav!} onClose={() => p.setMoreOpen?.(() => false)} {...pick} />}
     </>
   );
 }

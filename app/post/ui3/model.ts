@@ -17,7 +17,7 @@ import { roleAgoWords } from "@/lib/roleDates";
 import type { ClientMark, IcpKey, Me } from "@/lib/tableTypes";
 import { ICP_FACT, ICP_KEYS, ICP_WORDS, fitBand, fitOrder, matchedSellsFacts, practiceFit, type FitBand } from "@/lib/idealClient";
 import type { Warmth } from "@/lib/google/types";
-import { coFitFacts, isFullTimeJob, isOpenSeat, namedFn, openSince, regionOf, repeatHirer, shown, type CoInfo } from "../model";
+import { alsoDerive, coFitFacts, icpKeyOf, isFullTimeJob, isOpenSeat, namedFn, openSince, regionOf, repeatHirer, shown, type CoInfo } from "../model";
 import type { EngagementRec } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { raiseMonth, raisedWithin } from "@/lib/funding/types";
@@ -138,8 +138,22 @@ export function buyingSignals(i: CoInfo, me: Pick<Me, "function">): Signal[] {
  * common, Me.icp). Their own client is never scored.
  */
 export function fitFor(i: CoInfo, me: Pick<Me, "icp" | "function" | "clients">): Fit {
-  const signals = buyingSignals(i, me);
+  // One fit per company, ideal client and function, kept with the company's record for the minute (a raise's
+  // "in the last 12 months" reads the clock): every list, count and card asks for it, for every company, each time the
+  // table changes. A company that did not change is worked out once, and reads as the same object.
   const client = clientAt(me, i.c.id);
+  const icp = icpKeyOf(me.icp);
+  const fn = me.function ?? null;
+  const minute = Math.floor(Date.now() / 60_000);
+  const kept = fitKept.get(i);
+  if (kept && kept.icp === icp && kept.fn === fn && kept.client === client && kept.minute === minute) return kept.fit;
+  const fit = fitNow(i, me, client);
+  fitKept.set(i, { icp, fn, client, minute, fit });
+  return fit;
+}
+const fitKept = new WeakMap<CoInfo, { icp: string; fn: string | null; client: ClientMark | null; minute: number; fit: Fit }>();
+function fitNow(i: CoInfo, me: Pick<Me, "icp" | "function" | "clients">, client: ClientMark | null): Fit {
+  const signals = buyingSignals(i, me);
   if (client) return { n: 0, of: 0, asked: 0, traits: [], signals, band: "Worth watching", order: -1, client };
   const facts = coFitFacts(i.c);
   const p = practiceFit(me.icp, facts);
@@ -150,6 +164,8 @@ export function fitFor(i: CoInfo, me: Pick<Me, "icp" | "function" | "clients">):
   // Out of every criterion asked, once anything asked is on file; the band and the order read what is on file (p.band).
   return { n: p.matched, of: p.known ? p.asked : 0, asked: p.asked, traits, signals, band: p.band, order: fitOrder(p), client: null, sells: matchedSellsFacts(me.icp, facts) };
 }
+// With the table's first download, a slice at a time (model.ts deriveInSlices): the lists then only read them.
+alsoDerive((i, me) => (fitFor(i, me), void openRole(i, me.function ?? null)));
 /** The older name, kept so nothing that reads a fit breaks: the same split fit. */
 export const fit7 = fitFor;
 
@@ -255,6 +271,16 @@ const isOpen = (e: EngagementRec) => (e.opened ? !e.closed : isOpenSeat(e));
 export const RECRUITER_TITLE = /\b(?:recruit(?:er|ers|ing|ment)?|talent (?:acquisition|partner|sourcer|sourcing)|sourcer|headhunt\w*)\b/i;
 export const isRecruiterPosting = (e: Pick<EngagementRec, "cells">) => RECRUITER_TITLE.test(shown(e.cells.role) ?? "");
 export function openRole(i: CoInfo, myFn: string | null): OpenRole | null {
+  // Kept with the company's record for the minute ("3 days ago" reads the clock), as its fit is (fitFor).
+  const minute = Math.floor(Date.now() / 60_000);
+  const kept = roleKept.get(i);
+  if (kept && kept.fn === myFn && kept.minute === minute) return kept.role;
+  const role = openRoleNow(i, myFn);
+  roleKept.set(i, { fn: myFn, minute, role });
+  return role;
+}
+const roleKept = new WeakMap<CoInfo, { fn: string | null; minute: number; role: OpenRole | null }>();
+function openRoleNow(i: CoInfo, myFn: string | null): OpenRole | null {
   const fn = namedFn(myFn);
   // A full-time job is no fractional match (lib/matchRules.ts): never the role a company is "hiring" for here.
   const open = i.engs.filter((e) => isOpen(e) && !isRecruiterPosting(e) && !isFullTimeJob(e));

@@ -136,7 +136,7 @@ import { setPeopleStart } from "./people/start";
 import nextDynamic from "next/dynamic";
 import { ui3Action } from "@/lib/ui3";
 import { UI3_BUILT, Ui3HeaderCtx, type Ui3Head, type Ui3HeaderApi, type Ui3PageKey } from "./ui3/head";
-import { ui3Current } from "./ui3/current";
+import { recordTitle, ui3Current } from "./ui3/current";
 import { UI3_LABEL } from "./ui3/navGroups";
 import { ui3WorkKey } from "./ui3/work/pages";
 import { templateOf } from "./ui3/templates";
@@ -236,7 +236,8 @@ function previousVisit(): string | null {
  * `returnTo`: the page the record was opened from (the review queue in Your credits, say). Closing the record goes back there.
  * `over`: opened from Home or Crystal Ball, the record opens over that page (in Crystal Ball's context), not over the table and its saved view.
  */
-type DrawerState = { id: string; rowKey: string; focus: string | null; returnTo?: Page; over?: "radar" | "today" };
+/** `searched`: opened from the top bar's search, which is on every page. The record is not under the page the member happened to be on (ui3/current.ts). */
+type DrawerState = { id: string; rowKey: string; focus: string | null; returnTo?: Page; over?: "radar" | "today"; searched?: boolean };
 type EditorState = { el: HTMLElement; t: FactRef; initial?: string };
 // [google network] "network": Your network (app/post/network), only with RN_GOOGLE=1.
 // "today": Today (Today.tsx), the home for / with no place in the address. It sits level with the table (no history entry above it).
@@ -880,6 +881,18 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     setQuery("");
     setGq("");
   }, [results, onScreen, setQuery]);
+  // Words typed in the search box and never searched (a company picked from the list under it, or nothing picked)
+  // go when the member moves on to another page or another list. They stayed in the box on every later
+  // page before (audit 2026-12-09). A search that was run keeps its words while its results are the page.
+  const placeKey = `${onScreen}|${drawer?.id ?? ""}|${tab}|${recordType}`;
+  const placeWas = useRef(placeKey);
+  useEffect(() => {
+    if (placeWas.current === placeKey) return;
+    placeWas.current = placeKey;
+    // Not while a record is open: a company found by its full name is named by the box's lookup, and opens from it.
+    if (!drawer) setGq(query);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeKey, query]);
   // A record opened from Crystal Ball (or an email's card straight to it) keeps the day's companies loaded: its Open reads them.
   // A record open anywhere reads Crystal Ball's companies once too, so its Need says what Crystal Ball says (owner audit
   // 2026-12-03: Strong there, Quiet here). Once loaded it stays; the page itself reads them again when it opens.
@@ -1205,12 +1218,12 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     const i = ownerOf.get(companyId);
     return !i || i.c.hidden ? [] : fields.filter((f) => i.c.cells[f]?.s === "empty");
   });
-  const openCompany = useStable((id: string, focus?: string) => {
+  const openCompany = useStable((id: string, focus?: string, fromSearch = false) => {
     const row = sorted.find((r) => r.i.c.id === id && (!focus || r.key === focus)) ?? sorted.find((r) => r.i.c.id === id);
     // Opened from a page (the review queue, Your seats): closing the record goes back to it.
     // From Home or Crystal Ball (or a record opened over one of them): the record opens over that page, in Crystal Ball's context.
     const over = page === "radar" || page === "today" ? page : page === "table" ? drawer?.over : undefined;
-    setDrawer({ id, rowKey: row?.key ?? id, focus: focus ?? null, returnTo: page !== "table" ? page : drawer?.returnTo, ...(over ? { over } : {}) });
+    setDrawer({ id, rowKey: row?.key ?? id, focus: focus ?? null, returnTo: page !== "table" ? page : drawer?.returnTo, ...(over ? { over } : {}), ...(fromSearch || (page === "table" && drawer?.searched) ? { searched: true } : {}) });
     setPage("table");
   });
   /** Close the record, back to the page it was opened from, if any. */
@@ -1736,7 +1749,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** A match picked from the top bar's list: its company's record, at the seat or person picked. */
   const openFromSearch = useStable((id: string, key?: string) => {
     if (!okToLeave()) return;
-    openCompany(id, key);
+    openCompany(id, key, true);
   });
   /** "Add this company" from the search: the Add form with the name filled in. */
   const addFromSearch = useStable((t: string) => openAdd(t.trim() ? { query: t.trim(), mode: "company" } : undefined));
@@ -1908,7 +1921,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const noun = recordType === "companies" ? ["company", "companies"] : recordType === "engagements" ? ["seat", "seats"] : ["person", "people"];
 
   // The tab's title says where the member is.
-  const docTitle = page !== "table" ? pageTitle(page, ui2, ui3) : recordOpen && drawerInfo ? (drawerInfo.c.hidden ? "Locked company" : drawerInfo.c.name) : ui2 ? (tab === "hiring" ? "Hiring now" : ui3 && recordType === "companies" ? UI3_LABEL.companies : UI2_TYPE_TITLE[recordType]) : TYPE_TITLE[recordType];
+  const docTitle = page !== "table" ? pageTitle(page, ui2, ui3) : recordOpen && drawerInfo ? recordTitle(drawerInfo.c) : ui2 ? (tab === "hiring" ? "Hiring now" : ui3 && recordType === "companies" ? UI3_LABEL.companies : UI2_TYPE_TITLE[recordType]) : TYPE_TITLE[recordType];
   useEffect(() => {
     const want = `${docTitle} · Merlin`;
     document.title = want;
@@ -3633,7 +3646,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
                 : ui3WorkKey(onScreen); // wave 2: the Work and Community pages (ui3/work/pages.ts)
   // A Coming soon page (soonKey) takes the place of the new design's own page.
   const ui3Page = ui3Key && !soonKey && (UI3_BUILT as readonly string[]).includes(ui3Key) ? ui3Key : null;
-  const ui3Nav = ui3 ? ui3Current(onScreen, recordType, tab, !!RecordPage, navOn2?.key ?? null, RecordPage && drawer ? (drawer.over ?? drawer.returnTo ?? null) : null) : null;
+  const ui3Nav = ui3 ? ui3Current(onScreen, recordType, tab, !!RecordPage, navOn2?.key ?? null, RecordPage && drawer && !drawer.searched ? (drawer.over ?? drawer.returnTo ?? null) : null) : null;
   // The breadcrumb follows the highlighted menu item (navGroups.ts menuCrumbs): its group, then the item, then a view inside it.
   const ui3Menu2 = { current: ui3Nav, label: (k: string) => UI3_LABEL[k] ?? nav2.find((n) => n.key === k)?.label ?? null };
   ui3Live.current = { search: searchField, actions: headerActions, menu: ui3Menu2 };

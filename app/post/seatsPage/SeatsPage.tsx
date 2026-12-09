@@ -110,7 +110,8 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
   if (c.phone)
     return (
       <div className="sp-phone">
-        <h1 className="lt-title lt-title-own">{tab === "mine" ? "Your seats" : "Seats"}<span className="sr-only">: {TITLE[tab]}</span></h1>
+        {/* Your seats brings its own heading (Seats.tsx PageHead, with the way back): one heading, never two (audit 2026-12-09). */}
+        {tab !== "mine" && <h1 className="lt-title lt-title-own">Seats<span className="sr-only">: {TITLE[tab]}</span></h1>}
         <div className="sp-phone-tabs">{tabs}</div>
         <PageStrip page="seats" own={seats.length} />
         {tab === "mine" ? (

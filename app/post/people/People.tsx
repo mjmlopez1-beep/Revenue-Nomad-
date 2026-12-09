@@ -453,6 +453,34 @@ export function PeoplePage() {
       />
     ) : null;
 
+  /**
+   * Nobody to list: said in words, with the way out ("Show everyone again"). The same on a phone as on a wide screen
+   * (audit 2026-12-09: a phone showed "0 people" over a blank page). A phone has no list tabs under the table, so it
+   * points at the View menu above.
+   */
+  const otherList = layout === "phone" ? "Pick another view above, or show everyone." : "Pick another list below.";
+  const emptyList = (
+    <div className="wb-empty-list">
+      <strong>{aside ? "Nothing is set aside." : "No one matches."}</strong>{" "}
+      {aside
+        ? "People you mark as not a relationship wait here, with an undo."
+        : words
+          ? "No name, company or title matches that."
+          : view === "known"
+            ? hasSources
+              ? layout === "phone"
+                ? "Nobody you know is at a company in this list yet. Show everyone to see them all."
+                : "Nobody you know is at a company in this list yet. Try All people below."
+              : "Connect your network, and the people you know show here."
+            : filterNames.length
+              ? `Clear the filters, or ${otherList[0].toLowerCase()}${otherList.slice(1)}`
+              : `No one in ${SCOPE_WORDS[scope]} fits this view yet. ${otherList}`}
+      <button type="button" className="tp-flink" onClick={() => (setChips(new Set()), setQ(""), setScope("all"))}>
+        Show everyone again
+      </button>
+    </div>
+  );
+
   /* ----- the phone: the card list ----- */
   if (layout === "phone")
     return (
@@ -477,7 +505,13 @@ export function PeoplePage() {
             <ConnectPanel variant="inline" start={src} step={first ? netStep : null} onSeeKnown={() => setView("known")} onNext={() => t.setRecordType("companies")} />
           ) : (
             <>
-              {listLoading && tableFailed ? <ListFailed what="People" retry={tableFailed} /> : listLoading ? <ListLoading line="Loading people" rows={3} /> : <CardList type="people" rows={shown.filter((r) => !r.own)} me={me} onOpen={(r) => openWho(r, document.activeElement as HTMLElement | null)} />}
+              {listLoading && tableFailed ? <ListFailed what="People" retry={tableFailed} /> : listLoading ? <ListLoading line="Loading people" rows={3} /> : !listed.length ? (
+                <>
+                  {emptyList}
+                  {/* The same way forward a wide screen shows beside its table: bring in who you know. */}
+                  {!hasSources && !aside && <ConnectPanel variant="inline" start={src} step={first ? netStep : null} onSeeKnown={() => setView("known")} onNext={() => t.setRecordType("companies")} />}
+                </>
+              ) : <CardList type="people" rows={shown.filter((r) => !r.own)} me={me} onOpen={(r) => openWho(r, document.activeElement as HTMLElement | null)} />}
               {shown.some((r) => r.own) && (
                 <ul className="ppl-cards" aria-label="People you know">
                   {shown
@@ -748,23 +782,7 @@ export function PeoplePage() {
                 rowClass={(r) => ((r as PeopleRow).own ? "ppl-own-row" : "")}
               />
             ) : (
-              <div className="wb-empty-list">
-                <strong>{aside ? "Nothing is set aside." : "No one matches."}</strong>{" "}
-                {aside
-                  ? "People you mark as not a relationship wait here, with an undo."
-                  : words
-                    ? "No name, company or title matches that."
-                    : view === "known"
-                      ? hasSources
-                        ? "Nobody you know is at a company in this list yet. Try All people below."
-                        : "Connect your network, and the people you know show here."
-                      : filterNames.length
-                        ? "Clear the filters, or pick another list below."
-                        : `No one in ${SCOPE_WORDS[scope]} fits this view yet. Pick another list below.`}
-                <button type="button" className="tp-flink" onClick={() => (setChips(new Set()), setQ(""), setScope("all"))}>
-                  Show everyone again
-                </button>
-              </div>
+              emptyList
             )}
             {!examples && listed.length > limit && (
               <button type="button" className="btn wb-more" onClick={() => setLimit((x) => x + PAGE)}>

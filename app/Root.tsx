@@ -20,7 +20,7 @@
  *   - Background refreshes that pile up run once more at the end, not once each, and a company
  *     that did not change keeps its object, so its rows don't render again.
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { ALREADY_OPEN, SIGNED_IN_LINK_USED, ToastProvider, alreadyOpen, calmRefusal, fetchFirst, fetchView, patchView, post, useToast, type Act, type ActPatch, type ActResult, type FirstResult, type View, type ViewResult } from "./ui/shared";
 import type { TradingPostProps } from "./post/TradingPost";
@@ -445,6 +445,16 @@ const sigOf = (o: object) => {
   }
   return s;
 };
+/**
+ * What reuse compares (each company as JSON), worked out a slice at a time before the view is set: a table downloaded
+ * again was otherwise a few megabytes turned to text in one go, with the page frozen meanwhile.
+ */
+async function sigsInSlices(prev: View | null, next: View): Promise<void> {
+  if (!prev?.companies?.length || !next.companies) return;
+  const { inSlices } = await import("@/lib/viewWire");
+  await inSlices(prev.companies, (c) => void sigOf(c));
+  await inSlices(next.companies, (c) => void sigOf(c));
+}
 function reuse(prev: View | null, next: View): View {
   if (!prev || !prev.companies || !next.companies) return next;
   const old = new Map(prev.companies.map((c) => [c.id, c]));
@@ -515,6 +525,11 @@ function App({ start: drawn = null, beta = false, landing = null, look = null }:
    * for the full view for anything else.
    */
   const [partial, setPartial] = useState<Pick<FirstResult, "first" | "today"> | null>(null);
+  /** The view and whether it is the first screen only, as last drawn: what a download in the background compares with. */
+  const viewRef = useRef<View | null>(null);
+  viewRef.current = view;
+  const partialRef = useRef(false);
+  partialRef.current = !!partial;
   /** The app's component as first drawn (tradingPostNow or the dynamic wrapper), kept so it never mounts twice. */
   const postRef = useRef<React.ComponentType<TradingPostProps> | null>(null);
   /** What to do once TradingPost has drawn the first screen (ask for the full view). */
@@ -620,21 +635,43 @@ function App({ start: drawn = null, beta = false, landing = null, look = null }:
     // The first table on this page: what the app works out for each company is worked out a slice at a
     // time first (deriveInSlices), so a phone never freezes on a few thousand companies at once. A later
     // download keeps the records that did not change (reuse), and their work with them.
-    if (!hadTable.current && v.companies.length) {
+    const firstTable = !hadTable.current && v.companies.length > 0;
+    if (firstTable) {
       // Loaded with the app (TradingPost and Onboarding use it), so a visitor on the landing page never downloads it.
-      await import("./post/model").then((m) => m.deriveInSlices(v.companies)).catch(() => {});
+      // With the member: what the lists ask of every company for them (fit, open role, rows) is worked out here too.
+      await import("./post/model").then((m) => m.deriveInSlices(v.companies, undefined, v.me)).catch(() => {});
       hadTable.current = true;
+    } else if (v.companies.length) {
+      // A table downloaded again: what did not change keeps its record (reuse). Compared a slice at a time, and what
+      // changed is worked out a slice at a time too, before the page draws it.
+      await sigsInSlices(viewRef.current, v).catch(() => {});
+      await import("./post/model")
+        .then((m) => {
+          const old = new Map((viewRef.current?.companies ?? []).map((c) => [c.id, c]));
+          const fresh = v.companies.filter((c) => ((o) => !o || sigOf(o) !== sigOf(c))(old.get(c.id)));
+          return m.deriveInSlices(fresh, undefined, v.me);
+        })
+        .catch(() => {});
     }
     // A refresh an action overtook is dropped (it may predate the action), so the table is still owed:
     // at once while onboarding waits for its first table, else within the minute.
     if (g !== gen.current) return waitingView.current ? syncRef.current() : markStaleRef.current();
     version.current = v.version ?? null;
     stale.current = false;
+    // The first screen is up from GET ?first=1 and this is the table it was waiting for.
+    const behindFirst = waitingView.current && firstTable && partialRef.current;
     waitingView.current = false;
-    setViewReady(true);
-    setPartial(null);
     etagRef.current = r.etag ?? null;
-    setView((prev) => reuse(prev, v));
+    const land = () => {
+      setViewReady(true);
+      setPartial(null);
+      setView((prev) => reuse(prev, v));
+    };
+    // The whole table landing behind the first screen (nobody asked for it with a tap): drawn as a transition, so React
+    // gives the page back between components and the first screen stays live while the rest is worked out.
+    // Any other download is drawn at once, as before: what asked for it may read the new table in its next breath.
+    if (behindFirst) startTransition(land);
+    else land();
   }, [toast, onDrawn]);
   refreshRef.current = refresh;
 

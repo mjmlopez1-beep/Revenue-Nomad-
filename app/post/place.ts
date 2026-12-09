@@ -249,7 +249,7 @@ export const weekN = (rows: Row[], fn: string | null) =>
   rows.filter((r) => (r.e ? [r.e] : r.i.engs).some((e) => newThisWeek(e) && (!fn || shown(e.cells.function) === fn))).length;
 
 /** What listAt and placeRows share: the filters in play and the rows they keep. */
-function listCore(infos: CoInfo[], me: Me, place: Place, off: Set<string>) {
+function listCore(infos: CoInfo[], me: Me, place: Place, off: Set<string>, rowsOnly = false) {
   const recordType = place.t;
   const filters = place.f;
   const q = place.q;
@@ -263,7 +263,8 @@ function listCore(infos: CoInfo[], me: Me, place: Place, off: Set<string>) {
   const eff = presetHere ? filters : unpreset;
   const hireFn = tab === "hiring" ? namedFn(me.function) : null;
   const allRows = rowsFor(recordType, infos);
-  const { rows: filtered, facets: facets0 } = applyFilters(allRows, eff, tab, q, me);
+  // `rowsOnly` (placeRows: a count in the sidebar): the rows without the count of every filter option, which nothing reads there.
+  const { rows: filtered, facets: facets0 } = rowsOnly ? { rows: applyFilters(allRows, eff, tab, q, me, true).rows, facets: null as unknown as Facets } : applyFilters(allRows, eff, tab, q, me);
   const fnSplit = hireFn ? splitByFn(filtered, hireFn) : null;
   // Hiring now's numbers come from one place (model.ts hireCounts): the sidebar, the first screen and the page agree.
   const hc = hireFn && !allFns && !q.trim() ? hireCounts(allRows, eff, me, { q, open: filtered }) : null;
@@ -278,7 +279,7 @@ function listCore(infos: CoInfo[], me: Me, place: Place, off: Set<string>) {
  * The sidebar's Hiring now count and each saved view's matches (TradingPost) are these.
  */
 export function placeRows(infos: CoInfo[], me: Me, place: Place, off: Set<string>): Row[] {
-  const c = listCore(infos, me, place, off);
+  const c = listCore(infos, me, place, off, true);
   return c.hireList ?? c.filtered;
 }
 

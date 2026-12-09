@@ -2993,6 +2993,11 @@ function startedOf(s: State, memberId: string, email?: string | null): NonNullab
   };
 }
 /** A person's email or phone opened with a credit spent (the journey's credit step on the paid plans): a free open is not one. */
+/**
+ * Does this ledger line count toward "facts you added" (Me.added)? One rule, read by the member's view and by every
+ * action's answer. A fact still waiting for the member's seat to be confirmed is not counted until it is paid.
+ */
+export const countsAsAdded = (l: Pick<LedgerEntry, "reason" | "undone" | "why">) => l.reason === "fill" && !l.undone && l.why !== "pending";
 const isContactUnlock = (l: LedgerEntry) => l.reason === "unlock" && l.delta < 0 && (l.ref.endsWith(".email") || l.ref.endsWith(".phone"));
 /** Company unlocks from Crystal Ball (LedgerEntry.why): they cost nothing and the day's limit doesn't count them. */
 const CRYSTAL_WHY = new Set(["crystal", "crystalFull"]);
@@ -5443,7 +5448,7 @@ async function fullView(
     for (const l of s.ledger) {
       if (l.memberId !== me.id) continue;
       // A fact waiting for the member's seat to be confirmed is not counted as added until it is paid ("You added N facts" stays true).
-      if (l.reason === "fill" && !l.undone && l.why !== "pending") added++;
+      if (countsAsAdded(l)) added++;
       if (l.reason === "unlock") {
         unlocked++;
         if (l.ref.endsWith(".operator") || l.ref.endsWith(".person")) holdersUnlocked++;
@@ -9582,7 +9587,8 @@ export async function perform(
     let contactsUnlocked = 0;
     for (const l of s.ledger) {
       if (l.memberId !== me.id) continue;
-      if (l.reason === "fill" && !l.undone) added++;
+      // The same rule as the member's view (countsAsAdded): the two disagreed before, so getting started said a step was done and then not done.
+      if (countsAsAdded(l)) added++;
       else if (l.reason === "unlock") {
         unlocked++;
         if (l.ref.endsWith(".operator") || l.ref.endsWith(".person")) holdersUnlocked++;

@@ -6,6 +6,8 @@
 html:has(.tp-app.ui3) body { background: #f7f3ec; }
 @media (prefers-color-scheme: dark) { html:not([data-theme="light"]):has(.tp-app.ui3) body { background: #0f1412; } }
 html[data-theme="dark"]:has(.tp-app.ui3) body { background: #0f1412; }
+/* The brand is light only: its page edge stays paper, whatever theme was stored and whatever the device prefers. */
+html[data-skin="merlin"][data-skin="merlin"]:has(.tp-app.ui3) body { background: #f7f3ec; }
 
 .tp-app.ui3 { background: var(--m-bg); }
 .tp-app.ui3 .tp-col { background: var(--m-bg); }

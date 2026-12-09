@@ -98,6 +98,11 @@ async function main() {
   const view = await T.buildView(TOK);
   check("7. no credit is spent or granted yet: the starter balance stands", view!.me!.credits === 25, view!.me!.credits);
   check('7. "You added N facts" counts only facts that earned (0 while pending)', view!.me!.added === 0, view!.me!.added);
+  // An action's answer carries the same count as the view. It counted pending facts too, so getting started read
+  // "done" straight after an add and "not done" on the next download (audit 2026-12-09).
+  const said = [r1, r2, r3].map((r) => (r.ok ? (r.r as { me?: { added?: number } }).me?.added : undefined));
+  check("7. each add's answer gives the same count as the view (pending facts are not counted there either)", said.every((n) => n === 0) && said[2] === view!.me!.added, { said, view: view!.me!.added });
+  check("7. the view and the answer read one rule (countsAsAdded), and it leaves a pending or undone fact out", (src("lib/table.ts").match(/if \(countsAsAdded\(l\)\) added\+\+;/g) ?? []).length === 2 && T.countsAsAdded({ reason: "fill" }) && !T.countsAsAdded({ reason: "fill", why: "pending" }) && !T.countsAsAdded({ reason: "fill", undone: true }) && !T.countsAsAdded({ reason: "unlock" }), null);
   check("7. the pending line says how a set-up seat earns", /SETUP_PENDING_WHY = "A seat from your set-up earns once another member confirms a fact on it, or an admin checks it\."/.test(src("lib/table.ts")));
 
   /* ---------- 5: the member's own clients ---------- */

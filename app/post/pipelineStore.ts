@@ -83,7 +83,15 @@ export function useAddingTargets(): ReadonlySet<string> {
 export function useTargetIds(load = false): ReadonlySet<string> {
   const { view: v } = usePipeline(load);
   const a = useAddingTargets();
-  return useMemo(() => new Set([...(v?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company), ...a]), [v, a]);
+  return useMemo(() => targetIdsOf(v, a), [v, a]);
+}
+/** One set for the same pipeline and the same companies on their way, whoever asks: lists built from it are then built once (ui3/data.ts sharedLists). */
+let idsKept: { v: unknown; a: ReadonlySet<string>; ids: ReadonlySet<string> } | null = null;
+function targetIdsOf(v: { entries: { stage: string; company: string }[] } | null | undefined, a: ReadonlySet<string>): ReadonlySet<string> {
+  if (idsKept && idsKept.v === v && idsKept.a === a) return idsKept.ids;
+  const ids = new Set([...(v?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company), ...a]);
+  idsKept = { v, a, ids };
+  return ids;
 }
 
 /**

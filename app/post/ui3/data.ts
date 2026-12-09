@@ -66,17 +66,33 @@ export { askOf, isWarm, knownCount, lockedWarm, warmList, warmPathCount, warmTot
 // The lists and their order are pure (targetsModel.ts), so the server's paged read works them out the same way.
 export type { TRow } from "./targetsModel";
 
+/** The last answer, while it is asked for again with the very same things (each component that calls useTargets asks). */
+function keepLast<A extends readonly unknown[], R>(f: (...a: A) => R): (...a: A) => R {
+  let last: { a: A; r: R } | null = null;
+  return (...a: A) => {
+    if (last && last.a.length === a.length && last.a.every((x, k) => x === a[k])) return last.r;
+    const r = f(...a);
+    last = { a, r };
+    return r;
+  };
+}
+const sharedBase = keepLast(baseRows);
+type PathsNow = ReturnType<typeof usePaths>["view"];
+type WarmNow = ReturnType<typeof useWarmShared>["data"];
+const sharedLists = keepLast((base: ReturnType<typeof baseRows>, me: Parameters<typeof targetRows>[1], paths: PathsNow, warm: WarmNow, inPipe: ReadonlySet<string>) =>
+  targetLists(targetRows(base, me, { counts: paths?.counts ?? null, warm: warm?.rows ?? null, lockedAt: warm?.lockedAt ?? null, inPipe })),
+);
+
 export function useTargets() {
   const c = useApp();
   const { view: paths } = usePaths();
   const warm = useWarmShared().data;
   // On the target list, and on its way there (pipelineStore addTargets: added the moment it is tapped).
   const inPipe = useTargetIds(true);
-  const base = useMemo(() => baseRows(c.infos, c.me), [c.infos, c.me]);
-  const lists = useMemo(
-    () => targetLists(targetRows(base, c.me, { counts: paths?.counts ?? null, warm: warm?.rows ?? null, lockedAt: warm?.lockedAt ?? null, inPipe })),
-    [base, c.me, paths, warm, inPipe],
-  );
+  // The sidebar's counts and the page on screen both read these, from the same table: worked out once for both (sharedBase,
+  // sharedLists), never once each (a few thousand companies, sorted four ways, twice on every change froze the page).
+  const base = useMemo(() => sharedBase(c.infos, c.me), [c.infos, c.me]);
+  const lists = useMemo(() => sharedLists(base, c.me, paths, warm, inPipe), [base, c.me, paths, warm, inPipe]);
   return { ...lists, loading: c.waiting, pathsOn: !!paths };
 }
 

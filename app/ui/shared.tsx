@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Action, Cell, CompanyRec, LedgerRow, Me, PersonRec, View } from "@/lib/tableTypes";
 import { fieldDef, type Entity } from "@/lib/tableFields";
 import { webLink } from "@/lib/links";
-import { unpackCompany, unpackView, type TodayView } from "@/lib/viewWire";
+import { unpackCompany, unpackView, unpackViewInSlices, type TodayView } from "@/lib/viewWire";
 import type { FirstList } from "@/app/post/place";
 import type { MovesWire } from "@/lib/moves";
 import { logoIdFor } from "./logoIds";
@@ -175,7 +175,8 @@ export async function fetchView(etag?: string | null): Promise<ViewResult> {
   const r = await fetch("/api/table?compact=1", { cache: "no-store", ...(etag ? { headers: { "if-none-match": etag } } : {}) });
   if (r.status === 304) return { view: null, notModified: true, version: r.headers.get("x-view-version") };
   const j = (await r.json().catch(() => null)) as (View & { error?: string }) | null;
-  if (r.ok && j && j.stats) return { view: Array.isArray(j.companies) ? unpackView(j) : j, etag: r.headers.get("etag") };
+  // The whole table: its empty cells go back a slice at a time, so the page is never frozen on it (lib/viewWire.ts).
+  if (r.ok && j && j.stats) return { view: Array.isArray(j.companies) ? await unpackViewInSlices(j) : j, etag: r.headers.get("etag") };
   const wait = Number(r.headers.get("Retry-After"));
   return {
     view: null,
