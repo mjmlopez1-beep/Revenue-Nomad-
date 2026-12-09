@@ -287,7 +287,7 @@ async function contextFor(as, { width = 1363, height = 900, touch = false } = {}
   if (as) await ctx.addCookies([{ name: "rn_table", value: WHO[as].token, url: BASE }]);
   return ctx;
 }
-const WAITERS = ".sk, .tp-allwait, .mv-skel, .td-card-skel, .hm-card-wait";
+const WAITERS = ".sk, .tp-allwait, .mv-skel, .td-card-skel, .hm-card-wait, .st-loading";
 async function settle(page, ms = 8000) {
   await page.waitForLoadState("domcontentloaded").catch(() => {});
   await page.waitForFunction((sel) => !document.querySelector(sel), WAITERS, { timeout: ms }).catch(() => {});
