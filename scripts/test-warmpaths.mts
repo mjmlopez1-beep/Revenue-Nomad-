@@ -345,7 +345,7 @@ async function main() {
     const st = read("app/post/settings/SettingsPage.tsx");
     check("the opt-in, in the owner's words, in Privacy, off by default", LT.SIGHT_SETTING === "Let fractionals I'm connected with see where I can help. They never see who I know." && /t=\{SIGHT_SETTING\}/.test(st) && /sightShare: !me\.sightShare/.test(st) && /on=\{!!me\.sightShare\}/.test(st));
     const gm = read("app/post/ui3/GrowMap.tsx");
-    check("the map: the three layers and the one line about the setting", /\{SIGHT_MAP_LINE\}/.test(gm) && /LAYER_WORDS\[l\]/.test(gm) && C.SIGHT_MAP_LINE.includes("Settings, Privacy") && LT.LAYER_WORDS[1] === "You know them" && LT.LAYER_WORDS[2] === "Connected on Merlin" && LT.LAYER_WORDS[3] === "Their line of sight");
+    check("the map: the three layers and the one line about the setting", /\{SIGHT_MAP_LINE\}/.test(gm) && /LAYER_WORDS\[l\]/.test(gm) && C.SIGHT_MAP_LINE.includes("in Settings") && C.SIGHT_MAP_LINE.split(" ").length <= 12 && LT.LAYER_WORDS[1] === "You know them" && LT.LAYER_WORDS[2] === "Connected on Merlin" && LT.LAYER_WORDS[3] === "Their line of sight");
     const wl = read("app/post/company/sections/WarmLayers.tsx");
     check("Ask <First> for an intro opens a message the member edits; it sends only on Send", /data-ask-intro/.test(wl) && /data-ask-send/.test(wl) && /message\.connect/.test(wl) && !/useEffect\([^)]*message\.connect/.test(wl) && /data-ask-intro/.test(gm));
     check("the company page shows the layers on Ways in", /<WarmLayers i=\{i\} \/>/.test(read("app/post/company/CompanyPage.tsx")));

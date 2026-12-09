@@ -589,8 +589,8 @@ export function sightAsk(first: string, company: string | null, about: string): 
 }
 /** Layer 1, someone not on Merlin yet: "Invite Pat to make this path stronger". */
 export const nudgeWords = (first: string) => `Invite ${firstOf(first)} to make this path stronger`;
-/** The map's one line about layer 3 and the setting behind it. */
-export const SIGHT_MAP_LINE = "Their line of sight shows only from fractionals who turned it on in Settings, Privacy. Nobody sees who anyone knows.";
+/** The map's one line about layer 3 and the setting behind it, in the legend beside "Their line of sight" (12 words at most: a card's lines are short). */
+export const SIGHT_MAP_LINE = "Only from fractionals who turn it on in Settings. Never who.";
 
 /** Home's tile. */
 export const tileWords = (c: Pick<MapCounts, "fractionals" | "paths" | "newWeek"> & Partial<Pick<MapCounts, "known" | "linked" | "sight" | "held">>) => ({

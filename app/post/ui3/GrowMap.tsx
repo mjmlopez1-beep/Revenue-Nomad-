@@ -243,19 +243,18 @@ export function GrowMap({ preload }: { preload?: MapView }) {
             {LAYER_WORDS[l]}
           </span>
         ))}
+        <span role="listitem" className="gm-sight" data-sight-line>
+          {LAYER_WORDS[3]}: {SIGHT_MAP_LINE}
+        </span>
         <span role="listitem">
           <i className="new" />
           New this week
         </span>
       </div>
 
-      <p className="gm-sight" data-sight-line>
-        {SIGHT_MAP_LINE}
-        {m.sightShare ? " Yours is on." : " Yours is off."}
-      </p>
       {m.partial && (
         <p className="gw-note" role="status" data-map-partial>
-          Some of your connections' lines of sight are still coming in. Look again in a minute.
+          Some lines of sight are still coming in. Look again soon.
         </p>
       )}
 
@@ -317,10 +316,10 @@ export function GrowMap({ preload }: { preload?: MapView }) {
           })}
           {k.held > 0 && (
             <p className="gw-note" data-held>
-              {k.held === 1 ? "1 more warm path is at a company still locked. It shows once you open that company." : `${n(k.held)} more warm paths are at companies still locked. They show once you open those companies.`}
+              {k.held === 1 ? "1 more at a locked company. Open it to see." : `${n(k.held)} more at locked companies. Open them to see.`}
             </p>
           )}
-          {m.more > 0 && <p className="gw-note">{n(m.more)} more companies with a warm path are counted above. Open Ways in to see them all.</p>}
+          {m.more > 0 && <p className="gw-note">{n(m.more)} more are counted above. Ways in lists them all.</p>}
         </div>
       )}
 

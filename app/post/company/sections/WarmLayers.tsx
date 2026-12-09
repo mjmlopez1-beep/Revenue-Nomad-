@@ -100,7 +100,7 @@ export function WarmLayers({ i }: { i: CoInfo }) {
           </div>
         </div>
       )}
-      {v.sight.length > 0 && <p className="co-legend">They never see who you know, and you never see who they know. Only the company.</p>}
+      {v.sight.length > 0 && <p className="co-legend">Nobody sees who anyone knows. Only the company.</p>}
     </section>
   );
 }

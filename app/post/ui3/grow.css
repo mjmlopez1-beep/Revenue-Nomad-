@@ -137,6 +137,6 @@
 .ui3 .gm-lh .gm-dot { display: inline-block; vertical-align: middle; margin-right: 8px; }
 .ui3 .gm-lh-n { color: var(--m-muted); font-weight: 600; }
 .ui3 .gm-act { margin: 6px 0 10px 50px; min-height: 44px; font-size: var(--m-fs-16); }
-.ui3 .gm-sight { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--m-am-wash); color: var(--m-am-ink); font-size: var(--m-fs-14); line-height: 1.5; }
+.ui3 .gm-legend .gm-sight { flex-basis: 100%; justify-content: center; padding: 6px 12px; border-radius: 12px; background: var(--m-am-wash); color: var(--m-am-ink); }
 .ui3 .gt-layers { margin: 4px 0 0; font-size: var(--m-fs-16); color: var(--m-ink-2); }
 @media (max-width: 560px) { .ui3 .gm-act { margin-left: 0; width: 100%; justify-content: center; } }
