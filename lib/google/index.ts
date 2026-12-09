@@ -6,6 +6,7 @@
  * builds anything for another member, an admin (Pilot metrics get counts only, networkCounts), the
  * radar's shared model or the weekly email.
  */
+import { timed } from "../slow";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { ActionError, fractionalInternals as F, isAdmin, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { functionOf, siteKey } from "../tableFields";
@@ -341,6 +342,19 @@ function judgedAuto(seed: Seed, s: State, n: MemberNetwork, m: Member, nowMs: nu
   return out;
 }
 
+/**
+ * The daily syncs share the server's one thread with every page, and each one ends in a change that makes every kept
+ * answer be worked out again. Run back to back they held every page for over a minute (2026-12-09). So the visit that
+ * woke them loads first (SYNC_START_MS), and each sync is followed by a rest (SYNC_GAP_MS) in which pages catch up.
+ */
+const SYNC_START_MS = 30_000;
+const SYNC_GAP_MS = 20_000;
+const rest = (ms: number) =>
+  new Promise<void>((done) => {
+    const t = setTimeout(done, ms);
+    t.unref?.();
+  });
+
 /** Members due their daily sync, one at a time, at most once every 10 minutes per process. */
 let refreshAt = 0;
 let refreshing = false;
@@ -350,14 +364,19 @@ export async function refreshDue(nowMs = Date.now()): Promise<number> {
   if (!networkOn() || refreshing || nowMs - refreshAt < 10 * 60_000) return 0;
   refreshAt = nowMs;
   refreshing = true;
+  const began = Date.now();
   try {
+    await rest(SYNC_START_MS);
     const s = await loadState();
     const due = Object.entries((s as State & { network?: Record<string, MemberNetwork> }).network ?? {})
       .filter(([, n]) =>
         [n.google, n.gmail].some((l) => l && l.status !== "reconnect" && nowMs - (Date.parse(l.syncedAt ?? l.connectedAt) || 0) > DAY - 30 * 60_000),
       )
       .map(([id]) => id);
-    for (const id of due) await syncMember(id, nowMs).catch(() => null);
+    for (const id of due) {
+      await timed("google.sync:all", () => syncMember(id, nowMs + (Date.now() - began)).catch(() => null));
+      await rest(SYNC_GAP_MS);
+    }
     return due.length;
   } finally {
     refreshing = false;
@@ -635,6 +654,9 @@ export function selfTest(m: Member, n: MemberNetwork | undefined): (p: { email?:
  * read as a client when the calendar shows one (or their own seat is there).
  */
 export function companiesOf(seed: Seed, s: State, n: MemberNetwork | undefined, nowMs = Date.now(), m?: Member): (NetCompanyView & { internal: string })[] {
+  return timed("google.companies", () => companiesOfNow(seed, s, n, nowMs, m));
+}
+function companiesOfNow(seed: Seed, s: State, n: MemberNetwork | undefined, nowMs: number, m?: Member): (NetCompanyView & { internal: string })[] {
   if (!n) return [];
   const g = graphOf(seed, s);
   // "You know this person": their own contacts who hold a seat, by company. A company the member can see joins their network this way, with that person.
@@ -883,6 +905,19 @@ export function seatGuessesOf(seed: Seed, s: State, m: Member, list: (NetCompany
   const recent = lastMonth(nowMs);
   const waiting = new Set((s.pendingSeats ?? []).map((p) => p.companyId));
   const g = graphOf(seed, s);
+  // Every seat by its company, read once (this used to walk every seat on Merlin for each company in the network).
+  let seatsBy: Map<string, typeof g.engagements extends Map<string, infer E> ? E[] : never> | null = null;
+  const seatsAt = (companyId: string) => {
+    if (!seatsBy) {
+      seatsBy = new Map();
+      for (const e of g.engagements.values()) {
+        const list = seatsBy.get(e.companyId);
+        if (list) list.push(e);
+        else seatsBy.set(e.companyId, [e]);
+      }
+    }
+    return seatsBy.get(companyId) ?? [];
+  };
   return maybe
     .filter((c) => !held.has(c.internal))
     .map((c): SeatGuessView => {
@@ -908,8 +943,7 @@ export function seatGuessesOf(seed: Seed, s: State, m: Member, list: (NetCompany
         claim: null,
       };
       // The seat Confirm would claim, by the Add's own rule: what the card says is what Confirm does.
-      const at = [...g.engagements.values()].filter((e) => e.companyId === c.internal);
-      const hit = T.claimableSeats(at, s, m, seatConfirmFields(guess, m.name))[0];
+      const hit = T.claimableSeats(seatsAt(c.internal), s, m, seatConfirmFields(guess, m.name))[0];
       return hit ? { ...guess, claim: T.pubId(hit.id) } : guess;
     })
     .sort((a, b) => Number(b.sure) - Number(a.sure) || b.meetings - a.meetings || a.name.localeCompare(b.name));

@@ -63,6 +63,7 @@
  * link in the email or Slack, through /api/radar/go), radar_off (the email turned off: Notifications,
  * Your profile's old switch, or the email's unsubscribe link).
  */
+import { timed } from "../slow";
 import { createHmac, timingSafeEqual } from "crypto";
 import { isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
@@ -379,7 +380,7 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
   let hit = memo.by.get(k);
   if (!hit) {
     if (memo.by.size > 400) memo.by.clear();
-    memo.by.set(k, (hit = dayRowsOf(c, m, wanted, opts)));
+    memo.by.set(k, (hit = timed("crystal", () => dayRowsOf(c, m, wanted, opts))));
   }
   return hit;
 }

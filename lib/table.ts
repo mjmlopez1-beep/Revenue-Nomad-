@@ -136,6 +136,7 @@ import { likelyEmail } from "./leaders/likely";
 import { companyFunding, fundingAdminStats, fundingProgress, type FundingState } from "./funding/types";
 import { raisesByCompany, raisesInState } from "./funding/raises";
 import { inSlot } from "./viewQueue";
+import { sized, timed } from "./slow";
 import { isDue, settingOf, type ScheduleState } from "./schedule";
 // [google network] companies a member knows someone at are named for them free (lib/google/types.ts).
 import { networkKnown, networkOn, type NetworkState } from "./google/types";
@@ -1592,7 +1593,7 @@ async function flush(): Promise<void> {
       /** Run jobs on a fresh draft; a job that throws is rejected and the rest re-run without it. */
       const replay = (jobs: Job[]) => {
         for (;;) {
-          const d = structuredClone(committed);
+          const d = timed("state.clone", () => structuredClone(committed));
           const outs: unknown[] = [];
           let failed = -1;
           for (let i = 0; i < jobs.length; i++) {
@@ -1608,7 +1609,7 @@ async function flush(): Promise<void> {
           jobs = jobs.filter((_, i) => i !== failed);
         }
       };
-      let draft = structuredClone(committed);
+      let draft = timed("state.clone", () => structuredClone(committed));
       let done: { job: Job; out: unknown }[] = [];
       // A change that threw may have written part of itself into the draft (bonuses held at the
       // cap are paid before the action is checked). The draft is rebuilt without it, but only
@@ -1634,22 +1635,25 @@ async function flush(): Promise<void> {
           await fs.mkdir(DATA_DIR, { recursive: true });
           dirReady = true;
         }
-        const json = JSON.stringify(draft);
+        const json = timed("state.json", () => JSON.stringify(draft));
+        sized("state", json.length);
         const tmp = STATE_PATH + ".tmp";
         // On the disk before the rename, so a host crash leaves the old file or the new one, never a cut one.
-        const fh = await fs.open(tmp, "w");
-        try {
-          await fh.writeFile(json, "utf8");
-          await fh.sync();
-        } finally {
-          await fh.close();
-        }
-        await fs.rename(tmp, STATE_PATH);
+        await timed("state.disk", async () => {
+          const fh = await fs.open(tmp, "w");
+          try {
+            await fh.writeFile(json, "utf8");
+            await fh.sync();
+          } finally {
+            await fh.close();
+          }
+          await fs.rename(tmp, STATE_PATH);
+        });
         stateCache = draft;
         commits++;
         stateVersions.set(draft, commits);
         warmShared();
-        await snapshot(DATA_DIR, json);
+        await timed("state.snapshot", () => snapshot(DATA_DIR, json));
       } catch (e) {
         dirReady = false;
         for (const d of done) d.job.reject(e);
@@ -2194,7 +2198,7 @@ function viewGraph(seed: Seed, s: State): Graph {
   if (s !== stateCache) return graph(seed, s);
   const hit = viewGraphs.get(s);
   if (hit && hit.seed === seed) return hit.g;
-  const g = graph(seed, s);
+  const g = timed("graph", () => graph(seed, s));
   viewGraphs.set(s, { seed, g });
   return g;
 }
@@ -4384,8 +4388,8 @@ export async function buildView(token: string | null, opts: { asMember?: boolean
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   // A member's table from the shared part and their own companies (sharedView). Admins, and `fresh` (the checks compare the two), build it whole.
-  if (me && !opts.fresh && !isAdmin(me)) return memberView(seed, s, me);
-  if (me) return fullView(seed, s, me, !!opts.asMember && isAdmin(me));
+  if (me && !opts.fresh && !isAdmin(me)) return timed("table.member:all", () => memberView(seed, s, me));
+  if (me) return timed("table.full:all", () => fullView(seed, s, me, !!opts.asMember && isAdmin(me)));
   if (statsCache && statsCache.seed === seed && Date.now() - statsCache.at < ANON_FRESH)
     return { demo: !!seed.demo, me: null, companies: [], stats: statsCache.stats, ledger: [], reported: [], email: emailEnabled(), contact: contactInfo(), version: viewVersion(statsCache.s) };
   return anonView(seed, s);
@@ -4606,7 +4610,7 @@ function sharedPart(seed: Seed, s: State): Promise<SharedPart> {
     const changed = prev && prev.s !== s ? nobodyChanges(prev.s, s, viewGraph(seed, prev.s), g) : null;
     if (prev && changed && changed.size <= NOBODY_PATCH_MAX) {
       sharedPatches++;
-      const v = await fullView(seed, s, NOBODY, false, changed, false);
+      const v = await timed("table.patch:all", () => fullView(seed, s, NOBODY, false, changed, false));
       const fresh = new Map(v.companies.map((c) => [c.id, c]));
       const recs = new Map<string, CompanyRec>();
       let people = 0;
@@ -4626,7 +4630,7 @@ function sharedPart(seed: Seed, s: State): Promise<SharedPart> {
       return { seed, s, at: prev.at, day, recs, stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts } };
     }
     sharedBuilds++;
-    const v = await fullView(seed, s, NOBODY, false, null, false);
+    const v = await timed("table.shared:all", () => fullView(seed, s, NOBODY, false, null, false));
     const byPub = new Map(v.companies.map((c) => [c.id, c]));
     const recs = new Map<string, CompanyRec>();
     for (const id of g.companies.keys()) {

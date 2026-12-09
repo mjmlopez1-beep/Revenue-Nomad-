@@ -18,7 +18,7 @@
  *     still answers.
  *  5. In process: a logo look-up at sites that never answer holds at most FETCH_AT_ONCE connections, gives up within
  *     LOOKUP_MS, and is not asked again (a passing miss is kept); the page's guard (app/ui/netGuard.ts): one read of
- *     an address at a time, given up after 10 seconds, at most 3 retries with a doubling wait, a tap asks at once.
+ *     an address at a time, given up after 30 seconds, at most 3 retries with a doubling wait, a tap asks at once.
  *
  * No private data and no network: every name, company and token is made up, in a temporary folder removed at the end.
  */
@@ -104,7 +104,7 @@ if (!existsSync(path.join(ROOT, ".next", "BUILD_ID"))) {
   (globalThis as { setTimeout: typeof setTimeout }).setTimeout = ((fn: () => void, ms?: number) => realTimeout(fn, Math.min(ms ?? 0, 30))) as typeof setTimeout;
   const hung = await f("/api/table?workflows=1").then(() => "answered", (e: Error) => e.name);
   (globalThis as { setTimeout: typeof setTimeout }).setTimeout = realTimeout;
-  check("guard: a read with no answer is given up (AbortError), after READ_TIMEOUT_MS = 10 seconds", hung === "AbortError" && G.READ_TIMEOUT_MS === 10_000 && Date.now() - t0 < 2000, { hung, ms: G.READ_TIMEOUT_MS });
+  check("guard: a read with no answer is given up (AbortError), after READ_TIMEOUT_MS = 30 seconds", hung === "AbortError" && G.READ_TIMEOUT_MS === 30_000 && Date.now() - t0 < 2000, { hung, ms: G.READ_TIMEOUT_MS });
   // Failing: 3 retries at most, each after a doubling wait; meanwhile the page's own asks never reach the server.
   calls.length = 0;
   answer = async () => new Response('{"error":"busy"}', { status: 503 });

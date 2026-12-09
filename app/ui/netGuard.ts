@@ -19,8 +19,12 @@
  * (scripts/test-load-burst.mts).
  */
 
-/** A read with no answer after this long is given up. */
-export const READ_TIMEOUT_MS = 10_000;
+/**
+ * A read with no answer after this long is given up. It was 10 seconds, which is less than the first table takes on a
+ * server that just started or just took a big change: the page gave up, asked again and gave up again, each ask adding
+ * work (2026-12-09: a minute and a half of pages that never loaded). Now it outlasts the slowest honest answer.
+ */
+export const READ_TIMEOUT_MS = 30_000;
 /** Retries the page makes on its own after a failed read, each after a wait that doubles from BACKOFF_MS. */
 export const RETRIES = 3;
 export const BACKOFF_MS = 1000;

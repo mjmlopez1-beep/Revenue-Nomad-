@@ -18,6 +18,9 @@ import { guarded } from "@/lib/apiGuard";
 import { ActionError } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
+import { memberForToken } from "@/lib/table";
+import { shareReadPacked, sharedResponse } from "@/lib/readShare";
+import { encodingOf } from "@/lib/compress";
 import { disconnectAll, dropGmail, forgetClaude, markNetwork, networkCounts, networkView, notASeat, refreshDue, sawFound, syncNow } from "@/lib/google";
 
 export const dynamic = "force-dynamic";
@@ -32,11 +35,22 @@ export const GET = guarded(async (req: NextRequest) => {
     const counts = await networkCounts(token);
     return counts ? NextResponse.json({ counts }, { headers: noStore }) : fail("Only admins can see this.", 403);
   }
-  const view = await networkView(token);
-  if (!view) return fail(SIGNED_OUT, 401);
+  // The member's network is megabytes of JSON worked out over the whole table: one at a time per member, joined by
+  // every ask that lands meanwhile, and sent compressed (lib/readShare.ts), as Warm paths is.
+  const who = token ? (await memberForToken(token))?.id : undefined;
+  if (!who) {
+    const view = await networkView(token);
+    return view ? NextResponse.json({ view }, { headers: noStore }) : fail(SIGNED_OUT, 401);
+  }
+  let on = false;
+  const r = await shareReadPacked(who, "google", encodingOf(req.headers.get("accept-encoding")), async () => {
+    const view = await networkView(token);
+    on = !!view?.on;
+    return view ? { status: 200, value: { view } } : { status: 401, value: { error: SIGNED_OUT } };
+  });
   // The daily sync for connected members rides on members' visits, in the background.
-  if (view.on) void refreshDue().catch(() => {});
-  return NextResponse.json({ view }, { headers: noStore });
+  if (on) void refreshDue().catch(() => {});
+  return sharedResponse(r, noStore);
 });
 
 export const POST = guarded(async (req: NextRequest) => {

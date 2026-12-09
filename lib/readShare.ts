@@ -7,7 +7,9 @@
  * on the server's one thread, each holding its own copy until it was sent. Production ran out of
  * memory that way (2026-12-07). Now:
  *
- *  - a read already being worked out for the member is joined, never started again (one flight per key);
+ *  - a read already being worked out for the member is joined, never started again (one flight per key), also
+ *    when somebody else changed something meanwhile: with a change landing every few seconds, each one used to start
+ *    the same read again and none of them ever answered (2026-12-09). A read under way longer than JOIN_MS is not joined;
  *  - its answer, turned into JSON once, is kept for SHARE_MS while the state is unchanged: any write,
  *    by anyone, starts a new answer (a member must never read another's change late, e.g. a refund);
  *  - anything the member changes themself (any request that is not a GET, through lib/apiGuard.ts
@@ -34,6 +36,10 @@ export type Shared = { status: number; body: string | Uint8Array<ArrayBuffer>; h
 
 type Entry = { member: string; p: Promise<Shared>; at: number; done: Shared | null; bytes: number };
 const entries = new Map<string, Entry>();
+/** A read under way is joined for this long past its start, whatever changed meanwhile (the member's own change aside). */
+export const JOIN_MS = 30_000;
+/** The reads under way, by member and read (any state version): what a new ask joins. */
+const flying = new Map<string, Entry>();
 let bytes = 0;
 let works = 0;
 let joins = 0;
@@ -88,10 +94,22 @@ function shareWork(member: string, what: string, work: () => Promise<Shared>, no
     return e.p.then((r) => ({ ...r, headers: { ...r.headers, "x-read": "shared" } }));
   }
   if (e) drop(key);
+  // The same read under way from before somebody else's change: joined (the member's own change forgets it, forgetReads).
+  const fk = `${member}\u0000${what}`;
+  const f = flying.get(fk);
+  if (f && !f.done && nowMs - f.at < JOIN_MS) {
+    joins++;
+    return f.p.then((r) => ({ ...r, headers: { ...r.headers, "x-read": "shared" } }));
+  }
   works++;
   const entry: Entry = { member, p: Promise.resolve({ status: 200, body: "", headers: {} }), at: nowMs, done: null, bytes: 0 };
+  flying.set(fk, entry);
+  const landed = () => {
+    if (flying.get(fk) === entry) flying.delete(fk);
+  };
   entry.p = heavySlot(work).then(
     (r) => {
+      landed();
       // Kept from when it was answered; forgotten meanwhile (the member changed something), it is not kept.
       if (entries.get(key) === entry) {
         entry.done = r;
@@ -105,6 +123,7 @@ function shareWork(member: string, what: string, work: () => Promise<Shared>, no
       return r;
     },
     (err) => {
+      landed();
       if (entries.get(key) === entry) drop(key);
       throw err;
     },
@@ -181,6 +200,7 @@ export function forgetReads(member: string | null | undefined): void {
   wrote.set(member, Date.now());
   if (wrote.size > 50_000) wrote.delete(wrote.keys().next().value!);
   for (const [k, e] of entries) if (e.member === member) drop(k);
+  for (const [k, e] of flying) if (e.member === member) flying.delete(k);
 }
 
 /** For the checks and admin Health: reads worked out, reads that joined one, answers kept, their bytes, the line. */
@@ -189,6 +209,7 @@ export const readShareStats = () => ({ works, joins, kept: entries.size, bytes, 
 /** Tests only. */
 export function readShareReset(): void {
   entries.clear();
+  flying.clear();
   wrote.clear();
   bytes = 0;
   works = 0;

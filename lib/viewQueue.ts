@@ -41,15 +41,20 @@ export async function inSlot<T>(work: () => Promise<T>, onStart?: () => void): P
  * One piece of work per key at a time: a second caller with the same key joins the one already
  * waiting or running instead of starting another, as long as its result will still be current.
  * `version` counts changes to what the work reads: a flight that started before the latest
- * change is not joined (the second caller may be asking because of that change).
+ * change is not joined (the second caller may be asking because of that change), unless `serves` says it still
+ * serves this caller: it is given when the flight started (by the clock). The table's route joins a build under way
+ * when the change was somebody else's (the member did not change anything since it started): with a change landing
+ * every few seconds, each one used to start the same member's build again and none of them was ever sent (2026-12-09).
  */
-export function shared<T>(flights: Map<string, { p: Promise<T>; started: number | null }>, key: string, version: () => number, work: () => Promise<T>): Promise<T> {
+export type Flight<T> = { p: Promise<T>; started: number | null; at?: number };
+export function shared<T>(flights: Map<string, Flight<T>>, key: string, version: () => number, work: () => Promise<T>, serves?: (startedAt: number) => boolean): Promise<T> {
   const cur = flights.get(key);
   // Still in line (it will read the state when it starts), or started on the state as it is now.
-  if (cur && (cur.started === null || cur.started === version())) return cur.p;
-  const flight: { p: Promise<T>; started: number | null } = { p: Promise.resolve(null as T), started: null };
+  if (cur && (cur.started === null || cur.started === version() || (cur.at !== undefined && !!serves?.(cur.at)))) return cur.p;
+  const flight: Flight<T> = { p: Promise.resolve(null as T), started: null };
   flight.p = inSlot(work, () => {
     flight.started = version();
+    flight.at = Date.now();
   }).finally(() => {
     if (flights.get(key) === flight) flights.delete(key);
   });

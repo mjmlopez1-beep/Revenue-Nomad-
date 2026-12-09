@@ -22,7 +22,7 @@ import { emailEnabled, mailTag, sendEmailResult, type SendOutcome } from "@/lib/
 import { clientIp, limited } from "@/lib/rateLimit";
 import { connectionOf } from "@/lib/mcp/oauth";
 import { OWN_READS, memberRead } from "@/lib/usageGuard";
-import { shareResponse, sharedResponse } from "@/lib/readShare";
+import { shareResponse, sharedResponse, lastWrite } from "@/lib/readShare";
 import { guarded } from "@/lib/apiGuard";
 import { shared } from "@/lib/viewQueue";
 import { packedViewJson } from "@/lib/viewWire";
@@ -197,7 +197,9 @@ type Built = { body: string; packed: Map<Enc, Promise<Uint8Array<ArrayBuffer>>>;
 const etagOf = (body: string, version: string) => `"v1-${createHash("sha1").update(version ? body.split(`"version":${JSON.stringify(version)}`).join("") : body).digest("base64url")}"`;
 /** The answer for a page that holds this table already. */
 const notModified = (etag: string, version: string) => new NextResponse(null, { status: 304, headers: { etag, "x-view-version": version, "cache-control": "no-store", vary: "Accept-Encoding" } });
-const viewFlights = new Map<string, { p: Promise<Built>; started: number | null }>();
+const viewFlights = new Map<string, { p: Promise<Built>; started: number | null; at?: number }>();
+/** A build under way is joined for this long past its start when the member changed nothing since (lib/viewQueue.ts shared). */
+const JOIN_BUILD_MS = 30_000;
 const viewKey = (token: string | null, asMember = false, packed = false) => `${token ?? ""}${asMember ? "|member" : ""}${packed ? "|packed" : ""}`;
 /**
  * The member's whole view that GET ?first=1 just built for its first page: the page asks for the
@@ -217,7 +219,7 @@ function takeFirst(key: string): View | null {
   return k && k.version === stateVersion() && Date.now() - k.at < FIRST_KEEP_MS && utcDayOf(k.at) === utcDayOf(Date.now()) ? k.view : null;
 }
 const utcDayOf = (ms: number) => Math.floor(ms / 86_400_000);
-const builtView = (token: string | null, enc: Enc | null, asMember = false, packed = false) =>
+const builtView = (token: string | null, enc: Enc | null, asMember = false, packed = false, member?: string) =>
   shared(viewFlights, viewKey(token, asMember, packed), stateVersion, async (): Promise<Built> => {
     const view = takeFirst(viewKey(token, asMember)) ?? (await buildView(token, { asMember }));
     // Packed: each company's JSON is kept with its record, and most records are shared between members (packedViewJson).
@@ -229,7 +231,7 @@ const builtView = (token: string | null, enc: Enc | null, asMember = false, pack
       await p;
     }
     return built;
-  });
+  }, (startedAt) => !!member && Date.now() - startedAt < JOIN_BUILD_MS && lastWrite(member) < startedAt);
 
 /**
  * A member's table as sent last, compressed, kept while the state is the one it was built from
@@ -642,7 +644,8 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   const key = viewKey(token, asMember, packed);
   // Root's refresh sends the ETag of the table it holds: unchanged, a 304 and the version, not the table again.
   const inm = req.headers.get("if-none-match");
-  return keptView(key, enc, (await memberForToken(token))?.id, inm) ?? viewAnswer(await builtView(token, enc, asMember, packed), enc, key, inm);
+  const member = (await memberForToken(token))?.id;
+  return keptView(key, enc, member, inm) ?? viewAnswer(await builtView(token, enc, asMember, packed, member), enc, key, inm);
 }
 
 /** The request body as JSON, or null when it is not JSON. "too large" past MAX_BODY, whatever Content-Length says. */

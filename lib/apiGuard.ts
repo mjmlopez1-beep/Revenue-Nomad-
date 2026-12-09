@@ -6,6 +6,7 @@
  * Wrap every route handler under app/api/table in guarded().
  */
 import { NextResponse } from "next/server";
+import { slowRequest } from "./slow";
 
 export const DOWN_MESSAGE = "Merlin is paused while a problem is fixed. Try again in a few minutes.";
 export const BUSY_MESSAGE = "Merlin is busy right now. Try again in a moment.";
@@ -51,6 +52,18 @@ export async function forgetMemberReads(token: string | null): Promise<void> {
   }
 }
 
+/** A request that took long is said in the log (lib/slow.ts): its method, path and query keys, never a value. */
+function said(req: unknown, ms: number, status: number): void {
+  try {
+    const r = req as { method?: string; url?: string } | null;
+    if (!r || typeof r.url !== "string") return;
+    const u = new URL(r.url, "http://x");
+    slowRequest(String(r.method ?? "GET"), u.pathname, [...u.searchParams.keys()], ms, status);
+  } catch {
+    /* a log line is never worth an error */
+  }
+}
+
 /**
  * A route handler that answers 503 instead of throwing when Merlin cannot serve. A request that may change something
  * forgets what was kept for its member, before it runs (a read joining a stale answer meanwhile) and after.
@@ -59,13 +72,21 @@ export function guarded<A extends unknown[]>(handler: (...args: A) => Promise<Re
   return async (...args: A): Promise<Response> => {
     const writer = writerToken(args[0]);
     if (writer) await forgetMemberReads(writer);
+    const t0 = performance.now();
+    let status = 500;
     try {
-      return await handler(...args);
+      const r = await handler(...args);
+      status = r.status;
+      return r;
     } catch (e) {
       const r = onDown(e);
-      if (r) return r;
+      if (r) {
+        status = r.status;
+        return r;
+      }
       throw e;
     } finally {
+      said(args[0], performance.now() - t0, status);
       if (writer) await forgetMemberReads(writer);
     }
   };

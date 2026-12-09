@@ -72,7 +72,19 @@ const titleCase = (w: string) => w.toLowerCase().replace(/(^|['’\-.])(\p{L})/g
 
 /** A display name as the name a seat keeps, with the first name for a greeting, or why it was skipped. */
 export function cleanPersonName(raw: unknown): { name: string; first: string } | { skip: NameSkip } {
-  let s = String(raw ?? "").normalize("NFKC");
+  // The same spelling reads the same every time, and a member's contacts are read on every load: kept by spelling.
+  const key = String(raw ?? "");
+  const hit = cleaned.get(key);
+  if (hit) return { ...hit };
+  const out = cleanPersonNameNow(key);
+  if (cleaned.size >= CLEANED_MAX) cleaned.clear();
+  cleaned.set(key, out);
+  return { ...out };
+}
+const CLEANED_MAX = 60_000;
+const cleaned = new Map<string, { name: string; first: string } | { skip: NameSkip }>();
+function cleanPersonNameNow(raw: string): { name: string; first: string } | { skip: NameSkip } {
+  let s = raw.normalize("NFKC");
   // Emoji, flags, symbols and invisible characters (fancy letters already became plain ones above).
   s = s.replace(/[\p{Extended_Pictographic}\p{So}\p{Sm}\p{Sk}\p{Cc}\p{Cf}\u{1F1E6}-\u{1F1FF}⃣︎️]/gu, " ");
   // Bracketed notes (pronouns, nicknames, maiden names), an unclosed one to the end.
