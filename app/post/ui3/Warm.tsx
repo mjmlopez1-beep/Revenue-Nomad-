@@ -37,7 +37,7 @@ import { freeCompanyNow, planStateWords } from "../display";
 import { useToast } from "../../ui/shared";
 import { WAY_EVENT, useWayIn, wayPost } from "../network/useWays";
 import { useUi3Head } from "./head";
-import { loadWarm, lockedWarm, takeWarmFocus, useTargets, useWarmShared, warmList } from "./data";
+import { loadWarm, loadWarmOnVisit, lockedWarm, takeWarmFocus, useTargets, useWarmShared, warmList } from "./data";
 import { beforeImportWays } from "./coIntel";
 import { HolderAct } from "./CompanyPeople";
 import { howWords, isGoodFit, mapStateOf, routeLines, type MapState } from "./model";
@@ -72,8 +72,9 @@ export function Ui3Warm() {
   const warm = useWarmShared();
   // Read again on every visit to the page: the shared list is fetched once a visit, so a file imported since
   // (My Network, Settings) would otherwise show the page from before it ("Find your first warm introduction").
+  // (Not when it was read seconds ago, as on a full page load: loadWarmOnVisit.)
   useEffect(() => {
-    void loadWarm(true);
+    void loadWarmOnVisit();
   }, []);
   // And again when the member comes back to the tab (owner beta 2026-12-04: Google connected in another tab, a file added
   // in Settings): never the page from before a source was connected. At most once every 20 seconds.
@@ -94,10 +95,16 @@ export function Ui3Warm() {
   const pathsV = pathsNow.version;
   /** The one layered number (sidebar, map, Home's tile): GET /api/paths' warm.paths, 0 until it is in. */
   const layeredN = pathsNow.view?.warm?.paths ?? 0;
-  const firstV = useRef(pathsV);
+  // The ways in arriving for the first time is not a change: counted as one, a full page load read the list twice (PERF-2).
+  const firstV = useRef<number | null>(pathsNow.ready ? pathsV : null);
   useEffect(() => {
+    if (!pathsNow.ready) return;
+    if (firstV.current === null) {
+      firstV.current = pathsV;
+      return;
+    }
     if (pathsV !== firstV.current) void loadWarm(true);
-  }, [pathsV]);
+  }, [pathsV, pathsNow.ready]);
   const kn = useKnown();
   const net = useNetwork().view;
   const [focus] = useState(() => takeWarmFocus());

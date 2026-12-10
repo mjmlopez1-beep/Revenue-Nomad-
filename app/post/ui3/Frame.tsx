@@ -16,7 +16,7 @@ import type { Me } from "@/lib/tableTypes";
 import type { NavItem2 } from "../navModel";
 import type { Crumb } from "../shell/Header";
 import { useApp } from "../shell/pages";
-import { Ui3GearMenu, Ui3More, Ui3MobileTop, Ui3Nav, Ui3TabBar, Ui3Top, themeChoice, useUi3Groups, useUi3Theme } from "./Shell";
+import { Ui3GearMenu, Ui3More, Ui3MobileTop, Ui3Nav, Ui3TabBar, Ui3Top, themeChoice, useUi3Groups, useUi3Theme, countsFor } from "./Shell";
 import { Ui3Page, type Ui3PageKey } from "./pages";
 import { menuCrumbs } from "./navGroups";
 
@@ -107,6 +107,7 @@ function NavParts(p: Ui3FrameProps) {
   const c = useApp();
   const hrefOf = useCallback((k: string) => c.hrefOf(k as never), [c]);
   // Plan and billing is listed while billing is live (Me.plan).
+  countsFor(c.me.id, !c.waiting);
   const groups = useUi3Groups(p.nav2 ?? [], p.current ?? null, hrefOf, !!c.me.plan);
   // The brand is light only: no Theme control under it, and the page is always marked light (Shell.tsx useUi3Theme).
   const [theme, setTheme] = useUi3Theme(!!c.me.skin);

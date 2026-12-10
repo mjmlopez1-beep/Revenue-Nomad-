@@ -67,6 +67,7 @@ import { Seats } from "./Seats";
 import { earnRoom, pickMove, useMoveDismissals } from "./NextMove";
 import { AvatarMenu, CreditsPill, CreditsPopover, TopBar, TopHosts, useRadarNew } from "./TopBar";
 import { MessagesPage, useUnread } from "./Messages";
+import { Loading } from "./states";
 import { RadarPage, radarRows, useRadarDay, useRadarListed } from "./Radar";
 import { SIG_DAY_RE, YOUR_FEATURE, type RadarRange } from "@/lib/radar/types";
 import { emailMeLink } from "./Settings";
@@ -3054,7 +3055,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       {followLine}
       <div id="tp-results" tabIndex={-1} className="tp-presults">
         {foundStrip}
-        {listWaits ? <AllLoading phone failed={fullFailed} /> : empty || <CardList type={list.type} rows={list.rows} me={cellMe} onOpen={openRow} tab={tab} hire={hireCtx} />}
+        {listWaits ? <AllLoading phone failed={fullFailed} u3={ui3} /> : empty || <CardList type={list.type} rows={list.rows} me={cellMe} onOpen={openRow} tab={tab} hire={hireCtx} />}
       </div>
       {more}
       {scanNote}
@@ -3137,7 +3138,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         <div className="tp-frame-box" ref={frameBoxRef}>
           <div className="tp-frame" ref={frameRef} id="tp-results" tabIndex={-1}>
             {foundStrip}
-            {listWaits ? <AllLoading failed={fullFailed} /> : empty || (
+            {listWaits ? <AllLoading failed={fullFailed} u3={ui3} /> : empty || (
               <>
                 <DataTable
                   type={list.type}
@@ -3312,6 +3313,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const goPeers = () => openShellPage("peers");
   const bellEl = (
     <Bell
+      member={me.id}
       counts={{ unread, peers: peersNew, follows: since.n, roles: rolesNew, radar: radarNew }}
       // Its number waits for the whole table (the counts since the last visit are counted on it), then holds still.
       ready={!waiting}
@@ -3509,7 +3511,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       searchField,
     },
     shell: {
-      radar: { data: radar.data, failed: radar.failed, reload: () => void radar.reload(), rows: radarList },
+      radar: { data: radar.data, failed: radar.failed, reload: () => void radar.reload(), rows: radarList, pending: radar.pending, stale: radar.stale, asked: radar.asked },
       cellMe,
       setRadarRange: (r) => setSigDay(null, r),
       radarKnow,
@@ -3788,7 +3790,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         ) : waiting && onScreen !== "table" ? (
           <main className={`tp-main tp-main-page${ui3 ? ` lt lt-${templateOf(onScreen)}` : ""}`} data-template={ui3 ? templateOf(onScreen) : undefined}>
             {/* A page about companies waits for all of them; any other page shows its own head while the table lands. */}
-            {pageDef(onScreen)?.needsTable ? <AllLoading failed={fullFailed} /> : <PageWait title={pageTitle(onScreen, ui2)} failed={fullFailed} />}
+            {pageDef(onScreen)?.needsTable ? <AllLoading failed={fullFailed} u3={ui3} /> : <PageWait title={pageTitle(onScreen, ui2)} failed={fullFailed} u3={ui3} />}
           </main>
         ) : PageNow ? (
           <main className={`tp-main tp-main-page${pageMain ? ` ${pageMain}` : ""}${ui3 ? ` lt lt-${templateOf(onScreen)}` : ""}`} data-template={ui3 ? templateOf(onScreen) : undefined}>
@@ -4133,12 +4135,18 @@ function CreditLine({ me, onShowAdd, label, inCard }: { me: Me; onShowAdd: () =>
  * Before the whole table is here (only the first screen's companies are): a list or a page that
  * needs all of them says so, in the shape of what is coming. It lands in a second or two.
  */
-function AllLoading({ phone, failed }: { phone?: boolean; failed?: (() => void) | null }) {
+function AllLoading({ phone, failed, u3 }: { phone?: boolean; failed?: (() => void) | null; /** The new design: its one loading look (states.tsx Loading), the same drawing every page waits with (UX-5). */ u3?: boolean }) {
   if (failed)
     return (
       <Problem title="All companies didn't load" onRetry={failed} on="white">
         {SERVER_PROBLEM}
       </Problem>
+    );
+  if (u3)
+    return (
+      <div className="tp-allwait">
+        <Loading line="Loading all companies" />
+      </div>
     );
   return (
     <div className="tp-allwait" role="status" aria-busy>
@@ -4160,7 +4168,7 @@ function AllLoading({ phone, failed }: { phone?: boolean; failed?: (() => void) 
  * A page that isn't about companies, before the whole table is here: its own head and a few quiet
  * lines where its content will be (never "Loading all companies…"). After the retries, Try again.
  */
-function PageWait({ title, failed }: { title: string; failed?: (() => void) | null }) {
+function PageWait({ title, failed, u3 }: { title: string; failed?: (() => void) | null; /** The new design: its one loading look under the page's head (UX-5), not a second kind of skeleton. */ u3?: boolean }) {
   return (
     <div className="page-wide tp-pagewait">
       <PageHead title={title} />
@@ -4168,6 +4176,8 @@ function PageWait({ title, failed }: { title: string; failed?: (() => void) | nu
         <Problem title="This page didn't load" onRetry={failed} on="white">
           {SERVER_PROBLEM}
         </Problem>
+      ) : u3 ? (
+        <Loading line={`Loading ${title}`} />
       ) : (
         <div className="tp-pagewait-lines" role="status" aria-busy aria-label={`Loading ${title}`}>
           <span className="td-skel" style={{ width: "70%", height: 18 }} />

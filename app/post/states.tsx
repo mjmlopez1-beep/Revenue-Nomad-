@@ -9,13 +9,26 @@
  *   Failed    what didn't load, a line, and Try again. Always: a failed state without a way to retry is not allowed
  *
  * Each carries data-state ("loading", "empty", "error") so the layout check finds them. Light, in the page's own tokens.
+ *
+ * No loader stays for good (owner audit 2026-12-10, REL-2: "Loading your companies" for over a minute, nothing to tap).
+ * A Loading still on screen after LOADING_PATIENCE_MS says so and offers Try again: `retry` asks for what it waits on
+ * again (a tap is never held back by the page's read guard, app/ui/netGuard.ts), and without one the page is read again.
  */
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import "./states.css";
 
-export function Loading({ line = "Loading", big, mark }: { line?: string; big?: boolean; mark?: string }) {
+/** How long a loader may stay before it offers Try again. Longer than any honest read on a slow connection. */
+export const LOADING_PATIENCE_MS = 12_000;
+export const LOADING_SLOW_WORDS = "This is taking longer than it should.";
+
+export function Loading({ line = "Loading", big, mark, retry }: { line?: string; big?: boolean; mark?: string; retry?: (() => void) | null }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), LOADING_PATIENCE_MS);
+    return () => clearTimeout(t);
+  }, []);
   return (
-    <div className={`st-state st-loading u3-wait${big ? " big" : ""}`} role="status" aria-busy data-state="loading" data-loading={mark}>
+    <div className={`st-state st-loading u3-wait${big ? " big" : ""}`} role="status" aria-busy data-state="loading" data-loading={mark} data-slow={slow || undefined}>
       <svg className="u3-loader" viewBox="0 0 140 120" width="140" height="120" aria-hidden="true" focusable="false">
         <path className="u3-ld-ground" d="M8 112H132" />
         <path className="u3-ld-line" d="M70 112V96A30 8 0 0 0 130 96V112M70 96A30 8 0 0 1 130 96" />
@@ -30,6 +43,23 @@ export function Loading({ line = "Loading", big, mark }: { line?: string; big?: 
         <circle className="u3-ld-end" cx="100" cy="68" r="3" />
       </svg>
       <span className="st-line m-small">{line}</span>
+      {slow && (
+        <div className="st-acts st-slow">
+          <span className="st-line m-small">{LOADING_SLOW_WORDS}</span>
+          <button
+            type="button"
+            className="m-btn m-btn-secondary m-btn-sm st-retry"
+            data-retry
+            onClick={() => {
+              // The wait starts again with the new ask.
+              setSlow(false);
+              (retry ?? reloadPage)();
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      )}
     </div>
   );
 }

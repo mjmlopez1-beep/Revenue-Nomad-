@@ -22,6 +22,10 @@ type WarmSnap = { data: WarmView | null; off: boolean; failed: boolean };
 let wsnap: WarmSnap = { data: null, off: false, failed: false };
 let wloading: Promise<void> | null = null;
 const wsubs = new Set<(s: WarmSnap) => void>();
+let wAt = 0;
+/** A visit to Warm Paths reads the list again, unless it was read this recently: a full page load reads it once, not twice (PERF-2). */
+export const WARM_FRESH_MS = 5_000;
+export const loadWarmOnVisit = (): Promise<void> => (wloading ?? (Date.now() - wAt < WARM_FRESH_MS ? Promise.resolve() : loadWarm(true)));
 export function loadWarm(force = false): Promise<void> {
   if (wloading && !force) return wloading;
   const run = fetch("/api/paths?warm=1", { cache: "no-store", headers: { accept: "application/json" } })
@@ -29,6 +33,7 @@ export function loadWarm(force = false): Promise<void> {
     .then((j: { warm?: WarmView | { on: false } }) => {
       const m = j.warm;
       wsnap = m && m.on ? { data: m, off: false, failed: false } : { data: null, off: true, failed: false };
+      wAt = Date.now();
     })
     .catch(() => {
       wsnap = { ...wsnap, failed: true };

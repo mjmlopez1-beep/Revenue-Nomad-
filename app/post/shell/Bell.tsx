@@ -15,6 +15,7 @@
  * A workflow's run waiting at its monthly limit (lib/workflows, Beta) shows "Say yes · N credits" and
  * "Not now" on its line: POST { action: { type: "workflow.approve", run, yes } }. Only a yes spends.
  */
+import { keepCount, lastCount } from "../lastCounts";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { CloseInboxView } from "@/lib/close/types";
 import type { InboxView } from "@/lib/inbox";
@@ -138,8 +139,11 @@ export function Bell({
   go,
   ember,
   ready = true,
+  member = null,
 }: {
   counts: BellCounts;
+  /** The member's id: the number last shown is kept in this browser under it, so a full load starts from it (lastCounts.ts). */
+  member?: string | null;
   /** Everything the counts are worked out from has loaded (the whole table). Until then the number last shown holds. */
   ready?: boolean;
   /** The member's function, to name the roles ("3 new Sales roles"). */
@@ -249,10 +253,14 @@ export function Bell({
   const nNow = lines.filter((l) => l.fresh).length;
   // One number, worked out once the table and both inboxes are in; until then the one last shown (or none).
   const settled = ready && vIn && mineIn;
+  // On a fresh page load, the one last shown on the page before (lastCounts.ts): the badge never vanishes and comes back (UX-5).
+  if (kept.n === null) kept.n = lastCount(member, "bell");
   const n = settled ? nNow : kept.n ?? 0;
   useEffect(() => {
-    if (settled) kept.n = nNow;
-  }, [settled, nNow]);
+    if (!settled) return;
+    kept.n = nNow;
+    keepCount(member, "bell", nNow);
+  }, [settled, nNow, member]);
   const inboxUnread = (v?.open ? v.unread : 0) + (mine?.unread ?? 0);
   return (
     <>

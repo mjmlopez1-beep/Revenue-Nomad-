@@ -187,6 +187,8 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
     loading: !s.counts || !sameList,
     /** This list's own answer is here (its rows, its count and its quick filters' counts are its own). */
     ready,
+    /** Another list was asked for and its answer is not here yet (FUNC-9): no count, heading or empty state of the new list until it is known. */
+    pending: !!s.counts && !ready,
     /** A newer list is on its way (the rows on screen are the last one's until it lands). */
     stale: !ready || busy,
     busy,

@@ -7,7 +7,7 @@ import { Loading } from "../states";
 import { PageHead } from "./frames";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CompanyLogo } from "../../ui/shared";
+import { CompanyLogo, initials } from "../../ui/shared";
 import type { CoInfo } from "../model";
 import { Art, type ArtName } from "./illustrations";
 import { useSkinArt } from "./skinArt";
@@ -73,7 +73,8 @@ export function CoLogo({ i, s = 40, name }: { i: CoInfo; s?: number; name?: stri
   const shown = i.c.hidden ? (name ?? i.c.shownName ?? null) : i.c.name;
   const locked = i.c.hidden && !shown;
   return (
-    <span className={`m-logo${locked ? " locked" : ""}`} style={{ "--s": `${s}px`, "--fs": avFs(s) } as CSSProperties} aria-hidden="true">
+    // data-initials: what the tile shows while its picture is on its way (shell.css), so the space is never a blank square.
+    <span className={`m-logo${locked ? " locked" : ""}`} data-initials={locked ? undefined : initials(shown!).slice(0, s < 24 ? 1 : 2)} style={{ "--s": `${s}px`, "--fs": avFs(s) } as CSSProperties} aria-hidden="true">
       <CompanyLogo name={locked ? "Locked company" : shown!} domain={i.domain} hidden={locked} seed={i.c.id} letters={s < 24 ? 1 : 2} />
     </span>
   );
@@ -376,6 +377,6 @@ export function RowMenu({ label, items, title }: { label: string; items: MenuIte
 }
 
 /** The new design's loading state is the app's one (states.tsx Loading): the garden drawing and a line. `big`: a page's own first load. */
-export function Wait({ line = "Loading", big }: { line?: string; big?: boolean }) {
-  return <Loading line={line} big={big} />;
+export function Wait({ line = "Loading", big, retry }: { line?: string; big?: boolean; retry?: (() => void) | null }) {
+  return <Loading line={line} big={big} retry={retry} />;
 }

@@ -64,6 +64,7 @@ export function usePeers(load = true): { view: PeersView | null; failed: string 
 export async function peersAct(action: Action): Promise<{ ok: boolean; message: string }> {
   const r = await post<{ message?: string; peers?: PeersView }>({ action });
   if (r.error) return { ok: false, message: r.error };
+  homeRead = null;
   setPeers(r.peers);
   if (["peer.answer", "peer.teamAnswer", "peer.teamLeave"].includes(action.type)) void loadPipeline(true);
   return { ok: true, message: r.message ?? "" };
@@ -81,13 +82,29 @@ export async function loadPicks(company: string, role: string | null, forTeam: b
   }
 }
 
-export async function loadPeersHome(): Promise<PeersHome | null> {
-  try {
-    const r = await fetch("/api/table?peers=home", { cache: "no-store" });
-    return r.ok ? ((await r.json()) as PeersHome) : null;
-  } catch {
+/**
+ * Home's "From your peers" (GET ?peers=home), one read for every part that mounts with the page (the two Home cards and
+ * the nav's badge asked for it one after another: qa-perf PERF-2). The answer is shared while it is on its way and for
+ * HOME_KEEP_MS after; a peer action (peersAct) or `fresh` asks again.
+ */
+const HOME_KEEP_MS = 5_000;
+let homeRead: { p: Promise<PeersHome | null>; at: number } | null = null;
+export function loadPeersHome(fresh = false): Promise<PeersHome | null> {
+  if (!fresh && homeRead && Date.now() - homeRead.at < HOME_KEEP_MS) return homeRead.p;
+  const p = (async () => {
+    try {
+      const r = await fetch("/api/table?peers=home", { cache: "no-store" });
+      if (r.ok) return (await r.json()) as PeersHome;
+    } catch {}
     return null;
-  }
+  })();
+  const mine = { p, at: Date.now() };
+  homeRead = mine;
+  // A read that failed is not kept: the next part to ask reads again.
+  void p.then((h) => {
+    if (!h && homeRead === mine) homeRead = null;
+  });
+  return p;
 }
 
 /**

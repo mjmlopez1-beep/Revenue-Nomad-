@@ -15,6 +15,7 @@ import { PageShell } from "./frames";
  * counts most, Not for me, delivery) is one click away in "Table and tuning": today's page, in the shell.
  */
 import { HowThis } from "../HowThis";
+import { Count } from "../loadState";
 import { useSkinArt } from "./skinArt";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
@@ -66,7 +67,10 @@ interface CRow {
 export function Ui3Crystal() {
   const c = useApp();
   const s = c.shell;
-  const view = s.radar.data;
+  // Another range on its way (Today, 7 days, 30 days): the page stays, drawn from the last answer, its list dimmed and
+  // its counts held back until the new one lands (UX-17). It was the whole-page loader for seconds.
+  const pend = !s.radar.data && !!s.radar.pending && !!s.radar.stale?.range;
+  const view = s.radar.data ?? (pend ? s.radar.stale : null);
   const me = c.me;
   const fn = view?.function ?? me.function ?? null;
   const [table, setTable] = useState(tableMode);
@@ -125,7 +129,8 @@ export function Ui3Crystal() {
   const actN = actNowRows(act.data, inBall).length;
   // Hiring in the member's function now, but outside their ideal client: Target companies lists them, Crystal Ball doesn't.
   // Said here, so a short list here never reads as "nobody is hiring" (owner beta, 2026-12-03: 0 here, 19 there).
-  const outside = useMemo(() => (fn ? c.infos.filter((i) => !inBall.has(i.c.id) && openRole(i, fn)?.mine).length : 0), [c.infos, inBall, fn]);
+  // Until the whole table is here this would count low, so it waits for it (the page itself may already be drawn, below).
+  const outside = useMemo(() => (c.waiting ? 0 : fn ? c.infos.filter((i) => !inBall.has(i.c.id) && openRole(i, fn)?.mine).length : 0), [c.infos, inBall, fn, c.waiting]);
 
   const crystalClick = useCrystalClick();
   const explore = useCallback((r: CRow) => void crystalClick(r.row.id, !!r.i.c.hidden, () => c.openCompany(r.row.id)), [crystalClick, c]);
@@ -147,7 +152,10 @@ export function Ui3Crystal() {
     );
 
   // Its companies are matched to the whole table (c.byId): until that is here, every count would read low (trust audit, 2026-12-04).
-  if (!view || c.waiting)
+  // The first screen carries every company this list names (lib/firstPage.ts radarIds), so the page draws from it while the
+  // whole table is still on its way (PERF-1). Only when every row has its record: one missing and the counts would read low.
+  const early = c.waiting && feed.length > 0 && all.length === feed.length;
+  if (!view || (c.waiting && !early))
     return (
       <PageShell template="list">
         {c.waiting && c.fullFailed ? (
@@ -190,9 +198,9 @@ export function Ui3Crystal() {
           terrace={{ lit: rows.length > 0, arches: 4 }}
           extra={
             <div className="cb-meta">
-              <span className="m-bignum">{rows.length}</span>
+              {pend ? <Count n={null} className="m-bignum" /> : <span className="m-bignum">{rows.length}</span>}
               <span>{rows.length === 1 ? "company showing early signals" : "companies showing early signals"}</span>
-              {newN > 0 && (
+              {newN > 0 && !pend && (
                 <Chip kind="gold" dot>
                   {newN} new this week
                 </Chip>
@@ -202,9 +210,9 @@ export function Ui3Crystal() {
                 {icpWords}
               </button>
               {ranges.length > 1 && view.range && (
-                <span className="m-seg cb-range" role="group" aria-label="Range">
+                <span className="m-seg cb-range" role="group" aria-label="Range" aria-busy={pend || undefined}>
                   {ranges.map((r) => (
-                    <button key={r.range} type="button" aria-pressed={view.range === r.range} onClick={() => s.setRadarRange(r.range as RadarRange)}>
+                    <button key={r.range} type="button" aria-pressed={(pend ? s.radar.asked : view.range) === r.range} onClick={() => s.setRadarRange(r.range as RadarRange)}>
                       {RADAR_RANGES.find((x) => x.range === r.range)!.label.replace("Last ", "")}
                     </button>
                   ))}
@@ -225,7 +233,7 @@ export function Ui3Crystal() {
             </div>
           </section>
         ) : (
-          <>
+          <div className="cb-body" data-pending={pend || undefined} aria-busy={pend || undefined}>
             {view.trialCap && (
               <p className="m-small cb-cap" data-trial-cap>
                 {cappedCount(TRIAL_OPENS_DAILY)}
@@ -250,19 +258,19 @@ export function Ui3Crystal() {
 
             <div className="cb-tabs">
               <div className="m-tabs" role="tablist" aria-label="Kind of signal">
-                <Tab on={kind === "all"} n={rows.length} onClick={() => setKind("all")} tip="Every company in your Crystal Ball. The other tabs are parts of this list.">
+                <Tab on={kind === "all"} n={pend ? null : rows.length} onClick={() => setKind("all")} tip="Every company in your Crystal Ball. The other tabs are parts of this list.">
                   All
                 </Tab>
                 {signals && (
-                  <Tab on={kind === "actnow"} n={actN} onClick={() => setKind("actnow")} tip="The companies in All that pass your signal rules (My signals): the ones to approach now.">
+                  <Tab on={kind === "actnow"} n={pend ? null : actN} onClick={() => setKind("actnow")} tip="The companies in All that pass your signal rules (My signals): the ones to approach now.">
                     Act now
                   </Tab>
                 )}
-                <Tab on={kind === "new"} n={newN} onClick={() => setKind("new")} tip="Companies in All where a signal happened in the last 7 days.">
+                <Tab on={kind === "new"} n={pend ? null : newN} onClick={() => setKind("new")} tip="Companies in All where a signal happened in the last 7 days.">
                   New this week
                 </Tab>
                 {groups.map((g) => (
-                  <Tab key={g.k} on={kind === g.k} n={g.n} onClick={() => setKind(g.k)} tip={GROUP_TIP[g.k]}>
+                  <Tab key={g.k} on={kind === g.k} n={pend ? null : g.n} onClick={() => setKind(g.k)} tip={GROUP_TIP[g.k]}>
                     {GROUP_WORD[g.k]}
                   </Tab>
                 ))}
@@ -305,6 +313,8 @@ export function Ui3Crystal() {
                     onWatch={() => void acts.follow(r.row.id, !r.i.c.following)}
                   />
                 ))
+              ) : pend ? (
+                <Wait line="Reading your Crystal Ball" retry={s.radar.reload} />
               ) : (
                 <div className="empty">
                   <b>{rows.length ? "Nothing here this week." : "No early signals yet."}</b>
@@ -331,18 +341,19 @@ export function Ui3Crystal() {
                 </button>
               </div>
             )}
-            {kind !== "actnow" && list.length < 6 && <Watching rows={rows} fn={fn} any={anyCo} onProfile={c.openProfile} onKind={(k) => setKind(k)} />}
-          </>
+            {kind !== "actnow" && !pend && list.length < 6 && <Watching rows={rows} fn={fn} any={anyCo} onProfile={c.openProfile} onKind={(k) => setKind(k)} />}
+          </div>
         )}
       </div>
     </PageShell>
   );
 }
 
-function Tab({ on, n, onClick, children, tip }: { on: boolean; n: number; onClick: () => void; children: ReactNode; tip?: string }) {
+/** `n` null: the count is not known yet (another range on its way), drawn as a skeleton, never the last range's number. */
+function Tab({ on, n, onClick, children, tip }: { on: boolean; n: number | null; onClick: () => void; children: ReactNode; tip?: string }) {
   return (
     <button type="button" className="m-tab" role="tab" aria-selected={on} onClick={onClick} title={tip}>
-      {children} <span className="m-tc">{n}</span>
+      {children} {n == null ? <Count n={null} className="m-tc" /> : <span className="m-tc">{n}</span>}
     </button>
   );
 }

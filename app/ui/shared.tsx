@@ -170,13 +170,39 @@ export type ViewResult =
  * `etag`: the ETag of the table the page holds (the last one it drew). Unchanged, the server answers 304 with the
  * version in x-view-version, not the whole table again (rel19: the minute's refresh downloaded megabytes for nothing).
  */
+/**
+ * Before the whole table is read on a page load: let the small reads the page draws from land and paint. Reading a big
+ * table holds the page for about a second, and once an unchanged table comes back at once (a 304) that second fell on
+ * top of the page's first content: Warm Paths drew later than when the table took a second to download (qa-perf PERF-1).
+ * At most SMALL_READS_FIRST_MS, then one more moment for the page to draw them.
+ */
+export const SMALL_READS_FIRST_MS = 800;
+async function smallReadsFirst(): Promise<void> {
+  const f = (typeof window === "undefined" ? null : window.fetch) as (typeof fetch & { inFlight?: () => number }) | null;
+  if (!f?.inFlight) return;
+  const t0 = Date.now();
+  while (f.inFlight() > 0 && Date.now() - t0 < SMALL_READS_FIRST_MS) await new Promise((r) => setTimeout(r, 25));
+  await new Promise((r) => setTimeout(r, 50));
+}
+
 export async function fetchView(etag?: string | null): Promise<ViewResult> {
   // Without its empty cells on the wire (lib/viewWire.ts), put back here.
-  const r = await fetch("/api/table?compact=1", { cache: "no-store", ...(etag ? { headers: { "if-none-match": etag } } : {}) });
+  // Holding the table (etag): asked by hand as "unless it is still this one", so an unchanged table is a 304 this code
+  // sees and nothing is read again. Not holding it (a page load, a reload): the browser asks the same way from the copy
+  // it kept ("no-cache": check with the server first, the route's VIEW_HEADERS), so a reload of an unchanged table sends
+  // no body either (qa-perf PERF-2: it was megabytes on every reload).
+  const r = await fetch("/api/table?compact=1", etag ? { cache: "no-store", headers: { "if-none-match": etag } } : { cache: "no-cache" });
   if (r.status === 304) return { view: null, notModified: true, version: r.headers.get("x-view-version") };
+  if (!etag && r.ok) await smallReadsFirst();
   const j = (await r.json().catch(() => null)) as (View & { error?: string }) | null;
   // The whole table: its empty cells go back a slice at a time, so the page is never frozen on it (lib/viewWire.ts).
-  if (r.ok && j && j.stats) return { view: Array.isArray(j.companies) ? await unpackViewInSlices(j) : j, etag: r.headers.get("etag") };
+  if (r.ok && j && j.stats) {
+    // A table the browser kept and the server said is still good (its 304 never reaches this code): the body's version is
+    // from when it was kept, the answer's header is the server's now.
+    const now = r.headers.get("x-view-version");
+    if (now && j.me) j.version = now;
+    return { view: Array.isArray(j.companies) ? await unpackViewInSlices(j) : j, etag: r.headers.get("etag") };
+  }
   const wait = Number(r.headers.get("Retry-After"));
   return {
     view: null,
@@ -736,7 +762,9 @@ export function CompanyLogo({
   }, [domain, hidden, seed, noLogo]);
   const [idx, setIdx] = useState(0);
   const [tries, setTries] = useState(0);
-  useEffect(() => (setIdx(0), setTries(0)), [domain, hidden, seed]);
+  // The picture is in: until then its tile shows the company's initials (the new design's .m-logo, shell.css), never a blank square (UX-5).
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => (setIdx(0), setTries(0), setLoaded(false)), [domain, hidden, seed]);
   const cls = `logo${size === "lg" ? " logo-lg" : ""}`;
   const failed = () => {
     const src = sources[idx];
@@ -783,7 +811,8 @@ export function CompanyLogo({
       alt=""
       loading="lazy"
       decoding="async"
-      onLoad={(e) => e.currentTarget.naturalWidth < 16 && (noLogoAt(sources[idx]), setIdx(sources.length))}
+      data-loaded={loaded || undefined}
+      onLoad={(e) => (e.currentTarget.naturalWidth < 16 ? (noLogoAt(sources[idx]), setIdx(sources.length)) : setLoaded(true))}
       onError={failed}
     />
   );

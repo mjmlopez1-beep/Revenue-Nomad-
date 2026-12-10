@@ -151,7 +151,9 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   // the tile's "hiring" keeps TRow.hire, "ideal" a good fit that isn't the member's own, the search reads what they see.
   const ask = useMemo(() => ({ tab, tile, q, qf }), [tab, tile, q, qf]);
   const pg = useTargetsPages(ask, { me: c.me, byId: c.byId, changed: c.view?.version, pipe, inPipe });
-  const t = { loading: pg.loading };
+  // Loading: nothing to draw yet, or another list was asked for and its answer is not here (pg.pending). Either way no
+  // count, heading or empty state is shown for a list whose answer is not known (FUNC-9).
+  const t = { loading: pg.loading || pg.pending };
   const counts = pg.counts;
   // Companies hiring, the one count (lib/countRules.ts hiringOf, on the server): Home, this card, My Network and the connector say the same.
   const hiringN = { companies: counts?.hiring ?? 0 };
@@ -339,12 +341,13 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
         {pg.failed ? (
           <ListFailed what="Your companies" retry={pg.retry} />
         ) : t.loading ? (
-          <Wait line={counts ? "Loading this list" : "Loading every company"} />
+          // Tied to the read it waits on: it ends when the answer lands or fails, and past its patience offers Try again (REL-2).
+          <Wait line={counts ? "Loading this list" : "Loading every company"} retry={pg.retry} />
         ) : (
           // A table to assistive technology (table, rows, column headers, cells), laid out by the grid as before.
           // #tp-results: the shell's first Tab stop ("Skip to the page") lands on the companies themselves, so the first row's
           // Open is a few Tabs from the top, not 50 (features audit F20).
-          <div className="m-table tg" role="table" aria-label={tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Companies you watch" : "Companies in your pipeline"} id="tp-results" tabIndex={-1} aria-rowcount={n + 1} aria-busy={pg.stale || undefined} style={{ "--cols": cols } as CSSProperties}>
+          <div className="m-table tg" role="table" aria-label={tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Companies you watch" : "Companies in your pipeline"} id="tp-results" tabIndex={-1} aria-rowcount={n + 1} aria-busy={pg.stale || undefined} data-pending={pg.pending || undefined} style={{ "--cols": cols } as CSSProperties}>
             <div className="m-thead" role="row" style={{ "--cols": cols } as CSSProperties}>
               <span role="columnheader">Company</span>
               <span role="columnheader" title={FIT_TIP}>

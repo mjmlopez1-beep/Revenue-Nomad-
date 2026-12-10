@@ -113,3 +113,9 @@
 .u3p .rv-split .rv-tl { min-width: 0; }
 .u3p .rv-split .rv-tl svg { width: 100%; height: auto; }
 .u3p .rv-split .rv-hit { rx: 0; }
+
+/* Another range on its way (Crystal.tsx pend): the last list stays, dimmed and out of reach, until the answer lands. */
+.u3p .cb-body[data-pending] :is(.m-table.opps, .rv-split, .m-panel, .cb-more, .cb-outside, .cb-today-none) { opacity: 0.45; pointer-events: none; transition: opacity 120ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .u3p .cb-body[data-pending] :is(.m-table.opps, .rv-split, .m-panel, .cb-more, .cb-outside, .cb-today-none) { transition: none; }
+}

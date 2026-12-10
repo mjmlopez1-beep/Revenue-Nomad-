@@ -54,3 +54,8 @@
 /* My Network: what an opportunity is, and with none, what would make one (owner beta 2026-12-04). */
 .u3-nw .nw-oppline { margin: 0 0 10px; font-size: var(--m-fs-14); line-height: 1.5; }
 .u3-nw .nw-next-logo { display: inline-flex; margin: 10px 0 2px; }
+/* Another list was asked for (a tab, a question, a chip): the last list's rows stay, dimmed and out of reach, until the answer lands (targetsPages.ts pending). */
+.u3p.u3-tg .tg[data-pending] .m-tr { opacity: 0.45; pointer-events: none; transition: opacity 120ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .u3p.u3-tg .tg[data-pending] .m-tr { transition: none; }
+}
