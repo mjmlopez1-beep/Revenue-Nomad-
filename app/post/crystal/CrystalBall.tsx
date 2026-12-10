@@ -59,7 +59,8 @@ import { useNetwork } from "../network/useNetwork"; // [google network]
 import { usePaths } from "../network/usePaths"; // [smart ways in]
 import { firstOf, ownOf } from "../firstVisit";
 import { plural } from "../hooks";
-import { dateWords, fitWords, sigLine, stillWords, groupCounts, kindLabel, latestAt, moveOf, movedCount, newSince, rangesNote, sinceWords, sourcesLine, timeline, TL_EDGE, whenLong, whenWords, withStep, type WayFacts } from "./crystalModel";
+import { fitCount, fitFor } from "../ui3/model";
+import { dateWords, sigLine, stillWords, groupCounts, kindLabel, latestAt, moveOf, movedCount, newSince, rangesNote, sinceWords, sourcesLine, timeline, TL_EDGE, whenLong, whenWords, withStep, type WayFacts } from "./crystalModel";
 import "../workbench/workbench.css";
 import "./crystal.css";
 import { withCommas } from "@/lib/withCommas";
@@ -142,7 +143,10 @@ export function CrystalBallPage() {
     (i: CoInfo): WayFacts => {
       const holderEng = i.engs.find((e) => !isOpenRole(e) && (e.cells.operator?.s === "value" || e.cells.operator?.s === "locked"));
       const holder = holderEng?.cells.operator?.s === "value" ? String(holderEng.cells.operator.v) : null;
-      return { paths: paths?.counts[i.c.id]?.n ?? 0, knows: !!net?.companies.some((x) => x.id === i.c.id && !x.set), holder, held: !!holderEng, open: !i.c.hidden };
+      // Who decides, on the record the member sees (the same people the company page and Home's note read).
+      const dm = i.c.hidden ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring|reported to/i.test(x.p.cells.relationship?.s === "value" ? String(x.p.cells.relationship.v) : "")) ?? null;
+      const buyer = dm && dm.p.cells.name?.s === "value" ? String(dm.p.cells.name.v).trim().split(/\s+/)[0] : null;
+      return { paths: paths?.counts[i.c.id]?.n ?? 0, knows: !!net?.companies.some((x) => x.id === i.c.id && !x.set), holder, held: !!holderEng, open: !i.c.hidden, buyer };
     },
     [paths, net],
   );
@@ -820,6 +824,9 @@ function WhyPanel({
   const i = r.i;
   const sigs: RadarSigView[] = row.sigs?.length ? row.sigs : row.kinds.map((k, n) => ({ kind: k, line: row.lines[n] ?? "" }));
   const m = moveOf(row, way);
+  // DATA-2: the same fit, count and wording as the list's ring (ui3/model.ts fitFor, fitCount): never a second score here.
+  const fit3 = fitFor(i, ui.me);
+  const fitLine = fit3.client ? `${fit3.client.words}.` : `${fitCount(fit3)}${fit3.of ? `, ${fit3.band.toLowerCase()}` : ""}.`;
   const tl = timeline(sigs, view.today);
   const lead = fn ? i.leads.find((l) => l.fn === fn) : null;
   const teamAt = i.c.leads?.teamAt;
@@ -880,7 +887,7 @@ function WhyPanel({
         </ol>
         <p className="cb-muted">{sourcesLine(sigs)}</p>
         <p className="cb-p-fit">
-          <strong>Fit.</strong> {fitWords(ui.me.icp, { industry: factOf(i, "industry"), employees: factOf(i, "employees"), revenue: factOf(i, "revenue"), country: countryOf(i.c) })}
+          <strong>Fit.</strong> <span data-fit-count>{fitLine}</span>
         </p>
         {leadWords && (
           <p className="cb-p-fit">

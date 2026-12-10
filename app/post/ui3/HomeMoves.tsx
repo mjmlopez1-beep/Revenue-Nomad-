@@ -38,7 +38,9 @@ import type { CoInfo } from "../model";
 import { Ic } from "./icons";
 import { CoLogo } from "./parts";
 import { coFacts, coTitle } from "./model";
-import { emptyAction, leadMove, trialCapped } from "./homeMovesModel";
+import { emptyAction, findEmailWords, leadMove, noteReach, trialCapped } from "./homeMovesModel";
+import { useRecipientEmail } from "../recipient";
+import { firstOf } from "@/lib/partners";
 import { cappedCount } from "@/lib/priceWords";
 
 export { emptyAction, leadMove };
@@ -76,6 +78,14 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
   const wireRef = useRef(wire);
   wireRef.current = wire;
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
+  // Can the drafted note go to someone (QA audit FUNC-1)? The address on the record, else one the member's own files have for them.
+  const nf = useMemo(() => (lead ? noteFacts(lead.m, lead.w.row, me) : null), [lead, me]);
+  const own = useRecipientEmail({
+    given: nf?.to?.email ?? null,
+    companyId: lead && !lead.m.hidden && nf?.to && !nf.to.email ? lead.m.id : null,
+    name: nf?.to && !nf.to.email ? nf.to.name : null,
+    personId: lead?.m.way.kind === "buyer" ? lead.m.way.personId : null,
+  });
 
   if (loading)
     return (
@@ -117,7 +127,10 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
   const { m, w, i } = lead;
   const name = m.name ?? coTitle(i);
   const facts = i.c.hidden ? coFacts(i) : m.facts;
-  const drafts = !!noteFacts(m, w.row, me);
+  const drafts = !!nf;
+  // The note has nowhere to go yet: the button is the honest next step ("Find Karen's email"), never "Review your note".
+  const reach = noteReach(nf, m, own?.email ?? null);
+  const noEmail = reach === "locked" || reach === "none" ? findEmailWords(firstOf(nf?.to?.name ?? ""), reach) : null;
   const opensFree = m.hidden && rowOpensFree(me);
   // The trial's 40 opens are used today: leadMove put a move that needs no open first where one exists; else this one says the cap.
   const capped = trialCapped(me);
@@ -148,8 +161,20 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
     }
   };
 
-  const primary = drafts ? (
-    <button type="button" className="m-btn m-btn-primary" onClick={() => ((used.current = false), setNote(true))}>
+  const primary = drafts && noEmail ? (
+    // Their email is on Merlin: the record's own unlock (it quotes the price and asks first). None on file: the note's sheet,
+    // which opens on the ways to find it (their LinkedIn, add it, the email finder).
+    <button
+      type="button"
+      className="m-btn m-btn-primary"
+      data-find-email={reach}
+      onClick={() => (reach === "locked" && m.way.kind === "buyer" ? void ui.unlock({ entity: "contact", id: m.way.personId, field: "email" }) : ((used.current = false), setNote(true)))}
+    >
+      <Ic n="search" />
+      {noEmail.label}
+    </button>
+  ) : drafts ? (
+    <button type="button" className="m-btn m-btn-primary" data-review-note onClick={() => ((used.current = false), setNote(true))}>
       <Ic n="send" />
       Review your note
     </button>
@@ -207,7 +232,12 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
         </p>
       ) : m.why ? (
         <p className="hf-why">{m.why}</p>
-      ) : (
+      ) : null}
+      {noEmail ? (
+        <p className="hf-do" data-no-email>
+          {noEmail.why}
+        </p>
+      ) : m.why || (m.hidden && capped && !drafts) ? null : (
         <p className="hf-do">
           <b>{drafts ? `${m.title}.` : m.hidden ? "Open the company." : `${m.title}.`}</b> {drafts ? "Your note is drafted." : m.line}
         </p>

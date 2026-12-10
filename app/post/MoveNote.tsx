@@ -23,7 +23,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Me } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { buyerWhat, knowLine, type Move } from "@/lib/moves";
-import { draftNote, gmailLink, mailtoLink, noteFacts, type NoteFacts } from "@/lib/moveNote";
+import { draftNote, gmailLink, mailtoLink, noteClaims, noteFacts, type NoteFacts } from "@/lib/moveNote";
 import { firstOf } from "@/lib/partners";
 import { webLink } from "@/lib/links";
 import { IconExternal, initials, useToast } from "../ui/shared";
@@ -89,6 +89,7 @@ export function NoteSheet({
   const ui = useUi();
   const toast = useToast();
   const facts = useMemo(() => given ?? noteFacts(m, row, me, typeof window === "undefined" ? "" : window.location.origin), [given, m, row, me]);
+  const claims = useMemo(() => noteClaims(facts), [facts]);
   const voice = me.voice ?? null;
   const draft = useMemo(() => (facts ? draftNote(facts, voice) : null), [facts, voice]);
   const kept = usePersonDraft(personKey);
@@ -347,6 +348,12 @@ export function NoteSheet({
               <b>Why now.</b> {m.why}
             </p>
           ) : null}
+          {/* What the draft says about the company, each with where it is on the record (QA audit FUNC-1): nothing else is stated. */}
+          {claims.length > 0 && (
+            <p className="mn-now" data-note-sources>
+              <b>From {m.name ?? "its"}{m.name ? "'s" : ""} record.</b> {claims.map((x) => `${x.from}: ${x.says}`).join(" · ")}
+            </p>
+          )}
         </div>
 
         <div className="mn-fields">

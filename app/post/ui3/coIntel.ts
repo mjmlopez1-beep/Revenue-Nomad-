@@ -20,6 +20,7 @@
  *                 current fractional in the member's own function (their client, owner rule F4).
  *   noPathSteps   no warm path: the three next steps (the leader, the company's own pages, a note).
  */
+import { wayInKind, type WayInKind } from "@/lib/wayIn";
 import type { Cell, CompanyRec, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { FN_HEADS, decidesByTitle, deciderRank, largeCompany, smallCompany } from "@/lib/decidesTitle";
@@ -272,6 +273,14 @@ export interface SeatWay {
   /** "Talk to Ana Ruiz, who was their fractional CTO until 2026." */
   line: string;
   act: SeatAct;
+}
+
+/**
+ * The company page's way in, by the one decision every page shares (lib/wayIn.ts): the best route found for the member
+ * (someone they know who decides, an introduction, or a note straight to who decides) and the fractionals who held seats.
+ */
+export function companyWayKind(best: { between: number; src?: string } | null | undefined, seatWaysN: number): WayInKind {
+  return wayInKind({ know: !!best && best.between === 0 && best.src !== "direct", intro: !!best && best.between > 0, buyer: !!best && best.between === 0 && best.src === "direct", holder: seatWaysN > 0 });
 }
 
 /**

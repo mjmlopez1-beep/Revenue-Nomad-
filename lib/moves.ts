@@ -22,6 +22,7 @@
  *
  * Pure: no I/O and relative imports only (lib/table.ts's side and the app both load it).
  */
+import { wayInKind } from "./wayIn";
 import { roleAgoWords } from "./roleDates";
 import type { CompanyRec, EngagementRec, Icp, PersonRec } from "./tableTypes";
 import type { RadarBand, RadarRow } from "./radar/types";
@@ -215,11 +216,16 @@ export interface BuyerCtx {
   industry: string | null;
   revenue: string | null;
   /** A fractional seat they hired, as the member can see it: the role ("Fractional CMO"), else the function. */
-  hired: { role: string | null; fn: string | null } | null;
+  hired: { role: string | null; fn: string | null; /** The seat on the record this is read from: it is going now (buyerCtx). */ seatId?: string } | null;
   /** No fractional seat in the member's function is on file. */
   gap: boolean;
   /** Their team page was read and names nobody in the member's function (lib/leaders: only then may a note say "no Sales leader yet"). */
   noLeader: boolean;
+  /**
+   * A seat in the member's function is going there now (FUNC-1): someone owns the function, so no note says it
+   * "is usually what needs an owner next" (lib/moveNote.ts patternLine says nothing then).
+   */
+  led?: boolean;
 }
 
 /** "Find who runs Sales at Acme": a LinkedIn people search and the company's own site. Links out only. */
@@ -371,16 +377,50 @@ export function bestBuyer(c: Pick<CompanyRec, "people" | "engagements">, fn: str
 /** What a note to the buyer may say about the company: free facts its record shows the member. */
 export function buyerCtx(c: CompanyRec, me: Pick<MoveMe, "function">, seat: EngagementRec | null): BuyerCtx {
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
-  const hiredSeat = (e: EngagementRec) => !e.yours && !openRoleSeat(e) && !!cellV(e.cells.function) && cellV(e.cells.function) !== fn;
+  // "has a fractional COO" is said of a seat that is going now, by its own record (QA audit FUNC-1: a COO seat that had
+  // ended was stated as current). A seat that ended, or whose status is not on file, is never stated as current.
+  const hiredSeat = (e: EngagementRec) => !e.yours && !openRoleSeat(e) && seatIsCurrent(e) && !!cellV(e.cells.function) && cellV(e.cells.function) !== fn;
   const e = seat && hiredSeat(seat) ? seat : (c.engagements.filter(hiredSeat).sort((a, b) => (cellV(b.cells.start) ?? "").localeCompare(cellV(a.cells.start) ?? ""))[0] ?? null);
   const leads = c.leads;
+  // A seat in the member's function on this record, going now: someone leads it, so no note says "no Sales leader yet"
+  // (the same audit: a current fractional CRO sat in Sales). Any seat in it, ever, and "no fractional Sales seat yet" is not said either.
+  const fnSeats = fn ? c.engagements.filter((x) => !openRoleSeat(x) && cellV(x.cells.function) === fn) : [];
+  const ledNow = fnSeats.some(seatIsCurrent);
   return {
     industry: cellV(c.cells.industry),
     revenue: cellV(c.cells.revenue),
-    hired: e ? { role: cellV(e.cells.role), fn: cellV(e.cells.function) } : null,
-    gap: !!fn && !(c.friendly?.functions ?? []).includes(fn),
-    noLeader: !!fn && !!leads?.teamAt && !leads.fns.some((l) => l.fn === fn),
+    hired: e ? { role: cellV(e.cells.role), fn: cellV(e.cells.function), seatId: e.id } : null,
+    gap: !!fn && !fnSeats.length && !(c.friendly?.functions ?? []).includes(fn),
+    noLeader: !!fn && !ledNow && !!leads?.teamAt && !leads.fns.some((l) => l.fn === fn),
+    ...(ledNow ? { led: true } : {}),
   };
+}
+
+/** A seat going now, by its own record: its status says Active. Ended, closed, or no status on file is not current. */
+export const seatIsCurrent = (e: Pick<EngagementRec, "cells">): boolean => cellV(e.cells.status) === "Active";
+
+/**
+ * The check behind every claim a note makes about a company (QA audit FUNC-1): each thing the buyer context says must
+ * be a field on the member's own record of the company, as it stands now. Returns what does not hold (empty: all do).
+ */
+export function ctxProblems(c: CompanyRec, ctx: BuyerCtx, me: Pick<MoveMe, "function">): string[] {
+  const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
+  const out: string[] = [];
+  if (ctx.industry !== null && ctx.industry !== cellV(c.cells.industry)) out.push("industry is not the record's");
+  if (ctx.revenue !== null && ctx.revenue !== cellV(c.cells.revenue)) out.push("revenue is not the record's");
+  if (ctx.hired) {
+    const e = c.engagements.find((x) => x.id === ctx.hired!.seatId);
+    if (!e) out.push("the hired seat is not on the record");
+    else {
+      if (!seatIsCurrent(e)) out.push("the hired seat is not current");
+      if (e.yours) out.push("the hired seat is the member's own");
+      if (cellV(e.cells.role) !== ctx.hired.role || cellV(e.cells.function) !== ctx.hired.fn) out.push("the hired seat's role or function is not the record's");
+    }
+  }
+  const fnSeats = fn ? c.engagements.filter((x) => !openRoleSeat(x) && cellV(x.cells.function) === fn) : [];
+  if (ctx.noLeader && (fnSeats.some(seatIsCurrent) || !c.leads?.teamAt || c.leads.fns.some((l) => l.fn === fn))) out.push("no leader is said, but the record has one or the team page was not read");
+  if (ctx.gap && fnSeats.length) out.push("no seat in the function is said, but the record has one");
+  return out;
 }
 
 function buyerWay(b: BuyerOnFile, c: CompanyRec, me: MoveMe): Extract<Way, { kind: "buyer" }> {
@@ -478,11 +518,14 @@ export function findBuyer(c: CompanyRec, me: Pick<MoveMe, "function">): FindBuye
 
 /** The best way in at this company for this member. */
 export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined, me: MoveMe): Way {
-  if (know && !c.hidden) return { kind: "know", person: know };
   const buyer = bestBuyer(c, me.function);
-  if (buyer) return buyerWay(buyer, c, me);
   const seat = holderSeat(c, me);
-  if (seat) {
+  const role = openRole(c, row, me);
+  // The one decision every page shares (lib/wayIn.ts): someone they know, then who decides, then the fractional who held a seat, then the open role.
+  const kind = wayInKind({ know: !!know && !c.hidden, buyer: !!buyer, holder: !!seat, role: !!role });
+  if (kind === "know") return { kind: "know", person: know! };
+  if (kind === "buyer") return buyerWay(buyer!, c, me);
+  if (kind === "holder" && seat) {
     const op = seat.cells.operator as { s: string; v?: string; member?: unknown };
     const name = op.s === "value" ? flat(op.v) || null : null;
     return {
@@ -496,8 +539,7 @@ export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined
       email: name ? emailOnFile([...seat.people, ...c.people], name) : null,
     };
   }
-  const role = openRole(c, row, me);
-  if (role) return roleWay(role);
+  if (kind === "role" && role) return roleWay(role);
   return { kind: "none" };
 }
 

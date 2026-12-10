@@ -5,7 +5,7 @@
 import type { Me } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import type { Move } from "@/lib/moves";
-import { noteFacts } from "@/lib/moveNote";
+import { noteFacts, type NoteFacts } from "@/lib/moveNote";
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { planKind, proOpensUsed } from "../display";
 
@@ -27,9 +27,32 @@ type WithRec = { i?: { c: { engagements?: readonly { yours?: boolean }[] } } };
  */
 export function leadMove<T extends { m: Move; w: { row: RadarRow } } & WithRec>(list: readonly T[], me: Me): T | null {
   const theirs = list.filter((x) => !(x.i?.c.engagements ?? []).some((e) => e.yours));
-  const best = (xs: readonly T[]) => xs.find((x) => !!noteFacts(x.m, x.w.row, me)) ?? xs[0] ?? null;
+  // A note that can go leads (QA audit FUNC-1: the best move opened a note with no email on file): one whose person has an
+  // address on file, or that needs none (a message on Merlin, a reply to a posting). Then any note Merlin can draft, then the best.
+  const best = (xs: readonly T[]) => xs.find((x) => noteReach(noteFacts(x.m, x.w.row, me), x.m) === "ready") ?? xs.find((x) => !!noteFacts(x.m, x.w.row, me)) ?? xs[0] ?? null;
   if (trialCapped(me)) return best(theirs.filter((x) => !x.m.hidden)) ?? best(theirs);
   return best(theirs);
+}
+
+/**
+ * Can this drafted note go to someone as it stands? "ready": the person's address is on file for the member, or the note
+ * needs none (a message on Merlin, a reply to an open role's posting). "locked": their email is on Merlin, 1 credit to
+ * see. "none": no email on file. Null: nothing is drafted. `own`: an address the member's own files have for them
+ * (app/post/recipient.ts), where the page looked it up.
+ */
+export type NoteReach = "ready" | "locked" | "none";
+export function noteReach(f: NoteFacts | null, m: Pick<Move, "do" | "way">, own?: string | null): NoteReach | null {
+  if (!f) return null;
+  if (!f.to || f.to.email || own) return "ready";
+  if (m.do === "holderMessage") return "ready";
+  return m.way.kind === "buyer" && m.way.email === "locked" ? "locked" : "none";
+}
+/** The main button of a note that has nowhere to go yet: the honest next step, and why. */
+export function findEmailWords(first: string, reach: "locked" | "none"): { label: string; why: string } {
+  const who = first.trim() || "them";
+  return reach === "locked"
+    ? { label: `See ${who === "them" ? "their" : `${who}'s`} email`, why: `${who === "them" ? "Their" : `${who}'s`} email is on Merlin, 1 credit to see. Your note is drafted and goes once you have it.` }
+    : { label: `Find ${who === "them" ? "their" : `${who}'s`} email`, why: `No email on file for ${who} yet. Your note is drafted and goes once you find it.` };
 }
 
 /** The one action that creates value when no company fits yet: the first Getting started step not done of these three. */

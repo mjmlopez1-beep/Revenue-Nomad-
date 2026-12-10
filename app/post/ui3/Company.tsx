@@ -32,7 +32,7 @@ import { Ui3HeaderCtx, useUi3Head, useUi3Header } from "./head";
 import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, useTargets } from "./data";
 import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, Traits, Wait } from "./parts";
-import { ENRICH_TIP, FITS_IDEAL, RECONNECT_SAY, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, lockedLine, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth } from "./model";
+import { ENRICH_TIP, FITS_IDEAL, RECONNECT_SAY, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, lockedLine, fitCount, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth } from "./model";
 import { Graph, GraphLegend } from "./Graph";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
@@ -45,7 +45,8 @@ import { usePipeline } from "../pipelineStore";
 import { EARN_WORDS, earnAmt, earnMark, earnOf } from "./personModel";
 import { useUi } from "../ui";
 import { LockedPair, lockedPairOn } from "../LockedPair";
-import { coPeople, leadersFirst, nameKey, noPathSteps, openRolesOf, reportLine, seatWays, seatsOf, type OpenRoleLine } from "./coIntel";
+import { companyWayKind, coPeople, leadersFirst, nameKey, noPathSteps, openRolesOf, reportLine, seatWays, seatsOf, type OpenRoleLine } from "./coIntel";
+import { WAY_IN_WORDS } from "@/lib/wayIn";
 import { CompanyNoteSheet, ConnectContacts, NoPath, PeoplePanel, SeatWayList, SeatsPanel, refOf } from "./CompanyPeople";
 import { seniorityOf } from "@/lib/seniority";
 import { ICP_FACT } from "@/lib/idealClient";
@@ -239,6 +240,8 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
   // The fractionals who held seats here, as ways in: not one already on the route drawn.
   const onRoute = new Set((best?.nodes ?? []).map((n) => nameKey(n.label)));
   const sways = seatWays(seats).filter((w) => !w.s.name || !onRoute.has(nameKey(w.s.name)));
+  // The way in, by the one decision Home and Crystal Ball share (lib/wayIn.ts).
+  const wayKind = companyWayKind(best, sways.length);
   const steps = noPathSteps(i, report);
   // The way in is still on its way: the summary says so until it settles, never an interim answer that flips after load.
   const wayWait = way.data === null && !way.off && !way.failed && !i.c.hidden;
@@ -456,7 +459,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
                 </>
               ) : (
                 <>
-                  <b>{best ? (best.between === 0 ? (best.src === "direct" ? "Write to them yourself" : "Who decides, in your network") : best.between === 1 ? "1 introduction" : `${best.between} introductions`) : sways.length ? "Through a fractional" : "Three next steps"}</b>
+                  <b data-way-kind={wayKind}>{wayKind === "buyer" ? WAY_IN_WORDS.buyer : wayKind === "know" ? "Who decides, in your network" : wayKind === "intro" ? (best!.between === 1 ? "1 introduction" : `${best!.between} introductions`) : wayKind === "holder" ? WAY_IN_WORDS.holder : "Three next steps"}</b>
                   {best && !tileLocked ? (
                     // "Write to Dana" read as a button and did nothing: it is one now, the same move as the page's main button.
                     <span className="m-small cv-cell-act">
@@ -483,7 +486,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
               <div>
                 <p className="m-eyebrow tab forest">{fit.client ? "Your client" : "Ideal client match"}</p>
                 <h2 className="m-h3" style={{ marginTop: 8 }}>
-                  {fit.client ? fit.client.words : fit.of ? `${fit.n} of ${fit.of} criteria met` : fit.asked ? "Nothing on file to compare yet" : "No ideal client yet"}
+                  {fit.client ? fit.client.words : fit.of ? fitCount(fit) : fit.asked ? "Nothing on file to compare yet" : "No ideal client yet"}
                 </h2>
                 {fit.of > 0 && !fit.client && <p className="m-sub">{fitSentence(fit).replace(/\.$/, "")}</p>}
               </div>

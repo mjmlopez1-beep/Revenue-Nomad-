@@ -83,7 +83,8 @@ export function revenueWord(v: string | null | undefined): string | null {
  * names nobody there (lib/leaders), else "and no fractional Sales seat yet" when none is on file.
  */
 export function patternLine(p: BuyerCtx | null | undefined, fn: string | null, sawHire = false): Tone | null {
-  if (!fn) return null;
+  // FUNC-1: a seat in the member's function is going there now, so the function has an owner: the pattern is not said.
+  if (!fn || p?.led) return null;
   const ind = industryWord(p?.industry);
   const rev = revenueWord(p?.revenue);
   const hired = p?.hired ? hiredWords(p.hired.role, p.hired.fn).replace(/^their /, "") : null;
@@ -104,6 +105,43 @@ export function patternLine(p: BuyerCtx | null | undefined, fn: string | null, s
     neutral: `${when}, ${fn} is usually what needs an owner next.`,
     formal: `In my experience, when ${when.slice(5)}, ${fn} is usually the next function to need an owner.`,
   };
+}
+
+/**
+ * What the pattern line states about the company, each with the field of the record it is read from (QA audit FUNC-1:
+ * "limit draft claims to facts on the company record and name the source next to each"). The note's sheet lists them
+ * under the draft, and scripts/test-func.mts checks every one against the record (lib/moves.ts ctxProblems). The same
+ * conditions as patternLine, so a claim the line makes is always in this list. Pure.
+ */
+export interface NoteClaim {
+  /** What the note says: "a SaaS company", "past $1M", "has a fractional COO", "no Sales leader yet". */
+  says: string;
+  /** Where it is on the record: "Industry", "Revenue", "A current seat", "Their team page", "Seats on file". */
+  from: string;
+  /** The record's field: "company.industry", "company.revenue", "seat:<id>", "company.leads", "company.seats". */
+  field: string;
+}
+export function patternClaims(p: BuyerCtx | null | undefined, fn: string | null, sawHire = false): NoteClaim[] {
+  if (!fn || !p || p.led) return [];
+  const ind = industryWord(p.industry);
+  const rev = revenueWord(p.revenue);
+  const hired = p.hired ? hiredWords(p.hired.role, p.hired.fn).replace(/^their /, "") : null;
+  if (!hired && !rev) return [];
+  const out: NoteClaim[] = [];
+  if (ind) out.push({ says: `${/^[aeiou]/i.test(ind) ? "an" : "a"} ${ind} company`, from: "Industry", field: "company.industry" });
+  if (rev) out.push({ says: rev, from: "Revenue", field: "company.revenue" });
+  if (hired && !sawHire) out.push({ says: `has a ${hired}`, from: "A current seat", field: `seat:${p.hired?.seatId ?? ""}` });
+  if (hired || sawHire) {
+    if (p.noLeader) out.push({ says: `no ${fn} leader yet`, from: "Their team page", field: "company.leads" });
+    else if (p.gap && !sawHire) out.push({ says: `no fractional ${fn} seat yet`, from: "Seats on file", field: "company.seats" });
+  }
+  return out;
+}
+
+/** Every claim this note makes about the company, with its field on the record. Only a note to the buyer makes any. */
+export function noteClaims(f: NoteFacts | null | undefined): NoteClaim[] {
+  if (!f || f.kind !== "buyer") return [];
+  return patternClaims(f.pattern, f.me.fn, !!f.saw && /\bhired\b/i.test(f.saw));
 }
 
 /** A role's title as a note may say it: no bracket, no rate, no company after "at". */
