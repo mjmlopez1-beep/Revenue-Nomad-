@@ -595,9 +595,12 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
     const b = bandByAge(x.b, x, today);
     return b === x.b ? x : { ...x, ...(b ? { b } : {}) };
   };
-  const recent = (x: RadarSentRow, days: number) => sigInRange(x, today, days) && (x.kind !== "funding" || raiseSignals(x.l));
+  // When an ongoing state (a leadership gap) was last seen true: its team page's last read.
+  const checkedOn = (co: string) => teamReadAt(s.leaders?.[co] ?? null, nowMs)?.slice(0, 10) ?? null;
+  /** `listed`: the day the row was listed, which is when a state with no team page read was last seen true. */
+  const recent = (x: RadarSentRow, days: number, listed: string) => sigInRange(x, today, days, x.o ? checkedOn(x.c) ?? listed : null) && (x.kind !== "funding" || raiseSignals(x.l));
   const widest = Math.max(...RADAR_RANGES.map((r) => r.days));
-  const byDayIn = (days: number) => new Map([...byDay].map(([d, rows]) => [d, rows.filter((x) => recent(x, days)).map(aged)] as const));
+  const byDayIn = (days: number) => new Map([...byDay].map(([d, rows]) => [d, rows.filter((x) => recent(x, days, d)).map(aged)] as const));
   const current = byDayIn(widest);
   const count = (d: string) => new Set((current.get(d) ?? []).map((x) => x.c)).size;
   const latest = list.find((d) => count(d) > 0) ?? today;
@@ -621,8 +624,6 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   const newest = new Map<string, number>();
   if (outsOn) for (const [d, rs] of byDay) for (const x of rs) newest.set(x.c, Math.max(newest.get(x.c) ?? 0, Date.parse(`${d}T12:00:00Z`) || 0));
   const leftOut = (co: string) => outsOn && isOut(outs[co], newest.get(co) ?? null);
-  // When an ongoing state (a leadership gap) was last seen true: its team page's last read.
-  const checkedOn = (co: string) => teamReadAt(s.leaders?.[co] ?? null, nowMs)?.slice(0, 10) ?? null;
   const score = new Map<string, number>();
   for (const x of shown.rows) score.set(x.c, Math.max(score.get(x.c) ?? 0, x.s ?? 0));
   const rows = rowsOf(shown.rows.filter((x) => !leftOut(x.c)), T.pubId).map(({ id, c: co, kinds, lines, notes, band, sigs, h }) => ({
@@ -634,7 +635,7 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
     ...(band ? { band } : {}),
     // Trial and Pro see each company named here, free (the table still keeps it locked and theirs to unlock).
     ...proName(co),
-    ...(range ? { sigs: sigs.map((g) => (g.ongoing ? { ...g, checked: checkedOn(co) ?? shown.dayOf?.get(co) ?? today } : g)), ...(h ? { h } : {}) } : {}),
+    ...(range ? { sigs: sigs.map((g) => (g.ongoing ? { ...g, checked: checkedOn(co) ?? shown.dayOf?.get(co) ?? today } : g.kind === "role" ? { ...g, checked: today } : g)), ...(h ? { h } : {}) } : {}),
     co,
   }));
   // A range reads most likely first, then newest (rows come newest day first; the sort keeps that order within a band).

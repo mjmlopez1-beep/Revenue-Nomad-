@@ -18,7 +18,7 @@ import { HowThis } from "../HowThis";
 import { useSkinArt } from "./skinArt";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { NO_SIGNALS_TODAY, RADAR_RANGES, STRENGTH_LEGEND, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
+import { NO_SIGNALS_TODAY, RADAR_RANGES, RANGE_RULE, STRENGTH_LEGEND, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
 import { takeOpenedActNow, useApp } from "../shell/pages";
 import { useCrystalClick } from "../CrystalOpen";
@@ -281,6 +281,12 @@ export function Ui3Crystal() {
               </div>
             </div>
             {kind !== "actnow" && rows.length > 0 && <SignalKey groups={groups.map((g) => g.k)} />}
+            {/* Which date Today, 7 days and 30 days count on, said once (QA audit DATA-7). */}
+            {kind !== "actnow" && rows.length > 0 && view.range && (
+              <p className="m-sub cb-range-rule" data-range-rule>
+                {RANGE_RULE}
+              </p>
+            )}
             {kind === "actnow" && <ActNowPanel inBall={inBall} onSettings={() => setMySignals(true)} />}
             {mySignals && <MySignalsSheet onClose={() => setMySignals(false)} />}
 

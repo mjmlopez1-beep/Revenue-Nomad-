@@ -113,7 +113,20 @@ export function todayOnly<R extends { sigs?: readonly Pick<RadarSigView, "at">[]
 }
 
 /** When a signal happened, in words: its day ("Nov 20"), or when a state was last seen true ("Still true as of Nov 28"). */
-export const sigWhen = (g: Pick<RadarSigView, "at" | "ongoing" | "checked">, today: string): string => (g.at ? dateWords(g.at, today) : g.ongoing ? stillWords(g.checked, today) : "");
+export const sigWhen = (g: Pick<RadarSigView, "at" | "ongoing" | "checked"> & { kind?: string }, today: string): string =>
+  // An open role counts on the day Merlin last saw it open, and says so before the day it was posted (QA audit DATA-7).
+  g.kind === "role" && g.checked ? `Open as of ${low(dateWords(g.checked, today))}${g.at && g.at !== g.checked ? `, posted ${low(happenedWords(g.at, today))}` : ""}` : g.at ? happenedWords(g.at, today) : g.ongoing ? stillWords(g.checked, today) : "";
+const low = (w: string) => (w === "Today" || w === "Yesterday" ? w.toLowerCase() : w);
+/**
+ * The day something happened. A day known only by its month is kept as the 1st (lib/radar/types.ts sigRuleAge): past a
+ * week old it reads as its month ("In November"), never as a day the last 30 days don't hold.
+ */
+export function happenedWords(day: string, today: string): string {
+  const age = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${day}T12:00:00Z`)) / 86_400_000);
+  if (!/^\d{4}-\d{2}-01$/.test(day) || !(age >= 7)) return dateWords(day, today);
+  const sameYear = day.slice(0, 4) === today.slice(0, 4);
+  return `In ${new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", sameYear ? { month: "long", timeZone: "UTC" } : { month: "long", year: "numeric", timeZone: "UTC" })}`;
+}
 
 /** A signal's line in two parts: what happened, then (when it has one) why it matters to the member. No empty or filler parts. */
 export function sigParts(line: string): { what: string; more: string | null } {

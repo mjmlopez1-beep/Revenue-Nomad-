@@ -113,6 +113,36 @@ async function main() {
   const w = await view("7d");
   check("7 days: the hire 10 days back is not in it; the role, the raise and the gap are", ids(w).sort().join() === ["c_role", "c_big", "c_gap"].map(pub).sort().join(), ids(w));
   check("an open role from 60 days back is still true today: Strong", rowOf(m, "c_role")?.band === "High");
+  /* QA audit DATA-7: the 7 day view listed "Still true as of Nov 30" and a signal dated Dec 1 on Dec 10, and Today showed
+     a Dec 1 signal while New this week read 0. One date decides a range, the one the page shows beside the signal. */
+  {
+    const t0 = ago(0);
+    const td = await view("today");
+    const days = { today: 1, "7d": 7, "30d": 30 } as const;
+    for (const [name, v] of [["today", td], ["7d", w], ["30d", m]] as const) {
+      const sigs = (v?.rows ?? []).flatMap((r) => (r.sigs ?? []).map((g) => ({ id: r.id, g })));
+      const out = sigs.filter((x) => !types.shownInRange(x.g, t0, days[name]));
+      check(`DATA-7 ${name}: every listed signal's day is inside the range (${sigs.length} signals)`, sigs.length > 0 === (v?.rows ?? []).length > 0 && out.length === 0, out);
+      check(`DATA-7 ${name}: an open role and a gap say the day Merlin last checked them`, sigs.filter((x) => x.g.kind === "role" || x.g.ongoing).every((x) => !!x.g.checked));
+    }
+    check("DATA-7: Today is a part of 7 days, and 7 days of 30", ids(td).every((id) => ids(w).includes(id)) && ids(w).every((id) => ids(m).includes(id)), { today: ids(td), w: ids(w) });
+    // New this week (Crystal.tsx `fresh`): a signal that happened in the last 7 days. It agrees with the ranges: every
+    // company Today or 7 days lists for something that happened (not a state still true) is new this week.
+    const cm = await import("../app/post/crystal/crystalModel");
+    const fresh = (r: { sigs?: { at?: string }[] }) => {
+      const at = cm.latestAt(r.sigs ?? []);
+      const age = at ? types.sigAgeDays(at, t0) : null;
+      return age !== null && age >= 0 && age < 7;
+    };
+    const happened = (v: typeof w) => (v?.rows ?? []).filter((r) => (r.sigs ?? []).some((g) => g.at && g.kind !== "role"));
+    check("DATA-7: New this week agrees with Today and 7 days", happened(td).every(fresh) && happened(w).every(fresh) && (m?.rows ?? []).filter(fresh).every((r) => ids(w).includes(r.id)), { w: happened(w).map((r) => r.sigs) });
+    const D = "2026-12-10";
+    check("DATA-7 rule: a signal dated Dec 1 is not in Today or 7 days on Dec 10, and is in 30 days", !types.sigInRange({ kind: "adjacent", a: "2026-12-01" }, D, 1) && !types.sigInRange({ kind: "adjacent", a: "2026-12-01" }, D, 7) && types.sigInRange({ kind: "adjacent", a: "2026-12-01" }, D, 30) && types.sigInRange({ kind: "adjacent", a: "2026-12-04" }, D, 7));
+    check("DATA-7 rule: a gap last seen true on Nov 30 is not in 7 days on Dec 10; seen on Dec 9, it is", !types.sigInRange({ kind: "gap", o: 1 }, D, 7, "2026-11-30") && types.sigInRange({ kind: "gap", o: 1 }, D, 7, "2026-12-09") && !types.sigInRange({ kind: "gap", o: 1 }, D, 1, "2026-12-09") && types.sigInRange({ kind: "gap", o: 1 }, D, 30, "2026-11-30"));
+    check("DATA-7 words: an open role says the day it was last seen open, then when it was posted", cm.sigWhen({ kind: "role", at: "2026-11-02", checked: D }, D) === "Open as of today, posted Nov 2" && cm.sigWhen({ at: "2026-12-09" }, D) === "Yesterday" && cm.sigWhen({ ongoing: true, checked: "2026-12-09" }, D) === "Still true as of yesterday");
+    check("DATA-7 words: a day known only by its month reads as the month once it is a week old", cm.sigWhen({ at: "2026-11-01" }, D) === "In November" && cm.sigWhen({ at: "2026-12-01" }, "2026-12-05") === "Dec 1" && cm.sigWhen({ at: "2026-12-01" }, D) === "In December");
+    check("DATA-7: the page says which date the ranges count on", /data-range-rule/.test(src("app/post/ui3/Crystal.tsx")) && /day each signal happened/.test(types.RANGE_RULE) && !/[\u2014!]/.test(types.RANGE_RULE));
+  }
   check("a hire 10 days back keeps its Strong", rowOf(m, "c_new")?.band === "High");
   const home = await radar.radarView(TOK);
   check("Home's latest day reads the same rule: no year-old hire, no $50K raise", !ids(home).includes(pub("c_old")) && !ids(home).includes(pub("c_tiny")) && ids(home).includes(pub("c_new")), ids(home));

@@ -274,10 +274,39 @@ export function sigRuleAge(at: string | null | undefined, today: string): number
 }
 /** A state true today: an open role still open, or an ongoing state with no event day. */
 const trueToday = (x: SigAgeOf) => !!x.o || x.kind === "role";
-/** The signal counts in the last `days` days (today is the first of them). */
-export function sigInRange(x: SigAgeOf, today: string, days: number): boolean {
-  if (trueToday(x)) return true;
-  const age = sigRuleAge(x.a, today);
+/**
+ * The signal counts in the last `days` days (today is the first of them). One date decides it, the one the page shows
+ * beside the signal (QA audit DATA-7: the 7 day view listed "Still true as of Nov 30" and a signal dated Dec 1 on Dec 10):
+ *   - something that happened: the day it happened. A day known only by its month (kept as the 1st) counts from the
+ *     month's end in a range a month wide, and by the day itself in a shorter one: "some time in December" is never
+ *     claimed for Today or the last 7 days;
+ *   - a state with no event day (a leadership gap): the day Merlin last saw it still true (`checked`);
+ *   - an open role still open: today, the day the table was read.
+ * A signal with no day at all stays where its day's list put it.
+ */
+export function sigInRange(x: SigAgeOf, today: string, days: number, checked?: string | null): boolean {
+  if (x.kind === "role") return true;
+  if (x.o) {
+    const seen = sigAgeDays(checked ?? null, today);
+    return seen === null || seen < days;
+  }
+  const age = days >= SIGNAL_FULL_DAYS ? sigRuleAge(x.a, today) : sigAgeDays(x.a, today);
+  return age === null || age < days;
+}
+/** What Crystal Ball's ranges count on, said under them. */
+export const RANGE_RULE = "Counted by the day each signal happened. An open role, or a gap that is still true, counts on the day Merlin last checked it.";
+/**
+ * The day a listed signal counts on, as the page shows it: when Merlin last saw a state still true (`checked`: an open
+ * role, a gap), else the day it happened. Null with no day at all.
+ */
+export const sigShownDay = (g: { at?: string; checked?: string }): string | null => g.checked ?? g.at ?? null;
+/** That day is inside the range (the same rule as sigInRange, on what the page shows). */
+export function shownInRange(g: { kind: string; at?: string; checked?: string; ongoing?: true }, today: string, days: number): boolean {
+  if (g.checked) {
+    const seen = sigAgeDays(g.checked, today);
+    return seen !== null && seen >= 0 && seen < days;
+  }
+  const age = days >= SIGNAL_FULL_DAYS ? sigRuleAge(g.at, today) : sigAgeDays(g.at, today);
   return age === null || age < days;
 }
 /** The band Merlin scored, capped by how long ago the signal happened. */
