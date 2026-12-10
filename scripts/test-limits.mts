@@ -95,6 +95,7 @@ const REGISTERED: [string, string, string][] = [
   ["MAP_COS_MAX", "lib/growCore.ts", "Companies Your map lists (the strongest first); every company with a warm path is still counted (rel20)."],
   ["NUDGE_MAX", "lib/growCore.ts", "Invite <First> to make this path stronger nudges one map carries; each send keeps ONE_DAILY and CAP_MAX (checked in test-warmpaths)."],
   ["SIGHT_LINKS_MAX", "lib/paths/layers.ts", "Connections whose line of sight one member's warm paths read, longest connected first (checked in test-warmpaths)."],
+  ["FIRST_RADAR_MAX", "lib/firstPage.ts", "The most Crystal Ball rows the first answer carries; a longer list is read the usual way (checked in test-loading)."],
   ["TARGETS_ROWS_MAX", "lib/targetsPage.ts", "The most Target Companies rows one paged read sends (a list drawn again after a change asks for what it had); checked in test-paging."],
   ["CAP_MAX", "lib/growCore.ts", "Merlin's own emails one member or address gets in any 7 days (checked in test-peergrow)."],
   ["ONE_DAILY", "lib/growCore.ts", "Invites one member can send from the single invite in any 24 hours (checked in test-peergrow)."],

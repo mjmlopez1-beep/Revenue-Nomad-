@@ -1403,7 +1403,7 @@ section("pilot", async () => {
     check("benchmarks.indexRates is the seed's Rate Index size", a3.benchmarks.indexRates === (seedFile.rateIndex?.length ?? 0), a3.benchmarks.indexRates);
   }
   const notAdmin = await W.act({ type: "scanNow" });
-  check("scanNow is for admins", notAdmin.status === 400 && notAdmin.json?.error === "Only admins can start a scan.", notAdmin.json);
+  check("scanNow is for admins", notAdmin.status === 403 && notAdmin.json?.error === "Only admins can start a scan.", notAdmin.json);
   // Past 200 signals a day from one member, the rest are dropped without an error.
   const F = await member("Fay Flood", ip(133));
   const flood = await Promise.all(Array.from({ length: 205 }, () => F.act({ type: "signal", name: "pro_view", where: "flood" })));
