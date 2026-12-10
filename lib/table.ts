@@ -60,7 +60,7 @@
  */
 import type { SetupDraft } from "./setupDraft";
 import { publicBase } from "./links";
-import { promises as fs } from "fs";
+import { closeSync, fsyncSync, openSync, promises as fs, renameSync, writeFileSync } from "fs";
 import path from "path";
 import { gunzipSync } from "zlib";
 import { createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
@@ -137,6 +137,7 @@ import { companyFunding, fundingAdminStats, fundingProgress, type FundingState }
 import { raisesByCompany, raisesInState } from "./funding/raises";
 import { inSlot } from "./viewQueue";
 import { sized, timed } from "./slow";
+import { breathe, cloneSliced, stringifySliced } from "./stateCopy";
 import { isDue, settingOf, type ScheduleState } from "./schedule";
 // [google network] companies a member knows someone at are named for them free (lib/google/types.ts).
 import { networkKnown, networkOn, type NetworkState } from "./google/types";
@@ -1573,27 +1574,46 @@ function mutate<T>(fn: (s: State, seed: Seed) => T): Promise<T> {
   });
 }
 
+/**
+ * A save never holds the thread for long (lib/stateCopy.ts): the copy of the committed state and the JSON are made in
+ * slices of SAVE_SLICE_MS, with the thread handed back between them, and the save starts on a turn of its own, after
+ * whatever its caller was doing. The file was never the hold-up: it is written, synced and renamed off the thread.
+ * RN_SAVE_SLICE_MS=0 does the copy and the JSON in one piece each, as before.
+ */
+const SAVE_SLICE_MS = () => {
+  const v = process.env.RN_SAVE_SLICE_MS;
+  return v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : 20;
+};
+/** The changes a save has taken from the queue and not yet committed (or refused). With `queue`, everything not on the disk yet. */
+let taken: Job[] | null = null;
+
 async function flush(): Promise<void> {
   flushing = true;
   try {
     while (queue.length) {
+      const slice = SAVE_SLICE_MS();
+      if (slice > 0) await breathe();
       const batch = queue.splice(0, BATCH);
       if (!retiredChecked) {
         retiredChecked = true;
         batch.unshift({ fn: refundRetired, resolve: () => {}, reject: (e) => console.error("refunding retired records failed", e) });
       }
+      taken = batch;
       let committed: State;
       let seed: Seed;
       try {
         [committed, seed] = await Promise.all([loadState(), loadSeed()]);
       } catch (e) {
+        taken = null;
         for (const j of batch) j.reject(e);
         continue;
       }
+      // The committed state is never changed in place and only this loop replaces it, so it can be copied over several turns.
+      const fresh = () => timed("state.clone", () => cloneSliced(committed, slice));
       /** Run jobs on a fresh draft; a job that throws is rejected and the rest re-run without it. */
-      const replay = (jobs: Job[]) => {
+      const replay = async (jobs: Job[]) => {
         for (;;) {
-          const d = timed("state.clone", () => structuredClone(committed));
+          const d = await fresh();
           const outs: unknown[] = [];
           let failed = -1;
           for (let i = 0; i < jobs.length; i++) {
@@ -1609,33 +1629,39 @@ async function flush(): Promise<void> {
           jobs = jobs.filter((_, i) => i !== failed);
         }
       };
-      let draft = timed("state.clone", () => structuredClone(committed));
+      let draft: State;
       let done: { job: Job; out: unknown }[] = [];
-      // A change that threw may have written part of itself into the draft (bonuses held at the
-      // cap are paid before the action is checked). The draft is rebuilt without it, but only
-      // when something still depends on it: the next change in the batch, or the write.
-      let spoiled = false;
-      const rebuild = () => {
-        ({ draft, done } = replay(done.map((d) => d.job)));
-        spoiled = false;
-      };
-      for (const job of batch) {
-        if (spoiled) rebuild();
-        try {
-          done.push({ job, out: job.fn(draft, seed) });
-        } catch (e) {
-          job.reject(e);
-          spoiled = true;
-        }
-      }
-      if (!done.length) continue;
-      if (spoiled) rebuild();
       try {
+        draft = await fresh();
+        // A change that threw may have written part of itself into the draft (bonuses held at the
+        // cap are paid before the action is checked). The draft is rebuilt without it, but only
+        // when something still depends on it: the next change in the batch, or the write.
+        let spoiled = false;
+        const rebuild = async () => {
+          ({ draft, done } = await replay(done.map((d) => d.job)));
+          spoiled = false;
+        };
+        for (const job of batch) {
+          if (spoiled) await rebuild();
+          try {
+            done.push({ job, out: job.fn(draft, seed) });
+          } catch (e) {
+            job.reject(e);
+            spoiled = true;
+          }
+        }
+        taken = done.map((d) => d.job);
+        if (!done.length) {
+          taken = null;
+          continue;
+        }
+        if (spoiled) await rebuild();
         if (!dirReady) {
           await fs.mkdir(DATA_DIR, { recursive: true });
           dirReady = true;
         }
-        const json = timed("state.json", () => JSON.stringify(draft));
+        // The draft is this save's alone until it is committed, so its JSON can be made over several turns too.
+        const json = await timed("state.json", () => stringifySliced(draft, slice));
         sized("state", json.length);
         const tmp = STATE_PATH + ".tmp";
         // On the disk before the rename, so a host crash leaves the old file or the new one, never a cut one.
@@ -1650,13 +1676,16 @@ async function flush(): Promise<void> {
           await fs.rename(tmp, STATE_PATH);
         });
         stateCache = draft;
+        taken = null;
         commits++;
         stateVersions.set(draft, commits);
         warmShared();
         await timed("state.snapshot", () => snapshot(DATA_DIR, json));
       } catch (e) {
+        taken = null;
         dirReady = false;
-        for (const d of done) d.job.reject(e);
+        // Every change of the batch that has no answer yet gets this one (one already refused keeps its own).
+        for (const j of batch) j.reject(e);
         continue;
       }
       for (const d of done) d.job.resolve(d.out);
@@ -1665,6 +1694,67 @@ async function flush(): Promise<void> {
     flushing = false;
     if (queue.length) void flush();
   }
+}
+
+/**
+ * When the process ends (SIGTERM from a deploy, where Next finishes the open requests and then exits; or any other
+ * exit), every change still waiting is saved before it goes: the ones in the queue and the ones a save had taken but
+ * not yet committed. Nothing can be awaited at that point, so this one save is done in one piece: the changes run on
+ * a copy of the committed state, and the result is written, synced and renamed over the state file under a temporary
+ * name of its own (a write still under way has the usual one). A change that throws is left out, as in any save.
+ * With nothing waiting, nothing is written.
+ */
+function flushAtExit(): void {
+  let jobs = [...(taken ?? []), ...queue];
+  taken = null;
+  queue.length = 0;
+  if (!jobs.length) return;
+  const committed = stateCache;
+  const seed = seedCache?.seed;
+  if (!committed || !seed) {
+    console.error(`state: ${jobs.length} waiting change${jobs.length === 1 ? "" : "s"} could not be saved at exit (the state was not loaded)`);
+    return;
+  }
+  try {
+    let draft: State;
+    for (;;) {
+      draft = structuredClone(committed);
+      let failed = -1;
+      for (let i = 0; i < jobs.length && failed < 0; i++) {
+        try {
+          jobs[i].fn(draft, seed);
+        } catch {
+          failed = i;
+        }
+      }
+      if (failed < 0) break;
+      jobs = jobs.filter((_, i) => i !== failed);
+    }
+    if (!jobs.length) return;
+    const tmp = STATE_PATH + ".exit.tmp";
+    const fd = openSync(tmp, "w");
+    try {
+      writeFileSync(fd, JSON.stringify(draft), "utf8");
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(tmp, STATE_PATH);
+    console.log(`state: ${jobs.length} waiting change${jobs.length === 1 ? "" : "s"} saved at exit`);
+  } catch (e) {
+    console.error(`state: ${jobs.length} waiting change${jobs.length === 1 ? "" : "s"} could not be saved at exit (${errCode(e)})`);
+  }
+}
+{
+  // One listener per process, whatever number of copies of this module the server holds: each copy adds its own save to the list.
+  const g = globalThis as { __merlinExitSaves?: (() => void)[] };
+  if (!g.__merlinExitSaves && typeof process !== "undefined" && typeof process.on === "function") {
+    const saves: (() => void)[] = (g.__merlinExitSaves = []);
+    process.on("exit", () => {
+      for (const save of saves) save();
+    });
+  }
+  g.__merlinExitSaves?.push(flushAtExit);
 }
 
 /* ---------- graph ---------- */

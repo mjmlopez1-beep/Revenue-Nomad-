@@ -35,6 +35,8 @@ import { emailEnabled } from "../email";
 import { emailLinker } from "../emailIn";
 import { alertOnPlan } from "../billing/rules";
 import { BATCH_WINDOW_MS } from "./types";
+import { timed } from "../slow";
+import { breathe } from "../stateCopy";
 import { alertFor, snippetOf } from "./format";
 import type { AlertItem, HireNews } from "./types";
 import type { WfTrigger } from "../workflows/types";
@@ -458,9 +460,15 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
       const ms = Date.parse(iso ?? "");
       return Number.isFinite(ms) && ms > sinceMs && ms <= nowMs;
     };
-    const g = T.graph(seed, s);
-    const idx = T.memberIndex(seed, s);
-    const tracks = T.tracksOf(seed, s);
+    // The pass reads one committed state (never changed in place) from start to end, so it can hand the thread back
+    // between its heavy steps: with nobody on the site it is the first to read after its own last save, and it used to
+    // build the graph, the indexes and the signals and then save, all in one turn of the loop.
+    await breathe();
+    const g = timed("watch.graph", () => T.graph(seed, s));
+    await breathe();
+    const idx = timed("watch.index", () => T.memberIndex(seed, s));
+    const tracks = timed("watch.tracks", () => T.tracksOf(seed, s));
+    await breathe();
 
     // Who watches what.
     type Who = { m: Member; lists: SavedSearch[]; follows: FixedPref; known: FixedPref; free: boolean };
@@ -492,7 +500,9 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
     const wantSignals = who.some((w) => w.lists.some((v) => alertOf(v).triggers.some((t) => t === "seat" || t === "leader" || t === "funding"))) || wfWants(["role", "hire", "seat", "leader", "funding"]);
     const funding = wantSignals ? await fundingSource().events({ sinceMs, nowMs, companies: fundingCompanies(seed, s) }) : [];
     // The radar's own detection, read once: the alerts take a seat ended, a new leader and funding; workflows also a new open role and a recent hire.
-    const found = wantSignals ? detectSignals(seed, s, sinceMs, nowMs, funding).filter((x) => !x.reopen && !x.standing) : [];
+    if (wantSignals) await breathe();
+    const found = wantSignals ? timed("watch.signals", () => detectSignals(seed, s, sinceMs, nowMs, funding)).filter((x) => !x.reopen && !x.standing) : [];
+    await breathe();
     const signals = found.filter((x) => x.kind === "seat" || x.kind === "arrival" || x.kind === "funding");
     // Facts that changed, by company: what they were (never the value), and who wrote them.
     const facts = new Map<string, { says: Set<string>; by: Set<string> }>();

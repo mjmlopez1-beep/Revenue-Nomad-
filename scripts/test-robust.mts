@@ -196,18 +196,19 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     await follow(); // the first write of a process carries a one-time job of its own
     // The two the member adds to: unlocked first (a fact added by clicking into a locked company is refused).
     for (const n of [1, 2]) await t.perform("tok-a", { type: "unlock", entity: "company", id: idOf(`Fillco ${n}`), field: "identity" });
-    let clones = 0;
-    const real = globalThis.structuredClone;
-    globalThis.structuredClone = ((x: unknown, o?: StructuredSerializeOptions) => (clones++, real(x, o))) as typeof structuredClone;
+    // Copies of the state a save made, by the save's own count of them (lib/slow.ts "state.clone"; the copy is lib/stateCopy.ts cloneSliced).
+    const { slowTotals } = await import("../lib/slow");
+    const copies = () => slowTotals()["state.clone"]?.n ?? 0;
+    let from = copies();
     const alone = await attempt(bad);
-    eq("a change that fails on its own copies the state once, not twice", [alone.ok, clones], [false, 1]);
-    // Three calls in a row: the first is taken as a batch of one, the two behind it run together as the next.
-    clones = 0;
+    eq("a change that fails on its own copies the state once, not twice", [alone.ok, copies() - from], [false, 1]);
+    // Three calls in a row are one batch (a save starts on a turn of its own, so it takes all three): one copy, and one more to rebuild it.
+    from = copies();
     const r1 = await Promise.allSettled([follow(), bad(), hq(1)]);
-    eq("a failed change followed by a good one: the good one is saved on a rebuilt copy", [r1.map((r) => r.status), clones], [["fulfilled", "rejected", "fulfilled"], 3]);
-    clones = 0;
+    eq("a failed change followed by a good one: the good one is saved on a rebuilt copy", [r1.map((r) => r.status), copies() - from], [["fulfilled", "rejected", "fulfilled"], 2]);
+    from = copies();
     const r2 = await Promise.allSettled([follow(), hq(2), bad()]);
-    eq("a good change followed by a failed one: the copy is rebuilt before it is written", [r2.map((r) => r.status), clones], [["fulfilled", "fulfilled", "rejected"], 3]);
+    eq("a good change followed by a failed one: the copy is rebuilt before it is written", [r2.map((r) => r.status), copies() - from], [["fulfilled", "fulfilled", "rejected"], 2]);
     eq("both good changes are on file", (await t.buildView("tok-a")).me?.added, 2);
     eq("and on disk", JSON.parse(readFileSync(STATE(), "utf8")).ledger.filter((l: { reason: string }) => l.reason === "fill").length, 2);
     // CR-08: an unlockMany list with things that aren't objects in it is read without them: never a server error (TypeError).
