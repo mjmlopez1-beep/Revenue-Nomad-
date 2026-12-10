@@ -598,3 +598,12 @@
     display: none;
   }
 }
+
+/* A refused name says why, right under the field. */
+.sg-name-why {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}

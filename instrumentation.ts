@@ -12,6 +12,16 @@ export async function register() {
     const { errorAlertOn, noteAnswer } = await import("./lib/errorRate");
     if (errorAlertOn()) await watchAnswers(noteAnswer);
   }
+  // Billing switched on with Stripe half set up: said once in the log, by variable name (never a value). A warning, never a crash.
+  if (process.env.NEXT_PHASE !== "phase-production-build") {
+    try {
+      const { billingSetupGaps } = await import("./lib/plan");
+      const gaps = billingSetupGaps(process.env);
+      if (gaps.line) console.warn(gaps.line);
+    } catch {
+      /* a warning never stops the server starting */
+    }
+  }
   // Putting the uploaded files back from the bucket after a lost volume (docs/RESTORE-RUNBOOK.md): set
   // RN_RESTORE_FILES=1, restart, read the log's FILES RESTORED line, then remove the variable.
   if (process.env.RN_RESTORE_FILES === "1" && process.env.NEXT_PHASE !== "phase-production-build") {

@@ -1452,3 +1452,11 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* Remove asks first, in the builder's foot, right where it was tapped. */
+.wf-remove-ask {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

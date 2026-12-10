@@ -32,7 +32,7 @@ import { FEATURE_NAME } from "@/lib/radar/types";
 import { PLAN_ROWS, PRO_NO, TRIAL_SAY, landingMoreRows, plansShown, proLeavesOut, rowsLive, rowsShown, rowsSoon, soonTableLine } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, OPEN_LINE, OPEN_SHORT } from "@/lib/tableFields";
-import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_STOPS, PACK_BUTTON, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, agentPlans, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
+import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_PROPOSALS, CLOSE_STOPS, PACK_BUTTON, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_PROPOSALS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, agentPlans, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
 
 /**
  * The plan the trial nudges toward (PlanView.keep, lib/billing/rules.ts keepTier): Pro by default,
@@ -336,7 +336,8 @@ export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; 
         {plans.map((p) => {
           const mine = p.key === "free" ? plan.name === "free" : paying && (plan.tier === p.key || (p.key === "pro" && plan.tier !== "close"));
           const paid = p.key !== "free";
-          const offered = p.key !== "close" || plan.closeOpen;
+          // A member already on Close sees "Your plan" on their own card, whether or not Close can be bought right now.
+          const offered = p.key !== "close" || plan.closeOpen || mine;
           const label =
             p.key === "free"
               ? null
@@ -373,14 +374,26 @@ export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; 
                 </div>
               )}
               {p.key === "close" && !planShow().soon.includes("proposals") && (
-                <>
-                  <p className="bl-plan-ai" data-close-ai>
-                    {CLOSE_AI_LINE}
-                  </p>
-                  <p className="bl-plan-note bl-plan-pack" data-ai-pack>
-                    {AI_PACK_LINE}
-                  </p>
-                </>
+                plan.name === "trial" || plan.ai?.trial ? (
+                  // In the trial the card says what the trial gives, with how many are left, then what Close gives after it.
+                  <>
+                    <p className="bl-plan-ai" data-close-ai data-close-ai-trial>
+                      {aiAllowanceLine(plan)}
+                    </p>
+                    <p className="bl-plan-note bl-plan-pack" data-close-ai-after>
+                      {CLOSE_AFTER_TRIAL}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="bl-plan-ai" data-close-ai>
+                      {CLOSE_AI_LINE}
+                    </p>
+                    <p className="bl-plan-note bl-plan-pack" data-ai-pack>
+                      {AI_PACK_LINE}
+                    </p>
+                  </>
+                )
               )}
               {label && offered ? (
                 <button
@@ -456,8 +469,22 @@ export const aiPackShown = (plan: PlanView) => !!plan.aiPack && !planShow().soon
 /** New proposals left (PlanView.ai) is said only while Proposals is live: never "15 of 15 proposals left" beside a Coming soon page. */
 export const aiLeftShown = (plan: PlanView | undefined | null): plan is PlanView & { ai: NonNullable<PlanView["ai"]> } => !!plan?.ai && !planShow().soon.includes("proposals");
 
+/**
+ * What the member's plan includes, in the numbers the API returns (PlanView.ai, lib/proposals/aiUsage.ts aiMeter).
+ * In the Close trial that is the trial's few in all, with how many are left: never the paid plan's "15 a month".
+ */
+/** Under the trial's own count on the Close card: what the plan gives once it is bought. */
+export const CLOSE_AFTER_TRIAL = `After your trial, ${TIER_NAME.close} drafts ${CLOSE_PROPOSALS} new proposals a month.`;
+
+export function aiAllowanceLine(plan: Pick<PlanView, "name" | "ai">): string {
+  if (plan.ai?.trial) return `Merlin drafts ${plan.ai.of} ${plan.ai.of === 1 ? "proposal" : "proposals"} in your trial from your calls. ${plan.ai.left} left.`;
+  if (plan.name === "trial") return `Merlin drafts ${TRIAL_PROPOSALS} proposals in your trial from your calls.`;
+  return `${CLOSE_AI_LINE}.`;
+}
+
 export function AiPackLine({ plan }: { plan: PlanView }) {
   const toast = useToast();
+  const trial = !!plan.ai?.trial || plan.name === "trial";
   const [busy, setBusy] = useState(false);
   if (!aiPackShown(plan)) return null;
   const buy = async () => {
@@ -475,7 +502,7 @@ export function AiPackLine({ plan }: { plan: PlanView }) {
   return (
     <div className="bl-topup" data-ai-pack-buy>
       <p className="bl-topup-t">
-        <strong>{CLOSE_AI_LINE}.</strong> {plan.canClose ? AI_PACK_LINE : "On Close."}
+        <strong data-ai-allowance={trial ? "trial" : "month"}>{aiAllowanceLine(plan)}</strong> {plan.canClose ? AI_PACK_LINE : "On Close."}
       </p>
       {plan.canClose ? (
         <button type="button" className="btn btn-sm" disabled={busy} aria-busy={busy} onClick={() => void buy()}>

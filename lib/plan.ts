@@ -68,6 +68,16 @@ export interface PlanRecord {
   payFailedInvoice?: string;
   /** The paid subscription ended (Stripe deleted it): when the paid plan stopped. The billing page says "Your Close plan ended on ...". */
   endedAt?: string;
+  /**
+   * Late Stripe events (they can arrive out of order, and days late). Invoices already paid (ids, newest
+   * last) and when the newest paid event was made at Stripe (unix seconds): a payment_failed for one of
+   * them, or made before it, is old news. Subscriptions Stripe deleted (ids): no later event revives one.
+   * The newest subscription event applied (its subscription and Stripe's created time).
+   */
+  paidInvoices?: string[];
+  paidEventAt?: number;
+  endedSubs?: string[];
+  subEvent?: { id: string; at: number };
   /** "test": Pro given to a test member an admin made (lib/testMembers.ts). No subscription, no payment; never counted in the metrics. */
   comp?: "test";
 }
@@ -77,6 +87,25 @@ export const billingOn = (): boolean => process.env.RN_BILLING === "1";
 /** Stripe is set up: the secret key, the webhook secret and both Pro prices. */
 export const stripeReady = (): boolean =>
   ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_MONTH", "STRIPE_PRICE_YEAR"].every((k) => !!process.env[k]?.trim());
+
+/**
+ * RN_BILLING is on but Stripe isn't fully set up: the names of what is missing (never a value), for the
+ * warning the server logs when it starts (instrumentation.ts). Empty when billing is off or all is there.
+ * `blocks`: one of the four that billingLive needs is missing, so plans are off for everyone until it is set.
+ */
+export function billingSetupGaps(env: Record<string, string | undefined> = process.env): { missing: string[]; blocks: boolean; line: string | null } {
+  if (env.RN_BILLING !== "1") return { missing: [], blocks: false, line: null };
+  const need = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_MONTH", "STRIPE_PRICE_YEAR"];
+  const more = ["STRIPE_PRICE_CLOSE_MONTH", "STRIPE_PRICE_CLOSE_YEAR", "STRIPE_PRICE_TOPUP"];
+  const gone = (k: string) => !env[k]?.trim();
+  const missing = [...need, ...more].filter(gone);
+  const blocks = need.some(gone);
+  if (!missing.length) return { missing, blocks, line: null };
+  const line = blocks
+    ? `BILLING WARNING: RN_BILLING is on but ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} missing. Plans are OFF for every member (nobody is on a plan, nothing can be bought) until ${need.filter(gone).join(", ")} ${need.filter(gone).length === 1 ? "is" : "are"} set.`
+    : `BILLING WARNING: RN_BILLING is on but ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} missing. ${missing.some((k) => k.includes("CLOSE")) ? "Close can't be bought or moved to" : "Credit top-ups can't be bought"} until ${missing.length === 1 ? "it is" : "they are"} set.`;
+  return { missing, blocks, line };
+}
 
 /** Billing is switched on and can take money: trials start and the Free limits apply. */
 export const billingLive = (): boolean => billingOn() && stripeReady();

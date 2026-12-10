@@ -5,7 +5,7 @@ import "../../data/data.css";
 import "../../rates/rates.css";
 import "../../legal/brand";
 import { openInvite } from "@/lib/grow";
-import { closedWords, firstOf } from "@/lib/growCore";
+import { closedWords } from "@/lib/growCore";
 import { RatesShell } from "../../rates/RatesShell";
 
 export const dynamic = "force-dynamic";
@@ -21,8 +21,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { id } = await params;
   const at = await openInvite(String(id ?? "").slice(0, 64));
   if (at && "to" in at) redirect(at.to);
-  const who = at && "closed" in at ? at.closed : "the person who invited you";
-  const w = closedWords(who);
+  // The inviter's name when Merlin has it. Without one the words say "the person who invited you" (lib/growCore.ts closedWords).
+  const w = closedWords(at && "closed" in at ? at.closed : null);
   return (
     <RatesShell>
       <h1 className="cl-h">{w.head}</h1>
@@ -30,7 +30,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <a className="btn btn-pine btn-lg cl-wide" href="/#join">
         Find your way in
       </a>
-      <p className="cl-p">You can still join on your own. {firstOf(who)} only gets the credits from a new invite.</p>
+      <p className="cl-p">{w.credit}</p>
     </RatesShell>
   );
 }

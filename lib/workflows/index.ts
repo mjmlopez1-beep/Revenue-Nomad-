@@ -16,6 +16,7 @@ import { COMPANY_PRICE } from "../tableFields";
 import {
   RECIPES, SOON_HOLD, STEPS, TRIGGERS, WF_LIMITS, WfProblem, cleanFlow, planHolds, runCeiling, sayFlow, triggerWords,
   DETAIL_PRICE, type FlowRow, type StepPrices, type WfDraft, type WfTrigger, type Workflow, type WorkflowsAnswer,
+  onOffWords,
 } from "./types";
 import { WfAnswer, approveRun, capWorkflows, monthSpent, planFor, remindersDue, runEvents, wfIn, workflowsOn, type WfEvent } from "./run";
 import { newWfId } from "./steps";
@@ -183,7 +184,7 @@ export async function performWorkflow(token: string | null, a: { type: string } 
           if (!f) throw new ActionError("That workflow is gone.");
           f.on = on;
           f.updatedAt = at;
-          return on ? `${f.name} is on.` : `${f.name} is off. Nothing runs or spends until you turn it on.`;
+          return onOffWords(f.name, on);
         });
         return answer(msg);
       }
@@ -331,6 +332,15 @@ export async function watchEvents(seed: Seed, s: State, found: WatchFound, nowMs
 
 /* ---------- from Close (a client opened or signed) ---------- */
 
+/**
+ * The run's line. A title that already starts with the noun ("Proposal for Acme") isn't given it twice:
+ * "A client opened your Proposal for Acme", never "your proposal Proposal for Acme".
+ */
+export function proposalLine(trig: "opened" | "signed", what: "proposal" | "document", title: string): string {
+  const named = title ? (new RegExp(`^${what}\\b`, "i").test(title) ? title : `${what} ${title}`) : what;
+  return trig === "opened" ? `A client opened your ${named}` : `Your ${named} is signed`;
+}
+
 /** Close's dispatch told the member about their proposal: a first open, or fully signed. Their workflows on those run. */
 export function afterProposal(memberId: string, f: { kind: string; item: string; title: string; what: string; signed?: unknown; declined?: unknown }, nowMs = Date.now()): Promise<number> {
   if (!workflowsOn()) return Promise.resolve(0);
@@ -338,7 +348,7 @@ export function afterProposal(memberId: string, f: { kind: string; item: string;
   if (!trig) return Promise.resolve(0);
   const what = f.what === "document" ? "document" : "proposal";
   const title = String(f.title ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
-  const line = trig === "opened" ? `A client opened your ${what}${title ? ` ${title}` : ""}` : `Your ${what}${title ? ` ${title}` : ""} is signed`;
+  const line = proposalLine(trig, what, title);
   const href = "/?p=proposals";
   return runEvents([{ memberId, key: `${trig}:${f.item}`, trigger: trig, at: new Date(nowMs).toISOString(), companyId: null, line, href, title }], undefined, nowMs);
 }

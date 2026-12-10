@@ -40,6 +40,7 @@ import {
   CAP_KINDS, MANY_DAILY, ONE_DAILY, REINVITE_DAYS, INVITE_OPEN_DAYS,
   buildMap, capGive, capRoom, capTake, cleanEmail, closeDue, expOf, favorWords, fnWords, growOf, initialsOf, inviteReason, inviteStage, knownReason, knownWords, lockedAbout, madeToday, mapBellLine, memberGate, pickCandidates, remindDue, sentToday, tileWords,
   type Candidate, type CapKind, type GateStop, type GrowMap, type GrowState, type InviteReason, type KnownSide, type MailInvite, type MapCoIn, type MapFrIn, type MapNudge, type RawContact,
+  withJoinEmail,
 } from "./growCore";
 
 const DAY = 86_400_000;
@@ -440,21 +441,28 @@ async function deliver(x: Outgoing): Promise<boolean> {
 
 /* ---------- the invite's link, and "Don't email me again" ---------- */
 
-/** /i/<id>: where an open invite leads (marked opened), or why it doesn't. */
-export async function openInvite(id: string, nowMs = Date.now()): Promise<{ to: string } | { closed: string } | null> {
+/** /i/<id>: where an open invite leads (marked opened), or why it doesn't. An invite Merlin emailed carries that address on (join=), so the join form opens with it filled in. */
+
+export async function openInvite(id: string, nowMs = Date.now()): Promise<{ to: string } | { closed: string | null } | null> {
   const s0 = await loadState();
   const inv0 = s0.grow?.invites.find((x) => x.id === String(id ?? ""));
   if (!inv0) return null;
   const seed = await loadSeed();
   const inviter = T.memberIndex(seed, s0).byId.get(inv0.by);
   const stage = inviteStage(inv0, nowMs);
-  if (stage === "closed" || !inviter) return { closed: inviter?.name ?? "the person who invited you" };
+  if (stage === "closed" || !inviter) return { closed: inviter?.name ?? null };
   if (!inv0.opened)
     await T.mutate((s) => {
       const inv = growOf(s).invites.find((x) => x.id === inv0.id);
       if (inv && !inv.opened) inv.opened = new Date(nowMs).toISOString();
     });
-  return { to: inv0.path || "/" };
+  return { to: withJoinEmail(inv0.path || "/", inv0.email) };
+}
+
+/** The invite a "Don't email me again" link names is on file. Nothing changes: the link's page asks first. */
+export async function stopMailKnown(id: string): Promise<boolean> {
+  const s = await loadState();
+  return !!s.grow?.invites.some((x) => x.id === String(id ?? ""));
 }
 
 /** "Don't email me again" from an invite: the address goes on Merlin's never-email list (as a one-way hash). */

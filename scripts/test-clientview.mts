@@ -252,6 +252,9 @@ async function main() {
   check("read only (the server-rendered signed copy): no event handler on any element", handlers.length === 0, handlers);
   check("signed (read only): no buttons to pick, the choice marked, add-ons fixed", !signedView.includes('role="radio"') && signedView.includes("Chosen") && /<input[^>]*disabled=""[^>]*checked=""/.test(signedView) && signedView.includes("The investment signed"));
 
+  // Audit 2026-12-10: /signed/<token> slid sideways on a phone (the copy's one column grew to fit the section links).
+  check("the signed copy's column cannot grow past the screen", /\.sg-copy \.cv \{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}\s*\.sg-copy \.cv > \* \{\s*min-width: 0;/.test(readFileSync("app/sign/clientview.css", "utf8")));
+
   /* ---------- the flow ---------- */
 
   const p0 = await S.createProposal(JOR, { fields: PRICED, companyName: "Cedar and Pine Software", title: "Cedar and Pine Software · Revenue Program" }, BASE);

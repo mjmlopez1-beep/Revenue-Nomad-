@@ -15,6 +15,7 @@
  * Links: /sign/<signer id>.<expiry>.<HMAC> (the signer's own, good until the document expires,
  * only while it is live and their turn), and /signed/<document id>.<HMAC> for the finished file.
  */
+import { signerNameProblem, tidySignerName } from "../signerName";
 import { randomBytes, randomInt } from "crypto";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type State } from "../table";
 import { emailEnabled, sendEmail, MAX_ATTACHMENT_BYTES } from "../email";
@@ -24,7 +25,7 @@ import { pipelineEvent } from "../proposals/pipelineHook";
 import { CONSENT_VERSION, consentText } from "../proposals/types";
 import { DOC_MAX_BYTES, SIG_MAX_BYTES, commitSignature, dropSignature, readFinal, readOriginal, readSignature, removeFiles, saveFinal, saveOriginal, stageSignature } from "./files";
 import { PdfProblem, buildFinal, checkPng, inspectPdf, sha256, shown } from "./pdf";
-import { docCodeEmail, docDeclinedEmail, docDoneEmail, docInviteEmail } from "./emails";
+import { docCodeEmail, docDeclinedEmail, docDeclinedSignerEmail, docDoneEmail, docInviteEmail } from "./emails";
 import { FIELD_KINDS, type DocCopy, type DocEvent, type DocField, type DocSigner, type DocSignerRec, type DocSignerView, type DocStatus, type DocumentRec, type StoredDocument } from "./types";
 
 export const DOC_LIMITS = { documents: 200, signers: 10, fields: 300, title: 160, label: 60, text: 200, message: 600, reason: 1000 } as const;
@@ -40,7 +41,7 @@ import { PDF_ONLY } from "./whoSigns";
 const EMAIL_CC = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 
 const newId = (p: string) => `${p}${randomBytes(9).toString("base64url")}`;
-const { mac, same, cleanLine, cleanSigner, emailHint, base, onFree, titleOf, memberOf, memberFor, NAME } = PI;
+const { mac, same, cleanLine, cleanSigner, emailHint, base, onFree, titleOf, memberOf, memberFor } = PI;
 
 /* ---------- links ---------- */
 
@@ -488,8 +489,9 @@ function resolve(s: State, raw: unknown): Found {
 function signerState(f: Found, nowMs: number): DocSignerView["status"] {
   const { d, x } = f;
   if (allSigned(d)) return "done";
-  if (x.signed) return "signed";
+  // Declined by anyone ends it for everyone: a signer who already signed is told it will not complete (never "the final PDF comes").
   if (d.signers.some((y) => y.declined)) return "declined";
+  if (x.signed) return "signed";
   if (d.voided) return "void";
   if (expiredAt(d.expiresAt, nowMs)) return "expired";
   return turnOf(d).includes(x) ? "open" : "waiting";
@@ -651,8 +653,9 @@ export async function docSavedSignature(token: unknown, me: string | null | unde
 
 /** Sign: the signer's own fields filled, the signature adopted. The last signature finishes the document. `me`: the sign-in cookie, for the sender's saved signature (method "saved"). */
 export async function docSign(token: unknown, a: DocSignArgs, who: Client, origin?: string, nowMs = Date.now(), me?: string | null): Promise<DocSignerView> {
-  const name = cleanLine(a.name, 100);
-  if (!NAME.test(name)) throw new ProposalProblem("Type your full name, first and last.");
+  const name = tidySignerName(a.name);
+  const nameNo = signerNameProblem(name);
+  if (nameNo) throw new ProposalProblem(nameNo);
   if (a.consent !== true) throw new ProposalProblem("Tick the box to agree to sign electronically.");
   const s0 = await loadState();
   const f0 = resolve(s0, token);
@@ -720,12 +723,19 @@ export async function docDecline(token: unknown, a: { reason?: unknown }, who: C
     ev(f.d, "declined", now, { ...who, who: f.x.email, ...(reason ? { note: reason } : {}) });
     f.d.updatedAt = now;
     pipelineEvent(s, f.d.memberId, f.d.companyId, "declined", now, { document: { to: null } });
-    return { memberId: f.d.memberId, signer: f.x.name, title: f.d.title, view: viewOf(f, from, nowMs, origin) };
+    // The signers who already signed (not the sender, who gets the member's email below): told it will not complete.
+    const signedBefore = f.d.signers.filter((y) => y !== f.x && y.signed && !y.sender).map((y) => ({ name: y.name, email: y.email }));
+    return { memberId: f.d.memberId, signer: f.x.name, title: f.d.title, signedBefore, view: viewOf(f, from, nowMs, origin) };
   });
   const m = await memberFor(await loadSeed(), out.memberId);
   if (m?.email) {
     const mail = docDeclinedEmail({ member: m.name, signer: out.signer, title: out.title, reason, app: `${base(origin)}/?p=proposals` });
     await sendEmail(m.email, mail.subject, mail.text, mail.html);
+  }
+  for (const y of out.signedBefore) {
+    if (y.email.toLowerCase() === m?.email?.toLowerCase()) continue;
+    const mail = docDeclinedSignerEmail({ name: y.name, decliner: out.signer, member: m?.name ?? from.name, title: out.title });
+    await sendEmail(y.email, mail.subject, mail.text, mail.html);
   }
   return out.view;
 }

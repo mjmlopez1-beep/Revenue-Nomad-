@@ -306,6 +306,9 @@ async function main() {
     check("  ChatGPT's steps in its current words", /APP_STEPS\.chatgpt\[0\]/.test(page) && /In ChatGPT, open Plugins\./.test(ext) && /Add custom MCP server/.test(ext) && /chatgpt\.com\/plugins/.test(ext));
     const consent = readFileSync(path.join(ROOT, "app/oauth/consent/Consent.tsx"), "utf8");
     const root = readFileSync(path.join(ROOT, "app/Root.tsx"), "utf8");
+    // Audit 2026-12-10: the page said "we", and sent people to Your credits to disconnect an app (it is in Settings, Your agents).
+    const said = consent.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+    check("consent: Merlin speaks, never we, and names where an app is disconnected", !/\b[Ww]e\b|we&apos;/.test(said) && /in Settings, under Your agents\./.test(said) && !/in Your credits/.test(said) && /name: "Your agents"/.test(readFileSync(path.join(ROOT, "app/post/settings/model.ts"), "utf8")));
     check("consent: a new person can start the trial and is brought back", /Start your free trial/.test(consent) && /keepConnect\(req\)/.test(consent) && /takeConnect\(\)/.test(root) && /consentPath\(r\)/.test(root));
     const { keepConnect, takeConnect } = await import("../app/oauth/consent/connectReturn");
     const store = new Map<string, string>();

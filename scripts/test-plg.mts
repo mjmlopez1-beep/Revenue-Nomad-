@@ -317,6 +317,26 @@ async function main() {
   check("paying for Pro: Pro is your plan, Close an upgrade on the same subscription", /Your plan/.test(cardsPro) && /Upgrade to Close/.test(cardsPro) && /\$79 a month/.test(cardsPro), cardsPro);
   const cardsClose = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: { ...payingPro, tier: "close" as const }, from: "billing" })));
   check("paying for Close: a switch back to Pro", /Switch to Pro/.test(cardsClose) && /Your plan/.test(cardsClose), cardsClose);
+  // [fix4] Close can't be bought right now (its prices are missing): a member already on Close still reads "Your plan" on their own card, never "Opens soon".
+  const cardsCloseShut = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: { ...payingPro, tier: "close" as const, closeOpen: false }, from: "billing" })));
+  check("[fix4] on Close with Close's prices missing: Your plan on their card, no Opens soon", /Your plan/.test(cardsCloseShut) && !/Opens soon/.test(cardsCloseShut) && /Switch to Pro/.test(cardsCloseShut), cardsCloseShut);
+  const cardsProShut = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: { ...payingPro, closeOpen: false }, from: "billing" })));
+  check("[fix4]   someone not on Close still reads Opens soon there", /Opens soon/.test(cardsProShut) && !/Upgrade to Close/.test(cardsProShut), cardsProShut);
+  // [fix4] The allowance line says the member's own allowance, in the numbers the API returns (PlanView.ai): the trial's 3 with how many are left.
+  const trialAi = { trial: true, of: rules.TRIAL_PROPOSALS, left: 2, pack: 0, resetsOn: null, usedUp: false, canAddPack: true, line: "2 of 3 proposals left in your trial." };
+  const trialPlan = { ...(await view(FREE)).me!.plan!, name: "trial" as const, canClose: true, aiPack: true, ai: trialAi };
+  const allowTrial = B.aiAllowanceLine(trialPlan);
+  check("[fix4] the trial's allowance line: 3 proposals in your trial, 2 left, never 15 a month", /3 proposals in your trial/.test(allowTrial) && /\b2 left\b/.test(allowTrial) && !/15|a month/.test(allowTrial), allowTrial);
+  check("[fix4]   it follows the API's numbers (1 left; none left)", /\b1 left\b/.test(B.aiAllowanceLine({ ...trialPlan, ai: { ...trialAi, left: 1 } })) && /\b0 left\b/.test(B.aiAllowanceLine({ ...trialPlan, ai: { ...trialAi, left: 0 } })));
+  check("[fix4]   on Close it is the month's 15", B.aiAllowanceLine({ ...trialPlan, name: "pro" as const, ai: { ...trialAi, trial: false, of: 15, left: 15 } }) === `${rules.CLOSE_AI_LINE}.`);
+  // The Close card itself said "Merlin drafts 15 new proposals a month" to a member in the trial, who has 3.
+  const cardsTrial = renderToStaticMarkup(React.createElement(B.PlanCards, { plan: { ...trialPlan, closeOpen: true }, from: "billing" }));
+  const closeAi = text(cardsTrial.match(/<p[^>]*data-close-ai[^>]*>[\s\S]*?<\/p>/)?.[0] ?? "");
+  check("[fix4]   the Close card in the trial: 3 proposals in your trial with how many are left, the month's 15 only as what comes after", /3 proposals in your trial/.test(closeAi) && /\b2 left\b/.test(closeAi) && !/15/.test(closeAi) && text(cardsTrial).includes(B.CLOSE_AFTER_TRIAL) && /^After your trial, Close drafts 15 new proposals a month\.$/.test(B.CLOSE_AFTER_TRIAL), closeAi);
+  {
+    const line = text(renderToStaticMarkup(React.createElement(B.AiPackLine, { plan: trialPlan })));
+    check("[fix4]   the card on Plan and billing shows it, with the pack", line.includes("3 proposals in your trial") && line.includes("2 left") && !line.includes("15 new proposals a month") && line.includes("Add 10 for $15"), line);
+  }
   const { TrialEnded } = await import("../app/post/Today");
   const ended = text(renderToStaticMarkup(React.createElement(TrialEnded, { onSeePro: () => {}, onSeen: () => {} })));
   check("the trial-ended card tells it too, with Close", ended.includes(rules.PRO_STORY) && /Close adds the proposal they sign/.test(ended) && ended.includes(F.OPEN_SHORT) && /locked again/.test(ended), ended);

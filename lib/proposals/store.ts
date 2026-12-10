@@ -19,6 +19,7 @@
  * exact document shown, checked again at signing and kept with the signature, the content frozen
  * from then on); and a copy both sides keep (emailed, printable, with the audit trail).
  */
+import { signerNameOk, signerNameProblem, tidySignerName } from "../signerName";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, perform, viewPatch, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { ownTitle } from "../memberName";
@@ -1148,8 +1149,8 @@ export async function verifyCode(token: unknown, raw: unknown, who: Client, orig
   return withMemberImg(r.view!, sendIdOf(token));
 }
 
-/** A full name as typed: two words or more, letters, at most 100 characters. */
-const NAME = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
+/** A signer's name as typed: any real name, one word or more (lib/signerName.ts has the rule and the words when one is refused). */
+const NAME = { test: signerNameOk };
 
 const PICK_FIRST = "Pick one of the options first.";
 /**
@@ -1183,8 +1184,9 @@ function choiceAtSigning(x: StoredSend, raw: unknown): Choice | null {
 }
 
 export async function signProposal(token: unknown, a: { name?: unknown; consent?: unknown; hash?: unknown; choice?: unknown; method?: unknown; png?: unknown }, who: Client, origin?: string, nowMs = Date.now()): Promise<SignerView> {
-  const name = cleanLine(a.name, 100);
-  if (!NAME.test(name)) throw new ProposalProblem("Type your full name, first and last, as your signature.");
+  const name = tidySignerName(a.name);
+  const nameNo = signerNameProblem(name);
+  if (nameNo) throw new ProposalProblem(nameNo);
   if (a.consent !== true) throw new ProposalProblem("Tick the box to agree to sign electronically.");
   // Drawn: the PNG checked, written aside, and moved into place only if this request wins the record (the documents' one-winner pattern).
   const drawn = a.method === "drawn" ? await pngFromDataUrl(a.png) : null;

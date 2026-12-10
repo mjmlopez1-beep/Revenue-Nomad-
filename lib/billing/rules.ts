@@ -516,6 +516,20 @@ function pay(b: BillingState, row: BillingState["payments"][number]) {
 
 const later = (a: string | undefined, b: string | null) => (b && (!a || ms(b) > ms(a)) ? b : a);
 
+/** How many paid invoice ids and ended subscription ids a member's record keeps, to tell a late event from news. */
+const LATE_KEEP = 24;
+const keepId = (list: string[] | undefined, id: string): string[] => {
+  const l = (list ?? []).filter((x) => x !== id);
+  l.push(id);
+  return l.slice(-LATE_KEEP);
+};
+/** A subscription event older than the newest one already applied for the same subscription (Stripe's created time). */
+const staleSubEvent = (rec: PlanRecord, subId: string | null | undefined, created: number | undefined): boolean =>
+  !!subId && typeof created === "number" && rec.subEvent?.id === subId && created < rec.subEvent.at;
+const markSubEvent = (rec: PlanRecord, subId: string | null | undefined, created: number | undefined) => {
+  if (subId && typeof created === "number" && !(rec.subEvent?.id === subId && rec.subEvent.at > created)) rec.subEvent = { id: subId, at: created };
+};
+
 /**
  * Apply one Stripe event to billing's state. Idempotent on the event id (an event Stripe sends
  * twice changes nothing the second time), and every grant carries a ref the ledger keeps once.
@@ -585,9 +599,13 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       const period = invoicePeriod(o);
       const prevStart = rec.periodStart;
       const prevInvoice = rec.invoiceId;
-      rec.subscriptionId = sub;
+      // A late invoice for a subscription Stripe already deleted counts for what it paid, and never brings the subscription back.
+      if (!rec.endedSubs?.includes(sub)) rec.subscriptionId = sub;
       if (str(o.customer)) rec.customerId = str(o.customer)!;
       const cents = num(o.amount_paid) ?? 0;
+      // Remembered, so a payment_failed that arrives after it (Stripe doesn't promise order) is known to be old.
+      if (str(o.id)) rec.paidInvoices = keepId(rec.paidInvoices, str(o.id)!);
+      if (typeof ev.created === "number") rec.paidEventAt = Math.max(rec.paidEventAt ?? 0, ev.created);
       // Paid: a failed payment is behind them, and the subscription is in good standing again.
       delete rec.payFailedAt;
       delete rec.payFailedInvoice;
@@ -638,9 +656,15 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       if (!id) return done(none("unknown member"));
       if (!sub) return done(none("ignored"));
       const rec = recOf(id);
+      const inv = str(o.id) ?? ev.id;
+      // Late news. Stripe doesn't promise order: a failure can arrive after the same invoice was paid
+      // (the retry went through), after a later payment, or after the subscription ended. None of
+      // those is a failure now: nothing changes and no email goes out.
+      if (rec.paidInvoices?.includes(inv)) return done(none("ignored"));
+      if (typeof ev.created === "number" && rec.paidEventAt && ev.created < rec.paidEventAt) return done(none("ignored"));
+      if (rec.endedSubs?.includes(sub)) return done(none("ignored"));
       if (!rec.subscriptionId) rec.subscriptionId = sub;
       if (str(o.customer)) rec.customerId = str(o.customer)!;
-      const inv = str(o.id) ?? ev.id;
       // One email for a failure, however many retries (or invoices) fail before one is paid.
       const first = !rec.payFailedAt;
       rec.payFailedAt ??= now;
@@ -656,6 +680,12 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       // An update about a subscription that is not the member's current one (an old one Stripe is
       // still retrying, say) doesn't take the place of the one they have.
       if (rec.subscriptionId && str(o.id) && rec.subscriptionId !== str(o.id) && (o.status === "canceled" || o.status === "incomplete_expired")) return done(none("ignored"));
+      // Late news about a subscription Stripe already deleted (events can arrive out of order): it
+      // stays ended. The member is on Free and can buy again, which makes a new subscription.
+      if (str(o.id) && rec.endedSubs?.includes(str(o.id)!)) return done(none("ignored"));
+      // And an update older than the one already applied changes nothing.
+      if (staleSubEvent(rec, str(o.id), ev.created)) return done(none("ignored"));
+      markSubEvent(rec, str(o.id), ev.created);
       if (str(o.id)) rec.subscriptionId = str(o.id)!;
       if (str(o.customer)) rec.customerId = str(o.customer)!;
       if (typeof o.status === "string" && o.status) rec.subStatus = o.status;
@@ -689,6 +719,9 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       const id = ctx.memberOf({ ref: str(obj(o.metadata).ref), customer: str(o.customer), subscription: str(o.id) });
       if (!id) return done(none("unknown member"));
       const rec = recOf(id);
+      // Deleted is final at Stripe: remembered, so nothing that arrives later brings it back.
+      if (str(o.id)) rec.endedSubs = keepId(rec.endedSubs, str(o.id)!);
+      markSubEvent(rec, str(o.id), ev.created);
       if (rec.proStartsAt && !rec.invoiceId && !rec.paidSince) {
         // Ended before its first charge (bought during the trial, cancelled inside it): nothing was
         // paid for, so nothing runs on. The member's own trial carries on to its end, then Free. Not churn.

@@ -12253,6 +12253,16 @@ export async function maybeScan(origin?: string, nowMs = Date.now()): Promise<bo
 
 const unsubSig = (memberId: string) => createHmac("sha256", ID_KEY).update(`unsubscribe:${memberId}`).digest("base64url").slice(0, 22);
 
+/** The same check with nothing changed: the link's page asks first (a mail scanner that opens the link must not unsubscribe anyone). */
+export async function unsubscribeValid(m: unknown, sig: unknown): Promise<boolean> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const member = memberIndex(seed, s).all.find((x) => pubId(x.id) === String(m ?? ""));
+  if (!member) return false;
+  const want = Buffer.from(unsubSig(member.id));
+  const got = Buffer.from(String(sig ?? ""));
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+
 /** The unsubscribe link sets digestOff for the member it was signed for. False when the link isn't valid. */
 export async function unsubscribe(m: unknown, sig: unknown): Promise<boolean> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);

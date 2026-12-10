@@ -771,6 +771,11 @@ async function main() {
   check("the Claude section lists the connected apps with Disconnect", page.includes("<ConnectedApps onApps={setApps} />") && readFileSync(new URL("../app/post/ConnectedApps.tsx", import.meta.url), "utf8").includes("Disconnect {a.name}?"));
 
   console.log("\nThe data page and the doc");
+  // [fix4] Granola by key: the card never says Connecting before a key is pasted and sent.
+  {
+    const cx = readFileSync(new URL("../app/post/settings/Connections.tsx", import.meta.url), "utf8");
+    check("[fix4] Granola's card (key flow) doesn't say Connecting before a key is pasted: the card and its switch", /const keyFirst = r\.key === "granola" && !data\.granola\?\.oauth;\s*const connecting = waiting && !keyFirst;/.test(cx) && /status=\{connecting \? [^\n]*"Connecting"\) : waiting \? "Paste your key below" : r\.status\}/.test(cx) && /pending=\{connecting\}/.test(cx) && !/pending=\{waiting\}/.test(cx));
+  }
   const df = readFileSync(new URL("../app/data/DataFlows.tsx", import.meta.url), "utf8");
   const md = readFileSync(new URL("../docs/data-flows.md", import.meta.url), "utf8");
   check("the data page names Granola, reading on demand, nothing kept, how to disconnect", /who: "Granola"/.test(df) && /Only when the member picks a call does Merlin read its transcript/.test(df) && /no note, title, summary or transcript/.test(df) && /Granola: Integrations, Disconnect/.test(df) && /Granola: off unless turned on/.test(df));

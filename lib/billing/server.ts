@@ -96,6 +96,9 @@ export function tierChangeWords(tier: Tier, interval: "month" | "year", cents: n
 /** Said when someone not on Close (or the trial) asks for the proposal pack. */
 export const AI_PACK_CLOSE = "The proposal pack is for Close, where Merlin drafts your proposals from your calls. Move to Close first.";
 
+/** A member's move between Pro and Close that is on its way to Stripe now (this process). */
+const tierMoves = new Map<string, { tier: Tier; run: Promise<{ message: string }> }>();
+
 /**
  * One billing action for the signed-in member. Checkout, top-up and portal answer with a Stripe
  * address to open; the rest change the subscription at Stripe first, then here (the webhook that
@@ -142,20 +145,38 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         if (tier === "close" && !stripe.closeReady()) throw new ActionError(CLOSE_NOT_LIVE);
         if (tier === "close" && closeHiddenFor(me.email)) throw new ActionError(CLOSE_HIDDEN);
         const interval = rec.interval ?? "month";
-        await stripe.changeTier(rec.subscriptionId, tier, interval);
-        await T.mutate((d) => {
-          const r = d.billing?.members[me.id];
-          if (!r) return;
-          r.tier = tier;
-          // A move either way settles the grandfathered Close: it is the tier from now on.
-          delete r.closeUntil;
-        });
-        return {
-          message:
+        const subscriptionId = rec.subscriptionId;
+        // One move at a time for a member. The same move asked for twice at once (two tabs, a double
+        // tap) is one update at Stripe and one answer for both; the other way round waits its turn.
+        const busy = tierMoves.get(me.id);
+        if (busy) {
+          if (busy.tier === tier) return await busy.run;
+          throw new ActionError("Merlin is still changing your plan. Try again in a moment.");
+        }
+        const run = (async () => {
+          // Read again inside the turn: a move that finished a moment ago is not made twice.
+          const fresh = (await loadState()).billing?.members[me.id];
+          const message =
             tier === "close"
               ? `You're on Close now: $${tierPrice("close", interval)} a ${interval}, with the difference for this ${interval} charged today.`
-              : `You're on Pro now: $${tierPrice("pro", interval)} a ${interval}. What you paid over goes toward your next invoice.`,
-        };
+              : `You're on Pro now: $${tierPrice("pro", interval)} a ${interval}. What you paid over goes toward your next invoice.`;
+          if (fresh && fresh.subscriptionId === subscriptionId && (fresh.tier ?? "pro") === tier && tier !== (rec.tier ?? "pro")) return { message };
+          await stripe.changeTier(subscriptionId, tier, interval);
+          await T.mutate((d) => {
+            const r = d.billing?.members[me.id];
+            if (!r) return;
+            r.tier = tier;
+            // A move either way settles the grandfathered Close: it is the tier from now on.
+            delete r.closeUntil;
+          });
+          return { message };
+        })();
+        tierMoves.set(me.id, { tier, run });
+        try {
+          return await run;
+        } finally {
+          if (tierMoves.get(me.id)?.run === run) tierMoves.delete(me.id);
+        }
       }
       case "tierPreview": {
         // What moving between Pro and Close charges today, before the member says yes (the confirm step).

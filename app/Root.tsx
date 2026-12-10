@@ -416,6 +416,8 @@ function afterPaint(f: () => void) {
 
 /** Sign in's note for a visitor who followed a message email's link while signed out. */
 const MESSAGE_NOTE = "Sign in to read your message.";
+/** A link to Settings / Notifications. Signed out, Sign in opens with this; the emailed sign-in link comes back to the same place. */
+const EMAILS_NOTE = "Sign in to choose which emails Merlin sends you.";
 /** A link to a day of the radar (?sig=, its email and Slack). Signed out, Sign in opens with this; the emailed sign-in link comes back to the same day. */
 const RADAR_NOTE = `Sign in to see the companies from ${yourFeature}.`;
 const MESSAGE_LINK_USED = "That link was already used, or it's more than 7 days old. Sign in to read your message.";
@@ -490,7 +492,14 @@ function App({ start: drawn = null, beta = false, landing = null, look = null }:
   const [toRadar] = useState(() => typeof window !== "undefined" && !!sigDayOf(new URLSearchParams(window.location.search).get("sig")));
   // Just activated a fractional profile (app/claim/Claim.tsx): their record and first conversation, skipping onboarding for this visit.
   const [toWelcome] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("welcome") === "1" && new URLSearchParams(window.location.search).get("p") === "fractionals");
-  const linkNote = toMessage ? MESSAGE_NOTE : toRadar ? RADAR_NOTE : null;
+  // A link to Settings / Notifications (an email's unsubscribe page: "Open Notifications"). Signed out, Sign in opens with a note,
+  // and the emailed sign-in link comes back to this address (landing/SignIn.tsx sends it as `to`).
+  const [toEmails] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const q = new URLSearchParams(window.location.search);
+    return q.get("p") === "notifications" || (q.get("p") === "settings" && ["notif", "notifications", "alerts"].includes((q.get("sec") ?? "").toLowerCase()));
+  });
+  const linkNote = toMessage ? MESSAGE_NOTE : toRadar ? RADAR_NOTE : toEmails ? EMAILS_NOTE : null;
   const fromMessageLink = useRef(false);
   // A visitor (as far as this browser knows, or the server drew the landing page for them) gets the landing page before the view arrives.
   const [guest, setGuest] = useState(drawn === "landing");

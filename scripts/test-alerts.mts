@@ -7,7 +7,7 @@
  *
  *   npx tsx scripts/test-alerts.mts      exits 1 on any failure
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -284,6 +284,16 @@ async function main() {
   const link = /https:\/\/post\.example\.com\/api\/table\/unsubscribe\?[^\s]+a=list%3Aal_jordan01[^\s]*/.exec(String(mail.text))?.[0] ?? "";
   const q = new URL(link || "https://x.example/").searchParams;
   check("a link with a wrong signature changes nothing", (await ev.alertOffByLink(q.get("m"), q.get("a"), "wrongsignaturewrongsig")) === null);
+  // [fix4] The link's page asks first: the check alone changes nothing, and the route's GET only draws the confirm page.
+  {
+    const before = JSON.stringify(await t.loadState());
+    check("[fix4] the turn-off link checked without acting: valid, a wrong signature not, nothing changed", (await ev.alertLinkValid(q.get("m"), q.get("a"), q.get("s"))) === true && (await ev.alertLinkValid(q.get("m"), q.get("a"), "wrongsignaturewrongsig")) === false && JSON.stringify(await t.loadState()) === before);
+    const route = readFileSync(path.join(process.cwd(), "app/api/table/unsubscribe/route.ts"), "utf8");
+    const getPart = route.slice(route.indexOf("export const GET"), route.indexOf("export const POST"));
+    check("[fix4] the unsubscribe route's GET never acts (no unsubscribe, alert-off or radar change in it); only POST does", !/alertOff\(|[^a-zA-Z]unsubscribe\(|setRadarEmail\(/.test(getPart) && /alertLinkValid\(/.test(getPart) && /unsubscribeValid\(/.test(getPart) && /confirmPageHtml\(/.test(getPart) && /picked === "confirm"/.test(route.slice(route.indexOf("export const POST"))));
+    const stop = readFileSync(path.join(process.cwd(), "app/api/grow/stop/route.ts"), "utf8");
+    check("[fix4] the invite's Don't email me again GET never acts either", !/stopMail\(/.test(stop.slice(stop.indexOf("export async function GET"), stop.indexOf("export async function POST"))) && /stopMail\(id\)/.test(stop.slice(stop.indexOf("export async function POST"))));
+  }
   const off = await ev.alertOffByLink(q.get("m"), q.get("a"), q.get("s"));
   const s5 = await t.loadState();
   check("one click turns that alert off, and names it", same(off, ["Health care and software"]) && s5.connector?.alerts?.mem_jordan?.[0].alert?.on === false, off);

@@ -102,7 +102,7 @@ for (const k of ["RESEND_API_KEY", "RN_EMAIL_FROM", "RN_EMAIL_API_URL", "RN_DIGE
 clearBilling();
 
 /* Nothing leaves the machine: Stripe and email calls are caught and answered here. */
-type Call = { url: string; method: string; body: string; auth: string | null };
+type Call = { url: string; method: string; body: string; auth: string | null; idem?: string | null };
 const calls: Call[] = [];
 const mails: { to: string; subject: string; text: string }[] = [];
 globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -110,7 +110,7 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   const body = typeof init?.body === "string" ? init.body : "";
   const headers = new Headers(init?.headers);
   if (url.startsWith("http://stripe.test/")) {
-    calls.push({ url, method: init?.method ?? "GET", body, auth: headers.get("authorization") });
+    calls.push({ url, method: init?.method ?? "GET", body, auth: headers.get("authorization"), idem: headers.get("idempotency-key") });
     const p = new URL(url).pathname;
     if (p === "/v1/checkout/sessions") return Response.json({ id: "cs_test_1", url: "https://checkout.stripe.test/c/cs_test_1" });
     if (p === "/v1/billing_portal/sessions") return Response.json({ id: "bps_1", url: "https://billing.stripe.test/p/bps_1" });
@@ -774,6 +774,16 @@ async function main() {
     const downBody = new URLSearchParams(calls.find((c) => c.method === "POST")?.body ?? "");
     check("downgrade: Pro's price, prorated to the next invoice", /You're on Pro now/.test(down.message ?? "") && downBody.get("items[0][price]") === "price_year_test" && downBody.get("proration_behavior") === "create_prorations", { down, body: downBody.toString() });
     check("  plain Pro again: proposals refused", !(await meOf(DI)).plan!.canClose && !(await P.listProposals(DI)).canSend);
+    // [fix4] Two "switch to Close" at once (two tabs, a double tap): one update at Stripe, the same answer for both, with an idempotency key.
+    calls.length = 0;
+    const both = await Promise.all([server.billingAction(DI, "tier", { tier: "close" }), server.billingAction(DI, "tier", { tier: "close" })].map((p) => p.then((r) => r.message ?? "", (e: Error) => `ERR ${e.message}`)));
+    const tierPosts = calls.filter((c) => c.method === "POST" && /\/v1\/subscriptions\/sub_/.test(c.url));
+    check("[fix4] two simultaneous moves to Close: one Stripe update, both told they're on Close", tierPosts.length === 1 && both.every((m) => /^You're on Close now/.test(m)) && (await meOf(DI)).plan!.tier === "close", { both, posts: tierPosts.length });
+    check("[fix4]   the update carries an idempotency key", /^rn-tier-[0-9a-f]{40}$/.test(tierPosts[0]?.idem ?? ""), tierPosts[0]?.idem);
+    calls.length = 0;
+    const mixed = await Promise.all([server.billingAction(DI, "tier", { tier: "pro" }), server.billingAction(DI, "tier", { tier: "close" })].map((p) => p.then((r) => r.message ?? "", (e: Error) => `ERR ${e.message}`)));
+    check("[fix4]   a move the other way while one is on its way waits its turn, in plain words", /^You're on Pro now/.test(mixed[0]) && /^ERR (Merlin is still changing your plan|You're on Close already)/.test(mixed[1]) && calls.filter((c) => c.method === "POST").length === 1, mixed);
+    check("[fix4]   plain Pro again after it", (await meOf(DI)).plan!.tier === "pro");
     const noSub = await server.billingAction(CY, "tier", { tier: "close" }).then(() => null, (e: Error) => e.message);
     check("no subscription to move: refused", /no paid plan/.test(noSub ?? ""), noSub);
 
@@ -897,6 +907,40 @@ async function main() {
     // Retries run out: Stripe ends the subscription.
     const del = R.applyEvent(fb, ev("evt_f6", "customer.subscription.deleted", { id: "sub_f", customer: "cus_f", status: "canceled" }), fctx(endS * 1000 + 20 * DAY));
     check("retries ran out (deleted): Free now, the day it ended kept, the failure cleared", del.handled && plan.planOf(f, endS * 1000 + 20 * DAY + 1) === "free" && f.endedAt === iso(endS * 1000 + 20 * DAY) && !f.payFailedAt && f.subStatus === "canceled" && !f.subscriptionId, f);
+    // Late events (Stripe doesn't promise order). A payment_failed for an invoice already paid changes nothing and asks for no email.
+    {
+      const evAt = (id: string, type: string, created: number, object: Record<string, unknown>) => ({ id, type, created, data: { object } });
+      const paidStatus = JSON.stringify(f2);
+      const late = R.applyEvent(fb2, evAt("evt_f5late", "invoice.payment_failed", endS + 3 * 86_400, { ...failInv, attempt_count: 2 }), fctx(endS * 1000 + 5 * DAY));
+      check("[fix4] a late payment_failed for an invoice already paid: ignored, no status change, no email", !late.handled && late.why === "ignored" && !late.payFailed && JSON.stringify(f2) === paidStatus && f2.subStatus === "active" && !f2.payFailedAt, { late, f2 });
+      // Another invoice's failure, made at Stripe before the newest payment: old news too.
+      const lb = R.emptyBilling();
+      const lctx = (nowMs: number) => ({ nowMs, memberOf: () => "mem_l", tierOf: S.tierOfPrice });
+      R.applyEvent(lb, evAt("evt_l1", "invoice.paid", NS + 100, { id: "in_l1", customer: "cus_l", subscription: "sub_l", billing_reason: "subscription_create", amount_paid: 7900, lines: { data: [{ period: { start: NS, end: endS }, price: { id: "price_close_month_test", recurring: { interval: "month" } } }] } }), lctx(N));
+      const older = R.applyEvent(lb, evAt("evt_l0", "invoice.payment_failed", NS + 50, { id: "in_l0", customer: "cus_l", subscription: "sub_l", amount_due: 7900 }), lctx(N + 1000));
+      check("[fix4]   a failure made before the newest payment (event created time): ignored", !older.handled && !older.payFailed && !lb.members.mem_l.payFailedAt && lb.members.mem_l.subStatus !== "past_due", { older, l: lb.members.mem_l });
+      const newer = R.applyEvent(lb, evAt("evt_l2", "invoice.payment_failed", endS + 60, { id: "in_l2", customer: "cus_l", subscription: "sub_l", amount_due: 7900 }), lctx(endS * 1000 + 60_000));
+      check("[fix4]   a failure made after it, for an unpaid invoice: still a failure, one email", newer.handled && !!newer.payFailed && lb.members.mem_l.subStatus === "past_due", newer);
+      // Deleted, then a late updated: it stays ended, Free, and the member can buy again.
+      const db = R.emptyBilling();
+      const dctx = (nowMs: number) => ({ nowMs, memberOf: () => "mem_d", tierOf: S.tierOfPrice });
+      R.applyEvent(db, evAt("evt_d1", "checkout.session.completed", NS, { id: "cs_d", mode: "subscription", client_reference_id: "rn_d", customer: "cus_d", subscription: "sub_d", payment_status: "paid", metadata: { interval: "month", tier: "close" } }), dctx(N));
+      R.applyEvent(db, evAt("evt_d2", "invoice.paid", NS + 1, { id: "in_d1", customer: "cus_d", subscription: "sub_d", billing_reason: "subscription_create", amount_paid: 7900, lines: { data: [{ period: { start: NS, end: endS }, price: { id: "price_close_month_test", recurring: { interval: "month" } } }] } }), dctx(N));
+      R.applyEvent(db, evAt("evt_d3", "customer.subscription.deleted", endS + 20, { id: "sub_d", customer: "cus_d", status: "canceled" }), dctx(endS * 1000 + 20_000));
+      const d = db.members.mem_d;
+      const ended = JSON.stringify(d);
+      const upd = (id: string, created: number, status: string) => R.applyEvent(db, evAt(id, "customer.subscription.updated", created, { id: "sub_d", customer: "cus_d", status, items: { data: [{ current_period_end: endS + 30 * 86_400, price: { id: "price_close_month_test", recurring: { interval: "month" } } }] } }), dctx(endS * 1000 + 30_000));
+      const lateUpd = upd("evt_d4", endS + 10, "active");
+      const laterUpd = upd("evt_d5", endS + 25, "active");
+      check("[fix4] a late subscription.updated after deleted: the subscription is not revived (older or newer created time)", !lateUpd.handled && !laterUpd.handled && JSON.stringify(d) === ended && !d.subscriptionId && d.subStatus === "canceled" && plan.planOf(d, endS * 1000 + 40_000) === "free", { lateUpd, laterUpd, d });
+      const lateFail = R.applyEvent(db, evAt("evt_d6", "invoice.payment_failed", endS + 30, { id: "in_d9", customer: "cus_d", subscription: "sub_d", amount_due: 7900 }), dctx(endS * 1000 + 31_000));
+      check("[fix4]   nor by a late payment_failed for it", !lateFail.handled && !lateFail.payFailed && !d.subscriptionId && d.subStatus === "canceled", { lateFail, d });
+      R.applyEvent(db, evAt("evt_d7", "checkout.session.completed", endS + 100, { id: "cs_d2", mode: "subscription", client_reference_id: "rn_d", customer: "cus_d", subscription: "sub_d2", payment_status: "paid", metadata: { interval: "month", tier: "pro" } }), dctx(endS * 1000 + 100_000));
+      R.applyEvent(db, evAt("evt_d8", "customer.subscription.updated", endS + 101, { id: "sub_d2", customer: "cus_d", status: "active", items: { data: [{ current_period_end: endS + 30 * 86_400, price: { id: "price_month_test", recurring: { interval: "month" } } }] } }), dctx(endS * 1000 + 101_000));
+      check("[fix4]   and the member can buy again: a new subscription is taken", d.subscriptionId === "sub_d2" && d.subStatus === "active" && plan.planOf(d, endS * 1000 + 102_000) === "pro", d);
+      const stale = R.applyEvent(db, evAt("evt_d9", "customer.subscription.updated", endS + 90, { id: "sub_d2", customer: "cus_d", status: "past_due" }), dctx(endS * 1000 + 103_000));
+      check("[fix4]   an update older than the one already applied changes nothing", !stale.handled && d.subStatus === "active", { stale, d });
+    }
     // An old subscription's events don't touch the one the member has now.
     const ob = R.emptyBilling();
     ob.members.mem_o = { subscriptionId: "sub_new", customerId: "cus_o", proUntil: iso(N + 20 * DAY), subStatus: "active", tier: "pro" };
@@ -1066,6 +1110,17 @@ async function main() {
     check("  Won on Free, after the plan ended, opens nothing", !lateWon.has("c_bill2"));
     const signed = t.wonCompanyIds({ pipeline: {}, billing: st1.billing, proposals: [{ memberId: "mem_di", companyId: "c_x", sends: [{ signed: { at: wonAt } }] }] as never, documents: [{ memberId: "mem_di", companyId: "c_y", completed: { at: wonAt } }, { memberId: "mem_di", companyId: "c_z", saved: { at: wonAt, uses: 0 }, completed: { at: wonAt } }] as never }, "mem_di");
     check("  a signed proposal or a completed contract counts; a saved contract doesn't", signed.has("c_x") && signed.has("c_y") && !signed.has("c_z"));
+  }
+
+  console.log("\n[fix4] The start-up warning when billing is on and Stripe is half set up");
+  {
+    const full = { RN_BILLING: "1", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_x", STRIPE_PRICE_MONTH: "p1", STRIPE_PRICE_YEAR: "p2", STRIPE_PRICE_CLOSE_MONTH: "p3", STRIPE_PRICE_CLOSE_YEAR: "p4", STRIPE_PRICE_TOPUP: "p5" };
+    const noKey = plan.billingSetupGaps({ ...full, STRIPE_SECRET_KEY: " " });
+    const noClose = plan.billingSetupGaps({ ...full, STRIPE_PRICE_CLOSE_MONTH: undefined });
+    check("[fix4] no warning with billing off, or with everything set", plan.billingSetupGaps({ ...full, RN_BILLING: undefined, STRIPE_SECRET_KEY: undefined }).line === null && plan.billingSetupGaps(full).line === null);
+    check("[fix4] the secret key missing: a warning that names it and says plans are off, never a value", noKey.blocks && /^BILLING WARNING: .*STRIPE_SECRET_KEY/.test(noKey.line ?? "") && /Plans are OFF/.test(noKey.line ?? "") && !/sk_test|whsec/.test(noKey.line ?? ""), noKey);
+    check("[fix4] a Close price missing: a warning that names it, plans stay on", !noClose.blocks && /STRIPE_PRICE_CLOSE_MONTH is missing\. Close can't be bought/.test(noClose.line ?? ""), noClose);
+    check("[fix4] the server says it when it starts (instrumentation.ts), as a warning", /billingSetupGaps\(process\.env\)[\s\S]{0,80}console\.warn\(gaps\.line\)/.test(readFileSync("instrumentation.ts", "utf8")));
   }
 
   console.log("\nSwitched off again: everything as before");

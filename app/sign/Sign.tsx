@@ -24,13 +24,15 @@ import { dayOf } from "./doc";
 import { Parties, ProposalView, SealCard, memberState, totalWords } from "./ProposalView";
 import { DrawPad } from "./DrawPad";
 import { ActivityNotice, useProposalActivity } from "./activity";
+import { signerNameOk, signerNameProblem, tidySignerName } from "@/lib/signerName";
 import "./sign.css";
 import "./clientview.css";
 import { LinkGone } from "./LinkGone";
 import { SentWithLine } from "./SentWith";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
-const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
+/** The signer's name: any real name, one word or more (lib/signerName.ts). A refused one is explained next to the field. */
+const NAME_RE = { test: signerNameOk };
 
 async function call<T = SignerView>(body: Record<string, unknown>): Promise<T & { error?: string }> {
   try {
@@ -259,6 +261,7 @@ export function SignView({ token, first }: { token: string; /** The link already
   };
   const open = v.status === "open";
   const nameOk = NAME_RE.test(name.trim());
+  const nameNo = name.trim() ? signerNameProblem(name) : null;
   const sigOk = method === "typed" ? nameOk : nameOk && !!png;
   const fromFirst = d.from.name.split(" ")[0] || d.from.name;
   const picked = d.pricing && choice ? choiceRec(d.pricing, choice) : null;
@@ -441,7 +444,12 @@ export function SignView({ token, first }: { token: string; /** The link already
         {(["name", "title", "email"] as const).map((k) => (
           <label key={k} className="sg-label">
             {k === "name" ? "Their full name" : k === "title" ? "Their title (optional)" : "Their work email"}
-            <input className="input" type={k === "email" ? "email" : "text"} autoComplete="off" maxLength={k === "email" ? 160 : 100} value={next[k]} onChange={(e) => setNext({ ...next, [k]: e.target.value })} />
+            <input className="input" type={k === "email" ? "email" : "text"} autoComplete="off" maxLength={k === "email" ? 160 : k === "name" ? undefined : 100} value={next[k]} onChange={(e) => setNext({ ...next, [k]: e.target.value })} />
+            {k === "name" && next.name.trim() && signerNameProblem(next.name, "their") ? (
+              <span className="sg-err sg-name-why" role="alert" data-name-why>
+                {signerNameProblem(next.name, "their")}
+              </span>
+            ) : null}
           </label>
         ))}
         <label className="sg-label">
@@ -461,6 +469,11 @@ export function SignView({ token, first }: { token: string; /** The link already
             Back
           </button>
         </div>
+        {!busy && (!NAME_RE.test(next.name.trim()) || !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(next.email.trim())) && (
+          <span className="cv-fine" data-why-not>
+            {!next.name.trim() ? "Type their name first." : !NAME_RE.test(next.name.trim()) ? "Fix their name above first." : "Type their work email, like name@company.com."}
+          </span>
+        )}
       </form>
     ) : step === "decline" ? (
       <form
@@ -544,7 +557,12 @@ export function SignView({ token, first }: { token: string; /** The link already
               <label className="sg-label" htmlFor="sg-name">
                 Your full name
               </label>
-              <input id="sg-name" className="input sg-name" autoComplete="name" maxLength={100} placeholder={d.to.name} value={name} disabled={!v.codeVerified || !agree} onChange={(e) => setName(e.target.value)} />
+              <input id="sg-name" className="input sg-name" autoComplete="name" placeholder={d.to.name} value={name} disabled={!v.codeVerified || !agree} onChange={(e) => setName(e.target.value)} aria-invalid={!!nameNo} aria-describedby={nameNo ? "sg-name-why" : undefined} />
+              {nameNo && (
+                <p id="sg-name-why" className="sg-err sg-name-why" role="alert" data-name-why>
+                  {nameNo}
+                </p>
+              )}
               {method === "typed" ? (
                 <div className="sg-sig" aria-label="Your signature" data-empty={!name.trim()}>
                   <span className="sg-sig-name">{name.trim() || "Your signature"}</span>
@@ -562,7 +580,7 @@ export function SignView({ token, first }: { token: string; /** The link already
                 {busy === "sign" ? "Signing" : "Sign"}
               </button>
               <span className="cv-fine" aria-live="polite">
-                {!v.codeVerified ? "Confirm your email first." : !agree ? "Tick the box in step 2 first." : !sigOk ? (method === "typed" ? "Type your first and last name." : "Type your name and draw your signature in the box.") : "Ready."}
+                {!v.codeVerified ? "Confirm your email first." : !agree ? "Tick the box in step 2 first." : !sigOk ? (nameNo ? "Fix your name above first." : method === "typed" ? "Type your name above." : "Type your name and draw your signature in the box.") : "Ready."}
               </span>
               <p className="sg-fine">
                 Signing records the time, this device&#39;s IP address and browser, {picked ? "the option you picked, " : ""}

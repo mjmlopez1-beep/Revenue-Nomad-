@@ -319,8 +319,10 @@ export function favorWords(o: FavorIn) {
   const first = firstOf(who);
   const title = flat(o.title);
   const need = fnWords(o.theirFn);
-  const when = need ? `when one of them needs ${need} leadership` : "when one of them needs someone like you";
+  const needs = need ? `needs ${need} leadership` : "needs someone like you";
   const clients = o.reason?.k === "type" ? null : flat(o.clients) || null;
+  // "one of them" only right after the clients it means; with none named, the clients are said outright.
+  const when = clients ? `when one of them ${needs}` : `when one of ${first}'s clients ${needs}`;
   const subject = `${first} wants to be able to send you work`;
   const head = `${first} added you as a referral partner`;
   const lead = [
@@ -334,7 +336,7 @@ export function favorWords(o: FavorIn) {
   const mine = !o.reason ? null : o.reason.k === "seat" ? `We both held seats at ${o.reason.co}.` : o.reason.k === "client" ? `We both work with ${o.reason.ind} companies.` : null;
   const hi = o.first ? `Hi ${firstOf(o.first)},` : "Hi,";
   const iWork = o.reason?.k === "type" ? `I work with ${o.reason.clients} and want` : clients ? `I work with ${clients} and want` : "I want";
-  const note = [hi, `I added you as a referral partner on Merlin. ${iWork} to be able to send you work ${when}.`, mine, `Join with my link and add your first fact, and we both get ${o.bonus} credits. The link is open for ${INVITE_OPEN_DAYS} days.`]
+  const note = [hi, `I added you as a referral partner on Merlin. ${iWork} to be able to send you work ${o.reason?.k === "type" || clients ? `when one of them ${needs}` : `when one of my clients ${needs}`}.`, mine, `Join with my link and add your first fact, and we both get ${o.bonus} credits. The link is open for ${INVITE_OPEN_DAYS} days.`]
     .filter(Boolean)
     .join(" ");
   return { subject, head, lead, reason, story, foot, note, from: `${who} via Merlin` };
@@ -353,8 +355,29 @@ export function remindWords(o: { inviter: string; daysLeft: number }) {
   };
 }
 
-/** What the invite's link says once it closed. */
-export const closedWords = (inviter: string) => ({ head: "This invite has closed", lead: `Invites are open for ${INVITE_OPEN_DAYS} days. Ask ${firstOf(inviter)} for a new one.` });
+/**
+ * What the invite's link says once it closed. `inviter`: their name, or nothing when Merlin can't name them
+ * (they left): then it is "the person who invited you", never a first name cut from those words.
+ * `credit`: the line under the button, about who gets the credits.
+ */
+export const closedWords = (inviter?: string | null) => {
+  const name = flat(inviter ?? "");
+  const who = name ? firstOf(name) : "the person who invited you";
+  return {
+    head: "This invite has closed",
+    lead: `Invites are open for ${INVITE_OPEN_DAYS} days. Ask ${who} for a new one.`,
+    credit: `You can still join on your own. ${name ? firstOf(name) : "The person who invited you"} only gets the credits from a new invite.`,
+  };
+};
+
+/** The join address an open invite leads to, with the invitee's own email for the join form (?join=, app/landing/JoinForm.tsx) when the invite was emailed to one. */
+export function withJoinEmail(path: string, email?: string | null): string {
+  const e = (email ?? "").trim();
+  if (!e || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || !path.startsWith("/")) return path;
+  const [rest, hash = ""] = path.split("#");
+  if (/[?&]join=/.test(rest)) return path;
+  return `${rest}${rest.includes("?") ? "&" : "?"}join=${encodeURIComponent(e)}${hash ? `#${hash}` : ""}`;
+}
 
 /** The one line under the invite screen's button: what Merlin will do with the people picked (the member's tap is the consent). */
 export const INVITE_CONSENT = "Merlin emails only the people you pick, once, with one reminder.";

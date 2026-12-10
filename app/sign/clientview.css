@@ -1102,6 +1102,15 @@ button.cv-opt {
   margin-top: 12px;
   padding: 0;
 }
+/* On a phone the section links sit on one line and scroll. The copy's one column must not grow to fit them:
+   it did, and the whole page (header, links, proposal) came out twice the screen's width and slid sideways. */
+.sg-copy .cv {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sg-copy .cv > * {
+  min-width: 0;
+  max-width: 100%;
+}
 .cv-page .cv {
   display: block;
 }

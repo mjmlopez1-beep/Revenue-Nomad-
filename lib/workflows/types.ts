@@ -619,3 +619,12 @@ export interface CallsInfo {
   ai: boolean;
 }
 export type WorkflowsAnswer = WorkflowsView | { on: false };
+
+/**
+ * The toast after a workflow's switch is flipped. A workflow's name is often a sentence ("When a company
+ * raises, draft a note."): its own full stop is taken off, so it never reads "…a note. is off."
+ */
+export function onOffWords(name: string, on: boolean): string {
+  const n = String(name ?? "").replace(/[.\s]+$/, "") || "This workflow";
+  return on ? `${n} is on.` : `${n} is off. Nothing runs or spends until you turn it on.`;
+}

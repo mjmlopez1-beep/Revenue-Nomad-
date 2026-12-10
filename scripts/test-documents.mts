@@ -246,7 +246,9 @@ async function main() {
   v = await S.docVerifyCode(danaTok, code, who, BASE);
   check("the right code confirms her email", v.codeVerified);
   check("consent is needed", (await refused(S.docSign(danaTok, { name: "Dana Whitfield", consent: false, hash: v.sha256, values: {} }, who, BASE)))?.includes("Tick the box"));
-  check("a full name is needed", (await refused(S.docSign(danaTok, { name: "Dana", consent: true, hash: v.sha256, values: {} }, who, BASE)))?.includes("full name"));
+  // [fix4] Any real name signs a contract (one word too); a refused one is told why.
+  check("[fix4] a name of one letter is refused, with why", (await refused(S.docSign(danaTok, { name: "D", consent: true, hash: v.sha256, values: {} }, who, BASE))) === "Type at least 2 letters of your name.");
+  check("[fix4] a name with a character no name has is refused, naming the character", /Take out \$ /.test((await refused(S.docSign(danaTok, { name: "Dana Whitfield$", consent: true, hash: v.sha256, values: {} }, who, BASE))) ?? ""));
   check("the document she read must be the one signed", (await refused(S.docSign(danaTok, { name: "Dana Whitfield", consent: true, hash: "0".repeat(64), values: {} }, who, BASE)))?.includes("out of date"));
   check("a required text field must be filled", (await refused(S.docSign(danaTok, { name: "Dana Whitfield", consent: true, hash: v.sha256, values: { box1: true } }, who, BASE)))?.includes('"Start date"'));
   check("a required box must be ticked", (await refused(S.docSign(danaTok, { name: "Dana Whitfield", consent: true, hash: v.sha256, values: { txt1: "December 1, 2026" } }, who, BASE)))?.includes("Tick"));
@@ -340,6 +342,36 @@ async function main() {
   check("decline: the document is Declined and the other link stops", (await S.getDocument(PAT, two.id, BASE)).status === "declined" && (await S.docSignerView(benTok, who, BASE)).status === "declined" && (await refused(S.docRequestCode(benTok, who)))?.includes("declined"));
   check("decline: the pipeline moves to Lost", pipe.some((x) => x.kind === "declined") && pipe.filter((x) => x.kind === "declined").every((x) => (x.from as { document?: unknown })?.document));
   check("the signer's file stops with it", (await refused(S.signerFile(benTok)))?.includes("declined"));
+
+  // [fix4] Two signers, one signs, then the other declines: the one who signed is told it will not complete, on the page and by email.
+  {
+    const four = await S.copyDocument(PAT, two.id, BASE);
+    const m5 = mails.length;
+    await S.sendDocument(PAT, four.id, {}, BASE);
+    const sent4 = mails.slice(m5);
+    const ann4 = tokenOf(sent4.find((m) => m.to === "ann@lee.example")!.text);
+    const ben4 = tokenOf(sent4.find((m) => m.to === "ben@ode.example")!.text);
+    const codeFor = async (tok: string, to: string) => {
+      const at = mails.length;
+      await S.docRequestCode(tok, who);
+      return S.docVerifyCode(tok, mails.slice(at).find((m) => m.to === to)!.text.match(/\b(\d{6})\b/)![1], who, BASE);
+    };
+    const bv = await codeFor(ben4, "ben@ode.example");
+    const benSigned = await S.docSign(ben4, { name: "Ben Ode", consent: true, hash: bv.sha256, values: {} }, who, BASE);
+    check("[fix4] one of two signed: he reads You signed it, waiting on the other", benSigned.status === "signed" && !!benSigned.signedAt);
+    await codeFor(ann4, "ann@lee.example");
+    const m6 = mails.length;
+    await S.docDecline(ann4, { reason: "Not this year." }, who, BASE);
+    const benAfter = await S.docSignerView(ben4, who, BASE);
+    check("[fix4] after the other declined, the signer who signed sees it was declined (not 'You signed it')", benAfter.status === "declined" && !!benAfter.signedAt && benAfter.copyUrl === null, { status: benAfter.status, signedAt: benAfter.signedAt });
+    const toBen = mails.slice(m6).filter((m) => m.to === "ben@ode.example");
+    check("[fix4]   and gets one short email saying it will not be completed", toBen.length === 1 && /^nda \(copy\) was declined and will not be completed$/.test(toBen[0].subject) && /You signed nda \(copy\), but Ann Lee declined to sign it\. The document will not be completed, and your signature on it is not used\./.test(toBen[0].text) && !/—/.test(toBen[0].text) && !/\bwe\b/i.test(toBen[0].text) && !/Their reason|Not this year/.test(toBen[0].text), toBen.map((m) => [m.subject, m.text]));
+    check("[fix4]   the member still gets theirs, with the reason; the one who declined gets none", mails.slice(m6).some((m) => m.to === "pat.docs@example.com" && /Ann Lee declined/.test(m.subject) && /Not this year/.test(m.text)) && !mails.slice(m6).some((m) => m.to === "ann@lee.example"));
+    const pages = readFileSync(path.join(process.cwd(), "app/sign/DocSign.tsx"), "utf8") + readFileSync(path.join(process.cwd(), "app/sign/DocSign2.tsx"), "utf8");
+    const words = readFileSync(path.join(process.cwd(), "app/sign/doc.tsx"), "utf8");
+    check("[fix4]   both signing pages say so to a signer who signed: declined, will not be completed", (pages.match(/v\.status === "declined" && v\.signedAt \? DECLINED_AFTER_SIGNING : SAY\[v\.status\]/g) ?? []).length === 4 && /You signed it, but someone else declined to sign, so it will not be completed\. Your signature on it is not used\./.test(words));
+    check("[fix4]   nobody who never signed is emailed (the first decline above sent the member's only)", mails.slice(m4).filter((m) => /will not be completed/.test(m.subject)).length === 1);
+  }
 
   const three = await S.copyDocument(PAT, two.id, BASE);
   const m5 = mails.length;

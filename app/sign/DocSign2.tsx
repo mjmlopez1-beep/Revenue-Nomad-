@@ -24,15 +24,17 @@ import { PdfPages } from "../ui/PdfPages";
 import { ActivityNotice, useProposalActivity } from "./activity";
 import { ConsentBox, SignLegal, SignedArt } from "./Sign";
 import { DrawPad } from "./DrawPad";
-import { dayOf } from "./doc";
+import { dayOf, DECLINED_AFTER_SIGNING } from "./doc";
 import "../ui/pdf.css";
+import { signerNameOk, signerNameProblem, tidySignerName } from "@/lib/signerName";
 import "./sign.css";
 import "./sign2.css";
 import { LinkGone } from "./LinkGone";
 import { SentWithLine } from "./SentWith";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
-const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
+/** The signer's name: any real name, one word or more (lib/signerName.ts). A refused one is explained next to the field. */
+const NAME_RE = { test: signerNameOk };
 const initialsOf = (n: string) =>
   n
     .split(/\s+/)
@@ -269,6 +271,7 @@ export function DocSign2({ token }: { token: string }) {
 
   const adoptFor = sheet && typeof sheet === "object" ? sheet.adopt : null;
   const nameOk = NAME_RE.test(name.trim());
+  const nameNo = name.trim() ? signerNameProblem(name) : null;
   const sigOk = method === "typed" ? nameOk : nameOk && !!png;
 
   return (
@@ -317,8 +320,10 @@ export function DocSign2({ token }: { token: string }) {
         {!open && (
           <section className="sg-card sg-state s2-statecard" data-status={v.status}>
             {(v.status === "signed" || v.status === "done") && <SignedArt on={v.status === "signed" ? "mint" : "white"} />}
-            <h2 className="sg-h">{SAY[v.status].h}</h2>
-            <p className="sg-p">{SAY[v.status].p}</p>
+            <h2 className="sg-h">{(v.status === "declined" && v.signedAt ? DECLINED_AFTER_SIGNING : SAY[v.status]).h}</h2>
+            <p className="sg-p" data-declined-after-signing={v.status === "declined" && v.signedAt ? true : undefined}>
+              {(v.status === "declined" && v.signedAt ? DECLINED_AFTER_SIGNING : SAY[v.status]).p}
+            </p>
             {v.copyUrl && (
               <a className="btn btn-pine btn-lg" href={v.copyUrl}>
                 Open the signed copy
@@ -401,7 +406,12 @@ export function DocSign2({ token }: { token: string }) {
                 <label className="sg-label" htmlFor="s2-name">
                   Your full name
                 </label>
-                <input id="s2-name" className="input" autoComplete="name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+                <input id="s2-name" className="input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!nameNo} aria-describedby={nameNo ? "s2-name-why" : undefined} />
+                {nameNo && (
+                  <p id="s2-name-why" className="sg-err sg-name-why" role="alert" data-name-why>
+                    {nameNo}
+                  </p>
+                )}
                 {method === "typed" ? (
                   <div className="s2-preview">
                     <span className="ds-script s2-big">{name.trim() || "Your signature"}</span>
@@ -411,6 +421,11 @@ export function DocSign2({ token }: { token: string }) {
                   <DrawPad onChange={setPng} />
                 )}
                 <p className="sg-help">This is your legal signature on this document.</p>
+                {!sigOk && (
+                  <p className="sg-help s2-why" data-why-not>
+                    {nameNo ? "Fix your name above to sign." : !name.trim() ? "Type your name above to sign." : "Draw your signature in the box to sign."}
+                  </p>
+                )}
                 <div className="s2-row">
                   <button type="button" className="btn btn-lg" onClick={() => setSheet(null)}>
                     Cancel

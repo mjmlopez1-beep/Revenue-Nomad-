@@ -21,7 +21,7 @@
  *                           the same way.
  *   STRIPE_API_URL          tests only: where requests go instead of https://api.stripe.com
  */
-import { createHmac, timingSafeEqual } from "crypto";
+import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { BETA_COUPON_ID, BETA_COUPON_YEAR_ID, BETA_MONTHS, BETA_OFF, PACK_PROPOSALS, PRICES } from "./rules";
 
 export class StripeError extends Error {}
@@ -37,7 +37,7 @@ export function formBody(params: Record<string, string | number | boolean | null
 }
 
 /** One API call. Errors carry Stripe's message (never the key), and nothing about cards is ever sent or logged here. */
-async function call(method: "GET" | "POST", path: string, params: Record<string, string | number | boolean | null | undefined> = {}): Promise<Record<string, unknown>> {
+async function call(method: "GET" | "POST", path: string, params: Record<string, string | number | boolean | null | undefined> = {}, idempotencyKey?: string): Promise<Record<string, unknown>> {
   if (!key()) throw new StripeError("Payments aren't set up yet.");
   const body = method === "POST" ? formBody(params) : undefined;
   const qs = method === "GET" && Object.keys(params).length ? `?${formBody(params)}` : "";
@@ -45,7 +45,7 @@ async function call(method: "GET" | "POST", path: string, params: Record<string,
   try {
     r = await fetch(`${apiBase()}/v1/${path}${qs}`, {
       method,
-      headers: { Authorization: `Bearer ${key()}`, ...(body ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
+      headers: { Authorization: `Bearer ${key()}`, ...(body ? { "Content-Type": "application/x-www-form-urlencoded" } : {}), ...(idempotencyKey && method === "POST" ? { "Idempotency-Key": idempotencyKey } : {}) },
       body,
     });
   } catch {
@@ -250,12 +250,23 @@ export async function changeTier(subscriptionId: string, tier: "pro" | "close", 
   const sub = await call("GET", `subscriptions/${encodeURIComponent(subscriptionId)}`);
   const item = ((sub.items as { data?: { id?: string }[] } | undefined)?.data ?? [])[0]?.id;
   if (!item) throw new StripeError("Merlin couldn't find your plan at the payment service. Try again in a moment.");
-  await call("POST", `subscriptions/${encodeURIComponent(subscriptionId)}`, {
-    "items[0][id]": item,
-    "items[0][price]": priceFor(tier, interval),
-    proration_behavior: tier === "close" ? "always_invoice" : "create_prorations",
-    "metadata[tier]": tier,
-  });
+  // One move, one update at Stripe, however many times it is asked for at once (two tabs, a double
+  // tap, two servers): the key names the subscription as it stands now and where it is going. An
+  // upgrade makes a new invoice and a move changes the price, so a later move has another key.
+  const cur = ((sub.items as { data?: { price?: { id?: string } }[] } | undefined)?.data ?? [])[0]?.price?.id ?? "";
+  const latest = typeof sub.latest_invoice === "string" ? sub.latest_invoice : ((sub.latest_invoice as { id?: string } | null | undefined)?.id ?? "");
+  const idem = `rn-tier-${createHash("sha256").update([subscriptionId, item, cur, latest, priceFor(tier, interval)].join("|")).digest("hex").slice(0, 40)}`;
+  await call(
+    "POST",
+    `subscriptions/${encodeURIComponent(subscriptionId)}`,
+    {
+      "items[0][id]": item,
+      "items[0][price]": priceFor(tier, interval),
+      proration_behavior: tier === "close" ? "always_invoice" : "create_prorations",
+      "metadata[tier]": tier,
+    },
+    idem,
+  );
 }
 
 /**

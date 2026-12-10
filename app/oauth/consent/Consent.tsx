@@ -25,8 +25,8 @@ interface Info {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 
 const STOPPED: Record<string, { h: string; p: string }> = {
-  client: { h: "We don't know this app", p: "The app that sent you here isn't registered with Merlin. Go back to it and connect Merlin again." },
-  redirect: { h: "We stopped this sign-in", p: "The app asked to send you back somewhere it never registered, so we stopped here. Go back to the app and connect again." },
+  client: { h: "Merlin doesn't know this app", p: "The app that sent you here isn't registered with Merlin. Go back to it and connect Merlin again." },
+  redirect: { h: "Merlin stopped this sign-in", p: "The app asked to send you back somewhere it never registered, so Merlin stopped here. Go back to the app and connect again." },
   busy: { h: "That's a lot of tries", p: "Wait a minute, then go back to the app and connect again." },
   expired: { h: "This sign-in ran out of time", p: "Requests last 30 minutes. Go back to the app and connect Merlin again." },
 };
@@ -36,7 +36,7 @@ async function postJson(url: string, body: unknown): Promise<{ ok: boolean; data
     const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     return { ok: r.ok, data: await r.json().catch(() => ({})) };
   } catch {
-    return { ok: false, data: { error: "We couldn't reach Merlin. Check your connection and try again." } };
+    return { ok: false, data: { error: "Merlin couldn't be reached. Check your connection and try again." } };
   }
 }
 
@@ -65,7 +65,7 @@ export default function Consent() {
       if (!j.ok) setStop("expired");
       setInfo(j);
     } catch {
-      setErr("We couldn't reach Merlin. Check your connection, then reload this page.");
+      setErr("Merlin couldn't be reached. Check your connection, then reload this page.");
     }
   }, []);
 
@@ -153,7 +153,7 @@ export default function Consent() {
   const app = info?.app || "This app";
   const lost = info?.support ? (
     <>
-      Lost your link? Write to <a href={`mailto:${info.support}?subject=${encodeURIComponent("My Merlin sign-in link")}`}>{info.support}</a> and we&apos;ll send a new one.
+      Lost your link? Write to <a href={`mailto:${info.support}?subject=${encodeURIComponent("My Merlin sign-in link")}`}>{info.support}</a> and Merlin will send a new one.
     </>
   ) : (
     "Lost your link? Ask the member who invited you to send it again."
@@ -183,7 +183,7 @@ export default function Consent() {
     body = (
       <>
         <h1 className="cs-h">Sign in to connect {app}</h1>
-        <p className="cs-lead">Paste the personal sign-in link we sent you, or the code at the end of it. You&apos;ll come straight back here.</p>
+        <p className="cs-lead">Paste the personal sign-in link Merlin emailed you, or the code at the end of it. You&apos;ll come straight back here.</p>
         <form className="cs-form" onSubmit={signIn}>
           <label className="cs-label" htmlFor="cs-code">
             Your sign-in link or code
@@ -265,7 +265,7 @@ export default function Consent() {
               This takes you back to <span className="raw">{info.returnsTo}</span>.{" "}
             </>
           ) : null}
-          You can disconnect it any time in Your credits.
+          You can disconnect it any time in Settings, under Your agents.
         </p>
       </>
     );

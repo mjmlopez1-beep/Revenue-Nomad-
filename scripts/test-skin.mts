@@ -274,6 +274,8 @@ async function main() {
   check("sign-in: the dialog's link buttons and focus ring take its dark link colour on the brand page", /\.mk \.lp-dialog \.lp-linkbtn \{ color: var\(--evergreen\); \}/.test(landSkinCss) && /\.mk \.lp-dialog :focus-visible \{ outline-color: var\(--evergreen\); \}/.test(landSkinCss));
   check("the dark Close card keeps the lime focus ring inside the light plans section", /\.mk \.mk-light \.mk-plan-best :focus-visible \{ outline-color: var\(--lime\); \}/.test(landSkinCss));
   const shellCss = read("app/post/ui3/shell.css");
+  // Audit 2026-12-10: the skin's font on .m-brand brought the word back on phones (Workflows, Plan and billing) and it ran into search.
+  check("phone top bar: the mark alone at phone width, with a rule the skin's wordmark font cannot outrank", /@media \(max-width: 440px\) \{ \.ui3 \.m-mtop a\.m-brand \{ font-size: 0;/.test(shellCss) && /\.ui3\[data-skin="merlin"\] \.m-brand \{ font:/.test(read("app/post/ui3/skin.css")));
   check("the app's dark sidebar and phone top bar: a lime/volt focus ring on everything there", /\.ui3 :is\(\.m-nav, \.m-mtop\) \{ --m-focus: var\(--m-nav-focus\); \}/.test(shellCss) && /\.ui3 :is\(\.m-nav, \.m-mtop\) :focus-visible \{ outline: 2px solid var\(--m-nav-focus\)/.test(shellCss) && /--m-nav-focus: #c9f24d/.test(read("app/post/ui3/skin.css")) && /--m-nav-focus: #2ee59d/.test(read("app/post/ui3/ui3.css")));
   // The brand is light only (audit 2026-12-09: the Theme control did nothing under it but darken the page's edge).
   const ShellMod = await import("../app/post/ui3/Shell");

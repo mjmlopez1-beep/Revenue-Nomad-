@@ -15,12 +15,14 @@ import { ActivityNotice, useProposalActivity } from "./activity";
 import type { DocField, DocSignerView } from "@/lib/documents/types";
 import { FIELD_SAY } from "@/lib/documents/types";
 import { ConsentBox, SignLegal, SignTop, SignedArt, useOnScreen } from "./Sign";
-import { dayOf } from "./doc";
+import { dayOf, DECLINED_AFTER_SIGNING } from "./doc";
 import "../ui/pdf.css";
+import { signerNameOk, signerNameProblem, tidySignerName } from "@/lib/signerName";
 import "./sign.css";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
-const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
+/** The signer's name: any real name, one word or more (lib/signerName.ts). A refused one is explained next to the field. */
+const NAME_RE = { test: signerNameOk };
 
 async function call<T = DocSignerView>(body: Record<string, unknown>): Promise<T & { error?: string }> {
   try {
@@ -133,6 +135,7 @@ export function DocSignView({ token }: { token: string }) {
   };
   const open = v.status === "open";
   const nameOk = NAME_RE.test(name.trim());
+  const nameNo = name.trim() ? signerNameProblem(name) : null;
   const sigOk = method === "typed" ? nameOk : nameOk && !!png;
   const ready = open && v.codeVerified && agree && adopted;
   const sigShow = (f: DocField) =>
@@ -213,8 +216,10 @@ export function DocSignView({ token }: { token: string }) {
             {(v.status === "signed" || v.status === "done") && (
               <SignedArt on={v.status === "signed" ? "mint" : "white"} />
             )}
-            <h2 className="sg-h">{SAY[v.status].h}</h2>
-            <p className="sg-p">{SAY[v.status].p}</p>
+            <h2 className="sg-h">{(v.status === "declined" && v.signedAt ? DECLINED_AFTER_SIGNING : SAY[v.status]).h}</h2>
+            <p className="sg-p" data-declined-after-signing={v.status === "declined" && v.signedAt ? true : undefined}>
+              {(v.status === "declined" && v.signedAt ? DECLINED_AFTER_SIGNING : SAY[v.status]).p}
+            </p>
             {v.copyUrl && (
               <a className="btn btn-pine btn-lg sg-wide" href={v.copyUrl}>
                 Open the signed copy
@@ -392,7 +397,12 @@ export function DocSignView({ token }: { token: string }) {
                           <label className="sg-label" htmlFor="ds-name">
                             Your full name
                           </label>
-                          <input id="ds-name" className="input sg-name" autoComplete="name" maxLength={100} value={name} disabled={!v.codeVerified || !agree} onChange={(e) => setName(e.target.value)} />
+                          <input id="ds-name" className="input sg-name" autoComplete="name" value={name} disabled={!v.codeVerified || !agree} onChange={(e) => setName(e.target.value)} aria-invalid={!!nameNo} aria-describedby={nameNo ? "ds-name-why" : undefined} />
+                          {nameNo && (
+                            <p id="ds-name-why" className="sg-err sg-name-why" role="alert" data-name-why>
+                              {nameNo}
+                            </p>
+                          )}
                           <div className="ds-tabs" role="tablist" aria-label="How to sign">
                             {(["typed", "drawn"] as const).map((m) => (
                               <button key={m} type="button" role="tab" aria-selected={method === m} className="ds-tab" data-on={method === m} disabled={!v.codeVerified || !agree} onClick={() => setMethod(m)}>
@@ -411,6 +421,11 @@ export function DocSignView({ token }: { token: string }) {
                           <button type="button" className="btn btn-lg" disabled={!v.codeVerified || !agree || !sigOk} onClick={() => setAdopted(true)}>
                             Use this signature
                           </button>
+                          {(!v.codeVerified || !agree || !sigOk) && (
+                            <span className="cv-fine" data-why-not>
+                              {!v.codeVerified ? "Confirm your email first." : !agree ? "Tick the box in step 2 first." : nameNo ? "Fix your name above first." : !name.trim() ? "Type your name above." : "Draw your signature in the box."}
+                            </span>
+                          )}
                         </>
                       )}
                     </div>
