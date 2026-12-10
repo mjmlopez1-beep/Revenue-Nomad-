@@ -141,7 +141,8 @@ export interface TableCtx {
 /** What the pages that exist today read from the shell (each was a prop TradingPost passed). */
 export interface ShellState {
   /** Crystal Ball: the day's or range's data, its rows, and the member as the cells see them. */
-  radar: { data: RadarView | null; failed: string | null; reload: () => void; rows: Row[] };
+  /** `pending`: another range is on its way and `stale` is the last answer (Radar.tsx useRadarDay); `asked`: that range. */
+  radar: { data: RadarView | null; failed: string | null; reload: () => void; rows: Row[]; pending?: boolean; stale?: RadarView | null; asked?: import("@/lib/radar/types").RadarRange | null };
   cellMe: Me;
   setRadarRange: (r: RadarRange) => void;
   radarKnow: boolean;

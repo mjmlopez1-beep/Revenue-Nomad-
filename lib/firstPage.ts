@@ -15,6 +15,8 @@
  */
 import { buildView } from "./table";
 import { todayView } from "./today";
+import { radarView } from "./radar";
+import { radarRangeOf } from "./radar/types";
 import { packCompany, type TodayView } from "./viewWire";
 import type { View } from "./tableTypes";
 import { deriveAll } from "@/app/post/model";
@@ -46,8 +48,23 @@ export async function firstPage(
   // "Since your last visit": the companies they follow that changed, counted as the page counts them (on the previous visit's own text).
   const since = opts.since ? String(opts.since).slice(0, 40) : "";
   const follows = since ? view.companies.filter((c) => c.following && c.updatedAt && c.updatedAt > since).length : undefined;
-  const v = firstView(view, place, opts.off ?? "", from);
+  // Crystal Ball's address: the companies its list names come with the first screen, so the page draws from this read
+  // instead of waiting for the whole table (owner audit 2026-12-10, PERF-1). The page still asks for the list itself
+  // (?radar=1); this only carries the records its rows are matched to.
+  const more = from ? null : await radarIds(token, place);
+  const v = firstView(view, place, opts.off ?? "", from, more);
   return { view: v, first: follows === undefined ? first : { ...first, follows }, ...(from ? { page: pageOf(view, place, opts.off ?? "", from) } : {}) };
+}
+
+/** How many of Crystal Ball's companies the first screen carries at most: past it the page waits for the whole table as before. */
+export const FIRST_RADAR_MAX = 400;
+/** The ids of the companies Crystal Ball lists at this address (its default range or the one in the address), or null elsewhere. */
+async function radarIds(token: string | null, place: string): Promise<Set<string> | null> {
+  const q = new URLSearchParams(place);
+  if (q.get("p") !== "radar" || q.get("sig")) return null;
+  const r = await radarView(token, null, undefined, radarRangeOf(q.get("range")) ?? "auto").catch(() => null);
+  if (!r || r.rows.length > FIRST_RADAR_MAX) return null;
+  return new Set(r.rows.map((x) => x.id));
 }
 
 const offSet = (off: string) => new Set(off.split(",").map((x) => x.trim()).filter(Boolean));
@@ -87,8 +104,9 @@ const listFor = (view: View, place: string, off: string) => {
 };
 
 /** The view with only the first page's companies, in the view's own order, packed as the view packs them (lib/viewWire.ts). */
-export function firstView(view: View, place: string, off = "", from = 0): View & { packed: true } {
-  const ids = idsFrom(view, place, off, from);
+export function firstView(view: View, place: string, off = "", from = 0, more: Set<string> | null = null): View & { packed: true } {
+  const list = idsFrom(view, place, off, from);
+  const ids = more ? new Set([...list, ...more]) : list;
   // The rates are the Rates page's, which waits for the full view.
   const { benchmarks: _b, ...rest } = view;
   void _b;

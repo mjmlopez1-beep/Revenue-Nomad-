@@ -35,6 +35,7 @@ import { sentFromUrl } from "@/lib/sentWith";
 import { keepSent } from "./landing/sent";
 import { SKIN_COOKIE } from "@/lib/skin";
 import { Problem } from "./ui/Problem";
+import { Loading } from "./post/states";
 import type { RootLook, RootStart } from "@/lib/rootStart";
 import { LandingCtx } from "./landing/skin/landingCtx";
 import { consentPath, takeConnect } from "./oauth/consent/connectReturn";
@@ -232,7 +233,14 @@ function Skeleton({ member, problem, look = null }: { member?: boolean; problem?
             <span className="sk-top-logo">{u3 ? mark(24) : <Logo height={30} />}</span>
             <span className="sk-search" aria-hidden />
           </div>
-          {problem ?? (
+          {problem ?? (u3 ? (
+            // The new design waits with one look on every page (owner audit 2026-12-10, UX-5): the same drawing the page
+            // itself waits with next (post/states.tsx Loading), so a full load is one loader, then the page. It was gray
+            // table rows, then the drawing, then the page.
+            <div className="sk-main sk-main-u3">
+              <Loading big line="Opening Merlin" />
+            </div>
+          ) : (
             <div className="sk-main">
               <span className="sr-only">Opening Merlin</span>
               <span className="sk-line" style={{ width: 280, maxWidth: "70%", height: 16 }} aria-hidden />
@@ -243,7 +251,7 @@ function Skeleton({ member, problem, look = null }: { member?: boolean; problem?
                 {bars(3, "sk-card")}
               </div>
             </div>
-          )}
+          ))}
         </div>
       </div>
     </div>

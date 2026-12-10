@@ -14,6 +14,7 @@
  *   Ui3Top      the breadcrumb, the search, the bell, credits and Add what you know.
  *   Ui3MobileTop, Ui3TabBar, Ui3More   phones and tablets.
  */
+import { keepCount, lastCount, shownCount } from "../lastCounts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Me } from "@/lib/tableTypes";
 import type { NavItem2 } from "../navModel";
@@ -104,6 +105,16 @@ const LABEL = UI3_LABEL;
  * shows these instead of a partial count).
  */
 let held: { network: number | null; companies: number | null; warm: number | null } = { network: null, companies: null, warm: null };
+/** The member whose counts `held` started from (the ones kept in this browser from the page before: lastCounts.ts). */
+let heldFor: string | null = null;
+/**
+ * Who the counts are for and whether everything the badges are worked out from has loaded (the whole table): the frame
+ * says so as it draws, just before useUi3Groups (countsFor). Until settled, a badge with no number yet shows the one
+ * last shown.
+ */
+let countsMember: string | null = null;
+let countsSettled = true;
+export const countsFor = (member: string | null, settled: boolean) => ((countsMember = member), (countsSettled = settled));
 
 /**
  * The nav's counts, from real data: people the member knows, Opportunities, companies with a way in.
@@ -112,6 +123,13 @@ let held: { network: number | null; companies: number | null; warm: number | nul
  * shown holds (holdCount), so a badge never reads 1, then 7, then 1 on one visit (owner audit 2026-12-03).
  */
 function useCounts() {
+  const member = countsMember;
+  // A full page load starts from the counts the page before last showed, so the sidebar never goes blank and fills in
+  // again (owner audit 2026-12-10, UX-5). Each is replaced the moment its own read lands.
+  if (member && heldFor !== member) {
+    heldFor = member;
+    held = { network: lastCount(member, "network"), companies: lastCount(member, "companies"), warm: lastCount(member, "warm") };
+  }
   const k = useKnown();
   const t = useTargets();
   const warm = useWarmShared();
@@ -128,12 +146,26 @@ function useCounts() {
   };
   useEffect(() => {
     held = next;
+    keepCount(member, "network", next.network);
+    keepCount(member, "companies", next.companies);
+    keepCount(member, "warm", next.warm);
   });
   return next;
 }
 
 export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (k: string) => string, billing = false): U3Groups {
+  const member = countsMember;
+  const settled = countsSettled;
   const counts = useCounts();
+  const radarLive = nav2.find((n) => n.key === "radar")?.count ?? null;
+  const msgLive = nav2.find((n) => n.key === "messages")?.count ?? null;
+  // A badge is known once the table is in, or as soon as its own read gave a number.
+  const radarBadge = shownCount(settled || radarLive != null, radarLive, lastCount(member, "radarBadge"));
+  const msgBadge = shownCount(settled || msgLive != null, msgLive, lastCount(member, "msgBadge"));
+  useEffect(() => {
+    if (settled || radarLive != null) keepCount(member, "radarBadge", radarLive);
+    if (settled || msgLive != null) keepCount(member, "msgBadge", msgLive);
+  }, [member, settled, radarLive, msgLive]);
   return useMemo(() => {
     const by = new Map(nav2.map((n) => [n.key, n]));
     const synth = (key: string, page: string): NavItem2 => ({ key, label: LABEL[key] ?? key, group: "top", icon: "home", href: hrefOf(page), page: page as NavItem2["page"], current: false });
@@ -145,11 +177,10 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
       return { key, label: LABEL[key] ?? n.label, icon: ICON[key] ?? "home", href: n.href, count: n.count ?? null, pill: n.pill?.kind === "plan" || n.pill?.text === "Coming soon" ? n.pill.text : null, current: current === key, nav: n, ...extra };
     };
     const list = (xs: (U3Item | null)[]) => xs.filter((x): x is U3Item => !!x);
-    const radar = by.get("radar");
     // Each item's count where the sidebar shows one (null: none drawn), from real data.
     const extra: Record<string, Partial<U3Item>> = {
       today: { count: null },
-      radar: { count: null, badge: radar?.count ?? null },
+      radar: { count: null, badge: radarBadge },
       network: { count: counts.network },
       companies: { count: counts.companies },
       warm: { count: counts.warm },
@@ -160,7 +191,7 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
       contracts: { count: null },
       evidence: { count: null },
       fractionals: { count: null },
-      messages: { count: null, badge: by.get("messages")?.count ?? null },
+      messages: { count: null, badge: msgBadge },
       find: { count: null },
       settings: { count: null },
       billing: { count: null },
@@ -177,7 +208,7 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
       more: group(UI3_GROUP_KEYS.more),
       soon: [...work.soon, ...community.soon],
     };
-  }, [nav2, current, hrefOf, billing, counts.network, counts.companies, counts.warm]);
+  }, [nav2, current, hrefOf, billing, counts.network, counts.companies, counts.warm, radarBadge, msgBadge]);
 }
 
 function NavLink({ it, onNav, cls }: { it: U3Item; onNav: (n: NavItem2) => void; cls: string }) {

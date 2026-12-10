@@ -116,7 +116,9 @@ export function useRadarDay(active: boolean, day: string | null, range: RadarRan
   }, [active, load, ...again]);
   // The answer for what was asked: that day, that range, or (neither) whichever range opened by default.
   const fits = !!data && (day ? (data.day === day && !data.range) || !!data.expired : range ? data.range === range : !!data.range);
-  return { data: fits ? data : null, stale: data, failed, reload: load };
+  // Another range or day was asked for and its answer is not here: `stale` is the last one's. The page keeps it on screen
+  // under a light pending state, never the whole-page loader again (owner audit 2026-12-10, UX-17). `asked`: the range on its way.
+  return { data: fits ? data : null, stale: data, pending: !!data && !fits && !failed, asked: range, failed, reload: load };
 }
 
 /** The member's rows for the day's companies, in the server's order (most likely first). */
