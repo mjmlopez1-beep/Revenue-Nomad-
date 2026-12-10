@@ -21,6 +21,7 @@
  * only as a one-way hash. Merlin never emails anyone the member didn't pick.
  */
 import { createHash, randomBytes } from "crypto";
+import { fitOrder, practiceFit } from "./idealClient";
 import { ActionError, inviteCode, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { emailEnabled, sendEmail, type SendOpts } from "./email";
 import { publicBase } from "./links";
@@ -639,6 +640,9 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
   const tracks = T.tracksOf(seed, s);
   const L = warmLayersOf(seed, s, me, nowMs);
   const targets = new Set([...(s.pipeline?.[me.id]?.entries ?? []).filter((e) => e.stage !== "lost").map((e) => e.companyId), ...(s.follows?.[me.id] ?? [])]);
+  // DATA-9: the member's ideal client orders the list (a locked company reads its free facts alone, as its row shows).
+  const icp = T.idealIcpOf(seed, s, me.id);
+  const one = (v: string | null | undefined) => (v ? [v] : []);
   const frs: MapFrIn[] = [...L.links].map(([id, k]) => ({ id: T.pubId(id), name: T.memberNameById(seed, s, id, me.id), title: ownTitle(s.profiles[id] ?? {}) || "", why: k.why, since: k.since, shares: L.sightFrom.includes(id) }));
   const cos: MapCoIn[] = [];
   for (const [id, x] of L.cos) {
@@ -656,6 +660,7 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
       sight: x.sight.map((m) => T.pubId(m)),
       know: x.keys.length,
       since: x.since,
+      ...(icp ? ((p) => ({ fit: fitOrder(p), sizeMiss: p.parts.employees === false }))(practiceFit(icp, hidden ? { industries: one(T.live(c, s, "industry")), employees: one(T.live(c, s, "employees")) } : T.fitFactsOf(c, s))) : {}),
     });
   }
   const nudges: MapNudge[] = [...nudgeTargets(seed, s, me, nowMs)].map(([cid, t]) => ({ id: cid, first: t.name.split(" ")[0], co: T.pubId(t.co) }));

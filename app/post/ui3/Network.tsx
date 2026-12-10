@@ -227,7 +227,16 @@ export function Ui3Network() {
   const cos = useMemo(() => {
     const m = new Map<string, Person[]>();
     for (const x of people) if (x.i) m.set(x.i.c.id, [...(m.get(x.i.c.id) ?? []), x]);
-    return [...m.entries()].map(([id, ps]) => ({ i: ps[0].i!, ps, demand: ps[0].demand })).sort((a, b) => Number(!!b.demand) - Number(!!a.demand) || b.ps.length - a.ps.length);
+    // DATA-9: by fit first (a company outside the ideal client's size last), then the strongest relationship there,
+    // then demand, and only then how many people the member knows there (which put the biggest companies first).
+    const BAND: Record<string, number> = { Strong: 3, Good: 2, Fading: 1, Cold: 0 };
+    const fitOf = (ps: Person[]) => ps[0].t?.fit ?? null;
+    const miss = (ps: Person[]) => Number(!!fitOf(ps)?.traits.some((x) => x.key === "employees" && !x.on && !x.unknown));
+    const order = (ps: Person[]) => fitOf(ps)?.order ?? -1;
+    const strength = (ps: Person[]) => Math.max(...ps.map((x) => BAND[x.band ?? ""] ?? 0));
+    return [...m.entries()]
+      .map(([id, ps]) => ({ i: ps[0].i!, ps, demand: ps[0].demand }))
+      .sort((a, b) => miss(a.ps) - miss(b.ps) || order(b.ps) - order(a.ps) || strength(b.ps) - strength(a.ps) || Number(!!b.demand) - Number(!!a.demand) || b.ps.length - a.ps.length);
   }, [people]);
 
   const act = (x: Person, a: Act) => {

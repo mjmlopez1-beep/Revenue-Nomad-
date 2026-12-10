@@ -9,7 +9,8 @@
  * table, and shown only once the member has such a seat.
  */
 import type { FractionalRec, Me } from "@/lib/tableTypes";
-import { COMPANY_PRICE } from "@/lib/tableFields";
+import { COMPANY_PRICE, RN_EMPLOYEES, RN_REVENUE } from "@/lib/tableFields";
+import { bandWords } from "@/lib/ask";
 import {
   EMPTY_FILTERS, ENDED_WINDOWS, FIT_STEPS, LIST_OPTIONS, SIGNAL_LABEL, TOGGLE_LABEL, absolutePlace, applyFilters, criteriaOf, endedLabel, endedTest, fitsIcp, icpEmpty, icpMatch, withIcpSpelled,
   isFirm, isOpenRole, known, listedDays,
@@ -206,6 +207,21 @@ export function filterGroups(f: Filters, fc: Facets, me: Me, sets: Sets): Filter
   ];
 }
 
+/**
+ * The size and revenue ranges the quick chips offer (DATA-4): the member's saved ideal client's, said from those very
+ * bands, so a chip never names a range the member did not choose. `mine` is false on the fallback.
+ */
+export function quickRanges(me: Pick<Me, "icp">): { emp: { bands: string[]; label: string; mine: boolean }; rev: { bands: string[]; label: string; mine: boolean } } {
+  const own = (list: readonly string[], picked: readonly string[] | undefined) => list.filter((v) => (picked ?? []).includes(v));
+  const e = own(RN_EMPLOYEES, me.icp?.employees);
+  const r = own(RN_REVENUE, me.icp?.revenue);
+  const words = (list: readonly string[], b: string[], unit: string) => bandWords(list, b, unit).replace(/\u2013/g, " to ");
+  const revWords = (b: string[]) => ((w) => (/revenue/i.test(w) ? w : `${w} revenue`))(words(RN_REVENUE, b, ""));
+  const emp = e.length ? { bands: e, label: words(RN_EMPLOYEES, e, " people"), mine: true } : { bands: ["11–50", "51–200", "201–500"], label: "11 to 500 people", mine: false };
+  const rev = r.length ? { bands: r, label: revWords(r), mine: true } : { bands: ["$5M–$20M", "$20M–$50M"], label: "$5M to $50M revenue", mine: false };
+  return { emp, rev };
+}
+
 /** The quick filters (the mockup's left column): a few from the groups, by name and value. */
 export function quickGroups(groups: FilterGroup[], f: Filters, me: Me, first: boolean): { name: string; items: FilterValue[] }[] {
   const val = (g: string, filter: string, key?: string) => {
@@ -234,24 +250,27 @@ export function quickGroups(groups: FilterGroup[], f: Filters, me: Me, first: bo
     on: f.country.includes("United States"),
     flip: (x: Filters) => ({ ...x, country: x.country.includes("United States") ? x.country.filter((y) => y !== "United States") : [...x.country, "United States"] }),
   };
+  // DATA-4: the size and revenue chips are the member's saved ideal client ranges, in its own words ("51 to 200
+  // people", "$1M to $20M revenue"). Only with none saved do they fall back to a common range.
+  const { emp: empB, rev: revB } = quickRanges(me);
   const sized: FilterValue = {
     key: "size",
-    label: "11 to 500 people",
+    label: empB.label,
     n: null,
-    on: ["11–50", "51–200", "201–500"].every((v) => f.employees.includes(v)),
+    on: empB.bands.every((v) => f.employees.includes(v)),
     flip: (x) => {
-      const b = ["11–50", "51–200", "201–500"];
+      const b = empB.bands;
       const all = b.every((v) => x.employees.includes(v));
       return { ...x, employees: all ? x.employees.filter((v) => !b.includes(v)) : [...new Set([...x.employees, ...b])] };
     },
   };
   const revenue: FilterValue = {
     key: "rev",
-    label: "$5M to $50M revenue",
+    label: revB.label,
     n: null,
-    on: ["$5M–$20M", "$20M–$50M"].every((v) => f.revenue.includes(v)),
+    on: revB.bands.every((v) => f.revenue.includes(v)),
     flip: (x) => {
-      const b = ["$5M–$20M", "$20M–$50M"];
+      const b = revB.bands;
       const all = b.every((v) => x.revenue.includes(v));
       return { ...x, revenue: all ? x.revenue.filter((v) => !b.includes(v)) : [...new Set([...x.revenue, ...b])] };
     },

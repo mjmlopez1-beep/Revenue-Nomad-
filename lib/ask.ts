@@ -584,7 +584,7 @@ const KIND_LABEL: Record<AskKind, string> = { companies: "Companies", people: "P
 const PAGE_LABEL: Record<AskPage, string> = { find: "Find", hiring: "Hiring now", radar: "Crystal Ball", rates: "Rate benchmarks", credits: "Credits and usage", warm: "Warm paths", lookup: "Look up a company", proposals: "Proposals", pipeline: "Your pipeline" };
 
 /** "$5M–$20M" and "$20M–$50M" read as "$5M to $50M"; one band as itself. */
-function bandWords(list: readonly string[], picked: string[], unit = ""): string {
+export function bandWords(list: readonly string[], picked: readonly string[], unit = ""): string {
   const idx = picked.map((p) => list.indexOf(p)).filter((k) => k >= 0).sort((a, b) => a - b);
   if (!idx.length) return "";
   const run = idx.every((k, n) => n === 0 || k === idx[n - 1] + 1);

@@ -27,6 +27,7 @@
  */
 
 import { LAYER_WORDS, type WarmLayer } from "./paths/types";
+import { initials } from "./initials";
 
 /* ---------- the story ---------- */
 
@@ -228,15 +229,7 @@ export const cleanEmail = (v: unknown) => {
   const e = String(v ?? "").trim().toLowerCase();
   return EMAIL_RE.test(e) ? e : null;
 };
-export const initialsOf = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w[0])
-    .filter((c) => /\p{L}/u.test(c))
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
+export const initialsOf = initials;
 
 /**
  * Who the invite screen offers: people in the member's own contacts who look like fractionals (the
@@ -486,6 +479,12 @@ export interface MapCoIn {
   know: number;
   /** When its strongest way opened (ISO), or null. */
   since: string | null;
+  /**
+   * DATA-9: how well it fits the member's ideal client, for ordering only (lib/idealClient.ts fitOrder), and whether its
+   * size is on file and outside the ideal client's. Never shown. Without them the list orders as before.
+   */
+  fit?: number;
+  sizeMiss?: boolean;
 }
 export interface MapFr {
   id: string;
@@ -557,7 +556,11 @@ export function buildMap(frsIn: MapFrIn[], cosIn: MapCoIn[], own: Set<string>, h
   const all: MapCo[] = cosIn
     .filter((c) => !own.has(c.id))
     .map((c) => ({ id: c.id, name: c.name, about: c.about, locked: !c.name, layer: c.layer, ways: c.via.length + c.sight.length + c.know, isNew: c.layer !== 1 && fresh(c.since), target: c.target, via: c.via, sight: c.sight, know: c.know }));
-  all.sort((a, b) => LAYER_RANK[b.layer] - LAYER_RANK[a.layer] || b.ways - a.ways || Number(b.isNew) - Number(a.isNew) || Number(b.target) - Number(a.target) || (a.name ?? a.about).localeCompare(b.name ?? b.about) || a.id.localeCompare(b.id));
+  // DATA-9: by fit first (a company outside the ideal client's size last), then the strength of the path (its layer),
+  // then how many ways in. Never by the number of people known there alone, which put the biggest companies first.
+  const fitOf = new Map(cosIn.map((c) => [c.id, { fit: c.fit ?? 0, miss: !!c.sizeMiss }]));
+  const fitCmp = (a: MapCo, b: MapCo) => Number(fitOf.get(a.id)?.miss ?? false) - Number(fitOf.get(b.id)?.miss ?? false) || (fitOf.get(b.id)?.fit ?? 0) - (fitOf.get(a.id)?.fit ?? 0);
+  all.sort((a, b) => fitCmp(a, b) || LAYER_RANK[b.layer] - LAYER_RANK[a.layer] || b.ways - a.ways || Number(b.isNew) - Number(a.isNew) || Number(b.target) - Number(a.target) || (a.name ?? a.about).localeCompare(b.name ?? b.about) || a.id.localeCompare(b.id));
   const frs: MapFr[] = frsIn.map((f) => ({
     id: f.id,
     name: f.name,

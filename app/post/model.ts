@@ -2113,6 +2113,12 @@ export function rolesThisWeek(infos: CoInfo[], fn: string | null, keep: (i: CoIn
 }
 
 /**
+ * DATA-4: how much the member's own function counts in "Best fit for you". The ideal client parts add up to 8 at most
+ * and the other signals to 5, so each of these outweighs them all inside one ideal client tier.
+ */
+export const FN_WEIGHT = { hiring: 30, gap: 24, ended: 20, noLeader: 14 } as const;
+
+/**
  * "Best fit for you": a company that matches the member's ideal client and has a gap in their
  * function (no seat in it yet, fractionals hired in others, hires lately) ranks first. `reason`
  * is the one line under the name: "Software · 51–200 · $5M–$20M · hired Sales in 2025 · no
@@ -2153,20 +2159,28 @@ export function bestFit(i: CoInfo, me: Pick<Me, "icp" | "function">): { score: n
   if (i.c.friendly.recent > 0) score += 2;
   if (lastOther) bits.push(lastOther.year ? `hired ${lastOther.fn} in ${lastOther.year}` : `hired ${lastOther.fn}`);
   const led = fullTimeLead(i, fn);
+  // DATA-4: the member's function is a strong weight (FN_WEIGHT), well above any other part inside the same ideal client
+  // tier: an open role in it, a gap in it where fractionals were hired elsewhere, a seat in it that ended, then a company
+  // with nobody leading it on file. A function someone holds now (fractional or full time) weighs against, as before.
+  const mineNow = !!fn && i.engs.some((e) => shown(e.cells.function) === fn && isHire(e) && shown(e.cells.status) === "Active");
   if (fn && hiring.includes(fn)) {
-    score += 5;
+    score += FN_WEIGHT.hiring;
     bits.push(`hiring ${fn} now`);
   } else if (fn && !hired.includes(fn) && frac.includes(fn)) {
     score -= 1;
     bits.push(onTheTeamWords(leadIn(i, fn)!).replace(/^F/, "f").replace(/^I/, "i"));
-  } else if (fn && !hired.includes(fn) && others.length && led) {
-    // A full-time leader runs the function: no opening, so it ranks well below the companies with nobody on file (+4).
-    score -= 2;
-    bits.push(ledFullTimeWords(fn, led));
+  } else if (fn && !hired.includes(fn) && led) {
+    // A full-time leader runs the function: no opening, so it ranks well below the companies with nobody on file.
+    if (others.length) score -= 2;
+    if (others.length) bits.push(ledFullTimeWords(fn, led));
   } else if (fn && !hired.includes(fn) && others.length) {
-    score += 4;
+    score += FN_WEIGHT.gap;
     bits.push(`no ${fn} seat`);
+  } else if (fn && hired.includes(fn) && !mineNow) {
+    score += FN_WEIGHT.ended;
+    bits.push(`hired a fractional in ${fn} before`);
   } else if (fn && hired.includes(fn)) score -= 1;
+  else if (fn) score += FN_WEIGHT.noLeader;
   // A maybe says what isn't on file, so the member sees why it sits under the confirmed matches.
   const unknown = match === "maybe" ? icpUnknown(me.icp, c) : null;
   if (unknown) bits.push(unknown);
