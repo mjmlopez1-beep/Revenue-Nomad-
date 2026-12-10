@@ -5,6 +5,7 @@
  * the timeline's positions. Never a number for how likely: the band (High, Medium, Low) and a word
  * for each signal's weight (BUILD_PLAN part 8: no numeric score).
  */
+import { WAY_IN_WORDS, wayInKind } from "@/lib/wayIn";
 import type { Icp } from "@/lib/tableTypes";
 import { STRENGTH_WORD, type RadarKind, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type RadarTune, type TuneGroup } from "@/lib/radar/tune";
@@ -196,6 +197,8 @@ export interface WayFacts {
   held: boolean;
   /** The company is open to the member. */
   open: boolean;
+  /** A person who decides is on file there (their first name where the member can see it, else true): a note straight to them. */
+  buyer?: string | boolean | null;
 }
 
 export type MoveGo = "posting" | "record" | "warm" | "open" | "follow";
@@ -203,8 +206,10 @@ export type MoveGo = "posting" | "record" | "warm" | "open" | "follow";
 /** The suggested move and the way in, in words, and where the move's button goes. */
 export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { move: string; way: string; go: MoveGo; goText: string; long: string; wayLong: string; hasWay: boolean } {
   const role = row.kinds[0] === "role" || row.kinds.includes("role");
-  const known = w.paths > 0 || w.knows;
-  if (known)
+  // The one decision every page shares (lib/wayIn.ts): someone they know, then who decides, then the fractional who held a
+  // seat, then the open role. So this never says "Ask the seat holder" where the company's own page says to write to who decides.
+  const kind = wayInKind({ know: w.paths > 0 || w.knows, buyer: !!w.buyer && w.open, holder: w.held, role });
+  if (kind === "know")
     return {
       move: "Ask for an introduction",
       way: w.paths > 1 ? `${withCommas(w.paths)} people you know` : "You know someone",
@@ -214,7 +219,19 @@ export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { mo
       wayLong: w.paths > 1 ? `${w.paths} ways in through people you know. Open the company to see who and how.` : "Through someone you know. Open the company to see who and how.",
       hasWay: true,
     };
-  if (w.held && w.open && w.holder)
+  if (kind === "buyer") {
+    const who = typeof w.buyer === "string" && w.buyer.trim() ? w.buyer.trim() : null;
+    return {
+      move: who ? `Write to ${who}` : "Write to who decides",
+      way: WAY_IN_WORDS.buyer,
+      go: "record",
+      goText: "Draft a note",
+      long: `${who ?? "Who decides"} is on file there. Write to them yourself${w.held ? ", or ask the fractional who held a seat there first" : ""}.`,
+      wayLong: `${who ?? "Someone who decides"} is on file. A note straight to them is not a warm path${w.held ? "; a fractional who held a seat there is on file too" : ""}.`,
+      hasWay: false,
+    };
+  }
+  if (kind === "holder" && w.open && w.holder)
     return {
       move: `Ask ${w.holder}`,
       way: "Held a seat there",
@@ -224,7 +241,7 @@ export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { mo
       wayLong: `${w.holder} held a fractional seat there. Fellow fractionals are free to see and to message.`,
       hasWay: true,
     };
-  if (w.held)
+  if (kind === "holder")
     return {
       move: w.open ? "See who held a seat" : "Open to see who",
       way: "Through a fractional",
@@ -234,29 +251,11 @@ export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { mo
       wayLong: "A fractional held a seat here. The name shows once it is open.",
       hasWay: true,
     };
-  if (role)
+  if (kind === "role")
     return { move: "Reply to the posting", way: "No path yet", go: w.open ? "posting" : "open", goText: w.open ? "See the posting" : "Open it to see the posting", long: "Reply to the posting this week. An open role is the most direct signal.", wayLong: "None yet. Nobody you know is on file here.", hasWay: false };
   if (row.band === "Low")
     return { move: "Follow it for now", way: "No path yet", go: "follow", goText: "Follow it", long: "Follow it for now. Merlin tells you when something new happens there.", wayLong: "None yet. Nobody you know is on file here.", hasWay: false };
   return { move: "Find a way in", way: "No path yet", go: "warm", goText: "Find a way in", long: "Find someone who knows them before writing cold.", wayLong: "None yet. Nobody you know is on file here.", hasWay: false };
-}
-
-/** The ideal client against a company's free facts, in words: which parts match, which are not on file. Never a number. */
-export function fitWords(icp: Icp | null | undefined, facts: { industry?: string | null; employees?: string | null; revenue?: string | null; country?: string | null }): string {
-  if (!icp || !(icp.industries.length || icp.employees.length || icp.revenue.length || icp.countries.length)) return "No ideal client yet. Set it and Merlin narrows the ball to your kind of client.";
-  type Part = { name: string; asked: boolean; on: string | null | undefined; ok: (v: string) => boolean };
-  const parts: Part[] = ([
-    { name: "industry", asked: icp.industries.length > 0, on: facts.industry, ok: (v) => icp.industries.some((x) => x.toLowerCase() === v.toLowerCase()) },
-    { name: "size", asked: icp.employees.length > 0, on: facts.employees, ok: (v) => icp.employees.includes(v) },
-    { name: "revenue", asked: icp.revenue.length > 0, on: facts.revenue, ok: (v) => icp.revenue.includes(v) },
-    { name: "country", asked: icp.countries.length > 0, on: facts.country, ok: (v) => icp.countries.some((x) => x.toLowerCase() === v.toLowerCase() || (x === "United States" && /^(US|USA)$/i.test(v))) },
-  ] as Part[]).filter((p) => p.asked);
-  const yes = parts.filter((p) => p.on && p.ok(p.on)).map((p) => p.name);
-  const unknown = parts.filter((p) => !p.on).map((p) => p.name);
-  const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
-  if (yes.length === parts.length) return parts.length === 1 ? `Its ${parts[0].name} matches your ideal client.` : `All ${parts.length} parts of your ideal client match.`;
-  const said = yes.length ? `Its ${list(yes)} ${yes.length === 1 ? "matches" : "match"} your ideal client.` : "In your ideal client.";
-  return unknown.length ? `${said} ${list(unknown).replace(/^./, (c) => c.toUpperCase())} ${unknown.length === 1 ? "is" : "are"} not on file.` : said;
 }
 
 /** Room kept at each end of the timeline, as a share of its width, so a dot today stays inside. */
@@ -278,6 +277,40 @@ export function timeline(sigs: readonly Pick<RadarSigView, "at">[], today: strin
   });
   return { dots };
 }
+
+/**
+ * FUNC-5: what one company's lane on the overview timeline draws. Every dated signal inside the window is a dot on
+ * its own day. Anything else on file is one mark at the left edge, with words that say what it is: a signal from
+ * before the window ("Open role in Dec 2025", never a dot placed as if it were inside), a state still true with no
+ * date ("Still true as of ..."), or a signal with no date at all ("Date not on file"). So a company with any signal
+ * always has at least one mark.
+ */
+export interface LaneMarks<S> {
+  /** Dated inside the window, newest first. */
+  dots: S[];
+  /** The one mark at the left edge, or null when there is nothing outside the window. */
+  edge: { why: "before" | "ongoing" | "undated"; sig: S; n: number } | null;
+}
+export function laneMarks<S extends Pick<RadarSigView, "at"> & { ongoing?: boolean }>(sigs: readonly S[], today: string, spanDays: number): LaneMarks<S> {
+  const ms = (d: string) => Date.parse(`${d}T12:00:00Z`);
+  const now = ms(today);
+  const from = now - spanDays * 86_400_000;
+  const dated = sigs.filter((g) => !!g.at && ms(g.at!) <= now).sort((a, b) => ms(b.at!) - ms(a.at!));
+  const dots = dated.filter((g) => ms(g.at!) >= from);
+  const before = dated.filter((g) => ms(g.at!) < from);
+  const loose = sigs.filter((g) => !g.at || ms(g.at) > now);
+  const ongoing = loose.filter((g) => g.ongoing);
+  const edge = before.length
+    ? { why: "before" as const, sig: before[0], n: before.length + loose.length }
+    : ongoing.length
+      ? { why: "ongoing" as const, sig: ongoing[0], n: loose.length }
+      : loose.length
+        ? { why: "undated" as const, sig: loose[0], n: loose.length }
+        : null;
+  return { dots, edge };
+}
+/** A signal with no date on file, as the timeline's left-edge mark says it. */
+export const DATE_NOT_ON_FILE = "Date not on file";
 
 /** How many rows each tuning group is behind ("Behind 4 of 16 companies"). */
 export function groupCounts(rows: readonly Pick<RadarRow, "kinds">[]): Record<TuneGroup, number> {

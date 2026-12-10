@@ -185,7 +185,11 @@ async function main() {
   const tl = CM.timeline([{ at: ago(0) }, { at: ago(400) }], ago(0));
   check("the side panel's timeline leaves out a dot older than 12 months", tl.dots[0] !== null && tl.dots[1] === null, tl);
   const cb = src("app/post/ui3/Crystal.tsx");
-  check("the page's timeline draws only the dots inside its six months, and says when an older one was", /dayMs\(g\.at!\) >= now - span/.test(cb) && /data-before/.test(cb));
+  // FUNC-5 (owner QA audit): the lane's marks moved to crystalModel.ts laneMarks, so this reads what it returns, not
+  // the page's source. Still only dots inside the six months, and an older one said by its month at the left edge.
+  const lm = CM.laneMarks([{ at: ago(3) }, { at: ago(400) }], ago(0), 182);
+  check("the page's timeline draws only the dots inside its six months, and says when an older one was", lm.dots.length === 1 && lm.dots[0].at === ago(3) && lm.edge?.why === "before" && lm.edge.sig.at === ago(400) && /laneMarks\(/.test(cb) && /data-before/.test(cb), lm);
+  check("FUNC-5: a company with only an older, an undated or a still-true signal still has a mark", CM.laneMarks([{ at: ago(400) }], ago(0), 182).edge?.why === "before" && CM.laneMarks([{ at: null }], ago(0), 182).edge?.why === "undated" && CM.laneMarks([{ at: null, ongoing: true }], ago(0), 182).edge?.why === "ongoing" && CM.laneMarks([], ago(0), 182).edge === null);
 
   console.log("\nTwenty cards, then Show more");
   check("the page draws the first 20 and adds 20 a tap", /export const CB_PAGE = 20/.test(cb) && /list\.slice\(0, showN\)/.test(cb) && /page\.map\(\(r\) =>/.test(cb) && /Show \{Math\.min\(CB_PAGE, list\.length - page\.length\)\} more/.test(cb));
@@ -197,7 +201,8 @@ async function main() {
 
   console.log("\nThe fit counts out of every criterion asked");
   const model = src("app/post/ui3/model.ts");
-  check("fitFor counts out of every criterion asked once anything is on file", /of: p\.known \? p\.asked : 0/.test(model));
+  // Changed (owner QA audit DATA-2): the count is out of the parts on file, and the parts not on file are counted apart.
+  check("fitFor counts out of the parts on file, and its words count the rest apart", /of: p\.known, asked: p\.asked/.test(model) && /fitCountWords\(/.test(model));
 }
 
 try {

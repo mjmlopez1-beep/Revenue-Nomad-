@@ -22,10 +22,11 @@ import { NO_SIGNALS_TODAY, RADAR_RANGES, RANGE_RULE, STRENGTH_LEGEND, type Radar
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
 import { takeOpenedActNow, useApp } from "../shell/pages";
 import { useCrystalClick } from "../CrystalOpen";
-import { dateWords, kindLabel, latestAt, sigLine, sigParts, sigWhen, sourcesLine, stillWords, strengthOf, todayOnly } from "../crystal/crystalModel";
+import { DATE_NOT_ON_FILE, dateWords, kindLabel, laneMarks, latestAt, sigLine, sigParts, sigWhen, sourcesLine, stillWords, strengthOf, todayOnly } from "../crystal/crystalModel";
 import { crystalButton, pipeAddable } from "../todayModel";
 import { useUi } from "../ui";
-import type { CoInfo } from "../model";
+import { shown, type CoInfo } from "../model";
+import { wayInKind } from "@/lib/wayIn";
 import { useUi3Head } from "./head";
 import { goTargets, pipeAddedToast, useCoActs } from "./data";
 import { useTargetIds } from "../pipelineStore";
@@ -383,6 +384,10 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
     }
   };
   const dec = i.c.hidden || mine.length ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring/i.test(x.p.cells.relationship?.s === "value" ? x.p.cells.relationship.v : "")) ?? null;
+  // The way in, by the one decision Home, the table view and the company page share (lib/wayIn.ts): someone they know, then
+  // who decides, then the fractional who held a seat there (named only where the record shows the name).
+  const holder = i.c.hidden ? null : i.engs.find((e) => !e.yours && e.cells.operator?.s === "value" && shown(e.cells.status) !== "Open role") ?? null;
+  const wayKind = wayInKind({ know: mine.length > 0, buyer: !!dec, holder: !!holder });
   const draftRef = dec ? { companyId: i.c.id, recordId: dec.p.id, label: dec.p.cells.name?.s === "value" ? dec.p.cells.name.v : undefined, named: true } : mine[0] ? { companyId: i.c.id, knownKey: mine[0].key, recordId: mine[0].record, label: mine[0].name, named: true } : null;
   return (
     <article className={`op${open ? " open" : ""}${r.fresh ? " fresh" : ""}`} data-card={row.id}>
@@ -402,9 +407,16 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
         <div className="op-opp">
           <b>{oppTitle(row, fn)}</b>
           <span>{sigLine(first.line, sigWhen(first, today))}</span>
+          {wayKind === "holder" && holder?.cells.operator?.s === "value" && (
+            <span className="op-who" data-way-kind="holder">
+              Held a seat there
+              <Av name={String(holder.cells.operator.v)} s={24} />
+              {String(holder.cells.operator.v).split(" ")[0]}
+            </span>
+          )}
           {(mine.length > 0 || dec) && (
-            <span className="op-who">
-              {mine.length ? "You know" : "Who decides"}
+            <span className="op-who" data-way-kind={wayKind}>
+              {wayKind === "know" ? "You know" : "Who decides"}
               {mine.map((p) => (
                 <PersonBtn key={p.key} r={{ companyId: i.c.id, knownKey: p.key, recordId: p.record, label: p.name, named: true }}>
                   <Av name={p.name} s={24} />
@@ -538,7 +550,8 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
 
 const LANES = 8;
 /** One row of the timeline's list beside it, and one lane (the brand's split): the same height, so each company lines up. */
-const RV_ROW = 76;
+/** A lane beside the list: room for the name, two lines of what happened (FUNC-5: it wraps, never cut mid sentence) and when. */
+const RV_ROW = 96;
 function River({ rows, today, fn, any, only, setOnly }: { rows: CRow[]; today: string; fn: string | null; any: boolean; only: string | null; setOnly: (id: string | null) => void }) {
   const c = useApp();
   // The brand (RN_SKIN, the owner's reference): on a desktop, the companies as a list beside a narrower timeline.
@@ -674,10 +687,19 @@ function River({ rows, today, fn, any, only, setOnly }: { rows: CRow[]; today: s
             // Every dated signal inside the six months, at its own day. One from before them is no dot (owner audit
             // 2026-12-03: a Dec 2025 dot sat at the left edge as if it were July): a lane with nothing newer says when it was.
             // A state with no date (a leadership gap) is no dot: the lane reads Still true as of its last check, never a dot at Now.
-            const dated = (r.row.sigs ?? []).filter((g) => g.at && dayMs(g.at) <= now);
-            const sigs = dated.filter((g) => dayMs(g.at!) >= now - span);
-            const before = sigs.length ? null : dated.sort((a, b) => dayMs(b.at!) - dayMs(a.at!))[0] ?? null;
-            const ongoing = !sigs.length && !before && (r.row.sigs ?? []).some((g) => g.ongoing);
+            // FUNC-5: every signal is a mark (crystalModel.ts laneMarks). A dated one inside the six months is a dot on its
+            // day; anything else is one mark at the left edge with words (from before the six months, still true with
+            // no date, or no date on file), so a company with signals never has an empty lane.
+            const marks = laneMarks(r.row.sigs ?? [], today, 182);
+            const sigs = marks.dots;
+            const edge = marks.edge;
+            const edgeWords = !edge
+              ? ""
+              : edge.why === "before"
+                ? `${kindLabel(edge.sig.kind, null)} in ${new Date(dayMs(edge.sig.at!)).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })}`
+                : edge.why === "ongoing"
+                  ? stillWords(edge.sig.checked, today)
+                  : `${kindLabel(edge.sig.kind, null)} · ${DATE_NOT_ON_FILE}`;
             const name = r.row.name ?? coTitle(r.i);
             const facts = r.i.c.hidden && !r.row.name ? coFacts(r.i) : "";
             const hot = sigs.some((g) => now - dayMs(g.at!) < 7 * DAY);
@@ -693,15 +715,18 @@ function River({ rows, today, fn, any, only, setOnly }: { rows: CRow[]; today: s
               >
                 <rect x="0" y={y - LH / 2 + 2} width={W} height={LH - 4} rx="12" className="rv-hit" />
                 <line x1={lx} x2={rx} y1={y} y2={y} className="rv-base" />
-                {ongoing && (
-                  <text className="rv-on" x={lx + 8} y={y - 8}>
-                    {stillWords((r.row.sigs ?? []).find((g) => g.ongoing)?.checked, today)}
-                  </text>
-                )}
-                {before && (
-                  <text className="rv-on" x={lx + 8} y={y - 8} data-before>
-                    {`${kindLabel(before.kind, null)} in ${new Date(dayMs(before.at!)).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })}`}
-                  </text>
+                {edge && (
+                  <g data-edge-mark={edge.why}>
+                    <circle cx={lx + 8} cy={y} r="5" className="rv-dot old" onMouseEnter={(e) => show(e, edge.sig.line, edgeWords)} onMouseLeave={() => setTip(null)}>
+                      <title>{`${edge.sig.line}. ${edgeWords}`}</title>
+                    </circle>
+                    {/* Its words sit above the lane, clear of the dots; with dots on the lane the mark's tooltip says them. */}
+                    {!sigs.length && (
+                      <text className="rv-on" x={lx + 8} y={y - 10} {...(edge.why === "before" ? { "data-before": true } : {})}>
+                        {edgeWords}
+                      </text>
+                    )}
+                  </g>
                 )}
                 {sigs.map((g, k) => {
                   const fresh = now - dayMs(g.at!) < 7 * DAY;
@@ -743,7 +768,7 @@ function River({ rows, today, fn, any, only, setOnly }: { rows: CRow[]; today: s
                     </text>
                     <text className="rv-s" x="42" y={y + 15}>
                       {facts ? `${facts.length > 30 ? `${facts.slice(0, 29)}…` : facts}` : GROUP_WORD[r.group]}
-                      {hot ? " · new this week" : ongoing ? " · still true" : ""}
+                      {hot ? " · new this week" : edge?.why === "ongoing" && !sigs.length ? " · still true" : ""}
                     </text>
                   </>
                 )}

@@ -257,7 +257,9 @@ async function main() {
   check("a role: reply to the posting; Low: follow it", CM.moveOf({ kinds: ["role"], band: "High" }, way({})).move === "Reply to the posting" && CM.moveOf({ kinds: ["gap"], band: "Low" }, way({})).go === "follow");
   check("when: dated facts only, never a predicted window", CM.whenWords([0, 1]) === "Open now" && CM.whenWords([0, 3], [{ at: "2026-11-20" }, { at: "2026-10-02" }], "2026-11-25") === "Signal Nov 20" && CM.whenWords([2, 6]) === null && CM.whenWords(undefined) === null && CM.whenLong([0, 1]) === "Hiring now" && CM.whenLong([2, 6]) === null);
   check("no when-words or panel line says months ahead", [CM.whenWords([0, 3], [{ at: "2026-11-20" }], "2026-11-25"), CM.whenWords([2, 6], [], "2026-11-25"), CM.whenLong([0, 3]), CM.whenLong([2, 6])].every((x) => !x || !/months|within|likely in/i.test(x)));
-  check("fit in words, never a number", !/\d/.test(CM.fitWords({ industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: [] }, { industry: "SaaS", employees: null })) && /not on file/.test(CM.fitWords({ industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: [] }, { industry: "SaaS", employees: null })));
+  // DATA-2 (owner QA audit): the table view's fit line is the list's own fit (ui3/model.ts fitFor and fitCount), the same
+  // count and wording, so "fit in words, never a number" (a second, four-part score in crystalModel.fitWords) is gone.
+  check("the page has no second fit score: the panel reads the one fit", !("fitWords" in CM) && /fitFor\(i, ui\.me\)/.test(readFileSync(new URL("../app/post/crystal/CrystalBall.tsx", import.meta.url), "utf8")));
   check("sources never name LinkedIn or Sales Navigator", !/linkedin|navigator/i.test(Object.values(CM.SOURCE_OF).join(" ")));
   check("moved places counts companies whose place changed", CM.movedCount(["a", "b", "c"], ["b", "a", "c"]) === 2 && CM.movedCount(["a"], ["a"]) === 0);
   check("the timeline is the last 12 months up to today, with no window ahead", (() => {
@@ -404,7 +406,11 @@ async function main() {
   check("the gap is not new this week (the page's own count)", !isNew("h"));
   check("the table's When column says Still true (as of the day Merlin checked) for a gap, and an old hire's month for a hire", /^Still true( as of .+)?$/.test(CM.whenWords(null, rowOf("h")?.sigs ?? [], vn!.today) ?? "") && CM.whenWords(null, [{ at: "2023-02-01" }], vn!.today) === "Signal Feb 2023");
   const ui3Src = readFileSync(new URL("../app/post/ui3/Crystal.tsx", import.meta.url), "utf8");
-  check("the timeline never puts an undated signal at Now (it reads Ongoing) and keeps an old one at its left edge", /ongoing && \(/.test(ui3Src) && /Math\.max\(lx \+ 8, Math\.min\(rx - 8, x\(g\.at!\)\)\)/.test(ui3Src));
+  // Changed (owner QA audit FUNC-5): the lane's marks moved to crystalModel.ts laneMarks, so this reads what it returns.
+  {
+    const lm = CM.laneMarks([{ at: null, ongoing: true }, { at: "2023-02-01" }], vn!.today, 182);
+    check("the timeline never puts an undated signal at Now (it is a mark at the left edge) and keeps an old one at its left edge", lm.dots.length === 0 && lm.edge?.why === "before" && CM.laneMarks([{ at: null, ongoing: true }], vn!.today, 182).edge?.why === "ongoing" && /laneMarks\(/.test(ui3Src) && /cx=\{lx \+ 8\}/.test(ui3Src), lm);
+  }
 
   // Phase 2 (p2nav): one strength scale everywhere, Today means today.
   {

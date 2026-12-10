@@ -107,7 +107,9 @@
 .u3p .rv-split .rv-li-b { min-width: 0; flex: 1; }
 .u3p .rv-split .rv-li-h { flex-wrap: nowrap; min-width: 0; }
 .u3p .rv-split .rv-li-h b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.u3p .rv-split .rv-li-b > span, .u3p .rv-split .rv-li-b > small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* FUNC-5: what happened wraps to two lines instead of being cut mid sentence; when it happened stays on one. */
+.u3p .rv-split .rv-li-b > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.u3p .rv-split .rv-li-b > small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .u3p .rv-split .rv-tl { min-width: 0; }
 .u3p .rv-split .rv-tl svg { width: 100%; height: auto; }
 .u3p .rv-split .rv-hit { rx: 0; }
