@@ -754,7 +754,7 @@ section("pending", async () => {
   const pv = await p.view();
   check("the credit history marks each one as waiting", pv.ledger.filter((l) => l.pending && l.delta === 0).length === 6, pv.ledger.slice(0, 7));
   const notAdmin = await p.act({ type: "confirmSeat", engagementId: add.json?.id });
-  check("only an admin confirms a seat", notAdmin.status === 400 && /Only admins/.test(notAdmin.json?.error ?? ""), notAdmin.json);
+  check("only an admin confirms a seat", notAdmin.status === 403 && /Only admins/.test(notAdmin.json?.error ?? ""), notAdmin.json);
   const adm = await admin();
   if (!adm) return skip("confirming a seat", "no admin account on this server");
   const list = (await adm.view()).admin?.pendingSeats ?? [];

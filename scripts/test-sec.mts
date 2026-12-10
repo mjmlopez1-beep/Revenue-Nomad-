@@ -632,7 +632,7 @@ console.log("\n5. In Chromium: no policy violation on any kind of page, and the 
     await page.goto(BASE + "/?p=fractionals", { waitUntil: "domcontentloaded" });
     await settle(page);
     const cardOf = async (name: RegExp) => {
-      await page.locator("article.cm-card", { hasText: name }).first().click({ timeout: 10_000, position: { x: 12, y: 12 } }).catch(() => {});
+      await page.locator(".cm-card", { hasText: name }).first().click({ timeout: 10_000, position: { x: 12, y: 12 } }).catch(() => {});
       await page.waitForTimeout(500);
       const tab = page.getByRole("dialog").getByRole("tab", { name: /Seats/ }).first();
       if (await tab.count()) await tab.click().catch(() => {});

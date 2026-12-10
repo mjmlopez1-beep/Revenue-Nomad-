@@ -1083,7 +1083,7 @@ section("benchmarks", async () => {
   check("a row for every function, AI GTM and Finance included", fns.length === 17 && fns.includes("AI GTM") && fns.includes("Finance"), fns);
   check(
     "each function has a row for All and for every client revenue band",
-    fns.every((fn) => REVENUE.every((rev) => rows.filter((r) => r.function === fn && r.revenue === rev).length === 1)) && rows.length === fns.length * REVENUE.length,
+    fns.every((fn) => REVENUE.every((rev) => rows.filter((r) => r.function === fn && r.revenue === rev).length === 1)) && rows.filter((r) => r.revenue !== "Size not on file").length === fns.length * REVENUE.length && rows.every((r) => REVENUE.includes(r.revenue) || r.revenue === "Size not on file"),
     rows.length,
   );
   const stats = rows.flatMap((r) => [r.monthly, r.hourly]);
