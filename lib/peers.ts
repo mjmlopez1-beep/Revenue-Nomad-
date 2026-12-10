@@ -26,6 +26,7 @@
  * that company (and its open roles' postings) opens for the member it went to, free (giftCompany).
  */
 import { randomBytes } from "crypto";
+import { initials } from "./initials";
 import { ownTitle } from "./memberName";
 import { publicBase } from "./links";
 import { ActionError, fractionalInternals as F, isAdmin, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
@@ -151,15 +152,7 @@ function madeUpSeed(seed: Seed): boolean {
   return v;
 }
 
-const initialsOf = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w[0])
-    .filter((c) => /\p{L}/u.test(c))
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
+const initialsOf = initials;
 
 /** Where the viewer's latest conversation with a member stands. */
 function threadOf(x: Ctx, otherId: string): PeerRec["thread"] | undefined {

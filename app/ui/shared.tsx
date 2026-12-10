@@ -419,14 +419,8 @@ export function Num({ children }: { children: ReactNode }) {
   return <span className="num">{children}</span>;
 }
 
-export const initials = (s: string) =>
-  s
-    .replace(/\(.*?\)/g, "")
-    .split(/\s+/)
-    .filter((w) => /[a-z0-9]/i.test(w))
-    .slice(0, 2)
-    .map((w) => w[0].toUpperCase())
-    .join("") || "?";
+import { initials } from "@/lib/initials";
+export { initials };
 /**
  * The tiles a monogram (a company with no logo, a person with no picture) can take: brand tints
  * only, each with pine or ink letters. Never a hue of its own (no violet, no pink, nothing near

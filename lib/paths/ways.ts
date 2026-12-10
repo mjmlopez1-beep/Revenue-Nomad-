@@ -34,7 +34,7 @@ import { factsOf, foundFor, pathsOn, shownName, who, type Found } from "./index"
 import { worldOf } from "./world";
 import { warmLayersOf, type WarmLayers } from "./layers";
 import {
-  EST, HOW_ESTIMATED, WAY_BANDS, betweenWords, compareRoutes, estRaw, evidenceWords, fitLevel, freshOf, initialsOf, isHigh, linkStrength, bandOf, relBandOf, mapPoint, monthDay, oddsFallback, oddsIdx, placeAxis, roundEst, splitLine, spreadBox, strongestOf, wayBandOf, wayCoarse, companyScore, routeTypeOf,
+  EST, HOW_ESTIMATED, WAY_BANDS, betweenWords, compareLevels, compareRoutes, levelOfEvidence, routeLevel, estRaw, evidenceWords, fitLevel, freshOf, initialsOf, isHigh, linkStrength, bandOf, relBandOf, mapPoint, monthDay, oddsFallback, oddsIdx, placeAxis, roundEst, splitLine, spreadBox, strongestOf, wayBandOf, wayCoarse, companyScore, routeTypeOf,
   type Evidence, type OddsBand, type PathBand, type Split, type Zone,
 } from "./rank";
 import { networkOn } from "../google/types";
@@ -312,7 +312,7 @@ interface Link {
 const linkOf = (cx: Cx, l: Link): RouteLink => {
   const strength = linkStrength(l.ev, cx.nowMs);
   const top = strongestOf(l.ev, cx.nowMs);
-  return { band: bandOf(strength), rel: relBandOf(l.ev, cx.nowMs), ...(!top || top.kind === "none" ? { none: true } : {}), strength: Math.round(strength * 100) / 100, words: top ? evidenceWords(top, cx.nowMs, l.at) : evidenceWords({ kind: "none" }, cx.nowMs) };
+  return { band: bandOf(strength), rel: relBandOf(l.ev, cx.nowMs), ...(!top || top.kind === "none" ? { none: true } : {}), level: levelOfEvidence(top), strength: Math.round(strength * 100) / 100, words: top ? evidenceWords(top, cx.nowMs, l.at) : evidenceWords({ kind: "none" }, cx.nowMs) };
 };
 const seatEv = (x: WSeat | undefined): Evidence => ({ kind: "seat", active: !!x?.active, endYear: x && !x.active ? yearOfIdx(x.to) : null });
 const reportedEv = (x: WSeat | undefined): Evidence => ({ kind: "reported", active: !!x?.active, endYear: x && !x.active ? yearOfIdx(x.to) : null });
@@ -824,6 +824,7 @@ function build(cx: Cx, companyId: string, d: Draft, sig: Signals): Built {
     fresh: freshOf(d.tops.map((t) => t.e), cx.nowMs),
     src: d.src,
   };
+  view.level = routeLevel(view);
   return {
     view,
     shape: { id, hops, between, links: d.links.map((l) => l.band), decides: d.decides, est, ...(src.length ? { src } : {}) },
@@ -882,7 +883,8 @@ export function routesAt(cx: Cx, companyId: string, fit: number): { all: Built[]
     seen.add(b.view.id);
     all.push(b);
   }
-  all.sort((a, b) => compareRoutes({ raw: a.raw, handoffs: a.view.between, decides: a.view.decides, tie: a.tie }, { raw: b.raw, handoffs: b.view.between, decides: b.view.decides, tie: b.tie }));
+  // FUNC-4: the strongest level first (warm, then known, then cold), then the ranking inside a level.
+  all.sort((a, b) => compareLevels(routeLevel(a.view), routeLevel(b.view)) || compareRoutes({ raw: a.raw, handoffs: a.view.between, decides: a.view.decides, tie: a.tie }, { raw: b.raw, handoffs: b.view.between, decides: b.view.decides, tie: b.tie }));
   becauseOf(all);
   return { all, sig };
 }
@@ -1200,6 +1202,7 @@ export function getInOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Ge
       best,
       way: c.top ? c.top.view.way : null,
       wayType: c.top ? c.top.view.type : null,
+      level: c.top ? routeLevel(c.top.view) : null,
       via: c.name ? viaWords(c.top?.view) : null,
       band: c.top ? c.top.view.links[0].rel : null,
       x: xs[i],
@@ -1374,7 +1377,9 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
       locked: !visible,
       fit: fitC[i],
       fitWords: traits[i].words,
-      fitOf: traits[i].known ? traits[i].asked : 0,
+      // DATA-2: out of the parts on file, with every part asked beside it (the one wording says how many are missing).
+      fitOf: traits[i].known,
+      fitAsked: traits[i].asked,
       fitBand: traits[i].band,
       fitOrder: fitOrder(traits[i]),
       odds: c.odds.band,
@@ -1384,6 +1389,7 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
       best: top ? top.view.est : null,
       way: top ? top.view.way : null,
       wayType: top ? top.view.type : null,
+      level: top ? routeLevel(top.view) : null,
       band: top ? top.view.links[0].rel : null,
       src: top ? top.src : null,
       via,

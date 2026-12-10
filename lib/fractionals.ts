@@ -24,6 +24,7 @@
  * Never a person key, a source id, an email, or a member's Google network.
  */
 import { cardCases } from "./evidenceWire";
+import { initials } from "./initials";
 import { claimToken } from "./claimToken";
 import { fractionalInternals as F, inviteCode, loadSeed, normName, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { ownTitle as profileTitle } from "./memberName";
@@ -125,15 +126,7 @@ function baseOf(seed: Seed, s: State): Base[] {
   return out;
 }
 
-const initialsOf = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w[0])
-    .filter((c) => /\p{L}/u.test(c))
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
+const initialsOf = initials;
 
 /** Out of the directory: they said no, or turned Referral partners off, or closed their account (State.closures). */
 /** A member who hides their name on their seats is out of it too: the directory is names and seats. */

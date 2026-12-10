@@ -23,7 +23,7 @@ import { TerraceDoor } from "./terrace";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import { routeTextOf, type RouteStepView, type RouteText, type RouteView } from "@/lib/paths/types";
-import { ROUTE_TYPE_HINT, type RouteType } from "@/lib/paths/rank";
+import { PATH_LEVEL_HINT, PATH_LEVEL_WORDS, routeLabel, routeLevel, type RouteType } from "@/lib/paths/rank";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
 import { useClayTarget, useRecipientEmail } from "../recipient";
@@ -225,7 +225,10 @@ export function Ui3Warm() {
   // One label scheme for one path (owner audit 2026-12-03): the chip names the kind of way in, the same words as
   // Target Companies (routeTypeWord), and how warm each hand-off is stays on its step ("Good relationship").
   // Never "Long shot" beside "Good relationship" for the same path. The band still orders the routes.
-  const kindWord: RouteType | null = type ? (direct ? type : "Warm intro") : null;
+  // FUNC-4: the three named levels (warm, known, cold) from the one function (rank.ts routeLevel). A path through
+  // someone the member has not met is never called a Warm intro or a Direct connection.
+  const level = route ? (cold ? "cold" : routeLevel(route)) : null;
+  const kindWord: string | null = type && level ? routeLabel({ between, level }) : null;
   // A decider whose name is still locked: "whoever decides", never "Write to their decision maker".
   const targetFirst = target ? (target.locked && !target.company ? "whoever decides" : target.company ? target.label.charAt(0).toLowerCase() + target.label.slice(1) : target.label.split(" ")[0]) : "them";
   const rowOf = rows.find((r) => r.id === id) ?? null;
@@ -255,8 +258,8 @@ export function Ui3Warm() {
       )
     ) : (
       <>
-        {target?.label} at {name} is in your network
-        {route.decides ? ", and decides on fractional hires" : ""}.
+        {target?.label} at {name} is in your {level === "known" ? "contacts" : "network"}
+        {route.decides ? ", and decides on fractional hires" : ""}.{level === "known" ? " You have not met yet." : ""}
       </>
     )
   ) : (
@@ -461,15 +464,15 @@ export function Ui3Warm() {
               )}
               <div className="m-toolbar">
                 {route && type && kindWord && (
-                  <Chip kind={direct ? "forest" : "cobalt"} sm title={ROUTE_TYPE_HINT[kindWord]}>
-                    <span className="wp-type" data-route-type={type}>
+                  <Chip kind={direct ? "forest" : "cobalt"} sm title={PATH_LEVEL_HINT[level ?? "cold"]}>
+                    <span className="wp-type" data-route-type={type} data-path-level={level ?? undefined} data-level-word={level ? PATH_LEVEL_WORDS[level] : undefined}>
                       {kindWord}
                     </span>
                   </Chip>
                 )}
                 {routes.length > 1 && (
                   <button type="button" className="m-btn m-btn-secondary" onClick={() => setAlt(a === 0 ? 1 : 0)}>
-                    {a === 0 ? `Explore ${routes.length - 1} alternative ${routes.length > 2 ? "paths" : "path"}` : "Back to the warmest path"}
+                    {a === 0 ? `Explore ${routes.length - 1} alternative ${routes.length > 2 ? "paths" : "path"}` : "Back to the strongest path"}
                   </button>
                 )}
               </div>

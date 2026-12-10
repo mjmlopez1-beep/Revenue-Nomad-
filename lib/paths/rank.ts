@@ -21,6 +21,7 @@
  * The weights are EST below. They are a first estimate: plans record what happened at each step
  * (lib/paths/plan.ts, counts only), so they can be calibrated later.
  */
+import { initials } from "../initials";
 
 export type PathBand = "Strong" | "Good" | "Fading" | "Cold";
 export type OddsBand = "High" | "Medium" | "Low";
@@ -311,6 +312,47 @@ export const ROUTE_TYPE_HINT: Record<RouteType, string> = {
   "Direct connection": "You know them yourself. Nobody in between, so you write to them directly.",
   "Direct outreach": "Nobody in between and you haven't met, so it is a direct note that leans on timing.",
 };
+/**
+ * How well the member knows the first person on a route, in three named levels (FUNC-4). One function decides it, from
+ * what the first link rests on, and every page reads it:
+ *   warm  : a real tie (mail, meetings, messages, shared work, a peer or a connection on Merlin, a seat there);
+ *   known : in the member's contacts or LinkedIn, or invited, and never met;
+ *   cold  : nobody the member knows is on the path, a note out of the blue.
+ * A route is never called warm, a Warm intro or a Direct connection, unless its level is warm.
+ */
+export type PathLevel = "warm" | "known" | "cold";
+export const PATH_LEVELS: readonly PathLevel[] = ["warm", "known", "cold"];
+export const PATH_LEVEL_WORDS: Record<PathLevel, string> = { warm: "Warm", known: "Known, not met", cold: "Cold" };
+export const PATH_LEVEL_HINT: Record<PathLevel, string> = {
+  warm: "Warm: you have a real tie to the first person on this path.",
+  known: "Known: they are in your contacts or your LinkedIn, and you have not met yet.",
+  cold: "Cold: nobody you know is on this path, so it is a note out of the blue.",
+};
+const KNOWN_ONLY: ReadonlySet<Evidence["kind"]> = new Set(["linkedin", "contact", "invited"]);
+/** The level of one link, from the strongest thing it rests on (null: nothing at all). */
+export const levelOfEvidence = (top: Evidence | null | undefined): PathLevel => (!top || top.kind === "none" ? "cold" : KNOWN_ONLY.has(top.kind) ? "known" : "warm");
+/**
+ * A route's level: its first link's (how the member knows the first person). An answer from before links carried
+ * a level is read from the link's own words, which say "not met" and "never met" in full.
+ */
+export function routeLevel(r: { type?: string | null; src?: string | null; links: readonly { level?: PathLevel; none?: boolean; words: string }[] } | null | undefined): PathLevel {
+  const l = r?.links[0];
+  if (!r || !l || l.none || r.src === "direct" || r.type === "Direct outreach" || /never met/i.test(l.words)) return "cold";
+  if (l.level) return l.level;
+  return /\bnot met\b|not connected yet/i.test(l.words) ? "known" : "warm";
+}
+const LEVEL_RANK: Record<PathLevel, number> = { warm: 2, known: 1, cold: 0 };
+/** Strongest first: a warm path before a known one before a cold note. Zero keeps the order the routes came in. */
+export const compareLevels = (a: PathLevel, b: PathLevel) => LEVEL_RANK[b] - LEVEL_RANK[a];
+/**
+ * The one label a route shows, from its type and its level: "Warm intro" and "Direct connection" only for a warm
+ * path; a path through (or to) someone the member has not met says so; a cold note is Direct outreach.
+ */
+export function routeLabel(r: { between: number; level: PathLevel }): string {
+  if (r.level === "cold") return "Direct outreach";
+  if (r.between <= 0) return r.level === "warm" ? "Direct connection" : "In your contacts, not met";
+  return r.level === "warm" ? "Warm intro" : "Intro through a contact, not met";
+}
 /** The map's axis across. */
 export const WAY_AXIS = "How warm your way in is";
 
@@ -602,12 +644,8 @@ export function freshOf(evidence: readonly (Evidence | null)[], nowMs: number): 
 /* ---------- words ---------- */
 
 /** Two letters for a person or a company with no picture: "Jake Moreno" is JM, "Acme" is AC. */
-export function initialsOf(name: string): string {
-  const w = name.replace(/[^\p{L}\p{N}\s'-]/gu, " ").trim().split(/\s+/).filter(Boolean);
-  if (!w.length) return "?";
-  if (w.length === 1) return w[0].slice(0, 2).toUpperCase();
-  return (w[0][0] + w[w.length - 1][0]).toUpperCase();
-}
+/** The one initials helper (lib/initials): a path's node and every list show the same letters. */
+export const initialsOf = initials;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "Oct 24" within the last year, else "Oct 2024". */

@@ -23,7 +23,7 @@ import { FIND_MIN, FIND_PLACEHOLDER, MORE_WORDS, PASS_CREDIT, inviteText, passNo
 import { gmailLink } from "@/lib/moveNote";
 import { FindOnLinkedIn, noEmailWords } from "./NoEmail";
 import { copyText } from "./hooks";
-import { IconUsers, IconX, useToast } from "../ui/shared";
+import { IconUsers, IconX, initials, useToast } from "../ui/shared";
 import { Chip } from "../ui/system";
 import { Sheet, useUi } from "./ui";
 import { findPeers, loadInviteTo, loadPicks, peersAct, usePeers } from "./peersStore";
@@ -33,14 +33,6 @@ import { makeBlock } from "@/lib/proposals/library";
 import type { ProposalBlock } from "@/lib/proposals/types";
 import "./peers.css";
 
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
 
 export function Avatar({ name, initials: ini, small }: { name: string; initials?: string; small?: boolean }) {
   return (

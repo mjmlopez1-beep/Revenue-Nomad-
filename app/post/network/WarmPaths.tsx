@@ -24,14 +24,15 @@
  *              again folds it. Nothing is picked until the member taps.
  */
 import { warmLine } from "@/lib/countRules";
+import { fitCountWords } from "@/lib/idealClient";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { RouteType, WayBand, Zone } from "@/lib/paths/rank";
-import { WAY_AXIS, WAY_BANDS, ZONES, betweenWords, wayBandIdx } from "@/lib/paths/rank";
+import { WAY_AXIS, WAY_BANDS, ZONES, betweenWords, routeLabel, wayBandIdx } from "@/lib/paths/rank";
 import { EXPORT_STEPS, lockedWaysWords, namesOnlyShort, warmCounts, type RouteView, type SuggestRow, type WarmRow, type WarmView, type WaySource } from "@/lib/paths/types";
 import { gmailLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
 import { useClayTarget, useRecipientEmail } from "../recipient";
-import { IconX, TileLogo, useToast } from "../../ui/shared";
+import { IconX, TileLogo, initials, useToast } from "../../ui/shared";
 import { useCopy } from "../Credits";
 import { useUi } from "../ui";
 import { UnlockCompany } from "../company/sections/Unlock";
@@ -91,18 +92,12 @@ export const routeWords = (recommended: boolean, between: number, label: string)
   return recommended ? `Recommended: ${t}` : t.charAt(0).toUpperCase() + t.slice(1);
 };
 
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter((w) => w && w.toLowerCase() !== "and")
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
 const label = (r: WarmRow) => r.name ?? "Locked company";
 const kindOf = (r: WarmRow) => r.facts.split(" · ")[0] || "A company";
 /** The best way in, in words (Direct connection, Direct outreach, Warm intro, Good path, Long shot): never a percentage. */
-const estText = (r: Pick<WarmRow, "way" | "wayType">) => r.wayType ?? r.way ?? "None";
+/** FUNC-4: a way in through (or to) someone the member has not met never reads Warm intro or Direct connection. */
+const estText = (r: Pick<WarmRow, "way" | "wayType" | "level">) =>
+  r.level && r.level !== "warm" && (r.wayType === "Warm intro" || r.wayType === "Direct connection") ? routeLabel({ between: r.wayType === "Direct connection" ? 0 : 1, level: r.level }) : r.wayType ?? r.way ?? "None";
 /** The bands on one side of the line across, coldest to warmest: "Long shot", "Good path to Warm intro". */
 const sideBands = (rows: readonly WarmRow[], right: boolean, fallback: string) => {
   const ix = [...new Set(rows.filter((r) => r.way && r.x >= 50 === right).map((r) => wayBandIdx(r.way!)))].sort((a, b) => a - b);
@@ -110,7 +105,7 @@ const sideBands = (rows: readonly WarmRow[], right: boolean, fallback: string) =
   return ix.length === 1 ? WAY_BANDS[ix[0]] : `${WAY_BANDS[ix[0]]} to ${WAY_BANDS[ix[ix.length - 1]]}`;
 };
 /** The one fit (app/post/ui3/model.ts fitCount): criteria of the ideal client matched, out of every one it names. */
-const fitOfWords = (r: Pick<WarmRow, "fit" | "fitOf">) => (r.fitOf ? `${r.fit} of ${r.fitOf} match` : "Nothing on file to compare yet");
+const fitOfWords = (r: Pick<WarmRow, "fit" | "fitOf" | "fitAsked">) => (r.fitOf ? fitCountWords({ matched: r.fit, known: r.fitOf, asked: Math.max(r.fitAsked ?? r.fitOf, r.fitOf) }) : "Nothing on file to compare yet");
 const fitLine = (r: WarmRow) => `Fits your ideal client: ${fitOfWords(r)}${r.fitWords.length ? ` (${listWords(r.fitWords)})` : ""}.`;
 const listWords = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
@@ -712,7 +707,7 @@ function WarmTable({ rows, ex, cur, onPick }: { rows: WarmRow[]; ex: boolean; cu
       case "wpEst":
         return (
           <span className="wp-td2">
-            <strong className={cx("wp-est", (w.wayType === "Warm intro" || w.wayType === "Direct connection") && "on")}>{estText(w)}</strong>
+            <strong className={cx("wp-est", (w.wayType === "Warm intro" || w.wayType === "Direct connection") && (w.level ?? "warm") === "warm" && "on")}>{estText(w)}</strong>
             <span className="wp-bar-t" aria-hidden>
               <span style={{ width: `${w.way ? Math.round(((wayBandIdx(w.way) + 1) / WAY_BANDS.length) * 100) : 0}%` }} />
             </span>

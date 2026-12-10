@@ -26,7 +26,7 @@ import type { PeopleCount, WarmCount } from "../countRules";
 import { LINKEDIN } from "../externalSteps";
 import type { Warmth } from "../google/types";
 import type { IntroPlanView } from "./intro";
-import type { OddsBand, PathBand, RouteType, WayBand, Zone } from "./rank";
+import type { OddsBand, PathBand, PathLevel, RouteType, WayBand, Zone } from "./rank";
 import type { ExportStore } from "../linkedin/types";
 
 /* ---------- what is kept ---------- */
@@ -442,6 +442,8 @@ export interface RouteLink {
   rel: PathBand | null;
   /** The two have never met: a note out of the blue (drawn as not connected, never as a relationship). */
   none?: boolean;
+  /** Warm, known or cold (rank.ts levelOfEvidence): what this link rests on, in the three named levels. */
+  level?: PathLevel;
   strength: number;
   words: string;
   /** Where Merlin knows it from, in a few words: "Your Google contacts and calendar", "Seats on Merlin". */
@@ -542,6 +544,8 @@ export interface RouteView {
   fresh?: Freshness;
   /** Where its first link comes from. */
   src?: WaySource;
+  /** Warm, known or cold (rank.ts routeLevel): how well the member knows the first person. Routes come strongest first. */
+  level?: PathLevel;
 }
 
 /** The member's plan at a company, as the page shows it. */
@@ -608,6 +612,8 @@ export interface GetInRow {
   way: WayBand | null;
   /** The best route's type (RouteType), the label shown for it; null with no route. */
   wayType: RouteType | null;
+  /** The best route's level (rank.ts routeLevel): warm, known or cold. Never called warm unless it is. */
+  level?: PathLevel | null;
   /** The best route in a few words: "Through Casey Morgan, then Rita Vance". Null while the company is locked. */
   via: string | null;
   /** The best route's first link's relationship band (RouteLink.rel), for the phone's line: null where Merlin derives none. */
@@ -660,6 +666,8 @@ export interface WarmRow {
   fit: number;
   fitWords: string[];
   fitOf: number;
+  /** Every part the ideal client names (fitOf of them are on file): the one wording says how many are not on file. */
+  fitAsked?: number;
   fitBand?: FitBand;
   fitOrder: number;
   odds: OddsBand;
@@ -673,6 +681,8 @@ export interface WarmRow {
   way: WayBand | null;
   /** The best route's type (RouteType), the label shown for it; null with no route. */
   wayType: RouteType | null;
+  /** The best route's level (rank.ts routeLevel): warm, known or cold. Never called warm unless it is. */
+  level?: PathLevel | null;
   /** The best route's first link's relationship band (RouteLink.rel: null where Merlin derives none), and where it comes from. */
   band: PathBand | null;
   src: WaySource | null;
