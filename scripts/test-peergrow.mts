@@ -438,7 +438,7 @@ async function main() {
     const m3 = C.buildMap([], [], new Set(["c3"]), 0, n0);
     check("a fractional who leaves: the counts go down", m2.counts.fractionals === 1 && m2.counts.twoWays === 0 && m3.counts.paths === 0 && m3.counts.fractionals === 0, [m2.counts, m3.counts]);
     check("described: industry and size", C.lockedAbout("SaaS", "51–200") === "SaaS, 51–200 people" && C.lockedAbout(null, null) === "A company on Merlin");
-    check("the tile's line", C.tileWords({ fractionals: 9, paths: 40, newWeek: 6 }).line === "Your map: 9 fractionals you know, 40 warm paths, +6 this week");
+    check("the tile's line", C.tileWords({ fractionals: 9, paths: 40, newWeek: 6 }).line === "Your map: 9 fractionals you know on Merlin, 40 warm paths, +6 this week");
     check("the bell's line", C.mapBellLine("Priya Nair", 6, 2, true) === "Priya Nair joined Merlin. 6 new warm paths opened for you. 2 are on your target list.");
 
     // On the server: Ivy's map from the pairs above (Ann, Cy, Dee) and Quinn, who joined from her invite.

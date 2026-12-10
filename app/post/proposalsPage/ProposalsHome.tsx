@@ -18,6 +18,7 @@
  * Everything comes from what Proposals.tsx loads (GET /api/proposals) and GET /api/activity. Nothing
  * here spends a credit. Without Close (after the trial) the page is read only with the Close prompt.
  */
+import { trialEnd } from "@/lib/trialEnd";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ProposalRec, ProposalsView, TemplateChoice } from "@/lib/proposals/types";
 import type { ActivityView, CloseInboxView } from "@/lib/close/types";
@@ -302,7 +303,7 @@ export function ProposalsHome({
     return n ? `used ${n === 1 ? "once" : `${n} times`}${s ? `, ${s} signed` : ""}` : "not used yet";
   };
 
-  const planLine = onTrial && plan?.trialDaysLeft != null ? `${TRIAL_NAME}, ${plan.trialDaysLeft} ${plan.trialDaysLeft === 1 ? "day" : "days"} left.` : null;
+  const planLine = onTrial && plan?.trialDaysLeft != null ? `${TRIAL_NAME}, ${trialEnd(plan)?.left ?? "last day"}.` : null;
 
   const cards: { key: StartMode | "make"; t: string; d: string; f: string; hl?: boolean }[] = [
     ...(first || !mine.length

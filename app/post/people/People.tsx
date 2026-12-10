@@ -1,5 +1,6 @@
 "use client";
 
+import { knownPartWords } from "@/lib/countRules";
 import { PageShell } from "../ui3/frames";
 
 /**
@@ -413,9 +414,16 @@ export function PeoplePage() {
   const knownN = (known.known?.people ?? []).filter((p) => !p.away && p.company).length;
   // Someone from the member's own files at a locked company: a count only, never which (lib/paths/types.ts fromFile).
   const lockedLine = view === "known" && !aside ? lockedKnowWords(known.known?.locked ?? 0) : null;
-  const lockedNote = lockedLine ? (
-    <p className="ppl-locked" role="note">
-      <span>{lockedLine} Each one names its company and your contact once it is open.</span>
+  // Everyone the member knows at a company on Merlin (the number Home, the menu and My Network show), when this list is a part of it.
+  const knownAll = known.known?.count ?? null;
+  const knownOf = knownAll && !knownLoading && !tableLoading && counts.known < knownAll.known ? knownAll.known : null;
+  const partLine = view === "known" && !aside && knownAll && knownOf !== null ? knownPartWords(counts.known, knownAll) : null;
+  const lockedNote = lockedLine || partLine ? (
+    <p className="ppl-locked" role="note" data-known-part={partLine ? "1" : undefined}>
+      <span>
+        {partLine ? `${partLine} ` : `${lockedLine} `}
+        {lockedLine || partLine?.includes("locked") ? "Each one names its company and your contact once it is open." : ""}
+      </span>
       <button type="button" className="tp-flink" onClick={() => c.openPage("find")}>
         Find a company by its name
       </button>
@@ -494,6 +502,7 @@ export function PeoplePage() {
                 {PEOPLE_VIEWS.map((v) => (
                   <option key={v.key} value={v.key}>
                     {v.label} · {countText(countFor(v.key))}
+                    {v.key === "known" && knownOf !== null ? ` of ${knownOf.toLocaleString("en-US")}` : ""}
                   </option>
                 ))}
               </select>
@@ -605,6 +614,12 @@ export function PeoplePage() {
                 >
                   {v.label}
                   <Count n={countFor(v.key)} className="ppl-view-n num" />
+                  {/* The one known count beside the part listed here: "18 of 38" (lib/countRules.ts knownPartWords says why under the list). */}
+                  {v.key === "known" && knownOf !== null && (
+                    <span className="ppl-view-n num" data-known-of={knownOf} data-known-listed={counts.known}>
+                      of {knownOf.toLocaleString("en-US")}
+                    </span>
+                  )}
                 </button>
               );
             })}

@@ -7,6 +7,7 @@
  * TradingPost works out the hrefs (its own placeUrl, so a middle-click opens the same place in a
  * new tab) and the counts; this file only decides what is listed, in what order, and which is on.
  */
+import { trialEnd } from "@/lib/trialEnd";
 import type { PlanView } from "@/lib/tableTypes";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { TRIAL_NAME, planName } from "@/lib/billing/rules";
@@ -103,7 +104,7 @@ export interface NavInput {
 /** "Close trial · 9 days left", "Pro", "Close", "Free": the plan's line in the sidebar's foot. */
 export function planLine(plan: PlanView | undefined): string | null {
   if (!plan) return null;
-  if (plan.name === "trial") return `${TRIAL_NAME} · ${plan.trialDaysLeft === 1 ? "last day" : `${plan.trialDaysLeft ?? 0} days left`}`;
+  if (plan.name === "trial") return `${TRIAL_NAME} · ${trialEnd(plan)?.left ?? "last day"}`;
   return planName(plan);
 }
 

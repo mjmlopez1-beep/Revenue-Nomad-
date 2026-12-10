@@ -19,6 +19,7 @@
  * The saving, the revision check and the two-tab banner, the offline retry and the leave guards are
  * the editor's own (Proposals.tsx Editor); this file only places what it hands over.
  */
+import { trialEnd } from "@/lib/trialEnd";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ProposalBlock, ProposalRec, ProposalsView } from "@/lib/proposals/types";
 import { priced } from "@/lib/proposals/pricing";
@@ -160,7 +161,7 @@ export function EditorFrame(x: EditorFrameProps) {
   const hasInvestment = x.blocks.some((b) => b.blockId === "investment");
   const sentWords = p.status === "client_signed" ? `${Who} signed. Your turn to countersign` : x.signed ? "Signed by both" : x.out ? `Sent, waiting for ${who} to sign` : "";
   const plan = c?.me.plan;
-  const planText = plan?.name === "trial" && plan.trialDaysLeft != null ? `Proposals are part of Close. Included in your ${TRIAL_NAME}: ${plan.trialDaysLeft} ${plan.trialDaysLeft === 1 ? "day" : "days"} left, then $${PRICES.closeMonth} a month.` : data.canBuild ? "Close plan · proposals, contracts and signing" : "";
+  const planText = plan?.name === "trial" && plan.trialDaysLeft != null ? `Proposals are part of Close. Included in your ${TRIAL_NAME}: ${trialEnd(plan)?.left ?? "last day"}, then $${PRICES.closeMonth} a month.` : data.canBuild ? "Close plan · proposals, contracts and signing" : "";
 
   return (
     <div className="pz-ed" data-v2={v2 ? "" : undefined}>

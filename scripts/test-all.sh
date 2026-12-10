@@ -590,6 +590,8 @@ run copyfix npx tsx scripts/test-copyfix.mts
 run quickwins npx tsx scripts/test-quickwins.mts
 # One number everywhere (scripts/test-counts.mts): people you know, warm paths, companies hiring and seats are one count each (lib/counts.ts) on every endpoint, page and the connector; Act now keeps Strong fits or the top 10; every credit rule sentence reads lib/priceWords.ts. In process.
 run counts npx tsx scripts/test-counts.mts
+# One member, every page, the same numbers, in Chromium (scripts/test-numbers.mts, QA audit DATA-1, DATA-6, FUNC-6): people you know, warm paths, steps done, the trial's end in the member's time zone, credits, Seats, Hiring now's view tabs, and every Target Companies tab with every quick filter. A made-up world (scripts/numbers-world.mts) and a server of its own.
+run numbers env NUMBERS_PORT="$PORT" npx tsx scripts/test-numbers.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 

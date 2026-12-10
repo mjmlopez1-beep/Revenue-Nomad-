@@ -1,0 +1,296 @@
+/**
+ * One member, every page, the same numbers (QA audit DATA-1, DATA-6, FUNC-6).
+ *
+ *   npm run build && NUMBERS_PORT=6620 npx tsx scripts/test-numbers.mts      exits 1 on any failure
+ *
+ * A server of its own (next start, the new look) on a made-up world (scripts/numbers-world.mts): one member with a
+ * LinkedIn file, a contacts file, a ledger, an ideal client, watched companies, a pipeline and a trial that ends today
+ * a minute before midnight in Los Angeles. Chromium runs in that time zone. Every person and company is made up; the folder is
+ * removed at the end.
+ *
+ * It loads Home, My Network, People, Warm Paths, Settings (Connections), Credits and usage, Plan and billing, Seats,
+ * Hiring now and Target Companies for that member, and checks:
+ *
+ *  1. People you know: the server's one count is what Home, My Network and Settings show; People lists a part of it
+ *     and says "18 of 38".
+ *  2. Warm paths: the server's one count is the menu's, Home's and Warm Paths' number; Every way in says it counts
+ *     every company that fits, warm or not.
+ *  3. Getting started: Home and Settings say the same "4 of 6 done".
+ *  4. The trial's end: Home, the menu, Plan and billing and Credits all say today. None says tomorrow or "1 day left".
+ *  5. Credits: "none spent" says since when, the ledger says since you joined, and both are on one page.
+ *  6. Seats: the tab says its list as a part of every seat, and the list's rows are that part.
+ *  7. Hiring now: a view tab's count is the same whichever tab is open.
+ *  8. Target Companies: for every tab and quick filter, the rows on screen are the count shown, the tab counts never
+ *     move, and a list a filter empties says so with Clear filter.
+ */
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const PORT = Number(process.env.NUMBERS_PORT ?? process.env.PORT ?? 4895);
+const BASE = `http://localhost:${PORT}`;
+const require = createRequire(import.meta.url);
+if (!existsSync(path.join(ROOT, ".next/BUILD_ID"))) {
+  console.log("FAIL no build here: run `npm run build` first");
+  process.exit(1);
+}
+
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`.slice(0, 1200)}`);
+};
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/* ---------- the made-up world ---------- */
+const dir = mkdtempSync(path.join(tmpdir(), "rn-numbers-"));
+const made = spawnSync(process.execPath, ["node_modules/tsx/dist/cli.mjs", "scripts/numbers-world.mts"], { cwd: ROOT, env: { ...process.env, WT: ROOT, WORLD_DIR: dir }, encoding: "utf8" });
+if (made.status !== 0 || !existsSync(path.join(dir, "jo.json"))) {
+  console.log(`FAIL the made-up world was not built\n${(made.stdout + made.stderr).slice(-1500)}`);
+  rmSync(dir, { recursive: true, force: true });
+  process.exit(1);
+}
+const JO = JSON.parse(readFileSync(path.join(dir, "jo.json"), "utf8")) as { id: string; token: string };
+
+const env: NodeJS.ProcessEnv = {
+  PATH: process.env.PATH,
+  HOME: process.env.HOME,
+  NODE_ENV: "production",
+  TZ: "UTC",
+  RN_DATA_DIR: dir,
+  RN_INTEL_SEED: path.join(dir, "intel-seed.json"),
+  RN_STARTER_CREDITS: "25",
+  RN_LOGO_LOOKUP: "off",
+  RN_FREE_COMPANY: "off",
+  RN_PUBLIC_URL: BASE,
+  RN_ID_SECRET: "qa-data-made-up",
+  RN_SCHEDULER: "0",
+  RN_DIGEST: "0",
+  RN_SKIN: "1",
+  RN_UI3: "on",
+  RN_BILLING: "1",
+  STRIPE_SECRET_KEY: "sk_test_made_up",
+  STRIPE_WEBHOOK_SECRET: "whsec_made_up",
+  STRIPE_API_URL: "http://127.0.0.1:9/stripe",
+  STRIPE_PRICE_MONTH: "p_m",
+  STRIPE_PRICE_YEAR: "p_y",
+  STRIPE_PRICE_CLOSE_MONTH: "p_cm",
+  STRIPE_PRICE_CLOSE_YEAR: "p_cy",
+  RN_ADMIN_EMAILS: "qa41.member@example.com",
+};
+const server: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
+let serverLog = "";
+server.stdout?.on("data", (d) => (serverLog += d));
+server.stderr?.on("data", (d) => (serverLog += d));
+const stop = () => {
+  try {
+    server.kill("SIGTERM");
+  } catch {}
+  rmSync(dir, { recursive: true, force: true });
+};
+process.on("exit", stop);
+
+const api = async (q: string) => {
+  const r = await fetch(`${BASE}${q}`, { headers: { cookie: `rn_table=${JO.token}` } });
+  return r.ok ? ((await r.json()) as Record<string, any>) : null;
+};
+const num = (s: string | null | undefined) => (s == null ? null : Number(String(s).replace(/,/g, "")));
+
+async function main() {
+  let up = false;
+  for (let i = 0; i < 80 && !up; i++) {
+    await sleep(500);
+    up = await fetch(`${BASE}/api/health`).then((r) => r.ok, () => false);
+  }
+  if (!up) return check(`the server started on ${PORT}`, false, serverLog.slice(-1500));
+
+  const findPlaywright = () => {
+    const tries = ["playwright"];
+    try {
+      const g = spawnSync("npm", ["root", "-g"], { encoding: "utf8" }).stdout.trim();
+      if (g) tries.push(path.join(g, "playwright"));
+    } catch {}
+    for (const p of tries) {
+      try {
+        return require(p);
+      } catch {}
+    }
+    throw new Error("Playwright isn't installed here.");
+  };
+  const browser = await findPlaywright().chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1350, height: 896 }, timezoneId: "America/Los_Angeles" });
+  await ctx.addCookies([{ name: "rn_table", value: JO.token, url: BASE }]);
+  const open = async (url: string) => {
+    const p = await ctx.newPage();
+    await p.goto(BASE + url, { waitUntil: "networkidle", timeout: 60_000 }).catch(() => {});
+    await p.waitForFunction(() => document.body.innerText.length > 300 && !document.querySelector('[data-loading="count"]'), null, { timeout: 20_000 }).catch(() => {});
+    await p.waitForTimeout(1200);
+    return p;
+  };
+  const text = (p: { evaluate: (f: () => string) => Promise<string> }) => p.evaluate(() => document.body.innerText);
+  const m1 = (t: string, re: RegExp) => num(re.exec(t)?.[1]);
+
+  /* ----- the server's own counts ----- */
+  const known = (await api("/api/paths?known=1"))?.known?.count as { known: number; listed: number; atLocked: number } | undefined;
+  const warm = (await api("/api/paths?warm=1"))?.warm?.warmCount as { companies: number; fitting: number } | undefined;
+  check("the server sends the one count of people you know and of warm paths", !!known && known.known > 0 && known.atLocked > 0 && !!warm && warm.companies > 0, { known, warm });
+  const K = known?.known ?? -1;
+  const W = warm?.companies ?? -1;
+
+  const home = await open("/");
+  const homeT = await text(home);
+  const net = await open("/?p=network");
+  const netT = await text(net);
+  const people = await open("/?t=people");
+  const warmP = await open("/?p=warm");
+  const warmT = await text(warmP);
+  const conn = await open("/?p=integrations");
+  const connT = await text(conn);
+  const credits = await open("/?p=credits");
+  const creditsT = await text(credits);
+  const plan = await open("/?p=billing");
+  const planT = await text(plan);
+
+  console.log("\n1. People you know");
+  check(`Home says the server's count (${K})`, m1(homeT, /([\d,]+) you know\b/) === K, homeT.match(/.*you know.*/g));
+  check(`My Network says it too, twice`, m1(netT, /([\d,]+) people you know at companies on Merlin/) === K && m1(netT, /People you know \(([\d,]+)\)/) === K, netT.match(/.*eople you know.*/g));
+  check(`Settings, Connections says it over the files' own counts`, num(await conn.getAttribute("[data-known-all]", "data-known-all").catch(() => null)) === K && /in all\. Each card counts its own/.test(connT), connT.match(/.*you know.*/g));
+  const pk = { of: num(await people.getAttribute("[data-known-of]", "data-known-of").catch(() => null)), listed: num(await people.getAttribute("[data-known-of]", "data-known-listed").catch(() => null)) };
+  check(`People lists a part of it and says so ("${pk.listed} of ${pk.of}")`, pk.of === K && pk.listed !== null && pk.listed < K && pk.listed === known?.listed, { pk, known });
+  await people.locator(".ppl-view", { hasText: "People I know" }).click().catch(() => {});
+  await people.waitForTimeout(800);
+  const part = await people.locator("[data-known-part]").first().innerText().catch(() => "");
+  const rowsKnown = await people.evaluate(() => /([\d,]+) of ([\d,]+) rows/.exec(document.body.innerText)?.[2] ?? null);
+  check("People I know says where the rest are, and lists the part it counts", new RegExp(`^${pk.listed} of the ${K} people you know at companies on Merlin are in this list\\. ${known?.atLocked} are at companies still locked for you\\.`).test(part) && (rowsKnown === null || num(rowsKnown) === pk.listed), { part, rowsKnown });
+
+  console.log("\n2. Warm paths");
+  const navWarm = await home.evaluate(() => {
+    const a = [...document.querySelectorAll("nav a, nav button, aside a, aside button")].find((e) => /^Warm Paths/.test((e as HTMLElement).innerText.trim()));
+    return a ? (a as HTMLElement).innerText.replace(/\s+/g, " ").trim() : null;
+  });
+  check(`the menu says the server's count (${W})`, m1(navWarm ?? "", /Warm Paths ([\d,]+)/) === W, navWarm);
+  check("Warm Paths says it", m1(warmT, /([\d,]+) compan(?:y has|ies have) a warm path/) === W, warmT.match(/.*warm path.*/g)?.slice(0, 4));
+  const mapPaths = num(await net.locator('[data-map-counts] [data-n="paths"]').first().innerText({ timeout: 3000 }).catch(() => null));
+  check("My Network's map says it", mapPaths === W, mapPaths);
+  const every = await warmP.locator("[data-every-way]").first().innerText().catch(() => "");
+  check("Every way in says it counts every company that fits, warm or not", new RegExp(`^Every way in: ${warm?.fitting.toLocaleString("en-US")} compan(y that fits|ies that fit) you, warm or not$`).test(every.trim()), every);
+  check("Home's map counts fractionals on Merlin, in those words", /fractionals? you know on Merlin/.test(homeT) && /fractionals? you know on Merlin/.test(netT));
+
+  console.log("\n3. Getting started");
+  const doneOf = (t: string) => /(\d+) of (\d+) done/.exec(t)?.slice(1, 3).join("/") ?? null;
+  const strip = await home.getAttribute("[data-journey-count]", "data-journey-count", { timeout: 500 }).catch(() => null);
+  check("Home and Settings say the same count of steps done", !!doneOf(connT) && doneOf(homeT) === doneOf(connT) && (strip === null || strip === doneOf(connT)), { home: doneOf(homeT), settings: doneOf(connT), strip });
+
+  console.log("\n4. The trial's end (it ends today, a minute before midnight in the member's time)");
+  const trialLines = (t: string) => t.split("\n").filter((l) => /trial/i.test(l) && /\b(ends?|left|last day|tomorrow)\b/i.test(l));
+  const all = [...trialLines(homeT), ...trialLines(planT), ...trialLines(creditsT), ...trialLines(connT)];
+  check("Home says it ends today", /Your Close trial ends today\./.test(homeT), trialLines(homeT));
+  check("the menu says last day", /Close trial · last day/.test(connT), trialLines(connT));
+  check("Plan and billing says last day, ends today, and a plan chosen now is charged today", /last day/.test(planT) && /It ends today, [A-Z][a-z]+ \d+\./.test(planT) && /Your trial ends today, so a plan you choose now is charged today\./.test(planT), trialLines(planT));
+  check("Credits says Last day, ends today", /Last day\n/.test(creditsT) && /Ends today, [A-Z][a-z]+ \d+\. No card is asked/.test(creditsT), trialLines(creditsT));
+  check("no page says the trial ends tomorrow, on a later day or has a day left", !all.some((l) => /trial[^.]*\btomorrow\b|1 day left|\d+ days left|first charge is today/i.test(l)), all);
+
+  console.log("\n5. Credits");
+  const none = /([\d,]+) credits, none spent yet (this month|since [A-Z][a-z]+ \d+)/.exec(creditsT);
+  const led = /Since you joined: earned ([\d,]+), spent ([\d,]+) in ([\d,]+) lines?/.exec(creditsT);
+  check("the meter says since when nothing was spent, the ledger says since you joined", !!none && !!led && num(led[2])! > 0, { none: none?.[0], led: led?.[0] });
+  check("free ledger lines are not all called companies opened", /with \d+ lines? that cost nothing\./.test(creditsT) && !/companies opened free\)/.test(creditsT));
+
+  console.log("\n6. Seats");
+  const seats = await open("/?t=seats");
+  const st = { list: num(await seats.getAttribute("[data-seats-list]", "data-seats-list").catch(() => null)), all: num(await seats.getAttribute("[data-seats-list]", "data-seats-all").catch(() => null)), rows: num(/of ([\d,]+) rows/.exec(await text(seats))?.[1]) };
+  check(`All seats says its list as a part of every seat ("${st.list} of ${st.all}"), and the table lists that part`, st.list !== null && st.all !== null && st.list < st.all && st.rows === st.list && /filtered to your ideal client/i.test(await text(seats)), st);
+
+  console.log("\n7. Hiring now");
+  const hire = await open("/?v=hiring&t=seats");
+  const tabs = () => hire.evaluate(() => Object.fromEntries([...document.querySelectorAll(".hn-vtab[data-view]")].map((e) => [(e as HTMLElement).dataset.view, (e as HTMLElement).dataset.count])));
+  const before = await tabs();
+  const seen: Record<string, unknown>[] = [before];
+  for (const v of Object.keys(before)) {
+    await hire.locator(`.hn-vtab[data-view="${v}"]`).click().catch(() => {});
+    await hire.waitForTimeout(500);
+    seen.push(await tabs());
+  }
+  check("a view tab's count is the same whichever tab is open", Object.keys(before).length >= 2 && seen.every((x) => JSON.stringify(x) === JSON.stringify(before)), seen);
+
+  console.log("\n8. Target Companies: every tab and quick filter");
+  const tg = await open("/?p=table");
+  const state = () =>
+    tg.evaluate(() => ({
+      tabs: Object.fromEntries([...document.querySelectorAll("[data-tab]")].map((e) => [(e as HTMLElement).dataset.tab, (e as HTMLElement).dataset.count])),
+      n: (document.querySelector("[data-list-n]") as HTMLElement | null)?.dataset.listN ?? null,
+      own: (document.querySelector("[data-list-own]") as HTMLElement | null)?.dataset.listOwn ?? null,
+      head: (document.querySelector("[data-list-head]") as HTMLElement | null)?.innerText ?? "",
+      empty: (document.querySelector("[data-empty]") as HTMLElement | null)?.dataset.empty ?? null,
+      emptyText: (document.querySelector("[data-empty]") as HTMLElement | null)?.innerText.replace(/\s+/g, " ") ?? "",
+      rows: document.querySelectorAll(".opps .m-row[data-co], .opps [data-row]").length,
+      adds: [...document.querySelectorAll("button")].filter((b) => b.innerText.trim() === "Add to pipeline").length,
+    }));
+  const settle = async () => {
+    await tg.waitForFunction(() => !!document.querySelector("[data-list-n]")?.getAttribute("data-list-n"), null, { timeout: 15_000 }).catch(() => {});
+    await tg.waitForTimeout(250);
+  };
+  await settle();
+  const first = await state();
+  const bad: string[] = [];
+  let pairs = 0;
+  let emptied = 0;
+  const look = async (tab: string, qf: string | null) => {
+    pairs++;
+    const s = await state();
+    const chipN = qf ? await tg.getAttribute(`[data-qf="${qf}"]`, "data-count").catch(() => null) : null;
+    if (JSON.stringify(s.tabs) !== JSON.stringify(first.tabs)) bad.push(`${tab}+${qf}: the tab counts moved to ${JSON.stringify(s.tabs)}`);
+    if (s.own !== s.tabs[tab]) bad.push(`${tab}+${qf}: the list says it is of ${s.own}, the tab says ${s.tabs[tab]}`);
+    if (qf ? chipN !== null && chipN !== "" && chipN !== s.n : s.n !== s.tabs[tab]) bad.push(`${tab}+${qf}: ${s.n} listed, the ${qf ? `filter shows ${chipN}` : `tab shows ${s.tabs[tab]}`}`);
+    if (tab === "saved" && s.adds > 0) bad.push(`${tab}+${qf}: ${s.adds} rows under In pipeline offer Add to pipeline`);
+    if (qf && s.n === "0" && Number(s.own) > 0) {
+      emptied++;
+      if (!(s.empty === "filter" && /^None of /.test(s.head) && /Clear filter/.test(s.emptyText))) bad.push(`${tab}+${qf}: emptied by the filter, but it says "${s.head}" / "${s.emptyText}"`);
+    }
+    if (s.n === "0" && Number(s.own) === 0 && s.empty === "filter") bad.push(`${tab}+${qf}: an empty tab blames the filter`);
+  };
+  const tabsOf = Object.keys(first.tabs);
+  const go = async (tab: string) => {
+    await tg.locator(`[data-tab="${tab}"]`).click();
+    await settle();
+  };
+  for (const tab of tabsOf) {
+    await go(tab);
+    await look(tab, null);
+  }
+  // A quick filter is picked where it has something (a filter with nothing in it can't be tapped), then every tab is
+  // opened with it still on: the way the audit reached "Watching" with "Hiring now" on.
+  await go("all");
+  const qfs = await tg.evaluate(() => [...document.querySelectorAll("[data-qf]")].filter((e) => !(e as HTMLButtonElement).disabled).map((e) => (e as HTMLElement).dataset.qf!));
+  for (const qf of qfs) {
+    await go("all");
+    await tg.locator(`[data-qf="${qf}"]`).click();
+    await settle();
+    for (const tab of tabsOf) {
+      await go(tab);
+      await look(tab, qf);
+    }
+    await tg.locator(`[data-qf="${qf}"]`).click({ force: true });
+    await settle();
+  }
+  check(`${pairs} tab and quick filter pairs: the rows listed are the count shown, and the tab counts never move`, bad.length === 0 && pairs >= 8, bad);
+  check("a list a quick filter empties says so and offers Clear filter (seen at least once)", emptied > 0 && bad.length === 0, { emptied });
+
+  await browser.close();
+}
+
+main()
+  .catch((e) => {
+    failed++;
+    console.log(`FAIL crashed: ${(e as Error).stack ?? e}`);
+  })
+  .finally(() => {
+    stop();
+    console.log(`\n${failed ? "FAILED" : "ok"}: ${passed} passed, ${failed} failed`);
+    process.exit(failed ? 1 : 0);
+  });

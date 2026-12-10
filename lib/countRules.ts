@@ -115,6 +115,24 @@ const n = (x: number) => x.toLocaleString("en-US");
 /** "1,221 people you know". */
 export const peopleWords = (k: number) => `${n(k)} ${k === 1 ? "person" : "people"} you know`;
 /** "1,221 people you know at companies on Merlin". */
+/**
+ * People's "People I know" beside the one known count (QA audit DATA-1: 1,221 on Home, 1,209 on People, one label).
+ * The page lists a part of everyone the member knows: the people at companies still locked are counted, never listed,
+ * and the list in use and its filters can leave some out. Null when the list is all of them.
+ *   "18 of the 38 people you know at companies on Merlin are in this list. 14 are at companies still locked for you. 6 are outside the list or filters in use."
+ */
+export function knownPartWords(listed: number, c: Pick<PeopleCount, "known" | "atLocked">): string | null {
+  if (listed >= c.known) return null;
+  const locked = Math.min(c.atLocked, c.known - listed);
+  const rest = c.known - listed - locked;
+  return [
+    `${n(listed)} of the ${knownLine(c.known)} ${listed === 1 ? "is" : "are"} in this list.`,
+    locked ? `${n(locked)} ${locked === 1 ? "is at a company" : "are at companies"} still locked for you.` : "",
+    rest ? `${n(rest)} ${rest === 1 ? "is" : "are"} outside the list or filters in use.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 export const knownLine = (k: number) => `${peopleWords(k)} at companies on Merlin`;
 /**
  * A file's own line, its rows and the people from it at companies on Merlin, named apart so the two never read as one
@@ -125,6 +143,8 @@ export function fileLine(kind: "linkedin" | "csv", rows: number, atMerlin: numbe
   return `${n(rows)} ${what}, ${n(atMerlin)} at companies on Merlin`;
 }
 /** "48 companies with a warm way in". */
+/** Every way in's button: every company that fits the member, warm or not (WarmCount.fitting). Never read as the warm-path count. */
+export const everyWayWords = (fitting: number) => `Every way in: ${n(fitting)} ${fitting === 1 ? "company that fits" : "companies that fit"} you, warm or not`;
 export const warmLine = (k: number) => `${n(k)} ${k === 1 ? "company" : "companies"} with a warm way in`;
 /** "12 companies hiring for Sales now" (or "hiring now" with no function). */
 export const hiringLine = (h: Pick<HiringCount, "companies" | "fn">) => `${n(h.companies)} ${h.companies === 1 ? "company" : "companies"} hiring${h.fn ? ` for ${h.fn}` : ""} now`;

@@ -137,7 +137,8 @@ export function GrowMap({ preload }: { preload?: MapView }) {
       <div className="gm-stats" role="list" data-map-counts>
         <div role="listitem">
           <b data-n="fractionals">{k.fractionals.toLocaleString("en-US")}</b>
-          <span>{k.fractionals === 1 ? "fractional you know" : "fractionals you know"}</span>
+          {/* Fractionals the member is connected to on Merlin (lib/paths/links.ts). People they know who work fractionally and are not on Merlin yet are the invite list's count, said apart (QA audit DATA-6: 0 here beside "16 fractionals you know" there). */}
+          <span>{k.fractionals === 1 ? "fractional you know on Merlin" : "fractionals you know on Merlin"}</span>
         </div>
         <div role="listitem">
           <b data-n="paths">{k.paths.toLocaleString("en-US")}</b>

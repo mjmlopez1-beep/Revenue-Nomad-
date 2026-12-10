@@ -1,5 +1,6 @@
 "use client";
 
+import { everyWayWords } from "@/lib/countRules";
 import { PageShell } from "./frames";
 
 import { Failed } from "../states";
@@ -587,7 +588,8 @@ export function Ui3Warm() {
                 </button>
               )}
               <button type="button" className="m-btn m-btn-ghost" onClick={() => setView("all")}>
-                Every way in ({allN.toLocaleString("en-US")})
+                {/* Not the warm-path count: every company that fits, warm or not, and the button says so (QA audit DATA-6). */}
+                <span data-every-way={allN}>{everyWayWords(allN)}</span>
                 <Ic n="arrow" />
               </button>
             </p>

@@ -1027,8 +1027,10 @@ export function Admin({ view, refresh }: { view: View; refresh: () => Promise<vo
         <Card title="Members">
           <Rows
             items={[
-              ["On the member list", n0(a.members.total)],
-              ["Joined since launch", n0(a.members.joined)],
+              // The two parts add up to the first line (QA audit DATA-6: "2 joined" sat beside 280 with nothing saying how they relate).
+              ["Members in all", n0(a.members.total)],
+              ["On the first member list", n0(a.members.total - a.members.joined)],
+              ["Signed up since, not on that list", n0(a.members.joined)],
               ["Finished onboarding", n0(a.members.onboarded)],
               ["Active in the last 7 days", n0(a.members.active7)],
               ["Active in the last 30 days", n0(a.members.active30)],

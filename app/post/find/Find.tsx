@@ -16,6 +16,7 @@
  * page's do. The save step's "Add data now" is priced by the server's quote (workbench/quote.ts)
  * and runs as the workbench's bulk runs do (workbench/run.ts): one quote, one button.
  */
+import { Count } from "../loadState";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { FractionalRec, FractionalsView, Me, SavedViewRec, UnlockQuote } from "@/lib/tableTypes";
 import { COMPANY_PRICE } from "@/lib/tableFields";
@@ -132,7 +133,7 @@ export function Find(p: FindProps) {
   useEffect(() => {
     setFilterSets({ wayIn: getIn.data ? getIn.data.rows.filter((r) => r.best !== null).map((r) => r.id) : null });
   }, [getIn.data]);
-  const sets = { pipeline: !!pipe, wayIn: getIn.off ? ("off" as const) : !!getIn.data };
+  const sets = { pipeline: !!pipe, wayIn: getIn.off || (getIn.failed && !getIn.data) ? ("off" as const) : !!getIn.data };
 
   const directory = useDirectory(kind === "fractionals");
   const byId = useMemo(() => new Map(infos.map((i) => [i.c.id, i])), [infos]);
@@ -339,9 +340,9 @@ export function Find(p: FindProps) {
             <div className="fd-inside">
               <span className="fd-inside-h">Inside these {found.toLocaleString("en-US")} companies. Tap one to narrow the list.</span>
               <div className="fd-stats">
-                {insideStats(run.rows, f, p.first).map((t) => (
-                  <button key={t.key} type="button" aria-pressed={t.on} className={`fd-stat${t.on ? " on" : ""}`} onClick={() => setF(t.flip(f))}>
-                    <strong>{(t.on ? found : t.n).toLocaleString("en-US")}</strong>
+                {insideStats(run.rows, f, p.first, sets.wayIn).map((t) => (
+                  <button key={t.key} type="button" aria-pressed={t.on} aria-busy={t.n === null} disabled={t.n === null && !t.on} data-stat={t.key} className={`fd-stat${t.on ? " on" : ""}`} onClick={() => setF(t.flip(f))}>
+                    <strong>{t.on ? found.toLocaleString("en-US") : <Count n={t.n} />}</strong>
                     <span>{t.label}</span>
                     <em>{t.on ? "Filter on" : "Show only these"}</em>
                   </button>

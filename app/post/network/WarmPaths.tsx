@@ -23,6 +23,7 @@
  *              desktop's aside: the route, who is in between, Draft a note), scrolled into view; tapping it
  *              again folds it. Nothing is picked until the member taps.
  */
+import { warmLine } from "@/lib/countRules";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { RouteType, WayBand, Zone } from "@/lib/paths/rank";
 import { WAY_AXIS, WAY_BANDS, ZONES, betweenWords, wayBandIdx } from "@/lib/paths/rank";
@@ -303,7 +304,8 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
       </div>
       {wc.capped && (
         <p className="wp-note" role="note">
-          Your best {n(wc.all)} of the {n(wc.total)} companies that fit you. All, each quadrant and each filter count these {n(wc.all)}.
+          Your best {n(wc.all)} of the {n(wc.total)} companies that fit you, warm or not. All, each quadrant and each filter count these {n(wc.all)}.
+          {v.warmCount ? ` In all, ${warmLine(v.warmCount.companies)}: that is the number in the menu.` : ""}
         </p>
       )}
       {!ex && lockedWaysWords(v.lockedWays) && (

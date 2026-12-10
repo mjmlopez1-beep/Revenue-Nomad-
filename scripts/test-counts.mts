@@ -235,6 +235,67 @@ async function main() {
   check("no screen, email or connector line types a credit rule's number: they read lib/priceWords.ts", stray.length === 0, stray);
   const server = readFileSync(path.join(ROOT, "lib/mcp/server.ts"), "utf8");
   check("the connector's instructions read the rule words", /\$\{COMPANY_SAY\}/.test(server) && /\$\{EARN_CAP_SAY\}/.test(server) && /\$\{FIND_SAY\}/.test(server));
+
+  /* ---------- 7. QA audit DATA-1 and DATA-6: the numbers that still disagreed ---------- */
+  console.log("\n7. QA audit DATA-1 and DATA-6");
+  const rd = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
+  {
+    // The trial's end: one function, on the member's own calendar day.
+    const TE = await import("../lib/trialEnd");
+    const LA = "America/Los_Angeles";
+    const end = "2026-12-10T07:30:00Z"; // 11:30 pm on Dec 9 in Los Angeles, Dec 10 in UTC
+    const now = Date.parse("2026-12-09T20:00:00Z"); // noon on Dec 9 in Los Angeles
+    const la = TE.endOn(end, now, LA)!;
+    check("trial end: 11:30 pm tonight in Los Angeles is today there, never tomorrow", la.days === 0 && la.when === "today" && la.ends === "ends today" && la.left === "last day" && la.day === "December 9", la);
+    const utc = TE.endOn(end, now, "UTC")!;
+    check("trial end: the same moment is tomorrow for a member on UTC", utc.days === 1 && utc.when === "tomorrow" && utc.ends === "ends tomorrow" && utc.left === "1 day left" && utc.day === "December 10", utc);
+    const far = TE.endOn("2026-12-15T07:30:00Z", now, LA)!;
+    check("trial end: further out, the day and the days left agree", far.days === 5 && far.when === "on December 14" && far.ends === "ends in 5 days" && far.left === "5 days left", far);
+    check("trial end: off the trial there is none; without an end's time the server's count stands", TE.trialEnd({ name: "pro", trialEndsAt: end }, now, LA) === null && TE.trialEnd({ name: "trial", trialEndsAt: null, trialDaysLeft: 9 }, now, LA)?.left === "9 days left" && TE.trialEnd({ name: "trial", trialEndsAt: end, trialDaysLeft: 1 }, now, LA)?.ends === "ends today");
+    const sites = ["app/post/Billing.tsx", "app/post/nudges.ts", "app/post/navModel.ts", "app/post/todayModel.ts", "app/post/credits/CreditsUsage.tsx", "app/post/settings/SettingsPage.tsx", "app/post/contracts/ContractsPage.tsx", "app/post/proposalsPage/ProposalsHome.tsx", "app/post/proposalsPage/EditorFrame.tsx"];
+    const own = sites.filter((f) => /trialDaysLeft (===|<=) 1 \?/.test(rd(f)) || !/trialEnd\(/.test(rd(f)));
+    check("trial end: every screen takes its words from lib/trialEnd.ts (no screen words the day count itself)", own.length === 0, own);
+    check("trial end: Plan and billing no longer says 'the first charge is today' beside another day", !/first charge is today/.test(rd("app/post/Billing.tsx")));
+  }
+  {
+    // People you know: People lists a part of the one count and says which.
+    const w = R.knownPartWords(18, { known: 38, atLocked: 14 });
+    check("people you know: People's list is a part of the one count, and says where the rest are", w === "18 of the 38 people you know at companies on Merlin are in this list. 14 are at companies still locked for you. 6 are outside the list or filters in use." && R.knownPartWords(38, { known: 38, atLocked: 0 }) === null && R.knownPartWords(1, { known: 2, atLocked: 1 }) === "1 of the 2 people you know at companies on Merlin is in this list. 1 is at a company still locked for you.", w);
+    check("people you know: People and Settings read the server's one count", /known\.known\?\.count/.test(rd("app/post/people/People.tsx")) && /data-known-of/.test(rd("app/post/people/People.tsx")) && /useKnown\(\)\.known\?\.count\?\.known/.test(rd("app/post/settings/Connections.tsx")));
+  }
+  {
+    // Warm paths and fractionals: two counts that are not the same thing say so.
+    check("warm paths: Every way in says it counts every company that fits, warm or not", R.everyWayWords(2534) === "Every way in: 2,534 companies that fit you, warm or not" && R.everyWayWords(1) === "Every way in: 1 company that fits you, warm or not" && /everyWayWords\(allN\)/.test(rd("app/post/ui3/Warm.tsx")) && !/Every way in \(\{allN/.test(rd("app/post/ui3/Warm.tsx")));
+    check("warm paths: the map's note names the menu's number beside its best 300", /warmLine\(v\.warmCount\.companies\)/.test(rd("app/post/network/WarmPaths.tsx")));
+    const G = await import("../lib/growCore");
+    const t = G.tileWords({ fractionals: 0, paths: 4, newWeek: 0 });
+    check("fractionals: Home's map counts the ones on Merlin, and says so", t.fr === "fractionals you know on Merlin" && /0 fractionals you know on Merlin/.test(t.line) && /fractionals you know on Merlin/.test(rd("app/post/ui3/GrowMap.tsx")), t);
+  }
+  {
+    // The journey: one counter on Home's strip and in Settings.
+    const J = await import("../app/post/journey");
+    check("journey: Home's strip and Settings say the one counter", J.journeyCount({ done: 6, of: 7 }) === "6 of 7 done" && /journeyCount\(j\)/.test(rd("app/post/ui3/Journey.tsx")) && !/jr-strip-n">\{stepWords/.test(rd("app/post/ui3/Journey.tsx")) && /text: journeyCount\(card\)/.test(rd("app/post/settings/SettingsPage.tsx")));
+  }
+  {
+    // Credits: the meter says its period, the ledger says its own.
+    const meter = rd("app/post/credits/Meter.tsx");
+    const cu = rd("app/post/credits/CreditsUsage.tsx");
+    check("credits: 'none spent' says since when, and the ledger says since you joined", /none spent yet \{meterPeriodWords\(m\)\}/.test(meter) && /Since you joined: earned/.test(cu) && /noneSpent\(me\.meter\) \? `, none spent/.test(rd("app/post/TopBar.tsx")));
+    check("credits: free ledger lines are not all called companies opened", !/companies opened free\)/.test(cu) && /opened: "Open to you"/.test(rd("app/post/pipeline/AddDeal.tsx")));
+  }
+  {
+    // Find: the way-in count is loading until the member's ways in are here.
+    const F = await import("../app/post/find/findModel");
+    const F_EMPTY = (await import("../app/post/model")).EMPTY_FILTERS;
+    const none = F.insideStats([], F_EMPTY as never, false, false).find((x) => x.key === "wayIn");
+    const here = F.insideStats([], F_EMPTY as never, false, true).find((x) => x.key === "wayIn");
+    check("Find: 'you have a way into' has no number until the ways in are here, then its count; off, it is left out", none?.n === null && here?.n === 0 && !F.insideStats([], F_EMPTY as never, false, "off").some((x) => x.key === "wayIn") && /insideStats\(run\.rows, f, p\.first, sets\.wayIn\)/.test(rd("app/post/find/Find.tsx")));
+  }
+  {
+    check("Seats: with filters on, the tab says its list as a part of every seat", /data-seats-list=\{listN\}/.test(rd("app/post/seatsPage/SeatsPage.tsx")) && R.seatsLine(166, 18) === "18 of 166 seats on file");
+    const adm = rd("app/post/Admin.tsx");
+    check("Pilot metrics: the member counts add up in words", /"Members in all"/.test(adm) && /a\.members\.total - a\.members\.joined/.test(adm) && !/"Joined since launch"/.test(adm));
+  }
 }
 
 main()

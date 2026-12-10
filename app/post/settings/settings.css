@@ -738,6 +738,12 @@
   line-height: 20px;
   color: var(--body-ink);
 }
+.st-known-all {
+  margin: 0 0 12px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
 .st-ccards {
   display: flex;
   flex-direction: column;

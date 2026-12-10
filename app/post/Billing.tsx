@@ -19,6 +19,7 @@
  * with more than 48 hours left nothing is charged until it ends (PlanView.firstChargeAt).
  * A member who said they aren't looking for a client hears the soft form: Free is a fine answer.
  */
+import { endOn, trialEnd } from "@/lib/trialEnd";
 import { HowThis } from "./HowThis";
 import { ServiceIcon } from "../ui/ServiceIcon";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -251,7 +252,7 @@ export const valueLine = () => proStory();
 
 function leadFor(plan: PlanView, a: Ask): string {
   if (plan.name === "trial") {
-    const when = plan.trialDaysLeft === 1 ? "tomorrow" : `on ${day(plan.trialEndsAt)}`;
+    const when = trialEnd(plan)?.when ?? `on ${day(plan.trialEndsAt)}`;
     if (plan.notLooking) return `Your ${TRIAL_NAME} ends ${when}. Nothing to do: you stay on Free, with no charge. Pro is here for when you want it, and it pauses any month your book is full.`;
     if ((a.from === "trial" || a.from === "billing") && closeHidden())
       return `Your ${TRIAL_NAME} ends ${when}. Choose Pro now and it starts straight after, with nothing to do that day.${plan.beta ? ` ${betaSay()}` : ""}`;
@@ -436,7 +437,7 @@ export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; 
           <IconCheck size={14} />
           {plan.firstChargeAt
             ? `${closeHidden() ? "" : "Your trial is Close. "}You won't be charged until it ends on ${day(plan.firstChargeAt)}, and you keep every day of it.`
-            : "Your trial ends within two days, so the first charge is today. Your plan carries on without a break."}
+            : `Your trial ${trialEnd(plan)?.ends ?? "ends within two days"}, so a plan you choose now is charged today. Your plan carries on without a break.`}
         </p>
       )}
       <div className="bl-code">
@@ -624,7 +625,7 @@ export function PlanPill({ plan, phone }: { plan?: PlanView; phone?: boolean }) 
   if (plan.name === "pro") return null;
   if (plan.name === "trial" && trialLine) return null;
   if (plan.name === "trial") {
-    const left = plan.trialDaysLeft === 1 ? "last day" : `${plan.trialDaysLeft} days left`;
+    const left = trialEnd(plan)?.left ?? "";
     const cls = `tp-plan tp-plan-trial${plan.ending ? " end" : ""}`;
     const label = `${TRIAL_NAME}, ${left}. Upgrade to Pro`;
     if (phone)
@@ -693,7 +694,7 @@ export function PaymentBanner({ plan }: { plan?: PlanView }) {
  */
 export function CloseEndingBanner({ plan }: { plan?: PlanView }) {
   if (!plan?.closeEnding) return null;
-  const when = plan.closeEnding.days <= 1 ? "tomorrow" : `on ${day(plan.closeEnding.at)}`;
+  const when = endOn(plan.closeEnding.at)?.when ?? `on ${day(plan.closeEnding.at)}`;
   return (
     <div className="tp-strip bl-banner bl-banner-pay" role="status" data-close-ending>
       <span className="tp-strip-t">
@@ -733,7 +734,7 @@ export function TrialBanner({ plan }: { plan?: PlanView }) {
       localStorage.setItem(BANNER_KEY, end);
     } catch {}
   };
-  const when = plan.trialDaysLeft === 1 ? "ends tomorrow" : `ends in ${plan.trialDaysLeft} days`;
+  const when = trialEnd(plan)?.ends ?? "ends soon";
   // The loss in plain terms when the server has it (PlanView.summary), else what it gave so far.
   const got = plan.summary ? ` ${[plan.summary.used, plan.summary.locks].filter(Boolean).join(" ")}` : plan.receipt?.length ? ` So far: ${receiptWords(plan.receipt)}.` : "";
   return (
@@ -782,7 +783,7 @@ export function TrialSummaryCard({ plan }: { plan?: PlanView }) {
   const on = !!plan && plan.name === "trial" && !!plan.summary && !plan.notLooking;
   useMarkTrialShowing(on);
   if (!on || !plan?.summary) return null;
-  const when = plan.trialDaysLeft === 1 ? "ends tomorrow" : `ends in ${plan.trialDaysLeft} days`;
+  const when = trialEnd(plan)?.ends ?? "ends soon";
   return (
     <section className="bl-sum" aria-labelledby="bl-sum-h" data-trial-summary>
       <div className="bl-sum-t">
@@ -1027,10 +1028,10 @@ export function Status({ plan }: { plan: PlanView }) {
     return (
       <>
         <p className="bl-status-h">
-          {TRIAL_NAME} <span className="bl-days num">{plan.trialDaysLeft === 1 ? "last day" : `${plan.trialDaysLeft} days left`}</span>
+          {TRIAL_NAME} <span className="bl-days num">{trialEnd(plan)?.left}</span>
         </p>
         <p className="bl-status-p">
-          {closeHidden() ? "Your trial is Pro, Contracts included." : planShow().soon.includes("proposals") ? "Your trial is Close, Contracts included." : "Your trial is Close, proposals included."} It ends on {day(plan.trialEndsAt)}.
+          {closeHidden() ? "Your trial is Pro, Contracts included." : planShow().soon.includes("proposals") ? "Your trial is Close, Contracts included." : "Your trial is Close, proposals included."} It ends {trialEnd(plan)?.whenDay ?? `on ${day(plan.trialEndsAt)}`}.
         </p>
         <HowThis label="When it ends">
           Nothing to do: when it ends you&apos;re on Free, and no card is asked.

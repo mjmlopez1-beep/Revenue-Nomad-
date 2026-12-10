@@ -19,6 +19,7 @@
  * No export: nothing here downloads Merlin's data. A signed contract's own copy opens on its signed
  * copy page, as both sides were emailed it.
  */
+import { trialEnd } from "@/lib/trialEnd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ProposalsView } from "@/lib/proposals/types";
 import type { DocumentRec, FieldKind } from "@/lib/documents/types";
@@ -608,8 +609,8 @@ export function ContractsPage() {
     ? null
     : plan.name === "trial"
       ? first
-        ? `Free on your trial · ${plan.trialDaysLeft ?? 0} ${plan.trialDaysLeft === 1 ? "day" : "days"} left`
-        : `Close plan · in your trial, ${plan.trialDaysLeft ?? 0} ${plan.trialDaysLeft === 1 ? "day" : "days"} left`
+        ? `Free on your trial · ${trialEnd(plan)?.left ?? "last day"}`
+        : `Close plan · in your trial, ${trialEnd(plan)?.left ?? "last day"}`
       : plan.tier === "close"
         ? "Close plan"
         : plan.closeFromTrial && plan.closeUntil

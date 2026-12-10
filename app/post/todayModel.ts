@@ -3,6 +3,7 @@
  * them with no browser: which answer to GET ?today=1 is the small one, the Crystal Ball's companies
  * since the last visit, the roles opened since, and "Since Tuesday".
  */
+import { trialEnd } from "@/lib/trialEnd";
 import type { Me, PlanView } from "@/lib/tableTypes";
 import type { RadarRow, RadarView } from "@/lib/radar/types";
 import { FEATURE_NAME } from "@/lib/radar/types";
@@ -167,9 +168,10 @@ export function trialCardLine(daysLeft: number | null, opens: { left: number; of
   return `${ends}Identify up to ${of} target companies a day.${left}${ball}`;
 }
 /** The trial on Home, for a phone (the top bar's pill is in its More sheet there): "Close trial · 18 days left". Null off the trial. */
-export function trialPillWords(plan: Pick<PlanView, "name" | "trialDaysLeft"> | null | undefined): string | null {
-  if (!plan || plan.name !== "trial" || !plan.trialDaysLeft) return null;
-  return `${TRIAL_NAME} · ${plan.trialDaysLeft === 1 ? "last day" : `${plan.trialDaysLeft} days left`}`;
+export function trialPillWords(plan: (Pick<PlanView, "name" | "trialDaysLeft"> & { trialEndsAt?: string | null }) | null | undefined): string | null {
+  const end = trialEnd(plan);
+  if (!plan || !end) return null;
+  return `${TRIAL_NAME} · ${end.left}`;
 }
 
 /** "Show you in the Fractionals directory?" waits on Home until the member has opened something, or comes back for a second visit. */

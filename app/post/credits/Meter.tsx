@@ -20,6 +20,12 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: 
  * (never "125 credits, none spent yet · 125 credits · nothing spent since Dec 3").
  */
 export const noneSpent = (m: CreditsMeter) => m.spent <= 0 && m.balance > 0;
+/**
+ * The meter's period in words, said wherever it says "spent": "this month", or "since December 1" from a plan's
+ * monthly grant. The ledger beside it counts since the member joined, and says so (QA audit DATA-6: "none spent yet"
+ * sat beside "spent 123").
+ */
+export const meterPeriodWords = (m: Pick<CreditsMeter, "basis" | "since">) => (m.basis === "plan" ? `since ${day(m.since)}` : "this month");
 export function meterSub(m: CreditsMeter, proCredits?: number): string {
   const next = m.nextGrantAt && proCredits ? `next ${proCredits} on ${day(m.nextGrantAt)}` : "";
   if (noneSpent(m)) return next ? next[0].toUpperCase() + next.slice(1) : "";
@@ -38,7 +44,7 @@ export function lowWords(me: Me, m: CreditsMeter): { head: string; rest: string 
 }
 
 /** The title text for the header pill: "62% of your credits left this month". */
-export const meterTip = (m: CreditsMeter, plan?: Me["plan"]) => `${m.spent <= 0 && m.balance > 0 ? `${m.balance} credits, none spent` : leftWords(m)} this month.${m.low && plan ? (plan.name === "pro" ? " Top up any time." : " Top up or upgrade any time.") : ""}`;
+export const meterTip = (m: CreditsMeter, plan?: Me["plan"]) => `${m.spent <= 0 && m.balance > 0 ? `${m.balance} credits, none spent ${meterPeriodWords(m)}` : `${leftWords(m)} this month`}.${m.low && plan ? (plan.name === "pro" ? " Top up any time." : " Top up or upgrade any time.") : ""}`;
 
 /** The low moment's buttons: Top up (when it is set up) and Upgrade off Pro, both pine. Billing off: Ways to earn. */
 export function MeterBuy({ me, from, onEarn, small = true }: { me: Me; from: PlansFrom; onEarn?: () => void; small?: boolean }) {
@@ -100,7 +106,7 @@ export function CreditsMeterBar({ me, variant = "card", lead, from = "credits", 
           {/* Nothing spent yet: the count, never "100% of your credits left" beside more credits than the month's. */}
           {noneSpent(m) ? (
             <>
-              <span className="num">{m.balance}</span> credits, none spent yet
+              <span className="num">{m.balance}</span> credits, none spent yet {meterPeriodWords(m)}
             </>
           ) : (
             <>

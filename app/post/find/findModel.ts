@@ -329,7 +329,12 @@ export function icpSplitWords(x: { fit: number; might: number }): string {
 }
 
 /** "Inside these N companies": how many of the rows have each, and the filter each turns on. */
-export function insideStats(rows: Row[], f: Filters, first: boolean): { key: string; n: number; label: string; on: boolean; flip: (x: Filters) => Filters }[] {
+/**
+ * `wayIn`: whether the member's ways in are here yet (Find.tsx `sets.wayIn`). Until they are, that count is null and the
+ * page draws it as loading, never "0 you have a way into" that turns into 7 a moment later (QA audit DATA-6). "off": no
+ * ways in on this Merlin, so the count is left out.
+ */
+export function insideStats(rows: Row[], f: Filters, first: boolean, wayIn: boolean | "off" = true): { key: string; n: number | null; label: string; on: boolean; flip: (x: Filters) => Filters }[] {
   const cos = new Map<string, Row>();
   for (const r of rows) if (!cos.has(r.i.c.id)) cos.set(r.i.c.id, r);
   const list = [...cos.values()];
@@ -340,7 +345,7 @@ export function insideStats(rows: Row[], f: Filters, first: boolean): { key: str
     sig("hiringNow", "hiring a fractional now"),
     { key: "ended", n: count(ended), label: "had a seat end in the last 90 days", on: f.endedWithin === 3, flip: (x: Filters) => ({ ...x, endedWithin: x.endedWithin === 3 ? 0 : 3 }) },
     sig("repeatHirer", "are repeat hirers"),
-    first ? { key: "opened", n: count(signalTest("opened")), label: "you opened", on: f.opened, flip: (x: Filters) => ({ ...x, opened: !x.opened }) } : sig("wayIn", "you have a way into"),
+    ...(first ? [{ key: "opened", n: count(signalTest("opened")), label: "you opened", on: f.opened, flip: (x: Filters) => ({ ...x, opened: !x.opened }) }] : wayIn === "off" ? [] : [wayIn ? sig("wayIn", "you have a way into") : { ...sig("wayIn", "you have a way into"), n: null }]),
   ];
 }
 

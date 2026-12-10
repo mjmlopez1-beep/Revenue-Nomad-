@@ -16,7 +16,7 @@
  * own width. The member can close the strip; it stays closed for that step on this device, and the next step brings it back.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { journeyFolded, journeyLine, stepWords, type Journey, type JourneyStep } from "../journey";
+import { journeyCount, journeyFolded, journeyLine, stepWords, type Journey, type JourneyStep } from "../journey";
 import { useApp } from "../shell/pages";
 import { LINKEDIN } from "@/lib/externalSteps";
 import { Ic } from "./icons";
@@ -203,7 +203,10 @@ export function JourneyStrip() {
   return (
     <div className="jr-strip" role="region" aria-label="Your next step">
       <span className="jr-strip-t">
-        <span className="jr-strip-n">{stepWords(j, j.next.key)}</span>
+        {/* The journey's one counter, as Settings says it ("6 of 7 done"), then which step is open: never "Step 5 of 7" here beside "6 of 7 done" there (QA audit DATA-1). */}
+        <span className="jr-strip-n" data-journey-count={`${j.done}/${j.of}`}>
+          {journeyCount(j)}. Still open: {stepWords(j, j.next.key) || "next"}.
+        </span>
         <strong>{j.next.label}</strong>
       </span>
       <button type="button" className="m-btn m-btn-secondary m-btn-sm jr-strip-go" onClick={() => c.start.runJourney(j.next!.key)}>

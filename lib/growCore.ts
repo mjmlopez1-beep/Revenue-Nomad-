@@ -619,11 +619,12 @@ export const SIGHT_MAP_LINE = "Only from fractionals who turn it on in Settings.
 export const tileWords = (c: Pick<MapCounts, "fractionals" | "paths" | "newWeek"> & Partial<Pick<MapCounts, "known" | "linked" | "sight" | "held">>) => ({
   head: "Your map",
   why: `${COLD_STOP} Go in warm through fractionals you know.`,
-  fr: `${c.fractionals === 1 ? "fractional" : "fractionals"} you know`,
+  // "on Merlin": the fractionals the member is connected to here. The ones they know who are not on Merlin yet are the invite list's (QA audit DATA-6).
+  fr: `${c.fractionals === 1 ? "fractional" : "fractionals"} you know on Merlin`,
   paths: `${c.paths === 1 ? "warm path" : "warm paths"}`,
   week: c.newWeek ? `+${num(c.newWeek)} this week` : null,
   layers: layerLine(c),
-  line: `Your map: ${num(c.fractionals)} ${c.fractionals === 1 ? "fractional" : "fractionals"} you know, ${num(c.paths)} ${c.paths === 1 ? "warm path" : "warm paths"}${c.newWeek ? `, +${num(c.newWeek)} this week` : ""}`,
+  line: `Your map: ${num(c.fractionals)} ${c.fractionals === 1 ? "fractional" : "fractionals"} you know on Merlin, ${num(c.paths)} ${c.paths === 1 ? "warm path" : "warm paths"}${c.newWeek ? `, +${num(c.newWeek)} this week` : ""}`,
 });
 
 /**

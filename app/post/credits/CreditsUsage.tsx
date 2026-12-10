@@ -22,6 +22,7 @@
  * The admin's review queue stays at the foot of Overview, for admins only. The sign-in link,
  * notifications, connected apps, your data and closing the account are Settings' (one line says so).
  */
+import { trialEnd } from "@/lib/trialEnd";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { View } from "@/lib/tableTypes";
 import {
@@ -462,15 +463,19 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
           {plan.name === "trial" ? (
             <>
               <span className="cnu-of">
-                <strong>
-                  <Num>{plan.trialDaysLeft}</Num>
-                </strong>
-                <span>
-                  {plan.trialDaysLeft === 1 ? "day left" : "days left"}
-                </span>
+                {trialEnd(plan)?.days ? (
+                  <>
+                    <strong>
+                      <Num>{trialEnd(plan)?.days ?? plan.trialDaysLeft}</Num>
+                    </strong>
+                    <span>{trialEnd(plan)?.days === 1 ? "day left" : "days left"}</span>
+                  </>
+                ) : (
+                  <strong data-trial-left>Last day</strong>
+                )}
               </span>
               <span className="cnu-s">
-                Ends {planDay(plan.trialEndsAt)}. No card is asked. After that
+                Ends {trialEnd(plan)?.whenDay ?? planDay(plan.trialEndsAt)}. No card is asked. After that
                 you are on Free, unless you choose a plan.
               </span>
             </>
@@ -516,7 +521,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
         <span className="cnu-sub">
           {first
             ? `You start at ${starter}`
-            : `Earned ${sums.earned.toLocaleString("en-US")}, spent ${sums.spent.toLocaleString("en-US")} in ${plural(ledger.length, "line")}`}
+            : `Since you joined: earned ${sums.earned.toLocaleString("en-US")}, spent ${sums.spent.toLocaleString("en-US")} in ${plural(ledger.length, "line")}`}
         </span>
         <span className="cnu-sp" />
         <span className="cnu-legend">
@@ -583,7 +588,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       <p className="cnu-note">
         {first
           ? "Nothing earned or spent yet. Each week fills in as you go."
-          : `Counted from your ledger, ${sums.free ? `with ${plural(sums.free, "line")} that cost nothing (companies opened free).` : "line by line."}`}
+          : `Counted from your ledger, ${sums.free ? `with ${plural(sums.free, "line")} that cost nothing.` : "line by line."}`}
       </p>
     </section>
   );
@@ -1050,7 +1055,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
         <h2 id="cnu-plo">Your plan</h2>
         <span className="cnu-sub">
           {plan.name === "trial"
-            ? `${planName(plan)} · ${plan.trialDaysLeft === 1 ? "last day" : `${plan.trialDaysLeft} days left`}`
+            ? `${planName(plan)} · ${trialEnd(plan)?.left ?? "last day"}`
             : plan.name === "pro"
               ? planName(plan)
               : "Free"}

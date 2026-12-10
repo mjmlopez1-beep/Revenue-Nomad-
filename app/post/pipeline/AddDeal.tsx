@@ -242,7 +242,7 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
 /* ---------- Add from a list ---------- */
 
 type ListKey = "opened" | "icp" | "follow";
-const LIST_WORDS: Record<ListKey, string> = { opened: "You opened", icp: "Your ideal client", follow: "You follow" };
+const LIST_WORDS: Record<ListKey, string> = { opened: "Open to you", icp: "Your ideal client", follow: "You follow" };
 /** Rows a list shows at once. */
 const LIST_ROWS = 8;
 

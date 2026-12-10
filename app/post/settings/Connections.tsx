@@ -26,7 +26,8 @@ import type { GranolaStatus } from "@/lib/granola/types";
 import { useToast } from "../../ui/shared";
 import { GoogleG, GooglePolicyLink, startGoogle } from "../network/Network";
 import { GOOGLE_PENDING, netAct, NOTICE_WORDS, type GoogleNotice } from "../network/useNetwork";
-import { loadKnown } from "../network/usePaths";
+import { loadKnown, useKnown } from "../network/usePaths";
+import { knownLine } from "@/lib/countRules";
 import { googleAdded, googleAddedWords } from "../network/googleAdded";
 import { CsvAct, LinkedInAct } from "../network/ConnectPanel";
 import { ExportPanel } from "../network/ExportPanel";
@@ -82,6 +83,7 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash }: { row
   const [pending, setPending] = useState<ConnKey | null>(null);
   // Other contacts files, once Google, LinkedIn and Claude or ChatGPT are in: behind a small link (model.ts csvTucked).
   const [showCsv, setShowCsv] = useState(false);
+  const knownAll = useKnown().known?.count?.known ?? null;
   const nameOf = (k: ConnKey) => rows.find((r) => r.key === k)?.name ?? "It";
   // Connected: the switch is simply on. Its card closed with nothing connected: back to off, said plainly.
   const wasOpen = useRef(open);
@@ -215,6 +217,12 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash }: { row
                 <h2>{g.h}</h2>
                 <span>{g.lead}</span>
               </div>
+              {/* The one known count (Home, the menu, My Network, People): each card below counts its own file, and someone in two is one person here (QA audit DATA-1). */}
+              {g.k === "know" && knownAll !== null && knownAll > 0 && (
+                <p className="st-known-all" role="note" data-known-all={knownAll}>
+                  {knownLine(knownAll)} in all. Each card counts its own. Someone in two of them is one person.
+                </p>
+              )}
               <div className="st-ccards">
                 {shown.map(card)}
                 {/* Fathom, a call recorder for the call workflows (RN_FATHOM): a card beside Granola's. */}

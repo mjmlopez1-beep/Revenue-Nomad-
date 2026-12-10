@@ -22,6 +22,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { IconPlus } from "../../ui/shared";
 import { CardList } from "../Cards";
 import { endedTest, rowsFor } from "../model";
+import { seatsLine } from "@/lib/countRules";
 import { Seats } from "../Seats";
 import { PageStrip } from "../shell/PageStrip";
 import { useApp } from "../shell/pages";
@@ -76,6 +77,8 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
     return { all: all.length, ended: all.filter(ended).length, mine: seats.length };
   }, [c.infos, seats.length]);
 
+  // The list on screen for the open data tab, with the member's filters (the ideal client among them) applied.
+  const listN = at !== "data" || c.waiting || t.recordType !== "engagements" ? null : tab === "all" ? t.facets.tabs?.[t.tab] ?? null : tab === "ended" ? t.facets.ended?.[ENDED_MONTHS] ?? null : null;
   const go = (k: SeatTab) => {
     if (k === tab) return;
     if (k === "mine") return c.openSeats();
@@ -94,7 +97,15 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
         <button key={k} type="button" role="tab" aria-selected={k === tab} className={`wb-btab${k === tab ? " on" : ""}`} onClick={() => go(k)}>
           {c.phone ? <span aria-hidden>{SHORT[k]}</span> : TITLE[k]}
           {/* Every seat on Merlin waits for the whole table: a skeleton until then, never a low number (trust audit, 2026-12-04). */}
-          {c.phone && <span className="sr-only">{TITLE[k]}</span>} · <Count n={c.waiting && k !== "mine" ? null : counts[k]} className="num" />
+          {c.phone && <span className="sr-only">{TITLE[k]}</span>} ·{" "}
+          {k === tab && listN != null && listN !== counts[k] ? (
+            // Filters on: the list beside the tab is a part of it, and the tab says so ("18 of 166"), never 166 over 18 rows (QA audit DATA-6).
+            <span className="num" data-seats-list={listN} data-seats-all={counts[k]} title={seatsLine(counts[k], listN)}>
+              {listN.toLocaleString("en-US")} of {counts[k].toLocaleString("en-US")}
+            </span>
+          ) : (
+            <Count n={c.waiting && k !== "mine" ? null : counts[k]} className="num" />
+          )}
         </button>
       ))}
     </div>

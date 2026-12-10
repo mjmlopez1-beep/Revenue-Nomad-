@@ -14,6 +14,7 @@
  *   - the trial line is showing (useTrialShowing): the top bar's Upgrade pill steps back while it does,
  *   - mergeToastText: two toasts from one action read as one sentence.
  */
+import { trialEnd } from "@/lib/trialEnd";
 import { createElement as h, useEffect, useSyncExternalStore } from "react";
 import type { PlanView } from "@/lib/tableTypes";
 import { TRIAL_NAME, keepVerb, keepWords } from "@/lib/billing/rules";
@@ -58,7 +59,7 @@ export function pickNudge(x: NudgeInput): Nudge | null {
   const plan = x.plan;
   // Home shows the trial's summary card in its last days (Billing.tsx TrialSummaryCard): the nudge doesn't repeat it.
   if (x.page === "today" && plan?.name === "trial" && plan.ending && plan.trialDaysLeft != null && !(plan.summary && !plan.notLooking)) {
-    const when = plan.trialDaysLeft <= 1 ? "ends tomorrow" : `ends in ${plan.trialDaysLeft} days`;
+    const when = trialEnd(plan)?.ends ?? "ends soon";
     return plan.notLooking
       ? { kind: "trial", text: `Your ${TRIAL_NAME} ${when}. Nothing to do: you stay on Free, with no charge.`, cta: "See plans", action: "plans" }
       : plan.keep === "close"
