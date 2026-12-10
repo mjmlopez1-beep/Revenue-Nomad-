@@ -28,6 +28,14 @@
    * blank band at the bottom (Get started step 1).
    */
   overflow: clip;
+  /* The containing block of everything inside, so a screen-reader-only label (.sr-only, absolute) far down a scrolled
+     page is clipped here and cannot make the document taller than the window (UX-15). */
+  position: relative;
+}
+/* The signed-in shell is the window: the document itself never scrolls. Each page has its own scroll area. */
+html:has(.tp-app.tp-desktop),
+html:has(.tp-app.tp-tablet) {
+  overflow: hidden;
 }
 .tp-body {
   flex: 1;
@@ -3576,7 +3584,9 @@ button.tp-fs-row:active {
   background: var(--surface);
   border-radius: 12px;
   box-shadow: var(--overlay-shadow);
-  animation: tp-fade 0.15s ease-out;
+  /* Solid from its first frame, and a stacking context of its own (UX-2): see tp-up. */
+  animation: tp-up 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  isolation: isolate;
 }
 .tp-modal-body,
 .tp-sheet-body {
@@ -4663,15 +4673,17 @@ button.tp-fs-row:active {
   border-radius: 16px 16px 0 0;
   box-shadow: var(--overlay-shadow);
   animation: tp-up 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  isolation: isolate;
 }
 .tp-sheet-full {
   height: 94dvh;
   max-height: 94dvh;
 }
+/* A dialog's surface is solid from its first frame (UX-2): it slides in, it never fades, so the page behind never shows
+   through its text and buttons. Only the scrim fades. */
 @keyframes tp-up {
   from {
     transform: translateY(32px);
-    opacity: 0.4;
   }
 }
 /* The grabber and the title row drag the sheet down to close it (Sheet in ui.tsx). */

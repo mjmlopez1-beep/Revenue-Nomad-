@@ -1284,7 +1284,7 @@ function PlanSec() {
             <div key={x.k} className={`st-plan${cur === x.k ? " on" : ""}`}>
               <span className="st-plan-h">
                 <strong>{x.n}</strong>
-                {cur === x.k && <span className="st-tag">{p.name === "trial" ? `Your trial${p.trialDaysLeft ? ` · ${p.trialDaysLeft} days left` : ""}` : "Your plan"}</span>}
+                {cur === x.k && <span className="st-tag">{p.name === "trial" ? `Your trial${p.trialDaysLeft ? ` · ${p.trialDaysLeft === 1 ? "1 day" : `${p.trialDaysLeft} days`} left` : ""}` : "Your plan"}</span>}
               </span>
               <span>
                 <strong className="num st-plan-p">{x.price}</strong> {x.k === "free" ? "" : "a month"}
