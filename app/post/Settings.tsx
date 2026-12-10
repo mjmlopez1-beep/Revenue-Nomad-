@@ -2,7 +2,7 @@
 
 /** Member settings shown on Your credits: the way to Notifications (every email and Slack post), the sign-in link actions, and closing the account. */
 import { useState } from "react";
-import { post, useToast, errorText } from "../ui/shared";
+import { copyMyLink, post, useToast, errorText } from "../ui/shared";
 import "./pages.css";
 import "./leaving.css";
 import { LeavingAsk } from "./LeavingAsk";
@@ -53,21 +53,75 @@ export function DataLink() {
   );
 }
 
+/** What the permanent link is, said before it is copied (owner QA audit 2026-12-10, SEC-2). */
+export const PERMANENT_LINK = {
+  button: "Copy my permanent sign-in link",
+  ask: "Copy your permanent sign-in link?",
+  what: "This link never expires and needs no email. Anyone who has it can sign in as you. Keep it in a password manager, never in a message or a shared note. Sign out on other devices makes a new one.",
+  go: "Copy the link",
+  done: "Sign-in link copied. It signs in as you, so keep it to yourself.",
+  failed: "That didn't copy. Try again, or use Email me a sign-in link.",
+};
+
 /**
- * The sign-in link card's actions: send a new one-time link by email (email on), and sign out
- * on other devices (a new personal link: the old one stops working everywhere). Asks first.
+ * Signing in on another device (owner QA audit 2026-12-10, SEC-2). With email on, the main action emails a link that
+ * works once, for 15 minutes. The permanent link is still there for members who rely on it, as a quieter action that
+ * says what it is and asks first; it is read from the server only after that (the page never holds it). With email
+ * off the permanent link is the only way back in, so it leads, and still asks first.
  */
-export function SignInActions({ emailOn, refresh }: { emailOn: boolean; refresh?: () => Promise<void> | void }) {
+export function SignInLink({ emailOn }: { emailOn: boolean }) {
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const copy = async () => {
+    setBusy(true);
+    const ok = await copyMyLink();
+    setBusy(false);
+    setAsking(false);
+    toast(ok ? PERMANENT_LINK.done : PERMANENT_LINK.failed, !ok);
+  };
+  if (asking)
+    return (
+      <div className="tp-set-ask" role="group" aria-label={PERMANENT_LINK.ask}>
+        <p className="cr-note">{PERMANENT_LINK.what}</p>
+        <span className="tp-linkcard-acts">
+          <button type="button" className="btn btn-sm btn-pine" autoFocus disabled={busy} aria-busy={busy} onClick={() => void copy()}>
+            {busy ? "Copying" : PERMANENT_LINK.go}
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAsking(false)}>
+            Cancel
+          </button>
+        </span>
+      </div>
+    );
+  return (
+    <>
+      {emailOn && (
+        <button type="button" className="btn btn-sm btn-pine" onClick={() => void emailMeLink(toast)}>
+          Email me a sign-in link
+        </button>
+      )}
+      <button type="button" className={`btn btn-sm${emailOn ? " btn-ghost" : ""}`} onClick={() => setAsking(true)}>
+        {PERMANENT_LINK.button}
+      </button>
+    </>
+  );
+}
+
+/**
+ * Sign out on other devices (a new personal link: the old one stops working everywhere). Asks first.
+ * `email`: also offer "Send me a new sign-in link" (left out where SignInLink sits beside it).
+ */
+export function SignInActions({ emailOn, refresh, email = true }: { emailOn: boolean; refresh?: () => Promise<void> | void; email?: boolean }) {
   const toast = useToast();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const rotate = async () => {
     setBusy(true);
-    const r = await post<{ message?: string; token?: string }>({ rotateLink: true });
+    const r = await post<{ message?: string }>({ rotateLink: true });
     setBusy(false);
     setAsking(false);
     if (r.error) return toast(r.error, true);
-    // The new link is on the page before the toast says to copy it.
     if (!refresh) return window.location.reload();
     await refresh();
     toast(r.message ?? "Signed out everywhere else.");
@@ -76,7 +130,7 @@ export function SignInActions({ emailOn, refresh }: { emailOn: boolean; refresh?
     return (
       <div className="tp-set-ask" role="group" aria-label="Sign out on other devices?">
         <p className="cr-note">
-          Every other device signs out, and your old sign-in link stops working, in old emails too. This device stays signed in. Copy your new link after.
+          Every other device signs out, and your old sign-in link stops working, in old emails too. This device stays signed in.
         </p>
         <span className="tp-linkcard-acts">
           <button type="button" className="btn btn-sm btn-pine" autoFocus disabled={busy} aria-busy={busy} onClick={() => void rotate()}>
@@ -90,7 +144,7 @@ export function SignInActions({ emailOn, refresh }: { emailOn: boolean; refresh?
     );
   return (
     <>
-      {emailOn && (
+      {emailOn && email && (
         <button type="button" className="btn btn-sm btn-ghost" onClick={() => void emailMeLink(toast)}>
           Send me a new sign-in link
         </button>

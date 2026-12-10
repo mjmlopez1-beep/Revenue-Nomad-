@@ -6223,7 +6223,6 @@ async function fullView(
       ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)),
       admin,
       ...(asMember ? { asMember: true } : {}),
-      token: me.token,
       inviteCode: inviteCode(me.id),
       invited: s.members.filter((m) => m.referredBy === me.id).length,
       invitesPaid: paidInvitees.size,
@@ -7102,9 +7101,9 @@ export async function benchmarksNow(): Promise<Benchmarks> {
 
 /* ---------- actions ---------- */
 
+export class ActionError extends Error {}
 /** An admin's read or action asked for by anyone else: the route answers 403 (owner QA audit 2026-12-10, SEC-4). */
 export class AdminOnlyError extends ActionError {}
-export class ActionError extends Error {}
 
 /* ---------- onboarding: "who gets hired before you", and the answers so far ---------- */
 

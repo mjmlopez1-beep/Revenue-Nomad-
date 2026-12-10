@@ -2,7 +2,7 @@
  * Test members, for admins (Pilot metrics, Test members): try Merlin as a brand-new member
  * without an inbox. Each one joins as a new sign-up does (lib/table.ts addTestMember, the same
  * record joinMember makes), on a reserved .invalid address that can never receive mail, and signs
- * in with a one-time link (lib/signin.ts, purpose "signin", 20 minutes) that opens onboarding.
+ * in with a one-time link (lib/signin.ts, purpose "signin", 15 minutes) that opens onboarding.
  *
  * Plans: Free (the trial never starts), Trial (starts when onboarding is done, as a real new
  * member's does) or Pro (a year of Pro as a test comp, PlanRecord.comp, with no subscription).
@@ -89,7 +89,7 @@ export async function listTestMembers(token: string | null, nowMs = Date.now()):
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
-/** A new test member and its one-time sign-in link (20 minutes, once). */
+/** A new test member and its one-time sign-in link (15 minutes, once). */
 export async function createTestMember(
   token: string | null,
   o: { name?: unknown; plan?: unknown; origin?: string },

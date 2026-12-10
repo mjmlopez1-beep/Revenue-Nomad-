@@ -38,7 +38,7 @@ import { shortcutKey, typingKey } from "./keys";
 import dynamic from "next/dynamic";
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Me } from "@/lib/tableTypes";
-import { CompanyLogo, IconChevron, IconFilter, IconPlus, IconSearch, IconX, SERVER_PROBLEM, calmRefusal, useToast, type Act, type View } from "../ui/shared";
+import { CompanyLogo, IconChevron, IconFilter, IconPlus, IconSearch, IconX, SERVER_PROBLEM, copyMyLink, calmRefusal, useToast, type Act, type View } from "../ui/shared";
 import { Problem } from "../ui/Problem";
 import { PageHead } from "../ui/system";
 import { looksLikeFullName, useExactFind } from "../ui/find";
@@ -75,7 +75,7 @@ import { DataTable, tableSortCols } from "./Tables";
 import { useSort } from "../ui/sortable";
 import { CardList } from "./Cards";
 import { Drawer } from "./Drawer";
-import { MyCredits, signInLink, useCopy } from "./Credits";
+import { MyCredits, useCopy } from "./Credits";
 import { FitWhyCtx, IcpPill, IcpSheet, SaveViewSheet, SavedViewList, SavedViewsSheet, type ProfileEdit } from "./Hunt";
 import { HiredButton, HiredSentence } from "./Hired";
 import { HIRED_DEFAULT_WINDOW, HIRED_WINDOWS, fnLeader, windowPhrase } from "@/lib/hired";
@@ -3669,7 +3669,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         <a href={page === "table" && !RecordPage && !ui3Page ? "#tp-results" : "#tp-page"} className="tp-skip" onClick={skip}>
           {page === "table" && !RecordPage && !ui3Page ? `Skip to the ${phone ? "list" : "table"}` : "Skip to the page"}
         </a>
-        {navSide && ui3 && <Ui3Frame part="nav" nav2={nav2} current={ui3Nav} onNav={navTo2} me={me} onHome={goHome} onAccount={() => setPop((p) => (p === "menu" ? null : "menu"))} accountRef={menuRef} />}
+        {navSide && ui3 && <Ui3Frame part="nav" nav2={nav2} current={ui3Nav} onNav={navTo2} me={me} onHome={goHome} onAccount={() => setPop((p) => (p === "menu" ? null : "menu"))} onSignOut={() => (view.email ? void signOut() : setPop("menu"))} accountRef={menuRef} />}
         {navSide && ui2 && !ui3 && (
           <Rail
             items={nav2}
@@ -4014,7 +4014,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
               // One way to get signed in elsewhere: emailed when email is on, else the link copied.
               view.email
                 ? { label: "Email me a sign-in link", onClick: () => void emailMeLink(toast) }
-                : { label: "Copy my sign-in link", onClick: () => copy(signInLink(me.token), "Sign-in link copied. It signs in as you, so keep it to yourself.") },
+                : { label: "Copy my sign-in link", onClick: () => void copyMyLink().then((ok) => toast(ok ? "Sign-in link copied. It signs in as you, so keep it to yourself." : "That didn't copy. Try again.", !ok)) },
               // Single-letter shortcuts can be switched off (speech input, stray keys). Not offered on touch screens, which have none.
               ...(!touch
                 ? [

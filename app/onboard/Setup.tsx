@@ -32,7 +32,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./setup.css";
-import { IconCheck, post, type Act, type View } from "../ui/shared";
+import { IconCheck, myLink, post, type Act, type View } from "../ui/shared";
 import { FUNCTIONS, TRIAL_RULE, TRIAL_OPENS_DAILY, REFERRAL_BONUS, RN_EMPLOYEES } from "@/lib/tableFields";
 import type { Icp, OnboardDraft } from "@/lib/tableTypes";
 import { deriveAll, icpEmpty, mySeats, namedFn, type LikeTrait } from "@/app/post/model";
@@ -971,7 +971,15 @@ function Done(p: {
   const [link, setLink] = useState("");
   const [copied, setCopied] = useState(false);
   const [asked, setAsked] = useState(false);
-  useEffect(() => setLink(`${window.location.origin}/?k=${me.token}`), [me.token]);
+  // Read here, where the member is asked to keep it (email sign-in is off): the table never carries it.
+  useEffect(() => {
+    if (!p.link) return;
+    let live = true;
+    void myLink().then((l) => live && l && setLink(l));
+    return () => {
+      live = false;
+    };
+  }, [p.link]);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(link);

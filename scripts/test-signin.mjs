@@ -4,7 +4,7 @@
  *   npm run build && SIGNIN_PORT=4970 npx tsx scripts/test-signin.mjs
  *
  * First the rules on their own, in this process with the clock moved forward where a rule is
- * about time (links expire after 20 minutes). Then over HTTP, against servers started here on
+ * about time (links expire after 15 minutes). Then over HTTP, against servers started here on
  * SIGNIN_PORT: one with email on, pointed at a mail catcher on this machine (RN_EMAIL_API_URL),
  * and one with email off. Nothing leaves the machine and no real email is sent. Made-up members only.
  */
@@ -68,9 +68,14 @@ async function rules() {
   const m1 = await si.redeemLink(a.token);
   check("the link signs in its member, with their personal token", m1?.id === "mem_sal" && m1.token === "tok-sal-0000001", m1?.id);
   check("the link works once", (await si.redeemLink(a.token)) === null);
+  // Owner QA audit 2026-12-10 (SEC-2): a 15 minute life. Still good at 14 minutes, gone at 16.
+  check("a link lasts 15 minutes", si.SIGNIN_TTL_MS === 15 * 60 * 1000 && si.SIGNIN_TTL_WORDS === "15 minutes", si.SIGNIN_TTL_MS);
+  const b0 = await si.createSignIn("mem_sal", "signin");
+  skew += 14 * 60 * 1000;
+  check("the link still works at 14 minutes", (await si.redeemLink(b0.token))?.id === "mem_sal");
   const b = await si.createSignIn("mem_sal", "signin");
-  skew += 21 * 60 * 1000;
-  check("the link stops after 20 minutes", (await si.redeemLink(b.token)) === null);
+  skew += 16 * 60 * 1000;
+  check("the link stops after 15 minutes", (await si.redeemLink(b.token)) === null);
   const c0 = await si.createSignIn("mem_hana", "signin");
   check("expired links are cleaned up", !JSON.parse(onDisk()).signins.some((x) => x.memberId === "mem_sal"), JSON.parse(onDisk()).signins.length);
   check("and the code with it", (await si.redeemCode("sal.starter@example.com", b.code)) === null);
@@ -100,7 +105,7 @@ async function rules() {
   const fresh = await si.rotateToken("tok-sal-0000001");
   check("a seed member gets a new personal token", !!fresh && fresh !== "tok-sal-0000001");
   check("the old one stops working", (await t.memberForToken("tok-sal-0000001")) === null);
-  check("the new one works, and the view hands it back", (await t.memberForToken(fresh))?.id === "mem_sal" && (await t.buildView(fresh)).me?.token === fresh);
+  check("the new one works, and the view never carries it", (await t.memberForToken(fresh))?.id === "mem_sal" && ((v) => v.me?.name === "Sal Starter" && !("token" in v.me) && !JSON.stringify(v.me).includes(fresh))(await t.buildView(fresh)));
   check("the email lookup gives the new token", (await t.memberByEmail("sal.starter@example.com"))?.token === fresh);
   check("it is stored as a state override", JSON.parse(onDisk()).tokens?.mem_sal === fresh);
   const pending = await si.createSignIn(j.id, "signin");
@@ -111,7 +116,7 @@ async function rules() {
 
   console.log("\nThe email");
   const e = si.oneTimeEmail("Sal Starter", "https://post.example.com/?k=oABC", "042917", "signin");
-  check("the sign-in email has the link and the code", e.subject === "Your Merlin sign-in link" && e.text.includes("https://post.example.com/?k=oABC") && e.html.includes("042917") && e.text.includes("20 minutes"));
+  check("the sign-in email has the link and the code", e.subject === "Your Merlin sign-in link" && e.text.includes("https://post.example.com/?k=oABC") && e.html.includes("042917") && e.text.includes("works once, for the next 15 minutes") && !/20 minutes/.test(e.text + e.html));
   const ej = si.oneTimeEmail("Jo Joiner", "https://post.example.com/?k=oABC", "042917", "join");
   check("the join email is worded for joining", ej.subject === "Finish joining Merlin" && ej.html.includes("Open Merlin"));
   check("no em dashes or semicolons in either", ![e.text, ej.text].some((x) => /—|;/.test(x)));
@@ -391,7 +396,7 @@ async function emailOn() {
     console.log("\nSign out on other devices, and a new link by email");
     const jo1 = joined.cookie;
     const rot = await call({ rotateLink: true }, { token: jo1 });
-    check("rotating gives this device the new token", rot.status === 200 && !!rot.cookie && rot.cookie !== jo1 && rot.json?.token === rot.cookie, rot.json);
+    check("rotating gives this device the new token in its cookie, never in the answer", rot.status === 200 && !!rot.cookie && rot.cookie !== jo1 && !("token" in (rot.json ?? {})) && !JSON.stringify(rot.json).includes(rot.cookie), rot.json);
     check("the old link signs nobody in now", (await view(jo1))?.me === null && (await call({ signIn: jo1 })).status === 401);
     check("the new one does", (await view(rot.cookie))?.me?.name === "Jo Joiner");
     const salRot = await call({ rotateLink: true }, { token: "tok-sal-0000001" });

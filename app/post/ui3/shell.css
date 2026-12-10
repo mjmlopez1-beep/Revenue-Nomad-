@@ -65,6 +65,7 @@ html[data-skin="merlin"][data-skin="merlin"]:has(.tp-app.ui3) body { background:
 /* ---------- menus ---------- */
 .ui3 .u3-gear { z-index: 120; max-height: calc(100vh - 40px); overflow-y: auto; }
 .ui3 .u3-gear button { padding: 8px 10px; }
+.ui3 .u3-menu-rule { padding: 0; margin-bottom: 6px; }
 .ui3 .u3-menu-sec { padding: 12px 10px 6px; font: 600 var(--m-fs-12)/1 var(--m-f-text); color: var(--m-faint); border-top: 1px solid var(--m-line); margin-top: 6px; }
 .ui3 .u3-theme { display: flex; margin: 4px 6px 6px; }
 .ui3 .u3-theme button { flex: 1; justify-content: center; display: inline-flex; align-items: center; padding: 0 10px; }

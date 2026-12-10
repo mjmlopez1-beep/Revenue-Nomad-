@@ -154,7 +154,7 @@ function Activate({
       <div className="cl-box" role="status">
         <p className="cl-box-h">Check your inbox</p>
         <p className="cl-p cl-p-flush">
-          Merlin sent a link to <span className="raw">{email}</span>. Open it and your profile is activated with the seats you ticked. It works once, for 20 minutes, and it sometimes lands in spam.
+          Merlin sent a link to <span className="raw">{email}</span>. Open it and your profile is activated with the seats you ticked. It works once, for 15 minutes, and it sometimes lands in spam.
         </p>
       </div>
     );
@@ -580,7 +580,7 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
           <div className="cl-box" role="status">
             <p className="cl-box-h">Check your inbox</p>
             <p className="cl-p cl-p-flush">
-              Merlin sent a link to <span className="raw">{email}</span>. Open it and the seat is yours. It works once, for 20 minutes, and it sometimes lands in spam.
+              Merlin sent a link to <span className="raw">{email}</span>. Open it and the seat is yours. It works once, for 15 minutes, and it sometimes lands in spam.
             </p>
             <form className="cl-form" onSubmit={typeCode} noValidate>
               <label className="cl-label" htmlFor={`${id}-code`}>

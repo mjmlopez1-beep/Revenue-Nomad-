@@ -33,7 +33,7 @@ function LinkBox({ who, link }: { who: string; link: string }) {
   return (
     <div className="tp-tm-link" data-test-link>
       <p className="tp-small">
-        Sign-in link for <strong>{who}</strong>. It works once, for 20 minutes, and opens onboarding.
+        Sign-in link for <strong>{who}</strong>. It works once, for 15 minutes, and opens onboarding.
       </p>
       <div className="tp-tm-linkrow">
         <input className="input" readOnly value={link} aria-label={`Sign-in link for ${who}`} onFocus={(e) => e.currentTarget.select()} />

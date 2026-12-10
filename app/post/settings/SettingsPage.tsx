@@ -44,7 +44,7 @@ import { ClaudeNetworkPrompt } from "../network/Network";
 import { useGranola } from "../granolaClient";
 import { VOICE_PROMPT, VoicePrompt } from "../Voice";
 import { MySignature, useMySignature } from "../MySignature";
-import { CloseAccount, SignInActions } from "../Settings";
+import { CloseAccount, SignInActions, SignInLink } from "../Settings";
 import { openPlans } from "../Billing";
 import { alertOn } from "../getStarted";
 import { planLine } from "../navModel";
@@ -1343,8 +1343,6 @@ function DataSec({ onConn }: { onConn: () => void }) {
   const me = c.me;
   // Granola is named only while it is on for this member (its status says on: false when the flag is off).
   const granolaOn = !!useGranola().status?.on;
-  const [copied, setCopied] = useState(false);
-  const link = typeof window === "undefined" ? "" : `${window.location.origin}/?k=${me.token}`;
   return (
     <div className="st-body">
       <div className="st-col">
@@ -1352,13 +1350,11 @@ function DataSec({ onConn }: { onConn: () => void }) {
         <div className="st-act">
           <span className="st-two">
             <strong>Your sign-in link</strong>
-            <span>Open it on another device to sign in there. Anyone who has it can sign in as you, so keep it to yourself.</span>
+            <span>{c.view.email ? "To sign in on another device, Merlin emails you a link that works once, for 15 minutes." : "Your permanent sign-in link signs you in. Anyone who has it can sign in as you, so keep it to yourself."}</span>
           </span>
           <span className="st-acts">
-            <button type="button" className="btn btn-sm" onClick={() => void copyText(link).then((ok) => setCopied(ok))}>
-              {copied ? "Copied" : "Copy my sign-in link"}
-            </button>
-            <SignInActions emailOn={c.view.email} refresh={c.refresh} />
+            <SignInLink emailOn={c.view.email} />
+            <SignInActions emailOn={c.view.email} refresh={c.refresh} email={false} />
           </span>
         </div>
         <span className="st-kicker">YOUR DATA</span>

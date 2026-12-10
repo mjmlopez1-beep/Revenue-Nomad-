@@ -121,7 +121,7 @@ async function main() {
   const today = (await todayView(SAL))!;
   const raw = JSON.stringify(today);
   check("Crystal Ball has a day of companies for Sal", (rv?.rows.length ?? 0) >= 5, rv?.rows.length);
-  check("the member is the view's own Me", today.me.id === view.me!.id && today.me.credits === view.me!.credits && today.me.function === "Sales" && today.me.token === view.me!.token, today.me);
+  check("the member is the view's own Me", today.me.id === view.me!.id && today.me.credits === view.me!.credits && today.me.function === "Sales" && today.me.inviteCode === view.me!.inviteCode && !("token" in today.me) && !("token" in view.me!), today.me);
   check("the free company of the day is said", typeof today.freeCompany === "boolean" && today.freeCompany === !!view.me!.freeCompany);
   check("no plan while billing is off", !("plan" in today));
   // Its top 4, then its first early signals after them (lib/radar/types.ts homeRows: Home's card lists those), in its order.

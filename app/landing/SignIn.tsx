@@ -307,7 +307,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
               {/* Once something went wrong, the error is the message: the green note goes. */}
               {digitsErr || codeErr ? null : (
                 <p className="lp-dialog-ok" role="status">
-                  If that email is on Merlin, a link is on its way. It works once, for 20 minutes. Check spam if it doesn&apos;t show up.
+                  If that email is on Merlin, a link is on its way. It works once, for 15 minutes. Check spam if it doesn&apos;t show up.
                 </p>
               )}
               {codeField("Or type the 6-digit code from the email")}

@@ -10,8 +10,9 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject, Fragment } from "react";
 import type { LedgerRow, Me, View } from "@/lib/tableTypes";
-import { Brand, IconPlus, IconSearch, IconX, timeAgo, useToast } from "../ui/shared";
-import { atTime, copyText, plural } from "./hooks";
+import { Brand, IconPlus, IconSearch, IconX, copyMyLink, timeAgo, useToast } from "../ui/shared";
+import { emailMeLink } from "./Settings";
+import { atTime, plural } from "./hooks";
 import { shortcutKey } from "./keys";
 import { ledgerLine, owedLine, unlockLimitLine } from "./ledger";
 import { Anchored, Sheet, SpendHost, UndoHost, owedText } from "./ui";
@@ -52,7 +53,6 @@ import { Glyph } from "../ui/fractions/lazy";
 export type Contact = View["contact"] | null;
 
 const capOf = (me: Me) => !!me.earnResetsAt || me.earned24h >= me.earnCap;
-const signInLink = (token: string) => `${window.location.origin}/?k=${token}`;
 
 /** What a member who loses their sign-in link can do, in one sentence. */
 export const lostLinkText = (support: string | null | undefined, emailOn: boolean | undefined) =>
@@ -296,7 +296,7 @@ export function HelpSheet({ me, contact, emailOn, starter, onClose }: { me: Me; 
   const support = contact?.support?.trim() || null;
   const write = support ? mailto(support, "Merlin feedback") : null;
   const copy = async () => {
-    const ok = await copyText(signInLink(me.token));
+    const ok = await copyMyLink();
     toast(ok ? "Sign-in link copied. It signs in as you, so keep it to yourself." : "That didn't copy. Open Your credits and copy the link from there.", !ok);
   };
   return (
@@ -325,12 +325,18 @@ export function HelpSheet({ me, contact, emailOn, starter, onClose }: { me: Me; 
           Your sign-in link
         </h3>
         <p>
-          There is no password. Your personal link signs you in, so keep it somewhere safe. {lostLinkText(support, emailOn)}
+          {emailOn ? "There is no password. Merlin emails you a link that works once, for 15 minutes." : "There is no password. Your personal link signs you in, so keep it somewhere safe."} {lostLinkText(support, emailOn)}
         </p>
         <div>
-          <button type="button" className="btn btn-sm" onClick={copy}>
-            Copy my sign-in link
-          </button>
+          {emailOn ? (
+            <button type="button" className="btn btn-sm" onClick={() => void emailMeLink(toast)}>
+              Email me a sign-in link
+            </button>
+          ) : (
+            <button type="button" className="btn btn-sm" onClick={copy}>
+              Copy my sign-in link
+            </button>
+          )}
         </div>
       </section>
       {support && (
@@ -466,7 +472,7 @@ export function AvatarMenu({
     onClose();
   };
   const copy = async () => {
-    const ok = await copyText(signInLink(me.token));
+    const ok = await copyMyLink();
     toast(ok ? "Sign-in link copied. Keep it somewhere safe, then sign out." : "That didn't copy. Open Your credits and copy the link from there.", !ok);
   };
   return (

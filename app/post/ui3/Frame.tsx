@@ -29,6 +29,8 @@ export interface Ui3FrameProps {
   me?: Me;
   onHome?: () => void;
   onAccount?: () => void;
+  /** Sign out for this device, from the gear's menu. */
+  onSignOut?: () => void;
   accountRef?: RefObject<HTMLButtonElement | null>;
   crumbs?: Crumb[];
   title?: string;
@@ -115,7 +117,7 @@ function NavParts(p: Ui3FrameProps) {
     return (
       <>
         <Ui3Nav groups={groups} me={p.me!} onNav={p.onNav!} onHome={p.onHome!} onAccount={p.onAccount!} accountRef={p.accountRef!} onGear={() => setGear((g) => (g ? null : gearRef.current))} gearRef={gearRef} />
-        {gear && <Ui3GearMenu groups={groups} anchor={gear} onNav={p.onNav!} onClose={() => setGear(null)} {...pick} />}
+        {gear && <Ui3GearMenu groups={groups} anchor={gear} onNav={p.onNav!} onClose={() => setGear(null)} onSignOut={p.onSignOut} {...pick} />}
       </>
     );
   return (

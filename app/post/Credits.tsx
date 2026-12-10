@@ -18,7 +18,7 @@ import { ledgerLine, owedLine, unlockLimitLine } from "./ledger";
 import { freeCompanyNow, freeTodayWords, onPaidPlan, planKind, planRuleLine } from "./display";
 import { CRYSTAL_FREE_TODAY, FEATURE_NAME } from "@/lib/radar/types";
 import { Pro, useUi } from "./ui";
-import { CloseAccount, DataLink, NotificationsCard, SignInActions } from "./Settings";
+import { CloseAccount, DataLink, NotificationsCard, SignInActions, SignInLink } from "./Settings";
 import { ReportedMessages } from "./Messages";
 import { ConnectedApps } from "./ConnectedApps";
 import "./pages.css";
@@ -27,7 +27,6 @@ import { PageHead, Stat } from "../ui/system";
 import { SortHeader, useSort, type SortCol } from "../ui/sortable";
 
 export const inviteLink = (code: string) => `${window.location.origin}/?ref=${code}`;
-export const signInLink = (token: string) => `${window.location.origin}/?k=${token}`;
 
 export function useCopy() {
   const toast = useToast();
@@ -283,10 +282,6 @@ export function MyCredits({ view, refresh, onUseInClaude, onNotifications }: { v
   const shareInvite = useShareInvite();
   const capped = !!me.earnResetsAt || me.earned24h >= me.earnCap;
   const invite = inviteLink(me.inviteCode);
-  const signin = signInLink(me.token);
-  const mail = `mailto:${encodeURIComponent(me.email)}?subject=${encodeURIComponent("My Merlin sign-in link")}&body=${encodeURIComponent(
-    `Open this link to sign in to Merlin on any device. Keep it to yourself.\n\n${signin}`,
-  )}`;
   const starter = view.stats.starter;
   const paid = me.invitesPaid ?? 0;
   const owed = me.owed ?? 0;
@@ -433,25 +428,16 @@ export function MyCredits({ view, refresh, onUseInClaude, onNotifications }: { v
       }
     />
   );
+  // The link itself is never on the page: it is read only when the member asks to copy it (Settings.tsx SignInLink).
   const signinCard = (
-    <LinkCard
-      title="Your sign-in link"
-      note="Open it on another device to sign in there. Anyone who has this link can sign in as you, so keep it to yourself."
-      link={signin}
-      actions={
-        <>
-          <button type="button" className="btn btn-sm" onClick={() => copy(signin, "Sign-in link copied. Keep it to yourself.")}>
-            Copy link
-          </button>
-          {!view.email && (
-            <a className="btn btn-sm btn-ghost" href={mail}>
-              Email it to myself
-            </a>
-          )}
-          <SignInActions emailOn={view.email} refresh={refresh} />
-        </>
-      }
-    />
+    <section className="tp-card tp-linkcard">
+      <h2 className="tp-card-h">Your sign-in link</h2>
+      <p className="cr-note">{view.email ? "To sign in on another device, Merlin emails you a link that works once, for 15 minutes." : "Your permanent sign-in link signs you in. Anyone who has it can sign in as you, so keep it to yourself."}</p>
+      <div className="tp-linkcard-acts">
+        <SignInLink emailOn={view.email} />
+        <SignInActions emailOn={view.email} refresh={refresh} email={false} />
+      </div>
+    </section>
   );
   const history = <History ledger={view.ledger} credits={me.credits} owed={owed} starter={starter} earnCap={me.earnCap} first={phone ? 5 : 25} />;
   const review = me.admin && (

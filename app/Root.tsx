@@ -796,7 +796,7 @@ function App({ start: drawn = null, beta = false, landing = null, look = null }:
       if (k) {
         const r = await post<{ handoff?: string }>({ signIn: k });
         const toThread = url.searchParams.get("p") === "messages";
-        // A message email's link lasts 7 days, not the 20 minutes a sign-in email's link does.
+        // A message email's link lasts 7 days, not the 15 minutes a sign-in email's link does.
         if (r.error) setSignInError(toThread && /expired or was already used/.test(r.error) ? MESSAGE_LINK_USED : r.error);
         else {
           signedInNow = true;
