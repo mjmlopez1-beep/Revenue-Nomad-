@@ -16,6 +16,17 @@
  *  10. a tap target under 44 by 44 on the phone;
  *  11. words cut off or spilling out of their box;
  *  12. controls or words drawn over each other.
+ *  13. the signed-in window scrolling as a document, a table page taller than the window, or its footer cut (1350 by 896 and
+ *      1280 by 720, the sizes members use; see "opened states" below);
+ *  14. a state that only shows once something is opened: the plans dialog with its main button out of reach, a popover over its
+ *      own button or off the screen, the collapsed sidebar without its settings, a long list pushing the table out of reach.
+ *
+ *  15. a signed-in page without exactly one main and one h1, with cards marked up as articles, or a sidebar control with no name.
+ *
+ * Why 13 to 15 exist (QA of Dec 2026, UX-9, UX-10, UX-15, UX-18, UX-20, UX-2, UX-7): this suite walked 1440 and 390 only, and
+ * only each page as loaded. It measured horizontal overflow and never vertical. It left the header, dialogs and menus out of
+ * the overlap check, and it opened nothing. So a page 8px taller than a 896 window, a dialog cut at 720, a popover over its
+ * button and a collapsed sidebar all passed.
  *
  *   BASE=http://localhost:PORT SEED_FILE=<the made-up seed> npx tsx scripts/test-bar.mts
  *
@@ -316,6 +327,178 @@ const PROBE = `(${String.raw`(cfg) => {
 
 type Ctx = { name: string; token: string | null; phone: boolean };
 
+/**
+ * The states this suite never opened, at the two desktop sizes members use. One member (the trial, else the first plan walked).
+ * Every failure names the size and the page.
+ */
+async function opened(br: any, seed: any, plans: [string, string | null][], add: (k: string, w: string) => void) {
+  const pick = plans.find((p) => p[0] === "trial") || plans.find((p) => p[0] === "close") || plans.find((p) => p[1]);
+  if (!pick || !pick[1]) return;
+  const [plan, token] = pick;
+  const K = "opened states";
+  for (const [w, h] of [[1350, 896], [1280, 720]] as const) {
+    const at = `${plan} ${w}x${h}`;
+    const ctx = await br.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+    await ctx.addCookies([{ name: "rn_table", value: token, url: BASE }]);
+    // Your seats: one fractional role and nine full-time roles from a member's own file (made up here), so the list is long.
+    await ctx.route("**/api/paths/export", async (route: any) => {
+      if (route.request().method() !== "GET") return route.fulfill({ status: 503, body: "{}" });
+      const res = await route.fetch();
+      let j: any = {};
+      try {
+        j = await res.json();
+      } catch {}
+      const mk = (i: number, kind: string | null) => ({ key: `bar${i}${kind || ""}`, company: `Example Works ${i}`, companyId: null, title: kind ? "Fractional VP Sales" : "Account Executive", from: `2019-0${(i % 9) + 1}`, to: "2021-03", active: false, kind, fn: "Sales", claim: null, waits: false });
+      j = { ...j, view: { ...(j.view || {}), on: true, seats: [mk(100, "fractional"), ...Array.from({ length: 9 }, (_, i) => mk(i, null))] } };
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(j) });
+    });
+    const pg = await ctx.newPage();
+    const go = async (p: string) => {
+      await pg.goto(`${BASE}${p}`, { waitUntil: "networkidle", timeout: 30000 }).catch(() => {});
+      await pg.waitForTimeout(1000);
+    };
+    await go("/");
+    const nav: string[] = await pg.evaluate(`[...document.querySelectorAll(".m-nav a[href], nav a[href]")].map((a) => a.getAttribute("href")).filter((h) => h && h.startsWith("/") && !h.startsWith("//"))`);
+    let pages = [...new Set(["/", ...nav, ...MENU_PAGES.map((p) => `/${p}`), "/?p=agent"])];
+    if (ONLY) pages = pages.filter((p) => ONLY.test(p));
+
+    // 13. The window never scrolls as a document; a table page ends at the window's bottom edge; no drawing fills a tile.
+    for (const p of pages) {
+      await go(p);
+      const r: any = await pg.evaluate(`(() => {
+        const shell = document.querySelector(".tp-app.tp-desktop, .tp-app.tp-tablet");
+        if (!shell) return null;
+        const se = document.scrollingElement;
+        const vis = (e) => e && e.getClientRects().length;
+        const wb = [...document.querySelectorAll(".wb")].find(vis);
+        const bot = [...document.querySelectorAll(".wb .wb-bottom")].find(vis); // a table page's own footer (Rates ends its scrolling page with one, which is reachable)
+        const big = [...document.querySelectorAll("main :is(a, button) svg")].filter((x) => vis(x) && x.getBoundingClientRect().height > 48 && (x.closest("a, button").innerText || "").trim()).map((x) => (x.closest("a, button").innerText || "").trim().slice(0, 30) + " " + Math.round(x.getBoundingClientRect().height) + "px");
+        const named = (e) => (e.getAttribute("aria-label") || e.innerText || e.getAttribute("title") || "").trim();
+        const sem = { main: document.querySelectorAll("main").length, art: document.querySelectorAll("main article").length, h1: [...document.querySelectorAll("h1")].filter(vis).length, noname: [...document.querySelectorAll(".m-nav button, .m-nav a, .m-top button")].filter((e) => vis(e) && !named(e)).length };
+        return { sem, tall: se.scrollHeight - innerHeight, wide: se.scrollWidth - innerWidth, wb: wb ? Math.round(wb.getBoundingClientRect().bottom - innerHeight) : 0, bot: bot ? Math.round(bot.getBoundingClientRect().bottom - innerHeight) : 0, big };
+      })()`);
+      if (!r) continue;
+      if (r.tall > 1 || r.wide > 1) add("window scrolls", `${at} ${p}: the window is ${Math.max(r.tall, 0)}px taller and ${Math.max(r.wide, 0)}px wider than the screen`);
+      if (r.wb > 1) add("window scrolls", `${at} ${p}: the table page runs ${r.wb}px past the bottom of the window`);
+      if (r.bot > 1) add("window scrolls", `${at} ${p}: the table's footer is cut by ${r.bot}px`);
+      for (const b of r.big) add(K, `${at} ${p}: a drawing inside a text button is ${b}`);
+      // 15. One main, one heading, cards that are not articles (a reader tool takes an article for the whole page), every
+      // control in the sidebar and the top bar named (A11Y-1, UX-21).
+      if (r.sem.main !== 1) add("semantics", `${at} ${p}: ${r.sem.main} main elements`);
+      if (r.sem.art) add("semantics", `${at} ${p}: ${r.sem.art} article elements inside main`);
+      if (r.sem.h1 !== 1) add("semantics", `${at} ${p}: ${r.sem.h1} page headings (h1) on screen`);
+      if (r.sem.noname) add("semantics", `${at} ${p}: ${r.sem.noname} sidebar or top bar controls with no name`);
+    }
+    if (ONLY) {
+      await ctx.close();
+      continue;
+    }
+
+    // 14a. The plans dialog: inside the window, a solid surface, every plan's button in reach without scrolling the window.
+    await go("/?p=billing&plans=1");
+    const dlg: any = await pg.evaluate(`(() => {
+      const d = [...document.querySelectorAll("[role=dialog]")].find((x) => x.getClientRects().length);
+      if (!d) return null;
+      const b = d.getBoundingClientRect();
+      const main = [...d.querySelectorAll("button.btn, button.m-btn, a.btn, a.m-btn")].filter((x) => x.getClientRects().length && /^(Choose|Start|Upgrade|Keep|Stay)/.test((x.innerText || "").trim()));
+      const out = main.filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > Math.min(b.bottom, innerHeight) + 1 || r.top < Math.max(b.top, 0) - 1; }).map((x) => (x.innerText || "").trim().slice(0, 30));
+      const bg = getComputedStyle(d).backgroundColor;
+      const alpha = /rgba\\(/.test(bg) ? +bg.replace(/^.*,\\s*([\\d.]+)\\)$/, "$1") : 1;
+      return { top: Math.round(b.top), bottom: Math.round(b.bottom), n: main.length, out, alpha, opacity: +getComputedStyle(d).opacity };
+    })()`);
+    if (!dlg) add(K, `${at}: the plans dialog did not open on ?p=billing&plans=1`);
+    else {
+      if (dlg.top < 0 || dlg.bottom > h) add(K, `${at} plans dialog: runs from ${dlg.top} to ${dlg.bottom} in a ${h} window`);
+      if (!dlg.n) add(K, `${at} plans dialog: no plan button found`);
+      for (const o of dlg.out) add(K, `${at} plans dialog: "${o}" is out of reach`);
+      if (dlg.alpha < 1 || dlg.opacity < 1) add(K, `${at} plans dialog: the surface is see-through (${dlg.alpha}, ${dlg.opacity})`);
+    }
+    await pg.keyboard.press("Escape");
+
+    // 14b. The full table's Filter popover: on screen, and never over the button that opened it.
+    await go("/?p=table");
+    const full = pg.getByRole("button", { name: "Full table" }).first();
+    if (await full.count()) {
+      await full.click({ timeout: 3000 }).catch(() => {});
+      await pg.waitForTimeout(1200);
+    }
+    const filt = pg.locator("main").getByRole("button", { name: /^Filter/ }).first();
+    if (!(await filt.count())) add(K, `${at}: no Filter button on the full table`);
+    else {
+      await filt.click({ timeout: 3000 }).catch(() => {});
+      await pg.waitForTimeout(600);
+      const fb = await filt.boundingBox();
+      const pop: any = await pg.evaluate(`(() => { const e = [...document.querySelectorAll(".tp-pop, .wb-filterpop")].find((x) => x.getClientRects().length); if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; })()`);
+      if (!pop || !fb) add(K, `${at}: the Filter popover did not open`);
+      else {
+        if (pop.top < -1 || pop.bottom > h + 1 || pop.left < -1 || pop.right > w + 1) add(K, `${at} Filter popover: off the screen (${Math.round(pop.top)} to ${Math.round(pop.bottom)})`);
+        const over = pop.top < fb.y + fb.height - 1 && pop.bottom > fb.y + 1 && pop.left < fb.x + fb.width - 1 && pop.right > fb.x + 1;
+        if (over) add(K, `${at} Filter popover: drawn over its own button (popover ${Math.round(pop.top)} to ${Math.round(pop.bottom)}, button at ${Math.round(fb.y)})`);
+      }
+      await pg.keyboard.press("Escape");
+    }
+
+    // 14c. A person's card on People: on screen and clear of the name that opened it.
+    await go("/?t=people");
+    const names = pg.locator("main tbody tr td button.pc-btn, main tbody tr td .pc-btn");
+    const nn = await names.count();
+    if (nn) {
+      const b = names.nth(Math.min(nn - 1, 6));
+      await b.scrollIntoViewIfNeeded().catch(() => {});
+      const bb = await b.boundingBox();
+      await b.click({ timeout: 3000 }).catch(() => {});
+      await pg.waitForTimeout(1200);
+      const card: any = await pg.evaluate(`(() => { const e = [...document.querySelectorAll(".pc")].find((x) => x.getClientRects().length && x.getBoundingClientRect().height > 60); if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; })()`);
+      if (card && bb) {
+        if (card.top < -1 || card.bottom > h + 1) add(K, `${at} person card: off the screen (${Math.round(card.top)} to ${Math.round(card.bottom)})`);
+        if (card.top < bb.y + bb.height - 1 && card.bottom > bb.y + 1 && card.left < bb.x + bb.width - 1 && card.right > bb.x + 1) add(K, `${at} person card: drawn over the name that opened it`);
+      }
+      await pg.keyboard.press("Escape");
+    }
+
+    // 14d. The collapsed sidebar keeps Settings, and a count is a dot that fits.
+    await go("/?p=radar");
+    const col = pg.getByRole("button", { name: "Collapse the sidebar" });
+    if (await col.count()) {
+      await col.click();
+      await pg.waitForTimeout(500);
+      const rail: any = await pg.evaluate(`(() => { const v = (e) => !!e && e.getClientRects().length > 0 && e.getBoundingClientRect().width > 0; const nav = document.querySelector(".m-nav"); const nr = nav.getBoundingClientRect(); const g = document.querySelector(".m-gear"); const bad = [...nav.querySelectorAll(".m-badge")].filter(v).map((b) => b.getBoundingClientRect()).filter((r) => r.width > 12 || r.right > nr.right + 1).length; return { gear: v(g) && g.getBoundingClientRect().right <= nr.right + 1, bad, clip: nav.scrollWidth - nav.clientWidth }; })()`);
+      if (!rail.gear) add(K, `${at} collapsed sidebar: Settings is not on screen`);
+      if (rail.bad) add(K, `${at} collapsed sidebar: ${rail.bad} count badges do not fit`);
+      if (rail.clip > 1) add(K, `${at} collapsed sidebar: its contents are ${rail.clip}px wider than it`);
+      await pg.getByRole("button", { name: "Expand the sidebar" }).click().catch(() => {});
+    } else add(K, `${at}: no "Collapse the sidebar" button`);
+
+    // 14e. Your seats with a long file: full-time roles sit under one line, the page scrolls, the footer shows.
+    await go("/?p=seats");
+    const st = () =>
+      pg.evaluate(`(() => { const q = (s) => document.querySelector(s); const wm = q(".wb-main"); const bot = q(".wb-bottom"); const more = q(".lx-seat-more"); return { rows: document.querySelectorAll(".lx-seat").length, bright: document.querySelectorAll(".lx-seat .btn-volt").length, more: more ? more.innerText.trim() : "", wm: wm ? [wm.clientHeight, wm.scrollHeight, wm.scrollTop] : null, bot: bot && bot.getClientRects().length ? Math.round(bot.getBoundingClientRect().bottom - innerHeight) : 0 }; })()`);
+    const s0: any = await st();
+    if (!s0.more && !s0.rows) console.log(`note: ${at} Your seats shows no roles from a file for this member, so that state is not checked`);
+    else {
+      if (s0.rows !== 1 || s0.bright !== 1) add(K, `${at} Your seats: ${s0.rows} roles shown with ${s0.bright} bright buttons, expected the 1 likely role`);
+      if (!/^9 full-time roles hidden\./.test(s0.more)) add(K, `${at} Your seats: the full-time roles are not under one line ("${s0.more.slice(0, 60)}")`);
+      if (s0.bot > 1) add(K, `${at} Your seats: the footer is cut by ${s0.bot}px`);
+      await pg.locator(".lx-seat-show").click({ timeout: 3000 }).catch(() => {});
+      await pg.waitForTimeout(300);
+      const s1: any = await st();
+      if (s1.rows !== 10 || s1.bright !== 1) add(K, `${at} Your seats: Show gives ${s1.rows} roles and ${s1.bright} bright buttons, expected 10 and 1`);
+      if (s1.wm && s1.wm[1] > s1.wm[0] + 1) {
+        const box = await pg.locator(".wb-main").first().boundingBox();
+        await pg.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await pg.mouse.wheel(0, 400);
+        await pg.waitForTimeout(300);
+        const s2: any = await st();
+        if (!(s2.wm[2] > 0)) add(K, `${at} Your seats: the wheel does not scroll the list`);
+        await pg.evaluate(`document.querySelector(".wb-main").scrollTop = 1e6`);
+        const last: any = await pg.evaluate(`(() => { const rows = [...document.querySelectorAll(".wb-main tbody tr, .wb-main .lx-seat")]; const l = rows[rows.length - 1]; const b = document.querySelector(".wb-bottom"); if (!l) return 0; const lim = b && b.getClientRects().length ? b.getBoundingClientRect().top : innerHeight; return Math.round(l.getBoundingClientRect().bottom - lim); })()`);
+        if (last > 1) add(K, `${at} Your seats: the last row sits ${last}px under the footer`);
+      }
+    }
+    await ctx.close();
+  }
+}
+
 async function main() {
   if (!BASE) {
     console.log("SKIP: set BASE (and SEED_FILE for the signed-in pages)");
@@ -443,9 +626,10 @@ async function main() {
     const r = await fetch(`${BASE}${l}`, { headers: token ? { cookie: `rn_table=${token}` } : {}, redirect: "manual" }).catch(() => null);
     if (!r || r.status === 404 || r.status >= 500) add("links", `${l} (on ${from}): ${r ? r.status : "no answer"}`);
   }
+  if (seed) await opened(br, seed, plans, add);
   await br.close();
 
-  const KINDS = ["loads", "console", "requests", "images", "links", "scroll", "copy: em dash", "copy: AI words", "copy: Claude or Clay outside a member's own tool", "copy: tired words", 'copy: "Connect your network", never "Connect your contacts"', "copy: we", "copy: LinkedIn on a public page", "buttons: outside the system", "buttons: off the system's sizes", "fonts", "colours outside the brand", "empty states without an action", "tap targets under 44 on the phone", "words cut off", "overlaps"];
+  const KINDS = ["opened states", "window scrolls", "semantics", "loads", "console", "requests", "images", "links", "scroll", "copy: em dash", "copy: AI words", "copy: Claude or Clay outside a member's own tool", "copy: tired words", 'copy: "Connect your network", never "Connect your contacts"', "copy: we", "copy: LinkedIn on a public page", "buttons: outside the system", "buttons: off the system's sizes", "fonts", "colours outside the brand", "empty states without an action", "tap targets under 44 on the phone", "words cut off", "overlaps"];
   for (const k of KINDS) {
     const w = [...new Set(all[k] || [])];
     for (const x of w) findings.push({ check: k, where: x, detail: null });

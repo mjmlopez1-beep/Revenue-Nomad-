@@ -11,6 +11,7 @@
  * the app asks. Nothing in the drawer spends on a stray click.
  */
 import { COMPANY_PRICE } from "@/lib/tableFields";
+import { SidePanel } from "../ui";
 import { planPrice, type PriceMe } from "../price";
 
 /** Who is hiring's line, priced by the member's plan (price.ts): never "1 credit" beside a name the plan shows free. */
@@ -159,7 +160,7 @@ export function RoleDrawer({
   const primary: "open" | "pass" | "note" = !open ? "open" : fit.tier === 0 ? "pass" : status.k === "pitched" ? "open" : "note";
   const btn = (k: typeof primary | "pipe", on = false) => `hn-act${primary === k ? " hn-act-primary" : on ? " on" : ""}`;
   return (
-    <aside className="wb-tools hn-drawer" aria-label="Role details">
+    <SidePanel className="wb-tools hn-drawer" label="Role details" onClose={onClose}>
       <div className="hn-dr">
         <div className="hn-dr-top">
           <span className="hn-cap">
@@ -288,6 +289,6 @@ export function RoleDrawer({
           )}
         </div>
       </div>
-    </aside>
+    </SidePanel>
   );
 }

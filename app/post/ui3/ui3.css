@@ -387,11 +387,12 @@
 .ui3 .m-menu b { display: block; font-size: var(--m-fs-14); font-weight: 600; }
 .ui3 .m-menu small { display: block; font-size: var(--m-fs-14); color: var(--m-muted); }
 .ui3 .m-scrim { position: fixed; inset: 0; z-index: 92; display: grid; place-items: center; padding: 16px; background: rgba(15, 22, 19, .45); animation: m-fade .15s; }
-.ui3 .m-sheet { width: min(580px, 100%); padding: 24px; border-radius: 22px; background: var(--m-panel); box-shadow: var(--m-sh-3); animation: m-rise .18s ease-out; }
+.ui3 .m-sheet { width: min(580px, 100%); padding: 24px; border-radius: 22px; background: var(--m-panel); box-shadow: var(--m-sh-3); animation: m-up .18s ease-out; isolation: isolate; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; }
 .ui3 .m-sheet textarea { width: 100%; min-height: 210px; margin-top: 16px; padding: 16px 16px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-panel-2); font: var(--m-fs-16)/1.6 var(--m-f-text); color: var(--m-ink); resize: vertical; }
 .ui3 .m-sheet .m-acts { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 @keyframes m-fade { from { opacity: 0; } }
-@keyframes m-up { from { transform: translateY(24px); opacity: 0; } }
+/* Solid from the first frame (UX-2): a dialog slides in, it never fades. */
+@keyframes m-up { from { transform: translateY(24px); } }
 @keyframes m-rise { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .ui3 *, .ui3 *::before, .ui3 *::after { animation: none !important; transition: none !important; } }
 

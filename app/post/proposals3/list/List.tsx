@@ -5,13 +5,15 @@
  * edited) with status tabs and row actions, and "Create new": Ask Merlin (from a call or notes),
  * From a saved template, Blank page. Every value shown is the server's.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "../../../ui/shared";
 import type { ProposalStatus, ProposalsView } from "@/lib/proposals/types";
 import type { Row3, View3 } from "@/lib/proposals/p3/server";
 import type { P3Library } from "@/lib/proposals/p3/types";
 import { api, day, dotOf, open3, usd, when } from "../api";
 import { Ic } from "../icons";
+import { PageHead } from "../../ui3/frames";
+import { menuKeys, useLayer } from "../../../ui/layer";
 import { DealPicker } from "../builder/Builder";
 import "../../loadState.css";
 
@@ -39,6 +41,11 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
     setRows(r.rows), setLib(r.library);
   }, []);
   useEffect(() => void load(), [load]);
+  // The two menus, on the one overlay system (app/ui/layer.tsx): focus on the first item, Escape and Tab close, focus back on the button.
+  const createRef = useRef<HTMLDivElement>(null);
+  const rowMenuRef = useRef<HTMLDivElement>(null);
+  useLayer(createRef, { on: create, onEscape: () => setCreate(false), tab: "close" });
+  useLayer(rowMenuRef, { on: !!menu, id: menu, onEscape: () => setMenu(null), tab: "close" });
   useEffect(() => {
     if (!create && !menu) return;
     const off = (e: MouseEvent) => !(e.target as HTMLElement).closest(".pl3-menu, .pl3-create, .pl3-dots") && (setCreate(false), setMenu(null));
@@ -71,22 +78,23 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
   const legacyShown = tab === "archived" ? [] : legacy.filter((p) => tab === "all" || legacyGroupOf(p.status) === tab);
   return (
     <div className="pl3">
-      <header className="pl3-head">
-        <div>
-          <h1 className="m-h1">Proposals.</h1>
-          <p className="m-lede">Give Merlin the call. It writes a short outline, you correct it, and it builds the page. Nothing is sent to anyone.</p>
-        </div>
-        <div className="pl3-create">
-          <button type="button" className="m-btn m-btn-primary" aria-expanded={create} onClick={() => setCreate(!create)}>Create new <span aria-hidden>▾</span></button>
-          {create ? (
-            <div className="pl3-menu big" role="menu">
-              <button type="button" role="menuitem" onClick={() => (setCreate(false), onAsk())}><Ic n="spark" s={18} /><span><b>Ask Merlin</b><em>From a call or your notes</em></span></button>
-              <button type="button" role="menuitem" disabled={!lib.templates.length} onClick={() => (setCreate(false), setStart({ template: lib.templates[0]?.id ?? null }))}><Ic n="tpl" s={18} /><span><b>From a saved template</b><em>{lib.templates.length ? `${lib.templates.length} saved` : "None yet. Use Save as template on a page"}</em></span></button>
-              <button type="button" role="menuitem" onClick={() => (setCreate(false), setStart({ template: null }))}><Ic n="doc" s={18} /><span><b>Blank page</b><em>A cover, the fees and Accept, yours to write</em></span></button>
+      {/* The heading every page has (ui3/frames.tsx PageHead): the name, one line, and the page's action at the right (UX-6). */}
+      <PageHead
+        title="Proposals"
+        line="Give Merlin the call. It writes a short outline, you correct it, and it builds the page. Nothing is sent to anyone."
+        actions={
+            <div className="pl3-create">
+              <button type="button" className="m-btn m-btn-primary" aria-expanded={create} onClick={() => setCreate(!create)}>Create new <span aria-hidden>▾</span></button>
+              {create ? (
+                <div className="pl3-menu big" role="menu" ref={createRef} onKeyDown={menuKeys}>
+                  <button type="button" role="menuitem" onClick={() => (setCreate(false), onAsk())}><Ic n="spark" s={18} /><span><b>Ask Merlin</b><em>From a call or your notes</em></span></button>
+                  <button type="button" role="menuitem" disabled={!lib.templates.length} onClick={() => (setCreate(false), setStart({ template: lib.templates[0]?.id ?? null }))}><Ic n="tpl" s={18} /><span><b>From a saved template</b><em>{lib.templates.length ? `${lib.templates.length} saved` : "None yet. Use Save as template on a page"}</em></span></button>
+                  <button type="button" role="menuitem" onClick={() => (setCreate(false), setStart({ template: null }))}><Ic n="doc" s={18} /><span><b>Blank page</b><em>A cover, the fees and Accept, yours to write</em></span></button>
+                </div>
+              ) : null}
             </div>
-          ) : null}
-        </div>
-      </header>
+        }
+      />
       <div className="pl3-tabs" role="tablist" aria-label="Status">
         {(["all", "draft", "live", "accepted", "declined", "archived"] as Tab[]).map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)} <i>{rows === null ? <span className="ld-count" role="img" aria-label="Loading"><span aria-hidden /></span> : counts[t]}</i></button>)}
       </div>
@@ -113,7 +121,7 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
               <span role="cell" className="pl3-act">
                 <button type="button" className="pl3-dots" aria-label={`Actions for ${r.title}`} aria-expanded={menu === r.id} onClick={() => setMenu(menu === r.id ? null : r.id)}><Ic n="dots" s={18} /></button>
                 {menu === r.id ? (
-                  <div className="pl3-menu" role="menu">
+                  <div className="pl3-menu" role="menu" ref={rowMenuRef} onKeyDown={menuKeys}>
                     <button type="button" role="menuitem" onClick={() => void act("duplicate", r)}><Ic n="copy" /> Duplicate</button>
                     <button type="button" role="menuitem" onClick={() => void act("archive", r)}><Ic n="box" /> {r.archived ? "Take out of the archive" : "Archive"}</button>
                     <button type="button" role="menuitem" className="danger" disabled={!r.canDelete} title={r.canDelete ? undefined : "A live or accepted page is kept. Archive it instead."} onClick={() => (setMenu(null), setSure(r))}><Ic n="trash" /> Delete</button>
@@ -130,8 +138,8 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
         </div>
       )}
       {legacyShown.length ? (
-        <section className="pl3-legacy" aria-label="Made the earlier way">
-          <h2>Made the earlier way · {legacyShown.length}</h2>
+        <section className="pl3-legacy" aria-label="Older proposals">
+          <h2>Older proposals · {legacyShown.length}</h2>
           <p className="pl3-legacy-sub">{legacyShown.length === 1 ? "It counts" : "They count"} in the tabs above. Open one to keep working on it.</p>
           <ul>{legacyShown.map((p) => <li key={p.id}><button type="button" onClick={() => onLegacy(p.id)}><b>{p.company.name || p.title}</b><span>{p.title}</span><i className="m-chip">{LEGACY_WORDS[p.status] ?? p.status}</i></button></li>)}</ul>
         </section>

@@ -19,6 +19,7 @@ import { TerraceHead, Wait, avFs, type TerraceOpt } from "../parts";
 import { useSkinArt } from "../skinArt";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CompanyLogo } from "../../../ui/shared";
+import { menuKeys, useLayer } from "../../ui";
 import type { CoInfo } from "../../model";
 import type { Crumb } from "../../shell/Header";
 import { useApp } from "../../shell/pages";
@@ -101,23 +102,19 @@ export function Menu({ anchor, items, onClose }: { anchor: HTMLElement; items: M
     const below = r.bottom + 6 + hgt < window.innerHeight;
     setPos({ top: below ? r.bottom + 6 : Math.max(8, r.top - hgt - 6), left });
   }, [anchor]);
+  // On the one overlay system: focus on its first item, Escape and Tab close it, focus back on its button.
+  useLayer(ref, { onEscape: onClose, tab: "close", first: (root) => root.querySelector<HTMLElement>('[role^="menuitem"]:not([disabled])'), restore: () => anchor });
   useEffect(() => {
     const down = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node) && !anchor.contains(e.target as Node)) onClose();
     };
-    const key = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), onClose(), anchor.focus());
     document.addEventListener("mousedown", down);
-    document.addEventListener("keydown", key, true);
-    ref.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
-    return () => {
-      document.removeEventListener("mousedown", down);
-      document.removeEventListener("keydown", key, true);
-    };
+    return () => document.removeEventListener("mousedown", down);
   }, [anchor, onClose]);
   return (
     <>
     <div className="m-menu-scrim" onClick={onClose} />
-    <div ref={ref} className="m-menu w-menu" role="menu" style={{ position: "fixed", top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}>
+    <div ref={ref} className="m-menu w-menu" role="menu" onKeyDown={menuKeys} style={{ position: "fixed", top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}>
       {items.map((x, i) =>
         x === "-" ? (
           <hr key={i} />
@@ -163,38 +160,13 @@ export function RowActs({ primary, kind = "secondary", onPrimary, busy, items, l
   );
 }
 
-/** Esc closes, focus moves in and back. */
+/**
+ * Esc closes, focus moves in and back, Tab stays inside: the new design's dialogs and drawers on the one
+ * overlay system (app/post/ui.tsx useLayer). A dialog opened over this one is the top layer and keeps the keys.
+ */
 export function useDialog(onClose: () => void) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const was = document.activeElement as HTMLElement | null;
-    const key = (e: KeyboardEvent) => {
-      // Tab stays inside the dialog: from the last control to the first, and back.
-      if (e.key === "Tab" && ref.current) {
-        // A dialog opened inside this one keeps the keys.
-        const inner = (document.activeElement as HTMLElement | null)?.closest?.("[role='dialog']");
-        if (inner && inner !== ref.current && ref.current.contains(inner)) return;
-        const f = [...ref.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])")].filter((x) => x.offsetParent !== null || x === document.activeElement);
-        if (!f.length) return;
-        const first = f[0];
-        const last = f[f.length - 1];
-        const at = document.activeElement;
-        if (e.shiftKey && (at === first || !ref.current.contains(at))) (e.preventDefault(), last.focus());
-        else if (!e.shiftKey && (at === last || !ref.current.contains(at))) (e.preventDefault(), first.focus());
-        return;
-      }
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      e.preventDefault();
-      onClose();
-    };
-    document.addEventListener("keydown", key);
-    ref.current?.querySelector<HTMLElement>("[data-autofocus], input, textarea, button")?.focus({ preventScroll: true });
-    return () => {
-      document.removeEventListener("keydown", key);
-      was?.focus?.({ preventScroll: true });
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useLayer(ref, { onEscape: onClose, tab: "trap", first: (root) => root.querySelector<HTMLElement>("[data-autofocus], input, textarea, button") });
   return ref;
 }
 

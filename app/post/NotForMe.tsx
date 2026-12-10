@@ -8,6 +8,7 @@
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { DECLINE_WHYS, DECLINE_WORDS, type DeclineWhy } from "@/lib/peersCore";
+import { useLayer } from "./ui";
 import "./notForMe.css";
 
 export function NotForMe({ className, disabled, onPick }: { className: string; disabled?: boolean; onPick: (why: DeclineWhy) => void }) {
@@ -17,21 +18,19 @@ export function NotForMe({ className, disabled, onPick }: { className: string; d
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", esc);
-    };
+    return () => document.removeEventListener("pointerdown", away);
   }, [open]);
+  // On the one overlay system: focus on the first reason, Escape closes the list, focus back on the button.
+  const list = useRef<HTMLSpanElement>(null);
+  useLayer(list, { on: open, onEscape: () => setOpen(false), tab: "free" });
   return (
     <span className="nfm" ref={box}>
       <button type="button" className={className} disabled={disabled} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         Not for me
       </button>
       {open ? (
-        <span className="nfm-list" id={id} role="group" aria-label="Why not?">
+        <span className="nfm-list" id={id} ref={list} role="group" aria-label="Why not?">
           <span className="nfm-h">Why not?</span>
           {DECLINE_WHYS.map((w) => (
             <button

@@ -31,7 +31,7 @@ import { loadKnown, useKnown, usePaths } from "../network/usePaths";
 import { personDraftKey } from "@/lib/personDrafts";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "../personDraftStore";
 import { useApp } from "../shell/pages";
-import { useUi } from "../ui";
+import { useLayer, useUi } from "../ui";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { freeCompanyNow, planStateWords } from "../display";
 import { useToast } from "../../ui/shared";
@@ -718,20 +718,18 @@ function AskSheet({ route, company, companyId, onClose, onUsed }: { route: Route
   const ownWords = !!key && (subject !== (note?.subject ?? "") || body !== (note?.body ?? ""));
   const [used, setUsed] = useState(false);
   const toast = useToast();
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, [onClose]);
+  // On the one overlay system: focus goes in, Tab stays inside, Escape closes it, focus goes back.
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useLayer(sheetRef, { onEscape: onClose, tab: "trap", first: (root) => root.querySelector<HTMLElement>("h2") });
   const use = () => {
     if (!used) onUsed();
     setUsed(true);
   };
   return (
     <div className="m-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="m-sheet wp-ask" role="dialog" aria-modal="true" aria-labelledby="wp-ask-h">
+      <div ref={sheetRef} className="m-sheet wp-ask" role="dialog" aria-modal="true" aria-labelledby="wp-ask-h">
         <p className="m-eyebrow cobalt">{route.chain}</p>
-        <h2 className="m-h2" id="wp-ask-h" style={{ marginTop: 8 }}>
+        <h2 className="m-h2" id="wp-ask-h" tabIndex={-1} style={{ marginTop: 8 }}>
           {step?.title ?? `A note about ${company}`}
         </h2>
         {note ? (

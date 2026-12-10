@@ -501,7 +501,7 @@ export function CloseOnHome() {
   return (
     <div className="ac-home">
       {v.renewals.map((r, i) => (
-        <article key={r.id} className="ac-renewcard" aria-labelledby={`ac-rn-${r.id}`}>
+        <section key={r.id} className="ac-renewcard" aria-labelledby={`ac-rn-${r.id}`}>
           <span className="ac-renewcard-top">
             <span className="ac-badge">Renewal</span>
             <span className="ac-small">
@@ -548,7 +548,7 @@ export function CloseOnHome() {
               It&apos;s ending
             </button>
           </div>
-        </article>
+        </section>
       ))}
       {items.length > 0 && (
         <section className="tp-card ac-inbox" aria-labelledby="ac-inbox-h">

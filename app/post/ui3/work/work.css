@@ -68,7 +68,7 @@
 .ui3 .w3 .w-drawer-scrim { position: fixed; inset: 0; z-index: 80; background: rgba(15, 22, 19, .28); animation: m-fade .15s; }
 .ui3 .w3 .w-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 81; width: min(480px, 100vw); display: flex; flex-direction: column; background: var(--m-panel); box-shadow: var(--m-sh-3); animation: w-slide .2s ease-out; }
 .ui3 .w3 .w-drawer.wide { width: min(620px, 100vw); }
-@keyframes w-slide { from { transform: translateX(24px); opacity: 0; } }
+@keyframes w-slide { from { transform: translateX(24px); } }
 .ui3 .w3 .w-dh { display: flex; align-items: flex-start; gap: 16px; padding: 24px 24px 16px; border-bottom: 1px solid var(--m-line); }
 .ui3 .w3 .w-db { flex: 1; overflow-y: auto; padding: 16px 24px 32px; display: flex; flex-direction: column; gap: 16px; }
 .ui3 .w3 .w-df { padding: 16px 24px; border-top: 1px solid var(--m-line); display: flex; gap: 10px; flex-wrap: wrap; background: var(--m-panel-2); }

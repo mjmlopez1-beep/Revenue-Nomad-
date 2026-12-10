@@ -308,7 +308,7 @@ export function Wizard({
               <input className="input" value={where} maxLength={80} placeholder="Denver, CO" onChange={(e) => setWhere(e.target.value)} />
             </label>
           </div>
-          <p className="ev-field-hint">The quote stays with you here. In a proposal the person is named only when you name the client, and never when they are in California.</p>
+          <p className="ev-field-hint">The quote stays with you here. In a proposal the person is named only when you name the client, and never when they are in California, where names and emails stay hidden under California privacy law.</p>
           {err && (
             <p className="ev-err" role="alert">
               {err}

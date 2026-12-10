@@ -133,8 +133,11 @@ html[data-skin="merlin"][data-skin="merlin"]:has(.tp-app.ui3) body { background:
 .ui3 .u3-rail .m-nav-sec { font-size: 0; padding: 10px 0 6px; width: 28px; border-top: 1px solid rgba(246, 242, 232, .14); margin-top: 8px; }
 .ui3 .u3-rail .m-nav-item { position: relative; width: 48px; justify-content: center; padding: 0; }
 .ui3 .u3-rail .m-nav-item .u3-nl, .ui3 .u3-rail .m-nav-item .m-count, .ui3 .u3-rail .m-nav-item .u3-pill { display: none; }
-.ui3 .u3-rail .m-nav-item .m-badge { position: absolute; top: 3px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; font-size: var(--m-fs-12); margin: 0; }
-.ui3 .u3-rail .m-nav-art, .ui3 .u3-rail .m-gear, .ui3 .u3-rail .m-user > span:not(.m-av) { display: none; }
+/* Collapsed (UX-10): a dot says there is something new (the number sat on top of the icon), and the gear stays, under the avatar. */
+.ui3 .u3-rail .m-nav-item .m-badge { position: absolute; top: 5px; right: 8px; min-width: 0; width: 9px; height: 9px; padding: 0; font-size: 0; line-height: 0; margin: 0; border-radius: 99px; overflow: hidden; box-shadow: 0 0 0 2px var(--m-nav, #0b1d18); }
+.ui3 .u3-rail .m-nav-art, .ui3 .u3-rail .m-user > span:not(.m-av) { display: none; }
+.ui3 .u3-rail .m-account { flex-direction: column; gap: 6px; }
+.ui3 .u3-rail .m-account .m-user { flex: none; }
 .ui3 .u3-rail .m-account, .ui3 .u3-rail .m-user { justify-content: center; padding: 6px 0; }
 .ui3 .u3-rail .m-nav-foot { padding-top: 10px; }
 /* the foot's landscape never overlaps the items: smaller under 880px tall, gone under 760px */

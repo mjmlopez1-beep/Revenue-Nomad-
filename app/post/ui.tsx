@@ -719,132 +719,9 @@ export function FactCell({
 
 /* ---------- overlays ---------- */
 
-const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
-/** What Tab can reach inside an overlay, in order. A folded group (a closed details) offers only its title. */
-const focusables = (root: HTMLElement) =>
-  [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0 && !el.closest("details:not([open]) > :not(summary)"));
-
-/**
- * Keep Tab inside `ref` while `on` (a phone's full-screen record or conversation, which is aria-modal):
- * Tab past the last control comes back to the first, Shift+Tab before the first goes to the last, and
- * focus outside it comes back in. Escape stays with the layer's own handler.
- */
-export function useFocusTrap(ref: React.RefObject<HTMLElement | null>, on: boolean) {
-  useEffect(() => {
-    if (!on) return;
-    const onKey = (e: KeyboardEvent) => {
-      const root = ref.current;
-      if (e.key !== "Tab" || !root) return;
-      const els = focusables(root);
-      if (!els.length) return e.preventDefault();
-      const first = els[0];
-      const last = els[els.length - 1];
-      const at = document.activeElement as HTMLElement | null;
-      if (!at || !root.contains(at)) {
-        e.preventDefault();
-        (e.shiftKey ? last : first).focus();
-      } else if (e.shiftKey && (at === first || at === root)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && at === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [ref, on]);
-}
-
-/** Open overlays, newest last. Only the newest answers Escape and Tab. */
-const layers: number[] = [];
-let layerSeq = 0;
-
-/**
- * Focus for one overlay: take it on open (an `autoFocus` inside wins, then `first`, then the
- * first control), keep Tab inside (or close on Tab, for a menu), close on Escape when this is
- * the top overlay, and give focus back on close to whatever had it before (or to `restore()`
- * when that control is gone, e.g. an add button that became the value it added).
- */
-export function useLayer(
-  ref: React.RefObject<HTMLElement | null>,
-  opts: { onEscape: () => void; tab?: "trap" | "close"; first?: (root: HTMLElement) => HTMLElement | null; restore?: () => HTMLElement | null },
-) {
-  const [prev] = useState<HTMLElement | null>(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null)));
-  const o = useRef(opts);
-  o.current = opts;
-  useEffect(() => {
-    const id = ++layerSeq;
-    layers.push(id);
-    const raf = requestAnimationFrame(() => {
-      const root = ref.current;
-      if (!root || root.contains(document.activeElement)) return;
-      const el = o.current.first?.(root) ?? focusables(root)[0] ?? root;
-      el.focus({ preventScroll: true });
-    });
-    const onKey = (e: KeyboardEvent) => {
-      if (layers[layers.length - 1] !== id) return;
-      const root = ref.current;
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        o.current.onEscape();
-      } else if (e.key === "Tab" && root) {
-        if (o.current.tab === "close") {
-          e.preventDefault();
-          e.stopPropagation();
-          o.current.onEscape();
-          return;
-        }
-        const els = focusables(root);
-        if (!els.length) return e.preventDefault();
-        const first = els[0];
-        const last = els[els.length - 1];
-        const at = document.activeElement as HTMLElement | null;
-        if (!at || !root.contains(at)) {
-          e.preventDefault();
-          (e.shiftKey ? last : first).focus();
-        } else if (e.shiftKey && at === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && at === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("keydown", onKey, true);
-      const at = layers.indexOf(id);
-      if (at >= 0) layers.splice(at, 1);
-      // Give focus back once the overlay has left the page, unless something else took it.
-      const back = (tries: number) => {
-        const a = document.activeElement;
-        if (a && a !== document.body && a.isConnected) return;
-        const target = prev && prev.isConnected && prev !== document.body ? prev : o.current.restore?.();
-        if (target) target.focus({ preventScroll: true });
-        else if (tries > 0) setTimeout(() => back(tries - 1), 150);
-      };
-      // A saved value can arrive with the background refresh, so `restore` gets a second and a half.
-      setTimeout(() => back(10), 0);
-    };
-    // Mounted once per overlay.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-}
-
-/** Up, Down, Home and End move between a menu's items. */
-function menuKeys(e: React.KeyboardEvent<HTMLElement>) {
-  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
-  const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]')].filter((el) => !(el as HTMLButtonElement).disabled);
-  if (!items.length) return;
-  e.preventDefault();
-  const i = items.indexOf(document.activeElement as HTMLElement);
-  const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : e.key === "ArrowDown" ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
-  items[next].focus();
-}
+// The one overlay system lives in app/ui/layer.tsx (small, so a page outside the app can use it too).
+import { menuKeys, useLayer } from "../ui/layer";
+export { SidePanel, layerOpen, menuKeys, useFocusTrap, useLayer, type LayerOpts } from "../ui/layer";
 
 /**
  * Swallow the click that ends the tap on a scrim, so it never lands on what is underneath.
@@ -939,15 +816,28 @@ export function Anchored({
       let left = align === "end" ? r.right - w : r.left;
       left = Math.max(g, Math.min(left, vw - w - g));
       let top = r.bottom + 6;
+      let maxHeight = vh - 16;
       if (top + h > vh - 8 && r.top - h - 6 > 8) top = r.top - h - 6;
-      // Still too tall for either side: keep it on screen and let it scroll.
-      top = Math.max(8, Math.min(top, vh - Math.min(h, vh - 16) - 8));
-      setPos({ top, left, maxHeight: vh - 16, width: w });
+      else if (top + h > vh - 8 && !narrow) {
+        // Too tall for either side (UX-18): it opens under its button and scrolls inside, so the button and the page's
+        // top bar stay in view, as long as that leaves it a fair height. Else over the button's side with more room.
+        const below = vh - 8 - (r.bottom + 6);
+        const above = r.top - 6 - 8;
+        if (below >= Math.min(360, vh * 0.45)) maxHeight = below;
+        else if (above > below && above >= Math.min(360, vh * 0.45)) (maxHeight = above), (top = 8);
+      }
+      // Still too tall: keep it on screen and let it scroll.
+      top = Math.max(8, Math.min(top, vh - Math.min(h, maxHeight) - 8));
+      setPos((p) => (p && p.top === top && p.left === left && p.maxHeight === maxHeight && p.width === w ? p : { top, left, maxHeight, width: w }));
     };
     place();
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
+    // What is inside can grow after it opens (a list that loads, a section that unfolds): placed again, so it never runs off the screen.
+    const ro = typeof ResizeObserver !== "undefined" && ref.current ? new ResizeObserver(() => place()) : null;
+    if (ro && ref.current) for (const el of [ref.current, ...Array.from(ref.current.children)]) ro.observe(el);
     return () => {
+      ro?.disconnect();
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };

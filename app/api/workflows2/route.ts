@@ -23,7 +23,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
-import { V2Problem, answer, describeFor, getOne, hookCall, list, makeLive, remove, retry, runNow, runOf, runs, save, setNodeOn, setOn, test, v2On } from "@/lib/workflows/v2";
+import { V2Problem, answer, describeFor, getOne, hookCall, list, makeLive, remove, rename, retry, runNow, runOf, runs, save, setNodeOn, setOn, test, v2On } from "@/lib/workflows/v2";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -105,6 +105,8 @@ export const POST = guarded(async (req: NextRequest) => {
       return answerWith(() => runNow(token, b.id, at));
     case "remove":
       return answerWith(() => remove(token, b.id));
+    case "rename":
+      return answerWith(() => rename(token, b.id, b.name));
     case "describe":
       if (limited(`wf2-describe:${token.slice(-16)}`, 10, 60_000)) return fail("That's a lot at once. Give it a minute.", 429);
       return answerWith(() => describeFor(token, b.text));

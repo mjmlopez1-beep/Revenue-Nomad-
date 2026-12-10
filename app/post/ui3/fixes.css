@@ -124,3 +124,9 @@
    (as one row they were squeezed into three thin columns and the button ran off the screen). */
 .tp-app.ui3.tp-phone .wb-empty-list { display: block; padding: 16px; text-align: left; white-space: normal; }
 .tp-app.ui3.tp-phone .wb-empty-list .tp-flink { display: flex; align-items: center; min-height: 44px; margin: 4px 0 0; padding: 0; white-space: normal; }
+/* The workbench (People, Seats, Hiring now, Your seats, the full table) fills the window under the new design's 64px
+   top bar (UX-9, UX-15). At the old bar's 56px it ran 8px past the bottom: its footer's words were cut, the last row
+   sat under the footer, and the page had a second scrollbar that moved it 8px. */
+@media (min-width: 861px) {
+  .tp-app.ui3.tp-desktop .wb { height: calc(100vh - 64px); height: calc(100dvh - 64px); }
+}

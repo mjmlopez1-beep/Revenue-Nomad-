@@ -37,7 +37,7 @@ import { countryShort, icpSourceWords } from "../model";
 import { IconCheck, IconChevron, IconSearch, IconUsers, IconX, fmtMonth, timeAgo, useToast } from "../../ui/shared";
 import { useApp } from "../shell/pages";
 import { ShellHeader } from "../shell/Header";
-import { useUi } from "../ui";
+import { useLayer, useUi } from "../ui";
 import { plural } from "../hooks";
 import { ConnectButton, openConversation } from "../Messages";
 import { PassSheet, TeamSheet, TeamSpace } from "../PeerSheets";
@@ -583,7 +583,7 @@ export function FractionalsPage() {
   const cardList = (
     <div className="fy-cards">
       {shown.map((r) => (
-        <article key={r.id} className={`fy-card${open?.id === r.id ? " on" : ""}`}>
+        <div key={r.id} className={`fy-card${open?.id === r.id ? " on" : ""}`}>
           <button type="button" className="fy-namebtn" aria-label={`Open the card of ${nameOf(r)}`} onClick={() => openCard(r)}>
             <Face r={r} />
             <span className="fy-who-t">
@@ -606,7 +606,7 @@ export function FractionalsPage() {
               <RowAction r={r} reload={load} wide />
             )}
           </div>
-        </article>
+        </div>
       ))}
     </div>
   );
@@ -1082,13 +1082,9 @@ export function CardPanel({
   const [sheet, setSheet] = useState<"team" | null>(null);
   const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => head.current?.focus(), [r.id]);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector(".sheet, [role=dialog][aria-modal=true]:not(.fy-sheet)")) onClose();
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [onClose]);
+  // On the one overlay system: the card's name takes focus, Escape closes the card, focus goes back to its row. Not modal.
+  const panel = useRef<HTMLElement>(null);
+  useLayer(panel, { onEscape: onClose, tab: "free", first: () => head.current });
   const fnm = firstOfRec(r);
   const total = r.now + r.past;
   const cl = r.clients;
@@ -1116,7 +1112,7 @@ export function CardPanel({
     ["conn", "Connection"],
   ];
   return (
-    <aside className="fy-panel" aria-labelledby="fy-card-h">
+    <aside ref={panel} className="fy-panel" aria-labelledby="fy-card-h">
       <div className="fy-panel-bar">
         <strong>Card</strong>
         <span className="fy-sub fy-grow">{pos}</span>

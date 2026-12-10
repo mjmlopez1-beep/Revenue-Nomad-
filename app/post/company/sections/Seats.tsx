@@ -242,7 +242,7 @@ export function EngagementCard({ e, companyId, company, focus, coPeople = [], wa
   // Anything paid on a seat at a locked company opens after the company (an open role's posting and rate come with it).
   const waits = (f: string) => (hidden && e.cells[f]?.s === "locked" && !(open && OPEN_ROLE_BUNDLE.includes(f)) ? AFTER_COMPANY : null);
   return (
-    <article className={`tp-eng${focus ? " focus" : ""}`} id={`tp-d-${e.id}`}>
+    <div className={`tp-eng${focus ? " focus" : ""}`} id={`tp-d-${e.id}`}>
       <div className="tp-eng-top">
         {e.opened ? <RoleDate e={e} /> : <span className="tp-src">{sourceWithDate(e.source, e.updatedAt)}</span>}
         {e.yours && <YourSeat id={e.id} />}
@@ -324,6 +324,6 @@ export function EngagementCard({ e, companyId, company, focus, coPeople = [], wa
           </div>
         )
       )}
-    </article>
+    </div>
   );
 }

@@ -487,6 +487,15 @@ export function ContractsPage() {
     putDoc(res);
     toast("Voided. Every signer's link stopped working.");
   };
+  // UX-8: two drafts with one name can be told apart. Only a draft can change: once sent, the name is what the signer saw.
+  const doRename = async (r: Row) => {
+    const name = window.prompt("Name this contract", r.doc?.title ?? r.title);
+    if (name === null || !name.trim() || name.trim() === (r.doc?.title ?? r.title)) return;
+    const res = await dapi<DocumentRec>({ op: "update", id: r.id, title: name.trim() });
+    if (res.error) return toast(res.error, true);
+    putDoc(res);
+    toast("Renamed.");
+  };
   const doDelete = async (r: Row) => {
     if (!window.confirm("Delete this contract? It can't be undone.")) return;
     const res = await dapi<{ ok: boolean }>({ op: "delete", id: r.id });
@@ -879,6 +888,11 @@ export function ContractsPage() {
           <button type="button" className="btn btn-sm" onClick={() => openFull(cur.id)}>
             {cur.st === "draft" ? "Open in the field placer" : "Open in full"}
           </button>
+          {cur.st === "draft" && !cur.example && (
+            <button type="button" className="btn btn-sm" onClick={() => void doRename(cur)}>
+              Rename
+            </button>
+          )}
           {!live(cur) && cur.st !== "signed" && (
             <button type="button" className="btn btn-sm" onClick={() => void doDelete(cur)}>
               Delete

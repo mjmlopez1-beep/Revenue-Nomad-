@@ -176,6 +176,7 @@ check("the right panel: Change it, Pricing, Send", /\["change", "Change it"\]/.t
 const pr = src("app/post/Proposals.tsx");
 check("one editor saves for both looks: one flush, the revision sent, the conflict banner and the stash", (pr.match(/const flush = useCallback/g) ?? []).length === 1 && /op: "update", id, rev: rev\.current/.test(pr) && (pr.match(/This proposal changed in another tab or window\./g) ?? []).length === 2 && /writeStash\(id, \{ rev: rev\.current, body: pending\.current \}\)/.test(pr));
 check("  the new look's editor is the same Editor, drawn by EditorFrame (the leave guard and Esc stay)", /if \(ui2\) \{[\s\S]*<EditorFrame/.test(pr) && /useLeaveGuard\(okToLeave\)/.test(pr) && /e\.key !== "Escape"/.test(pr) && /el\?\.closest\("input, textarea, select, \[contenteditable='true'\]"\)/.test(pr));
+check("  Esc never leaves the editor: with a proposal open it closes a menu and nothing else (UX-16)", /if \(subRef\.current\.pr\) return;\s*e\.preventDefault\(\);/.test(pr));
 check("  its activity reloads with the revision", (pr.match(/version=\{`\$\{p\.version\}:\$\{p\.rev\}:\$\{p\.status\}`\}/g) ?? []).length === 2);
 check("  the addresses: pr, dc, new and ct, as before", /const SUB_KEYS = \["pr", "dc", "new", "ct"\] as const;/.test(pr) && /starting && data\?\.canBuild \? \{ new: true \}/.test(pr));
 check("  one count of fixes: the same FixLine and fixesFor in both looks", (pr.match(/<FixLine fixes=\{fixes\} blanks=\{blanks\.length\} \/>/g) ?? []).length === 2 && /const fixes = useMemo\(\(\) => fixesFor\(p, view, toFix\)/.test(pr));

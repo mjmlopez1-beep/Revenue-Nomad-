@@ -236,6 +236,34 @@
   border: 1px solid var(--line, #e2e6e3);
   border-radius: 10px;
 }
+.lx-seat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lx-seat-list:empty {
+  display: none;
+}
+/* The full-time roles wait under one line (UX-7). */
+.lx-seat-more {
+  margin: 0;
+  font-size: var(--m-fs-14);
+  color: #5b6661;
+}
+.lx-seat-show {
+  min-height: 24px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: #0a1a13;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .lx-seat.done {
   background: #f1f6f3;
 }

@@ -30,7 +30,7 @@ import { DESK_PRESETS, type DeskPreset } from "@/lib/workflows/desk";
 import { compileSimple, kindOf, parseSimple, SIMPLE_CALL, SIMPLE_DEFAULT, SIMPLE_OPENED, STAGE_OF, TRIGGER_SAY, triggerLine, type SimpleCfg, type SimpleTrigger } from "@/lib/workflows/simple";
 import type { GraphVersion, GraphWorkflow, GraphCheck, GraphRun, GNode, NodeType } from "@/lib/workflows/graph";
 import type { StepPrices } from "@/lib/workflows/types";
-import { Band, Chips, Failed, Gate, MatchCount, NoMatch, Sheet, Skel, St, Switch, Tabs, WorkMain, type Tone } from "../parts";
+import { Band, Chips, Failed, Gate, MatchCount, More, NoMatch, Sheet, Skel, St, Switch, Tabs, WorkMain, type Tone } from "../parts";
 import { openPlans } from "../../../Billing";
 import { WIc, type WIconName } from "../icons";
 import { Canvas } from "./Canvas";
@@ -208,8 +208,11 @@ export function Ui3Workflows() {
   const waitingN = list?.workflows.reduce((n, x) => n + x.waiting, 0) ?? 0;
   return (
     <WorkMain group="Work" title={tab === "editor" && cur ? cur.name : "Workflows"} crumbs={tab === "editor" && cur ? [{ label: "Workflows", go: () => setTab("mine") }] : []} cls="w3-wf">
-      {tab !== "editor" && (
+      {/* Every screen has its title (UX-21): the list's, or the name of the workflow open in the editor. */}
+      {tab !== "editor" ? (
         <Band title="Workflows" sub="Tell Merlin what to watch and what to do. Nothing goes out without you." />
+      ) : (
+        <Band title={cur?.name ?? "Workflow"} />
       )}
       <div className="wf3-tabs">
         <Tabs
@@ -420,7 +423,7 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
       <h2 className="w-sr">Templates</h2>
       <div className="wf-tgrid">
         {shown.map((t) => (
-          <article key={t.k} className="wf-tcard">
+          <div key={t.k} className="wf-tcard">
             <h3>{t.t}</h3>
             <p>{t.say}</p>
             <MiniStages cfg={t.cfg} />
@@ -435,7 +438,7 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
                 <TemplateUse gate={gateOf(t)} busy={!!busy} sm onUse={() => void use(t)} />
               </div>
             </div>
-          </article>
+          </div>
         ))}
       </div>
       {deskShown.length ? (
@@ -447,7 +450,7 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
               const gate = deskGate(p, list);
               const v = p.version();
               return (
-                <article key={p.k} className="wf-tcard" data-desk={p.k}>
+                <div key={p.k} className="wf-tcard" data-desk={p.k}>
                   <h3>{p.t}</h3>
                   <p>{p.say}</p>
                   <ol className="wf3-mini">
@@ -471,7 +474,7 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
                       <TemplateUse gate={gate} busy={!!busy} sm onUse={() => void useDesk(p)} />
                     </div>
                   </div>
-                </article>
+                </div>
               );
             })}
           </div>
@@ -502,6 +505,30 @@ function Mine({ list, reload, open, onTemplates }: { list: ListView; reload: () 
     const r = await wf<{ message: string }>("POST", "", { op: "on", id: x.id, on });
     if (r.error) return toast(r.error, true);
     toast(r.message);
+    void reload();
+  };
+  const [renaming, setRenaming] = useState<ListItem | null>(null);
+  const [deleting, setDeleting] = useState<ListItem | null>(null);
+  const [newName, setNewName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const rename = async () => {
+    if (!renaming) return;
+    setBusy(true);
+    const r = await wf<{ message: string }>("POST", "", { op: "rename", id: renaming.id, name: newName.trim() });
+    setBusy(false);
+    if (r.error) return toast(r.error, true);
+    toast(r.message);
+    setRenaming(null);
+    void reload();
+  };
+  const del = async () => {
+    if (!deleting) return;
+    setBusy(true);
+    const r = await wf<{ message: string }>("POST", "", { op: "remove", id: deleting.id });
+    setBusy(false);
+    if (r.error) return toast(r.error, true);
+    toast(r.message);
+    setDeleting(null);
     void reload();
   };
   if (!list.workflows.length)
@@ -561,6 +588,8 @@ function Mine({ list, reload, open, onTemplates }: { list: ListView; reload: () 
               <button type="button" className="m-btn m-btn-sm m-btn-ghost" onClick={() => open(x.id, "runs")}>
                 Runs
               </button>
+              {/* Rename and Delete, two taps from the list (UX-8). */}
+<More label={`More for ${x.name}`} items={[{ t: "Rename", icon: "pen", go: () => (setNewName(x.name), setRenaming(x)) }, { t: "Delete", icon: "trash", danger: true, go: () => setDeleting(x) }]} />
             </div>
           </div>
         );
@@ -569,6 +598,45 @@ function Mine({ list, reload, open, onTemplates }: { list: ListView; reload: () 
     <p className="m-small wf3-runs-rule" id="wf3-runs-rule">
       {RUNS_RULE}
     </p>
+    {renaming && (
+      <Sheet
+        title="Rename workflow"
+        onClose={() => setRenaming(null)}
+        foot={
+          <>
+            <button type="button" className="m-btn m-btn-secondary" onClick={() => setRenaming(null)}>
+              Cancel
+            </button>
+            <button type="button" className="m-btn m-btn-primary" disabled={busy || !newName.trim() || newName.trim() === renaming.name} onClick={() => void rename()}>
+              {busy ? "Saving" : "Save name"}
+            </button>
+          </>
+        }
+      >
+        <label className="w-field">
+          <span>Workflow name</span>
+          <input className="w-in" data-autofocus aria-label="Workflow name" value={newName} maxLength={80} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && newName.trim() && newName.trim() !== renaming.name && void rename()} />
+        </label>
+      </Sheet>
+    )}
+    {deleting && (
+      <Sheet
+        title={`Delete ${deleting.name}?`}
+        onClose={() => setDeleting(null)}
+        foot={
+          <>
+            <button type="button" className="m-btn m-btn-secondary" data-autofocus onClick={() => setDeleting(null)}>
+              Keep it
+            </button>
+            <button type="button" className="m-btn m-btn-primary w-btn-danger" disabled={busy} onClick={() => void del()}>
+              {busy ? "Deleting" : "Delete workflow"}
+            </button>
+          </>
+        }
+      >
+        <p className="w-help">It stops running and leaves this list. Its runs stay in the log for 90 days.</p>
+      </Sheet>
+    )}
     </>
   );
 }

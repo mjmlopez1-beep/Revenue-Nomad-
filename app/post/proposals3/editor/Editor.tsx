@@ -6,7 +6,8 @@
  * ready check, Share, Activity (Deal desk: what the client did on the shared page), and the page's "..." menu. Left: the collapsible panel (Library, Merlin). The
  * rest is the page itself (Canvas), edited in place.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLayer } from "../../../ui/layer";
 import { useToast } from "../../../ui/shared";
 import type { View3, Patch3 } from "@/lib/proposals/p3/server";
 import { defaultPick, type MoneyPick } from "@/lib/proposals/p3/money";
@@ -55,6 +56,16 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
   const [pick, setPick] = useState<MoneyPick>(() => defaultPick(v.p3.money));
   const [lib, setLib] = useState<P3Library>({ blocks: [], templates: [] });
   useEffect(() => void api<P3Library>({ op: "library" }).then((r) => !r.error && setLib(r)), []);
+  // The editor's menus and dialogs, on the one overlay system (app/ui/layer.tsx): Escape closes the one on top and
+  // nothing else, so Escape never leaves the editor (UX-16). Focus goes in when one opens and back to its button after.
+  const topRef = useRef<HTMLDivElement>(null);
+  const presentRef = useRef<HTMLDivElement>(null);
+  const tplRef = useRef<HTMLDivElement>(null);
+  const sureRef = useRef<HTMLDivElement>(null);
+  useLayer(topRef, { on: more || readyOpen, id: more ? "more" : "ready", onEscape: () => (setMore(false), setReadyOpen(false)), tab: "free" });
+  useLayer(presentRef, { on: present, onEscape: () => setPresent(false), tab: "trap" });
+  useLayer(tplRef, { on: tplName !== null, onEscape: () => setTplName(null), tab: "trap", first: (root) => root.querySelector<HTMLElement>("input") });
+  useLayer(sureRef, { on: !!sure, onEscape: () => setSure(null), tab: "trap", first: (root) => root.querySelector<HTMLElement>(".ps-btn.solid") });
   useEffect(() => {
     if (!more && !readyOpen) return;
     const off = (e: MouseEvent) => !(e.target as HTMLElement).closest(".pe-topmenu, .pe-top") && (setMore(false), setReadyOpen(false));
@@ -166,13 +177,13 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
           <button type="button" className="pe-icon" aria-label="Page options" aria-expanded={more} onClick={() => (setMore(!more), setReadyOpen(false))}><Ic n="vdots" s={20} /></button>
         </span>
         {readyOpen ? (
-          <div className="pe-topmenu pe-ready" role="dialog" aria-label="Ready check">
+          <div ref={topRef} className="pe-topmenu pe-ready" role="dialog" aria-label="Ready check">
             <p><b>{hard.length ? `${hard.length} to settle before you share` : "Ready to share"}</b></p>
             {[...hard, ...soft].map((r) => <button key={r.id} type="button" onClick={() => fix(r.at)}><b>{r.label}</b><span>{r.soft ? "Optional" : "Needed before Share"}</span></button>)}
           </div>
         ) : null}
         {more ? (
-          <div className="pe-topmenu" role="menu" onClick={() => setMore(false)}>
+          <div ref={topRef} className="pe-topmenu" role="menu" onClick={() => setMore(false)}>
             <button type="button" role="menuitem" onClick={() => (setPick(defaultPick(x.money)), setPresent(true))}><Ic n="eye" /> Present</button>
             <button type="button" role="menuitem" onClick={() => setDetails(true)}><Ic n="pencil" /> Signer, dates and look</button>
             <button type="button" role="menuitem" onClick={() => void whole("duplicate")}><Ic n="copy" /> Duplicate</button>
@@ -219,13 +230,13 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
         </aside>
       ) : null}
       {present ? (
-        <div className="pe-present" role="dialog" aria-modal="true" aria-label="Present">
+        <div ref={presentRef} className="pe-present" role="dialog" aria-modal="true" aria-label="Present">
           <div className="pe-present-bar"><span>Presenting. Picks made here are for the meeting only and are not saved or counted.</span><button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => setPresent(false)}>End</button></div>
           {buyer("c3-present")}
         </div>
       ) : null}
       {tplName !== null ? (
-        <div className="ps-modal" role="dialog" aria-modal="true" aria-labelledby="pe-tpl-h">
+        <div ref={tplRef} className="ps-modal" role="dialog" aria-modal="true" aria-labelledby="pe-tpl-h">
           <div className="ps-sheet left">
             <h2 id="pe-tpl-h">Save as template</h2>
             <p>A template keeps this page's structure: its blocks, layouts and looks. It never keeps the client's name, your words to them, fees or dates.</p>
@@ -235,7 +246,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
         </div>
       ) : null}
       {sure ? (
-        <div className="ps-modal" role="alertdialog" aria-modal="true" aria-labelledby="pe-sure-h">
+        <div ref={sureRef} className="ps-modal" role="alertdialog" aria-modal="true" aria-labelledby="pe-sure-h">
           <div className="ps-sheet left">
             <h2 id="pe-sure-h">{sure.title}</h2>
             <p>{sure.body}</p>

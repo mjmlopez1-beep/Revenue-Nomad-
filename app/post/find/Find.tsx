@@ -17,13 +17,13 @@
  * and runs as the workbench's bulk runs do (workbench/run.ts): one quote, one button.
  */
 import { Count } from "../loadState";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { FractionalRec, FractionalsView, Me, SavedViewRec, UnlockQuote } from "@/lib/tableTypes";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import type { AskPlan, AskVocab } from "@/lib/ask";
 import { AskBar } from "../AskBar";
 import { planKind } from "../display";
-import { useUi, type AppPage, type Ui } from "../ui";
+import { useLayer, useUi, type AppPage, type Ui } from "../ui";
 import { IconLock, TileLogo, useToast, type Action, type ToastFn } from "../../ui/shared";
 import { findCompany, type Found } from "../../ui/find";
 import { usePipeline } from "../pipelineStore";
@@ -169,8 +169,22 @@ export function Find(p: FindProps) {
     setStep("filter");
   }
 
+  // The pane's other steps (All filters, Look up or add a company, Save the list) are panels on the one overlay system:
+  // focus goes in, Escape goes back to the filters, focus returns to the button that opened it. Not modal: the preview
+  // beside it stays usable. Another tab is another list, so a panel closes with it (QA audit 2026-12-10, UX-1).
+  const paneRef = useRef<HTMLElement>(null);
+  const lastStep = useRef(step);
+  if (step !== "filter") lastStep.current = step;
+  useLayer(paneRef, {
+    on: step !== "filter",
+    onEscape: () => setStep("filter"),
+    tab: "free",
+    first: (root) => root.querySelector<HTMLElement>('input[type="text"], input[type="search"], input[type="url"], input:not([type]), textarea'),
+    restore: () => document.querySelector<HTMLElement>(lastStep.current === "browse" ? ".fd-browse" : lastStep.current === "save" ? ".fd-pane-in .m-btn-primary" : ".fd-tbtn"),
+  });
+
   const kinds = KINDS.map((k) => (
-    <button key={k} type="button" className={`fd-kind${kind === k ? " on" : ""}`} aria-pressed={kind === k} onClick={() => (setKind(k), step === "save" && setStep("filter"))}>
+    <button key={k} type="button" className={`fd-kind${kind === k ? " on" : ""}`} aria-pressed={kind === k} onClick={() => (setKind(k), setStep("filter"), setPanel(""))}>
       {KIND_LABEL[k]}
     </button>
   ));
@@ -196,7 +210,7 @@ export function Find(p: FindProps) {
         </button>
       </div>
 
-      {panel === "saved" && <SavedPanel me={me} emailOn={!!p.emailOn} openList={(v) => (setPanel(""), p.openList(v))} onKeep={() => (setPanel(""), setStep("save"))} openAgent={() => p.openPage("integrations")} />}
+      {panel === "saved" && <SavedPanel onClose={() => setPanel("")} me={me} emailOn={!!p.emailOn} openList={(v) => (setPanel(""), p.openList(v))} onKeep={() => (setPanel(""), setStep("save"))} openAgent={() => p.openPage("integrations")} />}
 
       {p.first && p.stripOn && (
         <div role="note" className="fd-strip">
@@ -242,7 +256,7 @@ export function Find(p: FindProps) {
           </aside>
         )}
 
-        <section aria-label={step === "filter" ? "Filters" : step === "save" ? "Save the list" : step === "browse" ? "All filters" : "Look up or add a company"} className="fd-pane">
+        <section ref={paneRef} aria-label={step === "filter" ? "Filters" : step === "save" ? "Save the list" : step === "browse" ? "All filters" : "Look up or add a company"} className="fd-pane">
           {step === "filter" && (
             <div className="fd-pane-in">
               <div className="fd-pane-top">
@@ -746,7 +760,7 @@ function SavePane(p: {
         <button type="button" className="fd-outline" onClick={p.onBack}>
           Back
         </button>
-        <button type="button" className="m-btn m-btn-primary fd-primary fd-grow" onClick={() => void save()} disabled={busy || quoting} aria-busy={busy}>
+        <button type="button" className="m-btn m-btn-primary btn-wrap fd-primary fd-grow" onClick={() => void save()} disabled={busy || quoting} aria-busy={busy}>
           {total > 0 ? `Save and spend ${total.toLocaleString("en-US")} ${total === 1 ? "credit" : "credits"}` : "Save and open the table"}
         </button>
       </div>
@@ -775,15 +789,18 @@ function Check({ on, set, name, sub, cost, free, fixed }: { on: boolean; set?: (
 
 /* ---------- saved searches ---------- */
 
-function SavedPanel({ me, emailOn, openList, onKeep, openAgent }: { me: Me; emailOn: boolean; openList: (v: SavedViewRec) => void; onKeep: () => void; openAgent: () => void }) {
+function SavedPanel({ me, emailOn, openList, onKeep, openAgent, onClose }: { me: Me; emailOn: boolean; openList: (v: SavedViewRec) => void; onKeep: () => void; openAgent: () => void; onClose: () => void }) {
   const ui = useUi();
+  // On the one overlay system: focus goes in, Escape closes it, focus goes back to "Saved searches".
+  const ref = useRef<HTMLElement>(null);
+  useLayer(ref, { onEscape: onClose, tab: "free" });
   const toast = useToast();
   const lists = listsOf(me);
   const [ren, setRen] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const cap = me.plan?.limits.savedViews;
   return (
-    <section aria-label="Saved searches" className="fd-saved">
+    <section ref={ref} aria-label="Saved searches" className="fd-saved">
       <div className="fd-saved-list">
         {lists.map((v) => (
           <div key={v.id} className="fd-saved-card">

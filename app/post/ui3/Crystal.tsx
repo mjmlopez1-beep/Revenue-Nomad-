@@ -181,7 +181,9 @@ export function Ui3Crystal() {
   // No ideal client set: Crystal Ball ranks any company by its signals (lib/radar anyCompany), so the page says that, never
   // "your ideal client" while the fit reads "–" (owner release gate 2026-12-04).
   const anyCo = !!view.anyCompany;
-  const icpWords = [fn && fn !== "Other" ? fn : null, anyCo ? "Any company: set your ideal client" : "your ideal client"].filter(Boolean).join(" · ");
+  // The chip says what it opens (UX-11): it is the way to the ideal client, not a filter on this list.
+  const icpWords = anyCo ? "Set your ideal client" : "Edit ideal client";
+  const icpTitle = `${fn && fn !== "Other" ? `${fn}. ` : ""}Your function and ideal client decide what Crystal Ball watches. Change them in your profile.`;
   const ranges = (view.ranges ?? []).filter((r) => RADAR_RANGES.some((x) => x.range === r.range));
 
   return (
@@ -205,7 +207,7 @@ export function Ui3Crystal() {
                   {newN} new this week
                 </Chip>
               )}
-              <button type="button" className="m-chip soft" onClick={c.openProfile} title="Your function and ideal client decide what Crystal Ball watches. Change them in your profile.">
+              <button type="button" className="m-chip soft" onClick={c.openProfile} title={icpTitle}>
                 <Ic n="sliders" />
                 {icpWords}
               </button>
@@ -401,7 +403,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   const wayKind = wayInKind({ know: mine.length > 0, buyer: !!dec, holder: !!holder });
   const draftRef = dec ? { companyId: i.c.id, recordId: dec.p.id, label: dec.p.cells.name?.s === "value" ? dec.p.cells.name.v : undefined, named: true } : mine[0] ? { companyId: i.c.id, knownKey: mine[0].key, recordId: mine[0].record, label: mine[0].name, named: true } : null;
   return (
-    <article className={`op${open ? " open" : ""}${r.fresh ? " fresh" : ""}`} data-card={row.id}>
+    <div className={`op${open ? " open" : ""}${r.fresh ? " fresh" : ""}`} data-card={row.id}>
       {/* The whole card opens the record (owner beta 2026-12-03: "I click it, it does nothing"): the name's button stretches
           over the card (crystal.css .op-hit::after), so a click anywhere on it that isn't another control opens the record,
           and the keyboard reaches it as the one button with the company's name. */}
@@ -553,7 +555,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           </figure>
         </div>
       )}
-    </article>
+    </div>
   );
 }
 

@@ -37,7 +37,7 @@ import { PassSheet } from "../PeerSheets";
 import { useLayout } from "../hooks";
 import { CompanyName, NameAndTitle, None } from "../Tables";
 import { absolutePlace, applyFilters, criteriaOf, EMPTY_FILTERS, icpEmpty, icpSourceWords, rowsFor, withIcpSpelled, type CoInfo, type Filters, type Row } from "../model";
-import { useUi } from "../ui";
+import { SidePanel, useUi } from "../ui";
 import { useAddThem } from "../ui3/AddConfirm";
 import { planKind } from "../display";
 import { planPrice } from "../price";
@@ -125,7 +125,10 @@ export function PeoplePage() {
   const sources = known.known?.sources ?? null;
   const hasSources = !!me.started?.network || !!(sources && (sources.google || sources.linkedin !== null || sources.csv !== null));
   // The Tools panel is closed until the member opens it (owner, production audit 2026-12-07); the network step still opens first when it is asked for.
-  const [side, setSide] = useState<Side>(startAt.current?.step || (first && !hasSources) ? "step" : "none");
+  const [side, setSideRaw] = useState<Side>(startAt.current?.step || (first && !hasSources) ? "step" : "none");
+  // A side panel the member opened takes focus; the one the page starts with leaves focus where it is.
+  const sideAsked = useRef(false);
+  const setSide = (s: Side) => ((sideAsked.current = true), setSideRaw(s));
   const [src, setSrc] = useState<SourceKey>("google");
   const [toolsTab, setToolsTab] = useState<ToolTab>("enrich");
   const [run, setRun] = useState<string | null>(null);
@@ -821,7 +824,7 @@ export function PeoplePage() {
             />
           )}
           {side === "step" && (
-            <aside className="wb-tools ppl-side" aria-label="Connect your network">
+            <SidePanel className="wb-tools ppl-side" label="Connect your network" onClose={() => setSide("none")} take={sideAsked.current}>
               <ConnectPanel
                 key={src}
                 start={src}
@@ -829,7 +832,7 @@ export function PeoplePage() {
                 onSeeKnown={() => (setView("known"), setChips(new Set()))}
                 onNext={() => t.setRecordType("companies")}
               />
-            </aside>
+            </SidePanel>
           )}
         </div>
 

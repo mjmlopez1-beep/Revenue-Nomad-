@@ -43,7 +43,7 @@ const warm = src("app/post/ui3/Warm.tsx");
 const fr = src("app/post/Fractionals.tsx");
 
 check("1. Esc with nothing open never leaves a page of the new design", /else if \(page !== "table" && page !== "today" && !ui3\) setPage\(baseRef\.current\);/.test(tp));
-check("1. Your card's panel and How credits work close on Esc themselves", (cm.match(/e\.key !== "Escape"/g) ?? []).length >= 2 && /function Side\([\s\S]{0,400}?addEventListener\("keydown"/.test(cm) && /function HowCredits\(\)[\s\S]{0,500}?addEventListener\("keydown"/.test(cm));
+check("1. Your card's panel and How credits work close on Esc themselves", /function Side\([\s\S]{0,400}?useDialog\(onClose\)/.test(cm) && /function HowCredits\(\)[\s\S]{0,500}?useLayer\(ref, \{ on: open, onEscape: \(\) => setOpen\(false\)/.test(cm) && /e\.key === "Escape"/.test(src("app/ui/layer.tsx"))); // on the one overlay system since the QA of Dec 2026 (UX-1); in a browser: scripts/test-overlays.mts
 check("2. How credits work: the band lets the open panel show whole, over the tabs", /\.m-band:has\(\.cm3-how-p\) \{ overflow: visible; z-index: \d+; \}/.test(cmCss));
 check("3. Messages with no conversation: no filters or search; New message only on a phone", /const bar = first \? \(\s*phone \? \(/.test(ms) && /\) : null\s*\) : \(\s*<div className="ms2-bar">/.test(ms));
 check("3. Messages in the new design: the band says what it is for, no second box", /const inUi3 = !!useUi3Header\(\);/.test(ms) && /const strip = inUi3 \? null : \(/.test(ms));

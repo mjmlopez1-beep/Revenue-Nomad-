@@ -82,7 +82,7 @@ function GuessCard({
     setEditing(false);
   };
   return (
-    <article className="sg-seat" aria-label={`A seat you might have held at ${g.name}`} data-guess={g.id}>
+    <section className="sg-seat" aria-label={`A seat you might have held at ${g.name}`} data-guess={g.id}>
       <div className="sg-head">
         <CompanyLogo name={g.name} domain={info?.c.iconDomain ?? info?.domain ?? g.site} seed={info?.c.id} size="lg" />
         <div className="sg-who">
@@ -151,7 +151,7 @@ function GuessCard({
           <span>{earn.text}</span>
         </span>
       </div>
-    </article>
+    </section>
   );
 }
 
@@ -210,7 +210,7 @@ export function SeatGuesses({ infos, seats, onShown }: { infos: CoInfo[]; /** Th
         const left = seat ? seat.missing.length + seat.coMissing.length : 0;
         const room = earnRoom(ui.me);
         return (
-          <article key={d.g.id} className="sg-seat sg-seat-done" aria-label={`Your seat at ${d.g.name}`} data-confirmed={d.g.id}>
+          <section key={d.g.id} className="sg-seat sg-seat-done" aria-label={`Your seat at ${d.g.name}`} data-confirmed={d.g.id}>
             <div className="sg-head">
               <CompanyLogo name={d.g.name} domain={byId.get(d.g.id)?.c.iconDomain ?? byId.get(d.g.id)?.domain ?? d.g.site} seed={byId.get(d.g.id)?.c.id} size="lg" />
               <div className="sg-who">
@@ -232,7 +232,7 @@ export function SeatGuesses({ infos, seats, onShown }: { infos: CoInfo[]; /** Th
                 </button>
               )}
             </div>
-          </article>
+          </section>
         );
       })}
       {guesses.map((g) => (
