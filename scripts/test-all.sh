@@ -592,6 +592,8 @@ run quickwins npx tsx scripts/test-quickwins.mts
 run counts npx tsx scripts/test-counts.mts
 # One member, every page, the same numbers, in Chromium (scripts/test-numbers.mts, QA audit DATA-1, DATA-6, FUNC-6): people you know, warm paths, steps done, the trial's end in the member's time zone, credits, Seats, Hiring now's view tabs, and every Target Companies tab with every quick filter. A made-up world (scripts/numbers-world.mts) and a server of its own.
 run numbers env NUMBERS_PORT="$PORT" npx tsx scripts/test-numbers.mts
+# Actions that mislead or cannot finish (scripts/test-func.mts, QA audit FUNC-1 to FUNC-5, FUNC-7, FUNC-8, FUNC-10 to FUNC-12, DATA-2, DATA-3, DATA-4, DATA-9): a draft with blanks is never sent, downloaded or called ready; a note's claims map to the record and one function decides the way in; warm, known and cold paths; one fit wording and no "strong" under 5 of 9; no entry-level jobs in Hiring now; the member's function and ideal client lead Find and My Network; the rate chart, the timeline's marks and the small wiring. A made-up world (scripts/func-world.mts), the rules in process and the pages in Chromium on a server of its own.
+run func env FUNC_PORT="$PORT" npx tsx scripts/test-func.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 
