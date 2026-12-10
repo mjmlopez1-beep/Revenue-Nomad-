@@ -51,7 +51,9 @@
 .fd-foot > span { font-size: var(--m-fs-14); color: var(--muted); margin-right: auto; }
 .fd-primary { height: 44px; padding: 0 20px; border: 0; border-radius: 10px; background: var(--pine); color: #fff; font-size: var(--m-fs-16); font-weight: 600; }
 .fd-primary:disabled { opacity: 0.55; cursor: default; }
-.fd-primary.fd-grow { flex: 1; }
+/* UX-23: the words wrap inside the button when the panel is narrow. They were cut at the button's edge. */
+.ui3 .fd-foot .m-btn.fd-primary.fd-grow, .fd-foot .fd-primary.fd-grow { flex: 1 1 0; min-width: 0; height: auto; min-height: 44px; padding: 8px 14px; white-space: normal; line-height: 1.25; text-align: center; }
+.fd-foot .fd-outline { flex: none; }
 .fd-outline { height: 44px; padding: 0 16px; border: 1px solid var(--pine); border-radius: 10px; background: var(--surface); color: var(--pine); font-size: var(--m-fs-14); font-weight: 700; }
 .fd-sm { height: 36px; font-size: var(--m-fs-14); padding: 0 12px; }
 .fd-volt { height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--volt); color: var(--pine); font-size: var(--m-fs-16); font-weight: 700; }

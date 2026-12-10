@@ -205,12 +205,17 @@ export function PopCard({ at, label, onClose, dep, children, after }: { at: HTML
       let top = rr.bottom + 8;
       if (top + h > vh - 12 && rr.top - h - 8 > 12) top = rr.top - h - 8;
       top = Math.max(12, Math.min(top, vh - Math.min(h, vh - 24) - 12));
-      setPos({ top, left });
+      setPos((p) => (p && p.top === top && p.left === left ? p : { top, left }));
     };
     place();
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
+    // The card fills in after it opens (contact details, the way in): placed again as it grows, so its foot never runs
+    // off the bottom of the screen (UX-18).
+    const ro = typeof ResizeObserver !== "undefined" && box.current ? new ResizeObserver(() => place()) : null;
+    if (ro && box.current) ro.observe(box.current);
     return () => {
+      ro?.disconnect();
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
