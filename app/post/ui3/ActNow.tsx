@@ -197,7 +197,7 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
     setDraft({ subject: x.subject, body: x.body, company: x.company });
   };
   return (
-    <article className="op an-row">
+    <div className="op an-row">
       <div className="op-main an-main">
         <button type="button" className="m-co" onClick={open}>
           {i ? (
@@ -274,7 +274,7 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
           />
         </div>
       </div>
-    </article>
+    </div>
   );
 }
 

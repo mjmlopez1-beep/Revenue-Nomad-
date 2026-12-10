@@ -555,7 +555,7 @@ async function main() {
   check("each card has the meeting pattern that suggested it", cardsText.includes(SG.guessLine(tall)) && /\d+ meetings over \d+ months/.test(SG.guessLine(tall)) && cardsText.includes("Less sure"));
   check("the credits each card promises: 5 now, up to 5 where a found seat is claimed, 5 when confirmed where the seat waits", /\+5 credits now, up to ~12 with the rest/.test(cardsText) && /up to \+5 Merlin has a seat on file there that may be yours/.test(cardsText) && /\+5 when confirmed/.test(cardsText), cardsText);
   check("the seat Confirm would claim comes from the server, by the Add's own rule: Northwind's found seat; none at Tallgrass, whose found RevOps seat ended years before hers began", guess("Northwind Supply")!.claim === t.tableInternals.pubId("e_north_rev") && tall.claim === null && guess("Wrenfield Dental Group")!.claim === null, v6.seats.map((g) => [g.name, g.claim]));
-  const tallCard = cards.slice(cards.indexOf(`data-guess="${tall.id}"`), cards.indexOf("</article>", cards.indexOf(`data-guess="${tall.id}"`)));
+  const tallCard = cards.slice(cards.indexOf(`data-guess="${tall.id}"`), cards.indexOf("</section>", cards.indexOf(`data-guess="${tall.id}"`)));
   check("so only Northwind's card promises a claim (a function alone never does)", count(cards, "may be yours") === 1 && !!tallCard && !tallCard.includes("may be yours"), text(tallCard));
   check("without the connector's answer the page shows no guesses at all", (() => {
     served = { on: false };

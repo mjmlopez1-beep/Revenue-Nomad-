@@ -3327,6 +3327,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       }}
     />
   );
+  /** The new design's breadcrumb, said by the page on screen (ui3/head.ts). */
+  const [ui3Head, setUi3Head] = useState<Ui3Head | null>(null);
+  // The new design's Proposals list has the header every page has (UX-6, UX-21): only an open proposal keeps to itself.
+  const inProposal = !ui3 || !!ui3Head?.crumbs.some((x) => x.label === "Proposals");
   const headerActions = (
     <HeaderActions
       phone={phone}
@@ -3334,7 +3338,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       credits={<CreditsPill me={me} onClick={() => setPop((p) => (p === "credits" ? null : "credits"))} btnRef={creditsRef} unlockTip={unlockLimitLine(me, view.ledger)} />}
       onAdd={() => openAdd()}
       // The one-screen Proposals (RN_PROPOSALS2): no "Add what you know" detour while writing a proposal.
-      hideAdd={!!me.proposals2 && page === "proposals" && !me.soon?.keys.includes("proposals")}
+      hideAdd={!!me.proposals2 && page === "proposals" && !me.soon?.keys.includes("proposals") && inProposal}
     />
   );
   /** The strip on a page that doesn't place its own: the rail item's key ("engagements" is Seats, "today" is Home). */
@@ -3587,7 +3591,6 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    * Companies (the companies list), the company record, My Network and Warm paths once built
    * (ui3/head.ts UI3_BUILT). Every other page is today's page inside the new shell.
    */
-  const [ui3Head, setUi3Head] = useState<Ui3Head | null>(null);
   /**
    * "Back to the current design": the workflows saved in the new design pause there (RN_WORKFLOWS_V2=optin,
    * lib/workflows/v2mode.ts), so the member is told before, and can stay.

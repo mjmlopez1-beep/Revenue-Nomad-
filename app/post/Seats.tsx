@@ -752,7 +752,7 @@ export function SeatCard({
       </div>
     );
   return (
-    <article className={`ys-seat${focus ? " focus" : ""}${open ? "" : " folded"}`} id={`ys-${e.id}`} aria-label={`Your seat at ${name}`}>
+    <section className={`ys-seat${focus ? " focus" : ""}${open ? "" : " folded"}`} id={`ys-${e.id}`} aria-label={`Your seat at ${name}`}>
       <header
         className={`ys-seat-head${onToggle ? " can-fold" : ""}`}
         onClick={(ev) => {
@@ -815,7 +815,7 @@ export function SeatCard({
           {footEl}
         </>
       )}
-    </article>
+    </section>
   );
 }
 

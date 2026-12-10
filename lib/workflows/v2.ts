@@ -182,7 +182,11 @@ export async function save(token: string | null, raw: Record<string, unknown>, n
       w.graphs.push(g);
       return { id: g.id, message: "Saved. Changes not live yet: Make live when you're ready." };
     }
-    const g: G.GraphWorkflow = { id: newWfId("wf"), name: name || "A new workflow", on: false, live: null, draft: version, versions: [], ...cw, ...(mode ? { mode } : {}), notifyOnFail: raw.notifyOnFail !== false, createdAt: at, updatedAt: at };
+    // Two workflows never share a name (UX-8): a second one from the same template is numbered.
+    const taken = new Set(graphsOf(w).map((x) => x.g.name.toLowerCase()));
+    let fresh = name || "A new workflow";
+    for (let n = 2; taken.has(fresh.toLowerCase()) && n < 100; n++) fresh = `${(name || "A new workflow").slice(0, G.V2_LIMITS.name - 4)} ${n}`;
+    const g: G.GraphWorkflow = { id: newWfId("wf"), name: fresh, on: false, live: null, draft: version, versions: [], ...cw, ...(mode ? { mode } : {}), notifyOnFail: raw.notifyOnFail !== false, createdAt: at, updatedAt: at };
     w.graphs.push(g);
     return { id: g.id, message: "Saved as a draft, and off. Make it live, then turn it on." };
   });
@@ -248,6 +252,24 @@ export async function setNodeOn(token: string | null, id: unknown, node: unknown
     for (const v of [x.live, x.draft]) for (const n of v?.nodes ?? []) if (n.id === nid) n.on = on;
     x.updatedAt = new Date().toISOString();
     return { id: x.id, message: on ? "Step on." : "Step off: skipped, and what came in carries on." };
+  });
+}
+
+/** A new name, and nothing else: the draft, the live version and the switch stay as they are (UX-8). */
+export async function rename(token: string | null, id: unknown, raw: unknown) {
+  const m = await who(token);
+  const s = await loadState();
+  const { g } = ownGraph(s.workflows?.[m.id], id);
+  const name = String(raw ?? "").replace(/\s+/g, " ").trim().slice(0, G.V2_LIMITS.name);
+  if (!name) throw new V2Problem("Give it a name.");
+  return T.mutate((d) => {
+    const w = wfIn(d, m.id);
+    if (graphsOf(w).some((x) => x.g.id !== g.id && x.g.name.toLowerCase() === name.toLowerCase())) throw new V2Problem("Another workflow has that name. Pick a different one.");
+    const had = (w.graphs ?? []).find((x) => x.id === g.id);
+    // Today's workflow, not saved as a graph yet: it becomes one, as it is, under its new name.
+    if (had) Object.assign(had, { name, updatedAt: new Date().toISOString() });
+    else (w.graphs ??= []).push({ ...g, name, updatedAt: new Date().toISOString() });
+    return { message: `Renamed to ${name}.` };
   });
 }
 

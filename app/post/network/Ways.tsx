@@ -1078,7 +1078,7 @@ export function RouteMoveCard({ p, onAnswer, busy }: { p: PlanLine; onAnswer: (o
   const waiting = st?.kind === "wait";
   const who = st?.who.replace(/^Waiting on /, "") ?? "";
   return (
-    <article className="card wm" aria-labelledby={`wm-${p.company}`} data-move={p.company}>
+    <section className="card wm" aria-labelledby={`wm-${p.company}`} data-move={p.company}>
       <span className="wm-top">
         <span className="wm-step">{p.done ? "Done" : `Step ${p.step} of ${p.steps}`}</span>
         <span>
@@ -1108,7 +1108,7 @@ export function RouteMoveCard({ p, onAnswer, busy }: { p: PlanLine; onAnswer: (o
           </button>
         ) : null}
       </div>
-    </article>
+    </section>
   );
 }
 
@@ -1175,7 +1175,7 @@ export function RecordWaysBody({ v }: { v: WayInView }) {
         Your ways in
       </h3>
       {plan ? (
-        <article className="wx-plan">
+        <div className="wx-plan">
           <span className="wx-plan-h">Your plan · {lead.short}</span>
           <ol className="wx-steps">
             {lead.steps.map((st) => {
@@ -1201,9 +1201,9 @@ export function RecordWaysBody({ v }: { v: WayInView }) {
               Switch route
             </button>
           </div>
-        </article>
+        </div>
       ) : (
-        <article className="wx-route">
+        <div className="wx-route">
           <span className="wy-card-top">
             <span className="wy-badge">{lead.type}</span>
             <span className="wy-tag">Merlin recommends</span>
@@ -1215,7 +1215,7 @@ export function RecordWaysBody({ v }: { v: WayInView }) {
               See your way in
             </button>
           </div>
-        </article>
+        </div>
       )}
       {others.length ? (
         <>

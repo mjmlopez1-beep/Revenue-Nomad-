@@ -38,6 +38,7 @@ import { agentPlans } from "@/lib/billing/rules";
 import { planShow } from "@/lib/soon";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
 import "./agent.css";
+import { useUi3Header } from "../ui3/head";
 import { APP_POLL_FOR_MS, APP_POLL_MS, APP_STEPS, CLAUDE_ALREADY, DEV_LINE, kindOf, type Kind } from "./kinds";
 import { CHATGPT, CLAUDE_CODE, CURSOR } from "@/lib/externalSteps";
 
@@ -157,6 +158,9 @@ const LAND: Partial<Record<string, { page: ShellPage; label: string }>> = {
 
 export function AgentAccess() {
   const c = useApp();
+  // The page's name (UX-21): on a phone (no breadcrumb there), and in the new design, where every page has its title.
+  const u3 = useUi3Header();
+  const title = c.phone || u3 ? <h1 className={c.phone ? "ag-h1" : "ag-h1 lt-title"}>Agent access</h1> : null;
   const toast = useToast();
   const net = useNetwork().view;
   const [view, setView] = useState<AgentView | null>(null);
@@ -225,7 +229,7 @@ export function AgentAccess() {
   if (failed && !view)
     return (
       <div className="ag-page">
-        {c.phone && <h1 className="ag-h1">Agent access</h1>}
+        {title}
         <p className="ag-lead">Use Merlin from your own agent, such as Claude. It works as you, and it asks before it spends or sends.</p>
         <section className="ag-card ag-pad" role="alert">
           <p>{failed}</p>
@@ -245,7 +249,7 @@ export function AgentAccess() {
   if (view.locked)
     return (
       <div className="ag-page">
-        {c.phone && <h1 className="ag-h1">Agent access</h1>}
+        {title}
         {/* One card (messaging audit, card rule): label, headline, one short line, the button. */}
         <section className="ag-card ag-pad" aria-labelledby="ag-locked" data-agent-locked>
           <p className="ag-eyebrow">Agent access</p>
@@ -320,7 +324,7 @@ export function AgentAccess() {
 
   return (
     <div className="ag-page">
-      {c.phone && <h1 className="ag-h1">Agent access</h1>}
+      {title}
         <p className="ag-lead">Use Merlin from your own agent, such as Claude. It works as you, and it asks before it spends or sends.</p>
 
       {stripOn && connected.length > 0 && (

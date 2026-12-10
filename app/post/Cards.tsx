@@ -131,14 +131,14 @@ function FirmoLine({ c }: { c: Row["i"]["c"] }) {
  */
 const SignalCard = memo(function SignalCard({ r, onOpen, lines, notes, action }: { r: Row; onOpen: (r: Row) => void; lines: string[]; notes?: string[]; action: SignalRows["action"] }) {
   return (
-    <article className="tp-pcard rd-pcard" onClick={() => onOpen(r)} data-row={r.key}>
+    <div className="tp-pcard rd-pcard" onClick={() => onOpen(r)} data-row={r.key}>
       <Head r={r} onOpen={onOpen} />
       {/* The header already gives the industry, size and revenue: the card says what happened, then the button. */}
       <SignalLines lines={lines} notes={notes} />
       <div className="rd-pcard-act" onClick={(e) => e.stopPropagation()}>
         {action(r.i)}
       </div>
-    </article>
+    </div>
   );
 });
 const NO_LINES: string[] = [];
@@ -166,7 +166,7 @@ const CompanyCard = memo(function CompanyCard({ r, me, onOpen, miss: showMiss, h
   // The seat shown has no holder on file, but another seat here does: say so, so the card isn't read as "nobody on file".
   const otherHolder = !c.hidden && !!e && !known(e.cells.operator) && !e.yours && i.engs.some((x) => x !== e && known(x.cells.operator));
   return (
-    <article className="tp-pcard" onClick={() => onOpen(r)} data-row={r.key}>
+    <div className="tp-pcard" onClick={() => onOpen(r)} data-row={r.key}>
       {/* The line under the header already gives a hidden company's industry, size and region. */}
       <Head r={r} right={<Fit i={i} />} onOpen={onOpen} />
       <FirmoLine c={c} />
@@ -241,7 +241,7 @@ const CompanyCard = memo(function CompanyCard({ r, me, onOpen, miss: showMiss, h
           <span className="num">{miss}</span> {miss === 1 ? "thing" : "things"} still missing here.{earnNote(me).capped ? "" : miss === 1 ? " Add it and earn a credit." : " Add one and earn a credit."}
         </div>
       )}
-    </article>
+    </div>
   );
 });
 
@@ -257,7 +257,7 @@ const EngCard = memo(function EngCard({ r, me, onOpen, top }: { r: Row; me: Me; 
   // The rate row only when there is a rate to see or unlock (adding one is in the record).
   const rate = e.cells.rate?.s === "value" || (e.cells.rate?.s === "locked" && !i.c.hidden);
   return (
-    <article className="tp-pcard" onClick={() => onOpen(r)} data-row={r.key}>
+    <div className="tp-pcard" onClick={() => onOpen(r)} data-row={r.key}>
       <Head r={r} onOpen={onOpen} />
       <FirmoLine c={i.c} />
       <div className="tp-pcard-fns">
@@ -307,7 +307,7 @@ const EngCard = memo(function EngCard({ r, me, onOpen, top }: { r: Row; me: Me; 
           )}
         </div>
       )}
-    </article>
+    </div>
   );
 });
 
@@ -323,7 +323,7 @@ const PersonCard = memo(function PersonCard({ r, onOpen }: { r: Row; onOpen: (r:
   // A title can't be added to a person the member can't see yet.
   const titleAddable = p.cells.title?.s !== "empty" || p.cells.name?.s !== "locked";
   return (
-    <article className="tp-pcard" onClick={() => onOpen(r)} data-row={r.key}>
+    <div className="tp-pcard" onClick={() => onOpen(r)} data-row={r.key}>
       <Head r={r} onOpen={onOpen} />
       <FirmoLine c={i.c} />
       <div className="tp-pcard-fns">
@@ -345,7 +345,7 @@ const PersonCard = memo(function PersonCard({ r, onOpen }: { r: Row; onOpen: (r:
           </Fact>
         )}
       </div>
-    </article>
+    </div>
   );
 });
 
