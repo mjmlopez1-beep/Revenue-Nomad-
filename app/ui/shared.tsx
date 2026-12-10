@@ -267,6 +267,55 @@ export async function post<T = Record<string, unknown>>(body: unknown): Promise<
   }
 }
 
+/**
+ * The member's own permanent sign-in link, read only at the moment they ask for it (POST { myLink: true }). The table
+ * never carries the token (owner QA audit 2026-12-10, SEC-1), so no page holds the link until then. Null when it
+ * could not be read.
+ */
+export async function myLink(): Promise<string | null> {
+  const r = await post<{ link?: string }>({ myLink: true });
+  return typeof r.link === "string" && r.link ? r.link : null;
+}
+
+/**
+ * Copy that link. The clipboard is handed a promise where the browser takes one, so the copy still belongs to the
+ * member's tap while the link is on its way (Safari refuses a copy that starts after an answer arrives).
+ */
+export async function copyMyLink(): Promise<boolean> {
+  const link = myLink();
+  try {
+    if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+      const blob = link.then((l) => {
+        if (!l) throw new Error("no link");
+        return new Blob([l], { type: "text/plain" });
+      });
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+      return true;
+    }
+  } catch {}
+  const l = await link.catch(() => null);
+  if (!l) return false;
+  try {
+    await navigator.clipboard.writeText(l);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = l;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
 /* ---------- toasts ---------- */
 
 /** What counts as an open drawer, sheet, menu or dialog: the toast never covers a control inside one. */

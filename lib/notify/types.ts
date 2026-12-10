@@ -118,6 +118,12 @@ export interface HireNews {
 
 export interface MemberIntegrations {
   slack?: StoredDest;
+  /**
+   * A shared channel picked on Slack's "Add to Slack" page, kept until the member confirms it on
+   * Merlin (owner QA audit 2026-12-10, REL-1). Nothing is posted to it and no alert goes there
+   * before that. A direct message to the member needs no second answer and never waits here.
+   */
+  slackWaiting?: { url: string; channel?: string; team?: string; at: string };
   webhook?: StoredDest;
   alerts: Record<AlertKind, boolean>;
   /** When the last post of each kind went out. */
@@ -170,6 +176,8 @@ export interface IntegrationsView {
   /** Saved views and alerts the member has (lib/mcp/alerts.ts). */
   savedViews: number;
   slack: DestView | null;
+  /** A shared channel waiting for the member's yes: its name and workspace. Nothing is posted there yet. */
+  slackWaiting: { channel: string | null; team: string | null } | null;
   webhook: DestView | null;
   alerts: Record<AlertKind, boolean>;
 }

@@ -36,7 +36,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./onboard.css";
-import { CompanyLogo, IconBriefcase, IconCheck, IconCoin, IconLock, LockedName, post, val, type Act, type View } from "../ui/shared";
+import { CompanyLogo, IconBriefcase, IconCheck, IconCoin, IconLock, LockedName, myLink, post, val, type Act, type View } from "../ui/shared";
 import { FUNCTIONS, NAME_HIDDEN, NAME_HIDDEN_SAY, TRIAL_RULE, seatNameWho, trialWords } from "@/lib/tableFields";
 import type { Icp, OnboardDraft } from "@/lib/tableTypes";
 import { CLIENT_COUNTS } from "@/lib/tableTypes";
@@ -50,7 +50,7 @@ import {
 import { ICP_SKIPPED } from "@/app/post/getStarted";
 import { contactOf, mailto } from "../landing/contact";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
-import { invitedParts } from "@/lib/notify/format";
+import { invitedParts } from "@/lib/notify/inviteWords";
 import { TRIAL_DAYS, TRIAL_LABEL, TRIAL_NAME } from "@/lib/billing/rules";
 import { moveWhy } from "@/lib/moves";
 import { FEATURE_NAME, type RadarRow } from "@/lib/radar/types";
@@ -613,7 +613,7 @@ export default function Onboarding({ view, act, onDone, onSkip, viewReady = true
               onRetry={() => setSaveFailed(null)}
               finishing={finishing}
               onBack={back}
-              link={linkStep ? <LinkInline token={me.token} email={me.email} support={support} onKept={() => setLinkKept(true)} /> : null}
+              link={linkStep ? <LinkInline email={me.email} support={support} onKept={() => setLinkKept(true)} /> : null}
               needLink={linkStep && !linkKept}
               handoff={
                 <>
@@ -1156,12 +1156,19 @@ function StepFirstView({
  * "Your sign-in link · Copy (there's no password, keep it)": only for a member who joined here
  * while email sign-in is off. Email it to themselves or share it to Notes, too.
  */
-function LinkInline({ token, email, support, onKept }: { token: string; email: string; support: string | null; onKept: () => void }) {
+function LinkInline({ email, support, onKept }: { email: string; support: string | null; onKept: () => void }) {
   const [link, setLink] = useState("");
   const [copied, setCopied] = useState(false);
   const [canShare, setCanShare] = useState(false);
   const boxRef = useRef<HTMLSpanElement>(null);
-  useEffect(() => setLink(`${window.location.origin}/?k=${token}`), [token]);
+  // Read here, where the member is asked to keep it (email sign-in is off): the table never carries it.
+  useEffect(() => {
+    let live = true;
+    void myLink().then((l) => live && l && setLink(l));
+    return () => {
+      live = false;
+    };
+  }, []);
   useEffect(() => setCanShare(typeof navigator !== "undefined" && typeof navigator.share === "function"), []);
   /** Select the link text, so it can be copied by hand if the clipboard is blocked. */
   const selectLink = () => {

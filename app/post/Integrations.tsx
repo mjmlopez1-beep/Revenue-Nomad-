@@ -57,17 +57,47 @@ type Answer = { message?: string; view?: IntegrationsView; error?: string };
  * ?slack=connected|denied|failed from the "Add to Slack" callback. Read when this file loads,
  * before the page rewrites its address, and shown once.
  */
-type SlackNotice = "connected" | "denied" | "failed";
+type SlackNotice = "connected" | "confirm" | "denied" | "failed";
 let slackNotice: SlackNotice | null = (() => {
   if (typeof window === "undefined") return null;
   const v = new URLSearchParams(window.location.search).get("slack");
-  return v === "connected" || v === "denied" || v === "failed" ? v : null;
+  return v === "connected" || v === "confirm" || v === "denied" || v === "failed" ? v : null;
 })();
 const NOTICE_WORDS: Record<SlackNotice, string> = {
   connected: "Slack is connected. Merlin sent a test message to the channel you picked.",
+  confirm: "One more step. Check the channel below, then say yes. Nothing has been posted yet.",
   denied: "Nothing was connected. You picked Cancel in Slack. Try again whenever you like.",
   failed: "Merlin couldn't connect Slack, so nothing was saved. Try Add to Slack again, or connect a webhook URL yourself.",
 };
+
+/**
+ * A shared channel the member picked on Slack's page, shown by name before anything is posted
+ * there (owner QA audit 2026-12-10, REL-1). Yes sends the test message and turns alerts on for
+ * it. Used by this page and by Settings (settings/Connections.tsx).
+ */
+export function SlackWaiting({ w, busy, onYes, onNo }: { w: { channel: string | null; team: string | null }; busy: boolean; onYes: () => void; onNo: () => void }) {
+  const ch = w.channel ?? "the channel you picked";
+  return (
+    <div className="in-wait" role="group" aria-label={`Post your alerts to ${ch}?`}>
+      <strong className="in-wait-h">
+        Post your alerts to {ch}
+        {w.team ? ` in ${w.team}` : ""}?
+      </strong>
+      <span>Everyone in {ch} will see every alert Merlin posts there. Nothing has been posted yet. For alerts only you see, pick a direct message to yourself in Slack.</span>
+      <span className="in-wait-acts">
+        <button type="button" className="btn btn-pine btn-sm" disabled={busy} aria-busy={busy} onClick={onYes}>
+          {busy ? "Connecting" : `Yes, post to ${ch}`}
+        </button>
+        <a className="btn btn-sm" href="/api/integrations/slack/start">
+          Pick another channel
+        </a>
+        <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={onNo}>
+          Do not connect
+        </button>
+      </span>
+    </div>
+  );
+}
 
 async function call(body: Record<string, unknown>): Promise<Answer> {
   try {
@@ -450,7 +480,7 @@ export function Integrations({
           On Free, Slack gets the weekly post of new roles. Pro sends every alert: messages, your seats, and roles as they open.
         </UpgradeNote>
         {notice && (
-          <div className={`in-notice${notice === "connected" ? " ok" : ""}`} role="status">
+          <div className={`in-notice${notice === "connected" || notice === "confirm" ? " ok" : ""}`} role="status">
             <p>{NOTICE_WORDS[notice]}</p>
             <button type="button" className="btn btn-ghost in-notice-x" onClick={() => setNotice(null)} aria-label="Dismiss">
               OK
@@ -476,6 +506,14 @@ export function Integrations({
                   Slack
                 </h3>
               </div>
+              {view.slackWaiting && (
+                <SlackWaiting
+                  w={view.slackWaiting}
+                  busy={busy === "slack:confirm"}
+                  onYes={() => void run("slack:confirm", { op: "confirmSlack" })}
+                  onNo={() => void run("slack:drop", { op: "dropSlack" })}
+                />
+              )}
               {slack ? (
                 <Connected
                   d={slack}

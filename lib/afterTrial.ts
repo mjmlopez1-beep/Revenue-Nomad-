@@ -117,11 +117,6 @@ export function laneCounts(s: LaneState & Pick<State, "members">, nowMs: number,
 
 /* ---------- words ---------- */
 
-/** The earning card's lead: what a fact is worth, said once. */
-export const EARN_LEAD = "Add a fact, earn a credit";
-/** The locked pair's one line (Free, a company that fits their ideal client). */
-export const LOCKED_LINE = "Pro opens every company, no credits.";
-export const LOCKED_PRO = "Open every company with Pro";
-/** The confirm queue: its title, and the cap said at the moment it applies. */
-export const CONFIRM_TITLE = "Confirm what you know";
-export const capWords = (cap: number) => `You've earned ${cap} credits today. More tomorrow.`;
+// The words live in a file of their own (lib/afterTrialWords.ts) so the pages that say them don't
+// pull this file's server code, and the Node polyfills behind it, into the browser.
+export { EARN_LEAD, LOCKED_LINE, LOCKED_PRO, CONFIRM_TITLE, capWords } from "./afterTrialWords";

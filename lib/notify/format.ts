@@ -13,6 +13,7 @@ import type { AlertItem, AlertKind, DestKind, HireNews } from "./types";
 import { radarAlert } from "../radar/format";
 import type { RadarItem } from "../radar/types";
 import { askLinks } from "../agentAsk";
+import { cut, flat, joinedHeadline, joinedLine, listWords, plural } from "./inviteWords";
 
 export interface Alert {
   /** `proposal`: Close's proposal alerts (lib/close/alerts.ts). `watch`: the list alerts' other triggers (lib/notify/events.ts afterWatch). */
@@ -65,13 +66,10 @@ export interface AlertEntry {
   button?: { text: string; url: string };
 }
 
-const flat = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 /** Email addresses never leave in an alert, even inside a message someone typed. */
 const noEmails = (v: string) => v.replace(/[^\s@<>()"']+@[^\s@<>()"']+\.[a-z]{2,}/gi, "(email hidden)");
-const cut = (v: string, n: number) => ([...v].length > n ? `${[...v].slice(0, n).join("").trimEnd()}…` : v);
 /** The first 140 characters of a message, on one line, without email addresses. */
 export const snippetOf = (text: string) => cut(noEmails(flat(text)), 140);
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const an = (word: string) => (/^[aeiou]/i.test(word) && !/^(one|uni|use)/i.test(word) ? "an" : "a");
 
 /**
@@ -89,37 +87,11 @@ export function actorWords(actor: { function: string | null; title: string | nul
   return "another fractional";
 }
 const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
-const listWords = (xs: string[]) => (xs.length <= 1 ? xs[0] ?? "" : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /* ---------- the invite loop: the words the app, the email and the alerts share ---------- */
 
-/** "Sam joined Merlin from your invite": the alert's headline and the email's subject. */
-export const joinedHeadline = (first: string) => `${cut(flat(first), 40) || "A fractional"} joined Merlin from your invite`;
-
-/**
- * The inviter's line when fractionals joined from their invite, in the app and in an alert. `both`:
- * they both get `bonus` credits when that one adds a first fact (else no bonus is promised).
- * "Sam joined Merlin from your invite. You both get 10 credits when Sam adds a first fact."
- */
-export function joinedLine(joined: { first: string; both: boolean }[], bonus: number): string {
-  const firsts = joined.map((j) => cut(flat(j.first), 40) || "A fractional");
-  if (!firsts.length) return "";
-  if (firsts.length === 1) return `${joinedHeadline(firsts[0])}.${joined[0].both ? ` You both get ${bonus} credits when ${firsts[0]} adds a first fact.` : ""}`;
-  const names = firsts.length > 3 ? `${firsts.slice(0, 3).join(", ")} and ${plural(firsts.length - 3, "other")}` : listWords(firsts);
-  return `${names} joined Merlin from your invite.${joined.every((j) => j.both) ? ` Each time one of them adds a first fact, you both get ${bonus} credits.` : ""}`;
-}
-
-/**
- * The invitee's line on onboarding's first step: "Ivy invited you. You both get 10 credits when you
- * add your first fact." `both` false (the inviter is past REFERRAL_LIMIT): only the invitee's bonus.
- */
-export function invitedLine(first: string, both: boolean, bonus: number): string {
-  return invitedParts(first, both, bonus).join(" ");
-}
-/** invitedLine in its two sentences, so the page can set the first one in bold. */
-export function invitedParts(first: string, both: boolean, bonus: number): [string, string] {
-  return [`${cut(flat(first), 40) || "A member"} invited you.`, `${both ? "You both get" : "You get"} ${bonus} credits when you add your first fact.`];
-}
+// In a file of their own (./inviteWords.ts), so the pages that say them don't load this file's imports.
+export { joinedHeadline, joinedLine, invitedLine, invitedParts } from "./inviteWords";
 
 /** Links into the app. `base` is the app's address with no trailing slash. */
 export const links = {

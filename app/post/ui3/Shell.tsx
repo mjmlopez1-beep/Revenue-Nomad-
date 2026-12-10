@@ -334,7 +334,8 @@ const SOON_LINE = "Coming soon";
 
 /* ---------- the gear's menu: the rest of Merlin, and the theme ---------- */
 
-export function Ui3GearMenu({ groups, anchor, onNav, onClose, theme, setTheme }: { groups: U3Groups; anchor: HTMLElement; onNav: (n: NavItem2) => void; onClose: () => void; theme?: Ui3Theme; setTheme?: (t: Ui3Theme) => void }) {
+/** `onSignOut`: Sign out for this device, last in the menu (owner QA audit 2026-12-10, SEC-2: this menu had none). */
+export function Ui3GearMenu({ groups, anchor, onNav, onClose, theme, setTheme, onSignOut }: { groups: U3Groups; anchor: HTMLElement; onNav: (n: NavItem2) => void; onClose: () => void; theme?: Ui3Theme; setTheme?: (t: Ui3Theme) => void; onSignOut?: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
   useEffect(() => {
@@ -370,6 +371,17 @@ export function Ui3GearMenu({ groups, anchor, onNav, onClose, theme, setTheme }:
               </button>
             ))}
           </div>
+        </>
+      )}
+      {onSignOut && (
+        <>
+          <div className="u3-menu-sec u3-menu-rule" aria-hidden="true" />
+          <button type="button" role="menuitem" onClick={() => (onClose(), onSignOut())}>
+            <Ic n="logout" />
+            <span>
+              <b>Sign out</b>
+            </span>
+          </button>
         </>
       )}
     </div>

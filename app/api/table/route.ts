@@ -13,7 +13,7 @@ const publicBenchLive = async () => {
 import { NextRequest, NextResponse } from "next/server";
 import { MIN_COMPRESS, compressText, encodingOf, type Enc as CompressEnc } from "@/lib/compress";
 import {
-  ABOUT_MAX, ActionError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, touch, viewPatch, viewVersion, type Action,
+  ABOUT_MAX, ActionError, AdminOnlyError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, touch, viewPatch, viewVersion, type Action,
 } from "@/lib/table";
 import { stateVersion, memberClientIds } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
@@ -121,10 +121,10 @@ const SIGNED_OUT_ALERTS = "You're signed out. Sign in again to see your alerts."
 /** The same answer whether or not the email belongs to a member, so nobody can test which emails are members. */
 const LINK_ON_ITS_WAY = "If that email is on Merlin, a link is on its way.";
 const LINK_USED = "That link has expired or was used. Type your email and Merlin sends a new one.";
-/** "Yes, sign it in" on the device that opened the link: done, or too late (the link's 20 minutes passed, or it was used). */
+/** "Yes, sign it in" on the device that opened the link: done, or too late (the link's 15 minutes passed, or it was used). */
 const WAIT_APPROVED = "Done. Your other device is signing in now.";
 const WAIT_GONE = "That other device can't be signed in from here any more. Type the code from the email there instead.";
-const CODE_FAILED = "That code didn't work. A code works once, for 20 minutes, and stops after 5 wrong tries. Ask for a new email if you need one.";
+const CODE_FAILED = "That code didn't work. A code works once, for 15 minutes, and stops after 5 wrong tries. Ask for a new email if you need one.";
 /** The key an email is counted under for the per-address limits (case and spaces don't make a new one). */
 const mailKey = (raw: unknown) => String(raw ?? "").trim().toLowerCase().slice(0, 120);
 
@@ -690,7 +690,10 @@ function sound<T>(x: T, depth = 0): T {
  *                                     was opened in this browser or approved on another device (the rn_wait cookie).
  * POST { approveWait: key }           signed in by a link another browser was waiting on: "Yes, sign it in" there too.
  * POST { emailMe: true }              signed in: email myself a one-time link (another device).
- * POST { rotateLink: true }           signed in: "Sign out on other devices" (a new personal token, set here).
+ * POST { rotateLink: true }           signed in: "Sign out on other devices" (a new personal token, set in this device's
+ *                                     cookie only; the answer never carries it).
+ * POST { myLink: true }               signed in: { link }, the member's own permanent sign-in link, for Settings' Copy
+ *                                     after its confirm. The table never carries the token.
  * POST { join: { name, email, ref, code } } join (code: a discount code from ?code=, kept for checkout). With email switched on, we email a sign-in link
  *                                     (that's the email check); without it, you're in at once
  *                                     (the answer carries `me`, so onboarding opens before the table),
@@ -788,7 +791,7 @@ export const POST = guarded(async (req: NextRequest) => {
     if (!emailEnabled() || !me.email) return err("Email sign-in isn't on yet. Copy your personal link instead.");
     if (limited(`email:${mailKey(me.email)}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     await sendOneTime(req, me, "signin");
-    return NextResponse.json({ ok: true, sent: true, message: "Sent. Check your email for a link that works once, for 20 minutes." });
+    return NextResponse.json({ ok: true, sent: true, message: "Sent. Check your email for a link that works once, for 15 minutes." });
   }
 
   // "Sign out on other devices": a new personal token. This device stays signed in with it.
@@ -796,7 +799,17 @@ export const POST = guarded(async (req: NextRequest) => {
     if (limited(`rotate:${ip}`, 10, 60 * 60_000)) return err("That's 10 in an hour, which is the limit. Try again in an hour.", 429);
     const fresh = await rotateToken(req.cookies.get(COOKIE)?.value ?? null);
     if (!fresh) return err(SIGNED_OUT, 401);
-    return withSession(req, NextResponse.json({ ok: true, token: fresh, message: "Signed out everywhere else. Your old sign-in link stopped working, so copy the new one." }), fresh);
+    // The new token goes into this device's cookie only (HttpOnly), never into the answer.
+    return withSession(req, NextResponse.json({ ok: true, message: "Signed out everywhere else. Your old sign-in link stopped working." }), fresh);
+  }
+
+  // The member's own permanent sign-in link, handed over only when they ask for it (Settings, after its confirm): the
+  // table never carries the token (owner QA audit 2026-12-10, SEC-1), so nothing on the page holds it until then.
+  if (body.myLink === true) {
+    const me = await memberForToken(req.cookies.get(COOKIE)?.value ?? null);
+    if (!me) return err(SIGNED_OUT, 401);
+    if (limited(`mylink:${me.id}`, 20, 60 * 60_000)) return err("That's 20 in an hour, which is the limit. Try again in an hour.", 429);
+    return NextResponse.json({ ok: true, link: `${origin(req)}/?k=${encodeURIComponent(me.token)}` }, { headers: { "cache-control": "no-store" } });
   }
 
   if (body.join && typeof body.join === "object") {
@@ -878,6 +891,7 @@ export const POST = guarded(async (req: NextRequest) => {
     }
     return sendJson(req, { ...out, ...patch, me: { ...patch.me, ...out.me } });
   } catch (e) {
+    if (e instanceof AdminOnlyError) return err(e.message, 403);
     if (e instanceof ActionError) return err(e.message);
     throw e;
   }

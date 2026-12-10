@@ -18,7 +18,7 @@
  */
 import { publicBase } from "./links";
 import { randomBytes } from "crypto";
-import { ActionError, isAdmin, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { ActionError, AdminOnlyError, isAdmin, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { ownTitle } from "./memberName";
 import { HIDDEN_COMPANY, functionOf } from "./tableFields";
 import { MAIL, emailEnabled, escHtml, footerNote, mailButton, mailH, mailP, mailQuote, mailShell, mailSmall, oneLine, sendEmail } from "./email";
@@ -460,7 +460,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
           return { message: "", convId: c.id };
         }
         case "message.review": {
-          if (!isAdmin(me)) throw new ActionError("Only admins can review reported messages.");
+          if (!isAdmin(me)) throw new AdminOnlyError("Only admins can review reported messages.");
           const r = (s.messageReports ?? []).find((x) => x.id === String(a.reportId ?? ""));
           if (!r || r.status !== "open") throw new ActionError("That report was already handled.");
           const m = convs.find((c) => c.id === r.conversationId)?.messages.find((x) => x.id === r.messageId);

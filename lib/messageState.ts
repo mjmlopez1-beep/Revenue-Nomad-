@@ -68,7 +68,7 @@ export interface StoredSignIn {
   memberId: string;
   code: string;
   /** "message": the link in a message email. It signs in once and opens the conversation (7 days, no code). */
-  /** "email": made when a member opens a link in the Crystal Ball or weekly email (lib/emailIn.ts): 20 minutes, no code. */
+  /** "email": made when a member opens a link in the Crystal Ball or weekly email (lib/emailIn.ts): 15 minutes, no code. */
   purpose: "signin" | "join" | "message" | "email";
   exp: string;
   tries: number;

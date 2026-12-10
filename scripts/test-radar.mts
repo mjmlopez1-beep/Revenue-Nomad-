@@ -802,7 +802,7 @@ async function main() {
   const k1 = decodeURIComponent(/k=([^&]+)/.exec(land1 ?? "")![1]);
   const k2 = decodeURIComponent(/k=([^&]+)/.exec(land2 ?? "")![1]);
   const rec = (await state()).signins?.find((x) => x.purpose === "email");
-  check("the one-time link lasts 20 minutes, carries no code anyone can type, and remembers its email link", !!rec && Date.parse(rec.exp) - Date.now() <= signin.SIGNIN_TTL_MS && !!rec.grant && !!rec.grantExp, rec);
+  check("the one-time link lasts 15 minutes, carries no code anyone can type, and remembers its email link", !!rec && Date.parse(rec.exp) - Date.now() <= signin.SIGNIN_TTL_MS && !!rec.grant && !!rec.grantExp, rec);
   const who = await signin.redeemLink(k2);
   check("redeeming it signs in that member, and only them", who?.id === "mem_sal", who?.id);
   check("then the email link is spent: the other one-time link made from it (a scanner's visit) stops working", (await signin.redeemLink(k1)) === null);

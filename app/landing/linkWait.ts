@@ -15,8 +15,8 @@ import { post } from "../ui/shared";
 
 /** How often the waiting screen asks. */
 export const WAIT_POLL_MS = 3000;
-/** How long it keeps asking: the link's own 20 minutes (lib/signin.ts SIGNIN_TTL_MS). */
-export const WAIT_FOR_MS = 20 * 60 * 1000;
+/** How long it keeps asking: the link's own 15 minutes (lib/signin.ts SIGNIN_TTL_MS). */
+export const WAIT_FOR_MS = 15 * 60 * 1000;
 
 /** While `active`, ask every WAIT_POLL_MS; call `onIn` once when the server says this browser is signed in. */
 export function useLinkWait(active: boolean, onIn: () => void | Promise<void>) {

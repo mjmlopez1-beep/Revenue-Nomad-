@@ -1,12 +1,12 @@
 /**
  * Sign-in by email: one-time links and codes, and "Sign out on other devices".
  *
- * With email on, Sign in can email a link that signs the member in once and expires after 20
+ * With email on, Sign in can email a link that signs the member in once and expires after 15
  * minutes, with a 6-digit code in the same email for opening Merlin on another device.
  * Joining sends the same kind of link to finish joining, and using it proves the address
  * (State.members[].proven, see trustOf in lib/table.ts). The personal link (?k= with the
  * member's own token) keeps working as before. The Crystal Ball and weekly emails' links make
- * a one-time link like these when opened (purpose "email", lib/emailIn.ts): 20 minutes, no code,
+ * a one-time link like these when opened (purpose "email", lib/emailIn.ts): 15 minutes, no code,
  * and using it spends the email link it was made from.
  *
  * Only hashes are stored: the link's token as SHA-256, the code as an HMAC. A link or code works
@@ -32,7 +32,10 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { escHtml, footerNote, mailButton, mailCode, mailH, mailLinkLine, mailP, mailShell, mailSmall, oneLine } from "./email";
 
-export const SIGNIN_TTL_MS = 20 * 60 * 1000;
+/** How long an emailed sign-in or join link and its code work (owner QA audit 2026-12-10, SEC-2: 15 minutes, once). */
+export const SIGNIN_TTL_MS = 15 * 60 * 1000;
+/** The same, in the words the emails and pages use. */
+export const SIGNIN_TTL_WORDS = "15 minutes";
 export const CODE_TRIES = 5;
 /** Links a member can have waiting at once. A newer one pushes the oldest out. */
 const LIVE_MAX = 3;
@@ -164,7 +167,7 @@ async function redeemLinkRaw(token: string, wait: string | null | undefined): Pr
 
 /**
  * "Yes, sign it in": the device that opened the link (signed in now as `memberId`) lets the browser that asked for it
- * follow. True when that browser is still waiting (within the link's 20 minutes). Works once.
+ * follow. True when that browser is still waiting (within the link's 15 minutes). Works once.
  */
 export async function approveWait(approveKey: unknown, memberId: string): Promise<boolean> {
   if (!isApproveKey(approveKey)) return false;
@@ -271,8 +274,8 @@ export function oneTimeEmail(name: string, link: string, code: string, purpose: 
   const subject = join ? "Finish joining Merlin" : back ? "Welcome back to Merlin" : "Your Merlin sign-in link";
   const head = join ? "You're one tap from Merlin" : back ? "Welcome back" : "Here's your sign-in link";
   const lead = back
-    ? "This email already has a Merlin account, so this signs you in to it. The button works once, for the next 20 minutes."
-    : "The button works once, for the next 20 minutes.";
+    ? `This email already has a Merlin account, so this signs you in to it. The button works once, for the next ${SIGNIN_TTL_WORDS}.`
+    : `The button works once, for the next ${SIGNIN_TTL_WORDS}.`;
   const why = join
     ? "You got this because someone joined Merlin with this email address. If it wasn't you, ignore this email and nothing happens."
     : back

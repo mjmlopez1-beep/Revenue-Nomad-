@@ -403,8 +403,10 @@ export interface Me {
    * anyone who is not an admin.
    */
   asMember?: boolean;
-  /** Personal sign-in link token, and invite code for referrals. */
-  token: string;
+  /**
+   * Invite code for referrals. The personal sign-in token is never in the view (owner QA audit 2026-12-10, SEC-1): the
+   * cookie that carries it is HttpOnly, and the page asks for the link only when the member says so (POST { myLink: true }).
+   */
   inviteCode: string;
   /** Members who joined from my invite link. */
   invited: number;

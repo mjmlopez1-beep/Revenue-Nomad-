@@ -612,13 +612,26 @@ async function main() {
   answers.set(EXCHANGE, () => new Response(JSON.stringify(good), { status: 200 }));
   answers.set(APP_HOOK, () => new Response("no_service", { status: 404 }));
   const sH = (await app.startSlackApp(HANA, ORIGIN)) as { ok: true; state: string; url: string };
-  check("when the test message doesn't go through, nothing is saved", (await fin(HANA, sH.state, sH.state)) === "failed" && (await n.integrationsView(HANA))?.slack === null);
+  // REL-1 (owner QA audit 2026-12-10): a shared channel waits for the member's yes, so the test message goes at the yes, not at the callback.
+  check("a shared channel waits, and nothing is posted at the callback", (await fin(HANA, sH.state, sH.state)) === "confirm" && to(APP_HOOK).length === 0);
+  const noGo = await n.confirmSlack(HANA).then(() => null, (e: Error) => e.message);
+  check("when the test message doesn't go through, nothing is saved", !!noGo && /nothing was saved/.test(noGo) && (await n.integrationsView(HANA))?.slack === null, noGo);
+  const dropped = await n.dropSlackWaiting(HANA);
+  check("Do not connect forgets the waiting channel", dropped.view.slackWaiting === null && dropped.view.slack === null && !JSON.stringify(await t.loadState()).includes(APP_HOOK));
+  check("and then there is nothing to say yes to", (await n.confirmSlack(HANA).then(() => null, (e: Error) => e.message)) !== null);
   answers.delete(APP_HOOK);
 
   clear();
   const sI = (await app.startSlackApp(HANA, ORIGIN)) as { ok: true; state: string; url: string };
   const resA = await fin(HANA, sI.state, sI.state);
-  check("a good code connects", resA === "connected", resA);
+  check("a good code for a shared channel waits for the member's yes", resA === "confirm", resA);
+  const vW = await n.integrationsView(HANA);
+  check("the page gets the channel's name before anything is posted", vW?.slackWaiting?.channel === "#merlin-alerts" && vW.slackWaiting.team === "Acme Co" && vW.slack === null && to(APP_HOOK).length === 0 && appLeaks(vW).length === 0, vW?.slackWaiting);
+  // An alert that comes in while the channel waits goes nowhere near it.
+  await n.sendTest(HANA, "slack").catch(() => null);
+  check("nothing can post to a waiting channel", to(APP_HOOK).length === 0);
+  const yes = await n.confirmSlack(HANA);
+  check("the member's yes connects it", yes.view.slack?.channel === "#merlin-alerts" && yes.view.slackWaiting === null && /#merlin-alerts/.test(yes.message), yes.message);
   const ex = outbox.find((x) => x.url === EXCHANGE);
   check(
     "the code is swapped by POST form with the client id, secret, code and redirect URI",
@@ -650,6 +663,23 @@ async function main() {
   const rmA = await n.removeDest(HANA, "slack");
   check("Remove forgets it and mentions Merlin Alerts in Slack's apps", rmA.view.slack === null && /Merlin Alerts/.test(rmA.message), rmA.message);
   check("and the URL is gone from the state", !JSON.stringify(await t.loadState()).includes(APP_HOOK));
+
+  // A direct message to the member is read by nobody else: it connects at once, as before.
+  clear();
+  answers.set(EXCHANGE, () => new Response(JSON.stringify({ ...good, incoming_webhook: { ...good.incoming_webhook, channel: "@hana", channel_id: "D0009" } }), { status: 200 }));
+  const sDm = (await app.startSlackApp(HANA, ORIGIN)) as { ok: true; state: string; url: string };
+  const resDm = await fin(HANA, sDm.state, sDm.state);
+  const vDm = await n.integrationsView(HANA);
+  check("a direct message connects at once, with its test message", resDm === "connected" && vDm?.slack?.channel === "@hana" && vDm.slackWaiting === null && to(APP_HOOK).length === 1 && textOf(to(APP_HOOK)[0]).includes("Merlin is connected to @hana"), { resDm, slack: vDm?.slack?.channel });
+  // Picking a shared channel while connected keeps the DM until the yes.
+  clear();
+  answers.set(EXCHANGE, () => new Response(JSON.stringify(good), { status: 200 }));
+  const sSw = (await app.startSlackApp(HANA, ORIGIN)) as { ok: true; state: string; url: string };
+  const resSw = await fin(HANA, sSw.state, sSw.state);
+  const vSw = await n.integrationsView(HANA);
+  check("a shared channel picked later waits too, and the direct message stays until the yes", resSw === "confirm" && vSw?.slack?.channel === "@hana" && vSw.slackWaiting?.channel === "#merlin-alerts" && to(APP_HOOK).length === 0, { resSw });
+  await n.dropSlackWaiting(HANA);
+  await n.removeDest(HANA, "slack");
 
   process.env.RN_SCAN_TEST = "0";
   check("the mock Slack address is read only on a test server", app.slackApiBase() === "https://slack.com");

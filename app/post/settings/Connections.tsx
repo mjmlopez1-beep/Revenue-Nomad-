@@ -32,7 +32,7 @@ import { googleAdded, googleAddedWords } from "../network/googleAdded";
 import { CsvAct, LinkedInAct } from "../network/ConnectPanel";
 import { ExportPanel } from "../network/ExportPanel";
 import type { ExportInfo } from "@/lib/linkedin/types";
-import { ConnectForm } from "../Integrations";
+import { ConnectForm, SlackWaiting } from "../Integrations";
 import { ServiceIcon, type Service } from "../../ui/ServiceIcon";
 import { ConnToggle } from "../../ui/ConnToggle";
 import { connectKey, loadGranola, startGranola, useGranolaNotice } from "../granolaClient";
@@ -457,6 +457,14 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
     return (
       <div className="st-detail">
         <div className="st-detail-main">
+          {k === "slack" && integ.slackWaiting && (
+            <SlackWaiting
+              w={integ.slackWaiting}
+              busy={busy === "confirm"}
+              onYes={() => void op("confirm", { op: "confirmSlack" }).then((e) => e && flash(e, true))}
+              onNo={() => void op("drop", { op: "dropSlack" }).then((e) => e && flash(e, true))}
+            />
+          )}
           {d ? (
             <>
               <strong className="st-detail-h">{k === "slack" ? (d.channel ? `Posting to ${d.channel}${d.team ? ` in ${d.team}` : ""}` : "Posting to Slack") : "Posting to your webhook"}</strong>
