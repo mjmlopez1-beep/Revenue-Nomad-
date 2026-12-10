@@ -108,6 +108,37 @@ export async function snapshot(dataDir: string, json: string): Promise<void> {
   }
 }
 
+/**
+ * A copy of the state taken before a one-time change to it (lib/testCleanup.ts), gzipped like the daily snapshots, in the
+ * same folder: <data>/backups/before-<label>-<time>.json.gz. It is no daily snapshot (BACKUP_FILE), so it is never pruned
+ * with them and never picked on its own to stand in for a damaged state file: someone puts it back by hand
+ * (docs/RESTORE-RUNBOOK.md, as intel.restore.json). Written to a temporary name, renamed, then read back and compared, so
+ * the caller only goes on when the copy on the disk is whole. Throws when any of that fails. Returns the file's name.
+ * A copy goes off-site too when the bucket is set up (best effort: the copy on the volume is the one that counts).
+ */
+export async function snapshotBefore(dataDir: string, label: string, json: string, now = new Date()): Promise<string> {
+  if (!/^[a-z0-9-]{1,40}$/.test(label)) throw new Error("backup label");
+  const dir = path.join(dataDir, "backups");
+  const name = `before-${label}-${now.toISOString().replace(/[:.]/g, "-")}.json.gz`;
+  const file = path.join(dir, name);
+  const body = await gzip(Buffer.from(json, "utf8"));
+  await fs.mkdir(dir, { recursive: true });
+  const tmp = `${file}.tmp`;
+  try {
+    await fs.writeFile(tmp, body);
+    await fs.rename(tmp, file);
+    const back = (await gunzip(await fs.readFile(file))).toString("utf8");
+    const sha = (x: string) => createHash("sha256").update(x).digest("hex");
+    if (back.length !== json.length || sha(back) !== sha(json)) throw new Error("the backup read back differs from what was written");
+  } catch (e) {
+    await fs.unlink(tmp).catch(() => {});
+    await fs.unlink(file).catch(() => {});
+    throw e;
+  }
+  if (s3Configured() && heldDay !== today()) void putObject(`backups/${name}`, body, "application/gzip").catch((e) => console.error("backup upload failed", e instanceof Error ? e.message : e));
+  return name;
+}
+
 export const s3Configured = () =>
   !!(process.env.RN_BACKUP_S3_ENDPOINT && process.env.RN_BACKUP_S3_BUCKET && process.env.RN_BACKUP_S3_KEY_ID && process.env.RN_BACKUP_S3_SECRET);
 

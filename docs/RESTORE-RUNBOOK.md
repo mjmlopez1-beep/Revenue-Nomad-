@@ -78,6 +78,19 @@ Use this after a bad deploy or a bad change, when the volume is fine.
 **Lost:** everything members did after that day's first write (a few minutes past midnight UTC
 on that day, or later if that day was quiet). Daily files are the state at the start of the day.
 
+## A2. Undo the one-time test records cleanup (December 2026)
+
+The first start after that deploy removed the test records the owner's audit found (`lib/testCleanup.ts`). Before it
+changed anything it wrote the whole state to `/data/backups/before-test-cleanup-<time>.json.gz` (the name is in the log
+line `Test records cleanup (one time): ...` and in the state at `flags.testCleanup.backup`). That file is not a daily
+backup: it is never pruned and never loaded on its own. To go back to it:
+
+1. Set `RN_TEST_CLEANUP=off` on the service, so the cleanup does not run again on the restored state.
+2. `cp /data/backups/before-test-cleanup-<time>.json.gz /data/intel.restore.json`, then restart (as in A).
+3. Anything members did after the cleanup ran is not in that file. Files of the removed contract are not brought back by this.
+
+Delete the `before-test-cleanup-*` file by hand once it is no longer wanted.
+
 ## B. Restore from the off-site bucket (the volume is lost, or every local backup is bad)
 
 1. In Railway, open the bucket `tp-backups`. Find `backups/intel-YYYY-MM-DD.json.gz` (or `.json`,

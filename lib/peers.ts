@@ -44,6 +44,7 @@ import { NOTIFICATIONS_PATH, emailLinker } from "./emailIn";
 import { settingsLink } from "./messages";
 import { STAGE_WORDS, emptyPipeline, entryAt, isOpen, openEntry, openLead } from "./pipeline";
 import type { StoredConversation } from "./messageState";
+import { isTestRecordName } from "./scan/clean";
 import type { Action, ActionResult, FractionalRec } from "./tableTypes";
 import {
   CIRCLE_MAX, DECLINE_WHYS, DECLINE_WORDS, CIRCLE_POSTS_DAILY, DRAFT_MAX, KNOWN_WORDS, NOTE_MAX, PASS_CREDIT, PASS_DAILY, PASS_FROM, POST_MAX, SECTION_MAX, TEAMS_OPEN, TEAM_DAILY,
@@ -132,13 +133,15 @@ function ctxOf(seed: Seed, s: State, me: Member, nowMs: number) {
     const emp = T.live(c, s, "employees");
     return ind ? `${ind} company${emp ? ` of ${emp} people` : ""}` : emp ? `company of ${emp} people` : null;
   };
-  const companyName = (companyId: string) => (g.companies.has(companyId) && !hiddenCo(companyId) ? g.companies.get(companyId)!.name : null);
+  /** A record someone made to try Merlin ("Northwind Test Company", lib/scan/clean.ts isTestRecordName): never named, or counted as a company both know, for a real member (DATA-5). */
+  const testCo = (companyId: string) => !meTest && isTestRecordName(g.companies.get(companyId)?.seedFields.name ?? g.companies.get(companyId)?.name);
+  const companyName = (companyId: string) => (g.companies.has(companyId) && !hiddenCo(companyId) && !testCo(companyId) ? g.companies.get(companyId)!.name : null);
   const pubCompany = new Map<string, string>();
   for (const id of g.companies.keys()) pubCompany.set(T.pubId(id), id);
   const pubSeat = new Map<string, string>();
   for (const id of g.engagements.keys()) pubSeat.set(T.pubId(id), id);
   const memberByPub = new Map(idx.all.map((m) => [T.pubId(m.id), m] as const));
-  return { seed, s, me, nowMs, g, idx, tracks, p, testish, hiddenCo, blocked, mutedBy, prof, fnOfMember, titleOf, shapeOf, hidden, leadsOff, convWith, related, workedWith, peerOk, nameOf, companyKind, companyName, pubCompany, pubSeat, memberByPub, lastAt };
+  return { seed, s, me, nowMs, g, idx, tracks, p, testish, testCo, hiddenCo, blocked, mutedBy, prof, fnOfMember, titleOf, shapeOf, hidden, leadsOff, convWith, related, workedWith, peerOk, nameOf, companyKind, companyName, pubCompany, pubSeat, memberByPub, lastAt };
 }
 
 /** The seed is made up (the checks' seeds: every member at example.com), so example.com is no sign of a test account. */
@@ -193,7 +196,7 @@ function peerCard(x: Ctx, memberId: string | null, rec: FractionalRec | undefine
   const working = memberId && x.hidden(memberId) && !rec
     ? []
     : (rec?.seats ?? [])
-        .filter((st) => st.now)
+        .filter((st) => st.now && !x.testCo(x.pubCompany.get(st.co) ?? ""))
         .slice(0, 3)
         .map((st) => {
           const coId = x.pubCompany.get(st.co) ?? "";

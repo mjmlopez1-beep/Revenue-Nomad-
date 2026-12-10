@@ -161,7 +161,7 @@ import { signalsFor } from "./signals/flag";
 // Fractionals: one record per fractional (lib/fractionalsCore.ts, lib/fractionals.ts).
 import { ACTIVATE_INVITERS_PAID, groupSeats, type SeatLink } from "./fractionalsCore";
 // Peers: leads passed, teams and circles (lib/peersCore.ts, lib/peers.ts).
-import type { PeersState } from "./peersCore";
+import { looksLikeTestAccount, type PeersState } from "./peersCore";
 import { purgeGrow, type GrowState } from "./growCore";
 import { cleanSentSrc, type SentLinks, type SentSrc } from "./sentWith";
 
@@ -186,6 +186,7 @@ import { nameMayShow } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY } from "./confirmWords";
 import { displayCompanyName } from "./companyDisplayName";
 import { isTestConversation, madeUpMembers } from "./testRecords";
+import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
 import { useStateVersion } from "./readShare";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
@@ -666,7 +667,8 @@ export interface State extends MessagingState {
   /** Weekly email: last run, emails sent in all, and each member's last one. */
   digest: { lastSentAt: string | null; sent: number; members: Record<string, string> };
   /** One-time changes already applied. starterFloor: the starter balance the floor was last applied at. */
-  flags: { starterFloor?: number; closeTier?: boolean; reachStage?: boolean; planOpens?: boolean };
+  /** testCleanup: the one-time removal of the audit's test records ran (lib/testCleanup.ts): when, and the counts. testCleanupPart: a run that has not finished. */
+  flags: { starterFloor?: number; closeTier?: boolean; reachStage?: boolean; planOpens?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart };
   /** The Claude connector: connected apps (token hashes only) and saved searches. See lib/mcp. */
   connector?: ConnectorState;
   /** Fractional firms kept because a member holds a seat there (lib/firmRemoval.ts), for an admin to review. */
@@ -1471,8 +1473,20 @@ export async function loadState(): Promise<State> {
           `Companies on file twice${apply ? ", merged into one" : " (dry run, nothing changed: RN_MERGE_DUPES=1 merges them)"}: ${cm.merged} (seats ${apply ? "moved" : "to move"} ${cm.seats}, people ${apply ? "moved" : "to move"} ${cm.people}, facts ${apply ? "moved" : "to move"} ${cm.facts}, facts kept apart ${cm.kept}, credits ${apply ? "paid back" : "to pay back"} ${cm.refunds}, deals joined ${cm.deals}).`,
         );
     }
+    // The test records the owner's audit found (DATA-5), removed once (lib/testCleanup.ts). Nothing of them here: marked, and never looked for again.
+    // Something to remove: it goes through a save of its own right after this load, a backup first.
+    let cleanupDue = false;
+    if (seedNow && !s.flags.testCleanup && !cleanupOff() && process.env.NEXT_PHASE !== "phase-production-build") {
+      const plan = planCleanup(seedNow, s, cleanupTargets(), { pubId, isAdmin });
+      if (planEmpty(plan) && !s.flags.testCleanupPart) {
+        s.flags.testCleanup = { at: new Date().toISOString(), counts: { ...noCounts(), skipped: plan.skipped } };
+        // Said on the real table only: a made-up seed (the checks') has none of them by design.
+        if (!seedNow.demo && !madeUpMembers(seedNow.members)) console.log(cleanupLine(s.flags.testCleanup.counts));
+      } else cleanupDue = true;
+    }
     serve(s);
     stateDown = null;
+    if (cleanupDue) setImmediate(() => void import("./testCleanup").then((m) => m.runTestCleanup()).catch(() => console.error("Test records cleanup could not start.")));
     return s;
   })().catch(stateFailed);
   return stateLoading;
@@ -1872,7 +1886,12 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   // A placeholder name ("Private Company", "Stealth Startup", "N/A") is no company: left out, unless a member holds a seat there
   // (then it stays, listed for an admin to review with the firms). Nothing about it is deleted.
   // A record someone made to try Merlin ("Northwind Test Company") stays only for a real member's own seat, never a test member's.
+  // An account that only reads as a test one ("Test T.", an address at a test domain: lib/peersCore.ts looksLikeTestAccount) counts as one here too (DATA-5).
   const testIds = testIdsOf(s);
+  {
+    const madeUp = madeUpMembers(seed.members);
+    for (const m of [...seed.members, ...s.members]) if (!testIds.has(m.id) && looksLikeTestAccount(m, madeUp)) testIds.add(m.id);
+  }
   const placeholderOut = (id: string, name: string) => {
     if (!placeholderName(name)) return false;
     const seats = [...seed.engagements.filter((e) => e.companyId === id), ...s.engagements.filter((e) => e.companyId === id)].map((e) => e.id);
