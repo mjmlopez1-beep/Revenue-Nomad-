@@ -8,7 +8,7 @@
  *
  *   npx tsx scripts/test-workflows.mts      exits 1 on any failure
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -315,6 +315,18 @@ async function main() {
 
   /* ---------- a proposal signed (Close) ---------- */
   console.log("\nProposals");
+  // [fix4] Workflows (v1): the Plans dialog's reason, Remove asks first, the switch's toast.
+  {
+    const Ty = await import("../lib/workflows/types.ts");
+    const wsrc = readFileSync(path.join(process.cwd(), "app/post/alerts/Workflows.tsx"), "utf8");
+    const bsrc = readFileSync(path.join(process.cwd(), "app/post/Billing.tsx"), "utf8");
+    check("[fix4] a Close-only recipe, trigger or step opens Plans with Close's reason (proposals), a Pro one with Pro's; never Crystal Ball for Close", /plansFor = \(held: string \| null \| undefined\): "proposals" \| "radar" => \(held === "Close" \? "proposals" : "radar"\)/.test(wsrc) && /held \? openPlans\(plansFor\(plan\)\)/.test(wsrc) && /openPlans\(plansFor\(trigHeld\(t\)\)\)/.test(wsrc) && /openPlans\(plansFor\(stepHeld\(k\)\)\)/.test(wsrc) && !/openPlans\("radar"\)/.test(wsrc) && /proposals: "Send it and get it signed"/.test(bsrc));
+    check("[fix4] Remove in the editor asks first: one tap never removes", /onClick=\{\(\) => setRemoving\(true\)\}>\s*Remove\s*</.test(wsrc) && /data-remove-ask/.test(wsrc) && /Remove this workflow\? It stops for good\. Its runs stay in the log for 90 days\./.test(wsrc) && /onClick=\{onRemove\}>\s*Remove it/.test(wsrc) && /Keep it/.test(wsrc) && (wsrc.match(/onClick=\{onRemove\}/g) ?? []).length === 1);
+    check("[fix4] the switch's toast: a name that ends in a full stop doesn't leave one before 'is off'", Ty.onOffWords("When a company raises, draft a note.", false) === "When a company raises, draft a note is off. Nothing runs or spends until you turn it on." && Ty.onOffWords("Watch my list. ", true) === "Watch my list is on." && Ty.onOffWords("Plain name", false).startsWith("Plain name is off.") && !/\. is o/.test(Ty.onOffWords("A. B.", false)));
+  }
+  // [fix4] A title that starts with the noun isn't given it twice.
+  check("[fix4] 'A client opened your Proposal for Acme', never 'your proposal Proposal for Acme'", W.proposalLine("opened", "proposal", "Proposal for Acme") === "A client opened your Proposal for Acme" && W.proposalLine("signed", "proposal", "proposal: Q1 plan") === "Your proposal: Q1 plan is signed" && !/proposal Proposal/i.test(W.proposalLine("opened", "proposal", "Proposal for Acme")));
+  check("[fix4]   other titles read as before, and a document the same way", W.proposalLine("opened", "proposal", "Sales plan") === "A client opened your proposal Sales plan" && W.proposalLine("signed", "document", "Document: NDA") === "Your Document: NDA is signed" && W.proposalLine("opened", "document", "NDA") === "A client opened your document NDA" && W.proposalLine("opened", "proposal", "") === "A client opened your proposal" && W.proposalLine("opened", "proposal", "Proposals overview") === "A client opened your proposal Proposals overview");
   await W.afterProposal("mem_casey", { kind: "signed", item: "pr_madeup01", title: "Operations for Q1", what: "proposal", signed: { option: null, fee: null, won: false, copyUrl: null } });
   await settle();
   cs = await t.loadState();

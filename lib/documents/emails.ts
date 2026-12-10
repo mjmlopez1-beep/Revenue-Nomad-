@@ -112,6 +112,20 @@ export function docDeclinedEmail(o: { member: string; signer: string; title: str
   return { subject, text, html: mailShell({ title: subject, preheader: lead, body, link: o.app, art: "proposal", footer: f.lines }) };
 }
 
+/** To a signer who already signed, when another signer declines: it will not complete. Short: nothing more to do. */
+export function docDeclinedSignerEmail(o: { name: string; decliner: string; member: string; title: string }): Mail {
+  const title = oneLine(o.title).slice(0, 140);
+  const decliner = oneLine(o.decliner).slice(0, 80) || "Another signer";
+  const member = oneLine(o.member).slice(0, 80) || "the sender";
+  const subject = `${title} was declined and will not be completed`;
+  const lead = `You signed ${title}, but ${decliner} declined to sign it. The document will not be completed, and your signature on it is not used.`;
+  const next = `There is nothing more to do. ${member} knows, and can send a new one.`;
+  const f = foot();
+  const text = [`Hi ${first(o.name)},`, "", lead, "", next, "", ...f.text].join("\n");
+  const body = [mailP(`Hi ${escHtml(first(o.name))},`), mailH("This document was declined"), mailP(escHtml(lead)), mailP(escHtml(next))].join("\n");
+  return { subject, text, html: mailShell({ title: subject, preheader: lead, body, art: "proposal", footer: f.lines }) };
+}
+
 /** To a signer who had a link, when the member cancels it (Contracts, RN_CONTRACTS2). Short: nothing more to do. */
 export function docCanceledEmail(o: { signer: string; member: string; title: string }): Mail {
   const member = oneLine(o.member).slice(0, 80) || "The sender";

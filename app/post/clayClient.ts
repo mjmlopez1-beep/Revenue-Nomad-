@@ -207,6 +207,16 @@ let notice: ClayNotice | null = (() => {
   const v = new URLSearchParams(window.location.search).get("clay") ?? "";
   return NOTICE.test(v) ? (v as ClayNotice) : backCookie();
 })();
+/**
+ * The address asked for Clay's card (open=clay: Clay's way back lands on CLAY_SETTINGS), read when this file
+ * loads, before the app rewrites its address. Clay's card opens once for it, like the other connections' cards.
+ */
+let openAsked = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("open") === "clay";
+export function takeClayOpen(): boolean {
+  const o = openAsked;
+  openAsked = false;
+  return o;
+}
 export function takeClayNotice(): ClayNotice | null {
   const n = notice ?? backCookie();
   notice = null;

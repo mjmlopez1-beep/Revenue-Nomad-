@@ -185,7 +185,7 @@ export function WorkflowsTab({
                 <span className="al-pill">WORKFLOW</span>
                 {/* One plan label a card (features audit F37): the plan it needs while it is held, else what a run costs. Never "Free" and "Pro" at once. */}
                 {plan && held ? <span className="al-gate">{plan}</span> : <span className={`al-cost${ceiling ? "" : " free"}`}>{costWords(ceiling)}</span>}
-                <button type="button" className="btn btn-sm btn-outline al-use" aria-label={`Use this recipe: ${say}`} onClick={() => (held ? openPlans("radar") : onBuild(fromRecipe(r.key, v)))}>
+                <button type="button" className="btn btn-sm btn-outline al-use" aria-label={`Use this recipe: ${say}`} onClick={() => (held ? openPlans(plansFor(plan)) : onBuild(fromRecipe(r.key, v)))}>
                   Use this
                 </button>
               </span>
@@ -380,7 +380,15 @@ export function RunLine({ r, busy, act, openCompany, nowMs }: { r: RunRow; busy:
 const CAPS: (number | null)[] = [null, 10, 25, 50];
 const WARNS: (number | null)[] = [null, 5, 10, 20];
 
+/**
+ * The Plans dialog a held recipe, trigger or step opens, with the reason that fits what holds it: a Close one
+ * (proposals and the Evidence Bank are on Close) opens Close's, a Pro one opens Pro's.
+ */
+export const plansFor = (held: string | null | undefined): "proposals" | "radar" => (held === "Close" ? "proposals" : "radar");
+
 export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: { b: WfBuild; set: (b: WfBuild) => void; v: WorkflowsView; busy: boolean; onClose: () => void; onSave: () => void; onRemove: () => void }) {
+  // Remove asks first, right where it was tapped: one tap never deletes a workflow.
+  const [removing, setRemoving] = useState(false);
   const info = TRIGGERS[b.trigger];
   const listName = b.scope.kind === "list" ? v.lists.find((l) => l.id === b.scope.list)?.name ?? null : null;
   // A step that needs something "Coming soon" for the member (lib/soon.ts) isn't offered.
@@ -392,14 +400,14 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
   const setCall = (c: Partial<CallOptions>) => set({ ...b, call: { ...call, ...c } });
   const trigHeld = (t: WfTrigger) => (TRIGGERS[t].plan === "Close" && !v.plan.proposals ? "Close" : null);
   const pick = (t: WfTrigger) => {
-    if (trigHeld(t)) return openPlans("radar");
+    if (trigHeld(t)) return openPlans(plansFor(trigHeld(t)));
     const keep = b.steps.filter((s) => STEPS[s.key].fits.includes(t));
     const first: WfStep = t === "call" ? { key: v.plan.proposals && !v.plan.soon?.proposals ? "proposal" : v.plan.paid ? "followup" : "remind", ...(v.plan.paid ? {} : { days: REMIND_DAYS.default }) } : { key: "tell" };
     const dn = isDesk(t) ? DESK_N[t] : null;
     set({ ...b, trigger: t, scope: TRIGGERS[t].scopes.includes(b.scope.kind) ? b.scope : defaultScope(t, v), steps: keep.length ? keep : [first], ...(t === "call" ? { call: b.call ?? CALL_DEFAULT } : {}), n: dn ? dn.d : undefined });
   };
   const flip = (k: WfStepKey) => {
-    if (stepHeld(k)) return openPlans("radar");
+    if (stepHeld(k)) return openPlans(plansFor(stepHeld(k)));
     set({ ...b, steps: has(k) ? b.steps.filter((s) => s.key !== k) : sortSteps([...b.steps, k === "remind" ? { key: k, days: REMIND_DAYS.default } : { key: k }]) });
   };
   const days = b.steps.find((s) => s.key === "remind")?.days ?? REMIND_DAYS.default;
@@ -646,10 +654,21 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
         <strong>{say}</strong>
         <div className="al-b-go">
           <span className="al-sub">{ready ? (ceil.total ? `${costWords(ceil.total)}. Turn it off any time.` : b.trigger === "call" ? "No credits. Drafts only: nothing goes to the client." : "Free. Turn it off any time.") : info.funding && !v.funding ? "Funding filings aren't switched on yet." : "Pick what it watches and one thing to do."}</span>
-          {b.id && (
-            <button type="button" className="btn btn-sm wf-edit" disabled={busy} onClick={onRemove}>
+          {b.id && !removing && (
+            <button type="button" className="btn btn-sm wf-edit" disabled={busy} onClick={() => setRemoving(true)}>
               Remove
             </button>
+          )}
+          {b.id && removing && (
+            <span className="wf-remove-ask" role="group" aria-label="Please confirm" data-remove-ask>
+              <span className="al-sub">Remove this workflow? It stops for good. Its runs stay in the log for 90 days.</span>
+              <button type="button" className="btn btn-sm wf-edit" disabled={busy} aria-busy={busy} onClick={onRemove}>
+                Remove it
+              </button>
+              <button type="button" className="btn btn-sm" autoFocus disabled={busy} onClick={() => setRemoving(false)}>
+                Keep it
+              </button>
+            </span>
           )}
           <button type="button" className="btn btn-pine" disabled={busy || !ready} onClick={onSave}>
             {b.id ? "Save" : "Turn it on"}

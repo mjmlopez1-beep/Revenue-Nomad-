@@ -156,7 +156,8 @@ html[data-skin="merlin"][data-skin="merlin"]:has(.tp-app.ui3) body { background:
 .ui3 .u3-macts .tp-credits-top { display: inline-flex; align-items: baseline; gap: 4px; }
 /* On a phone the wordmark gives way to the logo mark, so the credits pill can say "12 credits" with every button on screen. */
 /* The mark alone is still a 44px tap: the box widens around it and the negative margin keeps the mark where it was. */
-@media (max-width: 440px) { .ui3 .m-mtop .m-brand { font-size: 0; gap: 0; min-width: 44px; min-height: 44px; justify-content: center; margin-left: -10px; } }
+/* The skin sets the wordmark's font on .m-brand with the same weight as the rule here, and it loads later, so the word came back on phones and ran into the search button. a.m-brand outranks it: on a phone the bar shows the mark alone, on every page. */
+@media (max-width: 440px) { .ui3 .m-mtop a.m-brand { font-size: 0; letter-spacing: 0; gap: 0; flex: none; min-width: 44px; min-height: 44px; justify-content: center; margin-left: -10px; overflow: hidden; } }
 /* a lettered logo tile keeps its light tint in dark mode, so its letters stay readable (the brand's skin is light only) */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ui3:not([data-skin="merlin"]) .m-logo > span.logo { background: #e9e2d4 !important; color: #1d2a23 !important; } }
 :root[data-theme="dark"] .ui3:not([data-skin="merlin"]) .m-logo > span.logo { background: #e9e2d4 !important; color: #1d2a23 !important; }

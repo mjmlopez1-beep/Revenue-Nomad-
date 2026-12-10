@@ -239,9 +239,46 @@ async function main() {
     check("Admin Health shows them", /favorInvites/.test(read("lib/health.ts")) && /favorInvites/.test(read("app/post/AdminHealth.tsx")));
     check("the referral bonus stays 10 each on the first fact (the link carries Ivy's code)", /REFERRAL_BONUS = 10\b/.test(read("lib/tableFields.ts")) && (await load()).grow!.invites.every((x) => x.path.includes("ref=")));
 
+    // [fix4] The invite's words: "one of them" only right after the clients it means; the closed link's words with and without a name; the join form's email.
+    {
+      const C = await import("../lib/growCore.ts");
+      const bare = C.favorWords({ inviter: "Ivy Inviter", title: null, clients: null, theirFn: null, reason: null, first: "Pat", bonus: 10 });
+      check("[fix4] the note with no clients named says whose: one of my clients", bare.note.includes("I want to be able to send you work when one of my clients needs someone like you.") && !/one of them/.test(bare.note) && bare.lead.includes("when one of Ivy's clients needs someone like you.") && !/one of them/.test(bare.lead), bare);
+      const withC = C.favorWords({ inviter: "Ivy Inviter", title: null, clients: "SaaS companies", theirFn: "Marketing", reason: null, first: "Pat", bonus: 10 });
+      check("[fix4]   with clients named, one of them follows them", withC.note.includes("I work with SaaS companies and want to be able to send you work when one of them needs marketing leadership.") && withC.lead.includes("Ivy works with SaaS companies and wants to be able to send you work when one of them needs marketing leadership."), withC);
+      const named = C.closedWords("Ivy Inviter");
+      const anon = C.closedWords(null);
+      check("[fix4] a closed invite names the inviter", named.lead.endsWith("Ask Ivy for a new one.") && named.credit === "You can still join on your own. Ivy only gets the credits from a new invite.", named);
+      check("[fix4]   and with no name, says the person who invited you (never 'Ask the for a new one')", anon.lead.endsWith("Ask the person who invited you for a new one.") && anon.credit === "You can still join on your own. The person who invited you only gets the credits from a new invite." && ![anon.lead, anon.credit, C.closedWords("").lead, C.closedWords("  ").credit].some((t) => /\bthe for\b|\bthe only\b|They only/i.test(t)), anon);
+      const pg = read("app/i/[id]/page.tsx");
+      check("[fix4]   the page reads those words, with no name of its own", /closedWords\(at && "closed" in at \? at\.closed : null\)/.test(pg) && /\{w\.credit\}/.test(pg) && !/firstOf/.test(pg) && /closed: inviter\?\.name \?\? null/.test(read("lib/grow.ts")));
+      check("[fix4] the invite's link carries the invitee's email to the join form", C.withJoinEmail("/?ref=abc#join", "pat.new@example.com") === "/?ref=abc&join=pat.new%40example.com#join" && C.withJoinEmail("/", "pat@example.com") === "/?join=pat%40example.com" && C.withJoinEmail("/?ref=abc", null) === "/?ref=abc" && C.withJoinEmail("/?ref=abc", "not an email") === "/?ref=abc" && /get\("join"\)/.test(read("app/landing/JoinForm.tsx")));
+    }
+
     // Don't email me again.
     const rae = `rae.stone@${MAIL}`;
     const r3 = await G.performGrow("tok-mem_ann", { type: "grow.invite", email: rae, how: "send" }, "https://post.example.com");
+    // [fix4] The link in the email: a plain GET (a mail scanner, a link preview) only shows a page with one big button. Only the POST acts.
+    {
+      const openAt = await G.openInvite(r3.id!);
+      check("[fix4] an emailed invite that is open leads to the join form with that address filled in", !!openAt && "to" in openAt && new URL(openAt.to, "https://post.example.com").searchParams.get("join") === rae && openAt.to.includes("ref="), openAt);
+      const stopRoute = await import("../app/api/grow/stop/route.ts");
+      const url = `https://post.example.com/api/grow/stop?i=${r3.id}`;
+      const noMail0 = JSON.stringify((await load()).grow!.noMail);
+      const get = await stopRoute.GET(new Request(url));
+      const getText = await get.text();
+      check("[fix4] Don't email me again: a plain GET changes nothing", get.status === 200 && JSON.stringify((await load()).grow!.noMail) === noMail0);
+      check("[fix4]   it shows one big confirm button that POSTs back, on brand, phone first", (getText.match(/<form /g) ?? []).length === 1 && /<form class="confirm" method="post" action="\/api\/grow\/stop\?i=[^"]+"><input type="hidden" name="do" value="confirm"><button type="submit" class="btn btn-big" data-confirm>Don't email me again<\/button>/.test(getText) && /Nothing has changed yet/.test(getText) && /merlin-lockup-on-dark/.test(getText) && /width=device-width/.test(getText) && !/—/.test(getText) && !/\bwe\b/i.test(getText.replace(/<style>[\s\S]*?<\/style>/, "")), getText.slice(-700));
+      const unknown = await stopRoute.GET(new Request("https://post.example.com/api/grow/stop?i=not-an-invite"));
+      check("[fix4]   an invite that isn't on file: the link has ended, no button", unknown.status === 404 && !/<form/.test(await unknown.text()));
+      const stillSends = await G.performGrow("tok-mem_ivy", { type: "grow.invite", email: rae, how: "copy" }, "https://post.example.com").then(() => "ok", (e: Error) => e.message);
+      check("[fix4]   after the GET the address can still be invited (nothing was stopped)", !/asked Merlin not to email/.test(stillSends), stillSends);
+      const post = await stopRoute.POST(new Request(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "do=confirm" }));
+      const postText = await post.text();
+      check("[fix4]   the button's POST stops the emails and says so on a page", post.status === 200 && /Merlin won't email you again/.test(postText) && (await load()).grow!.noMail.length === JSON.parse(noMail0).length + 1, postText.slice(-300));
+      const oneClick = await stopRoute.POST(new Request(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "List-Unsubscribe=One-Click" }));
+      check("[fix4]   a mail app's one-click POST acts too, and reads only a status", oneClick.status === 200 && (await oneClick.json()).ok === true);
+    }
     await G.stopMail(r3.id!);
     const no = await G.performGrow("tok-mem_ivy", { type: "grow.invite", email: rae, how: "send" }, "https://post.example.com").then(() => "sent", (e: Error) => e.message);
     check("Don't email me again: no member can email them again", /asked Merlin not to email/.test(no) && to(rae).length === 1, no);

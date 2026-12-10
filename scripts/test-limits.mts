@@ -110,6 +110,7 @@ const REGISTERED: [string, string, string][] = [
   ["KEEP_MAX", "lib/readShare.ts", "Answers kept a few seconds for the same read (and KEEP_BYTES in all)."],
   ["SLACK_LIMITS", "lib/notify/format.ts", "Slack Block Kit's own limits."],
   ["DISPLAY_NAME_MAX", "lib/memberName.ts", "Characters in a member's display name."],
+  ["SIGNER_NAME_MAX", "lib/signerName.ts", "Characters in a signer's typed name; a longer one is refused with the count, next to the field (checked in test-proposals3)."],
   ["NAME_CHANGES_MAX", "lib/memberName.ts", "Display name changes in NAME_CHANGE_DAYS (refused in words, test-names)."],
   ["STRIPS_MAX", "lib/ui2.ts", "Rows a strip shows."],
   ["DEAL_MOVES_MAX", "lib/dealMoves.ts", "Deal moves Home shows."],

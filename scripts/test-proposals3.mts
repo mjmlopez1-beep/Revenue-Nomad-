@@ -540,6 +540,25 @@ let RAW = "";
   check("  the member is the author: name, title, initials", j.doc.p3.author.name === "Jordan Reyes" && j.doc.p3.author.title === "Fractional CRO" && j.doc.p3.author.initials === "JR");
   check("  success stories use only what the case holds; the unnamed client is described, never named", j.doc.p3.proof.length === 2 && j.doc.p3.proof.some((p: { client: string }) => p.client === "A software company, $20M to $50M") && j.doc.p3.proof.some((p: { client: string }) => p.client === "Harbor Ledger") && !RAW.includes("Brightwater Systems") && j.doc.p3.proof[0].outs[0].was === "31%" && j.doc.p3.proof[0].outs[0].now === "8%");
   check("  the money rows are there in full so the page shows every period before acceptance", M.scheduleLines(CL.moneyOfClient(j.doc.p3.money)).some((l) => /Total scheduled fees for the term: \$102,000/.test(l)) && j.doc.p3.money.rows.some((q: { optional?: boolean }) => q.optional));
+  // [fix4] The signer's name (lib/signerName.ts): any real name signs, on the proposal's page and on a contract's alike.
+  {
+    const N = await import("../lib/signerName.ts");
+    const fine = ["Dana Whitfield", "Madonna", "毛泽东", "Nguyễn Thị Minh Khai", "José María d’Alembert-Núñez", "Seán O'Brien", "Martin Luther King, Jr.", "John Smith 3rd", "Иван Петров", "محمد بن سلمان", "राजेश कुमार", "Zoë", "Li", "X Æ A-12"];
+    check("[fix4] any real name signs: one word, every script, marks, digits, comma, dot, both apostrophes, hyphen", fine.every((n) => N.signerNameProblem(n) === null), fine.filter((n) => N.signerNameProblem(n)).map((n) => [n, N.signerNameProblem(n)]));
+    check("[fix4]   combining marks: the same name typed either way is kept as one (NFC)", N.tidySignerName("Jose\u0301 Nun\u0303ez") === "Jos\u00e9 Nu\u00f1ez" && N.signerNameProblem("Jose\u0301 Nun\u0303ez") === null && N.signerNameProblem("नरेंद्र मोदी") === null);
+    check("[fix4]   control and bidi characters are still taken out, and spaces made one", N.tidySignerName("  Dana\u202E\u0007  \tWhit\u200Bfield\uFEFF ") === "Dana Whitfield");
+    check("[fix4]   refused with why: nothing, one letter, digits only", N.signerNameProblem("") === "Type your name." && N.signerNameProblem("D") === "Type at least 2 letters of your name." && N.signerNameProblem("12345") === "Type at least 2 letters of your name." && N.signerNameProblem("", "their") === "Type their name.");
+    check("[fix4]   refused with why: a character no name has, named", /Take out @ ! and it will work\.$/.test(N.signerNameProblem("Dana@Whit!field") ?? "") && /letters, digits, spaces, commas, dots, apostrophes and hyphens/.test(N.signerNameProblem("<b>Dana</b>") ?? ""));
+    check("[fix4]   the length is as before (100), and one too long is told its count, never cut in silence", N.SIGNER_NAME_MAX === 100 && N.signerNameProblem("Ab".repeat(50)) === null && N.signerNameProblem("Ab".repeat(50) + "c") === "Keep the name to 100 characters. This one has 101.");
+    const noDash = (s: string | null) => !s || !/—/.test(s);
+    check("[fix4]   the words: no em dash, no 'we'", ["", "D", "a@b", "x".repeat(200)].every((n) => noDash(N.signerNameProblem(n)) && !/\bwe\b/i.test(N.signerNameProblem(n) ?? "")));
+    const pages = { c3: src("app/sign/Client3.tsx"), sign: src("app/sign/Sign.tsx"), d1: src("app/sign/DocSign.tsx"), d2: src("app/sign/DocSign2.tsx") };
+    check("[fix4] every signing page reads the one rule, and has no rule of its own", Object.values(pages).every((t) => /from "@\/lib\/signerName"/.test(t) && /NAME_RE = \{ test: signerNameOk \}/.test(t) && !/\\p\{L\}/.test(t)) && /signerNameProblem\(name\)/.test(src("lib/proposals/store.ts")) && /signerNameProblem\(name\)/.test(src("lib/documents/store.ts")));
+    check("[fix4]   a refused name says why next to the field (role=alert, tied to the input) on each", Object.values(pages).every((t) => /data-name-why/.test(t) && /aria-invalid=\{!!nameNo\}/.test(t) && /role="alert" data-name-why>\s*\{nameNo\}/.test(t)));
+    check("[fix4]   and a button that is off says what is missing, beside it", Object.values(pages).every((t) => /data-why-not/.test(t)) && /disabled=\{busy \|\| !ready\} aria-describedby=\{whyNot \? "c3-why" : undefined\}/.test(pages.c3));
+    check("[fix4]   nobody is asked for a first and last name to sign", ![...Object.values(pages), src("lib/proposals/store.ts"), src("lib/documents/store.ts")].some((t) => /first and last/.test(t)));
+    check("[fix4] Enter in the 6-digit code field submits: the proposal's page by key, the others by their form", (pages.c3.match(/onKeyDown=\{\(e\) => codeEnter\(e,/g) ?? []).length === 2 && /e\.key !== "Enter"/.test(pages.c3) && [pages.sign, pages.d1, pages.d2].every((t) => /<form[\s\S]{0,400}op: "verify", code[\s\S]{0,900}autoComplete="one-time-code"[\s\S]{0,900}type="submit"/.test(t)));
+  }
   const pg = src("app/sign/Client3.tsx") + src("app/post/proposals3/quote/QuoteBlock.tsx");
   check("  the page shows the schedule, the amount due at signing and the total with the termination words before Accept", /scheduleLines|totals\(/.test(pg) && /Due at signing/.test(pg) && /TERMINATION/.test(pg));
   {

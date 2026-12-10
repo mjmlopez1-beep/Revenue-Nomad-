@@ -20,6 +20,7 @@ import * as G from "./graph";
 import { RunAnswer, answerRunFull, fireOne, graphsOf, monthSpentV2, retryRun, testRun, v2On } from "./graphRun";
 import { planFor, wfIn, workflowsOn } from "./run";
 import { newWfId } from "./steps";
+import { onOffWords } from "./types";
 import { describe } from "./describe";
 import { emailsFrom, v2Of } from "./v2mode";
 import { TRIAL_OPENS_DAILY } from "../tableFields";
@@ -224,7 +225,7 @@ export async function setOn(token: string | null, id: unknown, on: boolean) {
     x.on = on;
     x.updatedAt = at;
     if (stored && on) (x as G.GraphWorkflow).fails = 0;
-    return { id: g.id, message: on ? `${g.name} is on.` : `${g.name} is off. Nothing runs or spends until you turn it on.` };
+    return { id: g.id, message: onOffWords(g.name, on) };
   });
 }
 

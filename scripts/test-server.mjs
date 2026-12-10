@@ -1460,11 +1460,23 @@ section("settings", async () => {
   const none = await call("GET", "/api/table/unsubscribe", { ipAddr: ip(141) });
   const wrong = await call("GET", `/api/table/unsubscribe?m=j_AAAAAAAAAAAA&s=${sig}`, { ipAddr: ip(141) });
   check("a missing or unknown member is refused the same way", none.status === 400 && wrong.status === 400 && none.text === wrong.text && wrong.text === bad.text, [none.status, wrong.status]);
+  // [fix4] A plain GET (a mail scanner, a link preview) only shows a page with one big confirm button. Only the POST acts.
   const ok = await call("GET", `/api/table/unsubscribe?m=${m}&s=${sig}`, { ipAddr: ip(141) });
   if (ok.status !== 200) return skip("unsubscribe link", "the server signs with a different key (set ID_SECRET to its RN_ID_SECRET)");
-  check("the unsubscribe link turns the email off", (await E.view()).me.digest === false);
-  // Changed: every email setting is on Notifications now (it was under Your credits).
-  check("the page says so, and how to turn it back on", /text\/html/.test(ok.headers.get("content-type") ?? "") && /You're unsubscribed/.test(ok.text) && /Notifications/.test(ok.text) && ok.text.includes('href="/?p=notifications"'), ok.text.slice(0, 200));
+  check("[fix4] a plain GET of the unsubscribe link changes nothing", (await E.view()).me.digest === true);
+  check(
+    "[fix4]   it shows one big confirm button that POSTs back to the same signed address",
+    /text\/html/.test(ok.headers.get("content-type") ?? "") && /Stop the weekly email\?/.test(ok.text) && (ok.text.match(/<form /g) ?? []).length === 1 && ok.text.includes(`<form class="confirm" method="post" action="/api/table/unsubscribe?m=${m}&amp;s=${sig}"><input type="hidden" name="do" value="confirm"><button type="submit" class="btn btn-big" data-confirm>Unsubscribe</button>`) && /Nothing has changed yet/.test(ok.text) && /width=device-width/.test(ok.text),
+    ok.text.slice(-600),
+  );
+  const confirmBad = await fetch(`${BASE}/api/table/unsubscribe?m=${m}&s=${sig.slice(0, 21)}${sig[21] === "x" ? "y" : "x"}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": ip(141) }, body: "do=confirm" });
+  check("[fix4]   the button's POST with a bad signature changes nothing", confirmBad.status === 400 && (await E.view()).me.digest === true, confirmBad.status);
+  const confirmed = await fetch(`${BASE}/api/table/unsubscribe?m=${m}&s=${sig}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": ip(141) }, body: "do=confirm" });
+  const okText = await confirmed.text();
+  check("[fix4]   the button's POST turns the email off", confirmed.status === 200 && (await E.view()).me.digest === false, confirmed.status);
+  // Every email setting is in Settings, Notifications (the old /?p=notifications opens Workflows in the new design).
+  check("the page says so, and how to turn it back on", /You're unsubscribed/.test(okText) && /Notifications/.test(okText) && okText.includes('href="/?p=settings&sec=notif"') && !okText.includes('href="/?p=notifications"'), okText.slice(0, 200));
+  ok.text = `${ok.text}${okText}`;
   check("the page has no member data", !ok.text.includes(ev.me.email) && !ok.text.includes("Eli"));
 
   // Crystal Ball's own link (r=radar): a page that offers weekly first, then off; nothing changes until one is picked, and never Slack.

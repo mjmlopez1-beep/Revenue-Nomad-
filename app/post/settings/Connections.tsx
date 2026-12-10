@@ -159,6 +159,10 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash }: { row
   const card = (r: ConnRow) => {
     const op = open === r.key;
     const waiting = pending === r.key && !r.on;
+    // Granola by key: the card is open on its key form and nothing is connecting until a key is pasted and sent
+    // (the form's own button then says Checking). So no "Connecting" on the card or its switch before that.
+    const keyFirst = r.key === "granola" && !data.granola?.oauth;
+    const connecting = waiting && !keyFirst;
     return (
       <ConnCard
         key={r.key}
@@ -167,10 +171,10 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash }: { row
         icon={<ServiceIcon service={CONN_ICON[r.key]} size={24} />}
         name={r.name}
         gives={r.sub}
-        status={waiting ? (r.key === "claude" || r.key === "chatgpt" ? `Waiting for ${r.name}` : "Connecting") : r.status}
+        status={connecting ? (r.key === "claude" || r.key === "chatgpt" ? `Waiting for ${r.name}` : "Connecting") : waiting ? "Paste your key below" : r.status}
         tone={r.trouble ? "warn" : r.on ? "on" : ""}
         since={r.since}
-        toggle={<ConnToggle name={r.name} on={r.on} pending={waiting} busy={busy === r.key} disabled={(!!busy && busy !== r.key) || r.status === "Loading" || r.status === "Not set up on Merlin"} onFlip={() => flip(r)} />}
+        toggle={<ConnToggle name={r.name} on={r.on} pending={connecting} busy={busy === r.key} disabled={(!!busy && busy !== r.key) || r.status === "Loading" || r.status === "Not set up on Merlin"} onFlip={() => flip(r)} />}
         open={op}
         onOpen={() => (setOpen(op ? null : r.key), setAsking(null))}
       >

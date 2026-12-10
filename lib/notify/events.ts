@@ -385,6 +385,17 @@ export const alertOffUrl = (base: string, memberId: string, keys: string[]) => {
  * (a list's alert, or Companies you follow, or Someone you know). Their names for the page, or null
  * when the link isn't valid.
  */
+/** The same link checked with nothing changed: its page asks first (a mail scanner that opens the link must not turn an alert off). */
+export async function alertLinkValid(m: unknown, keys: unknown, sig: unknown): Promise<boolean> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const member = T.memberIndex(seed, s).all.find((x) => T.pubId(x.id) === String(m ?? ""));
+  const k = String(keys ?? "").slice(0, 400);
+  if (!member || !k) return false;
+  const want = Buffer.from(alertOffSig(member.id, k));
+  const got = Buffer.from(String(sig ?? ""));
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+
 export async function alertOffByLink(m: unknown, keys: unknown, sig: unknown): Promise<string[] | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const member = T.memberIndex(seed, s).all.find((x) => T.pubId(x.id) === String(m ?? ""));

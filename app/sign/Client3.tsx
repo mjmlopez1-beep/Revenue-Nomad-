@@ -31,12 +31,14 @@ import { QuoteView, TotalWidget } from "../post/proposals3/quote/QuoteBlock";
 import { SignView } from "./Sign";
 import { ActivityNotice, useProposalActivity } from "./activity";
 import { Rich, inline, itemsOf } from "../post/proposals3/rich";
+import { signerNameOk, signerNameProblem, tidySignerName } from "@/lib/signerName";
 import "./client3.css";
 import "./page3.css";
 import { SentWithLine } from "./SentWith";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
-const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
+/** The signer's name: any real name, one word or more (lib/signerName.ts). A refused one is explained next to the field. */
+const NAME_RE = { test: signerNameOk };
 async function call<T = SignerView>(body: Record<string, unknown>): Promise<T & { error?: string }> {
   try {
     const r = await fetch("/api/sign", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify(body) });
@@ -386,14 +388,23 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
     setStep("form");
     go(acceptId);
   };
-  const sign = () => run({ op: "sign", name: name.trim(), consent: true, hash: v.hash, choice }, () => setStep(null));
+  // Enter in the 6-digit code field does what the button under it does, once all 6 digits are in.
+  const codeEnter = (e: React.KeyboardEvent<HTMLInputElement>, go: () => void) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (!busy && code.length === 6) go();
+  };
+  const sign = () => run({ op: "sign", name: tidySignerName(name), consent: true, hash: v.hash, choice }, () => setStep(null));
   // The form first; then the code to their email (once), then the signing itself.
   const submit = () => {
     if (v.codeVerified) return void sign();
     setStep("code");
     if (!v.codeSent) void run({ op: "code" });
   };
+  // Why the name can't be a signature yet, said next to the field; and why Accept is off, said by the button. Never off in silence.
+  const nameNo = name.trim() ? signerNameProblem(name) : null;
   const ready = agree && (!needTerms || terms) && NAME_RE.test(name.trim());
+  const whyNot = ready ? null : !name.trim() ? "Type your name above to accept." : nameNo ? "Fix your name above to accept." : !agree ? "Tick the box above to accept." : "Tick both boxes above to accept.";
   const people = [v.signer.name, ...(c.accept?.also ?? [])];
   const status =
     v.status === "signed" ? (
@@ -420,15 +431,16 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
         <h3>Accept</h3>
         <p className="c3-form-lede">To accept this proposal, fill in the form and tap the button below.</p>
         <label htmlFor="c3-name">Name</label>
-        <input id="c3-name" className="c3-input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Full name" />
+        <input id="c3-name" className="c3-input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Your name" aria-invalid={!!nameNo} aria-describedby={nameNo ? "c3-name-why" : undefined} />
+        {nameNo ? <p id="c3-name-why" className="c3-err c3-name-why" role="alert" data-name-why>{nameNo}</p> : null}
         <label htmlFor="c3-email">Email</label>
         <input id="c3-email" className="c3-input" value={v.emailHint} readOnly aria-describedby="c3-email-n" />
         <small id="c3-email-n">The address this proposal was sent to. Merlin sends it a 6-digit code to confirm it's you.</small>
         <label htmlFor="c3-org">Organization</label>
         <input id="c3-org" className="c3-input" value={c.company} readOnly />
         <label id="c3-sig-l">E-signature</label>
-        <div className={`c3-sig${NAME_RE.test(name.trim()) ? " on" : ""}`} role="img" aria-labelledby="c3-sig-l" aria-label={NAME_RE.test(name.trim()) ? `Signed: ${name.trim()}` : "Type your full name above to sign"}>
-          {NAME_RE.test(name.trim()) ? name.trim() : "Type your full name above to sign"}
+        <div className={`c3-sig${NAME_RE.test(name.trim()) ? " on" : ""}`} role="img" aria-labelledby="c3-sig-l" aria-label={NAME_RE.test(name.trim()) ? `Signed: ${tidySignerName(name)}` : "Type your name above to sign"}>
+          {NAME_RE.test(name.trim()) ? tidySignerName(name) : "Type your name above to sign"}
         </div>
         {people.length > 1 ? <small>Signing for {c.company}: {v.signer.name}. Also named on the agreement: {people.slice(1).join(", ")}.</small> : null}
         <p className="c3-form-sub">What you're accepting</p>
@@ -443,7 +455,8 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
             <span>I have read and agree to the terms in this proposal.</span>
           </label>
         ) : null}
-        <button type="submit" className="c3-btn c3-wide" disabled={busy || !ready}>Accept</button>
+        <button type="submit" className="c3-btn c3-wide" disabled={busy || !ready} aria-describedby={whyNot ? "c3-why" : undefined}>Accept</button>
+        {whyNot ? <p id="c3-why" className="c3-why" data-why-not>{whyNot}</p> : null}
         {err ? <p className="c3-err" role="alert">{err}</p> : null}
         <p className="c3-secured">Signed with Merlin: an email code, your typed name, and a sealed copy for both sides.</p>
       </form>
@@ -463,7 +476,7 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
               <>
                 <h2 id="c3-sheet-h" tabIndex={-1} ref={head}>Confirm it's you</h2>
                 <p>Merlin sent a 6-digit code to {v.emailHint}. Type it here and your acceptance is signed as {name.trim()}.</p>
-                <input className="c3-input c3-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} aria-label="6-digit code" />
+                <input className="c3-input c3-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} onKeyDown={(e) => codeEnter(e, () => void run({ op: "verify", code }, (r) => r.codeVerified && void sign()))} aria-label="6-digit code" data-code-enter />
                 <button type="button" className="c3-btn" disabled={busy || code.length !== 6} onClick={() => void run({ op: "verify", code }, (r) => r.codeVerified && void sign())}>Confirm and sign</button>
                 <button type="button" className="c3-link" disabled={busy} onClick={() => void run({ op: "code" })}>Send a new code</button>
               </>
@@ -473,7 +486,7 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
                 {v.codeVerified ? null : (
                   <>
                     <p>First confirm it's you. {v.codeSent ? `Merlin sent a 6-digit code to ${v.emailHint}.` : `Merlin sends a 6-digit code to ${v.emailHint}.`}</p>
-                    <input className="c3-input c3-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} aria-label="6-digit code" />
+                    <input className="c3-input c3-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} onKeyDown={(e) => codeEnter(e, () => void run({ op: "verify", code }))} aria-label="6-digit code" data-code-enter />
                     <button type="button" className="c3-link" disabled={busy} onClick={() => void run(code.length === 6 ? { op: "verify", code } : { op: "code" })}>{code.length === 6 ? "Confirm the code" : v.codeSent ? "Send a new code" : "Send the code"}</button>
                   </>
                 )}

@@ -225,3 +225,7 @@
     display: none;
   }
 }
+
+/* A refused name says why, right under the field; and Accept says what is missing while it is off. */
+.c3-form .c3-name-why { margin: 6px 0 0; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.c3-form .c3-why { margin: 8px 0 0; text-align: center; font-size: 14px; line-height: 20px; font-weight: 600; color: #6b4a00; }

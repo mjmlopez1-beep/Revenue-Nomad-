@@ -1014,6 +1014,12 @@ async function main() {
   // Settings, Connections: Clay is a card in the same list as Google, Slack, Granola and the others, never a banner of its own.
   const conn = src("app/post/settings/Connections.tsx");
   const listAt = conn.indexOf('<div className="st-conn" aria-label="Connections">');
+  // [fix4] Back from Clay's sign-in (?p=settings&sec=conn&open=clay): Clay's card opens like the others, once, and comes into view.
+  {
+    const row = readFileSync(path.join(process.cwd(), "app/post/settings/ClayConnRow.tsx"), "utf8");
+    const cc = readFileSync(path.join(process.cwd(), "app/post/clayClient.ts"), "utf8");
+    check("[fix4] after the Clay callback its card opens: open=clay is read before the address is rewritten, taken once", /get\("open"\) === "clay"/.test(cc) && /export function takeClayOpen\(\)/.test(cc) && /if \(takeClayOpen\(\) \|\| n\) setWanted\(true\)/.test(row) && /setOpen\(true\);\s*requestAnimationFrame\(\(\) => document\.getElementById\("conn-clay"\)\?\.scrollIntoView/.test(row) && C.backPath("") === "/?p=settings&sec=conn&open=clay");
+  }
   const clayAt = conn.indexOf("<ClayConnRow />");
   check("Settings, Connections: Clay renders inside the connections list (the st-conn cards), not as a standalone banner", listAt > 0 && clayAt > listAt && clayAt < conn.indexOf("</div>\n      <p className=\"st-note\">") && !/ClayCard/.test(src("app/post/settings/SettingsPage.tsx")));
   const CR = await import("../app/post/settings/ClayConnRow.tsx");

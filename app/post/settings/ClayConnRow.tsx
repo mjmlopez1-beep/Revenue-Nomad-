@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 import { CLAY_WORDS as W } from "@/lib/clay/types";
 import { useToast } from "../../ui/shared";
 import { ConnToggle } from "../../ui/ConnToggle";
-import { CLAY_NOTICE_WORDS, disconnectClay, loadClay, startClay, takeClayNotice, useClay } from "../clayClient";
+import { CLAY_NOTICE_WORDS, disconnectClay, loadClay, startClay, takeClayNotice, takeClayOpen, useClay } from "../clayClient";
 import { ClayIcon } from "../clay/Clay";
 import { ConnCard } from "./ConnCard";
 
@@ -24,6 +24,7 @@ export function ClayConnRow() {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  const [wanted, setWanted] = useState(false);
   // Back from Clay's sign-in: say how it went, once.
   useEffect(() => {
     const n = takeClayNotice();
@@ -31,8 +32,18 @@ export function ClayConnRow() {
       toast(CLAY_NOTICE_WORDS[n], n !== "connected");
       void loadClay(true);
     }
+    // Back from Clay (or any link to ?p=settings&sec=conn&open=clay): the card opens, like the others.
+    if (takeClayOpen() || n) setWanted(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // The card shows once Clay's status has loaded: open it then, and bring it into view.
+  const shown = !!status?.on;
+  useEffect(() => {
+    if (!wanted || !shown) return;
+    setWanted(false);
+    setOpen(true);
+    requestAnimationFrame(() => document.getElementById("conn-clay")?.scrollIntoView({ block: "nearest" }));
+  }, [wanted, shown]);
   if (!status?.on) return null;
   const on = status.connected;
   const broken = !!status.broken;

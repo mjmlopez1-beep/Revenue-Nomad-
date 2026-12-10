@@ -107,3 +107,6 @@ export const EVENT_SAY: Record<string, string> = {
   member_signed: "Signed by the sender when sending",
   countersigned: "Countersigned by the sender",
 };
+
+/** A signer who already signed opens their link after someone else declined: the document will not complete (lib/documents/store.ts signerState). */
+export const DECLINED_AFTER_SIGNING = { h: "This document was declined", p: "You signed it, but someone else declined to sign, so it will not be completed. Your signature on it is not used. The sender knows." };

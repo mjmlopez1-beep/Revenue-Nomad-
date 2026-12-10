@@ -431,7 +431,10 @@ async function main() {
   const v1 = await S.verifyCode(tok, code, who, BASE);
   check("the right code confirms the email", v1.codeVerified === true);
   check("the code works once", (await refused(S.verifyCode(tok, code, who, BASE)))?.includes("expired"));
-  check("a one-word name refused", (await refused(S.signProposal(tok, { name: "Dana", consent: true, hash: v0.hash }, who, BASE)))?.includes("full name"));
+  // [fix4] Any real name signs (one word too); a refused one is told why.
+  check("[fix4] a name of one letter is refused, with why", (await refused(S.signProposal(tok, { name: "D", consent: true, hash: v0.hash }, who, BASE))) === "Type at least 2 letters of your name.");
+  check("[fix4] a name with a character no name has is refused, naming the character", /Take out @ /.test((await refused(S.signProposal(tok, { name: "Dana @Whitfield", consent: true, hash: v0.hash }, who, BASE))) ?? ""));
+  check("[fix4] no name is refused in words", (await refused(S.signProposal(tok, { name: "  ", consent: true, hash: v0.hash }, who, BASE))) === "Type your name.");
   check("no consent refused", (await refused(S.signProposal(tok, { name: "Dana Whitfield", consent: false, hash: v0.hash }, who, BASE)))?.includes("agree"));
   check("a document that isn't the one shown refused", (await refused(S.signProposal(tok, { name: "Dana Whitfield", consent: true, hash: "0".repeat(64) }, who, BASE)))?.includes("out of date"));
   const m1 = mails.length;
@@ -1024,7 +1027,7 @@ Pat Rowan: Let's meet Thursday to go through it.`.repeat(3);
   });
   check("never a name that came from Google", !(await S.createProposal(PAT, { templateId: "fractional-sales-leader", companyId: ACME }, BASE)).fields["client.signerName"]);
   const signSrc = readFileSync(path.join(process.cwd(), "app/sign/Sign.tsx"), "utf8") + readFileSync(path.join(process.cwd(), "app/sign/DocSign.tsx"), "utf8");
-  check("the signing pages: every error shows in its own step, announced, never twice", !/\{err && <p/.test(signSrc) && (signSrc.match(/errAt === "code" \|\| errAt === "verify"/g) ?? []).length === 4 && (signSrc.match(/role="alert"/g) ?? []).length === 11 && !signSrc.includes("err && !v.codeVerified"));
+  check("the signing pages: every error shows in its own step, announced, never twice", !/\{err && <p/.test(signSrc) && (signSrc.match(/errAt === "code" \|\| errAt === "verify"/g) ?? []).length === 4 && (signSrc.match(/role="alert"/g) ?? []).length === 14 && (signSrc.match(/role="alert" data-name-why/g) ?? []).length === 3 && !signSrc.includes("err && !v.codeVerified"));
   const codeForm = readFileSync(path.join(process.cwd(), "app/sign/Sign.tsx"), "utf8").match(/onSubmit=\{async \(e\) => \{\s*e.preventDefault\(\);\s*const r = await run\("verify"[\s\S]*?<\/form>/)?.[0] ?? "";
   check("a wrong code's error is inside the code form", /errAt === "verify"/.test(codeForm) && /role="alert"/.test(codeForm));
 
