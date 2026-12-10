@@ -39,6 +39,7 @@ import { Band, Chips, CoMark, Failed, MatchCount, More, NoMatch, Skel, St, Tabs,
 import { kMoney, moneyHead, moneyOf } from "./money";
 import { WIc } from "../icons";
 import { useSkinArt } from "../../skinArt";
+import { doneDealFocus, peekDealFocus } from "../../dealFocus";
 import { TerraceSteps } from "../../terrace";
 import "../../../workbench/workbench.css";
 import "../../../pipeline/board.css";
@@ -108,6 +109,13 @@ export function Ui3Pipeline() {
     const r = view.entries.find((x) => x.company === pendingOpen.current);
     if (r) (pendingOpen.current = null), setPanel({ kind: "deal", id: r.id });
   }, [view, panel]);
+  // FUNC-11: a deal asked for by name (Home's "Follow up"): its drawer opens once the pipeline is in.
+  const [wantDeal] = useState(() => peekDealFocus());
+  useEffect(() => {
+    if (!wantDeal || !view) return;
+    doneDealFocus();
+    if (view.entries.some((x) => x.id === wantDeal)) setPanel({ kind: "deal", id: wantDeal });
+  }, [wantDeal, view]);
   // The phone's stage chips start on the first stage that has a deal.
   useEffect(() => {
     if (!view) return;

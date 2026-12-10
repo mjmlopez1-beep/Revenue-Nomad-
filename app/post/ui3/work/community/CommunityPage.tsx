@@ -40,7 +40,7 @@ import { peersAct, takePeersWant, usePeers } from "../../../peersStore";
 import { useFractionals, sharedOf, type SeatAt } from "../../../Fractionals";
 import { InvitePanel, InviteConnect } from "../../../Invite";
 import { CardPanel, MutedList, PassButtonFor, RowAction, Teams, YourCard } from "../../../fractionals/FractionalsPage";
-import { FX_CHIPS, FX_VIEWS, askFx, commonWords, fxAny, fxChipCounts, fxFlip, fxNone, fxPickers, fxRows, fxViewCounts, keyOf, leadTitle, leadsWord, directoryRecords, seatsLine, type FxCtx, type FxFilters, type FxView } from "../../../fractionalsModel";
+import { FX_CHIPS, FX_VIEWS, askFx, doneWantMember, peekWantMember, commonWords, fxAny, fxChipCounts, fxFlip, fxNone, fxPickers, fxRows, fxViewCounts, keyOf, leadTitle, leadsWord, directoryRecords, seatsLine, type FxCtx, type FxFilters, type FxView } from "../../../fractionalsModel";
 import { partnerGroups, seatLead, holderIsMember } from "../../../partnersModel";
 import { shown as cellShown } from "../../../model";
 import { Av, Band, Chips, CoMark, Failed, Sheet, Skel, Tabs, WorkMain, useCoFinder } from "../parts";
@@ -204,6 +204,17 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
   const [layout, setLayout] = useState<"cards" | "dir">("cards");
   const [n, setN] = useState(STEP);
   const [open, setOpen] = useState<string | null>(null);
+  // FUNC-10: a Messages thread's Profile asks for that member's card (fractionalsModel.ts openFractionalFor). This page
+  // never read it, so Profile opened the bare directory. Their card opens once the directory and Peers are in.
+  const toast = useToast();
+  const [wantMember] = useState(() => peekWantMember());
+  useEffect(() => {
+    if (!wantMember || !data || !peers) return;
+    doneWantMember();
+    const r = records.find((x) => x.memberId === wantMember);
+    if (r) setOpen(r.id);
+    else toast("Their card isn't listed in Fractionals.");
+  }, [wantMember, data, peers, records]); // eslint-disable-line react-hooks/exhaustive-deps
   const ctx: FxCtx = useMemo(() => {
     const know = new Map<string, { from: string; why: string }>();
     for (const k of peers?.know ?? []) if (k.known) know.set(k.memberId ?? k.id, { from: k.known.from.map((x) => KNOWN_WORDS[x]).join(", "), why: k.known.why });

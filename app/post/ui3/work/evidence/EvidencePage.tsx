@@ -192,7 +192,20 @@ function Bank() {
     setWiz({ start });
     setTimeout(() => document.querySelector(".ev-wiz")?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
   };
-  const openBfm = () => (setBfm(true), void check());
+  // FUNC-8: the button always does something the member can see. The panel opens beside the button that was pressed
+  // (the page's own, or the wizard's), is scrolled into view and takes focus, also when it was already open or a draft
+  // is open in the wizard (where the page's button used to open it out of sight, inside the wizard).
+  const [bfmAt, setBfmAt] = useState<"head" | "wiz">("head");
+  const openBfm = (at: "head" | "wiz" = "head") => {
+    setBfmAt(at);
+    setBfm(true);
+    void check();
+    setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(`[data-bfm-at="${at}"] .ev-bfm`);
+      el?.scrollIntoView({ block: "center", behavior: "smooth" });
+      el?.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true });
+    }, 80);
+  };
   const setCard = async (x: Study, on: boolean) => {
     const r = await api.card(x.id, on);
     if (api.failed(r)) return toast(r.error, true);
@@ -281,10 +294,10 @@ function Bank() {
             buildForMe={
               <>
                 <span className="ev-wiz-alt-t">Rather not type it all? Merlin can look through your email and fill these in, leaving blanks for you.</span>
-                <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={openBfm}>
+                <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => openBfm("wiz")} aria-expanded={!!bfm && bfmAt === "wiz"}>
                   <WIc n="spark" /> Build this for me
                 </button>
-                {bfmPanel}
+                {bfmAt === "wiz" && bfmPanel ? <span data-bfm-at="wiz" style={{ display: "contents" }}>{bfmPanel}</span> : null}
               </>
             }
           />
@@ -301,7 +314,7 @@ function Bank() {
             <input type="search" value={q} maxLength={120} placeholder="Search case studies" aria-label="Search case studies" onChange={(e) => setQ(e.target.value)} />
           </label>
         )}
-        <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={openBfm}>
+        <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => openBfm("head")} aria-expanded={!!bfm && bfmAt === "head"} data-build-for-me>
           <WIc n="spark" /> Build this for me
         </button>
         {!wiz && (
@@ -310,7 +323,11 @@ function Bank() {
           </button>
         )}
       </div>
-      {!wiz && bfmPanel && <div className="w3-host ev3-bfm">{bfmPanel}</div>}
+      {(!wiz || bfmAt === "head") && bfmPanel && (
+        <div className="w3-host ev3-bfm" data-bfm-at="head">
+          {bfmPanel}
+        </div>
+      )}
       {tags.length > 0 && <Chips items={[{ k: "all", label: "All", n: cases.length }, ...tags.map(([t, n]) => ({ k: t, label: t, n }))]} on={tag} set={setTag} label="Tags" />}
       {!cases.length ? (
         <div className="pr3-empty ev3-empty">

@@ -29,6 +29,7 @@ import { ProWelcome, TrialSummaryCard } from "../Billing";
 import { kindLabel } from "../crystal/crystalModel";
 import { useCrystalClick } from "../CrystalOpen";
 import { useUi3Head } from "./head";
+import { setDealFocus } from "./dealFocus";
 import { askOf, goTargets, knownCount, useTargets, useWarmShared, setWarmFocus, warmList, warmTotal } from "./data";
 import { Art } from "./illustrations";
 import { useSkinArt } from "./skinArt";
@@ -425,7 +426,7 @@ export function Ui3Home() {
                           <b>{d.title}</b>
                           <small>{d.line}</small>
                         </div>
-                        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => c.openPage("pipeline")}>
+                        <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-follow-up={d.id} onClick={() => (setDealFocus(d.id), c.openPage("pipeline"))}>
                           Follow up
                         </button>
                       </li>

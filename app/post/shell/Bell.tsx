@@ -111,6 +111,27 @@ export interface BellCounts {
   radar: number;
 }
 
+/**
+ * FUNC-12: the count lines the member has opened, by what each said then ("3 new Sales roles"). Kept in this browser
+ * (a per-viewer convenience): a line that still says the same is not new again; one whose count changed is.
+ */
+const SEEN_KEY = "rn_bell_seen";
+function readSeen(): Record<string, string> {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(SEEN_KEY) || "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+function writeSeen(v: Record<string, string>) {
+  try {
+    window.localStorage.setItem(SEEN_KEY, JSON.stringify(v));
+  } catch {
+    /* a private window: it lasts this visit */
+  }
+}
+
 export function Bell({
   counts,
   fn,
@@ -167,6 +188,15 @@ export function Bell({
     setMine({ unread: ids ? mine.items.filter((x) => !x.read && !ids.includes(x.id)).length : 0, items: mine.items.map((x) => (!ids || ids.includes(x.id) ? { ...x, read: true } : x)) });
     void alertsInbox(ids ?? "all").then((r) => !("error" in r) && setMine(r));
   };
+  // FUNC-12: a count line the member opened (or marked read) stops counting as new until what it says changes
+  // (seenCounts below). Before, only the inbox lines could be read, so the badge stayed at the same number.
+  const [seen, setSeen] = useState<Record<string, string>>(() => readSeen());
+  const markSeen = (ls: { id: string; head: string }[]) => {
+    if (!ls.length) return;
+    const next = { ...readSeen(), ...Object.fromEntries(ls.map((l) => [l.id, l.head])) };
+    writeSeen(next);
+    setSeen(next);
+  };
   // A count since the last visit stays only while the inbox has no unread line that says the same.
   const told = (kinds: string[]) => !!mine?.items.some((x) => !x.read && kinds.includes(x.kind));
   const close = () => setOpen(false);
@@ -176,6 +206,15 @@ export function Bell({
   if (counts.radar > 0 && !told(["radar"])) lines.push({ id: "radar", head: plural(counts.radar, "new company", "new companies"), text: "in your Crystal Ball", fresh: true, go: go.radar });
   if (counts.roles > 0 && !told(["roles"])) lines.push({ id: "roles", head: plural(counts.roles, fn ? `new ${fn} role` : "new open role"), text: "since your last visit", fresh: true, go: go.hiring });
   if (counts.follows > 0 && !told(["fact"])) lines.push({ id: "follows", head: plural(counts.follows, "company", "companies"), text: "you follow changed since your last visit", fresh: true, go: go.following });
+  // The count lines (everything above): new until opened, then quiet while they say the same thing.
+  const countLines = lines.map((l) => ({ id: l.id, head: l.head }));
+  for (const l of lines) {
+    const go0 = l.go;
+    const head = l.head;
+    const id = l.id;
+    l.fresh = seen[id] !== head;
+    l.go = () => (markSeen([{ id, head }]), go0());
+  }
   // The inbox and the proposal notifications, newest first, together.
   const dated: (BellLine & { at: string })[] = [];
   for (const x of mine?.items.slice(0, 20) ?? [])
@@ -237,8 +276,8 @@ export function Bell({
         <Anchored anchor={btn.current} onClose={close} width={380} align="end" role="dialog" label="Notifications" className="ws-bellpop">
           <div className="ws-bell-head">
             <h2 className="ws-bell-h">Notifications</h2>
-            {inboxUnread > 0 && (
-              <button type="button" className="tp-flink" onClick={() => (read(), readMine())}>
+            {(inboxUnread > 0 || nNow > 0) && (
+              <button type="button" className="tp-flink" data-mark-all-read onClick={() => (read(), readMine(), markSeen(countLines))}>
                 Mark all read
               </button>
             )}
