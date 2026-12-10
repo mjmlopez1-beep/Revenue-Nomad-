@@ -154,6 +154,20 @@
 .sp-mine {
   padding-bottom: 12px;
 }
+/* The suggested seats ride in the table's scroll area, and stay put when the wide table scrolls sideways. */
+.sp-lix {
+  position: sticky;
+  left: 0;
+  flex: none;
+  width: 100%;
+  box-sizing: border-box;
+}
+.sp-lix:empty {
+  display: none;
+}
+.sp-lix .lx-seats {
+  margin: 12px 18px 12px;
+}
 .sp-table {
   width: 100%;
   min-width: 1180px;

@@ -380,6 +380,7 @@ export function ExportSeats({ act, holder }: { act: Act; holder: string }) {
   const { view } = useExport();
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<{ key: string; line: string; message: string }[]>([]);
+  const [showFull, setShowFull] = useState(false);
   const offers = useMemo(() => view?.seats ?? [], [view]);
   if (!offers.length && !done.length) return null;
   const confirm = async (o: SeatOfferView) => {
@@ -397,45 +398,61 @@ export function ExportSeats({ act, holder }: { act: Act; holder: string }) {
     await exportAct({ op: "seat", key: o.key, do: "no" });
     setBusy(null);
   };
+  // A full-time job is rarely a seat (UX-7): those wait under one line, and Confirm is only the bright button on a
+  // role whose title says fractional, interim or advisor.
+  const likely = offers.filter((o) => o.kind);
+  const fullTime = offers.filter((o) => !o.kind);
+  const row = (o: SeatOfferView, main: boolean) => {
+    const when = o.from ? `${monthWords(o.from)} to ${o.active ? "now" : (monthWords(o.to) ?? "an end")}` : o.active ? "Current" : "";
+    return (
+      <li key={o.key} className="lx-seat" aria-label={`${o.title} at ${o.company}`}>
+        <span className="lx-seat-t">
+          <strong>
+            {o.title} at {o.company}
+          </strong>
+          <span>{[when, o.claim ? "A seat on file there may be yours: confirming claims it" : o.waits ? "Earns when the company's first seat is confirmed" : null].filter(Boolean).join(" · ")}</span>
+        </span>
+        {o.kind ? <span className="lx-kind">{KIND_WORDS[o.kind]}</span> : <span className="lx-kind plain">Looks full-time</span>}
+        <span className="lx-seat-acts">
+          <button type="button" className={`btn ${main ? "btn-volt" : "btn-outline"} btn-sm`} disabled={!!busy} aria-busy={busy === o.key} onClick={() => void confirm(o)}>
+            <IconCheck size={13} /> {busy === o.key ? "Adding" : "Confirm this seat"}
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => void no(o)}>
+            Not a seat
+          </button>
+        </span>
+      </li>
+    );
+  };
   return (
     <section className="lx-seats" aria-labelledby="lx-seats-h">
       <h2 className="lx-seats-h" id="lx-seats-h">
         These look like your seats
       </h2>
       <p className="lx-sub">From the roles in your LinkedIn export. Fractional, interim and advisor roles first. Confirm the ones that were seats: nothing is added until you do, and each fact it adds earns as any seat does.</p>
-      {done.map((d) => (
-        <article key={d.key} className="lx-seat done">
-          <span className="lx-seat-t">
-            <strong>{d.line}</strong>
-            <span role="status">{d.message}</span>
-          </span>
-          <span className="lx-tag">
-            <IconCheck size={12} /> Added to Your seats
-          </span>
-        </article>
-      ))}
-      {offers.map((o) => {
-        const when = o.from ? `${monthWords(o.from)} to ${o.active ? "now" : (monthWords(o.to) ?? "an end")}` : o.active ? "Current" : "";
-        return (
-          <article key={o.key} className="lx-seat" aria-label={`${o.title} at ${o.company}`}>
+      <ul className="lx-seat-list">
+        {done.map((d) => (
+          <li key={d.key} className="lx-seat done">
             <span className="lx-seat-t">
-              <strong>
-                {o.title} at {o.company}
-              </strong>
-              <span>{[when, o.claim ? "A seat on file there may be yours: confirming claims it" : o.waits ? "Earns when the company's first seat is confirmed" : null].filter(Boolean).join(" · ")}</span>
+              <strong>{d.line}</strong>
+              <span role="status">{d.message}</span>
             </span>
-            {o.kind ? <span className="lx-kind">{KIND_WORDS[o.kind]}</span> : <span className="lx-kind plain">Looks full-time</span>}
-            <span className="lx-seat-acts">
-              <button type="button" className="btn btn-volt btn-sm" disabled={!!busy} aria-busy={busy === o.key} onClick={() => void confirm(o)}>
-                <IconCheck size={13} /> {busy === o.key ? "Adding" : "Confirm this seat"}
-              </button>
-              <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => void no(o)}>
-                Not a seat
-              </button>
+            <span className="lx-tag">
+              <IconCheck size={12} /> Added to Your seats
             </span>
-          </article>
-        );
-      })}
+          </li>
+        ))}
+        {likely.map((o) => row(o, true))}
+        {showFull && fullTime.map((o) => row(o, false))}
+      </ul>
+      {fullTime.length > 0 && (
+        <p className="lx-seat-more">
+          {showFull ? (fullTime.length === 1 ? "1 full-time role shown." : `${fullTime.length} full-time roles shown.`) : fullTime.length === 1 ? "1 full-time role hidden." : `${fullTime.length} full-time roles hidden.`}{" "}
+          <button type="button" className="lx-seat-show" aria-expanded={showFull} onClick={() => setShowFull((x) => !x)}>
+            {showFull ? "Hide" : "Show"}
+          </button>
+        </p>
+      )}
     </section>
   );
 }

@@ -495,10 +495,6 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
           </button>
         )}
       </div>
-      {/* The roles in the member's own LinkedIn export (lib/linkedin): Confirm is the existing Add, Not a seat sets one aside. */}
-      <div className="sp-lix">
-        <ExportSeats act={ui.act} holder={me.name} />
-      </div>
       <div className="wb-ask sp-ask">
         <button type="button" className="wb-askchip" aria-pressed={how} onClick={() => setHow(!how)}>
           How verification works
@@ -512,6 +508,11 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
       </div>
       <div className="wb-body">
         <section aria-label="Your seats" className="wb-main sp-mine">
+          {/* The roles in the member's own LinkedIn export (lib/linkedin): Confirm is the existing Add, Not a seat sets one aside.
+              Inside the page's one scroll area (UX-7): above the table, they scroll away with it and never squeeze it. */}
+          <div className="sp-lix">
+            <ExportSeats act={ui.act} holder={me.name} />
+          </div>
           {anyRows ? (
             <table className="sp-table">
               <thead>
