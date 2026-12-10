@@ -72,6 +72,7 @@ import {
   RATE_TAB_LABEL,
   askChips,
   myRates,
+  noOwnWords,
   rateTabOf,
   type MyRate,
   type RateTab,
@@ -660,15 +661,16 @@ export function RatesPage() {
               </li>
             )}
           </ul>
-          {!ownNow && (
-            <p className="rt-noown">
-              You are not on this chart yet.{" "}
-              <button type="button" className="tp-flink" onClick={toAdd}>
-                Add a rate you know
-              </button>{" "}
-              and Merlin places it for you alone.
-            </p>
-          )}
+          {!ownNow &&
+            ((no) => (
+              <p className="rt-noown" data-noown={no.why}>
+                {no.words}{" "}
+                <button type="button" className="tp-flink" onClick={no.why === "otherKind" ? () => setKind(no.kind) : no.why === "otherFn" ? () => setFn(no.fn) : toAdd}>
+                  {no.act}
+                </button>
+                {no.why === "none" ? " and Merlin places it for you alone." : " to see where it sits."}
+              </p>
+            ))(noOwnWords(mine, fn, kind))}
         </>
       ) : (
         <div className="rt-status rt-none" role="status" data-nofig>

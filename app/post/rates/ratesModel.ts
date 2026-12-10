@@ -95,6 +95,9 @@ export function myRates(
     });
   }
   const shared = new Set(benchRates.map((r) => r.engagementId).filter(Boolean));
+  // FUNC-3: a private rate not tied to a seat, with the very function, kind and amount of a seat's own rate, is that
+  // seat's rate said twice. It is listed once (the private one, which the member can remove).
+  const loose = new Set(benchRates.filter((r) => !r.engagementId).map((r) => `${r.function}|${r.kind}|${r.amount}`));
   for (const s of seats) {
     if (
       !s.rate ||
@@ -105,6 +108,7 @@ export function myRates(
       continue;
     const r = readRate(s.rate, s.pricing);
     if (!r) continue;
+    if (loose.has(`${s.fn}|${r.kind}|${r.amount}`)) continue;
     out.push({
       id: `seat:${s.engagementId}`,
       source: "seat",
@@ -117,6 +121,25 @@ export function myRates(
     });
   }
   return out;
+}
+
+/**
+ * FUNC-3: what the chart says when the member's own rate is not drawn on it. With a rate in the other view (by the hour
+ * while the chart is by the month, or the other way), it says so and offers the switch; with rates only in another
+ * function, it names the function; with none at all, it asks for one. Never "You are not on this chart yet" beside the
+ * member's own rates.
+ */
+export type NoOwn = { why: "otherKind"; kind: RateKind; words: string; act: string } | { why: "otherFn"; fn: string; words: string; act: string } | { why: "none"; words: string; act: string };
+export function noOwnWords(mine: readonly Pick<MyRate, "fn" | "kind">[], fn: string | null, kind: RateKind): NoOwn {
+  const other: RateKind = kind === "monthly" ? "hourly" : "monthly";
+  const here = mine.filter((r) => !fn || r.fn === fn);
+  const per = (k: RateKind) => (k === "hourly" ? "Per hour" : "Per month");
+  const how = (k: RateKind) => (k === "hourly" ? "by the hour" : "by the month");
+  if (here.some((r) => r.kind === other))
+    return { why: "otherKind", kind: other, words: `Your ${here.filter((r) => r.kind === other).length === 1 ? "rate is" : "rates are"} ${how(other)}, and this chart is ${how(kind)}.`, act: `Switch to ${per(other)}` };
+  const elsewhere = mine.find((r) => r.fn !== fn);
+  if (fn && elsewhere) return { why: "otherFn", fn: elsewhere.fn, words: `Your rate is for ${elsewhere.fn}, and this chart is for ${fn}.`, act: `Switch to ${elsewhere.fn}` };
+  return { why: "none", words: "You are not on this chart yet.", act: "Add a rate you know" };
 }
 
 /** A question "What should I charge" offers: its words, and the text it asks. */
