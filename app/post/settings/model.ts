@@ -115,7 +115,7 @@ export interface ConnInput {
   /** The member's own files (RN_PATHS): null while off, so no rows. */
   paths: { linkedin: LinkedInInfo | null; csv: LinkedInInfo | null; /** The LinkedIn data export (lib/linkedin): its row shows once its answer is in (undefined: no row). */ lix?: ExportInfo | null } | null;
   /** GET /api/integrations, or null while it loads. */
-  integ: { allowed: boolean; slackApp: boolean; slack: DestView | null; webhook: DestView | null } | null;
+  integ: { allowed: boolean; slackApp: boolean; slack: DestView | null; slackWaiting?: { channel: string | null; team: string | null } | null; webhook: DestView | null } | null;
   /** Granola (RN_GRANOLA, off by default): no row unless it is on. */
   granola: GranolaStatus | null;
   /** Proposals is "Coming soon" for this member (RN_SOON): Granola then feeds the pipeline only. */
@@ -281,19 +281,21 @@ export function connRows(x: ConnInput): ConnRow[] {
   const integ = x.integ;
   if (!integ || integ.allowed) {
     const s = integ?.slack ?? null;
+    // A shared channel picked in Slack that the member hasn't said yes to on Merlin: nothing posts there yet.
+    const wait = !s ? integ?.slackWaiting ?? null : null;
     rows.push({
       key: "slack",
       name: "Slack",
       sub: "Your alerts, in a channel you pick",
       on: !!s,
-      status: !integ ? "Loading" : s ? (s.broken ? "Stopped" : "Connected") : "Not connected",
-      since: s ? (s.channel ? `${s.channel}${s.team ? ` in ${s.team}` : ""}` : `Since ${day(s.addedAt)}`) : "Email alerts still reach you",
+      status: !integ ? "Loading" : s ? (s.broken ? "Stopped" : "Connected") : wait ? "Needs your yes" : "Not connected",
+      since: s ? (s.channel ? `${s.channel}${s.team ? ` in ${s.team}` : ""}` : `Since ${day(s.addedAt)}`) : wait ? `Nothing posted to ${wait.channel ?? "the channel"} yet` : "Email alerts still reach you",
       trouble: !!s && (s.broken || !!s.problem),
       reads: "Nothing. It can only post to the one channel you pick.",
       never: "Read your messages, your channels or your people.",
       last: s ? (s.lastOkAt ? `Posted ${day(s.lastOkAt)}` : "Not posted yet") : "Nothing yet",
       feeds: ALERT_FEEDS,
-      go: s ? "Manage" : "Connect",
+      go: s ? "Manage" : wait ? "Check the channel" : "Connect",
       remove: s ? { ask: "Turn off Slack? Alerts to it stop at once.", yes: "Turn off Slack" } : null,
     });
     const h = integ?.webhook ?? null;

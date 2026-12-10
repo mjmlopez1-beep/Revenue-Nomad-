@@ -384,3 +384,23 @@
   color: var(--volt-ink);
   overflow-wrap: anywhere;
 }
+
+/* A shared Slack channel waiting for the member's yes (REL-1): named before anything is posted there. */
+.in-wait {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--ember);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.in-wait-h {
+  font-size: var(--m-fs-16, 16px);
+}
+.in-wait-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

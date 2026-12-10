@@ -70,6 +70,7 @@ function viewOf(s: State, m: Member): IntegrationsView {
     function: functionFor(s, m),
     savedViews: (s.connector?.alerts?.[m.id] ?? []).length,
     slack: destView(mine?.slack),
+    slackWaiting: mine?.slackWaiting ? { channel: mine.slackWaiting.channel ?? null, team: mine.slackWaiting.team ?? null } : null,
     webhook: destView(mine?.webhook),
     alerts: { ...DEFAULT_ALERTS, ...(mine?.alerts ?? {}) },
   };
@@ -166,13 +167,19 @@ async function saveTested(
     const st = integ(d);
     const mine = (st.members[who.id] ??= blank());
     mine[field] = { kind: dest.kind, url: dest.url, addedAt: now, lastOkAt: now, failures: 0, ...extra };
+    if (field === "slack") delete mine.slackWaiting;
     st.stats.connects++;
     st.stats.sent.test = (st.stats.sent.test ?? 0) + 1;
     return viewOf(d, who);
   });
 }
 
-export type SlackAppOutcome = "connected" | "denied" | "failed";
+/** `confirm`: a shared channel was picked. It waits for the member's yes on Merlin, and nothing was posted. */
+export type SlackAppOutcome = "connected" | "confirm" | "denied" | "failed";
+
+/** A direct message to the member ("@ana"). Anything else is a channel other people read. */
+const isDm = (channel: string | null | undefined) => !!channel && channel.startsWith("@");
+const helloTo = (base: string, channel: string | null | undefined): Alert => ({ ...testAlert(base), headline: channel ? `Merlin is connected to ${channel}` : "Merlin is connected" });
 
 /**
  * GET /api/integrations/slack/callback, after the member answered Slack's "Add to Slack" page.
@@ -201,15 +208,51 @@ export async function finishSlackApp(
     return "failed";
   }
   if (dest.kind !== "slack") return "failed";
+  // A shared channel: other people read it. Merlin keeps the choice and posts nothing, not even
+  // the test message, until the member has seen the channel's name on Merlin and said yes.
+  if (!isDm(hook.channel)) {
+    const at = new Date().toISOString();
+    const kept = await T.mutate((d, seed) => {
+      const m = memberByToken(seed, token, d);
+      if (!m || m.id !== who.memberId) return false;
+      const mine = (integ(d).members[m.id] ??= blank());
+      mine.slackWaiting = { url: dest.url, at, ...(hook.channel ? { channel: hook.channel } : {}), ...(hook.team ? { team: hook.team } : {}) };
+      return true;
+    });
+    return kept ? "confirm" : "failed";
+  }
   const s = await loadState();
-  const test: Alert = { ...testAlert(baseOf(s)), headline: hook.channel ? `Merlin is connected to ${hook.channel}` : "Merlin is connected" };
   try {
-    await saveTested(token, "slack", dest, test, { channel: hook.channel ?? undefined, team: hook.team ?? undefined, viaApp: true });
+    await saveTested(token, "slack", dest, helloTo(baseOf(s), hook.channel), { channel: hook.channel ?? undefined, team: hook.team ?? undefined, viaApp: true });
   } catch (e) {
     if (e instanceof ActionError) return "failed";
     throw e;
   }
   return "connected";
+}
+
+/**
+ * The member's yes to the shared channel they picked in Slack: the test message goes there, and
+ * once it went through the channel is where alerts post. Until this, nothing is posted to it.
+ */
+export async function confirmSlack(token: string | null): Promise<{ message: string; view: IntegrationsView }> {
+  const { m, s } = await me(token);
+  if (!integrationsAllowed(m.id)) throw new ActionError(NOT_ON_PLAN);
+  const w = s.integrations?.members[m.id]?.slackWaiting;
+  if (!w) throw new ActionError("There is no Slack channel waiting. Pick Add to Slack to choose one.");
+  const view = await saveTested(token, "slack", { url: w.url, kind: "slack" }, helloTo(baseOf(s), w.channel), { channel: w.channel, team: w.team, viaApp: true });
+  return { message: `Connected. Merlin sent a test message to ${w.channel ?? "your Slack channel"}.`, view };
+}
+
+/** The member's no: the waiting channel is forgotten. Nothing was posted to it. */
+export async function dropSlackWaiting(token: string | null): Promise<{ message: string; view: IntegrationsView }> {
+  const { m } = await me(token);
+  const view = await T.mutate((d) => {
+    const mine = integ(d).members[m.id];
+    if (mine) delete mine.slackWaiting;
+    return viewOf(d, m);
+  });
+  return { message: "Nothing was connected, and nothing was posted to that channel.", view };
 }
 
 /** "Send a test": a short message to the URL on file. */

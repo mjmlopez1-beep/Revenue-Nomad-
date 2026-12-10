@@ -476,9 +476,16 @@ async function main() {
   const s2 = await call(SlStart.GET as H, "/api/integrations/slack/start", { cookies: [`rn_table=${JORDAN}`] });
   const s2back = await consent(s2.location);
   const s2ok = await call(SlBack.GET as H, s2back.pathname + s2back.search, { cookies: [`rn_table=${JORDAN}`, `${SA.STATE_COOKIE}=${cookieOf(s2.setCookies, SA.STATE_COOKIE)}`] });
-  check("the callback: slack=connected", s2ok.status === 303 && /slack=connected$/.test(s2ok.location), s2ok.location);
+  // REL-1 (owner QA audit 2026-12-10): a shared channel comes back as slack=confirm and waits for the member's yes on Merlin.
+  check("the callback for a shared channel: slack=confirm", s2ok.status === 303 && /slack=confirm$/.test(s2ok.location), s2ok.location);
   const swap = callsTo("/slack/api/oauth.v2.access").at(-1);
   check("the code was swapped once, with the app's secret and the same redirect address", accessCalls() === 1 && new URLSearchParams(swap?.body ?? "").get("redirect_uri") === `${ORIGIN}/api/integrations/slack/callback`);
+  const waitView = (await (await import("../lib/notify")).integrationsView(JORDAN))!;
+  check("before the yes: the channel is shown by name, nothing is posted, nothing is connected", hookPosts.length === 0 && waitView.slackWaiting?.channel === "#merlin-alerts" && waitView.slack === null && !JSON.stringify(waitView).includes("connconn"), { posts: hookPosts.length, waiting: waitView.slackWaiting });
+  const IntegRoute = await import("../app/api/integrations/route");
+  const yesSlack = await call(IntegRoute.POST as H, "/api/integrations", { method: "POST", cookies: [`rn_table=${JORDAN}`], headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "confirmSlack" }) });
+  const yesView = yesSlack.json?.view as { slack?: { channel?: string } | null; slackWaiting?: unknown } | undefined;
+  check("the member's yes: 200, connected to the channel", yesSlack.status === 200 && yesView?.slack?.channel === "#merlin-alerts" && yesView?.slackWaiting === null, yesSlack.status);
   check("the test message went to the channel's webhook: Merlin is connected to #merlin-alerts", hookPosts.length === 1 && hookPosts[0].path === "/hooks/services/T0CONNTEST/B0CONNTEST/connconnconnconnconnCONN" && hookPosts[0].body.includes("Merlin is connected to #merlin-alerts"), hookPosts.map((h) => h.body.slice(0, 200)));
   const kept = (await st()).integrations?.members?.mem_jordan?.slack as { url?: string; channel?: string } | undefined;
   check("the webhook is kept for the member, and the bot token Slack also sent is dropped", kept?.url === SLACK_HOOK && kept?.channel === "#merlin-alerts" && !stateFile().includes(SLACK_BOT), kept && { channel: kept.channel });

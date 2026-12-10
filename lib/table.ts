@@ -10440,7 +10440,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   const integrations = s.integrations && {
     ...s.integrations,
     members: Object.fromEntries(
-      Object.entries(s.integrations.members).map(([id, m]) => [id, { ...m, pending: {}, ...(m.slack ? { slack: { ...m.slack, url: "" } } : {}), ...(m.webhook ? { webhook: { ...m.webhook, url: "" } } : {}) }]),
+      Object.entries(s.integrations.members).map(([id, m]) => [id, { ...m, pending: {}, ...(m.slackWaiting ? { slackWaiting: { ...m.slackWaiting, url: "" } } : {}), ...(m.slack ? { slack: { ...m.slack, url: "" } } : {}), ...(m.webhook ? { webhook: { ...m.webhook, url: "" } } : {}) }]),
     ),
   };
   // Agent access: the switches and the spend limit are settings and stay; the log of what a member's agents did is theirs alone.

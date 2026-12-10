@@ -13,7 +13,8 @@ import "../clayClient";
 
 export type ConnKey = "google" | "linkedin" | "lix" | "csv" | "slack" | "hook" | "granola" | "claude" | "chatgpt";
 export const CONN_KEYS: readonly ConnKey[] = ["google", "linkedin", "lix", "csv", "slack", "hook", "granola", "claude", "chatgpt"];
-export type SlackNotice = "connected" | "denied" | "failed";
+/** `confirm`: a shared channel was picked and waits for the member's yes (nothing posted yet). */
+export type SlackNotice = "connected" | "confirm" | "denied" | "failed";
 
 export interface SettingsAt {
   sec: SettingsSection | null;
@@ -43,7 +44,7 @@ const read = (): { at: SettingsAt | null; slack: SlackNotice | null } => {
   const q = new URLSearchParams(window.location.search);
   const at = atOf(window.location.search);
   const v = q.get("slack");
-  return { at: at.sec || at.open ? at : null, slack: v === "connected" || v === "denied" || v === "failed" ? v : null };
+  return { at: at.sec || at.open ? at : null, slack: v === "connected" || v === "confirm" || v === "denied" || v === "failed" ? v : null };
 };
 const first = read();
 let pending: SettingsAt | null = first.at;

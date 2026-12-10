@@ -64,6 +64,7 @@ import { SIGHT_SETTING } from "@/lib/paths/types";
 type Flash = { t: string; err?: boolean } | null;
 const SLACK_WORDS = {
   connected: "Slack is connected. A test message went to the channel you picked.",
+  confirm: "One more step. Check the channel below, then say yes. Nothing has been posted yet.",
   denied: "Nothing was connected. You picked Cancel in Slack. Try again whenever you like.",
   failed: "Merlin couldn't connect Slack, so nothing was saved. Try Add to Slack again, or paste a webhook URL.",
 } as const;
@@ -100,7 +101,7 @@ function arrivedNotice(): Flash {
   if (!arrived) {
     const g = takeNotice();
     const s = takeSlackNotice();
-    arrived = { flash: g ? { t: googleNoticeWords(g), err: g !== "connected" && g !== "gmail" } : s ? { t: SLACK_WORDS[s], err: s !== "connected" } : null, at: Date.now() };
+    arrived = { flash: g ? { t: googleNoticeWords(g), err: g !== "connected" && g !== "gmail" } : s ? { t: SLACK_WORDS[s], err: s !== "connected" && s !== "confirm" } : null, at: Date.now() };
   }
   return Date.now() - arrived.at < 5000 ? arrived.flash : null;
 }
