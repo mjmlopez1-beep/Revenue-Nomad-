@@ -1323,7 +1323,6 @@ const paidHere = (x: CoInfo) =>
   x.engs.some((e) => !e.yours && PAID_SEAT.some((f) => paidCell(e.cells[f]))) ||
   x.people.some(({ p }) => PAID_PERSON.some((f) => paidCell(p.cells[f])));
 
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 /**
  * The open Add form's answer to the back gesture: true when it kept the gesture (something is

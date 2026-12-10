@@ -759,7 +759,7 @@ function SavePane(p: {
         <button type="button" className="fd-outline" onClick={p.onBack}>
           Back
         </button>
-        <button type="button" className="m-btn m-btn-primary fd-primary fd-grow" onClick={() => void save()} disabled={busy || quoting} aria-busy={busy}>
+        <button type="button" className="m-btn m-btn-primary btn-wrap fd-primary fd-grow" onClick={() => void save()} disabled={busy || quoting} aria-busy={busy}>
           {total > 0 ? `Save and spend ${total.toLocaleString("en-US")} ${total === 1 ? "credit" : "credits"}` : "Save and open the table"}
         </button>
       </div>

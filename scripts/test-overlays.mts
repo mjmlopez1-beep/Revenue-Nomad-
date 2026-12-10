@@ -258,7 +258,7 @@ async function main() {
   check(`focus goes back to the button that opened it: ${bad.back.length} do not`, bad.back.length === 0, bad.back);
   if (process.env.OV_JSON) writeFileSync(process.env.OV_JSON, JSON.stringify(found, null, 1));
 
-  if (!ONLY) await named(pg, load);
+  if (!ONLY) await named(pg, load, { trial: token, close: seed.members[62].token });
 
   await br.close();
   console.log(`\n${passes} passed, ${failures} failed (${n} overlays opened)`);
@@ -266,7 +266,7 @@ async function main() {
 }
 
 /** The overlays the audit named. */
-async function named(pg: any, load: (p: string) => Promise<void>) {
+async function named(pg: any, load: (p: string) => Promise<void>, tokens: { trial: string; close: string }) {
   const active = () => pg.evaluate(`(() => { const a = document.activeElement; return a ? (a.getAttribute("aria-label") || a.innerText || a.tagName).trim().replace(/\\s+/g, " ").slice(0, 60) : ""; })()`);
   const within = (sel: string) => pg.evaluate(`(() => { const o = document.querySelector(${JSON.stringify(sel)}); const a = document.activeElement; return !!o && !!a && o.contains(a); })()`);
   const shown = (sel: string) => pg.evaluate(`(() => { const o = document.querySelector(${JSON.stringify(sel)}); return !!o && o.getClientRects().length > 0; })()`);
@@ -337,11 +337,17 @@ async function named(pg: any, load: (p: string) => Promise<void>) {
   // Pipeline: the deal drawer takes focus (UX-3).
   // A deal on the made-up board, added straight through the API (the page itself saves nothing here). The Close member adds
   // it: in the trial a company waits to be opened before it can go on the board.
-  await ctx.addCookies([{ name: "rn_table", value: seed.members[62].token, url: BASE }]);
+  await pg.context().addCookies([{ name: "rn_table", value: tokens.close, url: BASE }]);
   await load("/?p=table");
   const coId: string | null = await pg.evaluate(`(() => { const a = document.querySelector('a[href*="c="]'); const m = a && /[?&]c=([^&]+)/.exec(a.getAttribute("href")); return m ? m[1] : null; })()`);
   if (coId) await pg.context().request.post(`${BASE}/api/table`, { data: { action: { type: "pipeline.add", companyIds: [coId] } } }).catch(() => null);
+  // The walk above pressed the page's tabs, and the page remembers the last one: start from the board again.
+  await pg.evaluate(`(() => { try { localStorage.clear(); sessionStorage.clear(); } catch {} })()`);
   await load("/?p=pipeline");
+  if (!(await pg.locator("[data-deal]").count())) {
+    await pg.getByRole("tab", { name: /^Board/ }).first().click({ timeout: 2000 }).catch(() => {});
+    await pg.waitForTimeout(500);
+  }
   const card = pg.locator("[data-deal]").first();
   if (await card.count()) {
     await card.click();
@@ -355,7 +361,7 @@ async function named(pg: any, load: (p: string) => Promise<void>) {
     await pg.waitForTimeout(350);
     check("Pipeline, the deal drawer: Escape closes it", !(await shown(dlg)));
   } else check("Pipeline: a deal is on the board", false);
-  await ctx.addCookies([{ name: "rn_table", value: token, url: BASE }]);
+  await pg.context().addCookies([{ name: "rn_table", value: tokens.trial, url: BASE }]);
 
   // The proposal editor: Escape closes a menu, and with nothing open does nothing (UX-16).
   // A blank proposal on the made-up data, made straight through the API (the page itself saves nothing here).
