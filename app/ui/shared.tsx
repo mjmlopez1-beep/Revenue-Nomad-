@@ -674,6 +674,7 @@ export function CompanyLogo({
   hidden,
   seed,
   noLogo,
+  letters = 2,
 }: {
   name: string;
   domain: string | null;
@@ -681,6 +682,8 @@ export function CompanyLogo({
   hidden?: boolean;
   seed?: string;
   noLogo?: boolean;
+  /** How many initials a lettered tile shows: 1 on a tile too small for two wide letters ("QA", "WM"). */
+  letters?: 1 | 2;
 }) {
   const sources = useMemo(() => {
     if (noLogo) return [];
@@ -725,7 +728,7 @@ export function CompanyLogo({
   if (idx >= sources.length)
     return (
       <span className={cls} aria-hidden style={{ ...monoTint(name), borderColor: "transparent" }}>
-        {initials(name)}
+        {letters === 1 ? initials(name).slice(0, 1) : initials(name)}
       </span>
     );
   return (

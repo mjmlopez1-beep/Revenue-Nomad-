@@ -253,8 +253,8 @@ export function CoMark({ i, name, s = 40 }: { i?: CoInfo | null; name?: string; 
   const hidden = !!i?.c.hidden && !i.c.shownName;
   const nm = hidden ? "Locked company" : (i?.c.hidden ? i.c.shownName : i?.c.name) ?? name ?? "";
   return (
-    <span className={`m-logo${hidden ? " locked" : ""}`} style={{ "--s": `${s}px` } as CSSProperties} aria-hidden="true">
-      <CompanyLogo name={nm || "?"} domain={i?.domain ?? null} hidden={hidden} seed={i?.c.id ?? nm} />
+    <span className={`m-logo${hidden ? " locked" : ""}`} style={{ "--s": `${s}px`, "--fs": avFs(s) } as CSSProperties} aria-hidden="true">
+      <CompanyLogo name={nm || "?"} domain={i?.domain ?? null} hidden={hidden} seed={i?.c.id ?? nm} letters={s < 24 ? 1 : 2} />
     </span>
   );
 }

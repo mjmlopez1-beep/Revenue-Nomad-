@@ -73,7 +73,7 @@ export function CoLogo({ i, s = 40, name }: { i: CoInfo; s?: number; name?: stri
   const locked = i.c.hidden && !shown;
   return (
     <span className={`m-logo${locked ? " locked" : ""}`} style={{ "--s": `${s}px`, "--fs": avFs(s) } as CSSProperties} aria-hidden="true">
-      <CompanyLogo name={locked ? "Locked company" : shown!} domain={i.domain} hidden={locked} seed={i.c.id} />
+      <CompanyLogo name={locked ? "Locked company" : shown!} domain={i.domain} hidden={locked} seed={i.c.id} letters={s < 24 ? 1 : 2} />
     </span>
   );
 }
