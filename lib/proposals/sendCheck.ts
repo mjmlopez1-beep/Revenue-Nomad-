@@ -14,7 +14,7 @@
  *   price     no price, or a price of $0
  *   signer    no signer email, or one that isn't an email address
  */
-import { docFields, fill, moneyOf } from "./library";
+import { blanksOf, docFields, fill, moneyOf } from "./library";
 import type { ProposalBlock, SignerInfo, Pricing } from "./types";
 
 /** "What I heard" while Merlin reads the call, and when it couldn't: plain words, never an empty box. Never sent. */
@@ -118,4 +118,47 @@ export function problemsInWords(xs: SendProblem[], n = 4): string {
   const l = xs.slice(0, n).map((x) => x.message.replace(/\.$/, ""));
   const more = xs.length - l.length;
   return `It can't go out yet. ${l.join(". ")}.${more > 0 ? ` And ${more} more.` : ""}`;
+}
+
+/**
+ * Where a draft stands, said one way everywhere (QA audit FUNC-2, FUNC-7): the Proposals list, the editor's
+ * Send for signature and Download PDF, and Contracts' "A proposal you wrote" all read this. A draft with a
+ * blank or anything else the send gate stops is "Draft, finish first", never "Ready to send". Who signs is
+ * asked as it is sent, so a missing signer email alone does not hold a draft back here. Pure.
+ */
+export interface DraftState {
+  /** The {{blanks}} still open. */
+  blanks: number;
+  /** What else the send gate stops (not the signer's email). */
+  stops: number;
+  /** Nothing left: it can be sent and downloaded. */
+  ready: boolean;
+  /** "Draft, finish first" or "Draft, ready to send". */
+  words: string;
+  /** "36 blanks left", "1 blank left", "2 things to fix", or "" when ready. */
+  left: string;
+}
+export function draftState(p: SendCheckInput, o: { starters?: string[]; oldNames?: string[]; clientName?: string } = {}): DraftState {
+  const blanks = blanksOf(p.blocks, docFields(p)).length;
+  const stops = sendProblems(p, o).filter((x) => x.kind !== "signer").length;
+  const ready = blanks + stops === 0;
+  return { blanks, stops, ready, words: ready ? DRAFT_READY : DRAFT_UNFINISHED, left: leftWords(blanks, stops) };
+}
+export const DRAFT_READY = "Draft, ready to send";
+export const DRAFT_UNFINISHED = "Draft, finish first";
+/** "36 blanks left", else "2 things to fix", else "". */
+export const leftWords = (blanks: number, stops = 0): string =>
+  blanks ? `${blanks} ${blanks === 1 ? "blank" : "blanks"} left` : stops ? `${stops} ${stops === 1 ? "thing" : "things"} to fix` : "";
+/** A proposal's status in words for a list: a draft says whether it can go, the rest say where they are. */
+export const STATUS_WORDS: Record<string, string> = {
+  sent: "Sent",
+  viewed: "Viewed",
+  client_signed: "Client signed · your turn",
+  signed: "Signed",
+  declined: "Declined",
+  void: "Voided",
+  expired: "Expired",
+};
+export function statusWords(p: SendCheckInput & { status: string }, o: { starters?: string[]; oldNames?: string[]; clientName?: string } = {}): string {
+  return p.status === "draft" ? draftState(p, o).words : STATUS_WORDS[p.status] ?? p.status;
 }

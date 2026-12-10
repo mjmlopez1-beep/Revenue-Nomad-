@@ -295,11 +295,22 @@ export function SendFlow({ view, init, phone, onClose, onSent, toast }: { view: 
               <section className="c2-card">
                 <h2 className="c2-h3">A proposal you wrote</h2>
                 {view.proposals.slice(0, 4).map((p) => (
-                  <button key={p.id} type="button" className="c2-start" onClick={() => fromProposal(p)}>
+                  <button
+                    key={p.id}
+                    type="button"
+                    className="c2-start"
+                    data-proposal={p.id}
+                    data-ready={p.ready || undefined}
+                    // One status, the words Proposals shows (sendCheck.ts draftState). A draft with blanks opens in Proposals to be finished: it can't be sent from here.
+                    onClick={() => (p.ready ? fromProposal(p) : window.location.assign(`/?p=proposals&pr=${encodeURIComponent(p.id)}`))}
+                  >
                     <span className="c2-docicon" aria-hidden />
                     <span>
                       <strong>{p.title}</strong>
-                      <span className="c2-sub">{p.status === "draft" ? "Ready to send" : p.status === "declined" ? "Declined, send again" : p.status === "expired" ? "Link ended, send again" : "Send again"}{p.company ? ` · ${p.company}` : ""}</span>
+                      <span className="c2-sub" data-status>
+                        {!p.ready ? [p.status === "draft" ? p.words : `${p.words}, finish first`, p.left].filter(Boolean).join(" · ") : p.status === "draft" ? p.words : p.status === "declined" ? "Declined, send again" : p.status === "expired" ? "Link ended, send again" : "Send again"}
+                        {p.company ? ` · ${p.company}` : ""}
+                      </span>
                     </span>
                   </button>
                 ))}

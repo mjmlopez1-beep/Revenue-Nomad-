@@ -67,6 +67,11 @@ export interface EditorFrameProps {
   fixLine: ReactNode;
   /** Nothing left to fix or fill: Send for signature is the main button only then (secondary before). */
   complete?: boolean;
+  /**
+   * What still stops it going out (QA audit FUNC-7): the Send button says it ("36 blanks left") and takes the
+   * member to the first one instead of opening Send. Absent: it can be sent.
+   */
+  left?: { words: string; go: () => void };
   changeIt: ReactNode;
   versions: ReactNode;
   callPanel: ReactNode;
@@ -225,6 +230,10 @@ export function EditorFrame(x: EditorFrameProps) {
           ) : x.out && !x.changing ? (
             <button type="button" className="btn btn-lg" onClick={() => (v2 ? (v2.phone ? setRailOpen(true) : document.querySelector(".p2-rail")?.scrollIntoView({ behavior: "smooth" })) : setTab("send"))}>
               Sent to {who}
+            </button>
+          ) : canSendNow && x.left ? (
+            <button type="button" className="btn btn-lg" data-send-blocked aria-label={`Send for signature: ${x.left.words}. Go to the first one.`} onClick={x.left.go}>
+              {x.left.words} · Go to the first
             </button>
           ) : canSendNow ? (
             <button type="button" className={x.complete === false ? "btn btn-lg" : "btn btn-pine btn-lg"} data-send-open data-send-main={x.complete === false ? undefined : ""} onClick={() => (v2 ? v2.onSend() : setTab("send"))}>

@@ -17,6 +17,7 @@
 import { loadSeed, loadState, tableInternals as T, type State } from "../table";
 import { emailEnabled, sendEmail } from "../email";
 import { ProposalProblem, companyFor, recOf, signLink, statusOf, voidProposal, proposalInternals as PI } from "../proposals/store";
+import { STATUS_WORDS, draftState } from "../proposals/sendCheck";
 import { proposalEmail } from "../proposals/emails";
 import type { StoredProposal, StoredSend } from "../proposals/types";
 import { contracts2On, docStatus, documentInternals as DI, mineDoc, turnOf, voidDocument } from "./store";
@@ -63,7 +64,7 @@ export interface Contracts2View {
   email: boolean;
   saved: SavedContract[];
   /** The member's proposals not out for signature, to start from. */
-  proposals: { id: string; title: string; company: string; signer: { name: string; email: string; title: string } | null; status: string }[];
+  proposals: { id: string; title: string; company: string; signer: { name: string; email: string; title: string } | null; status: string; /** Nothing stops it going out (no blank, nothing to fix). */ ready: boolean; /** Its status in the words Proposals shows. */ words: string; /** "36 blanks left", or "". */ left: string }[];
   /** People from their pipeline and proposals, for one-tap signer rows. */
   people: { name: string; email: string; title: string; company: string }[];
 }
@@ -157,7 +158,12 @@ export async function signingList(token: string | null, origin?: string, nowMs =
       .filter((p) => p.memberId === me.id && !["sent", "viewed", "client_signed", "signed"].includes(statusOf(p, nowMs)))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .slice(0, 12)
-      .map((p) => ({ id: p.id, title: p.title, company: p.companyName, signer: p.signer ? { name: p.signer.name, email: p.signer.email, title: p.signer.title ?? "" } : null, status: statusOf(p, nowMs) })),
+      .map((p) => {
+        const status = statusOf(p, nowMs);
+        // One status for a proposal, the same words Proposals shows (sendCheck.ts draftState): a draft with a blank is never "Ready to send".
+        const d = draftState(p);
+        return { id: p.id, title: p.title, company: p.companyName, signer: p.signer ? { name: p.signer.name, email: p.signer.email, title: p.signer.title ?? "" } : null, status, ready: d.ready, words: status === "draft" ? d.words : STATUS_WORDS[status] ?? status, left: d.left };
+      }),
     people,
   };
 }

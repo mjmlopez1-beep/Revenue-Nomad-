@@ -244,7 +244,7 @@ export function DeckSlides({ deck }: { deck: DeckT }) {
   );
 }
 
-export function DeckView({ blocks, fields, from, to }: { blocks: { blockId: string; title: string; body: string }[]; fields: Record<string, string>; from: string; to: string }) {
+export function DeckView({ blocks, fields, from, to, left }: { blocks: { blockId: string; title: string; body: string }[]; fields: Record<string, string>; from: string; to: string; /** What is still blank (QA audit FUNC-7): no PDF until it is filled; the button says how many and goes to the first. */ left?: { words: string; go: () => void } }) {
   const deck = deckOf({ blocks, fields, from, to });
   const [printing, setPrinting] = useState(false);
   const print = () => {
@@ -263,9 +263,15 @@ export function DeckView({ blocks, fields, from, to }: { blocks: { blockId: stri
         <span className="p2-muted">
           {deck.slides.length} slides. A view of the document: edit it there.
         </span>
-        <button type="button" className="btn btn-pine btn-sm" onClick={print}>
-          Download PDF
-        </button>
+        {left ? (
+          <button type="button" className="btn btn-sm" data-pdf-blocked aria-label={`Download PDF: ${left.words}. Go to the first one.`} onClick={left.go}>
+            {left.words} · Go to the first
+          </button>
+        ) : (
+          <button type="button" className="btn btn-pine btn-sm" data-pdf onClick={print}>
+            Download PDF
+          </button>
+        )}
       </div>
       <DeckSlides deck={deck} />
       {printing && typeof document !== "undefined" && createPortal(<div className="dk-print-root"><DeckSlides deck={deck} /></div>, document.body)}

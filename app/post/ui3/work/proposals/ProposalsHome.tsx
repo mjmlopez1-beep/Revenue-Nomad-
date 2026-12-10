@@ -25,6 +25,7 @@ import type { ProposalRec } from "@/lib/proposals/types";
 import type { HomeCall, HomeCompany, HomeView } from "@/lib/proposals/recent";
 import type { QuickResult } from "@/lib/proposals/quick";
 import { blanksOf, docFields, moneyOf } from "@/lib/proposals/library";
+import { draftState, statusWords } from "@/lib/proposals/sendCheck";
 import { proposalRate } from "@/lib/proposals/rates";
 import { errorText, useToast } from "../../../../ui/shared";
 import { useApp } from "../../../shell/pages";
@@ -70,8 +71,9 @@ const STATUS: Record<ProposalRec["status"], [string, Tone]> = {
 /** The next step on a row: its button, a line beside the status, and whether it is the member's move. */
 function nextOf(p: ProposalRec): { t: string; note: string; mine: boolean; tab?: "send" } {
   if (p.status === "draft") {
-    const n = blanksOf(p.blocks, docFields(p)).length;
-    return { t: "Continue", note: n ? `${n} ${n === 1 ? "thing" : "things"} to fill` : `Ready to send · edited ${dayOf(p.updatedAt)}`, mine: true };
+    // The one draft status (sendCheck.ts draftState), the same Contracts reads: "Ready to send" only when nothing stops it.
+    const d = draftState(p);
+    return { t: "Continue", note: d.ready ? `Ready to send · edited ${dayOf(p.updatedAt)}` : d.blanks ? `${d.blanks} ${d.blanks === 1 ? "thing" : "things"} to fill` : d.left, mine: true };
   }
   if (p.status === "client_signed") return { t: "Countersign", note: `Signed ${dayOf(p.send?.signedAt)}`, mine: true, tab: "send" };
   if (p.status === "viewed") return { t: "Follow up", note: `Sent ${dayOf(p.send?.sentAt)}, opened`, mine: false };
@@ -243,11 +245,17 @@ export function Ui3ProposalsHome({ data, view, infos, onOpen, onOpenTab, onGone,
               <button type="button" className="m-btn m-btn-sm m-btn-primary" onClick={() => onOpen(feat.id)}>
                 Review the draft
               </button>
-              {data.canSend && (
-                <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => (onOpenTab ? onOpenTab(feat.id, "send") : onOpen(feat.id))}>
-                  <WIc n="send" /> Send for signature
-                </button>
-              )}
+              {/* A draft with a blank can't go out (sendCheck.ts draftState): the button says how many are left and opens it to fill them. */}
+              {data.canSend &&
+                (draftState(feat).ready ? (
+                  <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => (onOpenTab ? onOpenTab(feat.id, "send") : onOpen(feat.id))}>
+                    <WIc n="send" /> Send for signature
+                  </button>
+                ) : (
+                  <button type="button" className="m-btn m-btn-sm m-btn-secondary" data-send-blocked onClick={() => onOpen(feat.id)}>
+                    {draftState(feat).left} · Open it
+                  </button>
+                ))}
               <More
                 label={`More for ${feat.company.name || feat.title}`}
                 items={[
@@ -391,7 +399,9 @@ export function Ui3ProposalsHome({ data, view, infos, onOpen, onOpenTab, onGone,
                 {shown.map((p) => {
                   const n = nextOf(p);
                   const fee = moneyOf(p.fields["pricing.monthlyFee"]);
-                  const [words, tone] = STATUS[p.status];
+                  const tone = STATUS[p.status][1];
+                  // A draft's status is the one Contracts reads too (sendCheck.ts): "Draft, finish first" while a blank is left.
+                  const words = statusWords(p);
                   const name = p.company.name || "No company yet";
                   return (
                     <div key={p.id} className="m-tr" data-proposal={p.id} tabIndex={0} onClick={() => onOpen(p.id)} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onOpen(p.id)}>
@@ -403,7 +413,9 @@ export function Ui3ProposalsHome({ data, view, infos, onOpen, onOpenTab, onGone,
                           </div>
                           <small>{[p.signer ? `For ${p.signer.name}` : null, fee ? `${money(fee)}/mo` : "Not priced yet"].filter(Boolean).join(" · ")}</small>
                           <div className="w-row pr3-stline">
-                            <St tone={tone}>{words}</St>
+                            <span data-status={words}>
+                              <St tone={tone}>{words}</St>
+                            </span>
                             <span className="m-small">{n.note}</span>
                           </div>
                         </div>

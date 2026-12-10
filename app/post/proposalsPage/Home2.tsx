@@ -19,7 +19,8 @@ import type { View } from "@/lib/tableTypes";
 import type { MyTemplate, ProposalRec, ProposalsView } from "@/lib/proposals/types";
 import type { HomeCall, HomeCompany, HomeView } from "@/lib/proposals/recent";
 import type { QuickResult } from "@/lib/proposals/quick";
-import { blanksOf, docFields, moneyOf } from "@/lib/proposals/library";
+import { moneyOf } from "@/lib/proposals/library";
+import { draftState } from "@/lib/proposals/sendCheck";
 import { proposalRate } from "@/lib/proposals/rates";
 import type { CoInfo } from "../model";
 import { errorText } from "../../ui/shared";
@@ -67,8 +68,8 @@ const inFilter = (p: ProposalRec, f: Filter) =>
 /** The next step on a row, in a few words. */
 function nextOf(p: ProposalRec): { t: string; s: string; go: boolean } {
   if (p.status === "draft") {
-    const n = blanksOf(p.blocks, docFields(p)).length;
-    return { t: n ? `${n} ${n === 1 ? "thing" : "things"} to fill` : "Ready to send", s: `Edited ${dayOf(p.updatedAt)}`, go: true };
+    const d = draftState(p);
+    return { t: d.ready ? "Ready to send" : d.blanks ? `${d.blanks} ${d.blanks === 1 ? "thing" : "things"} to fill` : d.left, s: `Edited ${dayOf(p.updatedAt)}`, go: true };
   }
   if (p.status === "client_signed") return { t: "Countersign", s: `Signed ${dayOf(p.send?.signedAt)}`, go: true };
   if (p.status === "viewed") return { t: "Follow up", s: `Sent ${dayOf(p.send?.sentAt)}`, go: true };

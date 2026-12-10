@@ -75,7 +75,7 @@ import type { BriefMiss, CallBrief } from "@/lib/proposals/brief";
 import { DeckView } from "./proposalsPage/Deck";
 import { openSend as openContractSend } from "./contracts/SendSheet";
 import { historyStep } from "./proposalsPage/historyStep";
-import { HEARD_WAIT, problemsInWords, sendProblems } from "@/lib/proposals/sendCheck";
+import { HEARD_WAIT, leftWords, problemsInWords, sendProblems } from "@/lib/proposals/sendCheck";
 import { AI_TIMEOUT_MS, aiStartNow, rateMayFill } from "./proposalsPage/progress";
 import "./proposals.css";
 
@@ -937,6 +937,8 @@ function Editor({
   const sendIt = async () => {
     void flush();
     // What would stop it at the server, said first and shown (the server checks again, and also the template's text).
+    // A blank left is never sent (QA audit FUNC-7): said here and shown, before the sheet opens. The server refuses it too (store.ts sendProposal).
+    if (leftNow) return leftNow.go(), toast(`${leftNow.words}. Fill ${blanks.length === 1 || (!blanks.length && stops.length === 1) ? "it" : "them"} first, then send.`, true);
     const stop = sendProblems(p).filter((x) => x.kind !== "signer");
     if (stop.length) {
       if (stop[0].block) goBlank(stop[0].block);
@@ -1076,6 +1078,9 @@ function Editor({
     if (!readOnly) setEditing(block);
     window.requestAnimationFrame(() => document.getElementById(`sec-${block}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
   };
+  // What still stops Send for signature and Download PDF: the blanks first, else what the send gate stops. Its button says how many and goes to the first.
+  const firstLeft = chips[0]?.block || stops.find((x) => x.block)?.block || "";
+  const leftNow = !readOnly && (blanks.length || stops.length) ? { words: leftWords(blanks.length, stops.length), go: () => (setDeck(false), goBlank(firstLeft || (p.blocks.find((b) => blanksOf([b], fields).length)?.id ?? ""))) } : undefined;
   const progressLine = v2 && (
     <div className="p2-progress" role="status" aria-live="polite" data-ready-ms={readyMs !== null ? Math.round(readyMs) : undefined} data-writing={writingNow || undefined}>
       {writingNow ? (
@@ -1136,7 +1141,7 @@ function Editor({
         <IconChevron dir="left" /> Back to the document
       </button>
       {progressLine}
-      <DeckView blocks={p.blocks} fields={fields} from={data.me.name} to={p.company.name} />
+      <DeckView blocks={p.blocks} fields={fields} from={data.me.name} to={p.company.name} left={leftNow} />
     </div>
   );
 
@@ -1260,6 +1265,7 @@ function Editor({
         p={p}
         data={data}
         complete={!fixes.length && !blanks.length}
+        left={leftNow}
         readOnly={readOnly}
         locked={locked}
         signed={signed}
@@ -1425,8 +1431,8 @@ function Editor({
             </button>
           )}
           {!signed && !out && !locked && (
-            <button type="button" className="btn btn-pine" onClick={() => (void flush(), setSending(true))}>
-              Send for signature
+            <button type="button" className={leftNow ? "btn" : "btn btn-pine"} data-send-blocked={leftNow ? "" : undefined} onClick={() => (leftNow ? leftNow.go() : (void flush(), setSending(true)))}>
+              {leftNow ? `${leftNow.words} · Go to the first` : "Send for signature"}
             </button>
           )}
           {out && (
