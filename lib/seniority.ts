@@ -111,14 +111,37 @@ export function isGtmRole(title: string | null | undefined, fn?: string | null):
   return isGtmFunction(fn) && seniorityOf(t) === null;
 }
 
+/** Said anywhere in a title, these mean an entry-level job whatever else it says. */
+const ENTRY_MARK = /\bentry[\s-]*level\b|\bno\s+experience\b|\bcommission[\s-]*only\b|\b100%\s*commission\b|\btrainees?\b|\bintern(?:ship)?s?\b|\bjunior\b|\bjr\.?(?=\s|$)|\bapprentice\b/i;
+/** Job words for someone who sells or serves under a leader: never a fractional leadership seat. */
+const ENTRY_WORD = /\b(?:representatives?|reps?|associates?|originators?|agents?)\b/i;
 /**
- * The bar itself: true when an open role may stay. A GTM role always may. A role outside GTM
- * may only when its title shows Director or higher.
+ * The title is an entry-level job (DATA-3, owner QA audit: Hiring now listed "Client Sales Associate",
+ * "Mortgage Originator NO EXPERIENCE REQUIRED" and "Entry Level Life Insurance Sales Representative" for a
+ * fractional VP Sales). True when it says entry level, no experience, commission only, trainee, intern,
+ * junior or apprentice; or when it is a representative, associate, originator or agent and shows no level of
+ * Director or above and is no manager ("Associate Director of Sales" and "Sales Associate Manager" are not).
+ * It applies to every function, GTM included: the owner's rule lets a GTM role in below Director (an account
+ * executive, an analyst, a coordinator), never an entry-level job.
+ */
+export function isEntryLevel(title: string | null | undefined): boolean {
+  const t = String(title ?? "").replace(/[()[\]]/g, " ").replace(/\s+/g, " ").trim();
+  if (!t) return false;
+  if (ENTRY_MARK.test(t)) return true;
+  if (!ENTRY_WORD.test(t)) return false;
+  if (UNDER.test(t) || /\bmanager\b/i.test(t)) return false;
+  return !isDirectorPlus(t);
+}
+
+/**
+ * The bar itself: true when an open role may stay. A GTM role may, unless it is an entry-level job
+ * (isEntryLevel). A role outside GTM may only when its title shows Director or higher.
  */
 export function keepsNonGtm(title: string | null | undefined, fn?: string | null): boolean {
+  if (isEntryLevel(title)) return false;
   return isGtmRole(title, fn) || isDirectorPlus(title);
 }
 
 /** Why a role fails the bar, for drop counts and logs. Null when it is kept. */
-export const seniorityDrop = (title: string | null | undefined, fn?: string | null): "below-director" | null =>
-  keepsNonGtm(title, fn) ? null : "below-director";
+export const seniorityDrop = (title: string | null | undefined, fn?: string | null): "below-director" | "entry-level" | null =>
+  keepsNonGtm(title, fn) ? null : isEntryLevel(title) ? "entry-level" : "below-director";

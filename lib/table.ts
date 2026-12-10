@@ -72,7 +72,7 @@ import { emailEnabled, sendEmail, setMailBlock } from "./email";
 import { renderDigest } from "./digest";
 import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./scan/collect";
 import { removeScreenedOut } from "./scan/remove";
-import { isBelowLead, keepsNonGtm } from "./seniority";
+import { isBelowLead, isEntryLevel, keepsNonGtm } from "./seniority";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
@@ -4284,6 +4284,9 @@ function isOpenRole(e: EngNode, s: State, tracks: Tracks): boolean {
  */
 function offBarRole(e: EngNode, s: State, tracks: Tracks, byScan: boolean): boolean {
   const t = tracks.get(e.id);
+  // DATA-3: an entry-level job ("Entry Level Sales Representative", "NO EXPERIENCE REQUIRED") is never a fractional
+  // leadership role, wherever it came from: left out at read as well as at intake. A seat a member holds stays.
+  if (isEntryLevel(live(e, s, "role")) && isOpenRole(e, s, tracks) && !selfHeld(s, e.id)) return true;
   if (!byScan || !t || t.source === "seed" || t.closedAt || selfHeld(s, e.id)) return false;
   return !keepsNonGtm(live(e, s, "role"), live(e, s, "function"));
 }

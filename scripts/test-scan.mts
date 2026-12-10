@@ -283,9 +283,12 @@ for (const [title, want] of [
   eq(`drops a role outside GTM below Director: ${title}`, screenJob(job({ title, description: staffing }), NOW).skip, want);
 }
 eq("drops it even with a GTM label from the board", screenJob(job({ title: "School Staffing Coordinator (Contract)", description: staffing, functionHint: "Customer Success" }), NOW).skip, "seniority");
-for (const title of ["Fractional Account Executive", "Freelance Marketing Coordinator", "Contract Customer Success Associate", "Fractional SDR"]) {
+// Changed (owner QA audit DATA-3): an entry-level title (associate, representative, agent, originator, entry level,
+// commission only) is dropped at intake even in a GTM function, so "Contract Customer Success Associate" moved to the drops.
+for (const title of ["Fractional Account Executive", "Freelance Marketing Coordinator", "Contract Customer Success Manager", "Fractional SDR"]) {
   check(`keeps a GTM role at any seniority: ${title}`, !!screenJob(job({ title, description: salesy }), NOW).role);
 }
+eq("DATA-3: drops an entry-level GTM title: Contract Customer Success Associate", screenJob(job({ title: "Contract Customer Success Associate", description: salesy }), NOW).skip, "seniority");
 eq("drops a discussion", screenJob(job({ kind: "discussion", title: "Ask HN: anyone hiring a fractional CMO?", company: "someuser" }), NOW).skip, "discussion");
 eq("drops a stale posting (75 days old)", screenJob(job({ postedAt: daysAgo(75) }), NOW).skip, "stale");
 check("keeps a posting 59 days old", !!screenJob(job({ postedAt: daysAgo(59) }), NOW).role);

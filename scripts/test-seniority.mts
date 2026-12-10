@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/test-seniority.mts
  */
-import { DIRECTOR_PLUS, isDirectorPlus, isGtmFunction, isGtmRole, isGtmTitle, keepsNonGtm, seniorityOf, seniorityDrop } from "../lib/seniority";
+import { DIRECTOR_PLUS, isDirectorPlus, isGtmFunction, isGtmRole, isGtmTitle, isEntryLevel, keepsNonGtm, seniorityOf, seniorityDrop } from "../lib/seniority";
 import { FUNCTIONS, GTM_FUNCTIONS } from "../lib/tableFields";
 
 let passed = 0;
@@ -34,7 +34,7 @@ for (const [title, fn, want] of cases) eq(`${want ? "keeps" : "drops"} "${title}
 console.log("\nGTM roles keep every seniority");
 for (const title of [
   "Fractional Account Executive", "Contract SDR", "Freelance Marketing Coordinator", "Fractional RevOps Analyst", "Interim Customer Success Manager",
-  "Partnerships Associate (Contract)", "Fractional Growth Marketer", "Product Marketing Manager (Fractional)", "Sales Enablement Specialist", "GTM Engineer (Contract)",
+  "Partnerships Manager (Contract)", "Fractional Growth Marketer", "Product Marketing Manager (Fractional)", "Sales Enablement Specialist", "GTM Engineer (Contract)",
   "Sales Engineer (Contract)", "Revenue Operations Analyst", "Director of Sales", "Brand Creative Director", "Marketing Art Director",
 ]) {
   check(`GTM: ${title}`, isGtmRole(title) && keepsNonGtm(title));
@@ -43,6 +43,20 @@ check("a title that names no function counts as GTM when a GTM function is on fi
 check("  but not with no function on file", !keepsNonGtm("Fractional Consultant (Contract)", null));
 check("  and not when the title shows a level below Director", !keepsNonGtm("Coordinator (Contract)", "Sales"));
 check("a title that names a function outside GTM is not GTM whatever is on file", !isGtmRole("Contract Bookkeeper", "Sales"));
+
+// DATA-3 (owner QA audit): Hiring now listed entry-level sales jobs for a fractional VP Sales. An entry-level job is
+// dropped in every function, GTM included. "Partnerships Associate (Contract)" stood in the keep list above until then.
+console.log("\nEntry-level jobs go, in GTM too");
+for (const title of [
+  "Client Sales Associate (Part-time)", "Mortgage Originator NO EXPERIENCE REQUIRED (Contract)", "Entry Level Life Insurance Sales Representative", "Entry-Level Marketing Coordinator",
+  "Insurance Agent (Part-time)", "Commission Only Sales Closer", "Sales Rep (Contract)", "Marketing Intern (Part-time)", "Junior Account Executive", "Sales Trainee",
+  "Partnerships Associate (Contract)", "Customer Success Representative (Contract)",
+]) {
+  check(`dropped: ${title}`, isEntryLevel(title) && !keepsNonGtm(title, "Sales") && seniorityDrop(title, "Sales") === "entry-level");
+}
+for (const title of ["Associate Director of Sales", "Sales Associate Manager (Contract)", "Director of Sales, Agent Channel", "Fractional Account Executive", "Contract SDR", "Fractional VP Sales", "Interim Head of Sales"]) {
+  check(`not entry level: ${title}`, !isEntryLevel(title) && keepsNonGtm(title, "Sales"));
+}
 
 console.log("\nOutside GTM: Director and above stay");
 for (const title of [
