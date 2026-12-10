@@ -12,7 +12,7 @@
  *                   (lib/moves.ts ctxProblems), and one function decides a company's way in (lib/wayIn.ts);
  *   FUNC-4          three named levels (warm, known, cold), the strongest first, never "warm" for a contact not met,
  *                   and one initials helper;
- *   DATA-2          never "strong" under 5 of 9, one wording, parts not on file said apart;
+ *   DATA-2          never "strong" under 5 of 9, one wording out of every part asked, parts not on file named;
  *   DATA-3          entry-level jobs dropped at intake and at read, leadership roles kept;
  *   DATA-4, DATA-9  the member's function is a strong weight in best fit, the quick chips are the saved ideal client's
  *                   ranges, and the map ranks by fit before the number of people known;
@@ -190,9 +190,20 @@ async function rules() {
   const under: string[] = [];
   for (let asked = 1; asked <= 10; asked++) for (let known = 0; known <= asked; known++) for (let m = 0; m <= known; m++) if (IC.fitBand(m, known, asked) === "Strong opportunity" && m * 9 < asked * 5) under.push(`${m}/${known}/${asked}`);
   check('never "strong" under 5 of 9 of what the ideal client names', under.length === 0 && IC.fitBand(3, 3, 9) !== "Strong opportunity" && IC.fitBand(7, 9, 9) === "Strong opportunity" && IC.fitBand(5, 5, 9) === "Strong opportunity", under.slice(0, 6));
-  check("one wording: parts not on file are neither a match nor a miss", IC.fitCountWords({ matched: 4, known: 5, asked: 9 }) === "4 of 5 known parts match, 4 not on file" && IC.fitCountWords({ matched: 7, known: 9, asked: 9 }) === "7 of 9 parts match" && IC.fitCountWords({ matched: 0, known: 0, asked: 9 }) === "Nothing on file to compare yet" && IC.fitCountWords({ matched: 0, known: 0, asked: 0 }) === "Set your ideal client to see fit");
+  check("one wording, out of every part asked (owner decision 2026-12-10)", IC.fitCountWords({ matched: 4, known: 5, asked: 9 }) === "4 of 9 parts match" && IC.fitCountWords({ matched: 7, known: 9, asked: 9 }) === "7 of 9 parts match" && IC.fitCountWords({ matched: 1, known: 1, asked: 1 }) === "1 of 1 part matches" && IC.fitCountWords({ matched: 0, known: 0, asked: 9 }) === "Nothing on file to compare yet" && IC.fitCountWords({ matched: 0, known: 0, asked: 0 }) === "Set your ideal client to see fit");
   const UM = await import("../app/post/ui3/model");
-  check("the list's count, the ring's hover text and the table's fit line are that one wording", UM.fitCount({ n: 4, of: 5, asked: 9 }) === "4 of 5 known parts match, 4 not on file" && /fitCountWords\(/.test(src("app/post/ui3/parts.tsx")) && /fitCount\(fit3\)/.test(src("app/post/crystal/CrystalBall.tsx")) && !("fitWords" in CM));
+  {
+    // 4 matched, 5 on file, 9 asked: "4 of 9" everywhere, and the hover names the 4 parts not on file.
+    const keys = ["industries", "sellsTo", "customerSize", "businessModel", "motion", "revenue", "employees", "dealSize", "countries"];
+    const traits = keys.map((k, n) => ({ key: k, label: UM.TRAIT_WORDS[k as keyof typeof UM.TRAIT_WORDS] ?? k, on: n < 4, ...(n >= 5 ? { unknown: true } : {}), value: n >= 5 ? UM.NOT_ON_FILE : "x" })) as never as import("../app/post/ui3/model").Trait[];
+    const f = { n: 4, of: 9, asked: 9, traits };
+    const gone = UM.fitMissing(f);
+    const named = UM.fitCountNamed(f);
+    check("4 matched, 5 on file, 9 asked reads 4 of 9, and the hover names the 4 parts not on file", UM.fitCount(f) === "4 of 9 parts match" && gone.length === 4 && named === `4 of 9 parts match. Not on file: ${gone.join(", ")}.` && IC.fitBand(4, 5, 9) !== "Strong opportunity", named);
+    const ring = src("app/post/ui3/parts.tsx");
+    check("the ring says the same count and lists the parts not on file on hover, focus or a tap (a phone has no hover)", /fitCountWords\(\{ matched: f\.n, known: 1, asked: Math\.max\(f\.asked \?\? of, of\) \}\)/.test(ring) && /Not on file: \$\{none\.join\(", "\)\}\./.test(ring) && /"pin"/.test(ring));
+  }
+  check("the list's count, the table's fit line, Warm rows, Hiring now and the connector are that one wording", /fitCountWords\(/.test(src("app/post/ui3/parts.tsx")) && /fitCount\(fit3\)/.test(src("app/post/crystal/CrystalBall.tsx")) && /fitMissingWords\(fitMissing\(fit3\)\)/.test(src("app/post/crystal/CrystalBall.tsx")) && /fitCountWords\(\{ matched: r\.fit, known: 1, asked: r\.fitOf \}\)/.test(src("app/post/network/WarmPaths.tsx")) && /fitMissingWords\(r\.fitMissing/.test(src("app/post/network/WarmPaths.tsx")) && /label: fitCount\(f\)/.test(src("app/post/hiring/hiringModel.ts")) && /matched: fitCount\(f\)/.test(src("lib/mcp/tools.ts")) && !("fitWords" in CM));
 
   console.log("\nDATA-3: Hiring now has no entry-level jobs");
   const S = await import("../lib/seniority");

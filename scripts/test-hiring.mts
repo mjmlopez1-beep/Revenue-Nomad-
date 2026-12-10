@@ -149,11 +149,10 @@ async function main() {
   const fHf = H.fitOf(rHf, me);
   check("another function: Not your function, and why", fHf.tier === 0 && fHf.label === "Not your function" && fHf.why === "RevOps, not Sales", fHf);
   const fNw = H.fitOf(rNw, me);
-  // Changed (owner QA audit DATA-2): the one wording is "N of M parts match", out of the parts on file.
+  // Changed (owner QA audit DATA-2): the one wording is "N of M parts match", out of every part asked.
   check("the ideal client matched: Strong, as the one fit counts it (3 of 3 parts match)", fNw.tier === 3 && fNw.label === "3 of 3 parts match" && fNw.why.includes("Health Care"), fNw);
   const fCp = H.fitOf(rCp, me);
-  // Changed (DATA-2): a part not on file is neither a match nor a miss, so it is counted apart ("2 of 2 known parts match, 1 not on file").
-  check("part of the ideal client not on file: the matched count of those on file, saying how many are missing", fCp.label === "2 of 2 known parts match, 1 not on file" && fCp.tier >= 1 && /not on file/i.test(fCp.why), fCp);
+  check("part of the ideal client not on file: the matched count of those asked, saying what is missing", fCp.label === "2 of 3 parts match" && fCp.tier >= 1 && /not on file/i.test(fCp.why), fCp);
   const fLl = H.fitOf(rLl, me);
   check("a known part that conflicts: the lowest fit, saying which", fLl.tier === 1 && /^EdTech, outside your industr/.test(fLl.why) && fLl.order < fCp.order, fLl);
   const nwNoHire = co("c_nw2", "Northwind Clinics", [role("e_nw2", "Sales")], { industry: "Health Care", employees: "51-200", revenue: "$5M-$20M" });

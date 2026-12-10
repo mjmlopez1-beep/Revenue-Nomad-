@@ -24,7 +24,7 @@
  *              again folds it. Nothing is picked until the member taps.
  */
 import { warmLine } from "@/lib/countRules";
-import { fitCountWords } from "@/lib/idealClient";
+import { fitCountWords, fitMissingWords } from "@/lib/idealClient";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { RouteType, WayBand, Zone } from "@/lib/paths/rank";
 import { WAY_AXIS, WAY_BANDS, ZONES, betweenWords, routeLabel, wayBandIdx } from "@/lib/paths/rank";
@@ -105,8 +105,9 @@ const sideBands = (rows: readonly WarmRow[], right: boolean, fallback: string) =
   return ix.length === 1 ? WAY_BANDS[ix[0]] : `${WAY_BANDS[ix[0]]} to ${WAY_BANDS[ix[ix.length - 1]]}`;
 };
 /** The one fit (app/post/ui3/model.ts fitCount): criteria of the ideal client matched, out of every one it names. */
-const fitOfWords = (r: Pick<WarmRow, "fit" | "fitOf" | "fitAsked">) => (r.fitOf ? fitCountWords({ matched: r.fit, known: r.fitOf, asked: Math.max(r.fitAsked ?? r.fitOf, r.fitOf) }) : "Nothing on file to compare yet");
-const fitLine = (r: WarmRow) => `Fits your ideal client: ${fitOfWords(r)}${r.fitWords.length ? ` (${listWords(r.fitWords)})` : ""}.`;
+const fitOfWords = (r: Pick<WarmRow, "fit" | "fitOf">) => (r.fitOf ? fitCountWords({ matched: r.fit, known: 1, asked: r.fitOf }) : "Nothing on file to compare yet");
+/** The open row's fit line: the count, which parts match, and the parts not on file by name (the detail a tap opens, so a phone reads it too). */
+const fitLine = (r: WarmRow) => [`Fits your ideal client: ${fitOfWords(r)}${r.fitWords.length ? ` (${listWords(r.fitWords)})` : ""}.`, r.fitOf ? fitMissingWords(r.fitMissing ?? []) : ""].filter(Boolean).join(" ");
 const listWords = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 type Filt = { ball?: boolean; list?: string | null; hiring?: boolean; fellow?: boolean; warm?: boolean };
@@ -716,7 +717,7 @@ function WarmTable({ rows, ex, cur, onPick }: { rows: WarmRow[]; ex: boolean; cu
       case "wpFit":
         return (
           <span className="wp-td2">
-            <span>{fitOfWords(w)}</span>
+            <span title={(w.fitOf && fitMissingWords(w.fitMissing ?? [])) || undefined}>{fitOfWords(w)}</span>
             <span className="wp-bar-t" aria-hidden>
               <span style={{ width: `${w.fitOf ? Math.round((w.fit / w.fitOf) * 100) : 0}%`, background: "#0B6B45" }} />
             </span>
@@ -884,7 +885,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
   const chips = (
     <div className="wp-chips">
       <span className={`wp-zchip wp-zchip-${r.zone}`}>{QUADRANTS[r.zone].title}</span>
-      <span className="wp-chip">Fit {fitOfWords(r)}</span>
+      <span className="wp-chip" title={(r.fitOf && fitMissingWords(r.fitMissing ?? [])) || undefined}>Fit {fitOfWords(r)}</span>
       {r.hiringNow && <span className="wp-chip wp-chip-hot">Hiring now</span>}
       {r.ball && <span className="wp-chip">In your Crystal Ball</span>}
     </div>
@@ -1106,7 +1107,7 @@ function ExampleAside({ r }: { r: WarmRow }) {
       </div>
       <div className="wp-chips">
         <span className={`wp-zchip wp-zchip-${r.zone}`}>{QUADRANTS[r.zone].title}</span>
-        <span className="wp-chip">Fit {fitOfWords(r)}</span>
+        <span className="wp-chip" title={(r.fitOf && fitMissingWords(r.fitMissing ?? [])) || undefined}>Fit {fitOfWords(r)}</span>
       </div>
       {rt ? (
         <>
