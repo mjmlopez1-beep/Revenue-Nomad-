@@ -22,7 +22,7 @@ import type { ActionResult, Cell, EngagementRec } from "@/lib/tableTypes";
 import { CompanyLogo, IconCheck, IconPlus, IconSearch, IconX, fmtMonth, monoTint, initials, post, val } from "../ui/shared";
 import { COMPANY_FILL, deriveAll, mySeats, shown, type CoInfo } from "./model";
 import { useExactFind } from "../ui/find";
-import { SeatHolderInput, Sheet, earnNote, useUi, type AddMode, type AddOpts } from "./ui";
+import { SeatHolderInput, Sheet, earnNote, useLayer, useUi, type AddMode, type AddOpts } from "./ui";
 import { MissingFacts, claimLine } from "./Drawer";
 import { VerifyChoices, doneWords, type VerifyDone } from "./Verify";
 import { confirmedWords, onPaidPlan } from "./display";
@@ -947,9 +947,8 @@ function DiscardAsk({ what, onKeep, onDiscard }: { what: string; onKeep: () => v
   const keepRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const id = useId();
-  useEffect(() => {
-    keepRef.current?.focus();
-  }, []);
+  // On the one overlay system: Keep editing takes focus, Tab stays inside, Escape keeps editing.
+  useLayer(boxRef, { onEscape: onKeep, tab: "trap", first: () => keepRef.current });
   return createPortal(
     <div className="am-ask-wrap" onMouseDown={(e) => e.target === e.currentTarget && onKeep()}>
       <div
@@ -959,14 +958,6 @@ function DiscardAsk({ what, onKeep, onDiscard }: { what: string; onKeep: () => v
         aria-modal="true"
         aria-labelledby={`${id}h`}
         aria-describedby={`${id}p`}
-        onKeyDown={(e) => {
-          if (e.key !== "Tab" || !boxRef.current) return;
-          const els = [...boxRef.current.querySelectorAll<HTMLElement>("button")];
-          const first = els[0];
-          const last = els[els.length - 1];
-          if (e.shiftKey && document.activeElement === first) (e.preventDefault(), last.focus());
-          else if (!e.shiftKey && document.activeElement === last) (e.preventDefault(), first.focus());
-        }}
       >
         <h3 className="am-ask-h" id={`${id}h`}>
           Discard {what}?
@@ -1461,29 +1452,21 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
     };
   }, [opener]);
 
-  // Esc asks first when something is typed (and steps back out of the question when it is up).
-  // It runs before the app's own Esc, which would close Add at once.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (askRef.current) {
-        e.stopPropagation();
-        e.preventDefault();
-        setAsk(null);
-        return;
-      }
-      if (!dirtyRef.current) return;
-      const t = e.target as Node | null;
-      const dialog = rootRef.current?.closest('[role="dialog"]');
-      // Another layer on top (the fact editor, a popover) takes its own Esc.
-      if (t && t !== document.body && !dialog?.contains(t)) return;
-      e.stopPropagation();
-      e.preventDefault();
-      setAsk({ then: onClose });
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  // Esc, on the one overlay system (app/ui/layer.tsx): it asks first when something is typed, leaves a filled-in field
+  // before it closes the form, and closes Add otherwise. The question itself (DiscardAsk) is the layer on top while it
+  // is up, so Esc there keeps editing. On a phone the Sheet is the layer and closes through leave() the same way.
+  const modalRef = useRef<HTMLDivElement>(null);
+  useLayer(modalRef, {
+    on: ui.layout !== "phone",
+    take: false,
+    tab: "trap",
+    onEscape: () => {
+      if (dirtyRef.current) return setAsk({ then: onClose });
+      const el = document.activeElement as HTMLInputElement | null;
+      if (el && modalRef.current?.contains(el) && el.matches("input, textarea") && el.value) return el.blur();
+      onClose();
+    },
+  });
 
   // The back gesture (phones) or Back (desktop) asks first too: the history entry is put back.
   const entry = useRef<{ state: unknown; url: string } | null>(null);
@@ -1925,22 +1908,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
     <>
       {createPortal(
         <div className="tp-modal-wrap" onMouseDown={(e) => e.target === e.currentTarget && leave()}>
-          <div
-            className="tp-modal am2-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label={title}
-            onKeyDown={(e) => {
-              // Tab stays inside the dialog.
-              if (e.key !== "Tab") return;
-              const els = [...e.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
-              if (!els.length) return;
-              const first = els[0];
-              const last = els[els.length - 1];
-              if (e.shiftKey && (document.activeElement === first || !e.currentTarget.contains(document.activeElement))) (e.preventDefault(), last.focus());
-              else if (!e.shiftKey && document.activeElement === last) (e.preventDefault(), first.focus());
-            }}
-          >
+          <div ref={modalRef} className="tp-modal am2-modal" role="dialog" aria-modal="true" aria-label={title}>
             <div className="tp-modal-head am2-head">
               <div className="am2-head-t">
                 <h2 className="tp-modal-title">{title}</h2>

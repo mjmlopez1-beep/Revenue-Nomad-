@@ -8,6 +8,7 @@ import { PageHead } from "./frames";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CompanyLogo } from "../../ui/shared";
+import { menuKeys, useLayer } from "../ui";
 import type { CoInfo } from "../model";
 import { Art, type ArtName } from "./illustrations";
 import { useSkinArt } from "./skinArt";
@@ -325,19 +326,17 @@ export function RowMenu({ label, items, title }: { label: string; items: MenuIte
     const left = Math.max(12, Math.min(r.right - w, document.documentElement.clientWidth - w - 12));
     const below = window.innerHeight - r.bottom > 300;
     setPos(below ? { top: r.bottom + 6, left } : { bottom: window.innerHeight - r.top + 6, left });
-    box.current?.querySelector<HTMLElement>("button:not([disabled])")?.focus();
-    const key = (e: KeyboardEvent) => e.key === "Escape" && (setOpen(false), btn.current?.focus());
     const out = (e: MouseEvent) => !box.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node) && setOpen(false);
     const away = () => setOpen(false);
-    document.addEventListener("keydown", key);
     document.addEventListener("mousedown", out);
     window.addEventListener("resize", away);
     return () => {
-      document.removeEventListener("keydown", key);
       document.removeEventListener("mousedown", out);
       window.removeEventListener("resize", away);
     };
   }, [open]);
+  // On the one overlay system: focus on its first item, Escape and Tab close it, focus back on its button.
+  useLayer(box, { on: open, onEscape: () => setOpen(false), tab: "close", first: (root) => root.querySelector<HTMLElement>('[role^="menuitem"]:not([disabled])'), restore: () => btn.current });
   return (
     <>
       <button type="button" className="m-more" ref={btn} aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen((x) => !x)}>
@@ -346,7 +345,7 @@ export function RowMenu({ label, items, title }: { label: string; items: MenuIte
       {open && (
         <>
           <div className="m-menu-scrim" onClick={() => setOpen(false)} />
-          <div className="m-menu" role="menu" ref={box} style={pos ? { position: "fixed", ...pos } : { position: "fixed", visibility: "hidden" }}>
+          <div className="m-menu" role="menu" ref={box} onKeyDown={menuKeys} style={pos ? { position: "fixed", ...pos } : { position: "fixed", visibility: "hidden" }}>
             {title && <p className="u3-menu-t">{title}</p>}
             {items.map((it) => (
               <button

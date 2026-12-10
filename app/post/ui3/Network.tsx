@@ -19,7 +19,8 @@ import { PageShell } from "./frames";
  * for a contacts file alone. Never another member's network: only the member's own sources.
  */
 import { HowThis } from "../HowThis";
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayer } from "../ui";
 import dynamic from "next/dynamic";
 import type { Me } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
@@ -673,8 +674,16 @@ function RelPop({ x, at, clientCos, byId, onClose }: { x: Person; at: { x: numbe
   if (how) rows.push(["network", "How you know them", how.t]);
   const from = [p.src.includes("google") ? "your Google contacts and calendar (dates only, never what was said)" : null, p.src.includes("messages") ? "your messages on Merlin" : null].filter(Boolean).join(" and ");
   const left = Math.max(12, Math.min(at.x, (typeof window !== "undefined" ? window.innerWidth : 1200) - 312));
+  // On the one overlay system, and kept whole on the screen: it opens above its chip when there is no room below.
+  const ref = useRef<HTMLDivElement>(null);
+  useLayer(ref, { onEscape: onClose, tab: "trap" });
+  const [top, setTop] = useState(at.y);
+  useLayoutEffect(() => {
+    const h = ref.current?.offsetHeight ?? 0;
+    setTop(Math.max(8, Math.min(at.y, window.innerHeight - h - 8)));
+  }, [at.y]);
   return (
-    <div className="m-menu relpop" role="dialog" aria-label={`Why ${x.band}`} style={{ position: "fixed", left, top: at.y }} onClick={(e) => e.stopPropagation()}>
+    <div ref={ref} className="m-menu relpop" role="dialog" aria-modal="true" aria-label={`Why ${x.band}`} style={{ position: "fixed", left, top }} onClick={(e) => e.stopPropagation()}>
       <p className="m-eyebrow muted">{x.band} relationship</p>
       <dl>
         {rows.map(([ic, k, v]) => (

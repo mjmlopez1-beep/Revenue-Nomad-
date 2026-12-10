@@ -27,7 +27,7 @@ import dynamic from "next/dynamic";
 import { MOVE_STAGES, STAGE_WORDS, isMoveStage, type IntroRec, type MoveStage, type PipelineRec } from "@/lib/pipeline";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { useToast } from "../../../../ui/shared";
-import { useUi } from "../../../ui";
+import { useLayer, useUi } from "../../../ui";
 import { useApp } from "../../../shell/pages";
 import { unlockFreeWords } from "../../../display";
 import { loadPipeline, pipelineAct, usePipeline } from "../../../pipelineStore";
@@ -198,7 +198,7 @@ export function Ui3Pipeline() {
     const paperCls = r.paper ? (r.paper.tone === "you" ? "hot" : r.paper.tone === "done" ? "forest" : r.paper.tone === "draft" ? "am" : "co") : "";
     const way = wayOf(r, routes.get(r.company)) ?? toWords(r);
     return (
-      <article
+      <section
         key={r.id}
         className={`pl-card${cur?.id === r.id ? " sel" : ""}`}
         draggable={!c.phone}
@@ -247,7 +247,7 @@ export function Ui3Pipeline() {
           )}
           <More label={`Move ${nameOf(r)} to another stage`} items={() => moveItems(r)} />
         </div>
-      </article>
+      </section>
     );
   };
   const onDrop = (k: ColKey) => (e: DragEvent) => {
@@ -629,41 +629,13 @@ function SidePanel({ label, back, onClose, children }: { label: string; back: st
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  useEffect(() => {
-    const was = document.activeElement as HTMLElement | null;
-    const t = setTimeout(() => {
-      const el = ref.current;
-      if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
-    }, 30);
-    const key = (e: KeyboardEvent) => {
-      const el = ref.current;
-      if (!el) return;
-      // A dialog opened over this one (a follow-up, the won sheet) keeps the keys.
-      const top = (document.activeElement as HTMLElement | null)?.closest?.("[role='dialog']");
-      if (top && top !== el) return;
-      if (e.key === "Escape" && !e.defaultPrevented) {
-        e.preventDefault();
-        closeRef.current();
-        return;
-      }
-      if (e.key !== "Tab") return;
-      const f = [...el.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])")].filter((x) => x.getClientRects().length > 0);
-      if (!f.length) return;
-      const at = document.activeElement;
-      if (e.shiftKey && (at === f[0] || at === el || !el.contains(at))) (e.preventDefault(), f[f.length - 1].focus());
-      else if (!e.shiftKey && (at === f[f.length - 1] || !el.contains(at))) (e.preventDefault(), f[0].focus());
-    };
-    document.addEventListener("keydown", key);
-    return () => {
-      clearTimeout(t);
-      document.removeEventListener("keydown", key);
-      // Back to the deal's card (it is still on the board), else to what had focus before.
-      setTimeout(() => {
-        const card = back ? document.querySelector<HTMLElement>(`[data-deal="${CSS.escape(back)}"]`) : null;
-        (card ?? (was?.isConnected ? was : null))?.focus({ preventScroll: true });
-      }, 0);
-    };
-  }, [back]);
+  // On the one overlay system (app/post/ui.tsx useLayer). Focus goes back to the deal's card when it is still on the board.
+  useLayer(ref, {
+    onEscape: () => closeRef.current(),
+    tab: "trap",
+    first: (root) => root.querySelector<HTMLElement>("[data-autofocus]") ?? root,
+    restore: () => (back ? document.querySelector<HTMLElement>(`[data-deal="${CSS.escape(back)}"]`) : null),
+  });
   return (
     <>
       <div className="w-drawer-scrim" onClick={onClose} />

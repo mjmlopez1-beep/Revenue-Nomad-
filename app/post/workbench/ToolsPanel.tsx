@@ -6,6 +6,7 @@
  * the run's drill-in (RunConfig); nothing here spends until that drill-in's Run.
  */
 import { useState } from "react";
+import { SidePanel } from "../ui";
 import { IconSearch, IconX } from "../../ui/shared";
 import type { RecordType, Row } from "../model";
 import { RunConfig } from "./RunConfig";
@@ -23,6 +24,7 @@ export function ToolsPanel({
   onDo,
   onRunDone,
   onClose,
+  take,
 }: {
   type: RecordType;
   ctx: ToolCtx;
@@ -36,11 +38,13 @@ export function ToolsPanel({
   onDo: (d: ToolDo) => void;
   onRunDone: (x: { col: string; scope: Row[]; done: number; spent: number }) => void;
   onClose: () => void;
+  /** false: the page shows the panel open from the start, so it leaves focus where it is. */
+  take?: boolean;
 }) {
   const [q, setQ] = useState("");
   const items = itemsFor(type, ctx, tab, q);
   return (
-    <aside className="wb-tools" aria-label="Tools">
+    <SidePanel className="wb-tools" label="Tools" onClose={onClose} take={take}>
       {run ? (
         <RunConfig key={run} type={type} col={run} rows={rows} picked={picked} onBack={() => onRun(null)} onDone={onRunDone} />
       ) : (
@@ -81,6 +85,6 @@ export function ToolsPanel({
           </div>
         </div>
       )}
-    </aside>
+    </SidePanel>
   );
 }

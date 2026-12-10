@@ -21,6 +21,7 @@ import type { Crumb } from "../shell/Header";
 import { useApp } from "../shell/pages";
 import { useKnown, usePaths } from "../network/usePaths";
 import { store } from "../hooks";
+import { menuKeys, useLayer } from "../ui";
 import { Art, MarkIcon } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { warmPathsTotal } from "@/lib/paths/types";
@@ -314,7 +315,7 @@ export function Ui3Nav({
         )}
       </nav>
       <div className="m-nav-foot m-account">
-        <button type="button" className="m-user" ref={accountRef} onClick={onAccount} aria-haspopup="menu">
+        <button type="button" className="m-user" ref={accountRef} onClick={onAccount} aria-haspopup="menu" aria-label={`Your account: ${me.name || "you"}${sub ? ` ${sub}` : ""}`}>
           <span className="m-av">{initialsOf(me.name || "You")}</span>
           <span className="u3-ellip">
             <b>{me.name}</b>
@@ -340,18 +341,14 @@ export function Ui3GearMenu({ groups, anchor, onNav, onClose, theme, setTheme }:
   useEffect(() => {
     const r = anchor.getBoundingClientRect();
     setPos({ left: Math.max(8, r.left), bottom: window.innerHeight - r.top + 8 });
-    ref.current?.querySelector<HTMLElement>("button")?.focus();
-    const key = (e: KeyboardEvent) => e.key === "Escape" && (onClose(), anchor.focus());
     const out = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && !anchor.contains(e.target as Node) && onClose();
-    document.addEventListener("keydown", key);
     document.addEventListener("mousedown", out);
-    return () => {
-      document.removeEventListener("keydown", key);
-      document.removeEventListener("mousedown", out);
-    };
+    return () => document.removeEventListener("mousedown", out);
   }, [anchor, onClose]);
+  // On the one overlay system: focus on its first item, Escape and Tab close it, focus back on the gear.
+  useLayer(ref, { onEscape: onClose, tab: "close", first: (root) => root.querySelector<HTMLElement>("button"), restore: () => anchor });
   return (
-    <div className="m-menu u3 u3-gear" role="menu" ref={ref} style={pos ? { position: "fixed", left: pos.left, bottom: pos.bottom } : { visibility: "hidden" }}>
+    <div className="m-menu u3 u3-gear" role="menu" ref={ref} onKeyDown={menuKeys} style={pos ? { position: "fixed", left: pos.left, bottom: pos.bottom } : { visibility: "hidden" }}>
       {groups.more.map((it) => (
         <button key={it.key} type="button" role="menuitem" onClick={() => (onClose(), onNav(it.nav))} aria-current={it.current ? "page" : undefined}>
           <Ic n={it.icon} />
@@ -547,12 +544,8 @@ export function Ui3TabBar({ groups, onNav, onMore, moreOpen, moreRef }: { groups
 
 export function Ui3More({ groups, onNav, onClose, theme, setTheme }: { groups: U3Groups; onNav: (n: NavItem2) => void; onClose: () => void; theme?: Ui3Theme; setTheme?: (t: Ui3Theme) => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>("a,button")?.focus();
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, [onClose]);
+  // On the one overlay system: focus on its first page, Tab stays inside, Escape closes it, focus back on More.
+  useLayer(ref, { onEscape: onClose, tab: "trap", first: (root) => root.querySelector<HTMLElement>("a,button") });
   const sec = (title: string, items: U3Item[]) =>
     items.length ? (
       <section className="u3-more-sec">
@@ -581,7 +574,7 @@ export function Ui3More({ groups, onNav, onClose, theme, setTheme }: { groups: U
   const find = [...groups.top, ...groups.find].filter((x) => !(TABS as readonly string[]).includes(x.key));
   return (
     <div className="m-scrim u3" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="m-sheet u3-more" role="dialog" aria-label="More" ref={ref}>
+      <div className="m-sheet u3-more" role="dialog" aria-modal="true" aria-label="More" ref={ref}>
         {sec("Find", find)}
         {sec("Work", groups.work)}
         {sec("Community", groups.community)}

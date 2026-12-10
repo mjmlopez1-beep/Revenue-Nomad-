@@ -7,7 +7,8 @@
  * sent from here except "Send from your Gmail", on the member's tap, and only when that is switched on.
  * Sharing stays blocked until the ready check is clear, and the reasons are listed.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useLayer } from "../../../ui/layer";
 import type { View3 } from "@/lib/proposals/p3/server";
 import { day } from "../api";
 import { Ic } from "../icons";
@@ -42,10 +43,13 @@ export function SharePanel({ v, busy, onClose, onLive, onMark, onDays, onFix, on
   const s = v.proposal.signer;
   const expiry = live && v.expiresAt ? `Link works until ${day(v.expiresAt)}` : live ? "Link never expires" : v.linkDays ? `Link works for ${v.linkDays} days once live` : "Link will never expire";
   const setLive = () => (setDrop(false), setConfirm(true));
+  // On the one overlay system: Escape steps back one thing at a time (the status menu, the question, then the panel).
+  const rootRef = useRef<HTMLDivElement>(null);
+  useLayer(rootRef, { id: confirm ? "confirm" : "panel", tab: confirm ? "trap" : "free", onEscape: () => (confirm ? setConfirm(false) : drop ? setDrop(false) : onClose()), first: (root) => root.querySelector<HTMLElement>(confirm ? ".ps-btn.solid" : "button, input") });
 
   if (confirm)
     return (
-      <div className="ps-modal" role="alertdialog" aria-modal="true" aria-labelledby="ps-live-h">
+      <div ref={rootRef} className="ps-modal" role="alertdialog" aria-modal="true" aria-labelledby="ps-live-h">
         <div className="ps-sheet">
           <div className="ps-art" aria-hidden><i style={{ background: br.cover }} /><b /><span><Ic n="link" s={22} /></span></div>
           <h2 id="ps-live-h">Set page to live?</h2>
@@ -65,7 +69,7 @@ export function SharePanel({ v, busy, onClose, onLive, onMark, onDays, onFix, on
     );
 
   return (
-    <div className="ps-panel" role="dialog" aria-label="Share">
+    <div ref={rootRef} className="ps-panel" role="dialog" aria-label="Share">
       {view === "main" ? (
         <>
           <label className="ps-title"><input defaultValue={v.proposal.title} disabled={live || accepted} aria-label="Page title" onBlur={(e) => e.target.value.trim() && e.target.value !== v.proposal.title && onTitle(e.target.value)} /><Ic n="pencil" s={14} /></label>

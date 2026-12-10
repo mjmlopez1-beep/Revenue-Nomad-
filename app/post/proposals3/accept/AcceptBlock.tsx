@@ -7,7 +7,8 @@
  * name. One person signs for the client; others can be named beside them. The member's standing
  * terms are an agreement the signer ticks. Nothing here sends anything.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLayer } from "../../../ui/layer";
 import type { P3AcceptCfg } from "@/lib/proposals/p3/types";
 import { AcceptButton } from "../../../sign/Client3";
 import "../quote/quote.css";
@@ -23,12 +24,9 @@ export function AcceptBlock({ signer, cfg, hasTerms, locked, onPatch }: { signer
   const [open, setOpen] = useState(false);
   const [c, setC] = useState<P3AcceptCfg>(cfg ?? { others: [], agreeTerms: true });
   useEffect(() => setC(cfg ?? { others: [], agreeTerms: true }), [cfg]);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), e.preventDefault(), setOpen(false));
-    window.addEventListener("keydown", close, true);
-    return () => window.removeEventListener("keydown", close, true);
-  }, [open]);
+  // On the one overlay system: focus goes in, Escape closes it and goes no further, focus goes back to the pencil.
+  const popRef = useRef<HTMLDivElement>(null);
+  useLayer(popRef, { on: open && !locked, onEscape: () => setOpen(false), tab: "free" });
   const save = (next: P3AcceptCfg) => (setC(next), onPatch({ accept: { others: next.others.filter((o) => o.name.trim() || o.email.trim()), agreeTerms: next.agreeTerms } }));
   const other = (i: number, p: Partial<{ name: string; email: string }>) => save({ ...c, others: c.others.map((o, j) => (j === i ? { ...o, ...p } : o)) });
   const people = [signer?.name ?? "", ...c.others.map((o) => o.name || o.email)];
@@ -44,7 +42,7 @@ export function AcceptBlock({ signer, cfg, hasTerms, locked, onPatch }: { signer
           </button>
         )}
         {open && !locked ? (
-          <div className="q-menu q-menu-wide ab-pop" role="dialog" aria-label="E-signatures">
+          <div ref={popRef} className="q-menu q-menu-wide ab-pop" role="dialog" aria-label="E-signatures">
             <b className="ab-h">E-signatures</b>
             <p className="q-hint">The client signs when they accept.</p>
             <label className="q-toggle">

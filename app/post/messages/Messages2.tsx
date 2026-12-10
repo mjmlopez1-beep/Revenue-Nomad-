@@ -38,7 +38,7 @@ import { clientKinds, seatWords } from "@/lib/partners";
 import { draftMessage, draftWords, type DraftFacts, type DraftReason } from "@/lib/messagesDraft";
 import { HIDDEN_COMPANY } from "@/lib/tableFields";
 import { IconChevron, IconPlus, IconSearch, LockedName, TileLogo, errorText, initials, useToast, val } from "../../ui/shared";
-import { FactCell, askSpend, needsSpendConfirm, spendWhat, tellCapped, useFocusTrap, useUi } from "../ui";
+import { FactCell, askSpend, needsSpendConfirm, spendWhat, tellCapped, useLayer, useUi } from "../ui";
 import { companyOpensNow } from "../price";
 import type { FactRef } from "../model";
 import { useApp } from "../shell/pages";
@@ -131,7 +131,9 @@ interface Pick {
 
 const firstOf = (n: string) => n.trim().split(/\s+/)[0] || n;
 /** "Software companies" reads "software companies" mid-sentence; "US", "SaaS" and "B2B" stay as they are. */
-const midSentence = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+// An ordinary first word is lowered ("Software companies" reads "Serves software companies"); a name written in its own
+// capitals keeps them ("SaaS" never reads "saaS", UX-12).
+const midSentence = (s: string) => (/^[A-Z][a-z]+(?![A-Za-z])/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
 /* ---------- the page ---------- */
 
@@ -714,7 +716,6 @@ function KindPill({ k }: { k: Kind }) {
 /** A phone's conversation or new message: the visible part of the screen, so the composer rides above the keyboard. Esc closes it. */
 function PhoneLayer({ children, onClose }: { children: ReactNode; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  useFocusTrap(ref, true);
   useLayoutEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
@@ -735,14 +736,12 @@ function PhoneLayer({ children, onClose }: { children: ReactNode; onClose: () =>
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    ref.current?.focus({ preventScroll: true });
     return () => {
       document.body.style.overflow = prev;
-      document.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, []);
+  // On the one overlay system: the layer takes focus, Tab stays inside, Escape closes it, focus goes back.
+  useLayer(ref, { onEscape: onClose, tab: "trap", first: (root) => root });
   return (
     <div ref={ref} className="ms2-layer" role="dialog" aria-modal tabIndex={-1} aria-label="Conversation">
       {children}

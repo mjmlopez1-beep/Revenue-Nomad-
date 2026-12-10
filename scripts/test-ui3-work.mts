@@ -21,6 +21,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+/**
+ * Every dialog, drawer and menu is on the one overlay system now (app/ui/layer.tsx useLayer; owner's QA Dec 2026, UX-1 and UX-3), so the
+ * keys live there once: Tab kept inside a modal layer, Escape to the top layer only, focus handed back to the opener. The browser proof
+ * is scripts/test-overlays.mts.
+ */
+const LAYER_SRC = readFileSync(path.join(ROOT, "app/ui/layer.tsx"), "utf8");
+const LAYER_KEYS = /e\.key === "Escape"/.test(LAYER_SRC) && /e\.key === "Tab" && root/.test(LAYER_SRC) && /o\.current\.restore\?\.\(\)/.test(LAYER_SRC);
+
 const dir = mkdtempSync(path.join(tmpdir(), "rn-ui3work-"));
 const DAY = 86_400_000;
 const t0 = Date.now();
@@ -487,7 +495,7 @@ async function main() {
     check("M4: each card offers Preview all steps before Use template (a dialog button, keyboard reachable)", /aria-haspopup="dialog" aria-label=\{`Preview every step of \$\{t\.t\}, with its cost and where you approve`\} onClick=\{\(\) => setPrev\(t\)\}>\s*Preview all steps/.test(page) && page.indexOf("Preview all steps") < page.indexOf("Use template", page.indexOf("Preview all steps")));
     check("M4: the preview draws planStages with each step's cost and the spending line, and its own Use template", /planStages\(t\.cfg, prices, paid\)\.map/.test(page) && /<span className="wf3-prev-cost">\{l\.cost\}<\/span>/.test(page) && /planSpendLine\(t\.cfg, prices, paid\)/.test(page));
     const parts = readFileSync(path.join(ROOT, "app/post/ui3/work/parts.tsx"), "utf8");
-    check("M4: the preview is a dialog: Tab stays inside it, Esc closes it and focus goes back to the button that opened it", /e\.key === "Tab" && ref\.current/.test(parts) && /e\.key !== "Escape"/.test(parts) && /was\?\.focus\?\.\(/.test(parts) && /role="dialog" aria-modal="true"/.test(parts));
+    check("M4: the preview is a dialog: Tab stays inside it, Esc closes it and focus goes back to the button that opened it", /useLayer\(ref, \{ onEscape: onClose, tab: "trap"/.test(parts) && /role="dialog" aria-modal="true"/.test(parts) && LAYER_KEYS);
     const css = readFileSync(path.join(ROOT, "app/post/ui3/work/workflows/workflows.css"), "utf8");
     check("M4: on a phone the preview scrolls inside the screen and Use template stays at its foot; steps wrap", /\.m-sheet:has\(\.wf3-prev\) \{ max-height: calc\(100vh - 32px\); overflow-y: auto; \}/.test(css) && /\.m-sheet:has\(\.wf3-prev\) \.m-acts \{ position: sticky;/.test(css) && /\.wf3-prev-step \{ display: flex; flex-wrap: wrap;/.test(css) && !/wf3-mini[^}]*text-overflow/.test(css));
   }
@@ -521,7 +529,7 @@ async function main() {
     const am = src("app/post/AddModal.tsx");
     check("K1: Add what you know moves focus into the sheet when it opens (a field first)", /Opened by keyboard \(journey K1\)/.test(am) && /if \(!box \|\| box\.contains\(document\.activeElement\)\) return;/.test(am));
     const pl = src("app/post/ui3/work/pipeline/PipelinePage.tsx");
-    check("K2: the deal panel takes focus, keeps Tab inside, closes on Escape and gives focus back to the deal's card", /function SidePanel\(/.test(pl) && /el\.focus\(\{ preventScroll: true \}\)/.test(pl) && /e\.key === "Escape"/.test(pl) && /\[data-deal="\$\{CSS\.escape\(back\)\}"\]/.test(pl) && /<SidePanel key=/.test(pl));
+    check("K2: the deal panel takes focus, keeps Tab inside, closes on Escape and gives focus back to the deal's card", /function SidePanel\(/.test(pl) && /useLayer\(ref, \{\s*onEscape: \(\) => closeRef\.current\(\),\s*tab: "trap"/.test(pl) && /\[data-deal="\$\{CSS\.escape\(back\)\}"\]/.test(pl) && /<SidePanel key=/.test(pl) && LAYER_KEYS);
     const dd = src("app/post/pipeline/DealDrawer.tsx");
     check("K2: Add the value puts focus in the value field; Save and Cancel put it back on the link", /autoFocus value=\{val\}/.test(dd) && /linkRef\.current\?\.focus/.test(dd) && /onClick=\{close\}/.test(dd));
     const L = (h: string) => { const c = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };

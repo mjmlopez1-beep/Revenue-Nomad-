@@ -280,9 +280,11 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
   const subRef = useRef(sub);
   subRef.current = sub;
   // Esc on a screen here: never while typing in a field; else one step up, to the list (asking first when there is work to lose).
+  // Never out of the editor (UX-16): with a proposal open Esc closes a menu and nothing else. Leaving is "Back to Proposals".
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || !isSub(subRef.current)) return;
+      if (subRef.current.pr) return;
       e.preventDefault();
       const el = e.target as HTMLElement | null;
       if (el?.closest("input, textarea, select, [contenteditable='true']")) return;

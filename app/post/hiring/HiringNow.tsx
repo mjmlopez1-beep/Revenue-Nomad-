@@ -204,12 +204,7 @@ export function HiringNow() {
     if (r.e) markSeen([r.e.id]);
   };
   const closeAside = () => (setAside(null), setSel(null));
-  useEffect(() => {
-    if (!aside) return;
-    const k = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector("[role=dialog]") && closeAside();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [aside]);
+  // Escape is the panel's own (SidePanel, on the one overlay system).
 
   /* ----- actions ----- */
   const companies = (rs: Row[]) => {

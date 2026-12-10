@@ -16,7 +16,8 @@
  * uses. The term (months, notice) is the engagement's, shown and edited in the Total widget: it is
  * never a quantity, so a monthly fee is never multiplied into a headline number.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayer } from "../../../ui/layer";
 import { CADENCES, PER, QTY_NOTE, QUOTE_COLUMNS, TERMINATION, headline, money$, rowPrice, sectionsOf, subtotalWords, totals, type Cadence, type Discount, type Money, type MoneyPick, type MoneyRow, type MoneySection, type QuoteColumn } from "@/lib/proposals/p3/money";
 import "./quote.css";
 
@@ -412,13 +413,14 @@ export function QuoteBlock({ money, role, locked, pick, onPick, onSave }: { mone
   const [pop, setPop] = useState<{ kind: "price" | "row" | "sec" | "plan" | "add" | "tab"; id: string } | null>(null);
   const [shut, setShut] = useState<Record<string, boolean>>({});
   const [tabPick, setTabPick] = useState<"recurring" | "once" | null>(null);
-  useEffect(() => {
-    if (!pop) return;
-    // Escape closes the popover and goes no further: the editor around it has its own Escape.
-    const close = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), e.preventDefault(), setPop(null));
-    window.addEventListener("keydown", close, true);
-    return () => window.removeEventListener("keydown", close, true);
-  }, [pop]);
+  // The open menu or popover, on the one overlay system: focus goes in, Escape closes it and goes no further, focus goes back to its button.
+  const quoteRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLElement | null>(null);
+  const popKey = pop ? `${pop.kind}:${pop.id}` : null;
+  useLayoutEffect(() => {
+    popRef.current = popKey ? (quoteRef.current?.querySelector<HTMLElement>(".q-pop, .q-menu") ?? null) : null;
+  }, [popKey]);
+  useLayer(popRef, { on: !!pop, id: popKey, onEscape: () => setPop(null), tab: "free" });
   if (locked) return <QuoteView m={m} role={role} pick={pick} onPick={onPick} />;
 
   /** The quote with its sections written down, so a row can be moved, a section renamed or deleted. */
@@ -487,7 +489,7 @@ export function QuoteBlock({ money, role, locked, pick, onPick, onSave }: { mone
   );
 
   return (
-    <div className="q q-edit" onClick={() => pop && setPop(null)}>
+    <div ref={quoteRef} className="q q-edit" onClick={() => pop && setPop(null)}>
       <div className="q-tabs" role="tablist" aria-label="Billing">
         {tabs.map((t) =>
           is("tab", t) ? (

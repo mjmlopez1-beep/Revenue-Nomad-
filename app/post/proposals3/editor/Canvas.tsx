@@ -19,6 +19,7 @@ import { BlockBody, blockLook } from "../../../sign/Client3";
 import { QuoteBlock } from "../quote/QuoteBlock";
 import { AcceptBlock } from "../accept/AcceptBlock";
 import { usd } from "../api";
+import { useLayer } from "../../../ui/layer";
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 import { Ic } from "../icons";
 import { Rich, bodyOf, htmlOf, itemsOf, textOf, type Item } from "../rich";
@@ -155,6 +156,9 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
   const [dropAt, setDropAt] = useState<string | null>(null);
   const pic = useRef<HTMLInputElement | null>(null);
   const picFor = useRef<string | null>(null);
+  // A block's menu, its style box and the add menu, on the one overlay system: Escape closes the one open (UX-16).
+  const popRef = useRef<HTMLDivElement>(null);
+  useLayer(popRef, { on: !!menu || !!plus, id: menu ? `${menu.id}.${menu.k}` : plus, onEscape: () => (setMenu(null), setPlus(null)), tab: "free" });
   useEffect(() => {
     if (!menu && !plus) return;
     const off = (e: MouseEvent) => !(e.target as HTMLElement).closest(".pe-pop, .pe-tb, .pe-plus") && (setMenu(null), setPlus(null));
@@ -210,7 +214,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
         {b.kind === "accept" ? <span className="pe-pill"><button type="button" className="pe-wide" onClick={onDetails}><Ic n="pencil" s={14} /> Who signs</button></span> : null}
         {b.kind === "proof" ? <span className="pe-pill"><button type="button" className="pe-wide" onClick={() => onLibrary("stories")}><Ic n="plus" s={14} /> Success story</button></span> : null}
         {menu?.id === b.id && menu.k === "more" ? (
-          <div className="pe-pop" role="menu">
+          <div ref={popRef} className="pe-pop" role="menu">
             {code ? null : <button type="button" role="menuitem" onClick={() => (setMenu(null), onAsk(b.id))}><Ic n="spark" /> Ask Merlin to rewrite it</button>}
             {code || b.kind === "cover" ? null : (
               <div className="pe-pop-row" role="group" aria-label="Layout">
@@ -224,7 +228,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
           </div>
         ) : null}
         {menu?.id === b.id && menu.k === "style" ? (
-          <div className="pe-pop pe-stylepop" role="dialog" aria-label="Block style">
+          <div ref={popRef} className="pe-pop pe-stylepop" role="dialog" aria-label="Block style">
             <p>Background</p>
             <div className="pe-sws">
               {([["paper", "Light"], ["accent", "Client colour"], ["dark", "Dark"]] as const).map(([k, n]) => <button key={k} type="button" aria-pressed={bg === k} onClick={() => setStyle(b, { bg: k, image: undefined })}><i className={`pe-sw ${k}`} />{n}</button>)}
@@ -253,7 +257,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
     >
       <button type="button" aria-label="Add a block here" aria-expanded={plus === b.id} onClick={() => setPlus(plus === b.id ? null : b.id)}><Ic n="plus" s={16} /></button>
       {plus === b.id ? (
-        <div className="pe-pop pe-new" role="menu">
+        <div ref={popRef} className="pe-pop pe-new" role="menu">
           <button type="button" role="menuitem" onClick={() => (setPlus(null), patch({ addBlock: { title: "New section", after: b.id } }))}><Ic n="doc" /><span><b>Blank</b><em>A text block to write in</em></span></button>
           <button type="button" role="menuitem" onClick={() => scrollTo("investment")}><Ic n="grid" /><span><b>Quote</b><em>The pricing table. Already on the page: go to it</em></span></button>
           <button type="button" role="menuitem" onClick={() => scrollTo("accept")}><Ic n="check" /><span><b>Accept</b><em>One per page. Already on the page: go to it</em></span></button>

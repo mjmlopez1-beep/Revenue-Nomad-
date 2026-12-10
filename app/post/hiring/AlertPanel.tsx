@@ -11,6 +11,7 @@
  * The member's other saved lists of roles are listed with their own switch (op "alert").
  */
 import { useEffect, useState } from "react";
+import { SidePanel } from "../ui";
 import type { IntegrationsView } from "@/lib/notify/types";
 import type { SavedViewRec } from "@/lib/tableTypes";
 import { IconX } from "../../ui/shared";
@@ -87,7 +88,7 @@ export function AlertPanel({
     </button>
   );
   return (
-    <aside className="wb-tools hn-drawer" aria-label="Saved view and alert">
+    <SidePanel className="wb-tools hn-drawer" label="Saved view and alert" onClose={onClose}>
       <form
         className="hn-dr hn-alert"
         onSubmit={(e) => {
@@ -176,6 +177,6 @@ export function AlertPanel({
           </button>
         </div>
       </form>
-    </aside>
+    </SidePanel>
   );
 }

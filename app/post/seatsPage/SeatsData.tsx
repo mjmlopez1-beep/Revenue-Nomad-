@@ -25,7 +25,7 @@ import { NoteSheet } from "../MoveNote";
 import { PassSheet } from "../PeerSheets";
 import { store } from "../hooks";
 import { absolutePlace, activeCount, criteriaOf, hiredOn, icpEmpty, icpSourceWords, isOpenRole, namedFn, suggestHiredFn, withIcpSpelled, type CoInfo, type Row, type SortKey, type Tab } from "../model";
-import { useUi } from "../ui";
+import { SidePanel, useUi } from "../ui";
 import { pipelineAct } from "../pipelineStore";
 import { askGo, useApp } from "../shell/pages";
 import { VerifyHost, VerifyPanel, type VerifyTarget } from "../Verify";
@@ -95,6 +95,8 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
     setSelected(new Set());
     setVerify(null);
   }, [tab, t.filters, pageSize]);
+  // Another tab is another list: its side panel closes with it (QA audit 2026-12-10, UX-1).
+  useEffect(() => setToolsOpen(false), [tab]);
   const pickedRows = inView.filter((r) => selected.has(r.key));
   const saveCols = (next: string[]) => {
     setPicked(next);
@@ -271,7 +273,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
   const vocab: AskVocab = useMemo(() => ({ myFn: me.function ?? null, hasIcp }), [me.function, hasIcp]);
   const toolCtx = { me: live, network: c.network, close: live.plan?.canClose ?? true };
   const aside = verify ? (
-    <aside className="wb-tools" aria-label="Verify">
+    <SidePanel className="wb-tools" label="Verify" onClose={() => setVerify(null)}>
       <VerifyPanel
         t={verify.t}
         title={verify.t.named && verify.r.e?.cells.operator?.s === "value" ? verify.r.e.cells.operator.v : "Nobody named yet"}
@@ -281,7 +283,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
         onMine={() => c.openSeats(verify.t.engagementId)}
         onAdd={() => c.openCompany(verify.r.i.c.id, verify.r.key)}
       />
-    </aside>
+    </SidePanel>
   ) : toolsOpen ? (
     <ToolsPanel type="engagements" ctx={toolCtx} tab={toolsTab} onTab={setToolsTab} run={run} onRun={setRun} rows={inView} picked={pickedRows} onDo={onDo} onRunDone={runDone} onClose={() => setToolsOpen(false)} />
   ) : null;

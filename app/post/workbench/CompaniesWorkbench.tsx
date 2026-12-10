@@ -630,7 +630,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
           )}
         </section>
         {toolsShown && (
-          <ToolsPanel type={type} ctx={toolCtx} tab={toolsTab} onTab={setToolsTab} run={run} onRun={setRun} rows={inView} picked={pickedRows} onDo={onDo} onRunDone={runDone} onClose={() => setToolsOpen(false)} />
+          <ToolsPanel type={type} ctx={toolCtx} tab={toolsTab} onTab={setToolsTab} run={run} onRun={setRun} rows={inView} picked={pickedRows} onDo={onDo} onRunDone={runDone} onClose={() => setToolsOpen(false)} take={toolsOpen !== null} />
         )}
       </div>
 

@@ -26,7 +26,8 @@
  * Other members' networks stay private: "You know" is built from the member's own sources only.
  */
 import { NotForMe } from "../../../NotForMe";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayer } from "../../../ui";
 import type { FractionalRec } from "@/lib/tableTypes";
 import { KNOWN_WORDS, type LeadRec, type PeerRec, type TeamRec } from "@/lib/peersCore";
 import { INVITE_EARN_RULE } from "@/lib/tableFields";
@@ -43,7 +44,7 @@ import { CardPanel, MutedList, PassButtonFor, RowAction, Teams, YourCard } from 
 import { FX_CHIPS, FX_VIEWS, askFx, commonWords, fxAny, fxChipCounts, fxFlip, fxNone, fxPickers, fxRows, fxViewCounts, keyOf, leadTitle, leadsWord, directoryRecords, seatsLine, type FxCtx, type FxFilters, type FxView } from "../../../fractionalsModel";
 import { partnerGroups, seatLead, holderIsMember } from "../../../partnersModel";
 import { shown as cellShown } from "../../../model";
-import { Av, Band, Chips, CoMark, Failed, Sheet, Skel, Tabs, WorkMain, useCoFinder } from "../parts";
+import { Av, Band, Chips, CoMark, Failed, Sheet, Skel, Tabs, WorkMain, useCoFinder, useDialog } from "../parts";
 import { RowMenu } from "../../parts";
 import { WIc } from "../icons";
 import "../../../workbench/workbench.css";
@@ -170,20 +171,12 @@ export function Ui3Community({ tab: tab0 }: { tab: CommunityTab }) {
 
 /** Today's card panels (a fractional's card, Your card) in a panel from the right. */
 function Side({ onClose, label, children }: { onClose: () => void; label: string; children: ReactNode }) {
-  // Esc closes the panel (the page stays: the new design's pages are places, not layers).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      e.preventDefault();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // On the one overlay system: focus goes in, Tab stays inside, Esc closes the panel (the page stays), focus goes back.
+  const ref = useDialog(onClose);
   return (
     <>
       <div className="w-drawer-scrim" onClick={onClose} />
-      <div className="w-drawer wide cm3-side w3-host" role="dialog" aria-modal="true" aria-label={label}>
+      <div ref={ref} className="w-drawer wide cm3-side w3-host" role="dialog" aria-modal="true" aria-label={label}>
         {children}
       </div>
     </>
@@ -400,7 +393,7 @@ function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalR
   const complement = !r.fn || !myFn ? null : r.fn !== myFn ? `Works beside your ${myFn} work: ${r.fn}` : `Same function: someone to pass the clients you can't take`;
   const cw = r.common;
   return (
-    <article className="cm-card" onClick={onOpen} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onOpen()} aria-label={`${nameOf(r)}, ${leadTitle(r)}`}>
+    <section className="cm-card" onClick={onOpen} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onOpen()} aria-label={`${nameOf(r)}, ${leadTitle(r)}`}>
       <div className="cm-card-h">
         <Av name={r.locked ? "?" : nameOf(r)} s={56} />
         <div style={{ minWidth: 0 }}>
@@ -468,7 +461,7 @@ function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalR
           )}
         </div>
       </div>
-    </article>
+    </section>
   );
 }
 
@@ -622,24 +615,16 @@ function Circle({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["view"
  */
 function HowCredits() {
   const [open, setOpen] = useState(false);
-  // Esc closes the panel (and nothing else).
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      setOpen(false);
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [open]);
+  // On the one overlay system: focus goes in, Esc closes the panel (and nothing else), focus goes back to its link.
+  const ref = useRef<HTMLDivElement>(null);
+  useLayer(ref, { on: open, onEscape: () => setOpen(false), tab: "free" });
   return (
     <span className="cm3-how">
       <button type="button" className="w-link" aria-expanded={open} onClick={() => setOpen((x) => !x)}>
         How credits work
       </button>
       {open && (
-        <div className="m-panel cm3-how-p" role="region" aria-label="How credits work">
+        <div ref={ref} className="m-panel cm3-how-p" role="region" aria-label="How credits work">
           <ul>
             <li>Seeing fellow fractionals and messaging them never costs a credit.</li>
             <li>Invite a fractional. {INVITE_EARN_RULE}</li>
