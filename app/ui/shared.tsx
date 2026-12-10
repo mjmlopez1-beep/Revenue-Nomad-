@@ -170,6 +170,21 @@ export type ViewResult =
  * `etag`: the ETag of the table the page holds (the last one it drew). Unchanged, the server answers 304 with the
  * version in x-view-version, not the whole table again (rel19: the minute's refresh downloaded megabytes for nothing).
  */
+/**
+ * Before the whole table is read on a page load: let the small reads the page draws from land and paint. Reading a big
+ * table holds the page for about a second, and once an unchanged table comes back at once (a 304) that second fell on
+ * top of the page's first content: Warm Paths drew later than when the table took a second to download (qa-perf PERF-1).
+ * At most SMALL_READS_FIRST_MS, then one more moment for the page to draw them.
+ */
+export const SMALL_READS_FIRST_MS = 800;
+async function smallReadsFirst(): Promise<void> {
+  const f = (typeof window === "undefined" ? null : window.fetch) as (typeof fetch & { inFlight?: () => number }) | null;
+  if (!f?.inFlight) return;
+  const t0 = Date.now();
+  while (f.inFlight() > 0 && Date.now() - t0 < SMALL_READS_FIRST_MS) await new Promise((r) => setTimeout(r, 25));
+  await new Promise((r) => setTimeout(r, 50));
+}
+
 export async function fetchView(etag?: string | null): Promise<ViewResult> {
   // Without its empty cells on the wire (lib/viewWire.ts), put back here.
   // Holding the table (etag): asked by hand as "unless it is still this one", so an unchanged table is a 304 this code
@@ -178,6 +193,7 @@ export async function fetchView(etag?: string | null): Promise<ViewResult> {
   // no body either (qa-perf PERF-2: it was megabytes on every reload).
   const r = await fetch("/api/table?compact=1", etag ? { cache: "no-store", headers: { "if-none-match": etag } } : { cache: "no-cache" });
   if (r.status === 304) return { view: null, notModified: true, version: r.headers.get("x-view-version") };
+  if (!etag && r.ok) await smallReadsFirst();
   const j = (await r.json().catch(() => null)) as (View & { error?: string }) | null;
   // The whole table: its empty cells go back a slice at a time, so the page is never frozen on it (lib/viewWire.ts).
   if (r.ok && j && j.stats) {
