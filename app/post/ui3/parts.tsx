@@ -105,8 +105,9 @@ const fitWords = (f: FitLike) => {
   const sig = (f.signals ?? []).filter((t) => t.on).map((t) => t.label);
   // No ideal client set at all: said the same on the ring, the company page and the record (model.ts fitCount).
   const noIcp = practice && !of && f.asked === 0;
-  // DATA-2: the one wording (lib/idealClient.ts fitCountWords), the same on the list, the table and this hover text.
-  const count = practice ? (of ? fitCountWords({ matched: f.n, known: of, asked: Math.max(f.asked ?? of, of, f.traits.length) }) : noIcp ? "set your ideal client to see fit" : "nothing on file to compare yet") : `${f.n} of ${of} traits match`;
+  // DATA-2: the one wording (lib/idealClient.ts fitCountWords), the same on the list, the table and this hover text:
+  // out of every part asked, and `list` below names the parts not on file (shown on hover, focus or a tap).
+  const count = practice ? (of ? fitCountWords({ matched: f.n, known: 1, asked: Math.max(f.asked ?? of, of) }) : noIcp ? "set your ideal client to see fit" : "nothing on file to compare yet") : `${f.n} of ${of} traits match`;
   const head = noIcp ? "Set your ideal client to see fit." : `${practice ? FITS_IDEAL : "Fit"}: ${count}${f.band && of ? `, ${f.band.toLowerCase()}` : ""}.`;
   const list = [on.length ? `Matched: ${on.join(", ")}.` : "", off.length ? `Not matched: ${off.join(", ")}.` : "", none.length ? `Not on file: ${none.join(", ")}.` : "", sig.length ? `Buying signals: ${sig.join(", ")}.` : ""].filter(Boolean).join(" ");
   return { of, head, list, practice, count };

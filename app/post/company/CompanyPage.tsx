@@ -68,7 +68,7 @@ import { RecordPeople } from "../ui3/CompanyPeople";
 import { PersonCard } from "../ui3/PersonCard";
 import { useAddThem } from "../ui3/AddConfirm";
 import { earnMark } from "../ui3/personModel";
-import { fitCount, fitCountWhy, fitFor, yourFnWords } from "../ui3/model";
+import { fitCount, fitCountNamed, fitCountWhy, fitFor, yourFnWords } from "../ui3/model";
 
 /** What the page hands the person bubble when a name in Who decides here is chosen. */
 export interface BubbleProps {
@@ -636,7 +636,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
                 {name}
               </h1>
               {/* "Hiring now" (ember) while a role is open, else the fit: the drawer's one chip. The new design shows the fit as its Intelligence view and table do. */}
-              {ui3Head ? <span className={`chip tp-tier tp-tier-big co-fit3${fit3.of ? "" : " none"}`} title={fitCount(fit3)}>{fitChip(fit3)}</span> : <Fit i={i} big hot />}
+              {ui3Head ? <span className={`chip tp-tier tp-tier-big co-fit3${fit3.of ? "" : " none"}`} title={fitCountNamed(fit3)}>{fitChip(fit3)}</span> : <Fit i={i} big hot />}
             </div>
             <div className="co-head-facts">
               {line.length ? <span className="num">{line.join(" · ")}</span> : <span className="co-sub">Industry, size and HQ not on file yet</span>}

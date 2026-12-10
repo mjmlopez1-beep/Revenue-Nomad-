@@ -666,8 +666,8 @@ export interface WarmRow {
   fit: number;
   fitWords: string[];
   fitOf: number;
-  /** Every part the ideal client names (fitOf of them are on file): the one wording says how many are not on file. */
-  fitAsked?: number;
+  /** The parts of the ideal client this company's record does not answer, named: neither a match nor a miss. */
+  fitMissing?: string[];
   fitBand?: FitBand;
   fitOrder: number;
   odds: OddsBand;

@@ -201,8 +201,7 @@ async function main() {
 
   console.log("\nThe fit counts out of every criterion asked");
   const model = src("app/post/ui3/model.ts");
-  // Changed (owner QA audit DATA-2): the count is out of the parts on file, and the parts not on file are counted apart.
-  check("fitFor counts out of the parts on file, and its words count the rest apart", /of: p\.known, asked: p\.asked/.test(model) && /fitCountWords\(/.test(model));
+  check("fitFor counts out of every criterion asked once anything is on file", /of: p\.known \? p\.asked : 0/.test(model));
 }
 
 try {

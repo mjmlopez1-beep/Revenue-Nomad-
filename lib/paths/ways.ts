@@ -1250,13 +1250,13 @@ export const WARM_MAX = 300;
  * (industry, size, revenue, country), as its row shows them (lib/signals reads it the same way). Buying signals (a role
  * open, a past fractional hire, Crystal Ball's odds) are never part of it: they order companies of the same fit.
  */
-function fitTraits(cx: Cx, icp: Icp | null, id: string, visible: boolean): PracticeFit & { words: string[] } {
+function fitTraits(cx: Cx, icp: Icp | null, id: string, visible: boolean): PracticeFit & { words: string[]; missing: string[] } {
   const co = companyFacts(cx.g, cx.s, id);
   const facts: FitFacts = visible
     ? T.fitFactsOf(cx.g.companies.get(id), cx.s)
     : { industries: co?.industry ? [co.industry] : [], employees: co?.employees ? [co.employees] : [], revenue: co?.revenue ? [co.revenue] : [], countries: co?.country ? [co.country] : [] };
   const p = practiceFit(icp, facts);
-  return { ...p, words: ICP_KEYS.filter((k) => p.parts[k] === true).map((k) => ICP_WORDS[k].say) };
+  return { ...p, words: ICP_KEYS.filter((k) => p.parts[k] === true).map((k) => ICP_WORDS[k].say), missing: p.unknown.map((k) => ICP_WORDS[k].say) };
 }
 
 const listWords = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
@@ -1377,9 +1377,9 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
       locked: !visible,
       fit: fitC[i],
       fitWords: traits[i].words,
-      // DATA-2: out of the parts on file, with every part asked beside it (the one wording says how many are missing).
-      fitOf: traits[i].known,
-      fitAsked: traits[i].asked,
+      // DATA-2 (owner decision 2026-12-10): out of every part asked; the parts not on file are named (fitMissing).
+      fitOf: traits[i].known ? traits[i].asked : 0,
+      fitMissing: traits[i].missing,
       fitBand: traits[i].band,
       fitOrder: fitOrder(traits[i]),
       odds: c.odds.band,

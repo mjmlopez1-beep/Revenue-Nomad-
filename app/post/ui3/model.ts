@@ -17,7 +17,7 @@ import { roleAgoWords } from "@/lib/roleDates";
 import { initials } from "@/lib/initials";
 import { routeLabel } from "@/lib/paths/rank";
 import type { ClientMark, IcpKey, Me } from "@/lib/tableTypes";
-import { ICP_FACT, ICP_KEYS, ICP_WORDS, fitBand, fitCountWords, fitOrder, matchedSellsFacts, practiceFit, type FitBand } from "@/lib/idealClient";
+import { ICP_FACT, ICP_KEYS, ICP_WORDS, fitBand, fitCountFull, fitCountWords, fitOrder, matchedSellsFacts, practiceFit, type FitBand } from "@/lib/idealClient";
 import type { Warmth } from "@/lib/google/types";
 import { alsoDerive, coFitFacts, icpKeyOf, isFullTimeJob, isOpenSeat, namedFn, openSince, regionOf, repeatHirer, shown, type CoInfo } from "../model";
 import type { EngagementRec } from "@/lib/tableTypes";
@@ -88,9 +88,9 @@ export const NOT_IN_FIT = "Not matched yet";
 /** The fit list's heading: the member's ideal client (they are solo operators, not practices). */
 export const FITS_IDEAL = "Fits your ideal client";
 /** The Fit header's tooltip: what the count is, what it leaves out, and what it is not. */
-export const FIT_TIP = "Fits your ideal client: how many parts of your ideal client this company matches, out of the parts on file (industry, who it sells to, customer size, business model, sales motion, revenue, size, deal size, sales cycle, country). A part not on file is neither a match nor a miss, and the count says how many are missing. Add it and the count can rise. Buying signals such as past fractional hires are shown apart. It is not a chance of winning.";
+export const FIT_TIP = "Fits your ideal client: how many parts of your ideal client this company matches, out of every one your ideal client names (industry, who it sells to, customer size, business model, sales motion, revenue, size, deal size, sales cycle, country). A fact not on file is not matched yet, never a miss, and it is named beside the count. Add it and the count can rise. Buying signals such as past fractional hires are shown apart. It is not a chance of winning.";
 /** The one line under a fit list. */
-export const FIT_FOOT = "Counts the parts of your ideal client matched, out of the parts on file. A part not on file is neither a match nor a miss. It is not a chance of winning.";
+export const FIT_FOOT = "Counts the parts of your ideal client matched, out of all it names. A fact not on file is not matched yet. It is not a chance of winning.";
 
 /** The band for a count of known criteria (lib/idealClient.ts fitBand). */
 export const bandOf = (n: number, of: number): FitBand => fitBand(n, of);
@@ -104,8 +104,12 @@ export const fitSentence = (f: Pick<Fit, "band" | "of"> & { asked?: number; n?: 
 /** "4 of 5 match", or what to say with nothing to count. */
 /** "3 of 4 match (B2B, PLG and sales)": the count, and how it sells where that matched (Fit.sells). */
 export const fitCountWhy = (f: Pick<Fit, "n" | "of" | "asked" | "sells">) => `${fitCount(f)}${f.of && f.sells?.length ? ` (${f.sells.join(", ")})` : ""}`;
-/** DATA-2: the one wording (lib/idealClient.ts fitCountWords): "4 of 5 known parts match, 4 not on file". `of` is the parts on file. */
-export const fitCount = (f: Pick<Fit, "n" | "of" | "asked">) => fitCountWords({ matched: f.n, known: f.of, asked: Math.max(f.asked, f.of) });
+/** DATA-2: the one wording (lib/idealClient.ts fitCountWords): "4 of 9 parts match". `of` is every part asked, 0 while nothing asked is on file. */
+export const fitCount = (f: Pick<Fit, "n" | "of" | "asked">) => fitCountWords({ matched: f.n, known: f.of ? 1 : 0, asked: f.of ? Math.max(f.asked, f.of) : f.asked });
+/** The parts of the ideal client this company's record does not answer, by name ("revenue", "country"). */
+export const fitMissing = (f: Pick<Fit, "traits">): string[] => f.traits.filter((t) => t.unknown).map((t) => t.label.toLowerCase());
+/** The count with the parts not on file named, for hover text and the fit detail: "4 of 9 parts match. Not on file: revenue, country." */
+export const fitCountNamed = (f: Pick<Fit, "n" | "of" | "asked" | "traits">) => fitCountFull({ matched: f.n, known: f.of ? 1 : 0, asked: f.of ? Math.max(f.asked, f.of) : f.asked }, fitMissing(f));
 
 /** The member's own client at this company, or null (Me.clients, by the company's public id). */
 export const clientAt = (me: Pick<Me, "clients">, companyId: string): ClientMark | null => (me.clients ?? []).find((c) => c.id === companyId) ?? null;
@@ -165,9 +169,9 @@ function fitNow(i: CoInfo, me: Pick<Me, "icp" | "function" | "clients">, client:
     return { key: k, label: TRAIT_WORDS[k], on: p.parts[k] === true, ...(unknown ? { unknown: true, fact: ICP_FACT[k] } : {}), value: unknown ? NOT_ON_FILE : (facts[k] ?? []).join(", ") };
   });
   // Out of every criterion asked, once anything asked is on file; the band and the order read what is on file (p.band).
-  // DATA-2: out of the parts on file (`of`), with every part asked beside it (`asked`): a part not on file is neither
-  // a match nor a miss, and the one wording (fitCount) says how many are missing. The band reads all three (p.band).
-  return { n: p.matched, of: p.known, asked: p.asked, traits, signals, band: p.band, order: fitOrder(p), client: null, sells: matchedSellsFacts(me.icp, facts) };
+  // DATA-2 (owner decision 2026-12-10): `of` is every part asked. The parts not on file are named beside the count
+  // (fitCountNamed), never counted as a miss. The band reads matched, on file and asked (p.band).
+  return { n: p.matched, of: p.known ? p.asked : 0, asked: p.asked, traits, signals, band: p.band, order: fitOrder(p), client: null, sells: matchedSellsFacts(me.icp, facts) };
 }
 // With the table's first download, a slice at a time (model.ts deriveInSlices): the lists then only read them.
 alsoDerive((i, me) => (fitFor(i, me), void openRole(i, me.function ?? null)));

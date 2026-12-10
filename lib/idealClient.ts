@@ -258,16 +258,20 @@ export function fitBand(matched: number, known: number, asked: number = known): 
   return matched * 2 >= known ? "Good opportunity" : "Worth watching";
 }
 /**
- * The one wording for a fit's count (DATA-2), used by every list, table, ring and hover text: the matches out of
- * the parts on file, and the parts not on file said apart, neither a match nor a miss.
- * "4 of 5 known parts match, 4 not on file"; with everything on file, "7 of 9 parts match".
+ * The one wording for a fit's count (DATA-2), used by every list, table, ring, hover text and the connector: the
+ * matches out of every part the ideal client names ("4 of 9 parts match"; owner decision, 2026-12-10: the
+ * denominator is the parts asked, never the parts on file). A part not on file is neither a match nor a miss:
+ * it is named beside the count (fitMissingWords), never counted against the company.
  */
 export function fitCountWords(f: { matched: number; known: number; asked: number }): string {
   if (!f.asked) return "Set your ideal client to see fit";
   if (!f.known) return "Nothing on file to compare yet";
-  const missing = Math.max(0, f.asked - f.known);
-  return missing ? `${f.matched} of ${f.known} known ${f.known === 1 ? "part matches" : "parts match"}, ${missing} not on file` : `${f.matched} of ${f.known} ${f.known === 1 ? "part matches" : "parts match"}`;
+  return `${f.matched} of ${f.asked} ${f.asked === 1 ? "part matches" : "parts match"}`;
 }
+/** The parts not on file, named: "Not on file: revenue, country." Empty when everything asked is on file. */
+export const fitMissingWords = (names: readonly string[]): string => (names.length ? `Not on file: ${names.join(", ")}.` : "");
+/** The count and the parts not on file together, as the hover text and the fit detail say them: "4 of 9 parts match. Not on file: revenue, country." */
+export const fitCountFull = (f: { matched: number; known: number; asked: number }, missing: readonly string[]): string => [`${fitCountWords(f)}.`, f.asked && f.known ? fitMissingWords(missing) : ""].filter(Boolean).join(" ");
 export const BAND_RANK: Record<FitBand, number> = { "Strong opportunity": 2, "Good opportunity": 1, "Worth watching": 0 };
 
 export interface PracticeFit {

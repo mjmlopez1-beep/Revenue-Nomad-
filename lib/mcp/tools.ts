@@ -27,7 +27,7 @@ import { upgradeUrl } from "../plan";
 import { TRIAL_NAME, planName } from "../billing/rules";
 import type { Action, Cell, EngagementRec, IcpKey, Me, PersonRec, RateStat } from "../tableTypes";
 import { ICP_KEYS, ICP_NEW_KEYS, icpList, sourceWords } from "../idealClient";
-import { clientAt, fitFor } from "@/app/post/ui3/model";
+import { clientAt, fitCount, fitFor } from "@/app/post/ui3/model";
 
 /** The ideal client's criteria as my_account names them. */
 const IDEAL_OUT: Record<IcpKey, string> = { industries: "industries", sellsTo: "sells_to", customerSize: "customer_size", businessModel: "business_model", motion: "sales_motion", revenue: "revenue", employees: "employees", dealSize: "deal_size", salesCycle: "sales_cycle", countries: "countries" };
@@ -217,13 +217,13 @@ function practiceOut(i: CoInfo, me: Me): ToolOut {
     fits_your_practice: !f.asked
       ? "The member has no ideal client yet. They set it in Settings on Merlin, and it also learns from the seats they claim."
       : {
-          matched: f.of ? `${f.n} of ${f.of} on file` : "Nothing on file to compare yet",
+          matched: fitCount(f),
           ...(f.of ? { band: f.band } : {}),
           matches: names(f.traits.filter((t) => t.on)),
           ...(f.sells?.length ? { how_it_sells_matched: f.sells.join(", ") } : {}),
           does_not_match: names(f.traits.filter((t) => !t.on && !t.unknown)),
           not_on_file: names(f.traits.filter((t) => t.unknown)),
-          note: "Counts criteria of the member's ideal client, from facts on file. A fact not on file is left out, never a miss: add what the member knows with add_company_fact. It is not a chance of winning.",
+          note: "Counts the parts of the member's ideal client matched, out of every part it names. A part in not_on_file is not matched yet, never a miss: add what the member knows with add_company_fact. It is not a chance of winning.",
         },
     buying_signals: f.signals.filter((g) => g.on).map((g) => `${g.label}: ${g.value}`),
   };

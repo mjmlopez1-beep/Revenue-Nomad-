@@ -59,7 +59,8 @@ import { useNetwork } from "../network/useNetwork"; // [google network]
 import { usePaths } from "../network/usePaths"; // [smart ways in]
 import { firstOf, ownOf } from "../firstVisit";
 import { plural } from "../hooks";
-import { fitCount, fitFor } from "../ui3/model";
+import { fitCount, fitFor, fitMissing } from "../ui3/model";
+import { fitMissingWords } from "@/lib/idealClient";
 import { dateWords, sigLine, stillWords, groupCounts, kindLabel, latestAt, moveOf, movedCount, newSince, rangesNote, sinceWords, sourcesLine, timeline, TL_EDGE, whenLong, whenWords, withStep, type WayFacts } from "./crystalModel";
 import "../workbench/workbench.css";
 import "./crystal.css";
@@ -826,7 +827,7 @@ function WhyPanel({
   const m = moveOf(row, way);
   // DATA-2: the same fit, count and wording as the list's ring (ui3/model.ts fitFor, fitCount): never a second score here.
   const fit3 = fitFor(i, ui.me);
-  const fitLine = fit3.client ? `${fit3.client.words}.` : `${fitCount(fit3)}${fit3.of ? `, ${fit3.band.toLowerCase()}` : ""}.`;
+  const fitLine = fit3.client ? `${fit3.client.words}.` : [`${fitCount(fit3)}${fit3.of ? `, ${fit3.band.toLowerCase()}` : ""}.`, fit3.of ? fitMissingWords(fitMissing(fit3)) : ""].filter(Boolean).join(" ");
   const tl = timeline(sigs, view.today);
   const lead = fn ? i.leads.find((l) => l.fn === fn) : null;
   const teamAt = i.c.leads?.teamAt;
