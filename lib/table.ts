@@ -7102,6 +7102,8 @@ export async function benchmarksNow(): Promise<Benchmarks> {
 
 /* ---------- actions ---------- */
 
+/** An admin's read or action asked for by anyone else: the route answers 403 (owner QA audit 2026-12-10, SEC-4). */
+export class AdminOnlyError extends ActionError {}
 export class ActionError extends Error {}
 
 /* ---------- onboarding: "who gets hired before you", and the answers so far ---------- */
@@ -7329,14 +7331,14 @@ export async function perform(
 ): Promise<ActionResult & { spent?: number }> {
   if (a?.type === "scanNow") {
     if (opts.dryRun) throw new ActionError(UNKNOWN_ACTION);
-    if (!isAdmin(await memberForToken(token))) throw new ActionError("Only admins can start a scan.");
+    if (!isAdmin(await memberForToken(token))) throw new AdminOnlyError("Only admins can start a scan.");
     // In the background: a scan reads several job boards and can take a while.
     void runScan(origin).catch((e) => console.error("scan failed", e));
     return { message: "Scan started. It reads several job boards, so give it a few minutes." };
   }
   if (a?.type === "aboutNow") {
     if (opts.dryRun) throw new ActionError(UNKNOWN_ACTION);
-    if (!isAdmin(await memberForToken(token))) throw new ActionError("Only admins can start this.");
+    if (!isAdmin(await memberForToken(token))) throw new AdminOnlyError("Only admins can start this.");
     if (!aboutEnabled()) throw new ActionError("Filling About texts is off. Set RN_ABOUT=1 on the server to turn it on.");
     const run = aboutProgress.run;
     if (aboutProgress.running && run) return { message: `Already running: ${run.done} of ${run.total} companies done.` };
@@ -7345,7 +7347,7 @@ export async function perform(
   }
   if (a?.type === "leadersNow") {
     if (opts.dryRun) throw new ActionError(UNKNOWN_ACTION);
-    if (!isAdmin(await memberForToken(token))) throw new ActionError("Only admins can start this.");
+    if (!isAdmin(await memberForToken(token))) throw new AdminOnlyError("Only admins can start this.");
     if (!leadersEnabled()) throw new ActionError("Reading leadership pages is off. Set RN_LEADERS=1 on the server to turn it on.");
     const run = leadersProgress.run;
     if (leadersProgress.running && run) return { message: `Already running: ${run.done} of ${run.total} companies done.` };
@@ -9196,7 +9198,7 @@ export async function perform(
           };
         }
         case "review": {
-          if (!isAdmin(me)) throw new ActionError("Only admins can review reports.");
+          if (!isAdmin(me)) throw new AdminOnlyError("Only admins can review reports.");
           const k = fkey(inId(a.entity, a.id), String(a.field));
           const cur = s.values[k];
           if (!cur || cur.status === "removed" || (cur.status !== "reported" && !cur.reporters?.length)) throw new ActionError("There's nothing to review on this one. It may already be settled.");
@@ -9214,7 +9216,7 @@ export async function perform(
         }
         case "confirmSeat": {
           // Pilot metrics: an admin confirms a member's own seat at a company that was new to Merlin, and its credits are paid.
-          if (!isAdmin(me)) throw new ActionError("Only admins can confirm a seat.");
+          if (!isAdmin(me)) throw new AdminOnlyError("Only admins can confirm a seat.");
           const id = inId("engagement", a.engagementId);
           const p = (s.pendingSeats ?? []).find((x) => x.engagementId === id);
           if (!p) throw new ActionError("That seat isn't waiting any more. It may already be confirmed.");
@@ -9247,7 +9249,7 @@ export async function perform(
         }
         case "adminRemove": {
           // An admin takes one member-added fact off the table. No report is needed.
-          if (!isAdmin(me)) throw new ActionError("Only admins can remove a fact.");
+          if (!isAdmin(me)) throw new AdminOnlyError("Only admins can remove a fact.");
           const node = nodeOf(a.entity, a.id);
           const f = fieldDef(a.entity, String(a.field));
           const k = fkey(node.id, String(a.field));
@@ -9259,7 +9261,7 @@ export async function perform(
         }
         case "adminRemoveMember": {
           // An admin takes everything one member added off the table, with the credits it earned.
-          if (!isAdmin(me)) throw new ActionError("Only admins can remove a member's facts.");
+          if (!isAdmin(me)) throw new AdminOnlyError("Only admins can remove a member's facts.");
           const wanted = String(a.memberId ?? "");
           // byId: a test member (lib/testMembers.ts) is on no list, and its facts go before it is deleted.
           const target = [...memberIndex(seed, s).byId.values()].find((m) => pubId(m.id) === wanted);
@@ -9314,7 +9316,7 @@ export async function perform(
         }
         case "names": {
           // Seat-holder names from public profiles, in Pilot metrics: the switch, the claims waiting, and a name an admin checked.
-          if (!isAdmin(me)) throw new ActionError("Only admins can do this.");
+          if (!isAdmin(me)) throw new AdminOnlyError("Only admins can do this.");
           const names = (s.names ??= emptyNames());
           if (a.op === "show") {
             if (a.on) delete names.hide;

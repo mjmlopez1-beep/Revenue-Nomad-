@@ -13,7 +13,7 @@ const publicBenchLive = async () => {
 import { NextRequest, NextResponse } from "next/server";
 import { MIN_COMPRESS, compressText, encodingOf, type Enc as CompressEnc } from "@/lib/compress";
 import {
-  ABOUT_MAX, ActionError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, touch, viewPatch, viewVersion, type Action,
+  ABOUT_MAX, ActionError, AdminOnlyError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, touch, viewPatch, viewVersion, type Action,
 } from "@/lib/table";
 import { stateVersion, memberClientIds } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
@@ -882,3 +882,4 @@ export const POST = guarded(async (req: NextRequest) => {
     throw e;
   }
 });
+    if (e instanceof AdminOnlyError) return err(e.message, 403);
