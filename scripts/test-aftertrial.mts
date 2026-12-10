@@ -323,7 +323,7 @@ async function main() {
 
   /* ---------- copy ---------- */
   console.log("\nCopy");
-  const files = ["lib/afterTrial.ts", "app/post/LockedPair.tsx", "app/post/ui3/AfterTrial.tsx", "app/post/ui3/ConfirmQueue.tsx"];
+  const files = ["lib/afterTrial.ts", "lib/afterTrialWords.ts", "app/post/LockedPair.tsx", "app/post/ui3/AfterTrial.tsx", "app/post/ui3/ConfirmQueue.tsx"];
   const strings = files.map((f) => (code(f).match(/"[^"\n]*"|`[^`]*`|>[^<>{}\n]+</g) ?? []).join("\n")).join("\n");
   const words = [aha, half, card("gave"), pair, broke].map((h) => h.replace(/<[^>]+>/g, " ")).join("\n") + strings;
   check("no em dashes", !/—/.test(words) && !files.some((f) => /—/.test(code(f))));

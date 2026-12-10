@@ -39,7 +39,7 @@ import { deriveAll, icpEmpty, mySeats, namedFn, type LikeTrait } from "@/app/pos
 import { EMPTY_ICP, SELL_Q, SellFields, SellsPicks, countriesByCount, industriesByCount, type SellsChip } from "@/app/post/Hunt";
 import { ICP_NEW_KEYS } from "@/lib/idealClient";
 import { countryKey, statedIcp } from "@/app/post/model";
-import { invitedParts } from "@/lib/notify/format";
+import { invitedParts } from "@/lib/notify/inviteWords";
 import { ICP_SKIPPED } from "@/app/post/getStarted";
 import { journeyCard, journeySteps } from "@/app/post/journey";
 import { BrandMark } from "../ui/BrandMark";

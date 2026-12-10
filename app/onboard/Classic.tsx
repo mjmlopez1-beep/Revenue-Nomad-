@@ -50,7 +50,7 @@ import {
 import { ICP_SKIPPED } from "@/app/post/getStarted";
 import { contactOf, mailto } from "../landing/contact";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
-import { invitedParts } from "@/lib/notify/format";
+import { invitedParts } from "@/lib/notify/inviteWords";
 import { TRIAL_DAYS, TRIAL_LABEL, TRIAL_NAME } from "@/lib/billing/rules";
 import { moveWhy } from "@/lib/moves";
 import { FEATURE_NAME, type RadarRow } from "@/lib/radar/types";

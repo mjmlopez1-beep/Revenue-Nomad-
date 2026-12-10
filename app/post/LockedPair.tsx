@@ -12,7 +12,7 @@
  */
 import { useRef, useState } from "react";
 import { COMPANY_PRICE } from "@/lib/tableFields";
-import { LOCKED_LINE, LOCKED_PRO } from "@/lib/afterTrial";
+import { LOCKED_LINE, LOCKED_PRO } from "@/lib/afterTrialWords";
 import type { Me } from "@/lib/tableTypes";
 import { cellKey } from "./model";
 import { Anchored, ZeroCredits, useUi } from "./ui";

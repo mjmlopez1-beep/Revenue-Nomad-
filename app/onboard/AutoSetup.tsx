@@ -45,7 +45,7 @@ import { radioKeys, radioTab } from "../post/radioGroup";
 import { ICP_SKIPPED } from "@/app/post/getStarted";
 import { NAME_HIDDEN, TRIAL_RULE, REFERRAL_BONUS, trialWords } from "@/lib/tableFields";
 import { TRIAL_DAYS } from "@/lib/billing/rules";
-import { invitedParts } from "@/lib/notify/format";
+import { invitedParts } from "@/lib/notify/inviteWords";
 import { BEFORE_FULL_SAY, BEFORE_MAX, beforeOrder, tapBefore } from "./firstView";
 import { localCountry, type OnboardingProps } from "./Classic";
 import { AccountMenu } from "./setupParts";

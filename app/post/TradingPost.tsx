@@ -95,7 +95,7 @@ import { PageStrip } from "./shell/PageStrip";
 import { setFindStart } from "./find/start";
 import { NudgeSlot, pickSlotNudge } from "./nudges";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, FIND_HINT, FIND_MIN, FOUND_NOTE, REFERRAL_BONUS } from "@/lib/tableFields";
-import { joinedLine } from "@/lib/notify/format";
+import { joinedLine } from "@/lib/notify/inviteWords";
 import { unlockLimitLine } from "./ledger";
 import { BillingPage, CloseEndingBanner, PaymentBanner, PlansHost, ProTag, TrialBanner, TrialSummaryCard, buyTopup, openPlans, paidThanks } from "./Billing";
 import { FREE_SAVED_VIEWS, planName } from "@/lib/billing/rules";

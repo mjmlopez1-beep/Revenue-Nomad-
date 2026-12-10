@@ -8,7 +8,7 @@
  * confirm. At the day's cap it says so then: "You've earned 25 credits today. More tomorrow."
  */
 import { useCallback, useEffect, useState } from "react";
-import { CONFIRM_TITLE, capWords } from "@/lib/afterTrial";
+import { CONFIRM_TITLE, capWords } from "@/lib/afterTrialWords";
 import type { ConfirmItem, ConfirmQueue as Queue } from "@/lib/tableTypes";
 import { planKind } from "../display";
 import { useApp } from "../shell/pages";

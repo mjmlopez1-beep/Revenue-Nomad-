@@ -14,7 +14,7 @@
 import { useMemo } from "react";
 import { PRICES } from "@/lib/billing/rules";
 
-import { EARN_LEAD } from "@/lib/afterTrial";
+import { EARN_LEAD } from "@/lib/afterTrialWords";
 import { COMPANY_FILL, type CoInfo, type FactRef } from "../model";
 import { EditPill } from "../ui";
 import { useApp } from "../shell/pages";
