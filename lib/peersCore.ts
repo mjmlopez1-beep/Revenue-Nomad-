@@ -356,7 +356,8 @@ export const KNOWN_WORDS: Record<KnownFrom, string> = { linkedin: "Your LinkedIn
 
 /** One seat a peer holds now, as the viewer may see it: the company named only when the viewer can see its name. */
 export interface PeerSeat {
-  co: string;
+  /** The company's public id, or null while it is locked to the viewer: then only `kind` describes it. */
+  co: string | null;
   name: string | null;
   /** The company's free facts when it is locked: "SaaS, 51–200". */
   kind: string | null;
@@ -464,7 +465,8 @@ export interface CirclePostRec {
 
 /** One of the viewer's own Crystal Ball companies where someone in the circle held a seat. */
 export interface CircleWayIn {
-  company: string;
+  /** The company's public id, or null while it is locked to the viewer: then only `kind` describes it. */
+  company: string | null;
   /** Named only when the viewer can see the company's name. */
   name: string | null;
   kind: string | null;
@@ -639,7 +641,8 @@ export interface JoinRec {
   id: string;
   intent: InviteIntent;
   who: { id: string; name: string; first: string };
-  company: string;
+  /** Null while the company is locked to the member: the words describe it, nothing links to it. */
+  company: string | null;
   name: string | null;
   kind: string | null;
   line: string;

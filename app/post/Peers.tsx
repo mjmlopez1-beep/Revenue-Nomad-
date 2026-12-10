@@ -249,7 +249,7 @@ function PeerCard({ r, infos }: { r: PeerRec; infos: CoInfo[] }) {
         <p className="pe-line">
           <span className="pe-line-k">Working on</span>{" "}
           {r.working.map((w, n) => (
-            <span key={w.co + n}>
+            <span key={n}>
               {n ? "; " : ""}
               {w.role ? `${w.role} at ` : ""}
               {w.name ?? (w.kind ? `a ${w.kind}` : "a locked company")}
@@ -500,8 +500,8 @@ export function CircleSection({ circle, offer }: { circle: CircleRec | null; off
             <h3 className="pe-h4">Your Crystal Ball, through your circle</h3>
             {circle.ways.length ? (
               <ul className="pe-wayslist">
-                {circle.ways.map((w) => (
-                  <li key={w.company}>
+                {circle.ways.map((w, n) => (
+                  <li key={w.company ?? `locked-${n}`}>
                     <b>{w.name ?? (w.kind ? `A ${w.kind}` : "A locked company")}</b>
                     <span className="pe-muted">
                       {" "}

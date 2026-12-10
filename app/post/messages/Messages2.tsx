@@ -214,8 +214,9 @@ export function Messages2() {
     const seen = new Set<string>();
     const seatOf = (memberId: string) => {
       const r = recByMember.get(memberId);
-      const s = r?.seats.find((x) => app.byId.has(x.co)) ?? r?.seats[0];
-      return s ? { engagementId: s.id, companyId: s.co } : null;
+      // Only a seat at a company the member can see: a seat at a locked company carries no company.
+      const linked = (r?.seats ?? []).flatMap((x) => (x.id && x.co ? [{ engagementId: x.id, companyId: x.co }] : []));
+      return linked.find((x) => app.byId.has(x.companyId)) ?? linked[0] ?? null;
     };
     const add = (p: PeerRec) => {
       const id = p.memberId ?? (p.onMerlin ? p.id : null);
@@ -1299,6 +1300,7 @@ function PersonCard({ p, rec, blocked, onProfile }: { p: { id?: string; name: st
 function Common({ rec, first, skip, entries, firstVisit }: { rec: FractionalRec | null; first: string; skip: string | null; entries: PipelineRec[]; firstVisit: boolean }) {
   const app = useApp();
   const rows = (rec?.seats ?? [])
+    .flatMap((s) => (s.co ? [{ ...s, co: s.co }] : []))
     .filter((s) => s.co !== skip)
     .map((s) => ({ s, info: app.byId.get(s.co) }))
     .filter((x) => x.info && !x.info.c.hidden)

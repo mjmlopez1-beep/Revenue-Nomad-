@@ -276,8 +276,17 @@ async function main() {
   /* ---------- 2. the directory ---------- */
   console.log("\nThe directory");
   const ROBIN = tok("mem_robin");
-  const dirOf = async (who: string) => (await fr.fractionalsView(tok(who)))!;
-  const recOf = (d: Awaited<ReturnType<typeof dirOf>>, seatId: string) => d.records.find((r) => r.seats.some((s) => s.id === pub(seatId)));
+  // A seat at a company locked to the viewer goes out with no seat id (owner 2026-12-10), so a record is found by its
+  // own id: the server's full records (fractionalRecords) say which record each seat is on. Kept across reads, so a
+  // record that left the directory is still looked for by the id it had.
+  const seatRec = new Map<string, string>();
+  const dirOf = async (who: string) => {
+    const [seed, st] = await Promise.all([t.loadSeed(), t.loadState()]);
+    const me = t.memberByToken(seed, tok(who), st);
+    if (me) for (const r of fr.fractionalRecords(seed, st, me)) for (const x of r.seats) seatRec.set(x.id, r.id);
+    return (await fr.fractionalsView(tok(who)))!;
+  };
+  const recOf = (d: Awaited<ReturnType<typeof dirOf>>, seatId: string) => d.records.find((r) => r.id === seatRec.get(pub(seatId)));
   let d = await dirOf("mem_robin");
   const sam = recOf(d, "e_sam_pollen")!;
   check("Sam's three seats, one person key, are one record", !!sam && sam.seats.length === 3 && sam.now === 1 && sam.past === 2, sam);
@@ -495,7 +504,7 @@ async function main() {
   const niaView = await t.buildView(niaJoin.token);
   const niaSeat = (id: string) => niaView.companies.flatMap((c) => c.engagements).find((e) => e.id === pub(id));
   check("an unticked seat isn't claimed; the ticked one is", niaSeat("e_nia_1")?.yours === true && !niaSeat("e_nia_2")?.yours);
-  check("untick the directory box and they're out of it", niaView.me!.fractionals === false && !(await dirOf("mem_robin")).records.some((r) => r.seats.some((s) => s.id === pub("e_nia_1"))));
+  check("untick the directory box and they're out of it", niaView.me!.fractionals === false && !!seatRec.get(pub("e_nia_1")) && !recOf(await dirOf("mem_robin"), "e_nia_1"));
 
   // Rae: Robin paid to see who held her Orchard seat under the old rules (seeded), then Remove my name on her link takes every name of hers off, with that credit back.
   d = await dirOf("mem_robin");
@@ -592,7 +601,7 @@ async function main() {
         (s.evidence ??= {}).mem_dana = xs as never;
       });
     await setCases([mk("ev_a", "ready", true), mk("ev_b", "ready", false, { title: "Not for the card" }), mk("ev_c", "draft", true, { title: "A draft" })]);
-    const danaRec = async (who: string) => (await dirOf(who)).records.find((r) => r.seats.some((x) => x.id === pub("e_dana_kite")));
+    const danaRec = async (who: string) => recOf(await dirOf(who), "e_dana_kite");
     check("no Close for her: no cases on her card (Evidence Bank is Close's)", !(await danaRec("mem_robin"))?.cases);
     await t.tableInternals.mutate((s) => {
       s.billing!.members.mem_dana = { trialStartedAt: ago(DAY), trialEndsAt: ahead(13 * DAY) } as never;

@@ -54,7 +54,7 @@ export function baseRows(kind: FindKind, infos: CoInfo[]): Row[] {
 /** Fellow fractionals who held seats at companies these rows list (free on every plan). */
 export function fractionalsAt(records: FractionalRec[], rows: Row[]): FractionalRec[] {
   const ids = new Set(rows.map((r) => r.i.c.id));
-  return records.filter((f) => !f.you && f.seats.some((s) => ids.has(s.co)));
+  return records.filter((f) => !f.you && f.seats.some((s) => !!s.co && ids.has(s.co)));
 }
 
 /** The member's filters from Ask's: the table's own keys, spread over no filters. */

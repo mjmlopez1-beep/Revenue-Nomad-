@@ -151,8 +151,16 @@ async function main() {
   check("the member sees their own name in full", mn.nameAsSeenBy("Jordan Avery", "m1", "m1", {}) === "Jordan Avery" && mn.nameAsSeenBy("Jordan Avery", "m1", "m2", {}) === "Jordan A.");
   check("the card preview says the same", fm.cardName({ name: "Jordan Avery" }).name === "Jordan A." && fm.cardName({ name: "Jordan Avery", fractionals: true }).name === "Jordan Avery" && fm.cardName({ name: "Jordan Avery", nameHidden: true }).name === fields.NAME_HIDDEN);
 
-  const dirOf = async (tok: string) => (await fr.fractionalsView(tok))!;
-  const recOf = (d: Awaited<ReturnType<typeof dirOf>>, seatId: string) => d.records.find((r) => r.seats.some((s) => s.id === pub(seatId)));
+  // A seat at a company locked to the viewer goes out with no seat id (owner 2026-12-10): a record is found by its
+  // own id, which the server's full records (fractionalRecords) give for each seat.
+  const seatRec = new Map<string, string>();
+  const dirOf = async (tok: string) => {
+    const [seed, st] = await Promise.all([t.loadSeed(), t.loadState()]);
+    const me = t.memberByToken(seed, tok, st);
+    if (me) for (const r of fr.fractionalRecords(seed, st, me)) for (const x of r.seats) seatRec.set(x.id, r.id);
+    return (await fr.fractionalsView(tok))!;
+  };
+  const recOf = (d: Awaited<ReturnType<typeof dirOf>>, seatId: string) => d.records.find((r) => r.id === seatRec.get(pub(seatId)));
   let d = await dirOf(JORDAN);
   const theo = recOf(d, "e_theo_1");
   check("the directory: a member who hasn't chosen shows first name and last initial, never in full", theo?.name === "Theo W." && !JSON.stringify(d).includes("Wrenshaw"), theo);

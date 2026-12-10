@@ -62,6 +62,10 @@ const MEMBERS = [
   { id: "m_tri", name: "Tia Trialson", email: "tia.zztrial@example.com", title: "Fractional CMO", token: "tok-sec-tri-q7Zk03" },
   { id: "m_pro", name: "Pat Prosper", email: "pat.zzpro@example.com", title: "Fractional VP Sales", token: "tok-sec-pro-q7Zk04" },
   { id: "m_peer", name: "Pia Peerless", email: "pia.zzpeer@example.com", title: "Fractional COO", token: "tok-sec-peer-q7Zk05" },
+  // A second Free member with credits: the one who unlocks a company (section 1b), so Free above stays untouched.
+  // On the trial with today's 40 opens used up (planOpens below): locked companies are locked to them like Free.
+  { id: "m_tri2", name: "Tad Trialcap", email: "tad.zztrial2@example.com", title: "Fractional CMO", token: "tok-sec-tri2-q7Zk07" },
+  { id: "m_fre2", name: "Fay Freelock", email: "fay.zzfree2@example.com", title: "Fractional CFO", token: "tok-sec-fre2-q7Zk06" },
 ];
 const TOK = Object.fromEntries(MEMBERS.map((x) => [x.id, x.token]));
 const COS = [
@@ -80,6 +84,8 @@ const seed = {
   companies: COS.map((c) => ({ id: c.id, fields: { name: c.name, website: c.site, linkedin: c.li, industry: "SaaS", employees: "51-200", hq: "Austin, TX" } })),
   engagements: [
     { id: "e_zyx", companyId: "c_zyx", verified: false, fields: { source: "Published engagement", type: "Fractional", operator: HOLDER, role: "Fractional VP Sales", function: "Sales", start: "2024-02", status: "Ended", end: "2025-01" } },
+    // A member's seat (by her name) at the third company: Fractionals and Peers carry it for other members.
+    { id: "e_qen", companyId: "c_qen", verified: false, fields: { source: "Published engagement", type: "Fractional", operator: "Pia Peerless", role: "Fractional COO", function: "Operations", start: "2025-03", status: "Active" } },
     { id: "e_vor", companyId: "c_vor", verified: false, fields: { source: "Job posting", type: "Fractional", role: "Fractional CMO", function: "Marketing", status: "Open role", posting: "https://jobs.vorblatt.example/fractional-cmo" } },
   ],
   contacts: PEOPLE.map((p) => ({ id: p.id, companyId: p.companyId, fields: { name: p.name, title: p.title, relationship: "Decision maker", email: p.email, phone: p.phone, linkedin: p.li } })),
@@ -89,17 +95,21 @@ const lapsed = { trialStartedAt: iso(NOW - 40 * DAY), trialEndsAt: iso(NOW - 19 
 writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
-    ledger: [],
+    ledger: [{ memberId: "m_fre2", delta: 10, reason: "topup", ref: "topup.fre2", at: iso(NOW - DAY) }],
     values: {},
+    // Tad's 40 opens of today, at companies that are no longer on file.
+    planOpens: { m_tri2: Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`c_gone_${i}`, iso(NOW)])) },
     unlocks: {},
     seen: Object.fromEntries(MEMBERS.map((x) => [x.id, iso(NOW - 3_600_000)])),
     profiles: Object.fromEntries(MEMBERS.map((x) => [x.id, { function: "Sales", onboarded: true }])),
     billing: {
       members: {
         m_free: lapsed,
+        m_fre2: lapsed,
         m_peer: lapsed,
         m_admin: lapsed,
         m_tri: { trialStartedAt: iso(NOW - 2 * DAY), trialEndsAt: iso(NOW + 19 * DAY) },
+        m_tri2: { trialStartedAt: iso(NOW - 2 * DAY), trialEndsAt: iso(NOW + 19 * DAY) },
         m_pro: { trialStartedAt: iso(NOW - 60 * DAY), trialEndsAt: iso(NOW - 39 * DAY), proUntil: iso(NOW + 30 * DAY), interval: "month", paidSince: iso(NOW - 39 * DAY) },
       },
       events: [],
@@ -344,6 +354,78 @@ for (const [who, label, mode] of [
 }
 
 /* =====================================================================================
+ * 1b. A seat holder is never joined to a locked company (owner decision, 2026-12-10)
+ * Fractionals names seat holders for every member. On Free a seat at a company the member
+ * hasn't opened carries the free tags only: no seat id, no company id, name, website or logo,
+ * nothing that matches a row of the member's table. Opened (or on Pro), the link is there.
+ * ===================================================================================== */
+{
+  type Seat = { id?: string; co?: string; now: boolean; tags?: Record<string, string | null> };
+  type Rec = { id: string; name: string | null; seats: Seat[] };
+  const JOIN_READS = ["/api/table?fractionals=1", "/api/table?fractionals=home", "/api/table?peers=1", "/api/table?peers=home", "/api/table?people=hollis", "/api/table?people=pia", "/api/table?partners=1", "/api/table?messages=1", "/api/messages"];
+  const read = async (as: string) => {
+    const out: { path: string; text: string; json: Ans["json"] }[] = [];
+    for (const p of JOIN_READS) {
+      const r = await req("GET", p, { as });
+      out.push({ path: p, text: r.text, json: r.json });
+    }
+    return out;
+  };
+  const recsOf = (rs: Awaited<ReturnType<typeof read>>) => ((rs[0].json?.records ?? []) as Rec[]);
+  const holderOf = (rs: Awaited<ReturnType<typeof read>>, name = HOLDER) => recsOf(rs).find((r) => r.name === name);
+
+  // Pro: the link shows as before. Its seat ids are the ones a Free answer must never carry.
+  const pro = await read("m_pro");
+  const proHolder = holderOf(pro);
+  const SEAT_IDS = [...new Set(recsOf(pro).flatMap((r) => r.seats.map((x) => x.id)).filter((x): x is string => !!x))];
+  check("Pro: Fractionals links the holder's seat to its company (seat id and company id)", !!proHolder && proHolder.seats.length === 1 && !!proHolder.seats[0].id && proHolder.seats[0].co === PUB[0] && !proHolder.seats[0].tags, proHolder?.seats);
+  check("Pro: every seat in Fractionals carries its link (none tags-only)", recsOf(pro).length >= 2 && recsOf(pro).every((r) => r.seats.every((x) => !!x.id && !!x.co && !x.tags)) && SEAT_IDS.length >= 2, recsOf(pro).map((r) => r.seats));
+
+  // The trial with opens left today reads every company's name in its table already: every link stays.
+  const tri = await read("m_tri");
+  check("the trial, opens left today: every seat in Fractionals keeps its link", recsOf(tri).length >= 2 && recsOf(tri).every((r) => r.seats.every((x) => !!x.id && !!x.co && !x.tags)), recsOf(tri).map((r) => r.seats));
+  // The trial past today's opens: locked like Free.
+  const capped = await read("m_tri2");
+  const ch = holderOf(capped);
+  check("the trial past today's 40 opens: the holder is named, the seat is tags only", !!ch && ch.seats.length === 1 && Object.keys(ch.seats[0]).sort().join() === "now,tags", ch?.seats);
+  check("the trial past today's 40 opens: no company id or seat id in these reads", leaks(capped, [...PUB, ...SEAT_IDS]).length === 0, leaks(capped, [...PUB, ...SEAT_IDS]));
+
+  // Free: the holder is named, the seat is tags only.
+  const free = await read("m_fre2");
+  const freeTable = await req("GET", "/api/table", { as: "m_fre2" });
+  const hidden = ((freeTable.json?.companies ?? []) as { id: string; hidden?: boolean }[]).filter((c) => c.hidden).map((c) => c.id);
+  check("Free: all 3 companies are locked to this member", hidden.length === 3 && PUB.every((id) => hidden.includes(id)), hidden.length);
+  const fh = holderOf(free);
+  check("Free: Fractionals still names the seat holder (free on every plan)", !!fh, recsOf(free).map((r) => r.name));
+  check("Free: the holder's seat at a locked company is { now, tags } and nothing else", !!fh && fh.seats.length === 1 && Object.keys(fh.seats[0]).sort().join() === "now,tags", fh?.seats);
+  check("Free: the tags are the free facts a locked row shows (industry, size, HQ region, function)", fh?.seats[0].tags?.industry === "SaaS" && /^51.200$/.test(fh?.seats[0].tags?.employees ?? "") && fh?.seats[0].tags?.region === "Texas" && fh?.seats[0].tags?.fn === "Sales" && Object.keys(fh?.seats[0].tags ?? {}).sort().join() === "country,employees,fn,industry,region,revenue", fh?.seats[0].tags);
+  const pia = holderOf(free, "Pia Peerless");
+  check("Free: a member's seat at a locked company is tags only too", !pia || pia.seats.every((x) => !x.id && !x.co && !!x.tags), pia?.seats);
+  const IDS = [...PUB, ...SEAT_IDS, ...COS.map((c) => c.id), "e_zyx", "e_qen", "e_vor"];
+  const NAMES = COS.flatMap((c) => [c.name, c.site, c.li.split("/").pop()!, c.name.split(" ")[0]]);
+  check(`Free: no Fractionals, Peers, person, partners or messages read carries a locked company's id or a seat's id (${IDS.length} ids in ${free.length} answers)`, leaks(free, IDS).length === 0, leaks(free, IDS));
+  check(`Free: none of them carries a locked company's name, website or LinkedIn page (${NAMES.length} words)`, leaks(free, NAMES).length === 0, leaks(free, NAMES));
+  // No stable key in place of the id: nothing on the holder's record is found in the member's own table.
+  const strings = (v: unknown, out: string[] = []): string[] => {
+    if (typeof v === "string") out.push(v);
+    else if (v && typeof v === "object") for (const x of Object.values(v)) strings(x, out);
+    return out;
+  };
+  const keys = strings(fh).filter((x) => /^[A-Za-z0-9_-]{8,}$/.test(x) && !/^\d{4}-\d{2}/.test(x));
+  check("Free: no id-like value on the holder's record is in the member's own table (no key to match a row by)", !!fh && keys.every((k) => !freeTable.text.includes(k)), keys.filter((k) => freeTable.text.includes(k)));
+  check("Free: the holder's record keeps the same id as on Pro's (a key per person, never per company)", !!fh && !!proHolder && fh.id === proHolder.id && !freeTable.text.includes(fh.id), { free: fh?.id, pro: proHolder?.id });
+
+  // Free, after unlocking one company: that seat's link is there, the other company's seat is still tags only.
+  const open = await act("m_fre2", { type: "unlock", entity: "company", id: PUB[0], field: "identity" });
+  const after = await read("m_fre2");
+  const ah = holderOf(after);
+  check("Free, one company unlocked: the unlock went through", open.status === 200, { status: open.status, error: open.json?.error });
+  check("Free, one company unlocked: the holder's seat there links to it (seat id and company id, as on Pro)", !!ah && ah.seats.length === 1 && ah.seats[0].co === PUB[0] && ah.seats[0].id === proHolder?.seats[0].id && !ah.seats[0].tags, ah?.seats);
+  const stillShut = [PUB[1], PUB[2], ...SEAT_IDS.filter((x) => x !== proHolder?.seats[0].id), ...COS.slice(1).flatMap((c) => [c.name, c.site])];
+  check("Free, one company unlocked: the other two companies' ids, seats and names are still in none of these reads", leaks(after, stillShut).length === 0, leaks(after, stillShut));
+}
+
+/* =====================================================================================
  * 2. Admin reads and actions
  * ===================================================================================== */
 step = "admin";
@@ -538,6 +620,34 @@ console.log("\n5. In Chromium: no policy violation on any kind of page, and the 
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sec-signin.png") });
     check("signed out: no Content-Security-Policy violation on any public page", seen.violations.length === 0, seen.violations.slice(0, 6));
     check("signed out: no console or page error on any public page", seen.errors.length === 0, seen.errors.slice(0, 6));
+    await ctx.close();
+  }
+
+  // A Free member's person card (section 1b): a seat at a locked company is drawn from its tags, with nothing to open.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1350, height: 896 }, extraHTTPHeaders: { "x-forwarded-for": "10.77.3.4" } });
+    await ctx.addCookies([{ name: "rn_table", value: TOK.m_fre2, url: BASE, httpOnly: true, sameSite: "Lax" }]);
+    const seen = await watch(ctx);
+    const page = await ctx.newPage();
+    await page.goto(BASE + "/?p=fractionals", { waitUntil: "domcontentloaded" });
+    await settle(page);
+    const cardOf = async (name: RegExp) => {
+      await page.locator("article.cm-card", { hasText: name }).first().click({ timeout: 10_000, position: { x: 12, y: 12 } }).catch(() => {});
+      await page.waitForTimeout(500);
+      const tab = page.getByRole("dialog").getByRole("tab", { name: /Seats/ }).first();
+      if (await tab.count()) await tab.click().catch(() => {});
+      await page.waitForTimeout(400);
+    };
+    await cardOf(/Pia P/);
+    const tagged = page.locator(".fr-seat-tags");
+    const words = (await tagged.count()) ? await tagged.first().innerText() : "";
+    check("a Free member's person card: the seat at a locked company reads Locked company with its free facts", (await tagged.count()) === 1 && /Locked company/.test(words) && /SaaS/.test(words) && /Operations/.test(words), words || (await page.getByRole("dialog").innerText().catch(() => "no card opened")).slice(0, 400));
+    check("a Free member's person card: that seat is not a button and has no unlock (nothing links it to a row)", (await page.locator(".fr-seat-tags").locator("xpath=ancestor-or-self::button").count()) === 0 && (await page.locator(".fr-seat:has(.fr-seat-tags) button").count()) === 0);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sec-seat-tags.png") });
+    await page.keyboard.press("Escape");
+    await cardOf(new RegExp(HOLDER));
+    check("a Free member's person card: a seat at the company they unlocked opens it as before", (await page.locator("button.fr-seat-main").count()) === 1 && (await page.locator(".fr-seat-tags").count()) === 0, (await page.getByRole("dialog").innerText().catch(() => "no card opened")).slice(0, 300));
+    check("a Free member's person cards: no policy violation or page error", seen.violations.length === 0 && seen.errors.length === 0, [...seen.violations, ...seen.errors].slice(0, 6));
     await ctx.close();
   }
 

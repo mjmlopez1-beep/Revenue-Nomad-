@@ -433,8 +433,9 @@ async function main() {
     await act("mem_ana", { type: "peer.circleRead" });
     check("read, it's quiet", (await peers.peersHome(tok("mem_ana")))!.circle === null);
     const ana = (await view("mem_ana")).circle!;
-    const way = ana.ways.find((w) => w.company === pub("c_birch"));
-    check("Ana's Crystal Ball through her circle: Cara holds a seat at Birchway, unnamed while locked for Ana", !!way && way.name === null && way.who.includes("Cara") && way.now, ana.ways);
+    // Locked for Ana: the line describes Birchway and carries no company id (owner 2026-12-10: a seat holder is never joined to a locked company's row).
+    const way = ana.ways.find((w) => w.who.includes("Cara"));
+    check("Ana's Crystal Ball through her circle: Cara holds a seat at Birchway, unnamed and unlinked while locked for Ana", !!way && way.name === null && way.company === null && way.kind === "SaaS company of 51–200 people" && way.now && !JSON.stringify(ana).includes(pub("c_birch")), ana.ways);
     const finn = (await view("mem_finn")).circle!;
     check("Finn's circle view is his own: none of Ana's Crystal Ball, none of anyone's contacts", finn.ways.length === 0 && !JSON.stringify(finn).includes("Lena") && !JSON.stringify(await view("mem_finn")).includes("Birchway Health"));
     await act("mem_finn", { type: "peer.mute", memberId: pub("mem_cara"), on: true });

@@ -19,7 +19,7 @@
  * The art: one header prop, never by a data row. Never violet.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { EngagementRec, FractionalRec, FractionalsView, Icp } from "@/lib/tableTypes";
+import type { EngagementRec, FractionalRec, FractionalsView, Icp, SeatTags } from "@/lib/tableTypes";
 import { clientKinds, myWords } from "@/lib/partners";
 import { draftNote } from "@/lib/moveNote";
 import { COMPANY_PRICE, REFERRAL_BONUS } from "@/lib/tableFields";
@@ -895,9 +895,9 @@ function Record({
             </p>
           ) : (
             <ul className="fr-rseats">
-              {r.seats.map((s) => (
-                <li key={s.id}>
-                  <SeatCard at={seatIndex.get(s.id) ?? null} now={s.now} />
+              {r.seats.map((s, n) => (
+                <li key={s.id ?? `locked-${n}`}>
+                  {s.tags ? <SeatTagsCard tags={s.tags} now={s.now} /> : <SeatCard at={seatIndex.get(s.id) ?? null} now={s.now} />}
                 </li>
               ))}
             </ul>
@@ -934,6 +934,29 @@ function companyFacts(i: CoInfo): string {
 }
 
 /** One seat on the record, from the member's own table: a locked company shows only its free facts, and its own unlock. */
+/**
+ * A seat at a company the member hasn't opened: the free facts only, and no link. Nothing here can be
+ * matched to a row of the member's table, so the person on this card is never joined to that company.
+ */
+export function SeatTagsCard({ tags, now }: { tags: SeatTags; now: boolean }) {
+  const where = tags.country && tags.country !== "United States" ? tags.country : tags.region ?? tags.country;
+  const facts = [tags.industry, tags.employees ? `${tags.employees} people` : null, tags.revenue, where].filter(Boolean).join(" · ");
+  return (
+    <div className="fr-seat fr-seat-locked">
+      <div className="fr-seat-main fr-seat-tags">
+        <CompanyLogo name="" domain={null} hidden seed="locked" />
+        <span className="fr-seat-t">
+          <span className="fr-seat-co">Locked company</span>
+          {facts && <span className="fr-sub">{facts}</span>}
+          <span className="fr-seat-what">{tags.fn ? `Fractional ${tags.fn} seat` : "Fractional seat"}</span>
+          <span className="fr-sub">Open this company in Companies and its name shows here.</span>
+        </span>
+        <span className={`fr-seat-state${now ? " on" : ""}`}>{now ? "Active" : "Ended"}</span>
+      </div>
+    </div>
+  );
+}
+
 export function SeatCard({ at, now }: { at: SeatAt | null; now: boolean }) {
   const ui = useUi();
   // The new design says Open where today's look says Unlock (ui3/head.ts openSay).

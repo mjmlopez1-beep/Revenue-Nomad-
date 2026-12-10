@@ -43,7 +43,7 @@ import { NOTIFICATIONS_PATH, emailLinker } from "./emailIn";
 import { settingsLink } from "./messages";
 import { STAGE_WORDS, emptyPipeline, entryAt, isOpen, openEntry, openLead } from "./pipeline";
 import type { StoredConversation } from "./messageState";
-import type { Action, ActionResult, FractionalRec } from "./tableTypes";
+import type { Action, ActionResult, FractionalRecFull as FractionalRec } from "./tableTypes";
 import {
   CIRCLE_MAX, DECLINE_WHYS, DECLINE_WORDS, CIRCLE_POSTS_DAILY, DRAFT_MAX, KNOWN_WORDS, NOTE_MAX, PASS_CREDIT, PASS_DAILY, PASS_FROM, POST_MAX, SECTION_MAX, TEAMS_OPEN, TEAM_DAILY,
   FIND_MAX, FIND_MIN, INVITE_DAILY, INVITE_VIA,
@@ -192,6 +192,13 @@ function roleOf(x: Ctx, roleId: string | undefined, viewer: Member = x.me): { fn
 /** The open roles at a company (internal ids). */
 const openRolesAt = (x: Ctx, companyId: string) => [...x.g.engagements.values()].filter((e) => e.companyId === companyId && T.isOpenRole(e, x.s, x.tracks));
 
+/**
+ * A seat's company goes out with no id when it is locked to the viewer (Free, or the trial past today's
+ * opens): the person is described by the company's free facts, never joined to its row in their table.
+ * The trial with opens left today reads every company's name already (lib/table.ts shownName), so it keeps the link.
+ */
+const linkShut = (x: Ctx, companyId: string) => x.hiddenCo(companyId) && !(T.accessFor(x.s, x.me.id, x.nowMs) === "trial" && T.trialOpensLeft(x.s, x.me.id, x.nowMs) > 0);
+
 /** A peer card. `rec`: their directory record as the viewer may see it, when they have one. */
 function peerCard(x: Ctx, memberId: string | null, rec: FractionalRec | undefined, known?: { name: string; from: KnownFrom[]; why: string }): PeerRec {
   const name = memberId ? x.nameOf(memberId) : known?.name ?? rec?.name ?? "A fractional";
@@ -208,7 +215,8 @@ function peerCard(x: Ctx, memberId: string | null, rec: FractionalRec | undefine
           const e = seatId ? x.g.engagements.get(seatId) : undefined;
           const role = e ? T.cellOf(x.s, x.me, e, "engagement", "role", x.idx) : null;
           const f = e ? T.fnOf(e, x.s) : null;
-          return { co: st.co, name: x.companyName(coId), kind: x.companyKind(coId), role: role?.s === "value" ? role.v : f ? `Fractional ${f}` : null };
+          // A company locked to the viewer goes out by its free facts only, with no id (owner decision 2026-12-10).
+          return { co: linkShut(x, coId) ? null : st.co, name: x.companyName(coId), kind: x.companyKind(coId), role: role?.s === "value" ? role.v : f ? `Fractional ${f}` : null };
         });
   // Companies both know: their seats at companies the viewer knows by name.
   const both = [...new Set((rec?.seats ?? []).map((st) => x.companyName(x.pubCompany.get(st.co) ?? "")).filter((n): n is string => !!n))].slice(0, 4);
@@ -351,7 +359,7 @@ function circleRec(x: Ctx, c: Circle, recs: FractionalRec[]): CircleRec {
     prompt: promptFor(month),
     posts,
     unread: visible.filter((p) => p.by !== x.me.id && p.at > read).length,
-    ways: [...ways.entries()].slice(0, 20).map(([co, w]) => ({ company: T.pubId(co), name: x.companyName(co), kind: x.companyKind(co), who: w.who, now: w.now })),
+    ways: [...ways.entries()].slice(0, 20).map(([co, w]) => ({ company: linkShut(x, co) ? null : T.pubId(co), name: x.companyName(co), kind: x.companyKind(co), who: w.who, now: w.now })),
   };
 }
 
@@ -964,7 +972,7 @@ function joinsOf(x: Ctx): JoinRec[] {
         id: i.id,
         intent: i.intent,
         who: { id: T.pubId(i.joined!), name, first: firstOf(name) },
-        company: T.pubId(i.companyId),
+        company: linkShut(x, i.companyId) ? null : T.pubId(i.companyId),
         name: coName,
         kind,
         line: joinedWords({ name, company: coName ?? (kind ? `a ${kind}` : "a company"), intent: i.intent }),

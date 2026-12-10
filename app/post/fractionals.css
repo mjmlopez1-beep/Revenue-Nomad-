@@ -570,6 +570,12 @@
   color: inherit;
   cursor: pointer;
 }
+.fr-seat-main.fr-seat-tags {
+  cursor: default;
+}
+.fr-seat-main.fr-seat-tags:hover {
+  background: none;
+}
 .fr-seat-main:hover {
   background: var(--row-hover);
   border-radius: var(--r-card);
