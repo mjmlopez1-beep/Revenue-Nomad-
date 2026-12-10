@@ -1819,6 +1819,21 @@ export interface PartnersView {
  * Never a person key, a source id or an email. A name the viewer hasn't unlocked never reaches the
  * page: `name`, `first` and `initials` are left out then.
  */
+/** The free facts of a locked company, and the seat's function: what a locked row shows, and no key. */
+export interface SeatTags {
+  industry: string | null;
+  employees: string | null;
+  revenue: string | null;
+  /** HQ country and region ("United States", "Texas"). */
+  country: string | null;
+  region: string | null;
+  /** The seat's function ("Sales"). */
+  fn: string | null;
+}
+export type FractionalSeat = { id: string; co: string; now: boolean; tags?: undefined } | { id?: undefined; co?: undefined; now: boolean; tags: SeatTags };
+/** The same record with every seat's ids: on the server only (lib/fractionals.ts fractionalRecords), never sent. */
+export type FractionalRecFull = Omit<FractionalRec, "seats"> & { seats: { id: string; co: string; now: boolean }[] };
+
 export interface FractionalRec {
   /** The record's public id (an HMAC). */
   id: string;
@@ -1845,8 +1860,14 @@ export interface FractionalRec {
   level: string | null;
   /** Every function they held seats in. */
   fns: string[];
-  /** Their seats, newest first: public seat and company ids, and whether the seat is current. The page draws each from its own table. */
-  seats: { id: string; co: string; now: boolean }[];
+  /**
+   * Their seats, newest first, and whether each is current. A seat at a company the viewer sees by
+   * name carries its public seat and company ids, and the page draws it from its own table. A seat
+   * at a company locked to the viewer (Free, or a trial company not opened) carries no id of any
+   * kind, only the company's free facts (`tags`): nothing in it can be matched to a row of the
+   * member's table by a key (owner decision 2026-12-10).
+   */
+  seats: FractionalSeat[];
   now: number;
   past: number;
   /** The clients they serve: what a member states, or read from their seats ("seats"), and the one line the table shows. */

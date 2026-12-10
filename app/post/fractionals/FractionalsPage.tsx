@@ -44,7 +44,7 @@ import { PassSheet, TeamSheet, TeamSpace } from "../PeerSheets";
 import { CircleSection } from "../Peers";
 import { peersAct, takePeersWant, usePeers } from "../peersStore";
 import { ConnectPanel } from "../network/ConnectPanel";
-import { InviteSheet, SeatCard, Welcome, sharedOf, useFractionals, type SeatAt } from "../Fractionals";
+import { InviteSheet, SeatCard, SeatTagsCard, Welcome, sharedOf, useFractionals, type SeatAt } from "../Fractionals";
 import {
   CARD_CITY_MAX,
   CARD_LINE_MAX,
@@ -1212,9 +1212,9 @@ export function CardPanel({
               <p className="fy-note">No seat of {r.onMerlin && r.memberId ? `${fnm}'s` : "theirs"} is on file yet.</p>
             ) : (
               <ul className="fy-seats">
-                {r.seats.map((s) => (
-                  <li key={s.id}>
-                    <SeatCard at={seatIndex.get(s.id) ?? null} now={s.now} />
+                {r.seats.map((s, n) => (
+                  <li key={s.id ?? `locked-${n}`}>
+                    {s.tags ? <SeatTagsCard tags={s.tags} now={s.now} /> : <SeatCard at={seatIndex.get(s.id) ?? null} now={s.now} />}
                   </li>
                 ))}
               </ul>

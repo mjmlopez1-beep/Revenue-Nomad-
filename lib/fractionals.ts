@@ -19,19 +19,22 @@
  *    Remove my name, outside the US or unverified past RN_UNVERIFIED_NAMES_UNTIL are never on file.
  *  - always free: function and level (read from their titles), how many seats now and past, and
  *    the clients they serve (a member's stated ones, else read from their seats' companies' free
- *    facts, "From their seats"). Their seats go out as public ids: the page draws each from its own
- *    table, so a locked company there shows only its free facts.
+ *    facts, "From their seats"). A seat at a company the viewer sees by name goes out as public
+ *    ids, and the page draws it from its own table. A seat at a company locked to the viewer goes
+ *    out with no seat id and no company id, only the company's free facts (SeatTags): a holder's
+ *    name is never tied to a row of the viewer's table (owner decision 2026-12-10). The server keeps
+ *    the ids for its own sums (fractionalRecords, for Peers), and wireSeats takes them off.
  * Never a person key, a source id, an email, or a member's Google network.
  */
 import { cardCases } from "./evidenceWire";
 import { initials } from "./initials";
 import { claimToken } from "./claimToken";
-import { fractionalInternals as F, inviteCode, loadSeed, normName, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { fractionalInternals as F, inviteCode, isAdmin, loadSeed, normName, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { ownTitle as profileTitle } from "./memberName";
 import { clientsFromIcp, clientsFromSeats, clientsLine, fitsIcp, levelOf, levelRank, shortName, type ClientCo, type Clients, type Level } from "./fractionalsCore";
 import { PEERS_FREE, functionOf } from "./tableFields";
 import { crystalCompanyIds } from "./radar";
-import type { FractionalRec, FractionalsHome, FractionalsView } from "./tableTypes";
+import type { FractionalRec, FractionalRecFull, FractionalsHome, FractionalsView, SeatTags } from "./tableTypes";
 
 /** What is the same for every viewer, built once per state: each record's seats in order, function and level, clients from seats. */
 interface Base {
@@ -142,8 +145,37 @@ function ballOf(seed: Seed, s: State, me: Member, nowMs: number): Set<string> {
   }
 }
 
-/** Every record as `me` may see it. */
-function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): FractionalRec[] {
+/**
+ * The records as they are sent: a seat at a company locked to `me` loses its seat id and company
+ * id and carries the company's free facts instead. Seats keep their order. `known`: the companies
+ * `me` sees by name (lib/table.ts seenCompanies: theirs, unlocked, opened by the trial, or every
+ * one on Pro and Close).
+ */
+function wireSeats(seed: Seed, s: State, me: Member, records: FractionalRecFull[], nowMs = Date.now()): FractionalRec[] {
+  const g = F.viewGraph(seed, s);
+  const known = F.knownCompanies(g, s, T.memberIndex(seed, s), me);
+  // The trial with opens left today reads every company's name already (lib/table.ts shownName): it keeps every link.
+  // An admin's table names every company (lib/table.ts identityHidden), so nothing is locked to them here either.
+  const namesAll = isAdmin(me) || (T.accessFor(s, me.id, nowMs) === "trial" && T.trialOpensLeft(s, me.id, nowMs) > 0);
+  const seatOf = new Map<string, string>();
+  for (const b of baseOf(seed, s)) for (const id of b.seats) seatOf.set(T.pubId(id), id);
+  return records.map((r) => ({
+    ...r,
+    seats: r.seats.map((st) => {
+      const e = g.engagements.get(seatOf.get(st.id) ?? "");
+      if (e && (r.you || namesAll || known.has(e.companyId))) return st;
+      const c = e ? g.companies.get(e.companyId) : undefined;
+      const geo = T.geoOf(c, s);
+      const fn = e ? T.fnOf(e, s) ?? functionOf(T.live(e, s, "role")) : null;
+      const tags: SeatTags = { industry: T.live(c, s, "industry") ?? null, employees: T.live(c, s, "employees") ?? null, revenue: T.live(c, s, "revenue") ?? null, country: geo.country ?? null, region: geo.region ?? null, fn: fn && fn !== "Other" ? fn : null };
+      return { now: st.now, tags };
+    }),
+    // The invite names a seat: only ever one at a company the viewer sees (recordsFor), kept as it is.
+  }));
+}
+
+/** Every record as `me` may see it, with every seat's ids: for the server's own sums, never sent as it is (wireSeats). */
+function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): FractionalRecFull[] {
   const g = F.viewGraph(seed, s);
   const idx = T.memberIndex(seed, s);
   const base = baseOf(seed, s);
@@ -172,7 +204,7 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
   // the way they chose. Either way they are asked "Are these yours?" (Me.foundSeats).
   const found = F.foundOf(seed, s, g);
   const ownCard = new Set(base.filter((b) => b.member).map((b) => b.member!.id));
-  const out: FractionalRec[] = [];
+  const out: FractionalRecFull[] = [];
   for (const b0 of base) {
     const fm = !b0.member ? found.get(b0.gi) : undefined;
     if (fm && ownCard.has(fm)) continue;
@@ -208,7 +240,7 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
     // The newest seat whose role the viewer sees (a seat at a locked company keeps its role locked until the company opens).
     const roleCell = full ? b.seats.map((id) => T.cellOf(s, me, g.engagements.get(id), "engagement", "role", idx)).find((c) => c.s === "value") ?? null : null;
     const title = ownTitle || (roleCell?.s === "value" ? roleCell.v : "");
-    const rec: FractionalRec = {
+    const rec: FractionalRecFull = {
       id: b.rid,
       ...(name ? { name, first: name.split(/\s+/)[0], initials: initialsOf(name) } : {}),
       onMerlin: b.on,
@@ -288,7 +320,7 @@ export async function fractionalsView(token: string | null): Promise<Fractionals
   if (!me) return null;
   const prof = s.profiles[me.id] ?? {};
   const fn = prof.function ?? functionOf(prof.title || me.title);
-  const records = recordsFor(seed, s, me);
+  const records = wireSeats(seed, s, me, recordsFor(seed, s, me));
   withCases(seed, s, me, records);
   return { records, fn: fn && fn !== "Other" ? fn : null, shown: prof.fractionals ?? (prof.partnersOff ? false : null) };
 }
@@ -324,5 +356,8 @@ export async function fractionalsHome(token: string | null, nowMs = Date.now()):
   return { n: fresh.length, initials: fresh.filter((r) => r.initials).slice(0, 3).map((r) => r.initials!) };
 }
 
-/** The directory's records as `me` may see them, for Peers (lib/peers.ts), which builds its sections on the same locks. */
+/**
+ * The directory's records as `me` may see them, for Peers (lib/peers.ts), which builds its sections on the same locks.
+ * These carry every seat's ids: Peers sums with them and sends none for a company locked to `me`.
+ */
 export const fractionalRecords = (seed: Seed, s: State, me: Member, nowMs = Date.now()) => recordsFor(seed, s, me, nowMs);

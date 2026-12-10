@@ -438,10 +438,11 @@ export async function resolveTarget(m: Member, kind: ClayKind, id: string, o: { 
   if (r.onMerlin) return { problem: "They're on Merlin already: message them there.", code: "on_merlin" };
   if (!r.name || r.locked) return { problem: W.nameFirst, code: "name_first" };
   // Their newest current seat's company, else their newest: the company they work with that the member can see.
-  const seat = [...r.seats.filter((x) => x.now), ...r.seats].find((x) => mv.byId.get(x.co) && !mv.byId.get(x.co)!.c.hidden);
-  const info = seat ? mv.byId.get(seat.co) : undefined;
-  if (!info) return r.seats.some((x) => mv.byId.has(x.co)) ? { problem: W.companyLocked, code: "company_locked" } : { problem: W.noCompany, code: "no_company" };
-  const never = neverWhy({ companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, optedOut: await clayOptedOutAt(seat!.co, r.name) });
+  const seat = [...r.seats.filter((x) => x.now), ...r.seats].find((x) => !!x.co && !!mv.byId.get(x.co) && !mv.byId.get(x.co)!.c.hidden);
+  const info = seat?.co ? mv.byId.get(seat.co) : undefined;
+  // A seat with no company id is at a company locked to the member (lib/fractionals.ts wireSeats).
+  if (!info) return r.seats.some((x) => !x.co || mv.byId.has(x.co)) ? { problem: W.companyLocked, code: "company_locked" } : { problem: W.noCompany, code: "no_company" };
+  const never = neverWhy({ companyCountry: info.c.country ?? null, companyRegion: info.c.region ?? null, optedOut: await clayOptedOutAt(seat!.co!, r.name) });
   if (never) return { never };
   const site = { website: cellV(info.c.cells.website) };
   if (!companyIdentifier(site)) return { problem: W.noSite, code: "no_site" };

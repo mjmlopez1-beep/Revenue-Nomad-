@@ -586,8 +586,9 @@ export function onePerPerson<R extends FractionalRec>(records: readonly R[]): R[
       continue;
     }
     const a = out[at];
-    const seen = new Set(a.seats.map((x) => x.id));
-    const seats = [...a.seats, ...r.seats.filter((x) => !seen.has(x.id))];
+    // A seat at a locked company carries no id: each is its own seat.
+    const seen = new Set(a.seats.map((x) => x.id).filter(Boolean));
+    const seats = [...a.seats, ...r.seats.filter((x) => !x.id || !seen.has(x.id))];
     out[at] = {
       ...a,
       seats,

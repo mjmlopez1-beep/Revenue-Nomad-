@@ -262,9 +262,15 @@ async function main() {
     check(`  their ${f} is 1 credit after it`, (await credits(FREE)) === fp0 - 5 - k);
   }
   const dir = await fr.fractionalsView(FREE);
-  const hollyRec = dir!.records.find((r) => r.seats.some((x) => x.id === pub("e_peer_holly")));
+  // A seat at a company locked to the viewer goes out with no seat id (owner 2026-12-10): a record is found by its own id, from the server's full records.
+  const fullRecs = await (async () => {
+    const [seed, st] = await Promise.all([t.loadSeed(), t.loadState()]);
+    return fr.fractionalRecords(seed, st, t.memberByToken(seed, FREE, st)!);
+  })();
+  const recIdOf = (seatId: string) => fullRecs.find((r) => r.seats.some((x) => x.id === pub(seatId)))?.id;
+  const hollyRec = dir!.records.find((r) => r.id === recIdOf("e_peer_holly"));
   check("Fractionals names a fellow fractional, free", hollyRec?.name === "Holly Peerless" && !hollyRec.locked && (await credits(FREE)) === fp0 - 7, hollyRec);
-  check("and leaves out the member who said no", !dir!.records.some((r) => r.seats.some((x) => x.id === pub("e_peer_ines"))));
+  check("and leaves out the member who said no", !recIdOf("e_peer_ines") && !dir!.records.some((r) => /^Ines\b/.test(r.name ?? "")), dir!.records.map((r) => r.name));
   const fu = await t.perform(FREE, { type: "unlockFractional", id: hollyRec!.id }, BASE);
   check("Unlock on Fractionals spends nothing", fu.message === t.FRACTIONALS_FREE && (await credits(FREE)) === fp0 - 7, fu.message);
 
