@@ -135,6 +135,38 @@ if (!existsSync(path.join(ROOT, ".next", "BUILD_ID"))) {
   shown();
   await Promise.all(polls);
   check("guard: a hidden tab's polls wait, then ask once when it is shown", whileHidden === 1 && calls.length === 2, { whileHidden, after: calls.length });
+  // The rest is bounded (qa-perf REL-2): a list the page waits to draw is not a poll, and the guard cannot tell them apart.
+  calls.length = 0;
+  const list = "/api/table?targets=1&tab=opps";
+  await f(list);
+  hidden = true;
+  (globalThis as { setTimeout: typeof setTimeout }).setTimeout = ((fn: () => void, ms?: number) => realTimeout(fn, Math.min(ms ?? 0, 40))) as typeof setTimeout;
+  const rested = f(list);
+  (globalThis as { setTimeout: typeof setTimeout }).setTimeout = realTimeout;
+  await sleep(5);
+  const resting = calls.length;
+  await rested;
+  check("guard: a hidden tab's rest ends by itself once POLL_REST_MS has passed since the last answer (it had no end)", resting === 1 && calls.length === 2 && hidden && G.POLL_REST_MS === 60_000, { resting, after: calls.length });
+  const held2 = f(list);
+  await sleep(5);
+  const beforeTap = calls.length;
+  tapped = true;
+  const tap = f(list);
+  tapped = false;
+  await Promise.all([held2, tap]);
+  check("guard: a tap ends a hidden tab's rest at once (Try again is never held)", beforeTap === 2 && calls.length === 3, { beforeTap, after: calls.length });
+  hidden = false;
+  // Not in production: the same address on the network twice within DUP_WARN_MS is said, so two parts that ask one after the other get a shared read.
+  const warned: string[] = [];
+  let clock = 1000;
+  const gw = G.guardFetch(async () => new Response("{}", { status: 200 }), { now: () => clock, hidden: () => false, userAsked: () => false, whenVisible: async () => {}, origin: "https://merlin.example", warn: (t) => warned.push(t) });
+  await gw("/api/table?peers=home");
+  clock += 300;
+  await gw("/api/table?peers=home");
+  clock += G.DUP_WARN_MS + 1;
+  await gw("/api/table?peers=home");
+  await gw("/api/table?inbox=1");
+  check("guard: one address on the network twice within 2 seconds is warned about once (development only)", warned.length === 1 && /peers=home/.test(warned[0]) && gw.stats.repeated === 1 && G.DUP_WARN_MS === 2000, { warned });
   const same = await f("https://elsewhere.example/api/paths");
   check("guard: other sites and POSTs are left as they are", same.status === 200);
 }

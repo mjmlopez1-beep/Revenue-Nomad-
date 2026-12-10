@@ -13,6 +13,13 @@
  *    asks again at once.
  *  - a hidden tab's background polls rest: a read the page asks for again within POLL_REST_MS of the same one's answer
  *    while the tab is hidden waits until the tab is shown again (and is asked once then, however many times the page asked).
+ *    The rest is bounded (qa-perf REL-2): it ends by itself once POLL_REST_MS has passed since that answer, and a tap
+ *    ends it at once. It had no end, and the guard cannot tell a poll from a list the page is waiting to draw: in a
+ *    window that reports itself hidden (covered by another, or driven by a tool) Target Companies sat on "Loading your
+ *    companies" for good, with no request on its way and nothing to tap. A hidden tab still asks for one address at
+ *    most once in POLL_REST_MS.
+ *  - (not in production) the same address asked for on the network twice within DUP_WARN_MS is said in the console: two
+ *    parts of a page that each ask for the same thing should share one read (a store), not ask one after the other.
  *
  * 2026-12-07: one tab held about 30 reads of /api/paths open for minutes and the server ran out of memory.
  * The rules are a pure function of the clock and the page's state (guardFetch), so the checks run them in Node
@@ -32,6 +39,8 @@ export const BACKOFF_MS = 1000;
 export const HOLD_MS = 5 * 60_000;
 /** A hidden tab asking again within this long of an answer waits until it is shown. */
 export const POLL_REST_MS = 60_000;
+/** Not in production: the same address on the network twice within this long is warned about in the console. */
+export const DUP_WARN_MS = 2000;
 /** The words of a read held back or given up: plain, the page's own error line says what didn't load. */
 export const HELD_WORDS = "This didn't load. Retry.";
 
@@ -43,9 +52,11 @@ export interface GuardEnv {
   /** Settles when the tab is shown again. */
   whenVisible: () => Promise<void>;
   origin: string;
+  /** Says when one address went to the network twice within DUP_WARN_MS (left out in production). */
+  warn?: (text: string) => void;
 }
 
-type Flight = { p: Promise<Response>; gen: number };
+type Flight = { p: Promise<Response>; gen: number; /** Ends this read's rest in a hidden tab now (a tap). */ wake?: () => void };
 type Health = { fails: number; until: number };
 
 /** Reads that stream, download or sign in are left as they are. Logos have their own retry rule (app/ui/shared.tsx logoFailed). */
@@ -77,7 +88,9 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
   /** When each address last had an answer (never the answer itself: a table is megabytes). */
   const lastOk = new Map<string, number>();
   let gen = 0;
-  const stats = { network: 0, joined: 0, held: 0, timedOut: 0 };
+  const stats = { network: 0, joined: 0, held: 0, timedOut: 0, repeated: 0 };
+  /** When each address last went to the network, for the repeat warning (only kept when env.warn is given). */
+  const lastSent = new Map<string, number>();
 
   const failed = (key: string) => {
     const h = health.get(key) ?? { fails: 0, until: 0 };
@@ -89,6 +102,17 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
   /** One read on the network, given up after READ_TIMEOUT_MS. */
   const go = (url: string, key: string, init: RequestInit | undefined): Promise<Response> => {
     stats.network++;
+    if (env.warn) {
+      const was = lastSent.get(url);
+      const t = env.now();
+      if (was !== undefined && t - was < DUP_WARN_MS) {
+        stats.repeated++;
+        env.warn(`Merlin asked for ${url.slice(0, 120)} twice within ${t - was} ms. Parts that mount together should share one read.`);
+      }
+      lastSent.delete(url);
+      lastSent.set(url, t);
+      if (lastSent.size > 300) lastSent.delete(lastSent.keys().next().value!);
+    }
     const ac = new AbortController();
     const timer = setTimeout(() => {
       stats.timedOut++;
@@ -159,6 +183,8 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
       return Promise.resolve(held("backoff"));
     }
     const cur = flights.get(url);
+    // A tap never waits behind a hidden tab's rest: the read it joins, or waits behind, goes now.
+    if (cur && asked) cur.wake?.();
     if (cur && cur.gen === gen) {
       stats.joined++;
       return mine(cur.p, init?.signal);
@@ -166,13 +192,27 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
     // One read of an address at a time: after one from before a change, then this one.
     let before = cur ? cur.p.then(() => undefined, () => undefined) : Promise.resolve();
     // A hidden tab's poll: it waits for the tab to be shown, then asks once.
+    // The rest ends when the tab is shown, when POLL_REST_MS has passed since the last answer, or at a tap (wake).
     const last = lastOk.get(url);
+    let wake: (() => void) | undefined;
     if (!asked && env.hidden() && last !== undefined && env.now() - last < POLL_REST_MS) {
       stats.held++;
       const b = before;
-      before = env.whenVisible().then(() => b);
+      const left = POLL_REST_MS - (env.now() - last);
+      before = new Promise<void>((rested) => {
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        const done = () => {
+          if (timer) clearTimeout(timer);
+          timer = null;
+          wake = undefined;
+          rested();
+        };
+        timer = setTimeout(done, left);
+        wake = done;
+        void env.whenVisible().then(done);
+      }).then(() => b);
     }
-    const f: Flight = { gen, p: before.then(() => go(url, key, init)) };
+    const f: Flight = { gen, p: before.then(() => go(url, key, init)), wake: () => wake?.() };
     f.p.finally(() => {
       if (flights.get(url) === f) flights.delete(url);
     }).catch(() => {});
@@ -209,5 +249,6 @@ export function installNetGuard(): void {
         document.addEventListener("visibilitychange", on);
       }),
     origin: window.location.origin,
+    ...(process.env.NODE_ENV !== "production" ? { warn: (text: string) => console.warn(text) } : {}),
   }) as typeof fetch;
 }

@@ -167,6 +167,14 @@ async function sendNoAccount(req: NextRequest, to: string): Promise<void> {
 }
 
 const JSON_HEADERS = { "content-type": "application/json", "cache-control": "no-store", vary: "Accept-Encoding" };
+/**
+ * A member's whole table (qa-perf, PERF-2): the browser may keep it for that member alone, and must ask before every
+ * use (`no-cache` means "check with the server first", not "do not keep"). With the ETag the answer carries, a reload
+ * of the page asks "unless it is still this one" by itself, and an unchanged table is a 304 with no body: megabytes
+ * not sent again. It was `no-store`, so the tag only ever worked inside one page load (the page sent it by hand).
+ * The tag is a hash of what the member reads, so another member signing in on the same browser never matches it.
+ */
+const VIEW_HEADERS = { ...JSON_HEADERS, "cache-control": "private, no-cache" };
 
 /** How an answer is compressed (lib/compress.ts). */
 type Enc = CompressEnc;
@@ -196,7 +204,7 @@ type Built = { body: string; packed: Map<Enc, Promise<Uint8Array<ArrayBuffer>>>;
  * If-None-Match, and an unchanged table is a 304 with the version in x-view-version instead of the whole table again.
  */
 /** The answer for a page that holds this table already. */
-const notModified = (etag: string, version: string) => new NextResponse(null, { status: 304, headers: { etag, "x-view-version": version, "cache-control": "no-store", vary: "Accept-Encoding" } });
+const notModified = (etag: string, version: string) => new NextResponse(null, { status: 304, headers: { etag, "x-view-version": version, "cache-control": VIEW_HEADERS["cache-control"], vary: "Accept-Encoding" } });
 const viewFlights = new Map<string, { p: Promise<Built>; started: number | null; at?: number }>();
 /** A build under way is joined for this long past its start when the member changed nothing since (lib/viewQueue.ts shared). */
 const JOIN_BUILD_MS = 30_000;
@@ -261,12 +269,12 @@ function keptView(key: string, enc: Enc | null, member?: string, ifNoneMatch: st
   const current = k ? k.version === viewVersion() : false;
   if (!k || !enc || k.enc !== enc || !current || now - k.at > VIEW_KEEP_MS || Math.floor(now / 86_400_000) !== Math.floor(k.at / 86_400_000)) return null;
   if (ifNoneMatch === k.etag) return notModified(k.etag, k.version);
-  return new NextResponse(k.bytes, { headers: { ...JSON_HEADERS, "content-encoding": enc, "x-view-version": k.version, etag: k.etag } });
+  return new NextResponse(k.bytes, { headers: { ...VIEW_HEADERS, "content-encoding": enc, "x-view-version": k.version, etag: k.etag } });
 }
 
 /** The view as an answer, in the encoding this request asked for. */
 async function viewAnswer(view: Built, enc: Enc | null, key?: string, ifNoneMatch: string | null = null): Promise<NextResponse> {
-  const headers = { ...JSON_HEADERS, "x-view-version": view.version, etag: view.etag };
+  const headers = { ...VIEW_HEADERS, "x-view-version": view.version, etag: view.etag };
   if (ifNoneMatch === view.etag) return notModified(view.etag, view.version);
   if (!enc || view.body.length <= MIN_COMPRESS) return new NextResponse(view.body, { headers });
   let p = view.packed.get(enc);

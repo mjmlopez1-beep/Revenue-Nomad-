@@ -176,10 +176,17 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
     more,
     /** Nothing to draw for this list yet. */
     loading: !s.counts,
+    /**
+     * Another list was asked for (a tab, a question, a chip, a search) and its answer is not here: the rows and counts
+     * held are the LAST list's. The page may keep those rows on screen, dimmed, but must not put the new list's words on
+     * them: no count, no heading and no empty state until the answer is known (owner audit 2026-12-10, FUNC-9).
+     */
+    pending: !!s.counts && !ready,
     /** A newer list is on its way (the rows on screen are the last one's until it lands). */
     stale: !ready || busy,
     busy,
-    failed: failed && !s.counts,
+    /** The list asked for did not arrive (the first one, or the one a tab or chip asked for): Try again, never a loader for good. */
+    failed: failed && (!s.counts || !ready),
     retry: () => load(Math.max(loaded.current, TARGETS_PAGE)),
     pathsOn: s.pathsOn,
   };
