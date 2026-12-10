@@ -8,7 +8,7 @@
  */
 import { timed } from "../slow";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
-import { ActionError, fractionalInternals as F, isAdmin, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { ActionError, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { functionOf, siteKey } from "../tableFields";
 import {
   CLAUDE_ENTRIES_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth, isDecisionMaker,
@@ -654,8 +654,23 @@ export function selfTest(m: Member, n: MemberNetwork | undefined): (p: { email?:
  * read as a client when the calendar shows one (or their own seat is there).
  */
 export function companiesOf(seed: Seed, s: State, n: MemberNetwork | undefined, nowMs = Date.now(), m?: Member): (NetCompanyView & { internal: string })[] {
-  return timed("google.companies", () => companiesOfNow(seed, s, n, nowMs, m));
+  if (!n) return [];
+  // Kept for the served state, the seed, the member and the minute: Your network, Warm paths, a way in and the member's
+  // own app each read the list on one load, and each used to work it out again (seconds on the real table). A new state
+  // (any change) or a new minute works it out again. Read it, never change it.
+  if (!isCommittedState(s)) return timed("google.companies", () => companiesOfNow(seed, s, n, nowMs, m));
+  const minute = Math.floor(nowMs / 60_000);
+  let memo = companiesMemo.get(s);
+  if (!memo || memo.seed !== seed || memo.minute !== minute) companiesMemo.set(s, (memo = { seed, minute, by: new Map() }));
+  let hit = memo.by.get(n);
+  if (!hit) memo.by.set(n, (hit = { anon: null, mine: new Map() }));
+  if (!m) return (hit.anon ??= timed("google.companies", () => companiesOfNow(seed, s, n, nowMs)));
+  let list = hit.mine.get(m);
+  if (!list) hit.mine.set(m, (list = timed("google.companies", () => companiesOfNow(seed, s, n, nowMs, m))));
+  return list;
 }
+type CompaniesList = (NetCompanyView & { internal: string })[];
+const companiesMemo = new WeakMap<State, { seed: Seed; minute: number; by: Map<MemberNetwork, { anon: CompaniesList | null; mine: Map<Member, CompaniesList> }> }>();
 function companiesOfNow(seed: Seed, s: State, n: MemberNetwork | undefined, nowMs: number, m?: Member): (NetCompanyView & { internal: string })[] {
   if (!n) return [];
   const g = graphOf(seed, s);

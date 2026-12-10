@@ -116,6 +116,12 @@ export function timed<T>(label: string, work: () => T): T {
   return out;
 }
 
+/** Count the time since `t0` (performance.now()) under `label`: for a stretch of a longer function that has no function of its own. */
+export function took(label: string, t0: number): void {
+  watchLoop();
+  note(label, performance.now() - t0);
+}
+
 /** A path with anything that could be an id written ":id" (a long part, or one with a digit). */
 export function safePath(pathname: string): string {
   return pathname

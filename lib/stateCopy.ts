@@ -21,6 +21,18 @@
 /** Hand the thread to whatever else is waiting (requests, timers), then carry on. */
 export const breathe = (): Promise<void> => new Promise((done) => setImmediate(done));
 
+let gaveAt = 0;
+/**
+ * For long work done in pieces (a table view, an admin's counts): call it between pieces, and once `sliceMs` have gone
+ * by since sliced work last gave the thread away it gives it away again (breathe) before carrying on. The clock is one
+ * for the whole process, so pieces of one request that follow each other (the shared part, then the member's own
+ * companies, then the JSON) count as one stretch. Nothing is returned when there is no need to wait.
+ */
+export function giveWay(sliceMs = 20): Promise<void> | void {
+  if (!(sliceMs > 0) || performance.now() - gaveAt < sliceMs) return;
+  return breathe().then(() => void (gaveAt = performance.now()));
+}
+
 const plain = (v: object): boolean => {
   const p = Object.getPrototypeOf(v);
   return p === Object.prototype || p === null;

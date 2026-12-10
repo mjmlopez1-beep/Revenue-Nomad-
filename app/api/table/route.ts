@@ -11,7 +11,6 @@ const publicBenchLive = async () => {
   }
 };
 import { NextRequest, NextResponse } from "next/server";
-import { createHash } from "crypto";
 import { MIN_COMPRESS, compressText, encodingOf, type Enc as CompressEnc } from "@/lib/compress";
 import {
   ABOUT_MAX, ActionError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, touch, viewPatch, viewVersion, type Action,
@@ -25,7 +24,9 @@ import { OWN_READS, memberRead } from "@/lib/usageGuard";
 import { shareResponse, sharedResponse, lastWrite } from "@/lib/readShare";
 import { guarded } from "@/lib/apiGuard";
 import { shared } from "@/lib/viewQueue";
-import { packedViewJson } from "@/lib/viewWire";
+import { packedViewJsonSliced } from "@/lib/viewWire";
+import { giveWay, stringifySliced } from "@/lib/stateCopy";
+import { etagOfSliced } from "@/lib/viewEtag";
 import { todayView } from "@/lib/today";
 import { movesFor } from "@/lib/movesView";
 import { firstPage } from "@/lib/firstPage";
@@ -190,11 +191,10 @@ async function sendJson(req: NextRequest, data: unknown, extra: Record<string, s
  */
 type Built = { body: string; packed: Map<Enc, Promise<Uint8Array<ArrayBuffer>>>; version: string; etag: string };
 /**
- * The full view's ETag (rel19): a hash of what the member would read, the view's own version left out (it moves with
+ * The full view's ETag (rel19, lib/viewEtag.ts): a hash of what the member would read, the view's own version left out (it moves with
  * every change by anyone, most of which change nothing this member sees). Root's refresh sends it back as
  * If-None-Match, and an unchanged table is a 304 with the version in x-view-version instead of the whole table again.
  */
-const etagOf = (body: string, version: string) => `"v1-${createHash("sha1").update(version ? body.split(`"version":${JSON.stringify(version)}`).join("") : body).digest("base64url")}"`;
 /** The answer for a page that holds this table already. */
 const notModified = (etag: string, version: string) => new NextResponse(null, { status: 304, headers: { etag, "x-view-version": version, "cache-control": "no-store", vary: "Accept-Encoding" } });
 const viewFlights = new Map<string, { p: Promise<Built>; started: number | null; at?: number }>();
@@ -222,9 +222,10 @@ const utcDayOf = (ms: number) => Math.floor(ms / 86_400_000);
 const builtView = (token: string | null, enc: Enc | null, asMember = false, packed = false, member?: string) =>
   shared(viewFlights, viewKey(token, asMember, packed), stateVersion, async (): Promise<Built> => {
     const view = takeFirst(viewKey(token, asMember)) ?? (await buildView(token, { asMember }));
-    // Packed: each company's JSON is kept with its record, and most records are shared between members (packedViewJson).
-    const body = packed ? packedViewJson(view) : JSON.stringify(view);
-    const built: Built = { body, packed: new Map(), version: view.version ?? "", etag: etagOf(body, view.version ?? "") };
+    // Packed: each company's JSON is kept with its record, and most records are shared between members (packedViewJson), a few at a time.
+    // The full view is tens of MB of text: written and hashed in slices (lib/stateCopy.ts, lib/viewEtag.ts), the same text and tag.
+    const body = packed ? await packedViewJsonSliced(view, () => giveWay()) : await stringifySliced(view);
+    const built: Built = { body, packed: new Map(), version: view.version ?? "", etag: await etagOfSliced(body, view.version ?? "") };
     if (enc && body.length > MIN_COMPRESS) {
       const p = compress(body, enc);
       built.packed.set(enc, p);

@@ -191,11 +191,43 @@ export function packedViewJson(v: View): string {
     if (j === undefined) packedJson.set(c, (j = JSON.stringify(packCompany(c))));
     return j;
   });
+  return around(v, parts.join(","));
+}
+/** The view's JSON with its companies' JSON (joined by commas) in their place. */
+function around(v: View, companies: string): string {
   const head = JSON.stringify({ ...v, companies: SLOT, packed: true });
   // The key with that value, unescaped: inside a string its quotes would be escaped, so this is the companies key itself.
   const slot = `"companies":${JSON.stringify(SLOT)}`;
   const at = head.indexOf(slot);
-  return `${head.slice(0, at)}"companies":[${parts.join(",")}]${head.slice(at + slot.length)}`;
+  return `${head.slice(0, at)}"companies":[${companies}]${head.slice(at + slot.length)}`;
+}
+
+/**
+ * packedViewJson with the records that have no kept JSON yet written a few at a time: `wait` is called between them
+ * and may hand the thread to other requests (lib/stateCopy.ts giveWay). After a restart, or for a viewer whose every
+ * record is their own, that is thousands of records, which used to be written in one piece. The same text.
+ */
+export async function packedViewJsonSliced(v: View, wait: () => Promise<void> | void): Promise<string> {
+  let n = 0;
+  for (const c of v.companies) {
+    if (packedJson.has(c)) continue;
+    packedJson.set(c, JSON.stringify(packCompany(c)));
+    if ((++n & 15) === 0) await wait();
+  }
+  await wait();
+  // The records' JSON put together a few hundred at a time (tens of MB of text in all), then the whole.
+  const runs: string[] = [];
+  for (let i = 0; i < v.companies.length; i += 512) {
+    const parts: string[] = [];
+    for (const c of v.companies.slice(i, i + 512)) {
+      let j = packedJson.get(c);
+      if (j === undefined) packedJson.set(c, (j = JSON.stringify(packCompany(c))));
+      parts.push(j);
+    }
+    runs.push(parts.join(","));
+    await wait();
+  }
+  return around(v, runs.join(","));
 }
 
 const unpackPerson = (p: PersonRec): PersonRec => ({ ...p, cells: fill("contact", p.cells) });

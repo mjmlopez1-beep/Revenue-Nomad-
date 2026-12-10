@@ -136,8 +136,8 @@ import { likelyEmail } from "./leaders/likely";
 import { companyFunding, fundingAdminStats, fundingProgress, type FundingState } from "./funding/types";
 import { raisesByCompany, raisesInState } from "./funding/raises";
 import { inSlot } from "./viewQueue";
-import { sized, timed } from "./slow";
-import { breathe, cloneSliced, stringifySliced } from "./stateCopy";
+import { sized, timed, took } from "./slow";
+import { breathe, cloneSliced, giveWay, stringifySliced } from "./stateCopy";
 import { isDue, settingOf, type ScheduleState } from "./schedule";
 // [google network] companies a member knows someone at are named for them free (lib/google/types.ts).
 import { networkKnown, networkOn, type NetworkState } from "./google/types";
@@ -1200,7 +1200,20 @@ useStateVersion(stateVersion);
  * The state the server serves now (never a draft an action is changing): only work read from it may be kept and
  * shared between requests, since it is never changed in place (a change is a new state).
  */
-export const isCommittedState = (s: State) => s === stateCache;
+export const isCommittedState = (s: State) => served(s);
+/**
+ * Every state the server has served, the one now and the ones before it. None of them is ever changed in place, so
+ * what was worked out from one (its graph, its indexes) stays true of it. A long build gives the thread back as it
+ * goes (viewPause), and a save can land meanwhile: the build carries on with the state it began with, which must go on
+ * reading as a served state, never as a draft (2026-12-10: read as a draft, its graph was built again on every ask).
+ */
+const servedStates = new WeakSet<State>();
+const served = (s: State) => servedStates.has(s);
+/** The state `s` takes the place of the one served now. */
+function serve(s: State): void {
+  servedStates.add(s);
+  stateCache = s;
+}
 /** This process, for the table version: a restart starts the count again, so a version from before it never reads as current. */
 const BOOT = `${Date.now().toString(36)}${randomBytes(2).toString("hex")}`;
 /** The commit each committed state came from (0 for the state as loaded). */
@@ -1458,7 +1471,7 @@ export async function loadState(): Promise<State> {
           `Companies on file twice${apply ? ", merged into one" : " (dry run, nothing changed: RN_MERGE_DUPES=1 merges them)"}: ${cm.merged} (seats ${apply ? "moved" : "to move"} ${cm.seats}, people ${apply ? "moved" : "to move"} ${cm.people}, facts ${apply ? "moved" : "to move"} ${cm.facts}, facts kept apart ${cm.kept}, credits ${apply ? "paid back" : "to pay back"} ${cm.refunds}, deals joined ${cm.deals}).`,
         );
     }
-    stateCache = s;
+    serve(s);
     stateDown = null;
     return s;
   })().catch(stateFailed);
@@ -1644,7 +1657,7 @@ async function flush(): Promise<void> {
         for (const job of batch) {
           if (spoiled) await rebuild();
           try {
-            done.push({ job, out: job.fn(draft, seed) });
+            done.push({ job, out: timed("state.change", () => job.fn(draft, seed)) });
           } catch (e) {
             job.reject(e);
             spoiled = true;
@@ -1675,7 +1688,7 @@ async function flush(): Promise<void> {
           }
           await fs.rename(tmp, STATE_PATH);
         });
-        stateCache = draft;
+        serve(draft);
         taken = null;
         commits++;
         stateVersions.set(draft, commits);
@@ -1838,7 +1851,19 @@ function oddNamesInReview(g: Graph): { companyId: string; name: string; flag: Co
   return out;
 }
 
+/**
+ * The graph, built in steps: `graph` runs them in one piece (a draft an action is changing, and every caller that
+ * cannot wait), viewGraphSliced gives the thread back between them for a served state (on the real table one build
+ * held it for 100 to 250 ms after every save). The same graph either way.
+ */
 function graph(seed: Seed, s: State): Graph {
+  const steps = graphSteps(seed, s);
+  let r = steps.next();
+  while (!r.done) r = steps.next();
+  return r.value;
+}
+function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
+  let step = 0;
   const g: Graph = { companies: new Map(), engagements: new Map(), contacts: new Map() };
   // A firm in the seed (an admin added its name after the seed was built) is left out, unless a member holds a seat there.
   const firms = seedFirmIds(seed);
@@ -1859,6 +1884,7 @@ function graph(seed: Seed, s: State): Graph {
   };
   for (const c of seed.companies) if (!out.has(c.id) && placeholderOut(c.id, c.fields.name ?? "")) out.add(c.id);
   for (const c of s.companies) if (!out.has(c.id) && placeholderOut(c.id, c.name)) out.add(c.id);
+  yield;
   // The name shown is the brand alone, capitalised (lib/companyDisplayName.ts, owner audit 2026-12-03): the stored name is kept as it was.
   for (const c of seed.companies) if (!out.has(c.id)) g.companies.set(c.id, { id: c.id, seedFields: c.fields, name: displayCompanyName(c.fields.name ?? "") });
   for (const c of s.companies) {
@@ -1867,6 +1893,7 @@ function graph(seed: Seed, s: State): Graph {
     if (c.by === "scan") researchFill(seed, s, node);
     g.companies.set(c.id, node);
   }
+  yield;
   let publicNames = 0;
   // A name on the seed that is a greeting or a page's words ("Welcome Read", lib/nameWords.ts) shows as nobody named, and a
   // person's as no name (scripts/clean-bad-names.mjs takes them off the seed). A member's own name always stays.
@@ -1876,19 +1903,25 @@ function graph(seed: Seed, s: State): Graph {
     members ??= new Set([...seed.members, ...s.members].map((m) => nameKey(m.name)).filter(Boolean));
     return !members.has(nameKey(n));
   };
-  for (const e of seed.engagements)
-    if (!out.has(e.companyId)) {
+  for (const e of seed.engagements) {
+    if ((++step & 4095) === 0) yield;
+    if (out.has(e.companyId)) continue;
+    {
       const bad = badName(e.fields.operator);
       const pub = !bad && e.holderFrom === PUBLIC_PROFILE && !!e.fields.operator;
       if (pub) publicNames++;
       const seedFields = bad ? withoutKey(e.fields, "operator") : e.fields;
       g.engagements.set(e.id, { id: e.id, seedFields, companyId: e.companyId, verified: !!e.verified, source: e.fields.source ?? "Member added", ...(pub ? { holderFrom: PUBLIC_PROFILE } : {}), ...(e.service ? { service: true } : {}) });
     }
+  }
+  yield;
   for (const e of s.engagements)
     if (!g.engagements.has(e.id) && !out.has(e.companyId))
       g.engagements.set(e.id, { id: e.id, seedFields: e.source ? { source: e.source } : {}, companyId: e.companyId, verified: false, source: e.source ?? "Member added" });
   const companyOfEng = (eid: string | null | undefined) => (eid ? g.engagements.get(eid)?.companyId : undefined);
+  yield;
   for (const p of seed.contacts ?? []) {
+    if ((++step & 4095) === 0) yield;
     const companyId = p.companyId ?? companyOfEng(p.engagementId);
     if (companyId && !out.has(companyId)) g.contacts.set(p.id, { id: p.id, seedFields: badName(p.fields.name) ? withoutKey(p.fields, "name") : p.fields, companyId, engagementId: p.engagementId ?? null, source: p.source ?? "Demand scan" });
   }
@@ -1897,7 +1930,9 @@ function graph(seed: Seed, s: State): Graph {
     if (companyId && !out.has(companyId) && !g.contacts.has(p.id)) g.contacts.set(p.id, { id: p.id, seedFields: {}, companyId, engagementId: p.engagementId ?? null, source: "Member added" });
   }
   // Leaders named on each company's own website: decision makers on the record, like any other person there.
+  yield;
   if (s.leaders) leaderPeople(seed, s, g);
+  yield;
   // Everyone on file at each company, for the same person on two records there (samePersonHeld).
   const atCompany = new Map<string, PersonNode[]>();
   for (const p of g.contacts.values()) {
@@ -1906,6 +1941,7 @@ function graph(seed: Seed, s: State): Graph {
     list.push(p);
     personPeers.set(p, list);
   }
+  yield;
   // The switch: unverified names from public profiles show only while the table is under the
   // threshold and the admins' switch is on. Off, those seats read as unnamed everywhere (their role
   // is free again, and they can be claimed as unnamed seats). Verified and claimed names stay.
@@ -1918,7 +1954,9 @@ function graph(seed: Seed, s: State): Graph {
     }
   }
   // The seat holder's email from their own firm's website, only with RN_OWNSITES=1 (lib/ownsites).
+  yield;
   if (s.ownEmails && ownSitesEnabled()) ownSitePeople(seed, s, g);
+  yield;
   // Fractionals: each seat knows its graph, so a cell can find the fractional it belongs to (personIndex).
   graphSeeds.set(g, seed);
   for (const e of g.engagements.values()) engGraphs.set(e, g);
@@ -1970,8 +2008,17 @@ interface PersonIdx {
 }
 const personIdxs = new WeakMap<Graph, PersonIdx>();
 /** A record's public id: an HMAC of the member's id, or of its first seat's id. Never the person key. */
-const recordId = (member: string | null, seats: string[]) =>
-  `f_${createHmac("sha256", ID_KEY).update(member ? `fractional:m:${member}` : `fractional:s:${[...seats].sort()[0]}`).digest("base64url").slice(0, 12)}`;
+const recordIds = new Map<string, string>();
+const recordId = (member: string | null, seats: string[]) => {
+  // Kept by what it is made from: the index of fractionals is built again for every change, and tens of thousands of HMACs a build held the thread.
+  const of = member ? `fractional:m:${member}` : `fractional:s:${[...seats].sort()[0]}`;
+  let id = recordIds.get(of);
+  if (id === undefined) {
+    if (recordIds.size > 200_000) recordIds.clear();
+    recordIds.set(of, (id = `f_${createHmac("sha256", ID_KEY).update(of).digest("base64url").slice(0, 12)}`));
+  }
+  return id;
+};
 function personIndex(g: Graph, s: State): PersonIdx {
   const hit = personIdxs.get(g);
   if (hit) return hit;
@@ -2284,8 +2331,27 @@ function takeNameOff(s: State, engId: string, how: NamesState["removed"][string]
  * (views only read it). A draft inside mutate() changes in place, so it always gets its own.
  */
 const viewGraphs = new WeakMap<State, { seed: Seed; g: Graph }>();
+/** viewGraph for a served state, with the thread given back between the graph's steps. Kept only if nothing built it meanwhile. */
+async function viewGraphSliced(seed: Seed, s: State, pause: () => Promise<void> | void): Promise<Graph> {
+  const hit = viewGraphs.get(s);
+  if (hit && hit.seed === seed) return hit.g;
+  const steps = graphSteps(seed, s);
+  let stretch = performance.now();
+  let r = steps.next();
+  while (!r.done) {
+    took("graph", stretch);
+    await pause();
+    stretch = performance.now();
+    r = steps.next();
+  }
+  took("graph", stretch);
+  const now = viewGraphs.get(s);
+  if (now && now.seed === seed) return now.g;
+  viewGraphs.set(s, { seed, g: r.value });
+  return r.value;
+}
 function viewGraph(seed: Seed, s: State): Graph {
-  if (s !== stateCache) return graph(seed, s);
+  if (!served(s)) return graph(seed, s);
   const hit = viewGraphs.get(s);
   if (hit && hit.seed === seed) return hit.g;
   const g = timed("graph", () => graph(seed, s));
@@ -2956,7 +3022,7 @@ export function accessOf(rec: PlanRecord | undefined, nowMs: number): Access {
 /** accessOf for a member in a state in hand. Kept per committed state for a few seconds, since every cell asks. */
 let accessMemo: { s: State; at: number; by: Map<string, Access> } | null = null;
 function accessFor(s: State, memberId: string, nowMs = Date.now()): Access {
-  if (s !== stateCache) return accessOf(planRec(s, memberId), nowMs);
+  if (!served(s)) return accessOf(planRec(s, memberId), nowMs);
   if (!accessMemo || accessMemo.s !== s || Math.abs(nowMs - accessMemo.at) > 5_000) accessMemo = { s, at: nowMs, by: new Map() };
   let a = accessMemo.by.get(memberId);
   if (!a) accessMemo.by.set(memberId, (a = accessOf(planRec(s, memberId), nowMs)));
@@ -3189,9 +3255,10 @@ function inboxKey(emailRaw: string): string {
  */
 type ByRecord<T> = Map<string, Map<string, T>>;
 type Keyed = "values" | "verifications" | "unlocks";
-let recordIndex: { s: State; values?: ByRecord<FieldValue>; verifications?: ByRecord<string[]>; unlocks?: ByRecord<string[]> } | null = null;
+const recordIndexes = new WeakMap<State, { values?: ByRecord<FieldValue>; verifications?: ByRecord<string[]>; unlocks?: ByRecord<string[]> }>();
 function byRecord<K extends Keyed>(s: State, which: K): ByRecord<State[K][string]> {
-  if (recordIndex?.s !== s) recordIndex = { s };
+  let recordIndex = recordIndexes.get(s);
+  if (!recordIndex) recordIndexes.set(s, (recordIndex = {}));
   const kept = recordIndex[which] as ByRecord<State[K][string]> | undefined;
   if (kept) return kept;
   const all = s[which] as Record<string, State[K][string]>;
@@ -3208,7 +3275,148 @@ function byRecord<K extends Keyed>(s: State, which: K): ByRecord<State[K][string
   (recordIndex as Record<string, unknown>)[which] = out;
   return out;
 }
-/** For the checks (scripts/test-viewcache.mts): while `f` runs, every read is by its key, as a draft is read. */
+/**
+ * What every table reads of the whole state before its first company, the same for every viewer: when each record was
+ * last added to, each company's seats and people, who made each seat, and the records each member added a fact to.
+ * fullView worked these out on every call (two passes over every fact on file, about 50 ms a request on the real
+ * table); for a served state (it never changes in place) they are worked out once, in slices where the caller can
+ * wait (prepare). Read them, never change them.
+ */
+interface ViewBasics {
+  latestById: Map<string, string>;
+  engsByCompany: Map<string, EngNode[]>;
+  peopleByCompany: Map<string, PersonNode[]>;
+  madeBy: Map<string, string | undefined>;
+  addsBy: Map<string, Set<string>>;
+}
+const NO_ADDS: ReadonlySet<string> = new Set<string>();
+const basicsKept = new WeakMap<State, { g: Graph; b: ViewBasics }>();
+function* basicsSteps(s: State, g: Graph): Generator<void, ViewBasics, void> {
+  let n = 0;
+  const latestById = new Map<string, string>();
+  const addsBy = new Map<string, Set<string>>();
+  for (const k in s.values) {
+    if ((++n & 4095) === 0) yield;
+    const v = s.values[k];
+    if (v.by) {
+      const first = k.indexOf(".");
+      const rec = first < 0 ? k : k.slice(0, first);
+      let set = addsBy.get(v.by);
+      if (!set) addsBy.set(v.by, (set = new Set()));
+      set.add(rec);
+    }
+    if (v.status !== "live") continue;
+    const dot = k.indexOf(".");
+    if (!FIELD_KEYS.has(k.slice(dot + 1))) continue;
+    const id = k.slice(0, dot);
+    const cur = latestById.get(id);
+    if (!cur || v.at > cur) latestById.set(id, v.at);
+  }
+  yield;
+  const engsByCompany = new Map<string, EngNode[]>();
+  for (const e of g.engagements.values()) {
+    const l = engsByCompany.get(e.companyId);
+    if (l) l.push(e);
+    else engsByCompany.set(e.companyId, [e]);
+  }
+  yield;
+  const peopleByCompany = new Map<string, PersonNode[]>();
+  for (const p of g.contacts.values()) {
+    const l = peopleByCompany.get(p.companyId);
+    if (l) l.push(p);
+    else peopleByCompany.set(p.companyId, [p]);
+  }
+  yield;
+  const madeBy = new Map(s.engagements.map((e) => [e.id, e.by]));
+  return { latestById, engsByCompany, peopleByCompany, madeBy, addsBy };
+}
+function viewBasics(s: State, g: Graph): ViewBasics {
+  const kept = served(s) ? basicsKept.get(s) : undefined;
+  if (kept && kept.g === g) return kept.b;
+  const steps = basicsSteps(s, g);
+  let r = steps.next();
+  while (!r.done) r = steps.next();
+  if (served(s)) basicsKept.set(s, { g, b: r.value });
+  return r.value;
+}
+/** viewBasics for a served state, with the thread given back as it goes. */
+async function viewBasicsSliced(s: State, g: Graph, pause: () => Promise<void> | void): Promise<void> {
+  if (basicsKept.get(s)?.g === g) return;
+  const steps = basicsSteps(s, g);
+  let stretch = performance.now();
+  let r = steps.next();
+  while (!r.done) {
+    took("table.basics", stretch);
+    await pause();
+    stretch = performance.now();
+    r = steps.next();
+  }
+  took("table.basics", stretch);
+  if (basicsKept.get(s)?.g !== g) basicsKept.set(s, { g, b: r.value });
+}
+/** byRecord's three indexes for a served state (it never changes in place), built in slices and kept only once whole. */
+async function indexRecords(s: State, pause: () => Promise<void> | void): Promise<void> {
+  for (const which of ["values", "verifications", "unlocks"] as const) {
+    if (recordIndexes.get(s)?.[which]) continue;
+    let stretch = performance.now();
+    let n = 0;
+    const all = s[which] as Record<string, unknown>;
+    const out = new Map<string, Map<string, unknown>>();
+    for (const k in all) {
+      const dot = k.lastIndexOf(".");
+      if (dot < 0) continue;
+      const id = k.slice(0, dot);
+      let m = out.get(id);
+      if (!m) out.set(id, (m = new Map()));
+      m.set(k.slice(dot + 1), all[k]);
+      if ((++n & 2047) === 0) {
+        took("table.index", stretch);
+        await pause();
+        stretch = performance.now();
+      }
+    }
+    took("table.index", stretch);
+    let recordIndex = recordIndexes.get(s);
+    if (!recordIndex) recordIndexes.set(s, (recordIndex = {}));
+    if (!recordIndex[which]) (recordIndex as Record<string, unknown>)[which] = out;
+    await pause();
+  }
+}
+/**
+ * What every table built on a served state reads first, each kept for that state: its graph, its facts by record, the
+ * index of fractionals, the members, the open roles' tracks and who is trusted. Worked out one after the other in one
+ * piece they held the thread for a few hundred ms after every save (2026-12-10); here the thread is given back between
+ * them, and the facts by record are indexed in slices. Nothing a table reads changes: each is the same thing it would
+ * have worked out for itself. Nothing for a draft, or with slicing off.
+ */
+const prepared = new WeakMap<State, { seed: Seed; p: Promise<void> }>();
+function prepare(seed: Seed, s: State): Promise<void> | void {
+  const pause = pauseFor(s);
+  if (!pause) return;
+  let k = prepared.get(s);
+  if (!k || k.seed !== seed) {
+    const p = (async () => {
+      await pause();
+      const g = await viewGraphSliced(seed, s, pause);
+      await pause();
+      await indexRecords(s, pause);
+      await viewBasicsSliced(s, g, pause);
+      await pause();
+      timed("table.prep", () => memberIndex(seed, s));
+      await pause();
+      if (g.engagements.size && graphSeeds.has(g)) timed("table.prep", () => personIndex(g, s));
+      await pause();
+      timed("table.prep", () => tracksOf(seed, s));
+      await pause();
+      timed("table.prep", () => trustOf(seed, s));
+      await pause();
+    })();
+    prepared.set(s, (k = { seed, p }));
+    p.catch(() => prepared.get(s)?.p === p && prepared.delete(s));
+  }
+  return k.p.catch(() => undefined);
+}
+/** For the checks (scripts/test-viewparts.mts): while `f` runs, every read is by its key, as a draft is read. */
 let readByKey = false;
 export async function readingByKey<T>(f: () => Promise<T>): Promise<T> {
   readByKey = true;
@@ -3220,7 +3428,7 @@ export async function readingByKey<T>(f: () => Promise<T>): Promise<T> {
 }
 /** s[which][fkey(id, field)], read through byRecord on the committed state. */
 function byField<K extends Keyed>(s: State, which: K, id: string, field: string): State[K][string] | undefined {
-  if (s === stateCache && !readByKey && !field.includes(".")) return byRecord(s, which).get(id)?.get(field);
+  if (served(s) && !readByKey && !field.includes(".")) return byRecord(s, which).get(id)?.get(field);
   return (s[which] as Record<string, State[K][string]>)[fkey(id, field)];
 }
 /** Effective value: a runtime value wins over the seed value. */
@@ -3273,8 +3481,14 @@ interface MemberIndex {
 }
 let memberIndexCache: { seed: Seed; s: State; idx: MemberIndex } | null = null;
 /** Every member (seed and joined), by id and by normalized name. Rebuilt when the state changes. */
+/** The index of a served state other than the latest asked for (a long build still reading the state before a save). */
+const memberIndexes = new WeakMap<State, { seed: Seed; idx: MemberIndex }>();
 function memberIndex(seed: Seed, s: State): MemberIndex {
   if (memberIndexCache && memberIndexCache.seed === seed && memberIndexCache.s === s) return memberIndexCache.idx;
+  if (served(s)) {
+    const hit = memberIndexes.get(s);
+    if (hit && hit.seed === seed) return (memberIndexCache = { seed, s, idx: hit.idx }).idx;
+  }
   // A closed account is nobody on Merlin while it is closed: out of Peers, the directory, every list and every email (State.closures).
   const every = [...seed.members, ...s.members].filter((m) => m.name?.trim() && !s.closures?.[m.id]);
   // A test member (State.members[].test) works for itself (byId) but is on no list: not in `all`, never matched to a seat by name.
@@ -3295,6 +3509,7 @@ function memberIndex(seed: Seed, s: State): MemberIndex {
   });
   const idx = { byId, byName, all, seedIds: new Set(seed.members.map((m) => m.id)), joinedAt: new Map(s.members.map((m) => [m.id, m.at])), joinName, test };
   memberIndexCache = { seed, s, idx };
+  if (served(s)) memberIndexes.set(s, { seed, idx });
   return idx;
 }
 
@@ -3335,8 +3550,11 @@ function seatHolder(s: State, idx: MemberIndex, engId: string, v: FieldValue | n
  * address), or two members who count confirmed a fact it added. Seed members always count.
  */
 let trustCache: { seed: Seed; s: State; f: (memberId: string) => boolean } | null = null;
+const trustKept = new WeakMap<State, { seed: Seed; f: (memberId: string) => boolean }>();
 function trustOf(seed: Seed, s: State): (memberId: string) => boolean {
   if (trustCache && trustCache.seed === seed && trustCache.s === s) return trustCache.f;
+  const before = served(s) ? trustKept.get(s) : undefined;
+  if (before && before.seed === seed) return before.f;
   const base = new Set<string>(seed.members.map((m) => m.id));
   for (const m of s.members) if (m.proven) base.add(m.id);
   const vouched = new Set<string>();
@@ -3349,6 +3567,7 @@ function trustOf(seed: Seed, s: State): (memberId: string) => boolean {
   const f = (memberId: string) => base.has(memberId) || vouched.has(memberId);
   // A draft inside mutate() changes in place, so only the committed state is kept.
   if (s === stateCache) trustCache = { seed, s, f };
+  if (served(s)) trustKept.set(s, { seed, f });
   return f;
 }
 
@@ -4008,10 +4227,15 @@ function buildTracks(seed: Seed, s: State): Tracks {
   return t;
 }
 let tracksCache: { seed: Seed; s: State; t: Tracks } | null = null;
+const tracksKept = new WeakMap<State, { seed: Seed; t: Tracks }>();
 /** buildTracks, kept for the committed state (a draft inside mutate() changes in place, so it is never cached). */
 function tracksOf(seed: Seed, s: State): Tracks {
-  if (s !== stateCache) return buildTracks(seed, s);
-  if (!tracksCache || tracksCache.s !== s || tracksCache.seed !== seed) tracksCache = { seed, s, t: buildTracks(seed, s) };
+  if (!served(s)) return buildTracks(seed, s);
+  if (!tracksCache || tracksCache.s !== s || tracksCache.seed !== seed) {
+    const before = tracksKept.get(s);
+    tracksCache = before && before.seed === seed ? { seed, s, t: before.t } : { seed, s, t: buildTracks(seed, s) };
+    tracksKept.set(s, { seed, t: tracksCache.t });
+  }
   return tracksCache.t;
 }
 /** Write the seed's open roles into State.scan.roles (first scan, or the first change to one). */
@@ -4241,12 +4465,12 @@ function identityHidden(g: Graph, s: State, idx: MemberIndex, _tracks: Tracks, m
   if (acc === "open") return false;
   if (acc === "trial" && trialOpened(s, me.id, companyId)) return false;
   // The committed state never changes, so its answer is kept. A draft inside mutate() changes in place: asked one company at a time.
-  if (s === stateCache) return !knownCompanies(g, s, idx, me).has(companyId);
+  if (served(s)) return !knownCompanies(g, s, idx, me).has(companyId);
   return !knowsCompany(g, s, idx, me, companyId);
 }
 
 /** knownCompanies for the committed state, by member (a new state starts a new map). */
-let knownCache: { s: State; byMember: Map<string, Set<string>> } | null = null;
+const knownKept = new WeakMap<State, Map<string, Set<string>>>();
 /**
  * The companies a member already knows, so their identity is never locked for them:
  *  - one they added to Merlin, or a seat, a person or a fact they added at it;
@@ -4283,8 +4507,8 @@ export function wonCompanyIds(s: Pick<State, "pipeline" | "proposals" | "documen
 }
 
 function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<string> {
-  if (s === stateCache && knownCache?.s === s) {
-    const hit = knownCache.byMember.get(me.id);
+  if (served(s)) {
+    const hit = knownKept.get(s)?.get(me.id);
     if (hit) return hit;
   }
   const out = new Set<string>();
@@ -4313,10 +4537,11 @@ function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<s
   for (const id of networkKnown(s, me.id)) if (g.companies.has(id)) out.add(id);
   // A client they won (pipeline Won, a signed proposal or contract) stays open after a paid plan ends.
   for (const id of wonCompanyIds(s, me.id)) if (g.companies.has(id)) out.add(id);
-  if (s === stateCache) {
-    if (knownCache?.s !== s) knownCache = { s, byMember: new Map() };
-    if (knownCache.byMember.size > 5000) knownCache.byMember.clear();
-    knownCache.byMember.set(me.id, out);
+  if (served(s)) {
+    let byMember = knownKept.get(s);
+    if (!byMember) knownKept.set(s, (byMember = new Map()));
+    if (byMember.size > 5000) byMember.clear();
+    byMember.set(me.id, out);
   }
   return out;
 }
@@ -4482,8 +4707,15 @@ export const contactInfo = (): NonNullable<View["contact"]> => ({ support: addre
 export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean } = {}): Promise<View> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
-  // A member's table from the shared part and their own companies (sharedView). Admins, and `fresh` (the checks compare the two), build it whole.
-  if (me && !opts.fresh && !isAdmin(me)) return timed("table.member:all", () => memberView(seed, s, me));
+  // A member's table from the shared part and their own companies (memberView). An admin's, and a member's whose plan opens
+  // every company, reads differently from Nobody's at every company: theirs is put together from their own kept records
+  // (viewerView). `fresh` (the checks compare the two) builds it whole.
+  if (me && !opts.fresh) {
+    await prepare(seed, s);
+    const asMember = !!opts.asMember && isAdmin(me);
+    if ((isAdmin(me) && !asMember) || accessFor(s, me.id) === "open") return timed("table.viewer:all", () => viewerView(seed, s, me, asMember));
+    return timed("table.member:all", () => memberView(seed, s, me, asMember));
+  }
   if (me) return timed("table.full:all", () => fullView(seed, s, me, !!opts.asMember && isAdmin(me)));
   if (statsCache && statsCache.seed === seed && Date.now() - statsCache.at < ANON_FRESH)
     return { demo: !!seed.demo, me: null, companies: [], stats: statsCache.stats, ledger: [], reported: [], email: emailEnabled(), contact: contactInfo(), version: viewVersion(statsCache.s) };
@@ -4575,7 +4807,28 @@ const NOBODY_BLIND = new Set([
   "workflows",
   // Pilot metrics' usage counts (lib/funnel.ts): when a member first opened a company, and on how many days they came. No record reads them.
   "firstOpen", "visitDays",
+  // What the server keeps for its own running, which no record reads: when each automatic job last ran (lib/schedule.ts),
+  // the last run of the leaders and own-sites jobs, the website finder's notes, sign-in links and codes waiting, email
+  // grants, and the tokens that work now (a member is found by theirs; Nobody has none).
+  "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "websites", "signins", "signinWaits", "emailGrants", "tokens",
+  // Each member's own, read for their own Me and pages only: their contacts and files (Google, LinkedIn), their routes,
+  // their drafts and what AI wrote for them, their messages, proposals, documents, templates, signature, evidence and peers.
+  "network", "paths", "routes", "routeStats", "setupDrafts", "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox",
+  "conversations", "blocks", "messageReports", "proposals", "documents", "myTemplates", "memberSignatures", "evidence", "peers", "close", "grow", "sentLinks",
 ]);
+/**
+ * The website reads' status (State.about): a company's own status changes that company's record alone (when Merlin last
+ * checked it); the run's summary is Pilot metrics', which no record reads. The About job saves a batch every few
+ * seconds for minutes on end, and each save used to build the shared part whole (2026-12-10).
+ */
+const aboutChanges = (x: AboutState | undefined, y: AboutState | undefined): string[] => {
+  const xa = (x?.companies ?? {}) as unknown as Record<string, Record<string, unknown>>;
+  const ya = (y?.companies ?? {}) as unknown as Record<string, Record<string, unknown>>;
+  const out: string[] = [];
+  for (const k in ya) if (!sameFact(xa[k], ya[k])) out.push(k);
+  for (const k in xa) if (!(k in ya)) out.push(k);
+  return out;
+};
 /** Per fact or confirmation: these change the records of the company they are at. */
 const BY_RECORD = new Set(["values", "verifications"]);
 /** Only who is in them matters, together (signedIn): a timestamp moving, or a member who had signed in already, changes nothing Nobody sees. */
@@ -4629,6 +4882,21 @@ export function sameRecords(seed: Seed, a: State, b: State): boolean {
  * states with the same seed: the companies of the facts and confirmations that changed. Null when
  * anything else changed that Nobody can see, or the companies themselves changed: build it whole.
  */
+/**
+ * nobodyChanges between two served states, kept for the pair: the shared part and each kept viewer's records ask the
+ * same question after a save. Kept with the later state, and the earlier one only named weakly: a state must never
+ * keep the one before it alive (each would keep the next, and every state ever served would stay in memory). Read the
+ * answer, never change it.
+ */
+const changesOf = new WeakMap<State, { a: WeakRef<State>; ga: WeakRef<Graph>; gb: Graph; out: Set<string> | null }>();
+function changesKept(a: State, b: State, ga: Graph, gb: Graph): Set<string> | null {
+  if (!served(a) || !served(b)) return nobodyChanges(a, b, ga, gb);
+  const k = changesOf.get(b);
+  if (k && k.a.deref() === a && k.ga.deref() === ga && k.gb === gb) return k.out;
+  const out = nobodyChanges(a, b, ga, gb);
+  changesOf.set(b, { a: new WeakRef(a), ga: new WeakRef(ga), gb, out });
+  return out;
+}
 function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: ReadonlySet<string>): Set<string> | null {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   const out = new Set<string>();
@@ -4662,6 +4930,11 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
     const x = (a as unknown as Record<string, unknown>)[key];
     const y = (b as unknown as Record<string, unknown>)[key];
     if (BY_WHO.has(key)) continue;
+    if (key === "about") {
+      // A status for a company that is not on the table changes no record.
+      for (const id of aboutChanges(x as AboutState | undefined, y as AboutState | undefined)) if (gb.companies.has(id) || ga.companies.has(id)) out.add(id);
+      continue;
+    }
     if (BY_RECORD.has(key)) {
       const xa = (x ?? {}) as Record<string, Record<string, unknown> | string[]>;
       const ya = (y ?? {}) as Record<string, Record<string, unknown> | string[]>;
@@ -4689,6 +4962,24 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
   for (const c of gb.contacts.values()) if (ga.contacts.get(c.id)?.companyId !== c.companyId || ga.contacts.get(c.id)?.engagementId !== c.engagementId) return null;
   return out;
 }
+/**
+ * For the checks (scripts/test-viewparts.mts): the top-level parts of the state read while Nobody's table is built
+ * whole from the state as it is now. A part nobodyChanges passes over (NOBODY_BLIND) may be read there only by the
+ * viewer's own id (Nobody has nothing in it); the check lists those it has seen read, so a new one gets looked at.
+ */
+export async function nobodyReads(): Promise<string[]> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const read = new Set<string>();
+  const spy = new Proxy(s, {
+    get: (t, k, r) => (typeof k === "string" && read.add(k), Reflect.get(t, k, r)),
+    has: (t, k) => (typeof k === "string" && read.add(k), Reflect.has(t, k)),
+    ownKeys: (t) => (read.add("*"), Reflect.ownKeys(t)),
+  });
+  await fullView(seed, spy, NOBODY, false, null, false);
+  return [...read].sort();
+}
+export const nobodyBlind = (): string[] => [...NOBODY_BLIND].sort();
+
 /** Past this many companies to build again, building the shared part whole is about as quick. */
 const NOBODY_PATCH_MAX = 400;
 
@@ -4700,9 +4991,12 @@ function sharedPart(seed: Seed, s: State): Promise<SharedPart> {
   // The one before, still fresh by the clock: build only the companies a change reached (nobodyChanges).
   const before = shared && shared.seed === seed && shared.day === day && nowMs - shared.at < SHARED_KEEP_MS ? shared : null;
   const p = (async (): Promise<SharedPart> => {
+    await prepare(seed, s);
     const g = viewGraph(seed, s);
     const prev = before ? await before.p.catch(() => null) : null;
-    const changed = prev && prev.s !== s ? nobodyChanges(prev.s, s, viewGraph(seed, prev.s), g) : null;
+    await pauseFor(s)?.();
+    const changed = prev && prev.s !== s ? timed("table.changes", () => changesKept(prev.s, s, viewGraph(seed, prev.s), g)) : null;
+    await pauseFor(s)?.();
     if (prev && changed && changed.size <= NOBODY_PATCH_MAX) {
       sharedPatches++;
       const v = await timed("table.patch:all", () => fullView(seed, s, NOBODY, false, changed, false));
@@ -4752,8 +5046,102 @@ function sharedPart(seed: Seed, s: State): Promise<SharedPart> {
  * history about. More than that is only slower: each one is built for `me` alone, exactly as
  * their whole table would build it.
  */
-function ownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<string> {
-  const out = new Set(seenCompanies(g, s, idx, me));
+/**
+ * The companies each member's facts, confirmations, unlocks, reports, credits, seats, companies and rates are at, and
+ * the companies with a fix open: the passes of ownCompanies that read every fact on file, done once for a served
+ * state (it never changes in place) and every member, in slices, instead of once a member a request. The same
+ * companies ownCompanies finds without it (scripts/test-viewparts.mts compares the two for every member).
+ */
+type Marks = { by: Map<string, Set<string>>; open: Set<string> };
+const marksKept = new WeakMap<State, { g: Graph; p: Promise<Marks> }>();
+let marksBuilds = 0;
+function marksOf(g: Graph, s: State): Promise<Marks> | null {
+  if (!served(s)) return null;
+  let k = marksKept.get(s);
+  if (!k || k.g !== g) {
+    marksKept.set(s, (k = { g, p: buildMarks(g, s, pauseFor(s)) }));
+    k.p.catch(() => marksKept.delete(s));
+  }
+  return k.p;
+}
+async function buildMarks(g: Graph, s: State, pause: (() => Promise<void> | void) | null): Promise<Marks> {
+  marksBuilds++;
+  let stretch = performance.now();
+  let n = 0;
+  const rest = async () => {
+    if ((++n & 2047) !== 0 || !pause) return;
+    took("table.marks", stretch);
+    await pause();
+    stretch = performance.now();
+  };
+  const by = new Map<string, Set<string>>();
+  const open = new Set<string>();
+  const coOf = (nodeId: string) => (g.companies.has(nodeId) ? nodeId : (g.engagements.get(nodeId)?.companyId ?? g.contacts.get(nodeId)?.companyId));
+  const nodeOfKey = (k: string) => (k.includes(".") ? k.slice(0, k.lastIndexOf(".")) : k);
+  const mark = (who: string | null | undefined, nodeId: string | null | undefined) => {
+    if (!who || !nodeId) return;
+    const c = coOf(nodeId);
+    if (!c) return;
+    let set = by.get(who);
+    if (!set) by.set(who, (set = new Set()));
+    set.add(c);
+  };
+  for (const k in s.values) {
+    const v = s.values[k];
+    const node = nodeOfKey(k);
+    mark(v.by, node);
+    mark(v.reportedBy, node);
+    if (v.reporters) for (const who of v.reporters) mark(who, node);
+    await rest();
+  }
+  for (const k in s.verifications) {
+    for (const who of s.verifications[k]) mark(who, nodeOfKey(k));
+    await rest();
+  }
+  for (const k in s.unlocks) {
+    for (const who of s.unlocks[k]) mark(who, nodeOfKey(k));
+    await rest();
+  }
+  for (const r of s.reportLog) {
+    mark(r.memberId, nodeOfKey(r.ref));
+    await rest();
+  }
+  for (const k in s.fixes ?? {}) {
+    if (s.fixes![k].status !== "open") continue;
+    const c = coOf(nodeOfKey(k));
+    if (c) open.add(c);
+  }
+  for (const l of s.ledger) {
+    mark(l.memberId, nodeOfKey(l.ref));
+    await rest();
+  }
+  for (const e of s.engagements) mark(e.by, e.id);
+  for (const c of s.companies) {
+    if (!c.by) continue;
+    let set = by.get(c.by);
+    if (!set) by.set(c.by, (set = new Set()));
+    set.add(c.id);
+  }
+  for (const b of s.benchRates) mark(b.by, b.engagementId);
+  took("table.marks", stretch);
+  return { by, open };
+}
+/** For the checks (scripts/test-viewparts.mts): each member's own companies read from the marks of the served state, and by ownCompanies' own passes. */
+export async function ownCheck(): Promise<{ members: number; differ: string[]; builds: number }> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const g = viewGraph(seed, s);
+  const idx = memberIndex(seed, s);
+  const marks = await marksOf(g, s);
+  const differ: string[] = [];
+  const same = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
+  const all = [...seed.members, ...s.members];
+  for (const m of all) {
+    if (!marks || !same(ownCompanies(g, s, idx, m), ownCompanies(g, s, idx, m, undefined, marks)) || !same(ownMarked(g, s, idx, m), ownMarked(g, s, idx, m, marks))) differ.push(m.id);
+  }
+  return { members: all.length, differ, builds: marksBuilds };
+}
+function ownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member, base: Iterable<string> = seenCompanies(g, s, idx, me), marks?: Marks | null): Set<string> {
+  const out = new Set(base);
   const coOf = (nodeId: string) => (g.companies.has(nodeId) ? nodeId : (g.engagements.get(nodeId)?.companyId ?? g.contacts.get(nodeId)?.companyId));
   const add = (nodeId: string | null | undefined) => {
     const c = nodeId ? coOf(nodeId) : undefined;
@@ -4761,12 +5149,14 @@ function ownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<str
   };
   const nodeOfKey = (k: string) => (k.includes(".") ? k.slice(0, k.lastIndexOf(".")) : k);
   for (const id of s.follows[me.id] ?? []) add(id);
-  for (const k in s.values) {
-    const v = s.values[k];
-    if (v.by === me.id || v.reportedBy === me.id || v.reporters?.includes(me.id)) add(nodeOfKey(k));
+  if (!marks) {
+    for (const k in s.values) {
+      const v = s.values[k];
+      if (v.by === me.id || v.reportedBy === me.id || v.reporters?.includes(me.id)) add(nodeOfKey(k));
+    }
+    for (const k in s.verifications) if (s.verifications[k].includes(me.id)) add(nodeOfKey(k));
+    for (const k in s.unlocks) if (s.unlocks[k].includes(me.id)) add(nodeOfKey(k));
   }
-  for (const k in s.verifications) if (s.verifications[k].includes(me.id)) add(nodeOfKey(k));
-  for (const k in s.unlocks) if (s.unlocks[k].includes(me.id)) add(nodeOfKey(k));
   // Fractionals: a fractional they bought shows who held each of their seats, at every company those seats are at.
   if (g.engagements.size && graphSeeds.has(g)) {
     const p = personIndex(g, s);
@@ -4776,6 +5166,11 @@ function ownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<str
   for (const x of s.seatInvites ?? []) if (x.by === me.id) add(x.engagementId);
   for (const [engId, note] of Object.entries(s.seatPrivate ?? {})) if (note.by === me.id) add(engId);
   for (const [co, byFn] of Object.entries(s.leaderReports ?? {})) if (Object.values(byFn).some((list) => (list ?? []).some((x) => x.by === me.id))) add(co);
+  if (marks) {
+    for (const c of marks.by.get(me.id) ?? []) out.add(c);
+    for (const c of marks.open) out.add(c);
+    return out;
+  }
   for (const r of s.reportLog) if (r.memberId === me.id) add(nodeOfKey(r.ref));
   // A fix waiting for a second member reads differently for every member (its maker sees it, the rest can pick), never for Nobody.
   for (const k in s.fixes ?? {}) if (s.fixes![k].status === "open") add(nodeOfKey(k));
@@ -4783,6 +5178,23 @@ function ownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<str
   for (const e of s.engagements) if (e.by === me.id) add(e.id);
   for (const c of s.companies) if (c.by === me.id) out.add(c.id);
   for (const b of s.benchRates) if (b.by === me.id) add(b.engagementId);
+  return out;
+}
+/**
+ * ownCompanies without what the member's plan opens: the companies something on file names this member at (what they
+ * know, added, paid for, confirmed, follow, opened in the trial, ran the email finder at, and the rest). For a viewer
+ * every company is open to (an admin, Pro, Close), each other company reads the same for them whatever they do
+ * elsewhere, so only these, and the companies a change reached, are built again for them (viewerPart).
+ */
+function ownMarked(g: Graph, s: State, idx: MemberIndex, me: Member, marks?: Marks | null): Set<string> {
+  const out = ownCompanies(g, s, idx, me, knownCompanies(g, s, idx, me), marks);
+  const coOf = (nodeId: string) => (g.companies.has(nodeId) ? nodeId : (g.engagements.get(nodeId)?.companyId ?? g.contacts.get(nodeId)?.companyId));
+  for (const id in s.planOpens?.[me.id] ?? {}) if (g.companies.has(id)) out.add(id);
+  for (const id in s.finds?.[me.id] ?? {}) {
+    const c = coOf(id);
+    if (c) out.add(c);
+  }
+  for (const p of s.pendingSeats ?? []) if (p.memberId === me.id && g.companies.has(p.companyId)) out.add(p.companyId);
   return out;
 }
 
@@ -4793,12 +5205,25 @@ function ownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<str
  * the viewer (facts) are Nobody's with their own companies' swapped in. The same view fullView
  * builds whole: scripts/test-viewcache.mts compares the two for every member it can.
  */
-async function memberView(seed: Seed, s: State, me: Member): Promise<View> {
+/** Nobody's record of a locked company with its name for the trial's lists, the name where fullView writes it (after `hidden`), so the JSON is the same text. */
+function withShownName(rec: CompanyRec, name: string | undefined): CompanyRec {
+  if (name === undefined) return rec;
+  const out: Record<string, unknown> = {};
+  for (const k in rec) {
+    out[k] = (rec as unknown as Record<string, unknown>)[k];
+    if (k === "hidden") out.shownName = name;
+  }
+  return out as unknown as CompanyRec;
+}
+async function memberView(seed: Seed, s: State, me: Member, asMember = false): Promise<View> {
   sharedAskedAt = Date.now();
   const part = await sharedPart(seed, s);
   const g = viewGraph(seed, s);
-  const own = ownCompanies(g, s, memberIndex(seed, s), me);
-  const v = await fullView(seed, s, me, false, own);
+  await pauseFor(s)?.();
+  const marks = await marksOf(g, s);
+  const own = timed("table.own", () => ownCompanies(g, s, memberIndex(seed, s), me, undefined, marks));
+  const v = await fullView(seed, s, me, asMember, own);
+  await pauseFor(s)?.();
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const companies: CompanyRec[] = [];
   let facts = part.stats.facts;
@@ -4808,7 +5233,7 @@ async function memberView(seed: Seed, s: State, me: Member): Promise<View> {
   for (const [id, rec] of part.recs) {
     const r = own.has(id) ? mine.get(pubId(id)) : undefined;
     if (!r) {
-      companies.push(trialNames && rec.hidden ? { ...rec, shownName: g.companies.get(id)?.name ?? undefined } : rec);
+      companies.push(trialNames && rec.hidden ? withShownName(rec, g.companies.get(id)?.name) : rec);
       continue;
     }
     facts += r.facts.known + r.facts.locked - rec.facts.known - rec.facts.locked;
@@ -4818,6 +5243,139 @@ async function memberView(seed: Seed, s: State, me: Member): Promise<View> {
   // fullView's facts for `only` count its companies and the facts hidden only for this viewer (they reported them): the latter stay.
   const hiddenForMe = v.stats.facts - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
   return { ...v, companies, stats: { ...part.stats, facts: facts + hiddenForMe, openedWeek: v.stats.openedWeek } };
+}
+
+/* ---------- a table for a viewer every company is open to: their own kept records ---------- */
+
+/**
+ * What a viewer's records hang on besides the state's facts and their own marks (ownMarked): who they are, whether they
+ * see as an admin, what their plan opens, and their profile. While this reads the same, a company nothing changed at,
+ * and that nothing on file names them at, reads the same for them as it did.
+ */
+function viewerClass(s: State, me: Member, asMember: boolean, nowMs: number): string {
+  const acc = accessFor(s, me.id, nowMs);
+  return JSON.stringify([
+    isAdmin(me) && !asMember, asMember, acc, acc === "trial" && trialOpensLeft(s, me.id, nowMs) > 0, billingLive(),
+    me.id, me.name, me.email, me.title, s.profiles[me.id] ?? null, planRec(s, me.id) ?? null, s.flags ?? null, inviteCode(me.id),
+  ]);
+}
+interface ViewerPart extends SharedPart {
+  /** viewerClass and ownMarked when it was built. */
+  cls: string;
+  own: Set<string>;
+}
+/** The kept records of the last few viewers (RN_VIEWER_PARTS, 4 unless set): each holds a whole table's records. */
+const VIEWER_PARTS_KEPT = () => {
+  const n = Number.parseInt(process.env.RN_VIEWER_PARTS ?? "", 10);
+  return Number.isFinite(n) && n >= 0 ? n : 4;
+};
+/** Past this many companies to build again for a viewer, building their records whole is about as quick. */
+const VIEWER_PATCH_UP_TO = 1500;
+const viewerParts = new Map<string, { seed: Seed; s: State; at: number; day: string; p: Promise<ViewerPart> }>();
+let viewerBuilds = 0;
+let viewerPatches = 0;
+/** For the checks: how many times a viewer's records were built whole, and from the ones before. */
+export const viewerViewStats = () => ({ builds: viewerBuilds, patches: viewerPatches });
+
+/**
+ * `me`'s record of every company on this state, built once per state however often they ask, and from the records
+ * before (the companies a change reached, and the ones that name them) while those are fresh by the clock
+ * (SHARED_KEEP_MS, the same UTC day) and the viewer is who they were (viewerClass). Never anyone else's: the key is
+ * the member's own id.
+ */
+function viewerPart(seed: Seed, s: State, me: Member, asMember: boolean): Promise<ViewerPart> {
+  const nowMs = Date.now();
+  const day = utcDay(nowMs);
+  const key = `${me.id}\u0000${asMember ? 1 : 0}`;
+  const cur = viewerParts.get(key);
+  const fresh = !!cur && cur.seed === seed && cur.day === day && nowMs - cur.at < SHARED_KEEP_MS && nowMs >= cur.at;
+  if (cur && fresh && cur.s === s) {
+    // Asked for last, dropped last.
+    viewerParts.delete(key);
+    viewerParts.set(key, cur);
+    return cur.p;
+  }
+  const before = fresh ? cur : null;
+  const p = (async (): Promise<ViewerPart> => {
+    await prepare(seed, s);
+    const g = viewGraph(seed, s);
+    const idx = memberIndex(seed, s);
+    const cls = viewerClass(s, me, asMember, nowMs);
+    const marks = await marksOf(g, s);
+    const own = timed("table.own", () => ownMarked(g, s, idx, me, marks));
+    const prev = before ? await before.p.catch(() => null) : null;
+    await pauseFor(s)?.();
+    let changed = prev && prev.s !== s && prev.cls === cls ? timed("table.changes", () => changesKept(prev.s, s, viewGraph(seed, prev.s), g)) : null;
+    await pauseFor(s)?.();
+    if (prev && changed) {
+      changed = new Set(changed);
+      for (const id of prev.own) changed.add(id);
+      for (const id of own) changed.add(id);
+    }
+    if (prev && changed && changed.size <= VIEWER_PATCH_UP_TO) {
+      viewerPatches++;
+      const v = await timed("table.viewer.patch:all", () => fullView(seed, s, me, asMember, changed, false));
+      const built = new Map(v.companies.map((c) => [c.id, c]));
+      const recs = new Map<string, CompanyRec>();
+      for (const id of g.companies.keys()) {
+        const rec = changed.has(id) ? built.get(pubId(id)) : prev.recs.get(id);
+        if (rec) recs.set(id, rec);
+      }
+      return { seed, s, at: prev.at, day, recs, stats: v.stats, cls, own };
+    }
+    viewerBuilds++;
+    const v = await timed("table.viewer.whole:all", () => fullView(seed, s, me, asMember, null, false, false, null, "none"));
+    const byPub = new Map(v.companies.map((c) => [c.id, c]));
+    const recs = new Map<string, CompanyRec>();
+    for (const id of g.companies.keys()) {
+      const rec = byPub.get(pubId(id));
+      if (rec) recs.set(id, rec);
+    }
+    return { seed, s, at: nowMs, day, recs, stats: v.stats, cls, own };
+  })();
+  // Only the committed state's are kept, and a build that failed is not.
+  if (s === stateCache && VIEWER_PARTS_KEPT() > 0) {
+    const entry = { seed, s, at: before ? before.at : nowMs, day, p };
+    viewerParts.delete(key);
+    viewerParts.set(key, entry);
+    while (viewerParts.size > VIEWER_PARTS_KEPT()) viewerParts.delete(viewerParts.keys().next().value!);
+    p.then((part) => viewerParts.get(key) === entry && (entry.at = part.at), () => viewerParts.get(key) === entry && viewerParts.delete(key));
+  }
+  return p;
+}
+
+/**
+ * The table of a viewer every company is open to (an admin, or a member on Pro or Close): their kept record of every
+ * company (viewerPart), the companies that name them built now, and their Me, credit history, benchmarks, scan summary
+ * and (an admin) review list and Pilot metrics, in the table's order. The same view fullView builds whole:
+ * scripts/test-viewcache.mts compares the two.
+ */
+async function viewerView(seed: Seed, s: State, me: Member, asMember: boolean): Promise<View> {
+  const part = await viewerPart(seed, s, me, asMember);
+  const g = viewGraph(seed, s);
+  await pauseFor(s)?.();
+  const marks = await marksOf(g, s);
+  const own = timed("table.own", () => ownMarked(g, s, memberIndex(seed, s), me, marks));
+  const v = await fullView(seed, s, me, asMember, own, true, false, null, "whole");
+  await pauseFor(s)?.();
+  const mine = new Map(v.companies.map((c) => [c.id, c]));
+  const companies: CompanyRec[] = [];
+  let facts = 0;
+  let friendly = 0;
+  let open = 0;
+  for (const [id, rec] of part.recs) {
+    const r = (own.has(id) ? mine.get(pubId(id)) : undefined) ?? rec;
+    companies.push(r);
+    facts += r.facts.known + r.facts.locked;
+    if (r.friendly.tier === "High" || r.friendly.tier === "Medium") friendly++;
+    open += r.friendly.open;
+  }
+  companies.sort(companyOrder);
+  let people = 0;
+  for (const c of g.contacts.values()) if (g.companies.has(c.companyId)) people++;
+  // fullView's counts for `own` cover those companies and the facts hidden only for this viewer (they reported them): the latter stay.
+  const hiddenForMe = v.stats.facts - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
+  return { ...v, companies, stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts: facts + hiddenForMe } };
 }
 
 /**
@@ -5199,18 +5757,28 @@ async function fullView(
   bench = true,
   withAbout = false,
   found: Set<string> | null = null,
+  /**
+   * The parts that are not records (an admin's Pilot metrics): "whole" builds them though only some companies are built
+   * (a table put together from kept records, viewerView), "none" leaves them out of a whole build (the records are all
+   * that is wanted, viewerPart). Unset: with a whole build only, as ever.
+   */
+  top?: "whole" | "none",
 ): Promise<View> {
   const g = viewGraph(seed, s);
   /** The viewer is an admin and sees the admin's view (not "See it as a member"). */
   const admin = isAdmin(me) && !asMember;
   const nowMs = Date.now();
+  const wholeTop = top ? top === "whole" : !only;
+  /** A build of the committed state gives the thread back every VIEW_SLICE_MS (viewPause): the state never changes in place. */
+  const pause = pauseFor(s);
   /** Admins: how full the data volume is (Pilot metrics' Storage card). Measured at most once a minute. */
-  const storage = admin && !only ? await storageReportCached(DATA_DIR).catch(() => null) : null;
+  const storage = admin && wholeTop ? await storageReportCached(DATA_DIR).catch(() => null) : null;
   /** Admins: public page views by UTC day (lib/visits.ts), for the usage funnel. Daily totals only. */
-  const visits = admin && !only ? (await readVisits()).days : null;
+  const visits = admin && wholeTop ? (await readVisits()).days : null;
   /** The trial, with companies left to open today: lists name a locked company (CompanyRec.shownName). */
   const trialNamesAll = !!me && accessFor(s, me.id, nowMs) === "trial" && trialOpensLeft(s, me.id, nowMs) > 0;
 
+  let stretch = performance.now();
   /** Live facts hidden only for this viewer (they reported them): still facts for the stats. */
   let hiddenForMe = 0;
   const idx = memberIndex(seed, s);
@@ -5228,34 +5796,22 @@ async function fullView(
   const PERSON_F = fieldsOf("contact");
 
   // Newest live fact per record, in one pass over the values.
-  const latestById = new Map<string, string>();
-  for (const k in s.values) {
-    const v = s.values[k];
-    if (v.status !== "live") continue;
-    const dot = k.indexOf(".");
-    if (!FIELD_KEYS.has(k.slice(dot + 1))) continue;
-    const id = k.slice(0, dot);
-    const cur = latestById.get(id);
-    if (!cur || v.at > cur) latestById.set(id, v.at);
-  }
+  // The passes over every fact, seat and person that read the same for every viewer: kept for a served state (viewBasics).
+  const { latestById, engsByCompany, peopleByCompany, madeBy, addsBy } = viewBasics(s, g);
   const touched = (id: string) => latestById.get(id) ?? null;
   const maxIso = (...xs: (string | null)[]) => xs.filter(Boolean).sort().pop() ?? null;
-
-  const engsByCompany = new Map<string, EngNode[]>();
-  for (const e of g.engagements.values()) engsByCompany.set(e.companyId, [...(engsByCompany.get(e.companyId) ?? []), e]);
-  const peopleByCompany = new Map<string, PersonNode[]>();
-  for (const p of g.contacts.values()) peopleByCompany.set(p.companyId, [...(peopleByCompany.get(p.companyId) ?? []), p]);
-  const myAdds = new Set<string>();
-  if (me) for (const [k, v] of Object.entries(s.values)) if (v.by === me.id) myAdds.add(k.split(".")[0]);
+  const myAdds: ReadonlySet<string> = (me && addsBy.get(me.id)) || NO_ADDS;
   const following = new Set(me ? s.follows[me.id] ?? [] : []);
   const trusted = trustOf(seed, s);
-  const madeBy = new Map(s.engagements.map((e) => [e.id, e.by]));
   /** Companies where the viewer holds a seat as its owner (their company pick lists are not limited, see pickExempt). */
   const ownSeatAt = new Set<string>();
 
+  took("view.before", stretch);
+  await pause?.();
   const icons = await iconDomains(
     [...g.companies.values()].filter((c) => !only || only.has(c.id)).map((c) => ({ id: c.id, name: c.name, website: live(c, s, "website") })),
   );
+  stretch = performance.now();
 
   const companies: CompanyRec[] = [];
   const reviewFirms = firmsInReview(seed, s);
@@ -5276,6 +5832,7 @@ async function fullView(
   const raisesBy = raisesByCompany(raisesInState(s.funding));
   for (const c of g.companies.values()) {
     if (only && !only.has(c.id)) continue;
+    if (pause && (builtIds.size & 7) === 0) await pause();
     builtIds.add(c.id);
     peerVis = !!me && (admin || !!known?.has(c.id) || !!found?.has(c.id));
     const facts = { known: 0, locked: 0, missing: 0 };
@@ -5460,6 +6017,8 @@ async function fullView(
   }
   // Locked companies after the named ones of the same score, in the order of their public ids: an
   // order by the real name (or the seed's, which is close to it) would say where each name falls.
+  await pause?.();
+  stretch = performance.now();
   companies.sort(companyOrder);
 
   const nameOf = new Map<string, string>();
@@ -5489,6 +6048,9 @@ async function fullView(
     }
     return ledgerLabel(entity, field);
   };
+  took("view.sort", stretch);
+  await pause?.();
+  stretch = performance.now();
   if (admin) {
     const lastReport = new Map<string, string>();
     for (const r of s.reportLog) if (r.at > (lastReport.get(r.ref) ?? "")) lastReport.set(r.ref, r.at);
@@ -5767,6 +6329,9 @@ async function fullView(
     };
   }
 
+  took("view.me", stretch);
+  await pause?.();
+  stretch = performance.now();
   let facts = hiddenForMe;
   for (const c of companies) facts += c.facts.known + c.facts.locked;
   const stats: View["stats"] = {
@@ -5787,6 +6352,12 @@ async function fullView(
   if (!only) statsCache = { s, seed, stats, at: nowMs };
   if (forPreview && !only) anonCompanies = { s, seed, list: forPreview, at: nowMs };
   const scan = me ? scanAll : null;
+  took("view.scan", stretch);
+  await pause?.();
+  stretch = performance.now();
+  const bm = me && scan && bench ? (freeNow(s, me.id, nowMs) ? freeBenchmarks(benchmarks(seed, g, s, me.id)) : benchmarks(seed, g, s, me.id)) : null;
+  took("view.bench", stretch);
+  await pause?.();
   return {
     demo: !!seed.demo,
     me: meRec,
@@ -5798,28 +6369,104 @@ async function fullView(
     email: emailEnabled(),
     contact: contactInfo(),
     ...(meRec?.ui2 ? { ui2: true } : {}),
-    ...(me && scan ? { ...(bench ? { benchmarks: freeNow(s, me.id, nowMs) ? freeBenchmarks(benchmarks(seed, g, s, me.id)) : benchmarks(seed, g, s, me.id) } : {}), scan } : {}),
-    ...(me && scan && admin && !only
+    ...(me && scan ? { ...(bm ? { benchmarks: bm } : {}), scan } : {}),
+    ...(me && scan && admin && wholeTop
       ? {
           // Test members (State.members[].test) are left out of every number here (metricsState).
-          admin: ((ms: State) => ({
-            ...adminStats(seed, ms, g, idx, nowMs, scan, entityOf),
-            messages: messageStats(ms),
-            integrations: integrationStats(ms.integrations),
-            finds: findStats(ms, nowMs),
-            ...(billingLive() ? { billing: billingStats(ms, idx, nowMs) } : {}),
-            ...(storage ? { storage } : {}),
-            // Usage and data freshness (lib/funnel.ts): counts and dates only.
-            usageFunnel: usageFunnel({ s: ms, nowMs, isMember: (id) => idx.byId.has(id), visits: visits ?? {} }),
-            freshness: freshnessOf(seed, ms, g, tracks, nowMs),
-            // Server errors in the last 5 minutes and the last alert (lib/errorRate.ts).
-            errors: errorHealth(),
-          }))(metricsState(s)),
+          admin: await adminBlock(seed, s, g, idx, tracks, nowMs, scan, entityOf, storage, visits, pause),
           reportedMessages: reportedMessages(s, memberName),
         }
       : {}),
     version: viewVersion(s),
   };
+}
+
+/** How many facts the seed holds (health's retention signals): counted once per seed. */
+const seedFacts = new WeakMap<Seed, number>();
+function seedFactCount(seed: Seed): number {
+  let n = seedFacts.get(seed);
+  if (n === undefined) seedFacts.set(seed, (n = [...seed.companies, ...seed.engagements, ...(seed.contacts ?? [])].reduce((k, x) => k + Object.values(x.fields ?? {}).filter(Boolean).length, 0)));
+  return n;
+}
+
+/** How long a view build runs before it gives the thread back (RN_VIEW_SLICE_MS, 0 or less builds in one piece). */
+const VIEW_SLICE_MS = () => {
+  const v = Number(process.env.RN_VIEW_SLICE_MS ?? "");
+  return process.env.RN_VIEW_SLICE_MS !== undefined && process.env.RN_VIEW_SLICE_MS !== "" && Number.isFinite(v) ? v : 20;
+};
+/**
+ * For a long build that reads the committed state: call the answer between pieces of work, and every VIEW_SLICE_MS it
+ * hands the thread to whatever else is waiting (requests, timers) before carrying on, as a save does
+ * (lib/stateCopy.ts). Null when slicing is off. The build takes as long as before, but nothing else waits for it whole.
+ */
+function viewPause(): (() => Promise<void> | void) | null {
+  const slice = VIEW_SLICE_MS();
+  return slice > 0 ? () => giveWay(slice) : null;
+}
+/** viewPause for a served state (it never changes in place, so reading it can stop and carry on); nothing for a draft. */
+const pauseFor = (s: State) => (served(s) ? viewPause() : null);
+
+/**
+ * An admin's Pilot metrics. The counts read from the state (adminStats and the rest) are kept with the committed state
+ * they were counted on for ADMIN_KEEP_MS, so an admin's every table load does not count them again (2026-12-10: they
+ * were most of an admin's table, seconds on the real state, in one piece). What is live in the process or on the disk
+ * (errors, heavy usage, storage, page views, a run under way) is read every time.
+ */
+const ADMIN_KEEP_MS = 30_000;
+type AdminBlock = NonNullable<View["admin"]>;
+const adminKept = new WeakMap<State, { seed: Seed; at: number; p: Promise<{ ms: State; block: AdminBlock }> }>();
+let adminCounts = 0;
+/** For the checks: how many times the Pilot metrics were counted from a state. */
+export const adminBlockStats = () => ({ counts: adminCounts });
+async function adminBlock(
+  seed: Seed, s: State, g: Graph, idx: MemberIndex, tracks: Tracks, nowMs: number, scan: ScanSummary, entityOf: (id: string) => Entity,
+  storage: AdminBlock["storage"] | null, visits: Record<string, number> | null, pause: (() => Promise<void> | void) | null,
+): Promise<AdminBlock> {
+  const count = async () => {
+    adminCounts++;
+    const ms = metricsState(s);
+    const stats = await adminStats(seed, ms, g, idx, nowMs, scan, entityOf, pause);
+    await pause?.();
+    const rest = {
+      messages: messageStats(ms),
+      integrations: integrationStats(ms.integrations),
+      finds: findStats(ms, nowMs),
+      ...(billingLive() ? { billing: billingStats(ms, idx, nowMs) } : {}),
+    };
+    await pause?.();
+    const fresh = freshnessOf(seed, ms, g, tracks, nowMs);
+    return { ms, block: { ...stats, ...rest, freshness: fresh } as AdminBlock };
+  };
+  let kept = served(s) ? adminKept.get(s) : undefined;
+  if (!kept || kept.seed !== seed || nowMs - kept.at >= ADMIN_KEEP_MS || nowMs < kept.at) {
+    const entry = { seed, at: nowMs, p: count() };
+    kept = entry;
+    if (served(s)) {
+      adminKept.set(s, entry);
+      entry.p.catch(() => adminKept.get(s) === entry && adminKept.delete(s));
+    }
+  }
+  const { ms, block } = await kept.p;
+  const { freshness: fresh, messages, integrations, finds, billing, ...stats } = block;
+  // In the order the page has always had them.
+  return {
+    ...stats,
+    // Live in this process: the runs under way and heavy usage.
+    ...(stats.about ? { about: { ...stats.about, running: aboutProgress.running, run: aboutProgress.run ?? s.about?.lastRun ?? null } } : {}),
+    ...(stats.leaders ? { leaders: { ...stats.leaders, running: leadersProgress.running, run: leadersProgress.run ?? s.leadersRun ?? null } } : {}),
+    funding: fundingAdminStats(s.funding, nowMs, fundingProgress.backfill),
+    health: { ...stats.health, usage: { ...usageStats(nowMs), ...trialOpenStats(ms, nowMs) } },
+    messages,
+    integrations,
+    finds,
+    ...(billing ? { billing } : {}),
+    ...(storage ? { storage } : {}),
+    // Usage and data freshness (lib/funnel.ts): counts and dates only.
+    usageFunnel: usageFunnel({ s: ms, nowMs, isMember: (id) => idx.byId.has(id), visits: visits ?? {} }),
+    freshness: fresh,
+    // Server errors in the last 5 minutes and the last alert (lib/errorRate.ts).
+    errors: errorHealth(),
+  } as AdminBlock;
 }
 
 /** How a ledger row or a stats line names a field. */
@@ -5942,7 +6589,33 @@ function freshnessOf(seed: Seed, s: State, g: Graph, tracks: Tracks, nowMs: numb
   return freshness({ nowMs, companies: g.companies.keys(), facts, openRoles });
 }
 
-function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowMs: number, scan: ScanSummary, entityOf: (id: string) => Entity): AdminStats {
+async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowMs: number, scan: ScanSummary, entityOf: (id: string) => Entity, pause: (() => Promise<void> | void) | null = null): Promise<AdminStats> {
+  // The long counts first, each a piece of its own with the thread given back between them (pause). They read `s` alone, which never changes in place.
+  await pause?.();
+  const about = await aboutStats(s, g, nowMs, pause);
+  await pause?.();
+  const leaders = await leadersStats(s, g, nowMs, pause);
+  await pause?.();
+  let stretch = performance.now();
+  const health = healthStats({
+    s,
+    nowMs,
+    starter: STARTER_CREDITS,
+    entityOf,
+    isMember: (id) => idx.byId.has(id),
+    billing: billingLive(),
+    seatImports: seed.engagements.filter((e) => e.addedAt).map((e) => ({ at: e.addedAt!, facts: Object.values(e.fields).filter(Boolean).length })),
+    // Retention signals (lib/health.ts retentionSignals): every member now, seed members included, and the seed's facts.
+    memberIds: idx.all.map((m) => m.id),
+    seedFacts: seedFactCount(seed),
+  });
+  took("admin.health", stretch);
+  await pause?.();
+  const radarModel = timed("admin.model", () => crystalModelStats(seed, s, g, nowMs));
+  await pause?.();
+  const odd = oddNamesInReview(g);
+  await pause?.();
+  stretch = performance.now();
   // Balances of everyone who has shown up: joined, signed in, onboarded or in the ledger.
   const sums = new Map<string, number>();
   for (const l of s.ledger) sums.set(l.memberId, (sums.get(l.memberId) ?? 0) + l.delta);
@@ -6023,7 +6696,7 @@ function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowMs: num
     const rate = live(e, s, "rate");
     if (rate && readRate(rate, live(e, s, "pricing"))) memberRates++;
   }
-  return {
+  const out: AdminStats = {
     members: {
       total: seed.members.length + s.members.length,
       joined: s.members.length,
@@ -6069,7 +6742,7 @@ function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowMs: num
       // A placeholder name kept only because a member holds a seat there (see graph).
       .concat(placeholdersInReview(g).map((r) => ({ companyId: pubId(r.companyId), company: r.name, reason: "placeholder name", at: "" })))
       // A name that may be real but reads oddly (a bare domain, digits only, 1 or 2 characters): listed, never left out.
-      .concat(oddNamesInReview(g).map((r) => ({ companyId: pubId(r.companyId), company: r.name, reason: `name is ${r.flag}`, at: "" }))),
+      .concat(odd.map((r) => ({ companyId: pubId(r.companyId), company: r.name, reason: `name is ${r.flag}`, at: "" }))),
     walls: { members: walled.size, hits },
     lockedViews: lockedViewStats(s, nowMs),
     pendingSeats: (s.pendingSeats ?? [])
@@ -6090,23 +6763,12 @@ function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowMs: num
     digest: { enabled: digestOn(), lastSentAt: s.digest.lastSentAt, sent: s.digest.sent, optedOut: Object.values(s.profiles).filter((p) => p.digestOff).length },
     seats: { linkedMembers: linked.size, factsMissing },
     benchmarks: { memberRates, privateRates: s.benchRates.length, indexRates: seed.rateIndex?.length ?? 0 },
-    about: aboutStats(s, g, nowMs),
-    leaders: leadersStats(s, g, nowMs),
+    about,
+    leaders,
     funding: fundingAdminStats(s.funding, nowMs, fundingProgress.backfill),
     // Health (lib/health.ts): the funnel, retention, facts, credits, invites and plans, counts only.
     health: {
-      ...healthStats({
-        s,
-        nowMs,
-        starter: STARTER_CREDITS,
-        entityOf,
-        isMember: (id) => idx.byId.has(id),
-        billing: billingLive(),
-        seatImports: seed.engagements.filter((e) => e.addedAt).map((e) => ({ at: e.addedAt!, facts: Object.values(e.fields).filter(Boolean).length })),
-        // Retention signals (lib/health.ts retentionSignals): every member now, seed members included, and the seed's facts.
-        memberIds: idx.all.map((m) => m.id),
-        seedFacts: [...seed.companies, ...seed.engagements, ...(seed.contacts ?? [])].reduce((n, x) => n + Object.values(x.fields ?? {}).filter(Boolean).length, 0),
-      }),
+      ...health,
       // Heavy usage (lib/usageGuard.ts), and the trial's company opens today: counts only.
       usage: { ...usageStats(nowMs), ...trialOpenStats(s, nowMs) },
     },
@@ -6123,9 +6785,11 @@ function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowMs: num
       }).length,
       nowMs,
     ),
-    radarModel: crystalModelStats(seed, s, g, nowMs),
+    radarModel,
     ...(seed.engagements.some((e) => e.holderFrom === PUBLIC_PROFILE) || s.names ? { names: namesStats(seed, s, g, idx) } : {}),
   };
+  took("admin.rest", stretch);
+  return out;
 }
 
 /** Pilot metrics: the names from public profiles, the switch, and the claims waiting for an admin (namesStats is read from the seed, so the counts hold while the switch hides the names). */
@@ -10248,7 +10912,10 @@ export const tableInternals = {
   // Closing an account (lib/account.ts): its personal data deleted after CLOSURE_DAYS; the member index rebuilt after a restore.
   purgeMember,
   addTestMember,
-  memberIndexReset: () => void (memberIndexCache = null),
+  memberIndexReset: () => {
+    memberIndexCache = null;
+    if (stateCache) memberIndexes.delete(stateCache);
+  },
   // "Hide my name on my seats": who held a seat is never named where it applies.
   holderNameHidden,
   // A member's name as another member sees it (lib/memberName.ts), everywhere a member is named to someone else.
@@ -12831,7 +13498,10 @@ function crystalModelStats(seed: Seed, s: State, g: Graph, nowMs: number): NonNu
   };
 }
 
-function aboutStats(s: State, g: Graph, nowMs: number): NonNullable<AdminStats["about"]> {
+async function aboutStats(s: State, g: Graph, nowMs: number, pause: (() => Promise<void> | void) | null = null): Promise<NonNullable<AdminStats["about"]>> {
+  // A count over every company: on a served state (it never changes in place) the thread is given back as it goes (pause).
+  let stretch = performance.now();
+  let seen = 0;
   const onFile = { filled: 0, skipped: 0, failed: 0 };
   const reasons = new Map<string, number>();
   for (const [id, st] of Object.entries(s.about?.companies ?? {})) {
@@ -12844,6 +13514,11 @@ function aboutStats(s: State, g: Graph, nowMs: number): NonNullable<AdminStats["
   // How companies sell, as their own websites say it: companies read for it, and companies holding each fact from a website.
   const sells = { enabled: sellsEnabled(), read: 0, due: 0, any: 0, sellsTo: 0, customerSize: 0, businessModel: 0, motion: 0, withWebsite: 0, perDay: ABOUT_DAILY_LIMIT, daysForAll: 0 };
   for (const node of g.companies.values()) {
+    if (pause && (++seen & 127) === 0) {
+      took("admin.about", stretch);
+      await pause();
+      stretch = performance.now();
+    }
     const due = aboutDue(s, node, nowMs);
     if (valueOf(node, s, "about")) withAbout++;
     else if (!s.about?.companies[node.id] && due?.about) waiting++;
@@ -12859,6 +13534,7 @@ function aboutStats(s: State, g: Graph, nowMs: number): NonNullable<AdminStats["
     if (any) sells.any++;
   }
   sells.daysForAll = Math.ceil(sells.withWebsite / ABOUT_DAILY_LIMIT);
+  took("admin.about", stretch);
   return {
     sells,
     enabled: aboutEnabled(),
@@ -12875,7 +13551,18 @@ function aboutStats(s: State, g: Graph, nowMs: number): NonNullable<AdminStats["
 /* ---------- who leads each function, from company websites (lib/leaders) ---------- */
 
 /** A fractional firm or agency (lib/firmRemoval.ts): its team page lists the fractionals it places, not its own leaders. */
-const isFirmNode = (node: CompanyNode, s: State) => !!companyFirm(node.name, live(node, s, "about"), live(node, s, "website"));
+/** companyFirm's answer for a company as last read: the same name, About and website give the same answer (its words are matched against long lists). */
+const firmKept = new Map<string, { about: string | null | undefined; website: string | null | undefined; firm: boolean }>();
+const isFirmNode = (node: CompanyNode, s: State) => {
+  const about = live(node, s, "about");
+  const website = live(node, s, "website");
+  const hit = firmKept.get(node.name);
+  if (hit && hit.about === about && hit.website === website) return hit.firm;
+  const firm = !!companyFirm(node.name, about, website);
+  if (firmKept.size > 50_000) firmKept.clear();
+  firmKept.set(node.name, { about, website, firm });
+  return firm;
+};
 
 /* ---------- leaders named on the company's website: decision makers on the record ---------- */
 
@@ -13368,7 +14055,10 @@ function payLeaderBack(s: State, companyId: string, functions: LeadersRecord["fu
 }
 
 /** Pilot metrics: the run under way (or the last one), and what is on file. */
-function leadersStats(s: State, g: Graph, nowMs: number): NonNullable<AdminStats["leaders"]> {
+async function leadersStats(s: State, g: Graph, nowMs: number, pause: (() => Promise<void> | void) | null = null): Promise<NonNullable<AdminStats["leaders"]>> {
+  // A count over every company: on a served state (it never changes in place) the thread is given back as it goes (pause).
+  let stretch = performance.now();
+  let seen = 0;
   const onFile = { companies: 0, read: 0, pages: 0, team: 0, press: 0, functions: 0, fractional: 0, fullTime: 0, none: 0, failed: 0, robots: 0, skipped: 0, named: 0 };
   const reasons = new Map<string, number>();
   for (const [id, r] of Object.entries(s.leaders ?? {})) {
@@ -13396,6 +14086,11 @@ function leadersStats(s: State, g: Graph, nowMs: number): NonNullable<AdminStats
   // Coverage: companies with a site of their own to read, read OK in the last KNOWN_DAYS, with a team page read then, and the last read.
   const coverage = { sites: 0, known: 0, withTeam: 0, lastReadAt: null as string | null, reports: 0 };
   for (const node of g.companies.values()) {
+    if (pause && (++seen & 127) === 0) {
+      took("admin.leaders", stretch);
+      await pause();
+      stretch = performance.now();
+    }
     const domain = siteKey(live(node, s, "website"));
     if (!domain || domain.includes("/") || isFirmNode(node, s)) continue;
     coverage.sites++;
@@ -13408,6 +14103,7 @@ function leadersStats(s: State, g: Graph, nowMs: number): NonNullable<AdminStats
     if (readAt && (!coverage.lastReadAt || readAt > coverage.lastReadAt)) coverage.lastReadAt = readAt;
   }
   for (const [id, byFn] of Object.entries(s.leaderReports ?? {})) if (g.companies.has(id)) for (const list of Object.values(byFn)) coverage.reports += reportsOf(list).length;
+  took("admin.leaders", stretch);
   return {
     enabled: leadersEnabled(),
     running: leadersProgress.running,
